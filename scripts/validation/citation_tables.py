@@ -129,17 +129,18 @@ def _quote_split(line: str, limit: int | None = None) -> tuple[int, str]:
     return depth, line[pos:]
 
 
-def _expand_leading_tabs(body: str) -> str:
-    """Turn a line's leading tabs into spaces so indent is a column count."""
+def _split_line(line: str, limit: int | None = None) -> tuple[int, str, int]:
+    """Return a line's quote depth, content with leading tabs expanded, and column."""
+    depth, body = _quote_split(line, limit)
+    column = len(line) - len(body)
     lead = _LEADING_WHITESPACE.match(body)
     prefix = lead.group(0) if lead else ""
-    return prefix.expandtabs(4) + body[len(prefix) :] if "\t" in prefix else body
-
-
-def _split_line(line: str, limit: int | None = None) -> tuple[int, str, int]:
-    """Return a line's quote depth, its content with leading tabs expanded, and its column."""
-    depth, body = _quote_split(line, limit)
-    return depth, _expand_leading_tabs(body), len(line) - len(body)
+    if "\t" not in prefix:
+        return depth, body, column
+    spaces = (" " * column + prefix).expandtabs(4)[column:]
+    if column and line[column - 1] == ">" and prefix[0] == "\t":  # one column is the `>` space
+        spaces, column = spaces[1:], column + 1
+    return depth, spaces + body[len(prefix) :], column
 
 
 def _table_cells(body: str) -> list[str] | None:
@@ -203,12 +204,9 @@ def _opens_table(header: str, delimiter: str) -> bool:
 
 
 def _html_start(body: str, paragraph_open: bool) -> tuple[bool, tuple[str, ...] | None, bool]:
-    """Classify a body as a raw HTML block start.
-
-    Returns whether the body starts one, the strings that end it (None for
-    types 6 and 7, which end at a blank line), and whether the block runs past
-    this line. Type 7 cannot interrupt a paragraph, so `paragraph_open`
-    blocks it.
+    """Classify a body as a raw HTML block start: whether it starts one, its end
+    strings (None for types 6 and 7, which end at a blank line), and whether it
+    runs past this line. Type 7 cannot interrupt a paragraph (`paragraph_open`).
     """
     for start, end in _HTML_RAW:
         match = start.match(body)
