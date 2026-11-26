@@ -285,13 +285,17 @@ class _Scanner:
             self._prev_key, self._prev_body = key, inner
             return _ROW
         self._table_key = None
+        return self._paragraph_line(key, inner, para_open, opened != self._next_ident)
+
+    def _paragraph_line(
+        self, key: tuple[int, int], inner: str, para_open: bool, new_item: bool
+    ) -> int:
+        """Classify a line outside any open table: it may open one, or bar one."""
         # A new list item, a deeper quote, or a quote inside an item starts a
         # new paragraph. Any other line continues it, lazily when it sits
         # outside the paragraph's container.
         new_container = (
-            opened != self._next_ident
-            or key[0] > self._para_key[0]
-            or (key[1] < 0 and key != self._para_key)
+            new_item or key[0] > self._para_key[0] or (key[1] < 0 and key != self._para_key)
         )
         continues = para_open and not new_container
         if not continues:
