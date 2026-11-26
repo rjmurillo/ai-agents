@@ -12,9 +12,14 @@ the quote-depth change. A table indented four or more columns past its
 container reads as an indented code block, so it is not detected.
 
 A lazy continuation line (an unindented line that continues a list or quote
-paragraph) opens no table, as in GFM, and neither does the rest of its block.
-Where this module and cmark-gfm still differ, the rules lean toward
-prose: a wrong table row drops anchors, while wrong prose only wraps a line.
+paragraph) opens no table, as in GFM, and neither does the rest of its
+paragraph.
+
+Measured against cmark-gfm on 2026-11-26: every document of two to four lines
+from an 18-line pool (111,132 documents) gets no false table row. A random
+sweep of 200,000 longer documents found false rows only for a quote inside a
+list item, the known limit above. The other mismatches lean toward prose: a
+wrong table row drops anchors, while wrong prose only wraps a line.
 """
 
 from __future__ import annotations
@@ -28,8 +33,8 @@ _QUOTE_MARKER = re.compile(r" {0,3}> ?")
 _QUOTE_MARKERS = re.compile(r"^(?: {0,3}> ?)*")
 _LEADING_WHITESPACE = re.compile(r"^[ \t]*")
 # A GFM table delimiter cell: dashes with optional alignment colons. Only
-# ASCII whitespace may pad it; GitHub reads a no-break space as content.
-# GFM whitespace is ASCII only; Python str.strip() would also drop a no-break space.
+# ASCII whitespace may pad it; GitHub reads a no-break space as content, and
+# Python str.strip() would drop one.
 _ASCII_SPACE = " \t\r\f\v"
 _DELIMITER_CELL = re.compile(r"^[ \t\r\f\v]*:?-+:?[ \t\r\f\v]*$")
 _CELL_PIPE = re.compile(r"(?<!\\)\|")
@@ -121,6 +126,8 @@ class _Unit(NamedTuple):
     key: tuple[int, int]  # (quote depth, list item identity)
     body: str
     lazy: bool  # left the previous line's container mid-paragraph
+    code: bool  # an indented code line: no paragraph was open above it
+    barred: bool  # a failed delimiter earlier in its paragraph bars a table here
 
 
 def _quote_split(line: str, limit: int | None = None) -> tuple[int, str]:
@@ -236,42 +243,70 @@ class _Scanner:
         self._raw: _Raw | None = None
         self._next_ident = 1
         self._prev_key: tuple[int, int] | None = None
+        self._prev_body = ""
+        self._para = False  # the previous line was paragraph text
+        self._table_key: tuple[int, int] | None = None  # container of an open table
+        self._para_key: tuple[int, int] = (0, 0)  # container the open paragraph started in
+        self._barred = False  # a failed delimiter bars tables in this paragraph
 
     def unit(self, line: str) -> _Unit | None:
         """Return a line as a table candidate, or None when it ends any table."""
         raw = self._raw
         depth, body = _split_line(line, raw.depth if raw else None)
-        blank = not body.strip()
+        blank = _is_blank(body)
         self._leave_items(depth, body, blank)
         if raw and self._in_raw(depth, body, blank):
-            self._prev_key = None
+            self._end_unit()
             return None
         if raw:
             # The raw block ended on this line, so its quote cap no longer applies.
             depth, body = _split_line(line)
-            blank = not body.strip()
+            blank = _is_blank(body)
             self._leave_items(depth, body, blank)
+        para_open = self._para
+        # cmark-gfm asks whether the matched container holds the open
+        # paragraph, so a lazy line's paragraph blocks no list item or HTML.
+        para_here = para_open and (depth, self._owner()) == self._para_key
         opened = self._next_ident
-        inner = body if blank else self._enter_items(body, depth)
+        inner = body if blank else self._enter_items(body, depth, para_here)
         key = (depth, self._owner())
-        if not inner.strip() or self._starts_block(inner, depth, key):
-            self._prev_key = None
+        if _is_blank(inner) or self._starts_block(inner, depth, key):
+            self._end_unit()
             return None
-        lazy = self._left_container(key, opened == self._next_ident)
-        self._prev_key = key
-        return _Unit(key, inner, lazy)
+        # A new list item or a deeper quote than the paragraph's own starts a
+        # new paragraph. Any other line continues it, lazily when it sits
+        # outside the paragraph's container.
+        new_container = opened != self._next_ident or key[0] > self._para_key[0]
+        continues = para_open and not new_container
+        if not continues:
+            self._para_key, self._barred = key, False
+        lazy = continues and key != self._para_key
+        code = not continues and inner.startswith(("    ", "\t"))
+        self._track_table(key, inner, continues and not lazy)
+        self._para = not code and self._table_key is None
+        self._prev_key, self._prev_body = key, inner
+        return _Unit(key, inner, lazy, code, self._barred)
 
-    def _left_container(self, key: tuple[int, int], no_new_item: bool) -> bool:
-        """Return whether a text line dropped out of the previous line's container.
+    def _end_unit(self) -> None:
+        """Forget the previous line: a blank line or block start ends its paragraph."""
+        self._prev_key, self._para, self._table_key = None, False, None
 
-        Such a line is a lazy continuation of the paragraph above when that
-        line was paragraph text, so it cannot open a table.
+    def _track_table(self, key: tuple[int, int], inner: str, in_paragraph: bool) -> None:
+        """Note a table this line opens, or a failed delimiter that bars one.
+
+        A table row is not paragraph text, so a list marker after it is a block
+        start even when that marker could not interrupt a paragraph. A delimiter
+        row that fails to open a table bars every later one in its paragraph,
+        across lazy lines too.
         """
-        prev = self._prev_key
-        if prev is None or prev == key or not no_new_item:
-            return False
-        open_items = {item.ident for item in self._items}
-        return prev[0] > key[0] or (prev[1] != 0 and prev[1] not in open_items)
+        if self._table_key != key:
+            self._table_key = None
+        if in_paragraph and self._prev_key == key and _opens_table(self._prev_body, inner):
+            if not self._barred:
+                self._table_key = key
+            return
+        if self._para and _delimiter_cells(inner) is not None:
+            self._barred = True
 
     def _owner(self) -> int:
         """Return the identity of the innermost open list item, 0 for none."""
@@ -289,10 +324,14 @@ class _Scanner:
         ):
             self._items.pop()
 
-    def _enter_items(self, body: str, depth: int) -> str:
-        """Open the list items a line starts and return the text after them."""
+    def _enter_items(self, body: str, depth: int, para_open: bool) -> str:
+        """Open the list items a line starts and return the text after them.
+
+        Inside a paragraph, an empty item or an ordered item not numbered 1
+        cannot interrupt it, so its marker stays paragraph text.
+        """
         rest = body[self._base() :]
-        for _ in range(_MAX_MARKERS):
+        for level in range(_MAX_MARKERS):
             indent = len(rest) - len(rest.lstrip(" "))
             marker = _LIST_ITEM.match(rest.lstrip(" "))
             if (
@@ -300,6 +339,7 @@ class _Scanner:
                 or marker is None
                 or _BREAK.match(rest)
                 or _delimiter_cells(rest) is not None
+                or (level == 0 and para_open and not _interrupts(marker))
             ):
                 return rest
             gap = len(marker.group("gap") or "")
@@ -338,11 +378,25 @@ class _Scanner:
             opener = fence.group("tick") or fence.group("tilde")
             self._raw = _Raw(depth, self._owner(), opener, None)
             return True
-        started, end, stays_open = _html_start(inner, self._prev_key == key)
+        started, end, stays_open = _html_start(inner, self._para and key == self._para_key)
         if started:
             self._raw = _Raw(depth, self._owner(), "", end) if stays_open else None
             return True
         return bool(_INTERRUPTER.match(inner))
+
+
+def _is_blank(body: str) -> bool:
+    """Return whether a body is a GFM blank line: only spaces, tabs, or a CR."""
+    return not body.strip(" \t\r")
+
+
+def _interrupts(marker: re.Match[str]) -> bool:
+    """Return whether a list marker may interrupt a paragraph.
+
+    It needs content after it, and an ordered marker must be numbered 1.
+    """
+    number = marker.group("marker")[:-1]
+    return marker.group("gap") is not None and (not number.isdigit() or int(number) == 1)
 
 
 def _has_end(text: str, end: tuple[str, ...]) -> bool:
@@ -373,8 +427,10 @@ def _mark_table(units: list[_Unit | None], rows: list[bool], start: int, end: in
         header, delim = units[delimiter - 1], units[delimiter]
         if header is None or delim is None:
             continue
+        if delim.barred:
+            return
         if not _opens_table(header.body, delim.body):
-            if _delimiter_cells(delim.body) is not None:
+            if not header.code and _delimiter_cells(delim.body) is not None:
                 return
             continue
         last = end
@@ -420,8 +476,9 @@ def table_row(lines: list[str], index: int) -> bool:
     """Return whether a line is a row of a GFM table, header and delimiter included.
 
     A table is a block: a header row and a delimiter row with equal cell
-    counts open it. A blank line, a change in blockquote depth, or another
-    block start (heading, fence, thematic break, HTML block) ends it, and so
+    counts open it. A blank line, a change in blockquote depth, a row with no
+    cells (a lone `|`), an indented code line, or another block start
+    (heading, fence, thematic break, HTML block, list item) ends it, and so
     does the end of the list item it sits in. A table never opens inside a
     fenced code block or a raw HTML block. The leading pipe is optional, and
     the block may sit inside a blockquote or a list item. A line that only
