@@ -89,6 +89,58 @@ def _rows(text: str) -> list[bool]:
                 )
             )
         ),
+        pytest.param("> para\n\u00a0\nA | B\n--- | ---", [False] * 4, id="nbsp-line-is-text"),
+        pytest.param("- item\n\x0c\na | b\n|---|---|", [False] * 4, id="form-feed-line-is-text"),
+        pytest.param(
+            "> para\n\u3000\nA | B\n--- | ---", [False] * 4, id="ideographic-space-line-is-text"
+        ),
+        pytest.param("- a\n> b | c\n> --- | ---", [False, True, True], id="item-then-quote-table"),
+        pytest.param(
+            "- a\n\n      code\nA | B\n--- | ---",
+            [False] * 3 + [True] * 2,
+            id="indented-code-after-item",
+        ),
+        pytest.param(
+            "> para\n> 1.\nA | B\n--- | ---", [False] * 4, id="empty-ordered-marker-is-text"
+        ),
+        pytest.param("> para\n> *\nA | B\n--- | ---", [False] * 4, id="empty-bullet-is-text"),
+        pytest.param(
+            "a | b | c\n|---|---|\n2. x | y\n   |---|---|",
+            [False] * 4,
+            id="ordered-two-after-failed-table",
+        ),
+        pytest.param(
+            "    x | y\n--- | ---\na | b\n|---|---|",
+            [False, False, True, True],
+            id="code-header-then-table",
+        ),
+        pytest.param(
+            "> para\npara\n> |---|---|\n> |---|---|", [False] * 4, id="lazy-requote-delimiters"
+        ),
+        pytest.param(
+            "a | b\n|---|---|\n2. x\nc | d", [True, True, False, False], id="ordered-two-ends-table"
+        ),
+        pytest.param(
+            "a | b\n|---|---|\n<span>\nc | d", [True, True, False, False], id="html-after-table-row"
+        ),
+        pytest.param(
+            "> a | b\n- \nc | d\n|---|---|",
+            [False, False, True, True],
+            id="lazy-line-lets-empty-item-open",
+        ),
+        pytest.param(
+            "> q\nlazy\n<span>\n# h\nA | B\n--- | ---", [False] * 6, id="lazy-line-then-html-block"
+        ),
+        pytest.param(
+            "- a\nlazy\n<span>\n# h\nA | B\n--- | ---",
+            [False] * 6,
+            id="lazy-item-line-then-html-block",
+        ),
+        pytest.param(
+            "> > a\n2. x\n<span>\n# h\nA | B\n--- | ---",
+            [False] * 6,
+            id="lazy-line-then-ordered-two",
+        ),
         pytest.param("intro\na | b\n---|---\nx | y", [False, True, True, True], id="after-para"),
         pytest.param("| a | b |\n|---|---|\n\n| x | y |", [True, True, False, False], id="blank"),
         pytest.param("| a | b |\n|---|---|\n# H\nprose", [True, True, False, False], id="heading"),
