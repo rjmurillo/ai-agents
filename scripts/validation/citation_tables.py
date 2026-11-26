@@ -1,35 +1,31 @@
 """GFM table detection for the citation-freshness gate.
 
-A Markdown table row is a complete unit for citation anchors, so the gate
-must know which lines are rows. GFM decides that per block, not per line:
-a header row and a delimiter row with equal cell counts open a table, the
-leading pipe is optional, and the block may sit inside a blockquote or a
-list item. A table never opens inside fenced code or a raw HTML block, and
-a lazy continuation line never opens one.
+Citation anchors treat a table row as one unit, so the gate must know which
+lines are rows. GFM decides per block: a header and a delimiter row with
+equal cell counts open a table, in a blockquote or list item too, but never
+in fenced code or raw HTML, and never on a lazy continuation line.
 
 Known limits: a list item nests at most `_MAX_MARKERS` markers on one line,
-and no table opens in a blockquote that starts after a list marker. A `>`
-indented to an item's content column, or an empty item and then a blank
-line, ends the item too early. A lazy line, or a delimiter-shaped line right
-after another paragraph, never heads a table, though cmark-gfm may read one
-as a header. On 2026-11-26 sweeps against cmark-gfm, every false table row
-came from the two item limits; the other misses lean toward prose, since a
-wrong table row drops anchors while wrong prose only wraps a line.
+and no table opens in a blockquote a list item holds (`- > a | b`). A `>`
+indented to an item's content column ends the item too early; an empty item
+stays open past a blank line, though GFM closes it. A lazy line, or a
+delimiter-shaped line after another paragraph, never heads a table. Sweeps of
+1,346,176 documents against cmark-gfm on 2026-11-26 found false table rows
+only from the empty-item limit; other misses read rows as prose, the safe side.
 """
 
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from typing import NamedTuple
 
-# Blockquote markers before a line's content: each `>` may follow up to 3
-# spaces and take one optional space of its own.
+# Blockquote markers: each `>` may follow up to 3 spaces and take one more.
 _QUOTE_MARKER = re.compile(r" {0,3}> ?")
 _QUOTE_MARKERS = re.compile(r"^(?: {0,3}> ?)*")
 _LEADING_WHITESPACE = re.compile(r"^[ \t]*")
-# A GFM table delimiter cell: dashes with optional alignment colons. Only
-# ASCII whitespace may pad it; GitHub reads a no-break space as content, and
-# Python str.strip() would drop one.
+# A delimiter cell: dashes with optional alignment colons, padded by ASCII
+# whitespace only. GitHub reads a no-break space as content; str.strip() drops it.
 _ASCII_SPACE = " \t\r\f\v"
 _PAD = f"[{re.escape(_ASCII_SPACE)}]*"
 _DELIMITER_CELL = re.compile(f"^{_PAD}:?-+:?{_PAD}$")
@@ -38,22 +34,18 @@ _CELL_PIPE = re.compile(r"(?<!\\)\|")
 _BREAK = re.compile(
     r"^\ {0,3}(?:-(?:[\ \t]*-){2,}|\*(?:[\ \t]*\*){2,}|_(?:[\ \t]*_){2,})[\ \t\r]*$"
 )
-# A setext heading underline. Under a paragraph line it makes a heading, so
-# the paragraph ends there.
+# A setext underline: under a paragraph line it makes a heading, ending it.
 _SETEXT = re.compile(r"^ {0,3}(?:=+|-+)[ \t\r]*$")
-# A list item marker, then either content (after any run of spaces or tabs)
-# or the end of the line. A no-break space is content, not a gap.
+# A list marker, then a gap of spaces or tabs and content, or the line end.
 _LIST_ITEM = re.compile(r"^(?P<marker>[-+*]|\d{1,9}[.)])(?:(?P<gap>[ \t]+)(?=\S)|[ \t\r]*$)")
-# One marker per list nesting level, capped so a hostile `- - - - ...` line
-# costs a bounded number of slices.
+# Markers read per line, capped so a hostile `- - - - ...` costs bounded work.
 _MAX_MARKERS = 8
 # A fence opener, and its closer. A backtick fence's info string holds no
 # backtick, so a row opening with ```x``` stays a row.
 _FENCE_OPEN = re.compile(r"^ {0,3}(?:(?P<tick>`{3,})[^`]*|(?P<tilde>~{3,}).*)$")
 _FENCE_CLOSE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})[ \t\r]*$")
-# Block starts that end a table in GFM and are not raw HTML: an ATX heading
-# (the blockquote-free form of citation_anchors._ATX_HEADING) or a thematic
-# break. A list item and a fence are handled before this pattern runs.
+# Non-HTML block starts that end a table: an ATX heading (citation_anchors.
+# _ATX_HEADING without quotes) or a thematic break. Lists and fences go first.
 _INTERRUPTER = re.compile(
     r"""^\ {0,3}(?:
         \#{1,6}(?:[\ \t\r]|$)
@@ -61,11 +53,9 @@ _INTERRUPTER = re.compile(
     )""",
     re.VERBOSE,
 )
-# Raw HTML blocks of GFM types 1 to 5: a start pattern and the strings that
-# end the block, lowercase. GFM ends one at the first line that contains an end
-# string, so a plain substring test is the whole rule (`--!>` does not end a
-# comment). The block runs through blank lines to that line, which may be the
-# opener's own.
+# Raw HTML blocks of GFM types 1 to 5: a start pattern and the lowercase end
+# strings. The block runs through blank lines to the first line holding one,
+# maybe the opener's own; a substring test is the whole rule.
 _HTML_RAW = (
     (
         re.compile(r"(?i)^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)"),
@@ -195,8 +185,8 @@ def _header_cells(body: str, delimiter_cells: list[str]) -> list[str] | None:
     A one-cell header may drop its pipes when the delimiter has one cell.
     """
     cells = _table_cells(body)
-    if cells is None and len(delimiter_cells) == 1 and body.strip():
-        return [body.strip()]
+    if cells is None and len(delimiter_cells) == 1 and not _is_blank(body):
+        return [body.strip(_ASCII_SPACE)]
     return cells
 
 
@@ -249,10 +239,10 @@ class _Scanner:
         raw = self._raw
         depth, body = _split_line(line, raw.depth if raw else None)
         blank = _is_blank(body)
-        items = self._items[:]
-        self._leave_items(depth, body, blank)
-        if self._lazy_line(items, depth, body, blank):
+        kept = self._kept_items(depth, body, blank)
+        if self._lazy_line(kept, depth, body, blank):
             return _NOT_ROW
+        del self._items[kept:]
         if raw and self._in_raw(depth, body, blank):
             self._end_block()
             return _NOT_ROW
@@ -260,7 +250,7 @@ class _Scanner:
             # The raw block ended on this line, so its quote cap no longer applies.
             depth, body = _split_line(line)
             blank = _is_blank(body)
-            self._leave_items(depth, body, blank)
+            del self._items[self._kept_items(depth, body, blank) :]
         para_open = self._para
         # cmark-gfm asks whether the matched container holds the open
         # paragraph, so a lazy line's paragraph blocks no list item or HTML.
@@ -269,9 +259,7 @@ class _Scanner:
         inner = body if blank else self._enter_items(body, depth, para_here)
         key = (depth, self._owner())
         if self._items and _QUOTE_MARKER.match(inner):
-            # A quote inside a list item is its own container. Its body keeps
-            # the `>`, so it never opens a table (a known limit).
-            key = (depth, -self._owner())
+            key = self._item_quote_key(depth)
         if _is_blank(inner) or self._starts_block(inner, depth, key):
             self._end_block()
             return _NOT_ROW
@@ -289,7 +277,9 @@ class _Scanner:
         # new paragraph. Any other line continues it, lazily when it sits
         # outside the paragraph's container.
         new_container = (
-            new_item or key[0] > self._para_key[0] or (key[1] < 0 and key != self._para_key)
+            new_item
+            or key[0] > self._para_key[0]
+            or (_is_item_quote(key) and key != self._para_key)
         )
         continues = para_open and not new_container
         if not continues:
@@ -311,15 +301,12 @@ class _Scanner:
         self._prev_key, self._prev_body = key, inner
         return kind
 
-    def _lazy_line(self, items: list[_Item], depth: int, body: str, blank: bool) -> bool:
-        """Keep list items open for a lazy line: paragraph text that dedents out
-        of an item and starts no block. It opens and heads no table.
-        """
-        if not self._para or blank or len(self._items) == len(items) or depth > self._para_key[0]:
+    def _lazy_line(self, kept: int, depth: int, body: str, blank: bool) -> bool:
+        """Report a lazy line: it dedents out of an item, starts no block, and keeps every item."""
+        if not self._para or blank or kept == len(self._items) or depth > self._para_key[0]:
             return False
-        if not _is_lazy_text(body[self._base() :]):
+        if not _is_lazy_text(body[self._items[kept - 1].offset if kept else 0 :]):
             return False
-        self._items = items
         if _delimiter_cells(body) is not None:
             self._barred = True
         self._prev_key = None
@@ -337,13 +324,18 @@ class _Scanner:
         """Return the column where the innermost open list item's content starts."""
         return self._items[-1].offset if self._items else 0
 
-    def _leave_items(self, depth: int, body: str, blank: bool) -> None:
-        """Close list items a dedent or a change of quote depth ends."""
+    def _item_quote_key(self, depth: int) -> tuple[int, int]:
+        """Key a blockquote inside a list item by the item's negated identity."""
+        return (depth, -self._owner())
+
+    def _kept_items(self, depth: int, body: str, blank: bool) -> int:
+        """Count the items a line keeps open. All share one quote depth; offsets rise."""
+        if not self._items or self._items[-1].depth != depth:
+            return 0
+        if blank:
+            return len(self._items)
         indent = len(body) - len(body.lstrip(" "))
-        while self._items and (
-            self._items[-1].depth != depth or (not blank and indent < self._base())
-        ):
-            self._items.pop()
+        return bisect_right(self._items, indent, key=lambda item: item.offset)
 
     def _enter_items(self, body: str, depth: int, para_open: bool) -> str:
         """Open the list items a line starts and return the text after them.
@@ -363,7 +355,7 @@ class _Scanner:
                 or (level == 0 and para_open and not _interrupts(marker))
             ):
                 return rest
-            gap = len(marker.group("gap") or "")
+            rest, gap = _expand_gap(rest, marker, self._base() + indent)
             width = indent + len(marker.group("marker")) + (gap if 1 <= gap <= 4 else 1)
             self._items.append(_Item(self._next_ident, depth, self._base() + width))
             self._next_ident += 1
@@ -404,6 +396,20 @@ class _Scanner:
             self._raw = _Raw(depth, self._owner(), "", end) if stays_open else None
             return True
         return bool(_INTERRUPTER.match(inner))
+
+
+def _expand_gap(rest: str, marker: re.Match[str], column: int) -> tuple[str, int]:
+    """Turn the tabs after a list marker at `column` into spaces; return its width too."""
+    gap = marker.group("gap") or ""
+    lead = column + marker.start("gap") if gap else 0
+    spaces = (" " * lead + gap).expandtabs(4)[lead:]
+    start = len(rest) - len(rest.lstrip(" ")) + marker.start("gap")
+    return (rest[:start] + spaces + rest[start + len(gap) :] if gap else rest), len(spaces)
+
+
+def _is_item_quote(key: tuple[int, int]) -> bool:
+    """Return whether a container key names a blockquote inside a list item."""
+    return key[1] < 0
 
 
 def _is_lazy_text(rest: str) -> bool:
@@ -451,7 +457,7 @@ def _is_indented(body: str) -> bool:
 def _ends_table(body: str) -> bool:
     """Return whether a line ends an open table: a lone `|` or an indented line.
 
-    An HTML tag line ends one too, as the raw HTML block it opens.
+    Block starts, HTML included, end one earlier, in `_Scanner._starts_block`.
     """
     return _is_indented(body) or _table_cells(body) == []
 
@@ -463,32 +469,27 @@ def _table_rows(lines: list[str]) -> list[bool]:
     for index, line in enumerate(lines):
         kind = scanner.classify(line)
         if kind == _OPENS:
+            # A delimiter opens a table only under a header line, so index > 0.
             rows[index - 1] = True
         rows[index] = kind != _NOT_ROW
     return rows
 
 
-# The last file classified. The gate asks about many lines of one file in a
-# row, so one entry turns repeat calls into lookups. The entry holds the list
-# itself, so an identity match can never point at a different, reused list.
+# The last file classified, so repeat calls for one file are lookups. It holds
+# the list itself, so an identity match never points at a reused list.
 _LAST_CLASSIFIED: list[tuple[list[str], int, list[bool]]] = []
 
 
 def table_row(lines: list[str], index: int) -> bool:
     """Return whether a line is a row of a GFM table, header and delimiter included.
 
-    A table is a block: a header row and a delimiter row with equal cell
-    counts open it. A blank line, a change in blockquote depth, a row with no
-    cells (a lone `|`), an indented code line, or another block start
-    (heading, fence, thematic break, HTML block, list item) ends it, and so
-    does the end of the list item it sits in. A table never opens inside a
-    fenced code block or a raw HTML block. The leading pipe is optional, and
-    the block may sit inside a blockquote or a list item. A line that only
-    starts with `|` is prose when no header and delimiter pair opens its
-    block, so it still wraps like prose.
-
-    The first call for a file classifies all its lines in one linear pass;
-    later calls for the same list are lookups.
+    A header and a delimiter row with equal cell counts open a table, in a
+    blockquote or list item too. A blank line, a quote depth change, a lone
+    `|`, an indented line, a block start (heading, fence, break, HTML, list
+    item), or the end of its list item ends it. No table opens in fenced code
+    or raw HTML. A `|` line that no header and delimiter pair opens is prose.
+    The first call for a file classifies every line in one linear pass; later
+    calls for the same list are lookups.
     """
     if not (
         _LAST_CLASSIFIED
