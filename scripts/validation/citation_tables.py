@@ -11,12 +11,10 @@ a blockquote inside a list item (or the reverse) ends the inner container at
 the quote-depth change. A table indented four or more columns past its
 container reads as an indented code block, so it is not detected.
 
-GFM reads a lazy continuation line (an unindented line that continues a list
-or quote paragraph) as part of that paragraph. This module reads it as a new
-line outside the container. A header that follows other paragraph lines, and a
-body row indented four or more columns, can also differ from cmark-gfm. Over
-all tracked Markdown files the table counts agree with cmark-gfm. Over
-synthetic documents of up to five block-start lines they do not always agree.
+A lazy continuation line (an unindented line that continues a list or quote
+paragraph) opens no table, as in GFM, and neither does the rest of its block.
+Where this module and cmark-gfm still differ, the rules lean toward
+prose: a wrong table row drops anchors, while wrong prose only wraps a line.
 """
 
 from __future__ import annotations
