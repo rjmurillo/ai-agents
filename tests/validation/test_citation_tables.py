@@ -22,7 +22,19 @@ def _rows(text: str) -> list[bool]:
         pytest.param("a | b\n--- | ---\nx | y", [True, True, True], id="pipeless"),
         pytest.param("> | a |\n> |---|\n> | x |", [True, True, True], id="blockquote"),
         pytest.param("| a |\n|---|\n| x |", [True, True, True], id="single-column"),
-        pytest.param("a | b\n- | -\nx | y", [True, True, True], id="dash-delimiter"),
+        pytest.param("a | b\n-|-\nx | y", [True, True, True], id="dash-delimiter"),
+        pytest.param("a | b\n- | -\nx | y", [False] * 3, id="dash-space-is-a-list-item"),
+        pytest.param("a | b\n-\t| -\nx | y", [False] * 3, id="dash-tab-is-a-list-item"),
+        pytest.param("a | b\n---\t| ---\nx | y", [True] * 3, id="tab-in-delimiter"),
+        *(
+            pytest.param(
+                f"| A |\n|{space}--- |\n| row |", [False] * 3, id=f"delimiter-space[{space!r}]"
+            )
+            for space in ("\u00a0", "\u3000", "\x1f", "\x85")
+        ),
+        pytest.param("|\n|---|\n| row |", [False] * 3, id="lone-pipe-header-has-no-cells"),
+        pytest.param("|\n|\n| row |", [False] * 3, id="lone-pipe-is-no-delimiter"),
+        pytest.param("||\n|---|\n| row |", [True] * 3, id="empty-cell-header"),
         pytest.param("intro\na | b\n---|---\nx | y", [False, True, True, True], id="after-para"),
         pytest.param("| a | b |\n|---|---|\n\n| x | y |", [True, True, False, False], id="blank"),
         pytest.param("| a | b |\n|---|---|\n# H\nprose", [True, True, False, False], id="heading"),
