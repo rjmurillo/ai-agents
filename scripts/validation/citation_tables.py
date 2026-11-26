@@ -10,8 +10,9 @@ and no table opens in a blockquote a list item holds (`- > a | b`). A `>`
 indented to an item's content column ends the item too early; an empty item
 stays open past a blank line, though GFM closes it. A lazy line, or a
 delimiter-shaped line after another paragraph, never heads a table. Sweeps of
-1,346,176 documents against cmark-gfm on 2026-11-26 found false table rows
-only from the empty-item limit; other misses read rows as prose, the safe side.
+2,332,511 documents against cmark-gfm on 2026-11-26 found 121 with a false
+table row: 120 from the item limits, one from a `2.` line after a lazy line.
+Other misses read rows as prose, the safe side.
 """
 
 from __future__ import annotations
