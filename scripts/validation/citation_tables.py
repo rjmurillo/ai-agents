@@ -356,16 +356,31 @@ def _closes(closer: str, opener: str) -> bool:
     return closer[0] == opener[0] and len(closer) >= len(opener)
 
 
+def _ends_table(body: str) -> bool:
+    """Return whether a line in a table's block ends the table before itself."""
+    return (
+        body.startswith(("    ", "\t")) or _table_cells(body) == [] or bool(_HTML_TAG.match(body))
+    )
+
+
 def _mark_table(units: list[_Unit | None], rows: list[bool], start: int, end: int) -> None:
-    """Mark the table in one block of units, if its first pair opens one."""
+    """Mark the table in one block of units, if its first pair opens one.
+
+    A delimiter row that fails to open a table bars any later table in the
+    block. A lone `|`, an indented code line, or an HTML tag line ends one.
+    """
     for delimiter in range(start + 1, end + 1):
         header, delim = units[delimiter - 1], units[delimiter]
-        if header is None or delim is None or not _opens_table(header.body, delim.body):
+        if header is None or delim is None:
+            continue
+        if not _opens_table(header.body, delim.body):
+            if _delimiter_cells(delim.body) is not None:
+                return
             continue
         last = end
         for index in range(delimiter + 1, end + 1):
             unit = units[index]
-            if unit is not None and _HTML_TAG.match(unit.body):
+            if unit is not None and _ends_table(unit.body):
                 last = index - 1
                 break
         rows[delimiter - 1 : last + 1] = [True] * (last - delimiter + 2)
