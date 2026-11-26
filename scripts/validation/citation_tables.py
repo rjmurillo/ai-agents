@@ -29,6 +29,8 @@ _QUOTE_MARKERS = re.compile(r"^(?: {0,3}> ?)*")
 _LEADING_WHITESPACE = re.compile(r"^[ \t]*")
 # A GFM table delimiter cell: dashes with optional alignment colons. Only
 # ASCII whitespace may pad it; GitHub reads a no-break space as content.
+# GFM whitespace is ASCII only; Python str.strip() would also drop a no-break space.
+_ASCII_SPACE = " \t\r\f\v"
 _DELIMITER_CELL = re.compile(r"^[ \t\r\f\v]*:?-+:?[ \t\r\f\v]*$")
 _CELL_PIPE = re.compile(r"(?<!\\)\|")
 # A thematic break. Beats a list item on `- - -` and `* * *`.
@@ -155,7 +157,7 @@ def _table_cells(body: str) -> list[str] | None:
 
     A lone `|` is both the leading and the trailing pipe, so it has no cells.
     """
-    text = body.strip(" \t\r\f\v")
+    text = body.strip(_ASCII_SPACE)
     if not _CELL_PIPE.search(text):
         return None
     if text == "|":
@@ -179,7 +181,7 @@ def _delimiter_cells(body: str) -> list[str] | None:
         return None
     cells = _table_cells(body)
     if cells is None:
-        text = body.strip()
+        text = body.strip(_ASCII_SPACE)
         cells = [text] if ":" in text else None
     if not cells or not all(_DELIMITER_CELL.match(cell) for cell in cells):
         return None
