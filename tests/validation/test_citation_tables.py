@@ -142,6 +142,47 @@ def _rows(text: str) -> list[bool]:
             [False] * 6,
             id="lazy-line-then-ordered-two",
         ),
+        pytest.param("para\n-\n:-:", [False] * 3, id="setext-dash-underline"),
+        pytest.param(
+            "para\n===\n2. a | b\n  |---|---|", [False] * 4, id="setext-equals-then-ordered-two"
+        ),
+        pytest.param(
+            "> para\n> ===\n> 2. a | b\n>   |---|---|",
+            [False] * 4,
+            id="quote-setext-then-ordered-two",
+        ),
+        pytest.param(
+            "para\n--\na | b\n|---|---|", [False, False, True, True], id="setext-two-dashes"
+        ),
+        pytest.param(
+            "> a | b\n> |---|---|\n> |\nc | d\n|---|---|",
+            [True, True, False, False, False],
+            id="quote-lone-pipe-then-lazy",
+        ),
+        pytest.param(
+            "- a | b\n  |---|---|\n  |\nc | d\n|---|---|",
+            [True, True, False, False, False],
+            id="item-lone-pipe-then-lazy",
+        ),
+        pytest.param(
+            "a | b\n|---|---|\n|\n|---|---|---|\n2. c | d\n   |---|---|",
+            [True, True] + [False] * 4,
+            id="lone-pipe-then-failed-delimiter",
+        ),
+        pytest.param(
+            "a | b\n|---|---|\n|\nc | d\n|---|---|",
+            [True, True, False, True, True],
+            id="second-table-after-lone-pipe",
+        ),
+        pytest.param(
+            "a | b\n|---|---|\n    code\nc | d\n|---|---|",
+            [True, True, False, True, True],
+            id="second-table-after-code",
+        ),
+        pytest.param(
+            "- > x\n  2. a | b\n  |---|---|", [False] * 3, id="item-quote-then-ordered-two"
+        ),
+        pytest.param("- > q | r\n  |---|---|", [False] * 2, id="item-quote-then-lazy-delimiter"),
         pytest.param("intro\na | b\n---|---\nx | y", [False, True, True, True], id="after-para"),
         pytest.param("| a | b |\n|---|---|\n\n| x | y |", [True, True, False, False], id="blank"),
         pytest.param("| a | b |\n|---|---|\n# H\nprose", [True, True, False, False], id="heading"),
