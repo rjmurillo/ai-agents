@@ -60,6 +60,30 @@ def _rows(text: str) -> list[bool]:
         pytest.param(
             "> para\nlazy\n\nA | B\n--- | ---", [False] * 3 + [True] * 2, id="lazy-then-blank"
         ),
+        pytest.param(
+            "a | b\n|---|---|\n| x | y |\n|\n| z | w |",
+            [True] * 3 + [False] * 2,
+            id="lone-pipe-row-ends-table",
+        ),
+        pytest.param(
+            "a | b\n|---|---|\n| x | y |\n    | code |\n| z | w |",
+            [True] * 3 + [False] * 2,
+            id="indented-code-ends-table",
+        ),
+        *(
+            pytest.param(
+                text, [False] * text.count("\n") + [False], id=f"failed-delimiter-bars[{n}]"
+            )
+            for n, text in enumerate(
+                (
+                    "a | b\n| a |\n|---|---|\nx | y | z\n:-:|-|-\nr | s | t",
+                    "|---|---|\n|---|---|---|\na | b\n|---|---|",
+                    "prose\n--- | ---\na | b\n|---|---|",
+                    "a | b\n:-:\nc | d\n|---|---|",
+                    "> a | b | c\n> |---|---|\n> c | d\n> |---|---|",
+                )
+            )
+        ),
         pytest.param("intro\na | b\n---|---\nx | y", [False, True, True, True], id="after-para"),
         pytest.param("| a | b |\n|---|---|\n\n| x | y |", [True, True, False, False], id="blank"),
         pytest.param("| a | b |\n|---|---|\n# H\nprose", [True, True, False, False], id="heading"),
