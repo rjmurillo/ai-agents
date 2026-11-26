@@ -23,8 +23,7 @@ from typing import NamedTuple
 
 # Blockquote markers: each `>` may follow up to 3 spaces and take one more.
 _QUOTE_MARKER = re.compile(r" {0,3}> ?")
-_QUOTE_MARKERS = re.compile(r"^(?: {0,3}> ?)*")
-_LEADING_WHITESPACE = re.compile(r"^[ \t]*")
+_QUOTE_PREFIX = re.compile(r"^[ \t>]*")  # the run of markers and space before content
 # A delimiter cell: dashes with optional alignment colons, padded by ASCII
 # whitespace only. GitHub reads a no-break space as content; str.strip() drops it.
 _ASCII_SPACE = " \t\r\f\v"
@@ -120,28 +119,20 @@ def _quote_split(line: str, limit: int | None = None) -> tuple[int, str]:
     With a limit, strip at most that many markers: an open fence or raw HTML
     block owns every `>` past its own quote depth as content.
     """
-    if limit is None:
-        markers = _QUOTE_MARKERS.match(line)
-        prefix = markers.group(0) if markers else ""
-        return prefix.count(">"), line[len(prefix) :]
     pos = depth = 0
-    while depth < limit and (marker := _QUOTE_MARKER.match(line, pos)):
+    while (limit is None or depth < limit) and (marker := _QUOTE_MARKER.match(line, pos)):
         pos, depth = marker.end(), depth + 1
     return depth, line[pos:]
 
 
 def _split_line(line: str, limit: int | None = None) -> tuple[int, str, int]:
-    """Return a line's quote depth, content with leading tabs expanded, and column."""
-    depth, body = _quote_split(line, limit)
-    column = len(line) - len(body)
-    lead = _LEADING_WHITESPACE.match(body)
+    """Return a line's quote depth, content, and column, with tabs before the content expanded."""
+    lead = _QUOTE_PREFIX.match(line)
     prefix = lead.group(0) if lead else ""
-    if "\t" not in prefix:
-        return depth, body, column
-    spaces = (" " * column + prefix).expandtabs(4)[column:]
-    if column and line[column - 1] == ">" and prefix[0] == "\t":  # one column is the `>` space
-        spaces, column = spaces[1:], column + 1
-    return depth, spaces + body[len(prefix) :], column
+    if "\t" in prefix:
+        line = prefix.expandtabs(4) + line[len(prefix) :]
+    depth, body = _quote_split(line, limit)
+    return depth, body, len(line) - len(body)
 
 
 def _table_cells(body: str) -> list[str] | None:
@@ -238,6 +229,7 @@ class _Scanner:
         raw = self._raw
         depth, body, self._col = _split_line(line, raw.depth if raw else None)
         blank = _is_blank(body)
+        held = self._held_quote(line, depth)
         kept = self._kept_items(depth, body, blank)
         if self._lazy_line(kept, depth, body, blank):
             return _NOT_ROW
@@ -266,7 +258,9 @@ class _Scanner:
             self._prev_key, self._prev_body = key, inner
             return _ROW
         self._table_key = None
-        return self._paragraph_line(key, inner, para_open, opened != self._next_ident)
+        kind = self._paragraph_line(key, inner, para_open, opened != self._next_ident)
+        self._barred = self._barred or held
+        return kind
 
     def _paragraph_line(
         self, key: tuple[int, int], inner: str, para_open: bool, new_item: bool
@@ -326,6 +320,13 @@ class _Scanner:
     def _item_quote_key(self, depth: int) -> tuple[int, int]:
         """Key a blockquote inside a list item by the item's negated identity."""
         return (depth, -self._owner())
+
+    def _held_quote(self, line: str, depth: int) -> bool:
+        """Return whether a new quote sits in an open item: its paragraph opens no table."""
+        if not self._items or self._items[-1].depth >= depth:
+            return False
+        rest = _split_line(line, self._items[-1].depth)[1]
+        return len(rest) - len(rest.lstrip(" ")) >= self._items[0].offset
 
     def _kept_items(self, depth: int, body: str, blank: bool) -> int:
         """Count the items a line keeps open. All share one quote depth; offsets rise."""
