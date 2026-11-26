@@ -183,6 +183,33 @@ def _rows(text: str) -> list[bool]:
             "- > x\n  2. a | b\n  |---|---|", [False] * 3, id="item-quote-then-ordered-two"
         ),
         pytest.param("- > q | r\n  |---|---|", [False] * 2, id="item-quote-then-lazy-delimiter"),
+        pytest.param(
+            "- item\n\x0b\n\n   |---|---|\n--- | ---", [False] * 5, id="lazy-line-keeps-item-open"
+        ),
+        pytest.param(
+            "- item\nlazy\n\n   |---|---|\n   |---|---|\n\x0b",
+            [False] * 3 + [True] * 2 + [False],
+            id="table-in-item-after-lazy-line",
+        ),
+        pytest.param(
+            "- a\nlazy\n  b | c\n  |---|---|",
+            [False, False, True, True],
+            id="item-table-after-lazy-line",
+        ),
+        pytest.param(
+            "- a\nlazy\n<span>\n  b | c\n  |---|---|",
+            [False] * 5,
+            id="html-after-lazy-line-closes-item",
+        ),
+        pytest.param(
+            "p\n    x | y\n|---|---|", [False, True, True], id="indented-continuation-header"
+        ),
+        pytest.param("p\nx | y\n    |---|---|", [False] * 3, id="indented-delimiter-is-text"),
+        pytest.param(
+            "  a | b\n    x | y\n  |---|---|\n- \n  |---|---|\n|---|---|",
+            [False, True, True] + [False] * 3,
+            id="indented-header-then-empty-item",
+        ),
         pytest.param("intro\na | b\n---|---\nx | y", [False, True, True, True], id="after-para"),
         pytest.param("| a | b |\n|---|---|\n\n| x | y |", [True, True, False, False], id="blank"),
         pytest.param("| a | b |\n|---|---|\n# H\nprose", [True, True, False, False], id="heading"),
