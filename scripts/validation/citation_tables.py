@@ -4,27 +4,17 @@ A Markdown table row is a complete unit for citation anchors, so the gate
 must know which lines are rows. GFM decides that per block, not per line:
 a header row and a delimiter row with equal cell counts open a table, the
 leading pipe is optional, and the block may sit inside a blockquote or a
-list item. A table never opens inside fenced code or a raw HTML block.
+list item. A table never opens inside fenced code or a raw HTML block, and
+a lazy continuation line never opens one.
 
-A lazy continuation line (an unindented line that continues a list or quote
-paragraph) opens no table, as in GFM. Later lines that stay outside the
-paragraph's container open none either.
-
-Known limits: a list item nests at most `_MAX_MARKERS` markers on one line. A
-blockquote that starts after a list marker is its own container, but no table
-opens inside it. Three shapes end a list item too early: a `>` indented to
-the item's content column, an empty item followed by a blank line, and a lazy
-line. A later indented line then reads as outside the item. A table indented
-four or more columns past its container reads as an indented code block, so
-it is not detected.
-
-Measured against cmark-gfm on 2026-11-26, counting documents with a false
-table row: every document of two to four lines from an 18-line pool (111,132
-documents) has none. 200,000 random documents of three to nine lines from a
-44-line pool have none. 150,000 random documents of two to seven lines from a
-71-line pool have 17, all from the item limits above, against 6,302 for
-the classifier on main. The other mismatches lean toward prose: a wrong
-table row drops anchors, while wrong prose only wraps a line.
+Known limits: a list item nests at most `_MAX_MARKERS` markers on one line,
+and no table opens in a blockquote that starts after a list marker. A `>`
+indented to an item's content column, or an empty item and then a blank
+line, ends the item too early. A lazy line, or a delimiter-shaped line right
+after another paragraph, never heads a table, though cmark-gfm may read one
+as a header. On 2026-11-26 sweeps against cmark-gfm, every false table row
+came from the two item limits; the other misses lean toward prose, since a
+wrong table row drops anchors while wrong prose only wraps a line.
 """
 
 from __future__ import annotations
@@ -212,8 +202,9 @@ def _header_cells(body: str, delimiter_cells: list[str]) -> list[str] | None:
 
 def _opens_table(header: str, delimiter: str) -> bool:
     """Return whether two bodies are a GFM table header and delimiter row."""
-    # Four columns of indent make an indented code block, not a table.
-    if _is_indented(header) or _is_indented(delimiter):
+    # Four columns of indent make the delimiter text. The header is already
+    # paragraph text, since an indented line cannot start a paragraph.
+    if _is_indented(delimiter):
         return False
     delim_cells = _delimiter_cells(delimiter)
     if delim_cells is None:
@@ -258,7 +249,10 @@ class _Scanner:
         raw = self._raw
         depth, body = _split_line(line, raw.depth if raw else None)
         blank = _is_blank(body)
+        items = self._items[:]
         self._leave_items(depth, body, blank)
+        if self._lazy_line(items, depth, body, blank):
+            return _NOT_ROW
         if raw and self._in_raw(depth, body, blank):
             self._end_block()
             return _NOT_ROW
@@ -316,6 +310,20 @@ class _Scanner:
         self._para = self._table_key is None and (continues or not _is_indented(inner))
         self._prev_key, self._prev_body = key, inner
         return kind
+
+    def _lazy_line(self, items: list[_Item], depth: int, body: str, blank: bool) -> bool:
+        """Keep list items open for a lazy line: paragraph text that dedents out
+        of an item and starts no block. It opens and heads no table.
+        """
+        if not self._para or blank or len(self._items) == len(items) or depth > self._para_key[0]:
+            return False
+        if not _is_lazy_text(body[self._base() :]):
+            return False
+        self._items = items
+        if _delimiter_cells(body) is not None:
+            self._barred = True
+        self._prev_key = None
+        return True
 
     def _end_block(self) -> None:
         """Forget the previous line: a blank line or block start ends its paragraph."""
@@ -396,6 +404,18 @@ class _Scanner:
             self._raw = _Raw(depth, self._owner(), "", end) if stays_open else None
             return True
         return bool(_INTERRUPTER.match(inner))
+
+
+def _is_lazy_text(rest: str) -> bool:
+    """Return whether a line outside the paragraph's container starts no block."""
+    if _is_indented(rest):
+        return True
+    return not (
+        _LIST_ITEM.match(rest.lstrip(" "))
+        or _FENCE_OPEN.match(rest)
+        or _html_start(rest, False)[0]
+        or _INTERRUPTER.match(rest)
+    )
 
 
 def _is_blank(body: str) -> bool:
