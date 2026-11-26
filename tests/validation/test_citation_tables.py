@@ -215,6 +215,14 @@ def _rows(text: str) -> list[bool]:
         ),
         pytest.param("-\ta | b\n  |---|---|", [False] * 2, id="tab-gap-delimiter-is-lazy"),
         pytest.param("-\ta | b\n    |---|---|", [True] * 2, id="tab-gap-delimiter-in-item"),
+        pytest.param(
+            "> -\ta | b\n>       |---|---|", [False] * 2, id="quote-tab-gap-delimiter-is-code"
+        ),
+        pytest.param("> -\ta | b\n>   |---|---|", [True] * 2, id="quote-tab-gap-delimiter-in-item"),
+        pytest.param(
+            ">-\ta | b\n>       |---|---|", [True] * 2, id="quote-no-space-tab-gap-in-item"
+        ),
+        pytest.param(">-\ta | b\n>   |---|---|", [False] * 2, id="quote-no-space-tab-gap-is-lazy"),
         pytest.param("\x0c\n:-:", [True] * 2, id="form-feed-header-cell"),
         pytest.param("\u00a0\n:-:", [True] * 2, id="nbsp-header-cell"),
         pytest.param(
