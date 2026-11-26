@@ -39,6 +39,27 @@ def _rows(text: str) -> list[bool]:
         pytest.param("|\n|---|\n| row |", [False] * 3, id="lone-pipe-header-has-no-cells"),
         pytest.param("|\n|\n| row |", [False] * 3, id="lone-pipe-is-no-delimiter"),
         pytest.param("||\n|---|\n| row |", [True] * 3, id="empty-cell-header"),
+        pytest.param("> para\nA | B\n--- | ---\nx | y", [False] * 4, id="lazy-quote-paragraph"),
+        pytest.param("- item\na | b\n|---|---|\n| x | y |", [False] * 4, id="lazy-item-paragraph"),
+        pytest.param("- a\n  - b\n  c | d\n  --- | ---", [False] * 4, id="lazy-nested-item"),
+        pytest.param(
+            "> | a | b |\n> |---|---|\nA | B\n--- | ---\nx | y",
+            [True] * 5,
+            id="quote-table-then-new-table",
+        ),
+        pytest.param(
+            "- | a | b |\n  |---|---|\nA | B\n--- | ---\nx | y",
+            [True] * 5,
+            id="item-table-then-new-table",
+        ),
+        pytest.param(
+            "> para\nlazy\n> a | b\n> |---|---|\n> x | y",
+            [False, False, True, True, True],
+            id="lazy-then-requote",
+        ),
+        pytest.param(
+            "> para\nlazy\n\nA | B\n--- | ---", [False] * 3 + [True] * 2, id="lazy-then-blank"
+        ),
         pytest.param("intro\na | b\n---|---\nx | y", [False, True, True, True], id="after-para"),
         pytest.param("| a | b |\n|---|---|\n\n| x | y |", [True, True, False, False], id="blank"),
         pytest.param("| a | b |\n|---|---|\n# H\nprose", [True, True, False, False], id="heading"),
