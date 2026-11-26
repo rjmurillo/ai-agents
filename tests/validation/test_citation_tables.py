@@ -27,6 +27,10 @@ def _rows(text: str) -> list[bool]:
         pytest.param("a | b\n-\t| -\nx | y", [False] * 3, id="dash-tab-is-a-list-item"),
         pytest.param("a | b\n---\t| ---\nx | y", [True] * 3, id="tab-in-delimiter"),
         *(
+            pytest.param(f"| A |\n|{space}--- |\n| row |", [True] * 3, id=f"ascii-space[{space!r}]")
+            for space in ("\f", "\v")
+        ),
+        *(
             pytest.param(
                 f"| A |\n|{space}--- |\n| row |", [False] * 3, id=f"delimiter-space[{space!r}]"
             )

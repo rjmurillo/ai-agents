@@ -29,8 +29,9 @@ from typing import NamedTuple
 _QUOTE_MARKER = re.compile(r" {0,3}> ?")
 _QUOTE_MARKERS = re.compile(r"^(?: {0,3}> ?)*")
 _LEADING_WHITESPACE = re.compile(r"^[ \t]*")
-# A GFM table delimiter cell: dashes with optional alignment colons.
-_DELIMITER_CELL = re.compile(r"^\s*:?-+:?\s*$")
+# A GFM table delimiter cell: dashes with optional alignment colons. Only
+# ASCII whitespace may pad it; GitHub reads a no-break space as content.
+_DELIMITER_CELL = re.compile(r"^[ \t\r\f\v]*:?-+:?[ \t\r\f\v]*$")
 _CELL_PIPE = re.compile(r"(?<!\\)\|")
 # A thematic break. Beats a list item on `- - -` and `* * *`.
 _BREAK = re.compile(
@@ -151,10 +152,15 @@ def _split_line(line: str, limit: int | None = None) -> tuple[int, str]:
 
 
 def _table_cells(body: str) -> list[str] | None:
-    """Split a table-shaped body into cells, or return None without a pipe."""
-    text = body.strip()
+    """Split a table-shaped body into cells, or return None without a pipe.
+
+    A lone `|` is both the leading and the trailing pipe, so it has no cells.
+    """
+    text = body.strip(" \t\r\f\v")
     if not _CELL_PIPE.search(text):
         return None
+    if text == "|":
+        return []
     if text.startswith("|"):
         text = text[1:]
     if text.endswith("|") and not text.endswith("\\|"):
@@ -168,11 +174,15 @@ def _delimiter_cells(body: str) -> list[str] | None:
     A one-cell delimiter may drop its pipes, but only with an alignment
     colon: bare dashes are a setext underline or a thematic break.
     """
+    # `- | -` opens a list item, which interrupts the header paragraph.
+    marker = _LIST_ITEM.match(body.lstrip(" "))
+    if marker and marker.group("gap"):
+        return None
     cells = _table_cells(body)
     if cells is None:
         text = body.strip()
         cells = [text] if ":" in text else None
-    if cells is None or not all(_DELIMITER_CELL.match(cell) for cell in cells):
+    if not cells or not all(_DELIMITER_CELL.match(cell) for cell in cells):
         return None
     return cells
 
