@@ -210,6 +210,18 @@ def _rows(text: str) -> list[bool]:
             [False, True, True] + [False] * 3,
             id="indented-header-then-empty-item",
         ),
+        pytest.param(
+            "-\ta | b\nx | y\n\ta | b\n  |---|---|", [False] * 4, id="tab-gap-sets-item-column"
+        ),
+        pytest.param("-\ta | b\n  |---|---|", [False] * 2, id="tab-gap-delimiter-is-lazy"),
+        pytest.param("-\ta | b\n    |---|---|", [True] * 2, id="tab-gap-delimiter-in-item"),
+        pytest.param("\x0c\n:-:", [True] * 2, id="form-feed-header-cell"),
+        pytest.param("\u00a0\n:-:", [True] * 2, id="nbsp-header-cell"),
+        pytest.param(
+            "\x0c\n:-:\n- \n   |---|---|\n--- | ---",
+            [True, True] + [False] * 3,
+            id="form-feed-header-then-empty-item",
+        ),
         pytest.param("intro\na | b\n---|---\nx | y", [False, True, True, True], id="after-para"),
         pytest.param("| a | b |\n|---|---|\n\n| x | y |", [True, True, False, False], id="blank"),
         pytest.param("| a | b |\n|---|---|\n# H\nprose", [True, True, False, False], id="heading"),
@@ -400,3 +412,9 @@ def test_many_list_items_are_classified_in_linear_time() -> None:
     lines = [f"{' ' * (2 * depth)}- item {depth}" for depth in range(1500)]
     lines += ["| a |", "|---|", "| x |"]
     _assert_linear(lines, len(lines) - 1)
+
+
+def test_lazy_lines_under_deep_nesting_are_classified_in_linear_time() -> None:
+    """A lazy line keeps every open item without walking the item stack."""
+    lines = [f"{'  ' * depth}- item {depth}" for depth in range(1500)]
+    _assert_linear(lines + ["lazy"] * 20_000, 0)
