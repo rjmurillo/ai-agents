@@ -120,6 +120,7 @@ class _Unit(NamedTuple):
 
     key: tuple[int, int]  # (quote depth, list item identity)
     body: str
+    lazy: bool  # left the previous line's container mid-paragraph
 
 
 def _quote_split(line: str, limit: int | None = None) -> tuple[int, str]:
@@ -250,13 +251,27 @@ class _Scanner:
             depth, body = _split_line(line)
             blank = not body.strip()
             self._leave_items(depth, body, blank)
+        opened = self._next_ident
         inner = body if blank else self._enter_items(body, depth)
         key = (depth, self._owner())
         if not inner.strip() or self._starts_block(inner, depth, key):
             self._prev_key = None
             return None
+        lazy = self._left_container(key, opened == self._next_ident)
         self._prev_key = key
-        return _Unit(key, inner)
+        return _Unit(key, inner, lazy)
+
+    def _left_container(self, key: tuple[int, int], no_new_item: bool) -> bool:
+        """Return whether a text line dropped out of the previous line's container.
+
+        Such a line is a lazy continuation of the paragraph above when that
+        line was paragraph text, so it cannot open a table.
+        """
+        prev = self._prev_key
+        if prev is None or prev == key or not no_new_item:
+            return False
+        open_items = {item.ident for item in self._items}
+        return prev[0] > key[0] or (prev[1] != 0 and prev[1] not in open_items)
 
     def _owner(self) -> int:
         """Return the identity of the innermost open list item, 0 for none."""
@@ -371,9 +386,11 @@ def _table_rows(lines: list[str]) -> list[bool]:
         end = start
         while end + 1 < len(lines) and (nxt := units[end + 1]) is not None and nxt.key == first.key:
             end += 1
-        # The first header and delimiter pair opens the table, which then
-        # runs to the end of the block.
-        _mark_table(units, rows, start, end)
+        # A lazy block continues the paragraph above it, unless that line was
+        # a table row. Otherwise the first header and delimiter pair opens the
+        # table, which then runs to the end of the block.
+        if not (first.lazy and not rows[start - 1]):
+            _mark_table(units, rows, start, end)
         start = end + 1
     return rows
 
