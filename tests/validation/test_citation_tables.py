@@ -37,6 +37,11 @@ def _rows(text: str) -> list[bool]:
             for space in ("\u00a0", "\u3000", "\x1f", "\x85")
         ),
         pytest.param("|\n|---|\n| row |", [False] * 3, id="lone-pipe-header-has-no-cells"),
+        *(
+            pytest.param(f"| a |\n{row}\n| x |", [False] * 3, id=f"one-cell-delimiter-pad[{row!r}]")
+            for row in ("\u00a0:-:", ":-:\u00a0", "\u3000:-:", ":-:\u3000")
+        ),
+        pytest.param("| a |\n :-:\t\n| x |", [True] * 3, id="one-cell-delimiter-ascii-pad"),
         pytest.param("|\n|\n| row |", [False] * 3, id="lone-pipe-is-no-delimiter"),
         pytest.param("||\n|---|\n| row |", [True] * 3, id="empty-cell-header"),
         pytest.param("> para\nA | B\n--- | ---\nx | y", [False] * 4, id="lazy-quote-paragraph"),
