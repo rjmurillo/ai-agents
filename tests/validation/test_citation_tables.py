@@ -91,6 +91,7 @@ def _rows(text: str) -> list[bool]:
         ),
         pytest.param("> para\n\u00a0\nA | B\n--- | ---", [False] * 4, id="nbsp-line-is-text"),
         pytest.param("- item\n\x0c\na | b\n|---|---|", [False] * 4, id="form-feed-line-is-text"),
+        pytest.param("- item\n\x0b\na | b\n|---|---|", [False] * 4, id="vertical-tab-line-is-text"),
         pytest.param(
             "> para\n\u3000\nA | B\n--- | ---", [False] * 4, id="ideographic-space-line-is-text"
         ),
