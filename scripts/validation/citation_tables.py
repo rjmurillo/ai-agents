@@ -40,8 +40,7 @@ _SETEXT = re.compile(r"^ {0,3}(?:=+|-+)[ \t\r]*$")
 _LIST_ITEM = re.compile(r"^(?P<marker>[-+*]|\d{1,9}[.)])(?:(?P<gap>[ \t]+)(?=\S)|[ \t\r]*$)")
 # Markers read per line, capped so a hostile `- - - - ...` costs bounded work.
 _MAX_MARKERS = 8
-# A fence opener, and its closer. A backtick fence's info string holds no
-# backtick, so a row opening with ```x``` stays a row.
+# A fence opener and closer. A backtick info string has no backtick: ```x``` is text.
 _FENCE_OPEN = re.compile(r"^ {0,3}(?:(?P<tick>`{3,})[^`]*|(?P<tilde>~{3,}).*)$")
 _FENCE_CLOSE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})[ \t\r]*$")
 # Non-HTML block starts that end a table: an ATX heading (citation_anchors.
@@ -137,10 +136,10 @@ def _expand_leading_tabs(body: str) -> str:
     return prefix.expandtabs(4) + body[len(prefix) :] if "\t" in prefix else body
 
 
-def _split_line(line: str, limit: int | None = None) -> tuple[int, str]:
-    """Return a line's quote depth and its content with leading tabs expanded."""
+def _split_line(line: str, limit: int | None = None) -> tuple[int, str, int]:
+    """Return a line's quote depth, its content with leading tabs expanded, and its column."""
     depth, body = _quote_split(line, limit)
-    return depth, _expand_leading_tabs(body)
+    return depth, _expand_leading_tabs(body), len(line) - len(body)
 
 
 def _table_cells(body: str) -> list[str] | None:
@@ -233,11 +232,12 @@ class _Scanner:
         self._table_key: tuple[int, int] | None = None  # container of an open table
         self._para_key: tuple[int, int] = (0, 0)  # container the open paragraph started in
         self._barred = False  # a failed delimiter bars tables in this paragraph
+        self._col = 0  # the line column where the current line's quote body starts
 
     def classify(self, line: str) -> int:
         """Return what a line is to a table: `_NOT_ROW`, `_ROW`, or `_OPENS`."""
         raw = self._raw
-        depth, body = _split_line(line, raw.depth if raw else None)
+        depth, body, self._col = _split_line(line, raw.depth if raw else None)
         blank = _is_blank(body)
         kept = self._kept_items(depth, body, blank)
         if self._lazy_line(kept, depth, body, blank):
@@ -248,7 +248,7 @@ class _Scanner:
             return _NOT_ROW
         if raw:
             # The raw block ended on this line, so its quote cap no longer applies.
-            depth, body = _split_line(line)
+            depth, body, self._col = _split_line(line)
             blank = _is_blank(body)
             del self._items[self._kept_items(depth, body, blank) :]
         para_open = self._para
@@ -355,7 +355,7 @@ class _Scanner:
                 or (level == 0 and para_open and not _interrupts(marker))
             ):
                 return rest
-            rest, gap = _expand_gap(rest, marker, self._base() + indent)
+            rest, gap = _expand_gap(rest, marker, self._col + self._base() + indent)
             width = indent + len(marker.group("marker")) + (gap if 1 <= gap <= 4 else 1)
             self._items.append(_Item(self._next_ident, depth, self._base() + width))
             self._next_ident += 1
