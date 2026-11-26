@@ -223,6 +223,24 @@ def _rows(text: str) -> list[bool]:
             ">-\ta | b\n>       |---|---|", [True] * 2, id="quote-no-space-tab-gap-in-item"
         ),
         pytest.param(">-\ta | b\n>   |---|---|", [False] * 2, id="quote-no-space-tab-gap-is-lazy"),
+        pytest.param(
+            "> a | b\n> \t-\ta | b\n> |---|---|", [False] * 3, id="quote-space-tab-item-is-lazy"
+        ),
+        pytest.param(
+            "> \t-\ta | b\n\x0b\n:-:", [False] * 3, id="quote-space-tab-item-then-lazy-header"
+        ),
+        pytest.param(
+            ">\t-\ta | b\n>       |---|---|", [True] * 2, id="quote-tab-gives-marker-one-column"
+        ),
+        pytest.param(
+            ">\t-\ta | b\n>      |---|---|", [False] * 2, id="quote-tab-item-delimiter-is-code"
+        ),
+        pytest.param(">\tx | y\n> |---|---|", [True] * 2, id="quote-tab-before-header"),
+        pytest.param(
+            "> para\n>\t  x | y\n> |---|---|",
+            [False, True, True],
+            id="quote-tab-continuation-heads-table",
+        ),
         pytest.param("\x0c\n:-:", [True] * 2, id="form-feed-header-cell"),
         pytest.param("\u00a0\n:-:", [True] * 2, id="nbsp-header-cell"),
         pytest.param(
