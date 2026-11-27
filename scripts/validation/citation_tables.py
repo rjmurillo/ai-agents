@@ -229,7 +229,7 @@ class _Scanner:
         raw = self._raw
         depth, body, self._col = _split_line(line, raw.depth if raw else None)
         blank = _is_blank(body)
-        held = self._held_quote(line, depth)
+        held = self._held_quote(line, depth)  # before the line closes any item
         kept = self._kept_items(depth, body, blank)
         if self._lazy_line(kept, depth, body, blank):
             return _NOT_ROW
@@ -258,12 +258,10 @@ class _Scanner:
             self._prev_key, self._prev_body = key, inner
             return _ROW
         self._table_key = None
-        kind = self._paragraph_line(key, inner, para_open, opened != self._next_ident)
-        self._barred = self._barred or held
-        return kind
+        return self._paragraph_line(key, inner, para_open, opened != self._next_ident, held)
 
     def _paragraph_line(
-        self, key: tuple[int, int], inner: str, para_open: bool, new_item: bool
+        self, key: tuple[int, int], inner: str, para_open: bool, new_item: bool, held: bool
     ) -> int:
         """Classify a line outside any open table: it may open one, or bar one."""
         # A new list item, a deeper quote, or a quote inside an item starts a
@@ -277,6 +275,7 @@ class _Scanner:
         continues = para_open and not new_container
         if not continues:
             self._para_key, self._barred = key, False
+        self._barred = self._barred or held  # a held quote's paragraph opens no table
         in_paragraph = continues and key == self._para_key
         kind = _NOT_ROW
         if in_paragraph and self._prev_key == key and _opens_table(self._prev_body, inner):
@@ -421,6 +420,7 @@ def _is_lazy_text(rest: str) -> bool:
         or _FENCE_OPEN.match(rest)
         or _html_start(rest, False)[0]
         or _INTERRUPTER.match(rest)
+        or _QUOTE_MARKER.match(rest)
     )
 
 
