@@ -168,6 +168,11 @@ _TRUTH_TABLE: list[tuple[str, list[bool], str]] = [
     ("1. x\n    1. y\n    > n\n       a | b\n       |-|-|", [False] * 5, "ordered-ends-inner"),
     ("- x\n    - y\n     >n\n      a | b\n      |-|-|", [False] * 5, "deeper-quote-ends-inner"),
     ("- x\n    - y\n    z\n      a | b\n      |-|-|", [False] * 3 + [True] * 2, "lazy-keeps-inner"),
+    (">- x\n>\t>\n>\t>a|b\n>>-|-", [False] * 4, "tab-held-quote-bars-its-lines"),
+    ("> - x\n> \t>\n> \ta | b\n> -|-", [False] * 4, "tab-held-quote-bars-item-lines"),
+    ("- x\n  > q\n  >\n  > a | b\n> |-|-|", [False] * 5, "held-quote-blank-then-outer"),
+    ("- x\n  > q\n  > # h\n  > a | b\n> |-|-|", [False] * 5, "held-quote-heading-then-outer"),
+    ("- x\n  > q\n\n> > a | b\n> > |-|-|", [False] * 3 + [True] * 2, "quote-after-held-item"),
     ("\x0c\n:-:", [True] * 2, "form-feed-header-cell"),
     ("\u00a0\n:-:", [True] * 2, "nbsp-header-cell"),
     (
