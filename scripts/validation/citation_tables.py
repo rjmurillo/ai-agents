@@ -10,8 +10,8 @@ and no table opens in a blockquote a list item holds (`- > a | b`). A `>`
 indented to an item's content column ends the item, and that quote opens no
 table; an empty item stays open past a blank line, though GFM closes it. A
 lazy line, or a delimiter-shaped line after another paragraph, never heads a
-table. Sweeps of 2,782,511 documents against cmark-gfm on 2026-11-26 found 43
-with a false table row: 36 from the item limits, 7 after a table the module
+table. Sweeps of 2,782,511 documents against cmark-gfm on 2026-11-27 found 42
+with a false table row: 35 from the item limits, 7 after a table the module
 misses. Other misses read rows as prose, the safe side.
 """
 
@@ -184,8 +184,7 @@ def _header_cells(body: str, delimiter_cells: list[str]) -> list[str] | None:
 
 def _opens_table(header: str, delimiter: str) -> bool:
     """Return whether two bodies are a GFM table header and delimiter row."""
-    # Four columns of indent make the delimiter text. The header is already
-    # paragraph text, since an indented line cannot start a paragraph.
+    # An indented delimiter is text. An indented header cannot start a paragraph.
     if _is_indented(delimiter):
         return False
     delim_cells = _delimiter_cells(delimiter)
@@ -223,6 +222,7 @@ class _Scanner:
         self._para_key: tuple[int, int] = (0, 0)  # container the open paragraph started in
         self._barred = False  # a failed delimiter bars tables in this paragraph
         self._col = 0  # the line column where the current line's quote body starts
+        self._ghost: tuple[int, int] | None = None  # depth, offset: an item a held quote closed
 
     def classify(self, line: str) -> int:
         """Return what a line is to a table: `_NOT_ROW`, `_ROW`, or `_OPENS`."""
@@ -237,14 +237,12 @@ class _Scanner:
         if raw and self._in_raw(depth, body, blank):
             self._end_block()
             return _NOT_ROW
-        if raw:
-            # The raw block ended on this line, so its quote cap no longer applies.
+        if raw:  # the raw block ended on this line, so its quote cap no longer applies
             depth, body, self._col = _split_line(line)
             blank = _is_blank(body)
             del self._items[self._kept_items(depth, body, blank) :]
         para_open = self._para
-        # cmark-gfm asks whether the matched container holds the open
-        # paragraph, so a lazy line's paragraph blocks no list item or HTML.
+        # cmark-gfm asks if the matched container holds the paragraph: a lazy one blocks nothing.
         para_here = para_open and (depth, self._owner()) == self._para_key
         opened = self._next_ident
         inner = body if blank else self._enter_items(body, depth, para_here)
@@ -264,9 +262,8 @@ class _Scanner:
         self, key: tuple[int, int], inner: str, para_open: bool, new_item: bool, held: bool
     ) -> int:
         """Classify a line outside any open table: it may open one, or bar one."""
-        # A new list item, a deeper quote, or a quote inside an item starts a
-        # new paragraph. Any other line continues it, lazily when it sits
-        # outside the paragraph's container.
+        # A new item, a deeper quote, or a quote in an item starts a new paragraph.
+        # Any other line continues it, lazily outside the paragraph's container.
         new_container = (
             new_item
             or key[0] > self._para_key[0]
@@ -275,7 +272,7 @@ class _Scanner:
         continues = para_open and not new_container
         if not continues:
             self._para_key, self._barred = key, False
-        self._barred = self._barred or held  # a held quote's paragraph opens no table
+        self._barred = self._barred or held  # a held quote's lines open no table
         in_paragraph = continues and key == self._para_key
         kind = _NOT_ROW
         if in_paragraph and self._prev_key == key and _opens_table(self._prev_body, inner):
@@ -286,8 +283,7 @@ class _Scanner:
             self._end_block()
             return _NOT_ROW
         elif para_open and _delimiter_cells(inner) is not None:
-            # A delimiter row that fails to open a table bars every later one
-            # in its paragraph, across lazy lines too.
+            # A failed delimiter row bars later ones in its paragraph, across lazy lines.
             self._barred = True
         self._para = self._table_key is None and (continues or not _is_indented(inner))
         self._prev_key, self._prev_body = key, inner
@@ -321,11 +317,15 @@ class _Scanner:
         return (depth, -self._owner())
 
     def _held_quote(self, line: str, depth: int) -> bool:
-        """Return whether a new quote sits in an open item: its paragraph opens no table."""
-        if not self._items or self._items[-1].depth >= depth:
-            return False
-        rest = _split_line(line, self._items[-1].depth)[1]
-        return len(rest) - len(rest.lstrip(" ")) >= self._items[0].offset
+        """Return whether a line sits in an item a held quote closed: it opens no table."""
+        if self._items and self._items[-1].depth < depth:
+            self._ghost = (self._items[-1].depth, self._items[0].offset)
+        if self._ghost:
+            rest = _split_line(line, self._ghost[0])[1]
+            indent = len(rest) - len(rest.lstrip(" "))
+            if depth < self._ghost[0] or (not _is_blank(rest) and indent < self._ghost[1]):
+                self._ghost = None
+        return self._ghost is not None
 
     def _kept_items(self, depth: int, body: str, blank: bool) -> int:
         """Count the items a line keeps open. All share one quote depth; offsets rise."""
