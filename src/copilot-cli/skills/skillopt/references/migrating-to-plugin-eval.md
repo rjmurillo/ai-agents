@@ -87,4 +87,23 @@ The repository converter for the scenario corpora is
 `convert_skill_scenarios.py`, added by PR C1. It does not exist in
 a vendored install of this skill.
 
+## Command reference
+
+`run --plugin-root PLUGIN --cases-dir CASES --work-dir FRESH --ledger L --stage S
+--skill NAME --kind baseline|trust|candidate --judge-model M` copies the plugin
+and cases into a scratch root, reserves spend in the ledger, runs the host with
+`--no-publish`, settles the cost, and writes `FRESH/aggregate-result.json`.
+
+| Step | Command |
+|------|---------|
+| Spend cap | `ledger-init --ceiling-usd N --stage NAME=CAP`, `ledger-status`, `ledger-close` |
+| Trust, before the first candidate | `trust headline`, `floor`, `probe`, `oracle`, `served-model`, `spot-check` |
+| Failure classes | `taxonomy --result R`: genuine, timeout, harness_or_serving, refusal, grader_error |
+| Proposer evidence | `traces --split train` (`--split sel` is for the gate process only, `--role evaluator`) |
+| Acceptance | `plugin-gate --mode regress\|hillclimb\|cost`: no stable pass-to-fail flip, no flake over 0.4, gain above the noise floor |
+| Record | `receipt-write` (schema 2) then `receipt-check` against the stored aggregate |
+
+The manifest needs at least 3 gated `sel` cases and a `split_fingerprint`.
+Each `manifesto/2` entry needs a one-line `idea`.
+
 <!-- vendor-portability: declared. This page names convert_skill_scenarios.py (by file name only) as a repository tool added by PR C1. A vendored install has no such script; the manual conversion steps above are self-contained and the name is provenance only. -->

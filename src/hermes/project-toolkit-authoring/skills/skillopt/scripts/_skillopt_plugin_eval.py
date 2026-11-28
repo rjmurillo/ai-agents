@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -216,6 +217,7 @@ def run_pass(
     assert_no_publish(command)
     result_path = root / JSON_NAME
     try:
+        sys.stdout.flush()
         subprocess.run(command, cwd=root, check=False, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         raise ExternalError(f"claude plugin eval exceeded {timeout}s; reservation stands") from exc
