@@ -426,6 +426,19 @@ class TestPluginRun:
         state = pe.ledger_state(pe._read_lines(Path(argv[argv.index("--ledger") + 1])))
         assert state["open_passes"] == [] and state["total_usd"] == 0
 
+    def test_unreadable_copied_tree_settles_the_reservation(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        argv = self._setup(tmp_path, monkeypatch)
+
+        def vanished(*a, **kw):
+            raise OSError("prompt.md vanished")
+
+        monkeypatch.setattr(pcli, "corpus_sha256", vanished)
+        assert skillopt.main(argv) != 0
+        state = pe.ledger_state(pe._read_lines(Path(argv[argv.index("--ledger") + 1])))
+        assert state["open_passes"] == [] and state["total_usd"] == 0
+
     def test_reused_work_dir_refuses_before_any_reservation(
         self, tmp_path: Path, monkeypatch
     ) -> None:

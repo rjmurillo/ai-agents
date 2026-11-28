@@ -33,9 +33,11 @@ before you move a corpus.
    (`SKILL.md` and `references/`), `cases_sha256` (equals the manifest
    `corpus_sha256`), `split_fingerprint`, `aggregate_sha256`, `claude_version`,
    `served_model`, `served_model_verified`, `gate`, `trust`, `cost_usd`,
-   `judge_model`, `pass_kind`. The first whole-corpus candidate pass for one skill
-   tree sets the verdict. Later passes of that tree are diagnostic. After three
-   first passes the owner decides.
+   `judge_model`, `pass_kind`. The receipt does not record pass order. The rule
+   that the first whole-corpus candidate pass for one skill tree sets the verdict
+   is implemented by `verdict_pass`; no command enforces it yet, and the
+   repository evidence gate (PR C1.5) will. After three first passes the owner
+   decides.
 9. **`skillopt-manifesto/2` requires `idea`.** One line, at most 200 characters,
    unique across entries. `/1` manifestos stay valid and carry no `idea`.
 10. **Proposers read train only.** `traces --split sel` exits 2 unless
@@ -124,7 +126,8 @@ and a baseline with fewer than half of its cases stable. Under `hillclimb` these
 checks read the `sel` cases only; `regress` and `cost` read every gated case.
 Unstable or missing baseline cases do not count toward the gain. A candidate
 case that fails every run is not flaky: it blocks only as a flip from a stable
-baseline pass. Then each mode adds its own rule:
+baseline pass, except on the security tier, where it also fails the rule that
+every one of the 5 runs must pass. Then each mode adds its own rule:
 
 - `regress`: nothing more. A gain is allowed and not required.
 - `hillclimb`: the `sel` mean gain must be strictly above a valid noise floor.

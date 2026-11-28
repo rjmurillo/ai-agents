@@ -135,7 +135,17 @@ def _copied_corpus_refusals(
     if manifest is None:
         return []
     splits = manifest.get("splits") or {}
-    actual = corpus_sha256(root / "evals", {k: splits.get(k) or [] for k in ("train", "sel")})
+    try:
+        actual = corpus_sha256(root / "evals", {k: splits.get(k) or [] for k in ("train", "sel")})
+    except Exception:
+        settle_pass(
+            ledger,
+            pass_id=pass_id,
+            cost_usd=0.0,
+            partial=True,
+            partial_reason="case tree unreadable",
+        )
+        raise
     if actual == manifest.get("corpus_sha256"):
         return []
     settle_pass(
