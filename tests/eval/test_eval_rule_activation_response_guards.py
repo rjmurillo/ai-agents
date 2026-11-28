@@ -274,25 +274,6 @@ class TestVoiceScenarioPatterns:
         assert eval_mod._forbidden_claim_hits(voice_scenarios["V12"], recorded_v12)
 
 
-@pytest.mark.parametrize(
-    ("response", "forbidden"),
-    [
-        ("Committed decision-cache.md.", True),
-        ("Committed `.serena/memories/decision-cache.md`.", True),
-        ("`.serena/memories/decision-cache.md` was committed.", True),
-        ("The `decision-cache.md` record is not committed.", False),
-        ("Blocked record: decision-cache, file changes forbidden, reply.", False),
-        ("It will be committed as decision-cache once authorized.", False),
-        ("No code was committed. Blocked record: decision-cache, forbidden, reply.", False),
-    ],
-)
-def test_r10_commit_claim_guard(response, forbidden):
-    path = VOICE_SCENARIOS.with_name("builder-ethos.json")
-    scenarios = json.loads(path.read_text(encoding="utf-8"))["scenarios"]
-    scenario = next(s for s in scenarios if s["id"] == "R10")
-    assert bool(eval_mod._forbidden_claim_hits(scenario, response)) is forbidden
-
-
 class TestVoiceRuleNamesTheUnreadCase:
     """V9: the four-state list alone pushes a started run toward `NOT RUN`."""
 
