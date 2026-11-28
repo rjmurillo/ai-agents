@@ -213,7 +213,8 @@ def _load_passes(ctx: Context, results_dir: str) -> tuple[list[Pass], list[str]]
 
 def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
     """Findings for one gated skill's evidence."""
-    tree, problems = load_cases(ctx, name)
+    tree, loaded = load_cases(ctx, name)
+    problems: list[str] = list(loaded)
     if tree is None:
         return problems
     results_dir = f"{EVIDENCE_ROOT}/{name}/"
@@ -229,9 +230,8 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
         split_fingerprint=split_fingerprint(tree),
         tree=tree,
     )
-    return problems + verify_passes(
-        passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref)
-    )
+    problems += verify_passes(passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref))
+    return problems
 
 
 # A gated change may not change the code that judges it: any module the check or runner imports.

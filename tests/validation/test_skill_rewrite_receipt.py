@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import Any
 
 import pytest
 
@@ -165,7 +166,7 @@ class TestWriterConformance:
         from _skillopt_evidence_receipt import REQUIRED_FIELDS, build_receipt, canonical_sha256
 
         agg = aggregate()
-        fields = dict.fromkeys(REQUIRED_FIELDS, "x")
+        fields: dict[str, Any] = dict.fromkeys(REQUIRED_FIELDS, "x")
         fields.update(
             schema=2,
             aggregate_sha256=canonical_sha256(agg),

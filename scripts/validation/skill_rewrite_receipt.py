@@ -292,7 +292,8 @@ def _pass_findings(
             problems.append(
                 f"{where}: base_commit {r['base_commit']} is not an ancestor of the base ref"
             )
-    suite = p.aggregate.get("suite") if isinstance(p.aggregate.get("suite"), dict) else {}
+    raw_suite = p.aggregate.get("suite")
+    suite: dict[str, Any] = raw_suite if isinstance(raw_suite, dict) else {}
     if suite.get("judgeModel") != r["judge_model"]:
         problems.append(f"{where}: judge_model differs from the aggregate suite.judgeModel")
     if suite.get("ablation") != r["ablation"]:
