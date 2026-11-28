@@ -29,17 +29,6 @@ from tests.validation.skill_rewrite_helpers import (
 __all__ = ["repo"]
 
 
-def _receipt(root: Path) -> dict:
-    return json.loads((root / EVID / "receipt.json").read_text(encoding="utf-8"))
-
-
-def _rewrite_receipt(root: Path, **over: object) -> None:
-    doc = _receipt(root)
-    doc.update(over)
-    write(root, f"{EVID}/receipt.json", json.dumps(doc))
-    commit(root, "edit receipt")
-
-
 def test_passing_receipt_clears_the_gate(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code, out = run_gated(repo, capsys)
     assert code == 0, out
@@ -51,7 +40,7 @@ def test_gated_change_without_a_receipt_fails(
 ) -> None:
     code, out = run_gated(repo, capsys, evidence=False)
     assert code == 1
-    assert "receipt.json does not exist at HEAD" in out
+    assert "no pass directory holds a receipt.json" in out
 
 
 def test_ungated_change_needs_no_receipt(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -65,19 +54,25 @@ def test_missing_claude_version_fails(repo: Path, capsys: pytest.CaptureFixture[
     driver_change(repo)
     commit_evidence(repo, claude_version="")
     code, out = run(repo, capsys)
-    assert code == 1 and "claude_version is missing or empty" in out
+    assert code == 1 and "receipt claude_version must be a nonempty string" in out
 
 
 def test_schema_one_receipt_is_refused(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     driver_change(repo)
     commit_evidence(repo, schema=1)
     code, out = run(repo, capsys)
-    assert code == 1 and "reads schema 2 only" in out
+    assert code == 1 and "receipt schema must be 2" in out
 
 
-@pytest.mark.parametrize(
-    "key", ["prompt_surface_sha256", "skill_tree_sha256", "cases_sha256", "split_fingerprint"]
-)
+_HASH_FINDING = {
+    "prompt_surface_sha256": "prompt_surface_sha256 does not match the head surface",
+    "skill_tree_sha256": "no whole-corpus candidate pass holds the head skill tree",
+    "cases_sha256": "cases_sha256 does not match the case tree at HEAD",
+    "split_fingerprint": "split_fingerprint does not match the case tree at HEAD",
+}
+
+
+@pytest.mark.parametrize("key", sorted(_HASH_FINDING))
 def test_a_hash_that_the_tree_does_not_recompute_fails(
     repo: Path, capsys: pytest.CaptureFixture[str], key: str
 ) -> None:
@@ -85,7 +80,7 @@ def test_a_hash_that_the_tree_does_not_recompute_fails(
     over: dict[str, Any] = {key: "0" * 64}
     commit_evidence(repo, **over)
     code, out = run(repo, capsys)
-    assert code == 1 and f"{key} is {'0' * 64}" in out
+    assert code == 1 and _HASH_FINDING[key] in out
 
 
 def test_a_script_edit_changes_the_skill_tree_hash(
@@ -96,7 +91,7 @@ def test_a_script_edit_changes_the_skill_tree_hash(
     write(repo, "src/claude/skills/demo/scripts/helper.py", "x = 1\n")
     commit(repo, "script")
     code, out = run(repo, capsys)
-    assert code == 1 and "skill_tree_sha256" in out
+    assert code == 1 and _HASH_FINDING["skill_tree_sha256"] in out
 
 
 def test_aggregate_hash_mismatch_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -155,7 +150,7 @@ def test_a_pass_to_fail_flip_blocks(repo: Path, capsys: pytest.CaptureFixture[st
     commit_evidence(repo, after={"S1": "FFF"}, gate={"verdict": "PASS"})
     code, out = run(repo, capsys)
     assert code == 1 and "flip pass to fail: S1" in out
-    assert "gate.verdict says 'PASS' but the aggregates recompute to 'FAIL'" in out
+    assert "gate.verdict says 'PASS' but the passes recompute to 'FAIL'" in out
 
 
 def test_forty_percent_flake_blocks(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -217,7 +212,7 @@ def test_case_edit_in_the_same_commit_as_the_skill_fails(
 def test_editing_a_stored_aggregate_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     driver_change(repo)
     commit_evidence(repo)
-    path = repo / EVID / "aggregate-pass-1.json"
+    path = repo / EVID / "pass-1-candidate" / "aggregate-result.json"
     path.write_text(path.read_text(encoding="utf-8") + " ", encoding="utf-8")
     commit(repo, "edit aggregate")
     code, out = run(repo, capsys)

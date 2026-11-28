@@ -7,7 +7,6 @@ the host ``claude plugin eval --json`` shape the gate reads.
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import json
 import subprocess
@@ -25,6 +24,7 @@ import check_skill_rewrite_evidence as checker
 import skill_rewrite_cases as cases_mod
 import skill_rewrite_receipt as receipt_mod
 import skill_rewrite_skills as skills_mod
+from _skillopt_evidence_receipt import canonical_sha256
 
 __all__ = [
     "CASES",
@@ -133,7 +133,7 @@ def repo(tmp_path: Path) -> Path:
 
 
 def _run_dict(token: str) -> dict[str, Any]:
-    """One with-arm run. P pass, F fail, T timeout, R refusal, U expected grader unscored."""
+    """One with-arm run. P pass, F fail, T aborted, U expected grader unscored."""
     scored = token != "U"
     ok = token == "P"
     run: dict[str, Any] = {
@@ -143,9 +143,7 @@ def _run_dict(token: str) -> dict[str, Any]:
         ]
     }
     if token == "T":
-        run["runClass"] = "timeout"
-    if token == "R":
-        run["runClass"] = "refusal"
+        run["aborted"] = True
     return run
 
 
@@ -176,8 +174,48 @@ def aggregate(table: dict[str, str] | None = None, n: int = 8, **over: Any) -> d
     return doc
 
 
-def _sha(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def pass_receipt(
+    root: Path,
+    git_: Any,
+    ref: str,
+    agg: dict[str, Any],
+    kind: str,
+    **over: Any,
+) -> dict[str, Any]:
+    """A schema-2 receipt in the shape the skillopt adapter writes, bound to *agg*."""
+    tree = cases_mod.read_tree(git_, "HEAD", "demo")
+    skill_dir = "src/claude/skills/demo"
+    receipt: dict[str, Any] = {
+        "schema": 2,
+        "skill": "demo",
+        "prompt_surface_sha256": checker.prompt_surface_sha256(git_, ref, skill_dir),
+        "skill_tree_sha256": checker.skill_tree_sha256(git_, ref, skill_dir),
+        "cases_sha256": cases_mod.corpus_sha256(tree),
+        "split_fingerprint": cases_mod.split_fingerprint(tree),
+        "base_commit": git(root, "rev-parse", "main"),
+        "claude_version": CLAUDE_VERSION,
+        "served_model": "claude-opus-5-5",
+        "served_model_verified": True,
+        "ablation": "none",
+        "runs": 6,
+        "aggregate_sha256": canonical_sha256(agg),
+        "gate": {"verdict": "PASS"},
+        "trust": {
+            "floor": {"valid": True},
+            "probe": {"passed": True},
+            "oracle": {"ok": True},
+        },
+        "cost_usd": 1.5,
+        "judge_model": JUDGE,
+        "pass_kind": kind,
+    }
+    receipt.update(over)
+    return receipt
+
+
+def write_pass(root: Path, name: str, agg: dict[str, Any], receipt: dict[str, Any]) -> None:
+    write(root, f"{EVID}/{name}/aggregate-result.json", json.dumps(agg))
+    write(root, f"{EVID}/{name}/receipt.json", json.dumps(receipt))
 
 
 def commit_evidence(
@@ -188,46 +226,16 @@ def commit_evidence(
     n: int = 8,
     **over: Any,
 ) -> str:
-    """Commit a baseline, one candidate pass, and a receipt whose hashes match the tree."""
+    """Commit a baseline pass and a candidate pass whose hashes match the trees.
+
+    *over* overrides receipt fields on the candidate (deciding) pass only.
+    """
     git_ = skills_mod.Git(root)
-    tree = cases_mod.read_tree(git_, "HEAD", "demo")
-    files = {
-        f"{EVID}/aggregate-baseline.json": json.dumps(aggregate(before, n)),
-        f"{EVID}/aggregate-pass-1.json": json.dumps(aggregate(after, n)),
-    }
-    for rel, text in files.items():
-        write(root, rel, text)
-    entries: list[dict[str, Any]] = [
-        {"role": "baseline", "path": f"{EVID}/aggregate-baseline.json"},
-        {"role": "candidate", "path": f"{EVID}/aggregate-pass-1.json", "pass": 1},
-    ]
-    surface_hash = checker.prompt_surface_sha256(git_, "HEAD", "src/claude/skills/demo")
-    for entry in entries:
-        entry["sha256"] = _sha(files[entry["path"]].encode())
-        if entry["role"] == "candidate":
-            entry["prompt_surface_sha256"] = surface_hash
-    receipt: dict[str, Any] = {
-        "schema": 2,
-        "skill": "demo",
-        "prompt_surface_sha256": surface_hash,
-        "skill_tree_sha256": checker.skill_tree_sha256(git_, "HEAD", "src/claude/skills/demo"),
-        "cases_sha256": cases_mod.corpus_sha256(tree),
-        "split_fingerprint": cases_mod.split_fingerprint(tree),
-        "base_commit": git(root, "rev-parse", "main"),
-        "claude_version": CLAUDE_VERSION,
-        "served_model": "claude-opus-5-5",
-        "served_model_verified": True,
-        "judge_model": JUDGE,
-        "ablation": "none",
-        "runs": 3,
-        "aggregates": entries,
-        "aggregate_sha256": receipt_mod.aggregates_digest(entries),
-        "gate": {"verdict": "PASS"},
-        "trust": {k: {"status": "pass"} for k in ("floor", "probe", "oracle")},
-        "cost_usd": 1.5,
-    }
-    receipt.update(over)
-    write(root, f"{EVID}/receipt.json", json.dumps(receipt))
+    base_agg, cand_agg = aggregate(before, n), aggregate(after, n)
+    base_receipt = pass_receipt(root, git_, "main", base_agg, "baseline")
+    cand_receipt = pass_receipt(root, git_, "HEAD", cand_agg, "candidate", **over)
+    write_pass(root, "pass-0-baseline", base_agg, base_receipt)
+    write_pass(root, "pass-1-candidate", cand_agg, cand_receipt)
     return commit(root, msg)
 
 

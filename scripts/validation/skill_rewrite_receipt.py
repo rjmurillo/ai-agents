@@ -1,46 +1,56 @@
-"""Recompute a skill rewrite receipt (schema 2) and check the decision 7 floors.
+"""Recompute skill rewrite pass receipts (schema 2) and check the decision 7 floors.
 
 Pure: reads parsed JSON and returns findings; it calls neither git nor a model.
 ``check_skill_rewrite_evidence.py`` loads the inputs and calls
-:func:`verify_receipt`. The contract is ADR-057 Amendment 2026-11-28 items 3, 5
+:func:`verify_passes`. The contract is ADR-057 Amendment 2026-11-28 items 3, 5
 and 6, and ADR-087 amendment item 2.
 
-Stored aggregates are the host ``claude plugin eval --json`` result (schema "1",
-CLI 2.1.332) kept by the skillopt adapter. The gate reads these fields:
-``claudeVersion``, ``partial``, ``suite.judgeModel``, ``suite.ablation``,
-``aggregates.overallScore`` and, per case, ``name``, ``arms.with[].graders[]``
-(``name``, ``passed``, ``weight``, ``scored``) and ``arms.with[].error``.
-One field is the adapter's: ``runClass``, one of ``genuine``, ``timeout``,
-``harness_or_serving``, ``refusal``, ``grader_error``. Without it a run with an
-``error`` is ``harness_or_serving`` and any other run is ``genuine``.
+The skillopt adapter (PR B, ``src/claude/skills/skillopt/scripts/``) writes one
+receipt per pass, beside the raw ``aggregate-result.json`` it binds with
+``aggregate_sha256``. This module imports that adapter's own functions, so the
+writer and the gate share one implementation: ``check_receipt`` (shape and
+aggregate binding), ``case_arm_stats`` (run classes, scored runs, passes) and
+``verdict_pass`` (the first-whole-corpus-pass rule). The receipt carries no
+pass order; the repository takes it from the commit that first added each
+receipt, then from the pass directory name.
 
-Formulas the gate fixes, because the host leaves them open:
+Stored aggregates are the host ``claude plugin eval --json`` result (schema "1",
+CLI 2.1.332). Formulas the gate fixes, because the host leaves them open:
 
 - A run's score is the sum of ``weight`` over passed scored graders, divided by
   the sum of ``weight`` over scored graders. A case score is the mean of its
   with-arm run scores, and ``overallScore`` is the mean of case scores. The
   gate compares its recomputation to the stored value within 1e-9. It never
   reads a reported ``score``.
-- A run passes when every expected deterministic grader of the case is present
-  and scored in that run, and every one passed. A missing or unscored expected
-  grader makes the run ``grader_error``, which is unscored.
+- The expected graders of a case are the deterministic ones the case tree
+  declares without ``arm: with``. A run passes when every one is present,
+  scored and passed. The stored aggregate cannot widen or narrow that set.
 - A case passes when ``passes >= ceil(2n/3)`` over the ``n`` scored runs, and is
   flaky when ``0 < passes < n``.
+- The ``trust`` block holds the adapter's three reports: ``floor.valid``,
+  ``probe.passed`` and ``oracle.ok`` must each be true on the deciding pass.
 
-Limit, carried from ADR-127 decision 9: this proves the receipt is consistent
-with itself and the tree. It cannot prove the host produced the aggregates.
+Limit, carried from ADR-127 decision 9: this proves the receipts are consistent
+with themselves and the tree. It cannot prove the host produced the aggregates.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
-from collections import Counter
+import sys
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from skill_rewrite_cases import CaseTree
+
+_SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"
+if str(_SKILLOPT_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SKILLOPT_SCRIPTS))
+from _skillopt_evidence_receipt import check_receipt, verdict_pass  # noqa: E402
+from _skillopt_patching import SkillOptError  # noqa: E402
+from _skillopt_taxonomy import case_arm_stats  # noqa: E402
 
 SCHEMA = 2
 MIN_GATED = 8
@@ -49,13 +59,9 @@ DEFAULT_RUNS = 3
 SECURITY_RUNS = 5
 FLAKE_BLOCK = 0.4
 EPSILON = 1e-9
-MAX_FIRST_PASSES = 3
-RUN_CLASSES = frozenset({"genuine", "timeout", "harness_or_serving", "refusal", "grader_error"})
-ROLES = frozenset({"baseline", "candidate", "floor_rerun", "probe"})
-TRUST_KEYS = ("floor", "probe", "oracle")
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+TRUST_PASS_KEYS = (("floor", "valid"), ("probe", "passed"), ("oracle", "ok"))
 _SHA1 = re.compile(r"^[0-9a-f]{40}$")
-_HASH_KEYS = ("prompt_surface_sha256", "skill_tree_sha256", "cases_sha256", "split_fingerprint")
+_IDENTITY_KEYS = ("cases_sha256", "split_fingerprint")
 
 
 def required_passes(scored: int) -> int:
@@ -82,35 +88,11 @@ class CaseStats:
         return self.passes / self.runs if self.runs else 0.0
 
 
-def run_class(run: dict[str, Any]) -> str:
-    declared = run.get("runClass")
-    if declared in RUN_CLASSES:
-        return str(declared)
-    return "harness_or_serving" if run.get("error") else "genuine"
-
-
-def run_result(run: dict[str, Any], expected: list[str]) -> tuple[str, bool | None]:
-    """(class, passed). ``None`` means unscored: it lowers n and counts as neither side."""
-    cls = run_class(run)
-    if cls == "refusal":
-        return cls, False
-    if cls != "genuine":
-        return cls, None
-    scored = {
-        g.get("name"): g
-        for g in run.get("graders", [])
-        if isinstance(g, dict) and g.get("scored") is True
-    }
-    if not expected or any(name not in scored for name in expected):
-        return "grader_error", None
-    return cls, all(scored[name].get("passed") is True for name in expected)
-
-
-def case_stats(runs: list[Any], expected: list[str]) -> CaseStats:
-    outcomes = [run_result(r, expected) for r in runs if isinstance(r, dict)]
-    scored = [passed for _, passed in outcomes if passed is not None]
-    classes = Counter(cls for cls, _ in outcomes)
-    return CaseStats(sum(scored), len(scored), tuple(sorted(classes.items())))
+def case_stats(runs: list[Any], expected: set[str], timeout: float | None = None) -> CaseStats:
+    """Stats of one case arm through the adapter's classifier; traces are not in git."""
+    clean = [r for r in runs if isinstance(r, dict)]
+    stats = case_arm_stats(clean, expected, timeout, read_traces=False)
+    return CaseStats(stats["passes"], stats["scored"], tuple(sorted(stats["classes"].items())))
 
 
 def run_score(run: dict[str, Any]) -> float | None:
@@ -136,6 +118,17 @@ def _case_id(skill: str, name: object) -> str:
     return str(name).removeprefix(f"{skill}.")
 
 
+def _expected(tree: CaseTree, cid: str, runs: list[Any]) -> set[str]:
+    with_only = {
+        g.get("name")
+        for r in runs
+        if isinstance(r, dict)
+        for g in r.get("graders") or []
+        if isinstance(g, dict) and g.get("withOnly")
+    }
+    return set(tree.expected_graders(cid)) - with_only
+
+
 def aggregate_stats(
     agg: object, skill: str, tree: CaseTree
 ) -> tuple[dict[str, CaseStats], list[str]]:
@@ -145,7 +138,7 @@ def aggregate_stats(
     problems = []
     if agg.get("partial") is not False:
         problems.append("aggregate is partial or does not say; a partial pass forms no verdict")
-    by_id: dict[str, list[Any]] = {}
+    by_id: dict[str, tuple[list[Any], float | None]] = {}
     for case in agg["cases"]:
         runs = case.get("arms", {}).get("with") if isinstance(case, dict) else None
         if not isinstance(runs, list):
@@ -154,14 +147,18 @@ def aggregate_stats(
         cid = _case_id(skill, case.get("name"))
         if cid in by_id:
             problems.append(f"case {cid} appears twice")
-        by_id[cid] = runs
+        timeout = case.get("timeoutSeconds")
+        by_id[cid] = (runs, float(timeout) if isinstance(timeout, (int, float)) else None)
     if set(by_id) != set(tree.files):
         problems.append(
             "aggregate cases differ from the tree: "
             f"missing {sorted(set(tree.files) - set(by_id))}, "
             f"extra {sorted(set(by_id) - set(tree.files))}"
         )
-    stats = {c: case_stats(by_id.get(c, []), tree.expected_graders(c)) for c in tree.gated}
+    stats = {}
+    for c in tree.gated:
+        runs, timeout = by_id.get(c, ([], None))
+        stats[c] = case_stats(runs, _expected(tree, c, runs), timeout)
     return stats, problems
 
 
@@ -237,157 +234,177 @@ def compare(
 
 @dataclass(frozen=True)
 class Expected:
-    """What the repository says a receipt must match."""
+    """What the tree at head and at the merge base say the receipts must hold."""
 
     skill: str
     prompt_surface_sha256: str
     skill_tree_sha256: str
+    base_skill_tree_sha256: str
     cases_sha256: str
     split_fingerprint: str
     tree: CaseTree
 
 
-def aggregates_digest(entries: list[dict[str, Any]]) -> str:
-    """The ``aggregate_sha256``: hash of the sorted role, path and file hash of each aggregate."""
-    rows = sorted([str(e.get("role")), str(e.get("path")), str(e.get("sha256"))] for e in entries)
-    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
+@dataclass(frozen=True)
+class Pass:
+    """One pass directory: its receipt, stored aggregate, and position in branch history."""
+
+    name: str
+    receipt: Any
+    aggregate: Any
 
 
-def _identity_findings(receipt: dict[str, Any], expected: Expected) -> list[str]:
-    problems = []
-    if receipt.get("skill") != expected.skill:
-        problems.append(f"skill is {receipt.get('skill')!r}, not {expected.skill!r}")
-    for key in _HASH_KEYS:
-        got, want = receipt.get(key), getattr(expected, key)
-        if not isinstance(got, str) or not _SHA256.match(got):
-            problems.append(f"{key} is missing or not a 64-hex sha256")
-        elif got != want:
-            problems.append(f"{key} is {got}; the tree recomputes {want}")
-    base = receipt.get("base_commit")
-    if not isinstance(base, str) or not _SHA1.match(base):
-        problems.append("base_commit is missing or not a 40-hex commit")
-    return problems
+def _whole_corpus(agg: object, skill: str, tree: CaseTree) -> bool:
+    if not isinstance(agg, dict) or agg.get("partial") is not False:
+        return False
+    cases = agg.get("cases")
+    if not isinstance(cases, list):
+        return False
+    ids = {_case_id(skill, c.get("name")) for c in cases if isinstance(c, dict)}
+    return ids == set(tree.files)
 
 
-def _field_findings(receipt: dict[str, Any], expected: Expected) -> list[str]:
-    if receipt.get("schema") != SCHEMA:
-        return [f"schema is {receipt.get('schema')!r}; this gate reads schema {SCHEMA} only"]
-    problems = _identity_findings(receipt, expected)
-    for key in ("claude_version", "served_model", "judge_model", "ablation"):
-        if not isinstance(receipt.get(key), str) or not str(receipt[key]).strip():
-            problems.append(f"{key} is missing or empty")
-    if not isinstance(receipt.get("served_model_verified"), bool):
-        problems.append("served_model_verified must be true or false")
-    cost = receipt.get("cost_usd")
-    if not isinstance(cost, (int, float)) or cost < 0:
-        problems.append("cost_usd is missing or negative")
-    trust = receipt.get("trust")
-    for key in TRUST_KEYS:
-        block = trust.get(key) if isinstance(trust, dict) else None
-        if not isinstance(block, dict) or block.get("status") != "pass":
-            problems.append(f"trust.{key} is missing or not a pass")
-    return problems
-
-
-def _entry_findings(receipt: dict[str, Any], actual: dict[str, str]) -> list[str]:
-    entries = receipt.get("aggregates")
-    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
-        return ["aggregates must be a list of {role, path, sha256}"]
-    problems = [
-        f"aggregate role {e.get('role')!r} is not one of {sorted(ROLES)}"
-        for e in entries
-        if e.get("role") not in ROLES
-    ]
-    roles = Counter(e.get("role") for e in entries)
-    if roles["baseline"] != 1 or not roles["candidate"]:
-        problems.append("the receipt needs exactly one baseline and at least one candidate")
-    for e in entries:
-        path = e.get("path")
-        if path not in actual:
-            problems.append(f"aggregate {path} is not stored at HEAD")
-        elif actual[str(path)] != e.get("sha256"):
-            problems.append(
-                f"aggregate {path} hashes to {actual[str(path)]}, not {e.get('sha256')}"
-            )
-    if receipt.get("aggregate_sha256") != aggregates_digest(entries):
-        problems.append("aggregate_sha256 does not match the listed aggregates")
-    return problems
-
-
-def _deciding(
-    entries: list[dict[str, Any]], surface: str
-) -> tuple[dict[str, Any] | None, list[str]]:
-    """The first whole-corpus candidate pass for the head surface sets the verdict."""
-    candidates = [e for e in entries if e.get("role") == "candidate"]
-    passes = [e.get("pass") for e in candidates]
-    if not all(isinstance(p, int) and p >= 1 for p in passes) or len(set(passes)) != len(passes):
-        return None, ["each candidate needs a distinct integer pass number of 1 or more"]
-    if len({e.get("prompt_surface_sha256") for e in candidates}) > MAX_FIRST_PASSES:
-        return None, [f"more than {MAX_FIRST_PASSES} first passes; the owner decides"]
-    mine = [e for e in candidates if e.get("prompt_surface_sha256") == surface]
-    if not mine:
-        return None, ["no candidate pass records the HEAD prompt surface sha256"]
-    return min(mine, key=lambda e: e["pass"]), []
-
-
-def verify_receipt(
-    receipt: object, expected: Expected, loaded: dict[str, Any], actual: dict[str, str]
+def _pass_findings(
+    p: Pass, expected: Expected, ancestor: Callable[[str], bool | None]
 ) -> list[str]:
-    """Every finding for one receipt.
+    where = f"pass {p.name}"
+    if not isinstance(p.receipt, dict) or not isinstance(p.aggregate, dict):
+        return [f"{where}: receipt or aggregate is not a JSON object"]
+    try:
+        problems = [f"{where}: {r}" for r in check_receipt(p.receipt, p.aggregate)]
+    except SkillOptError as exc:
+        return [f"{where}: {exc}"]
+    r = p.receipt
+    if r["skill"] != expected.skill:
+        problems.append(f"{where}: receipt names skill {r['skill']!r}, not {expected.skill!r}")
+    for key in _IDENTITY_KEYS:
+        if r[key] != getattr(expected, key):
+            problems.append(f"{where}: {key} does not match the case tree at HEAD")
+    if not _SHA1.match(r["base_commit"]):
+        problems.append(f"{where}: base_commit is not a 40-hex commit")
+    else:
+        found = ancestor(r["base_commit"])
+        if found is None:
+            problems.append(
+                f"{where}: base_commit {r['base_commit']} is not a commit in this clone"
+            )
+        elif found is False:
+            problems.append(
+                f"{where}: base_commit {r['base_commit']} is not an ancestor of the base ref"
+            )
+    suite = p.aggregate.get("suite") if isinstance(p.aggregate.get("suite"), dict) else {}
+    if suite.get("judgeModel") != r["judge_model"]:
+        problems.append(f"{where}: judge_model differs from the aggregate suite.judgeModel")
+    if suite.get("ablation") != r["ablation"]:
+        problems.append(f"{where}: ablation differs from the aggregate suite.ablation")
+    return problems + _headline_findings(p.aggregate, where)
 
-    *loaded* maps a path to its parsed aggregate and *actual* maps it to the file hash.
-    """
-    if not isinstance(receipt, dict):
-        return ["receipt is not a JSON object"]
-    problems = _field_findings(receipt, expected)
-    if problems and receipt.get("schema") != SCHEMA:
-        return problems
-    problems += _entry_findings(receipt, actual)
-    entries = [e for e in receipt.get("aggregates", []) if isinstance(e, dict)]
-    first, found = _deciding(entries, expected.prompt_surface_sha256)
-    problems += found
-    base = next((e for e in entries if e.get("role") == "baseline"), None)
-    if first is None or base is None or any(e.get("path") not in loaded for e in (first, base)):
-        return problems
-    security = expected.tree.tier == "security"
-    required = SECURITY_RUNS if security else DEFAULT_RUNS
-    runs = receipt.get("runs")
-    if not isinstance(runs, int) or runs < required:
-        problems.append(f"runs {runs!r} is below the required {required}")
-    for e in entries:
-        agg = loaded.get(str(e.get("path")))
-        if isinstance(agg, dict):
-            problems += _meta_findings(agg, receipt, str(e["path"]))
-            problems += _headline_findings(agg, str(e["path"]))
-    before, p1 = aggregate_stats(loaded[base["path"]], expected.skill, expected.tree)
-    after, p2 = aggregate_stats(loaded[first["path"]], expected.skill, expected.tree)
-    problems += [f"{base['path']}: {p}" for p in p1] + [f"{first['path']}: {p}" for p in p2]
-    if p1 or p2:
-        return problems
-    problems += floor_findings(before, required)
-    gate = compare(before, after, required, security)
-    recorded = (
-        receipt.get("gate", {}).get("verdict") if isinstance(receipt.get("gate"), dict) else None
-    )
-    if recorded != gate["verdict"]:
-        problems.append(
-            f"gate.verdict says {recorded!r} but the aggregates recompute to {gate['verdict']!r}"
-        )
-    problems += [f"gate: {r}" for r in gate["reasons"]]
+
+def _trust_findings(receipt: dict[str, Any], where: str) -> list[str]:
+    trust = receipt["trust"]
+    problems = []
+    for section, key in TRUST_PASS_KEYS:
+        block = trust.get(section)
+        if not (isinstance(block, dict) and block.get(key) is True):
+            problems.append(f"{where}: trust.{section}.{key} is not true")
     return problems
 
 
-def _meta_findings(agg: dict[str, Any], receipt: dict[str, Any], where: str) -> list[str]:
-    problems = []
-    raw_suite = agg.get("suite")
-    suite: dict[str, Any] = raw_suite if isinstance(raw_suite, dict) else {}
-    suite_ablation = suite.get("ablation")
-    if suite_ablation != receipt.get("ablation"):
-        problems.append(f"{where}: suite.ablation {suite_ablation!r} differs from the receipt")
-    if agg.get("claudeVersion") != receipt.get("claude_version"):
+def _comparable(base: dict[str, Any], deciding: dict[str, Any]) -> list[str]:
+    return [
+        f"baseline and deciding pass differ in {key}: {base[key]!r} vs {deciding[key]!r}"
+        for key in ("judge_model", "claude_version", "served_model", "ablation")
+        if base[key] != deciding[key]
+    ]
+
+
+def verify_passes(
+    passes: list[Pass], expected: Expected, ancestor: Callable[[str], bool | None]
+) -> list[str]:
+    """Findings for one gated skill. *passes* is ordered oldest first.
+
+    Order comes from the repository (the commit that added each receipt), since
+    the receipt records none. The deciding pass is the first whole-corpus
+    candidate pass for the head tree, through the adapter's ``verdict_pass``.
+    """
+    if not passes:
+        return ["no pass directory holds a receipt.json and aggregate-result.json"]
+    problems: list[str] = []
+    for p in passes:
+        problems += _pass_findings(p, expected, ancestor)
+    if problems:
+        return problems
+    tree, skill = expected.tree, expected.skill
+    history = [
+        {
+            "skill_tree_sha256": p.receipt["skill_tree_sha256"],
+            "pass_kind": p.receipt["pass_kind"],
+            "whole_corpus": _whole_corpus(p.aggregate, skill, tree),
+            "aggregate_sha256": p.receipt["aggregate_sha256"],
+            "pass": p,
+        }
+        for p in passes
+    ]
+    verdict = verdict_pass(history)
+    if verdict["owner_decides"]:
+        problems.append("three skill trees have a first whole-corpus pass: the owner decides")
+    deciding = next(
+        (e for e in verdict["verdicts"] if e["skill_tree_sha256"] == expected.skill_tree_sha256),
+        None,
+    )
+    baseline = next(
+        (
+            e
+            for e in history
+            if e["pass_kind"] == "baseline"
+            and e["whole_corpus"]
+            and e["skill_tree_sha256"] == expected.base_skill_tree_sha256
+        ),
+        None,
+    )
+    if baseline is None:
+        problems.append("no whole-corpus baseline pass holds the merge-base skill tree")
+    if deciding is None:
+        problems.append("no whole-corpus candidate pass holds the head skill tree")
+    if baseline is None or deciding is None:
+        # Say why the pass does not cover the corpus: the structural findings name the cases.
+        for kind, tree_hash, found in (
+            ("baseline", expected.base_skill_tree_sha256, baseline),
+            ("candidate", expected.skill_tree_sha256, deciding),
+        ):
+            near = next(
+                (
+                    e["pass"]
+                    for e in history
+                    if found is None
+                    and e["pass_kind"] == kind
+                    and e["skill_tree_sha256"] == tree_hash
+                ),
+                None,
+            )
+            if near is not None:
+                issues = aggregate_stats(near.aggregate, skill, tree)[1]
+                problems += [f"pass {near.name}: {i}" for i in issues]
+        return problems
+    b, d = baseline["pass"], deciding["pass"]
+    if d.receipt["prompt_surface_sha256"] != expected.prompt_surface_sha256:
+        problems.append(f"pass {d.name}: prompt_surface_sha256 does not match the head surface")
+    problems += _trust_findings(d.receipt, f"pass {d.name}")
+    problems += _comparable(b.receipt, d.receipt)
+    before, issues_b = aggregate_stats(b.aggregate, skill, tree)
+    after, issues_d = aggregate_stats(d.aggregate, skill, tree)
+    problems += [f"pass {b.name}: {i}" for i in issues_b] + [
+        f"pass {d.name}: {i}" for i in issues_d
+    ]
+    security = tree.tier == "security"
+    required = SECURITY_RUNS if security else DEFAULT_RUNS
+    problems += floor_findings(before, required)
+    outcome = compare(before, after, required, security)
+    problems += outcome["reasons"]
+    claimed = d.receipt["gate"].get("verdict")
+    if claimed is not None and claimed != outcome["verdict"]:
         problems.append(
-            f"{where}: claudeVersion {agg.get('claudeVersion')!r} differs from the receipt"
+            f"pass {d.name}: gate.verdict says {claimed!r} but the passes recompute "
+            f"to {outcome['verdict']!r}"
         )
-    if suite.get("judgeModel") != receipt.get("judge_model"):
-        problems.append(f"{where}: suite.judgeModel differs from the receipt judge_model")
     return problems

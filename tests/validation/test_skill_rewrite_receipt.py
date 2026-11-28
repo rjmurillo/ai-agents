@@ -27,57 +27,52 @@ def test_required_passes_is_ceil_two_thirds(scored: int, required: int) -> None:
     assert rm.required_passes(scored) == required
 
 
-class TestRunResult:
+class TestRunClassification:
+    """``case_stats`` goes through the adapter's own classifier (shared implementation)."""
+
     def test_every_expected_grader_passing_is_a_pass(self) -> None:
-        assert rm.run_result(_run(("a", True, True), ("b", True, True)), ["a", "b"]) == (
-            "genuine",
-            True,
-        )
+        stats = rm.case_stats([_run(("a", True, True), ("b", True, True))], {"a", "b"})
+        assert (stats.passes, stats.runs) == (1, 1)
 
     def test_one_failing_expected_grader_fails_the_run(self) -> None:
-        assert rm.run_result(_run(("a", True, True), ("b", False, True)), ["a", "b"])[1] is False
+        stats = rm.case_stats([_run(("a", True, True), ("b", False, True))], {"a", "b"})
+        assert (stats.passes, stats.runs) == (0, 1)
 
-    def test_missing_expected_grader_is_grader_error_not_a_pass(self) -> None:
-        assert rm.run_result(_run(("a", True, True)), ["a", "b"]) == ("grader_error", None)
+    def test_missing_expected_grader_is_not_a_pass(self) -> None:
+        stats = rm.case_stats([_run(("a", True, True))], {"a", "b"})
+        assert stats.passes == 0
 
-    def test_unscored_expected_grader_is_grader_error(self) -> None:
-        assert rm.run_result(_run(("a", True, False)), ["a"]) == ("grader_error", None)
+    def test_unscored_expected_grader_is_not_a_pass(self) -> None:
+        stats = rm.case_stats([_run(("a", True, False))], {"a"})
+        assert stats.passes == 0
 
     def test_a_judge_pass_cannot_stand_in_for_a_deterministic_grader(self) -> None:
-        assert rm.run_result(_run(("judge", True, True)), ["rx"]) == ("grader_error", None)
+        assert rm.case_stats([_run(("judge", True, True))], {"rx"}).passes == 0
 
-    def test_refusal_counts_as_failed(self) -> None:
-        assert rm.run_result(_run(("a", True, True), runClass="refusal"), ["a"]) == (
-            "refusal",
-            False,
-        )
+    def test_an_aborted_run_is_unscored(self) -> None:
+        stats = rm.case_stats([_run(("a", True, True), aborted=True)], {"a"})
+        assert (stats.passes, stats.runs) == (0, 0)
 
-    @pytest.mark.parametrize("cls", ["timeout", "harness_or_serving", "grader_error"])
-    def test_unscored_classes_reduce_n(self, cls: str) -> None:
-        assert rm.run_result(_run(("a", True, True), runClass=cls), ["a"]) == (cls, None)
-
-    def test_an_error_without_a_declared_class_is_a_harness_fault(self) -> None:
-        assert rm.run_class({"error": "boom"}) == "harness_or_serving"
-
-    def test_an_unknown_declared_class_falls_back_to_the_error_rule(self) -> None:
-        assert rm.run_class({"runClass": "weird"}) == "genuine"
+    def test_a_run_with_an_error_is_unscored(self) -> None:
+        stats = rm.case_stats([_run(("a", True, True), error="boom")], {"a"})
+        assert (stats.passes, stats.runs) == (0, 0)
 
     def test_no_expected_graders_is_never_a_pass(self) -> None:
-        assert rm.run_result(_run(("a", True, True)), []) == ("grader_error", None)
+        assert rm.case_stats([_run(("a", True, True))], set()).passes == 0
 
 
 class TestCaseStats:
     def test_two_of_three_passes(self) -> None:
         runs = [_run(("a", p, True)) for p in (True, True, False)]
-        stats = rm.case_stats(runs, ["a"])
+        stats = rm.case_stats(runs, {"a"})
         assert (stats.passes, stats.runs, stats.passed, stats.flaky) == (2, 3, True, True)
 
     def test_unscored_runs_lower_n(self) -> None:
-        runs = [_run(("a", True, True)), _run(("a", True, True), runClass="timeout")]
-        assert rm.case_stats(runs, ["a"]).runs == 1
+        runs = [_run(("a", True, True)), _run(("a", True, True), aborted=True)]
+        assert rm.case_stats(runs, {"a"}).runs == 1
 
     def test_no_scored_run_is_not_a_pass(self) -> None:
-        stats = rm.case_stats([_run(runClass="timeout")], ["a"])
+        stats = rm.case_stats([_run(aborted=True)], {"a"})
         assert (stats.runs, stats.passed, stats.pass_rate) == (0, False, 0.0)
 
 
@@ -163,15 +158,54 @@ class TestFloors:
         assert "carried floor: 0" in rm.floor_findings(before, 3)[0]
 
 
-class TestAggregateDigest:
-    def test_order_independent(self) -> None:
-        a = {"role": "baseline", "path": "p", "sha256": "1"}
-        b = {"role": "candidate", "path": "q", "sha256": "2"}
-        assert rm.aggregates_digest([a, b]) == rm.aggregates_digest([b, a])
+class TestWriterConformance:
+    """The gate and the skillopt writer share one canonical hash and one receipt shape."""
 
-    def test_changes_when_a_file_hash_changes(self) -> None:
-        a = {"role": "baseline", "path": "p", "sha256": "1"}
-        assert rm.aggregates_digest([a]) != rm.aggregates_digest([{**a, "sha256": "2"}])
+    def test_the_writers_own_receipt_passes_the_shared_check(self) -> None:
+        from _skillopt_evidence_receipt import REQUIRED_FIELDS, build_receipt, canonical_sha256
+
+        agg = aggregate()
+        fields = dict.fromkeys(REQUIRED_FIELDS, "x")
+        fields.update(
+            schema=2,
+            aggregate_sha256=canonical_sha256(agg),
+            prompt_surface_sha256="a" * 64,
+            skill_tree_sha256="b" * 64,
+            cases_sha256="c" * 64,
+            split_fingerprint="d" * 64,
+            served_model_verified=True,
+            pass_kind="candidate",
+            cost_usd=1.0,
+            gate={},
+            trust={},
+            runs=6,
+            claude_version=agg["claudeVersion"],
+        )
+        receipt = build_receipt(fields)
+        assert rm.check_receipt(receipt, agg) == []
+
+    def test_an_edited_aggregate_breaks_the_binding(self) -> None:
+        from _skillopt_evidence_receipt import canonical_sha256
+
+        agg = aggregate()
+        receipt = {"aggregate_sha256": canonical_sha256(agg)}
+        agg["aggregates"]["overallScore"] = 0.0
+        assert canonical_sha256(agg) != receipt["aggregate_sha256"]
+
+    def test_first_whole_corpus_candidate_pass_decides(self) -> None:
+        history = [
+            {"skill_tree_sha256": "t", "pass_kind": "candidate", "whole_corpus": False},
+            {"skill_tree_sha256": "t", "pass_kind": "candidate", "whole_corpus": True, "n": 1},
+            {"skill_tree_sha256": "t", "pass_kind": "candidate", "whole_corpus": True, "n": 2},
+        ]
+        verdict = rm.verdict_pass(history)
+        assert [e["n"] for e in verdict["verdicts"]] == [1] and not verdict["owner_decides"]
+
+    def test_three_trees_with_first_passes_hand_the_decision_to_the_owner(self) -> None:
+        history = [
+            {"skill_tree_sha256": t, "pass_kind": "candidate", "whole_corpus": True} for t in "abc"
+        ]
+        assert rm.verdict_pass(history)["owner_decides"] is True
 
 
 def _tree(files: dict[str, dict[str, str]], splits: dict[str, list[str]] | None = None):

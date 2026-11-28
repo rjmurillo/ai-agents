@@ -1,6 +1,6 @@
 """Append-only history of stored aggregates under ``evals/skill-rewrites/<skill>/``.
 
-Aggregate files keep the first run on record (ADR-057 Amendment 2026-11-28
+``aggregate-result.json`` files keep the first run on record (ADR-057 Amendment 2026-11-28
 item 6): a later pass is a new file, so an edit or delete of an existing one
 fails. ``receipt.json`` and ``retired.json`` may change, since the receipt is
 rewritten after each pass and ``retired.json`` grows with the cases.
@@ -8,17 +8,14 @@ rewritten after each pass and ``retired.json`` grows with the cases.
 
 from __future__ import annotations
 
-from skill_rewrite_context import RETIRED_FILE, Context
+from skill_rewrite_context import Context
 
 RECEIPT_FILE = "receipt.json"
+AGGREGATE_FILE = "aggregate-result.json"
 
 
 def is_aggregate_file(path: str, results_dir: str) -> bool:
-    return (
-        path.startswith(results_dir)
-        and path.endswith(".json")
-        and not path.endswith((f"/{RETIRED_FILE}", f"/{RECEIPT_FILE}"))
-    )
+    return path.startswith(results_dir) and path.rsplit("/", 1)[-1] == AGGREGATE_FILE
 
 
 def _head_blob_findings(

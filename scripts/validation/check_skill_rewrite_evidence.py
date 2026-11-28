@@ -37,12 +37,14 @@ For a gated skill the check requires, and fails closed without:
   holds head's case inputs (``prompt.md``, ``graders/*.md``, ``split.json``);
 - each case dropped or edited since the merge base listed in ``retired.json``
   with a test that exists at head;
-- ``evals/skill-rewrites/<name>/receipt.json`` at schema 2, whose
-  ``prompt_surface_sha256``, ``skill_tree_sha256``, ``cases_sha256`` and
-  ``split_fingerprint`` equal what the tree recomputes, whose ``base_commit``
-  is an ancestor of the base ref, and which names and hashes every stored
-  aggregate (``skill_rewrite_receipt.py`` lists the fields);
-- aggregates that are append-only on the branch: an edit or delete of one
+- pass directories ``evals/skill-rewrites/<name>/<pass>/`` that each hold the skillopt
+  adapter's ``receipt.json`` (schema 2) and the ``aggregate-result.json`` it binds
+  by ``aggregate_sha256``. Each receipt names the skill, its ``cases_sha256`` and
+  ``split_fingerprint`` equal what the tree recomputes, and its ``base_commit`` is an
+  ancestor of the base ref. A baseline pass holds the merge-base skill tree, the
+  deciding pass holds the head tree and head prompt surface
+  (``skill_rewrite_receipt.py`` lists the checks);
+- ``aggregate-result.json`` files that are append-only on the branch: an edit or delete of one
   fails (``skill_rewrite_history.py``);
 - the headline, the 8 gated and 6 carried floors, and every flip recomputed
   from the stored aggregates, never from the receipt's own claim. The first
@@ -89,8 +91,8 @@ sys.path[:0] = [p for p in (str(_REPO_ROOT), str(_SCRIPT_DIR)) if p not in sys.p
 
 from skill_rewrite_cases import corpus_sha256, load_cases, split_fingerprint  # noqa: E402
 from skill_rewrite_context import EVIDENCE_ROOT, Context  # noqa: E402
-from skill_rewrite_history import RECEIPT_FILE, aggregate_history  # noqa: E402
-from skill_rewrite_receipt import Expected, verify_receipt  # noqa: E402
+from skill_rewrite_history import AGGREGATE_FILE, RECEIPT_FILE, aggregate_history  # noqa: E402
+from skill_rewrite_receipt import Expected, Pass, verify_passes  # noqa: E402
 from skill_rewrite_skills import (  # noqa: E402
     MOVE_MIN_LINES,
     Git,
@@ -182,48 +184,54 @@ def _load_json(ctx: Context, path: str) -> tuple[Any, str | None]:
         return None, f"{path} is not readable JSON: {exc}"
 
 
+def _load_passes(ctx: Context, results_dir: str) -> tuple[list[Pass], list[str]]:
+    """Pass directories at head, ordered by the commit that added each receipt, then by name.
+
+    A pass is ``<results_dir><pass-dir>/receipt.json`` beside ``aggregate-result.json``.
+    Files directly under the skill directory belong to the legacy layout and are not passes.
+    """
+    problems: list[str] = []
+    found: list[tuple[int, str, Pass]] = []
+    receipts = [
+        f
+        for f in ctx.git.files(ctx.head, results_dir)
+        if f.endswith(f"/{RECEIPT_FILE}") and f[len(results_dir) :].count("/") == 1
+    ]
+    for receipt_path in receipts:
+        directory = receipt_path.rsplit("/", 1)[0]
+        name = directory[len(results_dir) :]
+        receipt, error = _load_json(ctx, receipt_path)
+        aggregate, agg_error = _load_json(ctx, f"{directory}/{AGGREGATE_FILE}")
+        if error or agg_error:
+            problems += [e for e in (error, agg_error) if e]
+            continue
+        added = ctx.git.adding_commit(ctx.head, receipt_path)
+        index = ctx.commits.index(added) if added in ctx.commits else -1
+        found.append((index, name, Pass(name, receipt, aggregate)))
+    return [p for _, _, p in sorted(found, key=lambda t: (t[0], t[1]))], problems
+
+
 def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
     """Findings for one gated skill's evidence."""
     tree, problems = load_cases(ctx, name)
     if tree is None:
         return problems
     results_dir = f"{EVIDENCE_ROOT}/{name}/"
-    receipt, error = _load_json(ctx, f"{results_dir}{RECEIPT_FILE}")
-    if error:
-        return [*problems, f"{error}; write it with the skillopt adapter after the trust checks"]
-    problems += aggregate_history(ctx, results_dir)
-    loaded: dict[str, Any] = {}
-    actual: dict[str, str] = {}
-    entries = receipt.get("aggregates") if isinstance(receipt, dict) else None
-    for entry in entries if isinstance(entries, list) else []:
-        path = entry.get("path") if isinstance(entry, dict) else None
-        if not isinstance(path, str) or not path.startswith(results_dir):
-            problems.append(f"aggregate path {path!r} is not under {results_dir}")
-            continue
-        data, error = _load_json(ctx, path)
-        if error:
-            problems.append(error)
-            continue
-        actual[path] = hashlib.sha256(ctx.git.blob(ctx.head, path)).hexdigest()
-        loaded[path] = data
+    passes, load_problems = _load_passes(ctx, results_dir)
+    problems += load_problems + aggregate_history(ctx, results_dir)
     skill_dir = str(head.skill_md_path).rsplit("/", 1)[0]
     expected = Expected(
         skill=name,
         prompt_surface_sha256=prompt_surface_sha256(ctx.git, ctx.head, skill_dir),
         skill_tree_sha256=skill_tree_sha256(ctx.git, ctx.head, skill_dir),
+        base_skill_tree_sha256=skill_tree_sha256(ctx.git, ctx.merge_base, skill_dir),
         cases_sha256=corpus_sha256(tree),
         split_fingerprint=split_fingerprint(tree),
         tree=tree,
     )
-    problems += verify_receipt(receipt, expected, loaded, actual)
-    base = receipt.get("base_commit") if isinstance(receipt, dict) else None
-    if isinstance(base, str) and len(base) == 40:
-        ancestor = ctx.git.is_ancestor(base, ctx.base_ref)
-        if ancestor is None:
-            problems.append(f"base_commit {base} is not a commit in this clone")
-        elif ancestor is False:
-            problems.append(f"base_commit {base} is not an ancestor of {ctx.base_ref}")
-    return problems
+    return problems + verify_passes(
+        passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref)
+    )
 
 
 # A gated change may not change the code that judges it: any module the check or runner imports.
@@ -232,6 +240,8 @@ _JUDGE_PATHS = (
     "scripts/__init__.py",
     "scripts/cli_exec.py",
     "scripts/eval/_",
+    # The shared writer functions the receipt module imports (check_receipt, verdict_pass).
+    "src/claude/skills/skillopt/scripts/_skillopt_",
     # The whole package: a new module or subpackage could shadow an imported one.
     "scripts/hook_utilities/",
     "scripts/validation/__init__.py",
