@@ -290,6 +290,69 @@ def test_scanner_truth_table(text: str, expected: list[bool]) -> None:
     assert _scan(text) == expected
 
 
+# The gate marks a row only when the scanner and the baseline both do. These
+# cases are false rows the scanner alone gives and the baseline does not.
+_GATE_TABLE: list[tuple[str, list[bool], str]] = [
+    ("1. \x0c\n0. ||\n-|-", [False] * 3, "gate-ws-only-item"),
+    ("2. \x0c\n    -->\n:-:", [False] * 3, "gate-ws-only-item-indented"),
+    (">a|b\n>\t\x0c|-|-", [False] * 2, "gate-form-feed-before-pipe"),
+    ("\x0c\n- \x0b|", [False] * 2, "gate-vt-item-after-form-feed"),
+    ("</pre>\n2.\n-:", [False] * 3, "gate-closing-pre-tag"),
+    ("- > # h\nz\n  ```\ny\n-|", [False] * 5, "gate-item-quote-heading"),
+    ("- > # h\nz\n  ```\na | b\n--|--\n  ```", [False] * 6, "gate-item-quote-heading-fence"),
+    ("-\n\n  |\n      x|y\n    -|-", [False] * 5, "gate-empty-item-past-blank"),
+    (">-\n>\t>\n>\t-\n>\t>a|b\n>>-|-", [False] * 5, "gate-tab-nested-quote"),
+    ("> -\n>\t> q\n>\t- x\n> \t> a|b\n>>-|-", [False] * 5, "gate-tab-quote-after-item"),
+    ("-\n  > |-|-|\n> -\n>   |-|-|\n> |---|---|", [False] * 5, "gate-dash-after-item-quote"),
+    ("- a | b\n  > q\n> -\n>   |-|-|\n  > |-|-|", [False] * 5, "gate-dash-after-item-quote-2"),
+    ("- 1. <div>\n  > a|b\n>\t-|-", [False] * 3, "gate-raw-block-ends-on-quote"),
+]
+
+# Tables GitHub renders that only the scanner finds. The gate reads them as
+# prose: a missed row is the safe side, because the row keeps wrap context.
+_GATE_MISSES = {
+    "indented-continuation-header",
+    "indented-header-then-empty-item",
+    "quote-no-space-tab-gap-in-item",
+    "quote-tab-gives-marker-one-column",
+    "quote-tab-before-header",
+    "quote-tab-continuation-heads-table",
+    "quote-tab-nested-quote-table",
+    "lazy-keeps-inner",
+    "form-feed-header-cell",
+    "nbsp-header-cell",
+    "form-feed-header-then-empty-item",
+}
+
+
+def _gate_expected(expected: list[bool], case_id: str) -> list[bool]:
+    return [False] * len(expected) if case_id in _GATE_MISSES else expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [pytest.param(t, _gate_expected(e, i), id=i) for t, e, i in _TRUTH_TABLE + _GATE_TABLE],
+)
+def test_gate_truth_table(text: str, expected: list[bool]) -> None:
+    assert _rows(text) == expected
+
+
+def test_every_miss_names_a_truth_case() -> None:
+    assert _GATE_MISSES <= {case_id for _, _, case_id in _TRUTH_TABLE}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [pytest.param(t, id=i) for t, _, i in _TRUTH_TABLE + _GATE_TABLE],
+)
+def test_gate_marks_only_rows_both_classifiers_mark(text: str) -> None:
+    from scripts.validation import citation_tables_baseline
+
+    lines = text.split("\n")
+    both = zip(_scan(text), citation_tables_baseline.table_rows(lines), strict=True)
+    assert _rows(text) == [scanned and base for scanned, base in both]
+
+
 def test_one_file_is_classified_once(monkeypatch: pytest.MonkeyPatch) -> None:
     """Repeat calls for one file are lookups, so cost stays linear in its length."""
     calls: list[int] = []
