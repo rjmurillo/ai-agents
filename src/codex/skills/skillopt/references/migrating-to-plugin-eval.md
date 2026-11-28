@@ -104,7 +104,7 @@ runs the host with `--no-publish`, settles the cost, and writes
 candidate pass charges one `sel` consultation, and the stored aggregate carries
 the verified `corpus_sha256` and a partial flag. `plugin-gate` refuses a result
 without that identity, with a different identity from the manifest, or from a
-partial pass. A later pass may omit `--projected-usd`; the ledger mean projects it.
+partial pass. A later pass may pass `--planned-runs N` in place of `--projected-usd`; the ledger mean per run projects it. One of the two is required.
 Use a fresh `--work-dir` each time.
 
 | Step | Command |
@@ -116,11 +116,15 @@ Use a fresh `--work-dir` each time.
 | Acceptance | `plugin-gate --mode regress\|hillclimb\|cost` (see below) |
 | Record | `receipt-write` (schema 2) then `receipt-check` against the stored aggregate |
 
-Every mode rejects a stable pass-to-fail flip against the frozen baseline, a
-candidate case with a fail rate above 0.4, a candidate case with too few scored
-runs (3, or 5 on the security tier, where every run must pass), and a baseline
-with fewer than half of its cases stable. Unstable or missing baseline cases do
-not count toward the gain. Then each mode adds its own rule:
+Every mode rejects: a manifest or corpus identity mismatch, a partial pass, a
+stable pass-to-fail flip against the frozen baseline, a flaky candidate case
+(some runs pass, some fail) with a fail rate above 0.4, a candidate case with
+too few scored runs (3, or 5 on the security tier, where every run must pass),
+and a baseline with fewer than half of its cases stable. Under `hillclimb` these
+checks read the `sel` cases only; `regress` and `cost` read every gated case.
+Unstable or missing baseline cases do not count toward the gain. A candidate
+case that fails every run is not flaky: it blocks only as a flip from a stable
+baseline pass. Then each mode adds its own rule:
 
 - `regress`: nothing more. A gain is allowed and not required.
 - `hillclimb`: the `sel` mean gain must be strictly above a valid noise floor.

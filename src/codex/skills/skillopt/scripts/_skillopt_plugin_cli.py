@@ -128,6 +128,22 @@ def _charge_or_release(
         raise
 
 
+def _copied_corpus_refusals(
+    manifest: dict[str, Any] | None, root: Path, ledger: Path, pass_id: str
+) -> list[str]:
+    """Hash the copied case tree, the one the host evaluates. A changed copy releases the pass."""
+    if manifest is None:
+        return []
+    splits = manifest.get("splits") or {}
+    actual = corpus_sha256(root / "evals", {k: splits.get(k) or [] for k in ("train", "sel")})
+    if actual == manifest.get("corpus_sha256"):
+        return []
+    settle_pass(
+        ledger, pass_id=pass_id, cost_usd=0.0, partial=True, partial_reason="case tree changed"
+    )
+    return ["the copied case tree differs from the manifest corpus_sha256; no pass started"]
+
+
 def _store_aggregate(
     args: argparse.Namespace, outcome: Any, root: Path, manifest: dict[str, Any] | None
 ) -> Path:
@@ -136,7 +152,7 @@ def _store_aggregate(
     document = normalize_aggregate(outcome.result, root)
     document[PARTIAL_KEY] = bool(outcome.partial)
     if manifest is not None:
-        document[CORPUS_KEY] = manifest.get("corpus_sha256")  # check_manifest verified it
+        document[CORPUS_KEY] = manifest.get("corpus_sha256")  # the copied tree matched it
     stored.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     return stored
 
@@ -158,7 +174,11 @@ def cmd_run_plugin(args: argparse.Namespace) -> int:
             return EXIT_LOGIC
     projected = args.projected_usd
     if projected is None:
-        projected = project_cost(ledger, args.planned_runs or 1)
+        if not args.planned_runs:
+            raise SkillOptError(
+                "pass --projected-usd, or --planned-runs to project from the ledger"
+            )
+        projected = project_cost(ledger, args.planned_runs)
     cap = reserve_pass(
         ledger,
         pass_id=pass_id,
@@ -170,6 +190,10 @@ def cmd_run_plugin(args: argparse.Namespace) -> int:
     if args.kind == "candidate" and manifest is not None:
         _charge_or_release(args, ledger, manifest, cases_dir, pass_id)
     root = build_scratch_root(plugin_root, cases_dir, Path(args.work_dir))
+    stale = _copied_corpus_refusals(manifest, root, ledger, pass_id)
+    if stale:
+        _emit({"refused": stale})
+        return EXIT_LOGIC
     command = build_command(
         judge_model=args.judge_model,
         max_cost_usd=cap,

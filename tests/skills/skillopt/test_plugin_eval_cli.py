@@ -396,6 +396,36 @@ class TestPluginRun:
             == 0
         )
 
+    def test_missing_projection_inputs_exit_2(self, tmp_path: Path, monkeypatch) -> None:
+        argv = self._setup(tmp_path, monkeypatch)
+        i = argv.index("--projected-usd")
+        assert skillopt.main(argv[:i] + argv[i + 2 :]) == 2
+
+    def test_planned_runs_projects_from_the_ledger(self, tmp_path: Path, monkeypatch) -> None:
+        argv = self._setup(tmp_path, monkeypatch)
+        self._fake(monkeypatch, tmp_path, _all_pass())
+        monkeypatch.setattr(pcli, "project_cost", lambda ledger, runs: 1.0 * runs)
+        i = argv.index("--projected-usd")
+        assert skillopt.main([*argv[:i], "--planned-runs", "2", *argv[i + 2 :]]) == 0
+
+    def test_changed_copied_tree_refuses_and_releases_the_pass(
+        self, tmp_path: Path, monkeypatch, capsys
+    ) -> None:
+        argv = self._setup(tmp_path, monkeypatch)
+        self._fake(monkeypatch, tmp_path, _all_pass())
+        real = pcli.build_scratch_root
+
+        def tampered(*a, **kw):
+            root = real(*a, **kw)
+            (root / "evals" / "t1" / "prompt.md").write_text("changed", encoding="utf-8")
+            return root
+
+        monkeypatch.setattr(pcli, "build_scratch_root", tampered)
+        assert skillopt.main(argv) == 1
+        assert "copied case tree" in capsys.readouterr().out
+        state = pe.ledger_state(pe._read_lines(Path(argv[argv.index("--ledger") + 1])))
+        assert state["open_passes"] == [] and state["total_usd"] == 0
+
     def test_reused_work_dir_refuses_before_any_reservation(
         self, tmp_path: Path, monkeypatch
     ) -> None:

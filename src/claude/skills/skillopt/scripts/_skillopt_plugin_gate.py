@@ -114,12 +114,16 @@ def check_manifest(
     except SkillOptError as exc:
         reasons.append(f"split_fingerprint cannot be recomputed: {exc}")
     claimed = manifest.get("corpus_sha256")
+    if not isinstance(claimed, str) or not claimed:
+        reasons.append("manifest has no corpus_sha256")
     if cases_dir is not None:
         actual = corpus_sha256(cases_dir, {"train": train, "sel": sel})
         if actual != claimed:
             reasons.append("corpus_sha256 does not match the case tree")
     for role, digest in (identities or {}).items():
-        if digest != claimed:
+        if not digest:
+            reasons.append(f"{role} result carries no corpus identity")
+        elif digest != claimed:
             reasons.append(f"{role} result corpus identity {digest!r} differs from the manifest")
     budget = manifest.get("sel_budget")
     if isinstance(budget, int) and sel_consulted >= budget:
@@ -174,6 +178,10 @@ def _compare_cases(
     unstable: list[str] = []
     for name in scope:
         base, cand = states["base"].get(name), states["cand"].get(name)
+        if cand is not None:
+            fail_rate = 1 - cand["passes"] / cand["scored"] if cand["scored"] else 0.0
+            if cand["flaky"] and fail_rate > FLAKE_BLOCK_THRESHOLD:
+                flaky_after.append(name)  # checked even when the baseline has no result
         if base is None:
             unstable.append(name)  # no baseline evidence is not a stable baseline
             continue
@@ -187,9 +195,6 @@ def _compare_cases(
             flips.append(name)
         elif not base["passed"] and cand["passed"]:
             gains.append(name)
-        fail_rate = 1 - cand["passes"] / cand["scored"] if cand["scored"] else 0.0
-        if cand["flaky"] and fail_rate > FLAKE_BLOCK_THRESHOLD:
-            flaky_after.append(name)
     return flips, gains, flaky_after, unstable
 
 

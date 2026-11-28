@@ -308,6 +308,25 @@ class TestGateEvidence:
         assert out["verdict"] == "REJECT_INCONCLUSIVE"
         assert set(out["unstable_base"]) == {"s2", "s3", "s4"}
 
+    def test_flaky_candidate_is_checked_when_the_baseline_case_is_missing(self) -> None:
+        base = _res(dict.fromkeys(SEL[:3], (3, 0)))
+        cand = _res({**dict.fromkeys(SEL[:3], (3, 0)), "s4": (1, 2)})
+        out = g.plugin_gate(_manifest(), base, cand, gated=SEL, mode="regress")
+        assert out["verdict"] == "REJECT_FLAKE" and "s4" in out["high_flake"]
+
+    def test_manifest_without_corpus_digest_refuses(self) -> None:
+        m = _manifest()
+        del m["corpus_sha256"]
+        out = g.plugin_gate(m, _res(ALL_PASS), _res(ALL_PASS), gated=SEL, mode="regress")
+        assert out["verdict"] == "REJECT_MANIFEST"
+
+    def test_none_identities_do_not_match_a_missing_manifest_digest(self) -> None:
+        m = _manifest(corpus_sha256=None)
+        base, cand = _res(ALL_PASS), _res(ALL_PASS)
+        base[g.CORPUS_KEY] = cand[g.CORPUS_KEY] = None
+        out = g.plugin_gate(m, base, cand, gated=SEL, mode="regress")
+        assert out["verdict"] == "REJECT_MANIFEST"
+
 
 class TestCostMode:
     def test_accept_with_margin_and_probe(self) -> None:
