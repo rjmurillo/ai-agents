@@ -422,3 +422,41 @@ class TestCli:
             conv.main(["--repo-root", str(repo), "--allow-contract-signals", str(allow)])
             == conv.EXIT_FAILURE
         )
+
+
+class TestPassthroughs:
+    """`before_after`, `proof_points`, and full `expected_order` survive conversion."""
+
+    def test_proof_points_are_kept_as_a_sidecar(self) -> None:
+        pp = [{"id": "p1", "desc": "why", "pattern": "API"}]
+        case = conv.convert_scenario("spec", scenario(proof_points=pp))
+        assert case.extra_json["proof-points"] == pp
+
+    def test_case_without_proof_points_has_no_sidecar(self) -> None:
+        assert conv.convert_scenario("spec", scenario()).extra_json == {}
+
+    def test_before_after_becomes_a_skill_level_file(self, tmp_path: Path) -> None:
+        repo = make_repo(tmp_path, {"skillforge": [scenario()]})
+        path = repo / "tests/evals/skill-scenarios/skillforge.json"
+        data = json.loads(path.read_text())
+        data["before_after"] = {"before": 1, "after": 2}
+        path.write_text(json.dumps(data))
+        cases, failures, census = conv.build_cases(repo, None)
+        assert not failures
+        out = tmp_path / "out"
+        conv.write_cases(cases, out)
+        assert conv.write_skill_files(census.skill_files, out) == 1
+        written = json.loads((out / "skillforge" / "before-after.json").read_text())
+        assert written == {"before": 1, "after": 2}
+
+    def test_proof_points_file_is_written_next_to_the_prompt(self, tmp_path: Path) -> None:
+        pp = [{"id": "p1", "desc": "why", "pattern": "API"}]
+        case = conv.convert_scenario("spec", scenario(proof_points=pp))
+        conv.write_cases([case], tmp_path)
+        assert json.loads((tmp_path / "spec" / "S1" / "proof-points.json").read_text()) == pp
+
+    def test_every_order_entry_is_tagged_including_non_skills(self) -> None:
+        order = ["analyze", "orchestrator", "plan"]
+        fm, _ = parse(conv.convert_scenario("autoplan", scenario(expected_order=order)).prompt)
+        tags = [t for t in fm["tags"] if t.startswith("order:")]
+        assert tags == ["order:1:analyze", "order:2:orchestrator", "order:3:plan"]
