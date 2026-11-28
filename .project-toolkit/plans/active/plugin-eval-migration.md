@@ -1,6 +1,6 @@
 # Handoff: skill evals to `claude plugin eval`
 
-Spec: `.project-toolkit/specs/SPEC-plugin-eval-migration.md`. Plan: `.project-toolkit/plans/PLAN-plugin-eval-migration.md`. The PR A branch holds the current copies of both. The copies on `t3/hillclimb-eval-integration` (618dd41c0) are older.
+Spec: `.project-toolkit/specs/SPEC-plugin-eval-migration.md`. Plan: `.project-toolkit/plans/PLAN-plugin-eval-migration.md`. Both are on main through PR A (merge 2bd2ddacd, 2026-11-28).
 
 ## Owner decisions (2026-11-28)
 
@@ -14,15 +14,15 @@ Spec: `.project-toolkit/specs/SPEC-plugin-eval-migration.md`. Plan: `.project-to
 
 | PR | Branch | State |
 |---|---|---|
-| A, #7888 | `docs/plugin-eval-adr-amend` | Head a5729f016 (2026-11-28). The 7 Devin threads are fixed and resolved. CI is running. |
-| B | `feat/skillopt-plugin-eval` | Not started. Blocked on A. |
-| C1 | `feat/skill-cases-plugin-eval` | Not started. Blocked on A. Merges after B: the C1.5 gate reads only schema-2 receipts, and B6 is the only writer. |
+| A, #7888 | `docs/plugin-eval-adr-amend` | MERGED as 2bd2ddacd (2026-11-28). |
+| B | `feat/skillopt-plugin-eval` | Delegated 2026-11-28 from origin/main. Carries this handoff. |
+| C1 | `feat/skill-cases-plugin-eval` | Delegated 2026-11-28, built in parallel with B. Merges only after B: the C1.5 gate reads only schema-2 receipts, and B6 is the only writer. |
 | C2 | `feat/skill-cases-grow-hillclimb` | Not started. Needs B and C1. |
 
 ## Next steps
 
-1. Merge A once its checks are green. Use the gated merge only, with no bypass.
-2. Delegate B and C1 in parallel on Sonnet at medium effort. Use worktree isolation, and follow the plan tables.
+1. Land B, then C1 (gated merges only, no bypass). Delegates run on Sonnet at medium effort with worktree isolation and follow the plan tables.
+2. C1 rebases on main after B merges and before its own merge.
 3. C2: rank skills with `mine_sessions.py rank` plus the ROI inputs above. Then grow, baseline, and hillclimb within $260. Keep the spend in `evals/skills/ledger.jsonl`.
 
 ## Blockers and risks
@@ -32,8 +32,7 @@ Spec: `.project-toolkit/specs/SPEC-plugin-eval-migration.md`. Plan: `.project-to
   - mcp:launch:9cc3c1c980e65223bf2802c1b050f6f9324006522454a3806ce2f78bc69cbeb9
   - mcp:launch:540eb92a098521e6dca39e815dc59e183006ca9638bd85c919dd84f61d576e18
 - The PR A delegate asked for claude-sonnet-5-5, but the provider reported serving gpt-6.2-sol.
-- Two branches may overlap with this work:
-  - `origin/feat/script-first-surface-friction` may overlap C1 (`scripts/validation/`).
-  - `origin/t3/ws6b-pytest-bytecode-cache` may overlap B (tests).
-  - Check both before delegating.
+- Overlap checked 2026-11-28 against origin/main:
+  - PR #7791 (`t3/ws6b-pytest-bytecode-cache`) edits `tests/skills/skillopt/test_skillopt_run_security.py`. B must not edit that file.
+  - PR #7767 (`feat/script-first-surface-friction`) adds 46 lines of scenarios to `tests/evals/skill-scenarios/avoiding-manufactured-work.json` and `retrospective.json`. If #7767 merges before C1, C1 converts those scenarios too. If C1 merges first, #7767 must move its scenarios to `evals/skills/`. The C1 PR body names this.
 - The ADR-087 lifecycle size cap is at baseline, 994 lines (2026-11-28). Further ADR-087 text must move detail into an analysis file. Do not raise the baseline.
