@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# taste-lint: ignore naming, hyphenated CLI name is the shipped entrypoint.
 """One-shot-vs-shipped benchmark CLI (issue #2788).
 
 Point an agent at a closed bug plus its full issue/PR discourse, withhold the
