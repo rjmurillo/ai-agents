@@ -38,6 +38,9 @@ SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 WEAKNESS_SCHEMA = "skillopt-weakness/1"
 MANIFESTO_SCHEMA = "skillopt-manifesto/1"
+# v2 adds a required one-sentence `idea` per entry: one idea per proposed change.
+MANIFESTO_SCHEMA_V2 = "skillopt-manifesto/2"
+IDEA_MAX_CHARS = 200
 PINS_SCHEMA = "skillopt-pins/1"
 
 # AHE's seven editable harness components (Lin et al., arXiv:2604.25850).
@@ -85,6 +88,33 @@ def _require_schema(doc: Any, schema: str, label: str) -> dict[str, Any]:
     if doc.get("schema") != schema:
         raise SkillOptError(f"{label} 'schema' must be {schema!r}")
     return doc
+
+
+def _require_manifesto(manifesto: Any) -> dict[str, Any]:
+    """Accept manifesto /1 or /2. Only /2 carries and enforces `idea`."""
+    if isinstance(manifesto, dict) and manifesto.get("schema") == MANIFESTO_SCHEMA_V2:
+        return manifesto
+    return _require_schema(manifesto, MANIFESTO_SCHEMA, "manifesto")
+
+
+def _check_idea(entry: dict[str, Any], where: str, seen: set[str], schema: str) -> None:
+    """One idea per change: a nonempty single line, bounded, and unique across entries.
+
+    Enforced for manifesto/2 only; manifesto/1 entries have no `idea` field.
+    """
+    if schema != MANIFESTO_SCHEMA_V2:
+        return
+    idea = entry.get("idea")
+    if not isinstance(idea, str) or not idea.strip():
+        raise SkillOptError(f"{where}: 'idea' is required in a manifesto/2 entry")
+    if "\n" in idea.strip() or len(idea) > IDEA_MAX_CHARS:
+        raise SkillOptError(
+            f"{where}: 'idea' must be one line of at most {IDEA_MAX_CHARS} characters"
+        )
+    key = " ".join(idea.lower().split())
+    if key in seen:
+        raise SkillOptError(f"{where}: 'idea' repeats an earlier entry; one idea per change")
+    seen.add(key)
 
 
 def _text(
@@ -255,7 +285,8 @@ def check_manifesto(
     """Validate one manifesto entry per patch against the weakness patterns."""
     mined = check_weakness(eval_set, incumbent_results, weakness)
     patterns = {p["id"]: p for p in mined["patterns"]}
-    doc = _require_schema(manifesto, MANIFESTO_SCHEMA, "manifesto")
+    doc = _require_manifesto(manifesto)
+    ideas: set[str] = set()
     if not isinstance(patches, list) or not patches:
         raise SkillOptError("patches must be a nonempty list")
     tier = proposer_tier(_text(doc, "proposer_model", "manifesto"))
@@ -278,6 +309,7 @@ def check_manifesto(
         if patch in covered:
             raise SkillOptError(f"patch {patch} has manifesto entries {covered[patch]} and {index}")
         covered[patch] = index
+        _check_idea(entry, where, ideas, doc["schema"])
         pid = _text(entry, "pattern", where)
         if pid not in patterns:
             raise SkillOptError(f"{where}: unknown pattern {pid!r}")
@@ -334,7 +366,7 @@ def verify_manifesto(
     to pass, or a train regression no entry listed as at risk), then
     PREDICTIONS_HELD. A listed at-risk regression is reported, not falsified.
     """
-    doc = _require_schema(manifesto, MANIFESTO_SCHEMA, "manifesto")
+    doc = _require_manifesto(manifesto)
     train, sel = _splits(eval_set)
     train_set = set(train)
     entries = doc.get("entries")

@@ -36,7 +36,7 @@ allowed to exist:
 
 Pure stdlib, no third-party deps. It is harness-agnostic and runs under any
 Python 3.10+. Exit codes: 0 = success / accept, 1 = reject / mismatch,
-2 = usage or validation error.
+2 = usage or validation error, 3 = external failure, 4 = auth failure.
 
 buffer-check is the one inverted command, kept from the source contract on
 purpose: it exits 0 for KNOWN-BAD (already rejected) and 1 for NOVEL (not yet
@@ -88,6 +88,7 @@ from _skillopt_patching import (
     edit_budget,
     protected_ranges,
 )
+from _skillopt_plugin_cli import add_plugin_parsers, add_plugin_run_args, cmd_run_plugin
 from _skillopt_report import run_report
 from _skillopt_runner import UNVERIFIED, run_bundle
 
@@ -268,6 +269,11 @@ def _cmd_hash(args: argparse.Namespace) -> int:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
+    if args.plugin_root:
+        return cmd_run_plugin(args)
+    for flag in ("eval", "bundle", "role"):
+        if not getattr(args, flag):
+            raise SkillOptError(f"run requires --{flag} (or --plugin-root for a plugin eval pass)")
     eval_set = _load_object(args.eval, "run eval input")
     bundle = Path(args.bundle)
     out_dir = Path(args.out_dir)
@@ -338,11 +344,12 @@ def _add_run_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
             "Run only an eval.json you wrote or reviewed."
         ),
     )
-    p.add_argument("--eval", required=True)
-    p.add_argument("--bundle", required=True, help="skill directory; commands run with it as cwd")
-    p.add_argument("--role", required=True, choices=RESULT_ROLES)
+    p.add_argument("--eval")
+    p.add_argument("--bundle", help="skill directory; commands run with it as cwd")
+    p.add_argument("--role", choices=RESULT_ROLES)
     p.add_argument("--out-dir", default=".", help="where <role>_results.json is written")
     p.add_argument("--split", help="run only this split (default: every split)")
+    add_plugin_run_args(p)
     p.set_defaults(func=_cmd_run)
 
 
@@ -433,8 +440,12 @@ examples:
 exit codes:
   0  success or accept
   1  reject, mismatch, falsified prediction, lightweight or unknown proposer,
-     or run left a task unverified (buffer-check: NOVEL)
+     run left a task unverified, or a trust or gate check failed
+     (buffer-check: NOVEL)
   2  usage or validation error
+  3  external: host schema or version mismatch, no result, partial pass,
+     or a spend ceiling the pass would break (plugin eval path)
+  4  auth: the host reported auth_failed (plugin eval path)
 """
 
 
@@ -477,6 +488,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     _add_buffer_parsers(sub)
     add_evidence_parsers(sub)
+    add_plugin_parsers(sub)
 
     p = sub.add_parser("where", help="print the directory that holds this script")
     p.set_defaults(func=_cmd_where)
@@ -488,7 +500,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except (SkillOptError, OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+    except SkillOptError as exc:
+        sys.stderr.write(f"skillopt: {exc}\n")
+        return int(getattr(exc, "exit_code", 2))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         sys.stderr.write(f"skillopt: {exc}\n")
         return 2
 
