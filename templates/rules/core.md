@@ -40,7 +40,7 @@ Mandatory policy: the MUST and MUST NOT items in `universal.md` and `security.md
 
 Classify every post-satisfaction finding per `avoiding-manufactured-work` (disposition procedure).
 
-Complete lakes the user names. Flag agent-found lakes in the PR body, issue handoff, or retro file; never file an issue without explicit item authorization or documented, bounded standing authorization. This does not change the disposition classes below.
+Complete lakes the user names. Flag agent-found lakes in the PR body, issue handoff, or retro file; an agent may only flag, never file, an issue without explicit item authorization or documented, bounded standing authorization. This does not change the disposition classes below.
 
 | Class | Meaning | Keeps the task active? |
 |---|---|---|
