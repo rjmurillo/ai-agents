@@ -141,7 +141,11 @@ Below, `skillopt.py` means that resolved path. References use `$SKILLOPT_DIR`
 | `skillopt.py gate`, `pair-gate` | 0 accept, 1 reject, 2 usage or validation error |
 | `skillopt.py efficiency-gate` | 0 `ACCEPT_EFFICIENCY`, 1 reject, 2 usage or validation error |
 | `skillopt.py report` | 0 report printed, 2 usage or validation error. Never gates |
-| `skillopt.py run` | 0 results written, 1 results written with a task `UNVERIFIED`, 2 refused or invalid (no results written) |
+| `skillopt.py run` (legacy `--eval`/`--bundle`) | 0 results written, 1 results written with a task `UNVERIFIED`, 2 refused or invalid (no results written) |
+| `skillopt.py run --plugin-root` (plugin eval) | 0 pass settled and headline matches, 1 headline mismatch or manifest refused, 2 usage or config, 3 external (host schema or version, no result, partial pass, spend ceiling), 4 auth |
+| `skillopt.py trust`, `plugin-gate` | 0 check passed or `ACCEPT`, 1 check failed or reject, 2 usage or validation error, 3 external (unsupported result schema) |
+| `skillopt.py taxonomy`, `traces`, `ledger-init`, `ledger-close`, `ledger-status` | 0 success, 2 usage or validation error (`traces --split sel` from a proposer is exit 2) |
+| `skillopt.py receipt-write`, `receipt-check` | 0 written or bound, 1 receipt does not bind its aggregate, 2 usage or validation error |
 | `skillopt.py hash PATH...` | 0 digests printed; a directory hashes as one whole bundle |
 | `skillopt.py hash PATH --expect SHA` | 0 match, 1 `MISMATCH`, 2 usage or validation error |
 | `skillopt.py buffer-check` | 0 `KNOWN-BAD` (discard), 1 `NOVEL` (proceed), 2 usage or validation error |
@@ -249,6 +253,30 @@ single-objective experiment declared before the candidate existed. A resource
 objective such as context reduction may be one `sel` task with
 `"kind": "resource"`, declared before candidate creation. It cannot offset a
 semantic regression, because `pair-gate` rejects any regression.
+
+## Plugin eval mode
+
+When the target ships in a plugin, run it through `claude plugin eval`
+instead of an `eval.json`. `skillopt.py run --plugin-root PLUGIN --cases-dir
+CASES --work-dir FRESH --ledger L --stage S --skill NAME --kind
+baseline|trust|candidate --judge-model M` copies the plugin and cases into a
+scratch root, reserves spend in the ledger, runs the host with `--no-publish`
+(always; a command line without it is refused), settles the cost, and writes
+`FRESH/aggregate-result.json`. The host exits 1 and 2 collide with this
+skill's codes, so the adapter reads the result file and maps by content.
+
+| Step | Command |
+|------|---------|
+| Spend cap | `ledger-init --ceiling-usd N --stage NAME=CAP`, `ledger-status`, `ledger-close` |
+| Trust, before the first candidate | `trust headline`, `floor`, `probe`, `oracle`, `served-model`, `spot-check` |
+| Failure classes | `taxonomy --result R`: genuine, timeout, harness_or_serving, refusal, grader_error |
+| Proposer evidence | `traces --split train` (`--split sel` is for the gate process only, `--role evaluator`) |
+| Acceptance | `plugin-gate --mode regress\|hillclimb\|cost`: no stable pass-to-fail flip, no flake over 0.4, gain above the noise floor |
+| Record | `receipt-write` (schema 2) then `receipt-check` against the stored aggregate |
+
+The manifest needs at least 3 gated `sel` cases and a `split_fingerprint`.
+Each `manifesto/2` entry needs a one-line `idea`. Moving from `eval.json`:
+`references/migrating-to-plugin-eval.md`.
 
 ## Before promotion
 
@@ -377,6 +405,7 @@ class-level guidance; do not add an incident-named reference.
 - `references/rollout-validity.md`: preflight, grading, and audit rules for rollouts.
 - `references/target-selection.md`: defect confirmation, split timing, anchors, cohorts.
 - `references/slow-section-convention.md`: protected-fence contract.
+- `references/migrating-to-plugin-eval.md`: breaking changes, `eval.json` mapping, conversion steps.
 - `references/mechanism.md`: training analogy, paper citation.
 - `references/cross-machine-mining.md`: session sources, the handoff.
 - `references/example-eval.json` with `example-incumbent-results.json` and

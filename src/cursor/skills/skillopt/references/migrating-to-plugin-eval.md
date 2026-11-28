@@ -1,0 +1,90 @@
+# Migrating from eval.json to plugin eval
+
+Plugin eval mode runs a skill through `claude plugin eval` (host 2.1.332, result
+`schemaVersion` 1) instead of an argv-command `eval.json`. Legacy mode still
+works: `skillopt.py run --eval ... --bundle ...` is unchanged. Read this page
+before you move a corpus.
+
+## Breaking changes
+
+1. **`run` has two modes.** `--plugin-root` selects plugin eval. Without it the
+   command validates `--eval`, `--bundle`, and `--role` as before.
+2. **Exit codes 3 and 4 exist.** 3 is external: unsupported result schema or
+   host version, no result file, partial pass, spend ceiling, closed ledger.
+   4 is auth. The host exits 1 (threshold miss) and 2 (cost abort) collide with
+   skillopt codes, so the adapter reads the result file and maps by content,
+   never by the host exit code.
+3. **`--no-publish` is mandatory.** The host publishes by default. The adapter
+   refuses to build or run a command without it and refuses `--publish-report`.
+4. **A pinned judge model and a positive cost ceiling are required.** The host
+   default judge is not a pin. Every pass reserves spend in a ledger first
+   (`ledger-init`), and an overrun refuses all later passes.
+5. **Only deterministic graders gate.** `regex`, `tool_used`, `tool_order`, and
+   `file_exists` count. `llm` and `baseline` graders are advisory and never
+   change a verdict. A case with no deterministic grader is reported, not gated.
+6. **Acceptance changed.** `plugin-gate` needs at least 3 gated `sel` cases,
+   ceil(2n/3) passes per case, no pass-to-fail flip against the frozen baseline,
+   no case with a fail rate above 0.4, and (hillclimb) a `sel` gain above the
+   noise floor. The security tier needs 5 scored runs, all passing.
+7. **Failure classes shrink n.** Timeout, harness or serving error, and grader
+   error runs are unscored. A refusal counts as a failed run.
+8. **Receipt schema 2 replaces schema 1.** Required: `skill_tree_sha256` (every
+   tracked file of the skill directory, scripts included), `prompt_surface_sha256`
+   (`SKILL.md` and `references/`), `cases_sha256` (equals the manifest
+   `corpus_sha256`), `split_fingerprint`, `aggregate_sha256`, `claude_version`,
+   `served_model`, `served_model_verified`, `gate`, `trust`, `cost_usd`,
+   `judge_model`, `pass_kind`. The first whole-corpus candidate pass for one skill
+   tree sets the verdict. Later passes of that tree are diagnostic. After three
+   first passes the owner decides.
+9. **`skillopt-manifesto/2` requires `idea`.** One line, at most 200 characters,
+   unique across entries. `/1` manifestos stay valid and carry no `idea`.
+10. **Proposers read train only.** `traces --split sel` exits 2 unless
+    `--role evaluator` or `SKILLOPT_ROLE=evaluator` is set by the gate process.
+11. **Manifest identity.** `split_fingerprint` is a stdlib copy of
+    `scripts/eval/_optimizer_core.split_fingerprint`, pinned by a conformance
+    test. `corpus_sha256` hashes the case tree (`prompt.md` and `graders/*.md` per
+    case, by split), not only the ids.
+
+## Mapping from scenario JSON to a case
+
+Every case sets `allowed_tools: [Skill, Read, Glob, Grep]` and `max_turns: 6`,
+and carries one advisory `llm` grader for the verdict.
+
+| Scenario key | Becomes | Rule |
+|---|---|---|
+| `id` | case directory name and `name` | One directory per scenario. |
+| `desc` | `description` | Verbatim. |
+| `input` | `prompt.md` body | Verbatim. Keep the "tell me how you would" framing. |
+| `rationale` | `expected_outcome` and the `llm` grader `criteria` | The judge reads it. |
+| `family` | `tags: ["family:<value>"]` | Tag, no grader. |
+| `expected_route` | `tool_used` grader, `tool: Skill`, `input_match` on the skill name, `arm: both` | Without `arm: both` a Skill grader is with-only and unscored. |
+| `forbidden_routes` | `tool_used` grader per route, `min: 0`, `max: 0`, `arm: both` | One grader per route. |
+| `expected_gate` | `regex` on `last_message` for a literal contract string, else the `llm` criteria | Review in the diff. |
+| `expected_signals` | Dropped as keyword regexes; contract strings become `regex` graders, the rest feed the `llm` criteria | Keyword matching tests judge vocabulary. |
+| `expected_order` | One `tool_order` grader per consecutive pair, `arm: both` | Same rule as `expected_route`. |
+| `decision` | `expected` and each `evidence_all` pattern become `regex` graders; `options` stay in the prompt | Self-test strings are not graders. |
+| `proof_points` | Each `pattern` becomes a `regex` grader | The `desc` names the grader. |
+| `expected_verdict` | `regex` grader on `last_message` | A fixed label is a contract string. |
+| `expected_reason_contains` | `regex` grader, `match: contains`, escaped | |
+| Any other key | Conversion fails | |
+
+## Converting a legacy eval.json
+
+1. Freeze the old `splits` (`train`, `sel`) and `exposed` lists. They become
+   `split.json` with `frozen_at`, `corpus_sha256`, `split_fingerprint`, and
+   `sel_budget`, and tags `split:train` or `split:sel` on each `prompt.md`.
+2. Convert each task. A task with an argv `command` and a boolean verifier
+   becomes a `regex` or `file_exists` grader. A task graded by a person or a
+   model becomes an `llm` grader and is advisory until a deterministic grader
+   exists.
+3. Count gated `sel` cases. Fewer than 3 means the gate refuses.
+4. Run `ledger-init`, then a baseline pass (`run --kind baseline`), then the
+   trust checks (`trust headline`, `floor`, `probe`, `oracle`, `served-model`).
+5. Run candidates with `--kind candidate`, gate with `plugin-gate`, and write
+   the result with `receipt-write` then `receipt-check`.
+
+The repository converter for the scenario corpora is
+`scripts/eval/convert_skill_scenarios.py`, added by PR C1. It does not exist in
+a vendored install of this skill.
+
+<!-- vendor-portability: declared. This page names scripts/eval/convert_skill_scenarios.py as a repository tool added by PR C1. A vendored install has no such script; the manual conversion steps above are self-contained and the name is provenance only. -->
