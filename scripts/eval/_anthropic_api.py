@@ -88,7 +88,9 @@ def load_api_key() -> str:
 
     raise RuntimeError(
         "ANTHROPIC_API_KEY not found in environment or repo-root .env file. "
-        "Set the environment variable or add it to .env at the repo root."
+        "The default claude-api cell needs it: set the variable or add it to .env at the repo "
+        "root. To run with no API key, set EVAL_PROVIDER=claude-subscription, or pass "
+        "--provider claude-subscription where the script has that flag (claude CLI login)."
     )
 
 

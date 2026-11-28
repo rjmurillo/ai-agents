@@ -300,3 +300,18 @@ def test_provider_help_text_names_every_cell() -> None:
 
     for cell in _billing_matrix.cells():
         assert cell.name in help_text
+
+
+def test_provider_help_text_states_the_credential_per_billing() -> None:
+    help_text = " ".join(_billing_matrix.provider_help_text().split())
+
+    assert "claude-api reads ANTHROPIC_API_KEY" in help_text
+    assert "A subscription cell needs that harness CLI logged in and no API key" in help_text
+
+
+def test_provider_help_text_has_no_bare_percent() -> None:
+    help_text = _billing_matrix.provider_help_text()
+
+    # argparse %-formats help strings, so a lone "%" raises at --help time.
+    assert "%" not in help_text.replace("%%", "")
+    assert help_text.replace("%%", "") % {} == help_text.replace("%%", "")

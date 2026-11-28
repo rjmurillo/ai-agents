@@ -44,6 +44,9 @@ Usage:
     # Dry run (classify and print the routing plan; no subprocess, no model):
     python3 scripts/eval/eval-suite.py --dry-run
 
+    # Full run on a subscription seat (claude CLI login, no API key):
+    EVAL_PROVIDER=claude-subscription python3 scripts/eval/eval-suite.py
+
     # Output results to file:
     python3 scripts/eval/eval-suite.py --output eval-results.json
 """
@@ -1267,7 +1270,14 @@ def _print_summary(output: dict[str, Any]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Unified eval orchestrator for prompt, skill, and agent changes"
+        description="Unified eval orchestrator for prompt, skill, and agent changes",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Credentials: the evaluators run on the transport cell named by\n"
+            "EVAL_PROVIDER. The default claude-api cell needs ANTHROPIC_API_KEY.\n"
+            "EVAL_PROVIDER=claude-subscription runs on the claude CLI login and\n"
+            "needs no API key. --dry-run needs no credential."
+        ),
     )
     parser.add_argument(
         "--base-ref", type=str, default="main", help="Git ref to compare against (default: main)"
