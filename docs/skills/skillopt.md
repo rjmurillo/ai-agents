@@ -47,7 +47,7 @@ uv run python .claude/skills/skillopt/scripts/skillopt.py pair-gate --eval eval.
 uv run python .claude/skills/skillopt/scripts/mine_sessions.py sources
 ```
 
-Subcommands: `budget`, `apply`, `run`, `gate`, `pair-gate`, `efficiency-gate`, `report`, `score`, `hash`, `buffer-check`, `buffer-add`, `weakness-check`, `manifesto-check`, `manifesto-verify`, `pin`, `pin-check`, `proposer-check`, `where`.
+Subcommands: `budget`, `apply`, `run`, `gate`, `pair-gate`, `efficiency-gate`, `report`, `score`, `hash`, `buffer-check`, `buffer-add`, `weakness-check`, `manifesto-check`, `manifesto-verify`, `pin`, `pin-check`, `proposer-check`, `where`, and for plugin eval mode `trust`, `taxonomy`, `traces`, `plugin-gate`, `ledger-init`, `ledger-status`, `ledger-close`, `receipt-write`, `receipt-check`.
 
 `apply` runs skillforge's `lint_skill_frontmatter.py` on the incumbent and the candidate. It exits `2` when the candidate adds a MUST failure the incumbent did not have, such as a SKILL.md over the byte cap or frontmatter the stdlib parser refuses. New SHOULD findings print as warnings.
 
@@ -56,7 +56,11 @@ Subcommands: `budget`, `apply`, `run`, `gate`, `pair-gate`, `efficiency-gate`, `
 | `budget`, `apply`, `score`, `buffer-add` | `0` success, `2` usage or validation error |
 | `gate`, `pair-gate` | `0` accept, `1` reject, `2` usage or validation error |
 | `efficiency-gate` | `0` `ACCEPT_EFFICIENCY`, `1` reject, `2` usage error |
-| `run` | `0` results written, `1` a task `UNVERIFIED`, `2` refused or invalid |
+| `run` (legacy, `--eval` and `--bundle`) | `0` results written, `1` a task `UNVERIFIED`, `2` refused or invalid |
+| `run --plugin-root` (plugin eval) | `0` pass settled and headline matches, `1` headline mismatch or manifest refused, `2` usage or config, `3` external (host schema or version, no result, partial pass, spend ceiling), `4` auth |
+| `trust`, `plugin-gate` | `0` check passed or `ACCEPT`, `1` check failed or reject, `2` usage error, `3` unsupported result schema |
+| `taxonomy`, `traces`, `ledger-init`, `ledger-status`, `ledger-close` | `0` success, `2` usage error (`traces --split sel` from a proposer is `2`) |
+| `receipt-write`, `receipt-check` | `0` written or bound, `1` receipt does not bind its aggregate, `2` usage error |
 | `hash --expect SHA` | `0` match, `1` `MISMATCH` |
 | `buffer-check` | `0` `KNOWN-BAD` (discard), `1` `NOVEL` (proceed) |
 | `weakness-check`, `manifesto-check`, `pin` | `0` valid, `2` usage or validation error |
@@ -67,6 +71,8 @@ Subcommands: `budget`, `apply`, `run`, `gate`, `pair-gate`, `efficiency-gate`, `
 `buffer-check` is inverted on purpose, so branch on the printed word, never on `&&`.
 
 **Evidence-driven edits.** Before proposing, check the proposer model with `proposer-check` and cluster failing train tasks into verifier-grounded patterns (`weakness-check`). Each patch carries a manifesto entry: failure evidence, root cause, targeted fix, predicted fixes, and at-risk regressions (`manifesto-check`). After the re-roll of an accuracy edit, `manifesto-verify` scores those predictions on train results. An efficiency-only edit skips the manifesto. At baseline, `pin` records sha256 digests of the eval set and of each verifier or tracer you pass as a `--surface`, plus the model name as text. Pass any effort or budget config file as a surface to pin it too. When `eval.json` names the pins file, `pair-gate` and `efficiency-gate` exit `2` if a pinned file changed. Only `pin-check --model` compares the model name. Read [`references/evidence-manifesto.md`](../../src/claude/skills/skillopt/references/evidence-manifesto.md).
+
+**Plugin eval mode.** When the target ships in a plugin, `run --plugin-root PLUGIN --cases-dir CASES` runs `claude plugin eval` in a scratch root, always with `--no-publish`, under a spend ledger (`ledger-init`) and a pinned judge model. Only deterministic graders gate (`regex`, `tool_used`, `tool_order`, `file_exists`); `llm` and `baseline` graders are advisory. `trust` checks the headline recompute, noise floor, mechanism probe, oracle and known-bad runs, served model, and a train-only judge spot-check. `taxonomy` counts runs by failure class. `plugin-gate` (`regress`, `hillclimb`, `cost`) blocks any stable pass-to-fail flip, any case with a fail rate above 0.4, and a `sel` gain inside the noise floor; it needs at least 3 gated `sel` cases. `traces --split sel` is refused for a proposer. `receipt-write` records receipt schema 2, and the first whole-corpus candidate pass for one skill tree sets the verdict. Manifesto `/2` entries need a one-line `idea`. Read [`references/migrating-to-plugin-eval.md`](../../src/claude/skills/skillopt/references/migrating-to-plugin-eval.md) for every breaking change and the `eval.json` conversion steps.
 
 **Nondeterministic scorer.** Set `"scorer": "nondeterministic"` in the manifest and rerun the byte-identical incumbent into `null_results.json`. Pass `--null-results`, `--incumbent-sha256`, and `--null-sha256` to `pair-gate`. A gain the no-op also produced is noise.
 
@@ -98,6 +104,7 @@ The gate compares incumbent against candidate. It never measures skill against n
 - [`context-optimizer`](context-optimizer.md): placement and compression with no eval.
 - Source: [`SKILL.md`](../../src/claude/skills/skillopt/SKILL.md)
 - Eval set format: [`eval-set-format.md`](../../src/claude/skills/skillopt/references/eval-set-format.md)
+- Moving to plugin eval: [`migrating-to-plugin-eval.md`](../../src/claude/skills/skillopt/references/migrating-to-plugin-eval.md)
 - Eval authoring: [`eval-authoring.md`](../../src/claude/skills/skillopt/references/eval-authoring.md)
 - Evidence files and read-only pins: [`evidence-manifesto.md`](../../src/claude/skills/skillopt/references/evidence-manifesto.md)
 - Judge grading discipline: [`judge-grading-discipline.md`](../../src/claude/skills/skillopt/references/judge-grading-discipline.md)

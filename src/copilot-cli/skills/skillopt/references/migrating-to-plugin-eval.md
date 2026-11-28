@@ -41,7 +41,7 @@ before you move a corpus.
 10. **Proposers read train only.** `traces --split sel` exits 2 unless
     `--role evaluator` or `SKILLOPT_ROLE=evaluator` is set by the gate process.
 11. **Manifest identity.** `split_fingerprint` is a stdlib copy of
-    `scripts/eval/_optimizer_core.split_fingerprint`, pinned by a conformance
+    the `split_fingerprint` function of the repository optimizer core, pinned by a conformance
     test. `corpus_sha256` hashes the case tree (`prompt.md` and `graders/*.md` per
     case, by split), not only the ids.
 
@@ -84,7 +84,7 @@ and carries one advisory `llm` grader for the verdict.
    the result with `receipt-write` then `receipt-check`.
 
 The repository converter for the scenario corpora is
-`scripts/eval/convert_skill_scenarios.py`, added by PR C1. It does not exist in
+`convert_skill_scenarios.py`, added by PR C1. It does not exist in
 a vendored install of this skill.
 
-<!-- vendor-portability: declared. This page names scripts/eval/convert_skill_scenarios.py as a repository tool added by PR C1. A vendored install has no such script; the manual conversion steps above are self-contained and the name is provenance only. -->
+<!-- vendor-portability: declared. This page names convert_skill_scenarios.py (by file name only) as a repository tool added by PR C1. A vendored install has no such script; the manual conversion steps above are self-contained and the name is provenance only. -->
