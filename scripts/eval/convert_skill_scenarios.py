@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# taste-lint: ignore file-size. One-shot ADR-057 case-tree converter; the mapping and its
+# tests stay in one file until the source corpora are retired.
 """Convert skill scenario JSON into `claude plugin eval` case directories.
 
 Spec item 2 of the plugin eval migration (`.project-toolkit/specs/SPEC-plugin-eval-migration.md`)
@@ -309,7 +311,7 @@ def _criteria(scenario: dict[str, Any], extra: list[str]) -> str:
 
 
 def _load_allow(allow: dict[str, Any] | None, skill: str, case_id: str) -> dict[str, Any]:
-    entry = (allow or {}).get(f"{skill}/{case_id}", {})
+    entry: dict[str, Any] = (allow or {}).get(f"{skill}/{case_id}", {})
     extra = set(entry) - {"signals", "gate"}
     if extra:
         raise ConversionError(

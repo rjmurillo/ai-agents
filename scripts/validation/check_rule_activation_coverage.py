@@ -3,10 +3,9 @@
 
 The activation evaluator (`scripts/eval/eval-rule-activation.py`) only measures
 the rules and skills you hand it via `--scenarios`. Nothing enumerates the full
-rule and skill inventory, so 26 of 33 rules and every skill could go unmeasured
-while the suite reports green. That is the fail-open at the heart of issue
-#3457: a validator that reports PASS having measured almost nothing manufactures
-false confidence.
+inventory, so 26 of 33 rules and every skill could go unmeasured while the suite
+reports green. That is the fail-open at the heart of issue #3457: a validator that
+reports PASS having measured almost nothing manufactures false confidence.
 
 This gate closes that gap without spending API budget. It enumerates every rule
 (`.claude/rules/*.md`) and skill (`.claude/skills/*/SKILL.md`), maps each to its
@@ -83,6 +82,7 @@ from skill_case_gates import (  # noqa: E402
     skill_case_gates,
 )
 
+__all__ = ["SKILL_SCENARIOS_SUBDIR", "CoverageConfigError", "skill_case_gates"]
 RULES_SUBDIR = Path(".claude") / "rules"
 SKILLS_SUBDIR = Path(".claude") / "skills"
 RULE_SCENARIOS_SUBDIR = Path("tests") / "evals" / "rule-scenarios"

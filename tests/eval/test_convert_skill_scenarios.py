@@ -65,10 +65,12 @@ def make_repo(tmp_path: Path, d2: dict[str, list[dict[str, Any]]], verdict=None,
             "skill_id": skill,
             "scenarios": rows,
         }
-        (tmp_path / f"tests/evals/skill-scenarios/{skill}.json").write_text(json.dumps(data))
+        (tmp_path / f"tests/evals/skill-scenarios/{skill}.json").write_text(
+            json.dumps(data), encoding="utf-8"
+        )
     for name, rows in (verdict or {}).items():
         (tmp_path / f"tests/evals/{name}-scenarios.json").write_text(
-            json.dumps({"scenarios": rows})
+            json.dumps({"scenarios": rows}), encoding="utf-8"
         )
     for s in skills:
         (tmp_path / "src/claude/skills" / s).mkdir(parents=True, exist_ok=True)
@@ -225,7 +227,7 @@ class TestDecision:
         repo = make_repo(tmp_path, {"skillforge": [scenario(decision=DECISION)]})
         assert conv.main(["--repo-root", str(repo)]) == conv.EXIT_OK
         side = repo / "evals/skills/skillforge/S1/decision.json"
-        assert json.loads(side.read_text()) == DECISION
+        assert json.loads(side.read_text(encoding="utf-8")) == DECISION
 
     def test_unknown_decision_key_fails(self) -> None:
         with pytest.raises(conv.ConversionError, match="decision has unknown keys"):
@@ -356,9 +358,13 @@ class TestBuild:
         repo = make_repo(tmp_path, {})
         (repo / ".claude/skills/local").mkdir(parents=True)
         data = {"skill_id": "local", "skill_path": "x", "scenarios": [scenario()]}
-        (repo / "tests/evals/skill-scenarios/local.json").write_text(json.dumps(data))
+        (repo / "tests/evals/skill-scenarios/local.json").write_text(
+            json.dumps(data), encoding="utf-8"
+        )
         row = {"id": "V", "desc": "d", "input": "i", "expected_verdict": "A", "rationale": "r"}
-        (repo / "tests/evals/local-scenarios.json").write_text(json.dumps({"scenarios": [row]}))
+        (repo / "tests/evals/local-scenarios.json").write_text(
+            json.dumps({"scenarios": [row]}), encoding="utf-8"
+        )
         cases, failures, census = conv.build_cases(repo)
         assert [c.corpus for c in cases] == ["skill-scenarios"] and failures == []
         assert "local-scenarios.json" in census.verdict_out_of_scope
@@ -373,9 +379,9 @@ class TestBuild:
     def test_skill_id_must_match_file_stem(self, tmp_path: Path) -> None:
         repo = make_repo(tmp_path, {"ship": [scenario()]})
         path = repo / "tests/evals/skill-scenarios/ship.json"
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         data["skill_id"] = "other"
-        path.write_text(json.dumps(data))
+        path.write_text(json.dumps(data), encoding="utf-8")
         _, failures, _ = conv.build_cases(repo)
         assert failures and "not this file's skill directory" in failures[0].reason
 
@@ -417,7 +423,7 @@ class TestCli:
     def test_allow_file_naming_unknown_case_fails(self, tmp_path: Path) -> None:
         repo = make_repo(tmp_path, {"ship": [scenario()]})
         allow = tmp_path / "allow.json"
-        allow.write_text(json.dumps({"ship/ZZ": {"signals": ["x"]}}))
+        allow.write_text(json.dumps({"ship/ZZ": {"signals": ["x"]}}), encoding="utf-8")
         assert (
             conv.main(["--repo-root", str(repo), "--allow-contract-signals", str(allow)])
             == conv.EXIT_FAILURE
@@ -438,22 +444,25 @@ class TestPassthroughs:
     def test_before_after_becomes_a_skill_level_file(self, tmp_path: Path) -> None:
         repo = make_repo(tmp_path, {"skillforge": [scenario()]})
         path = repo / "tests/evals/skill-scenarios/skillforge.json"
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         data["before_after"] = {"before": 1, "after": 2}
-        path.write_text(json.dumps(data))
+        path.write_text(json.dumps(data), encoding="utf-8")
         cases, failures, census = conv.build_cases(repo, None)
         assert not failures
         out = tmp_path / "out"
         conv.write_cases(cases, out)
         assert conv.write_skill_files(census.skill_files, out) == 1
-        written = json.loads((out / "skillforge" / "before-after.json").read_text())
+        written = json.loads((out / "skillforge" / "before-after.json").read_text(encoding="utf-8"))
         assert written == {"before": 1, "after": 2}
 
     def test_proof_points_file_is_written_next_to_the_prompt(self, tmp_path: Path) -> None:
         pp = [{"id": "p1", "desc": "why", "pattern": "API"}]
         case = conv.convert_scenario("spec", scenario(proof_points=pp))
         conv.write_cases([case], tmp_path)
-        assert json.loads((tmp_path / "spec" / "S1" / "proof-points.json").read_text()) == pp
+        assert (
+            json.loads((tmp_path / "spec" / "S1" / "proof-points.json").read_text(encoding="utf-8"))
+            == pp
+        )
 
     def test_every_order_entry_is_tagged_including_non_skills(self) -> None:
         order = ["analyze", "orchestrator", "plan"]

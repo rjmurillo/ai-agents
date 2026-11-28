@@ -326,6 +326,8 @@ def test_runner_accepts_the_scenario_file_without_a_model() -> None:
         [sys.executable, str(RUNNER), "--scenarios", str(SCENARIO_JSON), "--dry-run"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
         timeout=60,
     )

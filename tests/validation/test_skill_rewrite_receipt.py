@@ -239,7 +239,7 @@ class TestDeclaredFingerprint:
 
 
 class TestGraderMembership:
-    def _tree_with(self, *graders: cases_mod.Grader) -> object:
+    def _tree_with(self, *graders: cases_mod.Grader) -> cases_mod.CaseTree:
         tree = _tree({"S1": {"prompt.md": "a"}})
         tree.graders = {"S1": list(graders)}
         return tree

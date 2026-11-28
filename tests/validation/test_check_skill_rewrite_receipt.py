@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -81,7 +82,8 @@ def test_a_hash_that_the_tree_does_not_recompute_fails(
     repo: Path, capsys: pytest.CaptureFixture[str], key: str
 ) -> None:
     driver_change(repo)
-    commit_evidence(repo, **{key: "0" * 64})
+    over: dict[str, Any] = {key: "0" * 64}
+    commit_evidence(repo, **over)
     code, out = run(repo, capsys)
     assert code == 1 and f"{key} is {'0' * 64}" in out
 

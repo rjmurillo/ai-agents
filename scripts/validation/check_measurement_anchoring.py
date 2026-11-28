@@ -86,6 +86,8 @@ _GENERATED_SKILL_FILE = "SKILL.md"
 _SKILLS_ROOT = ".claude/skills/"
 
 _FIXTURE_FRAGMENT = "/fixtures/"
+# Eval case prompts are model input: a quoted claim in one is test data, not a repository claim.
+_CASE_ROOT = "evals/skills/"
 
 
 @dataclass(frozen=True)
@@ -109,6 +111,8 @@ def is_out_of_scope(path: str) -> bool:
     if not path.endswith(_SCANNED_SUFFIXES):
         return True
     if path.startswith((*HISTORICAL_ROOTS, *_EXTRA_HISTORICAL_ROOTS, *_GENERATED_ROOTS)):
+        return True
+    if path.startswith(_CASE_ROOT):
         return True
     if path.startswith(_SKILLS_ROOT) and path.rsplit("/", 1)[-1] == _GENERATED_SKILL_FILE:
         return True

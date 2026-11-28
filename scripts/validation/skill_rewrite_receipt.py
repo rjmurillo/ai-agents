@@ -253,10 +253,8 @@ def aggregates_digest(entries: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
 
 
-def _field_findings(receipt: dict[str, Any], expected: Expected) -> list[str]:
+def _identity_findings(receipt: dict[str, Any], expected: Expected) -> list[str]:
     problems = []
-    if receipt.get("schema") != SCHEMA:
-        return [f"schema is {receipt.get('schema')!r}; this gate reads schema {SCHEMA} only"]
     if receipt.get("skill") != expected.skill:
         problems.append(f"skill is {receipt.get('skill')!r}, not {expected.skill!r}")
     for key in _HASH_KEYS:
@@ -268,12 +266,20 @@ def _field_findings(receipt: dict[str, Any], expected: Expected) -> list[str]:
     base = receipt.get("base_commit")
     if not isinstance(base, str) or not _SHA1.match(base):
         problems.append("base_commit is missing or not a 40-hex commit")
+    return problems
+
+
+def _field_findings(receipt: dict[str, Any], expected: Expected) -> list[str]:
+    if receipt.get("schema") != SCHEMA:
+        return [f"schema is {receipt.get('schema')!r}; this gate reads schema {SCHEMA} only"]
+    problems = _identity_findings(receipt, expected)
     for key in ("claude_version", "served_model", "judge_model", "ablation"):
         if not isinstance(receipt.get(key), str) or not str(receipt[key]).strip():
             problems.append(f"{key} is missing or empty")
     if not isinstance(receipt.get("served_model_verified"), bool):
         problems.append("served_model_verified must be true or false")
-    if not isinstance(receipt.get("cost_usd"), (int, float)) or receipt["cost_usd"] < 0:
+    cost = receipt.get("cost_usd")
+    if not isinstance(cost, (int, float)) or cost < 0:
         problems.append("cost_usd is missing or negative")
     trust = receipt.get("trust")
     for key in TRUST_KEYS:
@@ -349,7 +355,7 @@ def verify_receipt(
     if not isinstance(runs, int) or runs < required:
         problems.append(f"runs {runs!r} is below the required {required}")
     for e in entries:
-        agg = loaded.get(e.get("path"))
+        agg = loaded.get(str(e.get("path")))
         if isinstance(agg, dict):
             problems += _meta_findings(agg, receipt, str(e["path"]))
             problems += _headline_findings(agg, str(e["path"]))
@@ -373,14 +379,15 @@ def verify_receipt(
 
 def _meta_findings(agg: dict[str, Any], receipt: dict[str, Any], where: str) -> list[str]:
     problems = []
-    suite_ablation = (agg.get("suite") or {}).get("ablation")
+    raw_suite = agg.get("suite")
+    suite: dict[str, Any] = raw_suite if isinstance(raw_suite, dict) else {}
+    suite_ablation = suite.get("ablation")
     if suite_ablation != receipt.get("ablation"):
         problems.append(f"{where}: suite.ablation {suite_ablation!r} differs from the receipt")
     if agg.get("claudeVersion") != receipt.get("claude_version"):
         problems.append(
             f"{where}: claudeVersion {agg.get('claudeVersion')!r} differs from the receipt"
         )
-    suite = agg.get("suite") if isinstance(agg.get("suite"), dict) else {}
     if suite.get("judgeModel") != receipt.get("judge_model"):
         problems.append(f"{where}: suite.judgeModel differs from the receipt judge_model")
     return problems

@@ -64,7 +64,7 @@ def _load_runner() -> object:
     return module
 
 
-RUNNER = _load_runner()
+RUNNER: Any = _load_runner()
 SKILL = "src/claude/skills/demo/SKILL.md"
 REF = "src/claude/skills/demo/references/detail.md"
 CASES = "evals/skills/demo"
@@ -152,7 +152,7 @@ def _run_dict(token: str) -> dict[str, Any]:
 def aggregate(table: dict[str, str] | None = None, n: int = 8, **over: Any) -> dict[str, Any]:
     """A host result for cases S1..Sn. *table* maps a case id to a run pattern such as ``PPF``."""
     table = table or {}
-    cases = []
+    cases: list[dict[str, Any]] = []
     for i in range(1, n + 1):
         runs = [_run_dict(t) for t in table.get(f"S{i}", "PPP")]
         cases.append({"name": f"demo.S{i}", "arms": {"with": runs}})
@@ -198,7 +198,7 @@ def commit_evidence(
     }
     for rel, text in files.items():
         write(root, rel, text)
-    entries = [
+    entries: list[dict[str, Any]] = [
         {"role": "baseline", "path": f"{EVID}/aggregate-baseline.json"},
         {"role": "candidate", "path": f"{EVID}/aggregate-pass-1.json", "pass": 1},
     ]
