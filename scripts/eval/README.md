@@ -1187,7 +1187,8 @@ Six families need a model, because a model reads the autoplan table and the pare
 
 ```bash
 # 144 calls, about 504,000 tokens (about $1.51 at the sonnet input rate), from the
-# runner's own dry-run estimate, not a measured run. Needs a key.
+# runner's own dry-run estimate, not a measured run. The run needs the credential
+# of the selected cell. EVAL_PROVIDER=claude-subscription needs no API key.
 uv run python scripts/eval/eval-rule-activation.py \
   --scenarios tests/evals/skill-scenarios/autoplan.json --output run.json
 uv run python scripts/eval/eval_autoplan_routes.py --model-results run.json
@@ -2814,10 +2815,13 @@ All scripts that call the API support `--dry-run` (validate inputs, no API calls
 
 ## Environment
 
-Set `ANTHROPIC_API_KEY` as an environment variable. The scripts also check `.env` files as a fallback.
+The credential depends on the transport cell. See "Providers: the harness x billing matrix" in this file.
 
-Set `EVAL_PROVIDER` to use a non-Anthropic transport (e.g., `openai`, `github-models`). When a
-keyless provider is selected, `ANTHROPIC_API_KEY` is not required.
+The default `claude-api` cell reads `ANTHROPIC_API_KEY` from the environment, then from the repo-root `.env`. No other cell reads that key.
+
+A `<harness>-subscription` cell needs the harness CLI on PATH and logged in. It needs no API key. For example, `claude-subscription` uses the `claude` CLI credential. See "Credential resolution order for subscription cells".
+
+Select a cell with `--provider <harness>-<billing>`, or with `--harness` and `--billing`, on a script that has those flags. A script without them, such as `eval-suite.py` and `eval-rule-activation.py`, reads `EVAL_PROVIDER`. For example, set `EVAL_PROVIDER=claude-subscription`. The `--arms` harness arms of `eval-rule-activation.py` accept only the provider name `claude-cli`, which is the same cell.
 
 ## Token Budget Measurement
 
