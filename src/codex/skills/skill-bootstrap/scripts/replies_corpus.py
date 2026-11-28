@@ -106,11 +106,24 @@ def parse_ts(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
+def _contained_file(path: Path, root: Path) -> bool:
+    """Accept regular files whose resolved path stays under the resolved root."""
+    try:
+        return (
+            not path.is_symlink()
+            and path.resolve(strict=True).is_relative_to(root)
+            and path.is_file()
+        )
+    except (OSError, RuntimeError):
+        return False
+
+
 def discover(store: Path) -> list[Source]:
     """List the session and subagent transcripts of one explicit project directory."""
     if not store.is_dir():
         raise ConfigError("store_not_a_directory")
-    mains = sorted(p for p in store.glob("*.jsonl") if p.is_file() and not p.is_symlink())
+    root = store.resolve()
+    mains = sorted(p for p in store.glob("*.jsonl") if _contained_file(p, root))
     if not mains:
         raise ConfigError(
             "store_looks_like_root" if any(store.glob("*/*.jsonl")) else "store_has_no_sessions"
@@ -119,7 +132,10 @@ def discover(store: Path) -> list[Source]:
     for parent in mains:
         sub = store / parent.stem / "subagents"
         if not sub.is_symlink() and not sub.parent.is_symlink() and sub.is_dir():
-            kids = sorted(c for c in sub.rglob("*.jsonl") if c.is_file() and not c.is_symlink())
+            session_root = root / parent.stem / "subagents"
+            if sub.resolve() != session_root:
+                continue
+            kids = sorted(c for c in sub.rglob("*.jsonl") if _contained_file(c, session_root))
             found += [Source(c, c.stem, parent.stem, True) for c in kids]
     return found
 

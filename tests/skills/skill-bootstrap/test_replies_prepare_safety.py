@@ -163,6 +163,27 @@ def test_bad_lines_symlinks_and_oversize_are_counted_not_read(
     assert (code, payload["message"]) == (2, "no_replies_in_population")
 
 
+def test_discover_keeps_nested_session_transcripts(store: Path) -> None:
+    main = write_session(store, "main-a", [])
+    sub = store / "main-a" / "subagents"
+    child = write_session(sub / "nested", "agent-a", [])
+
+    assert replies_corpus.discover(store) == [
+        replies_corpus.Source(main, "main-a", None, False),
+        replies_corpus.Source(child, "agent-a", "main-a", True),
+    ]
+
+
+def test_contained_file_requires_a_resolved_descendant(store: Path) -> None:
+    inside = write_session(store, "main-a", [])
+    sibling = write_session(store.with_name("proj-ab"), "main-b", [])
+
+    assert replies_corpus._contained_file(inside, store.resolve())
+    assert not replies_corpus._contained_file(sibling, store.resolve())
+    assert not replies_corpus._contained_file(store / "missing.jsonl", store.resolve())
+    assert not replies_corpus._contained_file(store, store.resolve())
+
+
 def test_empty_population_is_a_config_error_and_creates_nothing(
     store: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
