@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# taste-lint: ignore file-size. One-shot ADR-057 case-tree converter; the mapping and its
-# tests stay in one file until the source corpora are retired.
+# taste-lint: ignore file-size. One-shot ADR-057 case-tree converter; the mapping stays in one
+# module until the source corpora are retired. Its tests are in tests/eval.
 """Convert skill scenario JSON into `claude plugin eval` case directories.
 
 Spec item 2 of the plugin eval migration (`.project-toolkit/specs/SPEC-plugin-eval-migration.md`)

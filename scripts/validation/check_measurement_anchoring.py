@@ -32,6 +32,7 @@ run is distinguishable from a clean one) or no base ref resolved (prints
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -86,8 +87,9 @@ _GENERATED_SKILL_FILE = "SKILL.md"
 _SKILLS_ROOT = ".claude/skills/"
 
 _FIXTURE_FRAGMENT = "/fixtures/"
-# Eval case prompts are model input: a quoted claim in one is test data, not a repository claim.
-_CASE_ROOT = "evals/skills/"
+# Eval case prompts and graders are model input: a quoted claim in one is test data, not a
+# repository claim. Only those files are exempt, not every Markdown file under the case root.
+_CASE_FILE = re.compile(r"^evals/skills/[^/]+/[^/]+/(?:prompt\.md|graders/[^/]+\.md)$")
 
 
 @dataclass(frozen=True)
@@ -112,7 +114,7 @@ def is_out_of_scope(path: str) -> bool:
         return True
     if path.startswith((*HISTORICAL_ROOTS, *_EXTRA_HISTORICAL_ROOTS, *_GENERATED_ROOTS)):
         return True
-    if path.startswith(_CASE_ROOT):
+    if _CASE_FILE.match(path):
         return True
     if path.startswith(_SKILLS_ROOT) and path.rsplit("/", 1)[-1] == _GENERATED_SKILL_FILE:
         return True
