@@ -9,13 +9,19 @@ whose ``__exit__`` records what stream state ``Popen.__exit__`` would see.
 from __future__ import annotations
 
 import threading
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
-from scripts.validation import subprocess_runner
+from scripts.validation import subprocess_runner, windows_pipes
 from scripts.validation.subprocess_runner import _run_in_group
-from scripts.validation.windows_pipes import _PIPE_STATE_ATTR, _PipeReader
+from scripts.validation.windows_pipes import (
+    _PIPE_STATE_ATTR,
+    _abandon_live_pipe_streams,
+    _PipeReader,
+    _windows_pipe_readers,
+)
 
 
 class _InterruptedPopen:
@@ -158,3 +164,100 @@ def test_abandon_still_runs_when_terminating_the_job_raises(
 
     assert proc.seen_at_exit == (None, None)
     assert job.events == ["close"]
+
+
+class _FakeThread:
+    """Thread stand-in whose ``start`` can raise on a chosen call."""
+
+    started: list[_FakeThread] = []
+    interrupt_on_start = 2
+
+    def __init__(self, *, target: object, args: tuple[object, ...], daemon: bool) -> None:
+        self.alive = False
+
+    def start(self) -> None:
+        if len(_FakeThread.started) + 1 == _FakeThread.interrupt_on_start:
+            raise KeyboardInterrupt
+        _FakeThread.started.append(self)
+        self.alive = True
+
+    def is_alive(self) -> bool:
+        return self.alive
+
+
+class _PipedProc:
+    """Minimal ``Popen`` shape: two pipe streams and no reader state yet."""
+
+    def __init__(self) -> None:
+        self.stdout: object | None = object()
+        self.stderr: object | None = object()
+
+
+def _patch_threads(monkeypatch: pytest.MonkeyPatch, *, interrupt_on_start: int) -> None:
+    _FakeThread.started = []
+    _FakeThread.interrupt_on_start = interrupt_on_start
+    monkeypatch.setattr(windows_pipes, "threading", SimpleNamespace(Thread=_FakeThread))
+
+
+def test_reader_state_is_published_before_a_later_thread_start_is_interrupted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An interrupt on the second start must leave the first reader registered."""
+    _patch_threads(monkeypatch, interrupt_on_start=2)
+    proc = _PipedProc()
+
+    with pytest.raises(KeyboardInterrupt):
+        _windows_pipe_readers(cast(Any, proc))
+
+    state = getattr(proc, _PIPE_STATE_ATTR)
+    assert set(state) == {"stdout", "stderr"}
+    assert state["stdout"].thread is _FakeThread.started[0]
+    assert state["stdout"].thread.is_alive()
+    assert not state["stderr"].thread.is_alive()
+
+
+def test_cleanup_abandons_the_started_stream_after_an_interrupted_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_threads(monkeypatch, interrupt_on_start=2)
+    proc = _PipedProc()
+    stderr = proc.stderr
+
+    with pytest.raises(KeyboardInterrupt):
+        _windows_pipe_readers(cast(Any, proc))
+    _abandon_live_pipe_streams(cast(Any, proc))
+
+    assert proc.stdout is None, "a started reader's stdout was left for Popen.__exit__"
+    assert proc.stderr is stderr, "an unstarted reader's stderr must stay closable"
+
+
+def test_state_is_published_even_when_the_first_start_is_interrupted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_threads(monkeypatch, interrupt_on_start=1)
+    proc = _PipedProc()
+
+    with pytest.raises(KeyboardInterrupt):
+        _windows_pipe_readers(cast(Any, proc))
+
+    state = getattr(proc, _PIPE_STATE_ATTR)
+    assert set(state) == {"stdout"}
+    assert not state["stdout"].thread.is_alive()
+    _abandon_live_pipe_streams(cast(Any, proc))
+    assert proc.stdout is not None
+    assert proc.stderr is not None
+
+
+def test_readers_are_started_and_returned_when_startup_completes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_threads(monkeypatch, interrupt_on_start=0)
+    proc = _PipedProc()
+
+    readers = _windows_pipe_readers(cast(Any, proc))
+
+    assert readers is getattr(proc, _PIPE_STATE_ATTR)
+    assert set(readers) == {"stdout", "stderr"}
+    assert len(_FakeThread.started) == 2
+    assert _windows_pipe_readers(cast(Any, proc)) is readers
+    assert len(_FakeThread.started) == 2

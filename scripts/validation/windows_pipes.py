@@ -60,6 +60,9 @@ def _windows_pipe_readers(proc: subprocess.Popen[str]) -> dict[str, _PipeReader]
         return existing
 
     readers: dict[str, _PipeReader] = {}
+    # Publish before any thread starts: an interrupt during startup must still
+    # let ``_abandon_live_pipe_streams`` see every reader already started.
+    setattr(proc, _PIPE_STATE_ATTR, readers)
     for stream_name in ("stdout", "stderr"):
         stream = getattr(proc, stream_name, None)
         if stream is None:
@@ -73,7 +76,6 @@ def _windows_pipe_readers(proc: subprocess.Popen[str]) -> dict[str, _PipeReader]
         )
         readers[stream_name] = _PipeReader(chunks, thread)
         thread.start()
-    setattr(proc, _PIPE_STATE_ATTR, readers)
     return readers
 
 
