@@ -40,7 +40,12 @@ def _manifest(tmp_path: Path, **over: object) -> str:
 
 
 def _all_pass(cost: float = 0.1) -> dict:
-    return result([case(n, passing_runs(3)) for n in [*TRAIN, *SEL]], cost=cost)
+    return _identified(result([case(n, passing_runs(3)) for n in [*TRAIN, *SEL]], cost=cost))
+
+
+def _identified(res: dict) -> dict:
+    res[g.CORPUS_KEY] = "c" * 64
+    return res
 
 
 class TestReceipt:
@@ -218,13 +223,15 @@ class TestCli:
     def test_plugin_gate_accept_0_and_flip_1(self, tmp_path: Path) -> None:
         manifest = _manifest(tmp_path)
         base = _write(tmp_path / "base.json", _all_pass())
-        flipped = result(
-            [
-                case("t1", passing_runs(3)),
-                case("s1", mixed_runs(0, 3)),
-                case("s2", passing_runs(3)),
-                case("s3", passing_runs(3)),
-            ]
+        flipped = _identified(
+            result(
+                [
+                    case("t1", passing_runs(3)),
+                    case("s1", mixed_runs(0, 3)),
+                    case("s2", passing_runs(3)),
+                    case("s3", passing_runs(3)),
+                ]
+            )
         )
         common = ["plugin-gate", "--manifest", manifest, "--baseline", base, "--mode", "regress"]
         assert skillopt.main([*common, "--candidate", base]) == 0
@@ -293,10 +300,12 @@ class TestPluginRun:
             (cases / cid / "prompt.md").write_text(cid, encoding="utf-8")
         ledger = tmp_path / "ledger.jsonl"
         pe.init_ledger(ledger, 10.0, {"base": 5.0})
+        real = g.corpus_sha256(cases, {"train": TRAIN, "sel": SEL})
+        manifest = _manifest(tmp_path, corpus_sha256=real)
         return [
             "run", "--plugin-root", str(plugin), "--cases-dir", str(cases), "--work-dir", str(tmp_path / "work"),
             "--ledger", str(ledger), "--stage", "base", "--skill", "x", "--kind", "baseline",
-            "--judge-model", "j", "--projected-usd", "1.0",
+            "--judge-model", "j", "--projected-usd", "1.0", "--manifest", manifest,
         ]  # fmt: skip
 
     def _fake(self, monkeypatch, tmp_path: Path, res: dict, **over: object) -> None:
@@ -353,6 +362,81 @@ class TestPluginRun:
             pe.ledger_state(pe._read_lines(Path(argv[argv.index("--ledger") + 1])))["total_usd"]
             == 0
         )
+
+    def test_stored_aggregate_carries_corpus_identity_and_partial_flag(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        argv = self._setup(tmp_path, monkeypatch)
+        self._fake(monkeypatch, tmp_path, _all_pass(), partial=False)
+        assert skillopt.main(argv) == 0
+        stored = json.loads((tmp_path / "work" / "aggregate-result.json").read_text("utf-8"))
+        manifest = json.loads((tmp_path / "split.json").read_text("utf-8"))
+        assert stored[g.CORPUS_KEY] == manifest["corpus_sha256"]
+        assert stored[g.PARTIAL_KEY] is False
+
+    def test_partial_aggregate_is_flagged_for_the_gate(self, tmp_path: Path, monkeypatch) -> None:
+        argv = self._setup(tmp_path, monkeypatch)
+        self._fake(
+            monkeypatch, tmp_path, result([case("t1", passing_runs(1))], partial=True),
+            partial=True, reason="cost_ceiling",
+        )  # fmt: skip
+        assert skillopt.main(argv) == 3
+        stored = json.loads((tmp_path / "work" / "aggregate-result.json").read_text("utf-8"))
+        assert stored[g.PARTIAL_KEY] is True
+
+    @pytest.mark.parametrize("kind", ["baseline", "candidate"])
+    def test_scored_kinds_require_a_manifest(self, tmp_path: Path, monkeypatch, kind) -> None:
+        argv = self._setup(tmp_path, monkeypatch)
+        i = argv.index("--manifest")
+        argv = argv[:i] + argv[i + 2 :]
+        argv[argv.index("--kind") + 1] = kind
+        assert skillopt.main(argv) == 2
+        assert (
+            pe.ledger_state(pe._read_lines(Path(argv[argv.index("--ledger") + 1])))["total_usd"]
+            == 0
+        )
+
+    def test_reused_work_dir_refuses_before_any_reservation(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        argv = self._setup(tmp_path, monkeypatch)
+        (tmp_path / "work" / "root").mkdir(parents=True)
+        assert skillopt.main(argv) == 2
+        state = pe.ledger_state(pe._read_lines(Path(argv[argv.index("--ledger") + 1])))
+        assert state["open_passes"] == [] and state["total_usd"] == 0
+
+    def test_refused_consultation_releases_the_reservation(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        argv = self._setup(tmp_path, monkeypatch)
+        argv[argv.index("--kind") + 1] = "candidate"
+        manifest_path = Path(argv[argv.index("--manifest") + 1])
+        body = json.loads(manifest_path.read_text("utf-8"))
+        body["sel_budget"] = 1
+        manifest_path.write_text(json.dumps(body), encoding="utf-8")
+        self._fake(monkeypatch, tmp_path, _all_pass())
+        assert skillopt.main([*argv, "--pass-id", "first"]) == 0
+        second = [*argv, "--pass-id", "second"]
+        second[second.index("--work-dir") + 1] = str(tmp_path / "work2")
+        assert skillopt.main(second) == 3  # exhausted budget is an external refusal
+        state = pe.ledger_state(pe._read_lines(Path(argv[argv.index("--ledger") + 1])))
+        # The faked first pass never settles, so it stays open; the refused one is released.
+        assert state["open_passes"] == ["first"]
+        assert state["total_usd"] == 1.0  # only the first pass holds spend
+
+    def test_stored_trace_paths_resolve_from_any_directory(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        work = tmp_path / "work"
+        (work / "root" / "traces").mkdir(parents=True)
+        (work / "root" / "traces" / "a.jsonl").write_text("{}", encoding="utf-8")
+        doc = result([case("s1", [{**passing_runs(1)[0], "tracePath": "traces/a.jsonl"}])])
+        path = work / "aggregate-result.json"
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        monkeypatch.chdir(tmp_path.parent)
+        loaded = pcli._load_aggregate(str(path))
+        trace = loaded["cases"][0]["arms"]["with"][0]["tracePath"]
+        assert Path(trace).is_absolute() and Path(trace).is_file()
 
     def test_auth_error_maps_to_exit_4(self, tmp_path: Path, monkeypatch) -> None:
         argv = self._setup(tmp_path, monkeypatch)

@@ -30,9 +30,11 @@ from _skillopt_plugin_eval import (
     project_cost,
     reserve_pass,
     run_pass,
+    settle_pass,
     unrun_cases,
 )
 from _skillopt_plugin_eval import _read_lines as read_ledger
+from _skillopt_plugin_gate import CORPUS_KEY, PARTIAL_KEY
 from _skillopt_taxonomy import summarize
 from _skillopt_trust import (
     case_fractions,
@@ -58,6 +60,22 @@ def _manifest(path: str) -> dict[str, Any]:
     return read_json_file(path)
 
 
+def _load_aggregate(path: str) -> dict[str, Any]:
+    """Read a stored aggregate and anchor its relative trace paths to the run directory."""
+    result = parse_aggregate(read_json_file(path))
+    base = Path(path).resolve().parent
+    for case in result.get("cases") or []:
+        for arm in (case.get("arms") or {}).values():
+            for run in arm or []:
+                trace = run.get("tracePath")
+                if isinstance(trace, str) and not Path(trace).is_absolute():
+                    for anchor in (base / "root", base):
+                        if (anchor / trace).is_file():
+                            run["tracePath"] = str(anchor / trace)
+                            break
+    return result
+
+
 def _gated(args: argparse.Namespace, manifest: dict[str, Any] | None = None) -> list[str]:
     if getattr(args, "gated", None):
         return list(read_json_file(args.gated).get("gated") or [])
@@ -68,29 +86,27 @@ def _gated(args: argparse.Namespace, manifest: dict[str, Any] | None = None) -> 
 # --------------------------------------------------------------------------- #
 # run (plugin mode)
 # --------------------------------------------------------------------------- #
-def cmd_run_plugin(args: argparse.Namespace) -> int:
-    for flag in ("cases_dir", "ledger", "stage", "skill", "kind", "judge_model", "work_dir"):
-        if not getattr(args, flag):
-            raise SkillOptError(f"plugin run requires --{flag.replace('_', '-')}")
-    ledger = Path(args.ledger)
-    plugin_root, cases_dir = Path(args.plugin_root), Path(args.cases_dir)
+def _checked_inputs(args: argparse.Namespace) -> dict[str, Any] | None:
+    """The manifest (required for scored kinds), and a fresh work directory."""
     manifest = _manifest(args.manifest) if args.manifest else None
-    pass_id = args.pass_id or uuid.uuid4().hex
-    if manifest is not None:
-        reasons = check_manifest(
-            manifest,
-            gated=_gated(args, manifest),
-            cases_dir=cases_dir,
-            sel_consulted=0,
-        )
-        if reasons:
-            _emit({"refused": reasons})
-            return EXIT_LOGIC
-    projected = args.projected_usd
-    if projected is None:
-        projected = project_cost(ledger, args.planned_runs or 1)
-    if args.kind == "candidate" and manifest is not None:
-        splits = manifest.get("splits") or {}
+    if manifest is None and args.kind in ("baseline", "candidate"):
+        raise SkillOptError(f"plugin run --kind {args.kind} requires --manifest")
+    work_root = Path(args.work_dir) / "root"
+    if work_root.exists():
+        raise SkillOptError(f"{work_root} already exists; use a fresh work directory")
+    return manifest
+
+
+def _charge_or_release(
+    args: argparse.Namespace,
+    ledger: Path,
+    manifest: dict[str, Any],
+    cases_dir: Path,
+    pass_id: str,
+) -> None:
+    """Charge one `sel` consultation. A refusal settles the reservation at zero cost."""
+    splits = manifest.get("splits") or {}
+    try:
         charge_consultation(
             ledger,
             skill=args.skill,
@@ -101,6 +117,48 @@ def cmd_run_plugin(args: argparse.Namespace) -> int:
             pass_id=pass_id,
             cap=int(manifest.get("sel_budget") or 3),
         )
+    except Exception:  # Claude never starts: release the reservation whatever refused
+        settle_pass(
+            ledger,
+            pass_id=pass_id,
+            cost_usd=0.0,
+            partial=True,
+            partial_reason="refused before launch",
+        )
+        raise
+
+
+def _store_aggregate(
+    args: argparse.Namespace, outcome: Any, root: Path, manifest: dict[str, Any] | None
+) -> Path:
+    """Write the normalized aggregate with the abort flag and the verified corpus identity."""
+    stored = Path(args.work_dir) / "aggregate-result.json"
+    document = normalize_aggregate(outcome.result, root)
+    document[PARTIAL_KEY] = bool(outcome.partial)
+    if manifest is not None:
+        document[CORPUS_KEY] = manifest.get("corpus_sha256")  # check_manifest verified it
+    stored.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    return stored
+
+
+def cmd_run_plugin(args: argparse.Namespace) -> int:
+    for flag in ("cases_dir", "ledger", "stage", "skill", "kind", "judge_model", "work_dir"):
+        if not getattr(args, flag):
+            raise SkillOptError(f"plugin run requires --{flag.replace('_', '-')}")
+    ledger = Path(args.ledger)
+    plugin_root, cases_dir = Path(args.plugin_root), Path(args.cases_dir)
+    manifest = _checked_inputs(args)
+    pass_id = args.pass_id or uuid.uuid4().hex
+    if manifest is not None:
+        reasons = check_manifest(
+            manifest, gated=_gated(args, manifest), cases_dir=cases_dir, sel_consulted=0
+        )
+        if reasons:
+            _emit({"refused": reasons})
+            return EXIT_LOGIC
+    projected = args.projected_usd
+    if projected is None:
+        projected = project_cost(ledger, args.planned_runs or 1)
     cap = reserve_pass(
         ledger,
         pass_id=pass_id,
@@ -109,6 +167,8 @@ def cmd_run_plugin(args: argparse.Namespace) -> int:
         kind=args.kind,
         projected_usd=projected,
     )
+    if args.kind == "candidate" and manifest is not None:
+        _charge_or_release(args, ledger, manifest, cases_dir, pass_id)
     root = build_scratch_root(plugin_root, cases_dir, Path(args.work_dir))
     command = build_command(
         judge_model=args.judge_model,
@@ -126,10 +186,7 @@ def cmd_run_plugin(args: argparse.Namespace) -> int:
         pass_id=pass_id,
         expected_claude_version=args.expect_claude_version,
     )
-    stored = Path(args.work_dir) / "aggregate-result.json"
-    stored.write_text(
-        json.dumps(normalize_aggregate(outcome.result, root), indent=2) + "\n", encoding="utf-8"
-    )
+    stored = _store_aggregate(args, outcome, root, manifest)
     headline = headline_check(outcome.result)
     summary = {
         "pass_id": pass_id,
@@ -203,45 +260,45 @@ def _cmd_ledger_status(args: argparse.Namespace) -> int:
 def _cmd_trust(args: argparse.Namespace) -> int:
     check = args.check
     if check == "headline":
-        report = headline_check(parse_aggregate(read_json_file(args.result)))
+        report = headline_check(_load_aggregate(args.result))
         _emit(report)
         return 0 if report["ok"] else EXIT_LOGIC
     if check == "floor":
         manifest = _manifest(args.manifest)
         sel = (manifest.get("splits") or {}).get("sel") or []
-        a = case_fractions(parse_aggregate(read_json_file(args.sample_a)))
-        b = case_fractions(parse_aggregate(read_json_file(args.sample_b)))
+        a = case_fractions(_load_aggregate(args.sample_a))
+        b = case_fractions(_load_aggregate(args.sample_b))
         report = noise_floor(a, b, _gated(args, manifest), sel)
         _emit(report)
         return 0 if report["valid"] else EXIT_LOGIC
     if check == "probe":
         manifest = _manifest(args.manifest)
         report = mechanism_probe(
-            parse_aggregate(read_json_file(args.sample_a)),
-            parse_aggregate(read_json_file(args.sample_b)),
-            parse_aggregate(read_json_file(args.probe)),
+            _load_aggregate(args.sample_a),
+            _load_aggregate(args.sample_b),
+            _load_aggregate(args.probe),
             _gated(args, manifest),
         )
         _emit(report)
         return 0 if report["passed"] else EXIT_LOGIC
     if check == "oracle":
         report = oracle_check(
-            parse_aggregate(read_json_file(args.oracle)),
-            parse_aggregate(read_json_file(args.known_bad)),
+            _load_aggregate(args.oracle),
+            _load_aggregate(args.known_bad),
         )
         _emit(report)
         return 0 if report["ok"] else EXIT_LOGIC
     if check == "served-model":
-        _emit(served_model(parse_aggregate(read_json_file(args.result)), args.pinned_model))
+        _emit(served_model(_load_aggregate(args.result), args.pinned_model))
         return 0
     manifest = _manifest(args.manifest)
     train = (manifest.get("splits") or {}).get("train") or []
-    _emit(spot_check(parse_aggregate(read_json_file(args.result)), train))
+    _emit(spot_check(_load_aggregate(args.result), train))
     return 0
 
 
 def _cmd_taxonomy(args: argparse.Namespace) -> int:
-    stats = case_fractions(parse_aggregate(read_json_file(args.result)))
+    stats = case_fractions(_load_aggregate(args.result))
     _emit({"classes": summarize(stats), "cases": {k: v["classes"] for k, v in stats.items()}})
     return 0
 
@@ -255,7 +312,7 @@ def _cmd_traces(args: argparse.Namespace) -> int:
         )
     manifest = _manifest(args.manifest)
     members = set((manifest.get("splits") or {}).get(args.split) or [])
-    result = parse_aggregate(read_json_file(args.result))
+    result = _load_aggregate(args.result)
     rows = []
     for case in result.get("cases") or []:
         if str(case.get("name")) in members:
@@ -271,8 +328,8 @@ def _cmd_plugin_gate(args: argparse.Namespace) -> int:
     floor = read_json_file(args.floor) if args.floor else None
     report = plugin_gate(
         manifest,
-        parse_aggregate(read_json_file(args.baseline)),
-        parse_aggregate(read_json_file(args.candidate)),
+        _load_aggregate(args.baseline),
+        _load_aggregate(args.candidate),
         gated=gated,
         floor=floor,
         mode=args.mode,

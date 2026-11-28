@@ -89,10 +89,23 @@ a vendored install of this skill.
 
 ## Command reference
 
-`run --plugin-root PLUGIN --cases-dir CASES --work-dir FRESH --ledger L --stage S
---skill NAME --kind baseline|trust|candidate --judge-model M` copies the plugin
-and cases into a scratch root, reserves spend in the ledger, runs the host with
-`--no-publish`, settles the cost, and writes `FRESH/aggregate-result.json`.
+First baseline pass, after `ledger-init` (no cost history exists yet, so pass a
+positive `--projected-usd` inside the stage cap):
+
+```text
+run --plugin-root PLUGIN --cases-dir CASES --work-dir FRESH --ledger L --stage S \
+    --skill NAME --kind baseline --judge-model M --manifest split.json --projected-usd 2.0
+```
+
+The command copies the plugin and cases into a scratch root, reserves spend,
+runs the host with `--no-publish`, settles the cost, and writes
+`FRESH/aggregate-result.json`. `--kind baseline` and `--kind candidate` require
+`--manifest`: it is checked against the case tree before any charge, a
+candidate pass charges one `sel` consultation, and the stored aggregate carries
+the verified `corpus_sha256` and a partial flag. `plugin-gate` refuses a result
+without that identity, with a different identity from the manifest, or from a
+partial pass. A later pass may omit `--projected-usd`; the ledger mean projects it.
+Use a fresh `--work-dir` each time.
 
 | Step | Command |
 |------|---------|
@@ -100,10 +113,46 @@ and cases into a scratch root, reserves spend in the ledger, runs the host with
 | Trust, before the first candidate | `trust headline`, `floor`, `probe`, `oracle`, `served-model`, `spot-check` |
 | Failure classes | `taxonomy --result R`: genuine, timeout, harness_or_serving, refusal, grader_error |
 | Proposer evidence | `traces --split train` (`--split sel` is for the gate process only, `--role evaluator`) |
-| Acceptance | `plugin-gate --mode regress\|hillclimb\|cost`: no stable pass-to-fail flip, no flake over 0.4, gain above the noise floor |
+| Acceptance | `plugin-gate --mode regress\|hillclimb\|cost` (see below) |
 | Record | `receipt-write` (schema 2) then `receipt-check` against the stored aggregate |
 
-The manifest needs at least 3 gated `sel` cases and a `split_fingerprint`.
-Each `manifesto/2` entry needs a one-line `idea`.
+Every mode rejects a stable pass-to-fail flip against the frozen baseline, a
+candidate case with a fail rate above 0.4, a candidate case with too few scored
+runs (3, or 5 on the security tier, where every run must pass), and a baseline
+with fewer than half of its cases stable. Unstable or missing baseline cases do
+not count toward the gain. Then each mode adds its own rule:
+
+- `regress`: nothing more. A gain is allowed and not required.
+- `hillclimb`: the `sel` mean gain must be strictly above a valid noise floor.
+- `cost`: quality may drop by at most the noise floor, the mean cost must fall by
+  the cost margin, and `--probe-ok` must show the mechanism probe still passes.
+
+## Building the manifest
+
+`split.json` holds `splits` (`train` and `sel` id lists), `exposed`, `seed`,
+`sel_ratio`, `split_fingerprint`, `corpus_sha256`, `sel_budget`, and `tasks`
+with `gated: true` on each case a deterministic grader can score (or pass
+`--gated gated.json` with `{"gated": [ids]}`). Compute both hashes from the
+skill's own scripts directory, with the same ids, `seed`, and `sel_ratio` you
+write in the file:
+
+```python
+from pathlib import Path
+from _skillopt_gates import corpus_sha256, split_fingerprint
+
+train, sel = ["t1", "t2"], ["s1", "s2", "s3"]
+print(split_fingerprint([*train, *sel], seed="1", sel_ratio=0.5))
+print(corpus_sha256(Path("CASES"), {"train": train, "sel": sel}))
+```
+
+```json
+{"splits": {"train": ["t1", "t2"], "sel": ["s1", "s2", "s3"]}, "exposed": [],
+ "seed": "1", "sel_ratio": 0.5, "split_fingerprint": "<first hash>",
+ "corpus_sha256": "<second hash>", "sel_budget": 3,
+ "tasks": {"t1": {"gated": true}, "s1": {"gated": true}}}
+```
+
+The manifest needs at least 3 gated `sel` cases. Each `manifesto/2` entry needs
+a one-line `idea`.
 
 <!-- vendor-portability: declared. This page names convert_skill_scenarios.py (by file name only) as a repository tool added by PR C1. A vendored install has no such script; the manual conversion steps above are self-contained and the name is provenance only. -->

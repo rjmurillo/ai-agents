@@ -7,11 +7,13 @@ from typing import Any
 
 from _skillopt_patching import SkillOptError
 from _skillopt_plugin_gate import (  # noqa: F401  (re-export)
+    CORPUS_KEY,
     DEFAULT_RUNS,
     FLAKE_BLOCK_THRESHOLD,
     GATE_MODES,
     MIN_COST_MARGIN,
     MIN_GATED_SEL,
+    PARTIAL_KEY,
     SECURITY_RUNS,
     _case_state,
     _case_states,

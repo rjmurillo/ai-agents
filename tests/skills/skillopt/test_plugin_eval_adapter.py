@@ -137,12 +137,27 @@ class TestLedger:
         with pytest.raises(SkillOptError, match="pinned"):
             pe.init_ledger(path, 999, {"s1": 1})
 
-    def test_reserve_returns_smaller_balance_minus_allowance(self, tmp_path: Path) -> None:
+    def test_cap_is_projection_bounded_by_balance_minus_allowance(self, tmp_path: Path) -> None:
         path = _ledger(tmp_path, ceiling=100, stage=40, allowance=2)
-        cap = pe.reserve_pass(
+        small = pe.reserve_pass(
             path, pass_id="a", stage="s1", skill="k", kind="baseline", projected_usd=10
         )
-        assert cap == 38
+        assert small == 10
+        path = _ledger(tmp_path / "b", ceiling=100, stage=40, allowance=2)
+        assert (
+            pe.reserve_pass(
+                path, pass_id="a", stage="s1", skill="k", kind="baseline", projected_usd=39
+            )
+            == 38
+        )
+
+    def test_open_passes_cannot_together_authorize_more_than_the_balance(
+        self, tmp_path: Path
+    ) -> None:
+        path = _ledger(tmp_path, ceiling=10, stage=10)
+        pe.reserve_pass(path, pass_id="a", stage="s1", skill="k", kind="trust", projected_usd=7)
+        with pytest.raises(pe.ExternalError, match="exceeds"):
+            pe.reserve_pass(path, pass_id="b", stage="s1", skill="k", kind="trust", projected_usd=7)
 
     def test_refuses_projection_over_remaining_total(self, tmp_path: Path) -> None:
         path = _ledger(tmp_path, ceiling=20, stage=50)

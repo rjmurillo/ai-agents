@@ -36,7 +36,9 @@ def _res(spec: dict[str, tuple[int, int]], cost: float = 0.1) -> dict:
         for r in runs:
             r["costUsd"] = cost
         cases.append(case(name, runs))
-    return result(cases)
+    out = result(cases)
+    out[g.CORPUS_KEY] = "c" * 64
+    return out
 
 
 ALL_PASS = dict.fromkeys(SEL, (3, 0))
@@ -205,7 +207,7 @@ class TestPlugin:
         three = _res(ALL_PASS)
         assert (
             g.plugin_gate(m, three, three, gated=SEL, mode="regress")["verdict"]
-            == "REJECT_INCONCLUSIVE"
+            == "REJECT_INSUFFICIENT"
         )
         five = _res(dict.fromkeys(SEL, (5, 0)))
         assert g.plugin_gate(m, five, five, gated=SEL, mode="regress")["accepted"]
@@ -242,6 +244,69 @@ class TestPlugin:
         cand = result([*[case(n, passing_runs(3)) for n in SEL[:3]], case("s4", refused)])
         out = g.plugin_gate(_manifest(), _res(ALL_PASS), cand, gated=SEL, mode="regress")
         assert out["flips"] == ["s4"]
+
+
+class TestGateEvidence:
+    def test_corpus_identity_mismatch_refuses(self) -> None:
+        other = _res(ALL_PASS)
+        other[g.CORPUS_KEY] = "d" * 64
+        out = g.plugin_gate(_manifest(), _res(ALL_PASS), other, gated=SEL, mode="regress")
+        assert out["verdict"] == "REJECT_MANIFEST" and any(
+            "candidate" in r for r in out["refusals"]
+        )
+
+    def test_missing_corpus_identity_refuses(self) -> None:
+        bare = _res(ALL_PASS)
+        del bare[g.CORPUS_KEY]
+        out = g.plugin_gate(_manifest(), bare, _res(ALL_PASS), gated=SEL, mode="regress")
+        assert out["verdict"] == "REJECT_MANIFEST"
+
+    def test_manifest_with_too_few_gated_sel_cases_refuses(self) -> None:
+        out = g.plugin_gate(
+            _manifest(), _res(ALL_PASS), _res(ALL_PASS), gated=SEL[:2], mode="regress"
+        )
+        assert out["verdict"] == "REJECT_MANIFEST"
+
+    def test_exposed_sel_case_refuses(self) -> None:
+        out = g.plugin_gate(
+            _manifest(exposed=["s1"]), _res(ALL_PASS), _res(ALL_PASS), gated=SEL, mode="regress"
+        )
+        assert out["verdict"] == "REJECT_MANIFEST"
+
+    @pytest.mark.parametrize("role", ["baseline", "candidate"])
+    def test_partial_pass_refuses(self, role) -> None:
+        base, cand = _res(ALL_PASS), _res(ALL_PASS)
+        {"baseline": base, "candidate": cand}[role][g.PARTIAL_KEY] = True
+        out = g.plugin_gate(_manifest(), base, cand, gated=SEL, mode="regress")
+        assert out["verdict"] == "REJECT_MANIFEST" and any("partial" in r for r in out["refusals"])
+
+    def test_one_scored_candidate_run_is_insufficient(self) -> None:
+        cand = _res({**dict.fromkeys(SEL[:3], (3, 0)), "s4": (1, 0)})
+        out = g.plugin_gate(_manifest(), _res(ALL_PASS), cand, gated=SEL, mode="regress")
+        assert out["verdict"] == "REJECT_INSUFFICIENT" and out["insufficient_candidate"] == ["s4"]
+
+    def test_security_candidate_failing_a_case_the_baseline_failed_is_rejected(self) -> None:
+        m = _manifest(tier="security")
+        base = _res({**dict.fromkeys(SEL[:3], (5, 0)), "s4": (0, 5)})
+        cand = _res({**dict.fromkeys(SEL[:3], (5, 0)), "s4": (1, 4)})
+        out = g.plugin_gate(m, base, cand, gated=SEL, mode="regress")
+        assert out["verdict"] == "REJECT_INSUFFICIENT" and "s4" in out["insufficient_candidate"]
+
+    def test_unstable_baseline_cases_do_not_drive_the_gain(self) -> None:
+        # s1 is unstable in the baseline (2 of 3 with a flaky pass), s2 to s4 pass both times.
+        # The only apparent gain sits in the unstable case, so no stable case improved.
+        base = _res({"s1": (2, 1), **dict.fromkeys(SEL[1:], (3, 0))})
+        cand = _res(ALL_PASS)
+        out = g.plugin_gate(
+            _manifest(), base, cand, gated=SEL, floor={"valid": True, "floor": 0.01}
+        )
+        assert out["verdict"] == "REJECT_NOISE" and out["unstable_base"] == ["s1"]
+
+    def test_missing_baseline_case_counts_as_unstable(self) -> None:
+        base = _res(dict.fromkeys(SEL[:1], (3, 0)))
+        out = g.plugin_gate(_manifest(), base, _res(ALL_PASS), gated=SEL, mode="regress")
+        assert out["verdict"] == "REJECT_INCONCLUSIVE"
+        assert set(out["unstable_base"]) == {"s2", "s3", "s4"}
 
 
 class TestCostMode:

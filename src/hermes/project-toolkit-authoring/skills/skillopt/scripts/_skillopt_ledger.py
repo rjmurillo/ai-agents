@@ -110,16 +110,16 @@ def _header(lines: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def ledger_state(lines: list[dict[str, Any]]) -> dict[str, Any]:
-    """Committed spend per pass: the settle cost when settled, else the reservation."""
+    """Committed spend per pass: the settle cost when settled, else the authorized cap."""
     header = _header(lines)
     reserves = {line["pass_id"]: line for line in lines if line.get("type") == "reserve"}
     settles = {line["pass_id"]: line for line in lines if line.get("type") == "settle"}
     total = 0.0
     by_stage: dict[str, float] = {}
     for pass_id, reserve in reserves.items():
-        cost = float(
-            settles[pass_id]["cost_usd"] if pass_id in settles else reserve["projected_usd"]
-        )
+        # An open pass may spend up to the cap it was given, not its projection.
+        open_cost = reserve.get("cap_usd", reserve["projected_usd"])
+        cost = float(settles[pass_id]["cost_usd"] if pass_id in settles else open_cost)
         total += cost
         by_stage[reserve["stage"]] = by_stage.get(reserve["stage"], 0.0) + cost
     return {
@@ -170,7 +170,9 @@ def reserve_pass(
                 f"{stage!r} balance {remaining_stage:.2f} USD"
             )
         allowance = float(header.get("inflight_allowance_usd") or 0.0)
-        cap = min(remaining_total, remaining_stage) - allowance
+        # The host may spend up to `cap`, and an open pass counts at `cap`, so two open
+        # passes cannot together authorize more than the balance.
+        cap = min(projected_usd, remaining_total - allowance, remaining_stage - allowance)
         if cap <= 0:
             raise ExternalError("no spend left after the in-flight allowance")
         _append(

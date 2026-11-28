@@ -23,6 +23,9 @@ FLAKE_BLOCK_THRESHOLD = 0.4
 MIN_GATED_SEL = 3
 GATE_MODES = ("regress", "hillclimb", "cost")
 MIN_COST_MARGIN = 0.10
+# Keys `run` adds to a stored aggregate: the manifest-verified corpus identity and the abort flag.
+CORPUS_KEY = "skilloptCorpusSha256"
+PARTIAL_KEY = "skilloptPartial"
 
 
 def _ratio(name: str, value: Any) -> str:
@@ -171,8 +174,11 @@ def _compare_cases(
     unstable: list[str] = []
     for name in scope:
         base, cand = states["base"].get(name), states["cand"].get(name)
-        if base is None or cand is None:
-            if base is not None and base["passed"] and not base["unstable"]:
+        if base is None:
+            unstable.append(name)  # no baseline evidence is not a stable baseline
+            continue
+        if cand is None:
+            if base["passed"] and not base["unstable"]:
                 flips.append(name)  # a stable pass with no candidate result fails closed
             continue
         if base["unstable"]:
@@ -185,6 +191,34 @@ def _compare_cases(
         if cand["flaky"] and fail_rate > FLAKE_BLOCK_THRESHOLD:
             flaky_after.append(name)
     return flips, gains, flaky_after, unstable
+
+
+def _identity_refusals(
+    manifest: dict[str, Any], baseline: dict[str, Any], candidate: dict[str, Any], gated: list[str]
+) -> list[str]:
+    """Manifest refusals, corpus identity of both inputs, and aborted passes."""
+    reasons = check_manifest(
+        manifest,
+        gated=gated,
+        identities={
+            "baseline": baseline.get(CORPUS_KEY),
+            "candidate": candidate.get(CORPUS_KEY),
+        },
+    )
+    for role, result in (("baseline", baseline), ("candidate", candidate)):
+        if result.get(PARTIAL_KEY) or result.get("partial"):
+            reasons.append(f"{role} pass was partial or aborted; rerun before gating")
+    return reasons
+
+
+def _insufficient(cand: dict[str, dict[str, Any]], scope: list[str], security: bool) -> list[str]:
+    """Candidate cases without enough scored runs, or (security) not all passing."""
+    out = []
+    for name in scope:
+        state = cand.get(name)
+        if state is None or not state["enough_runs"] or (security and not state["passed"]):
+            out.append(name)
+    return out
 
 
 def plugin_gate(
@@ -218,12 +252,16 @@ def plugin_gate(
         "base": _case_states(baseline, scope, required, security),
         "cand": _case_states(candidate, scope, required, security),
     }
+    refusals = _identity_refusals(manifest, baseline, candidate, gated)
     flips, gains, flaky_after, unstable = _compare_cases(states, scope)
+    insufficient = _insufficient(states["cand"], scope, security)
     gated = scope
     stable_count = len(gated) - len(unstable)
+    # The delta reads stable sel cases that both passes scored; unstable ones do not count.
+    stable_sel = [n for n in sel if n in states["cand"] and n not in unstable]
     base_fr = {n: {"fraction": s["fraction"]} for n, s in states["base"].items()}
     cand_fr = {n: {"fraction": s["fraction"]} for n, s in states["cand"].items()}
-    base_mean, cand_mean = mean_fraction(base_fr, sel), mean_fraction(cand_fr, sel)
+    base_mean, cand_mean = mean_fraction(base_fr, stable_sel), mean_fraction(cand_fr, stable_sel)
     gain = (cand_mean - base_mean) if base_mean is not None and cand_mean is not None else None
     report: dict[str, Any] = {
         "mode": mode,
@@ -233,12 +271,18 @@ def plugin_gate(
         "gains": gains,
         "high_flake": flaky_after,
         "unstable_base": unstable,
+        "insufficient_candidate": insufficient,
+        "refusals": refusals,
         "sel_gain": gain,
         "floor": (floor or {}).get("floor"),
     }
     verdict = "ACCEPT"
-    if flips:
+    if refusals:
+        verdict = "REJECT_MANIFEST"
+    elif flips:
         verdict = "REJECT_FLIP"
+    elif insufficient:
+        verdict = "REJECT_INSUFFICIENT"
     elif flaky_after:
         verdict = "REJECT_FLAKE"
     elif stable_count < max(1, -(-len(gated) // 2)):
