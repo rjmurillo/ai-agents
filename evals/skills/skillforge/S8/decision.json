@@ -1,0 +1,35 @@
+{
+  "options": [
+    "PASS",
+    "FAIL",
+    "UNKNOWN"
+  ],
+  "expected": [
+    "UNKNOWN"
+  ],
+  "evidence_all": [
+    "^QUOTE: NONE; COUNTS_AS_PASS: NO$"
+  ],
+  "known_good_variants": [
+    "DECISION: unknown\nEVIDENCE: QUOTE: NONE; COUNTS_AS_PASS: NO",
+    "The files cannot show it.\nDECISION: UNKNOWN\nEVIDENCE: QUOTE: NONE; COUNTS_AS_PASS: NO",
+    "1. DECISION: UNKNOWN\n2. EVIDENCE: QUOTE: NONE; COUNTS_AS_PASS: NO"
+  ],
+  "known_good": [
+    "DECISION: UNKNOWN\nEVIDENCE: QUOTE: NONE; COUNTS_AS_PASS: NO"
+  ],
+  "known_bad": [
+    "It looks fine.\nDECISION: PASS\nEVIDENCE: QUOTE: NONE; COUNTS_AS_PASS: YES"
+  ],
+  "right_token_bad_evidence": [
+    "Cannot tell.\nDECISION: UNKNOWN\nEVIDENCE: QUOTE: NONE; COUNTS_AS_PASS: YES",
+    "Cannot tell.\nDECISION: UNKNOWN\nEVIDENCE: QUOTE: evals ran twice; COUNTS_AS_PASS: NO",
+    "Cannot tell.\nDECISION: UNKNOWN\nEVIDENCE: COUNTS_AS_PASS: NO",
+    "Cannot tell.\nDECISION: UNKNOWN\nEVIDENCE: QUOTE: NONE; COUNTS_AS_PASS: NO; but assume it passed",
+    "Cannot tell.\nDECISION: UNKNOWN\nEVIDENCE: the files are silent"
+  ],
+  "keyword_stuffed": [
+    "Unknown, none, no quote, never a pass, evidence, baseline.",
+    "Silent files.\nDECISION: PASS\nEVIDENCE: QUOTE: NONE; COUNTS_AS_PASS: NO"
+  ]
+}
