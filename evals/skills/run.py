@@ -5,8 +5,8 @@ The host reads cases only from below the plugin root, and `src/claude` is a ship
 cases must not live there. This wrapper copies the plugin and `evals/skills/` cases into a
 throwaway root, runs the host on it, and appends one line to `evals/skills/ledger.jsonl`.
 
-This file duplicates the scratch-root builder that PR B puts in skillopt. When skillopt carries
-it, replace `build_root` here with the skillopt call (plan task C2). Nothing else is shared.
+The plugin and case copy is `build_scratch_root` from the skillopt skill. This file adds only the
+repo-specific steps: repo-local skills the cases name, and the `--only` prune.
 
 Every pass carries `--no-publish`, `--max-cost-usd`, and `--judge-model`. Publishing to claude.ai
 is the host default, so this wrapper refuses to build a command line without the flag.
@@ -22,6 +22,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,16 @@ EXIT_EXTERNAL = 3
 PASS_TIMEOUT_SECONDS = 2 * 60 * 60
 
 
+def _skillopt() -> Any:
+    """Import the skillopt plugin-eval adapter, which ships beside its skill, not as a package."""
+    scripts = str(PLUGIN / "skills" / "skillopt" / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import _skillopt_plugin_eval
+
+    return _skillopt_plugin_eval
+
+
 def build_root(
     repo: Path, work: Path, cases: Path | None = None, only: list[str] | None = None
 ) -> Path:
@@ -46,12 +57,12 @@ def build_root(
         work
     ):
         raise ValueError("--out must be outside the repository (or under .project-toolkit/scratch)")
-    root = work / "root"
-    if root.exists():
-        raise ValueError(f"{root} already exists; pick a new --out")
-    shutil.copytree(
-        plugin, root, ignore=shutil.ignore_patterns("evals", "__pycache__", ".git", "*.pyc")
-    )
+    with tempfile.TemporaryDirectory() as staging:
+        staged = Path(staging) / "cases"
+        shutil.copytree(
+            cases, staged, ignore=shutil.ignore_patterns("*.jsonl", "*.py", "*.json", "__pycache__")
+        )
+        root: Path = _skillopt().build_scratch_root(plugin, staged, work)
     for case_skill in sorted(p for p in cases.iterdir() if p.is_dir()):
         if (plugin / "skills" / case_skill.name).is_dir():
             continue
@@ -62,11 +73,6 @@ def build_root(
                 root / "skills" / case_skill.name,
                 ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
             )
-    shutil.copytree(
-        cases,
-        root / "evals",
-        ignore=shutil.ignore_patterns("*.jsonl", "*.py", "*.json", "__pycache__"),
-    )
     if only:
         keep = {Path(o) for o in only}
         for prompt in sorted((root / "evals").rglob("prompt.md")):
