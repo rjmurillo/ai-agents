@@ -197,6 +197,14 @@ def _load_passes(ctx: Context, results_dir: str) -> tuple[list[Pass], list[str]]
         for f in ctx.git.files(ctx.head, results_dir)
         if f.endswith(f"/{RECEIPT_FILE}") and f[len(results_dir) :].count("/") == 1
     ]
+    for lone in ctx.git.files(ctx.head, results_dir):
+        directory = lone.rsplit("/", 1)[0]
+        if (
+            lone.endswith(f"/{AGGREGATE_FILE}")
+            and lone[len(results_dir) :].count("/") == 1
+            and f"{directory}/{RECEIPT_FILE}" not in receipts
+        ):
+            problems.append(f"{lone} has no {RECEIPT_FILE} beside it")
     for receipt_path in receipts:
         directory = receipt_path.rsplit("/", 1)[0]
         name = directory[len(results_dir) :]

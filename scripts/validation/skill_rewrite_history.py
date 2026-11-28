@@ -1,9 +1,9 @@
 """Append-only history of stored aggregates under ``evals/skill-rewrites/<skill>/``.
 
-``aggregate-result.json`` files keep the first run on record (ADR-057 Amendment 2026-11-28
-item 6): a later pass is a new file, so an edit or delete of an existing one
-fails. ``receipt.json`` and ``retired.json`` may change, since the receipt is
-rewritten after each pass and ``retired.json`` grows with the cases.
+Pass files (``<pass>/aggregate-result.json`` and ``<pass>/receipt.json``) keep the first
+run on record (ADR-057 Amendment 2026-11-28 item 6): a later pass is a new directory, so
+an edit or delete of an existing file fails. ``retired.json`` and files outside a pass
+directory may change.
 """
 
 from __future__ import annotations
@@ -15,7 +15,15 @@ AGGREGATE_FILE = "aggregate-result.json"
 
 
 def is_aggregate_file(path: str, results_dir: str) -> bool:
-    return path.startswith(results_dir) and path.rsplit("/", 1)[-1] == AGGREGATE_FILE
+    """A pass file: ``<pass>/aggregate-result.json`` or ``<pass>/receipt.json``.
+
+    Both are append-only. The receipt fixes a pass's tree and kind, and the first
+    whole-corpus candidate pass per tree decides, so rewriting either moves the verdict.
+    """
+    if not path.startswith(results_dir):
+        return False
+    rel = path[len(results_dir) :]
+    return rel.count("/") == 1 and rel.rsplit("/", 1)[-1] in (AGGREGATE_FILE, RECEIPT_FILE)
 
 
 def _head_blob_findings(

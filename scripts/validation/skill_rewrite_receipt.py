@@ -30,6 +30,10 @@ CLI 2.1.332). Formulas the gate fixes, because the host leaves them open:
 - The ``trust`` block holds the adapter's three reports: ``floor.valid``,
   ``probe.passed`` and ``oracle.ok`` must each be true on the deciding pass.
 
+Divergence from the writer: the gate classifies runs without traces (``read_traces=False``,
+traces are not in git), so the refusal class never fires here, and it does not compare the
+free-form ``gate`` block, whose ``ACCEPT``/``REJECT_*`` verdict is the adapter's sel-split gate.
+
 Limit, carried from ADR-127 decision 9: this proves the receipts are consistent
 with themselves and the tree. It cannot prove the host produced the aggregates.
 """
@@ -114,6 +118,13 @@ def headline(agg: dict[str, Any]) -> float | None:
     return sum(case_scores) / len(case_scores) if case_scores else None
 
 
+def _partial(agg: dict[str, Any]) -> bool | None:
+    """True when the adapter's ``skilloptPartial`` or the host ``partial`` is set, False when
+    one is False and none is True, ``None`` when neither is a boolean."""
+    flags = [agg[k] for k in ("skilloptPartial", "partial") if isinstance(agg.get(k), bool)]
+    return any(flags) if flags else None
+
+
 def _case_id(skill: str, name: object) -> str:
     return str(name).removeprefix(f"{skill}.")
 
@@ -136,7 +147,7 @@ def aggregate_stats(
     if not isinstance(agg, dict) or not isinstance(agg.get("cases"), list):
         return {}, ["aggregate is not a host result with a cases list"]
     problems = []
-    if agg.get("partial") is not False:
+    if _partial(agg) is not False:
         problems.append("aggregate is partial or does not say; a partial pass forms no verdict")
     by_id: dict[str, tuple[list[Any], float | None]] = {}
     for case in agg["cases"]:
@@ -255,7 +266,7 @@ class Pass:
 
 
 def _whole_corpus(agg: object, skill: str, tree: CaseTree) -> bool:
-    if not isinstance(agg, dict) or agg.get("partial") is not False:
+    if not isinstance(agg, dict) or _partial(agg) is not False:
         return False
     cases = agg.get("cases")
     if not isinstance(cases, list):
@@ -292,6 +303,9 @@ def _pass_findings(
             problems.append(
                 f"{where}: base_commit {r['base_commit']} is not an ancestor of the base ref"
             )
+    stored_corpus = p.aggregate.get("skilloptCorpusSha256")
+    if stored_corpus is not None and stored_corpus != r["cases_sha256"]:
+        problems.append(f"{where}: aggregate skilloptCorpusSha256 differs from cases_sha256")
     raw_suite = p.aggregate.get("suite")
     suite: dict[str, Any] = raw_suite if isinstance(raw_suite, dict) else {}
     if suite.get("judgeModel") != r["judge_model"]:
@@ -400,12 +414,5 @@ def verify_passes(
     security = tree.tier == "security"
     required = SECURITY_RUNS if security else DEFAULT_RUNS
     problems += floor_findings(before, required)
-    outcome = compare(before, after, required, security)
-    problems += outcome["reasons"]
-    claimed = d.receipt["gate"].get("verdict")
-    if claimed is not None and claimed != outcome["verdict"]:
-        problems.append(
-            f"pass {d.name}: gate.verdict says {claimed!r} but the passes recompute "
-            f"to {outcome['verdict']!r}"
-        )
+    problems += compare(before, after, required, security)["reasons"]
     return problems

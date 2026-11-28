@@ -289,3 +289,65 @@ class TestGraderMembership:
     def test_arm_both_route_grader_gates(self) -> None:
         tree = self._tree_with(cases_mod.Grader("route-x", "tool_used", "both"))
         assert tree.gated == ["S1"]
+
+
+class TestHashConformanceWithTheWriter:
+    """The gate recomputes the hashes the skillopt writer produces, from git and from a tree."""
+
+    def _skill(self, root, symlink: bool = False):
+        import subprocess
+
+        skill = root / "src/claude/skills/demo"
+        (skill / "references").mkdir(parents=True)
+        (skill / "scripts").mkdir()
+        (skill / "SKILL.md").write_text("body\n", encoding="utf-8")
+        (skill / "references/r.md").write_text("ref\n", encoding="utf-8")
+        (skill / "scripts/s.py").write_text("x = 1\n", encoding="utf-8")
+        if symlink:
+            (skill / "scripts/link.py").symlink_to("s.py")
+        for args in (
+            ("init", "-q"),
+            ("add", "-A"),
+            ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"),
+        ):
+            subprocess.run(["git", *args], cwd=root, check=True)
+        return skill
+
+    def test_skill_tree_and_surface_hashes_equal_the_writers(self, tmp_path) -> None:
+        import check_skill_rewrite_evidence as gate
+        import skill_rewrite_skills as skills
+        from _skillopt_evidence_receipt import prompt_surface_sha256, skill_tree_sha256
+
+        skill = self._skill(tmp_path)
+        git_ = skills.Git(tmp_path)
+        rel = "src/claude/skills/demo"
+        assert gate.skill_tree_sha256(git_, "HEAD", rel) == skill_tree_sha256(skill)
+        assert gate.prompt_surface_sha256(git_, "HEAD", rel) == prompt_surface_sha256(skill)
+
+    def test_the_corpus_hash_equals_the_writers(self, tmp_path) -> None:
+        import hashlib
+
+        from _skillopt_plugin_gate import corpus_sha256
+
+        cases = tmp_path / "cases"
+        files: dict[str, dict[str, str]] = {}
+        for cid in ("S1", "S2"):
+            (cases / cid / "graders").mkdir(parents=True)
+            (cases / cid / "prompt.md").write_text(f"p {cid}\n", encoding="utf-8")
+            (cases / cid / "graders/g.md").write_text(f"g {cid}\n", encoding="utf-8")
+            files[cid] = {
+                rel: hashlib.sha256((cases / cid / rel).read_bytes()).hexdigest()
+                for rel in ("prompt.md", "graders/g.md")
+            }
+        splits = {"train": ["S1"], "sel": ["S2"]}
+        assert cases_mod.corpus_sha256(_tree(files, splits)) == corpus_sha256(cases, splits)
+
+    def test_the_gate_and_the_writer_agree_on_a_tree_without_symlinks(self) -> None:
+        """No tracked symlink sits under src/claude/skills, so the writer's skip never differs."""
+        import subprocess
+
+        out = subprocess.run(
+            ["git", "ls-files", "-s", "src/claude/skills"],
+            capture_output=True, text=True, check=True, cwd=_VALIDATION.parents[1],
+        ).stdout  # fmt: skip
+        assert [ln for ln in out.splitlines() if ln.startswith("120000")] == []

@@ -14,16 +14,20 @@ from tests.validation.skill_rewrite_helpers import (
     MOVED,
     REF,
     SKILL,
+    aggregate,
     commit,
     commit_evidence,
     driver_change,
     git,
     on_main,
+    pass_receipt,
     repo,
     run,
     run_gated,
     skill_md,
+    skills_mod,
     write,
+    write_pass,
 )
 
 __all__ = ["repo"]
@@ -150,7 +154,6 @@ def test_a_pass_to_fail_flip_blocks(repo: Path, capsys: pytest.CaptureFixture[st
     commit_evidence(repo, after={"S1": "FFF"}, gate={"verdict": "PASS"})
     code, out = run(repo, capsys)
     assert code == 1 and "flip pass to fail: S1" in out
-    assert "gate.verdict says 'PASS' but the passes recompute to 'FAIL'" in out
 
 
 def test_forty_percent_flake_blocks(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -244,3 +247,94 @@ def test_main_may_carry_new_cases_before_the_branch(
     code, out = run_gated(repo, capsys)
     assert code == 1
     assert "S9" in out  # the aggregate has 8 cases; the tree now has 9
+
+
+def _extra_pass(
+    root: Path,
+    name: str,
+    after: dict[str, str] | None = None,
+    kind: str = "candidate",
+    agg_over: dict[str, Any] | None = None,
+    **over: Any,
+) -> None:
+    git_ = skills_mod.Git(root)
+    agg = aggregate(after, 8, **(agg_over or {}))
+    write_pass(root, name, agg, pass_receipt(root, git_, "HEAD", agg, kind, **over))
+    commit(root, f"add {name}")
+
+
+def test_a_failed_first_whole_corpus_pass_cannot_be_replaced_by_a_later_pass(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    commit_evidence(repo, after={"S1": "FFF"})
+    _extra_pass(repo, "pass-2-candidate")
+    code, out = run(repo, capsys)
+    assert code == 1 and "flip pass to fail: S1" in out
+
+
+def test_a_partial_first_pass_does_not_decide(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    git_ = skills_mod.Git(repo)
+    base = aggregate()
+    partial = aggregate({"S1": "FFF"}, skilloptPartial=True)
+    write_pass(repo, "pass-0-baseline", base, pass_receipt(repo, git_, "main", base, "baseline"))
+    write_pass(
+        repo, "pass-1-partial", partial, pass_receipt(repo, git_, "HEAD", partial, "candidate")
+    )
+    commit(repo, "baseline and a partial pass")
+    _extra_pass(repo, "pass-2-candidate")
+    code, out = run(repo, capsys)
+    assert code == 0, out
+
+
+def test_three_trees_with_first_passes_hand_the_decision_to_the_owner(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    commit_evidence(repo)
+    _extra_pass(repo, "pass-2-other", skill_tree_sha256="1" * 64)
+    _extra_pass(repo, "pass-3-other", skill_tree_sha256="2" * 64)
+    code, out = run(repo, capsys)
+    assert code == 1 and "the owner decides" in out
+
+
+def test_editing_a_receipt_after_it_was_committed_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    commit_evidence(repo, after={"S1": "FFF"})
+    path = repo / EVID / "pass-1-candidate" / "receipt.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["pass_kind"] = "trust"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    commit(repo, "reclassify the failed pass")
+    code, out = run(repo, capsys)
+    assert code == 1 and "receipt.json" in out and "append-only" in out
+
+
+def test_a_deleted_receipt_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    driver_change(repo)
+    commit_evidence(repo)
+    _extra_pass(repo, "pass-2-candidate")
+    git(repo, "rm", "-q", f"{EVID}/pass-1-candidate/receipt.json")
+    commit(repo, "drop a receipt")
+    code, out = run(repo, capsys)
+    assert code == 1 and "has no receipt.json beside it" in out
+
+
+@pytest.mark.parametrize("flag", ["skilloptPartial", "partial"])
+def test_a_partial_deciding_pass_forms_no_verdict(
+    repo: Path, capsys: pytest.CaptureFixture[str], flag: str
+) -> None:
+    driver_change(repo)
+    git_ = skills_mod.Git(repo)
+    base = aggregate()
+    cand = aggregate(**{flag: True})
+    write_pass(repo, "pass-0-baseline", base, pass_receipt(repo, git_, "main", base, "baseline"))
+    write_pass(repo, "pass-1-candidate", cand, pass_receipt(repo, git_, "HEAD", cand, "candidate"))
+    commit(repo, "partial")
+    code, out = run(repo, capsys)
+    assert code == 1 and "no whole-corpus candidate pass holds the head skill tree" in out
