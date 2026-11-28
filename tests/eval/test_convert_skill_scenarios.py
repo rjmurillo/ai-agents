@@ -354,7 +354,7 @@ class TestBuild:
         table = conv.reconcile(cases, failures, census)
         assert "| 1 | 2 | 2 | 0 |" in table and "analyst-scenarios.json (2)" in table
 
-    def test_repo_local_skill_converts_for_d2_but_not_for_verdict(self, tmp_path: Path) -> None:
+    def test_repo_local_skill_converts_for_both_corpora(self, tmp_path: Path) -> None:
         repo = make_repo(tmp_path, {})
         (repo / ".claude/skills/local").mkdir(parents=True)
         data = {"skill_id": "local", "skill_path": "x", "scenarios": [scenario()]}
@@ -366,8 +366,8 @@ class TestBuild:
             json.dumps({"scenarios": [row]}), encoding="utf-8"
         )
         cases, failures, census = conv.build_cases(repo)
-        assert [c.corpus for c in cases] == ["skill-scenarios"] and failures == []
-        assert "local-scenarios.json" in census.verdict_out_of_scope
+        assert sorted(c.corpus for c in cases) == ["skill-scenarios", "verdict"]
+        assert failures == [] and "local-scenarios.json" in census.verdict_in_scope
 
     def test_every_unconverted_scenario_is_listed_with_reason(self, tmp_path: Path) -> None:
         repo = make_repo(tmp_path, {"ship": [scenario(id="S1"), scenario(id="S2", bogus=1)]})

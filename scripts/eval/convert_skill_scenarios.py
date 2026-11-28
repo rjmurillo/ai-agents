@@ -8,7 +8,8 @@ owns the mapping. Two corpora move:
 
 * the D2 corpus `tests/evals/skill-scenarios/<skill>.json`;
 * the ADR-127 verdict corpus `tests/evals/<skill>-scenarios.json`, only when `<skill>` is a
-  skill directory. Agent, command, and other `*-scenarios.json` files stay where they are.
+  skill directory, shipped (`src/claude/skills/`) or repo-local (`.claude/skills/`), since the
+  retired gate matched either. Agent, command, and other `*-scenarios.json` files stay where they are.
 
 Each scenario becomes `evals/skills/<skill>/<case-id>/prompt.md` plus `graders/*.md`. A verdict
 corpus case id gets the `verdict-` prefix because the two corpora reuse ids (`S1` in both
@@ -651,7 +652,7 @@ def _convert_verdict_file(
         failures.append(Failure(path.name, "*", str(exc)))
         return
     census.verdict_candidates[path.name] = len(rows)
-    if not _skill_exists(root, stem, shipped_only=True):
+    if not _skill_exists(root, stem):
         return
     census.verdict_in_scope[path.name] = len(rows)
     if set(data) - {"scenarios"}:
@@ -671,7 +672,7 @@ def build_cases(
 
     D2 corpus: every `skill-scenarios/*.json`, from `tests/evals/` or, once migrated, from
     `evals/_archive/skill-scenarios-v1/`. Verdict corpus: only `<skill>-scenarios.json` whose
-    stem is a directory under `src/claude/skills/`. The other top-level `*-scenarios.json` files
+    stem is a directory under `src/claude/skills/` or `.claude/skills/`. The other top-level `*-scenarios.json` files
     are agent, command, and rule corpora and stay.
     """
     cases: list[Case] = []
@@ -716,7 +717,7 @@ def reconcile(cases: list[Case], failures: list[Failure], census: Census) -> str
         f"| {len(census.verdict_out_of_scope)} | {cand - in_scope} | 0 | {cand - in_scope} |",
         f"| Total converted | | | {len(cases)} | |",
         "",
-        "Out of scope (not a skill directory under `src/claude/skills/`): "
+        "Out of scope (not a skill directory under `src/claude/skills/` or `.claude/skills/`): "
         + ", ".join(f"{n} ({c})" for n, c in sorted(census.verdict_out_of_scope.items())),
         "",
         "Unconverted scenarios: " + ("none" if not failures else str(len(failures))),
