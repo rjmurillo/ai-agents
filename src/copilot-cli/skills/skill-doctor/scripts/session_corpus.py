@@ -113,9 +113,10 @@ def refuse_output_collision(raw: str, out: Path) -> None:
     """Refuse an export path that names a file the collector writes under `out`."""
     target = Path(raw).expanduser().resolve()
     root = out.expanduser().resolve()
-    if target.parent == root and target.name in OUTPUT_FILES:
+    reserved = {(root / name).resolve() for name in OUTPUT_FILES}
+    if target in reserved or (target.parent == root and target.name in OUTPUT_FILES):
         _refuse(f"--export-corpus names a report file under --out: {target}")
-    if target.is_relative_to(root / "transcripts"):
+    if target.is_relative_to((root / "transcripts").resolve()):
         _refuse(f"--export-corpus must not write inside the transcripts directory: {target}")
 
 

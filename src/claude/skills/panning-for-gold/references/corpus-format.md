@@ -24,8 +24,10 @@ All seven keys must be present. A missing key, a non-object line, or a non-strin
 
 The skill-doctor skill reads local agent session stores. Its collector writes this format:
 
+When skill-doctor is installed, load its SKILL.md and set `SKILL_ROOT` from that loaded file as described there.
+
 ```text
-python3 collect_sessions.py --all-conversations --days 90 --export-corpus <corpus.jsonl> --out <report-dir>
+python3 "$SKILL_ROOT/scripts/collect_sessions.py" --all-conversations --days 90 --export-corpus <corpus.jsonl> --out <report-dir>
 ```
 
 - It writes user and assistant messages of every collected session, selected by its usual harness, repository, and time-window flags.
@@ -41,7 +43,7 @@ Hermes and other installs do not ship skill-doctor. Bring your own file. Write o
 ## What the prefilter does with it
 
 ```text
-python3 pan.py prefilter --corpus <corpus.jsonl> --lens contradiction --out <batch-dir>
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/panning-for-gold/scripts/pan.py prefilter --corpus <corpus.jsonl> --lens contradiction --out <batch-dir>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
 - Drops text a harness injected (system reminders, task notices, environment blocks).

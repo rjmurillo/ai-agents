@@ -135,8 +135,13 @@ def find_gemini_transcripts(home: Path, cutoff: datetime) -> list[tuple[datetime
     return _recent_files((home / "brain").glob(f"*/{GEMINI_LOG}"), cutoff)
 
 
-def parse_gemini_session(path: Path) -> Any:
-    """Read `PLANNER_RESPONSE` and `USER_INPUT` records whose content is a string."""
+def parse_gemini_session(path: Path, cutoff: datetime | None = None) -> Any:
+    """Read `PLANNER_RESPONSE` and `USER_INPUT` records whose content is a string.
+
+    With a `cutoff`, a record whose timestamp parses and is older than it is skipped.
+    A record with no usable timestamp stays, because the transcript mtime already
+    placed the file in the window.
+    """
     try:
         records = iter_jsonl_records(path)
     except OSError:
@@ -151,7 +156,11 @@ def parse_gemini_session(path: Path) -> Any:
         content = record.get("content")
         if role is None or not isinstance(content, str):
             continue
-        state.timestamp(record.get("timestamp") or record.get("created_at"))
+        stamp = record.get("timestamp") or record.get("created_at")
+        when = parse_session_timestamp(stamp) if cutoff is not None else None
+        if cutoff is not None and when is not None and when < cutoff:
+            continue
+        state.timestamp(stamp)
         if role == "user":
             state.text(role, content)
         else:
@@ -169,7 +178,7 @@ def collect_gemini(collection: Any, home: Path, cutoff: datetime) -> bool:
     collection.sources["gemini"] = {"home": str(home), "records_in_window": len(paths)}
     collection.scanned += len(paths)
     for mtime, path in paths:
-        collection.add("gemini", parse_gemini_session(path), str(path), mtime.isoformat())
+        collection.add("gemini", parse_gemini_session(path, cutoff), str(path), mtime.isoformat())
     return True
 
 

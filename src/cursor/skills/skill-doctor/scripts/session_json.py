@@ -189,6 +189,7 @@ def parse_codex_session(path: Path, _skill_names: Any, include_subagents: bool) 
     items = {"user": 0, "assistant": 0}
     capture = current_capture()
     pending: dict[str, list[tuple[Any, str, Any]]] = {"user": [], "assistant": []}
+    held = pending if capture is not None else None
     for obj in records:
         payload = obj.get("payload") or {}
         if not isinstance(payload, dict):
@@ -214,7 +215,7 @@ def parse_codex_session(path: Path, _skill_names: Any, include_subagents: bool) 
             meta["thread_source"] = "subagent" if child else meta["thread_source"]
         elif kind == "event_msg":
             line = capture.line if capture is not None else 0
-            codex_event(state, payload, events, pending, (line, obj.get("timestamp")))
+            codex_event(state, payload, events, held, (line, obj.get("timestamp")))
         elif kind == "response_item":
             role = _codex_turn_role(payload)
             if role:

@@ -20,6 +20,7 @@ EXIT CODES (ADR-035):
 
 from __future__ import annotations
 
+import bisect
 import fnmatch
 import hashlib
 import json
@@ -81,8 +82,8 @@ CMP = re.compile(
     r"\bfrom \d+.{0,20} to \d+|\b\d+ of \d+\b",
     re.I,
 )
-# Text a harness injected, not text a person or the agent wrote. Window text that
-# matches is dropped before scoring.
+# Text a harness injected, not text a person or the agent wrote. Reject the
+# message before windowing because slicing can remove the opening tag.
 INJECTED = re.compile(
     r"<system-reminder>|<task-notification>|<environment_context>|<user_instructions>|"
     r"<command-name>|<local-command-stdout>|<permissions instructions>",
@@ -167,15 +168,35 @@ def extract_windows(text: str) -> list[str]:
 
 
 def _signal_slice(paragraph: str) -> str:
-    """Return at most WINDOW_MAX_CHARS of `paragraph`, centered so a signal and a number survive."""
+    """Return at most WINDOW_MAX_CHARS of `paragraph` that holds a signal and a number together.
+
+    For each signal, the nearest number on either side is tried. When the pair
+    fits the cap, the slice is centered on the pair. When no pair fits, the
+    paragraph head is returned and the caller drops a window with no number.
+    """
     if len(paragraph) <= WINDOW_MAX_CHARS:
         return paragraph
+    numbers = [(m.start(), m.end()) for m in NUM.finditer(paragraph)]
+    starts = [start for start, _ in numbers]
     for match in SIG.finditer(paragraph):
-        start = max(0, match.start() - WINDOW_MAX_CHARS // 2)
-        piece = paragraph[start : start + WINDOW_MAX_CHARS]
-        if SIG.search(piece) and NUM.search(piece):
-            return piece
+        at = bisect.bisect_left(starts, match.start())
+        for index in (at - 1, at):
+            if 0 <= index < len(numbers):
+                piece = _pair_slice(paragraph, (match.start(), match.end()), numbers[index])
+                if piece is not None:
+                    return piece
     return paragraph[:WINDOW_MAX_CHARS]
+
+
+def _pair_slice(paragraph: str, signal: tuple[int, int], number: tuple[int, int]) -> str | None:
+    """Slice centered on a signal and a number, or None when both do not fit the cap."""
+    low, high = min(signal[0], number[0]), max(signal[1], number[1])
+    span = high - low
+    if span > WINDOW_MAX_CHARS:
+        return None
+    start = max(0, low - (WINDOW_MAX_CHARS - span) // 2)
+    start = min(start, len(paragraph) - WINDOW_MAX_CHARS)
+    return paragraph[start : start + WINDOW_MAX_CHARS]
 
 
 def fit_window(before: str, paragraph: str, after: str) -> str:
@@ -205,8 +226,10 @@ def tier_of(window: str, role: str) -> int | None:
 
 
 def dedupe_key(window: str) -> str:
-    """Hash the whole window. Case and punctuation fold, but a decimal point stays distinct."""
+    """Hash the whole window. Case and punctuation fold; a decimal point and a number sign stay."""
     marked = re.sub(r"(?<=\d)\.(?=\d)", "d", window.lower())
+    marked = re.sub(r"(?<![\w])[-\u2212](?=\d)", "minus", marked)
+    marked = re.sub(r"(?<![\w])\+(?=\d)", "plus", marked)
     squeezed = re.sub(r"\W+", "", marked)
     return hashlib.sha256(squeezed.encode("utf-8")).hexdigest()
 
@@ -225,7 +248,12 @@ def select_windows(rows: Iterator[dict[str, Any]], stats: PrefilterStats) -> lis
         if row["role"] not in KEPT_ROLES:
             stats.rows_skipped_role += 1
             continue
-        for window in extract_windows(row["text"]):
+        text = row["text"]
+        # Reject a tagged message before slicing can remove its provenance.
+        if INJECTED.search(text):
+            stats.windows_injected += 1
+            continue
+        for window in extract_windows(text):
             _admit(row, window, seen, kept, stats)
     kept.sort(key=_sort_key)
     return kept
@@ -238,9 +266,6 @@ def _admit(
     kept: list[dict[str, Any]],
     stats: PrefilterStats,
 ) -> None:
-    if INJECTED.search(window):
-        stats.windows_injected += 1
-        return
     stats.windows_scored += 1
     tier = tier_of(window, row["role"])
     if tier is None:
@@ -309,11 +334,26 @@ def write_private(path: Path, text: str) -> None:
 
 
 def output_paths(corpus: Path, out_dir: Path) -> bool:
-    """True when `corpus` is a file the run would write under `out_dir`."""
+    """True when `corpus` is a file the run would write under `out_dir`.
+
+    A manifest or batch file that is a symbolic or hard link to the corpus counts,
+    because the write truncates the link target.
+    """
     resolved = corpus.resolve()
-    if resolved.parent != out_dir.resolve():
+    if resolved.parent == out_dir.resolve():
+        if resolved.name == "manifest.json" or fnmatch.fnmatch(resolved.name, "batch-*.jsonl"):
+            return True
+    if not out_dir.is_dir():
         return False
-    return resolved.name == "manifest.json" or fnmatch.fnmatch(resolved.name, "batch-*.jsonl")
+    targets = [out_dir / "manifest.json", *out_dir.glob("batch-*.jsonl")]
+    return any(_same_file(corpus, target) for target in targets)
+
+
+def _same_file(first: Path, second: Path) -> bool:
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return False
 
 
 def existing_batches(out_dir: Path) -> list[Path]:
