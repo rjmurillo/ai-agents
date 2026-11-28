@@ -1251,6 +1251,46 @@ def test_claude_security_runtime_grants_no_shell_with_executor_control() -> None
     )
 
 
+def _github_mcp_probe_command(claude: str) -> list[str]:
+    """Build the live GitHub MCP probe command with every hook turned off.
+
+    The probe keeps the machine's MCP configuration, so it also loaded the
+    machine's hooks. A user-level `UserPromptSubmit` hook that took 90s delayed
+    the init event past most of the CLI timeout, and the run failed instead of
+    reaching its skip. `disableAllHooks` changes no MCP server, and the probe
+    tests the analyst's MCP grant, not hooks.
+    """
+    return [
+        claude,
+        "-p",
+        "--settings",
+        json.dumps({"disableAllHooks": True}),
+        "--agent",
+        "analyst",
+        "--allowedTools",
+        _GITHUB_MCP_PROBE_TOOL,
+        "--permission-mode",
+        "dontAsk",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        _GITHUB_MCP_PROBE_PROMPT,
+    ]
+
+
+def test_github_mcp_probe_command_turns_off_hooks_and_keeps_mcp_config() -> None:
+    command = _github_mcp_probe_command("claude")
+
+    settings = json.loads(command[command.index("--settings") + 1])
+    assert settings == {"disableAllHooks": True}
+    assert command[:2] == ["claude", "-p"]
+    assert command[-1] == _GITHUB_MCP_PROBE_PROMPT
+    assert command[command.index("--allowedTools") + 1] == _GITHUB_MCP_PROBE_TOOL
+    assert "--strict-mcp-config" not in command
+    assert "--mcp-config" not in command
+    assert "--setting-sources" not in command
+
+
 @pytest.mark.claude
 @requires_claude
 @_cli_budget(_CLI_TIMEOUT_SECONDS)
@@ -1268,20 +1308,7 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
     """
     try:
         run = _run_cli(
-            [
-                resolve_executable("claude"),
-                "-p",
-                "--agent",
-                "analyst",
-                "--allowedTools",
-                _GITHUB_MCP_PROBE_TOOL,
-                "--permission-mode",
-                "dontAsk",
-                "--output-format",
-                "stream-json",
-                "--verbose",
-                _GITHUB_MCP_PROBE_PROMPT,
-            ],
+            _github_mcp_probe_command(resolve_executable("claude")),
             cwd=REPO_ROOT,
             timeout=_CLI_TIMEOUT_SECONDS,
         )
