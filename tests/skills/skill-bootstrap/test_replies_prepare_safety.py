@@ -174,6 +174,24 @@ def test_discover_keeps_nested_session_transcripts(store: Path) -> None:
     ]
 
 
+def test_discover_requires_the_expected_session_root(
+    store: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main = write_session(store, "main-a", [])
+    sub = store / "main-a" / "subagents"
+    write_session(sub, "agent-a", [])
+    resolve = Path.resolve
+
+    def resolve_session(path: Path, strict: bool = False) -> Path:
+        if path == sub:
+            return store / "different-session" / "subagents"
+        return resolve(path, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve_session)
+
+    assert replies_corpus.discover(store) == [replies_corpus.Source(main, "main-a", None, False)]
+
+
 def test_contained_file_requires_a_resolved_descendant(store: Path) -> None:
     inside = write_session(store, "main-a", [])
     sibling = write_session(store.with_name("proj-ab"), "main-b", [])
