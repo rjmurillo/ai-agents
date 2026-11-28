@@ -71,6 +71,25 @@ def _blocks(obj: dict[str, Any]) -> list[Any]:
     return content if isinstance(content, list) else []
 
 
+def _read_trace_line(obj: dict[str, Any]) -> tuple[str | None, int, str]:
+    """Model name, tool-call count, and assistant text of one trace line."""
+    message = obj.get("message")
+    candidate = message.get("model") if isinstance(message, dict) else None
+    candidate = candidate or obj.get("model")
+    model = candidate.strip() if isinstance(candidate, str) and candidate.strip() else None
+    calls = 1 if obj.get("type") == "tool_use" else 0
+    texts: list[str] = []
+    for block in _blocks(obj):
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "tool_use":
+            calls += 1
+        elif block.get("type") == "text" and isinstance(block.get("text"), str):
+            texts.append(block["text"])
+    role = (message.get("role") if isinstance(message, dict) else None) or obj.get("role")
+    return model, calls, "\n".join(texts) if texts and role in (None, "assistant") else ""
+
+
 def read_trace(path: str | Path | None) -> TraceInfo:
     """Read a trace file tolerantly. A missing or unreadable file gives NO_TRACE."""
     if not path:
@@ -89,24 +108,10 @@ def read_trace(path: str | Path | None) -> TraceInfo:
             continue
         if not isinstance(obj, dict):
             continue
-        message = obj.get("message")
-        candidate = message.get("model") if isinstance(message, dict) else None
-        candidate = candidate or obj.get("model")
-        if model is None and isinstance(candidate, str) and candidate.strip():
-            model = candidate.strip()
-        if obj.get("type") == "tool_use":
-            tool_calls += 1
-        texts: list[str] = []
-        for block in _blocks(obj):
-            if not isinstance(block, dict):
-                continue
-            if block.get("type") == "tool_use":
-                tool_calls += 1
-            elif block.get("type") == "text" and isinstance(block.get("text"), str):
-                texts.append(block["text"])
-        role = (message.get("role") if isinstance(message, dict) else None) or obj.get("role")
-        if texts and role in (None, "assistant"):
-            last = "\n".join(texts)
+        found, calls, text = _read_trace_line(obj)
+        model = model or found
+        tool_calls += calls
+        last = text or last
     return TraceInfo(True, model, tool_calls, last)
 
 

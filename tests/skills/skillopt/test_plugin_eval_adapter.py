@@ -302,7 +302,8 @@ class _Host:
     """A mocked `claude plugin eval`: writes `payload` to result.json from the cwd."""
 
     def __init__(self, payload: Any, *, write: bool = True, code: int = 0) -> None:
-        self.payload, self.write, self.code, self.calls = payload, write, code, []
+        self.payload, self.write, self.code = payload, write, code
+        self.calls: list[tuple] = []
 
     def __call__(
         self, command: list[str], cwd: Path, **kwargs: Any

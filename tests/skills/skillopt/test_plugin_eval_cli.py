@@ -96,11 +96,8 @@ class TestReceipt:
         assert len(reasons) == 2
 
     def test_normalize_relativizes_and_redacts(self, tmp_path: Path) -> None:
-        trace = (
-            write_trace(tmp_path / "sub" / "t.jsonl", model=None, tools=0, text="x")
-            if (tmp_path / "sub").mkdir() is None
-            else ""
-        )
+        (tmp_path / "sub").mkdir()
+        trace = write_trace(tmp_path / "sub" / "t.jsonl", model=None, tools=0, text="x")
         res = result([case("c", passing_runs(1))])
         res["cases"][0]["arms"]["with"][0]["tracePath"] = trace
         res["cases"][0]["arms"]["with"][0]["error"] = "token SECRET"

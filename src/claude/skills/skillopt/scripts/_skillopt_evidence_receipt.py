@@ -135,6 +135,10 @@ def check_receipt_shape(receipt: Any) -> None:
     for key in ("skill", "base_commit", "claude_version", "judge_model", "ablation"):
         if not isinstance(receipt[key], str) or not receipt[key].strip():
             raise SkillOptError(f"receipt {key} must be a nonempty string")
+    _check_receipt_values(receipt)
+
+
+def _check_receipt_values(receipt: dict[str, Any]) -> None:
     if not isinstance(receipt["served_model_verified"], bool):
         raise SkillOptError("receipt served_model_verified must be a boolean")
     if receipt["pass_kind"] not in ("baseline", "trust", "candidate"):

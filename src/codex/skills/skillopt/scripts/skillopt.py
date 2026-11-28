@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
+# taste-lint: ignore file-size -- single CLI entry point; plugin eval subcommands live in _skillopt_plugin_cli.py
 """SkillOpt deterministic harness: the accept/reject gate for skill evolution.
 
-SkillOpt (Yang et al., arXiv:2605.23904) treats an agent skill document as the
-external trainable state of a frozen target model and optimizes it in text
-space. An optimizer model proposes bounded edits from scored rollouts; a
-held-out validation gate accepts a candidate ONLY if it strictly beats the
-incumbent best score. Rejected edits go into a buffer so the same failure is not
-re-proposed, and a fenced "slow section" of longitudinal guidance is protected
-from step-level edits.
+SkillOpt (Yang et al., arXiv:2605.23904) treats a skill document as the trainable
+state of a frozen model. A held-out gate accepts a candidate ONLY if it strictly
+beats the incumbent; rejected edits go into a buffer, and a fenced slow section
+is protected from step-level edits.
 
 This module is the DETERMINISTIC half of that loop, the half that must be exact,
 reproducible, and testable. The agent (target + optimizer) does the rollouts and
@@ -19,20 +17,20 @@ allowed to exist:
                           protected slow-section, refusing ambiguous anchors,
                           and never writing over the incumbent file
   - frontmatter lint    : refuses a candidate that adds a MUST failure from
-                          skillforge's lint_skill_frontmatter.py (byte cap,
-                          stdlib-parsable frontmatter, Handoff line shape)
+                          skillforge's lint_skill_frontmatter.py
   - validation gates    : scalar strict-greater, and per-task strict Pareto with
                           unverified-result and null-control checks
   - efficiency gate     : a pre-declared cost, latency, or token gain at the
-                          accuracy ceiling, with repeats and a null control
+                          accuracy ceiling
   - rejected-edit buffer: stable-signature dedup so known-bad edits are blocked
   - hash                : sha256 byte identity for incumbent, null control, and
                           deployed copy; a directory hashes as a whole bundle
-  - run                 : executes eval.json argv commands against a bundle and
-                          writes the per-task results files (see _skillopt_runner)
-  - evidence checks     : weakness patterns, one manifesto entry per patch,
-                          prediction verification, read-only pins, and the
-                          proposer tier warning (see _skillopt_evidence)
+  - run                 : executes eval.json argv commands against a bundle
+                          (see _skillopt_runner)
+  - evidence checks     : weakness patterns, manifesto entries, pins, proposer
+                          tier (see _skillopt_evidence)
+  - plugin eval         : run, trust, taxonomy, traces, plugin-gate, ledger,
+                          receipt (see _skillopt_plugin_cli)
 
 Pure stdlib, no third-party deps. It is harness-agnostic and runs under any
 Python 3.10+. Exit codes: 0 = success / accept, 1 = reject / mismatch,

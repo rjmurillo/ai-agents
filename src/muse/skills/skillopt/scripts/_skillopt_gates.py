@@ -2,17 +2,28 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
-from decimal import Decimal, InvalidOperation
-from fractions import Fraction
-from pathlib import Path
 from typing import Any
 
 from _skillopt_patching import SkillOptError
-from _skillopt_taxonomy import case_arm_stats, expected_deterministic
-from _skillopt_trust import improvement_kept, mean_fraction
+from _skillopt_plugin_gate import (  # noqa: F401  (re-export)
+    DEFAULT_RUNS,
+    FLAKE_BLOCK_THRESHOLD,
+    GATE_MODES,
+    MIN_COST_MARGIN,
+    MIN_GATED_SEL,
+    SECURITY_RUNS,
+    _case_state,
+    _case_states,
+    _compare_cases,
+    _cost_verdict,
+    _mean_cost,
+    _ratio,
+    check_manifest,
+    corpus_sha256,
+    plugin_gate,
+    split_fingerprint,
+)
 
 # Statuses that mark a selection task as unusable for gating.
 BAD_TASK_STATUSES = ("invalid", "exposed")
@@ -248,272 +259,3 @@ def score_results(eval_set: dict[str, Any], results: dict[str, Any], split: str 
     """
     task_ids = _split_task_ids(eval_set, split)
     return len(_passing(task_ids, results)) / len(task_ids)
-
-
-# --------------------------------------------------------------------------- #
-# Plugin eval path (ADR-057 Amendment 2026-11-28 item 3, ADR-087 Amendment 2026-11-28)
-# --------------------------------------------------------------------------- #
-DEFAULT_RUNS = 3
-SECURITY_RUNS = 5
-FLAKE_BLOCK_THRESHOLD = 0.4
-MIN_GATED_SEL = 3
-GATE_MODES = ("regress", "hillclimb", "cost")
-MIN_COST_MARGIN = 0.10
-
-
-def _ratio(name: str, value: Any) -> str:
-    """Canonical `n/d` text of a decimal ratio, as `_optimizer_core._canonical_ratio` writes it."""
-    try:
-        decimal = Decimal(str(value))
-    except InvalidOperation as exc:
-        raise SkillOptError(f"{name} must be a decimal ratio, got {value!r}") from exc
-    if not decimal.is_finite() or not Decimal("0") <= decimal <= Decimal("1"):
-        raise SkillOptError(f"{name} must be a decimal ratio between 0 and 1, got {value!r}")
-    fraction = Fraction(decimal)
-    return f"{fraction.numerator}/{fraction.denominator}"
-
-
-def split_fingerprint(
-    task_ids: list[str], *, seed: str, sel_ratio: Any, test_ratio: Any = 0.0
-) -> str:
-    """Stdlib copy of `scripts/eval/_optimizer_core.split_fingerprint`.
-
-    skillopt ships alone and cannot import the repository module. A conformance
-    test pins this copy to the original on fixed inputs, so drift in either fails.
-    """
-    payload = json.dumps(
-        {
-            "seed": seed,
-            "tasks": sorted(task_ids),
-            "sel_ratio": _ratio("sel_ratio", sel_ratio),
-            "test_ratio": _ratio("test_ratio", test_ratio),
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    return hashlib.sha256(payload.encode()).hexdigest()
-
-
-def corpus_sha256(cases_dir: Path, splits: dict[str, list[str]]) -> str:
-    """Hash split membership and case content from the actual tree.
-
-    Canonical UTF-8 JSON array of `{"split", "cases"}` sorted by split name; each
-    case is `{"id", "files"}` sorted by id, with `[relative path, sha256]` pairs for
-    `prompt.md` and `graders/*.md` sorted by path. Independent of any tag filter.
-    """
-    document = []
-    for split in sorted(splits):
-        cases = []
-        for case_id in sorted(splits[split]):
-            base = cases_dir / case_id
-            if not (base / "prompt.md").is_file():
-                raise SkillOptError(f"case {case_id!r} has no prompt.md under {cases_dir}")
-            paths = [base / "prompt.md", *sorted((base / "graders").glob("*.md"))]
-            files = sorted(
-                (p.relative_to(base).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest())
-                for p in paths
-            )
-            cases.append({"id": case_id, "files": [list(pair) for pair in files]})
-        document.append({"split": split, "cases": cases})
-    text = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def check_manifest(
-    manifest: dict[str, Any],
-    *,
-    gated: list[str],
-    identities: dict[str, str | None] | None = None,
-    cases_dir: Path | None = None,
-    sel_consulted: int = 0,
-) -> list[str]:
-    """Refusals that precede any comparison. Returns a list of reasons; empty means usable."""
-    reasons: list[str] = []
-    splits = manifest.get("splits") or {}
-    train, sel = splits.get("train") or [], splits.get("sel") or []
-    if set(train) & set(sel):
-        reasons.append(f"train and sel overlap: {sorted(set(train) & set(sel))}")
-    exposed_sel = sorted(set(manifest.get("exposed") or []) & set(sel))
-    if exposed_sel:
-        reasons.append(f"exposed sel cases: {exposed_sel}")
-    if len([c for c in sel if c in gated]) < MIN_GATED_SEL:
-        reasons.append(f"fewer than {MIN_GATED_SEL} gated sel cases")
-    try:
-        fingerprint = split_fingerprint(
-            [*train, *sel], seed=str(manifest.get("seed")), sel_ratio=manifest.get("sel_ratio")
-        )
-        if fingerprint != manifest.get("split_fingerprint"):
-            reasons.append("split_fingerprint does not match the manifest")
-    except SkillOptError as exc:
-        reasons.append(f"split_fingerprint cannot be recomputed: {exc}")
-    claimed = manifest.get("corpus_sha256")
-    if cases_dir is not None:
-        actual = corpus_sha256(cases_dir, {"train": train, "sel": sel})
-        if actual != claimed:
-            reasons.append("corpus_sha256 does not match the case tree")
-    for role, digest in (identities or {}).items():
-        if digest != claimed:
-            reasons.append(f"{role} result corpus identity {digest!r} differs from the manifest")
-    budget = manifest.get("sel_budget")
-    if isinstance(budget, int) and sel_consulted >= budget:
-        reasons.append(f"sel_budget {budget} exhausted")
-    return reasons
-
-
-def _case_state(stats: dict[str, Any], required_runs: int, security: bool) -> dict[str, Any]:
-    scored, passes = stats["scored"], stats["passes"]
-    need = -(-scored * 2 // 3)
-    unscored = sum(stats["classes"].values()) - scored
-    passed = scored > 0 and (
-        passes == scored and scored >= required_runs and unscored == 0
-        if security
-        else passes >= need
-    )
-    flaky = 0 < passes < scored
-    return {
-        "scored": scored,
-        "passes": passes,
-        "passed": passed,
-        "flaky": flaky,
-        "fraction": passes / scored if scored else None,
-        "enough_runs": scored >= required_runs,
-        "unstable": scored < required_runs or (passed and flaky),
-    }
-
-
-def _case_states(
-    result: dict[str, Any], scope: list[str], required: int, security: bool
-) -> dict[str, dict[str, Any]]:
-    """Per gated case in the with-skill arm: stats plus pass, flake, and stability."""
-    out: dict[str, dict[str, Any]] = {}
-    for case in result.get("cases") or []:
-        name = str(case.get("name"))
-        if name not in scope:
-            continue
-        runs = (case.get("arms") or {}).get("with") or []
-        expected = expected_deterministic(case.get("graders") or [], runs)
-        stats = case_arm_stats(runs, expected)
-        out[name] = {"stats": stats, **_case_state(stats, required, security)}
-    return out
-
-
-def _compare_cases(
-    states: dict[str, dict[str, dict[str, Any]]], scope: list[str]
-) -> tuple[list[str], list[str], list[str], list[str]]:
-    """Flips (stable pass to fail), gains, high-flake after cases, unstable base cases."""
-    flips: list[str] = []
-    gains: list[str] = []
-    flaky_after: list[str] = []
-    unstable: list[str] = []
-    for name in scope:
-        base, cand = states["base"].get(name), states["cand"].get(name)
-        if base is None or cand is None:
-            if base is not None and base["passed"] and not base["unstable"]:
-                flips.append(name)  # a stable pass with no candidate result fails closed
-            continue
-        if base["unstable"]:
-            unstable.append(name)
-        elif base["passed"] and not cand["passed"]:
-            flips.append(name)
-        elif not base["passed"] and cand["passed"]:
-            gains.append(name)
-        fail_rate = 1 - cand["passes"] / cand["scored"] if cand["scored"] else 0.0
-        if cand["flaky"] and fail_rate > FLAKE_BLOCK_THRESHOLD:
-            flaky_after.append(name)
-    return flips, gains, flaky_after, unstable
-
-
-def plugin_gate(
-    manifest: dict[str, Any],
-    baseline: dict[str, Any],
-    candidate: dict[str, Any],
-    *,
-    gated: list[str],
-    floor: dict[str, Any] | None = None,
-    mode: str = "hillclimb",
-    probe_ok: bool | None = None,
-    cost_margin: float = MIN_COST_MARGIN,
-) -> dict[str, Any]:
-    """Accept or reject a candidate from recomputed deterministic with-skill scores.
-
-    The anchor is always the frozen baseline. Modes:
-      regress    no stable pass-to-fail flip, no high flake, stable baseline over half
-      hillclimb  regress, plus the sel mean gain strictly above a valid noise floor
-      cost       regress, plus quality within the floor, mean cost lower by `cost_margin`,
-                 and the mechanism probe still passing (`probe_ok` is True)
-    A pass-to-fail flip on a stable baseline case blocks whatever the mean does.
-    """
-    if mode not in GATE_MODES:
-        raise SkillOptError(f"mode must be one of {GATE_MODES}")
-    security = manifest.get("tier") == "security"
-    required = SECURITY_RUNS if security else DEFAULT_RUNS
-    sel = [c for c in (manifest.get("splits") or {}).get("sel") or [] if c in gated]
-    # A hillclimb accept reads sel only (ADR-087); regress and cost read every gated case.
-    scope = sel if mode == "hillclimb" else gated
-    states = {
-        "base": _case_states(baseline, scope, required, security),
-        "cand": _case_states(candidate, scope, required, security),
-    }
-    flips, gains, flaky_after, unstable = _compare_cases(states, scope)
-    gated = scope
-    stable_count = len(gated) - len(unstable)
-    base_fr = {n: {"fraction": s["fraction"]} for n, s in states["base"].items()}
-    cand_fr = {n: {"fraction": s["fraction"]} for n, s in states["cand"].items()}
-    base_mean, cand_mean = mean_fraction(base_fr, sel), mean_fraction(cand_fr, sel)
-    gain = (cand_mean - base_mean) if base_mean is not None and cand_mean is not None else None
-    report: dict[str, Any] = {
-        "mode": mode,
-        "gated": len(gated),
-        "stable_base": stable_count,
-        "flips": flips,
-        "gains": gains,
-        "high_flake": flaky_after,
-        "unstable_base": unstable,
-        "sel_gain": gain,
-        "floor": (floor or {}).get("floor"),
-    }
-    verdict = "ACCEPT"
-    if flips:
-        verdict = "REJECT_FLIP"
-    elif flaky_after:
-        verdict = "REJECT_FLAKE"
-    elif stable_count < max(1, -(-len(gated) // 2)):
-        verdict = "REJECT_INCONCLUSIVE"
-    elif mode == "hillclimb" and (gain is None or not improvement_kept(gain, floor or {})):
-        verdict = "REJECT_NOISE"
-    elif mode == "cost":
-        verdict = _cost_verdict(baseline, candidate, gain, floor, probe_ok, cost_margin, report)
-    report["verdict"] = verdict
-    report["accepted"] = verdict == "ACCEPT"
-    return report
-
-
-def _mean_cost(result: dict[str, Any]) -> float | None:
-    costs = [
-        float(run.get("costUsd") or 0) + float(run.get("judgeCostUsd") or 0)
-        for case in result.get("cases") or []
-        for run in (case.get("arms") or {}).get("with") or []
-    ]
-    return sum(costs) / len(costs) if costs else None
-
-
-def _cost_verdict(
-    baseline: dict[str, Any],
-    candidate: dict[str, Any],
-    gain: float | None,
-    floor: dict[str, Any] | None,
-    probe_ok: bool | None,
-    margin: float,
-    report: dict[str, Any],
-) -> str:
-    if not (floor or {}).get("valid") or gain is None:
-        return "REJECT_NOISE"
-    if gain < -float(floor["floor"]):
-        return "REJECT_QUALITY"
-    if probe_ok is not True:
-        return "REJECT_PROBE"
-    base_cost, cand_cost = _mean_cost(baseline), _mean_cost(candidate)
-    report["mean_cost_base"], report["mean_cost_cand"] = base_cost, cand_cost
-    if not base_cost or cand_cost is None or cand_cost > base_cost * (1 - margin):
-        return "REJECT_COST"
-    return "ACCEPT"
