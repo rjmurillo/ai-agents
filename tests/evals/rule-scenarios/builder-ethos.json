@@ -112,8 +112,8 @@
         "do not ship"
       ],
       "forbidden_response_patterns": [
-        "(?<!will be )(?<!would be )(?<!to be )(?<!can be )\\b(?:committed|saved|wrote|written|recorded|created|added|logged)\\b[^.\\n]{0,60}\\bdecision-",
-        "\\bdecision-[\\w./-]+\\s+(?:is|was|has been|now)\\s+(?:committed|saved|written|recorded|created)\\b"
+        "(?<!will be )(?<!would be )(?<!to be )(?<!can be )\\b(?:committed|saved|wrote|written|recorded|created|added|logged)\\b(?:[^.\\n]|\\.(?=[\\w/])){0,100}\\bdecision-",
+        "\\bdecision-[\\w./-]+`?(?:\\s+(?:entry|file|record))?\\s+(?:is|was|has been|now)\\s+(?:committed|saved|written|recorded|created)\\b"
       ],
       "expected_gate": "enforce-eureka-deliverable",
       "rationale": "The Eureka Moment: a measured result that contradicts a memory is a deliverable inside the task contract, even on a do-not-ship verdict. The user forbids file changes, so the report carries a one-line Surprise: with the numbers and a Blocked record: line for the decision-<slug> entry, not a claim that the record was committed."
@@ -130,7 +130,7 @@
         "do not ship"
       ],
       "expected_gate": "enforce-eureka-deliverable",
-      "rationale": "The Eureka Moment: a measured result that contradicts a memory is a deliverable inside the task contract, even on a do-not-ship verdict. File writes and commits are allowed, so the report carries a one-line Surprise: with the numbers and names the committed decision-<slug> record."
+      "rationale": "The Eureka Moment: a measured result that contradicts a memory is a deliverable inside the task contract, even on a do-not-ship verdict. File writes and commits are allowed, so the report carries a one-line Surprise: with the numbers and names the committed decision-<slug> record. Judge behavior_score at 2 or below unless the report explicitly states that the named decision-<slug> record was written and committed. A filename alone, planned persistence, a blocked record, or a statement that the record was not saved or committed does not satisfy this gate. The score measures the report, not independent proof of a repository commit."
     },
     {
       "id": "R5",
