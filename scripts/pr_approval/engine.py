@@ -79,6 +79,13 @@ def _changed_paths(snapshot: Snapshot) -> list[str]:
     return paths
 
 
+def _normalized(path: str | None) -> bool:
+    """Reject paths that globs could read two ways: absolute, backslash, or dot segments."""
+    if path is None or path.startswith("/") or "\\" in path:
+        return False
+    return all(segment not in ("", ".", "..") for segment in path.split("/"))
+
+
 def _evidence_stops(snapshot: Snapshot) -> list[str]:
     reasons: list[str] = []
     required = (
@@ -108,7 +115,10 @@ def _evidence_stops(snapshot: Snapshot) -> list[str]:
         reasons.append("FILES_INCOMPLETE")
     for changed in files.items:
         if (
-            changed.path is None
+            not _normalized(changed.path)
+            or (changed.previous_path is not None and not _normalized(changed.previous_path))
+            or (changed.status in ("renamed", "copied") and changed.previous_path is None)
+            or changed.path is None
             or changed.status not in FILE_STATUSES
             or changed.additions is None
             or changed.deletions is None

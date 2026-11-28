@@ -277,7 +277,10 @@ RULE_CASES = [
     ("case differs", lambda r: _file(r).update(path="Docs/design/x.md")),
     ("too many lines", lambda r: _file(r).update(additions=99, deletions=2)),
     ("rename", lambda r: _file(r).update(status="renamed", previous_path="docs/design/old.md")),
-    ("copy", lambda r: _file(r).update(status="copied")),
+    (
+        "copy",
+        lambda r: _file(r).update(status="copied", previous_path="docs/design/src.md"),
+    ),
     ("binary", lambda r: _file(r).update(binary=True)),
     ("code fence", lambda r: _file(r).update(touches_code_fence=True)),
     ("code fence unknown", lambda r: _file(r).pop("touches_code_fence")),
@@ -326,4 +329,80 @@ def test_file_path_missing_holds() -> None:
 def test_unknown_identity_comment_is_ignored() -> None:
     raw = golden()
     raw["reviews"]["items"] = [{"state": "COMMENTED"}]
+    assert run(raw).verdict == "WOULD_APPROVE"
+
+
+def _required(raw: dict) -> dict:
+    return raw["checks"]["required"]["items"][0]
+
+
+def _result(raw: dict) -> dict:
+    return raw["checks"]["results"]["items"][0]
+
+
+TYPE_AND_PATH_CASES = [
+    (
+        "string app_id with other publisher",
+        lambda r: (_required(r).update(app_id="15368"), _result(r).update(app_id=1)),
+        "EVIDENCE_INCOMPLETE",
+    ),
+    ("result app_id string", lambda r: _result(r).update(app_id="15368"), "EVIDENCE_INCOMPLETE"),
+    ("result conclusion number", lambda r: _result(r).update(conclusion=1), "EVIDENCE_INCOMPLETE"),
+    (
+        "label name number",
+        lambda r: r["labels"]["items"].append({"name": 7}),
+        "EVIDENCE_INCOMPLETE",
+    ),
+    (
+        "label name empty",
+        lambda r: r["labels"]["items"].append({"name": ""}),
+        "EVIDENCE_INCOMPLETE",
+    ),
+    (
+        "reviewer id string",
+        lambda r: r["reviews"]["items"].append({"reviewer_id": "4004", "state": "APPROVED"}),
+        "EVIDENCE_INCOMPLETE",
+    ),
+    ("additions bool", lambda r: _file(r).update(additions=True), "FILES_INCOMPLETE"),
+    ("binary string", lambda r: _file(r).update(binary="no"), "FILES_INCOMPLETE"),
+    (
+        "fence flag string",
+        lambda r: _file(r).update(touches_code_fence="false"),
+        "FILES_INCOMPLETE",
+    ),
+    ("previous_path number", lambda r: _file(r).update(previous_path=3), "FILES_INCOMPLETE"),
+    ("renamed without old path", lambda r: _file(r).update(status="renamed"), "FILES_INCOMPLETE"),
+    ("copied without old path", lambda r: _file(r).update(status="copied"), "FILES_INCOMPLETE"),
+    (
+        "dot-dot escape",
+        lambda r: _file(r).update(path="docs/design/../../scripts/validation/notes.md"),
+        "FILES_INCOMPLETE",
+    ),
+    ("dot segment", lambda r: _file(r).update(path="docs/design/./x.md"), "FILES_INCOMPLETE"),
+    ("empty segment", lambda r: _file(r).update(path="docs/design//x.md"), "FILES_INCOMPLETE"),
+    ("leading slash", lambda r: _file(r).update(path="/docs/design/x.md"), "FILES_INCOMPLETE"),
+    ("backslash", lambda r: _file(r).update(path="docs\\design\\x.md"), "FILES_INCOMPLETE"),
+    (
+        "old path escapes",
+        lambda r: _file(r).update(status="renamed", previous_path="docs/../.github/CODEOWNERS"),
+        "FILES_INCOMPLETE",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("name", "mutate", "reason"), TYPE_AND_PATH_CASES, ids=[c[0] for c in TYPE_AND_PATH_CASES]
+)
+def test_malformed_evidence_holds(name: str, mutate, reason: str) -> None:
+    raw = golden()
+    mutate(raw)
+    decision = run(raw)
+    assert decision.verdict == "HOLD"
+    assert reason in decision.reasons
+
+
+def test_null_optional_fields_are_not_malformed() -> None:
+    raw = golden()
+    _file(raw)["previous_path"] = None
+    _required(raw)["app_id"] = None
     assert run(raw).verdict == "WOULD_APPROVE"

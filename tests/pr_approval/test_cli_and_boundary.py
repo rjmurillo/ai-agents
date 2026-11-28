@@ -216,3 +216,20 @@ def test_cli_module_entry_point(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         runpy.run_module("scripts.pr_approval.cli", run_name="__main__")
     assert exited.value.code == 0
     assert "WOULD_APPROVE" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "path", ["scripts/validation/x.py", "templates/rules/x.md", ".github/workflows/ci.yml"]
+)
+def test_real_codeowners_owns_sensitive_paths(path: str) -> None:
+    raw = golden()
+    raw["files"]["items"][0]["path"] = path
+    decision = evaluate(
+        parse_snapshot(raw),
+        parse_policy(SHIPPED_POLICY.read_bytes()),
+        parse_registry(REGISTRY_TOML.encode()),
+        parse_codeowners(SHIPPED_CODEOWNERS.read_text(encoding="utf-8")),
+        evidence_fingerprint(raw),
+    )
+    assert decision.verdict == "HOLD"
+    assert "CODEOWNERS_PATH" in decision.reasons

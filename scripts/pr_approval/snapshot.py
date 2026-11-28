@@ -111,12 +111,47 @@ class Snapshot:
     repo_stop: bool | None
 
 
-def _section(raw: object, build: Callable[[dict[str, Any]], T]) -> Section[T]:
+_FILE_TYPES: dict[str, type] = {
+    "path": str,
+    "previous_path": str,
+    "status": str,
+    "additions": int,
+    "deletions": int,
+    "binary": bool,
+    "patch_present": bool,
+    "touches_code_fence": bool,
+}
+_LABEL_TYPES: dict[str, type] = {"name": str}
+_REVIEW_TYPES: dict[str, type] = {"reviewer_id": int, "state": str, "commit_id": str}
+_REQUIRED_TYPES: dict[str, type] = {"context": str, "app_id": int}
+_RESULT_TYPES: dict[str, type] = {"context": str, "app_id": int, "conclusion": str, "head_sha": str}
+
+
+def _well_typed(item: dict[str, Any], types: dict[str, type]) -> bool:
+    """A present, non-null field of the wrong type makes the item malformed."""
+    for key, expected in types.items():
+        value = item.get(key)
+        if value is None:
+            continue
+        if expected is int and (isinstance(value, bool) or not isinstance(value, int)):
+            return False
+        if expected is str and (not isinstance(value, str) or not value):
+            return False
+        if expected is bool and not isinstance(value, bool):
+            return False
+    return True
+
+
+def _section(
+    raw: object, build: Callable[[dict[str, Any]], T], types: dict[str, type]
+) -> Section[T]:
+    """Parse one evidence list. Any malformed item marks the section incomplete."""
     table = _table(raw)
     items = _items(table)
     if items is None:
         return Section(False, ())
-    return Section(table.get("complete") is True, tuple(build(item) for item in items))
+    complete = table.get("complete") is True and all(_well_typed(i, types) for i in items)
+    return Section(complete, tuple(build(item) for item in items))
 
 
 def parse_snapshot(raw: object) -> Snapshot:
@@ -154,19 +189,24 @@ def parse_snapshot(raw: object) -> Snapshot:
                 patch_present=_bool(f.get("patch_present")),
                 touches_code_fence=_bool(f.get("touches_code_fence")),
             ),
+            _FILE_TYPES,
         ),
-        labels=_section(root.get("labels"), lambda item: Label(_str(item.get("name")))),
+        labels=_section(
+            root.get("labels"), lambda item: Label(_str(item.get("name"))), _LABEL_TYPES
+        ),
         reviews=_section(
             root.get("reviews"),
             lambda r: Review(
                 _int(r.get("reviewer_id")), _str(r.get("state")), _str(r.get("commit_id"))
             ),
+            _REVIEW_TYPES,
         ),
         unresolved_threads=_int(threads.get("unresolved")),
         threads_complete=threads.get("complete") is True,
         required_checks=_section(
             checks.get("required"),
             lambda c: RequiredCheck(_str(c.get("context")), _int(c.get("app_id"))),
+            _REQUIRED_TYPES,
         ),
         check_results=_section(
             checks.get("results"),
@@ -176,6 +216,7 @@ def parse_snapshot(raw: object) -> Snapshot:
                 _str(c.get("conclusion")),
                 _str(c.get("head_sha")),
             ),
+            _RESULT_TYPES,
         ),
         repo_stop=_bool(stops.get("repository")),
     )
