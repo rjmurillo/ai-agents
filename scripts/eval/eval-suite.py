@@ -1276,7 +1276,9 @@ def main() -> None:
             "Credentials: the evaluators run on the transport cell named by\n"
             "EVAL_PROVIDER. The default claude-api cell needs ANTHROPIC_API_KEY.\n"
             "EVAL_PROVIDER=claude-subscription runs on the claude CLI login and\n"
-            "needs no API key. --dry-run needs no credential."
+            "needs no API key. A gateway URL and token in the environment take\n"
+            "precedence over the login, and the gateway sets the billing.\n"
+            "--dry-run needs no credential."
         ),
     )
     parser.add_argument(
