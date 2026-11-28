@@ -5,21 +5,24 @@ lines are rows. GFM decides per block: a header and a delimiter row with
 equal cell counts open a table, in a blockquote or list item too, but never
 in fenced code or raw HTML, and never on a lazy continuation line.
 
-Known limits: a list item nests at most `_MAX_MARKERS` markers on one line,
-and no table opens in a blockquote a list item holds (`- > a | b`). A `>`
-indented to an item's content column ends the item, and that quote opens no
-table; an empty item stays open past a blank line, though GFM closes it. A
-lazy line, or a delimiter-shaped line after another paragraph, never heads a
-table. Sweeps of 2,782,511 documents against cmark-gfm on 2026-11-27 found 42
-with a false table row: 35 from the item limits, 7 after a table the module
-misses. Other misses read rows as prose, the safe side.
+A line is a row only when `_Scanner` and `citation_tables_baseline` both mark
+it, so a false row needs both to err; a row only one marks reads as prose, the
+safe side. Scanner limits: an item nests at most `_MAX_MARKERS` markers on one
+line, no table opens in a quote an item holds (`- > a | b`) or in a `>` line
+indented to an item's content column, and a lazy line never heads a table.
 """
 
 from __future__ import annotations
 
+import importlib
 import re
 from bisect import bisect_right
 from typing import NamedTuple
+
+try:
+    from scripts.validation import citation_tables_baseline as _baseline
+except ModuleNotFoundError:  # run as a script: scripts/validation is on sys.path
+    _baseline = importlib.import_module("citation_tables_baseline")
 
 # Blockquote markers: each `>` may follow up to 3 spaces and take one more.
 _QUOTE_MARKER = re.compile(r" {0,3}> ?")
@@ -136,10 +139,7 @@ def _split_line(line: str, limit: int | None = None) -> tuple[int, str, int]:
 
 
 def _table_cells(body: str) -> list[str] | None:
-    """Split a table-shaped body into cells, or return None without a pipe.
-
-    A lone `|` is both the leading and the trailing pipe, so it has no cells.
-    """
+    """Split a body into cells, or return None without a pipe: a lone `|` has none."""
     text = body.strip(_ASCII_SPACE)
     if not _CELL_PIPE.search(text):
         return None
@@ -262,8 +262,7 @@ class _Scanner:
         self, key: tuple[int, int], inner: str, para_open: bool, new_item: bool, held: bool
     ) -> int:
         """Classify a line outside any open table: it may open one, or bar one."""
-        # A new item, a deeper quote, or a quote in an item starts a new paragraph.
-        # Any other line continues it, lazily outside the paragraph's container.
+        # A new item, a deeper quote, or an item's quote starts a paragraph; else it continues.
         new_container = (
             new_item
             or key[0] > self._para_key[0]
@@ -475,7 +474,9 @@ def _scan_rows(lines: list[str]) -> list[bool]:
     return rows
 
 
-_table_rows = _scan_rows
+def _table_rows(lines: list[str]) -> list[bool]:
+    """Return the rows both classifiers mark: the scanner never adds a row."""
+    return [a and b for a, b in zip(_scan_rows(lines), _baseline.table_rows(lines), strict=True)]
 
 
 # The last file classified, so repeat calls for one file are lookups. It holds
@@ -484,15 +485,11 @@ _LAST_CLASSIFIED: list[tuple[list[str], int, list[bool]]] = []
 
 
 def table_row(lines: list[str], index: int) -> bool:
-    """Return whether a line is a row of a GFM table, header and delimiter included.
+    """Return whether a line is a GFM table row, header and delimiter included.
 
-    A header and a delimiter row with equal cell counts open a table, in a
-    blockquote or list item too. A blank line, a quote depth change, a lone
-    `|`, an indented line, a block start (heading, fence, break, HTML, list
-    item), or the end of its list item ends it. No table opens in fenced code
-    or raw HTML. A `|` line that no header and delimiter pair opens is prose.
-    The first call for a file classifies every line in one linear pass; later
-    calls for the same list are lookups.
+    The scanner and the baseline must both mark it, as the module docstring
+    says. The first call for a file classifies every line in one linear pass;
+    later calls for the same list are lookups.
     """
     if not (
         _LAST_CLASSIFIED
