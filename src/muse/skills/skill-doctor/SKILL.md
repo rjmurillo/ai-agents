@@ -177,7 +177,7 @@ Read `$SKILL_ROOT/references/collection.md` (Collector flags) before you change 
 
 Read `$REPORT_DIR/inventory.json`, including `collection_status` and `collection_issues`.
 State `scope_resolution` in the report: included roots with their session counts, rejected roots with reasons, and that clone discovery is unsupported.
-A removed worktree joins only when the user confirms its path and you pass it as `--repo PATH`. A directory name or shared prefix never grants access.
+Sessions from removed worktrees stay in scope by recorded branch (`removed_checkout_sessions`). A directory name never grants access.
 Note `stats.sessions_skipped_idle`: sessions whose last record is newer than `--min-idle-minutes` (default 15) are skipped because they may still be running; disclose the count.
 Disclose partial collection before interpreting usage or recommending changes.
 Same-name definitions with different content stay in usage and coverage.
@@ -202,14 +202,14 @@ When asked, follow the Workflow in `$SKILL_ROOT/references/adr-drift.md` (comman
 
 ### Step 2: Score each sampled transcript
 
-Scoring is based on efficiency, code quality, procedure compliance, and verbosity for the sessions sampled. Process datasets of 50 transcripts or fewer in a single batch. For datasets with more than 50 transcripts, use parallel batches (20 transcripts per batch recommended). Score batches in the current agent process. Delegate only within the user's authorized data boundary. A locally launched agent can still use a remote model provider. Pass the following rubrics as context:
+Score efficiency, code quality, procedure compliance, and verbosity. Batch by bytes: at most 150 KB per scorer (`--max-batch-bytes 150000`). Delegate only within the user's authorized data boundary. A locally launched agent can still use a remote model provider. Pass the following rubrics as context:
 
 - `$SKILL_ROOT/scorers/efficiency.md`
 - `$SKILL_ROOT/scorers/code-quality.md`
 - `$SKILL_ROOT/scorers/procedure-compliance.md`
 - `$SKILL_ROOT/scorers/verbosity.md`
 
-Instructions: For each session in `inventory.json` with `sampled: true`, read its `transcript_path`. Ignore other files in `$REPORT_DIR/transcripts/`, which can be left over from an earlier run. Read each transcript and judge it against all four rubrics. For each scorer record: label, numeric score (from the rubric's label table), and a 1-3 sentence reason citing specifics from the transcript. Where a transcript lacks the evidence a scorer needs (no code changes, no assistant prose, no rule or tool detail), record `insufficient_evidence` for that scorer and exclude it from its average and the failed-conversation filter.
+Instructions: For each session in `inventory.json` with `sampled: true`, read its `transcript_path`. Ignore other files in `$REPORT_DIR/transcripts/`. Judge each on all four rubrics. Judge procedure compliance only by global rules and that session's own `cwd` rule files (cwd gone: that repo's main checkout, matched by remote or path; else `insufficient_evidence`). A shared brief names no repo's rules. For each scorer record: label, numeric score (from the rubric's label table), and a 1-3 sentence reason citing specifics from the transcript. Where a transcript lacks the evidence a scorer needs (no code changes, no assistant prose, no rule or tool detail), record `insufficient_evidence` for that scorer and exclude it from its average and the failed-conversation filter.
 
 ### Step 3: Aggregate
 

@@ -2,7 +2,7 @@
 name: ai-agents-docs-of-record
 version: 1.0.0
 license: Apache-2.0
-description: Runbook for this repo's documents of record. Session logs, ADRs, retrospectives, Serena memories, per-issue handoffs, plus the templates, validators, naming rules, and house prose style that bind them. Use when you say `write the session log`, `fill the retro`, `save this to memory`, `which document of record`. Do NOT use to write an ADR (use `adr-generator`), for authoring skills (use `SkillForge`), or for research write-ups (use `ai-agents-research-methodology`).
+description: "Runbook for documents of record: session logs, ADRs, retrospectives, Serena memories, handoffs. Use when you say `write the session log`, `fill the retro`, or `save this to memory`. Do NOT use to write an ADR (use `adr-generator`), author skills (use `SkillForge`), or write research (use `ai-agents-research-methodology`)."
 metadata:
   distribution: repo-local
   routing:
@@ -121,8 +121,8 @@ Two skills, different jobs. `reflect` captures corrections and praise
 mid-conversation while context is hot. `retrospective` produces the full
 artifact (timeline, Five Whys, learning matrix) in `.project-toolkit/retrospective/`.
 
-Retrospectives are written on demand: `/retrospective` here, plus the Post-PR
-Retrospective workflow in CI. Until a later change a Stop hook also wrote a skeleton
+Retrospectives are written on demand with `/retrospective`. The Post-PR Retrospective
+workflow was deleted on 2026-11-25. Until a later change a Stop hook also wrote a skeleton
 at session end stamped `<!-- RETRO-STATE: skeleton-pending-fill -->`; that hook is deleted, but skeletons it already wrote are still
 placeholders rather than records, so fill them with `/retrospective fill YYYY-MM-DD`.
 

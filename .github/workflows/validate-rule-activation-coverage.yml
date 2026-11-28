@@ -10,8 +10,8 @@
 # the autoplan `Intent | Route` table must come with an edited scenario in
 # tests/evals/skill-scenarios/autoplan.json. The deterministic autoplan route
 # eval then runs as a fast subset with no model call. Budget: 60 seconds for
-# the subset step (about 2 seconds measured). The full model suite runs on a
-# schedule in autoplan-route-eval.yml.
+# the subset step (about 2 seconds measured). The full model suite is run by
+# hand (scripts/eval/README.md, Autoplan Route Eval).
 #
 # Fail-closed: a missing inventory, an unparseable baseline, or a malformed
 # scenario exits non-zero. An unmeasured artifact must never read as clean.
@@ -84,7 +84,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
 
       - name: Check rule and skill activation coverage ratchet
         run: python3 scripts/validation/check_rule_activation_coverage.py

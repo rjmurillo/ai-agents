@@ -1,7 +1,7 @@
 ---
 name: reviewer-findings
 version: 1.0.0
-description: Verify a review finding before acting on it. Splits a finding into verdict, diagnosis, and prescribed fix, each needing its own evidence, so you verify before you fix and check the supporting claims rather than only the conclusion. Use when you say "address this review comment", "the bot flagged this", "handle this finding", "a sub-agent reported this", or when you inherit findings from a prior session. Do NOT use to produce a review (use review) or to run the PR thread workflow end to end (use pr-comment-responder, which applies this per finding).
+description: "Verify a review finding before acting: split into verdict, diagnosis, and prescribed fix, each needing evidence. Use when you say \"address this review comment\", \"the bot flagged this\", \"handle this finding\", or when you inherit findings from a prior session. Do NOT use to produce a review (use review) or run the PR thread workflow (use pr-comment-responder)."
 license: Apache-2.0
 metadata:
   routing:
@@ -175,8 +175,8 @@ prescribing a fix the file had already applied. Recorded in the
    cannot be read as a flag, or as the quoted `"$PATH_SPEC"` for `git
    show`'s combined revision spec; never splice it into a larger shell
    string, and never construct `PATH_SPEC=` from typed text instead of a
-   file read. A checkout here may be shallow (`.github/workflows/claude.yml:47,88`
-   sets `fetch-depth: 1`; check with `git rev-parse --is-shallow-repository`):
+   file read. A checkout here may be shallow (`actions/checkout` defaults to
+   `fetch-depth: 1`; check with `git rev-parse --is-shallow-repository`):
    `git show` reads a single commit's tree and is unaffected, but `git log
    -S` cannot answer a provenance claim about commits git has not fetched.
    For that kind of claim, run `git fetch --unshallow` first, or report that

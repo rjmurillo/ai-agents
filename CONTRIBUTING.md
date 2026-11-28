@@ -71,7 +71,7 @@ It covers steps 4, 5, 7, and 8 below. Step 6 (Git configuration) stays manual.
 
 **Open in dev container:** `.devcontainer/devcontainer.json` covers steps 3, 4, and 7; steps 5, 6, and 8 stay manual. It installs Python 3.14, uv, Node 26, PowerShell 7.5, and the GitHub CLI, then runs the `uv sync` and Lefthook commands above. It does not install the locked Node tools. Run `npm ci --ignore-scripts` after opening the container. It does not run the `tests/test_workspace_limits.py` check from the one command, so run that once to prove the environment. Use VS Code "Reopen in Container" or `devcontainer up --workspace-folder .`. Open a normal clone, not a git worktree: a worktree's `.git` file points outside the container mount, so the Lefthook install exits 128. Each feature reference carries a sha256 digest, so integrity is verified on every client without an extra flag. Add `--frozen-lockfile` to also check the committed `devcontainer-lock.json` against the config. If you change a feature, run `devcontainer upgrade --workspace-folder .` and commit both files.
 
-**After setup, quality gates are automated.** Pre-commit hooks run ruff (Python) and markdownlint on staged files. Pre-push hooks run full test suites, drift detection, and security scans before each push. CI runs the complete validation suite. No manual test commands needed for routine development.
+**After setup, quality gates are automated.** Pre-commit hooks run ruff (Python) and markdownlint on staged files. Pre-push hooks run fast policy, drift, type, security, and pre-PR validation checks before each push. CI (`pytest.yml`, required `Run Python Tests`) runs the full pytest suite and whole-tree zero-collection check unconditionally on every push to `main`, pull request, and merge-queue event; run targeted `uv run --frozen pytest <paths>` locally when changing code or tests.
 
 ### Duplication and dependency checks
 
@@ -81,7 +81,7 @@ Pre-PR validation runs these checks, as do their dedicated CI workflows:
 
 ```bash
 uv run --frozen python scripts/validation/check_duplicate_code.py --base-ref origin/main
-uv run --frozen --extra dev --extra eval python scripts/validation/check_unused_dependencies.py
+uv run --isolated --frozen --extra dev --extra eval python scripts/validation/check_unused_dependencies.py
 uv run --frozen --extra dev python scripts/validation/check_dependency_drift.py
 ```
 
@@ -465,7 +465,7 @@ A prompt change passes when all three criteria hold:
 
 ### Enforcement
 
-- **CI gate**: The `/spec` eval in `.github/workflows/slash-command-quality.yml` blocks merge on regression (see ADR-057 Amendment 2026-07-22 for advisory vs blocking scope).
+- **CI gate**: No CI job runs the `/spec` eval. The slash-command-quality workflow was deleted on 2026-11-25 with the other `agent-*` environment jobs, so run `eval-prompt-change.py` by hand (see ADR-057, Amendment 2026-11-25: the /spec CI leg is deleted).
 - **PR review**: For prompt files without a blocking CI leg, the gate is advisory and PR review carries judgment.
 
 ### References
@@ -820,10 +820,10 @@ The repository enforces quality automatically at multiple stages:
 | Stage | What Runs | Trigger |
 |-------|-----------|---------|
 | **Pre-commit hook** | Python linting (ruff), Markdown linting | Every commit |
-| **Pre-push hook** | Full pytest, drift detection, lint, security scans | Every push |
-| **CI pytest.yml** | pytest, pip-audit, ruff security rules | Every PR/push |
+| **Pre-push hook** | Fast policy, drift, type, security, and pre-PR validation checks | Every push |
+| **CI pytest.yml** | Full pytest suite, zero-collection guard, pip-audit, ruff security rules | Every PR/push to `main`/merge queue |
 
-**No manual test runs required for routine development.** Quality gates run automatically.
+Run targeted `uv run --frozen pytest <paths>` locally when changing code or tests; CI (`Run Python Tests`) runs the full suite before merge.
 
 ### Type and Complexity Baselines
 
@@ -964,19 +964,19 @@ Fix the flaky test, then push again or re-run the job.
 
 ## Copilot CLI Version Management
 
-The CLI smoke (`.github/workflows/plugin-cli-smoke.yml`) uses GitHub Copilot CLI to prove the plugin loads. The `ai-review` action reviews with Claude and no longer installs Copilot (REQ-047, issue #6069). The CLI version is pinned to prevent regressions from auto-updates.
+The CLI smoke (`.github/workflows/plugin-cli-smoke.yml`) no longer runs a Copilot leg: it was deleted on 2026-11-25 with the other `agent-*` environment jobs, and the `ai-review` action reviews with Claude and does not install Copilot (REQ-047, issue #6069). The Copilot CLI pin stays maintained for local use and for a restored leg, and the version is pinned to prevent regressions from auto-updates.
 
 ### Current Pin
 
-The only pin is `@github/copilot` in `.github/cli-smoke/copilot/package.json`. Its `package-lock.json` holds the integrity hashes, and the smoke installs both with `npm ci`. Renovate maintains the pair.
+The only pin is `@github/copilot` in `.github/cli-smoke/copilot/package.json`. Its `package-lock.json` holds the integrity hashes. No workflow step installs it now, and `check_copilot_version_pin.py` still guards the pair. Renovate maintains it.
 
 `scripts/validation/check_copilot_version_pin.py` rejects known-bad pins in that manifest. It is a denylist guard, not the version source or proof of runtime compatibility. See [ADR-094](.project-toolkit/architecture/ADR-094-govern-copilot-cli-compatibility.md) for the known-bad guard policy. That ADR's Amendment still names the former workflow env pin; use this section for the pin location until the ADR is amended.
 
 ### CLI Smoke Gate
 
-`.github/workflows/plugin-cli-smoke.yml` runs on pull requests. It proves the plugin loads in Claude, Copilot, and Codex on Ubuntu, macOS, and Windows. A path filter (`scripts/validation/cli_smoke_paths.py`) runs the legs only when a change touches a plugin-shipped path. Lefthook's `hook-anchoring-e2e` and `plugin-load-e2e` pre-push gates mirror that list, and `tests/validation/test_cli_smoke_paths.py` fails when they drift. A local push runs the smoke with the harness you use locally, `claude` or `codex`, on your own login. It never calls Copilot. Copilot cases run only in CI, behind the `agent-copilot` approval.
+`.github/workflows/plugin-cli-smoke.yml` runs on pull requests. It proves the plugin loads in Codex on Ubuntu, macOS, and Windows, that the repo root loads as a Pi package on Ubuntu, and that the Claude CLI discovers the plugin hooks on Ubuntu. A path filter (`scripts/validation/cli_smoke_paths.py`) runs the legs only when a change touches a plugin-shipped path. Lefthook's `hook-anchoring-e2e` and `plugin-load-e2e` pre-push gates mirror that list, and `tests/validation/test_cli_smoke_paths.py` fails when they drift. A local push runs the smoke with the harness you use locally, `claude` or `codex`, on your own login. It never calls Copilot, and CI has no Copilot or prompt-based Claude leg. Deleting those legs on 2026-11-25 also dropped their credential-free checks: the zero-token Claude and Copilot plugin-load tests on three operating systems, and the Windows Copilot install isolation test (`TestCopilotBinaryInstall`, issue #3324).
 
-The `CLI Smoke Result` check is advisory (owner decision 2026-11-05, ADR-114). It is not in the branch ruleset, and the readiness check does not block on it. It passes when no smoke path changed, and otherwise needs every leg green. Claude and Copilot legs wait for approval in `agent-claude` and `agent-copilot`. The Codex legs need no credential and no approval. A fork PR that touches a smoke path fails the result, because forks get no secrets. A maintainer reruns it from a same-repo branch.
+The `CLI Smoke Result` check is advisory (owner decision 2026-11-05, ADR-114). It is not in the branch ruleset, and the readiness check does not block on it. It passes when no smoke path changed, and otherwise needs every leg green. Every leg needs no credential and no approval. A fork PR that touches a smoke path fails the result, because the trusted-context gate rejects forks. A maintainer reruns it from a same-repo branch.
 
 ### Why Version Pinning
 
@@ -1026,7 +1026,7 @@ gh act pull_request \
 
 ### Upgrading the Copilot CLI Pin
 
-When changing the Copilot CLI version the smoke installs:
+When changing the Copilot CLI version pin:
 
 1. Install the new version locally: `npm install -g @github/copilot@X.Y.Z`
 2. Run the agent validation loop above
