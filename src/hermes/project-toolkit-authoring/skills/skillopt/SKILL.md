@@ -232,6 +232,11 @@ objective such as context reduction may be one `sel` task with
 `"kind": "resource"`, declared before candidate creation. It cannot offset a
 semantic regression, because `pair-gate` rejects any regression.
 
+## Plugin eval mode
+
+Plugin targets run through `claude plugin eval` (`run --plugin-root`, always
+`--no-publish`). Commands, exit codes 3 and 4, `eval.json` conversion: `references/migrating-to-plugin-eval.md`.
+
 ## Before promotion
 
 `ACCEPT_PARETO` is necessary, not sufficient:
@@ -286,12 +291,9 @@ Contract: `references/slow-section-convention.md`.
 ## Finding targets from sessions
 
 `mine_sessions.py` ranks skills by usage and a weak correction signal from
-local transcripts, and pulls the prompts that triggered a skill. Read
-`references/cross-machine-mining.md` for its subcommands, supported sources,
-and the `session-patterns/1` handoff before you run it. A correction nominates
-a candidate. It is not a gold label. Confirm the defect in the target and in
-two distinct sessions before funding rollouts. Session data stays local; keep
-extracted prompts out of git unless the user names another destination.
+local transcripts. Read `references/cross-machine-mining.md` before you run it.
+A correction nominates a candidate, not a gold label: confirm the defect in two
+distinct sessions first. Session data stays local; keep prompts out of git.
 
 ## Description changes
 
