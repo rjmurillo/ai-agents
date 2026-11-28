@@ -462,8 +462,8 @@ def _ends_table(body: str) -> bool:
     return _is_indented(body) or _table_cells(body) == []
 
 
-def _table_rows(lines: list[str]) -> list[bool]:
-    """Classify every line in one pass: True where it is a GFM table row."""
+def _scan_rows(lines: list[str]) -> list[bool]:
+    """Classify every line in one scanner pass: True where it is a GFM table row."""
     scanner = _Scanner()
     rows = [False] * len(lines)
     for index, line in enumerate(lines):
@@ -473,6 +473,9 @@ def _table_rows(lines: list[str]) -> list[bool]:
             rows[index - 1] = True
         rows[index] = kind != _NOT_ROW
     return rows
+
+
+_table_rows = _scan_rows
 
 
 # The last file classified, so repeat calls for one file are lookups. It holds

@@ -15,6 +15,10 @@ def _rows(text: str) -> list[bool]:
     return [table_row(lines, index) for index in range(len(lines))]
 
 
+def _scan(text: str) -> list[bool]:
+    return citation_tables._scan_rows(text.split("\n"))
+
+
 # Each case: Markdown text, expected row flags per line, test id.
 _TRUTH_TABLE: list[tuple[str, list[bool], str]] = [
     ("| a | b |\n|---|---|\n| x | y |", [True, True, True], "piped"),
@@ -282,8 +286,8 @@ _TRUTH_TABLE: list[tuple[str, list[bool], str]] = [
     ("text", "expected"),
     [pytest.param(text, expected, id=case_id) for text, expected, case_id in _TRUTH_TABLE],
 )
-def test_table_row_truth_table(text: str, expected: list[bool]) -> None:
-    assert _rows(text) == expected
+def test_scanner_truth_table(text: str, expected: list[bool]) -> None:
+    assert _scan(text) == expected
 
 
 def test_one_file_is_classified_once(monkeypatch: pytest.MonkeyPatch) -> None:
