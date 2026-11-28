@@ -15,18 +15,7 @@ The host's own exit codes are never passed through. Host 1 (threshold miss) and
 host 2 (cost abort) collide with the repository meanings, so the adapter reads
 the result file and maps by content.
 
-Spend ledger (`ledger.jsonl`, one JSON object per line, append only):
-
-  header   {"type":"header","ceiling_usd":N,"stages":{"<stage>":cap},"inflight_allowance_usd":N}
-  reserve  {"type":"reserve","pass_id","stage","skill","kind","projected_usd","ts"}
-  settle   {"type":"settle","pass_id","cost_usd","partial","partial_reason","overrun","runs","ts"}
-  consult  {"type":"consult","skill","sel_key","corpus_sha256","pass_id","cap","ts"}
-  closed   {"type":"closed","ts"}
-
-The ceiling and the stage caps are parameters in the header. This module holds no
-repository policy. A reservation is charged at its projected cost until its settle
-line lands, so a killed pass still counts. The lock covers the check and the append
-together, so concurrent passes cannot both pass the same check.
+The spend ledger lives in `_skillopt_ledger.py` and is re-exported here.
 """
 
 from __future__ import annotations
