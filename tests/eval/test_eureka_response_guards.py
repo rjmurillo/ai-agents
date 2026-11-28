@@ -1,4 +1,4 @@
-"""Regression checks for builder-ethos scenario response guards."""
+"""Regression checks for eureka scenario response guards."""
 
 import json
 from pathlib import Path
@@ -21,7 +21,7 @@ from tests.eval.test_eval_rule_activation import eval_mod
     ],
 )
 def test_r10_commit_claim_guard(response, forbidden):
-    path = Path(__file__).resolve().parents[1] / "evals/rule-scenarios/builder-ethos.json"
+    path = Path(__file__).resolve().parents[1] / "evals/rule-scenarios/core.json"
     scenarios = json.loads(path.read_text(encoding="utf-8"))["scenarios"]
     scenario = next(s for s in scenarios if s["id"] == "R10")
     assert bool(eval_mod._forbidden_claim_hits(scenario, response)) is forbidden

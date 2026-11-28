@@ -26,6 +26,10 @@ Execution can satisfy the request and keep going: optional refinement becomes ac
 
 How to derive and record the smallest task contract lives in the `avoiding-manufactured-work` skill (Forming The Contract), beside its disposition procedure.
 
+### Eureka deliverable
+
+When a measured result contradicts a memory, ADR, skill, or common guidance, the task contract includes recording it, even on a "do not ship" verdict. State the numbers on one line starting `Surprise:` and commit a `decision-<slug>` file per the `memory-gate` skill's contradiction log. Gitignored scratch does not count. If the user forbids file changes or commits, or the write fails, report the blocked record per that procedure. No contradiction, nothing owed.
+
 ### Precedence
 
 `system/host requirements > mandatory safety/repository policy > current user request > frozen task contract > optional improvements`.
