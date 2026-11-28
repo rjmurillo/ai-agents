@@ -190,7 +190,6 @@ def commit_evidence(
 ) -> str:
     """Commit a baseline, one candidate pass, and a receipt whose hashes match the tree."""
     git_ = skills_mod.Git(root)
-    side = skills_mod.read_skill(git_, "HEAD", "demo")
     tree = cases_mod.read_tree(git_, "HEAD", "demo")
     files = {
         f"{EVID}/aggregate-baseline.json": json.dumps(aggregate(before, n)),
@@ -202,14 +201,15 @@ def commit_evidence(
         {"role": "baseline", "path": f"{EVID}/aggregate-baseline.json"},
         {"role": "candidate", "path": f"{EVID}/aggregate-pass-1.json", "pass": 1},
     ]
+    surface_hash = checker.prompt_surface_sha256(git_, "HEAD", "src/claude/skills/demo")
     for entry in entries:
         entry["sha256"] = _sha(files[entry["path"]].encode())
         if entry["role"] == "candidate":
-            entry["prompt_surface_sha256"] = _sha(side.surface.encode("utf-8"))
+            entry["prompt_surface_sha256"] = surface_hash
     receipt: dict[str, Any] = {
         "schema": 2,
         "skill": "demo",
-        "prompt_surface_sha256": _sha(side.surface.encode("utf-8")),
+        "prompt_surface_sha256": surface_hash,
         "skill_tree_sha256": checker.skill_tree_sha256(git_, "HEAD", "src/claude/skills/demo"),
         "cases_sha256": cases_mod.corpus_sha256(tree),
         "split_fingerprint": cases_mod.split_fingerprint(tree),

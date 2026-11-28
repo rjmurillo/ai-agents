@@ -79,6 +79,7 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -143,13 +144,33 @@ def gate_reasons(name: str, base: SkillSide, head: SkillSide, paths: dict[str, s
     return reasons
 
 
+def _tree_digest(git: Git, ref: str, skill_dir: str, keep: Callable[[str], bool]) -> str:
+    """SHA-256 of canonical JSON over sorted ``[relative path, file sha256]`` rows.
+
+    The encoding is the one ``_skillopt_evidence_receipt._digest`` writes (PR B,
+    ``src/claude/skills/skillopt/scripts/``), so a receipt the adapter writes
+    recomputes here: sorted rows, ``,`` and ``:`` separators, ``ensure_ascii`` off,
+    over the tracked files of the skill directory.
+    """
+    rows = sorted(
+        [rel, hashlib.sha256(git.blob(ref, path)).hexdigest()]
+        for path in git.files(ref, f"{skill_dir}/")
+        if keep(rel := path[len(skill_dir) + 1 :])
+    )
+    text = json.dumps(rows, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def skill_tree_sha256(git: Git, ref: str, skill_dir: str) -> str:
     """Hash of every tracked file under the skill directory, scripts included (ADR-057 item 6)."""
-    rows = sorted(
-        [path[len(skill_dir) + 1 :], hashlib.sha256(git.blob(ref, path)).hexdigest()]
-        for path in git.files(ref, f"{skill_dir}/")
+    return _tree_digest(git, ref, skill_dir, lambda _rel: True)
+
+
+def prompt_surface_sha256(git: Git, ref: str, skill_dir: str) -> str:
+    """Hash of ``SKILL.md`` and everything under ``references/``: the prose a model reads."""
+    return _tree_digest(
+        git, ref, skill_dir, lambda rel: rel == "SKILL.md" or rel.startswith("references/")
     )
-    return hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
 
 
 def _load_json(ctx: Context, path: str) -> tuple[Any, str | None]:
@@ -185,12 +206,11 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
             continue
         actual[path] = hashlib.sha256(ctx.git.blob(ctx.head, path)).hexdigest()
         loaded[path] = data
+    skill_dir = str(head.skill_md_path).rsplit("/", 1)[0]
     expected = Expected(
         skill=name,
-        prompt_surface_sha256=hashlib.sha256(head.surface.encode("utf-8")).hexdigest(),
-        skill_tree_sha256=skill_tree_sha256(
-            ctx.git, ctx.head, str(head.skill_md_path).rsplit("/", 1)[0]
-        ),
+        prompt_surface_sha256=prompt_surface_sha256(ctx.git, ctx.head, skill_dir),
+        skill_tree_sha256=skill_tree_sha256(ctx.git, ctx.head, skill_dir),
         cases_sha256=corpus_sha256(tree),
         split_fingerprint=split_fingerprint(tree),
         tree=tree,
