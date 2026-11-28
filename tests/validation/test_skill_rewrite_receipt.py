@@ -294,7 +294,7 @@ class TestGraderMembership:
 class TestHashConformanceWithTheWriter:
     """The gate recomputes the hashes the skillopt writer produces, from git and from a tree."""
 
-    def _skill(self, root, symlink: bool = False):
+    def _skill(self, root):
         import subprocess
 
         skill = root / "src/claude/skills/demo"
@@ -303,8 +303,6 @@ class TestHashConformanceWithTheWriter:
         (skill / "SKILL.md").write_text("body\n", encoding="utf-8")
         (skill / "references/r.md").write_text("ref\n", encoding="utf-8")
         (skill / "scripts/s.py").write_text("x = 1\n", encoding="utf-8")
-        if symlink:
-            (skill / "scripts/link.py").symlink_to("s.py")
         for args in (
             ("init", "-q"),
             ("add", "-A"),
@@ -348,6 +346,10 @@ class TestHashConformanceWithTheWriter:
 
         out = subprocess.run(
             ["git", "ls-files", "-s", "src/claude/skills"],
-            capture_output=True, text=True, check=True, cwd=_VALIDATION.parents[1],
-        ).stdout  # fmt: skip
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=True,
+            cwd=_VALIDATION.parents[1],
+        ).stdout
         assert [ln for ln in out.splitlines() if ln.startswith("120000")] == []

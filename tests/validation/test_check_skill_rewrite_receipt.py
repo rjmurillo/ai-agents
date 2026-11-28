@@ -332,7 +332,8 @@ def test_a_partial_deciding_pass_forms_no_verdict(
     driver_change(repo)
     git_ = skills_mod.Git(repo)
     base = aggregate()
-    cand = aggregate(**{flag: True})
+    cand = aggregate()
+    cand[flag] = True
     write_pass(repo, "pass-0-baseline", base, pass_receipt(repo, git_, "main", base, "baseline"))
     write_pass(repo, "pass-1-candidate", cand, pass_receipt(repo, git_, "HEAD", cand, "candidate"))
     commit(repo, "partial")

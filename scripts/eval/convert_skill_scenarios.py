@@ -9,7 +9,8 @@ owns the mapping. Two corpora move:
 * the D2 corpus `tests/evals/skill-scenarios/<skill>.json`;
 * the ADR-127 verdict corpus `tests/evals/<skill>-scenarios.json`, only when `<skill>` is a
   skill directory, shipped (`src/claude/skills/`) or repo-local (`.claude/skills/`), since the
-  retired gate matched either. Agent, command, and other `*-scenarios.json` files stay where they are.
+  retired gate matched either. Agent, command, and other `*-scenarios.json` files stay where
+  they are.
 
 Each scenario becomes `evals/skills/<skill>/<case-id>/prompt.md` plus `graders/*.md`. A verdict
 corpus case id gets the `verdict-` prefix because the two corpora reuse ids (`S1` in both
@@ -672,8 +673,8 @@ def build_cases(
 
     D2 corpus: every `skill-scenarios/*.json`, from `tests/evals/` or, once migrated, from
     `evals/_archive/skill-scenarios-v1/`. Verdict corpus: only `<skill>-scenarios.json` whose
-    stem is a directory under `src/claude/skills/` or `.claude/skills/`. The other top-level `*-scenarios.json` files
-    are agent, command, and rule corpora and stay.
+    stem is a directory under `src/claude/skills/` or `.claude/skills/`. The other top-level
+    `*-scenarios.json` files are agent, command, and rule corpora and stay.
     """
     cases: list[Case] = []
     failures: list[Failure] = []

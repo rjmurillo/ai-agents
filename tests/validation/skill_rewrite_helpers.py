@@ -46,7 +46,11 @@ __all__ = [
     "run",
     "run_gated",
     "skill_md",
+    "skills_mod",
+    "pass_receipt",
+    "aggregate",
     "write",
+    "write_pass",
 ]
 
 
