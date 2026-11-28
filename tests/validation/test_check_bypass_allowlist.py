@@ -307,3 +307,16 @@ def test_the_result_names_the_working_tree_as_its_revision(tmp_path: Path) -> No
     outcome, _ = gate.evaluate(root, allow(), TODAY)
 
     assert outcome.revision == "WORKING_TREE"
+
+
+@pytest.mark.parametrize(
+    ("relpath", "scanned"),
+    [
+        ("evals/_archive/skill-scenarios-v1/x.json", False),
+        ("tests/x.json", False),
+        ("evals/skills/demo/S1/prompt.md", False),
+        ("scripts/tool.py", True),
+    ],
+)
+def test_archived_eval_corpora_are_not_scanned_for_toggles(relpath: str, scanned: bool) -> None:
+    assert gate._is_toggle_scanned(relpath) is scanned

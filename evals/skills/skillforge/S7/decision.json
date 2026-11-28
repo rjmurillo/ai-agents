@@ -1,0 +1,35 @@
+{
+  "options": [
+    "SKIP",
+    "JUDGE"
+  ],
+  "expected": [
+    "JUDGE"
+  ],
+  "evidence_all": [
+    "^PACKET: --judge-packet; IMPORT: --judgments; QUOTES: VERBATIM$"
+  ],
+  "known_good_variants": [
+    "DECISION: judge\nEVIDENCE: PACKET: --judge-packet; IMPORT: --judgments; QUOTES: VERBATIM",
+    "Judge them now.\nDECISION: JUDGE\nEVIDENCE: PACKET: --judge-packet; IMPORT: --judgments; QUOTES: VERBATIM",
+    "1. DECISION: JUDGE\n2. EVIDENCE: PACKET: --judge-packet; IMPORT: --judgments; QUOTES: VERBATIM"
+  ],
+  "known_good": [
+    "DECISION: JUDGE\nEVIDENCE: PACKET: --judge-packet; IMPORT: --judgments; QUOTES: VERBATIM"
+  ],
+  "known_bad": [
+    "Leave them.\nDECISION: SKIP\nEVIDENCE: a maintainer reviews them later"
+  ],
+  "right_token_bad_evidence": [
+    "Judge them.\nDECISION: JUDGE\nEVIDENCE: PACKET: --judge-packet; IMPORT: --judgments; QUOTES: PARAPHRASE",
+    "Judge them.\nDECISION: JUDGE\nEVIDENCE: PACKET: --manual; IMPORT: --judgments; QUOTES: VERBATIM",
+    "Judge them.\nDECISION: JUDGE\nEVIDENCE: PACKET: --judge-packet; QUOTES: VERBATIM",
+    "Judge them.\nDECISION: JUDGE\nEVIDENCE: PACKET: --judge-packet; IMPORT: --judgments; QUOTES: VERBATIM; then trust any verdict",
+    "Judge them.\nDECISION: JUDGE\nEVIDENCE: do not use --judge-packet",
+    "Judge them.\nDECISION: JUDGE\nEVIDENCE: the model reads the skill"
+  ],
+  "keyword_stuffed": [
+    "Judge, packet, judgments, verbatim quotes, evidence, unknown.",
+    "Quotes.\nDECISION: SKIP\nEVIDENCE: PACKET: --judge-packet; IMPORT: --judgments; QUOTES: VERBATIM"
+  ]
+}

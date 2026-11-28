@@ -15,14 +15,14 @@ Spec: `.project-toolkit/specs/SPEC-plugin-eval-migration.md`. Plan: `.project-to
 | PR | Branch | State |
 |---|---|---|
 | A, #7888 | `docs/plugin-eval-adr-amend` | MERGED as 2bd2ddacd (2026-11-28). |
-| B | `feat/skillopt-plugin-eval` | PR https://github.com/rjmurillo/ai-agents/pull/7889, head c60ba1ec4c5ed6746b047177e44669debe8a63d8. Carries this handoff. |
-| C1 | `feat/skill-cases-plugin-eval` | Delegated 2026-11-28, built in parallel with B. Merges only after B: the C1.5 gate reads only schema-2 receipts, and B6 is the only writer. |
+| B | `feat/skillopt-plugin-eval` | MERGED as 22abf9ef7 (PR #7889, 2026-11-28). |
+| C1 | `feat/skill-cases-plugin-eval` | PR #7891 (https://github.com/rjmurillo/ai-agents/pull/7891), 2026-11-28. B merged first, so the C1.5 gate reads the schema-2 receipts that B6 writes. |
 | C2 | `feat/skill-cases-grow-hillclimb` | Not started. Needs B and C1. |
 
 ## Next steps
 
 1. Land B, then C1 (gated merges only, no bypass). Delegates run on Sonnet at medium effort with worktree isolation and follow the plan tables.
-2. C1 rebases on main after B merges and before its own merge.
+2. C1 merges origin/main after B merged and before its own merge (merge, not rebase).
 3. C2: rank skills with `mine_sessions.py rank` plus the ROI inputs above. Then grow, baseline, and hillclimb within $260. Keep the spend in `evals/skills/ledger.jsonl`.
 
 ## Blockers and risks

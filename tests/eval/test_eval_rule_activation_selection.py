@@ -16,10 +16,11 @@ from typing import Any
 
 import pytest
 
+from tests.eval import _skill_case_tree_test_support as support
 from tests.eval.test_eval_rule_activation import eval_mod
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SPEC_SCENARIOS = REPO_ROOT / "tests" / "evals" / "skill-scenarios" / "spec.json"
+SPEC_SCENARIOS = support.scenario_file("spec")
 HARNESS = sys.modules["_claude_skill_harness"]
 
 

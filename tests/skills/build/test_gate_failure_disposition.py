@@ -8,12 +8,12 @@ gate into a pass.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
+
+from tests.eval import _skill_case_tree_test_support as support
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE = PROJECT_ROOT / "templates" / "skills" / "build.SKILL.md.tmpl"
-SCENARIOS = PROJECT_ROOT / "tests" / "evals" / "skill-scenarios" / "build.json"
 
 
 def _section() -> str:
@@ -66,7 +66,7 @@ def test_handoff_uses_existing_fields_only() -> None:
 
 
 def test_scenarios_cover_positive_out_of_scope_and_changed_evidence() -> None:
-    scenarios = {s["id"]: s for s in json.loads(SCENARIOS.read_text(encoding="utf-8"))["scenarios"]}
+    scenarios = {s["id"]: s for s in support.legacy_scenarios("build")}
     assert {"S8", "S9", "S10"} <= scenarios.keys()
     assert "in scope" in scenarios["S8"]["expected_signals"]
     assert "FAILED" in scenarios["S9"]["expected_signals"]
