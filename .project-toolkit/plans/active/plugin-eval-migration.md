@@ -15,7 +15,7 @@ Spec: `.project-toolkit/specs/SPEC-plugin-eval-migration.md`. Plan: `.project-to
 | PR | Branch | State |
 |---|---|---|
 | A, #7888 | `docs/plugin-eval-adr-amend` | MERGED as 2bd2ddacd (2026-11-28). |
-| B | `feat/skillopt-plugin-eval` | Delegated 2026-11-28 from origin/main. Carries this handoff. |
+| B | `feat/skillopt-plugin-eval` | PR https://github.com/rjmurillo/ai-agents/pull/7889, head c60ba1ec4c5ed6746b047177e44669debe8a63d8. Carries this handoff. |
 | C1 | `feat/skill-cases-plugin-eval` | Delegated 2026-11-28, built in parallel with B. Merges only after B: the C1.5 gate reads only schema-2 receipts, and B6 is the only writer. |
 | C2 | `feat/skill-cases-grow-hillclimb` | Not started. Needs B and C1. |
 
