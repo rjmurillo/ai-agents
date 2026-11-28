@@ -6,6 +6,26 @@ import re
 from typing import Any
 
 from _skillopt_patching import SkillOptError
+from _skillopt_plugin_gate import (  # noqa: F401  (re-export)
+    CORPUS_KEY,
+    DEFAULT_RUNS,
+    FLAKE_BLOCK_THRESHOLD,
+    GATE_MODES,
+    MIN_COST_MARGIN,
+    MIN_GATED_SEL,
+    PARTIAL_KEY,
+    SECURITY_RUNS,
+    _case_state,
+    _case_states,
+    _compare_cases,
+    _cost_verdict,
+    _mean_cost,
+    _ratio,
+    check_manifest,
+    corpus_sha256,
+    plugin_gate,
+    split_fingerprint,
+)
 
 # Statuses that mark a selection task as unusable for gating.
 BAD_TASK_STATUSES = ("invalid", "exposed")
