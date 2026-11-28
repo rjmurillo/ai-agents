@@ -75,3 +75,40 @@ def test_an_existing_root_is_refused_by_the_skillopt_builder(tmp_path: Path) -> 
     run.build_root(repo, tmp_path / "work")
     with pytest.raises(Exception, match="already exists"):
         run.build_root(repo, tmp_path / "work")
+
+
+def _dry_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tail: list[str]) -> tuple[int, str]:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    argv = [
+        "--out",
+        str(tmp_path / "work"),
+        "--max-cost-usd",
+        "1.00",
+        "--judge-model",
+        "haiku",
+        "--stage",
+        "0",
+        "--kind",
+        "trust",
+        "--dry-run",
+        *tail,
+    ]
+    return run.main(argv), ""
+
+
+def test_host_flags_after_the_separator_reach_the_host_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, _ = _dry_run(tmp_path, monkeypatch, ["--", "--case", "autoplan.R*", "--runs", "1"])
+    printed = capsys.readouterr().out
+    assert code == run.EXIT_OK
+    assert "--case autoplan.R* --runs 1" in printed
+    assert "--no-publish" in printed
+
+
+def test_host_flags_without_the_separator_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        _dry_run(tmp_path, monkeypatch, ["--case", "autoplan.R*", "--runs", "1"])
+    assert exc.value.code == 2

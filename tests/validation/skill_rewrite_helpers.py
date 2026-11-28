@@ -8,6 +8,7 @@ the host ``claude plugin eval --json`` shape the gate reads.
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import json
 import subprocess
 import sys
@@ -151,8 +152,14 @@ def _run_dict(token: str) -> dict[str, Any]:
     return run
 
 
+_CLOCK = itertools.count()
+
+
 def aggregate(table: dict[str, str] | None = None, n: int = 8, **over: Any) -> dict[str, Any]:
-    """A host result for cases S1..Sn. *table* maps a case id to a run pattern such as ``PPF``."""
+    """A host result for cases S1..Sn. *table* maps a case id to a run pattern such as ``PPF``.
+
+    Each call stamps a later ``startedAt`` than the one before, as the host does.
+    """
     table = table or {}
     cases: list[dict[str, Any]] = []
     for i in range(1, n + 1):
@@ -169,6 +176,7 @@ def aggregate(table: dict[str, str] | None = None, n: int = 8, **over: Any) -> d
     doc: dict[str, Any] = {
         "schemaVersion": "1",
         "claudeVersion": CLAUDE_VERSION,
+        "startedAt": f"2026-11-28T10:{next(_CLOCK) % 60:02d}:00.000Z",
         "partial": False,
         "suite": {"ablation": "none", "judgeModel": JUDGE},
         "cases": cases,

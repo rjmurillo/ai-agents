@@ -185,13 +185,15 @@ def _load_json(ctx: Context, path: str) -> tuple[Any, str | None]:
 
 
 def _load_passes(ctx: Context, results_dir: str) -> tuple[list[Pass], list[str]]:
-    """Pass directories at head, ordered by the commit that added each receipt, then by name.
+    """Pass directories at head, sorted by name, each flagged new when absent at the merge base.
 
-    A pass is ``<results_dir><pass-dir>/receipt.json`` beside ``aggregate-result.json``.
+    Order of decision is not decided here: ``verify_passes`` orders by the aggregate
+    ``startedAt``. A pass is ``<results_dir><pass-dir>/receipt.json`` beside
+    ``aggregate-result.json``.
     Files directly under the skill directory belong to the legacy layout and are not passes.
     """
     problems: list[str] = []
-    found: list[tuple[int, str, Pass]] = []
+    found: list[Pass] = []
     receipts = [
         f
         for f in ctx.git.files(ctx.head, results_dir)
@@ -213,10 +215,9 @@ def _load_passes(ctx: Context, results_dir: str) -> tuple[list[Pass], list[str]]
         if error or agg_error:
             problems += [e for e in (error, agg_error) if e]
             continue
-        added = ctx.git.adding_commit(ctx.head, receipt_path)
-        index = ctx.commits.index(added) if added in ctx.commits else -1
-        found.append((index, name, Pass(name, receipt, aggregate)))
-    return [p for _, _, p in sorted(found, key=lambda t: (t[0], t[1]))], problems
+        is_new = receipt_path not in ctx.git.files(ctx.merge_base, receipt_path)
+        found.append(Pass(name, receipt, aggregate, is_new))
+    return sorted(found, key=lambda p: p.name), problems
 
 
 def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:

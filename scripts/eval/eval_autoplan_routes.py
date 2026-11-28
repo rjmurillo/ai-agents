@@ -440,12 +440,64 @@ def _cell_score(result: dict[str, Any]) -> float | None:
     return float(value) if _is_rubric_score(value) else None
 
 
+def _run_fraction(run: object) -> float | None:
+    """Weighted share of scored graders a with-arm run passed, or None when it scored nothing."""
+    if not isinstance(run, dict) or run.get("aborted") or run.get("error"):
+        return None
+    graders = run.get("graders")
+    weight = passed = 0.0
+    for g in graders if isinstance(graders, list) else []:
+        if not isinstance(g, dict) or g.get("scored") is False:
+            continue
+        w = g.get("weight", 1)
+        w = float(w) if isinstance(w, (int, float)) and not isinstance(w, bool) else 1.0
+        weight += w
+        passed += w if g.get("passed") is True else 0.0
+    return passed / weight if weight else None
+
+
+def _results_from_aggregate(data: dict[str, Any], skill_id: str) -> dict[str, dict[str, Any]]:
+    """Read a `claude plugin eval --json` result (or its stored `aggregate-result.json`).
+
+    The host grades each case by weighted graders, not on the 1 to 5 rubric the legacy runner
+    wrote. Each case maps to the legacy cell shape: the mean weighted pass fraction of its
+    with-arm runs, scaled linearly onto the rubric (`1 + 4 * fraction`), so `MODEL_PASS_SCORE`
+    of 4.0 is a 75 percent weighted pass. A case with no scored run stays unmeasured.
+    """
+    prefix = f"{skill_id}."
+    results: dict[str, dict[str, Any]] = {}
+    for case in data["cases"]:
+        name = case.get("name") if isinstance(case, dict) else None
+        if not isinstance(name, str) or not name.startswith(prefix):
+            continue
+        arms = case.get("arms")
+        runs = arms.get("with") if isinstance(arms, dict) else None
+        fractions = [
+            f for f in map(_run_fraction, runs if isinstance(runs, list) else []) if f is not None
+        ]
+        cell: dict[str, Any] = {"error": "no scored run"}
+        if fractions:
+            score = MODEL_MIN_SCORE + (MODEL_MAX_SCORE - MODEL_MIN_SCORE) * sum(fractions) / len(
+                fractions
+            )
+            cell = {"scores": {"cell_score": score}}
+        sid = name[len(prefix) :]
+        results[sid] = {"id": sid, "mechanisms": {MODEL_MECHANISM: cell}}
+    return results
+
+
 def load_model_results(path: Path, skill_id: str = "autoplan") -> dict[str, dict[str, Any]]:
-    """Read an `eval-rule-activation.py --output` file into {scenario id: result}."""
+    """Read model results into {scenario id: result}.
+
+    Two shapes load: a `claude plugin eval --json` result or `aggregate-result.json` (a `cases`
+    list), and the legacy `eval-rule-activation.py --output` file (`rules.<skill>.scenarios`).
+    """
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise EvalConfigError(f"cannot read model results {path}: {exc}") from exc
+    if isinstance(data, dict) and isinstance(data.get("cases"), list):
+        return _results_from_aggregate(data, skill_id)
     rules = data.get("rules") if isinstance(data, dict) else None
     target = rules.get(skill_id) if isinstance(rules, dict) else None
     items = target.get("scenarios") if isinstance(target, dict) else None

@@ -11,8 +11,10 @@ repo-specific steps: repo-local skills the cases name, and the `--only` prune.
 Every pass carries `--no-publish`, `--max-cost-usd`, and `--judge-model`. Publishing to claude.ai
 is the host default, so this wrapper refuses to build a command line without the flag.
 
-    python3 evals/skills/run.py --out ~/src/scratch/plugin-eval/p1 --case 'autoplan.R*' \
-        --runs 1 --max-cost-usd 1.00 --judge-model haiku --stage 0 --kind trust
+    python3 evals/skills/run.py --out ~/src/scratch/plugin-eval/p1 --max-cost-usd 1.00 \
+        --judge-model haiku --stage 0 --kind trust -- --case 'autoplan.R*' --runs 1
+
+Host flags such as `--case` and `--runs` go after `--`; the wrapper forwards only what follows it.
 """
 
 from __future__ import annotations

@@ -44,7 +44,7 @@ def test_gated_change_without_a_receipt_fails(
 ) -> None:
     code, out = run_gated(repo, capsys, evidence=False)
     assert code == 1
-    assert "no pass directory holds a receipt.json" in out
+    assert "no pass directory added by this change holds a receipt.json" in out
 
 
 def test_ungated_change_needs_no_receipt(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -339,3 +339,131 @@ def test_a_partial_deciding_pass_forms_no_verdict(
     commit(repo, "partial")
     code, out = run(repo, capsys)
     assert code == 1 and "no whole-corpus candidate pass holds the head skill tree" in out
+
+
+def _history_on_main(root: Path, passes: list[tuple[str, str, dict[str, Any]]]) -> None:
+    """Commit already-merged pass directories on main, then rebuild the feature branch."""
+    git(root, "checkout", "-q", "main")
+    git_ = skills_mod.Git(root)
+    for name, kind, over in passes:
+        agg = aggregate(None, 8)
+        write_pass(root, name, agg, pass_receipt(root, git_, "HEAD", agg, kind, **over))
+    commit(root, "merged evidence")
+    git(root, "checkout", "-q", "-B", "feature")
+
+
+def test_a_merged_receipt_is_not_reverified_against_a_grown_corpus(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _history_on_main(
+        repo, [("old-0-baseline", "baseline", {}), ("old-1-candidate", "candidate", {})]
+    )
+    write(repo, f"{CASES}/S9/prompt.md", '---\nname: "demo.S9"\n---\nTask 9.\n')
+    write(repo, f"{CASES}/S9/graders/rx.md", '---\ntype: "regex"\nweight: 1\n---\nok\n')
+    write(repo, f"{CASES}/S9/graders/judge.md", '---\ntype: "llm"\nweight: 1\n---\nGood.\n')
+    commit(repo, "grow the corpus")
+    driver_change(repo)
+    commit_evidence(repo, n=9)
+    code, out = run(repo, capsys)
+    assert code == 0, out
+
+
+def test_a_new_receipt_is_still_verified_against_the_corpus(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    commit_evidence(repo, cases_sha256="0" * 64)
+    code, out = run(repo, capsys)
+    assert code == 1 and "cases_sha256 does not match the case tree at HEAD" in out
+
+
+def test_merged_first_passes_do_not_count_toward_the_attempt_limit(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _history_on_main(
+        repo,
+        [
+            (f"old-{i}-candidate", "candidate", {"skill_tree_sha256": str(i) * 64})
+            for i in (1, 2, 3)
+        ],
+    )
+    driver_change(repo)
+    commit_evidence(repo)
+    code, out = run(repo, capsys)
+    assert code == 0, out
+
+
+def test_a_merged_pass_cannot_stand_in_for_this_changes_evidence(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _history_on_main(
+        repo, [("old-0-baseline", "baseline", {}), ("old-1-candidate", "candidate", {})]
+    )
+    code, out = run_gated(repo, capsys, evidence=False)
+    assert code == 1 and "added by this change" in out
+
+
+def test_the_earlier_started_pass_decides_even_when_its_name_sorts_later(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    commit_evidence(repo)
+    _extra_pass(
+        repo,
+        "pass-2-ran-first",
+        {"S1": "FFF"},
+        agg_over={"startedAt": "2026-11-28T09:00:00.000Z"},
+    )
+    code, out = run(repo, capsys)
+    assert code == 1 and "flip pass to fail: S1" in out
+
+
+def test_the_later_started_pass_is_diagnostic_only(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    commit_evidence(repo)
+    _extra_pass(
+        repo, "pass-0-ran-last", {"S1": "FFF"}, agg_over={"startedAt": "2026-11-28T23:00:00.000Z"}
+    )
+    code, out = run(repo, capsys)
+    assert code == 0, out
+
+
+def test_equal_started_at_between_candidates_of_one_tree_is_refused(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    stamp = {"startedAt": "2026-11-28T11:00:00.000Z"}
+    git_ = skills_mod.Git(repo)
+    base = aggregate()
+    write_pass(repo, "pass-0-baseline", base, pass_receipt(repo, git_, "main", base, "baseline"))
+    for name in ("pass-1-candidate", "pass-2-candidate"):
+        agg = aggregate(None, 8, **stamp)
+        write_pass(repo, name, agg, pass_receipt(repo, git_, "HEAD", agg, "candidate"))
+    commit(repo, "two candidates, one clock reading")
+    code, out = run(repo, capsys)
+    assert code == 1 and "share an equal startedAt" in out
+
+
+def test_missing_started_at_between_candidates_of_one_tree_is_refused(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    commit_evidence(repo)
+    _extra_pass(repo, "pass-2-candidate", agg_over={"startedAt": None})
+    code, out = run(repo, capsys)
+    assert code == 1 and "pass pass-2-candidate: aggregate has no readable startedAt" in out
+
+
+def test_a_lone_candidate_needs_no_started_at(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    git_ = skills_mod.Git(repo)
+    base, cand = aggregate(startedAt=None), aggregate(startedAt=None)
+    write_pass(repo, "pass-0-baseline", base, pass_receipt(repo, git_, "main", base, "baseline"))
+    write_pass(repo, "pass-1-candidate", cand, pass_receipt(repo, git_, "HEAD", cand, "candidate"))
+    commit(repo, "no clock, one candidate")
+    code, out = run(repo, capsys)
+    assert code == 0, out

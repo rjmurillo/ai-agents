@@ -44,6 +44,7 @@ import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -258,11 +259,65 @@ class Expected:
 
 @dataclass(frozen=True)
 class Pass:
-    """One pass directory: its receipt, stored aggregate, and position in branch history."""
+    """One pass directory: its receipt, stored aggregate, and whether this change adds it.
+
+    A pass that exists at the merge base is history. It stays append-only, but it is
+    neither re-verified against today's corpus nor counted toward the attempt limit.
+    """
 
     name: str
     receipt: Any
     aggregate: Any
+    new: bool = True
+
+
+def started_at(agg: object) -> datetime | None:
+    """The host run start recorded in the aggregate (``startedAt``), or None when absent or bad.
+
+    The aggregate is hashed through ``aggregate_sha256``, so the value cannot move
+    after the receipt is written. A naive timestamp is read as UTC.
+    """
+    raw = agg.get("startedAt") if isinstance(agg, dict) else None
+    if not isinstance(raw, str):
+        return None
+    try:
+        stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+
+
+def _order_findings(passes: list[Pass]) -> tuple[list[Pass], list[str]]:
+    """Order *passes* by ``startedAt``; refuse an ambiguous order among candidates of one tree.
+
+    Two candidate passes for one skill tree decide which one is the first pass, so
+    their order must come from a recorded field. A missing, unreadable or equal
+    ``startedAt`` among them is a finding, never a guess from names or commits.
+    """
+    problems: list[str] = []
+    by_tree: dict[str, list[Pass]] = {}
+    for p in passes:
+        if p.receipt.get("pass_kind") == "candidate":
+            by_tree.setdefault(p.receipt["skill_tree_sha256"], []).append(p)
+    for group in by_tree.values():
+        if len(group) < 2:
+            continue
+        stamps = {p.name: started_at(p.aggregate) for p in group}
+        for name, stamp in stamps.items():
+            if stamp is None:
+                problems.append(
+                    f"pass {name}: aggregate has no readable startedAt, so the order of"
+                    f" {len(group)} candidate passes for one skill tree is ambiguous"
+                )
+        known = [s for s in stamps.values() if s is not None]
+        if len(known) != len(set(known)):
+            names = ", ".join(sorted(stamps))
+            problems.append(
+                f"candidate passes {names} share an equal startedAt: order is ambiguous"
+            )
+    missing = datetime.max.replace(tzinfo=timezone.utc)
+    ordered = sorted(passes, key=lambda p: (started_at(p.aggregate) or missing, p.name))
+    return ordered, problems
 
 
 def _whole_corpus(agg: object, skill: str, tree: CaseTree) -> bool:
@@ -336,19 +391,28 @@ def _comparable(base: dict[str, Any], deciding: dict[str, Any]) -> list[str]:
 def verify_passes(
     passes: list[Pass], expected: Expected, ancestor: Callable[[str], bool | None]
 ) -> list[str]:
-    """Findings for one gated skill. *passes* is ordered oldest first.
+    """Findings for one gated skill.
 
-    Order comes from the repository (the commit that added each receipt), since
-    the receipt records none. The deciding pass is the first whole-corpus
-    candidate pass for the head tree, through the adapter's ``verdict_pass``.
+    Only passes this change adds are verified and counted (ADR-127 decision 9 sets
+    the three-first-pass limit per change); a pass already at the merge base is
+    history. Order comes from the ``startedAt`` the host wrote into each stored
+    aggregate, which ``aggregate_sha256`` binds. The deciding pass is the first
+    whole-corpus candidate pass for the head tree, through the adapter's
+    ``verdict_pass``.
     """
+    passes = [p for p in passes if p.new]
     if not passes:
-        return ["no pass directory holds a receipt.json and aggregate-result.json"]
+        return [
+            "no pass directory added by this change holds a receipt.json and aggregate-result.json"
+        ]
     problems: list[str] = []
     for p in passes:
         problems += _pass_findings(p, expected, ancestor)
     if problems:
         return problems
+    passes, order_problems = _order_findings(passes)
+    if order_problems:
+        return order_problems
     tree, skill = expected.tree, expected.skill
     history = [
         {
