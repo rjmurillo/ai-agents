@@ -11,27 +11,17 @@ This test keeps a pattern from returning without that decision being revisited.
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 
+from tests.eval import _skill_case_tree_test_support as support
 from tests.eval.test_eval_rule_activation import eval_mod
-
-SCENARIOS = (
-    Path(__file__).resolve().parents[2]
-    / "tests"
-    / "evals"
-    / "skill-scenarios"
-    / "technical-writing.json"
-)
 
 
 @pytest.fixture
 def s2() -> dict[str, Any]:
-    data = json.loads(SCENARIOS.read_text(encoding="utf-8"))
-    return next(s for s in data["scenarios"] if s["id"] == "S2")
+    return next(s for s in support.legacy_scenarios("technical-writing") if s["id"] == "S2")
 
 
 def test_s2_sets_no_forbidden_patterns(s2: dict[str, Any]) -> None:

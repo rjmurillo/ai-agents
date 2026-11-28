@@ -36,6 +36,7 @@ EXIT_CONFIG = 2
 
 ALLOWED_TOOLS = ["Skill", "Read", "Glob", "Grep"]
 MAX_TURNS = 6
+ARCHIVE_DIR = "evals/_archive/skill-scenarios-v1"
 VERDICT_PREFIX = "verdict-"
 DEFAULT_FALLBACK_VERDICT = "OTHER"
 
@@ -66,7 +67,8 @@ VERDICT_KEYS = frozenset(
         "expected_reason_contains",
     }
 )
-# `_scope_note` and `before_after` are prose about the corpus, not checks.
+# `_scope_note` is prose about the corpus. `before_after` is measurement data that a contract test
+# reads, so it is copied to `<skill>/before-after.json`.
 FILE_KEYS = frozenset({"skill_path", "skill_id", "scenarios", "_scope_note", "before_after"})
 DECISION_KEYS = frozenset(
     {
@@ -111,6 +113,9 @@ class Case:
     #: only `prompt.md` and `graders/*.md`, so hashes of those two cover the case. Content tests
     #: read the sidecar to check the emitted graders against the self-test strings.
     sidecar: dict[str, Any] | None = None
+    #: Other scenario data a grader file cannot hold, written as `<name>.json` beside `prompt.md`.
+    #: `proof-points.json` keeps each proof point's `desc`, which the regex grader drops.
+    extra_json: dict[str, Any] = field(default_factory=dict)
 
     @property
     def rel_dir(self) -> str:
@@ -344,7 +349,8 @@ def _order_graders(
     # An order entry that is no routed skill (a phase name) cannot match a Skill call.
     kept = [o for o in order if o in routes]
     dropped = [o for o in order if o not in routes]
-    for i, o in enumerate(kept):
+    # Tags keep the whole order, phase names included. Only routed skills get a grader.
+    for i, o in enumerate(order):
         tags.append(f"order:{i + 1}:{o}")
     for i, (a, b) in enumerate(zip(kept, kept[1:], strict=False), start=1):
         builder.add(f"order-{i}", "tool_order", tool_order_grader(a, b))
@@ -446,6 +452,8 @@ def convert_scenario(
     )
     if "decision" in scenario:
         case.sidecar = scenario["decision"]
+    if "proof_points" in scenario:
+        case.extra_json["proof-points"] = scenario["proof_points"]
     return case
 
 
@@ -579,6 +587,8 @@ class Census:
     d2_scenarios: int = 0
     verdict_candidates: dict[str, int] = field(default_factory=dict)
     verdict_in_scope: dict[str, int] = field(default_factory=dict)
+    #: file-level data the case tree keeps beside the cases, by skill then file name
+    skill_files: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def verdict_out_of_scope(self) -> dict[str, int]:
@@ -595,70 +605,88 @@ def _rows(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     return data, data["scenarios"]
 
 
+def _convert_d2_file(
+    root: Path,
+    path: Path,
+    allow: dict[str, Any] | None,
+    cases: list[Case],
+    failures: list[Failure],
+    census: Census,
+) -> None:
+    census.d2_files += 1
+    try:
+        data, rows = _rows(path)
+    except ConversionError as exc:
+        failures.append(Failure(path.name, "*", str(exc)))
+        return
+    census.d2_scenarios += len(rows)
+    extra = set(data) - FILE_KEYS
+    skill = data.get("skill_id")
+    if extra or not isinstance(skill, str) or skill != path.stem or not _skill_exists(root, skill):
+        reason = (
+            f"unknown file keys {sorted(extra)}"
+            if extra
+            else f"skill_id {skill!r} is not this file's skill directory"
+        )
+        failures += [Failure(path.name, str(r.get("id", "?")), reason) for r in rows]
+        return
+    if "before_after" in data:
+        census.skill_files.setdefault(skill, {})["before-after.json"] = data["before_after"]
+    for row in rows:
+        try:
+            cases.append(convert_scenario(skill, row, allow))
+        except ConversionError as exc:
+            failures.append(Failure(path.name, str(row.get("id", "?")), str(exc)))
+
+
+def _convert_verdict_file(
+    root: Path, path: Path, cases: list[Case], failures: list[Failure], census: Census
+) -> None:
+    stem = path.name[: -len("-scenarios.json")]
+    try:
+        data, rows = _rows(path)
+    except ConversionError as exc:
+        failures.append(Failure(path.name, "*", str(exc)))
+        return
+    census.verdict_candidates[path.name] = len(rows)
+    if not _skill_exists(root, stem, shipped_only=True):
+        return
+    census.verdict_in_scope[path.name] = len(rows)
+    if set(data) - {"scenarios"}:
+        failures += [Failure(path.name, str(r.get("id", "?")), "unknown file keys") for r in rows]
+        return
+    for row in rows:
+        try:
+            cases.append(convert_verdict(stem, row))
+        except ConversionError as exc:
+            failures.append(Failure(path.name, str(row.get("id", "?")), str(exc)))
+
+
 def build_cases(
     root: Path, allow: dict[str, Any] | None = None
 ) -> tuple[list[Case], list[Failure], Census]:
     """Convert both corpora under *root*, collecting every failure instead of stopping.
 
-    D2 corpus: every `tests/evals/skill-scenarios/*.json`. Verdict corpus: only
-    `tests/evals/<skill>-scenarios.json` whose stem is a directory under `src/claude/skills/`.
-    The other top-level `*-scenarios.json` files are agent, command, and rule corpora and stay.
+    D2 corpus: every `skill-scenarios/*.json`, from `tests/evals/` or, once migrated, from
+    `evals/_archive/skill-scenarios-v1/`. Verdict corpus: only `<skill>-scenarios.json` whose
+    stem is a directory under `src/claude/skills/`. The other top-level `*-scenarios.json` files
+    are agent, command, and rule corpora and stay.
     """
     cases: list[Case] = []
     failures: list[Failure] = []
     census = Census()
-    d2 = sorted((root / "tests/evals/skill-scenarios").glob("*.json"))
+    d2_dir = root / "tests/evals/skill-scenarios"
+    if not d2_dir.is_dir():
+        d2_dir = root / ARCHIVE_DIR / "skill-scenarios"
+    d2 = sorted(d2_dir.glob("*.json"))
     if not d2:
-        raise ConversionError("no tests/evals/skill-scenarios/*.json files found")
+        raise ConversionError(f"no skill-scenarios/*.json files found under {d2_dir}")
     for path in d2:
-        census.d2_files += 1
-        try:
-            data, rows = _rows(path)
-        except ConversionError as exc:
-            failures.append(Failure(path.name, "*", str(exc)))
-            continue
-        census.d2_scenarios += len(rows)
-        extra = set(data) - FILE_KEYS
-        skill = data.get("skill_id")
-        if (
-            extra
-            or not isinstance(skill, str)
-            or skill != path.stem
-            or not _skill_exists(root, skill)
-        ):
-            reason = (
-                f"unknown file keys {sorted(extra)}"
-                if extra
-                else f"skill_id {skill!r} is not this file's skill directory"
-            )
-            failures += [Failure(path.name, str(r.get("id", "?")), reason) for r in rows]
-            continue
-        for row in rows:
-            try:
-                cases.append(convert_scenario(skill, row, allow))
-            except ConversionError as exc:
-                failures.append(Failure(path.name, str(row.get("id", "?")), str(exc)))
-    for path in sorted((root / "tests/evals").glob("*-scenarios.json")):
-        stem = path.name[: -len("-scenarios.json")]
-        try:
-            data, rows = _rows(path)
-        except ConversionError as exc:
-            failures.append(Failure(path.name, "*", str(exc)))
-            continue
-        census.verdict_candidates[path.name] = len(rows)
-        if not _skill_exists(root, stem, shipped_only=True):
-            continue
-        census.verdict_in_scope[path.name] = len(rows)
-        if set(data) - {"scenarios"}:
-            failures += [
-                Failure(path.name, str(r.get("id", "?")), "unknown file keys") for r in rows
-            ]
-            continue
-        for row in rows:
-            try:
-                cases.append(convert_verdict(stem, row))
-            except ConversionError as exc:
-                failures.append(Failure(path.name, str(row.get("id", "?")), str(exc)))
+        _convert_d2_file(root, path, allow, cases, failures, census)
+    verdict_files = sorted((root / "tests/evals").glob("*-scenarios.json"))
+    verdict_files += sorted((root / ARCHIVE_DIR).glob("*-scenarios.json"))
+    for path in verdict_files:
+        _convert_verdict_file(root, path, cases, failures, census)
     seen: set[str] = set()
     for c in cases:
         if c.rel_dir in seen:
@@ -695,6 +723,19 @@ def reconcile(cases: list[Case], failures: list[Failure], census: Census) -> str
     return "\n".join(lines)
 
 
+def write_skill_files(files: dict[str, dict[str, Any]], out: Path) -> int:
+    """Write file-level data (for example `before-after.json`) beside a skill's cases."""
+    count = 0
+    for skill, named in sorted(files.items()):
+        for name, data in sorted(named.items()):
+            target = out / skill / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            body = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+            target.write_text(body, encoding="utf-8", newline="\n")
+            count += 1
+    return count
+
+
 def write_cases(cases: list[Case], out: Path) -> int:
     """Write every case under *out*. Returns the number of files written."""
     count = 0
@@ -709,6 +750,10 @@ def write_cases(cases: list[Case], out: Path) -> int:
         if c.sidecar is not None:
             body = json.dumps(c.sidecar, indent=2, ensure_ascii=False) + "\n"
             (case_dir / "decision.json").write_text(body, encoding="utf-8", newline="\n")
+            count += 1
+        for stem, data in sorted(c.extra_json.items()):
+            body = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+            (case_dir / f"{stem}.json").write_text(body, encoding="utf-8", newline="\n")
             count += 1
     return count
 
@@ -779,7 +824,7 @@ def main(argv: list[str] | None = None) -> int:
         print("dry run: nothing written")
         return EXIT_OK
     out = (args.out or root / "evals/skills").resolve()
-    written = write_cases(cases, out)
+    written = write_cases(cases, out) + write_skill_files(census.skill_files, out)
     print(f"wrote {written} files under {out}")
     return EXIT_OK
 

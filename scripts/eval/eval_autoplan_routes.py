@@ -12,9 +12,9 @@ Executed families (the resolver decides these):
   explicit-skill, long-tail-single-domain, multi-domain-handoff,
   negative-noise, failure-fallback.
 
-Model-driven families (issue #6290, part 2) are scenarios in
-`tests/evals/skill-scenarios/autoplan.json`, run by `eval-rule-activation.py`
-against a live model. This script never calls a model. It validates that file
+Model-driven families (issue #6290, part 2) are the cases in `evals/skills/autoplan/`,
+run by `claude plugin eval` against a live model. This script never calls a model.
+It validates that case directory (or a legacy scenarios JSON file)
 and, given `--model-results` (the `--output` of that run), reports per family
 the scenarios, reachable routes, exercised, scored, and passed counts apart.
 Without results the families read "not scored", never as covered. A model
@@ -47,6 +47,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import Any, cast
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -54,7 +55,7 @@ RESOLVER = REPO_ROOT / ".claude" / "skills" / "autoplan" / "scripts" / "resolve_
 # A directory: every `*.json` file in it is one fixture shard. Shards keep
 # each file under the 500-line file-size taste lint, which JSON cannot suppress.
 DEFAULT_FIXTURES = REPO_ROOT / "tests" / "evals" / "autoplan-routes"
-DEFAULT_MODEL_SCENARIOS = REPO_ROOT / "tests" / "evals" / "skill-scenarios" / "autoplan.json"
+DEFAULT_MODEL_SCENARIOS = REPO_ROOT / "evals" / "skills" / "autoplan"
 SKILLS_DIR = REPO_ROOT / ".claude" / "skills"
 AGENTS_DIR = REPO_ROOT / ".claude" / "agents"
 
@@ -341,20 +342,59 @@ def _model_scenario_from(raw: object, index: int) -> ModelScenario:
     return ModelScenario(sid, raw["family"], expected, forbidden, order)
 
 
-def load_model_scenarios(path: Path) -> list[ModelScenario]:
-    """Read and validate the model-driven scenario file. Any defect raises.
+def _load_skill_cases() -> ModuleType:
+    """Load the sibling `skill_cases` module by path, as the other loaders here do."""
+    spec = importlib.util.spec_from_file_location(
+        "skill_cases", Path(__file__).resolve().with_name("skill_cases.py")
+    )
+    if spec is None or spec.loader is None:
+        raise EvalConfigError("cannot load scripts/eval/skill_cases.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("skill_cases", module)
+    spec.loader.exec_module(module)
+    return sys.modules["skill_cases"]
 
-    The file is also the input of `eval-rule-activation.py`, which owns the
-    `skill_path`, `input`, `expected_signals`, and `expected_gate` fields. This
-    loader checks the extra fields that name the route, the negative
-    constraint, and the order, so a file the runner accepts but that scores
-    nothing about routes is refused here.
+
+def _case_tree_items(path: Path) -> list[dict[str, Any]]:
+    """The D2 cases under `evals/skills/<skill>/` as the dicts `_model_scenario_from` reads.
+
+    Route data comes from the case tags, so it holds even when a case has no route grader.
     """
+    sc = _load_skill_cases()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
+        cases = sc.load_cases(path.name, path.parent, verdict=False)
+    except sc.CaseTreeError as exc:
         raise EvalConfigError(f"cannot read model scenarios {path}: {exc}") from exc
-    items = data.get("scenarios") if isinstance(data, dict) else None
+    return [
+        {
+            "id": c.case_id,
+            "family": c.family,
+            "input": c.body,
+            "expected_gate": c.gate,
+            "rationale": c.expected_outcome,
+            "expected_route": c.routes,
+            "forbidden_routes": c.forbidden_routes,
+            "expected_order": c.order,
+        }
+        for c in cases
+    ]
+
+
+def load_model_scenarios(path: Path) -> list[ModelScenario]:
+    """Read and validate the model-driven scenarios. Any defect raises.
+
+    `path` is a case directory (`evals/skills/autoplan`) or a legacy scenarios JSON file. This
+    loader checks the fields that name the route, the negative constraint, and the order, so a
+    corpus that scores nothing about routes is refused here.
+    """
+    if path.is_dir():
+        items: object = _case_tree_items(path)
+    else:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise EvalConfigError(f"cannot read model scenarios {path}: {exc}") from exc
+        items = data.get("scenarios") if isinstance(data, dict) else None
     if not isinstance(items, list) or not items:
         raise EvalConfigError(f"{path}: 'scenarios' must be a non-empty list")
     scenarios = [_model_scenario_from(item, i) for i, item in enumerate(items)]

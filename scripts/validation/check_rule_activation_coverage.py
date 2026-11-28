@@ -11,9 +11,9 @@ false confidence.
 This gate closes that gap without spending API budget. It enumerates every rule
 (`.claude/rules/*.md`) and skill (`.claude/skills/*/SKILL.md`), maps each to its
 activation scenario (rule scenarios under `tests/evals/rule-scenarios/`, skill
-scenarios under `tests/evals/skill-scenarios/`), and ratchets the set of
-uncovered artifacts against a committed baseline. New uncovered drift fails the
-gate; a scenario pointing at a deleted artifact fails the gate.
+cases under `evals/skills/<skill>/`), and ratchets the uncovered set against a
+committed baseline. New uncovered drift fails the gate, as does a scenario
+pointing at a deleted artifact.
 
 Exit codes (every non-zero path is a hard failure; nothing here fails open):
   0  uncovered set is within the baseline, or --update-baseline rewrote it.
@@ -31,10 +31,8 @@ Fail-open vectors this gate refuses to treat as clean (all raise, none skip):
       entry, or a duplicate entry)                                  -> exit 2
   7.  a scenario file is not valid JSON / not an object             -> exit 2
   8.  a scenario file sets neither or both of rule_path/skill_path  -> exit 2
-      (exception: a rule-directory scenario carrying skill_path plus
-      reference_path is an ADR-088 progressive-disclosure reference
-      scenario; it is validated for existence and positive cases, then
-      excluded from the rule ratchet universe)
+      (exception: a rule-directory scenario with skill_path plus reference_path
+      is an ADR-088 reference scenario; validated, then left out of the ratchet)
   9.  a scenario file's target key is the wrong kind for its dir    -> exit 2
   10. a scenario target escapes the allowed artifact directory      -> exit 2
   11. a scenario target does not exist (ORPHAN, e.g. a deleted rule)-> exit 2
@@ -79,11 +77,15 @@ from portability_baseline import (  # noqa: E402
     refuse_symlinked_baseline,
     refuse_undiffable_baseline,
 )
+from skill_case_gates import (  # noqa: E402
+    SKILL_SCENARIOS_SUBDIR,
+    CoverageConfigError,
+    skill_case_gates,
+)
 
 RULES_SUBDIR = Path(".claude") / "rules"
 SKILLS_SUBDIR = Path(".claude") / "skills"
 RULE_SCENARIOS_SUBDIR = Path("tests") / "evals" / "rule-scenarios"
-SKILL_SCENARIOS_SUBDIR = Path("tests") / "evals" / "skill-scenarios"
 DEFAULT_BASELINE_NAME = "rule_activation_coverage_baseline.json"
 
 BASELINE_RULE_KEY = "uncovered_rules"
@@ -94,10 +96,6 @@ NEGATIVE_GATE = "skip-rule-not-applicable"
 EXIT_OK = 0
 EXIT_RATCHET = 1
 EXIT_CONFIG = 2
-
-
-class CoverageConfigError(Exception):
-    """A structural or config problem that must fail the gate as exit 2."""
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +239,20 @@ def _is_reference_scenario(repo_root: Path, data: Mapping[str, Any], path: Path)
     return True
 
 
+def _covered_skill_ids(repo_root: Path) -> set[str]:
+    covered: set[str] = set()
+    for skill, gates in skill_case_gates(repo_root).items():
+        if not gates:
+            continue
+        if all(g == NEGATIVE_GATE for g in gates):
+            raise CoverageConfigError(
+                f"skill cases for {skill} have no positive case, so they measure no activation"
+            )
+        spelled = f".claude/skills/{skill}/SKILL.md"
+        covered.add(_resolve_target(repo_root, spelled, SKILLS_SUBDIR, "skill"))
+    return covered
+
+
 def covered_ids(repo_root: Path, kind: str) -> set[str]:
     """Return the set of artifact ids covered by a well-formed scenario.
 
@@ -248,16 +260,12 @@ def covered_ids(repo_root: Path, kind: str) -> set[str]:
     must parse, declare exactly its own kind of target, resolve to an existing
     artifact, and carry at least one positive case. Any deviation raises.
     """
-    if kind == "rule":
-        scenario_dir = repo_root / RULE_SCENARIOS_SUBDIR
-        artifact_dir = RULES_SUBDIR
-        target_key = "rule_path"
-        other_key = "skill_path"
-    else:
-        scenario_dir = repo_root / SKILL_SCENARIOS_SUBDIR
-        artifact_dir = SKILLS_SUBDIR
-        target_key = "skill_path"
-        other_key = "rule_path"
+    if kind == "skill":
+        return _covered_skill_ids(repo_root)
+    scenario_dir = repo_root / RULE_SCENARIOS_SUBDIR
+    artifact_dir = RULES_SUBDIR
+    target_key = "rule_path"
+    other_key = "skill_path"
 
     if not scenario_dir.is_dir():
         raise CoverageConfigError(f"{kind} scenario directory not found: {scenario_dir}")
@@ -393,7 +401,7 @@ def _format_regressions(new_rules: set[str], new_skills: set[str]) -> list[str]:
     for sid in sorted(new_skills):
         lines.append(
             f"  skill {sid!r} is uncovered and not in the baseline. Add a "
-            f"scenario at {SKILL_SCENARIOS_SUBDIR}/{sid}.json."
+            f"case under {SKILL_SCENARIOS_SUBDIR.as_posix()}/{sid}/."
         )
     return lines
 
