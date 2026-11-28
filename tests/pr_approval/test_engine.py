@@ -406,3 +406,9 @@ def test_null_optional_fields_are_not_malformed() -> None:
     _file(raw)["previous_path"] = None
     _required(raw)["app_id"] = None
     assert run(raw).verdict == "WOULD_APPROVE"
+
+
+def test_empty_required_checks_hold() -> None:
+    raw = golden()
+    raw["checks"]["required"]["items"] = []
+    assert "REQUIRED_CHECKS_EMPTY" in run(raw).reasons

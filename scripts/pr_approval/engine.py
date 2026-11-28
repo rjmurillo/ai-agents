@@ -222,6 +222,9 @@ def _review_stops(snapshot: Snapshot, registry: Registry) -> list[str]:
 
 
 def _check_stops(snapshot: Snapshot) -> list[str]:
+    if not snapshot.required_checks.items:
+        # Zero discovered contexts cannot be told apart from a failed discovery.
+        return ["REQUIRED_CHECKS_EMPTY"]
     for required in snapshot.required_checks.items:
         if required.context is None:
             return ["REQUIRED_CHECK_NOT_GREEN"]
