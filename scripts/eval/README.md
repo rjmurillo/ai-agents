@@ -980,7 +980,7 @@ exists.
 
 ```bash
 EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval-rule-activation.py \
-  --scenarios tests/evals/skill-scenarios/spec.json --scenario-id S7 \
+  --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/spec.json --scenario-id S7 \
   --repeats 12 --arms harness-baseline skill-routed --judge-repeats 1 --dry-run
 ```
 
@@ -1177,19 +1177,19 @@ The layers stay separate, as #5389 requires:
 |---|---|
 | Classified, structurally reachable, scenario present | `check_skill_routing_roles.py --report` |
 | Scored route accuracy, deterministic resolver families | this script |
-| Scored route accuracy, model-driven families | this script reads the results of `eval-rule-activation.py` on `tests/evals/skill-scenarios/autoplan.json` (#6290) |
+| Scored route accuracy, model-driven families | this script reads the results of `eval-rule-activation.py` on `evals/_archive/skill-scenarios-v1/skill-scenarios/autoplan.json` (#6290) |
 
 Executed families: `explicit-skill`, `long-tail-single-domain`, `multi-domain-handoff`, `negative-noise`, `failure-fallback`. A scenario that expects a specialist fails when the resolver returns the orchestrator or `none`, and the report counts orchestrator handoffs and `none` results as separate rates. A fixture route without a namespace matches that skill in any plugin namespace. A qualified route such as `gstack:dx-review` must match exactly, which pins the namespace in a mixed catalog.
 
 ### Model-driven route scenarios
 
-Six families need a model, because a model reads the autoplan table and the parent skills' prose: `high-traffic-direct`, `conditional-adjunct`, `lifecycle`, `composition-order`, `dx-activation` (positive and negative), and `advisor-vs-buy-vs-build`. `tests/evals/skill-scenarios/autoplan.json` holds 12 scenarios, two per family. Each names `expected_route`, a non-empty `forbidden_routes` list (the adjacent specialists that must not be picked), and for `composition-order` an `expected_order`. `eval-rule-activation.py` runs the file unchanged and its judge sees the `rationale`, which states the constraint, so a response that picks an adjacent specialist or inverts the order scores low. The runner does not pass `forbidden_routes` or `expected_order` to the judge as fields. Both reach it only through the `rationale` prose, and a deterministic test checks that every rationale names each forbidden route and lists the order in sequence. This script does not parse responses, so the two constraints are judge-scored, not string-matched.
+Six families need a model, because a model reads the autoplan table and the parent skills' prose: `high-traffic-direct`, `conditional-adjunct`, `lifecycle`, `composition-order`, `dx-activation` (positive and negative), and `advisor-vs-buy-vs-build`. `evals/_archive/skill-scenarios-v1/skill-scenarios/autoplan.json` holds 12 scenarios, two per family. Each names `expected_route`, a non-empty `forbidden_routes` list (the adjacent specialists that must not be picked), and for `composition-order` an `expected_order`. `eval-rule-activation.py` runs the file unchanged and its judge sees the `rationale`, which states the constraint, so a response that picks an adjacent specialist or inverts the order scores low. The runner does not pass `forbidden_routes` or `expected_order` to the judge as fields. Both reach it only through the `rationale` prose, and a deterministic test checks that every rationale names each forbidden route and lists the order in sequence. This script does not parse responses, so the two constraints are judge-scored, not string-matched.
 
 ```bash
 # 144 calls, about 504,000 tokens (about $1.51 at the sonnet input rate), from the
 # runner's own dry-run estimate, not a measured run. Needs a key.
 uv run python scripts/eval/eval-rule-activation.py \
-  --scenarios tests/evals/skill-scenarios/autoplan.json --output run.json
+  --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/autoplan.json --output run.json
 uv run python scripts/eval/eval_autoplan_routes.py --model-results run.json
 ```
 
