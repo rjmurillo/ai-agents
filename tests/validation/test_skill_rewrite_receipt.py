@@ -1,0 +1,256 @@
+"""Unit tests for the pure receipt math: run classes, headline, floors, flips, hashes."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+import pytest
+
+from tests.validation.skill_rewrite_helpers import _VALIDATION, aggregate, cases_mod, receipt_mod
+
+assert _VALIDATION.is_dir()
+rm = receipt_mod
+
+
+def _run(*graders: tuple[str, bool, bool], **extra: object) -> dict:
+    return {
+        "graders": [{"name": n, "passed": p, "weight": 1, "scored": s} for n, p, s in graders],
+        **extra,
+    }
+
+
+@pytest.mark.parametrize(
+    ("scored", "required"), [(1, 1), (2, 2), (3, 2), (4, 3), (5, 4), (6, 4), (0, 0)]
+)
+def test_required_passes_is_ceil_two_thirds(scored: int, required: int) -> None:
+    assert rm.required_passes(scored) == required
+
+
+class TestRunResult:
+    def test_every_expected_grader_passing_is_a_pass(self) -> None:
+        assert rm.run_result(_run(("a", True, True), ("b", True, True)), ["a", "b"]) == (
+            "genuine",
+            True,
+        )
+
+    def test_one_failing_expected_grader_fails_the_run(self) -> None:
+        assert rm.run_result(_run(("a", True, True), ("b", False, True)), ["a", "b"])[1] is False
+
+    def test_missing_expected_grader_is_grader_error_not_a_pass(self) -> None:
+        assert rm.run_result(_run(("a", True, True)), ["a", "b"]) == ("grader_error", None)
+
+    def test_unscored_expected_grader_is_grader_error(self) -> None:
+        assert rm.run_result(_run(("a", True, False)), ["a"]) == ("grader_error", None)
+
+    def test_a_judge_pass_cannot_stand_in_for_a_deterministic_grader(self) -> None:
+        assert rm.run_result(_run(("judge", True, True)), ["rx"]) == ("grader_error", None)
+
+    def test_refusal_counts_as_failed(self) -> None:
+        assert rm.run_result(_run(("a", True, True), runClass="refusal"), ["a"]) == (
+            "refusal",
+            False,
+        )
+
+    @pytest.mark.parametrize("cls", ["timeout", "harness_or_serving", "grader_error"])
+    def test_unscored_classes_reduce_n(self, cls: str) -> None:
+        assert rm.run_result(_run(("a", True, True), runClass=cls), ["a"]) == (cls, None)
+
+    def test_an_error_without_a_declared_class_is_a_harness_fault(self) -> None:
+        assert rm.run_class({"error": "boom"}) == "harness_or_serving"
+
+    def test_an_unknown_declared_class_falls_back_to_the_error_rule(self) -> None:
+        assert rm.run_class({"runClass": "weird"}) == "genuine"
+
+    def test_no_expected_graders_is_never_a_pass(self) -> None:
+        assert rm.run_result(_run(("a", True, True)), []) == ("grader_error", None)
+
+
+class TestCaseStats:
+    def test_two_of_three_passes(self) -> None:
+        runs = [_run(("a", p, True)) for p in (True, True, False)]
+        stats = rm.case_stats(runs, ["a"])
+        assert (stats.passes, stats.runs, stats.passed, stats.flaky) == (2, 3, True, True)
+
+    def test_unscored_runs_lower_n(self) -> None:
+        runs = [_run(("a", True, True)), _run(("a", True, True), runClass="timeout")]
+        assert rm.case_stats(runs, ["a"]).runs == 1
+
+    def test_no_scored_run_is_not_a_pass(self) -> None:
+        stats = rm.case_stats([_run(runClass="timeout")], ["a"])
+        assert (stats.runs, stats.passed, stats.pass_rate) == (0, False, 0.0)
+
+
+class TestHeadline:
+    def test_recomputes_mean_of_case_means(self) -> None:
+        assert rm.headline(aggregate({"S1": "FFF"}, n=2)) == pytest.approx(0.75)
+
+    def test_stored_headline_off_by_more_than_epsilon_is_a_finding(self) -> None:
+        agg = aggregate()
+        agg["aggregates"]["overallScore"] = 0.5
+        assert "recomputes to" in rm._headline_findings(agg, "x")[0]
+
+    def test_stored_headline_within_epsilon_passes(self) -> None:
+        agg = aggregate()
+        agg["aggregates"]["overallScore"] += 1e-12
+        assert rm._headline_findings(agg, "x") == []
+
+    def test_empty_aggregate_has_no_headline(self) -> None:
+        assert rm.headline({"cases": []}) is None
+
+
+def _stats(passes: int, runs: int) -> object:
+    return rm.CaseStats(passes, runs, ())
+
+
+class TestCompare:
+    def _ids(self, n: int, before: tuple[int, int], after: tuple[int, int]) -> tuple[dict, dict]:
+        return (
+            {f"S{i}": _stats(*before) for i in range(n)},
+            {f"S{i}": _stats(*after) for i in range(n)},
+        )
+
+    def test_unchanged_passes(self) -> None:
+        b, a = self._ids(8, (3, 3), (3, 3))
+        assert rm.compare(b, a, 3, False)["verdict"] == "PASS"
+
+    def test_a_flip_blocks_even_when_another_case_improves(self) -> None:
+        b, a = self._ids(8, (3, 3), (3, 3))
+        b["S0"], a["S0"] = _stats(3, 3), _stats(0, 3)
+        b["S1"], a["S1"] = _stats(0, 3), _stats(3, 3)
+        result = rm.compare(b, a, 3, False)
+        assert result["verdict"] == "FAIL" and result["regressions"] == ["S0"]
+
+    def test_unstable_baseline_case_is_not_a_regression_but_must_pass_after(self) -> None:
+        b, a = self._ids(8, (3, 3), (3, 3))
+        b["S0"], a["S0"] = _stats(2, 3), _stats(2, 3)
+        result = rm.compare(b, a, 3, False)
+        assert result["regressions"] == [] and result["verdict"] == "FAIL"
+
+    def test_majority_unstable_baseline_is_inconclusive(self) -> None:
+        b, a = self._ids(4, (2, 3), (3, 3))
+        assert "stable baseline" in rm.compare(b, a, 3, False)["reasons"][0]
+
+    def test_security_tier_needs_every_run_to_pass(self) -> None:
+        b, a = self._ids(8, (5, 5), (4, 5))
+        assert "security tier" in " ".join(rm.compare(b, a, 5, True)["reasons"])
+
+    def test_forty_percent_flake_boundary(self) -> None:
+        b, a = self._ids(2, (5, 5), (2, 5))
+        assert "flake" in " ".join(rm.compare(b, a, 3, False)["reasons"])
+        b, a = self._ids(2, (5, 5), (3, 5))
+        assert "flake" not in " ".join(rm.compare(b, a, 3, False)["reasons"])
+
+
+class TestFloors:
+    def test_eight_gated_and_six_carried_clears(self) -> None:
+        assert rm.floor_findings({f"S{i}": _stats(3, 3) for i in range(8)}, 3) == []
+
+    def test_seven_gated_cases_fail(self) -> None:
+        assert (
+            "gated-case floor: 7"
+            in rm.floor_findings({f"S{i}": _stats(3, 3) for i in range(7)}, 3)[0]
+        )
+
+    def test_five_carried_fail(self) -> None:
+        before = {f"S{i}": _stats(3, 3) for i in range(5)} | {
+            f"T{i}": _stats(0, 3) for i in range(3)
+        }
+        assert "carried floor: 5" in rm.floor_findings(before, 3)[0]
+
+    def test_a_baseline_scored_below_n_is_not_carried(self) -> None:
+        before = {f"S{i}": _stats(2, 2) for i in range(8)}
+        assert "carried floor: 0" in rm.floor_findings(before, 3)[0]
+
+
+class TestAggregateDigest:
+    def test_order_independent(self) -> None:
+        a = {"role": "baseline", "path": "p", "sha256": "1"}
+        b = {"role": "candidate", "path": "q", "sha256": "2"}
+        assert rm.aggregates_digest([a, b]) == rm.aggregates_digest([b, a])
+
+    def test_changes_when_a_file_hash_changes(self) -> None:
+        a = {"role": "baseline", "path": "p", "sha256": "1"}
+        assert rm.aggregates_digest([a]) != rm.aggregates_digest([{**a, "sha256": "2"}])
+
+
+def _tree(files: dict[str, dict[str, str]], splits: dict[str, list[str]] | None = None):
+    tree = cases_mod.CaseTree(files=files)
+    tree.splits = splits or {"all": sorted(files)}
+    return tree
+
+
+class TestCorpusHash:
+    FILES = {
+        "S2": {"prompt.md": "bb", "graders/rx.md": "cc"},
+        "S1": {"prompt.md": "aa"},
+    }
+
+    def test_matches_the_documented_encoding_computed_independently(self) -> None:
+        doc = [
+            {
+                "split": "all",
+                "cases": [
+                    {"id": "S1", "files": [["prompt.md", "aa"]]},
+                    {"id": "S2", "files": [["graders/rx.md", "cc"], ["prompt.md", "bb"]]},
+                ],
+            }
+        ]
+        raw = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        want = hashlib.sha256(raw.encode()).hexdigest()
+        assert cases_mod.corpus_sha256(_tree(self.FILES)) == want
+
+    def test_pinned_value(self) -> None:
+        got = cases_mod.corpus_sha256(_tree(self.FILES))
+        assert got == "e9dc2bfbe4c26c41b1a16d72342fbc8d453d8979f78b4c86ccd459cc797af395"
+
+    def test_dict_order_does_not_change_the_hash(self) -> None:
+        reordered = {"S1": self.FILES["S1"], "S2": dict(reversed(list(self.FILES["S2"].items())))}
+        assert cases_mod.corpus_sha256(_tree(reordered)) == cases_mod.corpus_sha256(
+            _tree(self.FILES)
+        )
+
+    def test_a_changed_file_hash_changes_the_corpus_hash(self) -> None:
+        other = {**self.FILES, "S1": {"prompt.md": "zz"}}
+        assert cases_mod.corpus_sha256(_tree(other)) != cases_mod.corpus_sha256(_tree(self.FILES))
+
+    def test_moving_a_case_between_splits_changes_both_hashes_but_rewording_only_one(self) -> None:
+        one = _tree(self.FILES, {"sel": ["S1"], "train": ["S2"]})
+        two = _tree(self.FILES, {"sel": ["S2"], "train": ["S1"]})
+        assert cases_mod.split_fingerprint(one) != cases_mod.split_fingerprint(two)
+        assert cases_mod.corpus_sha256(one) != cases_mod.corpus_sha256(two)
+        reworded = _tree(
+            {**self.FILES, "S1": {"prompt.md": "zz"}}, {"sel": ["S1"], "train": ["S2"]}
+        )
+        assert cases_mod.split_fingerprint(reworded) == cases_mod.split_fingerprint(one)
+        assert cases_mod.corpus_sha256(reworded) != cases_mod.corpus_sha256(one)
+
+
+class TestDeclaredFingerprint:
+    def test_a_declared_fingerprint_is_used_as_written(self) -> None:
+        tree = _tree(TestCorpusHash.FILES, {"sel": ["S1"], "train": ["S2"]})
+        tree.declared_fingerprint = "ab" * 32
+        assert cases_mod.split_fingerprint(tree) == "ab" * 32
+
+    def test_without_a_declaration_the_membership_hash_is_used(self) -> None:
+        tree = _tree(TestCorpusHash.FILES, {"sel": ["S1"], "train": ["S2"]})
+        assert tree.declared_fingerprint is None
+        assert len(cases_mod.split_fingerprint(tree)) == 64
+
+
+class TestGraderMembership:
+    def _tree_with(self, *graders: cases_mod.Grader) -> object:
+        tree = _tree({"S1": {"prompt.md": "a"}})
+        tree.graders = {"S1": list(graders)}
+        return tree
+
+    def test_llm_only_case_is_advisory(self) -> None:
+        assert self._tree_with(cases_mod.Grader("j", "llm", None)).gated == []
+
+    def test_with_only_route_grader_is_not_gated(self) -> None:
+        tree = self._tree_with(cases_mod.Grader("route-x", "tool_used", "with"))
+        assert tree.gated == []
+
+    def test_arm_both_route_grader_gates(self) -> None:
+        tree = self._tree_with(cases_mod.Grader("route-x", "tool_used", "both"))
+        assert tree.gated == ["S1"]

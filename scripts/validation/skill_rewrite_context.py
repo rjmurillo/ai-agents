@@ -1,15 +1,14 @@
-"""Branch history shared by the ADR-127 evidence check and its scenario rules.
+"""Branch history shared by the skill rewrite evidence check and its case and history rules.
 
 ``check_skill_rewrite_evidence.py`` builds one :class:`Context` per run. The
-scenario rules in ``skill_rewrite_scenarios.py`` take it too, so it lives
-here: the checker imports the scenario module, and a second import back
+rules in ``skill_rewrite_cases.py`` and ``skill_rewrite_history.py`` take it
+too, so it lives here: the checker imports them, and a second import back
 would be circular.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from types import ModuleType
 
 from skill_rewrite_skills import Git
 
@@ -24,7 +23,6 @@ class Context:
     head: str
     merge_base: str
     commits: list[str]
-    runner: ModuleType
     _changes: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def changes(self, commit: str) -> dict[str, str]:

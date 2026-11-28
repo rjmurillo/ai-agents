@@ -1,12 +1,14 @@
-"""Shared fixture repository for the ADR-127 evidence check tests.
+"""Shared fixture repository for the skill rewrite evidence check tests.
 
 Each test builds a throwaway git repository with a ``main`` branch and a
-``feature`` branch, then runs the check against ``main``.
+``feature`` branch, then runs the check against ``main``. Aggregates are built in
+the host ``claude plugin eval --json`` shape the gate reads.
 """
 
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import subprocess
 import sys
@@ -20,38 +22,56 @@ if str(_VALIDATION) not in sys.path:
     sys.path.insert(0, str(_VALIDATION))
 
 import check_skill_rewrite_evidence as checker
-import skill_rewrite_evidence as sre
+import skill_rewrite_cases as cases_mod
+import skill_rewrite_receipt as receipt_mod
+import skill_rewrite_skills as skills_mod
 
 __all__ = [
+    "CASES",
+    "RUNNER",
     "EVID",
     "MOVED",
     "REF",
-    "RUNNER",
-    "SCEN",
     "SKILL",
     "_VALIDATION",
+    "cases_mod",
     "checker",
     "commit",
     "commit_evidence",
     "driver_change",
     "git",
     "on_main",
+    "receipt_mod",
     "repo",
-    "results",
     "run",
     "run_gated",
-    "scenario_doc",
     "skill_md",
-    "sre",
     "write",
 ]
 
-RUNNER = sre.load_runner()
+
+def _load_runner() -> object:
+    """The label-match runner, kept only to pin that the prompt surface text is the same."""
+    path = _VALIDATION.parent / "eval" / "eval-prompt-change.py"
+    sys.path.insert(0, str(path.parent))
+    try:
+        spec = importlib.util.spec_from_file_location("eval_prompt_change", path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(path.parent))
+    return module
+
+
+RUNNER = _load_runner()
 SKILL = "src/claude/skills/demo/SKILL.md"
 REF = "src/claude/skills/demo/references/detail.md"
-SCEN = "tests/evals/demo-scenarios.json"
+CASES = "evals/skills/demo"
 EVID = "evals/skill-rewrites/demo"
 MOVED = [f"Moved line number {i} carries enough text to count as a move." for i in range(4)]
+CLAUDE_VERSION = "2.1.332"
+JUDGE = "haiku"
 
 
 def git(root: Path, *args: str) -> str:
@@ -71,14 +91,6 @@ def skill_md(shape: str | None = None, body: str = "Body.", tools: str = "Read")
     return f"---\nname: demo\nallowed-tools: {tools}\n{meta}---\n\n# Demo\n\n{body}\n"
 
 
-def scenario_doc(n: int = 8) -> str:
-    rows = [
-        {"id": f"S{i}", "desc": "d", "input": "i", "expected_verdict": "GO"}
-        for i in range(1, n + 1)
-    ]
-    return json.dumps({"scenarios": rows}, indent=2)
-
-
 def write(root: Path, rel: str, text: str | bytes) -> None:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -86,6 +98,15 @@ def write(root: Path, rel: str, text: str | bytes) -> None:
         path.write_bytes(text)
     else:
         path.write_text(text, encoding="utf-8")
+
+
+def write_cases(root: Path, n: int = 8, *, deterministic: bool = True) -> None:
+    for i in range(1, n + 1):
+        base = f"{CASES}/S{i}"
+        write(root, f"{base}/prompt.md", f'---\nname: "demo.S{i}"\n---\nDo task {i}.\n')
+        kind = "regex" if deterministic else "llm"
+        write(root, f"{base}/graders/rx.md", f'---\ntype: "{kind}"\nweight: 1\n---\nok\n')
+        write(root, f"{base}/graders/judge.md", '---\ntype: "llm"\nweight: 1\n---\nGood.\n')
 
 
 def commit(root: Path, msg: str) -> str:
@@ -103,7 +124,7 @@ def repo(tmp_path: Path) -> Path:
     git(root, "config", "user.name", "Test")
     write(root, SKILL, skill_md(body="\n".join(MOVED)))
     write(root, REF, "Reference.\n")
-    write(root, SCEN, scenario_doc())
+    write_cases(root)
     demo = "class TestX:\n    def test_replaces(self):\n        pass\n"
     write(root, "tests/skills/demo/test_demo.py", demo)
     commit(root, "base")
@@ -111,57 +132,109 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def surface_sha(root: Path) -> str:
-    """The sha the runner records, computed by the runner's own loader."""
-    text = RUNNER.load_prompt_surface_from_file(str(root / SKILL))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def _run_dict(token: str) -> dict[str, Any]:
+    """One with-arm run. P pass, F fail, T timeout, R refusal, U expected grader unscored."""
+    scored = token != "U"
+    ok = token == "P"
+    run: dict[str, Any] = {
+        "graders": [
+            {"name": "rx", "passed": ok, "weight": 1, "scored": scored},
+            {"name": "judge", "passed": True, "weight": 1, "scored": True},
+        ]
+    }
+    if token == "T":
+        run["runClass"] = "timeout"
+    if token == "R":
+        run["runClass"] = "refusal"
+    return run
 
 
-def results(root: Path, table: dict[str, tuple[str, str]] | None = None, **over: Any) -> str:
+def aggregate(table: dict[str, str] | None = None, n: int = 8, **over: Any) -> dict[str, Any]:
+    """A host result for cases S1..Sn. *table* maps a case id to a run pattern such as ``PPF``."""
     table = table or {}
-    verdict = over.pop("verdict", "PASS")
-    corpus = json.loads((root / SCEN).read_text(encoding="utf-8"))
-    scenarios = corpus["scenarios"] if isinstance(corpus, dict) else corpus
+    cases = []
+    for i in range(1, n + 1):
+        runs = [_run_dict(t) for t in table.get(f"S{i}", "PPP")]
+        cases.append({"name": f"demo.S{i}", "arms": {"with": runs}})
+    scores = []
+    for case in cases:
+        per_run = [
+            sum(g["weight"] for g in r["graders"] if g["scored"] and g["passed"])
+            / sum(g["weight"] for g in r["graders"] if g["scored"])
+            for r in case["arms"]["with"]
+        ]
+        scores.append(sum(per_run) / len(per_run))
+    doc: dict[str, Any] = {
+        "schemaVersion": "1",
+        "claudeVersion": CLAUDE_VERSION,
+        "partial": False,
+        "suite": {"ablation": "none", "judgeModel": JUDGE},
+        "cases": cases,
+        "aggregates": {"overallScore": sum(scores) / len(scores)},
+    }
+    doc.update(over)
+    return doc
 
-    def per_run(pattern: str) -> list[dict[str, Any]]:
-        return [{"verdict": "GO" if c == "P" else "STOP", "model_used": "m"} for c in pattern]
 
-    rows: dict[str, list[dict[str, Any]]] = {"before": [], "after": []}
-    for s in scenarios:
-        b, a = table.get(s["id"], ("PPP", "PPP"))
-        rows["before"].append({"scenario_id": s["id"], "per_run": per_run(b)})
-        rows["after"].append({"scenario_id": s["id"], "per_run": per_run(a)})
-    identity = {
-        "prompt_path": SKILL,
-        "prompt_surface_sha256": surface_sha(root),
-        "scenarios_path": SCEN,
-        "scenarios_sha256": hashlib.sha256((root / SCEN).read_bytes()).hexdigest(),
-        "base_ref": "main",
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def commit_evidence(
+    root: Path,
+    before: dict[str, str] | None = None,
+    after: dict[str, str] | None = None,
+    msg: str = "evidence",
+    n: int = 8,
+    **over: Any,
+) -> str:
+    """Commit a baseline, one candidate pass, and a receipt whose hashes match the tree."""
+    git_ = skills_mod.Git(root)
+    side = skills_mod.read_skill(git_, "HEAD", "demo")
+    tree = cases_mod.read_tree(git_, "HEAD", "demo")
+    files = {
+        f"{EVID}/aggregate-baseline.json": json.dumps(aggregate(before, n)),
+        f"{EVID}/aggregate-pass-1.json": json.dumps(aggregate(after, n)),
+    }
+    for rel, text in files.items():
+        write(root, rel, text)
+    entries = [
+        {"role": "baseline", "path": f"{EVID}/aggregate-baseline.json"},
+        {"role": "candidate", "path": f"{EVID}/aggregate-pass-1.json", "pass": 1},
+    ]
+    for entry in entries:
+        entry["sha256"] = _sha(files[entry["path"]].encode())
+        if entry["role"] == "candidate":
+            entry["prompt_surface_sha256"] = _sha(side.surface.encode("utf-8"))
+    receipt: dict[str, Any] = {
+        "schema": 2,
+        "skill": "demo",
+        "prompt_surface_sha256": _sha(side.surface.encode("utf-8")),
+        "skill_tree_sha256": checker.skill_tree_sha256(git_, "HEAD", "src/claude/skills/demo"),
+        "cases_sha256": cases_mod.corpus_sha256(tree),
+        "split_fingerprint": cases_mod.split_fingerprint(tree),
         "base_commit": git(root, "rev-parse", "main"),
-        "model": "m",
+        "claude_version": CLAUDE_VERSION,
+        "served_model": "claude-opus-5-5",
+        "served_model_verified": True,
+        "judge_model": JUDGE,
+        "ablation": "none",
+        "runs": 3,
+        "aggregates": entries,
+        "aggregate_sha256": receipt_mod.aggregates_digest(entries),
+        "gate": {"verdict": "PASS"},
+        "trust": {k: {"status": "pass"} for k in ("floor", "probe", "oracle")},
+        "cost_usd": 1.5,
     }
-    identity.update(over)
-    doc = {
-        "model": "m",
-        "identity": identity,
-        "runs_per_scenario": 3,
-        "security_critical": False,
-        "gate": {"verdict": verdict},
-        "detail": rows,
-    }
-    return json.dumps(doc)
+    receipt.update(over)
+    write(root, f"{EVID}/receipt.json", json.dumps(receipt))
+    return commit(root, msg)
 
 
 def run(root: Path, capsys: pytest.CaptureFixture[str], base: str = "main") -> tuple[int, str]:
     code = checker.main(["--repo-root", str(root), "--base-ref", base])
     captured = capsys.readouterr()
     return code, captured.out + captured.err
-
-
-def commit_evidence(root: Path, msg: str = "evidence") -> str:
-    """Commit one passing results file for the current skill surface."""
-    write(root, f"{EVID}/run-1.json", results(root))
-    return commit(root, msg)
 
 
 def on_main(root: Path, files: dict[str, str], msg: str) -> None:
@@ -173,6 +246,12 @@ def on_main(root: Path, files: dict[str, str], msg: str) -> None:
     git(root, "checkout", "-q", "-B", "feature")
 
 
+def driver_change(root: Path) -> None:
+    """Make the skill a driver in its own commit, after the cases landed on main."""
+    write(root, SKILL, skill_md("driver", body="\n".join(MOVED)))
+    commit(root, "driver")
+
+
 def run_gated(
     root: Path, capsys: pytest.CaptureFixture[str], evidence: bool = True
 ) -> tuple[int, str]:
@@ -181,9 +260,3 @@ def run_gated(
     if evidence:
         commit_evidence(root)
     return run(root, capsys)
-
-
-def driver_change(root: Path) -> None:
-    """Make the skill a driver in its own commit, after the scenario commit."""
-    write(root, SKILL, skill_md("driver", body="\n".join(MOVED)))
-    commit(root, "driver")
