@@ -1252,7 +1252,7 @@ def test_claude_security_runtime_grants_no_shell_with_executor_control() -> None
 
 
 def _github_mcp_probe_command(claude: str) -> list[str]:
-    """Build the live GitHub MCP probe command with every hook turned off.
+    """Build the live GitHub MCP probe command with hooks turned off.
 
     The probe keeps the machine's MCP configuration, so it also loaded the
     machine's hooks. A user-level `UserPromptSubmit` hook that took 90s delayed
@@ -1286,9 +1286,35 @@ def test_github_mcp_probe_command_turns_off_hooks_and_keeps_mcp_config() -> None
     assert command[:2] == ["claude", "-p"]
     assert command[-1] == _GITHUB_MCP_PROBE_PROMPT
     assert command[command.index("--allowedTools") + 1] == _GITHUB_MCP_PROBE_TOOL
+    assert command[command.index("--agent") + 1] == "analyst"
+    assert command[command.index("--permission-mode") + 1] == "dontAsk"
+    assert command[command.index("--output-format") + 1] == "stream-json"
     assert "--strict-mcp-config" not in command
     assert "--mcp-config" not in command
     assert "--setting-sources" not in command
+
+
+class _ProbeCommandCapturedError(Exception):
+    """Stops the live probe at its CLI call so a test can read the argv."""
+
+
+def test_live_github_mcp_probe_runs_the_hooks_off_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: list[list[str]] = []
+
+    def _capture(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        captured.append(args)
+        raise _ProbeCommandCapturedError
+
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "resolve_executable", lambda _name: "claude")
+    monkeypatch.setattr(module, "_run_cli", _capture)
+
+    with pytest.raises(_ProbeCommandCapturedError):
+        test_claude_analyst_makes_a_live_github_mcp_read()
+
+    assert captured == [_github_mcp_probe_command("claude")]
 
 
 @pytest.mark.claude
