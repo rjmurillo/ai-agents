@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import json
+import sys
+from pathlib import Path
 
 import pytest
 
-from scripts import skill_description_budget_cap as cap_check
-from scripts import skill_description_budget_claude as claude_listing
-from tests.test_skill_description_budget import _ROOT_COPILOT, _ROOT_SRC_CLAUDE
-from tests.test_skill_description_budget_cap import _LIVE_BUDGET, _repo, _run, _text, budget
+_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+if str(_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
+
+import skill_description_budget as budget  # noqa: E402
+
+from scripts import skill_description_budget_cap as cap_check  # noqa: E402
+from scripts import skill_description_budget_claude as claude_listing  # noqa: E402
+from tests.test_skill_description_budget import _ROOT_COPILOT, _ROOT_SRC_CLAUDE  # noqa: E402
+from tests.test_skill_description_budget_cap import _LIVE_BUDGET, _repo, _run, _text  # noqa: E402
 
 
 def _listing(**overrides) -> dict:

@@ -146,7 +146,12 @@ def cap_lines(result: CapResult | None) -> list[str]:
     ]
     if result.passed:
         return lines
-    which = "each named description"
+    named = len(result.violations)
+    which = (
+        "each named description"
+        if named <= _VIOLATIONS_SHOWN
+        else f"all {named} new or edited descriptions"
+    )
     if result.violations:
         lines.append(
             f"  {len(result.violations)} description(s) over the {result.max_chars}-char cap "
@@ -170,10 +175,12 @@ def cap_lines(result: CapResult | None) -> list[str]:
             f"  {result.over_cap} over-cap description(s) is {above} "
             f"above the ceiling of {result.ceiling}. The ceiling only goes down."
         )
-        if not result.violations:
-            # Nothing is named: this root gained an over-cap description that another
-            # root grandfathered (a skill copied or promoted into this tree).
-            which = f"{above} of this root's over-cap descriptions"
+        # Cutting the named ones may not reach the ceiling: the root also gained an
+        # over-cap description that another root grandfathered (a copied skill).
+        unnamed = above - named
+        if unnamed > 0:
+            more = f"{unnamed} of this root's other over-cap descriptions"
+            which = f"{which} and {more}" if named else more
     lines.extend(
         [
             "  How to fix:",

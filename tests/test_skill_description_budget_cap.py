@@ -191,7 +191,7 @@ def test_over_ceiling_with_no_named_description_says_what_to_cut(tmp_path, monke
     assert _run(path) == budget.EXIT_OVER_BUDGET
     err = capsys.readouterr().err
     assert "1 over-cap description(s) is 1 above the ceiling of 0" in err
-    assert "Cut 1 of this root's over-cap descriptions to 200 chars or fewer." in err
+    assert "Cut 1 of this root's other over-cap descriptions to 200 chars or fewer." in err
     assert "each named description" not in err
     assert "templates/skills/<name>.SKILL.md.tmpl" in err
 
@@ -205,12 +205,33 @@ def test_long_violation_list_is_cut_so_the_fix_stays_in_view(tmp_path, monkeypat
     assert "  13 description(s) over the 200-char cap are new or edited:" in lines
     assert sum(line.startswith("    skill-") for line in lines) == 10
     assert "    and 3 more: add `--output-format json` for the full list" in lines
+    assert any("1. Cut all 13 new or edited descriptions to 200 chars" in line for line in lines)
     assert any("raise a ceiling, or raise `max_chars`" in line for line in lines)
     assert len(lines) < 25
 
     assert _run(path, "--output-format", "json") == budget.EXIT_OVER_BUDGET
     (entry,) = json.loads(capsys.readouterr().out)
     assert len(entry["description_cap"]["violations"]) == 13
+
+
+def test_named_violation_plus_a_ceiling_overrun_asks_for_both_cuts(tmp_path, monkeypatch, capsys):
+    old = _text(300, "a")
+    path = _repo(
+        tmp_path,
+        monkeypatch,
+        {"alpha": old, "beta": _text(300, "b")},
+        grandfathered={"alpha": cap_check.fingerprint(old)},
+        ceiling=0,
+    )
+
+    assert _run(path) == budget.EXIT_OVER_BUDGET
+    err = capsys.readouterr().err
+    assert "beta: 300 chars, 100 over (new: not in the grandfather map)" in err
+    assert "2 over-cap description(s) is 2 above the ceiling of 0" in err
+    assert (
+        "1. Cut each named description and 1 of this root's other over-cap descriptions "
+        "to 200 chars or fewer."
+    ) in err
 
 
 def test_over_cap_count_equal_to_the_ceiling_passes(tmp_path, monkeypatch):
