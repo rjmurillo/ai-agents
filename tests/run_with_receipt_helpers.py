@@ -8,8 +8,10 @@ import signal
 import subprocess
 import sys
 import time
+import weakref
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -107,9 +109,54 @@ class _FakePopen:
         self.returncode = -9
 
 
+# The group fakes that `install_group_fakes` installs. They answer for the fake
+# pid without the kernel, so the guard below leaves them in place.
+_GROUP_FAKES: weakref.WeakSet[Callable[..., Any]] = weakref.WeakSet()
+
+
+def _refuse_kernel_calls_on(monkeypatch: pytest.MonkeyPatch, proc: _FakePopen) -> None:
+    """Fail the test when `os.kill`, `os.killpg`, or `os.getpgid` would take `proc.pid`.
+
+    `_FakePopen.pid` is invented, so on the host it can name a live process or
+    group that the test does not own. Any other target goes to the function
+    that was there before. Only the fakes from `install_group_fakes` are left
+    unwrapped. A wrapper this module does not know can forward to the kernel,
+    so it is wrapped too.
+    """
+
+    def guarded(name: str, inner: Callable[..., Any]) -> Callable[..., Any]:
+        # install_group_fakes replaces killpg and getpgid only, so it is no remedy for os.kill.
+        remedy = (
+            "replace os.kill in the test when it needs this call"
+            if name == "kill"
+            else "call install_group_fakes when the test needs a group stop"
+        )
+
+        def call(target: Any, *args: Any) -> Any:
+            if target in (proc.pid, -proc.pid):
+                shown = ", ".join(repr(arg) for arg in (target, *args))
+                raise AssertionError(
+                    f"os.{name}({shown}) would give the kernel a fake pid: {remedy}"
+                )
+            return inner(target, *args)
+
+        return call
+
+    for name in ("kill", "killpg", "getpgid"):
+        current = getattr(os, name, None)  # no killpg or getpgid on Windows
+        if current is not None and current not in _GROUP_FAKES:
+            monkeypatch.setattr(os, name, guarded(name, current))
+
+
 def install_fake_popen(
     monkeypatch: pytest.MonkeyPatch, proc: _FakePopen
 ) -> list[tuple[tuple[object, ...], dict[str, object]]]:
+    """Replace `Popen` with `proc`.
+
+    Also refuse each `os.kill`, `os.killpg`, and `os.getpgid` call that takes
+    the pid of `proc`, or its negative.
+    """
+    _refuse_kernel_calls_on(monkeypatch, proc)
     calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
 
     def factory(*args: object, **kwargs: object) -> _FakePopen:
@@ -139,14 +186,13 @@ def install_group_fakes(
             return
         signals.append((pgid, sig))
 
+    def getpgid(pid: int) -> int:
+        return proc.pid if pid == proc.pid else proc.pid + 1
+
+    _GROUP_FAKES.update((killpg, getpgid))
     monkeypatch.setattr(child_module, "_SUPPORTS_PGROUP", True, raising=False)
     monkeypatch.setattr(child_module.os, "killpg", killpg, raising=False)
-    monkeypatch.setattr(
-        child_module.os,
-        "getpgid",
-        lambda pid: proc.pid if pid == proc.pid else proc.pid + 1,
-        raising=False,
-    )
+    monkeypatch.setattr(child_module.os, "getpgid", getpgid, raising=False)
     return signals
 
 
