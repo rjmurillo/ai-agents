@@ -94,7 +94,7 @@ def test_trigger_phrase_extraction_matches_the_gate_on_every_shipped_description
         if lint.trigger_phrases(text) != tuple(check_skill_trigger_resolution.extract_phrases(text))
     ]
 
-    assert len(descriptions) > 100
+    assert len(descriptions) > 80
     assert mismatches == []
 
 

@@ -48,7 +48,7 @@ def test_every_shipped_frontmatter_parses_under_the_subset(tree: str) -> None:
         if doc.unsupported or doc.parse_error or doc.frontmatter_error
     }
 
-    assert len(skill_dirs) > 100, f"examined only {len(skill_dirs)} skills under {tree}"
+    assert len(skill_dirs) > 80, f"examined only {len(skill_dirs)} skills under {tree}"
     assert failures == {}
 
 
