@@ -66,7 +66,7 @@ Stale context is re-read and re-checked. It is never silently reused.
 
 ## Before and after cases
 
-`tests/evals/skill-scenarios/skillforge.json` holds decision-graded scenarios and
+`evals/skills/skillforge/` holds decision-graded cases, and `before-after.json` holds
 a `before_after` block. Each case compares the prior fixed-depth behavior with
 the Depth Contract on four measures: accepted outcomes, human effort, cost, and
 latency. A figure nobody measured is `unknown`. The fixtures run offline and
