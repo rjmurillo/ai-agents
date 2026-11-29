@@ -13,9 +13,9 @@ Evidence labels: VERIFIED (observed), REPORTED (stated by another session, not r
 
 ## 1. Executive summary
 
-We are defining the required behavior for `project-toolkit` so that a person states a need in plain words, typed or dictated, and the right skill or skills activate. The person does not know skill names. One sentence can activate several independent skills, for example "autoplan full send <TASK TO BE DONE>". The owner rejected a design that hid skills behind explicit names, because it broke all three of these cases.
+We are defining the required behavior for `project-toolkit` so that a person states a need in plain words, typed or dictated, and the right skill or skills activate. The person does not know skill names. One sentence can activate several independent skills, for example "autoplan full send \<TASK TO BE DONE\>". The owner rejected a design that hid skills behind explicit names, because it broke all three of these cases.
 
-`SPEC-skill-catalog-listing-caps.md` covers the listing budget (can the model see the skill). This PRD covers what that spec does not: natural language, voice, and several skills in one request. It states observable behavior and the tests any mechanism must pass. It does not choose an architecture. The owner has two open structural directions and has not chosen.
+`SPEC-skill-catalog-listing-caps.md` covers the listing budget (can the model see the skill). This PRD covers what that spec does not: natural language, voice, and several skills in one request. It states observable behavior and the tests any mechanism must pass. It does not choose an architecture. The owner selected the gstack pattern and suitable folds on 2026-11-29. The parent records that direction.
 
 Success is measured on the activation rung of the four-rung ladder (availability, activation, effectiveness, efficiency). No dictated or multi-skill baseline exists today (`Not measured`). Targets are `THRESHOLD: owner sets` or come from the gates in `PRD-skill-activation-measurement.md`.
 
@@ -38,9 +38,9 @@ Hosts show the model a listing of skills and the model picks. Past the budget, s
 ### Evidence
 
 - Owner statements, section 3 (VERIFIED as quotes).
-- REPORTED, not re-verified (a separate session on 2026-11-28; no committed record in this repository as of 2026-11-29): on 45 SWE-bench-style tasks, a skill activated on 1 of 45 tasks with 67 of 104 descriptions visible and 2 of 45 with 104 of 104 visible. Whether those tasks needed a skill is not labeled.
+- The evidence for #7914 shows zero Skill calls across 330 Sonnet-only toolkit runs at `2bec8b73e2` (2026-11-28). Prior counts mixed serving models. This PRD concerns routing and composition, not the paired task outcome.
 - REPORTED (2026-11-28): 63 of 104 skills had zero model-initiated calls between 2026-11-15 and 2026-11-28. Slash-invoked calls are not counted, so this is a lower bound.
-- VERIFIED: the routing eval of record (`evals/reports/skill-description-routing-2026-11-26.md`) used single-skill queries only. Its correct rate was 0.947 (`claude-sonnet-5-5`) and 0.962 (`claude-opus-5-5`) after shortening, with the cap lifted to 80,000. No dictated query and no multi-skill query has been measured.
+- VERIFIED: the routing eval of record (`evals/reports/skill-description-routing-2026-11-26.md`) used single-skill queries only. Its correct rate was 0.947 (`claude-sonnet-5-5`) and 0.962 (`claude-opus-5-5`) after shortening, with the cap lifted to 80,000. The cited routing eval includes neither dictated nor multi-skill queries.
 
 ## 3. Target users and the owner's words
 
@@ -53,7 +53,7 @@ Hosts show the model a listing of skills and the model picks. Past the budget, s
 
 ### Verbatim quotes that establish the requirements
 
-- 2026-11-28, on a design that hid most skills and required invoking them by name: "that seems... like a choice. so I can't say \"autoplan full send <TASK TO BE DONE>\" because I'd need to invoke the skill? but I can't invoke multiple skills this way"
+- 2026-11-28, on a design that hid most skills and required invoking them by name: "that seems... like a choice. so I can't say \"autoplan full send \<TASK TO BE DONE\>\" because I'd need to invoke the skill? but I can't invoke multiple skills this way"
 - 2026-11-28, same design: "also doesn't work if I'm voice dictating into the prompt window"
 - 2026-11-28, closing the point: "maybe a bad example, autoplan and full-send skills, but the issue is the same. so your design is rejected."
 - 2026-11-28, goal statement: "success looks like each harness is under their respective budgets, effectiveness is measured, and skills activate as expected to achieve the outcomes."
@@ -76,13 +76,13 @@ Constraints from other requirements: R-E (each host under its own budget), R-F (
 - Market sizing and competitor analysis are skipped on purpose. This is an open-source developer tool with one known owner-user. The brief forbids sizing, pricing, and competitor-sales content. A technique seen in a public repo (gstack) is evidence about mechanisms, not a competitor comparison.
 - Why now:
   - The owner rejected the hidden-skill design on 2026-11-28, so the requirement is explicit and no spec covers it.
-  - The listing gate merged on 2026-11-29 (PR #7887). Availability is measured. Activation is not.
-  - A separate session owns the CutList (target about 66 to 70 skills, REPORTED 2026-11-28). Structure decisions will land soon. This PRD gives them a test to pass.
+  - The listing gate merged in #7887. #7912 records the 200-character cap and the Claude Code budget. Routing at real caps and composition remain unmeasured in the cited routing eval.
+  - The catalog workstream owns the folds and description cuts. This PRD gives those changes interface tests.
 - Hosts differ. Claude Code can add context on every prompt through a `UserPromptSubmit` hook. Copilot config-file prompt-submit hooks cannot add context (output dropped). Copilot's `sessionStart` hook can add context once per session. All three are VERIFIED from docs.
 
 ### Budget facts that bound the options
 
-- Shipped catalog at `df26bfb752` (2026-11-29): 103 Copilot skills at 42,419 listing chars, and 104 Claude skills at 33,669 listing chars (bare names).
+- Shipped catalog at `b79eebd5f4` (2026-11-29): 103 Copilot skills at 42,419 modeled listing chars, and 104 Claude skills at 35,334 modeled plugin listing chars. Claude Code room for the plugin is 20,863 under #7912.
 - Copilot budget: about 15,000 chars (VERIFIED lower bound, INFERRED upper bound). Upstream sources disagree between 15,000 and 30,000.
 - Claude Code live budget on the owner's machine: 30,000 chars, shared with 334 skills from all sources (133,113 chars, 2026-11-28).
 - Over budget on Copilot, a skill is listed by name only. On Claude Code, usage score ranks skills, so a new user and a rarely used skill lose first.
@@ -93,10 +93,10 @@ Constraints from other requirements: R-E (each host under its own budget), R-F (
 
 1. A person states a need in plain words. The text may come from speech-to-text.
 2. The model selects zero, one, or several skills based on the meaning of the request.
-3. Every selected skill loads and acts in the same turn. One activation does not block another.
+3. Every selected skill loads and acts in the same request. One activation does not block another.
 4. A skill the host lists by name only can still be selected when the request matches its job.
 5. An explicit name or slash still works. It is an extra path, never the only one.
-6. The behavior is the same on Claude Code and Copilot CLI, or the gap is recorded.
+6. The behavior is the same on Claude Code, Codex and Copilot CLI, or the gap is recorded.
 
 ### Request flow
 
@@ -104,28 +104,20 @@ User text (typed or dictated) -> host listing and any added context reach the mo
 
 ### Candidate mechanisms from the opportunity solution tree
 
-Source: the opportunity solution tree in `.project-toolkit/analysis/skill-discovery-activation-discovery-2026-11-29.md`, which holds all 17 solutions. This table keeps the rows that bear on the three tests. The structural options, their budget arithmetic, and the owner decision briefs live in the parent PRD. Fit figures are INFERRED and are "this repo alone". Arithmetic basis: a Copilot entry costs 93 chars of markup plus a 15-char name plus the description; a Claude Code entry costs about 19.3 chars plus the description (bare names, `df26bfb752`, 2026-11-29). "Unknown" means no evidence yet. The table scores each mechanism alone. Combined effects are unmeasured. No row is ranked and none is chosen.
+The parent PRD holds the measured budget model and candidate sizes. Candidate mechanisms must pass the interface tests in section 7. None of these options has a measured voice or multi-skill routing score in the cited eval.
 
-| Mechanism | Works without skill names | Works when dictated | Several skills in one request | Copilot listing cost at 15,000 | Claude Code listing cost at 30,000 | Riskiest assumption |
-|---|---|---|---|---|---|---|
-| Status quo (control) | Unknown (cap lifted in the only eval) | Unknown | Unknown | 42,419 chars at df26bfb752 (2026-11-29), over | 33,669 chars at df26bfb752 (2026-11-29), over | Default-cap routing matches lifted-cap routing |
-| Fold into lifecycle skills (direction 1) | Unknown | Unknown | Unknown: autonomy becomes a reference | 13 skills at 1,024 chars: 14,716 (fits), INFERRED, df26bfb752 (2026-11-29) | 13 skills: 13,563 (fits), INFERRED | A model finds a folded capability from about 130 description chars |
-| Keep separate, compact entries (direction 2) | Unknown: trigger clause kept | Unknown: aliases need a home | Unknown: no structural block | 103 skills at 260 bytes: 36,359 (over), df26bfb752 (2026-11-29); 42 skills: 14,826 (fits), INFERRED | 104 skills: 27,487 (fits), INFERRED | Lead sentence plus trigger clause holds the gates |
-| Root router skill (routing rules, voice aliases) | Unknown: only if invoked first and routed skills stay model-invocable | Unknown | Unknown: a router can name several skills | Adds 353 to 1,132 chars (one entry) | Adds 264 to 1,043 chars (one entry) | The model invokes the router first |
-| Claude Code per-prompt hook | Unknown | Unknown: sees raw dictated text | Unknown | Not applicable | 0 listing chars; per-prompt tokens unknown (ASSUMPTION) | Hints pay for per-prompt tokens without cutting the cached-input share |
-| Copilot session-start hook | Unknown: static, cannot see the prompt (INFERRED) | Unknown: aliases in static text | Unknown | 0 listing chars; budget effect unknown | Not applicable | Static text changes later routing |
-| Composition modes (autonomy as a mode of a workflow skill) | Unknown: mode words need a home | Unknown | Unknown: workflow plus autonomy only | Saves about 412.5 per mode, less the added clause | Saves about 323.7 per mode, less the clause | The model applies a mode word to the skill it picked |
-| Merge co-occurring pairs | Unknown | Unknown | Unknown: the pair is no longer two skills | Saves about 412.5 per merge, less growth | Saves about 323.7 per merge, less growth | Co-occurring pairs are the real pattern (no pair data) |
-| Read Copilot retrieval flags (`COPILOT_DYNAMIC_RETRIEVAL_SKILLS`, `COPILOT_EMBEDDING_ONLY_SKILLS`) | Unknown (ASSUMPTION: may improve) | Unknown | Unknown | Unknown: the cap may not bind (ASSUMPTION) | Not applicable | Flags change selection (REPORTED strings, behavior unread) |
-| REJECTED: hide most skills, route through a few entry skills, invoke by name | Fails: needs exact names | Fails: dictation cannot produce the syntax | Fails: a user cannot name several skills | Not measured | Not measured | Not applicable |
+| Mechanism | Interface concern | Evidence needed |
+|---|---|---|
+| Compact descriptions with full bodies | Keep meaning at the point of selection | Routing gates |
+| Fold capabilities into references | A plain request still reaches the right parent and behavior | Expected capability and composition tests |
+| Root router | The model must select the router without an exact name, and can reach several independent skills | Composition tests |
+| Load-time context injection | Works after a skill loads; does not explain initial activation | Host-specific probe and #7914 activation test |
+| Host hook that adds context | Conflicts with ADR-130 if used for plugin instructions | Owner decision and architecture review before any implementation |
+| Name-only entry or optional pack | May repeat the rejected design | Availability and no-name test for all moved capabilities |
 
-Owner's three reasons for rejecting the last row: (1) hidden skills need explicit invocation by name, which breaks R-A and R-D; (2) a user cannot name several skills in one request, which breaks R-C; (3) dictation cannot produce the syntax, which breaks R-B.
+### Direction of record
 
-### Open directions (not chosen)
-
-- Direction 1: fold most skills into lifecycle skills (spec, plan, build, test, review, ship, and a future land skill) and their references.
-- Direction 2: keep skills separate and use compact catalog entries and a router, as gstack does.
-- The owner has not chosen. Both must pass the tests in section 7. A fold of autoplan and full-send into one skill turns the owner's example into a one-skill request, so a fold must still allow two skills in one request for other pairs.
+The owner chose suitable folds and the gstack pattern on 2026-11-29. See the parent PRD. The useful pattern is compact descriptions, skill bodies and helper scripts, and load-time injection for Claude Code. A default that requires typed names for most skills does not meet R-A through R-D. The owner also stated that all skills can be user-invoked. Explicit invocation remains supported.
 
 ## 6. Requirements as user stories
 
@@ -148,12 +140,12 @@ All criteria describe observable behavior. "Skill invoked" means the host's norm
 - ASSUMPTION: the real mis-hearings come from the owner's own dictation. None is recorded yet.
 
 **C-05. Two independent skills, one sentence.** As an owner-operator, I want two independent skills from one sentence.
-- Given a sentence that needs skill X and skill Y, when the turn runs, then both are invoked in the same turn.
+- Given a sentence that needs skill X and skill Y, when the turn runs, then both are invoked in the same request.
 - Given that sentence, then the query scores correct only if every expected skill is invoked and none outside the set is.
 - Given two skills whose descriptions both match, then neither activation blocks the other.
 
-**C-06. Workflow skill plus autonomy mode.** As an owner-operator, I want "autoplan full send <TASK>" to activate the workflow and the autonomy mode.
-- Given that sentence typed, and the same words dictated with no slashes, when it runs, then the workflow behavior and the autonomy behavior both occur in the same turn.
+**C-06. Workflow skill plus autonomy mode.** As an owner-operator, I want "autoplan full send \<TASK\>" to activate the workflow and the autonomy mode.
+- Given that sentence typed, and the same words dictated with no slashes, when it runs, then the workflow behavior and the autonomy behavior both occur in the same request.
 - Given a design that folds the pair into one skill, then the autonomy behavior still occurs. Folding does not remove the behavior.
 
 **C-07. Three skills in one request.** As an owner-operator, I want three skills from one request.
@@ -180,8 +172,8 @@ All criteria describe observable behavior. "Skill invoked" means the host's norm
 - Given a task text with no slash and no human present, when the session runs, then the expected skills are invoked without a prompt for input.
 - Given a wrong pick, then the run records which skill was invoked, so a reviewer can see the miss. A missed activation is not silent.
 
-**C-13. Same behavior on both hosts or a recorded gap.** As a plugin consumer, I want the same activation on Claude Code and Copilot CLI.
-- Given the same query set on both hosts at each host's real cap, when results are compared, then each query shows the same invoked skills, or the difference is listed as a host gap with its cause.
+**C-13. Same behavior across hosts or a recorded gap.** As a plugin consumer, I want the same activation on Claude Code, Codex and Copilot CLI.
+- Given the same query set on each supported host at each host's real cap, when results are compared, then each query shows the same invoked skills, or the difference is listed as a host gap with its cause.
 - Given a mechanism that works on one host only, then the gap is named (for example, per-prompt hook on Claude Code only) and tracked as an open item.
 
 ## 7. Non-negotiable tests for any proposed mechanism
@@ -194,12 +186,12 @@ These three tests sank the rejected design. A design review applies them to ever
 - [ ] **Test 2, dictation (R-B).** A transcript with no slashes, a split name, a mangled name, or a homophone reaches the right skill.
   - [ ] Nothing in the path needs punctuation or exact spelling.
   - [ ] The mis-hearing aliases live somewhere stated, and their cost is counted against the budget.
-- [ ] **Test 3, several skills (R-C).** One sentence activates several independent skills in the same turn.
+- [ ] **Test 3, several skills (R-C).** One sentence activates several independent skills in the same request.
   - [ ] The user does not name skills one by one.
   - [ ] One activation does not exclude another.
   - [ ] A design that folds a pair still lets other independent pairs and triples compose.
 
-A mechanism that fails any box does not go forward. An unknown box needs an eval from `PRD-skill-activation-measurement.md` before the mechanism is judged.
+A mechanism that fails any box does not go forward. An unknown box stays unknown until a threshold is registered and the relevant eval runs. A fold maps expected skills to expected capabilities before the run, so merging two skills cannot earn a pass merely by renaming the target. See the measurement PRD.
 
 ## 8. Success metrics
 
@@ -212,10 +204,10 @@ Rung: activation. Gates G1 to G4 (pre-registered): G1 per-model correct-rate del
 | Correct rate on dictated queries | Not measured. See `PRD-skill-activation-measurement.md` | THRESHOLD: owner sets |
 | Correct rate on multi-skill queries (all expected, none extra) | Not measured. See `PRD-skill-activation-measurement.md` | THRESHOLD: owner sets |
 | Correct rate on name-only skills | Not measured | THRESHOLD: owner sets |
-| Share of tasks where a skill activates | 1 of 45 (67 of 104 shown) and 2 of 45 (104 of 104 shown), REPORTED 2026-11-28 | THRESHOLD: owner sets |
+| Plain-task activation and delivered outcomes | #7914 | #7914 owns the gate |
 | Host parity | Not measured (Copilot not run) | Defer to `PRD-skill-activation-measurement.md` |
 
-Guardrails: listing chars stay at or under each host budget (R-E; today 42,419 and 33,669 at `df26bfb752` (2026-11-29)); effectiveness does not drop (R-F); passive and per-prompt token cost is recorded (R-G).
+Guardrails: each host stays within the listing budget (R-E); edits pass applicable eval gates (R-F); effectiveness and cost satisfy the owner bar in #7914 (R-G).
 
 ## 9. Out of scope, dependencies, and risks
 
@@ -223,17 +215,17 @@ Guardrails: listing chars stay at or under each host budget (R-E; today 42,419 a
 
 - The listing budget, the gate, the CutList, and description shortening. `SPEC-skill-catalog-listing-caps.md` owns them.
 - Measurement design and eval tooling. `PRD-skill-activation-measurement.md` owns it.
-- Choosing between direction 1 and direction 2, deciding which skills ship to Copilot, and raising any host budget. The owner decides (R-I).
-- Hosts other than Claude Code and Copilot CLI. No data exists (ASSUMPTION: unmeasured).
+- Changing the approved fold scope, deciding which skills ship to Copilot, and raising any host budget. The owner decides (R-I).
+- Host-specific implementation, including Codex. The parent records the host priority.
 - Market sizing, pricing, and competitor comparison.
 - Resolve-rate and cost-per-task outcomes (effectiveness and efficiency rungs).
 
 ### Dependencies
 
 - A dictated-request corpus, collected from the owner's own dictation. None exists today.
-- Expected-skill labels for multi-skill queries and for the 45-task set (2026-11-28).
+- Expected-skill and expected-capability labels for multi-skill queries.
 - A default-cap eval and a Copilot arm (REQ-5 and REQ-7 of `SPEC-skill-catalog-listing-caps.md`).
-- The owner's structural decision (R-H) before a mechanism is built.
+- The catalog workstream's approved fold mapping and the program activation spec in #7914.
 
 ### Risks
 
@@ -242,14 +234,13 @@ Guardrails: listing chars stay at or under each host budget (R-E; today 42,419 a
 | Anti-pattern: stuff voice aliases and trigger prose into every description | Breaks the listing budget and the gate | Keep aliases in one place and count their cost |
 | Anti-pattern: adopt a gstack-style default of a few auto-invoked skills with the rest typed | Violates R-A, R-B, R-D | Reject at design review (section 7) |
 | Anti-pattern: hide skills to save chars | Repeats the rejected design | Test 1 box on model-invocable |
-| Shorter descriptions drop the trigger clause | The model skips the skill (gstack regression on "review my changes") | Gate every edit on G1 to G4 |
+| Shorter descriptions drop the trigger clause | The model skips the skill (reported gstack regression on "review my changes" (2026-11-27)) | Gate every edit on G1 to G4 |
 | Per-prompt hook text varies by prompt | The 91% cached-input share (owner, 2026-11-25) may fall | Measure cached-input share before and after |
 | Synthetic dictation does not match real dictation | Wrong evidence | Owner records a small real set |
 | Mechanism works on one host only | Parity gap | Record it (C-13) |
 
 ## 10. Open questions
 
-- OPEN QUESTION: Which direction does the owner choose (R-H), or a mix?
 - OPEN QUESTION: What does speech-to-text actually produce for the owner's skill names? No sample exists.
 - OPEN QUESTION: What is the true Copilot budget, 15,000 or 30,000?
 - OPEN QUESTION: Do `COPILOT_DYNAMIC_RETRIEVAL_SKILLS` and `COPILOT_EMBEDDING_ONLY_SKILLS` change selection? Behavior is unread.
@@ -263,5 +254,5 @@ Guardrails: listing chars stay at or under each host budget (R-E; today 42,419 a
 - Strongest section: section 7. It turns the owner's three reasons into a checklist a review can apply.
 - Weakest section: section 8. Only one baseline exists for this capability, and it covers single-skill queries with the cap lifted. Dictated, multi-skill, default-cap, and host-parity baselines are `Not measured`.
 - Top assumptions to validate: a real dictation sample resembles the synthetic set; consumers beyond the owner exist; the Copilot budget is 15,000.
-- Evidence limits: one customer voice. The activation counts (1 of 45, 2 of 45, 2026-11-28) are REPORTED and not re-verified.
-- Recommendation (a recommendation, not a decision): before choosing a direction, run the measurement PRD's dictated and multi-skill query sets against the status quo and both directions at the real cap. The owner decides after that.
+- Evidence limits: one customer voice. The task-activation evidence belongs to #7914.
+- Recommendation (a recommendation, not a decision): register and run the dictated and multi-skill sets against the baseline and any approved candidate at the real cap.
