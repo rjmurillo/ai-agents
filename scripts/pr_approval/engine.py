@@ -194,7 +194,12 @@ def _identity_stops(snapshot: Snapshot, registry: Registry) -> list[str]:
 def _review_stops(snapshot: Snapshot, registry: Registry) -> list[str]:
     reasons: list[str] = []
     effective: dict[int, str] = {}
-    for review in snapshot.reviews.items:
+    # Oldest first, so the latest decision wins. At equal timestamps the veto sorts
+    # last: a tie never lets an approval clear a change request.
+    ordered = sorted(
+        snapshot.reviews.items, key=lambda r: (r.submitted_at or "", r.state != "APPROVED")
+    )
+    for review in ordered:
         if review.reviewer_id is None:
             # Unknown identity counts as human for vetoes, never for clearance.
             if review.state == "CHANGES_REQUESTED":
@@ -221,12 +226,15 @@ def _check_stops(snapshot: Snapshot) -> list[str]:
     for required in snapshot.required_checks.items:
         if required.context is None:
             return ["REQUIRED_CHECK_NOT_GREEN"]
+        if required.app_id is None:
+            # Without a bound publisher any app could report this context.
+            return ["REQUIRED_CHECK_UNBOUND"]
         matches = [
             result
             for result in snapshot.check_results.items
             if result.context == required.context
             and result.head_sha == snapshot.head_sha
-            and (required.app_id is None or result.app_id == required.app_id)
+            and result.app_id == required.app_id
         ]
         # Every same-publisher result for the head must be success.
         if not matches or any(result.conclusion != "success" for result in matches):

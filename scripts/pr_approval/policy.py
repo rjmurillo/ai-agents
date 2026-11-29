@@ -155,6 +155,12 @@ def _parse_selector(raw: object, where: str) -> Selector:
     )
 
 
+def _require_allow_paths(effect: str, selector: Selector, where: str) -> None:
+    """Without paths an allow rule would cover every unprotected path."""
+    if effect == "allow" and selector.paths is None:
+        raise PolicyError(f"{where}: an allow rule must declare 'paths'")
+
+
 def _parse_rule(raw: object, index: int, repo_mode: str) -> Rule:
     where = f"rules[{index}]"
     table = _check_keys(raw, _RULE_KEYS, where)
@@ -178,7 +184,9 @@ def _parse_rule(raw: object, index: int, repo_mode: str) -> Rule:
             raise PolicyError(f"{where}.classifier is unknown: {classifier!r}")
     elif classifier is not None:
         raise PolicyError(f"{where}.classifier is only valid with effect 'classify'")
-    return Rule(rule_id, mode, effect, _parse_selector(table["all"], f"{where}.all"), classifier)
+    selector = _parse_selector(table["all"], f"{where}.all")
+    _require_allow_paths(effect, selector, where)
+    return Rule(rule_id, mode, effect, selector, classifier)
 
 
 def parse_policy(data: bytes) -> Policy:
@@ -197,6 +205,8 @@ def parse_policy(data: bytes) -> Policy:
         raise PolicyError("policy is missing 'budget'")
     protected = _check_keys(raw.get("protected", {}), _PROTECTED_KEYS, "protected")
     extra = protected.get("extra_paths", [])
+    if not isinstance(extra, list):
+        raise PolicyError("protected.extra_paths must be a list of globs")
     extra_paths = _globs(extra, "protected.extra_paths") if extra else ()
     rules_raw = raw.get("rules", [])
     if not isinstance(rules_raw, list):

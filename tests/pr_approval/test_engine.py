@@ -13,7 +13,10 @@ from tests.pr_approval.fixtures import (
     HUMAN,
     POLICY_TOML,
     REGISTRY_TOML,
+    T1,
+    T2,
     golden,
+    review,
     run,
 )
 
@@ -82,27 +85,25 @@ HARD_STOP_CASES = [
     ),
     (
         "human changes requested",
-        lambda r: r["reviews"]["items"].append(
-            {"reviewer_id": HUMAN, "state": "CHANGES_REQUESTED"}
-        ),
+        lambda r: r["reviews"]["items"].append(review(HUMAN, "CHANGES_REQUESTED")),
         "HUMAN_CHANGES_REQUESTED",
     ),
     (
         "unknown reviewer veto counts as human",
-        lambda r: r["reviews"]["items"].append({"state": "CHANGES_REQUESTED"}),
+        lambda r: r["reviews"]["items"].append(review(None, "CHANGES_REQUESTED")),
         "HUMAN_CHANGES_REQUESTED",
     ),
     (
         "bot changes requested",
-        lambda r: r["reviews"]["items"].append({"reviewer_id": BOT, "state": "CHANGES_REQUESTED"}),
+        lambda r: r["reviews"]["items"].append(review(BOT, "CHANGES_REQUESTED")),
         "BOT_CHANGES_REQUESTED",
     ),
     (
         "comment does not clear veto",
         lambda r: r["reviews"]["items"].extend(
             [
-                {"reviewer_id": HUMAN, "state": "CHANGES_REQUESTED"},
-                {"reviewer_id": HUMAN, "state": "COMMENTED"},
+                review(HUMAN, "CHANGES_REQUESTED", T1),
+                review(HUMAN, "COMMENTED", T2),
             ]
         ),
         "HUMAN_CHANGES_REQUESTED",
@@ -111,15 +112,15 @@ HARD_STOP_CASES = [
         "dismissed later approval leaves earlier veto",
         lambda r: r["reviews"]["items"].extend(
             [
-                {"reviewer_id": HUMAN, "state": "CHANGES_REQUESTED"},
-                {"reviewer_id": HUMAN, "state": "DISMISSED"},
+                review(HUMAN, "CHANGES_REQUESTED", T1),
+                review(HUMAN, "DISMISSED", T2),
             ]
         ),
         "HUMAN_CHANGES_REQUESTED",
     ),
     (
         "unknown review state",
-        lambda r: r["reviews"]["items"].append({"reviewer_id": HUMAN, "state": "SUPER_APPROVED"}),
+        lambda r: r["reviews"]["items"].append(review(HUMAN, "SUPER_APPROVED")),
         "EVIDENCE_INCOMPLETE",
     ),
     (
@@ -216,15 +217,15 @@ def test_hard_stop_holds(name: str, mutate, reason: str) -> None:
 def test_approval_from_same_reviewer_clears_veto() -> None:
     raw = golden()
     raw["reviews"]["items"] = [
-        {"reviewer_id": HUMAN, "state": "CHANGES_REQUESTED"},
-        {"reviewer_id": HUMAN, "state": "APPROVED"},
+        review(HUMAN, "CHANGES_REQUESTED", T1),
+        review(HUMAN, "APPROVED", T2),
     ]
     assert run(raw).verdict == "WOULD_APPROVE"
 
 
 def test_dismissed_veto_does_not_count() -> None:
     raw = golden()
-    raw["reviews"]["items"] = [{"reviewer_id": HUMAN, "state": "DISMISSED"}]
+    raw["reviews"]["items"] = [review(HUMAN, "DISMISSED")]
     assert run(raw).verdict == "WOULD_APPROVE"
 
 
@@ -312,10 +313,12 @@ def test_file_path_missing_holds() -> None:
     assert "FILES_INCOMPLETE" in run(raw).reasons
 
 
-def test_unknown_identity_comment_is_ignored() -> None:
+def test_unknown_identity_comment_holds() -> None:
     raw = golden()
-    raw["reviews"]["items"] = [{"state": "COMMENTED"}]
-    assert run(raw).verdict == "WOULD_APPROVE"
+    raw["reviews"]["items"] = [review(None, "COMMENTED")]
+    decision = run(raw)
+    assert decision.verdict == "HOLD"
+    assert "EVIDENCE_INCOMPLETE" in decision.reasons
 
 
 def _required(raw: dict) -> dict:
@@ -390,7 +393,6 @@ def test_malformed_evidence_holds(name: str, mutate, reason: str) -> None:
 def test_null_optional_fields_are_not_malformed() -> None:
     raw = golden()
     _file(raw)["previous_path"] = None
-    _required(raw)["app_id"] = None
     assert run(raw).verdict == "WOULD_APPROVE"
 
 

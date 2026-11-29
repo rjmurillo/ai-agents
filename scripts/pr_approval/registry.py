@@ -27,18 +27,32 @@ class Registry:
     agent_accounts: frozenset[int]
     bot_accounts: frozenset[int]
     approver_principals: frozenset[int]
-    alias_groups: tuple[frozenset[int], ...]
+    alias_groups: tuple[frozenset[int], ...]  # Pairwise disjoint: see ``merge_alias_groups``.
 
     def principal(self, account_id: int) -> frozenset[int]:
         """Return every ID registered as the same principal as ``account_id``."""
-        group = {account_id}
         for aliases in self.alias_groups:
             if account_id in aliases:
-                group |= aliases
-        return frozenset(group)
+                return aliases
+        return frozenset({account_id})
 
     def is_bot(self, account_id: int) -> bool:
         return account_id in self.bot_accounts or account_id in self.agent_accounts
+
+
+def merge_alias_groups(groups: list[frozenset[int]]) -> tuple[frozenset[int], ...]:
+    """Merge groups that share any ID until the groups are pairwise disjoint."""
+    merged: list[set[int]] = []
+    for group in groups:
+        current = set(group)
+        disjoint: list[set[int]] = []
+        for existing in merged:
+            if existing & current:
+                current |= existing
+            else:
+                disjoint.append(existing)
+        merged = [*disjoint, current]
+    return tuple(frozenset(group) for group in merged)
 
 
 def _id(value: object, where: str) -> int:
@@ -91,5 +105,5 @@ def parse_registry(data: bytes) -> Registry:
         agent_accounts=lists["agent_accounts"],
         bot_accounts=lists["bot_accounts"],
         approver_principals=lists["approver_principals"],
-        alias_groups=tuple(groups),
+        alias_groups=merge_alias_groups(groups),
     )

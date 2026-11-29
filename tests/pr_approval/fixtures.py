@@ -17,6 +17,8 @@ AGENT = 5005
 REPO = 77
 HEAD = "a" * 40
 CHECK_APP = 15368
+T1 = "2026-01-01T00:00:00Z"
+T2 = "2026-01-02T00:00:00Z"
 
 POLICY_TOML = """
 schema_version = 1
@@ -87,7 +89,16 @@ def golden() -> dict:
                 ],
             },
             "labels": {"complete": True, "items": [{"name": "documentation"}]},
-            "reviews": {"complete": True, "items": []},
+            "reviews": {
+                "complete": True,
+                "items": [
+                    {
+                        "reviewer_id": HUMAN,
+                        "state": "COMMENTED",
+                        "submitted_at": "2025-12-31T00:00:00Z",
+                    }
+                ],
+            },
             "review_threads": {"complete": True, "unresolved": 0},
             "checks": {
                 "required": {
@@ -109,6 +120,14 @@ def golden() -> dict:
             "stops": {"repository": False},
         }
     )
+
+
+def review(reviewer_id: int | None, state: str, submitted_at: str = T1) -> dict:
+    """One review item. ``reviewer_id=None`` omits the field."""
+    item: dict = {"state": state, "submitted_at": submitted_at}
+    if reviewer_id is not None:
+        item["reviewer_id"] = reviewer_id
+    return item
 
 
 def run(

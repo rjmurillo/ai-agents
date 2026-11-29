@@ -7,7 +7,7 @@ import pytest
 from scripts.pr_approval import engine
 from scripts.pr_approval.classifier import ClassifierResult
 from scripts.pr_approval.engine import evaluate, evidence_fingerprint
-from scripts.pr_approval.policy import parse_policy
+from scripts.pr_approval.policy import PolicyError, parse_policy
 from scripts.pr_approval.registry import parse_registry
 from scripts.pr_approval.snapshot import parse_snapshot
 from tests.pr_approval.fixtures import POLICY_TOML, REGISTRY_TOML, golden, run
@@ -214,4 +214,5 @@ def test_rule_without_paths_selector() -> None:
         '\n[[rules]]\nid = "small"\nmode = "observe"\neffect = "allow"\n'
         "[rules.all]\nmax_files = 5\n"
     )
-    assert run(golden(), policy_toml=_with_rule(extra)).reasons == ("AMBIGUOUS_RULES",)
+    with pytest.raises(PolicyError, match="allow rule must declare 'paths'"):
+        run(golden(), policy_toml=_with_rule(extra))

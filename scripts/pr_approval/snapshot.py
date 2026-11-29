@@ -57,6 +57,7 @@ class Review:
     reviewer_id: int | None
     state: str | None
     commit_id: str | None
+    submitted_at: str | None
 
 
 @dataclass(frozen=True)
@@ -111,6 +112,12 @@ class Snapshot:
     repo_stop: bool | None
 
 
+class _Timestamp(str):
+    """Marker type: a string in the exact form ``YYYY-MM-DDTHH:MM:SSZ``."""
+
+
+_TIMESTAMP_SHAPE = "dddd-dd-ddTdd:dd:ddZ"
+
 _FILE_TYPES: dict[str, type] = {
     "path": str,
     "previous_path": str,
@@ -122,35 +129,73 @@ _FILE_TYPES: dict[str, type] = {
     "touches_code_fence": bool,
 }
 _LABEL_TYPES: dict[str, type] = {"name": str}
-_REVIEW_TYPES: dict[str, type] = {"reviewer_id": int, "state": str, "commit_id": str}
+_REVIEW_TYPES: dict[str, type] = {
+    "reviewer_id": int,
+    "state": str,
+    "commit_id": str,
+    "submitted_at": _Timestamp,
+}
 _REQUIRED_TYPES: dict[str, type] = {"context": str, "app_id": int}
 _RESULT_TYPES: dict[str, type] = {"context": str, "app_id": int, "conclusion": str, "head_sha": str}
 
 
-def _well_typed(item: dict[str, Any], types: dict[str, type]) -> bool:
-    """A present, non-null field of the wrong type makes the item malformed."""
+# Keys whose absence or null makes an item unusable as evidence. Other keys may
+# be null: the engine holds on them where they matter.
+_FILE_REQUIRED = frozenset({"path", "status"})
+_LABEL_REQUIRED = frozenset({"name"})
+_REVIEW_REQUIRED = frozenset({"reviewer_id", "state", "submitted_at"})
+_REQUIRED_CHECK_REQUIRED = frozenset({"context"})
+_RESULT_REQUIRED = frozenset({"context", "conclusion", "head_sha"})
+
+
+def is_timestamp(value: object) -> bool:
+    """True only for a string shaped ``YYYY-MM-DDTHH:MM:SSZ`` with ASCII digits."""
+    if not isinstance(value, str) or len(value) != len(_TIMESTAMP_SHAPE):
+        return False
+    for char, shape in zip(value, _TIMESTAMP_SHAPE, strict=True):
+        if shape == "d":
+            if char not in "0123456789":
+                return False
+        elif char != shape:
+            return False
+    return True
+
+
+def _field_ok(value: object, expected: type) -> bool:
+    if expected is int:
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected is _Timestamp:
+        return is_timestamp(value)
+    if expected is str:
+        return isinstance(value, str) and bool(value)
+    return isinstance(value, bool)
+
+
+def _well_typed(item: dict[str, Any], types: dict[str, type], required: frozenset[str]) -> bool:
+    """A required key that is absent or null, or any field of the wrong type, is malformed."""
     for key, expected in types.items():
         value = item.get(key)
         if value is None:
+            if key in required:
+                return False
             continue
-        if expected is int and (isinstance(value, bool) or not isinstance(value, int)):
-            return False
-        if expected is str and (not isinstance(value, str) or not value):
-            return False
-        if expected is bool and not isinstance(value, bool):
+        if not _field_ok(value, expected):
             return False
     return True
 
 
 def _section(
-    raw: object, build: Callable[[dict[str, Any]], T], types: dict[str, type]
+    raw: object,
+    build: Callable[[dict[str, Any]], T],
+    types: dict[str, type],
+    required: frozenset[str],
 ) -> Section[T]:
     """Parse one evidence list. Any malformed item marks the section incomplete."""
     table = _table(raw)
     items = _items(table)
     if items is None:
         return Section(False, ())
-    complete = table.get("complete") is True and all(_well_typed(i, types) for i in items)
+    complete = table.get("complete") is True and all(_well_typed(i, types, required) for i in items)
     return Section(complete, tuple(build(item) for item in items))
 
 
@@ -190,16 +235,24 @@ def parse_snapshot(raw: object) -> Snapshot:
                 touches_code_fence=_bool(f.get("touches_code_fence")),
             ),
             _FILE_TYPES,
+            _FILE_REQUIRED,
         ),
         labels=_section(
-            root.get("labels"), lambda item: Label(_str(item.get("name"))), _LABEL_TYPES
+            root.get("labels"),
+            lambda item: Label(_str(item.get("name"))),
+            _LABEL_TYPES,
+            _LABEL_REQUIRED,
         ),
         reviews=_section(
             root.get("reviews"),
             lambda r: Review(
-                _int(r.get("reviewer_id")), _str(r.get("state")), _str(r.get("commit_id"))
+                _int(r.get("reviewer_id")),
+                _str(r.get("state")),
+                _str(r.get("commit_id")),
+                r.get("submitted_at") if is_timestamp(r.get("submitted_at")) else None,
             ),
             _REVIEW_TYPES,
+            _REVIEW_REQUIRED,
         ),
         unresolved_threads=_int(threads.get("unresolved")),
         threads_complete=threads.get("complete") is True,
@@ -207,6 +260,7 @@ def parse_snapshot(raw: object) -> Snapshot:
             checks.get("required"),
             lambda c: RequiredCheck(_str(c.get("context")), _int(c.get("app_id"))),
             _REQUIRED_TYPES,
+            _REQUIRED_CHECK_REQUIRED,
         ),
         check_results=_section(
             checks.get("results"),
@@ -217,6 +271,7 @@ def parse_snapshot(raw: object) -> Snapshot:
                 _str(c.get("head_sha")),
             ),
             _RESULT_TYPES,
+            _RESULT_REQUIRED,
         ),
         repo_stop=_bool(stops.get("repository")),
     )
