@@ -73,9 +73,11 @@ def _assert_group_dead(pgid: int) -> None:
 
 
 def _reap_group(pids: list[int]) -> None:
+    """Kill each group that a test child still leads; a freed pid may name another group."""
     for pid in pids:
         with contextlib.suppress(ProcessLookupError):
-            os.killpg(pid, signal.SIGKILL)
+            if os.getpgid(pid) == pid and pid != os.getpgrp():
+                os.killpg(pid, signal.SIGKILL)
 
 
 def _expect(sig: int):

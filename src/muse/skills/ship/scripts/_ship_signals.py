@@ -113,8 +113,31 @@ def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> Non
     """Kill ``child``; when ``cancel`` is set, record any signal first and kill its whole process group."""
     if cancel is not None:
         cancel.defer()
-        with contextlib.suppress(OSError):  # ESRCH: gone; EPERM: only zombies left
-            os.killpg(child.pid, signal.SIGKILL)
+        pgid = _own_child_group(child)
+        if pgid is not None:
+            with contextlib.suppress(OSError):  # ESRCH: gone; EPERM: only zombies left
+                os.killpg(pgid, signal.SIGKILL)
     child.kill()
+
+
+def _own_child_group(child: subprocess.Popen[str]) -> int | None:
+    """Return the process group ``child`` leads, or None when a group kill is unsafe.
+
+    A reaped child's pid is free, so the kernel can give it to an unrelated process
+    that leads its own group. A child that never called setsid shares a group with
+    someone else. The caller's own group holds the agent session. In each case the
+    group is not one this process started, and only ``child.kill()`` runs (issue #7907).
+    An exited child that ``Popen`` did not reap yet is a zombie that keeps its pid,
+    so its group is still safe to kill.
+    """
+    if child.returncode is not None:
+        return None
+    try:
+        pgid = os.getpgid(child.pid)
+    except OSError:
+        return None
+    if pgid != child.pid or pgid == os.getpgrp():
+        return None
+    return pgid
     if os.name == "nt":  # pragma: no cover - join the reader threads, as subprocess.run does
         child.communicate()

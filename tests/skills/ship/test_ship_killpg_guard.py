@@ -1,0 +1,133 @@
+"""``kill_child`` sends a group kill only to a live group that the child leads (issue #7907).
+
+A group kill that reaches the wrong group ends every process in it. These tests
+record ``os.killpg`` calls through a stub, so no real group kill runs against a
+group the test did not create.
+"""
+
+from __future__ import annotations
+
+import os
+import signal
+import subprocess
+import sys
+
+import pytest
+
+posix_only = pytest.mark.skipif(os.name == "nt", reason="process groups are POSIX only")
+pytestmark = posix_only
+
+_SLEEPER = [sys.executable, "-c", "import time; time.sleep(60)"]
+
+
+def _record_killpg(monkeypatch, signals) -> list[tuple[int, int]]:
+    """Replace ``os.killpg`` in ``_ship_signals`` with a recorder that sends nothing."""
+    calls: list[tuple[int, int]] = []
+    monkeypatch.setattr(signals.os, "killpg", lambda pgid, sig: calls.append((pgid, sig)))
+    return calls
+
+
+class _FakeChild:
+    """A child stand-in whose pid the test chooses. ``kill`` only records."""
+
+    def __init__(self, pid: int) -> None:
+        self.pid = pid
+        self.returncode = None
+        self.killed = False
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+class TestKillChildGroupGuard:
+    def test_a_reaped_child_gets_no_group_kill(self, scripts, monkeypatch):
+        """Path 1: the pid of a reaped child is free for reuse by an unrelated group."""
+        signals = scripts[0]._signals
+        child = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+        child.wait()
+        calls = _record_killpg(monkeypatch, signals)
+        with signals.Cancellation() as cancel:
+            signals.kill_child(child, cancel)
+        assert calls == []
+
+    def test_a_child_that_leads_no_group_gets_no_group_kill(self, scripts, monkeypatch):
+        """Path 2: a child started without setsid shares this process's group."""
+        signals = scripts[0]._signals
+        calls = _record_killpg(monkeypatch, signals)
+        child = subprocess.Popen(_SLEEPER)
+        try:
+            with signals.Cancellation() as cancel:
+                signals.kill_child(child, cancel)
+            assert calls == []
+            assert child.wait(timeout=10) == -signal.SIGKILL
+        finally:
+            child.kill()
+            child.wait(timeout=10)
+
+    def test_the_callers_own_group_gets_no_group_kill(self, scripts, monkeypatch):
+        """Path 3: a pid that names the caller's own group never reaches ``killpg``."""
+        signals = scripts[0]._signals
+        calls = _record_killpg(monkeypatch, signals)
+        own = os.getpgrp()
+        monkeypatch.setattr(signals.os, "getpgid", lambda _pid: own)
+        child = _FakeChild(own)
+        with signals.Cancellation() as cancel:
+            signals.kill_child(child, cancel)
+        assert calls == []
+        assert child.killed
+
+    def test_a_pid_with_no_process_gets_no_group_kill(self, scripts, monkeypatch):
+        signals = scripts[0]._signals
+        calls = _record_killpg(monkeypatch, signals)
+
+        def gone(_pid):
+            raise ProcessLookupError
+
+        monkeypatch.setattr(signals.os, "getpgid", gone)
+        child = _FakeChild(4_000_000)
+        with signals.Cancellation() as cancel:
+            signals.kill_child(child, cancel)
+        assert calls == []
+        assert child.killed
+
+    def test_a_live_group_leader_gets_the_group_kill(self, scripts, monkeypatch):
+        signals = scripts[0]._signals
+        calls = _record_killpg(monkeypatch, signals)
+        child = subprocess.Popen(_SLEEPER, start_new_session=True)
+        try:
+            with signals.Cancellation() as cancel:
+                signals.kill_child(child, cancel)
+            assert calls == [(child.pid, signal.SIGKILL)]
+            assert child.wait(timeout=10) == -signal.SIGKILL
+        finally:
+            child.kill()
+            child.wait(timeout=10)
+
+
+class TestRunCleanupAfterReap:
+    def test_a_signal_after_communicate_reaped_the_child_sends_no_group_kill(
+        self, scripts, monkeypatch
+    ):
+        """Path 1 through ``run``: the cleanup handler runs after ``communicate`` reaped the child."""
+        common = scripts[0]
+        calls = _record_killpg(monkeypatch, common._signals)
+
+        class InterruptAfterReap(subprocess.Popen):
+            def communicate(self, *args, **kwargs):
+                result = super().communicate(*args, **kwargs)
+                assert self.returncode is not None
+                raise KeyboardInterrupt
+                return result  # pragma: no cover
+
+        monkeypatch.setattr(common.subprocess, "Popen", InterruptAfterReap)
+        with pytest.raises(KeyboardInterrupt):
+            common.run([sys.executable, "-c", "pass"], group=True)
+        assert calls == []
+
+    def test_a_spawn_failure_sends_no_group_kill(self, scripts, monkeypatch):
+        """Path 2 at spawn: ``Popen`` fails after the fork, so no child reaches the cleanup."""
+        common = scripts[0]
+        calls = _record_killpg(monkeypatch, common._signals)
+        done = common.run(["/nonexistent-ship-binary-7907"], group=True)
+        assert done.returncode == 127
+        assert calls == []
