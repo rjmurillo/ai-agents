@@ -50,7 +50,10 @@ def test_capture_drops_an_unconvertible_number(bad: object) -> None:
     assert capture.rows[0]["ts"] is None
 
 
-@pytest.mark.parametrize("stamp", [EPOCH_SECONDS, EPOCH_MILLIS])
+@pytest.mark.parametrize(
+    "stamp",
+    [pytest.param(EPOCH_SECONDS, id="seconds"), pytest.param(EPOCH_MILLIS, id="millis")],
+)
 def test_gemini_numeric_timestamp_exports_an_iso_string(tmp_path: Path, stamp: float) -> None:
     gemini = make_gemini_home(
         tmp_path, [{"type": "USER_INPUT", "content": "q", "timestamp": stamp}]
@@ -67,7 +70,10 @@ def test_gemini_numeric_timestamp_exports_an_iso_string(tmp_path: Path, stamp: f
     assert abs(parsed.timestamp() - EPOCH_SECONDS) < 1
 
 
-@pytest.mark.parametrize("stamp", [EPOCH_SECONDS, EPOCH_MILLIS])
+@pytest.mark.parametrize(
+    "stamp",
+    [pytest.param(EPOCH_SECONDS, id="seconds"), pytest.param(EPOCH_MILLIS, id="millis")],
+)
 def test_t3_numeric_timestamp_exports_an_iso_string(stamp: float) -> None:
     """A numeric `created_at` reaches capture when the column has numeric affinity."""
     capture = CorpusCapture()
