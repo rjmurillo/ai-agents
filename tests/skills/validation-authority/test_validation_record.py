@@ -1,7 +1,7 @@
 """Tests for the build Phase 2b decision-record validator (issue #5387).
 
 `validation_record.py` checks the provenance-and-authority record that
-`analysis-provenance` and `validation-authority` write before `/build` Phase 3
+`evidence-provenance` and `validation-authority` write before `/build` Phase 3
 edits a validation target. Each test drives the validator on a real record, so
 each REQ-041 rule is an assertion on output, not on prose. The TASK-050
 fixture table's seven rows are covered here on the record-validator side; the
