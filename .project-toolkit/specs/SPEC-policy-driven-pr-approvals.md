@@ -114,6 +114,7 @@ Resolve overlap as hold first. Multiple eligible approval rules hold as ambiguou
 - Protect security-action paths and approval trust roots.
 - Include workflow actions, smoke pins, credentials, hooks, and policy code.
 - Do not read CODEOWNERS. The repository has one maintainer, so owner entries carry no review signal.
+- Still hold edits to CODEOWNERS files. The enforcement-closure CI gate reads them.
 - Union trusted security path inventories with fixed exclusions. Policy can only add exclusions.
 - Hold known same-identity authors, including registered aliases and delegated identities.
 - Hold when author provenance is missing, ambiguous, or conflicts with trusted records.
