@@ -1,7 +1,7 @@
 ---
 name: evidence-provenance
 version: 1.0.0
-description: "Decide whether evidence is independent or the same loop twice, whether a named check ran, and whether a file is upstream, local, or vendored. Use when you say `is this independent evidence`, `closed loop`, or `who owns this validator`. Do NOT use to report progress (use the voice rule) or pick the governing validator (use validation-authority)."
+description: "Decide if evidence is independent, a check ran, or who owns a file. Use for `independent evidence`, `closed loop`, `who owns this validator`. Do NOT use to pick a validator (use validation-authority)."
 license: Apache-2.0
 user-invocable: true
 metadata:
