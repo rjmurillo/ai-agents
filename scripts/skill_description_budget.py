@@ -432,7 +432,7 @@ def _tighten(path: Path, config: BudgetConfig, results: list[RootResult]) -> int
 
 
 def run_budget_file(
-    path: Path, *, top: int, output_format: str = "human", tighten_file: bool = False
+    path: Path, *, top: int, output_format: str = "human", tighten: bool = False
 ) -> int:
     """Gate every root in a budget file. Relative roots resolve against the repo root."""
     try:
@@ -441,7 +441,7 @@ def run_budget_file(
     except BudgetFileError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
-    if tighten_file:
+    if tighten:
         return _tighten(path, config, results)
     failed = any(not r.passed for r in results)
     if output_format == "json":
@@ -465,7 +465,7 @@ def main(argv: list[str] | None = None) -> int:
             args.budget_file,
             top=args.top,
             output_format=args.output_format,
-            tighten_file=args.tighten,
+            tighten=args.tighten,
         )
     if args.tighten:
         print("error: --tighten needs --budget-file", file=sys.stderr)

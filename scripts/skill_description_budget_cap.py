@@ -30,8 +30,8 @@ LOCAL_COMMAND = (
 )
 REBUILD_COMMAND = "uv run python build/scripts/build_all.py"
 EDIT_HINT = (
-    "Shipped skills: edit templates/skills/<name>.SKILL.md.tmpl, then run "
-    f"`{REBUILD_COMMAND}`. Repo-local skills: edit .claude/skills/<name>/SKILL.md."
+    "Edit templates/skills/<name>.SKILL.md.tmpl, then run "
+    f"`{REBUILD_COMMAND}`. A SKILL.md is generated: never edit it by hand."
 )
 
 
@@ -158,6 +158,13 @@ def cap_lines(result: CapResult | None) -> list[str]:
             lines.append(
                 f"    {v.name}: {v.chars} chars, {v.chars - result.max_chars} over ({why})"
             )
+    # Over the ceiling with nothing named: this root gained an over-cap description
+    # that another root grandfathered (a skill copied or promoted into this tree).
+    which = (
+        "each named description"
+        if result.violations
+        else "over-cap descriptions in this root, until the count is at the ceiling,"
+    )
     if result.over_ceiling and result.ceiling is not None:
         lines.append(
             f"  {result.over_cap} over-cap description(s) is {result.over_cap - result.ceiling} "
@@ -166,7 +173,7 @@ def cap_lines(result: CapResult | None) -> list[str]:
     lines.extend(
         [
             "  How to fix:",
-            f"    1. Cut each named description to {result.max_chars} chars or fewer. {EDIT_HINT}",
+            f"    1. Cut {which} to {result.max_chars} chars or fewer. {EDIT_HINT}",
             f"    2. Check before you push: `{LOCAL_COMMAND}`",
             "    Never add to `description_cap.grandfathered` or raise a ceiling.",
         ]
@@ -221,7 +228,7 @@ def tighten_file(path: Path, cap: DescriptionCap, results: dict[str, CapResult])
         return None
     stale = stale_grandfathered(cap, results.values())
     data = json.loads(path.read_text(encoding="utf-8"))
-    entries = data["description_cap"]["grandfathered"]
+    entries = data["description_cap"].get("grandfathered", {})
     for name in stale:
         entries.pop(name, None)
     for root, result in results.items():

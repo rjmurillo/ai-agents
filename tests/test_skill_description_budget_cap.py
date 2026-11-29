@@ -177,6 +177,25 @@ def test_over_cap_count_above_the_ceiling_fails(tmp_path, monkeypatch, capsys):
     assert "The ceiling only goes down." in err
 
 
+def test_over_ceiling_with_no_named_description_says_what_to_cut(tmp_path, monkeypatch, capsys):
+    """A grandfathered skill copied into a root raises that root's count, names nothing."""
+    a = _text(300, "a")
+    path = _repo(
+        tmp_path,
+        monkeypatch,
+        {"alpha": a},
+        grandfathered={"alpha": cap_check.fingerprint(a)},
+        ceiling=0,
+    )
+
+    assert _run(path) == budget.EXIT_OVER_BUDGET
+    err = capsys.readouterr().err
+    assert "1 over-cap description(s) is 1 above the ceiling of 0" in err
+    assert "Cut over-cap descriptions in this root" in err
+    assert "each named description" not in err
+    assert "templates/skills/<name>.SKILL.md.tmpl" in err
+
+
 def test_over_cap_count_equal_to_the_ceiling_passes(tmp_path, monkeypatch):
     a = _text(300, "a")
     path = _repo(
@@ -303,6 +322,42 @@ def test_tighten_never_raises_a_ceiling_or_adds_one(tmp_path, monkeypatch):
     assert data["description_cap"]["grandfathered"] == {"keep": cap_check.fingerprint(keep)}
 
 
+def test_tighten_keeps_an_entry_that_only_one_root_still_needs(tmp_path, monkeypatch):
+    both, local = _text(300, "b"), _text(300, "l")
+    path = _repo(
+        tmp_path,
+        monkeypatch,
+        {"both": both},
+        grandfathered={
+            "both": cap_check.fingerprint(both),
+            "gone": "0123456789abcdef",
+            "local": cap_check.fingerprint(local),
+        },
+        ceiling=5,
+        roots=(_ROOT_CLAUDE, _ROOT_SRC_CLAUDE),
+    )
+    _write_skill(tmp_path / _ROOT_CLAUDE, "local", local)
+
+    assert _run(path, "--tighten") == budget.EXIT_OK
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert sorted(data["description_cap"]["grandfathered"]) == ["both", "local"]
+    assert data["roots"][_ROOT_CLAUDE]["max_over_cap_descriptions"] == 2
+    assert data["roots"][_ROOT_SRC_CLAUDE]["max_over_cap_descriptions"] == 1
+    assert _run(path) == budget.EXIT_OK
+
+
+def test_tighten_accepts_a_cap_with_no_grandfather_map(tmp_path, monkeypatch):
+    path = _repo(tmp_path, monkeypatch, {"alpha": _text(10)}, ceiling=4)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["description_cap"]["grandfathered"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert _run(path, "--tighten") == budget.EXIT_OK
+    after = json.loads(path.read_text(encoding="utf-8"))
+    assert after["roots"][_ROOT_SRC_CLAUDE]["max_over_cap_descriptions"] == 0
+    assert "grandfathered" not in after["description_cap"]
+
+
 def test_tighten_refuses_a_tree_that_fails_the_cap(tmp_path, monkeypatch, capsys):
     path = _repo(tmp_path, monkeypatch, {"alpha": _text(_CAP + 1)})
     before = path.read_text(encoding="utf-8")
@@ -326,7 +381,26 @@ def test_tighten_needs_a_budget_file_with_a_cap(tmp_path, monkeypatch, capsys):
     assert "needs a 'description_cap'" in capsys.readouterr().err
 
 
-def test_live_tree_passes_the_cap_with_only_known_grandfather_entries():
+# The ratchet's starting point, measured 2026-11-29. These bounds only move down:
+# lower them when `--tighten` lowers the budget file. Raising one, or the cap,
+# lets descriptions grow back, so that edit needs the owner's approval.
+_MAX_GRANDFATHERED = 111
+_MAX_OVER_CAP = {_ROOT_CLAUDE: 111, _ROOT_SRC_CLAUDE: 97, _ROOT_COPILOT: 96}
+
+
+def test_live_ratchet_has_not_grown():
+    config = budget.load_budget_config(_LIVE_BUDGET)
+
+    assert config.description_cap is not None
+    assert config.description_cap.max_chars == _CAP
+    assert len(config.description_cap.grandfathered) <= _MAX_GRANDFATHERED
+    assert set(config.roots) == set(_MAX_OVER_CAP)
+    for root, limits in config.roots.items():
+        assert limits.max_over_cap_descriptions is not None, root
+        assert limits.max_over_cap_descriptions <= _MAX_OVER_CAP[root], root
+
+
+def test_live_tree_passes_the_cap():
     """A spent entry (skill deleted, or cut to the cap) is a note, not a failure, so a
     PR that removes or shortens a skill does not have to edit the budget file."""
     config = budget.load_budget_config(_LIVE_BUDGET)
@@ -341,5 +415,3 @@ def test_live_tree_passes_the_cap_with_only_known_grandfather_entries():
     ]
 
     assert all(result.passed for result in results)
-    in_use = set().union(*(result.grandfathered_in_use for result in results))
-    assert in_use <= set(config.description_cap.grandfathered)
