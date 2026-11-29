@@ -148,6 +148,9 @@ def healthy_git_run(*args: Any, **_kwargs: Any) -> Any:
     return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
 
 
+_NO_PROCESS = "RunBackedPopen starts no process: nothing may signal it"
+
+
 class RunBackedPopen:
     """``subprocess.Popen`` stand-in that answers through the patched ``subprocess.run``.
 
@@ -164,11 +167,11 @@ class RunBackedPopen:
 
     @property
     def pid(self) -> int:
-        raise AssertionError("RunBackedPopen starts no process: nothing may signal it")
+        raise AssertionError(_NO_PROCESS)
 
     def kill(self) -> None:
         """Windows stops a child with ``kill`` and reads no pid. Refuse that route too."""
-        raise AssertionError("RunBackedPopen starts no process: nothing may signal it")
+        raise AssertionError(_NO_PROCESS)
 
     def communicate(self, timeout: float | None = None) -> tuple[str, str]:
         result = subprocess.run(

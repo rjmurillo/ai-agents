@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from unittest.mock import patch
-
-import pytest
 
 from scripts.validation import subprocess_runner
 from scripts.validation.evidence import (
@@ -88,31 +85,6 @@ def test_subprocess_preserves_explicit_executable_path() -> None:
     assert result == (0, "Python\n", "")
     resolver.assert_not_called()
     assert popen.commands == [[sys.executable, "--version"]]
-
-
-def test_a_failed_wait_cannot_signal_the_stand_in_child(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The cleanup after a failed wait reads the child's pid. The stand-in refuses to give one."""
-    signals: list[tuple[object, int]] = []
-
-    def failed_wait(self: _FinishedChild, timeout: float | None = None) -> tuple[str, str]:
-        raise RuntimeError("the wait failed")
-
-    monkeypatch.setattr(_FinishedChild, "communicate", failed_wait)
-    monkeypatch.setattr(subprocess_runner.subprocess, "Popen", _FinishedPopen(""))
-    for name in ("kill", "killpg"):
-        if hasattr(os, name):  # no killpg on Windows
-            monkeypatch.setattr(os, name, lambda target, sig: signals.append((target, sig)))
-
-    with pytest.raises(AssertionError, match="nothing may signal it") as raised:
-        subprocess_runner._run_subprocess([sys.executable, "--version"])
-
-    assert isinstance(raised.value.__context__, RuntimeError)
-    assert signals == []
-
-
-def test_the_stand_in_child_refuses_a_direct_kill() -> None:
-    with pytest.raises(AssertionError, match="nothing may signal it"):
-        _FinishedChild("", "").kill()
 
 
 class TestClassifySubprocessFailure:

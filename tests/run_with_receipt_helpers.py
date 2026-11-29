@@ -125,12 +125,18 @@ def _refuse_kernel_calls_on(monkeypatch: pytest.MonkeyPatch, proc: _FakePopen) -
     """
 
     def guarded(name: str, inner: Callable[..., Any]) -> Callable[..., Any]:
+        # install_group_fakes replaces killpg and getpgid only, so it is no remedy for os.kill.
+        remedy = (
+            "replace os.kill in the test when it needs this call"
+            if name == "kill"
+            else "call install_group_fakes when the test needs a group stop"
+        )
+
         def call(target: Any, *args: Any) -> Any:
             if target in (proc.pid, -proc.pid):
                 shown = ", ".join(repr(arg) for arg in (target, *args))
                 raise AssertionError(
-                    f"os.{name}({shown}) would give the kernel a fake pid: "
-                    "call install_group_fakes when the test needs a group stop"
+                    f"os.{name}({shown}) would give the kernel a fake pid: {remedy}"
                 )
             return inner(target, *args)
 

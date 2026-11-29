@@ -28,7 +28,7 @@ class TestFakePidNeverReachesTheKernel:
     def test_a_signal_to_the_fake_pid_fails_the_test(self, monkeypatch, sign):
         proc = _FakePopen()
         install_fake_popen(monkeypatch, proc)
-        with pytest.raises(AssertionError, match="fake pid"):
+        with pytest.raises(AssertionError, match=r"fake pid: replace os\.kill"):
             os.kill(sign * proc.pid, 0)
 
     @POSIX_ONLY
@@ -37,7 +37,7 @@ class TestFakePidNeverReachesTheKernel:
         proc = _FakePopen()
         install_fake_popen(monkeypatch, proc)
         args = (proc.pid, 0) if name == "killpg" else (proc.pid,)
-        with pytest.raises(AssertionError, match=f"os.{name}"):
+        with pytest.raises(AssertionError, match=rf"os\.{name}\(.*install_group_fakes"):
             getattr(os, name)(*args)
 
     def test_the_refusal_is_not_an_oserror(self, monkeypatch):
