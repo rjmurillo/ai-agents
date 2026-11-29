@@ -153,6 +153,16 @@ class TestDryRun:
             mod.main(["--comment-id", "77", "--body", "x", "--dry-run"])
         assert exc.value.code == 4
 
+    @pytest.mark.parametrize(
+        "text",
+        ["gh: Forbidden (HTTP 403)", "gh: API rate limit exceeded (HTTP 403)"],
+    )
+    def test_dry_run_bare_403_or_rate_limit_read_exits_3(self, boundaries, text):
+        boundaries["read"].return_value = (None, text)
+        with pytest.raises(SystemExit) as exc:
+            mod.main(["--comment-id", "77", "--body", "x", "--dry-run"])
+        assert exc.value.code == 3
+
     def test_dry_run_fine_grained_token_refusal_exits_4(self, boundaries):
         boundaries["read"].return_value = (
             None,
@@ -184,6 +194,23 @@ class TestInvalidParameters:
     def test_escaped_newline_body_exits_2(self, boundaries):
         with patch("subprocess.run") as run, pytest.raises(SystemExit) as exc:
             mod.main(["--comment-id", "77", "--body", "line one\\nline two"])
+        assert exc.value.code == 2
+        run.assert_not_called()
+
+    def test_blank_inline_body_exits_2(self, boundaries):
+        with patch("subprocess.run") as run, pytest.raises(SystemExit) as exc:
+            mod.main(["--comment-id", "77", "--body", "  \n "])
+        assert exc.value.code == 2
+        run.assert_not_called()
+
+    def test_blank_body_file_exits_2(self, boundaries):
+        with (
+            patch.object(mod, "assert_valid_body_file"),
+            patch.object(mod, "read_body_file_text", return_value=" \n\t\n"),
+            patch("subprocess.run") as run,
+            pytest.raises(SystemExit) as exc,
+        ):
+            mod.main(["--comment-id", "77", "--body-file", "b.md"])
         assert exc.value.code == 2
         run.assert_not_called()
 

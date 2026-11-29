@@ -12,14 +12,18 @@ script edits any comment you can edit.
 ``--dry-run`` reads the comment, so a missing comment fails like a real edit,
 and reports ``would_update``. It changes nothing and does not check that you
 may edit the comment: a refusal for lack of permission shows only on a real run.
+The read exits 4 only when the error text names a credential or permission
+fault. A bare HTTP 403 or a rate limit on the read exits 3, as a retryable
+failure, where the edit itself would exit 4 on any 403.
 A failure prints a message on stderr and exits with the code below, with no
 JSON envelope, as ``edit_issue_body.py`` does.
 
 Exit codes (per ADR-035):
     0 - Success
     1 - Invalid parameters / logic error
-    2 - Config/environment error (body-file not found or rejected, gh CLI
-        timeout on the edit itself, argument usage error)
+    2 - Config/environment error (body-file not found or rejected, blank or
+        escaped-newline body, invalid owner or repo, gh CLI timeout on the
+        edit itself, argument usage error)
     3 - External error (API failure, or the comment was not found)
     4 - Auth error (not authenticated, gh CLI missing, or no permission to
         edit the comment)
@@ -42,10 +46,10 @@ from github_core import (
     assert_gh_authenticated,
     assert_valid_body_file,
     error_and_exit,
-    escaped_newline_body_error,
     get_output_format,
     read_body_file_text,
     resolve_repo_params,
+    resolved_body_error,
     update_issue_comment,
     write_skill_output,
 )
@@ -109,16 +113,19 @@ def _read_body(args: argparse.Namespace) -> str:
     if args.body == "" or args.body_file == "":
         error_and_exit("--body and --body-file must not be empty strings", 1)
     if args.body is not None:
-        body_error = escaped_newline_body_error(args.body)
-        if body_error:
-            error_and_exit(body_error, 2)
-        return str(args.body)
-    # CWE-22: assert_valid_body_file rejects symlinks and paths outside the repo.
-    assert_valid_body_file(args.body_file)
-    try:
-        return read_body_file_text(args.body_file, allow_git_dir=True)
-    except (OSError, ValueError) as exc:
-        error_and_exit(f"Failed to read body file {args.body_file}: {exc}", 2)
+        body = str(args.body)
+    else:
+        # CWE-22: assert_valid_body_file rejects symlinks and paths outside the repo.
+        assert_valid_body_file(args.body_file)
+        try:
+            body = read_body_file_text(args.body_file, allow_git_dir=True)
+        except (OSError, ValueError) as exc:
+            error_and_exit(f"Failed to read body file {args.body_file}: {exc}", 2)
+    # A blank body would erase the comment, and this script keeps no copy of the old one.
+    body_error = resolved_body_error(body, from_file=args.body is None)
+    if body_error:
+        error_and_exit(body_error, 2)
+    return body
 
 
 def _check_comment_exists(owner: str, repo: str, comment_id: int) -> None:
