@@ -287,11 +287,14 @@ def test_abandon_drops_a_live_stream_whose_detach_fails() -> None:
 def test_abandon_returns_while_another_process_still_holds_the_pipes() -> None:
     """Real pipes and real reader threads: the fakes above can never block.
 
-    The child keeps both pipes open for longer than the bound. Its stderr
-    reader has been blocked in its first read since before the child wrote.
+    The child keeps both pipes open for longer than the bound. The readiness
+    marker confirms that the child has started while the readers are live.
     """
     hold_seconds, bound_seconds = 30, 10
-    child = f"import time; print('ready', flush=True); time.sleep({hold_seconds})"
+    child = (
+        "import sys, time; sys.stdout.buffer.write(b'ready\\n'); sys.stdout.buffer.flush(); "
+        f"time.sleep({hold_seconds})"
+    )
     proc = subprocess.Popen(
         [sys.executable, "-c", child],
         stdout=subprocess.PIPE,
