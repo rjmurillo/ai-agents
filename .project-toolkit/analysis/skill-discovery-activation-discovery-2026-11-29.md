@@ -29,7 +29,7 @@ Four proto-personas by role. Only the first has direct evidence.
 | Role | Evidenced | ASSUMPTION | Job |
 |---|---|---|---|
 | P1 Owner-operator who dictates | Owner quotes (2026-11-25, 2026-11-28). The owner wrote the requirements, so this role is the source, not an independent check. Claude budget 30,000 with 334 competing skills (2026-11-28). Copilot, last 400 sessions: 6,819 `user`, 2,071 `project`, 253 `plugin` entries (2026-11-29). | Several sessions at once. A meaningful share dictated. Repeatable garbling of names. | When I dictate, the right skills activate without my naming them, alone or together, and I can prove a catalog change kept routing, activation, and outcomes. |
-| P2 Plugin consumer in another repo | The plugin ships to both hosts. New users lose descriptions first on Claude Code (REPORTED bundle reading, 2.1.332, 2026-11-28). User skills list before plugin skills on Copilot (VERIFIED, 2026-11-29). | Consumers exist and have not read skill names. | On my first request after install, I get help without learning names, and my own skills do not crowd the plugin out. |
+| P2 Plugin consumer in another repo | The plugin ships to both hosts. New users lose descriptions first on Claude Code (REPORTED bundle reading, 2.1.332, 2026-11-28). User skills listed before plugin skills in most sampled Copilot sessions (VERIFIED for the sample, 2026-11-29). General fill order and crowd-out are INFERRED. | Consumers exist and have not read skill names. | On my first request after install, I get help without learning names, and my own skills do not crowd the plugin out. |
 | P3 Unattended agent session | R-A and R-C imply it. #7914 records the real-task execution gap. | A recurring share of use. A launcher can add hints. | With no human to ask, the listing gives enough signal to pick skills alone, at a token cost below the work saved. |
 | P4 Skill author or maintainer | Gate from PR #7887 (2026-11-29), REQ-2, REQ-4, REQ-8, REQ-9, gates G1 to G4. Shipped Claude tree: 104 skills, mean description 304.4 chars (`df26bfb752` 2026-11-29). | Other maintainers exist. | I know my description budget before I write, a gate shows if routing got worse, and the owner decides Copilot shipping. |
 
@@ -67,20 +67,20 @@ Importance is how badly the product fails if the claim is false. IDs are local t
 | A10 | The 340 eval queries represent real requests (2026-11-26). | ASSUMPTION | High | Weak | 5 |
 | A11 | Natural language as a supported interface is required (R-A, R-D). A reported gstack default (2026-11-27) requires typed names for most skills. That part conflicts with the owner requirements. | VERIFIED as the owner's words (2026-11-28), ASSUMPTION for others | High for the owner, unknown for others | Moderate for the owner, None elsewhere | Monitor |
 | A12 | The Claude Code listing budget stays at 30,000 for consumers. The formula gives 8,000 chars for a 200,000-token window (bundle 2.1.332, 2026-11-28). | VERIFIED for one machine on 2026-11-28, INFERRED for others | Medium-High | Moderate | Measurement, not a probe |
-| A13 | The Copilot budget is about 15,000 chars. Largest full-entry total seen: 14,915 over 9,390 sessions (2026-11-28). Upstream sources say 15,000 or 30,000. | INFERRED | High | Moderate (lower bound solid, upper bound open) | Measurement, not a probe |
+| A13 | The Copilot budget is about 15,000 chars. Largest observed full-entry total under one counting convention: 14,915 over 9,390 sessions (2026-11-28); with different newline and markup counting, up to 14,943 (2026-11-29). Upstream sources say 15,000 or 30,000. | INFERRED | High | Moderate (lower bound solid, upper bound open) | Measurement, not a probe |
 | A14 | A gstack-style trigger clause ("Use for: a, b.") keeps routing at a short length. | INFERRED | Medium | Weak | Park, or fold into the compact-entry epic |
 
 Probes. These historical discovery proposals are exploratory, not approved gates. Criteria need owner acceptance and registration before any scored run. No probe changes shipped files, host budgets, or the Copilot set (R-I). None has been run. Scoring reuses G1 (correct-rate delta at least -0.03) and G2 (wrong-rate delta at most +0.03) from the eval of record (2026-11-26).
 
 | Probe | Tests | Threshold set before running | Cost |
 |---|---|---|---|
-| 1 Multi-skill | A3 | 30 two-skill queries, no names, all descriptions shown. Pass: both skills in at least 0.80 on each model. Fail: below 0.60 on either. Between: widen to 60. | 60 calls, about 2 hours |
+| 1 Multi-skill | A3 | 30 two-skill queries, no names, all descriptions shown. Pass: both skills in at least 0.80 on each model. Fail: below 0.60 on either. Between: widen to 60. | 60 initial calls, 120 in the widened arm, about 2 hours initial |
 | 2 Speech-to-text noise | A4 | 120-query sample, fixed noise transform. Pass: both deltas inside G1 and G2. Fail: correct-rate delta of -0.08 or worse. A pass clears only mangling and punctuation. | 240 to 480 calls, about 1 hour |
 | 3 Description drives invocation | A1 | Step 1: split the 202 stopped-run rows (2026-11-26) by described or name-only target. Those rows are not committed; `evals/skill-description-routing/results/` holds only the two full-visibility files (2026-11-29). Step 2 if inconclusive: 120 queries, name-only against full. Pass: at least +0.10 on each model. Fail: below +0.03 on either. | Step 1: 0 calls, about 1 hour. Step 2: 480 calls |
 | 4 Session-start hook | A6 | Scratch config, 1,500-char dummy hint (test parameter, not a budget proposal), 10 sessions. Pass: hint present in 10 of 10 and entries unchanged in 10 of 10. Fail: hint absent in 3 or more, or any full entry lost. | 20 calls, about 2 hours |
 | 5 Eval versus real prompts | A10 | 100 first prompts that preceded a skill call, owner's logs. Pass: correct at least 0.85 and under 20% in a form the eval lacks. Fail: 0.75 or lower, or 40% or more in a missing form. Prompts stay in scratch. | 200 calls, about 3 hours |
 
-All five reuse the routing harness in `evals/skill-description-routing/`, its `queries.json` and `results/`, and local Copilot session logs (probe 4 also the gate from PR #7887). Run order by cost: probe 3 step 1, 4, 1, 5, 2. The workstream must estimate spend and register criteria before running. No new benchmark runs are needed for this discovery record. Not yet: A8, A9, A5, A2 beyond the tested range. Budget values (A12, A13) are measurements, not probes, and are in section 9. A11 and A14 have no probe here.
+All five reuse the routing harness in `evals/skill-description-routing/`, its `queries.json` and `results/`, and local Copilot session logs (probe 4 also the gate from PR #7887). Run order by cost: probe 3 step 1, 4, 1, 5, 2. The workstream must estimate spend and register criteria before running. No new benchmark runs are needed for this discovery record. Not yet: A8, A9, A5, A2 beyond the tested range. Budget values (A12, A13) are measurements, not probes; see the assumption map and parent PRD. A11 and A14 have no probe here.
 
 ## 6. Opportunity solution tree
 
@@ -121,5 +121,5 @@ The later direction selects suitable folds and short entries; it does not select
 - Voice and multi-skill solution scores are unknown.
 - The eval of record (2026-11-26) ran one run per query, on stub bodies, single-skill only, with no Copilot run. Its default-cap run stopped at 202 of 680 rows.
 - No probe has been run. Discovery thresholds and effort figures are estimates, not accepted gates.
-- Copilot is closed source. Its budget has a verified lower bound (14,915, 2026-11-28) and no verified upper bound. Name-order counts are approximations.
+- Copilot is closed source. Its budget has observed lower bounds (14,915, 2026-11-28; up to 14,943 under the counting convention of 2026-11-29) and no verified upper bound. Name-order counts are approximations.
 - Token impact of any epic is unmeasured. Only listing chars are. Only two hosts were measured.

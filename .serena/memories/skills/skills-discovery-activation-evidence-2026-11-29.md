@@ -5,7 +5,7 @@ Recorded 2026-11-29 at tree `df26bfb752`. Evidence only. The requirements and op
 
 ## What the owner established
 
-Richard Murillo stated these between 2026-11-25 and 2026-11-28. They hold across designs.
+Richard Murillo stated these between 2026-11-25 and 2026-11-29. They hold across designs.
 
 - Natural language is the interface. A design that needed a typed skill name was rejected on 2026-11-28.
 - Voice dictation into the prompt window counts. Transcribed text has no slashes and can mangle names.

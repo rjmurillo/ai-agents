@@ -125,8 +125,8 @@ G1 to G4 are unchanged and govern single-skill routing on the 340 queries (2026-
 | G8 | Per model | No-match | False-activation delta is +0.03 or lower |
 
 **Rules.**
-- G1 to G4 remain the existing single-skill routing gates. Report per host and model where supported. An unavailable host is NOT RUN.
-- G5 to G8 are proposed. Their 0.03 margin reuses G1 and G2 and SPEC open question 4. The owner must accept the margins and absolute targets before the gates apply.
+- Only G1 to G4 are existing routing gates. Report per host and model where supported. An unavailable host is NOT RUN.
+- G5 to G8 are proposed, not in force. Their 0.03 margin reuses G1 and G2 and SPEC open question 4. The owner must accept the margins and absolute targets before the gates apply.
 - The first run of each new query set establishes a baseline, not a pass verdict. Record repeat baseline spread.
 - G5 applies to a change that affects multi-skill selection or composition; G6 to dictated selection; G7 to listing-affecting changes at default caps; G8 to changes that affect trigger scope. Include all applicable gates in a fold or description edit once those gates are registered and baselined.
 - A gate changed after a score is read is void. Report the run as exploratory. Register a new gate before the next run.
@@ -161,7 +161,7 @@ G1 to G4 are unchanged and govern single-skill routing on the 340 queries (2026-
 - OPEN QUESTION: Can Copilot CLI run headless for the routing arm?
 - OPEN QUESTION: Will the owner supply real dictated prompts, and how many?
 - OPEN QUESTION: Does the owner accept the proposed margins in section 8, and what eval spend stop applies per phase?
-- OPEN QUESTION: Do these gates or the ADR-057 no-drop rule govern a shipped description change (section 8)?
+- OPEN QUESTION: Do these gates or ADR-057, Acceptance Gate criterion 1 govern a shipped description change (section 8)?
 
 ## Self-assessment
 

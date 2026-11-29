@@ -15,7 +15,7 @@ Evidence labels: VERIFIED (observed), REPORTED (stated by another session, not r
 
 We are defining the required behavior for `project-toolkit` so that a person states a need in plain words, typed or dictated, and the right skill or skills activate. The person does not know skill names. One sentence can activate several independent skills, for example "autoplan full send \<TASK TO BE DONE\>". The owner rejected a design that hid skills behind explicit names, because it broke all three of these cases.
 
-`SPEC-skill-catalog-listing-caps.md` covers the listing budget (can the model see the skill). This PRD covers what that spec does not: natural language, voice, and several skills in one request. It states observable behavior and the tests any mechanism must pass. It does not choose an architecture. The owner selected the gstack pattern and suitable folds on 2026-11-29. The parent records that direction.
+`SPEC-skill-catalog-listing-caps.md` covers the listing budget (can the model see the skill). This PRD covers what that spec does not: natural language, voice, and several skills in one request. It states observable behavior and the tests any mechanism must pass. It does not choose an architecture. The owner endorsed the gstack pattern and suitable folds on 2026-11-29. The parent records that direction.
 
 Success is measured on the activation rung of the four-rung ladder (availability, activation, effectiveness, efficiency). No dictated or multi-skill baseline exists today (`Not measured`). Targets are `THRESHOLD: owner sets` or come from the gates in `PRD-skill-activation-measurement.md`.
 
@@ -31,7 +31,7 @@ Hosts show the model a listing of skills and the model picks. Past the budget, s
 
 ### Why it hurts
 
-- A request in plain words may run with no skill at all. Tokens are spent either way (400M tokens an hour, 2026-11-25).
+- A request in plain words may run with no skill at all. Tokens are spent either way (owner-reported 400M tokens an hour, 2026-11-25).
 - Only one of two needed skills may fire.
 - An unattended session has no person to retype a name. A missed activation is silent.
 
@@ -60,6 +60,7 @@ Hosts show the model a listing of skills and the model picks. Past the budget, s
 - 2026-11-25, on cost: "Efficiency is everything. Can't compromise effectiveness on tasks. No sacred cows."
 - 2026-11-28, first open direction: "you are going to need to reduce the total number of skills. for example, autoplan and full send may need to merge."
 - 2026-11-28, second open direction, immediately after: "or, we keep things separated, and we use tricks like gstack does"
+- 2026-11-29, on engineering skill activation and the pattern: "they should fire on their own." and "we can use gstack's pattern and load-time injection for claude"
 
 ### Requirements this PRD owns
 
@@ -117,7 +118,7 @@ The parent PRD holds the measured budget model and candidate sizes. Candidate me
 
 ### Direction of record
 
-The owner chose suitable folds and the gstack pattern on 2026-11-29. See the parent PRD. The useful pattern is compact descriptions, skill bodies and helper scripts, and load-time injection for Claude Code. A default that requires typed names for most skills does not meet R-A through R-D. The owner also stated that all skills can be user-invoked. Explicit invocation remains supported.
+The owner endorsed suitable folds and the gstack pattern on 2026-11-29. See the parent PRD. The useful pattern is compact descriptions, skill bodies and helper scripts, and load-time injection for Claude Code. A default that requires typed names for most skills does not meet R-A through R-D. The owner also stated that all skills can be user-invoked. Explicit invocation remains supported.
 
 ## 6. Requirements as user stories
 
@@ -162,7 +163,7 @@ All criteria describe observable behavior. "Skill invoked" means the host's norm
 
 **C-10. Skill listed by name only.** As a plugin consumer, I want a skill with no visible description to run when my request matches its job.
 - Given a skill the host lists by name only, when a request matches its job, then it is invoked at a rate reported separately from described skills, per model and host. Rate: THRESHOLD: owner sets.
-- Given the 2026-11-26 report, where 71 of 121 descriptions showed after the diet, then 50 skills were name-only (arithmetic from that report).
+- The report of 2026-11-26 covers 121 skill stubs (and 121 paraphrase queries, a separate count). Its default-cap after arm shows 71 of 121 stub descriptions, so 50 stubs lack descriptions.
 
 **C-11. First session, no usage history.** As a new plugin consumer, I want skills to activate in my first session.
 - Given a fresh install with no usage history on Claude Code, when the first plain request arrives, then the matching skill is invoked at a rate within THRESHOLD: owner sets of the established-install rate.
