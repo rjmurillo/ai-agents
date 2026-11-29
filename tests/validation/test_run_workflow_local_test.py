@@ -2976,7 +2976,7 @@ def test_terminate_sends_sigkill_when_the_grace_wait_is_interrupted(
     monkeypatch.setattr(w.os, "getpgid", lambda pid: 0 if pid == 0 else 4242)
     monkeypatch.setattr(w.os, "killpg", lambda _pgid, sig: signals.append(sig))
     with pytest.raises(interrupt):
-        w._terminate(_FakeChild(pid=1, wait_raises=interrupt))
+        w._terminate(_FakeChild(pid=4242, wait_raises=interrupt))
     assert signals == [signal.SIGTERM, signal.SIGKILL]
 
 

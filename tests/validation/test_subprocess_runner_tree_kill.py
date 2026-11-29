@@ -57,7 +57,7 @@ class TestTerminate:
 
         monkeypatch.setattr(os, "getpgid", lambda pid: 0 if pid == 0 else 4242)
         monkeypatch.setattr(os, "killpg", vanished)
-        subprocess_runner._terminate(_FakeLeader(pid=1))
+        subprocess_runner._terminate(_FakeLeader(pid=4242))
         assert signals == [signal.SIGTERM, signal.SIGKILL], "both signals are still attempted"
 
     @POSIX_ONLY
@@ -87,7 +87,7 @@ class TestTerminate:
         monkeypatch.setattr(os, "getpgid", lambda pid: 0 if pid == 0 else 4242)
         monkeypatch.setattr(os, "killpg", lambda _pgid, sig: signals.append(sig))
         with pytest.raises(interrupt):
-            subprocess_runner._terminate(_Interrupted(pid=1))
+            subprocess_runner._terminate(_Interrupted(pid=4242))
         assert signals == [signal.SIGTERM, signal.SIGKILL]
 
     @POSIX_ONLY
@@ -112,7 +112,7 @@ class TestTerminate:
         monkeypatch.setattr(
             os, "killpg", lambda _pgid, sig: events.append(f"signal:{signal.Signals(sig).name}")
         )
-        subprocess_runner._terminate(_Leader(pid=1))
+        subprocess_runner._terminate(_Leader(pid=4242))
         assert events == [
             "signal:SIGTERM",
             f"wait:{subprocess_runner._TERM_GRACE}",
