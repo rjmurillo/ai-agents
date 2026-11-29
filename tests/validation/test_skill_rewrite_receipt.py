@@ -349,6 +349,7 @@ class TestHashConformanceWithTheWriter:
             capture_output=True,
             text=True,
             encoding="utf-8",
+            errors="replace",
             check=True,
             cwd=_VALIDATION.parents[1],
         ).stdout
