@@ -49,7 +49,9 @@ Serena MCP server is optional; file tools on the same folder work.
    and add a row only when none does. A new file under `.serena/memories/`
    also gets a keyword line in `memory-index.md` (the `knowledge-persistence`
    rule, MUST 5). Commit the decision entry, every matching or superseded
-   entry changed in step 1, and all changed index lines together. During
+   entry changed in step 1, and the index lines this record changed together.
+   Stage only those changes and leave unrelated edits in the same files
+   unstaged. If you cannot separate them, the record is blocked. During
    recovery, also remove any fallback comment block added by this procedure
    in that same commit (leave the rest of the affected file unchanged).
 3. When the host also configures a memory service for this project, retain
