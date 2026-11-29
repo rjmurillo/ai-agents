@@ -19,6 +19,7 @@ import tree_sitter_typescript
 from tree_sitter import Language, Parser
 
 from scripts.ci.count_ratchet import chunk, git_environment, tracked_files
+from scripts.validation.portability_baseline import find_symlinked_component
 
 _RULE_ROOT = Path(__file__).with_name("anti_slop_ts").resolve()
 _CONFIG = _RULE_ROOT / "oxlint.json"
@@ -63,7 +64,10 @@ def _check_input(repo_root: Path, paths: list[str]) -> None:
     # Oxlint honors inline disable directives and has no switch to ignore them.
     # Refuse them so a finding cannot disappear from the count by suppression.
     for path in paths:
-        if _has_disable_comment(repo_root / path):
+        source = repo_root / path
+        if find_symlinked_component(source, repo_root) is not None or not source.is_file():
+            raise RuntimeError(f"Tracked JS/TS source is not a regular in-tree file: {path}")
+        if _has_disable_comment(source):
             raise RuntimeError(f"Inline Oxlint/ESLint disable directive in {path}")
 
 
@@ -97,6 +101,9 @@ def _count_batch(
 def _scan_files(
     scan_root: Path, paths: list[str], counts: dict[str, int], *, show_findings: bool
 ) -> None:
+    env = git_environment()
+    env.pop("GH_TOKEN", None)
+    env.pop("GITHUB_TOKEN", None)
     for batch in chunk(paths):
         proc = subprocess.run(
             [
@@ -113,7 +120,7 @@ def _scan_files(
                 *batch,
             ],
             cwd=scan_root,
-            env=git_environment(),
+            env=env,
             capture_output=True,
             text=True,
             encoding="utf-8",

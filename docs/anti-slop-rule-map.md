@@ -4,6 +4,8 @@ Inventory at `e562a3af4c8d58dea612eaa2505bb5235f80a47e` (2026-11-29).
 Use upstream rule implementations without local changes. The existing ratchets
 compare a separate count for every rule. The initial enrollment establishes
 the measured baseline; subsequent changes must hold or reduce each count.
+The blocking scans count Ruff diagnostics with its built-in `--ignore-noqa`
+option. The scanner rejects inline ast-grep and Oxlint disable directives.
 
 ## Existing enforcement
 

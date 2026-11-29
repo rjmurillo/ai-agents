@@ -87,3 +87,19 @@ def test_json_lines_accept_unicode_separators_inside_findings(tmp_path: Path) ->
 
     assert counts["py:ruff:S101"] == 1
     assert counts["py:scb:pointless-bool-cast"] == 1
+
+
+def test_ruff_inline_suppressions_do_not_lower_counts(tmp_path: Path) -> None:
+    (tmp_path / "one.py").write_text(
+        "def configure(enabled: bool):  # noqa: FBT001\n    return enabled\n", encoding="utf-8"
+    )
+
+    assert anti_slop_python.scan(tmp_path, ["one.py"])["py:ruff:FBT001"] == 1
+
+
+def test_ast_grep_inline_directives_rejected(tmp_path: Path) -> None:
+    directive = "# ast-grep-ignore\n"
+    (tmp_path / "one.py").write_text(directive + "value = 1\n", encoding="utf-8")
+
+    with pytest.raises(anti_slop_python.ScanError, match="Inline ast-grep ignore directive"):
+        anti_slop_python.scan(tmp_path, ["one.py"])

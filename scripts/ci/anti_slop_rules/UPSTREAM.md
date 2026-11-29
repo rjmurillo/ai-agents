@@ -18,6 +18,9 @@ The Ruff selectors are copied without additions or removals from
 at revision `de70a479acce7b565d2d0c772f48d7c881c15510` (MIT). The locked Ruff
 release supplies the individual rule catalog, and all 76 upstream selectors
 are supported.
+Ruff's built-in `--ignore-noqa` option prevents inline comments from reducing
+the measured counts. The gate rejects inline ast-grep ignore comments before
+invoking its unmodified patterns.
 
 The existing jscpd gate owns clone detection. Ruff C901 measures high
 cyclomatic complexity using the published benchmark selector and default

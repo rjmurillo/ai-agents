@@ -178,3 +178,11 @@ def test_missing_tool_fails_closed(repo: Path, monkeypatch: pytest.MonkeyPatch) 
 
     with pytest.raises(RuntimeError, match="npm ci --prefix scripts/ci/anti_slop_ts"):
         lint.scan(repo)
+
+
+def test_redirected_tracked_source_is_rejected(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write(repo, "source.ts", "const value = 1;")
+    monkeypatch.setattr(lint, "find_symlinked_component", lambda path, _root: path)
+
+    with pytest.raises(RuntimeError, match="not a regular in-tree file"):
+        lint._check_input(repo, ["source.ts"])

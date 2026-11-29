@@ -64,7 +64,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.ci.base_derived_ratchet import (
     CommitScratch,
-    compare_rule_counts,
     fork_registry_verdict,
     introduced_at,
 )
@@ -76,6 +75,7 @@ from scripts.ci.merge_tree_materialization import materialize_tree as _materiali
 from scripts.ci.merge_tree_materialization import remove_scratch as _remove_scratch
 from scripts.ci.merge_tree_materialization import run_git as _git
 from scripts.ci.merge_tree_ratchet_registry import RATCHETS, MergeTreeRatchet
+from scripts.ci.rule_counts import compare_rule_counts
 
 EXIT_OK = 0
 EXIT_REGRESSION = 1

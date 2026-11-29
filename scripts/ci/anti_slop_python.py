@@ -11,11 +11,13 @@ import json
 import shutil
 import subprocess
 import sys
+import tokenize
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
-from scripts.ci.count_ratchet import chunk, tracked_files
+from scripts.ci.count_ratchet import chunk, git_environment, tracked_files
+from scripts.validation.portability_baseline import find_symlinked_component
 
 SCB_PROJECT = Path(__file__).resolve().with_name("anti_slop_rules")
 
@@ -50,8 +52,15 @@ def _paths(repo_root: Path, files: Sequence[str] | None) -> list[str]:
             or path.is_symlink()
         ):
             continue
-        if not path.is_file():
+        if find_symlinked_component(path, repo_root) is not None or not path.is_file():
             raise ScanError(f"tracked Python file cannot be read: {name}")
+        if b"ast-grep-ignore" in path.read_bytes():
+            with path.open("rb") as stream:
+                if any(
+                    token.type == tokenize.COMMENT and "ast-grep-ignore" in token.string
+                    for token in tokenize.tokenize(stream.readline)
+                ):
+                    raise ScanError(f"Inline ast-grep ignore directive in {name}")
         paths.append(name)
     return paths
 
@@ -66,11 +75,15 @@ def _tool(name: str) -> str:
 def _run(
     command: list[str], root: Path, *, input_text: str | None = None
 ) -> subprocess.CompletedProcess[str]:
+    env = git_environment()
+    env.pop("GH_TOKEN", None)
+    env.pop("GITHUB_TOKEN", None)
     try:
         result = subprocess.run(
             command,
             cwd=root,
             input=input_text,
+            env=env,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -113,6 +126,7 @@ def _ruff_counts(root: Path, paths: list[str]) -> dict[str, int]:
         "--isolated",
         "--no-cache",
         "--preview",
+        "--ignore-noqa",
         "--select",
         ",".join(RUFF_SELECTORS),
         "--output-format",

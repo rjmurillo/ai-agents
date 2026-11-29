@@ -80,9 +80,9 @@ jobs:
           # ratchets further down (issue #4572, #4518), and those steps share
           # this same checkout. A shallow checkout leaves `.git/shallow` in
           # place for the rest of the job, which breaks `git merge-tree` with
-          # "refusing to merge unrelated histories". fetch-depth: 0 still has
-          # to stay here.
+          # "refusing to merge unrelated histories". Keep full history.
           fetch-depth: 0
+          persist-credentials: false
 
       # The bot-skip leg checks out here, not just before the unconditional
       # gates, so the advisory reporter below can always find its helper and
@@ -92,9 +92,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # Run merge-tree ratchet is unconditional, so the bot-skip leg shares
-          # this checkout. Default depth 1 creates .git/shallow, and a later
-          # full fetch does not remove that graft.
+          # this checkout. A later full fetch cannot remove .git/shallow.
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup uv
         if: steps.should-run.outputs.skip != 'true'
@@ -413,11 +413,16 @@ jobs:
       # Conflict policy: a conflicting PR cannot merge anyway; skip with a
       # message rather than blocking on a check that duplicates the merge gate.
       - name: Install locked TypeScript lint tools
+        env:
+          GH_TOKEN: ""
+          GITHUB_TOKEN: ""
         run: npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts
 
       - name: Run merge-tree ratchet
         env:
           BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
+          GH_TOKEN: ""
+          GITHUB_TOKEN: ""
         run: |
           # Issue #4518: this fetch MUST NOT be shallow. The count ratchets
           # above do not need ancestry for their own baseline reads, but

@@ -16,7 +16,7 @@ from scripts.ci import (
     taste_count_ratchet,
     type_ignore_count_ratchet,
 )
-from scripts.ci.base_derived_ratchet import Count
+from scripts.ci.rule_counts import Count
 
 
 @dataclass(frozen=True, slots=True)
