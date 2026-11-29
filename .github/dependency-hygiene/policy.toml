@@ -179,6 +179,7 @@ npm_manifests = [
   ".github/cli-smoke/codex/package.json",
   ".github/cli-smoke/copilot/package.json",
   ".github/cli-smoke/pi/package.json",
+  "scripts/ci/anti_slop_ts/package.json",
 ]
 
 # A floor difference is allowed only for a named (package, manifest) pair with a
