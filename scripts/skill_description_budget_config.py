@@ -2,29 +2,39 @@
 
 Parses `scripts/skill_description_budget.json` into typed limits. Any bad shape
 raises `BudgetFileError`, which the CLI maps to exit 2.
+
+Two optional top-level objects have their own modules: `description_cap`
+(`skill_description_budget_cap.py`) and `claude_code_listing`
+(`skill_description_budget_claude.py`).
 """
 
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 
-_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+from scripts.skill_description_budget_cap import DescriptionCap, parse_description_cap
+from scripts.skill_description_budget_claude import ClaudeCodeListing, parse_claude_code_listing
+from scripts.skill_description_budget_fields import (
+    BudgetFileError,
+    is_non_negative_int,
+    is_positive_int,
+    require_iso_date,
+    require_object,
+    require_text,
+)
 
-
-class BudgetFileError(ValueError):
-    """The budget file is missing, unparseable, or has an invalid entry."""
+__all__ = ["BudgetConfig", "BudgetFileError", "HostBudget", "RootBudget", "load_budget_config"]
 
 
 @dataclass(frozen=True)
 class RootBudget:
-    """Limits for one skill root. `max_listing_chars` is optional."""
+    """Limits for one skill root. Only `max_total_chars` is required."""
 
     max_total_chars: int
     max_listing_chars: int | None = None
+    max_over_cap_descriptions: int | None = None
 
 
 @dataclass(frozen=True)
@@ -44,47 +54,42 @@ class BudgetConfig:
 
     roots: dict[str, RootBudget]
     host_budgets: tuple[HostBudget, ...] = ()
-
-
-def _is_positive_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+    description_cap: DescriptionCap | None = None
+    claude_code_listing: ClaudeCodeListing | None = None
 
 
 def _parse_root_budget(root: str, entry: object) -> RootBudget:
     fields = entry if isinstance(entry, dict) else {}
     limit = fields.get("max_total_chars")
-    if not isinstance(limit, int) or not _is_positive_int(limit):
+    if not isinstance(limit, int) or not is_positive_int(limit):
         raise BudgetFileError(f"root {root!r} needs a positive integer 'max_total_chars'")
-    if "max_listing_chars" not in fields:
-        return RootBudget(max_total_chars=limit)
-    ceiling = fields["max_listing_chars"]
-    if not isinstance(ceiling, int) or not _is_positive_int(ceiling):
+    ceiling = fields.get("max_listing_chars")
+    if "max_listing_chars" in fields and not is_positive_int(ceiling):
         raise BudgetFileError(f"root {root!r} needs a positive integer 'max_listing_chars'")
-    return RootBudget(max_total_chars=limit, max_listing_chars=ceiling)
+    over_cap = fields.get("max_over_cap_descriptions")
+    if "max_over_cap_descriptions" in fields and not is_non_negative_int(over_cap):
+        raise BudgetFileError(
+            f"root {root!r} needs a non-negative integer 'max_over_cap_descriptions'"
+        )
+    return RootBudget(
+        max_total_chars=limit, max_listing_chars=ceiling, max_over_cap_descriptions=over_cap
+    )
 
 
 def _parse_host_budget(index: int, entry: object) -> HostBudget:
     where = f"host_budgets[{index}]"
-    if not isinstance(entry, dict):
-        raise BudgetFileError(f"{where} must be an object")
-    for key in ("host", "state", "source", "date"):
-        value = entry.get(key)
-        if not isinstance(value, str) or not value.strip():
-            raise BudgetFileError(f"{where} needs a non-empty string {key!r}")
-    if not _is_positive_int(entry.get("chars")):
+    raw = require_object(where, entry)
+    require_text(where, raw, ("host", "state", "source", "date"))
+    chars = raw.get("chars")
+    if not isinstance(chars, int) or not is_positive_int(chars):
         raise BudgetFileError(f"{where} needs a positive integer 'chars'")
-    try:
-        if not _ISO_DATE.fullmatch(entry["date"]):
-            raise ValueError(entry["date"])
-        date.fromisoformat(entry["date"])
-    except ValueError as exc:
-        raise BudgetFileError(f"{where} 'date' must be an ISO date (YYYY-MM-DD)") from exc
+    require_iso_date(where, raw["date"])
     return HostBudget(
-        host=entry["host"],
-        chars=entry["chars"],
-        state=entry["state"],
-        source=entry["source"],
-        date=entry["date"],
+        host=str(raw["host"]),
+        chars=chars,
+        state=str(raw["state"]),
+        source=str(raw["source"]),
+        date=str(raw["date"]),
     )
 
 
@@ -102,7 +107,15 @@ def load_budget_config(path: Path) -> BudgetConfig:
     if not isinstance(raw_hosts, list):
         raise BudgetFileError(f"budget file {path} 'host_budgets' must be a list")
     hosts = tuple(_parse_host_budget(i, entry) for i, entry in enumerate(raw_hosts))
-    return BudgetConfig(roots=parsed_roots, host_budgets=hosts)
+    cap = parse_description_cap(data["description_cap"]) if "description_cap" in data else None
+    claude = (
+        parse_claude_code_listing(data["claude_code_listing"], parsed_roots)
+        if "claude_code_listing" in data
+        else None
+    )
+    return BudgetConfig(
+        roots=parsed_roots, host_budgets=hosts, description_cap=cap, claude_code_listing=claude
+    )
 
 
 def load_root_budgets(path: Path) -> dict[str, int]:
