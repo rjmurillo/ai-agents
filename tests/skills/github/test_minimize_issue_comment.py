@@ -168,6 +168,14 @@ class TestMissingComment:
         assert data["failed"] == 1
         assert boundaries["graphql"].call_count == 1
 
+    def test_read_timeout_is_typed_timeout(self, boundaries, capsys):
+        boundaries["read"].side_effect = None
+        boundaries["read"].return_value = (None, "gh api GET timed out after 30s")
+        rc, data = _run(capsys, "--comment-id", "11", "--reason", "OUTDATED")
+        assert rc == 3
+        assert data["results"][0]["error_type"] == "Timeout"
+        boundaries["graphql"].assert_not_called()
+
     def test_human_failure_message_names_the_failed_id(self, boundaries, capsys):
         boundaries["read"].side_effect = lambda endpoint: (
             (None, _NOT_FOUND) if endpoint.endswith("/11") else _comment(12)

@@ -117,6 +117,11 @@ class TestEdit:
             mod.main(["--comment-id", "77", "--body", "x"])
         assert exc.value.code == 2
 
+    def test_auth_check_is_rest_only(self, boundaries, capsys):
+        with patch("subprocess.run", return_value=make_completed_process(stdout=_UPDATED)):
+            _run(capsys, "--comment-id", "77", "--body", "x")
+        boundaries["auth"].assert_called_once_with(rest_only=True)
+
     def test_unauthenticated_session_exits_before_any_edit(self, boundaries):
         boundaries["auth"].side_effect = SystemExit(4)
         with patch("subprocess.run") as run, pytest.raises(SystemExit) as exc:

@@ -137,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
         error_and_exit("Comment id must be positive.", 1)
     body = _read_body(args)
 
-    assert_gh_authenticated()
+    assert_gh_authenticated(rest_only=True)
     resolved = resolve_repo_params(args.owner, args.repo)
     owner, repo = resolved.owner, resolved.repo
 

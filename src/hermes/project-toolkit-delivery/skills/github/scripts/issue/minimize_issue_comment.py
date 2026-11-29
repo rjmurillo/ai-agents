@@ -14,8 +14,8 @@ lack of permission shows only on a real run.
 
 Exit codes follow ADR-035:
     0 - Every comment succeeded (or, with --dry-run, every comment exists)
-    1 - Invalid parameters (reason missing, reason with --restore, bad id)
-    2 - Config/environment error (invalid owner or repo)
+    1 - Invalid parameters (reason missing, reason with --restore, id not positive)
+    2 - Config/environment error (invalid owner or repo, argument usage error)
     3 - Any comment failed: not found, API error, or the mutation did not apply
     4 - Any comment failed on authorization or the session is not authenticated.
         Exit 4 wins over exit 3 when a batch has both.
@@ -87,7 +87,7 @@ examples:
 exit codes:
   0  every comment succeeded
   1  invalid parameters
-  2  invalid owner or repo, or plugin lib missing
+  2  invalid owner or repo, argument usage error (unknown reason, bad id), or plugin lib missing
   3  any comment failed (not found, API error, mutation did not apply)
   4  any comment failed on authorization, or not authenticated (wins over 3)
 """
@@ -151,6 +151,8 @@ def _failure(comment_id: int, error: str) -> dict[str, object]:
     """Classify a failed read or mutation by its error text."""
     if "HTTP 404" in error or "Not Found" in error:
         return _result(comment_id, "not_found", error=error, error_type="NotFound")
+    if "timed out" in error:
+        return _result(comment_id, "failed", error=error, error_type="Timeout")
     if is_auth_failure_text(error) or any(m in error.lower() for m in _PERMISSION_MARKERS):
         return _result(comment_id, "auth_error", error=error, error_type="AuthError")
     return _result(comment_id, "failed", error=error, error_type="ApiError")
@@ -167,9 +169,7 @@ def _mutate(comment_id: int, node_id: str, restore: bool, reason: str | None) ->
     try:
         data = gh_graphql(query, variables)
     except subprocess.TimeoutExpired:
-        return _result(
-            comment_id, "failed", error="gh api graphql timed out after 30s", error_type="Timeout"
-        )
+        return _failure(comment_id, "timed out after 30s; may have applied, re-run is safe")
     except RuntimeError as exc:
         return _failure(comment_id, str(exc))
     payload = data.get(field) if isinstance(data, dict) else None
