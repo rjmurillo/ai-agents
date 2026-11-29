@@ -60,6 +60,7 @@ def test_listing_one_char_over_fails_and_names_the_dropped_skill(tmp_path, monke
     assert "templates/skills/<name>.SKILL.md.tmpl" in err
     assert "uv run python build/scripts/build_all.py" in err
     assert f"Check before you push: `{cap_check.LOCAL_COMMAND}`" in err
+    assert "Never change `enforce`, `margin_chars`" in err
     assert "evals/skill-description-routing" in err
 
 
@@ -215,3 +216,6 @@ def test_live_budget_file_records_the_cap_and_the_claude_code_budget():
     assert listing.version and listing.date and listing.source
     assert listing.entry_overhead_chars == 21
     assert 0 < listing.margin_chars < listing.plugin_chars_at_cap
+    # Loosening knobs. Lowering the margin or raising the cap needs a new measured reading.
+    assert listing.margin_chars >= 3000
+    assert listing.listing_cap_chars <= 30000

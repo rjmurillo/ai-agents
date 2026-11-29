@@ -29,6 +29,8 @@ LOCAL_COMMAND = (
     "--budget-file scripts/skill_description_budget.json"
 )
 REBUILD_COMMAND = "uv run python build/scripts/build_all.py"
+# Named violations printed per root; the pre-PR gate shows 40 lines of output.
+_VIOLATIONS_SHOWN = 10
 EDIT_HINT = (
     "Edit templates/skills/<name>.SKILL.md.tmpl, then run "
     f"`{REBUILD_COMMAND}`. A SKILL.md is generated: never edit it by hand."
@@ -144,12 +146,13 @@ def cap_lines(result: CapResult | None) -> list[str]:
     ]
     if result.passed:
         return lines
+    which = "each named description"
     if result.violations:
         lines.append(
             f"  {len(result.violations)} description(s) over the {result.max_chars}-char cap "
             "are new or edited:"
         )
-        for v in result.violations:
+        for v in result.violations[:_VIOLATIONS_SHOWN]:
             why = (
                 "edited: the text differs from the grandfathered description"
                 if v.edited
@@ -158,24 +161,26 @@ def cap_lines(result: CapResult | None) -> list[str]:
             lines.append(
                 f"    {v.name}: {v.chars} chars, {v.chars - result.max_chars} over ({why})"
             )
-    # Over the ceiling with nothing named: this root gained an over-cap description
-    # that another root grandfathered (a skill copied or promoted into this tree).
-    which = (
-        "each named description"
-        if result.violations
-        else "over-cap descriptions in this root, until the count is at the ceiling,"
-    )
+        hidden = len(result.violations) - _VIOLATIONS_SHOWN
+        if hidden > 0:
+            lines.append(f"    and {hidden} more: add `--output-format json` for the full list")
     if result.over_ceiling and result.ceiling is not None:
+        above = result.over_cap - result.ceiling
         lines.append(
-            f"  {result.over_cap} over-cap description(s) is {result.over_cap - result.ceiling} "
+            f"  {result.over_cap} over-cap description(s) is {above} "
             f"above the ceiling of {result.ceiling}. The ceiling only goes down."
         )
+        if not result.violations:
+            # Nothing is named: this root gained an over-cap description that another
+            # root grandfathered (a skill copied or promoted into this tree).
+            which = f"{above} of this root's over-cap descriptions"
     lines.extend(
         [
             "  How to fix:",
             f"    1. Cut {which} to {result.max_chars} chars or fewer. {EDIT_HINT}",
             f"    2. Check before you push: `{LOCAL_COMMAND}`",
-            "    Never add to `description_cap.grandfathered` or raise a ceiling.",
+            "    Never add to `description_cap.grandfathered`, raise a ceiling, "
+            "or raise `max_chars`.",
         ]
     )
     return lines
@@ -235,5 +240,6 @@ def tighten_file(path: Path, cap: DescriptionCap, results: dict[str, CapResult])
         limits = data["roots"][root]
         if limits.get("max_over_cap_descriptions", result.over_cap) > result.over_cap:
             limits["max_over_cap_descriptions"] = result.over_cap
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    path.write_text(text, encoding="utf-8", newline="\n")
     return len(stale)

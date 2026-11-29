@@ -191,9 +191,26 @@ def test_over_ceiling_with_no_named_description_says_what_to_cut(tmp_path, monke
     assert _run(path) == budget.EXIT_OVER_BUDGET
     err = capsys.readouterr().err
     assert "1 over-cap description(s) is 1 above the ceiling of 0" in err
-    assert "Cut over-cap descriptions in this root" in err
+    assert "Cut 1 of this root's over-cap descriptions to 200 chars or fewer." in err
     assert "each named description" not in err
     assert "templates/skills/<name>.SKILL.md.tmpl" in err
+
+
+def test_long_violation_list_is_cut_so_the_fix_stays_in_view(tmp_path, monkeypatch, capsys):
+    skills = {f"skill-{i:02d}": _text(_CAP + 1) for i in range(13)}
+    path = _repo(tmp_path, monkeypatch, skills)
+
+    assert _run(path) == budget.EXIT_OVER_BUDGET
+    lines = capsys.readouterr().err.splitlines()
+    assert "  13 description(s) over the 200-char cap are new or edited:" in lines
+    assert sum(line.startswith("    skill-") for line in lines) == 10
+    assert "    and 3 more: add `--output-format json` for the full list" in lines
+    assert any("raise a ceiling, or raise `max_chars`" in line for line in lines)
+    assert len(lines) < 25
+
+    assert _run(path, "--output-format", "json") == budget.EXIT_OVER_BUDGET
+    (entry,) = json.loads(capsys.readouterr().out)
+    assert len(entry["description_cap"]["violations"]) == 13
 
 
 def test_over_cap_count_equal_to_the_ceiling_passes(tmp_path, monkeypatch):

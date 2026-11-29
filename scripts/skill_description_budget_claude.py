@@ -197,6 +197,8 @@ def listing_lines(fit: ListingFit | None) -> list[str]:
             f"    2. {EDIT_HINT}",
             f"    3. Check before you push: `{LOCAL_COMMAND}`",
             "    A cut changes routing: run evals/skill-description-routing (see its README).",
+            "    Never change `enforce`, `margin_chars`, or another `claude_code_listing` value "
+            "to pass.",
         ]
     )
     return lines
