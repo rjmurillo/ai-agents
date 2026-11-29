@@ -119,7 +119,7 @@ What this lens adds on top of that format:
 - **Header.** Add `Atomicity`, `Category`, and `Source` lines. `Source` names the session date or range, the sweep ids, and the revision and date of the state check.
 - **Style.** Short active sentences. No em or en dashes. One physical line per paragraph and per bullet. Any count about the repository carries a revision or ISO date on the same line. No home paths, host names, user names, email addresses, or `@` mentions. At most one quote of 300 characters. No closing keywords near an issue number.
 - **Related.** List a related memory only after confirming the file exists.
-- **Tracking line.** When `issue_needed` is true, add: "The wrong state on main is tracked in the issue linked from the pull request that added this memory." Write no issue number.
+- **Tracking line.** When `issue_needed` is true, add: "The wrong state on main is an issue candidate. No issue exists until the user approves filing one in Phase E." Write no issue number. Do not write that an issue tracks the defect.
 
 ## Phase E: Issue candidates
 

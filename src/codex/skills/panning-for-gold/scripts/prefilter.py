@@ -44,6 +44,7 @@ TIER1_SCORE: Final[int] = 3
 TIER2_SCORE: Final[int] = 2
 USER_MIN_SCORE: Final[int] = 7
 PRIVATE_FILE_MODE: Final[int] = 0o600
+MAX_SLICE_TRIES: Final[int] = 64
 
 SIG = re.compile(
     r"surpris|contradict|counter-?intuitive|turns out|actually (?:worse|better|hurt|slower|faster|lower|higher)|"
@@ -146,7 +147,7 @@ def score_window(window: str) -> int:
     return len(signals) + 3 * len(strong)
 
 
-def extract_windows(text: str) -> list[str]:
+def extract_windows(text: str, role: str | None = None) -> list[str]:
     """Return paragraph windows (one paragraph of context each side) that hold signal and a number."""
     if len(text) < MIN_TEXT_CHARS or not SIG.search(text) or not NUM.search(text):
         return []
@@ -161,31 +162,42 @@ def extract_windows(text: str) -> list[str]:
             SECRET.sub("[REDACTED]", before),
             SECRET.sub("[REDACTED]", paragraph),
             SECRET.sub("[REDACTED]", after),
+            role,
         )
         if NUM.search(window):
             windows.append(window)
     return windows
 
 
-def _signal_slice(paragraph: str) -> str:
-    """Return at most WINDOW_MAX_CHARS of `paragraph` that holds a signal and a number together.
+def signal_slices(paragraph: str) -> Iterator[str]:
+    """Yield at most MAX_SLICE_TRIES distinct slices of `paragraph` with a signal and a number.
 
     For each signal, the nearest number on either side is tried. When the pair
-    fits the cap, the slice is centered on the pair. When no pair fits, the
-    paragraph head is returned and the caller drops a window with no number.
+    fits the cap, the slice is centered on the pair. Each slice is yielded once.
     """
-    if len(paragraph) <= WINDOW_MAX_CHARS:
-        return paragraph
     numbers = [(m.start(), m.end()) for m in NUM.finditer(paragraph)]
     starts = [start for start, _ in numbers]
+    seen: set[str] = set()
     for match in SIG.finditer(paragraph):
         at = bisect.bisect_left(starts, match.start())
         for index in (at - 1, at):
             if 0 <= index < len(numbers):
                 piece = _pair_slice(paragraph, (match.start(), match.end()), numbers[index])
-                if piece is not None:
-                    return piece
-    return paragraph[:WINDOW_MAX_CHARS]
+                if piece is not None and piece not in seen:
+                    seen.add(piece)
+                    yield piece
+                    if len(seen) >= MAX_SLICE_TRIES:
+                        return
+
+
+def _signal_slice(paragraph: str) -> str:
+    """Return the first signal slice, or the paragraph head when no pair fits the cap.
+
+    The caller drops a window with no number.
+    """
+    if len(paragraph) <= WINDOW_MAX_CHARS:
+        return paragraph
+    return next(signal_slices(paragraph), paragraph[:WINDOW_MAX_CHARS])
 
 
 def _pair_slice(paragraph: str, signal: tuple[int, int], number: tuple[int, int]) -> str | None:
@@ -199,12 +211,27 @@ def _pair_slice(paragraph: str, signal: tuple[int, int], number: tuple[int, int]
     return paragraph[start : start + WINDOW_MAX_CHARS]
 
 
-def fit_window(before: str, paragraph: str, after: str) -> str:
-    """Join context around the signal paragraph and keep that paragraph inside the cap."""
+def fit_window(before: str, paragraph: str, after: str, role: str | None = None) -> str:
+    """Join context around the signal paragraph and keep that paragraph inside the cap.
+
+    With a `role`, a long paragraph tries later slices until one passes `tier_of`,
+    so an early weak signal does not hide a later contradiction. Without a role,
+    the first slice wins.
+    """
     window = "\n".join(part for part in (before, paragraph, after) if part)
     if len(window) <= WINDOW_MAX_CHARS:
         return window
-    core = _signal_slice(paragraph)
+    first = _context_window(before, _signal_slice(paragraph), after)
+    if role is None or len(paragraph) <= WINDOW_MAX_CHARS:
+        return first
+    for piece in signal_slices(paragraph):
+        candidate = _context_window(before, piece, after)
+        if tier_of(candidate, role) is not None:
+            return candidate
+    return first
+
+
+def _context_window(before: str, core: str, after: str) -> str:
     room = WINDOW_MAX_CHARS - len(core)
     lead = before[len(before) - room // 2 :] if room // 2 and before else ""
     tail = after[: max(0, room - len(lead) - 2)] if after else ""
@@ -241,7 +268,7 @@ def _sort_key(row: dict[str, Any]) -> tuple[str, int, str]:
 
 def select_windows(rows: Iterator[dict[str, Any]], stats: PrefilterStats) -> list[dict[str, Any]]:
     """Window, score, drop injected text, and dedupe by normalized text hash."""
-    seen: set[str] = set()
+    seen: dict[str, dict[str, Any]] = {}
     kept: list[dict[str, Any]] = []
     for row in rows:
         stats.rows_read += 1
@@ -253,7 +280,7 @@ def select_windows(rows: Iterator[dict[str, Any]], stats: PrefilterStats) -> lis
         if INJECTED.search(text):
             stats.windows_injected += 1
             continue
-        for window in extract_windows(text):
+        for window in extract_windows(text, row["role"]):
             _admit(row, window, seen, kept, stats)
     kept.sort(key=_sort_key)
     return kept
@@ -262,7 +289,7 @@ def select_windows(rows: Iterator[dict[str, Any]], stats: PrefilterStats) -> lis
 def _admit(
     row: dict[str, Any],
     window: str,
-    seen: set[str],
+    seen: dict[str, dict[str, Any]],
     kept: list[dict[str, Any]],
     stats: PrefilterStats,
 ) -> None:
@@ -274,10 +301,25 @@ def _admit(
     key = dedupe_key(window)
     if key in seen:
         stats.windows_duplicate += 1
+        _prefer_searchable(seen[key], row)
         return
-    seen.add(key)
-    kept.append(_output_row(row, window, tier, key))
+    out = _output_row(row, window, tier, key)
+    seen[key] = out
+    kept.append(out)
     stats.tiers[str(tier)] += 1
+
+
+def is_searchable_path(path: object) -> bool:
+    """True when `path` names a JSONL transcript file that the verify step can grep."""
+    return isinstance(path, str) and path.lower().endswith(".jsonl")
+
+
+def _prefer_searchable(kept_row: dict[str, Any], duplicate: dict[str, Any]) -> None:
+    """Swap the locator of a kept row when the duplicate has a searchable path and it has not."""
+    if is_searchable_path(kept_row["path"]) or not is_searchable_path(duplicate["path"]):
+        return
+    for field_name in ("source", "session", "path", "line", "ts"):
+        kept_row[field_name] = duplicate[field_name]
 
 
 def _output_row(row: dict[str, Any], window: str, tier: int, key: str) -> dict[str, Any]:

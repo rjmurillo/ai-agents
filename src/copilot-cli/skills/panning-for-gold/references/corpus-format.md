@@ -55,6 +55,6 @@ The ids are stable for the same corpus and options. Use a fresh `--out` director
 
 ## Locators and proof lookup
 
-The verify step in `references/contradiction-lens.md` searches the source transcript with `grep`. That works only when `path` is a readable JSONL file and `line` is a physical line in it. A row whose `path` is a label such as `t3:<thread-id>`, or a database file, has no text file to search. Its candidates end in `cannot_verify`, not `no_measurement`, unless the producer also supplies a text transcript. The row `text` is still enough for the judge step.
+The verify step in `references/contradiction-lens.md` searches the source transcript with `grep`. That works only when `path` is a readable JSONL file and `line` is a physical line in it. A row whose `path` is a label such as `t3:<thread-id>`, or a database file, has no text file to search. Its candidates end in `cannot_verify`, not `no_measurement`, unless the producer also supplies a text transcript. The row `text` is still enough for the judge step. When identical window text appears under several rows, the prefilter keeps the first row, except that it swaps in the first row whose `path` ends in `.jsonl` when the kept row has no such path.
 
 The batches are transcript-derived text. Keep them out of version control.

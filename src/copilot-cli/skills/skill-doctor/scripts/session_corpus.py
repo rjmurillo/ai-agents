@@ -41,6 +41,23 @@ def redact(text: str) -> str:
     return SECRET.sub(REDACTION, text)
 
 
+def _iso_timestamp(ts: Any) -> Any:
+    """Return an ISO 8601 string for a datetime or epoch number, else `ts` unchanged.
+
+    The corpus `ts` field is an ISO string or empty. An epoch number that does
+    not convert becomes None, so the exporter falls back to the session start.
+    """
+    if hasattr(ts, "isoformat"):
+        return ts.isoformat()
+    if isinstance(ts, (int, float)):
+        # Imported late: session_common imports this module at load time.
+        from session_common import parse_session_timestamp
+
+        parsed = parse_session_timestamp(ts)
+        return None if parsed is None else parsed.isoformat()
+    return ts
+
+
 class CorpusCapture:
     """Hold the full-text messages of the session being parsed."""
 
@@ -59,8 +76,7 @@ class CorpusCapture:
     def record_at(self, line: Any, role: str, text: str, ts: Any) -> None:
         if role not in CORPUS_ROLES or not text.strip():
             return
-        if hasattr(ts, "isoformat"):
-            ts = ts.isoformat()
+        ts = _iso_timestamp(ts)
         self.rows.append({"role": role, "text": text, "ts": ts, "line": line})
 
 
@@ -130,29 +146,71 @@ def corpus_export(args: Any) -> Iterator[CorpusExporter | None]:
         yield None
         return
     target = _checked_target(args.export_corpus)
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        stream = os.fdopen(fd, "w", encoding="utf-8", newline="\n")
-    except FileExistsError:
-        _refuse(f"--export-corpus refuses to overwrite an existing file: {target}")
-    except OSError as exc:
-        _refuse(f"cannot write --export-corpus {target}: {exc}")
+    stream, parent_fd = _open_export_stream(target)
     capture = CorpusCapture()
     token = _CAPTURE.set(capture)
     try:
         with stream:
             yield CorpusExporter(stream, capture, target)
     except BaseException:
-        discard_partial(target)
+        discard_partial(target, parent_fd)
         raise
     finally:
         _CAPTURE.reset(token)
+        _close_fd(parent_fd)
 
 
-def discard_partial(target: Path) -> None:
-    """Remove a corpus file this run created, so a failed run does not block the next."""
+def _dir_fd_supported() -> bool:
+    """True when this platform can open and unlink a file relative to a directory fd."""
+    return (
+        os.open in os.supports_dir_fd
+        and os.unlink in os.supports_dir_fd
+        and hasattr(os, "O_DIRECTORY")
+        and hasattr(os, "O_NOFOLLOW")
+    )
+
+
+def _close_fd(fd: int | None) -> None:
+    if fd is not None:
+        os.close(fd)
+
+
+def _open_export_stream(target: Path) -> tuple[TextIO, int | None]:
+    """Create `target` exclusively and return its stream and a pinned parent directory fd.
+
+    The parent fd pins the directory inode, so `discard_partial` removes the file
+    from the directory this run created it in even if an ancestor path is swapped
+    for a symlink mid-run (CWE-363). Where dir_fd is unsupported (Windows) the fd
+    is None and the path-based create and unlink apply.
+    """
+    parent_fd: int | None = None
     try:
-        target.unlink()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if _dir_fd_supported():
+            parent_fd = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            fd = os.open(target.name, flags | os.O_NOFOLLOW, 0o600, dir_fd=parent_fd)
+        else:
+            fd = os.open(target, flags, 0o600)
+        return os.fdopen(fd, "w", encoding="utf-8", newline="\n"), parent_fd
+    except FileExistsError:
+        _close_fd(parent_fd)
+        _refuse(f"--export-corpus refuses to overwrite an existing file: {target}")
+    except OSError as exc:
+        _close_fd(parent_fd)
+        _refuse(f"cannot write --export-corpus {target}: {exc}")
+    raise AssertionError("unreachable: _refuse exits")  # pragma: no cover
+
+
+def discard_partial(target: Path, parent_fd: int | None = None) -> None:
+    """Remove a corpus file this run created, so a failed run does not block the next.
+
+    With a `parent_fd`, the unlink is relative to that directory fd, not the path.
+    """
+    try:
+        if parent_fd is None:
+            target.unlink()
+        else:
+            os.unlink(target.name, dir_fd=parent_fd)
     except OSError:
         pass
