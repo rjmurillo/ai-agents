@@ -25,20 +25,28 @@ text is not scanned.
 
 from __future__ import annotations
 
-import json
 import re
-from pathlib import Path
 from typing import Any
 
-from _skillopt_bundle import path_sha256
+from _skillopt_evidence_pins import (  # noqa: F401  (re-export)
+    PINS_SCHEMA,
+    SHA256_RE,
+    _digest,
+    _hashable,
+    _kind,
+    _require_schema,
+    assert_declared_pins,
+    check_pins,
+    make_pins,
+)
 from _skillopt_gates import _split_task_ids
 from _skillopt_patching import SkillOptError
 
-SHA256_RE = re.compile(r"[0-9a-f]{64}")
-
 WEAKNESS_SCHEMA = "skillopt-weakness/1"
 MANIFESTO_SCHEMA = "skillopt-manifesto/1"
-PINS_SCHEMA = "skillopt-pins/1"
+# v2 adds a required one-sentence `idea` per entry: one idea per proposed change.
+MANIFESTO_SCHEMA_V2 = "skillopt-manifesto/2"
+IDEA_MAX_CHARS = 200
 
 # AHE's seven editable harness components (Lin et al., arXiv:2604.25850).
 COMPONENTS = (
@@ -79,12 +87,31 @@ def proposer_tier(model: str) -> str:
     return "unknown"
 
 
-def _require_schema(doc: Any, schema: str, label: str) -> dict[str, Any]:
-    if not isinstance(doc, dict):
-        raise SkillOptError(f"{label} must be a JSON object")
-    if doc.get("schema") != schema:
-        raise SkillOptError(f"{label} 'schema' must be {schema!r}")
-    return doc
+def _require_manifesto(manifesto: Any) -> dict[str, Any]:
+    """Accept manifesto /1 or /2. Only /2 carries and enforces `idea`."""
+    if isinstance(manifesto, dict) and manifesto.get("schema") == MANIFESTO_SCHEMA_V2:
+        return manifesto
+    return _require_schema(manifesto, MANIFESTO_SCHEMA, "manifesto")
+
+
+def _check_idea(entry: dict[str, Any], where: str, seen: set[str], schema: str) -> None:
+    """One idea per change: a nonempty single line, bounded, and unique across entries.
+
+    Enforced for manifesto/2 only; manifesto/1 entries have no `idea` field.
+    """
+    if schema != MANIFESTO_SCHEMA_V2:
+        return
+    idea = entry.get("idea")
+    if not isinstance(idea, str) or not idea.strip():
+        raise SkillOptError(f"{where}: 'idea' is required in a manifesto/2 entry")
+    if "\n" in idea.strip() or len(idea) > IDEA_MAX_CHARS:
+        raise SkillOptError(
+            f"{where}: 'idea' must be one line of at most {IDEA_MAX_CHARS} characters"
+        )
+    key = " ".join(idea.lower().split())
+    if key in seen:
+        raise SkillOptError(f"{where}: 'idea' repeats an earlier entry; one idea per change")
+    seen.add(key)
 
 
 def _text(
@@ -255,7 +282,8 @@ def check_manifesto(
     """Validate one manifesto entry per patch against the weakness patterns."""
     mined = check_weakness(eval_set, incumbent_results, weakness)
     patterns = {p["id"]: p for p in mined["patterns"]}
-    doc = _require_schema(manifesto, MANIFESTO_SCHEMA, "manifesto")
+    doc = _require_manifesto(manifesto)
+    ideas: set[str] = set()
     if not isinstance(patches, list) or not patches:
         raise SkillOptError("patches must be a nonempty list")
     tier = proposer_tier(_text(doc, "proposer_model", "manifesto"))
@@ -278,6 +306,7 @@ def check_manifesto(
         if patch in covered:
             raise SkillOptError(f"patch {patch} has manifesto entries {covered[patch]} and {index}")
         covered[patch] = index
+        _check_idea(entry, where, ideas, doc["schema"])
         pid = _text(entry, "pattern", where)
         if pid not in patterns:
             raise SkillOptError(f"{where}: unknown pattern {pid!r}")
@@ -334,7 +363,7 @@ def verify_manifesto(
     to pass, or a train regression no entry listed as at risk), then
     PREDICTIONS_HELD. A listed at-risk regression is reported, not falsified.
     """
-    doc = _require_schema(manifesto, MANIFESTO_SCHEMA, "manifesto")
+    doc = _require_manifesto(manifesto)
     train, sel = _splits(eval_set)
     train_set = set(train)
     entries = doc.get("entries")
@@ -406,95 +435,3 @@ def verify_manifesto(
         "unpredicted_regressions": unpredicted,
         "unverified": unverified,
     }
-
-
-# --------------------------------------------------------------------------- #
-# Read-only pins: eval set, verifier, tracer, and model configuration
-# --------------------------------------------------------------------------- #
-def _hashable(path: Path) -> bool:
-    """A regular file or a directory; a FIFO or device would block or mislead the hash."""
-    return path.is_file() or path.is_dir()
-
-
-def _kind(path: Path) -> str:
-    return "dir" if path.is_dir() else "file"
-
-
-def _digest(path: Path) -> str | None:
-    """Digest of a pinned surface, or None when it now holds a link or special file."""
-    try:
-        return path_sha256(path.resolve())
-    except SkillOptError:
-        return None
-
-
-def make_pins(surfaces: dict[str, Path], model: str) -> dict[str, Any]:
-    """Record sha256 digests of the read-only surfaces and the model in use."""
-    if "eval" not in surfaces:
-        raise SkillOptError("pin needs an 'eval' surface (the eval.json manifest)")
-    if not isinstance(model, str) or not model.strip():
-        raise SkillOptError("pin needs --model, the model configuration the run uses")
-    pinned: dict[str, Any] = {}
-    for name, path in sorted(surfaces.items()):
-        if not path.exists():
-            raise SkillOptError(f"read-only surface {name!r} does not exist: {path}")
-        if not _hashable(path):
-            raise SkillOptError(f"read-only surface {name!r} is not a regular file or directory")
-        pinned[name] = {
-            "path": str(path.absolute()),
-            "target": str(path.resolve()),
-            "sha256": path_sha256(path.resolve()),
-            "kind": _kind(path),
-        }
-    return {"schema": PINS_SCHEMA, "model": model.strip(), "surfaces": pinned}
-
-
-def check_pins(pins: Any, model: str | None = None) -> dict[str, Any]:
-    """Recompute each pinned digest. Any change, or a different model, is a mismatch."""
-    doc = _require_schema(pins, PINS_SCHEMA, "pins file")
-    surfaces = doc.get("surfaces")
-    if not isinstance(surfaces, dict) or "eval" not in surfaces:
-        raise SkillOptError("pins file 'surfaces' must be an object with an 'eval' entry")
-    changed: list[str] = []
-    for name, entry in sorted(surfaces.items()):
-        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
-            raise SkillOptError(f"pins surface {name!r} must have a 'path' string")
-        if not isinstance(entry.get("sha256"), str) or not SHA256_RE.fullmatch(entry["sha256"]):
-            raise SkillOptError(f"pins surface {name!r} must have a 64-hex 'sha256'")
-        path = Path(entry["path"])
-        retargeted = "target" in entry and str(path.resolve()) != entry["target"]
-        rekinded = "kind" in entry and _kind(path) != entry["kind"]
-        if retargeted or rekinded or not _hashable(path) or _digest(path) != entry["sha256"]:
-            changed.append(name)
-    model_changed = model is not None and model.strip() != doc.get("model")
-    return {
-        "verdict": "MISMATCH" if changed or model_changed else "MATCH",
-        "changed_surfaces": changed,
-        "model_changed": model_changed,
-        "pinned_model": doc.get("model"),
-    }
-
-
-def assert_declared_pins(eval_path: Path, eval_set: dict[str, Any]) -> None:
-    """When eval.json names a pins file, refuse to gate unless every pin still matches."""
-    if "pins" not in eval_set:
-        return
-    declared = eval_set["pins"]
-    if not isinstance(declared, str) or not declared.strip():
-        raise SkillOptError("eval set 'pins' must be a path string to a pins file")
-    pins_path = (eval_path.parent / declared).resolve()
-    if not pins_path.is_file():
-        raise SkillOptError(f"eval set names pins file {declared!r}, which does not exist")
-    pins = json.loads(pins_path.read_bytes().decode("utf-8"))
-    report = check_pins(pins)
-    pinned_eval = Path(pins["surfaces"]["eval"]["path"]).resolve()
-    if pinned_eval != eval_path.resolve():
-        raise SkillOptError(
-            f"pins file pins eval set {pinned_eval}, not the one being gated "
-            f"({eval_path.resolve()}); pin this run's files again"
-        )
-    if report["verdict"] != "MATCH":
-        raise SkillOptError(
-            "read-only surface changed since baseline: "
-            f"{', '.join(report['changed_surfaces'])}; gains would not be attributable to the edit"
-        )
