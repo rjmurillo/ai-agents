@@ -92,6 +92,7 @@ quality scan, as are symlinks to already-present source.
 | High cyclomatic and cognitive complexity, extreme complexity | Reject | The upstream symbol analysis exceeds the 100-second merge-queue budget. The published Ruff C901 rule, included in the benchmark selectors, counts functions above cyclomatic complexity 10. |
 | Clone detection | Already enforced | The repository already uses jscpd with a shrink-only clone fingerprint baseline. |
 | Unused variables | Already enforced | Ruff F841. |
+| Benchmark `ty` type-check diagnostics | Reject | Existing strict mypy is the repository's blocking Python type authority. The benchmark's second type-checker output is an analytics metric. |
 | Benchmark waste metrics `single_use_functions`, `single_use_variables`, `single_method_classes` | Reject | These are per-file benchmark analytics. A static call count does not account for external callers, plugin entry points, or test seams. One-method classes and single-use variables can be valid abstractions. |
 | Benchmark waste metric `trivial_wrappers` | Reject | The upstream scb-check pattern catalog already includes direct wrapper detectors. This benchmark analytics count would introduce a second heuristic for the same category. |
 | Verbosity and erosion composites, dependency graph and LLM rubric scores | Reject | Aggregate benchmark scores and rubric judgments have no independent deterministic per-rule violation count. The individual rules and high-complexity counts remain the blocking controls. |

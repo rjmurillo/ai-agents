@@ -77,3 +77,13 @@ def visit(payload: dict[str, Any], data: Mapping[str, Any], values: list[Any]) -
     (tmp_path / "one.py").write_text(source, encoding="utf-8")
     counts = anti_slop_python.scan(tmp_path, ["one.py"])
     assert counts["py:scb:generic-with-any"] == 3
+
+
+def test_json_lines_accept_unicode_separators_inside_findings(tmp_path: Path) -> None:
+    source = 'if bool("a\u2028b\u2029c"):\n    assert False\n'
+    (tmp_path / "one.py").write_text(source, encoding="utf-8")
+
+    counts = anti_slop_python.scan(tmp_path, ["one.py"])
+
+    assert counts["py:ruff:S101"] == 1
+    assert counts["py:scb:pointless-bool-cast"] == 1

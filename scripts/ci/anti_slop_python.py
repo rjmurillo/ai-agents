@@ -123,7 +123,7 @@ def _ruff_counts(root: Path, paths: list[str]) -> dict[str, int]:
         result = _run([*command, *batch], root)
         if result.returncode and not result.stdout.strip():
             raise ScanError(f"Ruff failed without diagnostics: {result.stderr}")
-        for line in result.stdout.splitlines():
+        for line in result.stdout.split("\n"):
             if not line.strip():
                 continue
             record = json.loads(line)

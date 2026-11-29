@@ -68,7 +68,7 @@ def _count_batch(binary: str, rules: Path, batch: list[str], counts: Counter[str
         raise RuntimeError(f"ast-grep did not scan every input file: {result.stderr}")
     if result.returncode and not result.stdout.strip():
         raise RuntimeError(f"ast-grep failed without diagnostics: {result.stderr}")
-    for line in result.stdout.splitlines():
+    for line in result.stdout.split("\n"):
         if not line.strip():
             continue
         rule_id = json.loads(line)["ruleId"]
