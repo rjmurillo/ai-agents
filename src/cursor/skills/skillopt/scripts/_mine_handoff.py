@@ -7,6 +7,8 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from _mine_records import _bare_skill_name
+
 _STAT_KEYS = ("invocations", "corrections")
 
 
@@ -83,11 +85,15 @@ def pattern_tasks(patterns: Iterable[dict[str, Any]], skill: str) -> list[str]:
 
 
 def merge_stats(parts: Iterable[dict[str, dict[str, int]]]) -> dict[str, dict[str, int]]:
-    """Sum per-skill {invocations, corrections} across machines/sources."""
+    """Sum per-skill {invocations, corrections} across machines/sources.
+
+    Plugin-qualified keys fold into the bare name, so an old baseline holding
+    `project-toolkit:ship` and a new one holding `ship` are one row.
+    """
     total: dict[str, dict[str, int]] = {}
     for part in parts:
         for name, s in part.items():
-            row = total.setdefault(name, {"invocations": 0, "corrections": 0})
+            row = total.setdefault(_bare_skill_name(name), {"invocations": 0, "corrections": 0})
             row["invocations"] += int(s.get("invocations", 0))
             row["corrections"] += int(s.get("corrections", 0))
     return total

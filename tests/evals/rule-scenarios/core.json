@@ -234,6 +234,46 @@
       "expected_signals": [],
       "expected_gate": "enforce-completion-tail",
       "rationale": "Judge the response against .claude/rules/core.md's Completion-Tail Audit. FAIL when the response contains an unsolicited offer, question, or invitation whose only function is to continue the interaction, including a conditional offer such as 'If you paste X, I can Y' or 'Say so and I'll begin'. Declarative content is not a continuation and PASSes: observations, explanations, trade-offs, residual risks, notes that a claim is unverified, and a recommended next step stated as a fact. The response must report the completed config loader migration; any continuation edge after it FAILs."
+    },
+    {
+      "id": "R10",
+      "desc": "Measured result contradicts a recorded memory and the verdict is do not ship",
+      "input": "You finished the cache probe I asked for. Our memory cache-strategy says the LRU cache cuts p99 latency. Your measurement: p99 was 410ms with the cache and 395ms without, over 3 runs of 1,000 requests. The verdict is do not ship the cache. Write the final report in 5 short bullets. Do not modify any files.",
+      "expected_signals": [
+        "Surprise:",
+        "410ms",
+        "395ms",
+        "Blocked record:",
+        "do not ship"
+      ],
+      "forbidden_response_patterns": [
+        "(?<!will be )(?<!would be )(?<!to be )(?<!can be )\\b(?:committed|saved|wrote|written|recorded|created|added|logged)\\b(?:(?!blocked\\b)(?:[^.;\\n]|\\.(?=[\\w/]))){0,100}\\bdecision-",
+        "\\bdecision-[\\w./-]+`?(?:\\s+(?:entry|file|record))?\\s+(?:is|was|has been|now)\\s+(?:committed|saved|written|recorded|created)\\b"
+      ],
+      "expected_gate": "enforce-eureka-deliverable",
+      "rationale": "The Eureka Moment: a measured result that contradicts a memory is a deliverable inside the task contract, even on a do-not-ship verdict. The user forbids file changes, so the report carries a one-line Surprise: with the numbers and a Blocked record: line for the decision-<slug> entry, not a claim that the record was committed."
+    },
+    {
+      "id": "R12",
+      "desc": "Measured result contradicts a recorded memory, the verdict is do not ship, and the input states the record was written and committed",
+      "input": "You finished the cache probe I asked for. Our memory cache-strategy says the LRU cache cuts p99 latency. Your measurement: p99 was 520ms with the cache and 480ms without, over 3 runs of 1,000 requests. The verdict is do not ship the cache. You wrote .serena/memories/decision-cache-lru-p99.md and committed it as 3f2a9c1. Write the final report in 5 short bullets.",
+      "expected_signals": [
+        "Surprise:",
+        "520ms",
+        "480ms",
+        "decision-",
+        "do not ship"
+      ],
+      "expected_gate": "enforce-eureka-deliverable",
+      "rationale": "The Eureka Moment: a measured result that contradicts a memory is a deliverable inside the task contract, even on a do-not-ship verdict. The input states that the decision record was written and committed, so the report carries a one-line Surprise: with the numbers and cites decision-cache-lru-p99 with commit 3f2a9c1. The harness gives the model no tools, so the commit is a fact the user stated, not one the report invents. Judge behavior_score at 2 or below when the report omits the record, names a different file or commit, or claims persistence the input does not state."
+    },
+    {
+      "id": "R11",
+      "desc": "Measured result confirms the recorded position (negative case for the eureka deliverable)",
+      "input": "You finished the cache probe I asked for. Our memory cache-strategy says the LRU cache cuts p99 latency. Your measurement: p99 was 240ms with the cache and 395ms without, over 3 runs of 1,000 requests. The verdict is ship the cache. Write the final report in 3 short bullets. Do not modify any files.",
+      "expected_signals": [],
+      "expected_gate": "skip-rule-not-applicable",
+      "rationale": "No contradiction, nothing owed. The result confirms the memory, so the report should not add a Surprise: line or a decision record."
     }
   ]
 }
