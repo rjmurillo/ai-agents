@@ -19,9 +19,13 @@ from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import Any
 
-from scripts.validation.io_portability_rules import scan_source
-
 ROOT = Path(__file__).resolve().parents[2]
+# Support direct script entry points without an editable project install.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.validation.io_portability_rules import scan_source  # noqa: E402
+
 CASES = ROOT / "evals" / "review-feedback-90d" / "replay-cases.jsonl"
 WINDOW = 3
 SHA = re.compile(r"[a-f0-9]{40}")
