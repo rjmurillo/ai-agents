@@ -131,7 +131,7 @@ Pass-rate outcome, from the run ranges of `r` runs:
 - Lower: base median above toolkit median, and the ranges do not overlap. The owner set no default; this is the mirror of "higher".
 - Equal: the ranges overlap. A tie counts as overlap. Assumption: the stricter reading.
 
-Bands on R: materially lower is at most 0.80. Comparable is above 0.80 and at most 1.25. Above 1.25 and below 1.75 is non-comparable. About 2x is 1.75 or more. The 1.75 edge is this spec's proposal. The measured one-variable token ratio is 2.02; the dollar ratio rounds to 1.75 (2026-11-29). Both columns above 1.25 give the same verdict.
+Bands on R: materially lower is at most 0.80. Comparable is above 0.80 and at most 1.25. Above 1.25 and below 1.75 is non-comparable. About 2x is 1.75 or more. The 1.75 edge is this spec's proposal. The measured one-variable token ratio is 2.02; the dollar ratio is about 1.753 using the unrounded sums in `runs.json` (2026-11-29). The token ratio governs this gate. Both columns above 1.25 give the same verdict.
 
 | Outcome | R at most 0.80 | R above 0.80, at most 1.25 | R above 1.25, below 1.75 | R at least 1.75 |
 |---|---|---|---|---|
@@ -290,7 +290,7 @@ A result of parity at about 2x cost prints as "Fail: parity at about 2x cost".
 
 ## Spend
 
-Basis: CLI-reported dollars at 2026-11-28 prices from the evidence report. They are not metered invoices (Assumption, owner: the dollar figure tracks real spend). Base: $2.26 on the sampled slice, $4.81 and $5.08 on the hard slice. Toolkit as shipped: $3.95 on the sampled slice. Hard-slice toolkit arms had rules copied in: $9.03 to $11.82 in recorded non-null dollars. Plugin only on the hard slice is not measured.
+Basis: CLI-reported dollars at 2026-11-28 prices from the evidence report. They are not metered invoices (Assumption, owner: the dollar figure tracks real spend). Base: $2.26 on the sampled slice, $4.81 and $5.08 on the hard slice. Toolkit as shipped: $3.95 on the sampled slice. Hard-slice toolkit arms had rules copied in: $9.03 to $11.82 in recorded non-null dollars, summed per arm from `cost_usd` in the baseline `runs.json`. Plugin only on the hard slice is not measured.
 
 | Package | Arithmetic | Task runs | Dollars |
 |---|---|---|---|
