@@ -101,7 +101,8 @@ From the repository root, run:
 | Exit Code | Meaning |
 |-----------|---------|
 | 0 | Provenance determined successfully |
-| 1 | Script error (file not found, invalid arguments) |
+| 1 | Target not found |
+| 2 | Invalid arguments (argparse) |
 
 ---
 

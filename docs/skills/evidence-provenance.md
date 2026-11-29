@@ -100,7 +100,7 @@ uv run python .claude/skills/evidence-provenance/scripts/check_provenance.py --t
 | `--format` | `text` or `json`. |
 | `--verbose` | Include detailed evidence. |
 
-The script checks dependency directories (`node_modules`, `.venv`, `vendor`, `.gitmodules`), `package.json`, and the first 20 lines of the file for generated markers and copyright notices. It exits 0 when it determines provenance and 1 when the target is not found. For an `UPSTREAM` result, adjust local configuration and document why a rule is suppressed if no override exists.
+The script checks dependency directories (`node_modules`, `.venv`, `vendor`, `.gitmodules`), `package.json`, and the first 20 lines of the file for generated markers and copyright notices. It exits 0 when it determines provenance, 1 when the target is not found, and 2 on invalid arguments. For an `UPSTREAM` result, adjust local configuration and document why a rule is suppressed if no override exists.
 
 ## Where it runs
 
