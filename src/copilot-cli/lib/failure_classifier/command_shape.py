@@ -29,7 +29,9 @@ _QUOTED = re.compile(r"\"(?:[^\"\\\n]|\\.){0,2000}\"|'[^'\n]{0,2000}'")
 _SEGMENT_SPLIT = re.compile(r"&&|\|\||[;|\n`]|\$\(|[(){}]")
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _INTERPRETER = re.compile(r"^(?:python[\d.]*|bash|sh|zsh|node|bun|pwsh|ruby|perl)$")
-_WRITE = re.compile(r"(?:(?<![&\d<>])>>?(?![&>])|\btee\b(?:[ \t]+-a)?)[ \t]*([^\s|&;()<>]+)")
+_WRITE = re.compile(
+    r"(?:(?<![&\d<>])>>?(?![&>])|\btee\b(?:[ \t]+-a)?)[ \t]*(\"[^\"\n]+\"|'[^'\n]+'|[^\s|&;()<>]+)"
+)
 
 _QUOTE_MARK = "\x00q"
 # Words that take the command after them, and how many words they consume first.

@@ -136,8 +136,8 @@ First, run the workaround finder on the session transcript. It prints one `Hit:`
 `Did instead:` block per failed call that a later call got past. Keep the real ones as
 evidence and write each `Permanent fix:` line yourself. Exit `0` covers no candidates;
 exit `2` means no transcript (a host other than Claude Code): gather this by hand.
-It reads the newest transcript for the working directory. For an earlier session or a date
-range, add `--transcript PATH` for that session, or gather this by hand.
+It reads the newest transcript for the working directory. For an earlier Claude Code session, add
+`--transcript PATH` for that session. For a date range or any other host, gather this by hand.
 
 ```bash
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/avoiding-manufactured-work/scripts/friction_report.py candidates; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )

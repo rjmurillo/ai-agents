@@ -226,3 +226,17 @@ def test_backup_name_is_not_a_script_reference() -> None:
     assert cs.action_heads("git -C /repo status") == cs.action_heads("git status")
     assert cs.shell_write_targets("printf '%s' 'cat > config.json'") == []
     assert cs.shell_write_targets("cat > config.json") == ["config.json"]
+
+
+def test_quoted_separator_does_not_start_a_command() -> None:
+    from scripts.failure_classifier import script_inventory as si
+
+    body = "print(1234567890123456789012)"
+    assert si._flag_programs(f"printf '%s' 'example; python -c \"{body}\"'") == []
+    assert si._flag_programs(f'/usr/bin/python3 -c "{body}"') != []
+
+
+def test_quoted_write_target_with_space_is_one_operand() -> None:
+    from scripts.failure_classifier import command_shape as cs
+
+    assert cs.shell_write_targets('cat > "/tmp/report script.py"') == ["/tmp/report script.py"]

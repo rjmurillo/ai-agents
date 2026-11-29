@@ -121,6 +121,35 @@ _COMMAND_POSITION = re.compile(
 )
 
 
+def _mask_quotes(prefix: str) -> str | None:
+    """``prefix`` with each closed quoted span replaced by ``Q``, or None if a quote is open."""
+    out: list[str] = []
+    quote = ""
+    for char in prefix:
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in "\"'":
+            quote = char
+            out.append("Q")
+        else:
+            out.append(char)
+    return None if quote else "".join(out)
+
+
+def _at_command_position(prefix: str) -> bool:
+    """True when an interpreter that follows ``prefix`` is the command word.
+
+    A separator inside a quoted example does not start a command, and a path
+    before the interpreter name (``/usr/bin/python3``) is part of the word.
+    """
+    masked = _mask_quotes(prefix)
+    if masked is None:
+        return False
+    masked = re.sub(r"[^\s|&;(`]*/$", "", masked)
+    return _COMMAND_POSITION.fullmatch(masked) is not None
+
+
 def _command_interpreter(segment: str) -> str | None:
     """The interpreter that is the command word of ``segment``, else None."""
     for word in _SHELL_WORD.findall(segment):
@@ -166,7 +195,7 @@ def _flag_programs(command: str) -> list[tuple[str, str]]:
     text = _without_heredoc_bodies(command)
     for match in _INLINE_FLAG.finditer(text):
         line_start = text.rfind("\n", 0, match.start()) + 1
-        if _COMMAND_POSITION.fullmatch(text[line_start : match.start()]) is None:
+        if not _at_command_position(text[line_start : match.start()]):
             continue
         interpreter = _interpreter(match.group("interp"))
         body = match.group("body")

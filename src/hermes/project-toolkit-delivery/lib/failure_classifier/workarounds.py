@@ -81,7 +81,10 @@ _REDACT_INPUT_MAX_CHARS = 20_000
 # and plain characters, joined. A closed quote may span lines, so a multiline
 # secret is masked whole. An open quote runs to the end of its line. ``%s``
 # takes extra characters that end a plain part.
-_SHELL_WORD = r"(?:\"(?:[^\"\\]|\\.)*\"|\"(?:[^\"\\\n]|\\.)*$|'[^']*'|'[^'\n]*$|\\.|[^\s\"'\\%s])+"
+_SHELL_WORD = (
+    r"(?:\"(?:[^\"\\]|\\[\s\S])*\"|\"(?:[^\"\\\n]|\\[\s\S])*$|'[^']*'|'[^'\n]*$"
+    r"|\\[\s\S]|[^\s\"'\\%s])+"
+)
 _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -112,8 +115,8 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(://[^\s/:@]+:)[^\s/@]+@"), r"\1" + _REDACTED + "@"),
     (
         re.compile(
-            r"(?im)(--?(?:password|passwd|token|secret|api[-_]?key)(?:[ \t=]+|(?=[\"'])))(?!-)"
-            + _SHELL_WORD % ""
+            r"(?im)((?<![\w-])--?(?:password|passwd|token|secret|api[-_]?key)"
+            r"(?:[ \t=]+|(?=[\"'])))(?!-)" + _SHELL_WORD % ""
         ),
         r"\1" + _REDACTED,
     ),
@@ -407,7 +410,7 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
             continue
         kind, succeeded = resolved
         lines = _error_lines(event.error)
-        shown = redact_text("\n".join(lines[:ERROR_MAX_LINES])).splitlines()
+        shown = _error_lines(redact_text(event.error))[:ERROR_MAX_LINES]
         key = failure_fingerprint(event.tool, "\n".join(lines)) or event.tool
         existing = grouped.get(key)
         if existing is not None:

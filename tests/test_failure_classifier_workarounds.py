@@ -481,3 +481,16 @@ class TestSecondReviewFixes:
         assert not is_self_inflicted(
             "python3 build.py > build.log", "sh: build.log: No space left on device"
         )
+
+
+class TestThirdReviewFixes:
+    def test_escaped_newline_password_fully_masked(self) -> None:
+        assert "bravo" not in redact_text('deploy --password "alpha\\\nbravo" x')
+
+    def test_multiline_quoted_secret_in_error_is_redacted(self) -> None:
+        events = calls(
+            ("Bash", bash("deploy app"), 'Exit code 1\nerror: TOKEN="abc\ndef-secret"\nmore', True),
+            ("Bash", bash("deploy app --alt"), "ok", False),
+        )
+        found = workaround_candidates(events)
+        assert found and "def-secret" not in found[0].error
