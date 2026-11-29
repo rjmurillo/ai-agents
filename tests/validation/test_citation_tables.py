@@ -279,6 +279,16 @@ _TRUTH_TABLE: list[tuple[str, list[bool], str]] = [
         [False] * 3 + [True] * 3,
         "html-end-tag-matches-any-case",
     ),
+    (
+        "Reference:\n1. | - | - |\n   |---|---|\n   | a | b |\n   | c | d |",
+        [False] + [True] * 4,
+        "delimiter-shaped-header-opens-item-after-prose",
+    ),
+    (
+        "Reference:\n> | - | - |\n> |---|---|\n> | a | b |",
+        [False] + [True] * 3,
+        "delimiter-shaped-header-opens-quote-after-prose",
+    ),
 ]
 
 
