@@ -28,10 +28,10 @@ itself.
    and run a check that fails without the fix. For changes to agent behavior,
    compare current and candidate behavior on matched tasks, with the same
    serving model, harness, and settings. Use untouched test cases selected
-   independently of the change author and an independent scorer. Prefer
-   deterministic scoring. Measure
-   quality, regressions, and cost. Set the passing threshold before seeing
-   results. Reject a candidate that fails the gate, and keep the evidence.
+   independently of the change author. Score them with an independent scorer,
+   preferably a deterministic one. Measure quality, regressions, and cost.
+   Set the passing threshold before seeing results. Reject a candidate that
+   fails the gate, and keep the evidence.
 3. **Hold the gain.** Turn a recurring, machine-checkable failure into a
    regression check at the earliest reliable gate. Ratchet measured debt down
    as fixes land. Preserve the gate and baseline when a later change fails.
