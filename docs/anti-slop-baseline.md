@@ -1,8 +1,8 @@
 # Anti-slop enrollment baseline
 
-Measured on 2026-11-29 at `3dde0f0b74542442e03503ea3465338f6472a754`.
+Measured on 2026-11-29 at `15494e94ec571a8d48c7f58a37db02eda657cf93`.
 
-1,064 rule counters, 333,194 findings, 396 counters with findings, and 668 at zero.
+1,060 rule counters, 328,993 findings, 392 counters with findings, and 668 at zero.
 
 Reproduce with `uv run --frozen --extra dev python scripts/ci/anti_slop_ratchet.py --report`.
 The gate compares every counter independently against the merge base and the merged tree.
@@ -11,25 +11,24 @@ The gate compares every counter independently against the merge base and the mer
 
 | Rule | Count |
 | --- | ---: |
-| `py:ruff:S101` | 94,811 |
-| `py:ruff:DOC201` | 29,614 |
+| `py:ruff:S101` | 94,807 |
+| `py:ruff:DOC201` | 29,613 |
 | `py:ruff:PLR6301` | 24,346 |
 | `py:scb:generic-with-any` | 13,380 |
-| `py:ruff:TRY003` | 12,570 |
-| `py:ruff:PLR2004` | 10,553 |
-| `py:ruff:EM102` | 9,253 |
+| `py:ruff:TRY003` | 12,569 |
+| `py:ruff:PLR2004` | 10,552 |
+| `py:ruff:EM102` | 9,252 |
 | `py:ruff:SLF001` | 6,304 |
 | `py:scb:is-true-false-strict` | 6,157 |
 | `py:scb:object-type-annotation` | 5,800 |
 | `py:ruff:PLC2701` | 5,031 |
 | `py:scb:section-banner-comment` | 4,943 |
-| `py:ruff:DOC501` | 4,666 |
+| `py:ruff:DOC501` | 4,665 |
 | `py:ruff:ANN401` | 4,346 |
 | `py:ruff:EM101` | 3,645 |
 | `py:ruff:S603` | 3,108 |
 | `py:ruff:S607` | 2,671 |
 | `py:ruff:TC003` | 2,393 |
-| `py:complexity:high-cognitive` | 2,331 |
 | `py:ruff:INP001` | 2,302 |
 | `py:ruff:S404` | 2,278 |
 | `py:ruff:FBT001` | 2,200 |
@@ -37,7 +36,6 @@ The gate compares every counter independently against the merge base and the mer
 | `py:scb:dataclass-count-explosion` | 2,006 |
 | `py:ruff:ARG001` | 1,955 |
 | `py:ruff:EXE001` | 1,898 |
-| `py:complexity:high` | 1,739 |
 | `py:ruff:PT018` | 1,739 |
 | `py:scb:verbose-list-append-loop` | 1,694 |
 | `py:ruff:RUF100` | 1,596 |
@@ -138,6 +136,7 @@ The gate compares every counter independently against the merge base and the mer
 | `py:ruff:PLW1514` | 142 |
 | `py:ruff:TRY301` | 132 |
 | `py:scb:long-tuple-unpacking` | 130 |
+| `py:ruff:RUF001` | 129 |
 | `py:ruff:SIM105` | 129 |
 | `ts/anti-slop/require-readable-spacing` | 129 |
 | `py:ruff:RUF005` | 127 |
@@ -149,7 +148,6 @@ The gate compares every counter independently against the merge base and the mer
 | `py:scb:dict-comprehension-from-keys` | 118 |
 | `py:scb:list-extend-from-loop` | 118 |
 | `py:scb:manual-dict-setdefault` | 117 |
-| `py:ruff:RUF001` | 112 |
 | `py:ruff:RUF043` | 110 |
 | `py:ruff:RET505` | 109 |
 | `py:ruff:RUF022` | 107 |
@@ -168,7 +166,6 @@ The gate compares every counter independently against the merge base and the mer
 | `py:ruff:TC001` | 84 |
 | `py:ruff:PLC0414` | 83 |
 | `py:ruff:RUF012` | 83 |
-| `py:scb:trivial-wrapper` | 80 |
 | `py:scb:json-dumps-then-loads` | 75 |
 | `py:ruff:FURB110` | 74 |
 | `py:ruff:PLR1702` | 74 |
@@ -190,7 +187,6 @@ The gate compares every counter independently against the merge base and the mer
 | `py:ruff:PIE810` | 60 |
 | `py:ruff:RUF052` | 60 |
 | `py:scb:empty-string-or` | 60 |
-| `py:complexity:extreme` | 59 |
 | `py:ruff:TRY400` | 57 |
 | `py:ruff:FURB101` | 55 |
 | `py:ruff:RUF056` | 55 |
