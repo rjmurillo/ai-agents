@@ -297,13 +297,13 @@ Each assumption has an owner and a test.
 |---|---|---|
 | problem-statement | Yes | The problem statement and the one-variable baseline |
 | proto-persona | Yes | Three personas, each a hypothesis with evidence that exists and missing |
-| jobs-to-be-done | Yes | Jobs the benchmark measures and does not measure; ranked pains (cost, activation, availability, rules, rerun) |
+| jobs-to-be-done | Yes | Jobs the benchmark measures and does not measure; the problem statement and risk register retain the key pains |
 | derisk-measurement-advisor | Yes | Risk register: spread from one base pair, cost bar reach, benchmark scope, serving model |
 | launch-metrics | Yes (parts) | Metric set, definitions, sources and baselines; the 30, 90 and 180-day reviews do not apply |
-| assumption-mapping | Yes | Ten ranked assumptions with cheapest test and kill condition, folded into Assumptions |
-| opportunity-solution-tree | Yes | Five opportunities (availability, activation, passive cost, fired-skill effect, evaluation) and the key risk |
+| assumption-mapping | Yes | The assumption inventory in Assumptions, with owners and tests |
+| opportunity-solution-tree | Yes | Five candidate opportunities and the key risk, folded into Solution overview |
 | epic-hypothesis | Yes | The three epic hypotheses |
-| prioritization-advisor | Yes | ICE chosen over RICE because Reach is unknown; the order is a draft |
+| prioritization-advisor | Yes | ICE chosen for framing because Reach is unknown; the retained order follows dependencies, with no numerical ICE scores |
 | roadmap-planning | Yes | Now, Next, Later and the stage gate, with dependencies |
 | prd-development | Yes | This document |
 | user-story | Yes | Six stories in the Mike Cohn plus Gherkin format |

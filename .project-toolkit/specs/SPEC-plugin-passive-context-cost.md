@@ -264,6 +264,6 @@ ADR cross-reference: an ADR is required when the gate becomes enforcing, because
 
 - Step 0: passed on 2026-11-29. Q1 carries the owner's quote; Q3 and Q5 carry measured rows.
 - Step 0.5: one bounded search ran on 2026-11-29 (Prior Art). Hindsight was not searched.
-- PM skills read for format, not invoked: `user-story`, `user-story-splitting`, `epic-hypothesis`. The Mike Cohn story format shaped the user stories. The if/then hypothesis shape shaped the Problem and Observability sections.
+- PM skills used in the program discovery and drafting; this spec uses the formats from: `user-story`, `user-story-splitting`, `epic-hypothesis`. The Mike Cohn story format shaped the user stories. The if/then hypothesis shape shaped the Problem and Observability sections.
 - Repo skills and records that shaped the spec: `spec` format (exemplar `.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md`), `cva-analysis` (CVA summary), `buy-vs-build-framework`.
 - Not run: `requirements-interview`, `threat-modeling`, `slo-designer`, `pre-mortem`, critic review. The implementing thread runs a critic pass before `/plan`.

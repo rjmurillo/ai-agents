@@ -20,7 +20,7 @@ This is a measurement report. No thresholds were registered before the runs, so 
 - Isolation: each run had its own home and config directory. The workspace was a copy of the instance image's `/testbed` with no git history. A sibling container with no network ran the tests.
 - Grader: swebench 5.0.2, the official harness. A gold-patch check resolved 3 of 3 instances.
 - Toolkit tree: `src/claude` at 2bec8b73e2 (2026-11-28), loaded with `--plugin-dir`.
-- Candidate tree: 66 skills at 66176c3965 (2026-11-28).
+- Candidate tree: 66 skills at 66176c3965 (2026-11-28), an unmerged evaluation input.
 - Runs: one per arm per instance, except the hard slice, which has two bare runs (A and B).
 - 482 of the 514 runs were graded. The 32 runs in `act-toolkit-rules`, `act-trim`, `act-trim-rules`, and `pilot-forced` were not graded.
 - `act10` is a 10-instance subset of `ids40` used for activation checks. `pilot2` is the first two `hard45` instances.

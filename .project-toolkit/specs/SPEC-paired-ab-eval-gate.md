@@ -131,7 +131,7 @@ Pass-rate outcome, from the run ranges of `r` runs:
 - Lower: base median above toolkit median, and the ranges do not overlap. The owner set no default; this is the mirror of "higher".
 - Equal: the ranges overlap. A tie counts as overlap. Assumption: the stricter reading.
 
-Bands on R: materially lower is at most 0.80. Comparable is above 0.80 and at most 1.25. Above 1.25 and below 1.75 is non-comparable. About 2x is 1.75 or more. The 1.75 edge is this spec's proposal. Both measured one-variable ratios sit at or above it (tokens 2.02, dollars 1.75, 2026-11-29). Both columns above 1.25 give the same verdict.
+Bands on R: materially lower is at most 0.80. Comparable is above 0.80 and at most 1.25. Above 1.25 and below 1.75 is non-comparable. About 2x is 1.75 or more. The 1.75 edge is this spec's proposal. The measured one-variable token ratio is 2.02; the dollar ratio rounds to 1.75 (2026-11-29). Both columns above 1.25 give the same verdict.
 
 | Outcome | R at most 0.80 | R above 0.80, at most 1.25 | R above 1.25, below 1.75 | R at least 1.75 |
 |---|---|---|---|---|
@@ -167,9 +167,9 @@ The registered rule is the range rule, so it governs. The mean test is the best 
 | `n` = 45 | 5% | 25% | 47% | 70% | 87% | 97% |
 | `n` = 40 | 5% | 23% | 44% | 66% | 83% | 96% |
 
-At no true difference the chance is 1 in 20 per direction, so two identical arms read "not equal" 1 time in 10. The range rule reaches 80% power at about 8 points for `n` = 45 and about 8.6 for `n` = 40 (interpolated). If the toolkit is truly 3 points worse, the ranges overlap 75% of the time at `n` = 45. At 5 points, 53%. So "equal" excludes a loss above about 8 points. It does not exclude a loss of 3 points.
+At no true difference the chance is 1 in 20 per direction, so two identical arms read "not equal" 1 time in 10. The range rule reaches 80% power at about 8 points for `n` = 45 and about 8.6 for `n` = 40 (interpolated). If the toolkit is truly 3 points worse, the ranges overlap 75% of the time at `n` = 45. At 5 points, 53%. So the rule can miss even a loss above 8 points, and frequently misses a loss of 3 points.
 
-Sensitivity. The worst paired comparison on record has 8 discordant of 42 clean instances (forced router against base run A, 2026-11-29). With that spread the detectable effect is 15.1 points at `r` = 3 and `n` = 45, and more runs do not shrink it. Assumption: the hard-slice spread holds on the held-out slice.
+Sensitivity. The worst paired comparison on record has 8 discordant of 42 clean instances (forced router against base run A, 2026-11-29). The paired differences sum to zero, so s = sqrt(8/41) = 0.442. Using the same mean-test approximation gives 2.8 x 0.442 / sqrt(45 x 3) = 10.6 points. Independent repeats reduce that approximation by 1/sqrt(r); correlated repeats may not. Assumption: the hard-slice spread holds on the held-out slice.
 
 ## Failure classes
 
@@ -290,7 +290,7 @@ A result of parity at about 2x cost prints as "Fail: parity at about 2x cost".
 
 ## Spend
 
-Basis: CLI-reported dollars at 2026-11-28 prices from the evidence report. They are not metered invoices (Assumption, owner: the dollar figure tracks real spend). Base: $2.26 on the sampled slice, $4.81 and $5.08 on the hard slice. Toolkit as shipped: $3.95 on the sampled slice. Hard-slice toolkit arms had rules copied in: $9.30 to $13.27. Plugin only on the hard slice is not measured.
+Basis: CLI-reported dollars at 2026-11-28 prices from the evidence report. They are not metered invoices (Assumption, owner: the dollar figure tracks real spend). Base: $2.26 on the sampled slice, $4.81 and $5.08 on the hard slice. Toolkit as shipped: $3.95 on the sampled slice. Hard-slice toolkit arms had rules copied in: $9.03 to $11.82 in recorded non-null dollars. Plugin only on the hard slice is not measured.
 
 | Package | Arithmetic | Task runs | Dollars |
 |---|---|---|---|
@@ -298,13 +298,13 @@ Basis: CLI-reported dollars at 2026-11-28 prices from the evidence report. They 
 | A: A/A, 3 base runs | 3 x 2.26 | 120 | $6.78 |
 | A: known-bad, 1 run each | 6.51 (everything loaded) + 2.26 (degraded arm, Assumption: costs at most base) | 80 | $8.77 |
 | A total | 18.63 + 6.78 + 8.77 | 440 | $34.18 |
-| B: used slices as diagnostics, `r` = 3 | 3 x (7.20 + 13.25) | 510 | $61.35 |
-| A plus B | 34.18 + 61.35 | 950 | $95.53 |
+| B: used slices as diagnostics, `r` = 3 | 3 x (7.20 + 12.98) | 510 | $60.54 |
+| A plus B | 34.18 + 60.54 | 950 | $94.72 |
 
-Package B uses a base of $7.20 (hard-slice mean of 4.81 and 5.08, plus 2.26) and a toolkit figure of $13.25 (3.95 plus 9.30, the lowest hard-slice toolkit arm with rules copied in), so B is a proxy. All figures are floors: skills that fire add turns. On the other model, fired runs took a median of 17 to 33 turns against 4 to 7 for the base arm on the same instances, with model and window also different (2026-11-28).
+Package B uses a base of $7.20 (hard-slice mean of 4.81 and 5.08, plus 2.26) and a toolkit figure of $12.98 (3.95 plus 9.03 for the hard-slice full-listing arm with rules copied in). B is a proxy, not a bound. Fired skills can add turns. On the other model, fired runs took a median of 17 to 33 turns against 4 to 7 for the base arm on the same instances, with model and window also different (2026-11-28).
 ADR-057 spend line: "If cumulative monthly cost exceeds $50 or cumulative time exceeds 2 hours, reassess methodology scope." (`.project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md:160`)
 The one-time $260 exception covers "all migration passes" only. (`.project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md:447`)
-Gap (2026-11-29): package A is $15.82 under $50. Package A plus B is $45.53 over. The ten tabled benchmark arms already sum to $76.69 in CLI dollars (hard slice 63.97, sampled slice 12.72). That is a sum of table rows, not spend to date. Whether the line covers runs made outside the repository is not recorded. The owner sets the spend line for this evaluation (owner input on spend).
+Gap (2026-11-29): package A is $15.82 under $50. Package A plus B is $44.72 over. In the ten tabled benchmark arms, recorded non-null CLI dollars sum to $72.83 (hard slice $60.11, sampled slice $12.72). Mixed-model runs and runs without cost records are excluded from that sum. This is not total spend to date. Whether the line covers runs made outside the repository is not recorded. The owner sets the spend line for this evaluation (owner input on spend).
 
 ## Out of scope
 
