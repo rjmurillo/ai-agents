@@ -1,6 +1,6 @@
 """What pytest collects, read statically, for the ADR-127 evidence check.
 
-``skill_rewrite_scenarios.py`` uses it to confirm that a replacement test a
+``skill_rewrite_cases.py`` uses it to confirm that a replacement test a
 scenario names is one pytest would run.
 """
 

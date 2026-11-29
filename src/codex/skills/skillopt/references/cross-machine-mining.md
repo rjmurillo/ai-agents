@@ -16,7 +16,7 @@ py -3 (Join-Path $SkillOptDir 'mine_sessions.py') sources
 
 | Source | Default path | Notes |
 |--------|--------------|-------|
-| Claude Code transcripts | `~/.claude/projects/**/*.jsonl` | Override with `--root PATH` (repeatable). Skip with `--no-claude`. |
+| Claude Code transcripts | `$CLAUDE_CONFIG_DIR/projects/**/*.jsonl` when `CLAUDE_CONFIG_DIR` is set and non-empty, else `~/.claude/projects/**/*.jsonl` | Override with `--root PATH` (repeatable). Skip with `--no-claude`. |
 | GitHub Copilot CLI session store | `~/.copilot/session-store.db` | Opened read-only. Override with `--copilot PATH`. Skip with `--no-copilot`. |
 | `session-patterns/1` handoff | none | `--patterns FILE`. Replaces transcript reads. |
 
@@ -32,7 +32,13 @@ python3 "${SKILLOPT_DIR:?}/mine_sessions.py" sources
 
 A missing or unreadable source is skipped, never fatal. With no available
 source and no `--patterns`, `rank`, `tasks`, and `collect` print a note to
-stderr and return an empty result with exit 0. Each invocation earns at most
+stderr and return an empty result with exit 0. A Claude root with no
+transcripts also prints a `no transcripts under PATH` warning to stderr. Skill
+names lose a `<plugin>:` prefix, so `project-toolkit:ship` and `ship` are one
+row. Harness-injected user turns never count as corrections: records with
+`isMeta: true`, compaction summaries, `<task-notification>` blocks, PR-watch
+updates (`Update on pull request #N`), `<system-reminder>`-only turns, and
+resume prompts such as "Continue where you left off". Each invocation earns at most
 one correction, so corrections never exceed invocations. Each Claude transcript file and each Copilot session is one session; a
 correction in one session never counts against a skill invoked in another.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,7 +13,9 @@ from _mine_records import SESSION_BOUNDARY, iter_copilot_records, iter_records
 
 
 def _default_roots() -> list[Path]:
-    return [Path.home() / ".claude" / "projects"]
+    config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
+    base = Path(config_dir) if config_dir else Path.home() / ".claude"
+    return [base / "projects"]
 
 
 def _default_copilot_path() -> Path:
@@ -80,7 +83,15 @@ def _source_records(args: argparse.Namespace) -> Iterator[dict[str, Any]]:
     return _with_boundaries(streams)
 
 
+def _has_transcripts(path: Path) -> bool:
+    return path.is_file() or (path.is_dir() and next(path.rglob("*.jsonl"), None) is not None)
+
+
 def _note_if_no_source(args: argparse.Namespace) -> None:
     """Tell the user, on stderr, when there is nothing to read."""
-    if not any(source["available"] for source in _sources(args)):
+    sources = _sources(args)
+    if not any(source["available"] for source in sources):
         sys.stderr.write("mine_sessions: no session source available\n")
+    for source in sources:
+        if source["source"] == "claude" and not _has_transcripts(source["path"]):
+            sys.stderr.write(f"mine_sessions: no transcripts under {source['path']}\n")

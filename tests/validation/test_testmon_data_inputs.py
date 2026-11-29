@@ -68,6 +68,22 @@ def test_a_helper_is_never_returned_as_a_reader() -> None:
     assert inputs.reader_modules([CORPUS], {"tests/corpus_support.py": READER_TEXT}) == set()
 
 
+CASE = "evals/skills/autoplan/R1/prompt.md"
+
+
+def test_a_case_tree_loader_is_a_reader_of_an_edited_case() -> None:
+    sources = {
+        "tests/test_loader.py": "from skill_cases import load_cases\n",
+        "tests/test_names.py": 'x = "autoplan"\n',
+        "tests/test_other.py": "def test_x(): pass\n",
+    }
+    assert inputs.reader_modules([CASE], sources) == {"tests/test_loader.py", "tests/test_names.py"}
+
+
+def test_a_test_not_touching_the_case_tree_is_not_a_reader_of_a_case() -> None:
+    assert inputs.reader_modules([CASE], {"tests/test_other.py": 'x = "prompt.md"\n'}) == set()
+
+
 def test_nothing_changed_means_no_readers() -> None:
     assert inputs.reader_modules([], {READER: READER_TEXT}) == set()
 
@@ -129,6 +145,13 @@ def test_all_data_inputs_lists_non_python_files_only(tmp_path: Path) -> None:
     write(tmp_path, "tests/evals/agents/a.md", "a\n")
     write(tmp_path, "tests/evals/test_t.py", "a = 1\n")
     assert inputs.all_data_inputs(tmp_path) == ["tests/evals/agents/a.md", CORPUS]
+
+
+def test_case_tree_edits_are_reported_and_listed(tmp_path: Path) -> None:
+    root = make_repo(tmp_path, {CASE: "a\n", "tests/test_x.py": "pass\n"})
+    write(root, CASE, "b\n")
+    assert inputs.changed_data_inputs(root) == [CASE]
+    assert inputs.all_data_inputs(root) == [CASE]
 
 
 def test_all_data_inputs_without_the_directory_is_empty(tmp_path: Path) -> None:

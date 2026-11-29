@@ -97,6 +97,7 @@ EXIT_OK, EXIT_LOGIC, EXIT_CONFIG, EXIT_EXTERNAL = 0, 1, 2, 3
 
 _SKIPPED_PREFIXES = (
     "tests/",
+    "evals/_archive/",
     "docs/",
     "src/",
     "templates/",

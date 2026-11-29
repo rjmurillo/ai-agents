@@ -243,6 +243,158 @@ class TestRank:
         }
 
 
+def _harness(text: str, **extra: Any) -> dict[str, Any]:
+    """A user record shaped like a harness-injected turn (synthetic text only)."""
+    return {"type": "user", "message": {"content": text}, **extra}
+
+
+class TestHarnessTurnsAreNotCorrections:
+    """Injected user turns must not be scored by the correction cues (issue 7902)."""
+
+    @pytest.mark.parametrize(
+        "record",
+        [
+            _harness("the build is broken, undo it", isMeta=True),
+            _harness(
+                "This session is being continued from a previous conversation. "
+                "The last step was wrong and had to be reverted."
+            ),
+            _harness("<task-notification><status>failed</status>it broke</task-notification>"),
+            _harness(
+                "Update on pull request #1 (https://example.invalid/pr/1), "
+                "which T3 Code is watching for you:\n- Checks failed: the build is broken"
+            ),
+            _harness("<system-reminder>the hook is broken, try again</system-reminder>"),
+        ],
+        ids=["isMeta", "compaction", "task-notification",
+             "pr-watch", "system-reminder-only"],
+    )  # fmt: skip
+    def test_not_credited(self, record: dict[str, Any]) -> None:
+        stats = ms.aggregate([skill_use("a"), record])
+        assert stats["a"] == {"invocations": 1, "corrections": 0}
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Continue where you left off.",
+            "continue from where you left off",
+            " Continue where you left off ",
+        ],
+    )
+    def test_resume_prompt_is_skipped_and_does_not_age_the_window(self, text: str) -> None:
+        recs = [skill_use("a"), _harness(text), _harness(text), user("no, that's wrong")]
+        assert ms.aggregate(recs, window=2)["a"]["corrections"] == 1
+
+    def test_skipped_turns_do_not_age_the_window(self) -> None:
+        recs = [skill_use("a"), _harness("x", isMeta=True), _harness("y", isMeta=True),
+                user("that's wrong")]  # fmt: skip
+        assert ms.aggregate(recs, window=2)["a"]["corrections"] == 1
+
+    def test_real_human_correction_still_counts(self) -> None:
+        recs = [skill_use("a"), user("no, that's wrong, revert it")]
+        assert ms.aggregate(recs)["a"] == {"invocations": 1, "corrections": 1}
+
+    def test_human_correction_after_harness_turns_counts(self) -> None:
+        recs = [
+            skill_use("a"),
+            _harness("Update on pull request #2 (https://example.invalid/pr/2)"),
+            _harness("<task-notification>done</task-notification>"),
+            user("no, that's wrong, revert it"),
+        ]
+        assert ms.aggregate(recs, window=2)["a"]["corrections"] == 1
+
+    def test_tool_result_only_record_is_never_a_correction(self) -> None:
+        block = {"type": "tool_result", "tool_use_id": "t1", "content": "broken, that's wrong"}
+        result = {"type": "user", "message": {"content": [block]}}
+        stats = ms.aggregate([skill_use("a"), result])
+        assert stats["a"]["corrections"] == 0
+
+    def test_meta_false_is_a_normal_turn(self) -> None:
+        recs = [skill_use("a"), _harness("that's wrong", isMeta=False)]
+        assert ms.aggregate(recs)["a"]["corrections"] == 1
+
+
+class TestPluginPrefixedNames:
+    def test_prefixed_and_bare_merge_into_one_skill(self) -> None:
+        stats = ms.aggregate([skill_use("project-toolkit:ship"), skill_use("ship")])
+        assert stats == {"ship": {"invocations": 2, "corrections": 0}}
+
+    def test_prefixed_correction_credited_to_bare_name(self) -> None:
+        stats = ms.aggregate([skill_use("project-toolkit:ship"), user("that's wrong")])
+        assert stats == {"ship": {"invocations": 1, "corrections": 1}}
+
+    def test_name_without_colon_is_unchanged(self) -> None:
+        assert ms.aggregate([skill_use("pr-review")]) == {
+            "pr-review": {"invocations": 1, "corrections": 0}
+        }
+
+    @pytest.mark.parametrize("name", ["plugin:", ":"])
+    def test_empty_remainder_keeps_the_raw_name(self, name: str) -> None:
+        assert list(ms.aggregate([skill_use(name)])) == [name]
+
+    def test_extract_skill_invocations_strips_prefix(self) -> None:
+        assert mr.extract_skill_invocations(skill_use("project-toolkit:ship")) == ["ship"]
+
+    def test_rank_in_repo_check_strips_prefix(self) -> None:
+        stats = {"project-toolkit:ship": {"invocations": 1, "corrections": 0}}
+        assert ms.rank(stats, known={"ship"})[0]["in_repo"] is True
+        assert ms.rank(stats, known={"other"})[0]["in_repo"] is False
+
+
+class TestQualifiedNamesAtEveryBoundary:
+    def test_tasks_skill_argument_accepts_prefixed_name(self) -> None:
+        recs = [user("ship the change"), skill_use("project-toolkit:ship")]
+        assert ms.extract_tasks(recs, "project-toolkit:ship") == ["ship the change"]
+        assert ms.extract_tasks(recs, "ship") == ["ship the change"]
+
+    def test_slash_command_tag_with_plugin_prefix_is_counted(self) -> None:
+        rec = user("<command-name>/project-toolkit:ship</command-name>")
+        assert mr.extract_skill_invocations(rec) == ["ship"]
+
+    def test_slash_command_tag_without_prefix_still_counted(self) -> None:
+        assert mr.extract_skill_invocations(user("<command-name>/ship</command-name>")) == ["ship"]
+
+    def test_last_prompt_prefixed_command_is_counted(self) -> None:
+        rec = {"type": "last-prompt", "prompt": "<command-name>/p:ship</command-name>"}
+        assert mr.extract_skill_invocations(rec) == ["ship"]
+
+    def test_merge_stats_folds_qualified_keys(self) -> None:
+        old = {"project-toolkit:ship": {"invocations": 4, "corrections": 1}}
+        new = {"ship": {"invocations": 2, "corrections": 0}}
+        assert ms.merge_stats([old, new]) == {"ship": {"invocations": 6, "corrections": 1}}
+
+
+class TestHarnessTurnPrecision:
+    PR_WATCH = (
+        "Update on pull request #42 (https://example.invalid/pr/42), "
+        "which T3 Code is watching for you:\n- All 8 required checks passed on abc1234."
+    )
+
+    def test_flagged_compact_summary_without_usual_opening_is_skipped(self) -> None:
+        rec = _harness("Earlier work was wrong and got reverted.", isCompactSummary=True)
+        assert ms.aggregate([skill_use("a"), rec])["a"]["corrections"] == 0
+
+    def test_compact_summary_flag_false_is_a_normal_turn(self) -> None:
+        rec = _harness("that's wrong", isCompactSummary=False)
+        assert ms.aggregate([skill_use("a"), rec])["a"]["corrections"] == 1
+
+    def test_quoted_task_notification_mid_sentence_counts(self) -> None:
+        text = "no, that's wrong: your <task-notification> handler dropped the status"
+        assert ms.aggregate([skill_use("a"), user(text)])["a"]["corrections"] == 1
+
+    def test_leading_task_notification_envelope_is_skipped(self) -> None:
+        text = "  \n<task-notification><status>failed</status>broken</task-notification>"
+        assert ms.aggregate([skill_use("a"), user(text)])["a"]["corrections"] == 0
+
+    def test_real_pr_watch_header_is_skipped(self) -> None:
+        stats = ms.aggregate([skill_use("a"), user(self.PR_WATCH + " It is broken.")])
+        assert stats["a"]["corrections"] == 0
+
+    def test_human_text_opening_like_pr_watch_still_counts(self) -> None:
+        text = "Update on pull request #42: the last change is wrong"
+        assert ms.aggregate([skill_use("a"), user(text)])["a"]["corrections"] == 1
+
+
 class TestExtractTasks:
     def test_captures_preceding_prompt(self) -> None:
         recs = [user("optimize the build skill"), skill_use("build")]

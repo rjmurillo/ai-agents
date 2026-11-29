@@ -216,6 +216,9 @@ ignores:
   # `prompt.md` and `graders/*.md` names, and the body after the frontmatter is
   # sent to the model verbatim. An H1 would change the pre-registered prompt.
   - "evals/ponytail-incumbent/cases/**"
+  # Converted skill cases (plugin eval migration, PR C1): same harness file names,
+  # and the prompt body is the old scenario `input`, sent verbatim.
+  - "evals/skills/**"
 
 # Per-glob rule overrides for skill trees.
 #

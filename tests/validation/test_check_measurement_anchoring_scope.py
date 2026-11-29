@@ -47,6 +47,8 @@ OUT_OF_SCOPE = [
     ".claude/skills/x/SKILL.md",
     "tests/validation/fixtures/x.md",
     "fixtures/x.md",
+    "evals/skills/demo/S1/prompt.md",
+    "evals/skills/demo/S1/graders/rx.md",
     "docs/notes.txt",
     "scripts/tool.py",
 ]
@@ -55,6 +57,8 @@ IN_SCOPE = [
     "README.md",
     "docs/architecture.md",
     "evals/x.md",
+    "evals/skills/README.md",
+    "evals/skills/demo/notes.md",
     ".project-toolkit/architecture/ADR-999-x.md",
     ".project-toolkit/specs/requirements/REQ-999-x.md",
     ".project-toolkit/plans/x.md",
