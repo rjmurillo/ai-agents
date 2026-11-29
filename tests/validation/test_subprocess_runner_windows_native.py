@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import ctypes
+import subprocess
 import sys
 import time
 
 import pytest
 
+from scripts.validation import subprocess_runner
 from scripts.validation.subprocess_runner import _run_subprocess
 
 pytestmark = [
@@ -88,3 +90,34 @@ def test_native_windows_timeout_reaps_owned_child_and_grandchild(
     assert pids["child"] != pids["grandchild"]
     for pid in pids.values():
         _assert_process_exited(int(pid))
+
+
+def test_native_windows_partial_output_after_a_failed_drain_has_no_carriage_return(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Only the direct child is stopped, so the grandchild keeps both pipes open
+    # and the post-kill drain times out. Both processes have finite lifetimes.
+    abandoned: list[object] = []
+    real_abandon = subprocess_runner._abandon_live_pipe_streams
+
+    def recording(proc: subprocess.Popen[str]) -> None:
+        abandoned.append(proc)
+        real_abandon(proc)
+
+    monkeypatch.setattr(subprocess_runner, "_terminate", lambda proc, _job=None: proc.kill())
+    monkeypatch.setattr(subprocess_runner, "_DRAIN_TIMEOUT", 1)
+    monkeypatch.setattr(subprocess_runner, "_abandon_live_pipe_streams", recording)
+    child = (
+        "import subprocess, sys, time; "
+        "print('child out', flush=True); "
+        "print('child err', file=sys.stderr, flush=True); "
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)']); "
+        "time.sleep(20)"
+    )
+
+    code, stdout, stderr = _run_subprocess([sys.executable, "-c", child], timeout=10)
+
+    assert code == -1
+    assert len(abandoned) == 1, "the drain must time out, or this test proves nothing"
+    assert stdout == "child out\n"
+    assert stderr == "child err\n\nCommand timed out after 10s"
