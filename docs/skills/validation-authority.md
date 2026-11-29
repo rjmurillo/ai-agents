@@ -12,7 +12,7 @@ Tells you to change your local config when an upstream validator fails you, not 
 
 ## When not to use it
 
-- You want to know who owns a file before you edit it: use [`analysis-provenance`](analysis-provenance.md). This skill uses its result.
+- You want to know who owns a file before you edit it: use [`evidence-provenance`](evidence-provenance.md). This skill uses its result.
 - You want to enforce style rules: use [`style-enforcement`](style-enforcement.md).
 - You want a quality assessment of code: use [`code-qualities-assessment`](code-qualities-assessment.md).
 - You want to decide whether evidence is independent: use [`evidence-provenance`](evidence-provenance.md).
@@ -49,7 +49,7 @@ If the validator is local and project-owned, you may change the tool. If it is u
 
 ## Advanced use
 
-In the [`build`](build.md) workflow, Phase 2b calls this skill after `analysis-provenance` classifies each validation target. The skill then writes a decision record. For each target, the record combines the provenance category (`LOCAL`, `GENERATED`, `VENDOR`, `UPSTREAM`, `UNKNOWN`) with a diagnosis:
+In the [`build`](build.md) workflow, Phase 2b calls this skill after `evidence-provenance` classifies each validation target. The skill then writes a decision record. For each target, the record combines the provenance category (`LOCAL`, `GENERATED`, `VENDOR`, `UPSTREAM`, `UNKNOWN`) with a diagnosis:
 
 | Diagnosis | Meaning |
 | --- | --- |
@@ -96,7 +96,7 @@ The script reports every field and coverage defect in one run. For `relocation-n
 
 ## Related
 
-- [`analysis-provenance`](analysis-provenance.md): classifies each validation target before this skill decides.
+- [`evidence-provenance`](evidence-provenance.md): classifies each validation target before this skill decides.
 - [`build`](build.md): invokes this skill in Phase 2b.
 - [`style-enforcement`](style-enforcement.md): enforces the style rules this skill governs.
 - [`doc-accuracy`](doc-accuracy.md): detects contradictions between docs, config, and behavior.

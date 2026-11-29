@@ -216,7 +216,7 @@ def test_score_rejects_a_record_missing_its_checkout_head(tmp_path, tasks_file, 
 
 
 class _Child:
-    pid = 1
+    pid = 4242  # never 1: ``os.killpg(1, ...)`` signals every process the user owns
 
     def __init__(self, outcome):
         self.outcome, self.returncode, self.timed_out = outcome, 0, False
