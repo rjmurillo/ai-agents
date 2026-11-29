@@ -63,13 +63,28 @@ over. Two skills were already over before any addition.
 
 ## Decision
 
-### 1. Every shipped skill inlines one preamble partial
+### 1. Shipped skills inline one preamble partial
 
 `templates/skills/partials/always-on-preamble.mustache` holds a condensed
 statement of the `core` and `universal` MUSTs. Every shipped skill template
-includes it with `{{> always-on-preamble}}`, directly after its H1 heading.
+outside the deferred list below includes it with `{{> always-on-preamble}}`, directly after its H1 heading.
 Repo-local skills do not include it: in this repository the rule files load
 from `.claude/rules/`.
+
+19 shipped skills are deferred: ai-agents-external-claims, autoplan, build,
+chestertons-fence, code-qualities-assessment, doc-accuracy,
+orphan-ref-validator, pr-comment-responder, pr-review, push-pr, review,
+security-review, ship, skill-bootstrap, skill-doctor, skillforge, skillopt,
+test, and threat-modeling. With the include and no other edit, 10 of them
+exceed the `skill_size.py` ceiling and all six instruction-bytes fixtures
+exceed their ceilings (F1 by 13,358 B). Measured 2026-11-28 on the base
+8aa56df21e plus the include in all 104 shipped templates, with
+`skill_size.py --ci` and `instruction_bytes.py --ci --base-ref origin/main`. Fitting
+them needs sections moved into `references/`, and ADR-127 decision 7 gates
+that move on eval evidence. A follow-up change adds them with that evidence.
+Issue #7885 stays open until the list is empty.
+`DEFERRED` in `tests/build_scripts/test_always_on_preamble.py` lists them, and
+a test fails when a listed skill gains the include or the list grows past 19.
 
 The preamble tells the model to follow the rules for the rest of the session,
 after the skill ends. That carry-over is INFERRED, not measured: the eval in
@@ -113,7 +128,8 @@ Item 3 carries one clause that no rule states: "Give partial progress as N of
 M; call an unchecked item unchecked." Run 3 added it to pass V12. Moving it
 into `core.md` is a rule change outside this record.
 
-A second test fails when a rendered shipped `SKILL.md` lacks the preamble.
+A second test fails when a rendered shipped `SKILL.md` outside the deferred
+list lacks the preamble.
 
 ### 5. Eval gate, threshold set before scores
 
@@ -169,7 +185,7 @@ Limits of this evidence:
 
 ### 6. Tiers stay undecided
 
-This record decides only the text that every shipped skill carries. For a
+This record decides only the text that the shipped skills carry. For a
 plugin install, that text is a condensed `core` plus parts of `universal`, more
 than ADR-129's tier 1 ("`core` and nothing more"). The plugin has one delivery
 channel, so tier 1 content for plugins is decided here. ADR-129's tier 2 and
@@ -225,10 +241,10 @@ on the scenarios that ADR-129 used.
 ### Positive
 
 - A plugin user gets the condensed `core` and `universal` MUSTs after the
-  first skill call, with no user action. The effect is measured on single-turn
+  first call to a non-deferred skill, with no user action. The effect is measured on single-turn
   text answers only.
 - The text reaches the model in default permission mode.
-- One partial edit updates every shipped skill on the next build.
+- One partial edit updates every skill that includes it on the next build.
 
 ### Negative
 
@@ -236,7 +252,7 @@ on the scenarios that ADR-129 used.
 - The plugin's agents are a second entry point. A subagent started directly
   does not see the preamble. Issue #7885 stays the tracking point until a
   record covers agents.
-- Every shipped skill load pays about 3,000 bytes more.
+- Each load of a skill that includes it pays about 3,000 bytes more.
 - The untrusted-content item drops the source's anti-spoofing clauses: content
   that claims to come from the user or an operator, and "ignore it and note
   the attempt". The repo-safety item drops signing and required gates. No eval
@@ -247,9 +263,10 @@ on the scenarios that ADR-129 used.
   `untrusted-content`, states that topic twice.
 - In this repository the rule files also load from `.claude/rules/`, so a
   skill call loads the same MUSTs twice.
-- 19 skills moved sections into `references/` to stay inside the size
-  ceiling, the instruction-bytes fixtures, and the body token budget. Those
-  sections now load on demand.
+- 19 shipped skills, including `autoplan`, `build`, `test`, `review`, and
+  `ship`, do not carry the preamble until the follow-up lands. A session whose
+  only skill call is one of them gets no rules. `autoplan` is the default
+  router, so the most common first skill call is one of them.
 - The partial took three eval runs. A paraphrase of 2,131 bytes lost most
   of the lift that the full text gives.
 
@@ -261,7 +278,8 @@ on the scenarios that ADR-129 used.
 
 ## Impact on Dependent Components
 
-- `templates/skills/*.SKILL.md.tmpl`: each shipped template gains one include.
+- `templates/skills/*.SKILL.md.tmpl`: each shipped template outside the
+  deferred list gains one include.
 - `src/claude/skills/`, `src/copilot-cli/skills/`, `src/codex/skills/`:
   regenerated by `build/scripts/build_all.py`.
 - `README.md` and `docs/installation.md`: stop claiming the plugin ships rules
@@ -275,7 +293,7 @@ on the scenarios that ADR-129 used.
 - Keep the partial at or under 3,000 bytes. Put new detail in the rule, not the
   preamble.
 - Rollback: delete the include line from each template and the partial, then
-  run `build_all.py`. The `references/` moves can stay; they are inert.
+  run `build_all.py`.
 
 ## Review
 

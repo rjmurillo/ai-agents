@@ -72,6 +72,4 @@ The skill never applies the `description-validation-bypass` label. A human maint
 - [`validate-pr-description`](validate-pr-description.md): validates PR metadata alone.
 - [`takeover`](takeover.md): uses this skill to file a replacement PR.
 - Source: [`SKILL.md`](../../src/claude/skills/push-pr/SKILL.md)
-- Anti-patterns: [`anti-patterns.md`](../../src/claude/skills/push-pr/references/anti-patterns.md)
-- Extension points: [`extension-points.md`](../../src/claude/skills/push-pr/references/extension-points.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

@@ -27,8 +27,6 @@ metadata:
 
 # Ship
 
-{{> always-on-preamble}}
-
 Pre-flight validation and CI check, branching on VCS host and on whether the
 branch is yours. `/push-pr` creates the PR on both hosts; `/ship` only decides
 whether to call it and checks the result.
@@ -50,14 +48,35 @@ Run this block BEFORE the pre-flight checks. It sets two variables, `host` and `
 
 ### 1. VCS host detection
 
-Derive `host` from the origin remote URL: `dev.azure.com` or `visualstudio.com` means `host=ado`, everything else `host=github`. No origin remote: exit 2. Redact credentials before printing the URL. The script and the HTTPS and SSH URL shapes: `references/host-detection.md`.
+Derive the host from the origin remote URL:
+
+```bash
+remote_url="$(git remote get-url origin 2>/dev/null || true)"
+if [ -z "$remote_url" ]; then
+  echo "ERROR: origin remote is not configured; cannot detect VCS host." >&2
+  exit 2
+fi
+case "$remote_url" in
+  *dev.azure.com*|*visualstudio.com*) host=ado ;;
+  *) host=github ;;
+esac
+redacted_remote_url="$(printf '%s' "$remote_url" | sed -E 's#(https://)[^/@]+@#\1[redacted]@#')"
+echo "host=$host (origin: $redacted_remote_url)"
+```
+
+`dev.azure.com` or `visualstudio.com` anywhere in the URL means `host=ado`; everything else is `host=github`. This match covers both Azure DevOps remote URL shapes:
+
+- HTTPS: `https://dev.azure.com/<org>/<project>/_git/<repo>` and the legacy `https://<org>.visualstudio.com/<project>/_git/<repo>`.
+- SSH: `git@ssh.dev.azure.com:v3/<org>/<project>/<repo>` and the legacy `<org>@vs-ssh.visualstudio.com:v3/<org>/<project>/<repo>`.
 
 ### 2. PR ownership and existence detection
 
 Determine two facts:
 
 - **(a) Branch ownership.** Are you on a branch you own (you created it and push to it freely), or are you a contributor pushing commits onto someone else's feature branch? Treat a branch whose open PR lists a different author as not yours.
-- **(b) Open PR exists for this branch.** Read `references/host-detection.md` (item b) for the per-host query commands and how to read a failed query.
+- **(b) Open PR exists for this branch.** Query the host:
+  - `host=github`: `gh pr view --json number,author,state,url` for the current branch. Treat the result as an open PR only when the JSON `state` field is exactly `OPEN`. A non-zero exit can mean "no PR exists" or "the query itself failed" (auth, network, API rate limit). Distinguish these: capture both stdout and stderr, then check whether stderr contains the documented no-PR message (e.g. "no pull requests found"). Only set `pr=none` on that specific signal. On any other non-zero exit, stop with an error; do not assume no PR exists.
+  - `host=ado`: derive `branch_ref="refs/heads/$(git rev-parse --abbrev-ref HEAD)"`, then run `az repos pr list --source-branch "$branch_ref" --status active --output json`. Only an empty array from a call that exited 0 means no open PR for the branch; take `pr_id` from the first entry's `pullRequestId` otherwise. A non-zero exit means the query itself failed (authentication, network, or a bad organization or project default); stop with an error and do not set `pr=none`.
 
 Set the mode:
 
@@ -112,7 +131,7 @@ Delegate to `devops` (Claude Code Task, Copilot CLI task, Codex spawn_agent, Mus
      exit "$fail"
      ```
 
-     PASS only on exit 0. Exit 1 is FAIL: a required policy is queued, running, rejected, or bound to an older revision, or the PR has no blocking build policy evaluation to inspect. A `notApplicable` evaluation (a path-filtered build policy the PR's changes do not touch) is skipped, but at least one blocking build evaluation must apply. Exit 3 means an `az` query failed (authentication, network, or query error); report it as FAIL with the `az` stderr, never as PASS. Build fields are read one per call: Azure CLI TSV prints a flat list one value per line.
+     PASS only on exit 0. Exit 1 is FAIL: a required policy is queued, running, rejected, or bound to an older revision, or the PR has no blocking build policy evaluation to inspect. A `notApplicable` evaluation (a path-filtered policy the PR does not touch) is skipped, but one blocking build evaluation must apply. Exit 3: an `az` query failed (auth, network, or query); report FAIL with the `az` stderr, never PASS. Read build fields one per call: Azure CLI TSV prints one value per line.
    - `host=ado`, `pr=none` (no open PR; `mode=owner` only): pipeline-validator does not apply, and pipeline validation is DEFERRED, not skipped. ADO build policies evaluate a pull request, so a branch with no PR has no policy evaluation to read. A fresh branch also has no completed build. Gating here on either one stops the run before Process step 3, which creates the first PR, so the branch can never leave this state (the ADO twin of the GitHub case). Record `Pipeline: DEFERRED (pr=none; validated in Process step 4)` and run checks 2-4. Process step 4 discharges the deferral against the PR that `/push-pr` opens; a failure there fails the ship.
 2. **Security posture** - Invoke Skill(skill="security-scan"). No new CWE findings? No secrets in diff? This check is host-agnostic: the scan is regex over the diff and applies identically to GitHub and ADO repos.
 3. **Reviewed on this SHA** - The shipped code must carry SHA-bound `/review` proof. The proof shape depends on `mode`:
@@ -126,7 +145,7 @@ Delegate to `devops` (Claude Code Task, Copilot CLI task, Codex spawn_agent, Mus
 
      **Coverage is what the marker declares, nothing more.** Report `Reviewed: PASS (axes: <declared list>)` from the validator's PASS line, never a full-review claim. An axis the marker omits is `NOT RUN`, not passed. `/ship` requires no specific axis by default; when policy requires one, pass `--require-axis <axis>`. Rules: `references/review-marker-resolution.md` (Coverage).
 
-   - **`mode=contributor` (advisory; no marker commit).** Never commit a marker and never run the marker validator on a shared branch. Read `references/contributor-review-attestation.md` for the accepted attestation forms. The check never blocks and never mutates the branch.
+   - **`mode=contributor` (advisory; no marker commit).** Writing the empty `Reviewed-By` marker commit onto a shared branch is PROHIBITED here: it pollutes the owner's PR. Do NOT run the marker validator and do NOT commit a marker. Instead, run the `/review` axes and accept a non-commit attestation as the proof: a `/review` run logged in the ship report (the axes run plus verdict on the current HEAD SHA), or that same result posted as a PR comment. This check is advisory in contributor mode: a clean `/review` result records the attestation; it never blocks and never mutates the branch.
 
 4. **Tests passing** - All tests green? No skipped tests without justification?
 
@@ -147,7 +166,9 @@ Delegate to `devops` (Claude Code Task, Copilot CLI task, Codex spawn_agent, Mus
 
 ## Principles
 
-Faster is safer, no deliberate debt, observability first: `references/principles.md`.
+- **Faster is safer**: Small, frequent shipments reduce blast radius. Ship early.
+- **No deliberate debt**: If it is not ready, do not ship it. Fix it or defer it.
+- **Observability first**: If you cannot measure it, you cannot ship it safely.
 
 ## Output
 
@@ -172,7 +193,11 @@ NEXT: [monitoring, follow-up items]
 
 `RESULT: VALIDATED` is the contributor-mode terminal state: readiness checks and `/review` axes ran, no marker commit was written, no PR was created, and nothing was merged.
 
+{{> completion-tail-audit}}
+
 A bare `Pipeline: DEFERRED` in a finished report is a defect: the deferral is discharged by Process step 4, so a completed run reports `DEFERRED->PASS` or `DEFERRED->FAIL`.
+
+{{> terminal-predicate}}
 
 {{> claude-model-patches}}
 
@@ -182,11 +207,7 @@ Writes: `pull-request`. Next: none.
 
 ## Scripts
 
-| Script | Purpose |
-|--------|---------|
-| `scripts/ship_detect.py` | Detect host, branch, base, HEAD, open PR, and mode; ends on `NEXT:` or `STOP:` |
-| `scripts/ship_preflight.py` | Tree, reviewed, and pipeline checks, plus the discharge phase |
-| `scripts/ship_pr.py` | Branch, PR body checks, push, and PR creation |
+`scripts/ship_*.py`: one driver per phase.
 
 ## Verification
 
@@ -200,8 +221,23 @@ Writes: `pull-request`. Next: none.
 
 ## Anti-Patterns
 
-The eight pairs of mistake, reason, and fix are in `references/anti-patterns.md`. The costliest: treating a failed PR query as no PR, gating CI when `pr=none`, and reading exit 0 alone as CI green.
+| Avoid | Why | Instead |
+|-------|-----|---------|
+| Treating a failed PR query as no PR | A network or auth failure then reads as `pr=none`, and the run ships against a PR it never checked | Only set `pr=none` on the documented no-PR message; stop on any other non-zero exit |
+| Gating on CI when `pr=none` | The gate stops the run before the step that creates the first PR, so the branch can never leave that state | Record `Pipeline: DEFERRED` and discharge it in step 4 |
+| Invoking pipeline-validator from ship | On GitHub its first step runs `az repos pr list` and fails; on ADO, check 1 evaluates build policies instead | GitHub: check CI with `get_pr_checks.py`. ADO: use the build-policy step in check 1 |
+| Gating an ADO branch with `pr=none` on policies or a branch build | No PR means no policy evaluation, so the first PR never opens | Record `Pipeline: DEFERRED`; discharge it in step 4 |
+| Reporting a bare `Pipeline: DEFERRED` as finished | The deferral is the promise, not the result; a finished report carrying it never checked CI | Discharge it, or report `DEFERRED->FAIL` |
+| Reading exit code 0 alone as CI green | A PR with no checks exits 0 with `AllPassing: false` | Require both exit 0 and `Data.AllPassing == true` |
+| Writing a review marker onto a shared branch | Pollutes the owner's PR with a foreign workflow artifact | In contributor mode, attest without committing |
+| Committing to clear a dirty tree at check 3 | The marker then binds a tip nobody reviewed | Commit, re-run review, then re-run ship |
 
 ## Extension Points
 
-Another VCS host, a new pre-flight check, or a different review proof: `references/extension-points.md`.
+- **Another VCS host.** Mode Detection's `case` and each check's host branch are
+  the only host-aware parts; the marker and security checks are host-agnostic.
+- **New pre-flight check.** Add it to the numbered list, to the report block, and
+  to the Verification list together, so it cannot run unreported.
+- **Different review proof.** Check 3 accepts a marker commit in owner mode and
+  an attestation in contributor mode. A project with a different proof swaps
+  those two branches and nothing else.

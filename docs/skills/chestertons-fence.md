@@ -101,8 +101,5 @@ Anti-patterns to avoid:
 - [`memory-gate`](memory-gate.md): invokes this skill for the full investigation.
 - [`review`](review.md): consumes the code-intent evidence this skill gathers.
 - Source: [`SKILL.md`](../../src/claude/skills/chestertons-fence/SKILL.md)
-- Usage and process diagram: [`usage-and-process.md`](../../src/claude/skills/chestertons-fence/references/usage-and-process.md)
-- Gotchas and verification: [`gotchas-and-verification.md`](../../src/claude/skills/chestertons-fence/references/gotchas-and-verification.md)
-- Post-2023 evidence rules: [`post-2023-evidence-rules.md`](../../src/claude/skills/chestertons-fence/references/post-2023-evidence-rules.md)
 - Reference: [`references/chestertons-fence-mental-model.md`](../../src/claude/skills/chestertons-fence/references/chestertons-fence-mental-model.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

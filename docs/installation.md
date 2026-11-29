@@ -87,7 +87,7 @@ Register the marketplace once if you want explicit component installs instead of
 
 | Component | Install Command | What You Get |
 |-----------|----------------|--------------|
-| Project toolkit | `/plugin install project-toolkit@ai-agents` | Agents and reusable skills from `src/claude/`. Each skill carries the always-on rules, because Claude Code plugins load no rule files (ADR-130) |
+| Project toolkit | `/plugin install project-toolkit@ai-agents` | Agents and reusable skills from `src/claude/`. Most shipped skills carry the always-on rules, because Claude Code plugins load no rule files (ADR-130 lists the 19 deferred skills) |
 
 ### GitHub Copilot CLI
 

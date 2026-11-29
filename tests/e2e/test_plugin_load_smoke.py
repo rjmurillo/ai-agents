@@ -1643,10 +1643,12 @@ def test_shipped_skills_carry_always_on_preamble(plugin_dir: Path) -> None:
     model. Static check over the plugin tree: no CLI run needed, so it is not
     gated by RUN_CLI_E2E, matching the neighbouring ``test_expected_skills_ship_*``.
     """
+    from tests.build_scripts.test_always_on_preamble import DEFERRED
+
     line = "Git identity cannot prove a human acted"
     present = [
         name
-        for name in sorted(EXPECTED_SKILLS)
+        for name in sorted(EXPECTED_SKILLS - DEFERRED)
         if (plugin_dir / "skills" / name / "SKILL.md").is_file()
     ]
     assert present, f"no EXPECTED_SKILLS found under {plugin_dir / 'skills'}"

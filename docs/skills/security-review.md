@@ -71,7 +71,4 @@ The agent template [`templates/agents/security.shared.md`](../../templates/agent
 - [`security-scan`](security-scan.md): regex scanner for CWE-78 command injection.
 - [`security-detection`](security-detection.md): decides whether review is warranted.
 - Source: [`SKILL.md`](../../src/claude/skills/security-review/SKILL.md)
-- CWE catalog: [`cwe-catalog.md`](../../src/claude/skills/security-review/references/cwe-catalog.md)
-- Quoted canonical contract: [`canonical-contract.md`](../../src/claude/skills/security-review/references/canonical-contract.md)
-- ESCALATE reachability rules: [`verdict-reachability.md`](../../src/claude/skills/security-review/references/verdict-reachability.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

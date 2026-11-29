@@ -114,6 +114,5 @@ A seventh gate needs a `## Gate 7` section, a row in the Step 0 table, and a row
 - [`review`](review.md): run it after `test`.
 - [`ship`](ship.md): run pre-flight and open the PR.
 - Source: [`SKILL.md`](../../src/claude/skills/test/SKILL.md)
-- Gate 1, 2, 4, and 6 checklists: [`gate-checklists.md`](../../src/claude/skills/test/references/gate-checklists.md)
 - Gate 5 procedure: [`doc-accuracy-gate.md`](../../src/claude/skills/test/references/doc-accuracy-gate.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

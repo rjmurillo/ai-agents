@@ -91,6 +91,5 @@ Before changing a validator, hook, ADR constraint, or shared infrastructure, it 
 - [`review`](review.md): reviews the finished diff.
 - [`ship`](ship.md): runs pre-flight and opens the PR.
 - Source: [`SKILL.md`](../../src/claude/skills/build/SKILL.md)
-- Provenance and authority gate (Phase 2b): [`provenance-authority-gate.md`](../../src/claude/skills/build/references/provenance-authority-gate.md)
 - Reference: [`implementer-design-and-errors.md`](../../src/claude/skills/build/references/implementer-design-and-errors.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

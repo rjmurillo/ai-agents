@@ -11,7 +11,8 @@ agent, and each eval model judged its own answers.
 
 A Claude Code plugin cannot deliver rule files. Text reaches the model from a
 plugin only when it is inline in a `SKILL.md` body. ADR-130 inlines a 2,985 B
-preamble of the `core` and `universal` MUSTs in every shipped skill.
+preamble of the `core` and `universal` MUSTs in 85 of 104 shipped skills
+(2026-11-28); 19 wait on ADR-127 evidence for the moves that fit them.
 
 ## Conventional answer
 

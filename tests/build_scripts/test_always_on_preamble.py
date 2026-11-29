@@ -35,6 +35,35 @@ SKILLS_DIR = REPO_ROOT / "src" / "claude" / "skills"
 MARKER = "**Always-on rules.**"
 MAX_PARTIAL_BYTES = 3_000
 
+# Shipped skills that do not carry the preamble yet (issue #7885). Each needs
+# sections moved into references/ to fit the size and instruction-bytes gates,
+# and ADR-127 decision 7 gates that move on eval evidence. A follow-up change
+# adds them with that evidence; remove a name here when its skill gains the
+# include.
+DEFERRED = frozenset(
+    {
+        "ai-agents-external-claims",
+        "autoplan",
+        "build",
+        "chestertons-fence",
+        "code-qualities-assessment",
+        "doc-accuracy",
+        "orphan-ref-validator",
+        "pr-comment-responder",
+        "pr-review",
+        "push-pr",
+        "review",
+        "security-review",
+        "ship",
+        "skill-bootstrap",
+        "skill-doctor",
+        "skillforge",
+        "skillopt",
+        "test",
+        "threat-modeling",
+    }
+)
+
 # (anchor phrase, source rule file). Each appears verbatim in BOTH the partial
 # and the source rule.
 ANCHORS = [
@@ -64,7 +93,7 @@ def _shipped_skill_texts() -> dict[str, str]:
     texts: dict[str, str] = {}
     for skill_md in sorted(SKILLS_DIR.glob("*/SKILL.md")):
         name = skill_md.parent.name
-        if is_repo_local(REPO_ROOT, name):
+        if is_repo_local(REPO_ROOT, name) or name in DEFERRED:
             continue
         texts[name] = skill_md.read_text(encoding="utf-8")
     return texts
@@ -74,6 +103,21 @@ def test_every_shipped_skill_carries_the_preamble() -> None:
     texts = _shipped_skill_texts()
     assert texts, f"no shipped skills found under {SKILLS_DIR}"
     assert missing_marker(texts) == []
+
+
+def test_deferred_list_does_not_grow() -> None:
+    """ADR-130 decision 1 names 19 deferred skills; a new entry needs a record edit."""
+    assert len(DEFERRED) <= 19
+
+
+def test_deferred_skills_are_shipped_and_still_lack_the_preamble() -> None:
+    """A stale DEFERRED entry fails, so the list shrinks as skills gain the include."""
+    for name in sorted(DEFERRED):
+        skill_md = SKILLS_DIR / name / "SKILL.md"
+        assert skill_md.is_file(), f"{name} is not a shipped skill"
+        assert MARKER not in skill_md.read_text(encoding="utf-8"), (
+            f"{name} now carries the preamble; remove it from DEFERRED"
+        )
 
 
 def test_checker_flags_a_skill_without_the_marker() -> None:
