@@ -418,15 +418,18 @@ def _measure_roots(config: BudgetConfig) -> list[RootResult]:
 
 
 def _tighten(path: Path, config: BudgetConfig, results: list[RootResult]) -> int:
-    """Shrink the cap ratchet in the budget file. Refuses a tree that fails the cap."""
+    """Shrink the cap ratchet in the budget file. Refuses a tree that fails any check."""
     if config.description_cap is None:
         print("error: --tighten needs a 'description_cap' in the budget file", file=sys.stderr)
         return EXIT_CONFIG
+    if plain := cap_check.unlinked_skills(_REPO_ROOT / r.label for r in results):
+        print(f"error: --tighten needs skill links checked out: {plain[:3]}", file=sys.stderr)
+        return EXIT_CONFIG
+    if not all(r.passed for r in results):
+        print("error: --tighten needs every root to pass; run without it first", file=sys.stderr)
+        return EXIT_OVER_BUDGET
     caps = {r.label: r.cap for r in results if r.cap is not None}
     removed = cap_check.tighten_file(path, config.description_cap, caps)
-    if removed is None:
-        print("error: --tighten needs every root to pass the description cap", file=sys.stderr)
-        return EXIT_OVER_BUDGET
     print(f"tightened {path}: removed {removed} grandfather entr(ies)")
     return EXIT_OK
 

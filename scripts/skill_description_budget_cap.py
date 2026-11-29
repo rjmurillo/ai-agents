@@ -230,14 +230,22 @@ def stale_note(cap: DescriptionCap | None, results: Iterable[CapResult]) -> str 
     )
 
 
-def tighten_file(path: Path, cap: DescriptionCap, results: dict[str, CapResult]) -> int | None:
+def unlinked_skills(roots: Iterable[Path]) -> list[str]:
+    """Plain files directly under a skill root.
+
+    A root holds one directory per skill and nothing else. With `core.symlinks`
+    off, Git checks a linked skill out as a plain file, so the root measures
+    short and a rewrite from that count would lower a ceiling too far.
+    """
+    return sorted(str(entry) for root in roots for entry in root.iterdir() if entry.is_file())
+
+
+def tighten_file(path: Path, cap: DescriptionCap, results: dict[str, CapResult]) -> int:
     """Rewrite the budget file: drop spent grandfather entries, lower over-cap ceilings.
 
-    Returns the number of entries removed, or None (file untouched) when a root
-    fails the cap. Never adds an entry and never raises a ceiling.
+    Returns the number of entries removed. Never adds an entry and never raises a
+    ceiling. The caller refuses a tree that fails a check before it calls this.
     """
-    if any(not result.passed for result in results.values()):
-        return None
     stale = stale_grandfathered(cap, results.values())
     data = json.loads(path.read_text(encoding="utf-8"))
     entries = data["description_cap"].get("grandfathered", {})

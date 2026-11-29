@@ -401,8 +401,43 @@ def test_tighten_refuses_a_tree_that_fails_the_cap(tmp_path, monkeypatch, capsys
     before = path.read_text(encoding="utf-8")
 
     assert _run(path, "--tighten") == budget.EXIT_OVER_BUDGET
-    assert "needs every root to pass the description cap" in capsys.readouterr().err
+    assert "--tighten needs every root to pass" in capsys.readouterr().err
     assert path.read_text(encoding="utf-8") == before
+
+
+def test_tighten_refuses_a_tree_that_fails_another_budget(tmp_path, monkeypatch, capsys):
+    """The cap passes here; the aggregate char ceiling does not."""
+    path = _repo(tmp_path, monkeypatch, {"alpha": _text(50)}, ceiling=3)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["roots"][_ROOT_SRC_CLAUDE]["max_total_chars"] = 10
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+
+    assert _run(path, "--tighten") == budget.EXIT_OVER_BUDGET
+    assert "--tighten needs every root to pass" in capsys.readouterr().err
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_tighten_refuses_a_checkout_where_a_skill_link_is_a_plain_file(
+    tmp_path, monkeypatch, capsys
+):
+    """With core.symlinks off a linked skill is a plain file, so the root measures short."""
+    keep = _text(300, "k")
+    path = _repo(
+        tmp_path,
+        monkeypatch,
+        {"keep": keep},
+        grandfathered={"keep": cap_check.fingerprint(keep)},
+        ceiling=5,
+    )
+    (tmp_path / _ROOT_SRC_CLAUDE / "linked").write_text("../../elsewhere/linked", encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+
+    assert _run(path, "--tighten") == budget.EXIT_CONFIG
+    err = capsys.readouterr().err
+    assert "--tighten needs skill links checked out" in err and "linked" in err
+    assert path.read_text(encoding="utf-8") == before
+    assert _run(path) == budget.EXIT_OK
 
 
 def test_tighten_needs_a_budget_file_with_a_cap(tmp_path, monkeypatch, capsys):
