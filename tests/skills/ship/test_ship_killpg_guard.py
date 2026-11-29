@@ -213,3 +213,100 @@ class TestRunCleanupAfterReap:
         done = common.run(["/nonexistent-ship-binary-7907"], group=True)
         assert done.returncode == 127
         assert calls == []
+
+
+class TestKillChildRefusesUnsafePids:
+    """A pid of 1 or a non-int never reaches ``os.kill`` or ``os.killpg`` (issue #7907).
+
+    ``kill(-1, SIGKILL)`` ends every process the user owns. Each test replaces
+    ``os.killpg``, ``os.kill`` and ``os.getpgid`` with recorders, so no real signal
+    function runs on a pid or group the test did not create.
+    """
+
+    @staticmethod
+    def _record_all(monkeypatch, signals, getpgid) -> list[tuple]:
+        calls: list[tuple] = []
+        monkeypatch.setattr(signals.os, "killpg", lambda *a: calls.append(("killpg", *a)))
+        monkeypatch.setattr(signals.os, "kill", lambda *a: calls.append(("kill", *a)))
+        monkeypatch.setattr(signals.os, "getpgid", getpgid)
+        return calls
+
+    def test_pid_one_with_a_matching_group_gets_no_signal(self, scripts, monkeypatch, capfd):
+        """The hole in the first guard: getpgid(1) is 1, which is not the caller's group."""
+        signals = scripts[0]._signals
+        calls = self._record_all(monkeypatch, signals, lambda pid: pid)
+        child = _FakeChild(1)
+        with signals.Cancellation() as cancel:
+            signals.kill_child(child, cancel)
+        assert calls == []
+        assert child.killed is False
+        assert "refused to signal pid 1" in capfd.readouterr().err
+
+    @pytest.mark.parametrize("pid", [0, -1, -5])
+    def test_pid_zero_or_negative_gets_no_signal(self, scripts, monkeypatch, pid):
+        signals = scripts[0]._signals
+        calls = self._record_all(monkeypatch, signals, lambda pid: pid)
+        child = _FakeChild(pid)
+        with signals.Cancellation() as cancel:
+            signals.kill_child(child, cancel)
+        assert calls == []
+        assert child.killed is False
+
+    def test_a_mock_pid_gets_no_signal(self, scripts, monkeypatch):
+        """A MagicMock pid is what the mutation runs passed; getpgid then returned 1."""
+        from unittest.mock import MagicMock
+
+        signals = scripts[0]._signals
+        calls = self._record_all(monkeypatch, signals, lambda pid: 1)
+        child = _FakeChild(MagicMock())
+        with signals.Cancellation() as cancel:
+            signals.kill_child(child, cancel)
+        assert calls == []
+        assert child.killed is False
+
+    def test_a_bool_pid_gets_no_signal(self, scripts, monkeypatch):
+        signals = scripts[0]._signals
+        calls = self._record_all(monkeypatch, signals, lambda pid: pid)
+        child = _FakeChild(True)
+        with signals.Cancellation() as cancel:
+            signals.kill_child(child, cancel)
+        assert calls == []
+
+    def test_a_non_int_group_gets_no_group_kill(self, scripts, monkeypatch):
+        """A pgid that is not an int must not reach killpg, even when it equals the pid.
+
+        ``_AlwaysEqual`` compares equal to the child pid, so only the type check stops it.
+        """
+
+        class _AlwaysEqual:
+            def __eq__(self, other: object) -> bool:
+                return True
+
+            def __hash__(self) -> int:
+                return 0
+
+        signals = scripts[0]._signals
+        calls = self._record_all(monkeypatch, signals, lambda pid: _AlwaysEqual())
+        child = _FakeChild(os.getpid() + 100000)
+        with signals.Cancellation() as cancel:
+            signals.kill_child(child, cancel)
+        assert calls == []
+        assert child.killed is True  # the non-group path stays
+
+    def test_pid_one_without_cancellation_gets_no_signal(self, scripts, monkeypatch):
+        signals = scripts[0]._signals
+        calls = self._record_all(monkeypatch, signals, lambda pid: pid)
+        child = _FakeChild(1)
+        signals.kill_child(child, None)
+        assert calls == []
+        assert child.killed is False
+
+    def test_a_valid_leader_still_gets_the_group_kill(self, scripts, monkeypatch):
+        signals = scripts[0]._signals
+        pid = os.getpid() + 100000
+        calls = self._record_all(monkeypatch, signals, lambda p: p)
+        child = _FakeChild(pid)
+        with signals.Cancellation() as cancel:
+            signals.kill_child(child, cancel)
+        assert calls == [("killpg", pid, signal.SIGKILL)]
+        assert child.killed is True
