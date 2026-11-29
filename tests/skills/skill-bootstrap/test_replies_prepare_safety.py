@@ -163,6 +163,70 @@ def test_bad_lines_symlinks_and_oversize_are_counted_not_read(
     assert (code, payload["message"]) == (2, "no_replies_in_population")
 
 
+def test_discover_keeps_nested_session_transcripts(store: Path) -> None:
+    main = write_session(store, "main-a", [])
+    sub = store / "main-a" / "subagents"
+    child = write_session(sub / "nested", "agent-a", [])
+
+    assert replies_corpus.discover(store) == [
+        replies_corpus.Source(main, "main-a", None, False),
+        replies_corpus.Source(child, "agent-a", "main-a", True),
+    ]
+
+
+def test_discover_requires_the_expected_session_root(
+    store: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    main = write_session(store, "main-a", [])
+    sub = store / "main-a" / "subagents"
+    write_session(sub, "agent-a", [])
+    resolve = Path.resolve
+
+    def resolve_session(path: Path, strict: bool = False) -> Path:
+        if path == sub:
+            return store / "different-session" / "subagents"
+        return resolve(path, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve_session)
+
+    assert replies_corpus.discover(store) == [replies_corpus.Source(main, "main-a", None, False)]
+    assert "reason=unexpected_session_root" in caplog.text
+
+
+def test_contained_file_requires_a_resolved_descendant(store: Path) -> None:
+    inside = write_session(store, "main-a", [])
+    sibling = write_session(store.with_name("proj-ab"), "main-b", [])
+
+    assert replies_corpus._contained_file(inside, store.resolve())
+    assert not replies_corpus._contained_file(sibling, store.resolve())
+    assert not replies_corpus._contained_file(store / "missing.jsonl", store.resolve())
+    assert not replies_corpus._contained_file(store, store.resolve())
+
+
+def test_discover_drops_candidates_that_resolve_outside_their_root(
+    store: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep = write_session(store, "main-a", [])
+    escaped_main = write_session(store, "main-b", [])
+    sub = store / "main-a" / "subagents"
+    kept_child = write_session(sub, "agent-a", [])
+    escaped_child = write_session(sub, "agent-b", [])
+    outside = tmp_path / "outside"
+    resolve = Path.resolve
+
+    def resolve_escape(path: Path, strict: bool = False) -> Path:
+        if path in (escaped_main, escaped_child):
+            return outside / path.name
+        return resolve(path, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve_escape)
+
+    assert replies_corpus.discover(store) == [
+        replies_corpus.Source(keep, "main-a", None, False),
+        replies_corpus.Source(kept_child, "agent-a", "main-a", True),
+    ]
+
+
 def test_empty_population_is_a_config_error_and_creates_nothing(
     store: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
