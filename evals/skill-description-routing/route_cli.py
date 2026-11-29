@@ -9,6 +9,10 @@ Usage (from a checkout that holds scripts/eval):
       --out results.jsonl --models claude-sonnet-5-5 [--workers 2] [--limit N]
 
 Resumable: a (model, arm, query id) already in --out is skipped unless it errored.
+
+Each row records `served`, the models the API responses named, and `session`,
+the CLI session id. A run that another model served, or that named no model,
+is an error row, so it reruns and never reaches the score.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from _claude_skill_harness import ambient_instruction_paths
 from _cli_transport import run_cli
 
 STUB_BODY = "\nRouting stub. Reply with the single word OK and stop.\n"
+SYNTHETIC_MODEL = "<synthetic>"
 _LOCK = threading.Lock()
 
 
@@ -106,9 +111,21 @@ def result_usage(event: dict[str, Any]) -> dict[str, int]:
     return usage
 
 
+def served_model(event: dict[str, Any]) -> str | None:
+    """Return the model one assistant event's API response named.
+
+    Claude Code labels a message it wrote itself, such as an API error, with
+    SYNTHETIC_MODEL. No model served that message, so it names none.
+    """
+    model = (event.get("message") or {}).get("model")
+    return model if isinstance(model, str) and model and model != SYNTHETIC_MODEL else None
+
+
 def read_stream(stdout: str) -> dict[str, Any]:
     picked: list[str] = []
+    served: list[str] = []
     listed = None
+    session = None
     usage: dict[str, int] = {}
     completed = False
     error = None
@@ -117,8 +134,12 @@ def read_stream(stdout: str) -> dict[str, Any]:
         if kind == "system" and event.get("subtype") == "init":
             skills = event.get("skills")
             listed = len(skills) if isinstance(skills, list) else None
+            session = event.get("session_id") if isinstance(event.get("session_id"), str) else None
         elif kind == "assistant":
             picked.extend(skill_calls(event))
+            model = served_model(event)
+            if model and model not in served:
+                served.append(model)
         elif kind == "result":
             failed = bool(event.get("is_error", False))
             completed = not failed
@@ -126,11 +147,28 @@ def read_stream(stdout: str) -> dict[str, Any]:
             usage.update(result_usage(event))
     return {
         "picked": picked,
+        "served": served,
+        "session": session,
         "listed": listed,
         "usage": usage,
         "completed": completed,
         "error": error,
     }
+
+
+def judge(model: str, target: str, facts: dict[str, Any]) -> dict[str, object]:
+    """Score one run. A run the requested model did not serve alone is an error."""
+    first = facts["picked"][0].lstrip("/") if facts["picked"] else None
+    verdict: dict[str, object] = {"first": first}
+    if facts["served"] != [model]:
+        why = f"served by {facts['served'] or 'no named model'}, not {model}"
+        verdict["outcome"] = "error"
+        verdict["error"] = "; ".join(filter(None, (why, facts["error"])))[:160]
+    elif first is None:
+        verdict["outcome"] = "none" if facts["completed"] else "error"
+    else:
+        verdict["outcome"] = "correct" if first == target else "wrong"
+    return verdict
 
 
 def run_one(
@@ -149,6 +187,8 @@ def run_one(
         "skill": query["skill"],
         "kind": query["kind"],
         "char_budget": char_budget,
+        "served": [],
+        "session": None,
     }
     started = time.time()
     try:
@@ -168,13 +208,7 @@ def run_one(
             )
         facts = read_stream(done.stdout)
         record.update(facts)
-        first = facts["picked"][0].lstrip("/") if facts["picked"] else None
-        record["first"] = first
-        record["outcome"] = (
-            "none" if first is None else "correct" if first == query["skill"] else "wrong"
-        )
-        if not facts["completed"] and first is None:
-            record["outcome"] = "error"
+        record.update(judge(model, query["skill"], facts))
     except Exception as exc:
         record["outcome"] = "error"
         record["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
@@ -188,7 +222,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--arms", required=True)
     parser.add_argument("--queries", required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--models", nargs="+", required=True)
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        required=True,
+        help="full model ids, as the API names them; an alias makes every run an error",
+    )
     parser.add_argument("--arm-names", nargs="+", default=["before", "after"])
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--limit", type=int)
@@ -205,11 +244,19 @@ def parse_args() -> argparse.Namespace:
 
 
 def finished_runs(out: Path) -> set[tuple[str, str, str]]:
-    """Return the (model, arm, query id) of every row that did not error."""
+    """Return the (model, arm, query id) of every checked row that did not error.
+
+    A row with no `served` field predates the serving-model check. It reruns,
+    so a resumed result file holds no unchecked row.
+    """
     if not out.exists():
         return set()
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    return {(row["model"], row["arm"], row["id"]) for row in rows if row.get("outcome") != "error"}
+    return {
+        (row["model"], row["arm"], row["id"])
+        for row in rows
+        if row.get("outcome") != "error" and "served" in row
+    }
 
 
 def main() -> int:
@@ -232,10 +279,11 @@ def main() -> int:
         if (model, arm, query["id"]) not in seen
     ]
     print(f"jobs {len(jobs)} (skipped {len(seen)})", flush=True)
+    started = time.time()
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         for model, arm, query in jobs:
             pool.submit(run_one, model, arm, query, arms[arm], out, args.timeout, args.char_budget)
-    print("done", flush=True)
+    print(f"done in {round(time.time() - started)} wall seconds", flush=True)
     return 0
 
 
