@@ -11,6 +11,8 @@ import os
 import signal
 import subprocess
 import sys
+import time
+from pathlib import Path
 
 import pytest
 
@@ -25,6 +27,14 @@ def _record_killpg(monkeypatch, signals) -> list[tuple[int, int]]:
     calls: list[tuple[int, int]] = []
     monkeypatch.setattr(signals.os, "killpg", lambda pgid, sig: calls.append((pgid, sig)))
     return calls
+
+
+def _is_zombie(pid: int) -> bool:
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return stat.rsplit(")", 1)[1].split()[0] == "Z"
 
 
 class _FakeChild:
@@ -90,7 +100,26 @@ class TestKillChildGroupGuard:
         assert calls == []
         assert child.killed
 
+    @pytest.mark.skipif(not os.path.exists("/proc/self/stat"), reason="reads /proc")
+    def test_an_unreaped_zombie_leader_still_gets_the_group_kill(self, scripts, monkeypatch):
+        """A zombie keeps its pid and group until ``Popen`` reaps it, so its hooks still die."""
+        signals = scripts[0]._signals
+        calls = _record_killpg(monkeypatch, signals)
+        child = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+        try:
+            deadline = time.monotonic() + 10
+            while not _is_zombie(child.pid) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert _is_zombie(child.pid)
+            assert child.returncode is None
+            with signals.Cancellation() as cancel:
+                signals.kill_child(child, cancel)
+            assert calls == [(child.pid, signal.SIGKILL)]
+        finally:
+            child.wait(timeout=10)
+
     def test_a_live_group_leader_gets_the_group_kill(self, scripts, monkeypatch):
+        """The guard lets a live leader through; the group kill itself is stubbed."""
         signals = scripts[0]._signals
         calls = _record_killpg(monkeypatch, signals)
         child = subprocess.Popen(_SLEEPER, start_new_session=True)
@@ -124,7 +153,7 @@ class TestRunCleanupAfterReap:
         assert calls == []
 
     def test_a_spawn_failure_sends_no_group_kill(self, scripts, monkeypatch):
-        """Path 2 at spawn: ``Popen`` fails after the fork, so no child reaches the cleanup."""
+        """Regression pin, not a fail-before test: a failed ``Popen`` never reaches the cleanup."""
         common = scripts[0]
         calls = _record_killpg(monkeypatch, common._signals)
         done = common.run(["/nonexistent-ship-binary-7907"], group=True)

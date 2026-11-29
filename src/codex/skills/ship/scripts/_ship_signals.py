@@ -110,7 +110,12 @@ def _raise(signum: int) -> None:
 
 
 def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> None:
-    """Kill ``child``; when ``cancel`` is set, record any signal first and kill its whole process group."""
+    """Kill ``child``; when ``cancel`` is set, record any signal first and kill the group it leads.
+
+    The group kill runs only when ``_own_child_group`` names a safe group. Otherwise
+    only ``child.kill()`` runs, and a hook left in a group whose leader was reaped
+    lives on: a missed group kill is recoverable, a kill of the wrong group is not.
+    """
     if cancel is not None:
         cancel.defer()
         pgid = _own_child_group(child)
@@ -131,6 +136,11 @@ def _own_child_group(child: subprocess.Popen[str]) -> int | None:
     group is not one this process started, and only ``child.kill()`` runs (issue #7907).
     An exited child that ``Popen`` did not reap yet is a zombie that keeps its pid,
     so its group is still safe to kill.
+
+    One narrow window stays open: a signal that lands after ``waitpid`` reaped the
+    child and before ``Popen`` set ``returncode``. Then ``getpgid`` sees a free pid,
+    which names a group only if the kernel gave it to a new group leader within
+    that window. Only a pidfd closes it.
     """
     if child.returncode is not None:
         return None
