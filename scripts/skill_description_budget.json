@@ -4,17 +4,17 @@
     ".claude/skills": {
       "max_total_chars": 37200,
       "max_listing_chars": 50342,
-      "max_over_cap_descriptions": 109
+      "max_over_cap_descriptions": 104
     },
     "src/claude/skills": {
       "max_total_chars": 31700,
       "max_listing_chars": 42854,
-      "max_over_cap_descriptions": 95
+      "max_over_cap_descriptions": 90
     },
     "src/copilot-cli/skills": {
       "max_total_chars": 31400,
       "max_listing_chars": 42451,
-      "max_over_cap_descriptions": 94
+      "max_over_cap_descriptions": 89
     }
   },
   "description_cap": {
@@ -54,7 +54,6 @@
       "context-gather": "205950bc514d3299",
       "context-hub-setup": "34645670c0df49a8",
       "context-optimizer": "6066325149fc91ab",
-      "curating-memories": "1a0897d1bbd36e87",
       "cva-analysis": "868643bc247c596c",
       "cynefin-classifier": "9c7830fdfccb36d2",
       "decision-critic": "bc6b27086e2ed549",
@@ -70,10 +69,6 @@
       "github-url-intercept": "c1eef652d4deb369",
       "golden-principles": "65dac06d22d1a480",
       "maintainer-review": "3c4b530c47422dfa",
-      "memory": "4491dc4fbd845883",
-      "memory-consolidate": "075243d8fb5f69a8",
-      "memory-documentary": "969d9e058860e9e4",
-      "memory-enhancement": "1227debf9391dbf4",
       "memory-gate": "d831085df02813c2",
       "memory-maintenance": "cd24723277e060b2",
       "memory-reflexion": "89c3aed460c2e516",
