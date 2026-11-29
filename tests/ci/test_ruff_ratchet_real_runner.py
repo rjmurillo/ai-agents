@@ -10,7 +10,7 @@ from scripts.ci import ruff_ratchet
 from tests.ci.ruff_ratchet_test_helpers import (
     _install_hung_popen,
     _install_noop_windows_job,
-    _NoProcessChild,
+    _MissingModulePopen,
 )
 
 # --- Through the real shared runner ----------------------------------------
@@ -81,25 +81,6 @@ def test_real_runner_missing_ruff_module_exits_external(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     from scripts.validation import subprocess_runner
-
-    class _MissingModulePopen(_NoProcessChild):
-        returncode = 1
-        _handle = 1
-
-        def communicate(self, timeout: float | None = None) -> tuple[str, str]:
-            return "", "No module named ruff\n"
-
-        def kill(self) -> None:
-            return None
-
-        def wait(self, timeout: float | None = None) -> int:
-            return self.returncode
-
-        def __enter__(self) -> _MissingModulePopen:
-            return self
-
-        def __exit__(self, *_exc: object) -> None:
-            return None
 
     monkeypatch.setattr(ruff_ratchet, "_module_available_outside_checkout", lambda _n, _r: True)
     _install_noop_windows_job(monkeypatch)

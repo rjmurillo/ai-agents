@@ -4,50 +4,77 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable
 
 import pytest
 
 from scripts.validation import subprocess_runner
-from tests.ci.ruff_ratchet_test_helpers import _HungPopen, _install_hung_popen, _NoProcessChild
+from tests.ci.ruff_ratchet_test_helpers import (
+    _HungPopen,
+    _install_hung_popen,
+    _MissingModulePopen,
+    _NoProcessChild,
+)
 from tests.validation.subprocess_runner_helpers import POSIX_ONLY
 
 _REFUSAL = "nothing may signal it"
 
 
-class _FailedWaitChild(_NoProcessChild):
-    """A stand-in whose wait fails, which sends the runner to its stop path."""
+class _FailedCommunicateChild(_NoProcessChild):
+    """A stand-in whose ``communicate`` fails, which sends the runner to its stop path."""
 
     returncode = None
 
     def communicate(self, timeout: float | None = None) -> tuple[str, str]:
-        raise RuntimeError("the wait failed")
-
-    def __enter__(self) -> _FailedWaitChild:
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        return None
+        raise RuntimeError("communicate failed")
 
 
 def _record_kernel_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, ...]]:
-    """Replace the three calls that take a pid, so a regression records and sends no signal."""
+    """Replace the three calls that take a pid, so a regression records and sends no signal.
+
+    ``getpgid`` answers as the host does for a group leader: the pid is its own
+    group. A stand-in that gives pid 1 again then records ``killpg`` on group 1.
+    """
     calls: list[tuple[object, ...]] = []
+
+    def recorder(name: str) -> Callable[..., object]:
+        def call(target: object, *args: object) -> object:
+            calls.append((name, target, *args))
+            return target if name == "getpgid" else None
+
+        return call
+
     for name in ("kill", "killpg", "getpgid"):
-        monkeypatch.setattr(os, name, lambda *args: calls.append(args))
+        monkeypatch.setattr(os, name, recorder(name))
     return calls
 
 
-@pytest.mark.parametrize("child", [_NoProcessChild(), _HungPopen(b"", b""), _FailedWaitChild()])
+@pytest.mark.parametrize(
+    "child",
+    [_NoProcessChild(), _HungPopen(b"", b""), _MissingModulePopen(), _FailedCommunicateChild()],
+    ids=lambda child: type(child).__name__,
+)
 def test_the_stand_in_gives_no_pid(child: _NoProcessChild) -> None:
-    with pytest.raises(AssertionError, match=_REFUSAL):
+    with pytest.raises(AssertionError, match=_REFUSAL) as refusal:
         _ = child.pid
+
+    assert type(child).__name__ in str(refusal.value)
+
+
+def test_a_subclass_cannot_bring_a_pid_back() -> None:
+    """Negative: a class-level ``pid`` would hide the refusal, so the class itself is refused."""
+    with pytest.raises(TypeError, match="_WithPid must not define pid"):
+        type("_WithPid", (_NoProcessChild,), {"pid": 1})
 
 
 @POSIX_ONLY
-def test_a_failed_wait_cannot_signal_the_stand_in_child(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_failed_communicate_cannot_signal_the_stand_in_child(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Negative: the runner's stop path ends on the refusal, not on a signal to group 1."""
     calls = _record_kernel_calls(monkeypatch)
-    monkeypatch.setattr(subprocess_runner.subprocess, "Popen", lambda *_a, **_k: _FailedWaitChild())
+    child = _FailedCommunicateChild()
+    monkeypatch.setattr(subprocess_runner.subprocess, "Popen", lambda *_a, **_k: child)
 
     with pytest.raises(AssertionError, match=_REFUSAL) as refusal:
         subprocess_runner._run_subprocess([sys.executable, "--version"])
