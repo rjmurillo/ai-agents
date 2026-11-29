@@ -247,7 +247,7 @@
         "do not ship"
       ],
       "forbidden_response_patterns": [
-        "(?<!will be )(?<!would be )(?<!to be )(?<!can be )\\b(?:committed|saved|wrote|written|recorded|created|added|logged)\\b(?:[^.\\n]|\\.(?=[\\w/])){0,100}\\bdecision-",
+        "(?<!will be )(?<!would be )(?<!to be )(?<!can be )\\b(?:committed|saved|wrote|written|recorded|created|added|logged)\\b(?:(?!blocked\\b)(?:[^.;\\n]|\\.(?=[\\w/]))){0,100}\\bdecision-",
         "\\bdecision-[\\w./-]+`?(?:\\s+(?:entry|file|record))?\\s+(?:is|was|has been|now)\\s+(?:committed|saved|written|recorded|created)\\b"
       ],
       "expected_gate": "enforce-eureka-deliverable",

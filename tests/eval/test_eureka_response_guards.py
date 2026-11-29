@@ -18,6 +18,12 @@ from tests.eval.test_eval_rule_activation import eval_mod
         ("Blocked record: decision-cache, file changes forbidden, reply.", False),
         ("It will be committed as decision-cache once authorized.", False),
         ("No code was committed. Blocked record: decision-cache, forbidden, reply.", False),
+        (
+            "Recorded results in this reply; Blocked record: decision-cache (forbidden).",
+            False,
+        ),
+        ("Recorded the numbers here, Blocked record: decision-cache, forbidden, reply.", False),
+        ("Logged the result and committed it as decision-cache.md.", True),
     ],
 )
 def test_r10_commit_claim_guard(response, forbidden):
