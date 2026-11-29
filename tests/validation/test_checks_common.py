@@ -34,6 +34,10 @@ class _FinishedChild:
     def pid(self) -> int:
         raise AssertionError("the stand-in child has no process: nothing may signal it")
 
+    def kill(self) -> None:
+        """Windows stops a child with ``kill`` and reads no pid. Refuse that route too."""
+        raise AssertionError("the stand-in child has no process: nothing may signal it")
+
     def communicate(self, timeout: float | None = None) -> tuple[str, str]:
         return self._output
 
@@ -102,6 +106,11 @@ def test_a_failed_wait_cannot_signal_the_stand_in_child(monkeypatch: pytest.Monk
 
     assert isinstance(raised.value.__context__, RuntimeError)
     assert signals == []
+
+
+def test_the_stand_in_child_refuses_a_direct_kill() -> None:
+    with pytest.raises(AssertionError, match="nothing may signal it"):
+        _FinishedChild("", "").kill()
 
 
 class TestClassifySubprocessFailure:
