@@ -194,10 +194,10 @@ class _WindowsJob:
 def _decode_stream(data: bytes | str | None) -> str:
     """Decode a captured subprocess stream with UTF-8 replacement semantics.
 
-    ``subprocess.run(encoding="utf-8", errors="replace")`` returns ``str`` on
-    the happy path, but a timeout raises inside ``Popen`` before the decode
-    step, so ``TimeoutExpired.stdout`` and ``.stderr`` can arrive as raw
-    ``bytes``. Test fakes and older communication paths can also supply ``str``.
+    ``_communicate_with_partial`` reads the runner's ``subprocess.Popen`` child, opened with
+    ``encoding="utf-8", errors="replace"``, and returns ``str`` on the happy path, but a timeout
+    carries what was read before the decode step, so ``TimeoutExpired.stdout`` and ``.stderr``
+    can arrive as raw ``bytes``. Test fakes and older communication paths can also supply ``str``.
     Bytes go through ``_decode_pipe_bytes``, like complete Windows output. None becomes empty.
     """
     if data is None:
