@@ -18,7 +18,7 @@ A person states a need in plain words, typed or dictated, without knowing skill 
 
 The owner rejected a hidden-skill design on 2026-11-28 because it needed explicit names, prevented several independent activations, and failed for dictated text. Fitting a listing budget alone does not establish that the model uses skills during work.
 
-The routing eval of record (`evals/reports/skill-description-routing-2026-11-26.md`) measured correct rates of 0.947 and 0.962 after shortening on Sonnet and Opus with all descriptions shown. In contrast, the SWE-bench evidence for #7914 shows zero Skill calls in 330 toolkit runs served only by `claude-sonnet-5-5` at `2bec8b73e2` (2026-11-28). Full visibility did not fix activation. These are different instruments. Stub routing is not evidence of activation during real work. The earlier counts of 1 and 2 activations per 45 tasks included turns served by a different model and do not establish Sonnet activation.
+The routing eval of record (`evals/reports/skill-description-routing-2026-11-26.md`) measured correct rates of 0.947 and 0.962 after shortening on Sonnet and Opus with all descriptions shown. In contrast, the SWE-bench evidence for #7914 shows zero Skill calls in 330 toolkit runs served only by `claude-sonnet-5-5` at `2bec8b73e2` (2026-11-28). Of those runs, 192 had every description visible and still made zero Skill calls (2026-11-28, `2bec8b73e2` and candidate arms). These are different instruments. Stub routing is not evidence of activation during real work. The earlier counts of 1 and 2 activations per 45 tasks included turns served by a different model and do not establish Sonnet activation.
 
 ## 3. Target users and jobs
 

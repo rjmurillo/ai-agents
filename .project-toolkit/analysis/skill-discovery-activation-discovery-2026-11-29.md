@@ -17,7 +17,7 @@ The problem has four rungs: availability, activation, effectiveness and efficien
 | Altitude | Evidence | Implication |
 |---|---|---|
 | Availability | Copilot modeled full listing: 42,419 chars for 103 skills at `b79eebd5f4` (2026-11-29). Claude Code: 67 of 104 descriptions actually delivered at `26bcb3c068` (2026-11-29), in evidence for #7914. | Measure the full shared listing and available room. |
-| Activation | The 340-query stub routing eval (2026-11-26) returned 0.947 and 0.962 after shortening. #7914 reports zero Skill calls in 330 Sonnet-only toolkit runs at `2bec8b73e2` (2026-11-28). | Routing and task activation need separate evidence. Full visibility alone did not produce task activation. |
+| Activation | The 340-query stub routing eval (2026-11-26) returned 0.947 and 0.962 after shortening. #7914 reports zero Skill calls in 330 Sonnet-only toolkit runs at `2bec8b73e2` (2026-11-28). | Routing and task activation need separate evidence. All descriptions were visible in 192 of those runs (2026-11-28); none made a Skill call. |
 | Outcome per token | #7914 records 34 of 40 resolved in both the bare and shipped-plugin arms, with median tokens per task 86,930 and 175,410 (2026-11-28, `2bec8b73e2`). | Parity at twice the cost fails the owner's bar. |
 
 The scope here is the gap between availability and routing for dictated and composing requests. A separate task-level outcome gate would duplicate #7914.
