@@ -92,7 +92,7 @@ def load_budget_config(path: Path) -> BudgetConfig:
     """Parse a budget file, or raise BudgetFileError on any bad shape."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise BudgetFileError(f"cannot read budget file {path}: {exc}") from exc
     roots = data.get("roots") if isinstance(data, dict) else None
     if not isinstance(roots, dict) or not roots:

@@ -291,6 +291,14 @@ def test_budget_file_invalid_json_is_config_error(tmp_path, capsys):
     assert budget.main(["--budget-file", str(path)]) == budget.EXIT_CONFIG
 
 
+def test_budget_file_invalid_utf8_is_config_error(tmp_path, capsys):
+    path = tmp_path / "budget.json"
+    path.write_bytes(b'{"roots": "\xff"}')
+
+    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_CONFIG
+    assert "cannot read budget file" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     "payload",
     [
