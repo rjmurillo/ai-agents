@@ -18,12 +18,15 @@ string or block list, `timestamp`, and the optional flags `isSidechain`,
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+LOGGER = logging.getLogger(__name__)
 
 MAX_FILE_BYTES = 256 * 1024 * 1024
 HOST_CONTINUE = "Continue where you left off."
@@ -106,11 +109,26 @@ def parse_ts(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
+def _contained_file(path: Path, root: Path) -> bool:
+    """Accept regular files whose resolved path stays under the resolved root."""
+    try:
+        if path.is_symlink():
+            return False
+        if not path.resolve(strict=True).is_relative_to(root):
+            LOGGER.warning("transcript_discovery_skipped reason=outside_root")
+            return False
+        return path.is_file()
+    except (OSError, RuntimeError):
+        LOGGER.warning("transcript_discovery_skipped reason=resolution_failed")
+        return False
+
+
 def discover(store: Path) -> list[Source]:
     """List the session and subagent transcripts of one explicit project directory."""
     if not store.is_dir():
         raise ConfigError("store_not_a_directory")
-    mains = sorted(p for p in store.glob("*.jsonl") if p.is_file() and not p.is_symlink())
+    root = store.resolve()
+    mains = sorted(p for p in store.glob("*.jsonl") if _contained_file(p, root))
     if not mains:
         raise ConfigError(
             "store_looks_like_root" if any(store.glob("*/*.jsonl")) else "store_has_no_sessions"
@@ -119,7 +137,11 @@ def discover(store: Path) -> list[Source]:
     for parent in mains:
         sub = store / parent.stem / "subagents"
         if not sub.is_symlink() and not sub.parent.is_symlink() and sub.is_dir():
-            kids = sorted(c for c in sub.rglob("*.jsonl") if c.is_file() and not c.is_symlink())
+            session_root = root / parent.stem / "subagents"
+            if sub.resolve() != session_root:
+                LOGGER.warning("transcript_discovery_skipped reason=unexpected_session_root")
+                continue
+            kids = sorted(c for c in sub.rglob("*.jsonl") if _contained_file(c, session_root))
             found += [Source(c, c.stem, parent.stem, True) for c in kids]
     return found
 
