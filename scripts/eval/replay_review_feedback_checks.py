@@ -66,39 +66,39 @@ def isolation_lines(text: str) -> list[int]:
     ]
 
 
+def _file_error_only(handlers: list[ast.ExceptHandler]) -> bool:
+    catches = {
+        name.id
+        for handler in handlers
+        if handler.type is not None
+        for name in ast.walk(handler.type)
+        if isinstance(name, ast.Name)
+    }
+    if any(handler.type is None for handler in handlers):
+        return False
+    if catches & {"UnicodeDecodeError", "UnicodeError", "ValueError", "Exception", "BaseException"}:
+        return False
+    return bool(catches & {"OSError", "FileNotFoundError", "PermissionError", "IOError"})
+
+
+def _text_reads(body: list[ast.stmt]) -> list[ast.Call]:
+    return [
+        call
+        for stmt in body
+        for call in ast.walk(stmt)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr == "read_text"
+    ]
+
+
 def read_handler_spans(text: str) -> list[tuple[int, int]]:
     """Prototype B: read_text calls in a try with an incomplete exception list."""
-    result = []
+    result: list[tuple[int, int]] = []
     for node in ast.walk(ast.parse(text)):
-        if not isinstance(node, ast.Try):
+        if not isinstance(node, ast.Try) or not _file_error_only(node.handlers):
             continue
-        catches = {
-            name.id
-            for handler in node.handlers
-            if handler.type is not None
-            for name in ast.walk(handler.type)
-            if isinstance(name, ast.Name)
-        }
-        if any(handler.type is None for handler in node.handlers):
-            continue
-        if catches & {
-            "UnicodeDecodeError",
-            "UnicodeError",
-            "ValueError",
-            "Exception",
-            "BaseException",
-        }:
-            continue
-        if not catches & {"OSError", "FileNotFoundError", "PermissionError", "IOError"}:
-            continue
-        reads = [
-            call
-            for stmt in node.body
-            for call in ast.walk(stmt)
-            if isinstance(call, ast.Call)
-            and isinstance(call.func, ast.Attribute)
-            and call.func.attr == "read_text"
-        ]
+        reads = _text_reads(node.body)
         if reads:
             result.extend((call.lineno, call.end_lineno or call.lineno) for call in reads)
             result.extend((handler.lineno, handler.lineno) for handler in node.handlers)
@@ -140,10 +140,11 @@ def exit_code_hits(row: dict[str, Any], text: str) -> tuple[bool, bool]:
     candidate = checker.check_exit_codes(
         path, text, touched, checker.CodeIndex({**references, **sources})
     )
-    return tuple(
-        any(abs(finding["prose"]["line"] - row["line"]) <= WINDOW for finding in findings)
-        for findings in (baseline, candidate)
-    )  # type: ignore[return-value]
+
+    def hits(findings: list[dict[str, Any]]) -> bool:
+        return any(abs(finding["prose"]["line"] - row["line"]) <= WINDOW for finding in findings)
+
+    return hits(baseline), hits(candidate)
 
 
 def replay(rows: list[dict[str, Any]]) -> dict[str, dict[str, int]]:

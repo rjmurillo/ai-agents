@@ -77,7 +77,7 @@ def opener_kind(thread: dict[str, Any], pr_author: str) -> str | None:
         return None
     login = findings.author_login(comments[0])
     bot = findings.bot_name(login)
-    if bot is not None:
+    if isinstance(bot, str):
         return bot
     return SELF if login and login == pr_author else None
 

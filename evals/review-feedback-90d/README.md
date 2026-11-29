@@ -231,8 +231,8 @@ uv run python -m scripts.eval.replay_review_feedback_checks
 ```
 
 Compare the result with `replay-results.json`. The baseline checker source
-comes from the fork point, commit `df26bfb7520b4dd61cf3fc7375280ec6d0bb7be0`
-(2026-11-29 checkout). Baseline source SHA-256 fingerprints:
+comes from the initial study checkout, commit `df26bfb7520b4dd61cf3fc7375280ec6d0bb7be0`
+(2026-11-29). Baseline source SHA-256 fingerprints:
 
 - `same_pr.py`: `f8b2789974ad6a351ae0780fc9392d8ea0456f8b162d4ac80e5b20b1508e3969`
 - `io_portability_rules.py`: `799b9ac524d3da9db268b3861ab864a9cb5afcf5212e5076af6a8358cce3395b`
@@ -249,6 +249,7 @@ uv run python scripts/eval/build_review_feedback_corpus.py \
   --dump .project-toolkit/scratch/review-feedback/dump.json \
   --out-dir .project-toolkit/scratch/review-feedback --check
 uv run pytest tests/eval/test_review_feedback_corpus.py \
+  tests/eval/test_review_feedback_corpus_cli.py \
   tests/eval/test_replay_review_feedback_checks.py -q
 ```
 
