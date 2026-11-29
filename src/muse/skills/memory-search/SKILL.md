@@ -1,7 +1,7 @@
 ---
 name: memory-search
 version: 0.1.0
-description: "Recall scoped memory with token-budget warnings. Use when you say `search memory`, `what do we know`, or `recall context`. Do NOT use for episodes (use memory-reflexion) or citations (use memory)."
+description: "Recall memory with token-budget warnings. Use when you say `search memory`, `what do we know about X`, or `recall prior context`. Do NOT use for episodes (memory-reflexion) or citations (use memory)."
 license: Apache-2.0
 metadata:
   adr: ADR-038, ADR-063, ADR-103, ADR-106
