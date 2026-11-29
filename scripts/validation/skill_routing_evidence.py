@@ -160,6 +160,11 @@ def _inbound_zero_skills(
     return inbound_zero
 
 
+def _has_scenario(path: Path) -> bool:
+    """A scenario is a file, or a case directory holding at least one `prompt.md`."""
+    return path.is_file() or (path.is_dir() and any(path.glob("*/prompt.md")))
+
+
 def compute_evidence(
     repo_root: Path,
     skills: list[SkillDecl],
@@ -170,7 +175,7 @@ def compute_evidence(
     skill_text, agent_text = _canonical_texts(repo_root, skill_templates, agent_templates)
     checked, unresolved = _unresolved_skills(skills, skill_text, agent_text)
     inbound_zero = _inbound_zero_skills(skills, skill_text, agent_text)
-    scenario_covered = [skill.name for skill in skills if (repo_root / skill.scenario).is_file()]
+    scenario_covered = [skill.name for skill in skills if _has_scenario(repo_root / skill.scenario)]
     autoplan_doors = {
         skill.name: skill_templates[skill.name]
         for skill in skills

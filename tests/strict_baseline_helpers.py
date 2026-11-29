@@ -28,12 +28,12 @@ PYPROJECT = REPO_ROOT / "pyproject.toml"
 # an entry fit. Adding an entry without editing these constants fails the
 # length tests below, so the growth shows up in the diff a reviewer reads.
 # The count includes src/muse/lib copies that mirror src/claude/lib files already listed.
-EXPECTED_C901_BASELINE_ENTRIES = 79
+EXPECTED_C901_BASELINE_ENTRIES = 78
 # Functions over max-complexity inside those files, one per ruff record. The
 # entry pin above counts files, so a new over-limit function in an already
 # listed file passes it. This pin only goes down: lower it when you split a
 # function, never raise it to make a new one fit.
-EXPECTED_C901_BASELINE_FUNCTIONS = 94
+EXPECTED_C901_BASELINE_FUNCTIONS = 93
 # 159 is the complete count for this PR, not growth: the first cut counted 144
 # and missed the modules that fail only an error code (type-arg,
 # no-any-return, call-overload). Those now count, which is 148, plus the 10

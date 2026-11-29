@@ -39,7 +39,7 @@ Usage:
     # One scenario, repeated, on chosen arms. skill-routed installs the skill
     # in a Claude Code workspace and invokes it as /<name> (#6737).
     EVAL_PROVIDER=claude-cli python3 scripts/eval/eval-rule-activation.py \
-        --scenarios tests/evals/skill-scenarios/spec.json --scenario-id S7 \
+        --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/spec.json --scenario-id S7 \
         --repeats 10 --arms harness-baseline skill-routed --judge-repeats 1
 
 Exit codes:

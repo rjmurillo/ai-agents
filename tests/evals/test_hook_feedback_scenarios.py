@@ -1,7 +1,8 @@
 """Deterministic guards for the Hook Feedback caller invariant (Issue #3253).
 
 The behavioral acceptance for #3253 runs through the ADR-057 eval harness
-(``scripts/eval/eval-prompt-change.py``), which needs an API key and is
+(``scripts/eval/eval-prompt-change.py``), which needs a model credential (an API
+key on an api cell, or a harness CLI login on a subscription cell) and is
 therefore not a blocking CI gate. This module pins the two things that CAN
 be checked for free, deterministically, on every run:
 

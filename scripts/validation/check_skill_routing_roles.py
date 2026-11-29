@@ -69,7 +69,8 @@ from skill_routing_model import (  # noqa: E402
 
 __all__ = ["main", "render", "survey", "validate_skill_routing_roles"]
 
-_SCENARIO_PREFIX = "tests/evals/"
+_SCENARIO_PREFIXES = ("tests/evals/", "evals/skills/")
+_DEFAULT_SCENARIO_ROOT = "evals/skills/"
 
 
 class TreeError(Exception):
@@ -87,12 +88,12 @@ def _is_positive_int(value: object) -> bool:
 
 
 def _valid_scenario_path(value: str) -> bool:
-    """Return True when ``value`` is a relative path under ``tests/evals/``."""
+    """Return True when ``value`` is a relative path under ``tests/evals/`` or ``evals/skills/``."""
     if not value.strip() or value.startswith("/"):
         return False
     if ".." in PurePosixPath(value).parts:
         return False
-    return value.startswith(_SCENARIO_PREFIX)
+    return value.startswith(_SCENARIO_PREFIXES)
 
 
 def _routing_or_defect(
@@ -200,7 +201,9 @@ def _scenario_defect(rel: str, block: dict[str, object]) -> str | None:
     if not isinstance(value, str) or not value.strip():
         return f"{rel}: scenario must be a non-empty string"
     if not _valid_scenario_path(value):
-        return f"{rel}: scenario `{value}` must be a relative path under tests/evals/"
+        return (
+            f"{rel}: scenario `{value}` must be a relative path under tests/evals/ or evals/skills/"
+        )
     return None
 
 
@@ -244,7 +247,7 @@ def _decl_from_block(name: str, rel: str, block: dict[str, object]) -> SkillDecl
     scenario = (
         scenario_raw
         if isinstance(scenario_raw, str) and _valid_scenario_path(scenario_raw)
-        else f"{_SCENARIO_PREFIX}skill-scenarios/{name}.json"
+        else f"{_DEFAULT_SCENARIO_ROOT}{name}"
     )
     return SkillDecl(
         name=name, path=rel, role=role, invoker=invoker, replaced_by=replaced_by, scenario=scenario
@@ -309,7 +312,7 @@ def collect_skills(repo_root: Path) -> tuple[list[SkillDecl], list[str]]:
                     role=None,
                     invoker=None,
                     replaced_by=None,
-                    scenario=f"{_SCENARIO_PREFIX}skill-scenarios/{name}.json",
+                    scenario=f"{_DEFAULT_SCENARIO_ROOT}{name}",
                 )
             )
             continue
