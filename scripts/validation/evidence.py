@@ -102,6 +102,7 @@ __all__ = [
     "REASON_AUTH_UNAVAILABLE",
     "REASON_BASE_REF_UNRESOLVED",
     "REASON_BRANCH_UNDETERMINED",
+    "REASON_CI_OWNED",
     "REASON_DIFF_FAILED",
     "REASON_ENTRIES_UNREADABLE",
     "REASON_ENV_BYPASS",
@@ -113,6 +114,7 @@ __all__ = [
     "REASON_MERGE_IN_PROGRESS",
     "REASON_NO_OUTCOMES",
     "REASON_POLICY_EXEMPT",
+    "REASON_PROCESS_SETUP_FAILED",
     "REASON_PROCESS_SIGNALED",
     "REASON_PR_UNRESOLVED",
     "REASON_QUICK_MODE",
@@ -176,6 +178,9 @@ REASON_SCRIPT_ABSENT: Final = "script.absent"
 REASON_TOOL_ABSENT: Final = "tool.absent"
 REASON_TREE_ABSENT: Final = "tree.absent"
 REASON_TIMEOUT: Final = "timeout"
+#: The runner could not prepare the child for execution, so the child produced
+#: no exit status or verdict of its own.
+REASON_PROCESS_SETUP_FAILED: Final = "process.setup_failed"
 #: The child was killed by a signal rather than exiting on its own, so its
 #: return code is a negated signal number and carries no verdict. Distinct
 #: from :data:`REASON_TIMEOUT`, which is the wrapper killing a child it was
@@ -187,6 +192,10 @@ REASON_INCOMPLETE_EVIDENCE: Final = "evidence.incomplete"
 REASON_AUTH_UNAVAILABLE: Final = "auth.unavailable"
 REASON_QUICK_MODE: Final = "policy.quick_mode"
 REASON_ALREADY_RUN: Final = "policy.already_run"
+#: A heavy whole-tree gate skipped in the pre-push hook because a named CI job
+#: owns it. Unlike ``REASON_ALREADY_RUN``, nothing proved the check locally, so
+#: the skip stays visible (owner ruling 2026-11-27: CI is the test authority).
+REASON_CI_OWNED: Final = "policy.ci_owned"
 REASON_VALIDATOR_RAISED: Final = "validator.raised"
 REASON_LEGACY_BOOLEAN: Final = "legacy.boolean_contract"
 REASON_NO_OUTCOMES: Final = "aggregate.no_outcomes"

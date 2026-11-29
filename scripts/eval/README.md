@@ -980,7 +980,7 @@ exists.
 
 ```bash
 EVAL_PROVIDER=claude-cli uv run python scripts/eval/eval-rule-activation.py \
-  --scenarios tests/evals/skill-scenarios/spec.json --scenario-id S7 \
+  --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/spec.json --scenario-id S7 \
   --repeats 12 --arms harness-baseline skill-routed --judge-repeats 1 --dry-run
 ```
 
@@ -1111,15 +1111,19 @@ ADR-088 moved these eight book-derived references behind `software-engineering-l
 
 Owner: `agent-qa`.
 
-Cadence: weekly Monday 06:30 UTC through
-`.github/workflows/software-engineering-library-activation.yml`, with a
-`pull_request` dry-run wiring gate for changes to the skill, fixtures, eval script,
-or workflow.
+Cadence: manual. The CI workflow that ran this weekly was removed on 2026-11-25
+with every other job gated by an `agent-*` environment. Run `software_engineering_library_activation_ci.py`
+and the gate script by hand when the skill, fixtures, or eval script change.
 
-Persistent state lives in the GitHub Actions cache at
-`.eval-state/software-engineering-library-activation-state.json`. The state records
+Persistent state lives in a local file at
+`.eval-state/software-engineering-library-activation-state.json`, relative to the
+directory you run from. The Actions cache that carried it between weekly runs went
+away with the workflow, so separate checkouts do not share a rollback streak. Run
+from one checkout to accumulate one. The state records
 one entry per moved reference with `consecutive_activation_failures`,
-`last_verdict`, `last_run_id`, and `last_checked_at`. `FAIL_THRESHOLD`,
+`last_verdict`, `last_run_id`, and `last_checked_at`. A manual run has no workflow
+run id, so it records `last_run_id` as `unknown`; `last_checked_at` tells manual runs
+apart, and the alert body says the run was manual instead of linking a run page. `FAIL_THRESHOLD`,
 `FAIL_NO_DELTA`, `NO_POSITIVE_CASES`, and `NO_RESULT` increment the rollback streak.
 `FAIL_JUDGE_ERRORS` is treated as an external eval failure and does not increment
 the activation rollback streak.
@@ -1148,16 +1152,13 @@ the least restrained state available: rolling back would move the reference
 further from what the missing pool was supposed to measure. Add the negative
 scenario instead.
 
-The workflow runs all eight scenario files live on the weekly schedule and feeds
-`activation-results.json` into
+A manual run of all eight scenario files feeds `activation-results.json` into
 `scripts/eval/software_engineering_library_activation_gate.py`. A reference that
 reaches two consecutive activation failures trips the rollback threshold.
 
-When the threshold trips, the workflow uploads the eval report, opens or updates a
-rollback tracking issue, and fails the repository gate. The restoration PR must
-restore the failing book reference to the always-on rule surface or strengthen the
-skill trigger and scenario coverage. It must include the latest gate report and pass
-this workflow before merge.
+When the threshold trips, the restoration PR must restore the failing book reference
+to the always-on rule surface or strengthen the skill trigger and scenario coverage.
+It must include the latest gate report.
 
 ## Autoplan Route Eval
 
@@ -1176,19 +1177,20 @@ The layers stay separate, as #5389 requires:
 |---|---|
 | Classified, structurally reachable, scenario present | `check_skill_routing_roles.py --report` |
 | Scored route accuracy, deterministic resolver families | this script |
-| Scored route accuracy, model-driven families | this script reads the results of `eval-rule-activation.py` on `tests/evals/skill-scenarios/autoplan.json` (#6290) |
+| Scored route accuracy, model-driven families | this script reads the results of `eval-rule-activation.py` on `evals/_archive/skill-scenarios-v1/skill-scenarios/autoplan.json` (#6290) |
 
 Executed families: `explicit-skill`, `long-tail-single-domain`, `multi-domain-handoff`, `negative-noise`, `failure-fallback`. A scenario that expects a specialist fails when the resolver returns the orchestrator or `none`, and the report counts orchestrator handoffs and `none` results as separate rates. A fixture route without a namespace matches that skill in any plugin namespace. A qualified route such as `gstack:dx-review` must match exactly, which pins the namespace in a mixed catalog.
 
 ### Model-driven route scenarios
 
-Six families need a model, because a model reads the autoplan table and the parent skills' prose: `high-traffic-direct`, `conditional-adjunct`, `lifecycle`, `composition-order`, `dx-activation` (positive and negative), and `advisor-vs-buy-vs-build`. `tests/evals/skill-scenarios/autoplan.json` holds 12 scenarios, two per family. Each names `expected_route`, a non-empty `forbidden_routes` list (the adjacent specialists that must not be picked), and for `composition-order` an `expected_order`. `eval-rule-activation.py` runs the file unchanged and its judge sees the `rationale`, which states the constraint, so a response that picks an adjacent specialist or inverts the order scores low. The runner does not pass `forbidden_routes` or `expected_order` to the judge as fields. Both reach it only through the `rationale` prose, and a deterministic test checks that every rationale names each forbidden route and lists the order in sequence. This script does not parse responses, so the two constraints are judge-scored, not string-matched.
+Six families need a model, because a model reads the autoplan table and the parent skills' prose: `high-traffic-direct`, `conditional-adjunct`, `lifecycle`, `composition-order`, `dx-activation` (positive and negative), and `advisor-vs-buy-vs-build`. `evals/_archive/skill-scenarios-v1/skill-scenarios/autoplan.json` holds 12 scenarios, two per family. Each names `expected_route`, a non-empty `forbidden_routes` list (the adjacent specialists that must not be picked), and for `composition-order` an `expected_order`. `eval-rule-activation.py` runs the file unchanged and its judge sees the `rationale`, which states the constraint, so a response that picks an adjacent specialist or inverts the order scores low. The runner does not pass `forbidden_routes` or `expected_order` to the judge as fields. Both reach it only through the `rationale` prose, and a deterministic test checks that every rationale names each forbidden route and lists the order in sequence. This script does not parse responses, so the two constraints are judge-scored, not string-matched.
 
 ```bash
 # 144 calls, about 504,000 tokens (about $1.51 at the sonnet input rate), from the
-# runner's own dry-run estimate, not a measured run. Needs a key.
+# runner's own dry-run estimate, not a measured run. The run needs the credential
+# of the selected cell. EVAL_PROVIDER=claude-subscription needs no API key.
 uv run python scripts/eval/eval-rule-activation.py \
-  --scenarios tests/evals/skill-scenarios/autoplan.json --output run.json
+  --scenarios evals/_archive/skill-scenarios-v1/skill-scenarios/autoplan.json --output run.json
 uv run python scripts/eval/eval_autoplan_routes.py --model-results run.json
 ```
 
@@ -1196,13 +1198,12 @@ The runner has no spend cap flag. `--dry-run` prints the call count first, and `
 
 Each family reports `scenarios`, `reachable` (every named route is an installed skill or agent), `exercised` (the run has a result), `scored` (the cell was graded), and `passed` apart. Without `--model-results` the accuracy reads `not scored`, never zero. A model miss prints `MODEL-MISS` and does not change the exit code, so CI never gates on a judge. A failed resolver fixture still exits 1. The deterministic tests in `tests/eval/test_eval_autoplan_model_scenarios.py` load and validate the file and call no model.
 
-### Route-change gate and scheduled run (#6291)
+### Route-change gate (#6291)
 
-Three pieces close the loop for a changed route:
+Two pieces close the loop for a changed route:
 
 - `scripts/validation/check_route_scenario_coverage.py` diffs the `Intent | Route` table in `.claude/skills/autoplan/SKILL.md` against the merge base. A row that is new, or whose route text changed, needs a new or edited scenario in `autoplan.json` whose `expected_route` names one of the row's targets. A scenario counts as edited only when its `input`, `expected_route`, `expected_gate`, `expected_signals`, or `forbidden_routes` changes, so a rationale-only edit does not clear the failure. A row with no `Skill:`, `Agent:`, `subagent_type`, or `/command` target is satisfied by any edited scenario. A reworded intent with unchanged route text is a rename and is skipped. The failure names the route. Reproduce it locally with `python3 scripts/validation/check_route_scenario_coverage.py --base-ref origin/main`. Exit 1 means a route lacks a scenario, exit 2 means a bad input such as an unresolvable ref or a missing table.
 - `validate-rule-activation-coverage.yml` runs that gate on pull requests only, and runs `eval_autoplan_routes.py` without a model on every run as the fast subset (pull request, push to main, and `workflow_dispatch`, whenever the paths filter matches). The subset step has a 60 second budget and measures about 2 seconds.
-- `autoplan-route-eval.yml` runs the full model suite weekly and prints per-family accuracy to the job summary. A model miss stays advisory. The run fails when no results exist, when a resolver fixture fails, or when the results file cannot be read.
 
 ## Skill Overlap Eval
 
@@ -2814,10 +2815,13 @@ All scripts that call the API support `--dry-run` (validate inputs, no API calls
 
 ## Environment
 
-Set `ANTHROPIC_API_KEY` as an environment variable. The scripts also check `.env` files as a fallback.
+The credential depends on the transport cell. See "Providers: the harness x billing matrix" in this file.
 
-Set `EVAL_PROVIDER` to use a non-Anthropic transport (e.g., `openai`, `github-models`). When a
-keyless provider is selected, `ANTHROPIC_API_KEY` is not required.
+The default `claude-api` cell reads `ANTHROPIC_API_KEY` from the environment, then from the repo-root `.env`. No other cell reads that key.
+
+A `<harness>-subscription` cell needs the harness CLI on PATH and logged in. It needs no API key. For example, `claude-subscription` uses the `claude` CLI credential. See "Credential resolution order for subscription cells".
+
+Select a cell with `--provider <harness>-<billing>`, or with `--harness` and `--billing`, on a script that has those flags. A script without them, such as `eval-suite.py` and `eval-rule-activation.py`, reads `EVAL_PROVIDER`. For example, set `EVAL_PROVIDER=claude-subscription`. The `--arms` harness arms of `eval-rule-activation.py` accept only the provider name `claude-cli`, which is the same cell.
 
 ## Token Budget Measurement
 

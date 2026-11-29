@@ -6,7 +6,7 @@
 
 ## Constraints (HIGH confidence)
 
-- Run one agent's eval: `python3 scripts/eval/eval-agent-vs-baseline.py --agent <name> --fixtures evals/<name>-spike/fixtures --n-runs 3 --model claude-sonnet-4-6` from repo root. `ANTHROPIC_API_KEY` is read from env or `.env`. The agent-under-test "variant" is `templates/agents/<name>.shared.md` (read as the system prompt); baseline prompt is fixed "Review the following input." `--dry-run` validates fixtures + prints the plan with ZERO spend (the only no-API path; no `--mock` exists).
+- Run one agent's eval: `python3 scripts/eval/eval-agent-vs-baseline.py --agent <name> --fixtures evals/<name>-spike/fixtures --n-runs 3 --model claude-sonnet-4-6` from repo root. The default `claude-api` cell reads `ANTHROPIC_API_KEY` from env or `.env`; `--provider claude-subscription` runs on the `claude` CLI login and needs no API key. The agent-under-test "variant" is `templates/agents/<name>.shared.md` (read as the system prompt); baseline prompt is fixed "Review the following input." `--dry-run` validates fixtures + prints the plan with ZERO spend (the only no-API path; no `--mock` exists).
 - Custom eval scripts MUST use the repo's own transport `from _anthropic_api import call_api` (urllib-based, `scripts/eval/_anthropic_api.py`). `import anthropic` FAILS because the SDK is not installed. The main harness works because it uses `call_api`, not the SDK. (Bug hit: `eval_skill_router.py` rc=3 "SDK not installed".)
 
 ## Preferences (MED confidence)

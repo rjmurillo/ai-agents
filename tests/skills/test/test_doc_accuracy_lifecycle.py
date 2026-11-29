@@ -21,9 +21,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.eval import _skill_case_tree_test_support as support
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 SKILLS = PROJECT_ROOT / ".claude" / "skills"
-SCENARIOS = PROJECT_ROOT / "tests" / "evals" / "skill-scenarios"
 GATE_REFERENCE = SKILLS / "test" / "references" / "doc-accuracy-gate.md"
 REVIEW_RESOURCE = SKILLS / "review" / "resources" / "documentation-findings.md"
 REMEDIATION_CLASSES = (
@@ -195,12 +196,13 @@ def test_generated_copies_carry_the_composition(name: str) -> None:
 
 
 def _scenarios(name: str) -> dict:
-    return json.loads(_read(SCENARIOS / f"{name}.json"))
+    """The D2 cases of *name* in the legacy shape, read from `evals/skills/<name>/`."""
+    return support.legacy_file(name)
 
 
 def test_build_scenarios_cover_the_doc_impact_record_and_its_skip() -> None:
     data = _scenarios("build")
-    assert data["skill_path"] == ".claude/skills/build/SKILL.md"
+    assert (SKILLS / "build" / "SKILL.md").is_file()
     by_id = {item["id"]: item for item in data["scenarios"]}
     assert {"doc_accuracy_trigger", "doc-impact record"} <= set(by_id["S6"]["expected_signals"])
     assert {"doc_accuracy_trigger", "DOC ACCURACY: SKIPPED"} <= set(by_id["S7"]["expected_signals"])
@@ -208,7 +210,7 @@ def test_build_scenarios_cover_the_doc_impact_record_and_its_skip() -> None:
 
 def test_review_scenarios_cover_remediation_classes_and_the_direct_invocation_guard() -> None:
     data = _scenarios("review")
-    assert data["skill_path"] == ".claude/skills/review/SKILL.md"
+    assert (SKILLS / "review" / "SKILL.md").is_file()
     assert data["skill_id"] == "review"
     signals = [set(item["expected_signals"]) for item in data["scenarios"]]
     assert any("delete derived claim" in s for s in signals)
@@ -234,7 +236,7 @@ def _phase_names(text: str) -> set[str]:
 def test_build_scenarios_cite_only_phases_the_build_skill_defines() -> None:
     """A scenario that expects a phase the skill lacks scores a made-up name."""
     defined = _phase_names(_skill("build"))
-    cited = _phase_names(_read(SCENARIOS / "build.json"))
+    cited = _phase_names(json.dumps(_scenarios("build")))
     assert cited <= defined, sorted(cited - defined)
 
 

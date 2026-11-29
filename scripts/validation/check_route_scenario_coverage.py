@@ -10,9 +10,8 @@ would catch a model routing the request wrongly.
 This gate closes that gap. It compares the `Intent | Route` table in the
 autoplan SKILL.md at the merge base with the working tree. For each row that
 is new or whose route text changed, it requires an edited scenario in
-`tests/evals/skill-scenarios/autoplan.json` whose `expected_route` names a
-target of that row. The failure message names the row and the targets a
-scenario must cover.
+`evals/skills/autoplan/` whose route tags name a target of that row. The failure
+message names the row and the targets a scenario must cover.
 
 Definitions
 -----------
@@ -27,14 +26,16 @@ Definitions
   the table and its route text equals that of a removed base row whose intent
   no longer appears at head. Merging two rows or swapping two routes is a
   route change.
-- Edited scenario: a scenario id absent from the base, or one whose `input`,
-  `expected_route`, `expected_gate`, `expected_signals` or `forbidden_routes`
-  differ from the base. A rationale or description edit does not count.
+- Edited scenario: a case id absent from the base, or one whose prompt body,
+  `route:` tags, `gate:` tag, folded expected signals or `forbid-route:` tags
+  differ from the base. A rationale or description edit does not count. A base
+  that predates the case tree is read from the legacy
+  `tests/evals/skill-scenarios/autoplan.json`, so the move itself is not an edit.
 
 Removing a row is not a route change here. Removing a skill is caught by the
 shipped-route and orphan-scenario gates.
 
-Fail-closed: a missing file, a missing or renamed route table, malformed JSON,
+Fail-closed: a missing file, a missing or renamed route table, a malformed case,
 or an unresolvable base ref exits 2. A gate that read nothing never passes.
 
 Usage:
@@ -61,6 +62,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.eval import skill_cases
 from scripts.utils.markdown_parser import parse_tables
 
 EXIT_OK = 0
@@ -69,7 +71,8 @@ EXIT_CONFIG = 2
 
 # ADR-119: .claude/skills/autoplan links here; git cannot read through the link.
 SKILL_PATH = "src/claude/skills/autoplan/SKILL.md"
-SCENARIO_PATH = "tests/evals/skill-scenarios/autoplan.json"
+SCENARIO_PATH = "evals/skills/autoplan"
+LEGACY_SCENARIO_PATH = "tests/evals/skill-scenarios/autoplan.json"
 DEFAULT_BASE_REF = "origin/main"
 ROUTE_TABLE_HEADERS = ["Intent", "Route"]
 SCENARIO_FIELDS = (
@@ -157,7 +160,11 @@ def changed_rows(base: list[RouteRow], head: list[RouteRow]) -> list[RouteRow]:
     return changed
 
 
-def _scenario_map(text: str, label: str) -> dict[str, dict[str, Any]]:
+Scenarios = dict[str, dict[str, Any]]
+
+
+def _legacy_scenario_map(text: str, label: str) -> Scenarios:
+    """Map scenario id to its fields from the pre-migration JSON file."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
@@ -165,7 +172,7 @@ def _scenario_map(text: str, label: str) -> dict[str, dict[str, Any]]:
     scenarios = data.get("scenarios") if isinstance(data, dict) else None
     if not isinstance(scenarios, list):
         raise CoverageConfigError(f"{label} has no 'scenarios' list")
-    mapped: dict[str, dict[str, Any]] = {}
+    mapped: Scenarios = {}
     for item in scenarios:
         if not isinstance(item, dict) or not isinstance(item.get("id"), str):
             raise CoverageConfigError(f"{label} has a scenario without a string 'id'")
@@ -173,17 +180,37 @@ def _scenario_map(text: str, label: str) -> dict[str, dict[str, Any]]:
     return mapped
 
 
+def _case_fields(prompt: str, judge: str | None, where: str) -> dict[str, Any]:
+    try:
+        return skill_cases.route_fields(prompt, judge, where)
+    except skill_cases.CaseTreeError as exc:
+        raise CoverageConfigError(f"{where} is not a valid case: {exc}") from exc
+
+
+def _normalize_field(value: object) -> object:
+    """Treat a missing field, an empty string, and an empty list alike; trim strings."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    return value or ""
+
+
 def _scenario_changed(base: dict[str, Any] | None, head: dict[str, Any]) -> bool:
     if base is None:
         return True
-    return any(base.get(name) != head.get(name) for name in SCENARIO_FIELDS)
+    return any(
+        _normalize_field(base.get(name)) != _normalize_field(head.get(name))
+        for name in SCENARIO_FIELDS
+    )
 
 
-def edited_scenarios(base_text: str | None, head_text: str) -> list[dict[str, Any]]:
+def edited_scenarios(base: Scenarios | None, head: Scenarios) -> list[dict[str, Any]]:
     """Return head scenarios that are new or changed in a coverage-bearing field."""
-    head = _scenario_map(head_text, SCENARIO_PATH)
-    base = _scenario_map(base_text, f"{SCENARIO_PATH} at base") if base_text is not None else {}
-    return [item for sid, item in head.items() if _scenario_changed(base.get(sid), item)]
+    base = base or {}
+    return [
+        {**item, "id": sid} for sid, item in head.items() if _scenario_changed(base.get(sid), item)
+    ]
 
 
 def _expected_names(scenario: dict[str, Any]) -> set[str]:
@@ -249,6 +276,42 @@ def read_head(repo_root: Path, path: str) -> str:
         raise CoverageConfigError(f"cannot read {path}: {exc}") from exc
 
 
+def head_scenarios(repo_root: Path) -> Scenarios:
+    """Map case id to route fields for the cases in the working tree."""
+    base = repo_root / SCENARIO_PATH
+    prompts = sorted(base.glob("*/prompt.md")) if base.is_dir() else []
+    if not prompts:
+        raise CoverageConfigError(f"cannot read {SCENARIO_PATH}: no case has a prompt.md")
+    mapped: Scenarios = {}
+    for prompt in prompts:
+        judge = prompt.parent / "graders" / "judge.md"
+        judge_text = judge.read_text(encoding="utf-8") if judge.is_file() else None
+        where = f"{SCENARIO_PATH}/{prompt.parent.name}"
+        mapped[prompt.parent.name] = _case_fields(
+            prompt.read_text(encoding="utf-8"), judge_text, where
+        )
+    return mapped
+
+
+def base_scenarios(repo_root: Path, sha: str) -> Scenarios | None:
+    """Map case id to route fields at *sha*: the case tree, else the legacy JSON, else None."""
+    listing = _git(repo_root, "ls-tree", "-r", "--name-only", sha, "--", SCENARIO_PATH)
+    prompts = [n for n in listing.stdout.splitlines() if n.endswith("/prompt.md")]
+    if listing.returncode == 0 and prompts:
+        mapped: Scenarios = {}
+        for name in sorted(prompts):
+            case = name.rsplit("/", 1)[0]
+            prompt = read_at(repo_root, sha, name) or ""
+            judge = read_at(repo_root, sha, f"{case}/graders/judge.md")
+            case_id = case.rsplit("/", 1)[1]
+            mapped[case_id] = _case_fields(prompt, judge, f"{case} at base")
+        return mapped
+    legacy = read_at(repo_root, sha, LEGACY_SCENARIO_PATH)
+    if legacy is None:
+        return None
+    return _legacy_scenario_map(legacy, f"{LEGACY_SCENARIO_PATH} at base")
+
+
 def _format_failure(row: RouteRow) -> str:
     covers = ", ".join(row.targets) if row.targets else "any route"
     return (
@@ -272,8 +335,7 @@ def run(repo_root: Path, base_ref: str) -> int:
     if not changed:
         print(f"[PASS] no autoplan route added or changed since {sha[:12]}")
         return EXIT_OK
-    base_scenarios = read_at(repo_root, sha, SCENARIO_PATH)
-    edited = edited_scenarios(base_scenarios, read_head(repo_root, SCENARIO_PATH))
+    edited = edited_scenarios(base_scenarios(repo_root, sha), head_scenarios(repo_root))
     missing = uncovered_rows(changed, edited)
     for row in missing:
         print(_format_failure(row), file=sys.stderr)

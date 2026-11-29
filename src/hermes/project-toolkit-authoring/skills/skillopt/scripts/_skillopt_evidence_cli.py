@@ -20,6 +20,14 @@ from _skillopt_evidence import (
     proposer_tier,
     verify_manifesto,
 )
+from _skillopt_evidence_receipt import (
+    RECEIPT_SCHEMA,
+    build_receipt,
+    canonical_sha256,
+    check_receipt,
+    prompt_surface_sha256,
+    skill_tree_sha256,
+)
 from _skillopt_patching import SkillOptError
 
 
@@ -143,6 +151,47 @@ def _cmd_proposer_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_receipt_write(args: argparse.Namespace) -> int:
+    aggregate = _load_object(args.aggregate, "receipt aggregate")
+    receipt = build_receipt(
+        {
+            "schema": RECEIPT_SCHEMA,
+            "skill": args.skill,
+            "prompt_surface_sha256": prompt_surface_sha256(Path(args.skill_dir)),
+            "skill_tree_sha256": skill_tree_sha256(Path(args.skill_dir)),
+            "cases_sha256": args.cases_sha256,
+            "split_fingerprint": args.split_fingerprint,
+            "base_commit": args.base_commit,
+            "claude_version": aggregate.get("claudeVersion"),
+            "served_model": args.served_model,
+            "served_model_verified": args.served_model_verified,
+            "ablation": (aggregate.get("suite") or {}).get("ablation") or "none",
+            "runs": sum(
+                len(arm)
+                for case in aggregate.get("cases") or []
+                for arm in (case.get("arms") or {}).values()
+            ),
+            "aggregate_sha256": canonical_sha256(aggregate),
+            "gate": _load_object(args.gate, "receipt gate"),
+            "trust": _load_object(args.trust, "receipt trust"),
+            "cost_usd": args.cost_usd,
+            "judge_model": args.judge_model,
+            "pass_kind": args.pass_kind,
+        }
+    )
+    _write_atomic(Path(args.out), json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+    return 0
+
+
+def _cmd_receipt_check(args: argparse.Namespace) -> int:
+    receipt = _load_object(args.receipt, "receipt")
+    reasons = check_receipt(receipt, _load_object(args.aggregate, "receipt aggregate"))
+    for reason in reasons:
+        sys.stderr.write(f"REFUSED: {reason}\n")
+    print("REFUSED" if reasons else "OK")
+    return 1 if reasons else 0
+
+
 def add_evidence_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Register weakness-check, manifesto-check, manifesto-verify, pin, pin-check, proposer-check."""
     p = sub.add_parser(
@@ -181,6 +230,28 @@ def add_evidence_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser
     p.add_argument("--pins", required=True)
     p.add_argument("--model", help="model in use now; a different value is a mismatch")
     p.set_defaults(func=_cmd_pin_check)
+
+    p = sub.add_parser("receipt-write", help="write a schema 2 evidence receipt")
+    p.add_argument("--skill", required=True)
+    p.add_argument("--skill-dir", required=True, help="skill directory to hash")
+    p.add_argument("--aggregate", required=True, help="stored aggregate-result.json")
+    p.add_argument("--gate", required=True, help="JSON from plugin-gate")
+    p.add_argument("--trust", required=True, help="JSON of the trust block")
+    p.add_argument("--cases-sha256", required=True)
+    p.add_argument("--split-fingerprint", required=True)
+    p.add_argument("--base-commit", required=True)
+    p.add_argument("--served-model")
+    p.add_argument("--served-model-verified", action="store_true")
+    p.add_argument("--judge-model", required=True)
+    p.add_argument("--cost-usd", type=float, required=True)
+    p.add_argument("--pass-kind", choices=("baseline", "trust", "candidate"), required=True)
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=_cmd_receipt_write)
+
+    p = sub.add_parser("receipt-check", help="check a receipt against its stored aggregate")
+    p.add_argument("--receipt", required=True)
+    p.add_argument("--aggregate", required=True)
+    p.set_defaults(func=_cmd_receipt_check)
 
     p = sub.add_parser("proposer-check", help="warn on a lightweight-tier proposer model")
     p.add_argument("--model", required=True)
