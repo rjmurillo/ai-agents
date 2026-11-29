@@ -307,6 +307,7 @@
 |eureka plugin rules not loaded inline skill preamble ADR-130 issue 7885 CLAUDE_PLUGIN_ROOT: [decision-plugin-rule-files-never-load-only-inline-skill-text-delivers](decision-plugin-rule-files-never-load-only-inline-skill-text-delivers.md) (659)
 |portability symlink TOCTOU scan_all refuse_symlinked_scan_root: [decision-portability-ratchet-symlink-toctou](decision-portability-ratchet-symlink-toctou.md) (314)
 |instruction budget always-on ceiling applyTo scope headroom rule: [decision-the-instruction-budget-gate-already-exists](decision-the-instruction-budget-gate-already-exists.md) (1858)
+|skill discovery activation listing budget natural language voice dictation multi-skill composition owner requirements rejected hidden-skill design 45 tasks: [skills/skills-discovery-activation-evidence-2026-11-29](skills/skills-discovery-activation-evidence-2026-11-29.md) (955)
 |memory index validator one direction unindexed orphan check: [memory-index-validator-checks-one-direction-only](memory-index-validator-checks-one-direction-only.md) (992)
 |memory index token count churn recount every row: [memory-index-token-counts-churn-across-branches](memory-index-token-counts-churn-across-branches.md) (1345)
 |memory size gate characters not bytes wc -c: [memory/memory-size-gate-counts-characters-not-bytes](memory/memory-size-gate-counts-characters-not-bytes.md) (537)
