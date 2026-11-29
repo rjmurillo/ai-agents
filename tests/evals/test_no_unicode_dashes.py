@@ -61,3 +61,16 @@ def test_dash_pattern_matches_both_dashes() -> None:
 def test_ascii_punctuation_is_allowed(ok_char: str) -> None:
     """Negative tests: ordinary ASCII punctuation must NOT match."""
     assert not _DASH_PATTERN.search(ok_char)
+
+
+def test_converted_skill_cases_have_no_unicode_dashes() -> None:
+    """The converted case tree under evals/skills/ obeys the same dash ban."""
+    cases = _REPO_ROOT / "evals" / "skills"
+    files = [p for p in cases.rglob("*") if p.is_file() and p.suffix in {".md", ".json"}]
+    assert files, "no case files found under evals/skills"
+    hits = [
+        p.relative_to(_REPO_ROOT).as_posix()
+        for p in files
+        if _DASH_PATTERN.search(p.read_text(encoding="utf-8"))
+    ]
+    assert not hits, f"Unicode dashes in: {hits[:10]}"

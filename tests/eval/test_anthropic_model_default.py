@@ -345,6 +345,59 @@ class TestLoadApiKeyForSelectedProvider:
         with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY not found"):
             _anthropic_api.load_api_key_for_selected_provider()
 
+    def _missing_key_message(self, monkeypatch: pytest.MonkeyPatch) -> str:
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        monkeypatch.delenv("EVAL_PROVIDER", raising=False)
+        monkeypatch.setattr("pathlib.Path.exists", lambda self: False)
+        with pytest.raises(RuntimeError) as excinfo:
+            _anthropic_api.load_api_key_for_selected_provider()
+        return str(excinfo.value)
+
+    def test_missing_key_message_names_the_keyless_remedy(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        message = self._missing_key_message(monkeypatch)
+        assert message.startswith("ANTHROPIC_API_KEY not found")
+        assert "EVAL_PROVIDER=claude-subscription" in message
+        assert "--provider claude-subscription" in message
+
+    def test_subscription_cell_argument_needs_no_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        monkeypatch.delenv("EVAL_PROVIDER", raising=False)
+        monkeypatch.setattr("pathlib.Path.exists", lambda self: False)
+        assert _anthropic_api.load_api_key_for_selected_provider("claude-subscription") == ""
+
+    def test_subscription_cell_from_env_needs_no_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        monkeypatch.setattr("pathlib.Path.exists", lambda self: False)
+        monkeypatch.setenv("EVAL_PROVIDER", "claude-subscription")
+        assert _anthropic_api.load_api_key_for_selected_provider() == ""
+
+    def test_subscription_cell_from_env_ignores_case_and_spaces(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        monkeypatch.setattr("pathlib.Path.exists", lambda self: False)
+        monkeypatch.setenv("EVAL_PROVIDER", "  Claude-Subscription  ")
+        assert _anthropic_api.load_api_key_for_selected_provider() == ""
+
+    @pytest.mark.parametrize(
+        "phrase",
+        [
+            "usage limit",
+            "rate limit",
+            "too many requests",
+            "timed out",
+            "network error",
+            "returned http",
+        ],
+    )
+    def test_missing_key_message_avoids_outage_phrases(
+        self, monkeypatch: pytest.MonkeyPatch, phrase: str
+    ) -> None:
+        # eval-prompt-change.py maps these phrases to the external-failure exit code.
+        assert phrase not in self._missing_key_message(monkeypatch).lower()
+
     def test_provider_arg_takes_precedence_over_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Even if EVAL_PROVIDER=anthropic, an explicit keyless provider arg wins.
         monkeypatch.setenv("EVAL_PROVIDER", "anthropic")

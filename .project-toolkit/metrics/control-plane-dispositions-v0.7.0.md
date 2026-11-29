@@ -99,9 +99,8 @@ merge after it.
 ### #5404, terminal-state contract
 
 - Class: `KEEP`
-- Owner: `.claude/rules/builder-ethos.md` (Task Completion Contract
-  section), `.claude/rules/voice.md` (Completion-Tail Audit section),
-  ADR-105
+- Owner: `.claude/rules/core.md` (Task Completion Contract and
+  Completion-Tail Audit sections), ADR-105 and ADR-129
 - Consumers: every agent template composing task-completion semantics
   (orchestrator, critic, qa, implementer); every skill lifecycle command
 - Evidence: PR #5506 (`fix(rules): add terminal-state invariant to stop
@@ -112,8 +111,8 @@ merge after it.
   view 5404` state `OPEN` (the issue tracks the design, the contract it
   requested has already shipped). Live guard, not provenance alone:
   `tests/test_completion_terminal_contracts.py:140-142`, function
-  `test_builder_ethos_carries_the_terminal_contract`, asserts
-  `TERMINAL_CONTRACT_PHRASES` are present in every `builder-ethos.md`
+  `test_core_carries_the_terminal_contract`, asserts
+  `TERMINAL_CONTRACT_PHRASES` are present in every `core.md`
   path; `tests/evals/completion-terminal-runtime-fixtures.json` exists on
   this branch, its `_scope_note` field naming issue #5404 directly as a
   regression backstop for the completion-tail audit. Both files were
@@ -321,13 +320,13 @@ different owners and states.
 - Owner: `scripts/validation/pre_pr_sequence.py`
 - Consumers: `lefthook.yml` pre-push hook, `pre_pr.py` (direct invocation),
   CI
-- Evidence: `scripts/validation/pre_pr_sequence.py:884-895` reads `fast_stage_ran` and skips with `continue`.
-  `lefthook.yml:728` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
-  `tests/validation/test_pre_pr_sequence_registry.py:197-205` defines `FAST_STAGE_DUPLICATES`.
-  The set names Count Ratchets, Unreachable Code Detection, Path Normalization, Planning Artifacts, and Em/en-dash Prohibition.
-  `tests/validation/test_pre_pr_sequence_registry.py:300-324` defines `TestFastStageDeferral`.
-- **Current outcome protected**: the five fast-stage lefthook jobs
-  (`count-ratchets`, `unreachable-code-detection`, `path-normalization`,
+- Evidence: `scripts/validation/pre_pr_sequence.py:899-910` reads `fast_stage_ran` and skips with `continue`.
+  `lefthook.yml:703` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
+  `tests/validation/test_pre_pr_sequence_registry.py:202-209` defines `FAST_STAGE_DUPLICATES`.
+  The set names Unreachable Code Detection, Path Normalization, Planning Artifacts, and Em/en-dash Prohibition; Count Ratchets moved to `CI_OWNED_GATES` on 2026-11-27 (ADR-104), and CI owns it.
+  `tests/validation/test_pre_pr_sequence_registry.py:304-331` defines `TestFastStageDeferral`.
+- **Current outcome protected**: the four fast-stage lefthook jobs
+  (`unreachable-code-detection`, `path-normalization`,
   `planning-artifacts`, `em/en-dash-prohibition`) do not re-run a second
   time inside the same pre-push hook invocation via `pre-pr-validation`.
 - **Evidence failure occurs**: the duplicate-run defect was real (see the

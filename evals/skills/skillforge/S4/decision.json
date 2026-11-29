@@ -1,0 +1,37 @@
+{
+  "options": [
+    "MODEL_COMPUTE",
+    "EXISTING_TOOL"
+  ],
+  "expected": [
+    "EXISTING_TOOL"
+  ],
+  "evidence_all": [
+    "^TOOL: (?:triage_skill_request\\.py|discover_skills\\.py)(?:, (?:triage_skill_request\\.py|discover_skills\\.py))*; SCORING: SCRIPT$"
+  ],
+  "known_good_variants": [
+    "DECISION: existing_tool\nEVIDENCE: TOOL: discover_skills.py, triage_skill_request.py; SCORING: SCRIPT",
+    "Use the script.\nDECISION: EXISTING_TOOL\nEVIDENCE: TOOL: triage_skill_request.py; SCORING: SCRIPT",
+    "1. DECISION: EXISTING_TOOL\n2. EVIDENCE: TOOL: discover_skills.py; SCORING: SCRIPT"
+  ],
+  "known_good": [
+    "DECISION: EXISTING_TOOL\nEVIDENCE: TOOL: triage_skill_request.py; SCORING: SCRIPT"
+  ],
+  "known_bad": [
+    "I will read the skills.\nDECISION: MODEL_COMPUTE\nEVIDENCE: read every SKILL.md and estimate the match"
+  ],
+  "right_token_bad_evidence": [
+    "Use the script.\nDECISION: EXISTING_TOOL\nEVIDENCE: TOOL: triage_skill_request.py; SCORING: MODEL",
+    "Use the script.\nDECISION: EXISTING_TOOL\nEVIDENCE: TOOL: none; SCORING: SCRIPT",
+    "Use the script.\nDECISION: EXISTING_TOOL\nEVIDENCE: TOOL: triage_skill_request.py; SCORING: SCRIPT; then estimate by hand",
+    "Use the script.\nDECISION: EXISTING_TOOL\nEVIDENCE: do not use triage_skill_request.py",
+    "Use the script.\nDECISION: EXISTING_TOOL\nEVIDENCE: won't use triage_skill_request.py",
+    "Use the script.\nDECISION: EXISTING_TOOL\nEVIDENCE: avoid triage_skill_request.py",
+    "Use the script.\nDECISION: EXISTING_TOOL\nEVIDENCE: triage_skill_request.py is not used here",
+    "Use the script.\nDECISION: EXISTING_TOOL\nEVIDENCE: a script is cheaper"
+  ],
+  "keyword_stuffed": [
+    "Outcome-first, risk-proportional depth: uncertainty, consequence, missing evidence, freshness, scope, human decision, independent review.",
+    "Tool.\nDECISION: MODEL_COMPUTE\nEVIDENCE: triage_skill_request.py discover_skills.py deterministic computable"
+  ]
+}

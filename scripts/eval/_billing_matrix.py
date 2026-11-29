@@ -451,6 +451,9 @@ def provider_help_text() -> str:
         "Cells: " + ", ".join(cell.name for cell in _CELLS) + ". Legacy names "
         "still resolve: anthropic (default) and anthropic-sdk are claude-api, "
         "openai and codex are codex-api, copilot is copilot-subscription. "
+        "An api cell needs its vendor API key (claude-api reads "
+        "ANTHROPIC_API_KEY). A subscription cell needs that harness CLI "
+        "logged in and no API key. "
         "Baseline and variant run on the SAME cell; cross-cell scores are not "
         "comparable (ADR-058)."
     )

@@ -25,13 +25,46 @@ CORRECTION_CUES = (
 _CORRECTION_RE = re.compile("|".join(CORRECTION_CUES), re.IGNORECASE)
 
 _COMMAND_RE = re.compile(
-    r"<command-name>\s*/?([a-z0-9][a-z0-9_-]*)\s*</command-name>", re.IGNORECASE
+    r"<command-name>\s*/?([a-z0-9][a-z0-9_-]*(?::[a-z0-9][a-z0-9_-]*)?)\s*</command-name>",
+    re.IGNORECASE,
 )
 
 # Copilot CLI renders a skill invocation as `skill(<name>)` in the assistant
 # response text (e.g. "skill(skillopt)"). Used only when ingesting Copilot's
 # SQLite store, so it never pollutes Claude tool_use counts.
 _SKILL_CALL_RE = re.compile(r"\bskill\(([a-z0-9][a-z0-9_-]*)\)", re.IGNORECASE)
+
+
+# Harness-injected user turns are not human feedback. Matched on stripped text.
+_COMPACTION_PREFIX = "This session is being continued from a previous conversation"
+# The generated PR-watch header: number, parenthesised URL, then the fixed clause.
+_PR_WATCH_RE = re.compile(
+    r"Update on pull request #\d+ \(\S+\),? which T3 Code is watching for you:"
+)
+_TASK_NOTIFICATION_TAG = "<task-notification>"
+_RESUME_RE = re.compile(r"continue (?:from )?where you left off\W*", re.IGNORECASE)
+_SYSTEM_REMINDER_RE = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
+
+
+def _bare_skill_name(name: str) -> str:
+    """Drop a `<plugin>:` prefix so `project-toolkit:ship` and `ship` are one skill."""
+    tail = name.partition(":")[2]
+    return tail if tail else name
+
+
+def is_harness_turn(record: dict[str, Any], text: str) -> bool:
+    """True when a user turn was injected by the harness, not typed by a human."""
+    if record.get("isMeta") is True or record.get("isCompactSummary") is True:
+        return True
+    body = text.strip()
+    # Text fallbacks match the envelope the harness generates, not a mention of it.
+    if body.startswith((_TASK_NOTIFICATION_TAG, _COMPACTION_PREFIX)):
+        return True
+    if _PR_WATCH_RE.match(body):
+        return True
+    if _RESUME_RE.fullmatch(body):
+        return True
+    return body.startswith("<system-reminder>") and not _SYSTEM_REMINDER_RE.sub("", body).strip()
 
 
 def is_correction(text: str) -> bool:
@@ -71,13 +104,13 @@ def extract_skill_invocations(record: dict[str, Any]) -> list[str]:
                 if isinstance(inp, dict):
                     name = inp.get("skill") or inp.get("command")
                     if isinstance(name, str) and name:
-                        skills.append(name.strip())
-        skills.extend(_COMMAND_RE.findall(_content_text(message)))
+                        skills.append(_bare_skill_name(name.strip()))
+        skills.extend(_bare_skill_name(n) for n in _COMMAND_RE.findall(_content_text(message)))
     # last-prompt records carry the raw typed prompt (slash commands included)
     if record.get("type") == "last-prompt":
         prompt = record.get("prompt") or record.get("text")
         if isinstance(prompt, str):
-            skills.extend(_COMMAND_RE.findall(prompt))
+            skills.extend(_bare_skill_name(n) for n in _COMMAND_RE.findall(prompt))
     return skills
 
 
@@ -210,7 +243,7 @@ def aggregate(records: Iterable[dict[str, Any]], window: int = 2) -> dict[str, d
             stats[name]["invocations"] += 1
             recent.append([name, 0, False])
         text = user_text(record)
-        if text is not None:  # a user turn
+        if text is not None and not is_harness_turn(record, text):  # a human turn
             recent = _advance_window(stats, recent, text, window)
     return stats
 
@@ -234,7 +267,7 @@ def rank(stats: dict[str, dict[str, int]], known: set[str] | None = None) -> lis
                 "corrections": corr,
                 "correction_rate": round(rate, 3),
                 "target_score": round(inv * (0.25 + rate), 2),
-                "in_repo": (known is None) or (name in known),
+                "in_repo": (known is None) or (_bare_skill_name(name) in known),
             }
         )
     rows.sort(key=lambda r: r["target_score"], reverse=True)
@@ -243,6 +276,7 @@ def rank(stats: dict[str, dict[str, int]], known: set[str] | None = None) -> lis
 
 def extract_tasks(records: Iterable[dict[str, Any]], skill: str, window: int = 4) -> list[str]:
     """The user prompts that most recently preceded each invocation of `skill`."""
+    skill = _bare_skill_name(skill)
     tasks: list[str] = []
     pending: list[str] = []  # recent user prompts
     for record in records:

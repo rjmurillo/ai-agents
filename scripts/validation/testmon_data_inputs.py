@@ -43,6 +43,15 @@ from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 DATA_ROOT = "tests/evals/"
+CASE_ROOT = "evals/skills/"
+DATA_ROOTS = (DATA_ROOT, CASE_ROOT)
+# A reader of the converted case tree goes through one of these, or names the skill's directory.
+CASE_READERS = (
+    "evals/skills",
+    "skill_cases",
+    "_skill_case_tree_test_support",
+    "skill_case_tree_helpers",
+)
 TEST_ROOT = "tests"
 BASE_REFS = ("origin/main", "main")
 GIT_TIMEOUT_SECONDS = 10
@@ -80,7 +89,7 @@ def _merge_base(root: Path) -> str | None:
 
 
 def changed_data_inputs(root: Path) -> list[str] | None:
-    """Return changed paths under `DATA_ROOT` since the merge base, or None when unknown.
+    """Return changed paths under `DATA_ROOTS` since the merge base, or None when unknown.
 
     The diff runs from the merge base to the working tree, so staged, unstaged
     and committed edits all count.
@@ -88,7 +97,7 @@ def changed_data_inputs(root: Path) -> list[str] | None:
     base = _merge_base(root)
     if base is None:
         return None
-    out = _git(root, "diff", "--name-only", "-z", base, "--", DATA_ROOT)
+    out = _git(root, "diff", "--name-only", "-z", base, "--", *DATA_ROOTS)
     if out is None:
         return None
     paths = (raw.decode("utf-8", errors="replace") for raw in out.split(b"\0") if raw)
@@ -107,15 +116,17 @@ def changed_markdown(root: Path) -> list[str] | None:
 
 
 def all_data_inputs(root: Path) -> list[str]:
-    """Return every non-Python file under `DATA_ROOT`, the fail-safe for an unknown diff."""
-    base = root / DATA_ROOT
-    if not base.is_dir():
-        return []
-    return sorted(
-        path.relative_to(root).as_posix()
-        for path in base.rglob("*")
-        if path.is_file() and path.suffix != ".py"
-    )
+    """Return every non-Python file under `DATA_ROOTS`, the fail-safe for an unknown diff."""
+    found: set[str] = set()
+    for data_root in DATA_ROOTS:
+        base = root / data_root
+        if base.is_dir():
+            found.update(
+                path.relative_to(root).as_posix()
+                for path in base.rglob("*")
+                if path.is_file() and path.suffix != ".py"
+            )
+    return sorted(found)
 
 
 def _needles(changed: Iterable[str]) -> tuple[set[str], set[str]]:
@@ -123,6 +134,14 @@ def _needles(changed: Iterable[str]) -> tuple[set[str], set[str]]:
     names: set[str] = set()
     dirs: set[str] = set()
     for path in changed:
+        if path.startswith(CASE_ROOT):
+            # Every case file is named `prompt.md` or `<grader>.md`, so the name says nothing.
+            # A reader names the tree, a loader module, or the skill directory it reads.
+            names.update(CASE_READERS)
+            parts = PurePosixPath(path[len(CASE_ROOT) :]).parts
+            if len(parts) > 1:
+                names.add(f'"{parts[0]}"')
+            continue
         relative = PurePosixPath(path[len(DATA_ROOT) :] if path.startswith(DATA_ROOT) else path)
         names.add(relative.name)
         if relative.parent.name:

@@ -225,3 +225,45 @@ class TestCollectMerge:
         (bdir / "bad.json").write_text("{", encoding="utf-8")
         assert ms.main(["merge", "--baselines-dir", str(bdir)]) == 2
         assert "bad.json" in capsys.readouterr().err
+
+
+class TestRankPluginPrefix:
+    def test_prefixed_and_bare_share_one_row_and_survive_repo_only(
+        self, tmp_path: Path, capsys: Capture
+    ) -> None:
+        f = tmp_path / "t.jsonl"
+        write_jsonl(f, [skill_use("project-toolkit:ship"), skill_use("ship"), skill_use("x:other")])
+        sk = tmp_path / "skills"
+        (sk / "ship").mkdir(parents=True)
+        argv = ["rank", "--root", str(f), "--skills-dir", str(sk), "--repo-only", "--no-copilot"]
+        assert ms.main(argv) == 0
+        rows = json.loads(capsys.readouterr().out)
+        assert [(r["skill"], r["invocations"], r["in_repo"]) for r in rows] == [("ship", 2, True)]
+
+
+class TestMergeQualifiedKeys:
+    def test_merge_repo_only_folds_old_and_new_key_forms(
+        self, tmp_path: Path, capsys: Capture
+    ) -> None:
+        sk = tmp_path / "skills"
+        (sk / "ship").mkdir(parents=True)
+        files = []
+        for host, key, inv, corr in (
+            ("a", "project-toolkit:ship", 4, 1),
+            ("b", "ship", 2, 0),
+        ):
+            path = tmp_path / f"{host}.json"
+            stats = {key: {"invocations": inv, "corrections": corr}}
+            doc = {"host": host, "skill_count": 1, "stats": stats}
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            files.append(str(path))
+        assert ms.main(["merge", *files, "--skills-dir", str(sk), "--repo-only"]) == 0
+        rows = json.loads(capsys.readouterr().out)["ranked"]
+        assert [(r["skill"], r["invocations"], r["corrections"]) for r in rows] == [("ship", 6, 1)]
+
+    def test_tasks_cmd_accepts_prefixed_skill(self, tmp_path: Path, capsys: Capture) -> None:
+        f = tmp_path / "t.jsonl"
+        write_jsonl(f, [user("do the thing"), skill_use("ship")])
+        argv = ["tasks", "--skill", "project-toolkit:ship", "--root", str(f), "--no-copilot"]
+        assert ms.main(argv) == 0
+        assert json.loads(capsys.readouterr().out)["tasks"] == ["do the thing"]

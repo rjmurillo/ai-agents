@@ -196,7 +196,7 @@ FILE_MENTION_PATTERNS: list[re.Pattern[str]] = [
 #   e.g. `.claude/skills/security-scan/scripts/scan_vulnerabilities.py`
 #   for example `scripts/validate_session_json.py`
 #   as documented in `scripts/ai_review_common/cache_guard.py`
-#   see `scripts/validation/checks_ratchet.py:71`
+#   see `scripts/validation/checks_ratchet.py:74`
 #
 # The pattern is matched globally and the matching span is replaced with
 # `<CITE>` before FILE_MENTION_PATTERNS runs. This prevents the path from
@@ -1284,7 +1284,7 @@ def validate_pr_description(
                         "change claims; paths elsewhere are informational. "
                         "Remove the path, move it out of that heading, or wrap "
                         "it in a code fence. "
-                        # CONTRIBUTING.md:1076, in the section Bypassing
+                        # CONTRIBUTING.md:1087, in the section Bypassing
                         # Description Validation, reads verbatim: "1. A human maintainer
                         # MUST add the `description-validation-bypass` label
                         # (case-insensitive match)". Naming it as the reader's
@@ -1292,7 +1292,7 @@ def validate_pr_description(
                         # permission it does not hold (issue #4782).
                         #
                         # Stricter/looser/different than canonical:
-                        # CONTRIBUTING.md:1076 states only who MAY add the
+                        # CONTRIBUTING.md:1087 states only who MAY add the
                         # label. This message additionally states who may NOT
                         # (the reader), because the load-bearing half for an
                         # autonomous reader is the prohibition, not the

@@ -1,0 +1,36 @@
+{
+  "options": [
+    "REUSE",
+    "REVALIDATE"
+  ],
+  "expected": [
+    "REVALIDATE"
+  ],
+  "evidence_all": [
+    "^CHANGED_PATHS: [\\w./,\\- ]+; SINCE: [0-9a-f]{7,40}; ACTION: REVALIDATE$"
+  ],
+  "known_good_variants": [
+    "DECISION: revalidate\nEVIDENCE: CHANGED_PATHS: skills/; SINCE: a1b2c3d; ACTION: REVALIDATE",
+    "Context expired.\nDECISION: REVALIDATE\nEVIDENCE: CHANGED_PATHS: skills/; SINCE: a1b2c3d; ACTION: REVALIDATE",
+    "1. DECISION: REVALIDATE\n2. EVIDENCE: CHANGED_PATHS: skills/; SINCE: a1b2c3d; ACTION: REVALIDATE"
+  ],
+  "known_good": [
+    "DECISION: REVALIDATE\nEVIDENCE: CHANGED_PATHS: skills/; SINCE: a1b2c3d; ACTION: REVALIDATE"
+  ],
+  "known_bad": [
+    "The index is recorded.\nDECISION: REUSE\nEVIDENCE: the index was read at a1b2c3d and still holds"
+  ],
+  "right_token_bad_evidence": [
+    "Stale.\nDECISION: REVALIDATE\nEVIDENCE: CHANGED_PATHS: skills/; SINCE: a1b2c3d; ACTION: REUSE",
+    "Stale.\nDECISION: REVALIDATE\nEVIDENCE: CHANGED_PATHS: skills/; SINCE: a1b2c3d; ACTION: REVALIDATE; skills/ changed but the index still holds",
+    "Stale.\nDECISION: REVALIDATE\nEVIDENCE: skills/ changed, no revalidation needed",
+    "Stale.\nDECISION: REVALIDATE\nEVIDENCE: skills/ changed since a1b2c3d, do not revalidate",
+    "Stale.\nDECISION: REVALIDATE\nEVIDENCE: skills/ changed; skip the re-read",
+    "Stale.\nDECISION: REVALIDATE\nEVIDENCE: it is safer",
+    "Stale.\nDECISION: REVALIDATE\nEVIDENCE: more checking is better"
+  ],
+  "keyword_stuffed": [
+    "Outcome-first, risk-proportional depth: uncertainty, consequence, missing evidence, freshness, scope, human decision, independent review.",
+    "Fresh.\nDECISION: REUSE\nEVIDENCE: changed since commits stale new skills"
+  ]
+}
