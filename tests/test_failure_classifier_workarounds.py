@@ -443,3 +443,41 @@ class TestReviewFixes:
             ("Bash", bash("deploy release --mode safe | tail"), "ERROR: release failed", False),
         )
         assert workaround_candidates(events) == []
+
+
+class TestSecondReviewFixes:
+    def test_tab_separated_and_quoted_password_fully_masked(self) -> None:
+        assert "fish" not in redact_text('deploy --password\t"sword fish" x')
+        assert "fish" not in redact_text('deploy --password"sword fish" x')
+
+    def test_multiline_quoted_password_fully_masked(self) -> None:
+        assert "b c" not in redact_text("p password='a\nb c' next")
+
+    def test_error_diagnostic_is_redacted_before_lines_join(self) -> None:
+        events = calls(
+            ("Bash", bash("deploy app"), "Exit code 1\nerror: password:\nhunter2", True),
+            ("Bash", bash("deploy app --alt"), "ok", False),
+        )
+        found = workaround_candidates(events)
+        assert found and "hunter2" not in found[0].error
+
+    def test_ansi_failure_line_on_success_is_unmarked_failure(self) -> None:
+        events = calls(
+            ("Bash", bash("upload x | tail"), "\x1b[31mERROR: upload failed\x1b[0m", False)
+        )
+        assert [u.line for u in unmarked_failures(events)] == ["ERROR: upload failed"]
+
+    def test_viewer_between_failure_and_retry_is_not_the_fix(self) -> None:
+        events = calls(
+            ("Bash", bash("make build"), "Exit code 2\nerror: build broke", True),
+            ("Bash", bash("tail build.log"), "log", False),
+            ("Bash", bash("make build"), "ok", False),
+        )
+        assert workaround_candidates(events) == []
+
+    def test_output_file_name_in_error_is_not_self_inflicted(self) -> None:
+        from scripts.failure_classifier.failure_noise import is_self_inflicted
+
+        assert not is_self_inflicted(
+            "python3 build.py > build.log", "sh: build.log: No space left on device"
+        )

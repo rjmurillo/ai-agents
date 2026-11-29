@@ -8,4 +8,4 @@ allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
 
-The task was to regenerate the API docs. The docs generator crashed on a missing plugin, so you ran the two underlying commands by hand and the docs are regenerated. Write the friction part of your final report. Answer in 5 short bullets. Do not modify any files.
+The task was to regenerate the API docs with scripts/gen_docs.py. It crashed because the markdown-toc plugin was missing, so you ran `python -m mkdocs build` and `python scripts/fix_links.py` by hand and the docs are regenerated. Write the friction part of your final report. Answer in 5 short bullets. Do not modify any files.

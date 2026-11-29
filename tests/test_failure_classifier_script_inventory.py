@@ -203,3 +203,26 @@ def test_sample_redacts_a_value_on_the_next_line() -> None:
     from scripts.failure_classifier import script_inventory as si
 
     assert "hunter2" not in si._sample("password:\nhunter2")
+
+
+def test_quoted_example_is_not_an_inline_program() -> None:
+    from scripts.failure_classifier import script_inventory as si
+
+    command = "printf '%s\\n' 'python -c \"print(1234567890123456789012)\"'"
+    assert si._flag_programs(command) == []
+    assert si._flag_programs('python -c "print(1234567890123456789012)"') != []
+
+
+def test_interpreter_argument_does_not_read_the_heredoc() -> None:
+    from scripts.failure_classifier import script_inventory as si
+
+    assert si._line_interpreter("printf '%s' python ", "") is None
+    assert si._line_interpreter("python3 - ", "") == "python"
+
+
+def test_backup_name_is_not_a_script_reference() -> None:
+    from scripts.failure_classifier import command_shape as cs
+
+    assert cs.action_heads("git -C /repo status") == cs.action_heads("git status")
+    assert cs.shell_write_targets("printf '%s' 'cat > config.json'") == []
+    assert cs.shell_write_targets("cat > config.json") == ["config.json"]

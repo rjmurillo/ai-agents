@@ -26,6 +26,9 @@ from scripts.failure_classifier.command_shape import shell_write_targets
 
 SCAN_MAX_CHARS = 20_000
 SCRATCH_PATH_MARKERS: tuple[str, ...] = ("/scratch/", "/tmp/")
+# Only a file the agent can run is a probe under edit. An output file such as
+# build.log is not: its name in an error says where the shell wrote, not who owns it.
+_PROBE_SUFFIXES = (".py", ".sh", ".ps1", ".js", ".ts", ".rb", ".pl")
 
 _SCRATCH = "(?:" + "|".join(re.escape(marker) for marker in SCRATCH_PATH_MARKERS) + ")"
 # A traceback frame in ``<string>`` or ``<stdin>`` (``python -c``, a heredoc), or
@@ -54,4 +57,6 @@ def is_self_inflicted(command: str, error: str) -> bool:
     ):
         return True
     written = {posixpath.basename(target) for target in shell_write_targets(command)}
-    return any(len(name) >= 4 and name in text for name in written)
+    return any(
+        len(name) >= 4 and name.endswith(_PROBE_SUFFIXES) and name in text for name in written
+    )

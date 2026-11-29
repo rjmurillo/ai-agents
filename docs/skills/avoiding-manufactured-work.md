@@ -93,7 +93,7 @@ The skill also covers two related steps:
 | `scripts` | Inline programs that ran 2 or more times, and script files written under a scratch path by a file tool, a shell redirect, or `tee`. Each line ends with the place to keep it: the `scripts/` directory at the root of the repository that the transcript's working directory is in. With no such directory, it prints a friction block for the missing location. JSON output adds `repository_root`, `script_location`, and `script_location_status` (`found`, `missing`, or `unknown`). |
 | `check` | Problems in a finished friction block, one per line. It reads `--file PATH` or standard input. A block with a missing line, an empty value, or a placeholder fails. |
 
-`candidates` and `scripts` read the newest transcript for the working directory. Default discovery searches Claude Code's project directory only; on any other host pass `--transcript PATH`, which also selects a different transcript. `--format json` gives machine output. Commands, errors, and paths in the output are redacted for secret shapes and cut to a fixed length.
+`candidates` and `scripts` read the newest transcript for the working directory. Default discovery searches Claude Code's project directory only, and the reader parses Claude Code transcript records only. `--transcript PATH` selects a different Claude Code transcript; on a host with another format, gather the report by hand. `--format json` gives machine output. Commands, errors, and paths in the output are redacted for secret shapes and cut to a fixed length.
 
 | Exit code | Meaning |
 | --- | --- |

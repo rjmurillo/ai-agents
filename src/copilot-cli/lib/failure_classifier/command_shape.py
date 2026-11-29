@@ -86,9 +86,33 @@ def _without_heredoc_bodies(command: str) -> str:
 def _first_plain(words: list[str], start: int) -> tuple[str, int]:
     """The first word at or after ``start`` that is not a flag, and its index."""
     for index in range(start, len(words)):
-        if not words[index].startswith("-"):
-            return words[index], index
+        word = words[index]
+        if word.startswith(("<", ">")):
+            # A redirect (``<<EOF``, ``< in``) is not the script operand.
+            return "", len(words)
+        if not word.startswith("-"):
+            return word, index
     return "", len(words)
+
+
+# Options that take a separate value before the subcommand: ``git -C /repo status``.
+_VALUE_OPTIONS = frozenset(
+    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "-n", "--context"}
+)
+
+
+def _subcommand(words: list[str], start: int) -> str:
+    """The first subcommand word after ``start``, skipping value-taking options."""
+    index = start
+    while index < len(words):
+        word = words[index]
+        if word in _VALUE_OPTIONS:
+            index += 2
+        elif word.startswith("-"):
+            index += 1
+        else:
+            return word
+    return ""
 
 
 def _interpreter_head(words: list[str], index: int) -> str | None:
@@ -127,7 +151,7 @@ def _segment_head(segment: str) -> str | None:
     if _INTERPRETER.match(name):
         return _interpreter_head(words, index)
     if name in _SUBCOMMAND_TOOLS:
-        sub, _ = _first_plain(words, index + 1)
+        sub = _subcommand(words, index + 1)
         return f"{name} {sub}" if sub and not sub.startswith(_QUOTE_MARK) else name
     return name
 
@@ -152,6 +176,17 @@ def action_heads(command: str) -> frozenset[str]:
     return frozenset(heads)
 
 
+_TEE_BEFORE = re.compile(r"\btee(?:[ \t]+-\w+)*$")
+
+
+def _keep_write_target(match: re.Match[str]) -> str:
+    """Mask quoted text, except a quoted word that directly follows ``>`` or ``tee``."""
+    before = match.string[: match.start()].rstrip(" \t")
+    if before.endswith(">") or _TEE_BEFORE.search(before):
+        return match.group(0)
+    return _QUOTE_MARK
+
+
 def shell_write_targets(command: str) -> list[str]:
     """Files ``command`` writes by ``> p``, ``>> p``, ``cat > p <<EOF``, or ``tee p``.
 
@@ -159,6 +194,7 @@ def shell_write_targets(command: str) -> list[str]:
     variable or a substitution is skipped: its path is not known here.
     """
     text = _without_heredoc_bodies(command[:SCAN_MAX_CHARS])
+    text = _QUOTED.sub(_keep_write_target, text)
     targets: list[str] = []
     for match in _WRITE.finditer(text):
         target = match.group(1).strip("\"'")

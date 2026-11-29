@@ -362,15 +362,22 @@ def _read_check_text(file: str | None) -> str:
     if file is None:
         if sys.stdin.isatty():
             raise UsageError("no --file given and stdin is a terminal")
-        text = sys.stdin.read(MAX_CHECK_CHARS + 1)
+        try:
+            text = sys.stdin.read(MAX_CHECK_CHARS + 1)
+        except OSError as exc:
+            raise ExternalError(f"cannot read stdin: {exc.strerror or exc}") from exc
     else:
         try:
-            with Path(file).open("r", encoding="utf-8", errors="replace") as handle:
-                text = handle.read(MAX_CHECK_CHARS + 1)
+            handle = Path(file).open("r", encoding="utf-8", errors="replace")
         except FileNotFoundError as exc:
             raise UsageError(f"file not found: {file}") from exc
         except OSError as exc:
-            raise UsageError(f"cannot read {file}: {exc.strerror or exc}") from exc
+            raise UsageError(f"cannot open {file}: {exc.strerror or exc}") from exc
+        with handle:
+            try:
+                text = handle.read(MAX_CHECK_CHARS + 1)
+            except OSError as exc:
+                raise ExternalError(f"cannot read {file}: {exc.strerror or exc}") from exc
     if len(text) > MAX_CHECK_CHARS:
         raise UsageError(f"input is over the {MAX_CHECK_CHARS} character cap")
     return text

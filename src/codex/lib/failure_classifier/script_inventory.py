@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .classifier import SHELL_TOOLS, FailureEvent
-from .command_shape import shell_write_targets
+from .command_shape import _without_heredoc_bodies, shell_write_targets
 from .workarounds import (
     COMMAND_MAX_CHARS,
     MIN_BODY_CHARS,
@@ -111,15 +111,37 @@ def _interpreter(token: str) -> str | None:
     return _INTERPRETERS.get(name)
 
 
+_SEPARATOR = re.compile(r"[|&;(`]|\$\(")
+_ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=\S*")
+_LEADERS = frozenset({"sudo", "time", "env", "nohup", "exec", "command", "uv", "run"})
+# A command word that starts a segment: only assignments and leaders may precede it.
+_COMMAND_POSITION = re.compile(
+    r"(?:.*(?:[|&;(`]|\$\())?[ \t]*(?:(?:sudo|time|env|nohup|exec|command|uv[ \t]+run"
+    r"|[A-Za-z_]\w*=\S*)[ \t]+)*"
+)
+
+
+def _command_interpreter(segment: str) -> str | None:
+    """The interpreter that is the command word of ``segment``, else None."""
+    for word in _SHELL_WORD.findall(segment):
+        if _ASSIGNMENT.fullmatch(word) or word in _LEADERS:
+            continue
+        return _interpreter(word)
+    return None
+
+
 def _line_interpreter(prefix: str, tail: str) -> str | None:
-    """The interpreter that reads a heredoc: last one before ``<<``, else after a pipe."""
-    found = [i for i in map(_interpreter, _SHELL_WORD.findall(prefix)) if i]
+    """The interpreter that reads a heredoc: the command word before ``<<``, else after a pipe.
+
+    An interpreter name that is only an argument (``printf '%s' python``) does not read it.
+    """
+    found = _command_interpreter(_SEPARATOR.split(prefix)[-1])
     if found:
-        return found[-1]
+        return found
     for piped in tail.split("|")[1:]:
-        found = [i for i in map(_interpreter, _SHELL_WORD.findall(piped)) if i]
+        found = _command_interpreter(piped)
         if found:
-            return found[0]
+            return found
     return None
 
 
@@ -140,7 +162,12 @@ def _heredoc_programs(command: str) -> list[tuple[str, str]]:
 
 def _flag_programs(command: str) -> list[tuple[str, str]]:
     programs: list[tuple[str, str]] = []
-    for match in _INLINE_FLAG.finditer(command):
+    # A heredoc body is data or a program of its own, never shell words to scan.
+    text = _without_heredoc_bodies(command)
+    for match in _INLINE_FLAG.finditer(text):
+        line_start = text.rfind("\n", 0, match.start()) + 1
+        if _COMMAND_POSITION.fullmatch(text[line_start : match.start()]) is None:
+            continue
         interpreter = _interpreter(match.group("interp"))
         body = match.group("body")
         if interpreter and len(body.strip()) >= MIN_BODY_CHARS:

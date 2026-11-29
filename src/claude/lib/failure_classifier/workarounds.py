@@ -78,9 +78,10 @@ _REDACTED = "[redacted]"
 _REDACT_INPUT_MAX_CHARS = 20_000
 
 # One shell word: quoted parts (an escaped quote stays inside), escaped characters,
-# and plain characters, joined. An open quote runs to the end of its line. ``%s``
+# and plain characters, joined. A closed quote may span lines, so a multiline
+# secret is masked whole. An open quote runs to the end of its line. ``%s``
 # takes extra characters that end a plain part.
-_SHELL_WORD = r"(?:\"(?:[^\"\\\n]|\\.)*(?:\"|$)|'[^'\n]*(?:'|$)|\\.|[^\s\"'\\%s])+"
+_SHELL_WORD = r"(?:\"(?:[^\"\\]|\\.)*\"|\"(?:[^\"\\\n]|\\.)*$|'[^']*'|'[^'\n]*$|\\.|[^\s\"'\\%s])+"
 _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -111,7 +112,8 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(://[^\s/:@]+:)[^\s/@]+@"), r"\1" + _REDACTED + "@"),
     (
         re.compile(
-            r"(?im)(--?(?:password|passwd|token|secret|api[-_]?key)[ =]+)(?!-)" + _SHELL_WORD % ""
+            r"(?im)(--?(?:password|passwd|token|secret|api[-_]?key)(?:[ \t=]+|(?=[\"'])))(?!-)"
+            + _SHELL_WORD % ""
         ),
         r"\1" + _REDACTED,
     ),
@@ -356,7 +358,7 @@ def _resolve(events: list[FailureEvent], index: int) -> tuple[str, str] | None:
     failed = events[index]
     family = _family(failed)
     failed_text = _call_text(failed)
-    failed_id = " ".join(failed_text.split())
+    failed_id = failed_text.strip()
     failed_tokens, failed_heads = _shape(failed_text)
     between: list[FailureEvent] = []
     alternative: tuple[str, str] | None = None
@@ -369,16 +371,17 @@ def _resolve(events: list[FailureEvent], index: int) -> tuple[str, str] | None:
         seen += 1
         if seen > LOOKAHEAD:
             break
-        if not later.ok or _FAILURE_LINE.search(later.error or ""):
+        if not later.ok or _FAILURE_LINE.search(_ANSI.sub("", later.error or "")):
             continue
         later_text = _call_text(later)
-        if " ".join(later_text.split()) == failed_id:
+        if later_text.strip() == failed_id:
             if edited:
                 return alternative
             return (KIND_FIX_THEN_RETRY, _fix_calls(between)) if between else None
         if alternative is None and _is_alternative(failed_tokens, failed_heads, later_text):
             alternative = (KIND_ALTERNATIVE, _snippet(_display_text(later), COMMAND_MAX_CHARS))
-        between.append(later)
+        if action_heads(strip_cd_prefix(later_text)):
+            between.append(later)
     return alternative
 
 
@@ -404,6 +407,7 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
             continue
         kind, succeeded = resolved
         lines = _error_lines(event.error)
+        shown = redact_text("\n".join(lines[:ERROR_MAX_LINES])).splitlines()
         key = failure_fingerprint(event.tool, "\n".join(lines)) or event.tool
         existing = grouped.get(key)
         if existing is not None:
@@ -412,7 +416,7 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
         grouped[key] = WorkaroundCandidate(
             tool=event.tool,
             failed=_snippet(_display_text(event), COMMAND_MAX_CHARS),
-            error=_snippet(" | ".join(lines[:ERROR_MAX_LINES]), ERROR_MAX_CHARS),
+            error=_snippet(" | ".join(shown), ERROR_MAX_CHARS),
             succeeded=succeeded,
             kind=kind,
             count=1,
@@ -474,7 +478,7 @@ def unmarked_failures(events: Iterable[FailureEvent]) -> list[UnmarkedFailure]:
     for index, event in enumerate(events):
         if not event.ok or event.tool not in SHELL_TOOLS or _is_check(event):
             continue
-        match = _FAILURE_LINE.search(event.error or "")
+        match = _FAILURE_LINE.search(_ANSI.sub("", event.error or ""))
         if match is None:
             continue
         key = _normalize(match.group(0))

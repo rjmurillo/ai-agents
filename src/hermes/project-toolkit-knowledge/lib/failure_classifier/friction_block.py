@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import itertools
 import re
 from dataclasses import dataclass
 
@@ -42,10 +41,13 @@ def _fields(text: str) -> list[_Field]:
         if match is None:
             continue
         parts = [match.group(2)]
-        for follow in itertools.islice(lines, number + 1, None):
+        follow_at = number + 1
+        while follow_at < len(lines):
+            follow = lines[follow_at]
             if not follow.strip() or _LABEL_LINE.match(follow) or not follow[0].isspace():
                 break
             parts.append(follow.strip())
+            follow_at += 1
         fields.append(_Field(match.group(1), " ".join(p for p in parts if p).strip(), number + 1))
     return fields
 
