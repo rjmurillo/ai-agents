@@ -1,0 +1,7 @@
+[
+{"tree": "src/claude, as run", "commit": "2bec8b73e2", "commit_date": "2026-11-28", "listing_chars": 29983, "toolkit_entries": 104, "entries_with_description": 67, "checker_exit_code": 1, "source": "run transcript skill_listing attachment"},
+{"tree": "candidate", "commit": "66176c3965", "commit_date": "2026-11-28", "listing_chars": 29219, "toolkit_entries": 66, "entries_with_description": 66, "checker_exit_code": 0, "source": "run transcript skill_listing attachment"},
+{"tree": "src/claude, SLASH_COMMAND_TOOL_CHAR_BUDGET=80000", "commit": "2bec8b73e2", "commit_date": "2026-11-28", "listing_chars": 41576, "toolkit_entries": 104, "entries_with_description": 104, "checker_exit_code": 0, "source": "run transcript skill_listing attachment"},
+{"tree": "origin/main", "commit": "33db55ac7b", "commit_date": "2026-11-28", "listing_chars": 29951, "toolkit_entries": 104, "entries_with_description": 67, "checker_exit_code": 1, "source": "listing check run on 2026-11-29"},
+{"tree": "origin/main", "commit": "26bcb3c068", "commit_date": "2026-11-29", "listing_chars": 29951, "toolkit_entries": 104, "entries_with_description": 67, "checker_exit_code": 1, "source": "listing check run on 2026-11-29"}
+]
