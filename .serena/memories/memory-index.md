@@ -11,7 +11,7 @@
 
 [Decision Records]
 |decision records CI checks ratchet pytest timing release gate: [skills-decision-ci-index](skills-decision-ci-index.md) (2124)
-|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (1600)
+|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (1678)
 |decision records gate guard validator linter static analysis: [skills-decision-gate-index](skills-decision-gate-index.md) (1470)
 |decision records hook contract git hooks push recipe git parsing worktree: [skills-decision-hook-index](skills-decision-hook-index.md) (2311)
 |decision records review claims ADR security triage skills agents: [skills-decision-review-1-index](skills-decision-review-1-index.md) (2267)
@@ -304,6 +304,7 @@
 |agentic session cost token replay cached input exec output fanout phase threads: [cost/cost-optimization-observations](cost/cost-optimization-observations.md) (707)
 |passive context AGENTS.md skills decision-point retrieval-led compression research: [memory/passive-context-vs-skills-vercel-research](memory/passive-context-vs-skills-vercel-research.md) (516), [claude/claude-md-anthropic-best-practices](claude/claude-md-anthropic-best-practices.md) (759), [claude/claude-code-skills-official-guidance](claude/claude-code-skills-official-guidance.md) (625)
 |eureka docs index file map retrieval instruction AGENTS.md CLAUDE.md probe Vercel: [decision-the-retrieval-instruction-beats-the-docs-file-map](decision-the-retrieval-instruction-beats-the-docs-file-map.md) (812)
+|eureka plugin rules not loaded inline skill preamble ADR-130 issue 7885 CLAUDE_PLUGIN_ROOT: [decision-plugin-rule-files-never-load-only-inline-skill-text-delivers](decision-plugin-rule-files-never-load-only-inline-skill-text-delivers.md) (631)
 |portability symlink TOCTOU scan_all refuse_symlinked_scan_root: [decision-portability-ratchet-symlink-toctou](decision-portability-ratchet-symlink-toctou.md) (314)
 |instruction budget always-on ceiling applyTo scope headroom rule: [decision-the-instruction-budget-gate-already-exists](decision-the-instruction-budget-gate-already-exists.md) (1858)
 |memory index validator one direction unindexed orphan check: [memory-index-validator-checks-one-direction-only](memory-index-validator-checks-one-direction-only.md) (992)
