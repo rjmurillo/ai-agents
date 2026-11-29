@@ -350,7 +350,7 @@ metadata:
 | `invoker` | skill, agent, `user`, or `harness` | unless `deprecated` |
 | `trigger` | non-empty string | unless `deprecated` |
 | `user-facing` | boolean | unless `deprecated` |
-| `scenario` | relative path under `tests/evals/` | never; defaults to `tests/evals/skill-scenarios/<name>.json` |
+| `scenario` | relative path under `tests/evals/` | never; the case tree `evals/skills/<name>/` is the default |
 | `intents` | non-empty list of non-empty strings | never; `front-door` only |
 | `rationale` | non-empty string | `explicit-only` only |
 | `replaced-by` | a non-deprecated skill name | `deprecated`, unless `removal-issue` is set |

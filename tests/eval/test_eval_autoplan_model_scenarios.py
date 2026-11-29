@@ -17,6 +17,8 @@ from typing import Any
 
 import pytest
 
+from tests.eval import _skill_case_tree_test_support as support
+
 _ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location(
     "eval_autoplan_routes", _ROOT / "scripts" / "eval" / "eval_autoplan_routes.py"
@@ -27,11 +29,12 @@ sys.modules[_spec.name] = ev
 _spec.loader.exec_module(ev)
 
 SCENARIO_FILE = ev.DEFAULT_MODEL_SCENARIOS
+SCENARIO_JSON = support.scenario_file("autoplan")
 RUNNER = _ROOT / "scripts" / "eval" / "eval-rule-activation.py"
 
 
 def _raw() -> dict[str, Any]:
-    return json.loads(SCENARIO_FILE.read_text(encoding="utf-8"))
+    return json.loads(SCENARIO_JSON.read_text(encoding="utf-8"))
 
 
 def _write(tmp_path: Path, data: object) -> Path:
@@ -320,9 +323,11 @@ def test_render_lists_unreachable_routes(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_runner_accepts_the_scenario_file_without_a_model() -> None:
     """The unchanged runner validates the file; --dry-run makes no API call."""
     proc = subprocess.run(
-        [sys.executable, str(RUNNER), "--scenarios", str(SCENARIO_FILE), "--dry-run"],
+        [sys.executable, str(RUNNER), "--scenarios", str(SCENARIO_JSON), "--dry-run"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
         timeout=60,
     )
@@ -386,3 +391,96 @@ def test_pass_bar_and_mechanism_name_are_runner_vocabulary() -> None:
         runner.MIN_RUBRIC_SCORE,
         runner.MAX_RUBRIC_SCORE,
     )
+
+
+def _case(
+    name: str, *runs: list[tuple[bool, float, bool]], aborted: bool = False
+) -> dict[str, Any]:
+    """One host case with a with-arm run per entry; each grader is (passed, weight, scored)."""
+    arm = [
+        {
+            "graders": [
+                {"name": f"g{i}", "passed": p, "weight": w, "scored": s}
+                for i, (p, w, s) in enumerate(graders)
+            ],
+            **({"aborted": True} if aborted else {}),
+        }
+        for graders in runs
+    ]
+    return {"name": name, "arms": {"with": arm}}
+
+
+def _aggregate_file(tmp_path: Path, cases: list[Any]) -> Path:
+    path = tmp_path / "aggregate-result.json"
+    path.write_text(json.dumps({"schemaVersion": "1", "cases": cases}), encoding="utf-8")
+    return path
+
+
+def test_results_loader_reads_the_plugin_eval_aggregate(tmp_path: Path) -> None:
+    path = _aggregate_file(
+        tmp_path,
+        [
+            _case("autoplan.R1", [(True, 1, True), (True, 1, True)]),
+            _case("autoplan.R2", [(True, 1, True), (False, 1, True)], [(True, 1, True)]),
+            _case("other-skill.R3", [(True, 1, True)]),
+        ],
+    )
+    loaded = ev.load_model_results(path)
+    assert set(loaded) == {"R1", "R2"}
+    assert ev._cell_score(loaded["R1"]) == 5.0
+    assert ev._cell_score(loaded["R2"]) == pytest.approx(1 + 4 * 0.75)
+
+
+def test_aggregate_scores_weight_and_skip_unscored_graders(tmp_path: Path) -> None:
+    path = _aggregate_file(
+        tmp_path, [_case("autoplan.R1", [(True, 3, True), (False, 1, True), (False, 9, False)])]
+    )
+    assert ev._cell_score(ev.load_model_results(path)["R1"]) == pytest.approx(1 + 4 * 0.75)
+
+
+def test_aggregate_case_without_a_scored_run_is_unmeasured_not_zero(tmp_path: Path) -> None:
+    path = _aggregate_file(
+        tmp_path,
+        [
+            _case("autoplan.R1", [(False, 1, True)], aborted=True),
+            _case("autoplan.R2", [(False, 1, False)]),
+        ],
+    )
+    loaded = ev.load_model_results(path)
+    assert ev._cell_score(loaded["R1"]) is None
+    assert ev._cell_score(loaded["R2"]) is None
+
+
+def test_aggregate_results_feed_the_family_counts(tmp_path: Path) -> None:
+    scenarios = ev.load_model_scenarios(SCENARIO_FILE)
+    first, second = scenarios[0], scenarios[1]
+    path = _aggregate_file(
+        tmp_path,
+        [
+            _case(f"autoplan.{first.id}", [(True, 1, True)]),
+            _case(f"autoplan.{second.id}", [(False, 1, True)]),
+        ],
+    )
+    model = ev.evaluate_model(scenarios, ev.load_model_results(path))
+    assert model["run_supplied"] is True
+    assert sum(c["exercised"] for c in model["families"].values()) == 2
+    assert [m["id"] for m in model["misses"]] == [second.id]
+
+
+def test_aggregate_file_through_the_command_line_keeps_exit_zero_on_a_miss(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first = ev.load_model_scenarios(SCENARIO_FILE)[0]
+    path = _aggregate_file(tmp_path, [_case(f"autoplan.{first.id}", [(False, 1, True)])])
+    code = ev.main(["--model-results", str(path)])
+    assert code == 0, capsys.readouterr().out
+
+
+@pytest.mark.parametrize("payload", [{"cases": "x"}, {"cases": None}])
+def test_a_malformed_cases_field_is_not_taken_for_the_aggregate_shape(
+    payload: object, tmp_path: Path
+) -> None:
+    path = tmp_path / "run.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ev.EvalConfigError):
+        ev.load_model_results(path)

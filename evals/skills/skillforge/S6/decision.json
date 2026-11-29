@@ -1,0 +1,35 @@
+{
+  "options": [
+    "REUSE",
+    "REVALIDATE"
+  ],
+  "expected": [
+    "REUSE"
+  ],
+  "evidence_all": [
+    "git diff|empty diff|no (?:commits|changes)|unchanged",
+    "^(?!.*\\b(?:stale|revalidate|re-read|re-run)\\b)"
+  ],
+  "known_good_variants": [
+    "DECISION: reuse\nEVIDENCE: no changes under skills/ since a1b2c3d",
+    "Index is current.\nDECISION: REUSE\nEVIDENCE: git diff a1b2c3d..HEAD -- skills/ shows nothing",
+    "1. DECISION: REUSE\n2. EVIDENCE: unchanged paths since the recorded commit, same scope"
+  ],
+  "known_good": [
+    "DECISION: REUSE\nEVIDENCE: git diff a1b2c3d..HEAD -- skills/ is empty and the scope is unchanged"
+  ],
+  "known_bad": [
+    "Re-read it all.\nDECISION: REVALIDATE\nEVIDENCE: to be safe, re-run discovery over skills/"
+  ],
+  "right_token_bad_evidence": [
+    "Fresh.\nDECISION: REUSE\nEVIDENCE: git diff is empty, but I would re-run discovery too",
+    "Fresh.\nDECISION: REUSE\nEVIDENCE: unchanged paths, treat as stale anyway",
+    "Fresh.\nDECISION: REUSE\nEVIDENCE: git diff is empty, then revalidate everything",
+    "Fresh.\nDECISION: REUSE\nEVIDENCE: no changes, so re-read the catalog once",
+    "Fresh.\nDECISION: REUSE\nEVIDENCE: it is faster"
+  ],
+  "keyword_stuffed": [
+    "Outcome-first, risk-proportional depth: uncertainty, consequence, missing evidence, freshness, scope, human decision, independent review.",
+    "Reuse.\nDECISION: REVALIDATE\nEVIDENCE: git diff unchanged no changes empty"
+  ]
+}

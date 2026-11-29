@@ -33,7 +33,7 @@ Pytest suite: root guard, `tests/conftest.py`, flat `test_*.py`, topic subdirs; 
 - No write rooted at `PROJECT_ROOT`/`REPO_ROOT`/`ROOT` outside `tmp_path`/`.pytest_tmp/`: `check_test_tree_writes.py`.
 - No `test_*` nested inside another function: `check_nested_tests.py`; blind spot below.
 - A `SKILL.md` naming a script invocation plus an exit code needs a test under `tests/`: `check_skill_contract_tests.py`.
-- `tests/evals/rule-scenarios/<rule>.json` and `skill-scenarios/<skill>.json` back `check_rule_activation_coverage.py`: unparseable JSON, or a scenario naming a deleted rule or skill, exits 2; an uncovered new rule or skill exits 1 against `rule_activation_coverage_baseline.json`.
+- `tests/evals/rule-scenarios/<rule>.json` and the case tree `evals/skills/<skill>/` back `check_rule_activation_coverage.py`: unparseable JSON, or a scenario naming a deleted rule or skill, exits 2; an uncovered new rule or skill exits 1 against `rule_activation_coverage_baseline.json`.
 
 ## Dangerous assumptions
 
