@@ -60,11 +60,11 @@ Importance is how badly the product fails if the claim is false. IDs are local t
 | A3 | A model can pick two independent skills from one request. | ASSUMPTION | High | None | 1 |
 | A4 | Speech-to-text noise does not break routing. | ASSUMPTION | High | None | 2 |
 | A5 | Copilot fill order is predictable. Only 833 of 2,160 project-only sessions were name-sorted (2026-11-28). | ASSUMPTION, VERIFIED counter-evidence | Medium | Weak | Not yet |
-| A6 | A Copilot `sessionStart` hook can carry routing hints within budget. | INFERRED from docs | Medium-High | Weak | 5 |
+| A6 | A Copilot `sessionStart` hook can carry routing hints within budget. | INFERRED from docs | Medium-High | Weak | 4 |
 | A7 | This repo gets a meaningful share of a budget others also use. | VERIFIED on one machine (2026-11-28, 2026-11-29), ASSUMPTION elsewhere | High | Moderate on one machine | Monitor |
 | A8 | Fewer, larger skills route better than many small ones. | ASSUMPTION | High | None | Not yet |
 | A9 | Stub routing accuracy predicts task outcomes. | ASSUMPTION | High | Weak | Later |
-| A10 | The 340 eval queries represent real requests (2026-11-26). | ASSUMPTION | High | Weak | 4 |
+| A10 | The 340 eval queries represent real requests (2026-11-26). | ASSUMPTION | High | Weak | 5 |
 | A11 | Natural language as a supported interface is required (R-A, R-D). A reported gstack default (2026-11-27) requires typed names for most skills. That part conflicts with the owner requirements. | VERIFIED as the owner's words (2026-11-28), ASSUMPTION for others | High for the owner, unknown for others | Moderate for the owner, None elsewhere | Monitor |
 | A12 | The Claude Code listing budget stays at 30,000 for consumers. The formula gives 8,000 chars for a 200,000-token window (bundle 2.1.332, 2026-11-28). | VERIFIED for one machine on 2026-11-28, INFERRED for others | Medium-High | Moderate | Measurement, not a probe |
 | A13 | The Copilot budget is about 15,000 chars. Largest full-entry total seen: 14,915 over 9,390 sessions (2026-11-28). Upstream sources say 15,000 or 30,000. | INFERRED | High | Moderate (lower bound solid, upper bound open) | Measurement, not a probe |

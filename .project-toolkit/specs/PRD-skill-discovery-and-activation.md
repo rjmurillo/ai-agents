@@ -78,7 +78,7 @@ Clipping is arithmetic, not a valid candidate. An existing shorter description r
 | Scenario | Claude Code plugin cost model | Copilot project cost model |
 |---|---|---|
 | 70 entries at 200 chars, mean name 14.3 | About 16,471 | About 21,511 |
-| 70 entries at 130 chars, mean name 14.3 | About 11,571 | About 16,331 |
+| 70 entries at 130 chars, mean name 14.3 | About 11,571 | About 16,611 |
 | 13 lifecycle entries at 1,024 chars, mean name 15 | 13,780, hypothetical (violates 200 cap) | 14,716, hypothetical (violates 200 cap) |
 | 42 entries at name plus description of 260 chars each | 11,802, hypothetical | 14,826, hypothetical |
 
