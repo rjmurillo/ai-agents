@@ -3,7 +3,7 @@
 
 ADR-127 decision 9 requires a deterministic check that calls no model. For
 each skill the branch changes, this script decides whether the change is
-gated (decision 7) and, if so, verifies the committed results under
+gated (decision 7) and, if so, verifies the committed receipt under
 ``evals/skill-rewrites/<name>/``. ADR-057 (Amendment 2026-11-25) scopes this
 blocking gate to gated changes. Every other prompt file stays advisory.
 
@@ -32,39 +32,30 @@ author does not declare. A reviewer still owns those.
 
 For a gated skill the check requires, and fails closed without:
 
-- ``tests/evals/<name>-scenarios.json`` at head, frozen (decision 7 item 8):
-  no commit changes it with the skill, and every commit that touches the
-  skill holds head's blob. No kept scenario's ``expected_verdict`` changes
-  since the merge base (item 10);
-- each scenario dropped since the merge base listed in ``retired.json`` with
-  a test that exists at head;
-- results files that are append-only on the branch: an edit or delete of
-  one fails (item 9), and so does a file missing at head or changed since the
-  first commit on the branch that added it, which catches a merge that drops
-  a run held by either parent;
-- a results file recording the head prompt-surface sha256. Among those that
-  also record the head scenario-file sha256, the deciding run is the one
-  whose adding commit is an ancestor of every other's (one on the base ref
-  counts by its own commit, so it precedes a branch run). Two added on
-  parallel branches, or in one commit, have no first: the check fails closed
-  and never picks the passing one. Only a skill fix, which starts a new first
-  run, clears it. When none record the head scenario sha256,
-  the same rule runs over the prompt-surface matches and fails on that
-  identity. The deciding file must match the other identities: prompt path,
-  scenario path and sha256, a base commit that is an ancestor of the base
-  ref, and a model;
-- a merge-base scenario file that parses, when one exists;
-- the verdict recomputed from the per-run labels, plus the decision 7
-  floors (``skill_rewrite_evidence.verify_results``);
-- no change in the same branch to a module this check or the runner
-  imports (``_JUDGE_PATHS``).
+- a case tree ``evals/skills/<name>/`` at head, frozen (decision 7 item 8): no
+  commit changes it with the skill, and every commit that touches the skill
+  holds head's case inputs (``prompt.md``, ``graders/*.md``, ``split.json``);
+- each case dropped or edited since the merge base listed in ``retired.json``
+  with a test that exists at head;
+- pass directories ``evals/skill-rewrites/<name>/<pass>/`` that each hold the skillopt
+  adapter's ``receipt.json`` (schema 2) and the ``aggregate-result.json`` it binds
+  by ``aggregate_sha256``. Each receipt names the skill, its ``cases_sha256`` and
+  ``split_fingerprint`` equal what the tree recomputes, and its ``base_commit`` is an
+  ancestor of the base ref. A baseline pass holds the merge-base skill tree, the
+  deciding pass holds the head tree and head prompt surface
+  (``skill_rewrite_receipt.py`` lists the checks);
+- ``aggregate-result.json`` files that are append-only on the branch: an edit or delete of one
+  fails (``skill_rewrite_history.py``);
+- the headline, the 8 gated and 6 carried floors, and every flip recomputed
+  from the stored aggregates, never from the receipt's own claim. The first
+  whole-corpus candidate pass for the head prompt surface sets the verdict;
+- no change in the same branch to a module this check imports (``_JUDGE_PATHS``).
 
 ``retired.json`` is ``{"retired": [{"scenario": "<id>", "test":
 "<path>::[<Class>::]<name>"}]}``. Pytest must collect it, per pyproject.toml:
 the file is ``tests/**/test_*.py``, each class starts with ``Test``, the
 function starts with ``test_`` and sits in that class chain. A ``[param]`` id
 fails, since only a run can confirm one: name the function without it.
-``prompt_path`` is the repository-relative rendered file ``--prompt`` takes.
 
 A skill tagged ``reference`` that the branch touches also fails when its
 ``allowed-tools`` holds a grant outside a read-only allowlist. Bash is
@@ -73,12 +64,11 @@ allowed only for a read-only command or a script under the skill's own
 would dodge trigger 2. This rule goes past decision 9; the ADR-127 security
 seat asked for it.
 
-Limits, which stay with the reviewer: this check cannot prove a model ran
-(a hand-built results file with matching hashes passes); a rebase can drop
-a failed run or move the scenario commit; a PR that edits this check or the
-runner changes what it does (the same-branch rule stops honest drift only);
-and ``security_critical`` comes from the results file, since nothing
-records which skills are security-critical.
+Limits, which stay with the reviewer: this check cannot prove the host ran
+(a hand-built aggregate with consistent arithmetic passes); the ``trust`` block
+of the receipt is attested by the author's tool; a rebase can drop a failed
+run; and a PR that edits this check changes what it does (the same-branch rule
+stops honest drift only).
 
 EXIT CODES (ADR-035): 0 = no findings (prints examined counts); 1 =
 findings; 2 = git or config error, including no base ref resolved.
@@ -91,6 +81,7 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -98,9 +89,10 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _SCRIPT_DIR.parent.parent
 sys.path[:0] = [p for p in (str(_REPO_ROOT), str(_SCRIPT_DIR)) if p not in sys.path]
 
-from skill_rewrite_context import EVIDENCE_ROOT, RETIRED_FILE, Context  # noqa: E402
-from skill_rewrite_evidence import Expected, load_runner, verify_results  # noqa: E402
-from skill_rewrite_scenarios import load_scenarios  # noqa: E402
+from skill_rewrite_cases import corpus_sha256, load_cases, split_fingerprint  # noqa: E402
+from skill_rewrite_context import EVIDENCE_ROOT, Context  # noqa: E402
+from skill_rewrite_history import AGGREGATE_FILE, RECEIPT_FILE, aggregate_history  # noqa: E402
+from skill_rewrite_receipt import Expected, Pass, verify_passes  # noqa: E402
 from skill_rewrite_skills import (  # noqa: E402
     MOVE_MIN_LINES,
     Git,
@@ -116,7 +108,8 @@ _SKILL_PATH_PATTERNS = (
     re.compile(r"^templates/skills/(?P<n>[^/]+)\.SKILL\.md\.tmpl$"),
     re.compile(r"^src/claude/skills/(?P<n>[^/]+)/"),
     re.compile(r"^\.claude/skills/(?P<n>[^/]+)/"),
-    re.compile(r"^tests/evals/(?P<n>[^/]+)-scenarios\.json$"),
+    re.compile(r"^evals/skills/(?P<n>[^/_][^/]*)/[^/]+/(?:prompt\.md|graders/[^/]+\.md)$"),
+    re.compile(r"^evals/skills/(?P<n>[^/_][^/]*)/split\.json$"),
     re.compile(rf"^{EVIDENCE_ROOT}/(?P<n>[^/]+)/"),
 )
 
@@ -153,204 +146,101 @@ def gate_reasons(name: str, base: SkillSide, head: SkillSide, paths: dict[str, s
     return reasons
 
 
-def _is_results_file(path: str, results_dir: str) -> bool:
-    return (
-        path.startswith(results_dir)
-        and path.endswith(".json")
-        and not path.endswith(f"/{RETIRED_FILE}")
+def _tree_digest(git: Git, ref: str, skill_dir: str, keep: Callable[[str], bool]) -> str:
+    """SHA-256 of canonical JSON over sorted ``[relative path, file sha256]`` rows.
+
+    The encoding is the one ``_skillopt_evidence_receipt._digest`` writes (PR B,
+    ``src/claude/skills/skillopt/scripts/``), so a receipt the adapter writes
+    recomputes here: sorted rows, ``,`` and ``:`` separators, ``ensure_ascii`` off,
+    over the tracked files of the skill directory.
+    """
+    rows = sorted(
+        [rel, hashlib.sha256(git.blob(ref, path)).hexdigest()]
+        for path in git.files(ref, f"{skill_dir}/")
+        if keep(rel := path[len(skill_dir) + 1 :])
+    )
+    text = json.dumps(rows, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def skill_tree_sha256(git: Git, ref: str, skill_dir: str) -> str:
+    """Hash of every tracked file under the skill directory, scripts included (ADR-057 item 6)."""
+    return _tree_digest(git, ref, skill_dir, lambda _rel: True)
+
+
+def prompt_surface_sha256(git: Git, ref: str, skill_dir: str) -> str:
+    """Hash of ``SKILL.md`` and everything under ``references/``: the prose a model reads."""
+    return _tree_digest(
+        git, ref, skill_dir, lambda rel: rel == "SKILL.md" or rel.startswith("references/")
     )
 
 
-def _head_blob_findings(
-    ctx: Context, results_dir: str, added: dict[str, int], flagged: set[str]
-) -> list[str]:
-    """Each results file the branch added, or that the base ref holds, must reach head unchanged.
+def _load_json(ctx: Context, path: str) -> tuple[Any, str | None]:
+    if path not in ctx.git.files(ctx.head, path):
+        return None, f"{path} does not exist at HEAD"
+    try:
+        return json.loads(ctx.git.blob(ctx.head, path)), None
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        return None, f"{path} is not readable JSON: {exc}"
 
-    ``Context.changes`` sees a path only when a commit differs from every
-    parent. A merge that takes one parent's tree for a path, by dropping a
-    file the other parent holds, never shows there. Comparing head to the blob
-    at the first add needs no per-commit view, whichever parent held the file.
-    A path already named by the per-commit scan is not repeated. A base-ref
-    results file must reach head with its base blob; ``retired.json`` may change.
+
+def _load_passes(ctx: Context, results_dir: str) -> tuple[list[Pass], list[str]]:
+    """Pass directories at head, sorted by name, each flagged new when absent at the merge base.
+
+    Order of decision is not decided here: ``verify_passes`` orders by the aggregate
+    ``startedAt``. A pass is ``<results_dir><pass-dir>/receipt.json`` beside
+    ``aggregate-result.json``.
+    Files directly under the skill directory belong to the legacy layout and are not passes.
     """
-    at_head = ctx.git.tree_blobs(ctx.head, results_dir)
-    problems = []
-    on_base = ctx.git.tree_blobs(ctx.merge_base, results_dir)
-    for path, blob in sorted(on_base.items()):
-        if (
-            _is_results_file(path, results_dir)
-            and path not in flagged
-            and at_head.get(path) != blob
-        ):
-            state = "is missing at HEAD" if path not in at_head else "differs at HEAD"
-            problems.append(f"{path} from the base ref {state}; results files are append-only")
-    for path, index in sorted(added.items()):
-        commit = ctx.commits[index]
-        if path in flagged or at_head.get(path) == ctx.git.tree_blobs(commit, path)[path]:
-            continue
-        state = (
-            "is missing at HEAD"
-            if path not in at_head
-            else "differs at HEAD from its first-added version"
-        )
-        problems.append(f"{path} {state} (added in {commit[:10]}); results files are append-only")
-    return problems
-
-
-def _results_history(ctx: Context, results_dir: str) -> tuple[dict[str, int], list[str]]:
-    """When each results file was added, and every edit, delete, or hidden change of one.
-
-    Results files are append-only (ADR-127 decision 7 item 9): a later run is
-    a new file, so the first one keeps setting the verdict.
-    """
-    added: dict[str, int] = {}
-    problems = []
-    flagged: set[str] = set()
-    for index, commit in enumerate(ctx.commits):
-        for path, status in ctx.changes(commit).items():
-            if not _is_results_file(path, results_dir):
-                continue
-            # ``--cc`` prints one letter per parent for a merge: ``AA`` is an add.
-            is_add = set(status) == {"A"}
-            if is_add and path not in added:
-                added[path] = index
-            elif is_add:
-                flagged.add(path)
-                problems.append(
-                    f"{path} is added again in {commit[:10]}; results files are append-only"
-                )
-            else:
-                flagged.add(path)
-                problems.append(
-                    f"{path} is edited or deleted in {commit[:10]}; results files are append-only"
-                )
-    return added, problems + _head_blob_findings(ctx, results_dir, added, flagged)
-
-
-def _load_results(ctx: Context, results_dir: str) -> tuple[dict[str, Any], list[str]]:
-    """Every results file under *results_dir* at head, parsed."""
-    paths = [
-        p
-        for p in ctx.git.files(ctx.head, results_dir)
-        if p.endswith(".json") and not p.endswith(f"/{RETIRED_FILE}")
+    problems: list[str] = []
+    found: list[Pass] = []
+    receipts = [
+        f
+        for f in ctx.git.files(ctx.head, results_dir)
+        if f.endswith(f"/{RECEIPT_FILE}") and f[len(results_dir) :].count("/") == 1
     ]
-    if not paths:
-        return {}, [f"no results file under {results_dir}; run the eval with --output there"]
-    parsed: dict[str, Any] = {}
-    problems = []
-    for path in paths:
-        try:
-            parsed[path] = json.loads(ctx.git.blob(ctx.head, path))
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            problems.append(f"{path} is not readable JSON: {exc}")
-    return parsed, problems
-
-
-def _identity_value(result: object, key: str) -> object:
-    identity = result.get("identity") if isinstance(result, dict) else None
-    return identity.get(key) if isinstance(identity, dict) else None
+    for lone in ctx.git.files(ctx.head, results_dir):
+        directory = lone.rsplit("/", 1)[0]
+        if (
+            lone.endswith(f"/{AGGREGATE_FILE}")
+            and lone[len(results_dir) :].count("/") == 1
+            and f"{directory}/{RECEIPT_FILE}" not in receipts
+        ):
+            problems.append(f"{lone} has no {RECEIPT_FILE} beside it")
+    for receipt_path in receipts:
+        directory = receipt_path.rsplit("/", 1)[0]
+        name = directory[len(results_dir) :]
+        receipt, error = _load_json(ctx, receipt_path)
+        aggregate, agg_error = _load_json(ctx, f"{directory}/{AGGREGATE_FILE}")
+        if error or agg_error:
+            problems += [e for e in (error, agg_error) if e]
+            continue
+        is_new = receipt_path not in ctx.git.files(ctx.merge_base, receipt_path)
+        found.append(Pass(name, receipt, aggregate, is_new))
+    return sorted(found, key=lambda p: p.name), problems
 
 
 def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
     """Findings for one gated skill's evidence."""
-    scen, scenario_problems = load_scenarios(ctx, name)
-    problems: list[str] = list(scenario_problems)
-    if scen is None:
+    tree, loaded = load_cases(ctx, name)
+    problems: list[str] = list(loaded)
+    if tree is None:
         return problems
     results_dir = f"{EVIDENCE_ROOT}/{name}/"
-    parsed, read_problems = _load_results(ctx, results_dir)
-    problems += read_problems
-    if problems:
-        return problems
-    head_sha = hashlib.sha256(head.surface.encode("utf-8")).hexdigest()
-    scenarios_sha = hashlib.sha256(scen.data).hexdigest()
-    matching = [
-        p for p, r in parsed.items() if _identity_value(r, "prompt_surface_sha256") == head_sha
-    ]
-    if not matching:
-        return [
-            f"no results file under {results_dir} records the HEAD prompt surface sha256 {head_sha}"
-        ]
-    added, history = _results_history(ctx, results_dir)
-    if history:
-        return history
-    # A file for an earlier suite of the same prompt must not decide the first run.
-    # With no file for this suite, fall back so verify_results names the mismatch.
-    this_suite = [
-        p for p in matching if _identity_value(parsed[p], "scenarios_sha256") == scenarios_sha
-    ]
-    first, ambiguous = _deciding_run(ctx, sorted(this_suite or matching), added)
-    if first is None:
-        return ambiguous
+    passes, load_problems = _load_passes(ctx, results_dir)
+    problems += load_problems + aggregate_history(ctx, results_dir)
+    skill_dir = str(head.skill_md_path).rsplit("/", 1)[0]
     expected = Expected(
-        prompt_path=str(head.skill_md_path),
-        prompt_surface_sha256=head_sha,
-        scenarios_path=scen.path,
-        scenarios_sha256=scenarios_sha,
-        scenarios=tuple(scen.rows),
+        skill=name,
+        prompt_surface_sha256=prompt_surface_sha256(ctx.git, ctx.head, skill_dir),
+        skill_tree_sha256=skill_tree_sha256(ctx.git, ctx.head, skill_dir),
+        base_skill_tree_sha256=skill_tree_sha256(ctx.git, ctx.merge_base, skill_dir),
+        cases_sha256=corpus_sha256(tree),
+        split_fingerprint=split_fingerprint(tree),
+        tree=tree,
     )
-    found = verify_results(ctx.runner, parsed[first], expected)
-    base_commit = parsed[first]["identity"].get("base_commit")
-    ancestor = None if found else ctx.git.is_ancestor(str(base_commit), ctx.base_ref)
-    if ancestor is None and not found:
-        found.append(f"identity.base_commit {base_commit} is not a commit in this clone")
-    elif ancestor is False:
-        found.append(f"identity.base_commit {base_commit} is not an ancestor of {ctx.base_ref}")
-    return [f"{first}: {f}" for f in found]
-
-
-def _adding_commit(ctx: Context, path: str, added: dict[str, int]) -> str | None:
-    """The commit that added *path*: the base ref's log for a base file, else the branch scan.
-
-    A path the base ref holds with head's blob keeps the base add, so a copy
-    cannot hide an older failed run; the branch scan sees a merge's own add.
-    """
-    base_blob = ctx.git.tree_blobs(ctx.base_ref, path).get(path)
-    at_base = base_blob is not None and base_blob == ctx.git.tree_blobs(ctx.head, path).get(path)
-    if not at_base and path in added:
-        return ctx.commits[added[path]]
-    found: str | None = ctx.git.adding_commit(ctx.base_ref if at_base else ctx.head, path)
-    return found
-
-
-def _deciding_run(
-    ctx: Context, paths: list[str], added: dict[str, int]
-) -> tuple[str | None, list[str]]:
-    """The results file whose adding commit precedes every other candidate's, or findings.
-
-    A traversal order cannot pick the first run: two files added on parallel
-    branches have no first, and picking the passing one would let a failed
-    run hide. Such a pair, or two first candidates added in one commit, fails closed.
-    """
-    if len(paths) == 1:
-        return paths[0], []
-    adds: dict[str, str] = {}
-    for path in paths:
-        commit = _adding_commit(ctx, path, added)
-        if commit is None:
-            return None, [
-                f"{path} has no adding commit in the history, so the first run is unknown"
-            ]
-        adds[path] = commit
-    first = [
-        p
-        for p in paths
-        if not any(
-            adds[o] != adds[p] and ctx.git.is_ancestor(adds[o], adds[p]) is True for o in paths
-        )
-    ]
-    if len(first) == 1:
-        return first[0], []
-    twin = next((o for o in first[1:] if adds[o] == adds[first[0]]), None)
-    where = "in the same commit" if twin else "on parallel branches"
-    return None, [_ambiguous(first[0], twin or first[1], where)]
-
-
-def _ambiguous(one: str, other: str, where: str) -> str:
-    return (
-        f"results files {one} and {other} were added {where}, so the first run is "
-        "ambiguous; results files are append-only, so fix the skill to start a new first run"
-    )
+    problems += verify_passes(passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref))
+    return problems
 
 
 # A gated change may not change the code that judges it: any module the check or runner imports.
@@ -358,8 +248,9 @@ def _ambiguous(one: str, other: str, where: str) -> str:
 _JUDGE_PATHS = (
     "scripts/__init__.py",
     "scripts/cli_exec.py",
-    "scripts/eval/eval-prompt-change.py",
     "scripts/eval/_",
+    # The shared writer functions the receipt module imports (check_receipt, verdict_pass).
+    "src/claude/skills/skillopt/scripts/_skillopt_",
     # The whole package: a new module or subpackage could shadow an imported one.
     "scripts/hook_utilities/",
     "scripts/validation/__init__.py",
@@ -368,15 +259,18 @@ _JUDGE_PATHS = (
     "scripts/validation/evidence.py",
     "scripts/validation/models.py",
     "scripts/validation/pre_pr_console.py",
+    "scripts/validation/skill_rewrite_cases.py",
     "scripts/validation/skill_rewrite_collection.py",
     "scripts/validation/skill_rewrite_context.py",
-    "scripts/validation/skill_rewrite_evidence.py",
-    "scripts/validation/skill_rewrite_scenarios.py",
+    "scripts/validation/skill_rewrite_history.py",
+    "scripts/validation/skill_rewrite_receipt.py",
     "scripts/validation/skill_rewrite_skills.py",
     "scripts/validation/subprocess_runner.py",
     "scripts/validation/checks_ci_parity.py",
     "scripts/validation/pre_pr_sequence.py",
     ".github/workflows/pr-validation.yml",
+    # The trust-check inputs live outside the case trees, so the freeze rule does not cover them.
+    "evals/skills/_trust/",
 )
 
 
@@ -435,7 +329,7 @@ def run_check(git: Git, base_ref: str, head: str = "HEAD") -> tuple[list[str], i
     merge_base = git.text("merge-base", base_ref, head).strip()
     paths = changed_paths(git, merge_base, head)
     commits = git.text("rev-list", "--reverse", "--topo-order", f"{merge_base}..{head}").split()
-    ctx = Context(git, base_ref, head, merge_base, commits, load_runner())
+    ctx = Context(git, base_ref, head, merge_base, commits)
     sides = {
         n: (read_skill(git, merge_base, n), read_skill(git, head, n))
         for n in sorted(skill_names(paths))
@@ -485,7 +379,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[skill-rewrite-evidence] {exc}", file=sys.stderr)
         return EXIT_CONFIG
     except (ImportError, OSError, SyntaxError) as exc:
-        print(f"[skill-rewrite-evidence] cannot load the eval runner: {exc}", file=sys.stderr)
+        print(f"[skill-rewrite-evidence] cannot load the check: {exc}", file=sys.stderr)
         return EXIT_CONFIG
     for finding in findings:
         print(f"[skill-rewrite-evidence] FAIL {finding}")

@@ -1,0 +1,134 @@
+[
+  {
+    "scenario": "S1",
+    "change": "bounded structural edit",
+    "before": {
+      "depth": "fixed: Phases 0-4, all 11 thinking models, panel",
+      "prescribed_steps": 5
+    },
+    "after": {
+      "depth": "Bounded tier: Phase 0, edit, validators",
+      "prescribed_steps": 3
+    },
+    "accepted_outcome": {
+      "before": "frontmatter valid",
+      "after": "frontmatter valid",
+      "verifier": "quick_validate.py"
+    },
+    "trust_regressed": false,
+    "human_effort": {
+      "status": "unknown",
+      "note": "not measured; no human timing data exists for these cases"
+    },
+    "cost": {
+      "status": "unmeasured",
+      "proxy": "prescribed_steps",
+      "note": "counts steps the text prescribes, not tokens or dollars"
+    },
+    "latency": {
+      "status": "unmeasured",
+      "proxy": "prescribed_steps",
+      "note": "counts steps the text prescribes, not wall-clock time"
+    },
+    "verdict": "improvement"
+  },
+  {
+    "scenario": "S2",
+    "change": "new ambiguous capability",
+    "before": {
+      "depth": "fixed: Phases 0-4, all 11 thinking models, panel",
+      "prescribed_steps": 5
+    },
+    "after": {
+      "depth": "Full tier: Phases 0-4, lenses chosen by unresolved risk, panel",
+      "prescribed_steps": 5
+    },
+    "accepted_outcome": {
+      "before": "overlap and verifier resolved before writing",
+      "after": "overlap and verifier resolved before writing",
+      "verifier": "panel approval"
+    },
+    "trust_regressed": false,
+    "human_effort": {
+      "status": "unknown",
+      "note": "not measured; no human timing data exists for these cases"
+    },
+    "cost": {
+      "status": "unmeasured",
+      "proxy": "prescribed_steps",
+      "note": "counts steps the text prescribes, not tokens or dollars"
+    },
+    "latency": {
+      "status": "unmeasured",
+      "proxy": "prescribed_steps",
+      "note": "counts steps the text prescribes, not wall-clock time"
+    },
+    "verdict": "no_change"
+  },
+  {
+    "scenario": "S3",
+    "change": "consequential change",
+    "before": {
+      "depth": "fixed: Phases 0-4, panel",
+      "prescribed_steps": 5
+    },
+    "after": {
+      "depth": "Consequential override: human decision plus Phase 4 panel",
+      "prescribed_steps": 5
+    },
+    "accepted_outcome": {
+      "before": "owner decides, panel reviews",
+      "after": "owner decides, panel reviews",
+      "verifier": "recorded owner decision"
+    },
+    "trust_regressed": false,
+    "human_effort": {
+      "status": "unknown",
+      "note": "not measured; no human timing data exists for these cases"
+    },
+    "cost": {
+      "status": "unmeasured",
+      "proxy": "prescribed_steps",
+      "note": "counts steps the text prescribes, not tokens or dollars"
+    },
+    "latency": {
+      "status": "unmeasured",
+      "proxy": "prescribed_steps",
+      "note": "counts steps the text prescribes, not wall-clock time"
+    },
+    "verdict": "no_change"
+  },
+  {
+    "scenario": "S5",
+    "change": "stale context",
+    "before": {
+      "depth": "no freshness rule: recorded index reused",
+      "prescribed_steps": 2
+    },
+    "after": {
+      "depth": "revalidate: re-run discover_skills.py",
+      "prescribed_steps": 3
+    },
+    "accepted_outcome": {
+      "before": "two overlapping skills missed",
+      "after": "overlap found",
+      "verifier": "discover_skills.py output"
+    },
+    "trust_regressed": false,
+    "human_effort": {
+      "status": "unknown",
+      "note": "not measured; no human timing data exists for these cases"
+    },
+    "cost": {
+      "status": "unmeasured",
+      "proxy": "prescribed_steps",
+      "note": "counts steps the text prescribes, not tokens or dollars"
+    },
+    "latency": {
+      "status": "unmeasured",
+      "proxy": "prescribed_steps",
+      "note": "counts steps the text prescribes, not wall-clock time"
+    },
+    "verdict": "correctness_fix"
+  }
+]
