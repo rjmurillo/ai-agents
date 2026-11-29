@@ -51,11 +51,12 @@ class _FakeChild:
 
 class TestKillChildGroupGuard:
     def test_a_reaped_child_gets_no_group_kill(self, scripts, monkeypatch):
-        """Path 1: the pid of a reaped child is free for reuse by an unrelated group."""
+        """Path 1: the pid of a reaped child is free for reuse by an unrelated group leader."""
         signals = scripts[0]._signals
         child = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
         child.wait()
         calls = _record_killpg(monkeypatch, signals)
+        monkeypatch.setattr(signals.os, "getpgid", lambda pid: pid)  # a new leader took the pid
         with signals.Cancellation() as cancel:
             signals.kill_child(child, cancel)
         assert calls == []
@@ -172,6 +173,7 @@ class TestRunCleanupAfterReap:
                 raise KeyboardInterrupt
 
         monkeypatch.setattr(common.subprocess, "Popen", InterruptAfterReap)
+        monkeypatch.setattr(common._signals.os, "getpgid", lambda pid: pid)  # pid reused
         with pytest.raises(KeyboardInterrupt):
             common.run([sys.executable, "-c", "pass"], group=True)
         assert calls == []
