@@ -667,7 +667,7 @@ def test_eval_in_repo_flag_is_denied(monkeypatch, tmp_path):
         raise AssertionError(f"os.killpg({pid!r}, {sig!r}): the fake pid must not reach the kernel")
 
     monkeypatch.setattr(cap.subprocess, "Popen", fake_popen)
-    monkeypatch.setattr(cap.os, "killpg", no_group_kill)
+    monkeypatch.setattr(cap.os, "killpg", no_group_kill, raising=False)  # absent on Windows
 
     cap.run_one(tmp_path, "p", "m")
 

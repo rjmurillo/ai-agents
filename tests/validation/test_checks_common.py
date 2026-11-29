@@ -17,6 +17,8 @@ from scripts.validation.evidence import (
 )
 from scripts.validation.subprocess_runner import classify_subprocess_failure
 
+_NO_PROCESS = "the stand-in child has no process: nothing may signal it"
+
 
 class _FinishedChild:
     """A child that already exited 0. No process is behind it, so it has no pid to signal.
@@ -32,11 +34,11 @@ class _FinishedChild:
 
     @property
     def pid(self) -> int:
-        raise AssertionError("the stand-in child has no process: nothing may signal it")
+        raise AssertionError(_NO_PROCESS)
 
     def kill(self) -> None:
         """Windows stops a child with ``kill`` and reads no pid. Refuse that route too."""
-        raise AssertionError("the stand-in child has no process: nothing may signal it")
+        raise AssertionError(_NO_PROCESS)
 
     def communicate(self, timeout: float | None = None) -> tuple[str, str]:
         return self._output

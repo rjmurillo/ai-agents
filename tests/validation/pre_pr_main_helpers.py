@@ -166,6 +166,10 @@ class RunBackedPopen:
     def pid(self) -> int:
         raise AssertionError("RunBackedPopen starts no process: nothing may signal it")
 
+    def kill(self) -> None:
+        """Windows stops a child with ``kill`` and reads no pid. Refuse that route too."""
+        raise AssertionError("RunBackedPopen starts no process: nothing may signal it")
+
     def communicate(self, timeout: float | None = None) -> tuple[str, str]:
         result = subprocess.run(
             self._args,
