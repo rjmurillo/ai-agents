@@ -108,16 +108,15 @@ class TestRunCleanupAfterReap:
     def test_a_signal_after_communicate_reaped_the_child_sends_no_group_kill(
         self, scripts, monkeypatch
     ):
-        """Path 1 through ``run``: the cleanup handler runs after ``communicate`` reaped the child."""
+        """Path 1 through ``run``: the cleanup runs after ``communicate`` reaped the child."""
         common = scripts[0]
         calls = _record_killpg(monkeypatch, common._signals)
 
         class InterruptAfterReap(subprocess.Popen):
             def communicate(self, *args, **kwargs):
-                result = super().communicate(*args, **kwargs)
+                super().communicate(*args, **kwargs)
                 assert self.returncode is not None
                 raise KeyboardInterrupt
-                return result  # pragma: no cover
 
         monkeypatch.setattr(common.subprocess, "Popen", InterruptAfterReap)
         with pytest.raises(KeyboardInterrupt):

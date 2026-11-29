@@ -118,6 +118,8 @@ def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> Non
             with contextlib.suppress(OSError):  # ESRCH: gone; EPERM: only zombies left
                 os.killpg(pgid, signal.SIGKILL)
     child.kill()
+    if os.name == "nt":  # pragma: no cover - join the reader threads, as subprocess.run does
+        child.communicate()
 
 
 def _own_child_group(child: subprocess.Popen[str]) -> int | None:
@@ -139,5 +141,3 @@ def _own_child_group(child: subprocess.Popen[str]) -> int | None:
     if pgid != child.pid or pgid == os.getpgrp():
         return None
     return pgid
-    if os.name == "nt":  # pragma: no cover - join the reader threads, as subprocess.run does
-        child.communicate()
