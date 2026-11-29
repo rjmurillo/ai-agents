@@ -282,7 +282,8 @@ class TestKillChildRefusesUnsafePids:
             def __eq__(self, other: object) -> bool:
                 return True
 
-            __hash__ = None  # type: ignore[assignment]
+            def __hash__(self) -> int:
+                return 0
 
         signals = scripts[0]._signals
         calls = self._record_all(monkeypatch, signals, lambda pid: _AlwaysEqual())
