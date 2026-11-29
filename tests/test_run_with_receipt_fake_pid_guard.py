@@ -63,6 +63,8 @@ class TestFakePidNeverReachesTheKernel:
     @pytest.mark.parametrize("fakes_first", [True, False])
     def test_group_fakes_a_test_installed_are_kept(self, monkeypatch, fakes_first):
         proc = _FakePopen()
+        # A signal that slips past both layers fails the test, not the host.
+        _install_tripwire(monkeypatch)
         if fakes_first:
             signals = install_group_fakes(monkeypatch, proc)
             install_fake_popen(monkeypatch, proc)

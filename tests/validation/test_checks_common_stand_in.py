@@ -27,7 +27,9 @@ def test_a_failed_wait_cannot_signal_the_stand_in_child(monkeypatch: pytest.Monk
     with pytest.raises(AssertionError, match="nothing may signal it") as raised:
         subprocess_runner._run_subprocess([sys.executable, "--version"])
 
-    assert isinstance(raised.value.__context__, RuntimeError)
+    # Windows rejects the stand-in at job assignment, before the wait runs.
+    expected = OSError if sys.platform == "win32" else RuntimeError
+    assert isinstance(raised.value.__context__, expected)
     assert calls == []
 
 
