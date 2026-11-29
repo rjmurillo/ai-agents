@@ -201,7 +201,7 @@ class _Scanner(_blocks.BlockScanner):
             # A setext underline turns the paragraph into a heading.
             self._end_block()
             return _NOT_ROW
-        elif para_open and _delimiter_cells(inner) is not None:
+        elif continues and _delimiter_cells(inner) is not None:
             # A failed delimiter row bars later ones in its paragraph, across lazy lines.
             self._barred = True
         self._para = self._table_key is None and (continues or not _is_indented(inner))
