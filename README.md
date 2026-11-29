@@ -201,7 +201,7 @@ Register the marketplace once in the CLI you are using, then install `project-to
 
 | Component | Install Command | What You Get |
 |-----------|----------------|--------------|
-| Project toolkit | `/plugin install project-toolkit@ai-agents` | Agents, reusable skills, rules, and two non-blocking hooks from `src/claude/` |
+| Project toolkit | `/plugin install project-toolkit@ai-agents` | Agents, reusable skills, and two non-blocking hooks from `src/claude/`. Claude Code plugins load no rule files, so most shipped skills carry the always-on rules (ADR-130 lists the 19 deferred skills) |
 
 **GitHub Copilot CLI:**
 
