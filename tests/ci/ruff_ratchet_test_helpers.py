@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from typing import Self
 
 import pytest
 
@@ -76,10 +77,44 @@ def stub_line_map(monkeypatch: pytest.MonkeyPatch, lines: dict[str, set[int]]) -
     monkeypatch.setattr(ruff_ratchet, "changed_line_map", lambda *_args, **_kwargs: lines)
 
 
-class _HungPopen:
+class _NoProcessChild:
+    """Base for a ``Popen`` stand-in. No process is behind it, so it has no pid to signal.
+
+    A pid of 1 here is unsafe. On Linux ``os.killpg(1, ...)`` is ``kill(-1, ...)``:
+    it signals every process the caller may signal, except the caller and init.
+    POSIX leaves a group id of 1 undefined. The runner reads the pid only where
+    it stops a POSIX process group, so the refusal fires there and nowhere else.
+    The other exits of ``_terminate`` stop the Windows job or call ``kill`` on
+    the child. They read no pid, and ``kill`` on a stand-in sends no signal.
+    """
+
+    def __init_subclass__(cls) -> None:
+        super().__init_subclass__()
+        owner = next(base for base in cls.__mro__ if "pid" in vars(base))
+        if owner is not _NoProcessChild:
+            raise TypeError(
+                f"{cls.__name__} must not define or inherit pid: a stand-in has no process"
+            )
+
+    @property
+    def pid(self) -> int:
+        raise AssertionError(
+            f"{type(self).__name__} is a stand-in with no process: nothing may signal it. "
+            "The runner read its pid to stop a process group. Stub "
+            "subprocess_runner._terminate, or read the first error in the chain for what "
+            "stopped the run."
+        )
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+
+class _HungPopen(_NoProcessChild):
     """``Popen`` stand-in whose first ``communicate`` times out, then drains."""
 
-    pid = 1
     returncode = None
     _handle = 1
 
@@ -87,12 +122,6 @@ class _HungPopen:
         self._partial = (partial_stdout, partial_stderr)
         self.timeouts: list[float | None] = []
         self.killed = False
-
-    def __enter__(self) -> _HungPopen:
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        return None
 
     def communicate(self, timeout: float | None = None) -> tuple[bytes, bytes]:
         self.timeouts.append(timeout)
@@ -105,6 +134,22 @@ class _HungPopen:
 
     def wait(self, timeout: float | None = None) -> int:
         return self.returncode if self.returncode is not None else 0
+
+
+class _MissingModulePopen(_NoProcessChild):
+    """``Popen`` stand-in for a child that exits 1 because it cannot import ruff."""
+
+    returncode = 1
+    _handle = 1
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        return "", "No module named ruff\n"
+
+    def kill(self) -> None:
+        return None
+
+    def wait(self, timeout: float | None = None) -> int:
+        return self.returncode
 
 
 def _install_noop_windows_job(monkeypatch: pytest.MonkeyPatch) -> None:
