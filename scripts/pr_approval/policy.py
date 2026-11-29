@@ -161,6 +161,20 @@ def _require_allow_paths(effect: str, selector: Selector, where: str) -> None:
         raise PolicyError(f"{where}: an allow rule must declare 'paths'")
 
 
+def _reject_hold_limits(effect: str, selector: Selector, where: str) -> None:
+    """Size and forbid selectors gate allow and classify rules, so they invert for a hold.
+
+    A hold with ``max_files = 5`` would fire on small changes and skip large ones.
+    A hold selects with ``paths`` and ``author_class`` only.
+    """
+    if effect != "hold":
+        return
+    if selector.max_files is not None or selector.max_changed_lines is not None:
+        raise PolicyError(f"{where}: a hold rule cannot use max_files or max_changed_lines")
+    if selector.forbid_renames or selector.forbid_binary or selector.forbid_code_fences:
+        raise PolicyError(f"{where}: a hold rule cannot use the forbid_* selectors")
+
+
 def _parse_rule(raw: object, index: int, repo_mode: str) -> Rule:
     where = f"rules[{index}]"
     table = _check_keys(raw, _RULE_KEYS, where)
@@ -186,6 +200,7 @@ def _parse_rule(raw: object, index: int, repo_mode: str) -> Rule:
         raise PolicyError(f"{where}.classifier is only valid with effect 'classify'")
     selector = _parse_selector(table["all"], f"{where}.all")
     _require_allow_paths(effect, selector, where)
+    _reject_hold_limits(effect, selector, where)
     return Rule(rule_id, mode, effect, selector, classifier)
 
 

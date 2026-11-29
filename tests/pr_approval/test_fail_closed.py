@@ -8,6 +8,7 @@ from scripts.pr_approval.policy import PolicyError, parse_policy
 from scripts.pr_approval.registry import parse_registry
 from scripts.pr_approval.snapshot import parse_snapshot
 from tests.pr_approval.fixtures import (
+    AGENT,
     APPROVER,
     AUTHOR,
     CHECK_APP,
@@ -162,13 +163,20 @@ def test_same_timestamp_tie_keeps_the_veto() -> None:
         "2026-01-01T00:00:0٣Z",
         "20260101T000000Z",
         "2026/01/01T00:00:00Z",
+        "2026-13-01T00:00:00Z",
+        "2026-00-10T00:00:00Z",
+        "2026-01-00T00:00:00Z",
+        "2026-01-01T24:00:00Z",
+        "2026-01-01T99:00:00Z",
+        "2026-01-01T00:60:00Z",
+        "2026-02-30T00:00:00Z",
         "",
         7,
     ],
 )
 def test_malformed_submitted_at_marks_reviews_incomplete(stamp: object) -> None:
     raw = golden()
-    raw["reviews"]["items"] = [review(HUMAN, "APPROVED", stamp)]  # type: ignore[arg-type]
+    raw["reviews"]["items"] = [review(HUMAN, "APPROVED", stamp)]
     assert parse_snapshot(raw).reviews.complete is False
     assert "EVIDENCE_INCOMPLETE" in run(raw).reasons
 
@@ -195,11 +203,101 @@ def test_empty_extra_paths_list_is_accepted() -> None:
     assert parse_policy(text.encode()).extra_protected_paths == ()
 
 
-def test_hold_rule_without_paths_still_matches_every_change() -> None:
+HOLD_LIMIT_SELECTORS = [
+    "max_files = 5",
+    "max_changed_lines = 5",
+    "forbid_renames = true",
+    "forbid_binary = true",
+    "forbid_code_fences = true",
+]
+
+
+@pytest.mark.parametrize("selector", HOLD_LIMIT_SELECTORS)
+def test_hold_rule_with_size_or_forbid_selector_is_rejected(selector: str) -> None:
     text = POLICY_TOML + (
         '\n[[rules]]\nid = "hold-big"\nmode = "observe"\neffect = "hold"\n'
-        "[rules.all]\nmax_files = 5\n"
+        f'[rules.all]\npaths = ["docs/**"]\n{selector}\n'
+    )
+    with pytest.raises(PolicyError, match="hold rule cannot use"):
+        parse_policy(text.encode())
+
+
+def test_hold_rule_with_only_paths_and_author_class_still_fires() -> None:
+    text = POLICY_TOML + (
+        '\n[[rules]]\nid = "hold-docs"\nmode = "observe"\neffect = "hold"\n'
+        '[rules.all]\npaths = ["docs/**"]\nauthor_class = "independent"\n'
     )
     decision = run(golden(), policy_toml=text)
     assert decision.reasons == ("HOLD_RULE",)
-    assert decision.rule_id == "hold-big"
+    assert decision.rule_id == "hold-docs"
+
+
+def test_author_aliased_to_agent_account_is_not_independent() -> None:
+    text = REGISTRY_TOML + f"\n[[aliases]]\nids = [{AUTHOR}, {AGENT}]\n"
+    decision = run(golden(), registry_toml=text)
+    assert decision.verdict == "HOLD"
+    assert "AUTHOR_UNKNOWN" in decision.reasons
+
+
+def test_author_aliased_to_unregistered_account_stays_independent() -> None:
+    text = REGISTRY_TOML + f"\n[[aliases]]\nids = [{AUTHOR}, 9999]\n"
+    assert run(golden(), registry_toml=text).verdict == "WOULD_APPROVE"
+
+
+def test_author_principal_with_no_registered_member_is_unknown() -> None:
+    text = REGISTRY_TOML + "\n[[aliases]]\nids = [8888, 9999]\n"
+    raw = golden()
+    raw["pull_request"]["author"]["id"] = 8888
+    assert "AUTHOR_UNKNOWN" in run(raw, registry_toml=text).reasons
+
+
+def test_agent_author_aliased_to_unregistered_account_is_agent() -> None:
+    text = REGISTRY_TOML + f"\n[[aliases]]\nids = [{AGENT}, 9999]\n"
+    raw = golden()
+    raw["pull_request"]["author"]["id"] = 9999
+    assert "AUTHOR_UNKNOWN" not in run(raw, registry_toml=text).reasons
+
+
+def test_pending_review_without_submitted_at_stays_complete() -> None:
+    raw = golden()
+    pending = review(HUMAN, "PENDING")
+    del pending["submitted_at"]
+    nulled = review(APPROVER + 1, "PENDING", None)
+    raw["reviews"]["items"].extend([pending, nulled])
+    assert parse_snapshot(raw).reviews.complete is True
+    decision = run(raw)
+    assert decision.verdict == run(golden()).verdict == "WOULD_APPROVE"
+    assert decision.reasons == run(golden()).reasons
+
+
+def test_pending_review_never_clears_a_veto() -> None:
+    raw = golden()
+    pending = review(HUMAN, "PENDING")
+    del pending["submitted_at"]
+    raw["reviews"]["items"] = [review(HUMAN, "CHANGES_REQUESTED", T1), pending]
+    assert "HUMAN_CHANGES_REQUESTED" in run(raw).reasons
+
+
+@pytest.mark.parametrize("state", ["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"])
+def test_non_pending_review_without_submitted_at_stays_incomplete(state: str) -> None:
+    raw = golden()
+    item = review(HUMAN, state)
+    del item["submitted_at"]
+    raw["reviews"]["items"].append(item)
+    assert parse_snapshot(raw).reviews.complete is False
+
+
+def test_pending_review_with_malformed_submitted_at_stays_incomplete() -> None:
+    raw = golden()
+    raw["reviews"]["items"].append(review(HUMAN, "PENDING", "2026-13-01T00:00:00Z"))
+    assert parse_snapshot(raw).reviews.complete is False
+
+
+def test_hold_rule_without_paths_matches_on_author_class_alone() -> None:
+    text = POLICY_TOML + (
+        '\n[[rules]]\nid = "hold-independent"\nmode = "observe"\neffect = "hold"\n'
+        '[rules.all]\nauthor_class = "independent"\n'
+    )
+    decision = run(golden(), policy_toml=text)
+    assert decision.reasons == ("HOLD_RULE",)
+    assert decision.rule_id == "hold-independent"

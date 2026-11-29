@@ -6,6 +6,7 @@ the engine holds on it. A snapshot is data. Nothing here fetches from GitHub.
 
 from __future__ import annotations
 
+import datetime
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
@@ -117,6 +118,7 @@ class _Timestamp(str):
 
 
 _TIMESTAMP_SHAPE = "dddd-dd-ddTdd:dd:ddZ"
+_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 _FILE_TYPES: dict[str, type] = {
     "path": str,
@@ -144,12 +146,20 @@ _RESULT_TYPES: dict[str, type] = {"context": str, "app_id": int, "conclusion": s
 _FILE_REQUIRED = frozenset({"path", "status"})
 _LABEL_REQUIRED = frozenset({"name"})
 _REVIEW_REQUIRED = frozenset({"reviewer_id", "state", "submitted_at"})
+
+
+def _review_required(item: dict[str, Any]) -> frozenset[str]:
+    """A PENDING review carries no decision, and GitHub may omit its ``submitted_at``."""
+    if item.get("state") == "PENDING":
+        return _REVIEW_REQUIRED - {"submitted_at"}
+    return _REVIEW_REQUIRED
+
+
 _REQUIRED_CHECK_REQUIRED = frozenset({"context"})
 _RESULT_REQUIRED = frozenset({"context", "conclusion", "head_sha"})
 
 
-def is_timestamp(value: object) -> bool:
-    """True only for a string shaped ``YYYY-MM-DDTHH:MM:SSZ`` with ASCII digits."""
+def _has_timestamp_shape(value: object) -> bool:
     if not isinstance(value, str) or len(value) != len(_TIMESTAMP_SHAPE):
         return False
     for char, shape in zip(value, _TIMESTAMP_SHAPE, strict=True):
@@ -158,6 +168,21 @@ def is_timestamp(value: object) -> bool:
                 return False
         elif char != shape:
             return False
+    return True
+
+
+def is_timestamp(value: object) -> bool:
+    """True only for a real UTC instant written ``YYYY-MM-DDTHH:MM:SSZ`` with ASCII digits.
+
+    The shape check alone passes month 13 or hour 99, and string order of such a
+    value could place it after a real review. The calendar check closes that.
+    """
+    if not isinstance(value, str) or not _has_timestamp_shape(value):
+        return False
+    try:
+        datetime.datetime.strptime(value, _TIMESTAMP_FORMAT)
+    except ValueError:
+        return False
     return True
 
 
@@ -188,14 +213,21 @@ def _section(
     raw: object,
     build: Callable[[dict[str, Any]], T],
     types: dict[str, type],
-    required: frozenset[str],
+    required: frozenset[str] | Callable[[dict[str, Any]], frozenset[str]],
 ) -> Section[T]:
-    """Parse one evidence list. Any malformed item marks the section incomplete."""
+    """Parse one evidence list. Any malformed item marks the section incomplete.
+
+    ``required`` is a fixed key set, or a function of the item for keys whose
+    requirement depends on the item's own state.
+    """
     table = _table(raw)
     items = _items(table)
     if items is None:
         return Section(False, ())
-    complete = table.get("complete") is True and all(_well_typed(i, types, required) for i in items)
+    required_of = required if callable(required) else (lambda _item: required)
+    complete = table.get("complete") is True and all(
+        _well_typed(i, types, required_of(i)) for i in items
+    )
     return Section(complete, tuple(build(item) for item in items))
 
 
@@ -252,7 +284,7 @@ def parse_snapshot(raw: object) -> Snapshot:
                 r.get("submitted_at") if is_timestamp(r.get("submitted_at")) else None,
             ),
             _REVIEW_TYPES,
-            _REVIEW_REQUIRED,
+            _review_required,
         ),
         unresolved_threads=_int(threads.get("unresolved")),
         threads_complete=threads.get("complete") is True,

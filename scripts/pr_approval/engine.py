@@ -165,14 +165,19 @@ def _path_stops(snapshot: Snapshot, policy: Policy) -> list[str]:
 
 
 def author_class(snapshot: Snapshot, registry: Registry) -> str | None:
-    """Return ``independent``, ``agent``, or None when provenance is unproven."""
+    """Return ``independent``, ``agent``, or None when provenance is unproven.
+
+    Classifies the merged principal, not the raw author ID, so an independent
+    account aliased to an agent account is never ``independent``.
+    """
     author = snapshot.author_id
     if author is None:
         return None
-    independent = author in registry.independent_authors
-    agent = author in registry.agent_accounts or author in registry.bot_accounts
+    principal = registry.principal(author)
+    independent = bool(principal & registry.independent_authors)
+    agent = bool(principal & (registry.agent_accounts | registry.bot_accounts))
     if independent == agent:
-        return None  # Unregistered, or registered as both.
+        return None  # No member registered, or members of both classes.
     return "independent" if independent else "agent"
 
 

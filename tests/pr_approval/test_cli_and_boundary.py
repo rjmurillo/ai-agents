@@ -58,6 +58,7 @@ def test_package_has_no_network_or_github_imports(module: Path) -> None:
             "ast",
             "copy",
             "dataclasses",
+            "datetime",
             "fnmatch",
             "hashlib",
             "json",
