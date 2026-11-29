@@ -39,10 +39,11 @@ itself.
    and review findings, then verify the merge of the reviewed change. A failed
    or unavailable gate gives no proof of completion.
 5. **Harvest and stop.** Keep recurring findings and deferred problems in the
-   authorized handoff for future selection. Record measured contradictions
-   per the Eureka deliverable in `core.md`. Classify findings and stop at
-   verified closure under the Task Completion Contract. Start another cycle
-   only within existing authority or when the user selects the next one.
+   authorized handoff for future selection. For a measured contradiction,
+   report a `Surprise:` line with numbers and persist a decision record via
+   the `memory` skill's contradiction procedure. Classify findings and stop
+   at verified closure under the Task Completion Contract. Start another
+   cycle only within existing authority or when the user selects the next one.
 
 Use `skillopt` for skill changes that need paired behavioral evaluation and
 `retrospective` for a requested review of outcomes. If a behavioral eval
