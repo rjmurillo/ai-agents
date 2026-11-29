@@ -4,7 +4,8 @@ This is the block classifier `citation_tables` used before its scanner.
 The gate marks a line as a table row only when this module and the
 scanner both mark it. Thus the scanner can remove a row but not add one.
 A false row is the unsafe side: the line loses wrap context, so a stale
-citation can pass.
+citation can pass. Its fence and raw HTML rules live in `citation_blocks`,
+shared with the scanner.
 
 Known limits: a list item nests at most `_MAX_MARKERS` markers on one line, and
 a blockquote inside a list item (or the reverse) ends the inner container at
@@ -15,8 +16,14 @@ continuation line reads as a new line outside its container.
 
 from __future__ import annotations
 
+import importlib
 import re
 from typing import NamedTuple
+
+try:
+    from scripts.validation import citation_blocks as _blocks
+except ModuleNotFoundError:  # run as a script: scripts/validation is on sys.path
+    _blocks = importlib.import_module("citation_blocks")
 
 # Blockquote markers before a line's content: each `>` may follow up to 3
 # spaces and take one optional space of its own.
@@ -36,76 +43,6 @@ _LIST_ITEM = re.compile(r"^(?P<marker>[-+*]|\d{1,9}[.)])(?:(?P<gap>[ \t]+)(?=\S)
 # One marker per list nesting level, capped so a hostile `- - - - ...` line
 # costs a bounded number of slices.
 _MAX_MARKERS = 8
-# A fence opener, and its closer. A backtick fence's info string holds no
-# backtick, so a row opening with ```x``` stays a row.
-_FENCE_OPEN = re.compile(r"^ {0,3}(?:(?P<tick>`{3,})[^`]*|(?P<tilde>~{3,}).*)$")
-_FENCE_CLOSE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})[ \t\r]*$")
-# Block starts that end a table in GFM and are not raw HTML: an ATX heading
-# (the blockquote-free form of citation_anchors._ATX_HEADING) or a thematic
-# break. A list item and a fence are handled before this pattern runs.
-_INTERRUPTER = re.compile(
-    r"""^\ {0,3}(?:
-        \#{1,6}(?:[\ \t\r]|$)
-        | (?:-(?:[\ \t]*-){2,}|\*(?:[\ \t]*\*){2,}|_(?:[\ \t]*_){2,})[\ \t\r]*$
-    )""",
-    re.VERBOSE,
-)
-# Raw HTML blocks of GFM types 1 to 5: a start pattern and the strings that
-# end the block, lowercase. GFM ends one at the first line that contains an end
-# string, so a plain substring test is the whole rule (`--!>` does not end a
-# comment). The block runs through blank lines to that line, which may be the
-# opener's own.
-_HTML_RAW = (
-    (
-        re.compile(r"(?i)^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)"),
-        ("</script>", "</pre>", "</style>", "</textarea>"),
-    ),
-    (re.compile(r"^ {0,3}<!--"), ("-->",)),
-    (re.compile(r"^ {0,3}<\?"), ("?>",)),
-    (re.compile(r"^ {0,3}<![A-Za-z]"), (">",)),
-    (re.compile(r"^ {0,3}<!\[CDATA\["), ("]]>",)),
-)
-# Type 6: a block-level tag name. The block ends at a blank line.
-_HTML_BLOCK = re.compile(
-    r"""^\ {0,3}(?i:</?(?:address|article|aside|base|basefont|blockquote|body|caption|center
-        |col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure
-        |footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li
-        |link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search
-        |section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)
-        (?:\s|/?>|$))""",
-    re.VERBOSE,
-)
-# Type 7: one complete open or closing tag alone on its line. It cannot
-# interrupt a paragraph, but it ends a table and opens a block after a blank
-# line. Each attribute starts with a gap and holds no nested quantifier on
-# the same characters, so a hostile line scans in linear time.
-_ATTRIBUTE = (
-    r"""[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*"""
-    r"""(?:[ \t]*=[ \t]*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?"""
-)
-_HTML_TAG = re.compile(
-    r"^ {0,3}(?:<(?!(?i:script|style|pre|textarea)(?![A-Za-z0-9-]))[A-Za-z][A-Za-z0-9-]*"
-    rf"(?:{_ATTRIBUTE})*[ \t]*/?>"
-    r"|</(?!(?i:script|style|pre|textarea)(?![A-Za-z0-9-]))[A-Za-z][A-Za-z0-9-]*[ \t]*>)"
-    r"[ \t\r]*$"
-)
-
-
-class _Item(NamedTuple):
-    """An open list item: its identity, quote depth, and content column."""
-
-    ident: int
-    depth: int
-    offset: int
-
-
-class _Raw(NamedTuple):
-    """An open fence or raw HTML block, and the container it sits in."""
-
-    depth: int
-    item: int
-    fence: str  # the opener's fence characters; empty for raw HTML
-    end: tuple[str, ...] | None  # raw HTML types 1 to 5; None ends at a blank line
 
 
 class _Unit(NamedTuple):
@@ -194,30 +131,11 @@ def _opens_table(header: str, delimiter: str) -> bool:
     return head_cells is not None and len(head_cells) == len(delim_cells)
 
 
-def _html_start(body: str, paragraph_open: bool) -> tuple[bool, tuple[str, ...] | None, bool]:
-    """Classify a body as a raw HTML block start.
-
-    Returns whether the body starts one, the strings that end it (None for
-    types 6 and 7, which end at a blank line), and whether the block runs past
-    this line. Type 7 cannot interrupt a paragraph, so `paragraph_open`
-    blocks it.
-    """
-    for start, end in _HTML_RAW:
-        match = start.match(body)
-        if match:
-            return True, end, not _has_end(body[match.end() :], end)
-    if _HTML_BLOCK.match(body) or (not paragraph_open and _HTML_TAG.match(body)):
-        return True, None, True
-    return False, None, False
-
-
-class _Scanner:
+class _Scanner(_blocks.BlockScanner):
     """Walk a file once, tracking the containers and raw blocks a line is in."""
 
     def __init__(self) -> None:
-        self._items: list[_Item] = []
-        self._raw: _Raw | None = None
-        self._next_ident = 1
+        super().__init__()
         self._prev_key: tuple[int, int] | None = None
 
     def unit(self, line: str) -> _Unit | None:
@@ -236,19 +154,11 @@ class _Scanner:
             self._leave_items(depth, body, blank)
         inner = body if blank else self._enter_items(body, depth)
         key = (depth, self._owner())
-        if not inner.strip() or self._starts_block(inner, depth, key):
+        if not inner.strip() or self._open_block(inner, depth, self._prev_key == key):
             self._prev_key = None
             return None
         self._prev_key = key
         return _Unit(key, inner)
-
-    def _owner(self) -> int:
-        """Return the identity of the innermost open list item, 0 for none."""
-        return self._items[-1].ident if self._items else 0
-
-    def _base(self) -> int:
-        """Return the column where the innermost open list item's content starts."""
-        return self._items[-1].offset if self._items else 0
 
     def _leave_items(self, depth: int, body: str, blank: bool) -> None:
         """Close list items a dedent or a change of quote depth ends."""
@@ -273,56 +183,10 @@ class _Scanner:
                 return rest
             gap = len(marker.group("gap") or "")
             width = indent + len(marker.group("marker")) + (gap if 1 <= gap <= 4 else 1)
-            self._items.append(_Item(self._next_ident, depth, self._base() + width))
+            self._items.append(_blocks.Item(self._next_ident, depth, self._base() + width))
             self._next_ident += 1
             rest = rest[width:]
         return rest
-
-    def _in_raw(self, depth: int, body: str, blank: bool) -> bool:
-        """Consume a line that stays inside the open fence or raw HTML block."""
-        raw = self._raw
-        if raw is None:
-            return False
-        owner_open = raw.item == 0 or any(item.ident == raw.item for item in self._items)
-        if depth < raw.depth or not owner_open:
-            self._raw = None
-            return False
-        if blank:
-            if raw.end is None and not raw.fence:
-                self._raw = None
-            return True
-        inner = body[self._base() :]
-        if raw.fence:
-            closer = _FENCE_CLOSE.match(inner) if depth == raw.depth else None
-            if closer and _closes(closer.group("fence"), raw.fence):
-                self._raw = None
-        elif raw.end is not None and _has_end(inner, raw.end):
-            self._raw = None
-        return True
-
-    def _starts_block(self, inner: str, depth: int, key: tuple[int, int]) -> bool:
-        """Open a fence or raw HTML block, or report another block start."""
-        fence = _FENCE_OPEN.match(inner)
-        if fence:
-            opener = fence.group("tick") or fence.group("tilde")
-            self._raw = _Raw(depth, self._owner(), opener, None)
-            return True
-        started, end, stays_open = _html_start(inner, self._prev_key == key)
-        if started:
-            self._raw = _Raw(depth, self._owner(), "", end) if stays_open else None
-            return True
-        return bool(_INTERRUPTER.match(inner))
-
-
-def _has_end(text: str, end: tuple[str, ...]) -> bool:
-    """Return whether a line contains one of a raw HTML block's end strings."""
-    lowered = text.lower()
-    return any(marker in lowered for marker in end)
-
-
-def _closes(closer: str, opener: str) -> bool:
-    """Return whether a fence line closes an opener: same character, no shorter."""
-    return closer[0] == opener[0] and len(closer) >= len(opener)
 
 
 def _mark_table(units: list[_Unit | None], rows: list[bool], start: int, end: int) -> None:
@@ -334,7 +198,7 @@ def _mark_table(units: list[_Unit | None], rows: list[bool], start: int, end: in
         last = end
         for index in range(delimiter + 1, end + 1):
             unit = units[index]
-            if unit is not None and _HTML_TAG.match(unit.body):
+            if unit is not None and _blocks.HTML_TAG.match(unit.body):
                 last = index - 1
                 break
         rows[delimiter - 1 : last + 1] = [True] * (last - delimiter + 2)
