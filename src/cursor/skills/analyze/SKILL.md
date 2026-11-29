@@ -1,7 +1,7 @@
 ---
 name: analyze
 version: 1.1.0
-description: "Multi-step codebase analysis with prioritized, file-line-evidenced findings. Use when you say \"analyze this codebase\", \"run security assessment\", \"architecture review of this system\", or \"find code smells\" across multiple files. Do NOT use for single-file scoring (use code-qualities-assessment), CWE-78 scanning (use security-scan), or external topics (use research)."
+description: "Multi-file codebase analysis with file-line findings. Use for \"analyze this codebase\" or \"find code smells\". Not for one file (use code-qualities-assessment)."
 license: Apache-2.0
 metadata:
   capability:

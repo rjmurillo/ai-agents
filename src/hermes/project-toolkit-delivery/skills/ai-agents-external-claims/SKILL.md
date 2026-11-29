@@ -2,7 +2,7 @@
 name: ai-agents-external-claims
 version: 1.0.0
 license: Apache-2.0
-description: "Verify external, vendor, and third-party claims (numbers, attributions) against primary sources before they land in a repo artifact. Use when you say `verify an external claim`, `check a vendor number`, `is this stat real`. Do NOT use for running an experiment (use `ai-agents-research-methodology`) or command-injection scanning (use `security-scan`)."
+description: "Check external claims against primary sources. Use for `verify an external claim`. Do NOT use for experiments (use ai-agents-research-methodology)."
 ---
 
 # ai-agents External Claims

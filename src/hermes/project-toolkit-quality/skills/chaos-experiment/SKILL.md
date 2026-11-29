@@ -1,7 +1,7 @@
 ---
 name: chaos-experiment
 version: 1.1.0
-description: "Design chaos experiments with steady-state baseline, hypothesis, failure injection, and results analysis. Use when you say \"design a chaos experiment\", \"plan a game day\", \"failure injection\", or \"test resilience\". Do NOT use for security threat analysis (use threat-modeling) or pre-launch risk (use pre-mortem)."
+description: "Design a chaos experiment: steady state, hypothesis, failure injection. Use for \"design a chaos experiment\" or \"plan a game day\". Not for threats (use threat-modeling)."
 license: Apache-2.0
 user-invocable: true
 ---

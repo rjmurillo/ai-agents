@@ -1,6 +1,6 @@
 ---
 name: code-qualities-assessment
-description: "Score maintainability with rubrics; assess.py covers source code only. Use when you ask to \"assess maintainability\" or \"score cohesion/coupling/testability\" on specific code. Do NOT use for a full pre-merge review (use review) or repo-wide grading (use quality-grades)."
+description: "Score source code maintainability with rubrics. Use for \"assess maintainability\" or \"score cohesion/coupling/testability\". Not for a pre-merge review (use review)."
 version: 1.2.0
 license: Apache-2.0
 metadata:

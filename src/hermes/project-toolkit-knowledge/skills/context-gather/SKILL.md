@@ -1,7 +1,7 @@
 ---
 name: context-gather
 version: 1.1.1
-description: "Gather context from Serena memory, Context7, DeepWiki, and web before planning; returns a summary ending in a CONTEXT_LOADED marker. Use when you say \"gather context before planning\", \"what do we know before I start\". Do NOT use for compressing or placing skill text (use context-optimizer)."
+description: "Gather context from memory, Context7, DeepWiki, and web. Use for \"gather context before planning\". Do NOT use to compress skill text (use context-optimizer)."
 license: Apache-2.0
 ---
 
