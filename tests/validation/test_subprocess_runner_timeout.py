@@ -36,6 +36,10 @@ class TestDecodeStream:
         decoded = _decode_stream(b"raw\xff")
         assert decoded == "raw\ufffd"
 
+    def test_bytes_get_the_complete_output_newlines(self) -> None:
+        """Partial bytes decode like complete output: ``\\r\\n`` and ``\\r`` become ``\\n``."""
+        assert _decode_stream(b"a\r\nb\rc\n") == "a\nb\nc\n"
+
 
 # ---------------------------------------------------------------------------
 # _run_subprocess: happy path and command-not-found (unchanged behavior)
@@ -161,6 +165,17 @@ class TestRunSubprocessTimeoutFaked:
         assert exit_code == -1
         assert stdout == "seen"
         assert stderr == "seen-err\nCommand timed out after 6s"
+
+    def test_drain_that_times_out_again_normalizes_newlines(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Partial output after a failed drain carries no ``\\r``, like complete output."""
+        proc = _TimedOutPopen(b"one\r\ntwo\r\n", b"err\r\n", drained=None)
+        monkeypatch.setattr(subprocess, "Popen", _fake_popen(proc))
+        exit_code, stdout, stderr = _run_subprocess(["fake"], timeout=6)
+        assert exit_code == -1
+        assert stdout == "one\ntwo\n"
+        assert stderr == "err\n\nCommand timed out after 6s"
 
     def test_non_posix_host_kills_the_direct_child_only(
         self, monkeypatch: pytest.MonkeyPatch

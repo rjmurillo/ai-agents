@@ -49,6 +49,7 @@ from scripts.validation.evidence import (
 from scripts.validation.windows_pipes import (
     _abandon_live_pipe_streams,
     _communicate_with_partial,
+    _decode_pipe_bytes,
 )
 
 # The exit code :func:`_run_subprocess` returns when the child never produced
@@ -197,13 +198,12 @@ def _decode_stream(data: bytes | str | None) -> str:
     the happy path, but a timeout raises inside ``Popen`` before the decode
     step, so ``TimeoutExpired.stdout`` and ``.stderr`` can arrive as raw
     ``bytes``. Test fakes and older communication paths can also supply ``str``.
-    Match the happy-path ``errors="replace"``
-    decode and treat a missing stream as empty.
+    Bytes go through ``_decode_pipe_bytes``, like complete Windows output. None becomes empty.
     """
     if data is None:
         return ""
     if isinstance(data, bytes):
-        return data.decode("utf-8", errors="replace")
+        return _decode_pipe_bytes(data)
     return data
 
 
