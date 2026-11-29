@@ -65,7 +65,16 @@ Activation by serving model:
 - `gstack-context-bill` measures the token bill of materials for an installed skills tree.
 - Frontmatter carries `triggers:` lists and `allowed-tools` grants for the bin helpers; 2 skills set `disable-model-invocation: true`.
 
-## Open questions
+## Owner decisions, 2026-11-29
+
+- Engineering skills (build, test, review) MUST fire on their own during a plain task. Activation is the goal, not only listing size.
+- Adopt the gstack pattern for Claude Code: short descriptions (about 130 chars), fat bodies, logic in local helper scripts, load-time `` !`cmd` `` injection. Codex and Copilot equivalents are unknown and need a probe. Priority hosts: Claude Code and Codex (build and maintain this repo), Copilot CLI (owner's work use). Muse, Factory Droid, and others are lower priority.
+- D1: the coordinator thread (2e24fc1f) runs the merges. This thread does not edit `src/claude/skills`.
+- D2: merge the 18 reconciled merges first (section 2), each into its parent as a reference. Decide the other 20 of seed-38 one at a time after that. Keep chestertons-fence and software-engineering-library.
+- D3: this decision counts as owner approval of the 18-merge list. Amend ADR-072 in the same PR (one plugin, merge into a parent, short descriptions plus load-time injection, skills fire on their own) and run adr-review.
+- Reuse the existing eval baselines from the other threads (SWE-bench section 4, plugin eval migration #7889 and #7891). Do not rerun baselines.
+
+## Open questions (superseded where a decision above answers them)
 
 - Should engineering skills (build, test, review) fire on their own during a plain edit task, or stay user-invoked? Sonnet never fires them; the evals do not test activation during an edit task.
 - Adopt short descriptions (about 130 chars) plus load-time `!` injection and bin helpers, as gstack does?
