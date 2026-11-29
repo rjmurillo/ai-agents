@@ -61,10 +61,37 @@ def test_the_stand_in_gives_no_pid(child: _NoProcessChild) -> None:
     assert type(child).__name__ in str(refusal.value)
 
 
-def test_a_subclass_cannot_bring_a_pid_back() -> None:
+class _PidMixin:
+    pid = 1
+
+
+class _PlainMixin:
+    label = "no pid here"
+
+
+@pytest.mark.parametrize(
+    ("bases", "body"),
+    [
+        ((_NoProcessChild,), {"pid": 1}),
+        ((_HungPopen,), {"pid": 1}),
+        ((_PidMixin, _NoProcessChild), {}),
+    ],
+    ids=["class body", "body of a grandchild", "mixin ahead of the base"],
+)
+def test_a_subclass_cannot_bring_a_pid_back(
+    bases: tuple[type, ...], body: dict[str, object]
+) -> None:
     """Negative: a class-level ``pid`` would hide the refusal, so the class itself is refused."""
-    with pytest.raises(TypeError, match="_WithPid must not define pid"):
-        type("_WithPid", (_NoProcessChild,), {"pid": 1})
+    with pytest.raises(TypeError, match="_WithPid must not define or inherit pid"):
+        type("_WithPid", bases, body)
+
+
+def test_a_mixin_without_a_pid_is_accepted() -> None:
+    """Edge: the class guard refuses a pid, not a second base."""
+    child = type("_Mixed", (_PlainMixin, _NoProcessChild), {})()
+
+    with pytest.raises(AssertionError, match=_REFUSAL):
+        _ = child.pid
 
 
 @POSIX_ONLY

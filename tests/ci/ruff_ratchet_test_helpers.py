@@ -80,23 +80,29 @@ def stub_line_map(monkeypatch: pytest.MonkeyPatch, lines: dict[str, set[int]]) -
 class _NoProcessChild:
     """Base for a ``Popen`` stand-in. No process is behind it, so it has no pid to signal.
 
-    A pid of 1 here is unsafe: ``os.killpg(1, ...)`` signals every process the
-    user owns. The runner reads the pid only where it stops a POSIX process
-    group, so the refusal fires there and nowhere else. The Windows branch of
-    ``_terminate`` stops the job, reads no pid, and sends no signal.
+    A pid of 1 here is unsafe. On Linux ``os.killpg(1, ...)`` is ``kill(-1, ...)``:
+    it signals every process the caller may signal, except the caller and init.
+    POSIX leaves a group id of 1 undefined. The runner reads the pid only where
+    it stops a POSIX process group, so the refusal fires there and nowhere else.
+    The other exits of ``_terminate`` stop the Windows job or call ``kill`` on
+    the child. They read no pid, and ``kill`` on a stand-in sends no signal.
     """
 
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()
-        if "pid" in vars(cls):
-            raise TypeError(f"{cls.__name__} must not define pid: a stand-in has no process")
+        owner = next(base for base in cls.__mro__ if "pid" in vars(base))
+        if owner is not _NoProcessChild:
+            raise TypeError(
+                f"{cls.__name__} must not define or inherit pid: a stand-in has no process"
+            )
 
     @property
     def pid(self) -> int:
         raise AssertionError(
             f"{type(self).__name__} is a stand-in with no process: nothing may signal it. "
             "The runner read its pid to stop a process group. Stub "
-            "subprocess_runner._terminate, or read the chained error for what stopped the run."
+            "subprocess_runner._terminate, or read the first error in the chain for what "
+            "stopped the run."
         )
 
     def __enter__(self) -> Self:
