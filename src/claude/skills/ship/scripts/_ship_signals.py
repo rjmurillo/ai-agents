@@ -92,7 +92,7 @@ class Cancellation:
         """Stop recording, kill a running child's group, then raise: no signal can skip the kill."""
         self.defer()
         child = self._child
-        if child is not None and child.returncode is None:
+        if child is not None and child.returncode is None:  # kill_child checks this again
             kill_child(child, self)
         _raise(signum)
 
@@ -140,7 +140,11 @@ def _own_child_group(child: subprocess.Popen[str]) -> int | None:
     One narrow window stays open: a signal that lands after ``waitpid`` reaped the
     child and before ``Popen`` set ``returncode``. Then ``getpgid`` sees a free pid,
     which names a group only if the kernel gave it to a new group leader within
-    that window. Only a pidfd closes it.
+    that window. ``getpgid`` alone cannot close it.
+
+    A child that leads no group, or that names the caller's own group, is not a
+    state ``run`` can create, so that refusal writes one line to stderr. It uses
+    ``os.write``, which is safe inside a signal handler, where ``print`` is not.
     """
     if child.returncode is not None:
         return None
@@ -148,6 +152,10 @@ def _own_child_group(child: subprocess.Popen[str]) -> int | None:
         pgid = os.getpgid(child.pid)
     except OSError:
         return None
-    if pgid != child.pid or pgid == os.getpgrp():
+    own = os.getpgrp()
+    if pgid != child.pid or pgid == own:
+        note = f"ship: skipped the group kill: pid {child.pid} pgid {pgid} own pgrp {own}\n"
+        with contextlib.suppress(OSError):
+            os.write(2, note.encode())
         return None
     return pgid

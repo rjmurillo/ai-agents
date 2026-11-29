@@ -403,9 +403,9 @@ def run(
     ``env`` adds variables on top of ``child_env()``. ``group`` (POSIX only) starts
     the child in a new session; a timeout, an interrupt, or a SIGTERM, SIGHUP, or
     SIGQUIT the caller does not ignore then kills its process group, hooks included,
-    while the child is not yet reaped (``_ship_signals._own_child_group``),
     before the call returns or the error propagates (``_ship_signals`` defers one
-    that lands while the child is created). On Windows, ``_ship_windows``
+    that lands while the child is created). The group kill is skipped once the
+    child is reaped (``_ship_signals._own_child_group``). On Windows, ``_ship_windows``
     resolves a bare name and refuses (126) an argument cmd.exe would rewrite for a
     ``.cmd`` target. The timeout never exceeds the time left in the shared budget.
     """

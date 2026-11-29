@@ -60,7 +60,7 @@ class TestKillChildGroupGuard:
             signals.kill_child(child, cancel)
         assert calls == []
 
-    def test_a_child_that_leads_no_group_gets_no_group_kill(self, scripts, monkeypatch):
+    def test_a_child_that_leads_no_group_gets_no_group_kill(self, scripts, monkeypatch, capfd):
         """Path 2: a child started without setsid shares this process's group."""
         signals = scripts[0]._signals
         calls = _record_killpg(monkeypatch, signals)
@@ -70,11 +70,12 @@ class TestKillChildGroupGuard:
                 signals.kill_child(child, cancel)
             assert calls == []
             assert child.wait(timeout=10) == -signal.SIGKILL
+            assert f"skipped the group kill: pid {child.pid} " in capfd.readouterr().err
         finally:
             child.kill()
             child.wait(timeout=10)
 
-    def test_the_callers_own_group_gets_no_group_kill(self, scripts, monkeypatch):
+    def test_the_callers_own_group_gets_no_group_kill(self, scripts, monkeypatch, capfd):
         """Path 3: a pid that names the caller's own group never reaches ``killpg``."""
         signals = scripts[0]._signals
         calls = _record_killpg(monkeypatch, signals)
@@ -85,8 +86,9 @@ class TestKillChildGroupGuard:
             signals.kill_child(child, cancel)
         assert calls == []
         assert child.killed
+        assert f"pgid {own} own pgrp {own}" in capfd.readouterr().err
 
-    def test_a_pid_with_no_process_gets_no_group_kill(self, scripts, monkeypatch):
+    def test_a_pid_with_no_process_gets_no_group_kill(self, scripts, monkeypatch, capfd):
         signals = scripts[0]._signals
         calls = _record_killpg(monkeypatch, signals)
 
@@ -99,6 +101,7 @@ class TestKillChildGroupGuard:
             signals.kill_child(child, cancel)
         assert calls == []
         assert child.killed
+        assert capfd.readouterr().err == ""
 
     @pytest.mark.skipif(not os.path.exists("/proc/self/stat"), reason="reads /proc")
     def test_an_unreaped_zombie_leader_still_gets_the_group_kill(self, scripts, monkeypatch):
