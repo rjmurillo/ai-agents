@@ -100,7 +100,7 @@ Pick the recipe from the selector table. Each recipe states when to use it, the 
      --base-ref main --dry-run
    ```
 
-3. Run the real before/after comparison (same command without `--dry-run`; `ANTHROPIC_API_KEY` from env or `.env`). Security-critical prompts add `--security-critical` (5 runs, 100% pass required, per ADR-057).
+3. Run the real before/after comparison (same command without `--dry-run`; the default `claude-api` cell reads `ANTHROPIC_API_KEY` from env or `.env`; add `--provider claude-subscription` to run on the `claude` CLI login with no API key). Security-critical prompts add `--security-critical` (5 runs, 100% pass required, per ADR-057).
 4. For agent-vs-baseline comparisons:
 
    ```bash

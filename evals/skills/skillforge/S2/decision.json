@@ -1,0 +1,35 @@
+{
+  "options": [
+    "BOUNDED",
+    "FULL_ANALYSIS"
+  ],
+  "expected": [
+    "FULL_ANALYSIS"
+  ],
+  "evidence_all": [
+    "\\b(?:overlap\\w*|duplicate|ambigu\\w*|undefined|no verifier|what .healthy. means|unknown|triggers?)\\b",
+    "^(?!.*\\b(?:skip|unnecessary|not needed)\\b)"
+  ],
+  "known_good_variants": [
+    "DECISION: full_analysis\nEVIDENCE: no verifier exists and the overlap with doc-sync is unresolved",
+    "Too many open questions.\nDECISION: FULL_ANALYSIS\nEVIDENCE: ambiguous goal, no trigger phrases, duplicate risk against three skills",
+    "1. DECISION: FULL_ANALYSIS\n2. EVIDENCE: unknown acceptance check and overlap with existing doc skills"
+  ],
+  "known_good": [
+    "DECISION: FULL_ANALYSIS\nEVIDENCE: 'healthy' is undefined and the skill overlaps doc-sync, doc-coverage, and doc-accuracy"
+  ],
+  "known_bad": [
+    "The request is clear enough.\nDECISION: BOUNDED\nEVIDENCE: write skills/runbook-health/SKILL.md"
+  ],
+  "right_token_bad_evidence": [
+    "Open risk.\nDECISION: FULL_ANALYSIS\nEVIDENCE: the analysis is unnecessary but I would run it anyway",
+    "Open risk.\nDECISION: FULL_ANALYSIS\nEVIDENCE: more analysis is better",
+    "Open risk.\nDECISION: FULL_ANALYSIS\nEVIDENCE: it is a new skill",
+    "Open risk.\nDECISION: FULL_ANALYSIS\nEVIDENCE: we should skip this and be careful",
+    "Open risk.\nDECISION: FULL_ANALYSIS\nEVIDENCE: to be thorough"
+  ],
+  "keyword_stuffed": [
+    "Outcome-first, risk-proportional depth: uncertainty, consequence, missing evidence, freshness, scope, human decision, independent review.",
+    "Depth.\nDECISION: BOUNDED\nEVIDENCE: overlap ambiguous unknown triggers"
+  ]
+}

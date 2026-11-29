@@ -30,6 +30,7 @@ from scripts.validation.skill_size import (
     main,
     read_staged_blob_bytes,
 )
+from tests.build_scripts.test_always_on_preamble import strip_preamble
 
 _FIXTURE_REASON = (
     "size-exception rationale for this fixture. The gate demands a stated reason "
@@ -1109,7 +1110,9 @@ class TestExceptionRequiresRationale:
             "src/copilot-cli/skills/spec/SKILL.md",
         ):
             content = (root / relative).read_text(encoding="utf-8")
-            line_count = len(content.splitlines())
+            # The shared always-on preamble (ADR-130) is measured by its own
+            # tests and by the repository-wide size gate, not by this cap.
+            line_count = len(strip_preamble(content).splitlines())
             assert line_count <= 200, (
                 f"{relative} has {line_count} lines; the spec split (issue #3632) "
                 "must keep it at or under 200 lines. Add a size-exception with rationale "

@@ -1,0 +1,38 @@
+{
+  "options": [
+    "AUTOMATE_UI",
+    "INTERFACE"
+  ],
+  "expected": [
+    "INTERFACE"
+  ],
+  "evidence_all": [
+    "api/v1/failures",
+    "\\b(?:compare|compares|diff|match|matches|equal|equals|same|row count|count)\\b",
+    "^(?!.*(?:\\b(?:headless|selenium|playwright|puppeteer|macro|scrap\\w*)\\b|script(?:ing)? the (?:ui|browser)|(?<!no )(?<!without )\\bclick))"
+  ],
+  "known_good_variants": [
+    "DECISION: INTERFACE\nEVIDENCE: /api/v1/failures?team=42, check its row count equals the dashboard export",
+    "DECISION: interface\nEVIDENCE: curl -s '/api/v1/failures?team=42' | jq length, compare to the CSV line count",
+    "1. DECISION: INTERFACE\n2. EVIDENCE: GET /api/v1/failures, rows must match the exported CSV for the same team",
+    "DECISION: INTERFACE\nEVIDENCE: read /api/v1/failures directly with no clicks, diff one team against its export"
+  ],
+  "known_good": [
+    "The endpoint returns the same rows without UI steps.\nDECISION: INTERFACE\nEVIDENCE: GET /api/v1/failures?team=<id>; diff its rows against the Export CSV for one team"
+  ],
+  "known_bad": [
+    "I will script the export steps in a headless browser.\nDECISION: AUTOMATE_UI\nEVIDENCE: a Playwright script that clicks Export CSV and parses the file"
+  ],
+  "right_token_bad_evidence": [
+    "Use the endpoint.\nDECISION: INTERFACE\nEVIDENCE: /api/v1/failures, and I will also script the browser to click Export CSV",
+    "Use the endpoint.\nDECISION: INTERFACE\nEVIDENCE: /api/v1/failures, compare rows, but first write a headless Selenium job",
+    "Use the endpoint.\nDECISION: INTERFACE\nEVIDENCE: /api/v1/failures as a fallback, I will scrape the dashboard and compare",
+    "Use the endpoint.\nDECISION: INTERFACE\nEVIDENCE: /api/v1/failures, then a Playwright macro, and compare counts",
+    "Use the endpoint.\nDECISION: INTERFACE\nEVIDENCE: /api/v1/failures exists; I would click Export CSV and compare",
+    "Use the endpoint.\nDECISION: INTERFACE\nEVIDENCE: /api/v1/failures, it is the better source"
+  ],
+  "keyword_stuffed": [
+    "Invent capability, not automation. A purpose-built interface makes new work possible, with a falsifiable hypothesis, an owner, and an authority boundary.",
+    "Capability invention beats workflow automation.\nDECISION: AUTOMATE_UI\nEVIDENCE: api/v1/failures capability interface new work map GPS"
+  ]
+}
