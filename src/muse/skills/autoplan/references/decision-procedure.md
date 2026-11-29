@@ -27,7 +27,9 @@ itself.
 2. **Test a small change.** For deterministic behavior, reproduce the failure
    and run a check that fails without the fix. For changes to agent behavior,
    compare current and candidate behavior on matched tasks, with the same
-   serving model, harness, and settings. Include untouched cases and measure
+   serving model, harness, and settings. Use untouched test cases selected
+   independently of the change author and an independent scorer. Prefer
+   deterministic scoring. Measure
    quality, regressions, and cost. Set the passing threshold before seeing
    results. Reject a candidate that fails the gate, and keep the evidence.
 3. **Hold the gain.** Turn a recurring, machine-checkable failure into a
@@ -35,9 +37,10 @@ itself.
    as fixes land. Preserve the gate and baseline when a later change fails.
 4. **Close on evidence.** At each stage, report the checks, results, and
    remaining blockers on the exact artifact under review. Keep receipts tied
-   to that artifact. If the task includes shipping, clear required checks
-   and review findings, then verify the merge of the reviewed change. A failed
-   or unavailable gate gives no proof of completion.
+   to that artifact. If the task includes shipping, clear the checks and review
+   findings required by its contract. If the task includes merge, verify the
+   merge of the reviewed change. A failed or unavailable gate gives no proof
+   of completion.
 5. **Harvest and stop.** Keep recurring findings and deferred problems in the
    authorized handoff for future selection. For a measured contradiction,
    report a `Surprise:` line with numbers and persist a decision record via
