@@ -32,6 +32,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.build_scripts.test_always_on_preamble import strip_preamble
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPEC_PATH = REPO_ROOT / ".claude" / "skills" / "spec" / "SKILL.md"
 
@@ -44,7 +46,7 @@ def _spec_surface() -> str:
     `references/step-0-5-memory-gate.md`. Reading only `SKILL.md` would report
     those pointers as deleted when they had moved one file over.
     """
-    parts = [SPEC_PATH.read_text(encoding="utf-8")]
+    parts = [strip_preamble(SPEC_PATH.read_text(encoding="utf-8"))]
     parts.extend(
         ref.read_text(encoding="utf-8")
         for ref in sorted((SPEC_PATH.parent / "references").glob("*.md"))

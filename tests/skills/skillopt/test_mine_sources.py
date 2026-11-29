@@ -24,6 +24,19 @@ class TestPathHelpers:
     def test_default_roots(self, home: Path) -> None:
         assert msrc._default_roots() == [home / ".claude" / "projects"]
 
+    def test_default_roots_honors_claude_config_dir(
+        self, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        cfg = tmp_path / "cfg"
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg))
+        assert msrc._default_roots() == [cfg / "projects"]
+
+    def test_default_roots_empty_claude_config_dir_falls_back(
+        self, home: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", "")
+        assert msrc._default_roots() == [home / ".claude" / "projects"]
+
     def test_default_copilot_path(self, home: Path) -> None:
         assert msrc._default_copilot_path() == home / ".copilot" / "session-store.db"
 
@@ -280,3 +293,51 @@ class TestNoSourceDegradation:
         write_handoff(handoff)
         assert ms.main(["rank", "--patterns", str(handoff)]) == 0
         assert "no session source" not in capsys.readouterr().err
+
+
+class TestEmptyRootWarning:
+    def test_rank_uses_claude_config_dir_projects(
+        self, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Capture
+    ) -> None:
+        projects = tmp_path / "cfg" / "projects" / "p"
+        projects.mkdir(parents=True)
+        write_jsonl(projects / "s.jsonl", [skill_use("a")])
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
+        assert ms.main(["rank", "--no-copilot"]) == 0
+        captured = capsys.readouterr()
+        assert [r["skill"] for r in json.loads(captured.out)] == ["a"]
+        assert "no transcripts" not in captured.err
+
+    def test_missing_root_warns_even_when_copilot_is_available(
+        self, home: Path, tmp_path: Path, capsys: Capture
+    ) -> None:
+        db = tmp_path / "s.db"
+        make_copilot_db(db, [(1, 0, "go", "skill(qa)")])
+        assert ms.main(["rank", "--copilot", str(db)]) == 0
+        captured = capsys.readouterr()
+        assert "no transcripts under" in captured.err
+        assert str(home / ".claude" / "projects") in captured.err
+        assert [r["skill"] for r in json.loads(captured.out)] == ["qa"]
+
+    def test_empty_root_dir_warns_and_exits_zero(
+        self, home: Path, tmp_path: Path, capsys: Capture
+    ) -> None:
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        assert ms.main(["rank", "--root", str(empty), "--no-copilot"]) == 0
+        captured = capsys.readouterr()
+        assert json.loads(captured.out) == []
+        assert "no transcripts under" in captured.err
+
+    def test_root_with_transcripts_does_not_warn(
+        self, home: Path, tmp_path: Path, capsys: Capture
+    ) -> None:
+        write_jsonl(tmp_path / "t.jsonl", [skill_use("a")])
+        assert ms.main(["rank", "--root", str(tmp_path), "--no-copilot"]) == 0
+        assert "no transcripts" not in capsys.readouterr().err
+
+    def test_patterns_bypass_the_warning(self, home: Path, tmp_path: Path, capsys: Capture) -> None:
+        handoff = tmp_path / "p.json"
+        write_handoff(handoff)
+        assert ms.main(["rank", "--patterns", str(handoff)]) == 0
+        assert "no transcripts" not in capsys.readouterr().err

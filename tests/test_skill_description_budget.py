@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 _SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(_SCRIPTS) not in sys.path:
@@ -211,6 +212,7 @@ def test_main_runs_on_real_corpus(capsys):
 _REPO = Path(__file__).resolve().parents[1]
 _ROOT_CLAUDE = ".claude/skills"
 _ROOT_COPILOT = "src/copilot-cli/skills"
+_ROOT_SRC_CLAUDE = "src/claude/skills"
 
 
 def _budget_repo(tmp_path: Path, monkeypatch, limits: dict[str, int]) -> Path:
@@ -289,6 +291,14 @@ def test_budget_file_invalid_json_is_config_error(tmp_path, capsys):
     assert budget.main(["--budget-file", str(path)]) == budget.EXIT_CONFIG
 
 
+def test_budget_file_invalid_utf8_is_config_error(tmp_path, capsys):
+    path = tmp_path / "budget.json"
+    path.write_bytes(b'{"roots": "\xff"}')
+
+    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_CONFIG
+    assert "cannot read budget file" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -317,28 +327,35 @@ def test_budget_file_negative_top_is_config_error(tmp_path, monkeypatch, capsys)
 
 
 def test_repository_budget_file_passes_on_the_live_tree(capsys):
-    """The checked-in budgets must cover both shipped roots as they stand."""
+    """The checked-in budgets must cover every shipped root as they stand."""
     code = budget.main(["--budget-file", str(_REPO / "scripts" / "skill_description_budget.json")])
 
     assert code == budget.EXIT_OK, capsys.readouterr().err
     budgets = budget.load_root_budgets(_REPO / "scripts" / "skill_description_budget.json")
-    assert set(budgets) == {_ROOT_CLAUDE, _ROOT_COPILOT}
+    assert set(budgets) == {_ROOT_CLAUDE, _ROOT_SRC_CLAUDE, _ROOT_COPILOT}
+    config = budget.load_budget_config(_REPO / "scripts" / "skill_description_budget.json")
+    assert all(b.max_listing_chars is not None for b in config.roots.values())
 
 
 def test_workflow_blocks_and_covers_both_roots():
-    text = (_REPO / ".github" / "workflows" / "skill-passive-compliance.yml").read_text(
-        encoding="utf-8"
+    workflow = yaml.safe_load(
+        (_REPO / ".github" / "workflows" / "skill-passive-compliance.yml").read_text(
+            encoding="utf-8"
+        )
     )
-    step = text.split("- name: Run skill description budget", 1)[1].split("- name:", 1)[0]
+    steps = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
+    (gate,) = [s for s in steps if s.get("name") == "Run skill description budget"]
+    (paths,) = [s for s in steps if s.get("uses", "").startswith("dorny/paths-filter@")]
+    filters = yaml.safe_load(paths["with"]["filters"])
 
-    assert "continue-on-error" not in step
-    assert "--budget-file scripts/skill_description_budget.json" in step
-    for glob in (
-        "'.claude/skills/**/SKILL.md'",
-        "'src/copilot-cli/skills/**/SKILL.md'",
-        "'scripts/skill_description_budget.json'",
-    ):
-        assert glob in text
+    assert "continue-on-error" not in gate
+    assert "--budget-file scripts/skill_description_budget.json" in gate["run"]
+    assert {
+        ".claude/skills/**/SKILL.md",
+        "src/claude/skills/**/SKILL.md",
+        "src/copilot-cli/skills/**/SKILL.md",
+    } <= set(filters["skills"])
+    assert "scripts/skill_description_budget.json" in filters["validator"]
 
 
 def test_budget_file_root_without_described_skills_is_config_error(tmp_path, monkeypatch, capsys):

@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from scripts.validation import check_rule_activation_coverage as gate
+from tests.validation.skill_case_tree_helpers import write_skill_cases
 
 POSITIVE_PROMPT = "Fix the token expiration bug in auth.py before it ships."
 NEGATIVE_PROMPT = "Write a haiku about the weather."
@@ -66,11 +67,9 @@ def _write_rule_scenario(root: Path, rule_id: str, payload: Mapping[str, object]
 
 
 def _write_skill_scenario(root: Path, skill_id: str, payload: Mapping[str, object]) -> Path:
-    scen_dir = root / "tests" / "evals" / "skill-scenarios"
-    scen_dir.mkdir(parents=True, exist_ok=True)
-    path = scen_dir / f"{skill_id}.json"
-    path.write_text(json.dumps(payload), encoding="utf-8")
-    return path
+    scenarios = payload["scenarios"]
+    assert isinstance(scenarios, list)
+    return write_skill_cases(root, skill_id, scenarios)
 
 
 def _write_baseline(root: Path, uncovered_rules: list[str], uncovered_skills: list[str]) -> Path:
@@ -385,7 +384,7 @@ def test_diff_uncovered_splits_new_and_resolved() -> None:
 def test_covered_ids_requires_positive_case(tmp_path: Path) -> None:
     _write_rule(tmp_path, "r")
     _write_rule_scenario(tmp_path, "r", _rule_scenario("r", positive=False))
-    (tmp_path / "tests" / "evals" / "skill-scenarios").mkdir(parents=True)
+    (tmp_path / gate.SKILL_SCENARIOS_SUBDIR).mkdir(parents=True)
     with pytest.raises(gate.CoverageConfigError):
         gate.covered_ids(tmp_path, "rule")
 

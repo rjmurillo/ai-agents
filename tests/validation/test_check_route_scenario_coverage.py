@@ -14,12 +14,14 @@ scenario file, edits the working tree, and runs the gate against HEAD.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from scripts.eval import skill_cases
 from scripts.validation import check_route_scenario_coverage as gate
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -55,7 +57,32 @@ BASE_SCENARIOS = [scenario("R1", ["merge-resolver"]), scenario("R2", ["pr-commen
 
 
 def write_scenarios(root: Path, scenarios: list[dict[str, object]]) -> None:
-    path = root / gate.SCENARIO_PATH
+    """Write each scenario as a case dir: route data in tags, signals in the judge grader."""
+    base = root / gate.SCENARIO_PATH
+    if base.exists():
+        shutil.rmtree(base)
+    for item in scenarios:
+        routes = item.get("expected_route")
+        tags = [f"route:{r}" for r in routes] if isinstance(routes, list) else []
+        forbidden = item.get("forbidden_routes")
+        tags += [f"forbid-route:{r}" for r in forbidden] if isinstance(forbidden, list) else []
+        if item.get("expected_gate"):
+            tags.append(f"gate:{item['expected_gate']}")
+        case = base / str(item["id"])
+        (case / "graders").mkdir(parents=True)
+        front = f"---\nname: {json.dumps(item['id'])}\ntags: {json.dumps(tags)}\n---\n"
+        (case / "prompt.md").write_text(front + str(item["input"]) + "\n", encoding="utf-8")
+        criteria = [f"Rationale: {item.get('rationale', '')}"]
+        signals = item.get("expected_signals")
+        if signals:
+            names = "; ".join(str(x) for x in signals) if isinstance(signals, list) else ""
+            criteria.append(skill_cases.SIGNALS_PREFIX + names + ".")
+        judge = '---\ntype: "llm"\narm: "both"\n---\n' + "\n".join(criteria) + "\n"
+        (case / "graders" / "judge.md").write_text(judge, encoding="utf-8")
+
+
+def write_legacy_scenarios(root: Path, scenarios: list[dict[str, object]]) -> None:
+    path = root / gate.LEGACY_SCENARIO_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"scenarios": scenarios}, indent=2) + "\n", encoding="utf-8")
 
@@ -268,7 +295,7 @@ def test_slash_command_targets_apply_only_without_prefixed_targets() -> None:
 def test_scenarios_file_new_at_head_counts_every_scenario_as_edited(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    git(repo, "rm", "-q", "-f", gate.SCENARIO_PATH)
+    git(repo, "rm", "-q", "-r", "-f", gate.SCENARIO_PATH)
     git(repo, "commit", "-q", "-m", "drop scenarios")
     write_skill(repo, [*BASE_ROWS, ("Rotate secrets", "Skill: secret-rotator")])
     write_scenarios(repo, [scenario("R9", ["secret-rotator"])])
@@ -314,18 +341,18 @@ def test_malformed_scenario_json_is_a_config_error(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     write_skill(repo, [*BASE_ROWS, ("Rotate secrets", "Skill: secret-rotator")])
-    (repo / gate.SCENARIO_PATH).write_text("{not json", encoding="utf-8")
+    (repo / gate.SCENARIO_PATH / "R1" / "prompt.md").write_text("{not json", encoding="utf-8")
     code, _, err = run_gate(repo, capsys)
     assert code == gate.EXIT_CONFIG
-    assert "not valid JSON" in err
+    assert "not a valid case" in err
 
 
-@pytest.mark.parametrize("payload", ['{"scenarios": 3}', "[]", '{"scenarios": [{"x": 1}]}'])
+@pytest.mark.parametrize("payload", ["", "---\n", "---\nname: x\n", "---\ntags: [oops\n---\n"])
 def test_wrong_scenario_shape_is_a_config_error(
     repo: Path, capsys: pytest.CaptureFixture[str], payload: str
 ) -> None:
     write_skill(repo, [*BASE_ROWS, ("Rotate secrets", "Skill: secret-rotator")])
-    (repo / gate.SCENARIO_PATH).write_text(payload, encoding="utf-8")
+    (repo / gate.SCENARIO_PATH / "R2" / "prompt.md").write_text(payload, encoding="utf-8")
     code, _, _ = run_gate(repo, capsys)
     assert code == gate.EXIT_CONFIG
 
@@ -343,7 +370,7 @@ def test_missing_scenario_file_with_changed_route_is_a_config_error(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     write_skill(repo, [*BASE_ROWS, ("Rotate secrets", "Skill: secret-rotator")])
-    (repo / gate.SCENARIO_PATH).unlink()
+    shutil.rmtree(repo / gate.SCENARIO_PATH)
     code, _, err = run_gate(repo, capsys)
     assert code == gate.EXIT_CONFIG
     assert "cannot read" in err
@@ -404,3 +431,62 @@ def test_git_show_failure_is_a_config_error(
 
 def test_default_repo_root_is_the_checkout_that_holds_the_script() -> None:
     assert gate._resolve_repo_root(None) == REPO_ROOT
+
+
+def _legacy_repo(tmp_path: Path) -> Path:
+    """A repo whose base commit still holds the pre-migration JSON file."""
+    git(tmp_path, "init", "-q", "-b", "main")
+    write_skill(tmp_path, BASE_ROWS)
+    write_legacy_scenarios(tmp_path, BASE_SCENARIOS)
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-q", "-m", "base")
+    return tmp_path
+
+
+def test_moving_the_file_into_the_case_tree_is_not_an_edit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _legacy_repo(tmp_path)
+    git(repo, "rm", "-q", "-f", gate.LEGACY_SCENARIO_PATH)
+    write_scenarios(repo, BASE_SCENARIOS)
+    write_skill(repo, [*BASE_ROWS, ("Rotate secrets", "Skill: secret-rotator")])
+    code, _, err = run_gate(repo, capsys)
+    assert code == gate.EXIT_UNCOVERED
+    assert "Rotate secrets" in err
+
+
+def test_a_changed_case_after_the_move_counts_as_an_edit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = _legacy_repo(tmp_path)
+    git(repo, "rm", "-q", "-f", gate.LEGACY_SCENARIO_PATH)
+    write_scenarios(repo, [*BASE_SCENARIOS, scenario("R3", ["secret-rotator"])])
+    write_skill(repo, [*BASE_ROWS, ("Rotate secrets", "Skill: secret-rotator")])
+    code, out, _ = run_gate(repo, capsys)
+    assert code == gate.EXIT_OK
+    assert "1 changed routes each have an edited scenario" in out
+
+
+def test_a_route_tag_edit_counts_and_a_signal_edit_counts(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_skill(repo, [*BASE_ROWS, ("Rotate secrets", "Skill: secret-rotator")])
+    write_scenarios(
+        repo, [scenario("R1", ["merge-resolver"], expected_signals=["x"]), BASE_SCENARIOS[1]]
+    )
+    code, _, err = run_gate(repo, capsys)
+    assert code == gate.EXIT_UNCOVERED  # edited, but R1 does not name secret-rotator
+    assert "Rotate secrets" in err
+    edited = gate.edited_scenarios(gate.base_scenarios(repo, "HEAD"), gate.head_scenarios(repo))
+    assert [e["id"] for e in edited] == ["R1"]
+
+
+def test_a_case_dir_without_prompt_is_a_config_error(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_skill(repo, [*BASE_ROWS, ("Rotate secrets", "Skill: secret-rotator")])
+    for prompt in (repo / gate.SCENARIO_PATH).glob("*/prompt.md"):
+        prompt.unlink()
+    code, _, err = run_gate(repo, capsys)
+    assert code == gate.EXIT_CONFIG
+    assert "no case has a prompt.md" in err

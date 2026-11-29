@@ -1251,6 +1251,72 @@ def test_claude_security_runtime_grants_no_shell_with_executor_control() -> None
     )
 
 
+def _github_mcp_probe_command(claude: str) -> list[str]:
+    """Build the live GitHub MCP probe command with hooks turned off.
+
+    The probe keeps the machine's MCP configuration, so it also loaded the
+    machine's hooks. A user-level `UserPromptSubmit` hook that took 90s delayed
+    the init event past most of the CLI timeout, and the run failed instead of
+    reaching its skip. `disableAllHooks` changes no MCP server, and the probe
+    tests the analyst's MCP grant, not hooks.
+    """
+    return [
+        claude,
+        "-p",
+        "--settings",
+        json.dumps({"disableAllHooks": True}),
+        "--agent",
+        "analyst",
+        "--allowedTools",
+        _GITHUB_MCP_PROBE_TOOL,
+        "--permission-mode",
+        "dontAsk",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        _GITHUB_MCP_PROBE_PROMPT,
+    ]
+
+
+def test_github_mcp_probe_command_turns_off_hooks_and_keeps_mcp_config() -> None:
+    command = _github_mcp_probe_command("claude")
+
+    settings = json.loads(command[command.index("--settings") + 1])
+    assert settings == {"disableAllHooks": True}
+    assert command[:2] == ["claude", "-p"]
+    assert command[-1] == _GITHUB_MCP_PROBE_PROMPT
+    assert command[command.index("--allowedTools") + 1] == _GITHUB_MCP_PROBE_TOOL
+    assert command[command.index("--agent") + 1] == "analyst"
+    assert command[command.index("--permission-mode") + 1] == "dontAsk"
+    assert command[command.index("--output-format") + 1] == "stream-json"
+    assert "--strict-mcp-config" not in command
+    assert "--mcp-config" not in command
+    assert "--setting-sources" not in command
+
+
+class _ProbeCommandCapturedError(Exception):
+    """Stops the live probe at its CLI call so a test can read the argv."""
+
+
+def test_live_github_mcp_probe_runs_the_hooks_off_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: list[list[str]] = []
+
+    def _capture(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        captured.append(args)
+        raise _ProbeCommandCapturedError
+
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "resolve_executable", lambda _name: "claude")
+    monkeypatch.setattr(module, "_run_cli", _capture)
+
+    with pytest.raises(_ProbeCommandCapturedError):
+        test_claude_analyst_makes_a_live_github_mcp_read()
+
+    assert captured == [_github_mcp_probe_command("claude")]
+
+
 @pytest.mark.claude
 @requires_claude
 @_cli_budget(_CLI_TIMEOUT_SECONDS)
@@ -1268,20 +1334,7 @@ def test_claude_analyst_makes_a_live_github_mcp_read() -> None:
     """
     try:
         run = _run_cli(
-            [
-                resolve_executable("claude"),
-                "-p",
-                "--agent",
-                "analyst",
-                "--allowedTools",
-                _GITHUB_MCP_PROBE_TOOL,
-                "--permission-mode",
-                "dontAsk",
-                "--output-format",
-                "stream-json",
-                "--verbose",
-                _GITHUB_MCP_PROBE_PROMPT,
-            ],
+            _github_mcp_probe_command(resolve_executable("claude")),
             cwd=REPO_ROOT,
             timeout=_CLI_TIMEOUT_SECONDS,
         )
@@ -1578,6 +1631,33 @@ def test_expected_skills_ship_in_copilot_plugin_tree() -> None:
     skills_dir = _COPILOT_PLUGIN_DIR / "skills"
     missing = {name for name in EXPECTED_SKILLS if not (skills_dir / name).is_dir()}
     assert not missing, f"expected skills missing from {skills_dir}: {sorted(missing)}"
+
+
+@pytest.mark.parametrize(
+    "plugin_dir", [_CLAUDE_PLUGIN_DIR, _COPILOT_PLUGIN_DIR], ids=["claude", "copilot"]
+)
+def test_shipped_skills_carry_always_on_preamble(plugin_dir: Path) -> None:
+    """A skill in the plugin tree carries the always-on preamble inline (issue #7885).
+
+    Plugins have no rules component, so only inline SKILL.md text reaches the
+    model. Static check over the plugin tree: no CLI run needed, so it is not
+    gated by RUN_CLI_E2E, matching the neighbouring ``test_expected_skills_ship_*``.
+    """
+    from tests.build_scripts.test_always_on_preamble import DEFERRED
+
+    line = "Git identity cannot prove a human acted"
+    present = [
+        name
+        for name in sorted(EXPECTED_SKILLS - DEFERRED)
+        if (plugin_dir / "skills" / name / "SKILL.md").is_file()
+    ]
+    assert present, f"no EXPECTED_SKILLS found under {plugin_dir / 'skills'}"
+    lacking = [
+        name
+        for name in present
+        if line not in (plugin_dir / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+    ]
+    assert not lacking, f"skills without the preamble line {line!r}: {lacking}"
 
 
 def test_expected_skills_ship_in_claude_tree() -> None:
