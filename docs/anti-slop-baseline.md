@@ -1,8 +1,8 @@
 # Anti-slop enrollment baseline
 
-Measured on 2026-11-29 at `15494e94ec571a8d48c7f58a37db02eda657cf93`.
+Measured on 2026-11-29 at `05ed1a03898323925822ddef6ef69de6af0c3e9d`.
 
-1,060 rule counters, 328,993 findings, 392 counters with findings, and 668 at zero.
+1,060 rule counters, 330,129 findings, 400 counters with findings, and 660 at zero.
 
 Reproduce with `uv run --frozen --extra dev python scripts/ci/anti_slop_ratchet.py --report`.
 The gate compares every counter independently against the merge base and the merged tree.
@@ -11,25 +11,25 @@ The gate compares every counter independently against the merge base and the mer
 
 | Rule | Count |
 | --- | ---: |
-| `py:ruff:S101` | 94,807 |
+| `py:ruff:S101` | 94,808 |
 | `py:ruff:DOC201` | 29,613 |
 | `py:ruff:PLR6301` | 24,346 |
 | `py:scb:generic-with-any` | 13,380 |
-| `py:ruff:TRY003` | 12,569 |
+| `py:ruff:TRY003` | 12,571 |
 | `py:ruff:PLR2004` | 10,552 |
-| `py:ruff:EM102` | 9,252 |
-| `py:ruff:SLF001` | 6,304 |
+| `py:ruff:EM102` | 9,254 |
+| `py:ruff:SLF001` | 6,305 |
 | `py:scb:is-true-false-strict` | 6,157 |
 | `py:scb:object-type-annotation` | 5,800 |
 | `py:ruff:PLC2701` | 5,031 |
 | `py:scb:section-banner-comment` | 4,943 |
 | `py:ruff:DOC501` | 4,665 |
-| `py:ruff:ANN401` | 4,346 |
+| `py:ruff:ANN401` | 4,405 |
 | `py:ruff:EM101` | 3,645 |
 | `py:ruff:S603` | 3,108 |
 | `py:ruff:S607` | 2,671 |
 | `py:ruff:TC003` | 2,393 |
-| `py:ruff:INP001` | 2,302 |
+| `py:ruff:INP001` | 2,303 |
 | `py:ruff:S404` | 2,278 |
 | `py:ruff:FBT001` | 2,200 |
 | `py:ruff:PLC0415` | 2,055 |
@@ -42,7 +42,7 @@ The gate compares every counter independently against the merge base and the mer
 | `py:scb:verbose-or-return` | 1,585 |
 | `py:ruff:FBT003` | 1,567 |
 | `py:ruff:ARG005` | 1,510 |
-| `py:scb:raise-guard-ladder` | 1,475 |
+| `py:scb:raise-guard-ladder` | 1,476 |
 | `py:ruff:PLR6201` | 1,454 |
 | `py:scb:redundant-return-none` | 1,435 |
 | `py:scb:isinstance-guard-raise` | 1,334 |
@@ -55,8 +55,9 @@ The gate compares every counter independently against the merge base and the mer
 | `py:scb:dict-get-empty-list-default` | 1,147 |
 | `py:scb:consecutive-if-same-variable` | 1,146 |
 | `py:scb:defensive-validator-returnmix` | 1,144 |
-| `py:scb:defensive-fstring-raise-heavy` | 1,039 |
+| `py:scb:defensive-fstring-raise-heavy` | 1,040 |
 | `py:ruff:ISC004` | 1,008 |
+| `py:ruff:F401` | 976 |
 | `py:scb:verbose-and-return` | 902 |
 | `py:ruff:PLR0917` | 896 |
 | `py:scb:isinstance-bool-exclusion` | 888 |
@@ -158,14 +159,15 @@ The gate compares every counter independently against the merge base and the mer
 | `py:ruff:PT006` | 99 |
 | `py:scb:unnecessary-elif` | 99 |
 | `py:ruff:PTH105` | 98 |
-| `py:ruff:F401` | 97 |
 | `py:scb:verbose-dict-key-access` | 96 |
 | `py:ruff:C420` | 95 |
 | `py:ruff:FURB188` | 95 |
 | `py:ruff:PTH109` | 91 |
+| `py:ruff:N806` | 90 |
 | `py:ruff:TC001` | 84 |
 | `py:ruff:PLC0414` | 83 |
 | `py:ruff:RUF012` | 83 |
+| `py:ruff:F811` | 78 |
 | `py:scb:json-dumps-then-loads` | 75 |
 | `py:ruff:FURB110` | 74 |
 | `py:ruff:PLR1702` | 74 |
@@ -305,6 +307,7 @@ The gate compares every counter independently against the merge base and the mer
 | `ts/factory/require-test-files` | 12 |
 | `py:ruff:UP036` | 11 |
 | `py:scb:return-ternary-or-none` | 11 |
+| `py:ruff:B010` | 10 |
 | `py:ruff:S405` | 10 |
 | `py:ruff:FURB136` | 9 |
 | `py:ruff:RUF003` | 9 |
@@ -316,6 +319,7 @@ The gate compares every counter independently against the merge base and the mer
 | `py:scb:unnecessary-list-call` | 8 |
 | `py:scb:dict-get-default-none` | 7 |
 | `py:scb:manual-index-unpack` | 7 |
+| `py:ruff:N815` | 6 |
 | `py:ruff:PLR1730` | 6 |
 | `py:ruff:PT014` | 6 |
 | `py:ruff:PT030` | 6 |
@@ -363,6 +367,7 @@ The gate compares every counter independently against the merge base and the mer
 | `py:ruff:F821` | 2 |
 | `py:ruff:FURB148` | 2 |
 | `py:ruff:FURB152` | 2 |
+| `py:ruff:N818` | 2 |
 | `py:ruff:PERF403` | 2 |
 | `py:ruff:PT013` | 2 |
 | `py:ruff:PT022` | 2 |
@@ -375,6 +380,8 @@ The gate compares every counter independently against the merge base and the mer
 | `py:scb:pointless-bool-cast` | 2 |
 | `ts/anti-slop/no-known-value-widening` | 2 |
 | `ts/anti-slop/no-runtime-typeof` | 2 |
+| `py:ruff:B009` | 1 |
+| `py:ruff:F403` | 1 |
 | `py:ruff:FURB187` | 1 |
 | `py:ruff:ISC001` | 1 |
 | `py:ruff:PT008` | 1 |
@@ -388,6 +395,7 @@ The gate compares every counter independently against the merge base and the mer
 | `py:ruff:S103` | 1 |
 | `py:ruff:S112` | 1 |
 | `py:ruff:S306` | 1 |
+| `py:ruff:UP032` | 1 |
 | `py:scb:double-conversion-int-float` | 1 |
 | `py:scb:fetchone-none-check` | 1 |
 | `py:scb:int-float-coerce` | 1 |
@@ -412,39 +420,38 @@ Each listed rule has a count of zero.
 | --- | ---: |
 | `py:ruff:A001`, `py:ruff:A003`, `py:ruff:A004`, `py:ruff:A005`, `py:ruff:A006`, `py:ruff:AIR001`, `py:ruff:AIR002`, `py:ruff:AIR003`, `py:ruff:AIR004`, `py:ruff:AIR201`, `py:ruff:AIR202`, `py:ruff:AIR301`, `py:ruff:AIR302`, `py:ruff:AIR303`, `py:ruff:AIR304`, `py:ruff:AIR311`, `py:ruff:AIR312`, `py:ruff:AIR321` | 0 |
 | `py:ruff:ASYNC100`, `py:ruff:ASYNC105`, `py:ruff:ASYNC109`, `py:ruff:ASYNC110`, `py:ruff:ASYNC115`, `py:ruff:ASYNC116`, `py:ruff:ASYNC119`, `py:ruff:ASYNC210`, `py:ruff:ASYNC212`, `py:ruff:ASYNC220`, `py:ruff:ASYNC221`, `py:ruff:ASYNC222`, `py:ruff:ASYNC230`, `py:ruff:ASYNC240`, `py:ruff:ASYNC250`, `py:ruff:ASYNC251`, `py:ruff:ASYNC401`, `py:ruff:B002` | 0 |
-| `py:ruff:B003`, `py:ruff:B004`, `py:ruff:B005`, `py:ruff:B006`, `py:ruff:B007`, `py:ruff:B008`, `py:ruff:B009`, `py:ruff:B010`, `py:ruff:B011`, `py:ruff:B012`, `py:ruff:B013`, `py:ruff:B014`, `py:ruff:B015`, `py:ruff:B016`, `py:ruff:B017`, `py:ruff:B018`, `py:ruff:B019`, `py:ruff:B020` | 0 |
-| `py:ruff:B021`, `py:ruff:B022`, `py:ruff:B023`, `py:ruff:B024`, `py:ruff:B025`, `py:ruff:B026`, `py:ruff:B027`, `py:ruff:B028`, `py:ruff:B029`, `py:ruff:B030`, `py:ruff:B031`, `py:ruff:B032`, `py:ruff:B033`, `py:ruff:B034`, `py:ruff:B035`, `py:ruff:B039`, `py:ruff:B043`, `py:ruff:B901` | 0 |
-| `py:ruff:B904`, `py:ruff:B905`, `py:ruff:B909`, `py:ruff:B911`, `py:ruff:B912`, `py:ruff:C400`, `py:ruff:C402`, `py:ruff:C403`, `py:ruff:C404`, `py:ruff:C405`, `py:ruff:C406`, `py:ruff:C409`, `py:ruff:C410`, `py:ruff:C411`, `py:ruff:C413`, `py:ruff:C414`, `py:ruff:C415`, `py:ruff:C417` | 0 |
-| `py:ruff:C418`, `py:ruff:C419`, `py:ruff:COM819`, `py:ruff:DJ001`, `py:ruff:DJ003`, `py:ruff:DJ006`, `py:ruff:DJ007`, `py:ruff:DJ008`, `py:ruff:DJ012`, `py:ruff:DJ013`, `py:ruff:DOC102`, `py:ruff:DOC202`, `py:ruff:DOC403`, `py:ruff:DTZ002`, `py:ruff:DTZ003`, `py:ruff:DTZ004`, `py:ruff:DTZ006`, `py:ruff:DTZ012` | 0 |
-| `py:ruff:DTZ901`, `py:ruff:E711`, `py:ruff:E712`, `py:ruff:E713`, `py:ruff:E714`, `py:ruff:E721`, `py:ruff:E722`, `py:ruff:E741`, `py:ruff:E742`, `py:ruff:E743`, `py:ruff:EM103`, `py:ruff:EXE002`, `py:ruff:EXE003`, `py:ruff:EXE004`, `py:ruff:EXE005`, `py:ruff:F402`, `py:ruff:F403`, `py:ruff:F404` | 0 |
-| `py:ruff:F405`, `py:ruff:F406`, `py:ruff:F407`, `py:ruff:F501`, `py:ruff:F502`, `py:ruff:F503`, `py:ruff:F504`, `py:ruff:F505`, `py:ruff:F506`, `py:ruff:F507`, `py:ruff:F508`, `py:ruff:F509`, `py:ruff:F521`, `py:ruff:F522`, `py:ruff:F523`, `py:ruff:F524`, `py:ruff:F525`, `py:ruff:F541` | 0 |
-| `py:ruff:F601`, `py:ruff:F602`, `py:ruff:F621`, `py:ruff:F622`, `py:ruff:F631`, `py:ruff:F632`, `py:ruff:F633`, `py:ruff:F634`, `py:ruff:F701`, `py:ruff:F702`, `py:ruff:F704`, `py:ruff:F706`, `py:ruff:F707`, `py:ruff:F722`, `py:ruff:F811`, `py:ruff:F823`, `py:ruff:F841`, `py:ruff:F842` | 0 |
-| `py:ruff:F901`, `py:ruff:FA100`, `py:ruff:FA102`, `py:ruff:FAST001`, `py:ruff:FAST002`, `py:ruff:FAST003`, `py:ruff:FIX001`, `py:ruff:FIX003`, `py:ruff:FIX004`, `py:ruff:FURB116`, `py:ruff:FURB129`, `py:ruff:FURB131`, `py:ruff:FURB132`, `py:ruff:FURB145`, `py:ruff:FURB154`, `py:ruff:FURB161`, `py:ruff:FURB163`, `py:ruff:FURB164` | 0 |
-| `py:ruff:FURB166`, `py:ruff:FURB168`, `py:ruff:FURB169`, `py:ruff:FURB177`, `py:ruff:FURB180`, `py:ruff:FURB181`, `py:ruff:G001`, `py:ruff:G002`, `py:ruff:G003`, `py:ruff:G004`, `py:ruff:G010`, `py:ruff:G101`, `py:ruff:G201`, `py:ruff:G202`, `py:ruff:ICN002`, `py:ruff:ICN003`, `py:ruff:INT001`, `py:ruff:INT002` | 0 |
-| `py:ruff:INT003`, `py:ruff:ISC002`, `py:ruff:LOG001`, `py:ruff:LOG002`, `py:ruff:LOG004`, `py:ruff:LOG007`, `py:ruff:LOG009`, `py:ruff:LOG014`, `py:ruff:N801`, `py:ruff:N802`, `py:ruff:N803`, `py:ruff:N804`, `py:ruff:N805`, `py:ruff:N806`, `py:ruff:N807`, `py:ruff:N811`, `py:ruff:N812`, `py:ruff:N813` | 0 |
-| `py:ruff:N814`, `py:ruff:N815`, `py:ruff:N816`, `py:ruff:N817`, `py:ruff:N818`, `py:ruff:N999`, `py:ruff:NPY001`, `py:ruff:NPY002`, `py:ruff:NPY003`, `py:ruff:NPY201`, `py:ruff:PD002`, `py:ruff:PD003`, `py:ruff:PD004`, `py:ruff:PD007`, `py:ruff:PD008`, `py:ruff:PD009`, `py:ruff:PD010`, `py:ruff:PD011` | 0 |
-| `py:ruff:PD012`, `py:ruff:PD013`, `py:ruff:PD015`, `py:ruff:PD101`, `py:ruff:PERF101`, `py:ruff:PERF203`, `py:ruff:PGH003`, `py:ruff:PGH004`, `py:ruff:PGH005`, `py:ruff:PIE794`, `py:ruff:PIE796`, `py:ruff:PIE800`, `py:ruff:PLC0105`, `py:ruff:PLC0131`, `py:ruff:PLC0132`, `py:ruff:PLC0205`, `py:ruff:PLC0208`, `py:ruff:PLC1802` | 0 |
-| `py:ruff:PLC2401`, `py:ruff:PLC2403`, `py:ruff:PLC2801`, `py:ruff:PLC3002`, `py:ruff:PLE0100`, `py:ruff:PLE0101`, `py:ruff:PLE0115`, `py:ruff:PLE0116`, `py:ruff:PLE0117`, `py:ruff:PLE0118`, `py:ruff:PLE0211`, `py:ruff:PLE0237`, `py:ruff:PLE0241`, `py:ruff:PLE0302`, `py:ruff:PLE0303`, `py:ruff:PLE0304`, `py:ruff:PLE0305`, `py:ruff:PLE0307` | 0 |
-| `py:ruff:PLE0308`, `py:ruff:PLE0309`, `py:ruff:PLE0604`, `py:ruff:PLE0605`, `py:ruff:PLE0643`, `py:ruff:PLE0704`, `py:ruff:PLE1132`, `py:ruff:PLE1141`, `py:ruff:PLE1142`, `py:ruff:PLE1205`, `py:ruff:PLE1206`, `py:ruff:PLE1300`, `py:ruff:PLE1307`, `py:ruff:PLE1310`, `py:ruff:PLE1507`, `py:ruff:PLE1519`, `py:ruff:PLE1520`, `py:ruff:PLE1700` | 0 |
-| `py:ruff:PLE2502`, `py:ruff:PLE2510`, `py:ruff:PLE2512`, `py:ruff:PLE2513`, `py:ruff:PLE2514`, `py:ruff:PLE2515`, `py:ruff:PLE4703`, `py:ruff:PLR0133`, `py:ruff:PLR0202`, `py:ruff:PLR0203`, `py:ruff:PLR0206`, `py:ruff:PLR1704`, `py:ruff:PLR1708`, `py:ruff:PLR1712`, `py:ruff:PLR1716`, `py:ruff:PLR1722`, `py:ruff:PLR1733`, `py:ruff:PLR1736` | 0 |
-| `py:ruff:PLR2044`, `py:ruff:PLW0120`, `py:ruff:PLW0127`, `py:ruff:PLW0128`, `py:ruff:PLW0129`, `py:ruff:PLW0131`, `py:ruff:PLW0133`, `py:ruff:PLW0177`, `py:ruff:PLW0211`, `py:ruff:PLW0244`, `py:ruff:PLW0245`, `py:ruff:PLW0406`, `py:ruff:PLW0602`, `py:ruff:PLW0604`, `py:ruff:PLW0642`, `py:ruff:PLW0711`, `py:ruff:PLW1501`, `py:ruff:PLW1507` | 0 |
-| `py:ruff:PLW1508`, `py:ruff:PLW1509`, `py:ruff:PLW1641`, `py:ruff:PLW2101`, `py:ruff:PLW3201`, `py:ruff:PLW3301`, `py:ruff:PT002`, `py:ruff:PT003`, `py:ruff:PT010`, `py:ruff:PT015`, `py:ruff:PT016`, `py:ruff:PT020`, `py:ruff:PT021`, `py:ruff:PT023`, `py:ruff:PT024`, `py:ruff:PT025`, `py:ruff:PT026`, `py:ruff:PT027` | 0 |
-| `py:ruff:PT029`, `py:ruff:PT031`, `py:ruff:PTH102`, `py:ruff:PTH106`, `py:ruff:PTH124`, `py:ruff:PTH202`, `py:ruff:PTH203`, `py:ruff:PTH204`, `py:ruff:PTH205`, `py:ruff:PTH206`, `py:ruff:PTH210`, `py:ruff:PYI001`, `py:ruff:PYI002`, `py:ruff:PYI003`, `py:ruff:PYI004`, `py:ruff:PYI005`, `py:ruff:PYI006`, `py:ruff:PYI007` | 0 |
-| `py:ruff:PYI008`, `py:ruff:PYI009`, `py:ruff:PYI010`, `py:ruff:PYI011`, `py:ruff:PYI012`, `py:ruff:PYI013`, `py:ruff:PYI014`, `py:ruff:PYI015`, `py:ruff:PYI016`, `py:ruff:PYI017`, `py:ruff:PYI018`, `py:ruff:PYI019`, `py:ruff:PYI020`, `py:ruff:PYI021`, `py:ruff:PYI024`, `py:ruff:PYI025`, `py:ruff:PYI026`, `py:ruff:PYI029` | 0 |
-| `py:ruff:PYI030`, `py:ruff:PYI032`, `py:ruff:PYI033`, `py:ruff:PYI035`, `py:ruff:PYI042`, `py:ruff:PYI043`, `py:ruff:PYI044`, `py:ruff:PYI045`, `py:ruff:PYI046`, `py:ruff:PYI047`, `py:ruff:PYI048`, `py:ruff:PYI049`, `py:ruff:PYI050`, `py:ruff:PYI051`, `py:ruff:PYI052`, `py:ruff:PYI053`, `py:ruff:PYI054`, `py:ruff:PYI056` | 0 |
-| `py:ruff:PYI057`, `py:ruff:PYI058`, `py:ruff:PYI059`, `py:ruff:PYI061`, `py:ruff:PYI062`, `py:ruff:PYI063`, `py:ruff:PYI064`, `py:ruff:PYI066`, `py:ruff:Q001`, `py:ruff:Q002`, `py:ruff:Q004`, `py:ruff:RET502`, `py:ruff:RET506`, `py:ruff:RET508`, `py:ruff:RSE102`, `py:ruff:RUF006`, `py:ruff:RUF008`, `py:ruff:RUF013` | 0 |
-| `py:ruff:RUF016`, `py:ruff:RUF017`, `py:ruff:RUF018`, `py:ruff:RUF020`, `py:ruff:RUF024`, `py:ruff:RUF026`, `py:ruff:RUF029`, `py:ruff:RUF030`, `py:ruff:RUF032`, `py:ruff:RUF033`, `py:ruff:RUF034`, `py:ruff:RUF037`, `py:ruff:RUF038`, `py:ruff:RUF040`, `py:ruff:RUF041`, `py:ruff:RUF045`, `py:ruff:RUF046`, `py:ruff:RUF047` | 0 |
-| `py:ruff:RUF048`, `py:ruff:RUF049`, `py:ruff:RUF050`, `py:ruff:RUF051`, `py:ruff:RUF053`, `py:ruff:RUF054`, `py:ruff:RUF057`, `py:ruff:RUF058`, `py:ruff:RUF060`, `py:ruff:RUF061`, `py:ruff:RUF063`, `py:ruff:RUF064`, `py:ruff:RUF065`, `py:ruff:RUF066`, `py:ruff:RUF067`, `py:ruff:RUF068`, `py:ruff:RUF070`, `py:ruff:RUF071` | 0 |
-| `py:ruff:RUF072`, `py:ruff:RUF073`, `py:ruff:RUF074`, `py:ruff:RUF075`, `py:ruff:RUF077`, `py:ruff:RUF101`, `py:ruff:RUF102`, `py:ruff:RUF103`, `py:ruff:RUF104`, `py:ruff:RUF106`, `py:ruff:RUF200`, `py:ruff:RUF201`, `py:ruff:RUF202`, `py:ruff:S104`, `py:ruff:S107`, `py:ruff:S113`, `py:ruff:S201`, `py:ruff:S202` | 0 |
-| `py:ruff:S301`, `py:ruff:S302`, `py:ruff:S303`, `py:ruff:S304`, `py:ruff:S305`, `py:ruff:S307`, `py:ruff:S308`, `py:ruff:S312`, `py:ruff:S313`, `py:ruff:S315`, `py:ruff:S316`, `py:ruff:S317`, `py:ruff:S318`, `py:ruff:S319`, `py:ruff:S321`, `py:ruff:S323`, `py:ruff:S401`, `py:ruff:S402` | 0 |
-| `py:ruff:S403`, `py:ruff:S406`, `py:ruff:S407`, `py:ruff:S408`, `py:ruff:S409`, `py:ruff:S411`, `py:ruff:S412`, `py:ruff:S413`, `py:ruff:S415`, `py:ruff:S501`, `py:ruff:S502`, `py:ruff:S503`, `py:ruff:S504`, `py:ruff:S505`, `py:ruff:S507`, `py:ruff:S508`, `py:ruff:S509`, `py:ruff:S601` | 0 |
-| `py:ruff:S602`, `py:ruff:S609`, `py:ruff:S610`, `py:ruff:S611`, `py:ruff:S612`, `py:ruff:S701`, `py:ruff:S702`, `py:ruff:S704`, `py:ruff:SIM101`, `py:ruff:SIM107`, `py:ruff:SIM109`, `py:ruff:SIM112`, `py:ruff:SIM116`, `py:ruff:SIM201`, `py:ruff:SIM202`, `py:ruff:SIM208`, `py:ruff:SIM210`, `py:ruff:SIM211` | 0 |
-| `py:ruff:SIM212`, `py:ruff:SIM220`, `py:ruff:SIM221`, `py:ruff:SIM222`, `py:ruff:SIM223`, `py:ruff:SIM911`, `py:ruff:SLOT001`, `py:ruff:SLOT002`, `py:ruff:T100`, `py:ruff:TC004`, `py:ruff:TC007`, `py:ruff:TC008`, `py:ruff:TC010`, `py:ruff:TD001`, `py:ruff:TD004`, `py:ruff:TD005`, `py:ruff:TD006`, `py:ruff:TD007` | 0 |
-| `py:ruff:TID251`, `py:ruff:TID253`, `py:ruff:TRY002`, `py:ruff:TRY201`, `py:ruff:TRY203`, `py:ruff:TRY401`, `py:ruff:UP001`, `py:ruff:UP003`, `py:ruff:UP004`, `py:ruff:UP005`, `py:ruff:UP006`, `py:ruff:UP007`, `py:ruff:UP008`, `py:ruff:UP009`, `py:ruff:UP010`, `py:ruff:UP011`, `py:ruff:UP012`, `py:ruff:UP013` | 0 |
-| `py:ruff:UP014`, `py:ruff:UP015`, `py:ruff:UP018`, `py:ruff:UP019`, `py:ruff:UP020`, `py:ruff:UP021`, `py:ruff:UP022`, `py:ruff:UP023`, `py:ruff:UP024`, `py:ruff:UP025`, `py:ruff:UP026`, `py:ruff:UP028`, `py:ruff:UP029`, `py:ruff:UP030`, `py:ruff:UP031`, `py:ruff:UP032`, `py:ruff:UP033`, `py:ruff:UP034` | 0 |
-| `py:ruff:UP035`, `py:ruff:UP037`, `py:ruff:UP039`, `py:ruff:UP040`, `py:ruff:UP041`, `py:ruff:UP043`, `py:ruff:UP044`, `py:ruff:UP045`, `py:ruff:UP046`, `py:ruff:UP047`, `py:ruff:UP048`, `py:ruff:UP049`, `py:ruff:UP050`, `py:ruff:UP051`, `py:ruff:YTT101`, `py:ruff:YTT102`, `py:ruff:YTT103`, `py:ruff:YTT201` | 0 |
-| `py:ruff:YTT202`, `py:ruff:YTT203`, `py:ruff:YTT204`, `py:ruff:YTT301`, `py:ruff:YTT302`, `py:ruff:YTT303`, `py:scb:bool-comparison`, `py:scb:boolean-return-if-else`, `py:scb:chained-comparison-opportunity`, `py:scb:check-key-in-dict-keys`, `py:scb:comprehension-used-but-ignored-result`, `py:scb:dataclass-tagged-union-discriminator`, `py:scb:defensive-or-empty`, `py:scb:dict-get-empty-string-default`, `py:scb:duplicate-regex-return`, `py:scb:duplicate-tuple-return-branches`, `py:scb:duplicate-wrapper-return-branches`, `py:scb:duplicated-if-condition` | 0 |
-| `py:scb:except-oserror-ioerror-pair`, `py:scb:fixed-chunk-file-hash`, `py:scb:identity-dict-comprehension`, `py:scb:isinstance-then-bound-check`, `py:scb:items-unused-key`, `py:scb:items-unused-value`, `py:scb:legacy-typing-capitalized-imports`, `py:scb:list-self-concat`, `py:scb:list-wrap-list`, `py:scb:listcomp-in-builtin-call`, `py:scb:manual-bool-str-parse`, `py:scb:manual-dict-get-assign`, `py:scb:manual-float-dot-check`, `py:scb:manual-min-max`, `py:scb:manual-quote-strip`, `py:scb:manual-removeprefix-replace`, `py:scb:manual-set-union-loop`, `py:scb:multiple-isinstance-or` | 0 |
-| `py:scb:mutual-isinstance-or-and`, `py:scb:nested-attribute-guard-chain`, `py:scb:optional-param-self-getter-fallback`, `py:scb:oswalk-relpath-sep-replace`, `py:scb:pointless-lambda-call`, `py:scb:redundant-blank-check`, `py:scb:redundant-bool-in-condition`, `py:scb:redundant-bool-ternary`, `py:scb:set-literal-list`, `py:scb:sorted-key-indexed-dict-comprehension`, `py:scb:sorted-list-comprehension-wrap`, `py:scb:stdout-or-if-stdout`, `py:scb:swallow-exception-pass-multi-stmt`, `py:scb:tokenizer-char-append-branch`, `py:scb:unnecessary-cast-str`, `py:scb:unnecessary-else-raise`, `py:scb:value-compare-return-ladder`, `py:scb:verbose-missing-remove-loop` | 0 |
-| `py:scb:verbose-sorted-list`, `py:scb:verbose-string-concat-str`, `ts/anti-slop/no-chained-type-assertions`, `ts/anti-slop/no-module-mocking`, `ts/anti-slop/no-object-parameters`, `ts/anti-slop/no-reduce-accumulator-copy`, `ts/anti-slop/no-reflect-apply`, `ts/anti-slop/no-reflect-get`, `ts/anti-slop/no-shape-in-symbol-names`, `ts/anti-slop/no-unknown-parameters`, `ts/anti-slop/no-unknown-returns`, `ts/anti-slop/no-unknown-type-aliases`, `ts/anti-slop/no-unsafe-dictionary-type`, `ts/anti-slop/no-widen-then-assert`, `ts/factory/enum-file-organization`, `ts/factory/no-exported-function-expressions`, `ts/factory/no-log-exception-with-throw`, `ts/factory/test-file-location` | 0 |
-| `ts/factory/test-utils-organization`, `ts/oxc/no-accumulating-spread` | 0 |
+| `py:ruff:B003`, `py:ruff:B004`, `py:ruff:B005`, `py:ruff:B006`, `py:ruff:B007`, `py:ruff:B008`, `py:ruff:B011`, `py:ruff:B012`, `py:ruff:B013`, `py:ruff:B014`, `py:ruff:B015`, `py:ruff:B016`, `py:ruff:B017`, `py:ruff:B018`, `py:ruff:B019`, `py:ruff:B020`, `py:ruff:B021`, `py:ruff:B022` | 0 |
+| `py:ruff:B023`, `py:ruff:B024`, `py:ruff:B025`, `py:ruff:B026`, `py:ruff:B027`, `py:ruff:B028`, `py:ruff:B029`, `py:ruff:B030`, `py:ruff:B031`, `py:ruff:B032`, `py:ruff:B033`, `py:ruff:B034`, `py:ruff:B035`, `py:ruff:B039`, `py:ruff:B043`, `py:ruff:B901`, `py:ruff:B904`, `py:ruff:B905` | 0 |
+| `py:ruff:B909`, `py:ruff:B911`, `py:ruff:B912`, `py:ruff:C400`, `py:ruff:C402`, `py:ruff:C403`, `py:ruff:C404`, `py:ruff:C405`, `py:ruff:C406`, `py:ruff:C409`, `py:ruff:C410`, `py:ruff:C411`, `py:ruff:C413`, `py:ruff:C414`, `py:ruff:C415`, `py:ruff:C417`, `py:ruff:C418`, `py:ruff:C419` | 0 |
+| `py:ruff:COM819`, `py:ruff:DJ001`, `py:ruff:DJ003`, `py:ruff:DJ006`, `py:ruff:DJ007`, `py:ruff:DJ008`, `py:ruff:DJ012`, `py:ruff:DJ013`, `py:ruff:DOC102`, `py:ruff:DOC202`, `py:ruff:DOC403`, `py:ruff:DTZ002`, `py:ruff:DTZ003`, `py:ruff:DTZ004`, `py:ruff:DTZ006`, `py:ruff:DTZ012`, `py:ruff:DTZ901`, `py:ruff:E711` | 0 |
+| `py:ruff:E712`, `py:ruff:E713`, `py:ruff:E714`, `py:ruff:E721`, `py:ruff:E722`, `py:ruff:E741`, `py:ruff:E742`, `py:ruff:E743`, `py:ruff:EM103`, `py:ruff:EXE002`, `py:ruff:EXE003`, `py:ruff:EXE004`, `py:ruff:EXE005`, `py:ruff:F402`, `py:ruff:F404`, `py:ruff:F405`, `py:ruff:F406`, `py:ruff:F407` | 0 |
+| `py:ruff:F501`, `py:ruff:F502`, `py:ruff:F503`, `py:ruff:F504`, `py:ruff:F505`, `py:ruff:F506`, `py:ruff:F507`, `py:ruff:F508`, `py:ruff:F509`, `py:ruff:F521`, `py:ruff:F522`, `py:ruff:F523`, `py:ruff:F524`, `py:ruff:F525`, `py:ruff:F541`, `py:ruff:F601`, `py:ruff:F602`, `py:ruff:F621` | 0 |
+| `py:ruff:F622`, `py:ruff:F631`, `py:ruff:F632`, `py:ruff:F633`, `py:ruff:F634`, `py:ruff:F701`, `py:ruff:F702`, `py:ruff:F704`, `py:ruff:F706`, `py:ruff:F707`, `py:ruff:F722`, `py:ruff:F823`, `py:ruff:F841`, `py:ruff:F842`, `py:ruff:F901`, `py:ruff:FA100`, `py:ruff:FA102`, `py:ruff:FAST001` | 0 |
+| `py:ruff:FAST002`, `py:ruff:FAST003`, `py:ruff:FIX001`, `py:ruff:FIX003`, `py:ruff:FIX004`, `py:ruff:FURB116`, `py:ruff:FURB129`, `py:ruff:FURB131`, `py:ruff:FURB132`, `py:ruff:FURB145`, `py:ruff:FURB154`, `py:ruff:FURB161`, `py:ruff:FURB163`, `py:ruff:FURB164`, `py:ruff:FURB166`, `py:ruff:FURB168`, `py:ruff:FURB169`, `py:ruff:FURB177` | 0 |
+| `py:ruff:FURB180`, `py:ruff:FURB181`, `py:ruff:G001`, `py:ruff:G002`, `py:ruff:G003`, `py:ruff:G004`, `py:ruff:G010`, `py:ruff:G101`, `py:ruff:G201`, `py:ruff:G202`, `py:ruff:ICN002`, `py:ruff:ICN003`, `py:ruff:INT001`, `py:ruff:INT002`, `py:ruff:INT003`, `py:ruff:ISC002`, `py:ruff:LOG001`, `py:ruff:LOG002` | 0 |
+| `py:ruff:LOG004`, `py:ruff:LOG007`, `py:ruff:LOG009`, `py:ruff:LOG014`, `py:ruff:N801`, `py:ruff:N802`, `py:ruff:N803`, `py:ruff:N804`, `py:ruff:N805`, `py:ruff:N807`, `py:ruff:N811`, `py:ruff:N812`, `py:ruff:N813`, `py:ruff:N814`, `py:ruff:N816`, `py:ruff:N817`, `py:ruff:N999`, `py:ruff:NPY001` | 0 |
+| `py:ruff:NPY002`, `py:ruff:NPY003`, `py:ruff:NPY201`, `py:ruff:PD002`, `py:ruff:PD003`, `py:ruff:PD004`, `py:ruff:PD007`, `py:ruff:PD008`, `py:ruff:PD009`, `py:ruff:PD010`, `py:ruff:PD011`, `py:ruff:PD012`, `py:ruff:PD013`, `py:ruff:PD015`, `py:ruff:PD101`, `py:ruff:PERF101`, `py:ruff:PERF203`, `py:ruff:PGH003` | 0 |
+| `py:ruff:PGH004`, `py:ruff:PGH005`, `py:ruff:PIE794`, `py:ruff:PIE796`, `py:ruff:PIE800`, `py:ruff:PLC0105`, `py:ruff:PLC0131`, `py:ruff:PLC0132`, `py:ruff:PLC0205`, `py:ruff:PLC0208`, `py:ruff:PLC1802`, `py:ruff:PLC2401`, `py:ruff:PLC2403`, `py:ruff:PLC2801`, `py:ruff:PLC3002`, `py:ruff:PLE0100`, `py:ruff:PLE0101`, `py:ruff:PLE0115` | 0 |
+| `py:ruff:PLE0116`, `py:ruff:PLE0117`, `py:ruff:PLE0118`, `py:ruff:PLE0211`, `py:ruff:PLE0237`, `py:ruff:PLE0241`, `py:ruff:PLE0302`, `py:ruff:PLE0303`, `py:ruff:PLE0304`, `py:ruff:PLE0305`, `py:ruff:PLE0307`, `py:ruff:PLE0308`, `py:ruff:PLE0309`, `py:ruff:PLE0604`, `py:ruff:PLE0605`, `py:ruff:PLE0643`, `py:ruff:PLE0704`, `py:ruff:PLE1132` | 0 |
+| `py:ruff:PLE1141`, `py:ruff:PLE1142`, `py:ruff:PLE1205`, `py:ruff:PLE1206`, `py:ruff:PLE1300`, `py:ruff:PLE1307`, `py:ruff:PLE1310`, `py:ruff:PLE1507`, `py:ruff:PLE1519`, `py:ruff:PLE1520`, `py:ruff:PLE1700`, `py:ruff:PLE2502`, `py:ruff:PLE2510`, `py:ruff:PLE2512`, `py:ruff:PLE2513`, `py:ruff:PLE2514`, `py:ruff:PLE2515`, `py:ruff:PLE4703` | 0 |
+| `py:ruff:PLR0133`, `py:ruff:PLR0202`, `py:ruff:PLR0203`, `py:ruff:PLR0206`, `py:ruff:PLR1704`, `py:ruff:PLR1708`, `py:ruff:PLR1712`, `py:ruff:PLR1716`, `py:ruff:PLR1722`, `py:ruff:PLR1733`, `py:ruff:PLR1736`, `py:ruff:PLR2044`, `py:ruff:PLW0120`, `py:ruff:PLW0127`, `py:ruff:PLW0128`, `py:ruff:PLW0129`, `py:ruff:PLW0131`, `py:ruff:PLW0133` | 0 |
+| `py:ruff:PLW0177`, `py:ruff:PLW0211`, `py:ruff:PLW0244`, `py:ruff:PLW0245`, `py:ruff:PLW0406`, `py:ruff:PLW0602`, `py:ruff:PLW0604`, `py:ruff:PLW0642`, `py:ruff:PLW0711`, `py:ruff:PLW1501`, `py:ruff:PLW1507`, `py:ruff:PLW1508`, `py:ruff:PLW1509`, `py:ruff:PLW1641`, `py:ruff:PLW2101`, `py:ruff:PLW3201`, `py:ruff:PLW3301`, `py:ruff:PT002` | 0 |
+| `py:ruff:PT003`, `py:ruff:PT010`, `py:ruff:PT015`, `py:ruff:PT016`, `py:ruff:PT020`, `py:ruff:PT021`, `py:ruff:PT023`, `py:ruff:PT024`, `py:ruff:PT025`, `py:ruff:PT026`, `py:ruff:PT027`, `py:ruff:PT029`, `py:ruff:PT031`, `py:ruff:PTH102`, `py:ruff:PTH106`, `py:ruff:PTH124`, `py:ruff:PTH202`, `py:ruff:PTH203` | 0 |
+| `py:ruff:PTH204`, `py:ruff:PTH205`, `py:ruff:PTH206`, `py:ruff:PTH210`, `py:ruff:PYI001`, `py:ruff:PYI002`, `py:ruff:PYI003`, `py:ruff:PYI004`, `py:ruff:PYI005`, `py:ruff:PYI006`, `py:ruff:PYI007`, `py:ruff:PYI008`, `py:ruff:PYI009`, `py:ruff:PYI010`, `py:ruff:PYI011`, `py:ruff:PYI012`, `py:ruff:PYI013`, `py:ruff:PYI014` | 0 |
+| `py:ruff:PYI015`, `py:ruff:PYI016`, `py:ruff:PYI017`, `py:ruff:PYI018`, `py:ruff:PYI019`, `py:ruff:PYI020`, `py:ruff:PYI021`, `py:ruff:PYI024`, `py:ruff:PYI025`, `py:ruff:PYI026`, `py:ruff:PYI029`, `py:ruff:PYI030`, `py:ruff:PYI032`, `py:ruff:PYI033`, `py:ruff:PYI035`, `py:ruff:PYI042`, `py:ruff:PYI043`, `py:ruff:PYI044` | 0 |
+| `py:ruff:PYI045`, `py:ruff:PYI046`, `py:ruff:PYI047`, `py:ruff:PYI048`, `py:ruff:PYI049`, `py:ruff:PYI050`, `py:ruff:PYI051`, `py:ruff:PYI052`, `py:ruff:PYI053`, `py:ruff:PYI054`, `py:ruff:PYI056`, `py:ruff:PYI057`, `py:ruff:PYI058`, `py:ruff:PYI059`, `py:ruff:PYI061`, `py:ruff:PYI062`, `py:ruff:PYI063`, `py:ruff:PYI064` | 0 |
+| `py:ruff:PYI066`, `py:ruff:Q001`, `py:ruff:Q002`, `py:ruff:Q004`, `py:ruff:RET502`, `py:ruff:RET506`, `py:ruff:RET508`, `py:ruff:RSE102`, `py:ruff:RUF006`, `py:ruff:RUF008`, `py:ruff:RUF013`, `py:ruff:RUF016`, `py:ruff:RUF017`, `py:ruff:RUF018`, `py:ruff:RUF020`, `py:ruff:RUF024`, `py:ruff:RUF026`, `py:ruff:RUF029` | 0 |
+| `py:ruff:RUF030`, `py:ruff:RUF032`, `py:ruff:RUF033`, `py:ruff:RUF034`, `py:ruff:RUF037`, `py:ruff:RUF038`, `py:ruff:RUF040`, `py:ruff:RUF041`, `py:ruff:RUF045`, `py:ruff:RUF046`, `py:ruff:RUF047`, `py:ruff:RUF048`, `py:ruff:RUF049`, `py:ruff:RUF050`, `py:ruff:RUF051`, `py:ruff:RUF053`, `py:ruff:RUF054`, `py:ruff:RUF057` | 0 |
+| `py:ruff:RUF058`, `py:ruff:RUF060`, `py:ruff:RUF061`, `py:ruff:RUF063`, `py:ruff:RUF064`, `py:ruff:RUF065`, `py:ruff:RUF066`, `py:ruff:RUF067`, `py:ruff:RUF068`, `py:ruff:RUF070`, `py:ruff:RUF071`, `py:ruff:RUF072`, `py:ruff:RUF073`, `py:ruff:RUF074`, `py:ruff:RUF075`, `py:ruff:RUF077`, `py:ruff:RUF101`, `py:ruff:RUF102` | 0 |
+| `py:ruff:RUF103`, `py:ruff:RUF104`, `py:ruff:RUF106`, `py:ruff:RUF200`, `py:ruff:RUF201`, `py:ruff:RUF202`, `py:ruff:S104`, `py:ruff:S107`, `py:ruff:S113`, `py:ruff:S201`, `py:ruff:S202`, `py:ruff:S301`, `py:ruff:S302`, `py:ruff:S303`, `py:ruff:S304`, `py:ruff:S305`, `py:ruff:S307`, `py:ruff:S308` | 0 |
+| `py:ruff:S312`, `py:ruff:S313`, `py:ruff:S315`, `py:ruff:S316`, `py:ruff:S317`, `py:ruff:S318`, `py:ruff:S319`, `py:ruff:S321`, `py:ruff:S323`, `py:ruff:S401`, `py:ruff:S402`, `py:ruff:S403`, `py:ruff:S406`, `py:ruff:S407`, `py:ruff:S408`, `py:ruff:S409`, `py:ruff:S411`, `py:ruff:S412` | 0 |
+| `py:ruff:S413`, `py:ruff:S415`, `py:ruff:S501`, `py:ruff:S502`, `py:ruff:S503`, `py:ruff:S504`, `py:ruff:S505`, `py:ruff:S507`, `py:ruff:S508`, `py:ruff:S509`, `py:ruff:S601`, `py:ruff:S602`, `py:ruff:S609`, `py:ruff:S610`, `py:ruff:S611`, `py:ruff:S612`, `py:ruff:S701`, `py:ruff:S702` | 0 |
+| `py:ruff:S704`, `py:ruff:SIM101`, `py:ruff:SIM107`, `py:ruff:SIM109`, `py:ruff:SIM112`, `py:ruff:SIM116`, `py:ruff:SIM201`, `py:ruff:SIM202`, `py:ruff:SIM208`, `py:ruff:SIM210`, `py:ruff:SIM211`, `py:ruff:SIM212`, `py:ruff:SIM220`, `py:ruff:SIM221`, `py:ruff:SIM222`, `py:ruff:SIM223`, `py:ruff:SIM911`, `py:ruff:SLOT001` | 0 |
+| `py:ruff:SLOT002`, `py:ruff:T100`, `py:ruff:TC004`, `py:ruff:TC007`, `py:ruff:TC008`, `py:ruff:TC010`, `py:ruff:TD001`, `py:ruff:TD004`, `py:ruff:TD005`, `py:ruff:TD006`, `py:ruff:TD007`, `py:ruff:TID251`, `py:ruff:TID253`, `py:ruff:TRY002`, `py:ruff:TRY201`, `py:ruff:TRY203`, `py:ruff:TRY401`, `py:ruff:UP001` | 0 |
+| `py:ruff:UP003`, `py:ruff:UP004`, `py:ruff:UP005`, `py:ruff:UP006`, `py:ruff:UP007`, `py:ruff:UP008`, `py:ruff:UP009`, `py:ruff:UP010`, `py:ruff:UP011`, `py:ruff:UP012`, `py:ruff:UP013`, `py:ruff:UP014`, `py:ruff:UP015`, `py:ruff:UP018`, `py:ruff:UP019`, `py:ruff:UP020`, `py:ruff:UP021`, `py:ruff:UP022` | 0 |
+| `py:ruff:UP023`, `py:ruff:UP024`, `py:ruff:UP025`, `py:ruff:UP026`, `py:ruff:UP028`, `py:ruff:UP029`, `py:ruff:UP030`, `py:ruff:UP031`, `py:ruff:UP033`, `py:ruff:UP034`, `py:ruff:UP035`, `py:ruff:UP037`, `py:ruff:UP039`, `py:ruff:UP040`, `py:ruff:UP041`, `py:ruff:UP043`, `py:ruff:UP044`, `py:ruff:UP045` | 0 |
+| `py:ruff:UP046`, `py:ruff:UP047`, `py:ruff:UP048`, `py:ruff:UP049`, `py:ruff:UP050`, `py:ruff:UP051`, `py:ruff:YTT101`, `py:ruff:YTT102`, `py:ruff:YTT103`, `py:ruff:YTT201`, `py:ruff:YTT202`, `py:ruff:YTT203`, `py:ruff:YTT204`, `py:ruff:YTT301`, `py:ruff:YTT302`, `py:ruff:YTT303`, `py:scb:bool-comparison`, `py:scb:boolean-return-if-else` | 0 |
+| `py:scb:chained-comparison-opportunity`, `py:scb:check-key-in-dict-keys`, `py:scb:comprehension-used-but-ignored-result`, `py:scb:dataclass-tagged-union-discriminator`, `py:scb:defensive-or-empty`, `py:scb:dict-get-empty-string-default`, `py:scb:duplicate-regex-return`, `py:scb:duplicate-tuple-return-branches`, `py:scb:duplicate-wrapper-return-branches`, `py:scb:duplicated-if-condition`, `py:scb:except-oserror-ioerror-pair`, `py:scb:fixed-chunk-file-hash`, `py:scb:identity-dict-comprehension`, `py:scb:isinstance-then-bound-check`, `py:scb:items-unused-key`, `py:scb:items-unused-value`, `py:scb:legacy-typing-capitalized-imports`, `py:scb:list-self-concat` | 0 |
+| `py:scb:list-wrap-list`, `py:scb:listcomp-in-builtin-call`, `py:scb:manual-bool-str-parse`, `py:scb:manual-dict-get-assign`, `py:scb:manual-float-dot-check`, `py:scb:manual-min-max`, `py:scb:manual-quote-strip`, `py:scb:manual-removeprefix-replace`, `py:scb:manual-set-union-loop`, `py:scb:multiple-isinstance-or`, `py:scb:mutual-isinstance-or-and`, `py:scb:nested-attribute-guard-chain`, `py:scb:optional-param-self-getter-fallback`, `py:scb:oswalk-relpath-sep-replace`, `py:scb:pointless-lambda-call`, `py:scb:redundant-blank-check`, `py:scb:redundant-bool-in-condition`, `py:scb:redundant-bool-ternary` | 0 |
+| `py:scb:set-literal-list`, `py:scb:sorted-key-indexed-dict-comprehension`, `py:scb:sorted-list-comprehension-wrap`, `py:scb:stdout-or-if-stdout`, `py:scb:swallow-exception-pass-multi-stmt`, `py:scb:tokenizer-char-append-branch`, `py:scb:unnecessary-cast-str`, `py:scb:unnecessary-else-raise`, `py:scb:value-compare-return-ladder`, `py:scb:verbose-missing-remove-loop`, `py:scb:verbose-sorted-list`, `py:scb:verbose-string-concat-str`, `ts/anti-slop/no-chained-type-assertions`, `ts/anti-slop/no-module-mocking`, `ts/anti-slop/no-object-parameters`, `ts/anti-slop/no-reduce-accumulator-copy`, `ts/anti-slop/no-reflect-apply`, `ts/anti-slop/no-reflect-get` | 0 |
+| `ts/anti-slop/no-shape-in-symbol-names`, `ts/anti-slop/no-unknown-parameters`, `ts/anti-slop/no-unknown-returns`, `ts/anti-slop/no-unknown-type-aliases`, `ts/anti-slop/no-unsafe-dictionary-type`, `ts/anti-slop/no-widen-then-assert`, `ts/factory/enum-file-organization`, `ts/factory/no-exported-function-expressions`, `ts/factory/no-log-exception-with-throw`, `ts/factory/test-file-location`, `ts/factory/test-utils-organization`, `ts/oxc/no-accumulating-spread` | 0 |
