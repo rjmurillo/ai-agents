@@ -115,24 +115,30 @@ def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> Non
     The group kill runs only when ``_own_child_group`` names a safe group. Otherwise
     only ``child.kill()`` runs, and a hook left in a group whose leader was reaped
     lives on: a missed group kill is recoverable, a kill of the wrong group is not.
+    A refusal note goes to stderr after ``child.kill()``, so a stalled stderr pipe
+    cannot delay the kill.
     """
+    note = ""
     if cancel is not None:
         cancel.defer()
-        pgid = _own_child_group(child)
+        pgid, note = _own_child_group(child)
         if pgid is not None:
             with contextlib.suppress(OSError):  # ESRCH: gone; EPERM: only zombies left
                 os.killpg(pgid, signal.SIGKILL)
     child.kill()
+    if note:
+        with contextlib.suppress(OSError):  # os.write is safe in a signal handler; print is not
+            os.write(2, note.encode())
     if os.name == "nt":  # pragma: no cover - join the reader threads, as subprocess.run does
         child.communicate()
 
 
-def _own_child_group(child: subprocess.Popen[str]) -> int | None:
-    """Return the process group ``child`` leads, or None when a group kill is unsafe.
+def _own_child_group(child: subprocess.Popen[str]) -> tuple[int | None, str]:
+    """Return the group ``child`` leads, or None when a group kill is unsafe, plus a note.
 
     A reaped child's pid is free, so the kernel can give it to an unrelated process
     that leads its own group. A child that never called setsid shares a group with
-    someone else. The caller's own group holds the agent session. In each case the
+    someone else. The caller's own group can hold the agent session. In each case the
     group is not one this process started, and only ``child.kill()`` runs (issue #7907).
     An exited child that ``Popen`` did not reap yet is a zombie that keeps its pid,
     so its group is still safe to kill.
@@ -143,19 +149,18 @@ def _own_child_group(child: subprocess.Popen[str]) -> int | None:
     that window. ``getpgid`` alone cannot close it.
 
     A child that leads no group, or that names the caller's own group, is not a
-    state ``run`` can create, so that refusal writes one line to stderr. It uses
-    ``os.write``, which is safe inside a signal handler, where ``print`` is not.
+    state ``run`` can create, so that refusal returns a note for stderr. The other
+    refusals are expected and return an empty note.
     """
     if child.returncode is not None:
-        return None
+        return None, ""
     try:
         pgid = os.getpgid(child.pid)
     except OSError:
-        return None
-    own = os.getpgrp()
-    if pgid != child.pid or pgid == own:
-        note = f"ship: skipped the group kill: pid {child.pid} pgid {pgid} own pgrp {own}\n"
-        with contextlib.suppress(OSError):
-            os.write(2, note.encode())
-        return None
-    return pgid
+        return None, ""
+    caller_pgrp = os.getpgrp()
+    if pgid != child.pid or pgid == caller_pgrp:
+        return None, (
+            f"ship: skipped the group kill: pid {child.pid} pgid {pgid} own pgrp {caller_pgrp}\n"
+        )
+    return pgid, ""

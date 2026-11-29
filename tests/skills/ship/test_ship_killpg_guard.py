@@ -75,6 +75,27 @@ class TestKillChildGroupGuard:
             child.kill()
             child.wait(timeout=10)
 
+    @pytest.mark.skipif(sys.version_info < (3, 11), reason="Popen(process_group=) needs 3.11")
+    def test_a_child_in_a_foreign_group_it_does_not_lead_gets_no_group_kill(
+        self, scripts, monkeypatch, capfd
+    ):
+        """The leader clause alone: the group is neither the caller's nor led by the child."""
+        signals = scripts[0]._signals
+        calls = _record_killpg(monkeypatch, signals)
+        leader = subprocess.Popen(_SLEEPER, process_group=0)  # setpgid needs one session
+        member = subprocess.Popen(_SLEEPER, process_group=leader.pid)
+        try:
+            assert os.getpgid(member.pid) == leader.pid != os.getpgrp()
+            with signals.Cancellation() as cancel:
+                signals.kill_child(member, cancel)
+            assert calls == []
+            assert member.wait(timeout=10) == -signal.SIGKILL
+            assert f"pid {member.pid} pgid {leader.pid} " in capfd.readouterr().err
+        finally:
+            for each in (member, leader):
+                each.kill()
+                each.wait(timeout=10)
+
     def test_the_callers_own_group_gets_no_group_kill(self, scripts, monkeypatch, capfd):
         """Path 3: a pid that names the caller's own group never reaches ``killpg``."""
         signals = scripts[0]._signals
