@@ -6,7 +6,8 @@ CPython's Windows ``Popen.communicate`` uses reader threads whose unbounded
 parent can therefore hide output the parent already flushed and can keep the
 runner's post-kill drain alive past its deadline. These helpers keep the
 reader-thread shape Windows requires, but read bounded chunks and let the
-runner abandon a pipe only after the drain deadline has already expired.
+runner abandon a pipe whose reader is still blocked, after the drain deadline
+expires or an interrupt ends the run. Abandoning does not wait for that reader.
 """
 
 from __future__ import annotations
@@ -146,13 +147,20 @@ def _communicate_with_partial(
 def _abandon_live_pipe_streams(proc: subprocess.Popen[str]) -> None:
     """Keep ``Popen.__exit__`` from closing a pipe a reader thread owns.
 
-    Closing a Windows pipe object in one thread can block behind a synchronous
-    read in another. When the drain deadline has already expired, leaking that
-    rare pipe until process exit is bounded; closing it here is not.
+    Closing a pipe object in one thread waits behind a blocked read in another.
+    Dropping the last reference to the text wrapper waits the same way, because
+    its finalizer closes the byte stream the reader thread is reading. Detach
+    the wrapper first: the reader thread then holds the only reference to the
+    byte stream, which stays open until that thread ends or the process exits.
     """
     readers = getattr(proc, _PIPE_STATE_ATTR, None)
     if not isinstance(readers, dict):
         return
     for stream_name, reader in readers.items():
         if reader.thread.is_alive():
+            stream = getattr(proc, stream_name, None)
+            # A stream with no ``buffer`` is the object the reader itself holds.
+            if stream is not None and getattr(stream, "buffer", None) is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    stream.detach()
             setattr(proc, stream_name, None)
