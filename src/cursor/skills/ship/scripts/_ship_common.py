@@ -404,10 +404,11 @@ def run(
     the child in a new session; a timeout, an interrupt, or a SIGTERM, SIGHUP, or
     SIGQUIT the caller does not ignore then kills its process group, hooks included,
     before the call returns or the error propagates (``_ship_signals`` defers one
-    that lands while the child is created). The group kill is skipped once the
-    child is reaped (``_ship_signals._own_child_group``). On Windows, ``_ship_windows``
-    resolves a bare name and refuses (126) an argument cmd.exe would rewrite for a
-    ``.cmd`` target. The timeout never exceeds the time left in the shared budget.
+    that lands while the child is created). The group kill is skipped for a reaped
+    child, a child that leads no group, and the caller's group (``kill_child``). On
+    Windows, ``_ship_windows`` resolves a bare name and refuses (126) an argument
+    cmd.exe would rewrite for a ``.cmd`` target. The timeout never exceeds the time
+    left in the shared budget.
     """
     timeout = min(timeout, remaining_seconds())
     if not group:
