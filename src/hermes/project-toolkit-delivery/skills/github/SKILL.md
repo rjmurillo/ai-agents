@@ -124,6 +124,8 @@ Need GitHub data?
    ├─ Reply to review → post_pr_comment_reply.py
    ├─ Reply to thread (GraphQL) → add_pr_review_thread_reply.py
    ├─ Comment on issue → post_issue_comment.py
+   ├─ Edit an issue comment by id → edit_issue_comment.py
+   ├─ Hide (minimize) or restore an issue comment by id → minimize_issue_comment.py
    ├─ Add reaction → add_comment_reaction.py
    ├─ Apply labels → set_issue_labels.py
    ├─ Set issue milestone → set_issue_milestone.py
@@ -229,6 +231,8 @@ PR scripts and `github_core` import with the SDK blocked.
 | `set_issue_labels.py` | Labels | `--issue`, `--labels`, `--remove-labels`, `--priority`, `--dry-run` |
 | `set_issue_milestone.py` | Assign milestone | `--issue`, `--milestone`, `--dry-run` |
 | `post_issue_comment.py` | Comments with idempotency | `--issue`, `--body`, `--marker`, `--dry-run` |
+| `edit_issue_comment.py` | Replace one comment body by id | `--comment-id`, `--body`, `--body-file`, `--dry-run` |
+| `minimize_issue_comment.py` | Minimize comments by id with a reason, or restore them (full text: `references/script-catalog.md`) | `--comment-id`, `--reason`, `--restore`, `--dry-run` |
 | `invoke_copilot_assignment.py` | Context for Copilot | `--issue-number`, `--what-if` |
 | `set_issue_assignee.py` | Assign users | `--issue`, `--assignees`, `--dry-run` |
 | `get_issue_relationships.py` | Native parent, sub-issues, blocked-by, blocking, relates-to | `--issue` |

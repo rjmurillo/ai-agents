@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Replace the body of an issue comment by comment id.
+
+Reads the new body from --body or --body-file and replaces the whole body of
+one comment. The id is the REST id that ``get_issue_comments.py`` prints as
+``id``. ``post_issue_comment.py --marker ... --update-if-exists`` edits only a
+comment first posted with a marker; this script edits any comment you can edit.
+
+``--dry-run`` reads the comment, so a missing or hidden comment fails like a
+real edit, and reports ``would_update``. It changes nothing.
+
+Exit codes (per ADR-035):
+    0 - Success
+    1 - Invalid parameters / logic error
+    2 - Config/environment error (body-file not found or rejected, gh CLI
+        missing, gh CLI timeout)
+    3 - External error (API failure, or the comment was not found)
+    4 - Auth error (not authenticated, or no permission to edit the comment)
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from skill_bootstrap import ensure_plugin_paths
+
+ensure_plugin_paths(__file__)
+
+from github_core import (
+    add_output_format_arg,
+    assert_gh_authenticated,
+    assert_valid_body_file,
+    error_and_exit,
+    escaped_newline_body_error,
+    get_output_format,
+    read_body_file_text,
+    resolve_repo_params,
+    update_issue_comment,
+    write_skill_output,
+)
+from github_core.api import gh_api_get, is_auth_failure_text
+
+SCRIPT_NAME = "edit_issue_comment.py"
+
+_HELP_EPILOG = """\
+examples:
+  %(prog)s --comment-id 456789 --body "Corrected status"
+  %(prog)s --comment-id 456789 --body-file new-body.md --dry-run
+
+exit codes:
+  0  success
+  1  invalid parameters / logic error
+  2  config/environment error
+  3  external error (API failure, or the comment was not found)
+  4  auth error (not authenticated, or no permission to edit the comment)
+"""
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Replace the body of an issue comment by id.",
+        epilog=_HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--owner", default="", help="Repository owner")
+    parser.add_argument("--repo", default="", help="Repository name")
+    parser.add_argument(
+        "--comment-id",
+        required=True,
+        type=int,
+        help="REST comment id (the 'id' from get_issue_comments.py)",
+    )
+    parser.add_argument(
+        "--body",
+        default=None,
+        help="New body text (mutually exclusive with --body-file)",
+    )
+    parser.add_argument(
+        "--body-file",
+        default=None,
+        help="Path to file containing new body text",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Read the comment and report the edit that would happen; edit nothing",
+    )
+    add_output_format_arg(parser)
+    return parser
+
+
+def _read_body(args: argparse.Namespace) -> str:
+    """Return the validated new body, or exit 1 or 2."""
+    if args.body is None and args.body_file is None:
+        error_and_exit("Must provide --body or --body-file", 1)
+    if args.body is not None and args.body_file is not None:
+        error_and_exit("--body and --body-file are mutually exclusive", 1)
+    if args.body == "" or args.body_file == "":
+        error_and_exit("--body and --body-file must not be empty strings", 1)
+    if args.body is not None:
+        body_error = escaped_newline_body_error(args.body)
+        if body_error:
+            error_and_exit(body_error, 2)
+        return str(args.body)
+    # CWE-22: assert_valid_body_file rejects symlinks and paths outside the repo.
+    assert_valid_body_file(args.body_file)
+    try:
+        return read_body_file_text(args.body_file, allow_git_dir=True)
+    except (OSError, ValueError) as exc:
+        error_and_exit(f"Failed to read body file {args.body_file}: {exc}", 2)
+
+
+def _check_comment_exists(owner: str, repo: str, comment_id: int) -> None:
+    """Read the comment so a dry run fails like a real edit on a missing comment."""
+    payload, error = gh_api_get(f"repos/{owner}/{repo}/issues/comments/{comment_id}")
+    if payload is not None:
+        return
+    if is_auth_failure_text(error):
+        error_and_exit(f"Auth error: {error}", 4)
+    error_and_exit(f"Failed to read comment {comment_id} in {owner}/{repo}: {error}", 3)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    fmt = get_output_format(args.output_format)
+    if args.comment_id <= 0:
+        error_and_exit("Comment id must be positive.", 1)
+    body = _read_body(args)
+
+    assert_gh_authenticated()
+    resolved = resolve_repo_params(args.owner, args.repo)
+    owner, repo = resolved.owner, resolved.repo
+
+    if args.dry_run:
+        _check_comment_exists(owner, repo, args.comment_id)
+        write_skill_output(
+            {
+                "comment_id": args.comment_id,
+                "status": "would_update",
+                "repo": f"{owner}/{repo}",
+                "dryRun": True,
+            },
+            output_format=fmt,
+            human_summary=f"Dry run: would update comment {args.comment_id}; nothing changed",
+            script_name=SCRIPT_NAME,
+        )
+        return 0
+
+    try:
+        response = update_issue_comment(owner, repo, args.comment_id, body)
+    except FileNotFoundError:
+        error_and_exit("gh CLI not found on PATH", 2)
+    except subprocess.TimeoutExpired:
+        error_and_exit("gh api timed out after 30s", 2)
+    except RuntimeError as exc:
+        error_and_exit(str(exc), 3)
+
+    write_skill_output(
+        {
+            "comment_id": args.comment_id,
+            "status": "updated",
+            "repo": f"{owner}/{repo}",
+            "url": response.get("html_url", ""),
+            "updated_at": response.get("updated_at", ""),
+        },
+        output_format=fmt,
+        human_summary=f"Updated comment {args.comment_id} in {owner}/{repo}",
+        script_name=SCRIPT_NAME,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
