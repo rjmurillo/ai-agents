@@ -275,7 +275,7 @@ Writes: `pull-request`. Next: none.
 
 ## Scripts
 
-`scripts/ship_*.py`: one driver per phase.
+The bundled `ship_*.py` files: one driver per phase.
 
 ## Verification
 
