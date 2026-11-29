@@ -143,6 +143,43 @@ def test_repo_local_skills_are_not_required_to_carry_the_preamble() -> None:
     assert all(not (SKILLS_DIR / name).exists() for name in local)
 
 
+def preamble_block() -> str:
+    """Return the preamble text as it renders, without the mustache comment."""
+    lines = PARTIAL.read_text(encoding="utf-8").splitlines()
+    return "\n".join(line for line in lines if not line.startswith("{{!")).strip()
+
+
+def strip_preamble(text: str) -> str:
+    """Remove the rendered preamble so a skill's own checks see only its body.
+
+    A per-skill line cap or step-count check measures the skill's own text.
+    The shared preamble is owned and measured here, and the repository-wide
+    size gates still count it.
+    """
+    return text.replace(preamble_block() + "\n\n", "", 1)
+
+
+def test_strip_preamble_removes_the_rendered_block() -> None:
+    body = "# Spec\n\n" + preamble_block() + "\n\n## Step 1\n"
+    assert strip_preamble(body) == "# Spec\n\n## Step 1\n"
+
+
+def test_strip_preamble_leaves_text_without_the_block() -> None:
+    body = "# Spec\n\n10. A real tenth step\n"
+    assert strip_preamble(body) == body
+
+
+def test_strip_preamble_matches_a_rendered_shipped_skill() -> None:
+    rendered = (SKILLS_DIR / "spec" / "SKILL.md").read_text(encoding="utf-8")
+    stripped = strip_preamble(rendered)
+    assert MARKER in rendered
+    assert MARKER not in stripped
+    assert (
+        len(rendered.splitlines()) - len(stripped.splitlines())
+        == len(preamble_block().splitlines()) + 1
+    )
+
+
 def missing_anchors(partial: str, source: str, anchors: list[str]) -> list[str]:
     """Return the anchors absent from the partial or from the source rule text."""
     return [a for a in anchors if a not in partial or a not in source]
