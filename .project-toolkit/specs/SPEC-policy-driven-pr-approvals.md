@@ -58,7 +58,6 @@ Repository sources were checked against `main` at `faeeb6db92` (2026-11-24).
 | [Exact-head merge helper](../../src/claude/skills/github/scripts/pr/merge_pr.py#L22) | Full send still merges only the reviewed head. The approver never merges. |
 | [Review marker verifier](../../scripts/validation/validate_review_marker.py#L3) | The marker binds the report digest and verdicts to the reviewed commit. It is not a GitHub review. |
 | [#7512](https://github.com/rjmurillo/ai-agents/issues/7512), [#7514](https://github.com/rjmurillo/ai-agents/pull/7514), [#7538](https://github.com/rjmurillo/ai-agents/pull/7538) | The old verifier bound owner approval to exact SHAs and regression rows. It was deleted. Do not restore the comment protocol. |
-| [CODEOWNERS](../../.github/CODEOWNERS) | Requests owner review on selected paths. GitHub does not enforce owner approvals under the current ruleset. |
 | [CodeRabbit handling](../../src/claude/skills/pr-autofix/SKILL.md#stale-bot-changes_requested-review) | Its approval can clear its prior objection. `COMMENTED` cannot. The policy cannot dismiss reviews or replace its verdict. |
 
 Live `main` uses ruleset `11104075`; classic protection returned `404 Branch not protected`.
@@ -112,8 +111,9 @@ Resolve overlap as hold first. Multiple eligible approval rules hold as ambiguou
 **Hard stops run before rules or model calls:**
 
 - Hold policy edits, workflow edits, and sensitive paths for a human.
-- Protect all effective CODEOWNERS paths, security-action paths, and approval trust roots.
-- Include CODEOWNERS itself, workflow actions, smoke pins, credentials, hooks, and policy code.
+- Protect security-action paths and approval trust roots.
+- Include workflow actions, smoke pins, credentials, hooks, and policy code.
+- Do not read CODEOWNERS. The repository has one maintainer, so owner entries carry no review signal.
 - Union trusted security path inventories with fixed exclusions. Policy can only add exclusions.
 - Hold known same-identity authors, including registered aliases and delegated identities.
 - Hold when author provenance is missing, ambiguous, or conflicts with trusted records.
@@ -192,8 +192,6 @@ Posting a review and counting it toward protection are different capabilities.
 can require approvals from reviewers with write access, code owners, or an independent last-push reviewer.
 A bot-user or personal token counts only if its account meets the applicable reviewer rules.
 The installation token's ability to post does not establish counted App eligibility.
-[CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
-is read from the base branch. A generic bot approval cannot substitute for a required owner.
 Do not give the App a code-owner role or remove any protection to make it count.
 
 Observe posts a comment only; enforce may post an approval and expose a hold to merge consumers.
@@ -348,7 +346,6 @@ Prove workflow, smoke, and devcontainer updates cannot take an unintended merge 
 Core: who may approve which changes. Context: GitHub delivery and optional model transport.
 Recommend a replay and a small in-repo decision engine only if evidence supports it.
 Use GitHub reviews and existing review tooling. Do not buy a vendor-bound decision engine.
-Native CODEOWNERS alone cannot express the full rule. Retain it as independent protection.
 Claude Approvals provides a reference workflow. It does not meet the provider-neutral requirement.
 
 Stop before implementation if an equivalent mechanism already exists.
