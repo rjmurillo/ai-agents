@@ -9,6 +9,10 @@ Usage (from a checkout that holds scripts/eval):
       --out results.jsonl --models claude-sonnet-5-5 [--workers 2] [--limit N]
 
 Resumable: a (model, arm, query id) already in --out is skipped unless it errored.
+
+Each row records `served`, the models the API responses named, and `session`,
+the CLI session id. A run that another model served, or that named no model,
+is an error row, so it reruns and never reaches the score.
 """
 
 from __future__ import annotations
@@ -106,9 +110,17 @@ def result_usage(event: dict[str, Any]) -> dict[str, int]:
     return usage
 
 
+def served_model(event: dict[str, Any]) -> str | None:
+    """Return the model one assistant event's API response named."""
+    model = (event.get("message") or {}).get("model")
+    return model if isinstance(model, str) and model else None
+
+
 def read_stream(stdout: str) -> dict[str, Any]:
     picked: list[str] = []
+    served: list[str] = []
     listed = None
+    session = None
     usage: dict[str, int] = {}
     completed = False
     error = None
@@ -117,8 +129,12 @@ def read_stream(stdout: str) -> dict[str, Any]:
         if kind == "system" and event.get("subtype") == "init":
             skills = event.get("skills")
             listed = len(skills) if isinstance(skills, list) else None
+            session = event.get("session_id") if isinstance(event.get("session_id"), str) else None
         elif kind == "assistant":
             picked.extend(skill_calls(event))
+            model = served_model(event)
+            if model and model not in served:
+                served.append(model)
         elif kind == "result":
             failed = bool(event.get("is_error", False))
             completed = not failed
@@ -126,11 +142,27 @@ def read_stream(stdout: str) -> dict[str, Any]:
             usage.update(result_usage(event))
     return {
         "picked": picked,
+        "served": served,
+        "session": session,
         "listed": listed,
         "usage": usage,
         "completed": completed,
         "error": error,
     }
+
+
+def judge(model: str, target: str, facts: dict[str, Any]) -> dict[str, object]:
+    """Score one run. A run the requested model did not serve alone is an error."""
+    first = facts["picked"][0].lstrip("/") if facts["picked"] else None
+    verdict: dict[str, object] = {"first": first}
+    if facts["served"] != [model]:
+        verdict["outcome"] = "error"
+        verdict["error"] = f"served by {facts['served'] or 'no named model'}, not {model}"[:160]
+    elif first is None:
+        verdict["outcome"] = "none" if facts["completed"] else "error"
+    else:
+        verdict["outcome"] = "correct" if first == target else "wrong"
+    return verdict
 
 
 def run_one(
@@ -168,13 +200,7 @@ def run_one(
             )
         facts = read_stream(done.stdout)
         record.update(facts)
-        first = facts["picked"][0].lstrip("/") if facts["picked"] else None
-        record["first"] = first
-        record["outcome"] = (
-            "none" if first is None else "correct" if first == query["skill"] else "wrong"
-        )
-        if not facts["completed"] and first is None:
-            record["outcome"] = "error"
+        record.update(judge(model, query["skill"], facts))
     except Exception as exc:
         record["outcome"] = "error"
         record["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
@@ -232,10 +258,11 @@ def main() -> int:
         if (model, arm, query["id"]) not in seen
     ]
     print(f"jobs {len(jobs)} (skipped {len(seen)})", flush=True)
+    started = time.time()
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         for model, arm, query in jobs:
             pool.submit(run_one, model, arm, query, arms[arm], out, args.timeout, args.char_budget)
-    print("done", flush=True)
+    print(f"done in {round(time.time() - started)} wall seconds", flush=True)
     return 0
 
 
