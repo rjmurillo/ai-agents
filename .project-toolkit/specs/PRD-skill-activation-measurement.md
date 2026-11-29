@@ -82,6 +82,7 @@ Primary: expected-set activation rate per host, model and condition (see parent 
 **M-07. Multi-skill requests.** As the owner, I want one request to activate several composing skills (R-C).
 - Given queries with a labeled expected set, when scored, then a query is correct only if every expected skill is invoked and none outside the set.
 - Given the record keeps only the first `Skill` call (`evals/skill-description-routing/README.md`), when the arm runs, then it records every `Skill` call in the turn. This harness change is a named dependency of G5 (section 9). Record the full trace for the composition arm.
+- For a fold, register the expected parent skill set and the expected capabilities before scoring. A parent Skill call proves routing only. Run the real parent body on the composition fixture and grade each expected capability using an observable behavior or artifact fixed before scoring. C-06 passes only if both workflow and autonomy behavior occur; a stub or missing behavior evidence cannot pass the composition test. Report routing set-match and capability evidence separately.
 
 **M-08. Dictation-noise variants.** As the owner who dictates, I want each dictated-style query paired with its typed form (R-B).
 - Given a transform fixed before the run (lowercase, no slashes or punctuation, hyphens to spaces, a table of skill-name mis-hearings), when variants run, then correct and wrong rates are reported per model against the typed pair.
@@ -92,7 +93,7 @@ Primary: expected-set activation rate per host, model and condition (see parent 
 
 **M-10. A Copilot CLI arm.** Per SPEC REQ-7, plus actual visibility classes.
 - Given headless mode, when the arm runs, then the actual listing is recorded by visibility class. A first-entry stop rule is INFERRED, not established by the probe.
-- Given no headless mode, when the arm cannot run, then the report records why and the host row reads NOT RUN, never passed.
+- The documented BYOK probe in `scripts/eval/README.md` ran `copilot -p` on Copilot CLI 1.0.89 (2026-09-24). Headless execution exists. OPEN QUESTION: whether the routing arm can obtain the actual listing and complete invocation trace. If it cannot, record why and mark the host row NOT RUN, never passed.
 
 M-11 to M-13 (task outcomes, task cost and plain-task activation) belong to #7914. No separate gates or stories are defined here.
 
@@ -143,9 +144,9 @@ G1 to G4 are unchanged and govern single-skill routing on the 340 queries (2026-
 **Dependencies.**
 - SPEC REQ-5 to REQ-10, and the gate from PR #7887.
 - The harness in `evals/skill-description-routing/` (`route_cli.py`, `score.py`, `queries.json`).
-- G5 depends on a harness change: `route_cli.py` must record every `Skill` call in a turn, not only the first (M-07).
+- G5 depends on recording every Skill call, not only the first, in `route_cli.py` (M-07). A folded-capability composition pass also needs the real-body behavioral fixture in M-07; set-match alone cannot pass it.
 - Gateway log read access for token totals. The eval README limits a run to two workers on a shared subscription.
-- Real dictated samples from the owner, and Copilot headless mode (ASSUMPTION: unknown today).
+- Real dictated samples from the owner, and Copilot listing and invocation evidence in the headless arm (availability of that evidence is unknown).
 - The task benchmark and its evidence are owned by #7914, not a dependency for routing baselines.
 
 **Risks.**
@@ -158,7 +159,7 @@ G1 to G4 are unchanged and govern single-skill routing on the 340 queries (2026-
 ## 10. Open questions
 
 - OPEN QUESTION: Which cap does the owner choose for the first scored run per host? Copilot is 15,000 INFERRED or 30,000 DISPUTED (2026-11-28).
-- OPEN QUESTION: Can Copilot CLI run headless for the routing arm?
+- OPEN QUESTION: Does the documented Copilot headless path expose the listing and full invocation evidence the routing arm needs?
 - OPEN QUESTION: Will the owner supply real dictated prompts, and how many?
 - OPEN QUESTION: Does the owner accept the proposed margins in section 8, and what eval spend stop applies per phase?
 - OPEN QUESTION: Do these gates or ADR-057, Acceptance Gate criterion 1 govern a shipped description change (section 8)?
