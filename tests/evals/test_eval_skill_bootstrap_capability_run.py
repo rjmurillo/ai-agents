@@ -435,8 +435,11 @@ def test_run_one_child_gets_no_stdin(monkeypatch, tmp_path):
     seen: dict[str, Any] = {}
 
     class Child:
-        pid = 1
         returncode = 0
+
+        @property
+        def pid(self):
+            raise AssertionError("this child has no process: nothing may signal it")
 
         def communicate(self, timeout=None):
             return json.dumps({"result": "x"}), ""
@@ -660,7 +663,11 @@ def test_eval_in_repo_flag_is_denied(monkeypatch, tmp_path):
         seen.append(command)
         return child
 
+    def no_group_kill(pid, sig):
+        raise AssertionError(f"os.killpg({pid!r}, {sig!r}): the fake pid must not reach the kernel")
+
     monkeypatch.setattr(cap.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(cap.os, "killpg", no_group_kill)
 
     cap.run_one(tmp_path, "p", "m")
 

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import sys
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
+
+import pytest
 
 from scripts.validation import subprocess_runner
 from scripts.validation.evidence import (
@@ -15,14 +18,42 @@ from scripts.validation.evidence import (
 from scripts.validation.subprocess_runner import classify_subprocess_failure
 
 
-def _finished_popen(stdout: str, stderr: str = "") -> MagicMock:
-    """Return a ``Popen`` stand-in whose child already exited 0 with this output."""
-    proc = MagicMock()
-    proc.returncode = 0
-    proc.communicate.return_value = (stdout, stderr)
-    popen = MagicMock()
-    popen.return_value.__enter__.return_value = proc
-    return popen
+class _FinishedChild:
+    """A child that already exited 0. No process is behind it, so it has no pid to signal.
+
+    A mock here is unsafe: ``os.getpgid`` reads a ``MagicMock`` pid as 1, and
+    ``os.killpg(1, ...)`` signals every process the user owns.
+    """
+
+    returncode = 0
+
+    def __init__(self, stdout: str, stderr: str) -> None:
+        self._output = (stdout, stderr)
+
+    @property
+    def pid(self) -> int:
+        raise AssertionError("the stand-in child has no process: nothing may signal it")
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        return self._output
+
+    def __enter__(self) -> _FinishedChild:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+
+class _FinishedPopen:
+    """``Popen`` stand-in: record each command, return a child that already exited."""
+
+    def __init__(self, stdout: str, stderr: str = "") -> None:
+        self._output = (stdout, stderr)
+        self.commands: list[list[str]] = []
+
+    def __call__(self, command: list[str], **_kwargs: object) -> _FinishedChild:
+        self.commands.append(command)
+        return _FinishedChild(*self._output)
 
 
 def test_subprocess_resolves_windows_command_shim() -> None:
@@ -32,28 +63,45 @@ def test_subprocess_resolves_windows_command_shim() -> None:
             "resolve_executable",
             return_value=r"C:\Program Files\nodejs\npx.cmd",
         ) as resolver,
-        patch.object(subprocess_runner.subprocess, "Popen", _finished_popen("11.17.0\n")) as popen,
+        patch.object(subprocess_runner.subprocess, "Popen", _FinishedPopen("11.17.0\n")) as popen,
     ):
         result = subprocess_runner._run_subprocess(["npx", "--version"])
 
     assert result == (0, "11.17.0\n", "")
     resolver.assert_called_once_with("npx", env=None)
-    assert popen.call_args.args[0] == [
-        r"C:\Program Files\nodejs\npx.cmd",
-        "--version",
-    ]
+    assert popen.commands == [[r"C:\Program Files\nodejs\npx.cmd", "--version"]]
 
 
 def test_subprocess_preserves_explicit_executable_path() -> None:
     with (
         patch.object(subprocess_runner, "resolve_executable") as resolver,
-        patch.object(subprocess_runner.subprocess, "Popen", _finished_popen("Python\n")) as popen,
+        patch.object(subprocess_runner.subprocess, "Popen", _FinishedPopen("Python\n")) as popen,
     ):
         result = subprocess_runner._run_subprocess([sys.executable, "--version"])
 
     assert result == (0, "Python\n", "")
     resolver.assert_not_called()
-    assert popen.call_args.args[0] == [sys.executable, "--version"]
+    assert popen.commands == [[sys.executable, "--version"]]
+
+
+def test_a_failed_wait_cannot_signal_the_stand_in_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cleanup after a failed wait reads the child's pid. The stand-in refuses to give one."""
+    signals: list[tuple[object, int]] = []
+
+    def failed_wait(self: _FinishedChild, timeout: float | None = None) -> tuple[str, str]:
+        raise RuntimeError("the wait failed")
+
+    monkeypatch.setattr(_FinishedChild, "communicate", failed_wait)
+    monkeypatch.setattr(subprocess_runner.subprocess, "Popen", _FinishedPopen(""))
+    for name in ("kill", "killpg"):
+        if hasattr(os, name):  # no killpg on Windows
+            monkeypatch.setattr(os, name, lambda target, sig: signals.append((target, sig)))
+
+    with pytest.raises(AssertionError, match="nothing may signal it") as raised:
+        subprocess_runner._run_subprocess([sys.executable, "--version"])
+
+    assert isinstance(raised.value.__context__, RuntimeError)
+    assert signals == []
 
 
 class TestClassifySubprocessFailure:

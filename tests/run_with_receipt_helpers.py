@@ -8,8 +8,10 @@ import signal
 import subprocess
 import sys
 import time
+import types
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -107,9 +109,35 @@ class _FakePopen:
         self.returncode = -9
 
 
+def _refuse_kernel_calls_on(monkeypatch: pytest.MonkeyPatch, proc: _FakePopen) -> None:
+    """Fail the test when a signal or group lookup would reach the kernel with `proc.pid`.
+
+    `_FakePopen.pid` is invented, so on the host it can name a live process or
+    group that the test does not own. Any other target goes to the real
+    function. Only a function that is still the built-in one is wrapped: one a
+    test already replaced, for example through `install_group_fakes`, stays as
+    the test set it.
+    """
+
+    def guarded(name: str, real: Callable[..., Any]) -> Callable[..., Any]:
+        def call(target: Any, *args: Any) -> Any:
+            if target in (proc.pid, -proc.pid):
+                raise AssertionError(f"os.{name}({target!r}) would give the kernel a fake pid")
+            return real(target, *args)
+
+        return call
+
+    for name in ("kill", "killpg", "getpgid"):
+        real = getattr(os, name, None)  # no killpg or getpgid on Windows
+        if isinstance(real, types.BuiltinFunctionType):
+            monkeypatch.setattr(os, name, guarded(name, real))
+
+
 def install_fake_popen(
     monkeypatch: pytest.MonkeyPatch, proc: _FakePopen
 ) -> list[tuple[tuple[object, ...], dict[str, object]]]:
+    """Replace `Popen` with `proc`, and refuse any kernel call that would take its pid."""
+    _refuse_kernel_calls_on(monkeypatch, proc)
     calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
 
     def factory(*args: object, **kwargs: object) -> _FakePopen:

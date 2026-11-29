@@ -160,8 +160,11 @@ class RunBackedPopen:
 
     def __init__(self, args: Any, **_kwargs: Any) -> None:
         self._args = args
-        self.pid = 0
         self.returncode: int | None = None
+
+    @property
+    def pid(self) -> int:
+        raise AssertionError("RunBackedPopen starts no process: nothing may signal it")
 
     def communicate(self, timeout: float | None = None) -> tuple[str, str]:
         result = subprocess.run(
