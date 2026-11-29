@@ -97,6 +97,8 @@ def test_native_windows_partial_output_after_a_failed_drain_has_no_carriage_retu
 ) -> None:
     # Only the direct child is stopped, so the grandchild keeps both pipes open
     # and the post-kill drain times out. Both processes have finite lifetimes.
+    # The run must end after the 10 s timeout and the 1 s drain, not when the
+    # grandchild releases the pipes at 40 s.
     abandoned: list[object] = []
     real_abandon = subprocess_runner._abandon_live_pipe_streams
 
@@ -111,13 +113,16 @@ def test_native_windows_partial_output_after_a_failed_drain_has_no_carriage_retu
         "import subprocess, sys, time; "
         "print('child out', flush=True); "
         "print('child err', file=sys.stderr, flush=True); "
-        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)']); "
-        "time.sleep(20)"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(40)']); "
+        "time.sleep(40)"
     )
 
+    started = time.monotonic()
     code, stdout, stderr = _run_subprocess([sys.executable, "-c", child], timeout=10)
+    elapsed = time.monotonic() - started
 
     assert code == -1
     assert len(abandoned) == 1, "the drain must time out, or this test proves nothing"
     assert stdout == "child out\n"
     assert stderr == "child err\n\nCommand timed out after 10s"
+    assert elapsed < 25, f"abandoning the held pipes took {elapsed:.1f}s"
