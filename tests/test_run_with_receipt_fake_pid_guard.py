@@ -100,8 +100,13 @@ class TestFakePidNeverReachesTheKernel:
         assert signals == [(proc.pid, signal.SIGTERM)]
         assert os.getpgid(proc.pid) == proc.pid
 
-    @POSIX_ONLY
-    def test_the_tripwire_stops_a_signal_when_no_other_layer_is_there(self, monkeypatch):
+    @pytest.mark.parametrize(
+        "name, sign",
+        [("kill", 1), ("kill", -1), pytest.param("killpg", 1, marks=POSIX_ONLY)],
+    )
+    def test_the_tripwire_stops_a_signal_when_no_other_layer_is_there(
+        self, monkeypatch, name, sign
+    ):
         """Edge: with no guard and no group fake, the tripwire is what the call reaches.
 
         A recorder sits under the tripwire, so a tripwire that does not install
@@ -109,13 +114,13 @@ class TestFakePidNeverReachesTheKernel:
         """
         proc = _FakePopen()
         below: list[tuple[int, int]] = []
-        for name in ("kill", "killpg"):
-            monkeypatch.setattr(os, name, lambda target, sig: below.append((target, sig)))
+        for api in ("kill", "killpg"):
+            if hasattr(os, api):
+                monkeypatch.setattr(os, api, lambda target, sig: below.append((target, sig)))
         _install_tripwire(monkeypatch)
-        with pytest.raises(_KernelReachedError, match=rf"os\.killpg\({proc.pid}, "):
-            os.killpg(proc.pid, signal.SIGTERM)
-        with pytest.raises(_KernelReachedError, match=rf"os\.kill\(-{proc.pid}, "):
-            os.kill(-proc.pid, signal.SIGTERM)
+        target = sign * proc.pid
+        with pytest.raises(_KernelReachedError, match=rf"os\.{name}\({target}, "):
+            getattr(os, name)(target, signal.SIGTERM)
         assert below == []
 
 
