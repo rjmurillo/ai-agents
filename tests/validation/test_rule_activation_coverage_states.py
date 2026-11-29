@@ -14,6 +14,7 @@ import pytest
 
 from scripts.validation import check_rule_activation_coverage as gate
 from scripts.validation import report_rule_activation_states as report_mod
+from tests.validation.skill_case_tree_helpers import write_skill_cases
 
 PROMPT = "Fix the token expiration bug in auth.py before it ships."
 
@@ -44,12 +45,7 @@ def _rule(root: Path, rule_id: str, *, scenario: bool, negative: bool = True) ->
 def _skill(root: Path, skill_id: str, *, scenario: bool, negative: bool = True) -> None:
     _write(root / ".claude" / "skills" / skill_id / "SKILL.md", f"# {skill_id}\n")
     if scenario:
-        payload = {
-            "skill_path": f".claude/skills/{skill_id}/SKILL.md",
-            "skill_id": skill_id,
-            "scenarios": _cases(negative=negative),
-        }
-        _write(root / gate.SKILL_SCENARIOS_SUBDIR / f"{skill_id}.json", json.dumps(payload))
+        write_skill_cases(root, skill_id, _cases(negative=negative))
 
 
 def _baseline(root: Path, rules: list[str], skills: list[str]) -> Path:

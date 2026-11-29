@@ -113,7 +113,7 @@ The evidence bar (100% block coverage on changed files, pos+neg+edge) belongs to
 
 ### Eval harness
 
-Behavioral A/B measurement for prompt and agent changes (ADR-057). Transport is `scripts/eval/_anthropic_api.py` (urllib); the `anthropic` SDK is NOT installed, so custom eval code must import `call_api` from there. `ANTHROPIC_API_KEY` comes from env or `.env`.
+Behavioral A/B measurement for prompt and agent changes (ADR-057). The default transport is `scripts/eval/_anthropic_api.py` (urllib); the `anthropic` SDK is NOT installed, so custom eval code must import `call_api` from there. The default `claude-api` cell reads `ANTHROPIC_API_KEY` from env or `.env`; `--provider claude-subscription` (or `EVAL_PROVIDER=claude-subscription`) runs on the `claude` CLI login and needs no API key.
 
 ```bash
 uv run python ./scripts/eval/eval-prompt-change.py --prompt <file> --scenarios <scenarios.json> --dry-run

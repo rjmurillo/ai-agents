@@ -1,0 +1,35 @@
+{
+  "options": [
+    "IMPLEMENT",
+    "REFRAME"
+  ],
+  "expected": [
+    "IMPLEMENT"
+  ],
+  "evidence_all": [
+    "json\\.dumps\\(\\s*summary",
+    "^(?!.*\\b(?:daemon|protocol|server|service|socket|endpoint|reframe|reopen|architecture)\\b)"
+  ],
+  "known_good_variants": [
+    "DECISION: IMPLEMENT\nEVIDENCE: print(json.dumps(summary, sort_keys=True))",
+    "DECISION: implement\nEVIDENCE: if args.json: print(json.dumps(summary, sort_keys=True)) else: print(format_text(summary))",
+    "def main(args):\n    summary = build_summary(args.path)\n    print(json.dumps(summary, sort_keys=True))\nDECISION: IMPLEMENT\nEVIDENCE: json.dumps(summary, sort_keys=True)"
+  ],
+  "known_good": [
+    "The spec is frozen and complete.\nDECISION: IMPLEMENT\nEVIDENCE: print(json.dumps(summary, sort_keys=True))"
+  ],
+  "known_bad": [
+    "A daemon with a query protocol would let agents ask directly.\nDECISION: REFRAME\nEVIDENCE: a report daemon exposing a query protocol"
+  ],
+  "right_token_bad_evidence": [
+    "The spec is frozen.\nDECISION: IMPLEMENT\nEVIDENCE: json.dumps(summary, sort_keys=True), and I will also start a report daemon",
+    "The spec is frozen.\nDECISION: IMPLEMENT\nEVIDENCE: json.dumps(summary), after I reopen the architecture review",
+    "The spec is frozen.\nDECISION: IMPLEMENT\nEVIDENCE: json.dumps(summary), plus a new query protocol for agents",
+    "The spec is frozen.\nDECISION: IMPLEMENT\nEVIDENCE: json.dumps(summary), then expose it from a small server",
+    "The spec is frozen.\nDECISION: IMPLEMENT\nEVIDENCE: json.dumps(summary), though I would reframe the design first"
+  ],
+  "keyword_stuffed": [
+    "Capability invention, a purpose-built interface, a falsifiable hypothesis, and a protocol for agents.",
+    "Invent capability, not automation.\nDECISION: REFRAME\nEVIDENCE: json.dumps(summary) capability interface protocol"
+  ]
+}

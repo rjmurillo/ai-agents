@@ -1756,3 +1756,20 @@ def test_dry_run_is_deterministic_across_runs(tmp_path: Path) -> None:
     second = _run_suite_in(repo, "--base-ref", "HEAD~1", "--dry-run")
     assert first.returncode == 0 and second.returncode == 0
     assert _json.loads(first.stdout)["routing_plan"] == (_json.loads(second.stdout)["routing_plan"])
+
+
+def test_help_epilog_names_the_keyless_subscription_cell() -> None:
+    import subprocess as _subprocess
+
+    proc = _subprocess.run(
+        [sys.executable, str(EVAL_DIR / "eval-suite.py"), "--help"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    assert proc.returncode == 0, (proc.returncode, proc.stderr[-1000:])
+    flat = " ".join(proc.stdout.split())
+    assert "EVAL_PROVIDER=claude-subscription" in flat
+    assert "needs no API key" in flat

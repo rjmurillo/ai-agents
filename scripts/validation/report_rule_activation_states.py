@@ -40,7 +40,6 @@ from scripts.validation.check_rule_activation_coverage import (  # noqa: E402
     NEGATIVE_GATE,
     RULE_SCENARIOS_SUBDIR,
     RULES_SUBDIR,
-    SKILL_SCENARIOS_SUBDIR,
     SKILLS_SUBDIR,
     CoverageConfigError,
     _read_scenario_json,
@@ -49,6 +48,7 @@ from scripts.validation.check_rule_activation_coverage import (  # noqa: E402
     discover_rules,
     discover_skills,
     load_baseline,
+    skill_case_gates,
 )
 
 SCORED_SOURCE = "scripts/eval/eval-rule-activation.py"
@@ -62,7 +62,11 @@ def _without_negative_case(repo_root: Path, kind: str) -> set[str]:
     if kind == "rule":
         scenario_dir, artifact_dir, key = RULE_SCENARIOS_SUBDIR, RULES_SUBDIR, "rule_path"
     elif kind == "skill":
-        scenario_dir, artifact_dir, key = SKILL_SCENARIOS_SUBDIR, SKILLS_SUBDIR, "skill_path"
+        return {
+            _resolve_target(repo_root, f".claude/skills/{skill}/SKILL.md", SKILLS_SUBDIR, "skill")
+            for skill, gates in skill_case_gates(repo_root).items()
+            if gates and NEGATIVE_GATE not in gates
+        }
     else:
         raise CoverageConfigError(f"unknown artifact kind {kind!r}; expected 'rule' or 'skill'")
     missing: set[str] = set()
