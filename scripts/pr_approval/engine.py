@@ -217,7 +217,11 @@ def _review_stops(snapshot: Snapshot, registry: Registry) -> list[str]:
             continue
         # COMMENTED and PENDING never clear a veto. A dismissed review no longer
         # counts, so an earlier undismissed decision from that reviewer stands.
-        if review.state in ("APPROVED", "CHANGES_REQUESTED"):
+        if review.state == "CHANGES_REQUESTED":
+            effective[review.reviewer_id] = review.state
+        elif review.state == "APPROVED" and review.commit_id == snapshot.head_sha:
+            # Only an approval of the current head clears a veto. An approval of an
+            # older revision, or one with no commit, leaves the earlier decision.
             effective[review.reviewer_id] = review.state
     for reviewer, state in effective.items():
         if state == "CHANGES_REQUESTED":

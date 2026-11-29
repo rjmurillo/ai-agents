@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from scripts.pr_approval.policy import PolicyError, parse_policy
-from tests.pr_approval.fixtures import POLICY_TOML, golden, run
+from tests.pr_approval.fixtures import HUMAN, POLICY_TOML, T1, T2, golden, review, run
 
 
 def test_golden_still_would_approve() -> None:
@@ -68,3 +68,24 @@ def test_non_string_classifier_is_rejected(value: str) -> None:
 def test_known_string_classifier_is_accepted() -> None:
     text = POLICY_TOML + CLASSIFY_TEMPLATE.format(value='"docs-prose-residue"')
     assert parse_policy(text.encode()).rules[-1].classifier == "docs-prose-residue"
+
+
+@pytest.mark.parametrize("commit_id", ["e" * 40, None])
+def test_approval_of_another_revision_keeps_the_veto(commit_id: str | None) -> None:
+    raw = golden()
+    raw["reviews"]["items"] = [
+        review(HUMAN, "CHANGES_REQUESTED", T1),
+        review(HUMAN, "APPROVED", T2, commit_id=commit_id),
+    ]
+    decision = run(raw)
+    assert decision.verdict == "HOLD"
+    assert "HUMAN_CHANGES_REQUESTED" in decision.reasons
+
+
+def test_approval_of_the_head_clears_the_veto() -> None:
+    raw = golden()
+    raw["reviews"]["items"] = [
+        review(HUMAN, "CHANGES_REQUESTED", T1),
+        review(HUMAN, "APPROVED", T2),
+    ]
+    assert "HUMAN_CHANGES_REQUESTED" not in run(raw).reasons

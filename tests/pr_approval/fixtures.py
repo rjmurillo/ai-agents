@@ -122,9 +122,13 @@ def golden() -> dict:
     )
 
 
-def review(reviewer_id: int | None, state: str, submitted_at: object = T1) -> dict:
-    """One review item. ``reviewer_id=None`` omits the field."""
+def review(
+    reviewer_id: int | None, state: str, submitted_at: object = T1, commit_id: object = HEAD
+) -> dict:
+    """One review item. ``reviewer_id=None`` omits the field; ``commit_id=None`` omits it."""
     item: dict = {"state": state, "submitted_at": submitted_at}
+    if commit_id is not None:
+        item["commit_id"] = commit_id
     if reviewer_id is not None:
         item["reviewer_id"] = reviewer_id
     return item

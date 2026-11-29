@@ -49,6 +49,10 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_CONFIG
 
     exit_code = EXIT_OK
+    if not isinstance(raw, dict):
+        # Still print the HOLD decision, but a caller must see malformed input.
+        print(f"error: snapshot {args.snapshot} is not a JSON object", file=sys.stderr)
+        exit_code = EXIT_CONFIG
     policy = registry = None
     try:
         policy = parse_policy(args.policy.read_bytes())

@@ -166,6 +166,18 @@ def test_cli_comment(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert "WOULD APPROVE" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("root", ["[]", "null", "7", '"x"'])
+def test_cli_non_object_snapshot_holds_and_exits_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], root: str
+) -> None:
+    args = _write_inputs(tmp_path, golden())
+    (tmp_path / "s.json").write_text(root, encoding="utf-8")
+    assert cli.main(args) == 2
+    out = capsys.readouterr()
+    assert json.loads(out.out)["verdict"] == "HOLD"
+    assert "not a JSON object" in out.err
+
+
 def test_cli_bad_snapshot(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     args = _write_inputs(tmp_path, golden())
     (tmp_path / "s.json").write_text("{", encoding="utf-8")
