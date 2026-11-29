@@ -60,7 +60,7 @@ def _row(condition: str, output: str, ensure_ascii: bool = True) -> str:
 # --- splitlines ----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("separator", ["\u2028", "\u0085", "\u2029", "\x0c", "\x1c"])
+@pytest.mark.parametrize("separator", [" ", "\u0085", " ", "\x0c", "\x1c"])
 def test_results_line_with_a_raw_unicode_separator_is_accepted(capsys, tmp_path, separator):
     frozen = _freeze(capsys, tmp_path)
     text = f"{_row('baseline', 'nope' + separator + 'x', False)}\n"

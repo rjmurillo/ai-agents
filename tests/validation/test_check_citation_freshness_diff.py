@@ -144,7 +144,7 @@ class TestDiffParsing:
         # a separator whose tail begins "+ " minted a phantom added line and
         # shifted every following line number by one.
         root = _repo(tmp_path)
-        doc = f"a\u2028+ x\nSee `{TARGET}:2` (`magic_token`).\n"
+        doc = f"a + x\nSee `{TARGET}:2` (`magic_token`).\n"
         _add_doc(root, "docs/notes.md", doc)
 
         code, out = _run(root, capsys)

@@ -16,10 +16,6 @@ from collections import Counter
 from pathlib import Path
 
 from scb_check.resources import load_rule_severities, rules_file
-from scb_check.rules.runner import run_rules
-from scb_check.tree_walking.dispatch import parse_source_file
-from scb_check.tree_walking.models import SymbolKind
-from scb_check.tree_walking.semantic import build_project
 
 _RULE_SUMMARY = re.compile(r"effectiveRuleCount=(\d+),skippedRuleCount=(\d+)")
 _FILE_SUMMARY = re.compile(r"scannedFileCount=(\d+),skippedFileCount=(\d+)")
@@ -82,43 +78,6 @@ def _count_batch(binary: str, rules: Path, batch: list[str], counts: Counter[str
         counts[key] += 1
 
 
-def _structural_counts(paths: list[Path]) -> dict[str, int]:
-    """Use upstream's whole-project structural runner and symbol metrics.
-
-    The clone detector is redundant with the existing jscpd gate. Build the
-    same semantic project as upstream's analysis pipeline without running it.
-    The default registry leaves the opt-in low-use-short-function disabled.
-    """
-    counts = Counter(
-        {
-            "py:scb:trivial-wrapper": 0,
-            "py:complexity:high": 0,
-            "py:complexity:extreme": 0,
-            "py:complexity:high-cognitive": 0,
-        }
-    )
-    if not paths:
-        return dict(counts)
-    modules = tuple(
-        parse_source_file(path, path.read_text(encoding="utf-8")).module for path in paths
-    )
-    project = build_project(modules)
-    for finding in run_rules(project):
-        key = f"py:scb:{finding.rule_id}"
-        if key not in counts:
-            raise RuntimeError(f"unexpected structural rule: {finding.rule_id}")
-        counts[key] += 1
-    functions = [
-        symbol
-        for symbol in project.symbols_by_qualified_name.values()
-        if symbol.kind in {SymbolKind.FUNCTION, SymbolKind.METHOD}
-    ]
-    counts["py:complexity:high"] = sum(symbol.is_high_cc() for symbol in functions)
-    counts["py:complexity:extreme"] = sum(symbol.cyc_complexity > 30 for symbol in functions)
-    counts["py:complexity:high-cognitive"] = sum(symbol.is_high_cog() for symbol in functions)
-    return dict(counts)
-
-
 def scan(batches: list[list[str]]) -> dict[str, int]:
     """Count the exact upstream rule IDs supplied by scb-check."""
     binary = shutil.which("ast-grep", path=str(Path(sys.executable).parent))
@@ -128,10 +87,7 @@ def scan(batches: list[list[str]]) -> dict[str, int]:
         counts = Counter({f"py:scb:{rule_id}": 0 for rule_id in load_rule_severities(rules)})
         for batch in batches:
             _count_batch(binary, rules, batch, counts)
-    # The upstream structural parser supports .py files, excluding .pyi stubs.
-    # Ruff and ast-grep still scan the stub files.
-    paths = [Path(name) for batch in batches for name in batch if name.endswith(".py")]
-    return dict(counts) | _structural_counts(paths)
+    return dict(counts)
 
 
 if __name__ == "__main__":

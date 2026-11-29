@@ -67,10 +67,8 @@ pinned catalog is listed below. The rule map records the individual IDs even
 when the same disposition applies to a whole upstream file.
 
 The isolated Python tool environment locks scb-check to its upstream commit.
-The scanner uses the package's unmodified pattern resource, default structural
-runner and symbol metrics. It scans tracked `.py` and `.pyi` files, including
-generated copies. The upstream structural parser supports `.py` only. The
-intentional scanner-answer-key directory
+The scanner uses the package's unmodified pattern resource. It scans tracked
+`.py` and `.pyi` files, including generated copies. The intentional scanner-answer-key directory
 `.project-toolkit/security/benchmarks/vulnerable_samples/` is outside this
 quality scan, as are symlinks to already-present source.
 
@@ -89,11 +87,13 @@ quality scan, as are symlinks to already-present source.
 
 | Rule or metric | Disposition | Reason |
 | --- | --- | --- |
-| `trivial-wrapper` | Adopt as-is | Published scb-check structural rule implementation. |
-| `low-use-short-function` | Reject | Disabled by default upstream. Its opt-in whole-tree analysis was still resolving call sites after 307.74 seconds and 5.95 GB RSS on 2026-11-29. Two scans cannot fit the existing 600-second aggregate gate budget. |
-| High cyclomatic and cognitive complexity, extreme complexity | Adopt as-is | Use upstream complexity metrics and thresholds. |
+| `trivial-wrapper` | Reject | The upstream default whole-project structural analysis took 110.04 seconds and 3.42 GB RSS on 2026-11-29. The required merge-queue count-ratchet runtime test has a 100-second budget for the entire registry. |
+| `low-use-short-function` | Reject | Disabled by default upstream. Its opt-in whole-tree analysis was still resolving call sites after 307.74 seconds and 5.95 GB RSS on 2026-11-29. This exceeds the same budget. |
+| High cyclomatic and cognitive complexity, extreme complexity | Reject | The upstream symbol analysis exceeds the 100-second merge-queue budget. The published Ruff C901 rule, included in the benchmark selectors, counts functions above cyclomatic complexity 10. |
 | Clone detection | Already enforced | The repository already uses jscpd with a shrink-only clone fingerprint baseline. |
 | Unused variables | Already enforced | Ruff F841. |
+| Benchmark waste metrics `single_use_functions`, `single_use_variables`, `single_method_classes` | Reject | These are per-file benchmark analytics. A static call count does not account for external callers, plugin entry points, or test seams. One-method classes and single-use variables can be valid abstractions. |
+| Benchmark waste metric `trivial_wrappers` | Reject | The upstream scb-check pattern catalog already includes direct wrapper detectors. This benchmark analytics count would introduce a second heuristic for the same category. |
 | Verbosity and erosion composites, dependency graph and LLM rubric scores | Reject | Aggregate benchmark scores and rubric judgments have no independent deterministic per-rule violation count. The individual rules and high-complexity counts remain the blocking controls. |
 
 ### Benchmark Ruff selectors

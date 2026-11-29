@@ -48,24 +48,13 @@ def test_upstream_complexity_rule(tmp_path: Path) -> None:
     counts = anti_slop_python.scan(tmp_path, ["one.py"])
 
     assert counts["py:ruff:C901"] == 1
-    assert counts["py:complexity:high"] == 1
-    assert counts["py:complexity:extreme"] == 1
-    assert counts["py:complexity:high-cognitive"] == 1
 
 
 def test_empty_scope_includes_complete_pinned_catalog(tmp_path: Path) -> None:
     counts = anti_slop_python.scan(tmp_path, [])
-    assert sum(key.startswith("py:scb:") for key in counts) == 198
+    assert sum(key.startswith("py:scb:") for key in counts) == 197
     assert sum(key.startswith("py:ruff:") for key in counts) == 832
-    assert "py:scb:trivial-wrapper" in counts
-    assert "py:scb:low-use-short-function" not in counts
     assert set(counts.values()) == {0}
-
-
-def test_upstream_structural_wrapper_rule(tmp_path: Path) -> None:
-    (tmp_path / "one.py").write_text("def _identity(x):\n    return x\n", encoding="utf-8")
-    counts = anti_slop_python.scan(tmp_path, ["one.py"])
-    assert counts["py:scb:trivial-wrapper"] == 1
 
 
 def test_unreadable_input_is_not_a_zero_count(tmp_path: Path) -> None:

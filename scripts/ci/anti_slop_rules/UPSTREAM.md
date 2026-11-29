@@ -19,15 +19,15 @@ at revision `de70a479acce7b565d2d0c772f48d7c881c15510` (MIT). The locked Ruff
 release supplies the individual rule catalog, and all 76 upstream selectors
 are supported.
 
-The structural adapter uses the upstream `parse_source_file`, `build_project`,
-`run_rules`, and `SymbolIR` metrics over the tracked Python files. The upstream
-default `trivial-wrapper` rule and high cyclomatic and cognitive complexity
-counts are active. The benchmark's extreme-complexity threshold (>30) counts
-the same symbols. The existing jscpd gate owns clone detection.
+The existing jscpd gate owns clone detection. Ruff C901 measures high
+cyclomatic complexity using the published benchmark selector and default
+threshold of 10.
 
+The default upstream structural analysis completed in 110.04 seconds
+(3.42 GB maximum RSS) over 7,064 Python paths on 2026-11-29. The required
+merge-queue runtime check limits the whole ratchet registry to 100 seconds.
 The optional `low-use-short-function` rule remains disabled as in upstream.
-On 2026-11-29, the explicit opt-in whole-tree scan was still inside upstream's
-call-site search when stopped after 307.74 seconds (5.95 GB maximum RSS).
-The default structural analysis completed in 110.04 seconds (3.42 GB maximum
-RSS) over 7,064 Python paths. Running the optional rule for multiple ratchet
-trees cannot fit the required CI gate budget.
+Its explicit opt-in scan was still resolving call sites when stopped after
+307.74 seconds (5.95 GB maximum RSS). Both structural rules and the separate
+symbol metrics are excluded from enrollment because they exceed the gate
+budget.

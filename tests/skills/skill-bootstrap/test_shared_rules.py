@@ -71,7 +71,7 @@ LINE_TEXTS = {
     # Text-mode reads translate a lone CR to a newline, in all three counters.
     "lone carriage returns become breaks": ("a\rb\rc\n", 3),
     "crlf is one break": ("a\r\nb\r\n", 2),
-    "unicode separators are not breaks": ("a\u2028b\u0085c\n", 1),
+    "unicode separators are not breaks": ("a b\u0085c\n", 1),
 }
 
 
