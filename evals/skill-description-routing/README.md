@@ -75,6 +75,8 @@ A gateway can answer a request with a model other than the one asked for. Such a
 Every row records `served`, the models the API responses named, and `session`, the CLI session id.
 A run is an `error` row when `served` is not exactly the requested model. That covers a run another model served, a run two models served, and a run that named no model.
 An error row reruns on the next invocation and never reaches the score.
+A message Claude Code wrote itself, such as an API error, names the model `<synthetic>`. It does not count as a serving model.
+A row with no `served` field predates this check. It reruns when you resume its result file. `score.py` still reads it and reports it as `not recorded`.
 
 Pass `--models` the full model id, as the API names it. The check is an exact match, so an alias makes every run an error.
 

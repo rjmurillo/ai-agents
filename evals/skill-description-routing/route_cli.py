@@ -35,6 +35,7 @@ from _claude_skill_harness import ambient_instruction_paths
 from _cli_transport import run_cli
 
 STUB_BODY = "\nRouting stub. Reply with the single word OK and stop.\n"
+SYNTHETIC_MODEL = "<synthetic>"
 _LOCK = threading.Lock()
 
 
@@ -111,9 +112,13 @@ def result_usage(event: dict[str, Any]) -> dict[str, int]:
 
 
 def served_model(event: dict[str, Any]) -> str | None:
-    """Return the model one assistant event's API response named."""
+    """Return the model one assistant event's API response named.
+
+    Claude Code labels a message it wrote itself, such as an API error, with
+    SYNTHETIC_MODEL. No model served that message, so it names none.
+    """
     model = (event.get("message") or {}).get("model")
-    return model if isinstance(model, str) and model else None
+    return model if isinstance(model, str) and model and model != SYNTHETIC_MODEL else None
 
 
 def read_stream(stdout: str) -> dict[str, Any]:
@@ -239,11 +244,19 @@ def parse_args() -> argparse.Namespace:
 
 
 def finished_runs(out: Path) -> set[tuple[str, str, str]]:
-    """Return the (model, arm, query id) of every row that did not error."""
+    """Return the (model, arm, query id) of every checked row that did not error.
+
+    A row with no `served` field predates the serving-model check. It reruns,
+    so a resumed result file holds no unchecked row.
+    """
     if not out.exists():
         return set()
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
-    return {(row["model"], row["arm"], row["id"]) for row in rows if row.get("outcome") != "error"}
+    return {
+        (row["model"], row["arm"], row["id"])
+        for row in rows
+        if row.get("outcome") != "error" and "served" in row
+    }
 
 
 def main() -> int:

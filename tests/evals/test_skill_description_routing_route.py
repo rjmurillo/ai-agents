@@ -113,6 +113,25 @@ def test_read_stream_skips_an_assistant_event_that_names_no_model(route: ModuleT
     assert facts["picked"] == ["review"]
 
 
+def test_read_stream_does_not_count_the_cli_error_marker_as_a_model(route: ModuleType) -> None:
+    facts = route.read_stream(
+        _stream(_init(), _assistant(SONNET, "review"), _assistant(route.SYNTHETIC_MODEL), _result())
+    )
+
+    assert facts["served"] == [SONNET]
+
+
+def test_judge_makes_a_run_only_the_cli_answered_an_error(route: ModuleType) -> None:
+    facts = route.read_stream(
+        _stream(_init(), _assistant(route.SYNTHETIC_MODEL), _result(failed=True))
+    )
+
+    verdict = route.judge(SONNET, "review", facts)
+
+    assert verdict["outcome"] == "error"
+    assert "no named model" in str(verdict["error"])
+
+
 def _facts(route: ModuleType, *events: dict[str, Any]) -> dict[str, Any]:
     facts: dict[str, Any] = route.read_stream(_stream(*events))
     return facts
@@ -184,12 +203,25 @@ def test_judge_keeps_the_pick_of_a_failed_run(route: ModuleType) -> None:
 def test_an_error_row_is_not_a_finished_run(route: ModuleType, tmp_path: Path) -> None:
     out = tmp_path / "results.jsonl"
     rows = [
-        {"model": SONNET, "arm": "before", "id": "q1", "outcome": "correct"},
-        {"model": SONNET, "arm": "after", "id": "q1", "outcome": "error"},
+        {"model": SONNET, "arm": "before", "id": "q1", "outcome": "correct", "served": [SONNET]},
+        {"model": SONNET, "arm": "after", "id": "q1", "outcome": "error", "served": [OTHER]},
     ]
     out.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
 
     assert route.finished_runs(out) == {(SONNET, "before", "q1")}
+
+
+def test_a_row_written_before_served_existed_is_not_a_finished_run(
+    route: ModuleType, tmp_path: Path
+) -> None:
+    out = tmp_path / "results.jsonl"
+    rows = [
+        {"model": SONNET, "arm": "before", "id": "q1", "outcome": "correct"},
+        {"model": SONNET, "arm": "before", "id": "q2", "outcome": "none", "served": [SONNET]},
+    ]
+    out.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    assert route.finished_runs(out) == {(SONNET, "before", "q2")}
 
 
 def test_run_facts_sum_tokens_and_name_the_serving_models() -> None:
@@ -350,3 +382,39 @@ def test_score_reads_a_result_file_written_before_served_existed(
     assert run["served"] == {"not recorded": run["rows"]}
     assert run["rows"] > 0
     assert run["tokens"]["output_tokens"] > 0
+
+
+def _main(
+    route: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stream: str
+) -> list[dict[str, Any]]:
+    arms = tmp_path / "arms.json"
+    queries = tmp_path / "queries.json"
+    out = tmp_path / "results.jsonl"
+    arms.write_text(json.dumps({"before": {}}), encoding="utf-8")
+    queries.write_text(json.dumps([QUERY]), encoding="utf-8")
+    flags = ["--arms", str(arms), "--queries", str(queries), "--out", str(out)]
+    flags += ["--arm-names", "before", "--models", SONNET]
+    monkeypatch.setattr(sys, "argv", ["route_cli.py", *flags])
+    monkeypatch.setattr(route, "ambient_instruction_paths", lambda _root: [])
+    monkeypatch.setattr(route, "_ClaudeCLIProvider", _Provider)
+    monkeypatch.setattr(route, "run_cli", lambda *_a, **_k: _Done(stream))
+
+    assert route.main() == 0
+
+    return [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+
+
+def test_the_next_invocation_reruns_a_run_another_model_served(
+    route: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    other = _stream(_init("s-1"), _assistant(OTHER, "review"), _result())
+    asked = _stream(_init("s-2"), _assistant(SONNET, "review"), _result())
+
+    first = _main(route, monkeypatch, tmp_path, other)
+    second = _main(route, monkeypatch, tmp_path, asked)
+    third = _main(route, monkeypatch, tmp_path, asked)
+
+    assert [row["outcome"] for row in first] == ["error"]
+    assert [row["outcome"] for row in second] == ["error", "correct"]
+    assert [row["session"] for row in second] == ["s-1", "s-2"]
+    assert third == second
