@@ -80,3 +80,26 @@ only when it passes its rule:
 
 A change that fails its rule leaves this pull request and stays here as a
 recorded null result.
+
+### Amendment 1 (2026-11-29): small held-out classes
+
+Written after the derive patterns were counted and before any held-out
+pattern count was computed or read. The pattern labels for held-out rows
+existed on disk; only their enum validity was checked.
+
+"At least half" is not a test when a class has few held-out rows: 2 of 4 and
+0 of 4 are both inside one another's 95% interval. So:
+
+- A static check whose class has 10 or more held-out rows is judged by the
+  keep rule above, unchanged.
+- A static check whose class has fewer than 10 held-out rows is reported as
+  `underpowered`. Its held-out counts are printed and decide nothing alone.
+  It is kept only when all three hold: it flags at least half of the derive
+  rows of its class where the fork-point checks flag none, the false-flag
+  sample passes (at most 2 of 20), and it flags at least 1 held-out row when
+  the class has any. The derive figure is in-sample, because the check was
+  written from those rows, and every table that prints it says so.
+- Class membership for scoring is the frozen `pattern` label, narrowed only
+  by a mechanical filter stated with the result (for example: the thread
+  path is a Python file). No row is dropped from a class after its replay
+  result is known.
