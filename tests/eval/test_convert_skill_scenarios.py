@@ -332,6 +332,7 @@ def test_emitted_patterns_compile_as_js_regexp(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert done.returncode == 0, done.stderr
