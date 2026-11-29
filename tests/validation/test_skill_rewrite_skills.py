@@ -15,7 +15,6 @@ from tests.validation.skill_rewrite_helpers import (
     commit,
     repo,
     run,
-    scenario_doc,
     skill_md,
     write,
 )
@@ -97,11 +96,11 @@ class TestFrontmatter:
         assert code == 1
         assert "evals/skill-rewrites/ghost/ names no skill" in out
 
-    def test_unknown_scenario_name_is_ignored(
+    def test_unknown_case_tree_name_is_ignored(
         self, repo: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        write(repo, "tests/evals/critic-scenarios.json", scenario_doc())
-        commit(repo, "agent scenarios")
+        write(repo, "evals/skills/critic/S1/prompt.md", '---\nname: "critic.S1"\n---\nTask.\n')
+        commit(repo, "agent cases")
         code, out = run(repo, capsys)
         assert code == 0
         assert "0 changed skills examined" in out
