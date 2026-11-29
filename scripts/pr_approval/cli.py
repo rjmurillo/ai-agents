@@ -3,8 +3,7 @@
 Usage:
     python -m scripts.pr_approval.cli --snapshot pr.json \\
         [--policy .github/pr-approval-policy.toml] \\
-        [--registry .github/pr-approval-registry.toml] \\
-        [--codeowners .github/CODEOWNERS] [--comment]
+        [--registry .github/pr-approval-registry.toml] [--comment]
 
 Reads files only. Makes no network call and writes nothing.
 Exit codes: 0 decision printed, 2 a policy, registry, or snapshot input is
@@ -18,7 +17,6 @@ import json
 import sys
 from pathlib import Path
 
-from scripts.pr_approval.codeowners import parse_codeowners
 from scripts.pr_approval.comment import render_comment
 from scripts.pr_approval.engine import evaluate, evidence_fingerprint
 from scripts.pr_approval.policy import PolicyError, parse_policy
@@ -36,7 +34,6 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--snapshot", required=True, type=Path, help="JSON evidence snapshot")
     parser.add_argument("--policy", type=Path, default=Path(".github/pr-approval-policy.toml"))
     parser.add_argument("--registry", type=Path, default=Path(".github/pr-approval-registry.toml"))
-    parser.add_argument("--codeowners", type=Path, default=Path(".github/CODEOWNERS"))
     parser.add_argument(
         "--comment", action="store_true", help="print the rendered comment, not JSON"
     )
@@ -52,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_CONFIG
 
     exit_code = EXIT_OK
-    policy = registry = codeowners = None
+    policy = registry = None
     try:
         policy = parse_policy(args.policy.read_bytes())
     except (OSError, PolicyError) as exc:
@@ -63,15 +60,8 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, RegistryError) as exc:
         print(f"error: registry {args.registry}: {exc}", file=sys.stderr)
         exit_code = EXIT_CONFIG
-    try:
-        codeowners = parse_codeowners(args.codeowners.read_text(encoding="utf-8"))
-    except OSError as exc:
-        print(f"error: codeowners {args.codeowners}: {exc}", file=sys.stderr)
-        exit_code = EXIT_CONFIG
 
-    decision = evaluate(
-        parse_snapshot(raw), policy, registry, codeowners, evidence_fingerprint(raw)
-    )
+    decision = evaluate(parse_snapshot(raw), policy, registry, evidence_fingerprint(raw))
     if args.comment:
         print(render_comment(decision))
     else:

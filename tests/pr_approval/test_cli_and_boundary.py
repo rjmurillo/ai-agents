@@ -9,19 +9,17 @@ from pathlib import Path
 import pytest
 
 from scripts.pr_approval import cli
-from scripts.pr_approval.codeowners import parse_codeowners
 from scripts.pr_approval.comment import render_comment
 from scripts.pr_approval.engine import evaluate, evidence_fingerprint
 from scripts.pr_approval.policy import parse_policy
 from scripts.pr_approval.registry import parse_registry
 from scripts.pr_approval.snapshot import parse_snapshot
-from tests.pr_approval.fixtures import CODEOWNERS, HEAD, POLICY_TOML, REGISTRY_TOML, golden, run
+from tests.pr_approval.fixtures import HEAD, POLICY_TOML, REGISTRY_TOML, golden, run
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = REPO_ROOT / "scripts" / "pr_approval"
 SHIPPED_POLICY = REPO_ROOT / ".github" / "pr-approval-policy.toml"
 SHIPPED_REGISTRY = REPO_ROOT / ".github" / "pr-approval-registry.toml"
-SHIPPED_CODEOWNERS = REPO_ROOT / ".github" / "CODEOWNERS"
 
 BANNED_IMPORTS = {
     "subprocess",
@@ -102,7 +100,6 @@ def test_shipped_registry_is_empty_so_everything_holds() -> None:
         parse_snapshot(raw),
         parse_policy(SHIPPED_POLICY.read_bytes()),
         registry,
-        parse_codeowners(SHIPPED_CODEOWNERS.read_text(encoding="utf-8")),
         evidence_fingerprint(raw),
     )
     assert decision.verdict == "HOLD"
@@ -117,14 +114,13 @@ def test_shipped_registry_is_empty_so_everything_holds() -> None:
         "docs/patterns/prompt-vs-agent.md",
     ],
 )
-def test_shipped_rule_is_reachable_under_real_codeowners(path: str) -> None:
+def test_shipped_rule_is_reachable(path: str) -> None:
     raw = golden()
     raw["files"]["items"][0]["path"] = path
     decision = evaluate(
         parse_snapshot(raw),
         parse_policy(SHIPPED_POLICY.read_bytes()),
         parse_registry(REGISTRY_TOML.encode()),
-        parse_codeowners(SHIPPED_CODEOWNERS.read_text(encoding="utf-8")),
         evidence_fingerprint(raw),
     )
     assert (decision.verdict, decision.rule_id) == ("WOULD_APPROVE", "docs-prose-only")
@@ -140,7 +136,7 @@ def test_comment_would_approve() -> None:
 def test_comment_hold_with_unknown_fields() -> None:
     raw = golden()
     raw["pull_request"].pop("head_sha")
-    body = render_comment(evaluate(parse_snapshot(raw), None, None, None, "f"))
+    body = render_comment(evaluate(parse_snapshot(raw), None, None, "f"))
     assert "head=unknown" in body and "**PR approval policy (observe): HOLD**" in body
     assert "`none`" in body
 
@@ -149,7 +145,6 @@ def _write_inputs(tmp_path: Path, raw: object) -> list[str]:
     (tmp_path / "s.json").write_text(json.dumps(raw), encoding="utf-8")
     (tmp_path / "p.toml").write_text(POLICY_TOML, encoding="utf-8")
     (tmp_path / "r.toml").write_text(REGISTRY_TOML, encoding="utf-8")
-    (tmp_path / "CODEOWNERS").write_text(CODEOWNERS, encoding="utf-8")
     return [
         "--snapshot",
         str(tmp_path / "s.json"),
@@ -157,8 +152,6 @@ def _write_inputs(tmp_path: Path, raw: object) -> list[str]:
         str(tmp_path / "p.toml"),
         "--registry",
         str(tmp_path / "r.toml"),
-        "--codeowners",
-        str(tmp_path / "CODEOWNERS"),
     ]
 
 
@@ -198,14 +191,6 @@ def test_cli_invalid_config_prints_hold(
     assert "error:" in captured.err
 
 
-def test_cli_missing_codeowners_holds(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    args = _write_inputs(tmp_path, golden())
-    (tmp_path / "CODEOWNERS").unlink()
-    assert cli.main(args) == 2
-    decision = json.loads(capsys.readouterr().out)
-    assert decision["verdict"] == "HOLD" and "EVIDENCE_INCOMPLETE" in decision["reasons"]
-
-
 def test_cli_module_entry_point(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     import runpy
     import sys
@@ -216,20 +201,3 @@ def test_cli_module_entry_point(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         runpy.run_module("scripts.pr_approval.cli", run_name="__main__")
     assert exited.value.code == 0
     assert "WOULD_APPROVE" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize(
-    "path", ["scripts/validation/x.py", "templates/rules/x.md", ".github/workflows/ci.yml"]
-)
-def test_real_codeowners_owns_sensitive_paths(path: str) -> None:
-    raw = golden()
-    raw["files"]["items"][0]["path"] = path
-    decision = evaluate(
-        parse_snapshot(raw),
-        parse_policy(SHIPPED_POLICY.read_bytes()),
-        parse_registry(REGISTRY_TOML.encode()),
-        parse_codeowners(SHIPPED_CODEOWNERS.read_text(encoding="utf-8")),
-        evidence_fingerprint(raw),
-    )
-    assert decision.verdict == "HOLD"
-    assert "CODEOWNERS_PATH" in decision.reasons

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 
-from scripts.pr_approval.codeowners import parse_codeowners
 from scripts.pr_approval.engine import evaluate, evidence_fingerprint
 from scripts.pr_approval.policy import parse_policy
 from scripts.pr_approval.registry import parse_registry
@@ -54,8 +53,6 @@ bot_accounts = [{{ id = {BOT}, login = "review-bot" }}]
 id = {AUTHOR}
 login = "independent-human"
 """
-
-CODEOWNERS = "/.github/workflows/ @owner\n/scripts/validation/ @owner\n"
 
 
 def golden() -> dict:
@@ -118,14 +115,11 @@ def run(
     raw: object,
     policy_toml: str = POLICY_TOML,
     registry_toml: str = REGISTRY_TOML,
-    codeowners=CODEOWNERS,
 ):
     """Evaluate ``raw`` with parsed test inputs."""
-    rules = parse_codeowners(codeowners) if codeowners is not None else None
     return evaluate(
         parse_snapshot(raw),
         parse_policy(policy_toml.encode()),
         parse_registry(registry_toml.encode()),
-        rules,
         evidence_fingerprint(raw),
     )

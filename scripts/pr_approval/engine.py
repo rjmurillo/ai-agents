@@ -13,7 +13,6 @@ import json
 from dataclasses import asdict, dataclass
 
 from scripts.pr_approval.classifier import Classifier, StubClassifier
-from scripts.pr_approval.codeowners import CodeownersRule, owners_for
 from scripts.pr_approval.globs import any_match
 from scripts.pr_approval.policy import Policy, Rule
 from scripts.pr_approval.registry import Registry
@@ -154,20 +153,14 @@ def _state_stops(snapshot: Snapshot) -> list[str]:
     return reasons
 
 
-def _path_stops(
-    snapshot: Snapshot, policy: Policy, codeowners: tuple[CodeownersRule, ...] | None
-) -> list[str]:
+def _path_stops(snapshot: Snapshot, policy: Policy) -> list[str]:
     reasons: list[str] = []
     protected = FIXED_PROTECTED_PATHS + policy.extra_protected_paths
-    if codeowners is None:
-        reasons.append("EVIDENCE_INCOMPLETE")
     for path in _changed_paths(snapshot):
         if any_match(POLICY_PATHS, path):
             reasons.append("POLICY_EDIT")
         if any_match(protected, path):
             reasons.append("PROTECTED_PATH")
-        if codeowners is not None and owners_for(codeowners, path):
-            reasons.append("CODEOWNERS_PATH")
     return reasons
 
 
@@ -241,17 +234,12 @@ def _check_stops(snapshot: Snapshot) -> list[str]:
     return []
 
 
-def hard_stops(
-    snapshot: Snapshot,
-    policy: Policy,
-    registry: Registry,
-    codeowners: tuple[CodeownersRule, ...] | None,
-) -> list[str]:
+def hard_stops(snapshot: Snapshot, policy: Policy, registry: Registry) -> list[str]:
     """Return every hard-stop reason code. Empty means no hard stop fired."""
     reasons = (
         _evidence_stops(snapshot)
         + _state_stops(snapshot)
-        + _path_stops(snapshot, policy, codeowners)
+        + _path_stops(snapshot, policy)
         + _identity_stops(snapshot, registry)
         + _review_stops(snapshot, registry)
         + _check_stops(snapshot)
@@ -346,7 +334,6 @@ def evaluate(
     snapshot: Snapshot,
     policy: Policy | None,
     registry: Registry | None,
-    codeowners: tuple[CodeownersRule, ...] | None,
     fingerprint: str,
     classifier: Classifier | None = None,
 ) -> Decision:
@@ -356,9 +343,7 @@ def evaluate(
     if registry is None:
         return _hold(snapshot, policy, fingerprint, policy.mode, ["REGISTRY_INVALID"])
     try:
-        return _evaluate(
-            snapshot, policy, registry, codeowners, fingerprint, classifier or StubClassifier()
-        )
+        return _evaluate(snapshot, policy, registry, fingerprint, classifier or StubClassifier())
     except Exception:
         return _hold(snapshot, policy, fingerprint, policy.mode, ["ENGINE_ERROR"])
 
@@ -367,7 +352,6 @@ def _evaluate(
     snapshot: Snapshot,
     policy: Policy,
     registry: Registry,
-    codeowners: tuple[CodeownersRule, ...] | None,
     fingerprint: str,
     classifier: Classifier,
 ) -> Decision:
@@ -376,7 +360,7 @@ def _evaluate(
         return Decision(**{**decision.__dict__, "verdict": "OFF"})
     if policy.mode != "observe":
         return _hold(snapshot, policy, fingerprint, policy.mode, ["ENFORCE_NOT_IMPLEMENTED"])
-    stops = hard_stops(snapshot, policy, registry, codeowners)
+    stops = hard_stops(snapshot, policy, registry)
     if stops:
         return _hold(snapshot, policy, fingerprint, "observe", stops)
     active = [rule for rule in policy.rules if rule.mode == "observe"]

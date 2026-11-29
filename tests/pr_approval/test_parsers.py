@@ -1,4 +1,4 @@
-"""Globs, CODEOWNERS, policy, registry, and classifier parser tests."""
+"""Globs, policy, registry, and classifier parser tests."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from scripts.pr_approval.classifier import (
     StubClassifier,
     parse_classifier_output,
 )
-from scripts.pr_approval.codeowners import owners_for, parse_codeowners
 from scripts.pr_approval.globs import GlobError, any_match, glob_match, validate_glob
 from scripts.pr_approval.policy import PolicyError, parse_policy
 from scripts.pr_approval.registry import RegistryError, parse_registry
@@ -49,48 +48,6 @@ def test_validate_glob_rejects(pattern) -> None:
 def test_any_match() -> None:
     assert any_match(["x/*", "docs/*.md"], "docs/a.md")
     assert not any_match([], "docs/a.md")
-
-
-CODEOWNERS_TEXT = """
-# comment
-/scripts/validation/   @owner
-/templates/*           @owner
-lefthook.yml           @owner # inline comment
-docs/design/           @owner
-docs/design/open.md
-/build/scripts/        @owner
-"""
-
-
-@pytest.mark.parametrize(
-    ("path", "owned"),
-    [
-        ("scripts/validation/a.py", True),
-        ("scripts/validation/deep/a.py", True),
-        ("scripts/validationx/a.py", False),
-        ("templates/a.md", True),
-        ("templates/sub/a.md", False),
-        ("lefthook.yml", True),
-        ("nested/lefthook.yml", True),
-        ("docs/design/x.md", True),
-        ("docs/design/open.md", False),
-        ("build/scripts/x.py", True),
-        ("docs/runbooks/x.md", False),
-    ],
-)
-def test_codeowners_effective_owners(path: str, owned: bool) -> None:
-    rules = parse_codeowners(CODEOWNERS_TEXT)
-    assert bool(owners_for(rules, path)) is owned
-
-
-def test_codeowners_inline_owner_parsing() -> None:
-    rules = parse_codeowners(CODEOWNERS_TEXT)
-    assert owners_for(rules, "lefthook.yml") == ("@owner",)
-
-
-def test_codeowners_catch_all() -> None:
-    rules = parse_codeowners("* @owner\n/ @owner\n")
-    assert owners_for(rules, "any/path.md") == ("@owner",)
 
 
 def test_policy_parses_test_fixture() -> None:

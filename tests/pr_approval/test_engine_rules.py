@@ -96,7 +96,6 @@ def _run_classify(verdict: str | None, policy_text: str | None = None):
         parse_snapshot(raw),
         parse_policy((policy_text or _with_rule(CLASSIFY_RULE)).encode()),
         parse_registry(REGISTRY_TOML.encode()),
-        (),
         evidence_fingerprint(raw),
         classifier,
     )
@@ -142,7 +141,6 @@ def test_classifier_not_called_when_hard_stop_fires() -> None:
         parse_snapshot(raw),
         parse_policy(_with_rule(CLASSIFY_RULE).encode()),
         parse_registry(REGISTRY_TOML.encode()),
-        (),
         evidence_fingerprint(raw),
         classifier,
     )
@@ -163,7 +161,7 @@ def test_mode_enforce_holds() -> None:
 
 def test_missing_policy_holds() -> None:
     raw = golden()
-    decision = evaluate(parse_snapshot(raw), None, None, (), evidence_fingerprint(raw))
+    decision = evaluate(parse_snapshot(raw), None, None, evidence_fingerprint(raw))
     assert (decision.verdict, decision.reasons, decision.policy_digest) == (
         "HOLD",
         ("POLICY_INVALID",),
@@ -174,7 +172,7 @@ def test_missing_policy_holds() -> None:
 def test_missing_registry_holds() -> None:
     raw = golden()
     decision = evaluate(
-        parse_snapshot(raw), parse_policy(POLICY_TOML.encode()), None, (), evidence_fingerprint(raw)
+        parse_snapshot(raw), parse_policy(POLICY_TOML.encode()), None, evidence_fingerprint(raw)
     )
     assert decision.reasons == ("REGISTRY_INVALID",)
 

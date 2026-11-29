@@ -69,16 +69,6 @@ HARD_STOP_CASES = [
     ("codeowners file", lambda r: _file(r).update(path=".github/CODEOWNERS"), "PROTECTED_PATH"),
     ("hooks", lambda r: _file(r).update(path=".githooks/pre-push"), "PROTECTED_PATH"),
     ("env file", lambda r: _file(r).update(path="docs/design/.env"), "PROTECTED_PATH"),
-    (
-        "codeowners path",
-        lambda r: _file(r).update(path="scripts/validation/x.py"),
-        "CODEOWNERS_PATH",
-    ),
-    (
-        "codeowners old path on rename",
-        lambda r: _file(r).update(previous_path="scripts/validation/x.md", status="renamed"),
-        "CODEOWNERS_PATH",
-    ),
     ("author missing", lambda r: r["pull_request"]["author"].pop("id"), "AUTHOR_UNKNOWN"),
     (
         "author unregistered",
@@ -256,10 +246,6 @@ def test_empty_approver_principals_hold() -> None:
         'approver_principals = [{ id = 2002, login = "approver-app" }]', ""
     )
     assert "APPROVER_UNCONFIGURED" in run(golden(), registry_toml=registry).reasons
-
-
-def test_missing_codeowners_holds() -> None:
-    assert "EVIDENCE_INCOMPLETE" in run(golden(), codeowners=None).reasons
 
 
 def test_policy_extra_paths_add_protection() -> None:
