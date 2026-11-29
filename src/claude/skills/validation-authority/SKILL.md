@@ -1,7 +1,7 @@
 ---
 name: validation-authority
 version: 1.0.0
-description: "Treat upstream validators as authoritative and align local config to them. Use when validation fails unexpectedly or before modifying validator behavior. Do NOT use to classify who owns a file (use analysis-provenance)."
+description: "Treat upstream validators as authoritative and align local config to them. Use when validation fails unexpectedly or before modifying validator behavior. Do NOT use to classify who owns a file (use evidence-provenance)."
 license: Apache-2.0
 metadata:
   source: Session 366 retrospective
@@ -9,7 +9,7 @@ metadata:
   routing:
     role: conditional-adjunct
     invoker: build
-    trigger: build Phase 2b writes the decision record after analysis-provenance classifies a validation target
+    trigger: build Phase 2b writes the decision record after evidence-provenance classifies a validation target
     user-facing: true
 ---
 
@@ -67,13 +67,13 @@ in config comments
 
 ## Adjunct Mode: Build Phase 2b
 
-`/build` Phase 2b invokes this skill after `analysis-provenance` classifies
+`/build` Phase 2b invokes this skill after `evidence-provenance` classifies
 every path `validation_trigger.py` flagged as a validation target. This mode
 writes the decision record; it does not replace the general decision-tree
 guidance above, which still applies whenever a human asks how to treat an
 upstream validator.
 
-1. For each target, combine `analysis-provenance`'s category, owner, and
+1. For each target, combine `evidence-provenance`'s category, owner, and
    evidence with a diagnosis of what actually happened:
    `implementation-defect` (the local check has a real bug), `local-config-defect`
    (only the project's own config needs to change), `stale-generated-output`

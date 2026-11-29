@@ -1,7 +1,7 @@
 ---
 name: evidence-provenance
 version: 1.0.0
-description: "Decide whether evidence is independent or the same loop twice, and whether a named check ran. Use when you say `is this independent evidence`, `did the reviewer confirm this`, or `closed loop`. Do NOT use to report progress (use the voice rule), pick the governing validator (use validation-authority), or decide file ownership (use analysis-provenance)."
+description: "Decide whether evidence is independent or the same loop twice, whether a named check ran, and whether a file is upstream, local, or vendored. Use when you say `is this independent evidence`, `closed loop`, or `who owns this validator`. Do NOT use to report progress (use the voice rule) or pick the governing validator (use validation-authority)."
 license: Apache-2.0
 user-invocable: true
 metadata:
@@ -29,7 +29,7 @@ reviewer, require several models, or force an expensive or unavailable gate.
 ## Triggers
 
 `is this independent evidence`, `did the reviewer confirm this`, `closed loop`,
-`count the confirmations`, `which checks actually ran`
+`who owns this validator`, `is this file upstream or local`
 
 ## The invariant
 
@@ -115,24 +115,29 @@ credentialed checks are never mandatory; the duty is to report their state.
 
 ## Composition
 
-This skill owns the lineage and state semantics and nothing else.
+This skill owns the lineage and state semantics and file-ownership classification, and nothing else.
 
 | Concern | Owner |
 |---------|-------|
 | Strong, falsifiable tests and mutation controls | the testing rule |
 | Equivalence without copied contracts | the canonical-source evidence contract |
 | Wording of progress and completion reports | the voice rule, "Clear The Gate Or Drop The Claim" |
-| Which validator governs a change | `validation-authority`, `analysis-provenance` |
+| Which validator governs a change | `validation-authority` (consumes the ownership result) |
 | Review verdicts and independent reviewer behavior | `review` (technical-review) |
 
 Consumers name this skill by its id and link here. They do not copy this
 skill's tables.
+
+## File ownership
+
+To decide which file owns an analysis or where a finding came from (UPSTREAM, LOCAL, VENDOR, UNKNOWN), before modifying a validator or linter, read [references/analysis-provenance.md](references/analysis-provenance.md).
 
 ## Scripts
 
 | Script | Purpose | Exit codes |
 |--------|---------|------------|
 | `classify_lineage.py` | Loops, independence, authority, verdict, violations | `0` classified, `1` violation or failed claim, `2` bad input |
+| `check_provenance.py` | File ownership category and evidence (see the reference) | `0` determined, `1` script error |
 
 Exit `0` means classified, not passed. `NO_VERIFIED_EVIDENCE` exits `0`, even
 under `--promotion` with every item rejected. A promotion gate must also require

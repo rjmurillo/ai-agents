@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate the provenance/authority decision record before ``/build`` Phase 3.
 
-`/build` Phase 2b composes `analysis-provenance` then `validation-authority`
+`/build` Phase 2b composes `evidence-provenance` then `validation-authority`
 whenever `validation_trigger.py` (the sibling `build` skill's script) decides
 a change can alter validation semantics. `validation-authority` writes one
 JSON decision record naming, for every validation target, who owns it, what

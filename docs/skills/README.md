@@ -103,12 +103,11 @@ The **Slash command** column tells you how the skill is meant to start:
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
 | [`ai-agents-external-claims`](ai-agents-external-claims.md) | match | Check vendor and third-party claims against primary sources |
-| [`analysis-provenance`](analysis-provenance.md) | `/analysis-provenance` | Find who owns a validator or linter before you change it |
 | [`avoiding-manufactured-work`](avoiding-manufactured-work.md) | match | Stop extra work once the deliverable is done |
 | [`chestertons-fence`](chestertons-fence.md) | `/chestertons-fence` | Learn why code exists before you remove or change it |
 | [`decision-question`](decision-question.md) | match | Ask the user only when blocked, with a complete decision brief |
 | [`destructive-change-safety`](destructive-change-safety.md) | `/destructive-change-safety` | Prove blast radius and recovery before a delete or overwrite |
-| [`evidence-provenance`](evidence-provenance.md) | `/evidence-provenance` | Check whether evidence is independent and a check really ran |
+| [`evidence-provenance`](evidence-provenance.md) | `/evidence-provenance` | Check whether evidence is independent, a check really ran, and who owns a file |
 | [`prose-self-check`](prose-self-check.md) | match | Catch AI-sounding phrasing in the agent's own writing |
 | [`stuck-detection`](stuck-detection.md) | match | Detect agent loops and nudge a change of approach |
 | [`validation-authority`](validation-authority.md) | match | Treat the upstream validator as the authority and align to it |

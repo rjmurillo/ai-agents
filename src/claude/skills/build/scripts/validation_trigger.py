@@ -5,7 +5,7 @@
 generated mirror of one, or a baseline snapshot. Nothing before Phase 3 asks
 who owns the failing check first. This script decides, from verified changed
 paths and diff effects, whether the change needs the provenance-and-authority
-gate (`analysis-provenance` then `validation-authority`) before Phase 3 edits
+gate (`evidence-provenance` then `validation-authority`) before Phase 3 edits
 anything. It is a pure function of its arguments, so the same change always
 gets the same decision.
 
