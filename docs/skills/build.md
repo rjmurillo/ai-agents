@@ -60,7 +60,7 @@ uv run python .claude/skills/build/scripts/validation_trigger.py --help
 
 Flags: repeatable `--changed-path PATH`, repeatable `--effect NAME`, and `--repo-root`. Known effects: `pass-fail-semantics`, `severity-change`, `baseline-update`, `fixture-redefines-case`, `validator-config`, `vendored-logic`, `generated-validator`. Exit `0` means a decision was emitted. Exit `2` means no changed paths or an unknown effect.
 
-On `"decision": "skip"`, record the reason and go to Phase 3. On `"activate"`, the build invokes [`analysis-provenance`](analysis-provenance.md) for each target and [`validation-authority`](validation-authority.md) to write a decision record. It then checks the record with `validation_record.py`. Exit `0` allows edits only at each target's permitted change location. Exit `1` stops edits until the record is fixed.
+On `"decision": "skip"`, record the reason and go to Phase 3. On `"activate"`, the build invokes [`evidence-provenance`](evidence-provenance.md) for each target and [`validation-authority`](validation-authority.md) to write a decision record. It then checks the record with `validation_record.py`. Exit `0` allows edits only at each target's permitted change location. Exit `1` stops edits until the record is fixed.
 
 **Mandatory exit gates.** Run in order, and all four must return clean:
 

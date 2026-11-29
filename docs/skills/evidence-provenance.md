@@ -1,13 +1,13 @@
 # evidence-provenance
 
-Decides whether two pieces of evidence are independent or the same loop twice, and whether a named check actually ran. It returns a verdict and the number of independent confirmations you may cite.
+Decides whether two pieces of evidence are independent or the same loop twice, and whether a named check actually ran. It returns a verdict and the number of independent confirmations you may cite. It also tells you who owns a validator, linter, or tool config (`UPSTREAM`, `LOCAL`, `VENDOR`, or `UNKNOWN`) before you edit it.
 
 ## When to use it
 
 - A review or test gate must decide whether two pieces of evidence confirm a claim independently.
 - You need to know if a reviewer confirmed a claim from primary evidence or from the implementer's conclusion.
 - You need to report which checks ran, using `VERIFIED`, `NOT RUN`, `UNAVAILABLE`, or `FAILED`.
-- Trigger phrases: `is this independent evidence`, `did the reviewer confirm this`, `closed loop`, `count the confirmations`, `which checks actually ran`.
+- Trigger phrases: `is this independent evidence`, `did the reviewer confirm this`, `closed loop`, `count the confirmations`, `which checks actually ran`, `check provenance before modifying`, `is this file upstream or local`, `who owns this validator`, `check code ownership`.
 
 ## When not to use it
 
@@ -77,6 +77,31 @@ The script trusts the lineage fields it receives, so a fabricated premise list d
 
 [`review`](review.md) invokes this skill when a gate must decide on independence.
 
+## File ownership
+
+Before you change how a validator or linter behaves, or edit a tool configuration file, check who owns it. The script labels the target and says whether to change the file or its configuration. The full procedure is in [`analysis-provenance.md`](../../src/claude/skills/evidence-provenance/references/analysis-provenance.md).
+
+| Category | Meaning | Action |
+| --- | --- | --- |
+| `UPSTREAM` | External dependency (npm, pip, NuGet) | Configure it. Do not modify it. |
+| `LOCAL` | Project-owned code | Modify as needed. |
+| `VENDOR` | Copied or vendored upstream code | Avoid modifying. Track upstream. |
+| `UNKNOWN` | Cannot determine | Investigate before modifying. |
+
+Run it from the root of a checkout of this repository:
+
+```bash
+uv run python .claude/skills/evidence-provenance/scripts/check_provenance.py --target .config/ --format json --verbose
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--target` | File or directory to analyze. Required. |
+| `--format` | `text` or `json`. |
+| `--verbose` | Include detailed evidence. |
+
+The script checks dependency directories (`node_modules`, `.venv`, `vendor`, `.gitmodules`), `package.json`, and the first 20 lines of the file for generated markers and copyright notices. It exits 0 when it determines provenance, 1 when the target is not found, and 2 on invalid arguments. For an `UPSTREAM` result, adjust local configuration and document why a rule is suppressed if no override exists.
+
 ## Where it runs
 
 | Host | Available |
@@ -91,7 +116,10 @@ The script trusts the lineage fields it receives, so a fabricated premise list d
 
 - [`review`](review.md): invokes this skill and owns review verdicts.
 - [`validation-authority`](validation-authority.md): picks the validator that governs a change.
-- [`analysis-provenance`](analysis-provenance.md): finds who owns a validator or linter (upstream, local, or vendored) before you change it.
+- [`build`](build.md): calls the file-ownership check in its Phase 2b, before it edits validation targets.
+- [`style-enforcement`](style-enforcement.md): configure versus modify validators.
+- [`analyze`](analyze.md): broad codebase investigation.
 - Source: [`SKILL.md`](../../src/claude/skills/evidence-provenance/SKILL.md)
 - Reference: [`lineage-model.md`](../../src/claude/skills/evidence-provenance/references/lineage-model.md)
+- Reference: [`analysis-provenance.md`](../../src/claude/skills/evidence-provenance/references/analysis-provenance.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

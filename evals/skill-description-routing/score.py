@@ -69,6 +69,36 @@ def rates(pairs: list[tuple[dict[str, Any], dict[str, Any]]]) -> dict[str, Any]:
     return out
 
 
+USAGE_KEYS = (
+    "input_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+    "output_tokens",
+)
+
+
+def run_facts(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Sum what the rows cost and name which models served them.
+
+    `rows` holds the last row per run, so a rerun counts once. Rows written
+    before `served` existed count under `not recorded`.
+    """
+    served = collections.Counter(
+        ", ".join(row["served"]) if row.get("served") else "not recorded" for row in rows
+    )
+    budgets = collections.Counter(str(row.get("char_budget")) for row in rows)
+    tokens = {
+        key: sum(int((row.get("usage") or {}).get(key, 0)) for row in rows) for key in USAGE_KEYS
+    }
+    return {
+        "rows": len(rows),
+        "served": dict(served),
+        "char_budget": dict(budgets),
+        "tokens": tokens,
+        "run_seconds": round(sum(float(row.get("seconds", 0)) for row in rows), 1),
+    }
+
+
 def main() -> int:
     base = sys.argv[1]
     rows = load(sys.argv[2:])
@@ -89,6 +119,7 @@ def main() -> int:
                 pairs.append((b, a))
         listed = collections.Counter(r.get("listed") for k, r in rows.items() if k[0] == model)
         block: dict[str, object] = {
+            "run": run_facts([r for k, r in rows.items() if k[0] == model]),
             "all": rates(pairs),
             "excluded": len(excluded),
             "excluded_kinds": dict(collections.Counter(why for _, why in excluded)),
