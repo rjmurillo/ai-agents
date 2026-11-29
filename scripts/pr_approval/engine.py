@@ -90,12 +90,15 @@ def _evidence_stops(snapshot: Snapshot) -> list[str]:
     required = (
         snapshot.repository_id,
         snapshot.default_branch,
+        snapshot.default_branch_sha,
         snapshot.number,
         snapshot.state,
         snapshot.draft,
         snapshot.head_sha,
         snapshot.head_repository_id,
         snapshot.base_ref,
+        snapshot.base_sha,
+        snapshot.merge_base_sha,
         snapshot.mergeable,
         snapshot.unresolved_threads,
         snapshot.repo_stop,
@@ -121,6 +124,8 @@ def _evidence_stops(snapshot: Snapshot) -> list[str]:
             or changed.status not in FILE_STATUSES
             or changed.additions is None
             or changed.deletions is None
+            or changed.additions < 0
+            or changed.deletions < 0
             or changed.binary is None
         ):
             reasons.append("FILES_INCOMPLETE")

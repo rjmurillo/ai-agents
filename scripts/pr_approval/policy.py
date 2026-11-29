@@ -194,7 +194,7 @@ def _parse_rule(raw: object, index: int, repo_mode: str) -> Rule:
         raise PolicyError(f"{where}.effect must be one of {EFFECTS}")
     classifier = table.get("classifier")
     if effect == "classify":
-        if classifier not in KNOWN_CLASSIFIERS:
+        if not isinstance(classifier, str) or classifier not in KNOWN_CLASSIFIERS:
             raise PolicyError(f"{where}.classifier is unknown: {classifier!r}")
     elif classifier is not None:
         raise PolicyError(f"{where}.classifier is only valid with effect 'classify'")
