@@ -50,13 +50,15 @@ from typing import IO, NoReturn
 # ADR-047 keeps this bootstrap inline because imports need sys.path first.
 # The skill directory sits at <plugin root>/skills/avoiding-manufactured-work/
 # and this file sits in its scripts/ directory.
-# A plugin-root variable can name a foreign plugin, so a root counts only when
-# its lib/ holds failure_classifier. Otherwise use this file's own plugin root.
+# The library bundled with this script wins: a plugin-root variable can name a
+# foreign or older install whose failure_classifier lacks current names. The
+# variables are a fallback for a copy that ships without its own lib/.
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-for _root in (os.environ.get("COPILOT_PLUGIN_ROOT"), os.environ.get("CLAUDE_PLUGIN_ROOT")):
-    if _root and (Path(_root) / "lib" / "failure_classifier").is_dir():
-        _LIB_DIR = Path(_root) / "lib"
-        break
+if not (_LIB_DIR / "failure_classifier").is_dir():
+    for _root in (os.environ.get("COPILOT_PLUGIN_ROOT"), os.environ.get("CLAUDE_PLUGIN_ROOT")):
+        if _root and (Path(_root) / "lib" / "failure_classifier").is_dir():
+            _LIB_DIR = Path(_root) / "lib"
+            break
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
@@ -82,7 +84,7 @@ MAX_TRANSCRIPT_BYTES = 128 * 1024 * 1024
 MAX_LINE_CHARS = 16 * 1024 * 1024
 MAX_CHECK_CHARS = 1024 * 1024
 PERMANENT_FIX_PLACEHOLDER = "<model writes this>"
-_SLUG_UNSAFE = re.compile(r"[/.]")
+_SLUG_UNSAFE = re.compile(r"[^A-Za-z0-9]")
 
 
 class UsageError(Exception):

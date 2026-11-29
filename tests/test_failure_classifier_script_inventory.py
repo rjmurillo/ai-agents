@@ -197,3 +197,9 @@ class TestValidateFrictionBlock:
     def test_problems_are_json_serializable_text(self) -> None:
         problems = validate_friction_block("Hit: a")
         assert json.loads(json.dumps(problems)) == problems
+
+
+def test_sample_redacts_a_value_on_the_next_line() -> None:
+    from scripts.failure_classifier import script_inventory as si
+
+    assert "hunter2" not in si._sample("password:\nhunter2")

@@ -398,3 +398,48 @@ class TestUnmarkedFailures:
             for n in range(wa.UNMARKED_MAX + 3)
         ]
         assert len(unmarked_failures(calls(*steps))) == wa.UNMARKED_MAX
+
+
+# ---------------------------------------------------------------------------
+# Review fixes: bounded redaction, explicit check mark, retry identity
+# ---------------------------------------------------------------------------
+
+
+class TestReviewFixes:
+    def test_redact_text_blank_oversize_input(self) -> None:
+        assert redact_text(" " * 20001) == ""
+
+    def test_explicit_check_false_is_not_a_check(self) -> None:
+        event = FailureEvent.build(
+            "Bash", False, "error: boom", "set -o pipefail; pytest -q", check=False
+        )
+        assert wa._is_check(event) is False
+
+    def test_derived_check_still_a_check(self) -> None:
+        event = FailureEvent.build("Bash", False, "error: boom", "pytest -q")
+        assert wa._is_check(event) is True
+
+    def test_retry_with_different_number_is_an_alternative(self) -> None:
+        events = calls(
+            (
+                "Bash",
+                bash("curl --max-time 5 https://example.org/data"),
+                "Exit code 28\nerror: timed out",
+                True,
+            ),
+            ("Bash", bash("curl --max-time 60 https://example.org/data"), "ok", False),
+        )
+        found = workaround_candidates(events)
+        assert [c.kind for c in found] == [KIND_ALTERNATIVE]
+
+    def test_success_that_prints_a_failure_is_not_the_workaround(self) -> None:
+        events = calls(
+            (
+                "Bash",
+                bash("deploy release --mode fast"),
+                "Exit code 1\nerror: release failed",
+                True,
+            ),
+            ("Bash", bash("deploy release --mode safe | tail"), "ERROR: release failed", False),
+        )
+        assert workaround_candidates(events) == []

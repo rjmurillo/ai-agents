@@ -146,7 +146,7 @@ A terminal task reopens only when evidence falsifies a named frozen criterion, a
 
 Computes the transcript-derived parts of the friction report. Subcommands: `candidates`, `scripts`, `check`.
 
-`candidates` and `scripts` read the newest transcript for the working directory. Pass `--transcript PATH` to read another. Add `--format json` for machine output.
+`candidates` and `scripts` read the newest transcript for the working directory. Default discovery searches Claude Code's project directory only; on any other host pass `--transcript PATH`. Pass `--transcript PATH` to read another. Add `--format json` for machine output.
 
 ```bash
 ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/avoiding-manufactured-work/scripts/friction_report.py candidates; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )

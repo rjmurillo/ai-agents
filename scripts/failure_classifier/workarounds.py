@@ -141,7 +141,9 @@ def redact_text(text: str) -> str:
     """
     bounded = text
     if len(bounded) > _REDACT_INPUT_MAX_CHARS:
-        bounded = bounded[:_REDACT_INPUT_MAX_CHARS].rsplit(None, 1)[0]
+        head = bounded[:_REDACT_INPUT_MAX_CHARS]
+        words = head.rsplit(None, 1)
+        bounded = words[0] if words else ""
     for pattern, replacement in _SECRET_RULES:
         bounded = pattern.sub(replacement, bounded)
     return bounded
@@ -279,6 +281,8 @@ _SCRATCH_SCRIPT_RUN = re.compile(
 
 
 def _is_check(event: FailureEvent) -> bool:
+    if event.check is not None:
+        return event.is_check
     if event.is_check:
         return True
     text = _call_text(event)
@@ -352,7 +356,7 @@ def _resolve(events: list[FailureEvent], index: int) -> tuple[str, str] | None:
     failed = events[index]
     family = _family(failed)
     failed_text = _call_text(failed)
-    failed_id = _normalize(failed_text)
+    failed_id = " ".join(failed_text.split())
     failed_tokens, failed_heads = _shape(failed_text)
     between: list[FailureEvent] = []
     alternative: tuple[str, str] | None = None
@@ -365,10 +369,10 @@ def _resolve(events: list[FailureEvent], index: int) -> tuple[str, str] | None:
         seen += 1
         if seen > LOOKAHEAD:
             break
-        if not later.ok:
+        if not later.ok or _FAILURE_LINE.search(later.error or ""):
             continue
         later_text = _call_text(later)
-        if _normalize(later_text) == failed_id:
+        if " ".join(later_text.split()) == failed_id:
             if edited:
                 return alternative
             return (KIND_FIX_THEN_RETRY, _fix_calls(between)) if between else None

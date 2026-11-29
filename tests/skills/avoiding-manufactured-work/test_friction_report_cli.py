@@ -205,6 +205,9 @@ class TestResolveTranscript:
     def test_slug_replaces_slashes_and_dots(self) -> None:
         assert mod.project_slug("/home/a/src/x.y/z") == "-home-a-src-x-y-z"
 
+    def test_slug_replaces_every_non_alphanumeric(self) -> None:
+        assert mod.project_slug("/work/my_repo with space") == "-work-my-repo-with-space"
+
     def test_explicit_path_wins(self, tmp_path: Path) -> None:
         explicit = str(tmp_path / "x.jsonl")
         assert mod.resolve_transcript(explicit, "/any", {}) == Path(explicit)

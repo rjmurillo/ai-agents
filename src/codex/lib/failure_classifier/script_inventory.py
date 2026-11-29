@@ -27,6 +27,7 @@ from .workarounds import (
     _call_text,
     _normalize,
     _snippet,
+    redact_text,
 )
 
 # ---------------------------------------------------------------------------
@@ -192,7 +193,7 @@ def _event_programs(event: FailureEvent) -> list[tuple[str, str]]:
 
 
 def _sample(body: str) -> str:
-    lines = [line.strip() for line in body.splitlines() if line.strip()]
+    lines = [line.strip() for line in redact_text(body).splitlines() if line.strip()]
     return _snippet(" | ".join(lines[:SAMPLE_MAX_LINES]), SAMPLE_MAX_CHARS)
 
 
@@ -207,7 +208,7 @@ def _inline_groups(events: list[FailureEvent]) -> list[InlineScriptGroup]:
     tallies: dict[tuple[str, str], _Tally] = {}
     for index, event in enumerate(events):
         for interpreter, body in _event_programs(event):
-            digest = hashlib.sha256(_normalize(body).encode("utf-8")).hexdigest()[:12]
+            digest = hashlib.sha256(_normalize(body).encode("utf-8", "replace")).hexdigest()[:12]
             key = (interpreter, digest)
             if key not in tallies:
                 tallies[key] = _Tally(_sample(body), index)
@@ -246,7 +247,7 @@ def _scratch_scripts(events: list[FailureEvent]) -> list[ScratchScript]:
     texts = [_command_text(event) for event in events]
     scripts: list[ScratchScript] = []
     for path, (first, writes) in written.items():
-        base = re.compile(r"(?<![\w.-])" + re.escape(posixpath.basename(path)) + r"(?!\w)")
+        base = re.compile(r"(?<![\w.-])" + re.escape(posixpath.basename(path)) + r"(?![\w-]|\.\w)")
         references = sum(1 for text in texts[first + 1 :] if text and base.search(text))
         scripts.append(ScratchScript(_snippet(path, COMMAND_MAX_CHARS), writes, references, first))
     return scripts
