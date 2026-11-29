@@ -17,8 +17,12 @@ def test_skill_md_matches_its_template() -> None:
 
 def test_open_debate_edits_belong_to_adr_review() -> None:
     root = Path(__file__).resolve().parents[3] / "src" / "claude" / "skills"
-    generator = yaml.safe_load((root / "adr-generator" / "SKILL.md").read_text().split("---", 2)[1])
-    review = yaml.safe_load((root / "adr-review" / "SKILL.md").read_text().split("---", 2)[1])
+    generator = yaml.safe_load(
+        (root / "adr-generator" / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[1]
+    )
+    review = yaml.safe_load(
+        (root / "adr-review" / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[1]
+    )
 
     redirect = generator["description"].split("Do NOT use", 1)[1]
     assert "open-debate findings" in redirect
