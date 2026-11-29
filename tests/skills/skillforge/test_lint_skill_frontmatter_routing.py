@@ -273,7 +273,7 @@ def test_every_shipped_skill_has_no_must_failure(capsys: pytest.CaptureFixture[s
         for skill in payload["skills"]
     }
     failures = {name: rows for name, rows in failures.items() if rows}
-    assert len(skill_dirs) > 80, f"examined only {len(skill_dirs)} skills"
+    assert len(skill_dirs) > 90, f"examined only {len(skill_dirs)} skills"
     assert len(payload["skills"]) == len(skill_dirs)
     assert failures == {}
     assert code == 0

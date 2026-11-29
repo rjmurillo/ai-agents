@@ -1,7 +1,7 @@
 ---
 name: memory-reflexion
 version: 0.2.0
-description: "Tier 2 episode extraction: turns a completed session log into an episode for later replay. Use when you say `extract episode from session`, `record what happened this session`, or `re-extract this episode`. Do NOT use for Tier 1 lookups (use memory-search), citations (use memory-enhancement), or capturing a lesson (use reflect)."
+description: "Tier 2 episode extraction from a session log. Use if you say `extract episode from session` or `record this session`. Do NOT use for lookups (memory-search), citations (memory), or lessons (reflect)."
 license: Apache-2.0
 metadata:
   adr: ADR-038, ADR-063, ADR-089, ADR-103, ADR-106

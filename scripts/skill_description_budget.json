@@ -4,17 +4,17 @@
     ".claude/skills": {
       "max_total_chars": 37200,
       "max_listing_chars": 50342,
-      "max_over_cap_descriptions": 104
+      "max_over_cap_descriptions": 102
     },
     "src/claude/skills": {
       "max_total_chars": 31700,
       "max_listing_chars": 42854,
-      "max_over_cap_descriptions": 90
+      "max_over_cap_descriptions": 88
     },
     "src/copilot-cli/skills": {
       "max_total_chars": 31400,
       "max_listing_chars": 42451,
-      "max_over_cap_descriptions": 89
+      "max_over_cap_descriptions": 87
     }
   },
   "description_cap": {
@@ -71,8 +71,6 @@
       "maintainer-review": "3c4b530c47422dfa",
       "memory-gate": "d831085df02813c2",
       "memory-maintenance": "cd24723277e060b2",
-      "memory-reflexion": "89c3aed460c2e516",
-      "memory-search": "f26dad5a7679905e",
       "merge-resolver": "2fb9040a929992cd",
       "metrics": "53adf20839c46d92",
       "modernize": "e780be67b7cce6a6",

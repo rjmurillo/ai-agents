@@ -6,7 +6,7 @@ resolved or historical but still reads as live guidance forces a fresh agent
 to read past archaeology to reach current truth, and outdated content pollutes
 every search that touches it.
 
-This skill owns in-file supersession markers on `.serena/memories/**`. It never
+This reference owns in-file supersession markers on `.serena/memories/**`. It never
 merges or deletes Serena files and never edits Serena index files. Use
 `memory-consolidate.md` for cross-file Serena merges, deletions, and index cleanup, and
 `memory-maintenance` for health, token, and size checks.
