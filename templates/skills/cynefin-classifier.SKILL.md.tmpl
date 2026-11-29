@@ -1,7 +1,7 @@
 ---
 name: cynefin-classifier
 version: 1.0.0
-description: "Classify problems into Cynefin domains (Clear, Complicated, Complex, Chaotic, Confusion) and recommend a response strategy. Use when unsure how to approach a problem or choosing between expert analysis and experimentation."
+description: "Classify a problem into a Cynefin domain (Clear, Complicated, Complex, Chaotic, Confusion) and recommend a response. Use when unsure how to approach a problem."
 license: Apache-2.0
 metadata:
   framework: Cynefin (Dave Snowden)

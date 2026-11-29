@@ -1,7 +1,7 @@
 ---
 name: benchmark-models
 version: 1.0.0
-description: "Run one prompt or skill through Claude, GPT (Codex CLI), and Gemini side by side; compare latency, tokens, cost, tool calls. Use when you say \"benchmark models\", \"compare models\", \"which model is best for X\", or \"model shootout\". Do NOT use to measure web page performance."
+description: "Run one prompt or skill through Claude, GPT, and Gemini side by side; compare latency, tokens, cost. Use for \"benchmark models\" or \"compare models\"."
 license: Apache-2.0
 ---
 

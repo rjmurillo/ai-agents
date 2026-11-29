@@ -1,7 +1,7 @@
 ---
 name: context-hub-setup
 version: 1.0.0
-description: "Check Serena and Context7 plugin prerequisites and report what is missing with install commands. Use when you say `set up context hub` or `troubleshoot MCP connectivity`. Do NOT use to gather context (use context-gather) or search memory (use memory-search)."
+description: "Check Serena and Context7 prerequisites; list missing parts with install commands. Use for `set up context hub`. Do NOT use to gather context (use context-gather)."
 license: Apache-2.0
 metadata:
   routing:

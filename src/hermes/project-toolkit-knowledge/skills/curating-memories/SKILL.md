@@ -1,6 +1,6 @@
 ---
 name: curating-memories
-description: "Maintain Serena memory files in place: mark superseded content and run the supersession sweep (proposes dispositions, never edits). Use when you say \"how do I mark a memory obsolete\", \"how do I supersede a memory\", or \"run the supersession sweep\". Do NOT use for merging, deleting, or indexing Serena files (use memory-consolidate)."
+description: "Mark superseded content in Serena memory files; run the supersession sweep. Use for \"how do I mark a memory obsolete\". Not to merge or delete files (use memory-consolidate)."
 license: Apache-2.0
 version: 2.0.0
 ---

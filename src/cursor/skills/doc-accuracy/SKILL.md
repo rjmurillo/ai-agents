@@ -1,7 +1,7 @@
 ---
 name: doc-accuracy
 version: 1.0.0
-description: "Verify documentation against code as source of truth. Use when you say \"check documentation accuracy\", \"verify code examples compile\", or \"audit docs vs code\", or for pre-release doc audits. Do NOT use for broad analysis (use analyze) or markdown fence syntax (use fix-markdown-fences)."
+description: "Verify documentation against code as source of truth. Use for \"check documentation accuracy\" or \"audit docs vs code\". Not for fence syntax (use fix-markdown-fences)."
 license: Apache-2.0
 metadata:
   routing:

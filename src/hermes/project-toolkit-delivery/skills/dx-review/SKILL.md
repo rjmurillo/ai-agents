@@ -1,7 +1,7 @@
 ---
 name: dx-review
 version: 1.0.0
-description: "Evidence-based developer experience audit: onboarding, API/CLI ergonomics, error messages, docs, upgrade paths, scored with TESTED, PARTIAL, or INFERRED evidence. Use when asked to \"run a DX audit\", \"measure onboarding friction\", or \"DX scorecard\". Do NOT use for a full pre-merge review (use review)."
+description: "Developer experience audit with evidence: onboarding, API and CLI ergonomics, errors, docs. Use for \"run a DX audit\". Not for a pre-merge review (use review)."
 license: MIT
 user-invocable: true
 ---
