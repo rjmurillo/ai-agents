@@ -214,6 +214,12 @@ Prototype C changes the code index, not the comparison itself. Many derive
 exit-code findings describe the meaning of a return value rather than an
 incorrect numeric set. None of the three prototypes clears the keep rule.
 
+Review of PR #7922 on 2026-11-29 found three fidelity gaps in prototype C:
+zero-length hunks, script mentions on unchanged lines, and suppressed Python
+parse errors. The corrected replay includes deletion neighbors, reads explicit
+mentions from the full document, and reports parse failures as unavailable.
+Its derive result remains 0/49 in both arms, with no unavailable cases.
+
 No new production gate, shipped skill text, or always-on instruction changes
 in this PR. The change is the repeatable feedback intake and replay process.
 This avoids treating an unproved reviewer prompt or a noisy new gate as an
@@ -223,12 +229,30 @@ the complete citation/date gate replay, and the false-flag audit did not run.
 
 ### Reproduction
 
-Run the replay on a checkout that contains the case commits. It reports
-unavailable cases and exits nonzero if a source read or parse fails.
+A normal clone can lack historical review commits, even when main contains
+all squash merges. Fetch the PR head objects for the case set before
+running the replay. Do not substitute PR heads for the pinned case commits.
 
 ```bash
+uv run python - <<'PY'
+import json
+import subprocess
+from pathlib import Path
+
+cases = [json.loads(line) for line in Path(
+    'evals/review-feedback-90d/replay-cases.jsonl'
+).read_text(encoding='utf-8').splitlines()]
+prs = sorted({row['pr'] for row in cases})
+subprocess.run(['git', 'fetch', '--no-tags', 'origin',
+                *(f'refs/pull/{pr}/head' for pr in prs)], check=True, timeout=300)
+PY
 uv run python -m scripts.eval.replay_review_feedback_checks
 ```
+
+The runner addresses the reviewed commit and merge base by SHA. If the fetched
+heads no longer contain a case commit, that case remains unavailable. The
+runner reports unavailable cases and exits nonzero if a source read or parse
+fails.
 
 Compare the result with `replay-results.json`. The baseline checker source
 comes from the initial study checkout, commit `df26bfb7520b4dd61cf3fc7375280ec6d0bb7be0`
@@ -243,6 +267,15 @@ the earlier corpus. The original working files `dump.json`, `labels.jsonl`,
 and `findings.jsonl` remain under `.project-toolkit/scratch/review-feedback/`
 in the working checkout. The checked-in cases contain only replay coordinates
 for the three experiments, not comment text or the full set of review labels.
+
+To import a batch of model labels, use the JSONL produced by `--label-input`
+as the identity map. Read the response array from the label or pattern brief.
+Check that every input `id` occurs exactly once in the response and that no
+extra `id` occurs. Copy the input row's `url` into the corresponding response
+object. Merge the label and pattern objects by `url`, preserving fields that
+the new batch does not supply. Write one JSON object per line to `labels.jsonl`
+in the private output directory. Reject invalid enum values before import.
+Do not put the input comment text or author replies in the label file.
 
 ```bash
 uv run python scripts/eval/build_review_feedback_corpus.py \

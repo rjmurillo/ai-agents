@@ -45,6 +45,7 @@ PRIOR_LABELS = REPO_ROOT / "evals" / "third-party-review-gap" / "labels.jsonl"
 # Frozen in the README protocol on 2026-11-29.
 WINDOW_FIRST_PR = 5433
 HELDOUT_FIRST_PR = 7381
+WINDOW_LAST_PR = 7913
 SELF = "self"
 LABEL_KEYS = (*build.LABEL_KEYS, "lesson", "pattern")
 FINDING_KEYS = (
@@ -86,7 +87,7 @@ def thread_rows(pull_requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One row per in-window thread a bot or the author's login opened."""
     rows: list[dict[str, Any]] = []
     for pr in pull_requests:
-        if pr["number"] < WINDOW_FIRST_PR:
+        if not WINDOW_FIRST_PR <= pr["number"] <= WINDOW_LAST_PR:
             continue
         author = findings.author_login(pr)
         for thread in pr.get("reviewThreads", []):

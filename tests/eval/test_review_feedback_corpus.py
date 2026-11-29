@@ -89,6 +89,10 @@ class TestThreadRows:
         assert [r["pr"] for r in rows] == [mod.WINDOW_FIRST_PR]
         assert rows[0]["id"] == "R2"
 
+    def test_pull_requests_above_the_frozen_window_are_dropped(self, mod: Any) -> None:
+        prs = [pull(7913, "alice", accepted_thread(1)), pull(7914, "alice", accepted_thread(2))]
+        assert [r["pr"] for r in mod.thread_rows(prs)] == [7913]
+
     def test_window_start_is_5433(self, mod: Any) -> None:
         assert mod.WINDOW_FIRST_PR == 5433
 

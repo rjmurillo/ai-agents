@@ -77,17 +77,19 @@ def test_replay_counts_hits_misses_and_unavailable(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.parametrize(
-    ("changed_script", "documented_code", "expected"),
+    ("changed_script", "documented_code", "hunk", "expected"),
     [
-        (True, 0, (True, True)),
-        (False, 0, (False, True)),
-        (False, 2, (False, False)),
+        (True, 0, "@@ -0,0 +1,7 @@", (True, True)),
+        (False, 0, "@@ -7 +7 @@", (False, True)),
+        (True, 0, "@@ -8 +7,0 @@", (True, True)),
+        (False, 2, "@@ -7 +7 @@", (False, False)),
     ],
 )
 def test_exit_code_replay_positive_and_negative_controls(
     monkeypatch: pytest.MonkeyPatch,
     changed_script: bool,
     documented_code: int,
+    hunk: str,
     expected: tuple[bool, bool],
 ) -> None:
     doc = (
@@ -97,7 +99,7 @@ def test_exit_code_replay_positive_and_negative_controls(
 
     def git(*args: str) -> str:
         if "--unified=0" in args:
-            return "@@ -0,0 +1,7 @@\n"
+            return hunk + "\n"
         assert "--name-only" in args
         return "tools/cli.py\n" if changed_script else ""
 
@@ -138,3 +140,19 @@ def test_main_distinguishes_config_and_unavailable(
     monkeypatch.setattr(replay, "replay", lambda rows: {"test": {"rows": 1, "unavailable": 1}})
     assert replay.main() == 1
     assert json.loads(capsys.readouterr().out) == {"test": {"rows": 1, "unavailable": 1}}
+
+
+def test_exit_code_replay_marks_invalid_python_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = {
+        "path": "cli.py",
+        "commit": "a" * 40,
+        "merge_base": "b" * 40,
+        "line": 2,
+        "pattern": "exit-code-doc-drift",
+        "split": "derive",
+    }
+    monkeypatch.setattr(
+        replay, "git", lambda *args: "@@ -0,0 +1,2 @@\n" if "--unified=0" in args else "cli.py\n"
+    )
+    monkeypatch.setattr(replay, "source", lambda *_args: "def main(:\n    return 2\n")
+    assert replay.replay([row]) == {"exit-code-doc-drift.derive": {"rows": 1, "unavailable": 1}}

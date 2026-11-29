@@ -131,27 +131,30 @@ def exit_code_hits(row: dict[str, Any], text: str) -> tuple[bool, bool]:
     path, sha, base = row["path"], row["commit"], row["merge_base"]
     if not SHA.fullmatch(base):
         raise ValueError("expected a full merge-base SHA")
-    diff = git("diff", "--unified=0", base, sha, "--", path)
+    diff = git("diff", "--no-renames", "--unified=0", base, sha, "--", path)
     ranges = []
     for match in HUNK.finditer(diff):
         start, count = int(match[1]), int(match[2] or 1)
-        if count:
-            ranges.append([start, start + count - 1])
+        # A deletion touches the two new-side neighbors; a leading deletion starts at line 1.
+        ranges.append([start, start + count - 1] if count else [max(start, 1), start + 1])
     prose = checker._expand_exit_table(path, text, checker.classify_file(path, text, ranges)[0])
     touched = {claim.line for claim in prose}
     sources = {path: text}
     references = {}
-    for name in git("diff", "--name-only", base, sha, "--", "*.py").splitlines():
+    for name in git(
+        "diff", "--name-only", "--no-renames", "--diff-filter=ACMRT", base, sha, "--", "*.py"
+    ).splitlines():
+        sources[name] = source(sha, name)
+    for mention in sorted(set(checker._SCRIPT_MENTION.findall(text))):
         try:
-            sources[name] = source(sha, name)
-        except subprocess.CalledProcessError:
-            continue  # deleted file
-    for claim in prose:
-        for mention in checker._SCRIPT_MENTION.findall(claim.text):
-            try:
-                references[mention] = source(sha, mention)
-            except (subprocess.CalledProcessError, ValueError):
-                continue  # not an explicit existing tree path
+            references[mention] = source(sha, mention)
+        except (subprocess.CalledProcessError, ValueError):
+            continue  # not an explicit existing tree path
+    # CodeIndex intentionally tolerates SyntaxError. In a scored replay missing
+    # AST facts are unavailable evidence, not a miss.
+    for name, python_text in {**references, **sources}.items():
+        if name.endswith(".py"):
+            ast.parse(python_text, filename=name)
     baseline = checker.check_exit_codes(path, text, touched, checker.CodeIndex(sources))
     candidate = checker.check_exit_codes(
         path, text, touched, checker.CodeIndex({**references, **sources})
