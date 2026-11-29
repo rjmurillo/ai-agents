@@ -8,7 +8,11 @@ whose ``__exit__`` records what stream state ``Popen.__exit__`` would see.
 
 from __future__ import annotations
 
+import io
+import subprocess
+import sys
 import threading
+import time
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -261,3 +265,64 @@ def test_readers_are_started_and_returned_when_startup_completes(
     assert len(_FakeThread.started) == 2
     assert _windows_pipe_readers(cast(Any, proc)) is readers
     assert len(_FakeThread.started) == 2
+
+
+def test_abandon_drops_a_live_stream_whose_detach_fails() -> None:
+    """A closed wrapper refuses ``detach``. The stream must still be dropped."""
+    release = threading.Event()
+    stream = io.TextIOWrapper(io.BytesIO())
+    stream.close()
+    with pytest.raises(ValueError, match="closed file"):
+        stream.detach()
+    proc = SimpleNamespace(stdout=stream, stderr=None)
+    setattr(proc, _PIPE_STATE_ATTR, {"stdout": _live_reader(release)})
+    try:
+        _abandon_live_pipe_streams(cast(Any, proc))
+    finally:
+        release.set()
+
+    assert proc.stdout is None
+
+
+def test_abandon_returns_while_another_process_still_holds_the_pipes() -> None:
+    """Real pipes and real reader threads: the fakes above can never block.
+
+    The child keeps both pipes open for longer than the bound. The readiness
+    marker confirms that the child has started while the readers are live.
+    """
+    hold_seconds, bound_seconds = 30, 10
+    child = (
+        "import sys, time; sys.stdout.buffer.write(b'ready\\n'); sys.stdout.buffer.flush(); "
+        f"time.sleep({hold_seconds})"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-c", child],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+        errors="replace",
+    )
+    # The reader threads own these once the text wrappers are abandoned.
+    byte_streams = [cast(Any, proc.stdout).buffer, cast(Any, proc.stderr).buffer]
+    try:
+        readers = _windows_pipe_readers(proc)
+        deadline = time.monotonic() + bound_seconds
+        while not readers["stdout"].chunks and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert readers["stdout"].chunks, "the child never wrote, so no reader is known to block"
+
+        started = time.monotonic()
+        _abandon_live_pipe_streams(proc)
+        elapsed = time.monotonic() - started
+    finally:
+        proc.kill()
+        proc.wait()
+    for reader in readers.values():
+        reader.thread.join(bound_seconds)
+    for byte_stream in byte_streams:
+        byte_stream.close()
+
+    assert elapsed < bound_seconds, f"abandoning took {elapsed:.1f}s behind a blocked reader"
+    assert (proc.stdout, proc.stderr) == (None, None)
+    assert not any(reader.thread.is_alive() for reader in readers.values())
+    assert b"".join(readers["stdout"].chunks) == b"ready\n"
