@@ -41,6 +41,10 @@ from types import FrameType, TracebackType
 from typing import Any
 
 _CANCEL_SIGNALS = ("SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT")
+# Flags for a waitid that does not reap; 0 where waitid or WNOWAIT is absent.
+_PEEK = (
+    os.WEXITED | os.WNOHANG | os.WNOWAIT if hasattr(os, "waitid") and hasattr(os, "WNOWAIT") else 0
+)
 
 
 class Cancellation:
@@ -134,10 +138,8 @@ def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> Non
                 try:
                     pgid = os.getpgid(child.pid)
                 except ProcessLookupError:
-                    if not (hasattr(os, "waitid") and hasattr(os, "WNOWAIT")):
-                        raise  # without WNOWAIT, waitid would reap the child
-                    if os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None:
-                        raise
+                    if not _PEEK or os.waitid(os.P_PID, child.pid, _PEEK) is None:
+                        raise  # not this child, or no WNOWAIT: a plain waitid would reap it
                     pgid = child.pid
                 if pgid == child.pid != own:
                     os.killpg(pgid, signal.SIGKILL)
