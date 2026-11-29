@@ -21,9 +21,9 @@ JSON envelope, as ``edit_issue_body.py`` does.
 Exit codes (per ADR-035):
     0 - Success
     1 - Invalid parameters / logic error
-    2 - Config/environment error (body-file not found or rejected, blank or
-        escaped-newline body, invalid owner or repo, gh CLI timeout on the
-        edit itself, argument usage error)
+    2 - Config/environment error (body-file not found or rejected, blank,
+        escaped-newline, or oversized body, invalid owner or repo, gh CLI
+        timeout on the edit itself, argument usage error)
     3 - External error (API failure, or the comment was not found)
     4 - Auth error (not authenticated, gh CLI missing, or no permission to
         edit the comment)
@@ -54,6 +54,7 @@ from github_core import (
     write_skill_output,
 )
 from github_core.api import gh_api_get, is_auth_failure_text
+from github_core.body_file import MAX_BODY_CHARS
 
 SCRIPT_NAME = "edit_issue_comment.py"
 
@@ -125,6 +126,8 @@ def _read_body(args: argparse.Namespace) -> str:
     body_error = resolved_body_error(body, from_file=args.body is None)
     if body_error:
         error_and_exit(body_error, 2)
+    if len(body) > MAX_BODY_CHARS:
+        error_and_exit(f"Body has {len(body)} characters, over GitHub's {MAX_BODY_CHARS} limit.", 2)
     return body
 
 

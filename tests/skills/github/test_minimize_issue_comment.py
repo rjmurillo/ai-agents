@@ -5,7 +5,8 @@ Pins the contract that SKILL.md documents:
 - Success: minimize and restore report each comment id
 - Missing comment: reported per id, the batch goes on, exit 3
 - Authorization failure on the read or on the mutation: exit 4
-- Mixed batch: exit 4 wins over exit 3
+- Session policy refuses the mutation after the read worked: exit 2
+- Mixed batch: exit 4 wins over exit 2, and exit 2 wins over exit 3
 - Mutation that does not apply (isMinimized wrong): exit 3
 - Dry run: reads each comment, runs no mutation
 - Invalid parameters: exit 1
@@ -21,6 +22,8 @@ from unittest.mock import patch
 import pytest
 from github_core.api import RepoInfo, resolve_repo_params
 from test_helpers import import_skill_script
+
+from tests.gh_auth_refusal_fixtures import PROXY_GRAPHQL_403
 
 mod = import_skill_script("minimize_issue_comment")
 
@@ -228,6 +231,30 @@ class TestAuthorization:
     def test_rate_limit_text_is_not_auth(self, boundaries):
         boundaries["graphql"].side_effect = RuntimeError("API rate limit exceeded (HTTP 403)")
         assert mod.main(["--comment-id", "11", "--reason", "OUTDATED"]) == 3
+
+
+class TestSessionPolicyRefusal:
+    def test_refused_mutation_after_a_good_read_exits_2(self, boundaries, capsys):
+        boundaries["graphql"].side_effect = RuntimeError(PROXY_GRAPHQL_403)
+        rc = mod.main(["--comment-id", "11", "--reason", "OUTDATED", "--output-format", "json"])
+        assert rc == 2
+        boundaries["read"].assert_called_once()
+        result = json.loads(capsys.readouterr().out)["Data"]["results"][0]
+        assert result["error_type"] == "PolicyRefused"
+
+    def test_policy_refusal_wins_over_not_found(self, boundaries):
+        boundaries["read"].side_effect = lambda endpoint: (
+            (None, _NOT_FOUND) if endpoint.endswith("/11") else _comment(12)
+        )
+        boundaries["graphql"].side_effect = RuntimeError(PROXY_GRAPHQL_403)
+        assert mod.main(["--comment-id", "11", "12", "--reason", "OUTDATED"]) == 2
+
+    def test_auth_failure_wins_over_policy_refusal(self, boundaries):
+        boundaries["graphql"].side_effect = [
+            RuntimeError(PROXY_GRAPHQL_403),
+            RuntimeError(_GRAPHQL_FORBIDDEN),
+        ]
+        assert mod.main(["--comment-id", "11", "12", "--reason", "OUTDATED"]) == 4
 
 
 class TestDryRun:

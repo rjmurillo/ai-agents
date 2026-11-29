@@ -15,10 +15,11 @@ lack of permission shows only on a real run.
 Exit codes follow ADR-035:
     0 - Every comment succeeded (or, with --dry-run, every comment exists)
     1 - Invalid parameters (reason missing, reason with --restore, id not positive)
-    2 - Config/environment error (invalid owner or repo, argument usage error, GraphQL blocked)
+    2 - Config/environment error (invalid owner or repo, argument usage error, GraphQL blocked,
+        or a session policy refused the mutation after the read worked)
     3 - Any comment failed: not found, API error, or the mutation did not apply
     4 - Any comment failed on authorization or the session is not authenticated.
-        Exit 4 wins over exit 3 when a batch has both.
+        Exit 4 wins over exit 2, and exit 2 wins over exit 3, when a batch has several.
 """
 
 from __future__ import annotations
@@ -77,6 +78,8 @@ mutation($id: ID!) {
 
 # GraphQL permission refusal wording. Not verified against a live mutation.
 _PERMISSION_MARKERS = ("does not have the correct permissions", "by personal access token")
+# A session policy that serves REST but refuses the mutation. A retry cannot fix it.
+_POLICY_MARKER = "not enabled for this session"
 
 _HELP_EPILOG = """\
 examples:
@@ -87,9 +90,9 @@ examples:
 exit codes:
   0  every comment succeeded
   1  invalid parameters
-  2  invalid owner or repo, usage error (bad reason or id), GraphQL blocked, plugin lib missing
+  2  invalid owner or repo, usage error, GraphQL blocked or mutation refused by session policy
   3  any comment failed (not found, API error, mutation did not apply)
-  4  any comment failed on authorization, or not authenticated (wins over 3)
+  4  any comment failed on authorization, or not authenticated (wins over 2 and 3)
 """
 
 
@@ -153,6 +156,8 @@ def _failure(comment_id: int, error: str) -> dict[str, object]:
         return _result(comment_id, "not_found", error=error, error_type="NotFound")
     if "timed out" in error:
         return _result(comment_id, "failed", error=error, error_type="Timeout")
+    if _POLICY_MARKER in error.lower():
+        return _result(comment_id, "failed", error=error, error_type="PolicyRefused")
     if is_auth_failure_text(error) or any(m in error.lower() for m in _PERMISSION_MARKERS):
         return _result(comment_id, "auth_error", error=error, error_type="AuthError")
     return _result(comment_id, "failed", error=error, error_type="ApiError")
@@ -203,10 +208,7 @@ def _process(
     node_id = payload.get("node_id") if isinstance(payload, dict) else None
     if not isinstance(node_id, str) or not node_id:
         return _result(
-            comment_id,
-            "failed",
-            error="Comment response omitted node_id",
-            error_type="ApiError",
+            comment_id, "failed", error="Comment response omitted node_id", error_type="ApiError"
         )
     if dry_run:
         return _result(
@@ -252,11 +254,7 @@ def main(argv: list[str] | None = None) -> int:
     problem = _validate(args)
     if problem:
         write_skill_error(
-            problem,
-            1,
-            error_type="InvalidParams",
-            output_format=fmt,
-            script_name=SCRIPT_NAME,
+            problem, 1, error_type="InvalidParams", output_format=fmt, script_name=SCRIPT_NAME
         )
         return 1
 
@@ -270,14 +268,13 @@ def main(argv: list[str] | None = None) -> int:
     summary = _summary(args, results, owner, repo)
 
     if summary["failed"]:
-        code = 4 if any(r["error_type"] == "AuthError" for r in results) else 3
-        names = ", ".join(
-            f"{r['comment_id']} {r['error_type']}" for r in results if not r["success"]
-        )
+        kinds = [r["error_type"] for r in results if not r["success"]]
+        code = 4 if "AuthError" in kinds else 2 if "PolicyRefused" in kinds else 3
+        names = ", ".join(f"{r['comment_id']} {r['error_type']}" for r in results if r["error"])
         write_skill_error(
             f"{summary['failed']} of {summary['total_count']} comment(s) failed: {names}",
             code,
-            error_type="AuthError" if code == 4 else "ApiError",
+            error_type={4: "AuthError", 2: "General"}.get(code, "ApiError"),
             output_format=fmt,
             script_name=SCRIPT_NAME,
             extra=summary,

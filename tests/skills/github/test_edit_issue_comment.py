@@ -6,8 +6,9 @@ Pins the contract that SKILL.md documents:
 - Missing comment: exit 3 (real edit and dry run)
 - Authorization failure: exit 4 (real edit and dry run)
 - Dry run: reads the comment, sends no PATCH
-- Invalid parameters: exit 1; escaped-newline body, gh timeout, gh gone after
-  the auth check: exit 2; gh missing at the auth check: exit 4
+- Invalid parameters: exit 1; blank, escaped-newline, or oversized body, gh
+  timeout, gh gone after the auth check: exit 2; gh missing at the auth check:
+  exit 4
 
 The real edit runs github_core.update_issue_comment with subprocess.run mocked
 to return explicit CompletedProcess objects. No test starts a process.
@@ -19,6 +20,7 @@ from unittest.mock import patch
 
 import pytest
 from github_core.api import RepoInfo
+from github_core.body_file import MAX_BODY_CHARS
 from test_helpers import import_skill_script, make_completed_process
 
 mod = import_skill_script("edit_issue_comment")
@@ -222,6 +224,21 @@ class TestInvalidParameters:
         ):
             mod.main(["--comment-id", "77", "--body-file", "b.md"])
         assert exc.value.code == 2
+
+    def test_body_at_the_limit_is_sent(self, boundaries, capsys):
+        body = "a" * MAX_BODY_CHARS
+        with patch("subprocess.run", return_value=make_completed_process(stdout=_UPDATED)) as run:
+            rc, _ = _run(capsys, "--comment-id", "77", "--body", body)
+        assert rc == 0
+        assert json.loads(run.call_args.kwargs["input"])["body"] == body
+
+    @pytest.mark.parametrize("extra", [[], ["--dry-run"]])
+    def test_body_over_the_limit_exits_2_before_any_request(self, boundaries, extra):
+        with patch("subprocess.run") as run, pytest.raises(SystemExit) as exc:
+            mod.main(["--comment-id", "77", "--body", "a" * (MAX_BODY_CHARS + 1), *extra])
+        assert exc.value.code == 2
+        run.assert_not_called()
+        boundaries["read"].assert_not_called()
 
     def test_missing_comment_id_is_rejected_by_the_parser(self, boundaries):
         with pytest.raises(SystemExit) as exc:
