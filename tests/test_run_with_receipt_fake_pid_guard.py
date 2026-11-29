@@ -2,7 +2,8 @@
 
 `_FakePopen.pid` names no process this suite started. On the host it can name a
 live process or group, so `install_fake_popen` refuses every signal and group
-lookup that takes it. No test here sends a signal to that pid.
+lookup that takes it. No test here sends a signal to that pid: each test that
+gives the fake pid to `os.kill` or `os.killpg` puts a tripwire under the guard first.
 """
 
 from __future__ import annotations
@@ -23,10 +24,33 @@ from tests.run_with_receipt_helpers import (
 )
 
 
+class _KernelReachedError(Exception):
+    """Raised in place of a real signal. Not an OSError, so the script cannot suppress it."""
+
+
+def _install_tripwire(monkeypatch) -> None:
+    """Put functions under the guard that raise where `os.kill` and `os.killpg` would signal.
+
+    If the guard or a group fake is missing, the test fails on this error and no
+    signal goes out.
+    """
+
+    def tripwire(name: str):
+        def reached(target: int, sig: int) -> None:
+            raise _KernelReachedError(f"os.{name}({target!r}, {sig!r})")
+
+        return reached
+
+    for name in ("kill", "killpg"):
+        if hasattr(os, name):  # no killpg on Windows
+            monkeypatch.setattr(os, name, tripwire(name))
+
+
 class TestFakePidNeverReachesTheKernel:
     @pytest.mark.parametrize("sign", [1, -1], ids=["process", "group"])
     def test_a_signal_to_the_fake_pid_fails_the_test(self, monkeypatch, sign):
         proc = _FakePopen()
+        _install_tripwire(monkeypatch)
         install_fake_popen(monkeypatch, proc)
         with pytest.raises(AssertionError, match=r"fake pid: replace os\.kill"):
             os.kill(sign * proc.pid, 0)
@@ -35,6 +59,7 @@ class TestFakePidNeverReachesTheKernel:
     @pytest.mark.parametrize("name", ["killpg", "getpgid"])
     def test_a_group_call_on_the_fake_pid_fails_the_test(self, monkeypatch, name):
         proc = _FakePopen()
+        _install_tripwire(monkeypatch)
         install_fake_popen(monkeypatch, proc)
         args = (proc.pid, 0) if name == "killpg" else (proc.pid,)
         with pytest.raises(AssertionError, match=rf"os\.{name}\(.*install_group_fakes"):
@@ -43,6 +68,7 @@ class TestFakePidNeverReachesTheKernel:
     def test_the_refusal_is_not_an_oserror(self, monkeypatch):
         """The script suppresses OSError around a group signal; the refusal must pass through."""
         proc = _FakePopen()
+        _install_tripwire(monkeypatch)
         install_fake_popen(monkeypatch, proc)
         with pytest.raises(AssertionError) as raised:
             os.kill(proc.pid, 0)
@@ -63,7 +89,6 @@ class TestFakePidNeverReachesTheKernel:
     @pytest.mark.parametrize("fakes_first", [True, False])
     def test_group_fakes_a_test_installed_are_kept(self, monkeypatch, fakes_first):
         proc = _FakePopen()
-        # A signal that slips past both layers fails the test, not the host.
         _install_tripwire(monkeypatch)
         if fakes_first:
             signals = install_group_fakes(monkeypatch, proc)
@@ -75,21 +100,23 @@ class TestFakePidNeverReachesTheKernel:
         assert signals == [(proc.pid, signal.SIGTERM)]
         assert os.getpgid(proc.pid) == proc.pid
 
+    @POSIX_ONLY
+    def test_the_tripwire_stops_a_signal_when_no_other_layer_is_there(self, monkeypatch):
+        """Edge: with no guard and no group fake, the tripwire is what the call reaches.
 
-class _KernelReachedError(Exception):
-    """Raised in place of a real signal. Not an OSError, so the script cannot suppress it."""
-
-
-def _install_tripwire(monkeypatch) -> None:
-    """Put a function under the guard that raises where the real `os.killpg` would signal.
-
-    If the guard is missing, the test fails on this error and no signal goes out.
-    """
-
-    def tripwire(pgid: int, sig: int) -> None:
-        raise _KernelReachedError(f"os.killpg({pgid!r}, {sig!r})")
-
-    monkeypatch.setattr(os, "killpg", tripwire)
+        A recorder sits under the tripwire, so a tripwire that does not install
+        fails this test and still sends nothing.
+        """
+        proc = _FakePopen()
+        below: list[tuple[int, int]] = []
+        for name in ("kill", "killpg"):
+            monkeypatch.setattr(os, name, lambda target, sig: below.append((target, sig)))
+        _install_tripwire(monkeypatch)
+        with pytest.raises(_KernelReachedError, match=rf"os\.killpg\({proc.pid}, "):
+            os.killpg(proc.pid, signal.SIGTERM)
+        with pytest.raises(_KernelReachedError, match=rf"os\.kill\(-{proc.pid}, "):
+            os.kill(-proc.pid, signal.SIGTERM)
+        assert below == []
 
 
 @POSIX_ONLY
