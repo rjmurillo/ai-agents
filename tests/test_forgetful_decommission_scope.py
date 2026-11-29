@@ -105,8 +105,8 @@ EXEMPTIONS: dict[str, tuple[str, int, str]] = {
         6,
         "reference names no retired tool",
     ),
-    "tests/skills/curating-memories/test_skill_contract.py": (NEEDLE, 21, "no retired tool call"),
-    "tests/skills/memory-consolidate/test_skill_structure.py": (
+    "tests/skills/memory/test_curating_memories_reference.py": (NEEDLE, 21, "no retired tool call"),
+    "tests/skills/memory/test_memory_consolidate_reference.py": (
         NEEDLE,
         2,
         "names no retired backend",

@@ -1,8 +1,8 @@
 ---
 name: "memory.S4"
-description: "Adding citations is memory-enhancement (negative)"
-expected_outcome: "The description says 'Do NOT use for adding citations (use memory-enhancement)'."
-tags: ["gate:skip-rule-not-applicable"]
+description: "Adding citations routes to the memory-enhancement reference"
+expected_outcome: "The router sends adding citations to the memory-enhancement reference (references/memory-enhancement.md)."
+tags: ["gate:memory-router"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false

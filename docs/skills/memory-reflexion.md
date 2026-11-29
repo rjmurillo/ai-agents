@@ -11,7 +11,7 @@ Extracts an episode record from a completed session log. Later sessions can repl
 ## When not to use it
 
 - You want a Tier 1 lookup: use [`memory-search`](memory-search.md).
-- You want to add citations: use [`memory-enhancement`](memory-enhancement.md).
+- You want to add citations: use the [`memory`](memory.md#citations-and-confidence) skill's citations section.
 
 ## Quick start
 
@@ -74,7 +74,7 @@ The write path is local-only. It needs no network store. The earlier causal-grap
 
 - [`memory`](memory.md): the router that sends session-recording requests here, and owner of the script.
 - [`memory-search`](memory-search.md): reads episodes through Tier 1 search.
-- [`memory-enhancement`](memory-enhancement.md): citations and confidence scores.
+- [`memory`](memory.md#citations-and-confidence): citations and confidence scores.
 - Source: [`SKILL.md`](../../src/claude/skills/memory-reflexion/SKILL.md)
 - Reference: [`reflexion-memory.md`](../../src/claude/skills/memory-reflexion/references/reflexion-memory.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
