@@ -26,6 +26,8 @@ metadata:
 
 # Spec Generator Skill
 
+{{> always-on-preamble}}
+
 Transform feature descriptions into 3-tier specifications: Requirements (WHAT/WHY) then Design (HOW) then Tasks (IMPLEMENTATION). Produce when context is sufficient. Push back when it is not.
 
 This skill supersedes the former `spec-generator` agent. The change exists because the agent emitted invalid frontmatter enum values on every spec PR because it wrote frontmatter from memory instead of reading the schema. This skill bundles the schema and a deterministic validator so the drift cannot ship.
