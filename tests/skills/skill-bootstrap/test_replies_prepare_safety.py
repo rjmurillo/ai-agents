@@ -175,7 +175,7 @@ def test_discover_keeps_nested_session_transcripts(store: Path) -> None:
 
 
 def test_discover_requires_the_expected_session_root(
-    store: Path, monkeypatch: pytest.MonkeyPatch
+    store: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     main = write_session(store, "main-a", [])
     sub = store / "main-a" / "subagents"
@@ -190,6 +190,7 @@ def test_discover_requires_the_expected_session_root(
     monkeypatch.setattr(Path, "resolve", resolve_session)
 
     assert replies_corpus.discover(store) == [replies_corpus.Source(main, "main-a", None, False)]
+    assert "reason=unexpected_session_root" in caplog.text
 
 
 def test_contained_file_requires_a_resolved_descendant(store: Path) -> None:
