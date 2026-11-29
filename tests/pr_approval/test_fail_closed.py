@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from scripts.pr_approval.engine import author_class
 from scripts.pr_approval.policy import PolicyError, parse_policy
 from scripts.pr_approval.registry import parse_registry
 from scripts.pr_approval.snapshot import parse_snapshot
@@ -255,7 +256,22 @@ def test_agent_author_aliased_to_unregistered_account_is_agent() -> None:
     text = REGISTRY_TOML + f"\n[[aliases]]\nids = [{AGENT}, 9999]\n"
     raw = golden()
     raw["pull_request"]["author"]["id"] = 9999
+    assert author_class(parse_snapshot(raw), parse_registry(text.encode())) == "agent"
     assert "AUTHOR_UNKNOWN" not in run(raw, registry_toml=text).reasons
+
+
+@pytest.mark.parametrize("stamp", ["2028-02-29T12:00:00Z", "2026-12-31T23:59:59Z"])
+def test_valid_submitted_at_keeps_reviews_complete(stamp: str) -> None:
+    raw = golden()
+    raw["reviews"]["items"] = [review(HUMAN, "COMMENTED", stamp)]
+    assert parse_snapshot(raw).reviews.complete is True
+
+
+@pytest.mark.parametrize("stamp", ["2026-02-29T12:00:00Z", "2026-01-01T00:00:60Z"])
+def test_impossible_submitted_at_marks_reviews_incomplete(stamp: str) -> None:
+    raw = golden()
+    raw["reviews"]["items"] = [review(HUMAN, "COMMENTED", stamp)]
+    assert parse_snapshot(raw).reviews.complete is False
 
 
 def test_pending_review_without_submitted_at_stays_complete() -> None:
