@@ -146,16 +146,11 @@ def _result(
     return result
 
 
-def _is_auth_error(text: str) -> bool:
-    lowered = text.lower()
-    return is_auth_failure_text(text) or any(m in lowered for m in _PERMISSION_MARKERS)
-
-
 def _failure(comment_id: int, error: str) -> dict[str, object]:
     """Classify a failed read or mutation by its error text."""
     if "HTTP 404" in error or "Not Found" in error:
         return _result(comment_id, "not_found", error=error, error_type="NotFound")
-    if _is_auth_error(error):
+    if is_auth_failure_text(error) or any(m in error.lower() for m in _PERMISSION_MARKERS):
         return _result(comment_id, "auth_error", error=error, error_type="AuthError")
     return _result(comment_id, "failed", error=error, error_type="ApiError")
 
@@ -293,12 +288,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         verb = "Restored" if args.restore else "Minimized"
         human = f"{verb} {summary['succeeded']} comment(s) in {owner}/{repo}"
-    write_skill_output(
-        summary,
-        output_format=fmt,
-        human_summary=human,
-        script_name=SCRIPT_NAME,
-    )
+    write_skill_output(summary, output_format=fmt, human_summary=human, script_name=SCRIPT_NAME)
     return 0
 
 
