@@ -202,6 +202,12 @@ class TestAuthorization:
         data = json.loads(capsys.readouterr().out)["Data"]
         assert data["results"][0]["status"] == "auth_error"
 
+    def test_fine_grained_token_refusal_exits_4(self, boundaries):
+        boundaries["graphql"].side_effect = RuntimeError(
+            "Resource not accessible by personal access token (minimizeComment)"
+        )
+        assert mod.main(["--comment-id", "11", "--reason", "OUTDATED"]) == 4
+
     def test_credential_failure_exits_4(self, boundaries):
         boundaries["graphql"].side_effect = RuntimeError("Bad credentials")
         assert mod.main(["--comment-id", "11", "--restore"]) == 4

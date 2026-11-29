@@ -76,7 +76,7 @@ mutation($id: ID!) {
 }"""
 
 # GraphQL permission refusal wording. Not verified against a live mutation.
-_PERMISSION_MARKERS = ("does not have the correct permissions",)
+_PERMISSION_MARKERS = ("does not have the correct permissions", "by personal access token")
 
 _HELP_EPILOG = """\
 examples:

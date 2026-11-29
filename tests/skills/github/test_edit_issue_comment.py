@@ -105,7 +105,7 @@ class TestEdit:
             mod.main(["--comment-id", "77", "--body", "x"])
         assert exc.value.code == 3
 
-    def test_gh_missing_exits_2(self, boundaries):
+    def test_gh_gone_after_auth_check_exits_2(self, boundaries):
         with patch("subprocess.run", side_effect=FileNotFoundError("gh")):
             with pytest.raises(SystemExit) as exc:
                 mod.main(["--comment-id", "77", "--body", "x"])

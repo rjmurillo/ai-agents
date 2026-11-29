@@ -19,9 +19,10 @@ Exit codes (per ADR-035):
     0 - Success
     1 - Invalid parameters / logic error
     2 - Config/environment error (body-file not found or rejected, gh CLI
-        missing, gh CLI timeout on the edit itself, argument usage error)
+        timeout on the edit itself, argument usage error)
     3 - External error (API failure, or the comment was not found)
-    4 - Auth error (not authenticated, or no permission to edit the comment)
+    4 - Auth error (not authenticated, gh CLI missing, or no permission to
+        edit the comment)
 """
 
 from __future__ import annotations
