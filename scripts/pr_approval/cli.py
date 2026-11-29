@@ -17,11 +17,17 @@ import json
 import sys
 from pathlib import Path
 
-from scripts.pr_approval.comment import render_comment
-from scripts.pr_approval.engine import evaluate, evidence_fingerprint
-from scripts.pr_approval.policy import PolicyError, parse_policy
-from scripts.pr_approval.registry import RegistryError, parse_registry
-from scripts.pr_approval.snapshot import parse_snapshot
+# CI runs this file as a plain script, so put the repository root on sys.path
+# before the package imports below.
+_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.pr_approval.comment import render_comment  # noqa: E402  (path set above)
+from scripts.pr_approval.engine import evaluate, evidence_fingerprint  # noqa: E402  (path set above)
+from scripts.pr_approval.policy import PolicyError, parse_policy  # noqa: E402  (path set above)
+from scripts.pr_approval.registry import RegistryError, parse_registry  # noqa: E402  (path set above)
+from scripts.pr_approval.snapshot import parse_snapshot  # noqa: E402  (path set above)
 
 EXIT_OK = 0
 EXIT_CONFIG = 2

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ast
 import json
+import runpy
+import sys
 from pathlib import Path
 
 import pytest
@@ -214,3 +216,12 @@ def test_cli_module_entry_point(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         runpy.run_module("scripts.pr_approval.cli", run_name="__main__")
     assert exited.value.code == 0
     assert "WOULD_APPROVE" in capsys.readouterr().out
+
+
+def test_cli_run_as_a_script_puts_the_repo_root_on_sys_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = str(REPO_ROOT)
+    monkeypatch.setattr(sys, "path", [p for p in sys.path if p not in ("", root)])
+    runpy.run_path(str(REPO_ROOT / "scripts" / "pr_approval" / "cli.py"), run_name="__not_main__")
+    assert sys.path[0] == root
