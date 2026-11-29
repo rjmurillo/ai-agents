@@ -35,7 +35,7 @@ Sizes in this checkout at `df26bfb752 (2026-11-29)`, each with its command:
 
 | Item | Size | Command |
 |---|---|---|
-| `description:` lines of the 29 agents in `src/claude/agents/` | 9,932 bytes | `grep -h '^description:' src/claude/agents/*.md \| wc -c` |
+| `description:` lines of the 29 agents in `src/claude/agents/` at `df26bfb752` (2026-11-29) | 9,932 bytes | `grep -h '^description:' src/claude/agents/*.md \| wc -c` |
 | Always-on preamble partial | 2,985 bytes | `wc -c templates/skills/partials/always-on-preamble.mustache` |
 | Shipped skills carrying the preamble | 85 of 104 | `grep -l -F "**Always-on rules.** Follow these" src/claude/skills/*/SKILL.md \| wc -l` |
 | Description chars, `src/claude/skills` | 31,660 chars | `uv run python scripts/skill_description_budget.py --budget-file scripts/skill_description_budget.json` |
@@ -77,7 +77,7 @@ At 10 times the skills or agents, passive cost scales with the catalog unless a 
 
 ## Prior Art and Constraints
 
-Search on 2026-11-29: `grep -r -l -i -E "passive context|passive cost|first-turn"` over `.project-toolkit/specs`, `.project-toolkit/analysis`, `.project-toolkit/architecture`. The search lists file names only; no hit was opened except the records in the table below. No earlier spec measures the per-component split of plugin passive tokens. Hindsight was not searched.
+Search on 2026-11-29: `grep -r -l -i -E "passive context|passive cost|first-turn"` over `.project-toolkit/specs`, `.project-toolkit/analysis`, `.project-toolkit/architecture`. The search lists file names only; no hit was opened except the records in the table below. The records below do not measure the per-component split of plugin passive tokens.
 
 | Record | Decision |
 |---|---|
@@ -88,17 +88,19 @@ Search on 2026-11-29: `grep -r -l -i -E "passive context|passive cost|first-turn
 | `.project-toolkit/architecture/ADR-130-plugin-skills-carry-always-on-preamble.md:105` | "The partial is at most 3,000 bytes." The partial held 2,985 bytes. Its cost is loaded when a skill is called. |
 | `.project-toolkit/architecture/ADR-064-commands-to-skills-migration.md:309` | "all 21 converted skills are" model-invocable. A per-skill revisit needs no ADR reopen. No shipped skill sets `disable-model-invocation: true` at `df26bfb752 (2026-11-29)`. |
 | `evals/reports/skill-description-routing-2026-11-26.md` | Description ratchet origin. Under the default cap it saved about no tokens. |
+| `.serena/memories/decisions/decision-always-loaded-files-added-one-accepted-task-at-nearly-double-the-cost.md` | Historical control ablation, 2026-09-28: 10 of 15 accepted with files, 9 of 15 without; $0.244 vs $0.129 per accepted run. One run gap, no noise bound. Not evidence for the current plugin. |
 | `.project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md` | Noise floor for a hillclimb keep decision. It does not yet govern this gate (see Integrations). |
 
-Existing checks, and what each covers at `df26bfb752 (2026-11-29)`:
+Existing checks, and what each covers at `b79eebd5f4` (2026-11-29):
 
 | Check | Covers | Does not cover |
 |---|---|---|
-| `scripts/skill_description_budget.py` with `scripts/skill_description_budget.json` | Description chars and ListingChars (Copilot formula) per skill tree, as ratchets | Agent descriptions, hooks, tool definitions, measured tokens, the Claude Code listing |
+| `scripts/skill_description_budget.py` with `scripts/skill_description_budget.json` | Description chars and ListingChars (Copilot formula) per skill tree; per-description cap and measured Claude Code listing fit (report or enforce) | Agent descriptions, hooks, tool definitions, measured tokens |
 | `scripts/validation/passive_context_budget.py` | Token budgets for repository `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md` | Anything the plugin ships |
+| `scripts/validation/instruction_budget.py` | Per-language always-on instruction bytes, including skills whose description declares unconditional loading | Plugin listing, agent descriptions, hook output, tool definitions |
 | `scripts/validation/instruction_bytes.py`, `scripts/validation/skill_size.py` | Authored instruction bytes per fixture; `SKILL.md` size | Plugin passive tokens before a skill call |
 
-Search scope for the table: file headers of the three scripts and the workflow names in `.github/workflows/`. A claim that no other check covers agents or hooks is limited to that scope.
+Search scope for the table: file headers of the listed scripts and the workflow names in `.github/workflows/`. A claim that no other check covers agents or hooks is limited to that scope.
 
 ## User stories
 

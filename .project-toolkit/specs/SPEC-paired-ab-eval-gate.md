@@ -59,7 +59,7 @@ The gate takes a tree commit, a client version, a model, and a slice list. A new
 | `evals/reports/plugin-skill-preamble-2026-11-28.md` and `evals/reports/skill-description-routing-2026-11-26.md` | Reuse the report conventions: gate written and hashed before scores, "Deviations from the registered plan", "Limits", every discordant pair. |
 | `.project-toolkit/specs/SPEC-plugin-eval-migration.md` | Honor its rule on forced calls. Its cost-hold mode uses mean dollars; this gate uses tokens per task, the owner's unit. |
 | `scripts/eval/_claude_skill_harness.py` | Reuse argv builder, isolated workspace, init-event check. It disables tools, so it cannot run a task arm yet (#7877). |
-| `claude plugin eval` with `--ablation` (ADR-057 line 420) | Assumption: it cannot run edit-tool tasks in a fixture workspace. Not tested. Owner: harness implementer. |
+| `claude plugin eval` with `--ablation` (ADR-057 line 421) | Assumption: it cannot run edit-tool tasks in a fixture workspace. Not tested. Owner: harness implementer. |
 
 The ADR-057 amendment states: "A baseline and a candidate that differ in judge model, pinned model, or `claudeVersion` are not compared." (`.project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md:431`)
 Both arms therefore run in one window on one client version. The 2.1.332 numbers of 2026-11-28 are not the baseline.
@@ -210,7 +210,7 @@ Both are measured before registration closes. The decision table also needs acti
 
 The catalog spec owns availability. It states "a description for every shipped skill". (`.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md:118`)
 It asks the catalog thread to "report ListingChars per tree". (`.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md:139`)
-It asks for the measured Claude Code budget per context window. (`.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md:144`)
+REQ-6 of the catalog spec asks for the measured Claude Code budget per context window.
 The activation spec owns activation. This spec restates neither.
 When a condition fails, the evaluation may run as a measurement. The report prints R and the cell it would fall in, and states "no verdict".
 
