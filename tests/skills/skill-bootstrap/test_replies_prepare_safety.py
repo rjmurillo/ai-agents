@@ -203,6 +203,30 @@ def test_contained_file_requires_a_resolved_descendant(store: Path) -> None:
     assert not replies_corpus._contained_file(store, store.resolve())
 
 
+def test_discover_drops_candidates_that_resolve_outside_their_root(
+    store: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep = write_session(store, "main-a", [])
+    escaped_main = write_session(store, "main-b", [])
+    sub = store / "main-a" / "subagents"
+    kept_child = write_session(sub, "agent-a", [])
+    escaped_child = write_session(sub, "agent-b", [])
+    outside = tmp_path / "outside"
+    resolve = Path.resolve
+
+    def resolve_escape(path: Path, strict: bool = False) -> Path:
+        if path in (escaped_main, escaped_child):
+            return outside / path.name
+        return resolve(path, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve_escape)
+
+    assert replies_corpus.discover(store) == [
+        replies_corpus.Source(keep, "main-a", None, False),
+        replies_corpus.Source(kept_child, "agent-a", "main-a", True),
+    ]
+
+
 def test_empty_population_is_a_config_error_and_creates_nothing(
     store: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
