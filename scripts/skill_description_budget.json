@@ -2,19 +2,19 @@
   "_comment": "Local engineering ratchets on shipped skill roots (issues #5762, PR #7871). max_total_chars caps aggregate description characters, set just above the measured corpus; it is a local ratchet, not a measured limit of any model host. max_listing_chars caps ListingChars (the sum of 93 + len(name) + len(description) per skill, where 93 is the Copilot CLI per-entry markup cost for project entries); it is set at exactly the measured value and tied to that measured host entry cost. description_cap is the per-skill hard cap: a description over max_chars passes only while its fingerprint matches its grandfathered entry, so a new or edited description must land within the cap. max_over_cap_descriptions is the per-root ceiling on over-cap descriptions. Nothing adds a grandfather entry or raises that ceiling; after cuts, run the script with --tighten to drop spent entries and lower the ceilings. claude_code_listing is the measured Claude Code budget for one root at its own entry cost (entry_overhead_chars + len(name) + len(description)); the root may use listing_cap_chars minus other_listing_chars minus margin_chars. With enforce false it reports and does not fail. Ratchet rule: lower a value in the same PR as each cut; raise one only with a reviewed reason. host_budgets records each published or observed host listing budget with its state and source; they feed the fit report and do not gate. Enforced by .github/workflows/skill-passive-compliance.yml and the pre-PR gate Skill Description Budget.",
   "roots": {
     ".claude/skills": {
-      "max_total_chars": 33030,
-      "max_listing_chars": 46238,
-      "max_over_cap_descriptions": 80
+      "max_total_chars": 32646,
+      "max_listing_chars": 45742,
+      "max_over_cap_descriptions": 78
     },
     "src/claude/skills": {
-      "max_total_chars": 27588,
-      "max_listing_chars": 38750,
-      "max_over_cap_descriptions": 66
+      "max_total_chars": 27204,
+      "max_listing_chars": 38254,
+      "max_over_cap_descriptions": 64
     },
     "src/copilot-cli/skills": {
-      "max_total_chars": 27292,
-      "max_listing_chars": 38347,
-      "max_over_cap_descriptions": 65
+      "max_total_chars": 26908,
+      "max_listing_chars": 37851,
+      "max_over_cap_descriptions": 63
     }
   },
   "description_cap": {
@@ -36,7 +36,6 @@
       "ai-agents-validation-and-qa": "42e3a9ad497aa3f5",
       "build": "5e8808dcc92c443b",
       "context-optimizer": "6066325149fc91ab",
-      "evidence-provenance": "d8ed5cf0b28afe4c",
       "github-url-intercept": "c1eef652d4deb369",
       "golden-principles": "65dac06d22d1a480",
       "maintainer-review": "3c4b530c47422dfa",
@@ -96,7 +95,6 @@
       "threat-modeling": "978cb9f591a8d1b7",
       "using-serena-symbols": "a42bb9b3bdbe6435",
       "validate-pr-description": "c1880cf70870b2c8",
-      "validation-authority": "139e3eba084fb4bc",
       "windows-image-updater": "7761de7eeac90bdd",
       "work-operating-model": "9fe23cd1bc7ee886",
       "world-model-diagnostic": "9aaae0f79474d7f3"

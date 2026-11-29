@@ -68,7 +68,6 @@ Project Toolkit skills for security and reliability engineering, code and docume
 Project Toolkit skills for memory, context, decisions, requirements, strategy, and documentation.
 
 - `adr-generator`
-- `analysis-provenance`
 - `autoplan`
 - `avoiding-manufactured-work`
 - `business-strategy`

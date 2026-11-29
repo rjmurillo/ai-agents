@@ -63,7 +63,7 @@ translation:
 
 | Script | Purpose | Exit codes |
 |--------|---------|------------|
-| `validation_trigger.py` (this skill's script directory) | Decides whether Phase 2b composes `analysis-provenance` and `validation-authority`, from planned or verified changed paths and diff effects. Emits the decision, matched targets, and the skip or activation reason as JSON. | `0` decision emitted, `2` config error (no changed paths, or an unknown effect name) |
+| `validation_trigger.py` (this skill's script directory) | Decides whether Phase 2b composes `evidence-provenance` (file ownership) and `validation-authority`, from planned or verified changed paths and diff effects. Emits the decision, matched targets, and the skip or activation reason as JSON. | `0` decision emitted, `2` config error (no changed paths, or an unknown effect name) |
 
 ## Process
 
@@ -115,7 +115,7 @@ failing check first.
    effect name; fix the invocation and rerun. On `"decision": "skip"`, record
    the trigger's `reason` in the plan or issue handoff and go to Phase 3.
 2. **Classify.** On `"decision": "activate"`, invoke
-   `Skill(skill="analysis-provenance")` for each path in `"targets"` to
+   `Skill(skill="evidence-provenance")` and follow its `references/analysis-provenance.md` for each path in `"targets"` to
    determine whether it is `LOCAL`, `GENERATED`, `VENDOR`, `UPSTREAM`, or
    `UNKNOWN`, and to find the canonical source for a `GENERATED` target.
 3. **Authorize.** Invoke `Skill(skill="validation-authority")` with the

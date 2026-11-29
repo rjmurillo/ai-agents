@@ -9,12 +9,6 @@
         0
       ]
     ],
-    "analysis-provenance/scripts/check_provenance.py": [
-      [
-        "result = subprocess.run(",
-        0
-      ]
-    ],
     "chestertons-fence/scripts/investigate.py": [
       [
         "result = subprocess.run(  # nosemgrep: dangerous-subprocess-use-tainted-env-args",
@@ -39,6 +33,12 @@
       [
         "result = subprocess.run(",
         1
+      ]
+    ],
+    "evidence-provenance/scripts/check_provenance.py": [
+      [
+        "result = subprocess.run(",
+        0
       ]
     ],
     "github/scripts/issue/set_issue_assignee.py": [
