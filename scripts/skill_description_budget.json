@@ -4,17 +4,17 @@
     ".claude/skills": {
       "max_total_chars": 37200,
       "max_listing_chars": 50342,
-      "max_over_cap_descriptions": 111
+      "max_over_cap_descriptions": 109
     },
     "src/claude/skills": {
       "max_total_chars": 31700,
       "max_listing_chars": 42854,
-      "max_over_cap_descriptions": 97
+      "max_over_cap_descriptions": 95
     },
     "src/copilot-cli/skills": {
       "max_total_chars": 31400,
       "max_listing_chars": 42451,
-      "max_over_cap_descriptions": 96
+      "max_over_cap_descriptions": 94
     }
   },
   "description_cap": {
@@ -63,7 +63,6 @@
       "doc-accuracy": "4d06732266cb8475",
       "domain-design": "e4b0000d8cc178dc",
       "dx-review": "d4b9c403c2d9f6f3",
-      "evidence-provenance": "d8ed5cf0b28afe4c",
       "execution-plans": "1f76056e3a834963",
       "fix-markdown-fences": "6f19c8475a6b4bc7",
       "git-advanced-workflows": "6ef81c93affa5407",
@@ -127,7 +126,6 @@
       "threat-modeling": "978cb9f591a8d1b7",
       "using-serena-symbols": "a42bb9b3bdbe6435",
       "validate-pr-description": "c1880cf70870b2c8",
-      "validation-authority": "139e3eba084fb4bc",
       "windows-image-updater": "7761de7eeac90bdd",
       "work-operating-model": "9fe23cd1bc7ee886",
       "world-model-diagnostic": "9aaae0f79474d7f3"
