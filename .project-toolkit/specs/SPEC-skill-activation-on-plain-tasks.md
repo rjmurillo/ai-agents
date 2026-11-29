@@ -12,7 +12,7 @@ The owner wrote on 2026-11-29, in the direction that sets the repository goal:
 
 Reading, not an owner decision: the drafting thread reads "skills firing in runs" as model-started activation on a plain task prompt, the same prompt in both arms. The owner can correct this reading. See Open question 1.
 
-Definition used here. Activation: a `Skill` tool call that the model starts itself on a plain task prompt. A plain task prompt states the task and names no skill. A skill started by a user command, by a forced prompt, or by a hook does not count.
+Definition used here. Activation: a `Skill` tool call that the model starts itself on a plain task prompt before its first edit. A plain task prompt states the task and names no skill. A skill started by a user command, by a forced prompt, or by a hook does not count.
 
 ## Problem
 
@@ -104,7 +104,7 @@ Epic hypothesis (epic-hypothesis). If we deliver one model-readable activation s
 | Name | Meaning |
 |---|---|
 | Plain task prompt | A prompt that states the task and names no skill |
-| Activation | A `Skill` tool call the model starts itself on a plain task prompt |
+| Activation | A `Skill` tool call the model starts itself on a plain task prompt before its first edit |
 | Forced fire | A `Skill` call caused by a prompt or command that names the skill. Never counted as activation |
 | Lever | One change to a channel that reaches the model before its first tool call (L1 to L5) |
 | ActivationCase | One plain prompt, a fixture workspace, edit tools, and a pass condition on `Skill` blocks |
@@ -118,7 +118,7 @@ Relationships: an ActivationCase yields ActivationRuns per arm. A SkillDecision 
 
 Each requirement states an outcome and its proof. None picks an implementation.
 
-REQ-1. Activation measurement. A measurement SHALL run plain task prompts with edit tools available (`Edit`, `Write`, `Bash`) and count model-started `Skill` calls per run. The existing routing eval does not measure this: it gives the model `Skill` as its only tool (`evals/skill-description-routing/route_cli.py:56-57`). Related work: #7877 (arms with tools and a fixture workspace), #7502 (activation scenarios).
+REQ-1. Activation measurement. A measurement SHALL run plain task prompts with edit tools available (`Edit`, `Write`, `Bash`) and count model-started `Skill` calls per run and their position relative to the first edit. For a task that needs an edit, a run with no edit or with calls only after the first edit does not enter the activation numerator. Report those cases separately. The existing routing eval does not measure this: it gives the model `Skill` as its only tool (`evals/skill-description-routing/route_cli.py:56-57`). Related work: #7877 (arms with tools and a fixture workspace), #7502 (activation scenarios).
 REQ-2. Controls. The measurement SHALL include an oracle control (a prompt that names the skill shows a `Skill` call) and a negative control (the base arm shows none). It SHALL read the served model from each message and count only runs served only by the pinned model. A run with any other served model is discarded and rerun, and the discard count is reported.
 REQ-3. No forced prompts. No activation case SHALL rewrite a prompt to make the model call a skill (`SPEC-plugin-eval-migration.md:107`). Cases follow `SPEC-plugin-eval-migration.md:105`.
 REQ-4. Forced-fire probe. A probe SHALL measure what a fired coding skill costs and whether it helps on Sonnet. It runs before any full evaluation and before any lever ships. Its result is never counted as activation. It reports turns, tokens per task, and resolved count for forced and unforced arms on the same instances in the same window.
@@ -134,7 +134,7 @@ REQ-10. Report. Each run set SHALL publish thresholds before scores, a method bl
 1. WHEN the activation measurement runs on the base arm THEN the SYSTEM SHALL report 0 model-started `Skill` calls, or the measurement SHALL be marked invalid (REQ-2).
 2. WHEN a prompt that names a skill runs in the toolkit arm THEN the SYSTEM SHALL record at least one `Skill` call for that skill, or the measurement SHALL be marked invalid.
 3. WHEN a run has any message served by a model other than the pinned model THEN the SYSTEM SHALL exclude it from the activation rate and SHALL list it in the report. Rerun according to the registered invalid-run rule in `SPEC-paired-ab-eval-gate.md`. If the registered valid-run count is not met, the activation pre-check has no pass verdict.
-4. WHEN the activation measurement runs on the toolkit arm THEN the SYSTEM SHALL report activation rate = runs with a model-started `Skill` block divided by runs served only by the pinned model, with the count of each. Entry condition: at least 80 percent (provisional default, owner sets).
+4. WHEN the activation measurement runs on the toolkit arm THEN the SYSTEM SHALL report activation rate = runs with a model-started `Skill` block before the first edit divided by runs served only by the pinned model, with the count of each. Entry condition: at least 80 percent (provisional default, owner sets).
 5. WHEN any activation case prompt is added THEN the SYSTEM SHALL fail a check if the prompt names a skill outside the oracle control.
 6. WHEN the forced-fire probe runs THEN the SYSTEM SHALL report median turns, median tokens per task, and resolved count for the forced arm and the unforced arm, and SHALL exclude the forced arm from the activation rate.
 7. WHEN the forced-fire probe shows R above the "comparable cost" value (provisional default, owner sets: 1.25) with no gain in resolved count THEN the SYSTEM SHALL stop lever work and report a fail against the bar to the owner.

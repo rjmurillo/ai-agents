@@ -78,7 +78,7 @@ Four workstreams. Three are owned by this program. Availability is owned elsewhe
 | 3. Passive context cost | Cut text that rides on every turn and buys no measured behavior, so R can reach the cost bound | `.project-toolkit/specs/SPEC-plugin-passive-context-cost.md` | Exit condition of Next: R inside the owner's bound |
 | 4. Paired evaluation gate | A paired base-arm against toolkit-arm test that can fail, with a held-out slice and thresholds written before any score | `.project-toolkit/specs/SPEC-paired-ab-eval-gate.md` | The stage gate itself |
 
-Terms. Base arm: Claude Code with no plugin. Toolkit arm: the same Claude Code with the plugin installed and nothing else changed. Plain task prompt: a prompt that states the task and names no skill. Activation: a `Skill` tool call that the model starts itself on a plain task prompt. Tokens per task: input + output + cache creation + cache read tokens of one run. No repository record defines this metric, so this program defines it. Cost ratio R: median tokens per task of the toolkit arm divided by that of the base arm on the same tasks. Pass rate: resolved tasks divided by all tasks in the slice, for one run, and a failed run counts as not resolved.
+Terms. Base arm: Claude Code with no plugin. Toolkit arm: the same Claude Code with the plugin installed and nothing else changed. Plain task prompt: a prompt that states the task and names no skill. Activation: a `Skill` tool call that the model starts itself on a plain task prompt before its first edit. Tokens per task: input + output + cache creation + cache read tokens of one run. No repository record defines this metric, so this program defines it. Cost ratio R: median tokens per task of the toolkit arm divided by that of the base arm on the same tasks. Pass rate: resolved tasks divided by all tasks in the slice, for one run, and a failed run counts as not resolved.
 
 Key risk: activation alone can raise cost. On another model, runs where skills fired took a median of 17 to 33 turns against 4 to 7 for the base arm on the same instances and did not resolve more tasks (2026-11-28). The confound is named: model, time window and skills all differ, and there is no base arm on that model, so this does not show what a fired skill does on Sonnet. Every toolkit arm already costs 2.02x or more before any skill fires. A forced-fire probe on Sonnet (a skill started by name against no skill start, same instances, same window) is the cheapest test of this risk, and the activation spec owns it. The probe never counts toward the activation result, because it forces the call.
 
@@ -98,8 +98,9 @@ Decision table (every threshold is a provisional default, owner sets):
 | Pass-rate outcome | R at most 0.80 (materially lower) | R above 0.80, at most 1.25 (comparable) | R above 1.25, below 1.75 | R at least 1.75 |
 |---|---|---|---|---|
 | Higher: toolkit median above base median and run ranges do not overlap (provisional default, owner sets) | Pass | Pass | Fail: gain at non-comparable cost | Fail: gain at about 2x cost |
-| Equal: run ranges overlap (provisional default, owner sets) | Pass | Fail: no net improvement | Fail: no net improvement at higher cost | Fail: parity at about 2x cost, reported under that name |
+| Equal: observed medians identical (provisional default, owner sets) | Pass | Fail: no net improvement | Fail: no net improvement at higher cost | Fail: parity at about 2x cost, reported under that name |
 | Lower: base median above toolkit median and ranges do not overlap (provisional default, owner sets) | Fail | Fail | Fail | Fail |
+| Uncertain: medians differ and ranges overlap | Inconclusive | Inconclusive | Fail: no demonstrated gain | Fail: no demonstrated gain at about 2x cost |
 
 The thresholds are R at most 1.25 for "comparable cost" and R at most 0.80 for "materially lower cost" (both provisional default, owner sets), 3 runs per arm (provisional default, owner sets), claude-sonnet-5-5 at high effort (provisional default, owner sets). The 1.75 edge that names a fail "about 2x" is the gate spec's proposal (provisional default, owner sets); it changes the name of a fail and not the verdict. `.project-toolkit/specs/SPEC-paired-ab-eval-gate.md` owns this table, and this PRD repeats it. Two cells are not settled by the owner's words: "higher" at R between 1.25 and 1.75, and "equal" at R between 0.80 and 1.25. The table grades both as Fail. The owner may reclassify them. Both entry conditions must be met before any verdict applies. A result that has an invalid cell after the allowed reruns is Inconclusive and gets no verdict.
 
@@ -107,7 +108,7 @@ Reading of the bar, not an owner decision: "one variable changed" means the tool
 
 Secondary metrics (reported, no threshold unless the owner sets one):
 
-- Activation rate: toolkit-arm runs served only by claude-sonnet-5-5 with at least one `Skill` call, divided by toolkit-arm runs served only by that model. Entry condition: at least 80 percent (provisional default, owner sets). A skill call by another model does not count.
+- Activation rate: toolkit-arm runs served only by claude-sonnet-5-5 with at least one model-started `Skill` call before the first edit, divided by toolkit-arm runs served only by that model. Entry condition: at least 80 percent (provisional default, owner sets). A skill call by another model does not count.
 - Turns per task, and cached context read per turn: both explain tokens per task.
 - Listing coverage: skills with a description in the listing over skill entries, with listing characters. Defined by `.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md`.
 
@@ -139,7 +140,7 @@ Epic 2, passive context cost (spec: `.project-toolkit/specs/SPEC-plugin-passive-
 
 Epic 3, paired evaluation gate (spec: `.project-toolkit/specs/SPEC-paired-ab-eval-gate.md`).
 - If we build a paired harness with interleaved arms, a held-out slice, a served-model check per message, failed runs counted and thresholds written before any score, for the owner who must decide on net improvement, then we will get a verdict that separates a real gain or loss from run-to-run spread.
-- Validated if two base-arm runs on the held-out slice read "equal", a deliberately worse arm (everything loaded, 3.22x on the 40 sampled instances, 2026-11-28) reads "fail" on cost, and the report states the detectable effect size. Two base runs already disagree on 4 of 45 instances.
+- Validated if two sets of base-arm runs on the held-out slice have overlapping ranges and comparable cost, a deliberately worse arm (everything loaded, 3.22x on the 40 sampled instances, 2026-11-28) reads "fail" on cost, and the report states the detectable effect size. Two base runs already disagree on 4 of 45 instances.
 - Kill: the base-against-base spread is too wide to detect the effect the owner cares about at an affordable run count. Then do not run the full evaluation, and report the detectable effect to the owner.
 
 ### User stories
@@ -156,7 +157,7 @@ Persona labels match the table above. Each scenario has one When and one Then. N
   - **and Given** a plain task prompt with edit tools available
   - **and Given** every turn served by claude-sonnet-5-5
   - **When** the run finishes
-  - **Then** the transcript holds at least one model-started `Skill` call in at least 80 percent of runs (provisional default, owner sets)
+  - **Then** the transcript holds at least one model-started `Skill` call before the first edit in at least 80 percent of runs (provisional default, owner sets)
 
 **User Story 2: Cost bound on a fired run**
 - **Summary:** Keep a fired skill inside the cost bound
@@ -195,12 +196,12 @@ Persona labels match the table above. Each scenario has one When and one Then. N
 - **Summary:** Prove the gate fails a known-bad arm
 - **As an** eval-gating contributor (Persona C)
 - **I want to** run base against base and base against a known-bad arm
-- **so that** I know the gate reads "equal" when nothing changed and "fail" when cost doubles
+- **so that** I know unchanged arms meet the reproducibility control and costly arms fail
 - Scenario: controls give the expected verdicts
   - **Given** the paired harness with thresholds written before any score
   - **and Given** a held-out slice of instances not used to develop any fix
   - **When** I run the base arm against itself
-  - **Then** the verdict is "equal" within the stated detectable effect size
+  - **Then** their pass-rate ranges overlap and their cost ratio is comparable
 
 **User Story 6: Failed runs counted**
 - **Summary:** Count failed and foreign-model runs by rule
@@ -221,7 +222,7 @@ State at `26bcb3c068` (2026-11-29): the paired re-evaluation has not been run. B
 
 | Stage | Items | Entry criteria | Exit criteria |
 |---|---|---|---|
-| Now: make the test able to fail, test the key risk | Paired harness with base-against-base and known-bad controls and a served-model check; held-out slice defined; passive-cost decomposition; forced-fire probe and activation stage 1; thresholds registered | Owner has set or accepted the values in the owner inputs on cost thresholds, pass-rate thresholds, runs per arm and spend | Base against base reads "equal" and the known-bad arm reads "fail"; the decomposition names the channels that add cache creation; the probe result is recorded with the serving-model count; the activation share is recorded. If the activation kill criterion fires, go to the owner |
+| Now: make the test able to fail, test the key risk | Paired harness with base-against-base and known-bad controls and a served-model check; held-out slice defined; passive-cost decomposition; forced-fire probe and activation stage 1; thresholds registered | Owner has set or accepted the values in the owner inputs on cost thresholds, pass-rate thresholds, runs per arm and spend | Base against base has overlapping ranges and comparable cost and the known-bad arm reads "fail"; the decomposition names the channels that add cache creation; the probe result is recorded with the serving-model count; the activation share is recorded. If the activation kill criterion fires, go to the owner |
 | Next: ship what the evidence supports | Passive cuts the decomposition supports (with the catalog thread); the activation channel that passed stage 1; a lighter path for a fired skill only if the probe shows a turn cost; the rules preamble follow-up for the 19 skills that do not yet carry it (`26bcb3c068`, 2026-11-29) | Now exit criteria met. Each skill rewrite that meets the gated-change definition in ADR-127 decision 7 carries its own eval | Activation on the held-out slice meets the owner's "skills fire" value; R is inside the owner's bound or the owner has restated the bound |
 | Stage gate: paired re-evaluation | Base arm against toolkit arm, interleaved, runs per arm as set, held-out slice included, failed runs counted, medians and spread | Both entry conditions met: catalog shrink landed (all descriptions list) and activation fixed (skills firing in runs) | Verdict from the decision table: Pass, Fail (named), or Inconclusive. A fail is reported as a fail |
 | Later | Other models and interactive sessions; a counter-metric for review and PR work or a statement that none exists; the user-invoked path for coding skills if epic 1 dies; a measure of the installed population | Stage gate verdict recorded | Not set; the owner sets scope |
@@ -259,7 +260,7 @@ This is the single list of decisions only the owner can make. The three specs re
 |---|---|---|---|---|
 | OI-1 | Cost thresholds | What R sets "comparable", "materially lower" and the "about 2x" label? Options: 1.25, 0.80 and 1.75; other values | 1.25, 0.80 and 1.75. They give a bar that 2.02x clearly fails and that is testable at the proposed runs. | Decision table, stage gate, epic 2 kill rule |
 | OI-2 | Reading of "materially lower" | Lower than the base arm, or lower than today's toolkit? | Base arm. It is the plain reading of "net improvement over the base model". | Rule 2 of the bar, the decision table |
-| OI-3 | Pass-rate thresholds and rule | Values for "higher" and "equal"; range rule (the owner's "medians and spread") or the ADR-057 floor; a non-inferiority margin for "equal" or none | Range rule with a stated margin. It matches the owner's words; "equal" under overlap alone claims only that no large loss was seen. | Decision table, detectable effect statement |
+| OI-3 | Pass-rate thresholds and rule | Values for "higher" and "equal"; range rule (the owner's "medians and spread") or the ADR-057 floor; a non-inferiority margin for "equal" or none | Range rule for gains/losses and identical medians for equal measured performance. Overlap with unequal medians is not equality; decide whether to require a non-inferiority confidence bound as well. | Decision table, detectable effect statement |
 | OI-4 | Runs per arm and pins | Runs per arm, model, effort level, Claude Code version, context window | 3 runs, claude-sonnet-5-5, high effort. One version and window, recorded in every run, because ADR-057 bars comparison across `claudeVersion`. | Harness build, spend estimate |
 | OI-5 | Decision unit and held-out slice | One held-out slice gates, or each slice gates, or the pooled set; who builds the held-out slice | One fresh held-out slice gates; the two used slices report as diagnostics. A fix tuned on the used slices cannot also gate on them. | Stage gate, harness build |
 | OI-6 | "Skills fire" value | The activation rate that counts as "activation fixed" | 80 percent of clean toolkit runs. | Entry condition 2, epic 1 |

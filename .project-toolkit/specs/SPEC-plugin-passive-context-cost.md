@@ -128,7 +128,7 @@ Decision rule: a Component cut merges only with an ablation table that shows the
 REQ-1. Attribute. Measure the added passive context per Component by ablation on the 40 tasks. Arms: Base, Toolkit, and one arm per removed Component. Per arm record first-turn input, cache creation, cache read, per-turn cache read, turns, CLI version, served model, cap setting, and the checkout the run started in. Method: REQ-2.
 REQ-2. Method. A second person must be able to repeat REQ-1. Run outside the repository that publishes the plugin: `hooks.json` says "the dispatcher exits immediately" inside a publishing checkout, so a run there drops hook cost. Remove one Component per arm by file change (listing: name-only or empty skills tree; agents: empty agents directory; hooks: empty hooks file). Run each arm in a fresh cache. Report cache creation and cache read separately, never creation alone.
 REQ-3. Budget. State the per-turn and per-task bound that follows from the pass bar. Formula and values are in "Budget arithmetic". Every threshold is "provisional default, owner sets".
-REQ-4. Gate. Add a check that fails a change that raises measured passive tokens per turn above the bound. It runs on pull requests that touch `src/claude/skills`, `src/claude/agents`, `src/claude/hooks`, or the plugin manifest. It reads the REQ-1 table, not description characters.
+REQ-4. Gate. Add a check that fails a change that raises measured passive tokens per turn above the bound. It runs on pull requests that touch `src/claude/skills`, `src/claude/agents`, `src/claude/hooks`, or the plugin manifest. It reads the REQ-1 table, not description characters. The candidate measurement matches the candidate plugin tree hash, host version, task slice and registered method. A missing or stale candidate measurement leaves the gate unproved and blocks the change.
 REQ-5. Relation to existing gates. The new check does not replace `skill_description_budget.py`. That ratchet bounds characters per tree. It does not bound tokens per turn: under the default cap the listing fills to the cap either way (`evals/reports/skill-description-routing-2026-11-26.md:162`). Both run.
 REQ-6. Fired-skill cost. Measure the cost of a fired skill apart from passive cost: body size, the 2,985-byte preamble, extra turns, and the tokens of the turns after the call. ADR-130 loads rules only on a skill call, so this cost is zero in a run with no call and is not charged to the passive bound.
 REQ-7. Levers. Evaluate each lever in "Candidate levers" with the REQ-1 method. Choose none here unless a record already chooses it.
@@ -152,9 +152,9 @@ where P is passive tokens added per turn and C_base is the Base arm context per 
 
 Skill fires and adds turns. A fired skill is charged to REQ-6, not to P. Each extra turn costs about C_base plus P. With P at zero, the allowance A covers about 21,732 / 17,000 = 1.3 extra base-size turns. The count of extra turns the allowance covers is
 
-N_extra = floor((A minus T_toolkit times P) / (C_base plus P))
+N_extra = floor((A minus T_base times P) / (C_base plus P))
 
-so every token of P above zero removes allowance from fired-skill turns. Runs with a skill firing on another model took a median of 17 to 33 turns against 4 to 7 for the base arm on the same instances (evidence report, 2026-11-28). That is not Sonnet and not isolated. If skills fire often, R_max of 1.25 may need a different bound for runs with a call. Owner input: the bound for runs with a call.
+Here T_base times P covers existing turns; the divisor covers passive context on each extra turn exactly once. A negative numerator means the passive cost on existing turns already exceeds the allowance. Every token of P above zero removes allowance from fired-skill turns. Runs with a skill firing on another model took a median of 17 to 33 turns against 4 to 7 for the base arm on the same instances (evidence report, 2026-11-28). That is not Sonnet and not isolated. If skills fire often, R_max of 1.25 may need a different bound for runs with a call. Owner input: the bound for runs with a call.
 
 ## Acceptance criteria
 
@@ -162,7 +162,7 @@ so every token of P above zero removes allowance from fired-skill turns. Runs wi
 2. WHEN a second person follows REQ-2 on the same checkout and tasks THEN the per-Component first-turn token counts SHALL agree within the A/A spread recorded in the same report.
 3. WHEN the per-Component table exists THEN this spec SHALL state each Component's share of the added tokens, or state that the table is a direction because each arm ran once.
 4. WHEN the owner sets R_max THEN the spec SHALL record A = (R_max minus 1) times M_base and the per-turn bound P_max, each with the M_base commit and date.
-5. WHEN a change raises measured passive tokens per turn above P_max THEN the REQ-4 check SHALL exit non-zero.
+5. WHEN a change raises measured passive tokens per turn above P_max, or the candidate lacks current evidence matching its tree hash and registration, THEN the REQ-4 check SHALL exit non-zero.
 6. WHEN a change touches only files outside `src/claude/skills`, `src/claude/agents`, `src/claude/hooks`, and the manifest THEN the REQ-4 check SHALL not run.
 7. WHEN `skill_description_budget.py` and the REQ-4 check disagree THEN both results SHALL be reported and neither SHALL waive the other.
 8. WHEN a skill is called in a run THEN the report SHALL list its body, preamble, and extra-turn tokens apart from the passive tokens.
@@ -175,7 +175,7 @@ so every token of P above zero removes allowance from fired-skill turns. Runs wi
 
 - Component: identity is (name, commit). Invariant: one measured token count per host version.
 - AblationArm: identity is (Component removed, commit, host version). Invariant: one Component differs from the Toolkit arm.
-- PassiveTable: identity is its report path. Fields: per-arm first-turn input, cache creation, cache read, per-turn cache read, turns, served model.
+- PassiveTable: identity is its report path. Fields: candidate plugin tree hash, host version, registration identity, per-arm first-turn input, cache creation, cache read, per-turn cache read, turns, served model.
 - Bound: identity is (R_max, M_base commit). Invariant: carries "provisional default, owner sets" until the owner sets it.
 
 ## Integrations
@@ -184,7 +184,7 @@ so every token of P above zero removes allowance from fired-skill turns. Runs wi
 - Hub log (`hub-logs` skill): read-only token totals. Never copy raw prompt text into the repo.
 - Existing workflow `.github/workflows/skill-passive-compliance.yml`: runs the description ratchet. The REQ-4 check is a separate step or workflow; it does not edit the ratchet file.
 - ADR-057 noise floor: its 2026-11-28 amendment says the floor binds a hillclimb keep decision. This gate does not claim it already governs here. The relation of the floor to this gate is an owner input (see Open questions).
-- Where REQ-4 runs: not set. The measurement needs live model runs, which a pull request check may not run each time. Option: a stored PassiveTable baseline checked by a script, refreshed by a manual run. Owner: implementing thread.
+- Where REQ-4 runs: not set. The measurement needs live model runs, which a pull request check may not run each time. Option: store the baseline and the candidate PassiveTable, checked by a script and refreshed by a manual run. Never use a past table as evidence for a candidate with a different plugin tree hash. Owner: implementing thread.
 
 ## Failure modes
 

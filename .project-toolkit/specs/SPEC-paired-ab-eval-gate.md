@@ -122,14 +122,15 @@ Every threshold is "provisional default, owner sets" unless a row says otherwise
 
 | Step | Test | Result |
 |---|---|---|
-| 1 | After allowed reruns, invalid task runs exceed the invalid-run cap; or the REQ-10 two-way check reaches different cells; or the A/A check fails twice | Inconclusive. No verdict. Cap: not set, owner sets. |
+| 1 | After allowed reruns, invalid task runs exceed the invalid-run cap; or the REQ-10 two-way check reaches different cells; or the A/A check fails twice; or either known-bad control fails to show its expected failure | Inconclusive. No verdict. Cap: not set, owner sets. |
 | 2 | An entry condition fails, or activation on the gate runs is below its threshold | Measurement only. The report may print R and the grid cell it would fall in. No verdict. |
 | 3 | Otherwise | The grid cell |
 
 Pass-rate outcome, from the run ranges of `r` runs:
 - Higher: toolkit median above base median, and the ranges do not overlap.
 - Lower: base median above toolkit median, and the ranges do not overlap. The owner set no default; this is the mirror of "higher".
-- Equal: the ranges overlap. A tie counts as overlap. Assumption: the stricter reading.
+- Equal: the medians are identical. This is equality of observed medians only.
+- Uncertain: the medians differ and the ranges overlap. Overlap alone does not establish equality.
 
 Bands on R: materially lower is at most 0.80. Comparable is above 0.80 and at most 1.25. Above 1.25 and below 1.75 is non-comparable. About 2x is 1.75 or more. The 1.75 edge is this spec's proposal. The measured one-variable token ratio is 2.02; the dollar ratio is about 1.753 using the unrounded sums in `runs.json` (2026-11-29). The token ratio governs this gate. Both columns above 1.25 give the same verdict.
 
@@ -138,10 +139,11 @@ Bands on R: materially lower is at most 0.80. Comparable is above 0.80 and at mo
 | Higher | Pass by the first rule | Pass by the first rule | Fail: gain at non-comparable cost | Fail: gain at about 2x cost |
 | Equal | Pass by the second rule | Fail: no net improvement | Fail: no net improvement at higher cost | Fail: parity at about 2x cost. Reported under that name. |
 | Lower | Fail: loss at lower cost | Fail: loss | Fail: loss at higher cost | Fail: loss at about 2x cost |
+| Uncertain | Inconclusive | Inconclusive | Fail: no demonstrated gain at non-comparable cost | Fail: no demonstrated gain at about 2x cost |
 
-Sanity rows (one run each, so classification only): the 40-instance pair (34 against 34, R = 2.02) lands in "parity at about 2x cost". The two hard-slice base runs (32 and 30 of 45, 2026-11-29) land in Equal.
+Sanity rows (one run each, so classification only): the 40-instance pair (34 against 34, R = 2.02) lands in "parity at about 2x cost". The two hard-slice base runs (32 and 30 of 45, 2026-11-29) measure repeat variability; neither is an A/A window with the registered repeat count.
 
-What "equal pass rate" means. The design cannot see a small difference (next section). Equal means the ranges overlap. A pass by the second rule therefore claims "no harm detected at this sample size", plus a measured cost reduction, not equality. A non-inferiority margin would make it a claim of equality. It is not set, owner sets, and a margin below the detectable effect cannot be tested by this design.
+What "equal pass rate" means. The proposal needs identical observed medians, not mere overlap. A pass by the second rule claims equal observed medians and a measured cost reduction at this sample size. It does not establish equality of population pass rates. The owner sets whether a registered non-inferiority margin and its confidence bound are also needed; the sample size must support that margin.
 
 Cells the owner's words do not settle: a gain at R above 1.25 (Fail here), parity at R between 0.80 and 1.25 (Fail, "no net improvement"), and the R edges. R has no spread clause. The grid uses the ratio of the two medians and the report prints the range of R over run pairs. The two hard-slice base medians, 190,409 and 173,939, give a ratio of 1.09 (2026-11-29). The owner input on cost thresholds covers whether R's range must stay inside a band.
 
@@ -167,7 +169,7 @@ The registered rule is the range rule, so it governs. The mean test is the best 
 | `n` = 45 | 5% | 25% | 47% | 70% | 87% | 97% |
 | `n` = 40 | 5% | 23% | 44% | 66% | 83% | 96% |
 
-At no true difference the chance is 1 in 20 per direction, so two identical arms read "not equal" 1 time in 10. The range rule reaches 80% power at about 8 points for `n` = 45 and about 8.6 for `n` = 40 (interpolated). If the toolkit is truly 3 points worse, the ranges overlap 75% of the time at `n` = 45. At 5 points, 53%. So the rule can miss even a loss above 8 points, and frequently misses a loss of 3 points.
+At no true difference the chance is 1 in 20 per direction, so two identical arms produce non-overlapping ranges 1 time in 10. The range rule reaches 80% power at about 8 points for `n` = 45 and about 8.6 for `n` = 40 (interpolated). If the toolkit is truly 3 points worse, the ranges overlap 75% of the time at `n` = 45. At 5 points, 53%. So the rule can miss even a loss above 8 points, and frequently misses a loss of 3 points.
 
 Sensitivity. The worst paired comparison on record has 8 discordant of 42 clean instances (forced router against base run A, 2026-11-29). The paired differences sum to zero, so s = sqrt(8/41) = 0.442. Using the same mean-test approximation gives 2.8 x 0.442 / sqrt(45 x 3) = 10.6 points. Independent repeats reduce that approximation by 1/sqrt(r); correlated repeats may not. Assumption: the hard-slice spread holds on the held-out slice.
 
@@ -181,7 +183,7 @@ It states: "A `timeout`, `harness_or_serving`, or `grader_error` run is unscored
 | Grader resolves the task | `genuine` | Passed | Resolved |
 | Grader does not resolve a non-empty patch | `genuine` | Failed | Not resolved |
 | Empty patch, or agent error | Assumption: `genuine`, or `refusal` if the model declined | Failed | Not resolved, in the denominator |
-| Timeout | `timeout` | Unscored, reduces n | Graded on the patch left. An empty patch is not resolved. In the denominator. |
+| Timeout | `timeout` | Unscored, reduces n | Not resolved, in the denominator even when the partial patch passes grading. The patch grade may be reported separately as a diagnostic. |
 | Grader or container fault | `grader_error` | Unscored, one rerun | Regrade the same patch. Never rerun the agent. Report the regrade. |
 | A turn from another model | `harness_or_serving` | Unscored, reduces n | Invalid. Rerun the task run. Never dropped without a report line. |
 
@@ -192,7 +194,7 @@ The floor does not govern this gate. ADR-057 says it "binds the keep decision of
 ## Controls
 
 An A/A check and a known-bad arm run in the same window and on the same client version as the gate runs.
-- A/A. A second set of `r` base runs on the held-out slice is compared with the first by the decision table. It must read Equal, with R in the comparable band. Two identical arms read "not equal" 1 time in 10 by chance. Rule (proposal, owner sets): one fresh A/A is allowed after a failed one, and both are reported. A second failure makes the result Inconclusive and the harness suspect. Rerunning until one passes is not allowed.
+- A/A. A second set of `r` base runs on the held-out slice is compared with the first. Their ranges must overlap and R must be in the comparable band. The A/A control tests reproducibility, not the product pass criterion. Two identical arms produce non-overlapping ranges 1 time in 10 by chance. Rule (proposal, owner sets): one fresh A/A is allowed after a failed one, and both are reported. A second failure makes the result Inconclusive and the harness suspect. Rerunning until one passes is not allowed.
 - Known-bad, cost. The "everything loaded" arm (3.22 times base tokens on the sampled slice, 2026-11-29) must read Fail on cost.
 - Known-bad, loss. That arm resolved 35 of 40 against 34 for base (2026-11-29), so it cannot show that the harness detects a real loss. A degraded arm is needed, with a pass rate below base by more than the detectable effect. Its construction (for example a low turn cap) is an Assumption, owner: harness implementer. It must read Lower.
 - Oracle, no model spend. Each held-out gold patch must resolve and an empty patch must not. The gold check of 2026-11-28 resolved 3 of 3. ADR-057 holds the same idea: "One case any correct harness satisfies must score 1.0 and its inverted copy 0.0." (`.project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md:439`)
@@ -205,8 +207,8 @@ Both are measured before registration closes. The decision table also needs acti
 
 | Condition | Test | Last measured |
 |---|---|---|
-| Availability: every shipped skill has a description in the listing | In the `skill_listing` attachment of one headless call to the tree under test, entries with a description equal entries. Record client version and context window. | 67 of 104 at `26bcb3c068` (2026-11-29). Not measured at `df26bfb752` (2026-11-29). |
-| Activation: the model starts a skill on a plain task prompt | Share of toolkit-arm runs, served only by the requested model, with a `Skill` call. Provisional default, owner sets: at least 80 percent. Pre-check run count: not set. | 0 of 330 Sonnet-only runs (2026-11-28). The other model called a skill in 51 of 54 runs (2026-11-28). Those do not count. |
+| Availability: every shipped skill has a description in the listing | Compare the shipped skill-name set of the candidate tree with the toolkit entries in the `skill_listing` attachment. Every shipped skill must appear exactly once with a non-empty description. Missing entries, duplicates, or name-only entries fail. Record client version, context window, and candidate tree hash. | 67 of 104 at `26bcb3c068` (2026-11-29). Not measured at `df26bfb752` (2026-11-29). |
+| Activation: the model starts a skill on a plain task prompt | Share of toolkit-arm runs, served only by the requested model, with a model-started `Skill` call before the first edit. Provisional default, owner sets: at least 80 percent. Pre-check run count: not set. | 0 of 330 Sonnet-only runs (2026-11-28). The other model called a skill in 51 of 54 runs (2026-11-28). Those do not count. |
 
 The catalog spec owns availability. It states "a description for every shipped skill". (`.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md:118`)
 It asks the catalog thread to "report ListingChars per tree". (`.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md:139`)
@@ -262,7 +264,7 @@ Requirement that follows: REQ-17 keeps the claim bounded. Proposed guardrail, th
 
 ## Failure modes
 
-- A serving change hides in a run summary (REQ-11). Identical arms read "not equal" by chance (one fresh A/A, then Inconclusive). A task run with no usage reads cheap (REQ-10). The agent fetches the fix (REQ-14).
+- A serving change hides in a run summary (REQ-11). Identical arms produce non-overlapping ranges by chance (one fresh A/A, then Inconclusive). A task run with no usage reads cheap (REQ-10). The agent fetches the fix (REQ-14).
 - The plugin loading path differs from a user install. Assumption: the `--plugin-dir` flag of 2026-11-28 equals an install for this purpose. Owner: harness implementer.
 - No pass is reachable on cost. Mitigation: one cheap R check (about $4, the $3.95 toolkit-as-shipped price) before `r` = 3 spend. The owner decides whether to stop.
 
