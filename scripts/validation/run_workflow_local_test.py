@@ -387,6 +387,8 @@ def _signal_group(pgid: int, sig: int) -> None:
     """Send ``sig`` to ``pgid``. A group that is already gone is ignored."""
     if sys.platform == "win32":
         return
+    if type(pgid) is not int or pgid <= 1:
+        return  # kill(-1, ...) ends every process the user owns (issue #7907)
     try:
         os.killpg(pgid, sig)
     except OSError:

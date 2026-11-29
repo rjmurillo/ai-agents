@@ -131,7 +131,7 @@ def _run(
             stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             try:
-                if posix:
+                if posix and type(proc.pid) is int and proc.pid > 1:  # issue #7907
                     os.killpg(proc.pid, signal.SIGKILL)
                 else:
                     proc.kill()
