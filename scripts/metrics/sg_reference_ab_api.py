@@ -31,7 +31,7 @@ Canonical sources cited per ``.claude/rules/canonical-source-mirror.md``:
    module has no independent usage-accounting logic of its own.)
 
 2. ``.env``-file API key parsing mirrors ``load_api_key`` at
-   ``scripts/eval/_anthropic_api.py:39-93`` in this repository: only a
+   ``scripts/eval/_anthropic_api.py:44-94`` in this repository: only a
    repo-root ``.env`` is consulted (no parent-directory walk), and a
    symlinked ``.env`` is refused, both preserved here as the same CWE-22
    defense against an attacker-planted credential file.

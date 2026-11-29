@@ -1,4 +1,4 @@
-"""Offline checks for tests/evals/skill-scenarios/skillforge.json (issue #6991).
+"""Offline checks for evals/skills/skillforge/ (issue #6991).
 
 No model call. Asserts that each Depth Contract scenario has responses that pass
 and fail for the right reason, that keyword recitation never passes, that the
@@ -17,9 +17,10 @@ from typing import Any
 
 import pytest
 
+from tests.eval import _skill_case_tree_test_support as support
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
-SCENARIO_FILE = REPO_ROOT / "tests" / "evals" / "skill-scenarios" / "skillforge.json"
 TEMPLATE = REPO_ROOT / "templates" / "skills" / "skillforge.SKILL.md.tmpl"
 REFERENCE = (
     REPO_ROOT / "src" / "claude" / "skills" / "skillforge" / "references" / "depth-contract.md"
@@ -41,8 +42,11 @@ finally:
     if _path_added and str(EVAL_DIR) in sys.path:
         sys.path.remove(str(EVAL_DIR))
 
-DATA: dict[str, Any] = json.loads(SCENARIO_FILE.read_text(encoding="utf-8"))
-SCENARIOS: list[dict[str, Any]] = DATA["scenarios"]
+SCENARIO_FILE = support.scenario_file("skillforge")
+SCENARIOS: list[dict[str, Any]] = support.legacy_scenarios("skillforge")
+BEFORE_AFTER: list[dict[str, Any]] = json.loads(
+    (support.sc.CASES_ROOT / "skillforge" / "before-after.json").read_text(encoding="utf-8")
+)
 IDS = [s["id"] for s in SCENARIOS]
 NEGATIVE_GATE = "skip-rule-not-applicable"
 KEYWORDS = "outcome risk uncertainty consequence freshness scope depth tier"
@@ -172,7 +176,7 @@ class TestKnownResponses:
 
 
 class TestBeforeAfter:
-    CASES: list[dict[str, Any]] = DATA["before_after"]
+    CASES: list[dict[str, Any]] = BEFORE_AFTER
 
     def test_every_case_maps_to_a_scenario(self) -> None:
         for case in self.CASES:
