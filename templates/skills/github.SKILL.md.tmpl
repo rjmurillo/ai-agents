@@ -1,7 +1,7 @@
 ---
 name: github
 version: 4.0.0
-description: "Run GitHub operations (PRs, issues, milestones, labels, comments, merges) via Python scripts instead of raw gh. Use when you say \"create a PR\", \"add label to issue\", or \"check CI status\". Do NOT use to read a pasted github.com URL (use github-url-intercept)."
+description: "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. Use for \"create a PR\" or \"check CI status\". Do NOT use to read a github.com URL (use github-url-intercept)."
 license: Apache-2.0
 size-exception: true
 metadata:

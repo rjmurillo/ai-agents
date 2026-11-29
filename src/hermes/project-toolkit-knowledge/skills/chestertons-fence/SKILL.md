@@ -1,7 +1,7 @@
 ---
 name: chestertons-fence
 version: 1.2.0
-description: Investigate historical context of existing code, patterns, or constraints before proposing changes. Automates git archaeology, PR/ADR search, and dependency analysis to prevent removing structures without understanding their purpose. Use when you ask "why does this code/constraint exist", "is it safe to remove this". Do NOT use for forward-risk analysis (use pre-mortem).
+description: "Find why code or a constraint exists before you change it, from git, PR, and ADR history. Use for \"why does this code/constraint exist\". Not for forward risk (use pre-mortem)."
 license: Apache-2.0
 user-invocable: true
 ---

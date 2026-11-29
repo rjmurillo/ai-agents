@@ -3,10 +3,6 @@
   "description": "Skill description trigger phrases that do not route through autoplan as advertised, one entry per check, skill, and phrase. Every added entry needs reviewer approval in the PR. Regenerate with: uv run python scripts/validation/check_skill_trigger_resolution.py --write-baseline",
   "violations": {
     "own-phrase-unrouted": {
-      "dx-review": [
-        "evaluate developer ergonomics",
-        "test the developer experience"
-      ],
       "programming-advisor": [
         "do we already have this",
         "is there a library for this",
@@ -16,10 +12,7 @@
     "phrase-routes-to-sibling": {},
     "front-door-phrases-without-intents": {
       "agent-harness-reference": [
-        "copilot cli hook behavior",
-        "harness contract",
-        "hook payload format",
-        "stale plugin root"
+        "harness contract"
       ],
       "ai-agents-portability-campaign": [
         "copilot hook timeout regression",
@@ -29,14 +22,10 @@
       ],
       "analyze": [
         "analyze this codebase",
-        "architecture review of this system",
-        "find code smells",
-        "review code quality",
-        "run security assessment"
+        "find code smells"
       ],
       "autoplan": [
         "do it",
-        "figure this out",
         "handle it"
       ],
       "build": [
@@ -45,11 +34,9 @@
         "write the code for this task"
       ],
       "context-gather": [
-        "gather context before planning",
-        "what do we know before I start"
+        "gather context before planning"
       ],
       "github": [
-        "add label to issue",
         "check CI status",
         "create a PR"
       ],

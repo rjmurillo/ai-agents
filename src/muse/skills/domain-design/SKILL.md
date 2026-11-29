@@ -1,7 +1,7 @@
 ---
 name: domain-design
 version: 1.0.0
-description: "Design an API, schema, or module boundary from the business behavior it must support, not payload shape or CRUD. Use when you say `design this schema`, `API design`, or `CRUD or domain operation`. Do NOT use for abstraction discovery (use cva-analysis)."
+description: "Design an API, schema, or module boundary from business behavior, not CRUD. Use for `design this schema` or `API design`. Not to find abstractions (use cva-analysis)."
 license: Apache-2.0
 metadata:
   capability:

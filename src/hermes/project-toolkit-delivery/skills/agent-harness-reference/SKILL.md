@@ -1,6 +1,6 @@
 ---
 name: agent-harness-reference
-description: "Field reference for Claude Code and Copilot CLI hook contracts: events, matchers, payloads, exit codes, timeouts, plugin roots. Use for `harness contract`, `copilot cli hook behavior`, `stale plugin root`, `Errno 2 _dispatch.py`, or before changing cross-harness hooks. Do NOT use to run the porting campaign (use `ai-agents-portability-campaign`)."
+description: "Claude Code and Copilot CLI hook contracts: events, payloads, exit codes, plugin roots. Use for `harness contract` or before you change cross-harness hooks."
 version: 1.1.0
 license: Apache-2.0
 ---

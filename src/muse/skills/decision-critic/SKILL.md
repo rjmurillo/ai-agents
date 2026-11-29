@@ -1,7 +1,7 @@
 ---
 name: decision-critic
 version: 1.0.0
-description: "Stress-test reasoning before commitment: hidden assumptions, claim checks, adversarial perspectives. Do NOT use for pre-launch failure risks (use pre-mortem), why a constraint exists (use chestertons-fence), asking the user to choose (use decision-question), or reviewing a plan file or diff (use the critic agent)."
+description: "Stress-test reasoning before you commit: hidden assumptions, claim checks, adversarial views. Do NOT use to ask the user to choose (use decision-question)."
 license: Apache-2.0
 metadata:
   routing:
