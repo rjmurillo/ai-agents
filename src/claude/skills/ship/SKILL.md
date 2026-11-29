@@ -131,7 +131,7 @@ Delegate to `devops` (Claude Code Task, Copilot CLI task, Codex spawn_agent, Mus
      exit "$fail"
      ```
 
-     PASS only on exit 0. Exit 1 is FAIL: a required policy is queued, running, rejected, or bound to an older revision, or the PR has no blocking build policy evaluation to inspect. A `notApplicable` evaluation (a path-filtered build policy the PR's changes do not touch) is skipped, but at least one blocking build evaluation must apply. Exit 3 means an `az` query failed (authentication, network, or query error); report it as FAIL with the `az` stderr, never as PASS. Build fields are read one per call: Azure CLI TSV prints a flat list one value per line.
+     PASS only on exit 0. Exit 1 is FAIL: a required policy is queued, running, rejected, or bound to an older revision, or the PR has no blocking build policy evaluation to inspect. A `notApplicable` evaluation (a path-filtered policy the PR does not touch) is skipped, but one blocking build evaluation must apply. Exit 3: an `az` query failed (auth, network, or query); report FAIL with the `az` stderr, never PASS. Read build fields one per call: Azure CLI TSV prints one value per line.
    - `host=ado`, `pr=none` (no open PR; `mode=owner` only): pipeline-validator does not apply, and pipeline validation is DEFERRED, not skipped. ADO build policies evaluate a pull request, so a branch with no PR has no policy evaluation to read. A fresh branch also has no completed build. Gating here on either one stops the run before Process step 3, which creates the first PR, so the branch can never leave this state (the ADO twin of the GitHub case). Record `Pipeline: DEFERRED (pr=none; validated in Process step 4)` and run checks 2-4. Process step 4 discharges the deferral against the PR that `/push-pr` opens; a failure there fails the ship.
 2. **Security posture** - Invoke Skill(skill="security-scan"). No new CWE findings? No secrets in diff? This check is host-agnostic: the scan is regex over the diff and applies identically to GitHub and ADO repos.
 3. **Reviewed on this SHA** - The shipped code must carry SHA-bound `/review` proof. The proof shape depends on `mode`:
@@ -275,6 +275,10 @@ If any answer is "no" or "not sure," adjust before proceeding.
 ## Handoff
 
 Writes: `pull-request`. Next: none.
+
+## Scripts
+
+The bundled `ship_*.py` files: one driver per phase.
 
 ## Verification
 
