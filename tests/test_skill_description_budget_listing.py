@@ -145,6 +145,8 @@ def test_invalid_listing_ceiling_is_config_error(tmp_path, monkeypatch, capsys, 
         [_host(source=" ")],
         [_host(date="28/11/2026")],
         [_host(date=20261128)],
+        [_host(date="20261128")],
+        [_host(date="2026-W48-6")],
         [{k: v for k, v in _host().items() if k != "source"}],
     ],
 )
@@ -153,6 +155,12 @@ def test_bad_host_budgets_shape_is_config_error(tmp_path, monkeypatch, capsys, h
 
     assert budget.main(["--budget-file", str(path)]) == budget.EXIT_CONFIG
     assert "host_budgets" in capsys.readouterr().err
+
+
+def test_valid_iso_host_date_is_accepted(tmp_path, monkeypatch):
+    path = _config_repo(tmp_path, monkeypatch, {"max_total_chars": 10}, [_host(date="2026-11-28")])
+
+    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_OK
 
 
 def test_empty_host_budgets_list_is_accepted(tmp_path, monkeypatch, capsys):
@@ -238,8 +246,9 @@ def test_json_output_has_listing_and_host_fit_keys(tmp_path, monkeypatch, capsys
 def test_json_output_without_ceiling_or_hosts(tmp_path, monkeypatch, capsys):
     path = _config_repo(tmp_path, monkeypatch, {"max_total_chars": 10})
 
-    budget.main(["--budget-file", str(path), "--output-format", "json"])
+    code = budget.main(["--budget-file", str(path), "--output-format", "json"])
     (entry,) = json.loads(capsys.readouterr().out)
+    assert code == budget.EXIT_OK
     assert entry["max_listing_chars"] is None
     assert entry["within_listing_ceiling"] is True
     assert entry["host_fit"] == []

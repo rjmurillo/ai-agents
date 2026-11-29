@@ -7,9 +7,12 @@ raises `BudgetFileError`, which the CLI maps to exit 2.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 class BudgetFileError(ValueError):
@@ -71,6 +74,8 @@ def _parse_host_budget(index: int, entry: object) -> HostBudget:
     if not _is_positive_int(entry.get("chars")):
         raise BudgetFileError(f"{where} needs a positive integer 'chars'")
     try:
+        if not _ISO_DATE.fullmatch(entry["date"]):
+            raise ValueError(entry["date"])
         date.fromisoformat(entry["date"])
     except ValueError as exc:
         raise BudgetFileError(f"{where} 'date' must be an ISO date (YYYY-MM-DD)") from exc

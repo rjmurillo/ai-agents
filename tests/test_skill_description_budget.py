@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 _SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(_SCRIPTS) not in sys.path:
@@ -329,20 +330,24 @@ def test_repository_budget_file_passes_on_the_live_tree(capsys):
 
 
 def test_workflow_blocks_and_covers_both_roots():
-    text = (_REPO / ".github" / "workflows" / "skill-passive-compliance.yml").read_text(
-        encoding="utf-8"
+    workflow = yaml.safe_load(
+        (_REPO / ".github" / "workflows" / "skill-passive-compliance.yml").read_text(
+            encoding="utf-8"
+        )
     )
-    step = text.split("- name: Run skill description budget", 1)[1].split("- name:", 1)[0]
+    steps = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
+    (gate,) = [s for s in steps if s.get("name") == "Run skill description budget"]
+    (paths,) = [s for s in steps if s.get("uses", "").startswith("dorny/paths-filter@")]
+    filters = yaml.safe_load(paths["with"]["filters"])
 
-    assert "continue-on-error" not in step
-    assert "--budget-file scripts/skill_description_budget.json" in step
-    for glob in (
-        "'.claude/skills/**/SKILL.md'",
-        "'src/claude/skills/**/SKILL.md'",
-        "'src/copilot-cli/skills/**/SKILL.md'",
-        "'scripts/skill_description_budget.json'",
-    ):
-        assert glob in text
+    assert "continue-on-error" not in gate
+    assert "--budget-file scripts/skill_description_budget.json" in gate["run"]
+    assert {
+        ".claude/skills/**/SKILL.md",
+        "src/claude/skills/**/SKILL.md",
+        "src/copilot-cli/skills/**/SKILL.md",
+    } <= set(filters["skills"])
+    assert "scripts/skill_description_budget.json" in filters["validator"]
 
 
 def test_budget_file_root_without_described_skills_is_config_error(tmp_path, monkeypatch, capsys):
