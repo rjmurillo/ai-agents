@@ -1633,6 +1633,33 @@ def test_expected_skills_ship_in_copilot_plugin_tree() -> None:
     assert not missing, f"expected skills missing from {skills_dir}: {sorted(missing)}"
 
 
+@pytest.mark.parametrize(
+    "plugin_dir", [_CLAUDE_PLUGIN_DIR, _COPILOT_PLUGIN_DIR], ids=["claude", "copilot"]
+)
+def test_shipped_skills_carry_always_on_preamble(plugin_dir: Path) -> None:
+    """A skill in the plugin tree carries the always-on preamble inline (issue #7885).
+
+    Plugins have no rules component, so only inline SKILL.md text reaches the
+    model. Static check over the plugin tree: no CLI run needed, so it is not
+    gated by RUN_CLI_E2E, matching the neighbouring ``test_expected_skills_ship_*``.
+    """
+    from tests.build_scripts.test_always_on_preamble import DEFERRED
+
+    line = "Git identity cannot prove a human acted"
+    present = [
+        name
+        for name in sorted(EXPECTED_SKILLS - DEFERRED)
+        if (plugin_dir / "skills" / name / "SKILL.md").is_file()
+    ]
+    assert present, f"no EXPECTED_SKILLS found under {plugin_dir / 'skills'}"
+    lacking = [
+        name
+        for name in present
+        if line not in (plugin_dir / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+    ]
+    assert not lacking, f"skills without the preamble line {line!r}: {lacking}"
+
+
 def test_expected_skills_ship_in_claude_tree() -> None:
     """Each EXPECTED_SKILLS entry ships in the Claude tree as command or skill.
 
