@@ -50,7 +50,7 @@ SIG = re.compile(
     r"surpris|contradict|counter-?intuitive|turns out|actually (?:worse|better|hurt|slower|faster|lower|higher)|"
     r"did(?: not|n't) help|no (?:measurable )?(?:lift|improvement|effect|difference|benefit)|ablation|"
     r"wrong about|was wrong|were wrong|assumption (?:was|is) (?:wrong|false)|falsif|refut|backfire|"
-    r"worse than|better than expected|opposite of|inverted|regress(?:ed|ion)|\bscored\b|\bbeat\b|"
+    r"eureka|worse than|better than expected|opposite of|inverted|regress(?:ed|ion)|\bscored\b|\bbeat\b|"
     r"outperform|underperform|a/?b (?:test|result)|baseline|\bprobe[sd]?\b|measured|empirical|"
     r"stale (?:memory|claim|doc|adr)|memory (?:was|is) (?:wrong|stale)|docs? (?:was|were|is|are) wrong|"
     r"myth|folk|conventional wisdom|common (?:advice|guidance|belief)|expected .{0,40} but (?:got|saw|found)|"
@@ -151,19 +151,15 @@ def extract_windows(text: str, role: str | None = None) -> list[str]:
     """Return paragraph windows (one paragraph of context each side) that hold signal and a number."""
     if len(text) < MIN_TEXT_CHARS or not SIG.search(text) or not NUM.search(text):
         return []
-    paragraphs = re.split(r"\n\s*\n", text)
+    # Redact before splitting: a token can sit in a paragraph after its `Bearer` header.
+    paragraphs = re.split(r"\n\s*\n", SECRET.sub("[REDACTED]", text))
     windows: list[str] = []
     for index, paragraph in enumerate(paragraphs):
         if len(paragraph) < MIN_PARAGRAPH_CHARS or not SIG.search(paragraph):
             continue
         before = paragraphs[index - 1] if index > 0 else ""
         after = paragraphs[index + 1] if index + 1 < len(paragraphs) else ""
-        window = fit_window(
-            SECRET.sub("[REDACTED]", before),
-            SECRET.sub("[REDACTED]", paragraph),
-            SECRET.sub("[REDACTED]", after),
-            role,
-        )
+        window = fit_window(before, paragraph, after, role)
         if NUM.search(window):
             windows.append(window)
     return windows
@@ -190,14 +186,29 @@ def signal_slices(paragraph: str) -> Iterator[str]:
                         return
 
 
-def _signal_slice(paragraph: str) -> str:
-    """Return the first signal slice, or the paragraph head when no pair fits the cap.
+def _signal_slice(paragraph: str, before: str = "", after: str = "") -> str:
+    """Return the first signal slice, or a fallback when no signal and number pair fits the cap.
 
-    The caller drops a window with no number.
+    The fallback keeps a half-size slice around a signal when an adjacent paragraph
+    holds a number, so the context window has room for that measurement. Otherwise
+    it is the paragraph head, and the caller drops a window with no number.
     """
     if len(paragraph) <= WINDOW_MAX_CHARS:
         return paragraph
-    return next(signal_slices(paragraph), paragraph[:WINDOW_MAX_CHARS])
+    pair = next(signal_slices(paragraph), None)
+    if pair is not None:
+        return pair
+    after_has_number = bool(NUM.search(after))
+    if after_has_number or NUM.search(before):
+        signals = list(SIG.finditer(paragraph))
+        if signals:
+            # The signal nearest the paragraph that holds the number.
+            hit = signals[-1] if after_has_number else signals[0]
+            half = WINDOW_MAX_CHARS // 2
+            middle = (hit.start() + hit.end()) // 2
+            start = max(0, min(middle - half // 2, len(paragraph) - half))
+            return paragraph[start : start + half]
+    return paragraph[:WINDOW_MAX_CHARS]
 
 
 def _pair_slice(paragraph: str, signal: tuple[int, int], number: tuple[int, int]) -> str | None:
@@ -221,7 +232,7 @@ def fit_window(before: str, paragraph: str, after: str, role: str | None = None)
     window = "\n".join(part for part in (before, paragraph, after) if part)
     if len(window) <= WINDOW_MAX_CHARS:
         return window
-    first = _context_window(before, _signal_slice(paragraph), after)
+    first = _context_window(before, _signal_slice(paragraph, before, after), after)
     if role is None or len(paragraph) <= WINDOW_MAX_CHARS:
         return first
     for piece in signal_slices(paragraph):
@@ -233,7 +244,10 @@ def fit_window(before: str, paragraph: str, after: str, role: str | None = None)
 
 def _context_window(before: str, core: str, after: str) -> str:
     room = WINDOW_MAX_CHARS - len(core)
-    lead = before[len(before) - room // 2 :] if room // 2 and before else ""
+    # With no following paragraph, the preceding one may use the whole room
+    # (one character stays for the joining newline).
+    lead_room = room // 2 if after else room - 1
+    lead = before[-lead_room:] if lead_room > 0 and before else ""
     tail = after[: max(0, room - len(lead) - 2)] if after else ""
     return "\n".join(part for part in (lead, core, tail) if part)[:WINDOW_MAX_CHARS]
 
@@ -253,10 +267,12 @@ def tier_of(window: str, role: str) -> int | None:
 
 
 def dedupe_key(window: str) -> str:
-    """Hash the whole window. Case and punctuation fold; a decimal point and a number sign stay."""
+    """Hash the whole window. Case and punctuation fold; a decimal point, a number sign, and a fraction or ratio separator stay."""
     marked = re.sub(r"(?<=\d)\.(?=\d)", "d", window.lower())
     marked = re.sub(r"(?<![\w])[-\u2212](?=\d)", "minus", marked)
     marked = re.sub(r"(?<![\w])\+(?=\d)", "plus", marked)
+    marked = re.sub(r"(?<=\d)/(?=\d)", "slash", marked)
+    marked = re.sub(r"(?<=\d):(?=\d)", "colon", marked)
     squeezed = re.sub(r"\W+", "", marked)
     return hashlib.sha256(squeezed.encode("utf-8")).hexdigest()
 
@@ -369,7 +385,10 @@ def write_batches(batches: list[list[dict[str, Any]]], out_dir: Path) -> None:
 
 def write_private(path: Path, text: str) -> None:
     """Write transcript-derived text readable by the owner only, as the corpus exporter does."""
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PRIVATE_FILE_MODE)
+    if path.is_symlink():
+        raise OSError(f"refusing to write through a symbolic link: {path}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags, PRIVATE_FILE_MODE)
     with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
         stream.write(text)
     os.chmod(path, PRIVATE_FILE_MODE)

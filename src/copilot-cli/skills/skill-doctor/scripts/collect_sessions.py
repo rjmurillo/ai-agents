@@ -58,7 +58,12 @@ from session_common import (
     skill_variants,
     truncate,
 )
-from session_corpus import corpus_export, discard_partial, refuse_output_collision
+from session_corpus import (
+    corpus_export,
+    discard_partial,
+    refuse_output_collision,
+    refuse_transcript_collision,
+)
 from session_corpus_sources import collect_corpus_sources
 from session_databases import (
     MAX_WARP_CONVERSATION_BYTES,
@@ -362,11 +367,14 @@ def _discover(args: Any, repos: Any, homes: Any) -> Any:
     )
 
 
-def _write_transcripts(sessions: Any, sampled: set[str], directory: Path) -> None:
+def _write_transcripts(
+    sessions: Any, sampled: set[str], directory: Path, corpus: Path | None = None
+) -> None:
     for session in sessions:
         session["sampled"] = session["_key"] in sampled
         if session["sampled"]:
             path = directory / f"{session['harness']}-{session['meta']['id']}.md"
+            refuse_transcript_collision(path, corpus)
             path.write_text(
                 render_transcript(
                     session["meta"], session["stats"], session["skills_used"], session["_entries"]
@@ -470,7 +478,8 @@ def _run() -> None:
     sampled, per_harness, sampling = sample_sessions(collection.sessions, collection.skills, args)
     apply_strata(collection.sessions, sampling)
     collection.per_thread = summarize_threads(collection.sessions, sampled, per_harness, sampling)
-    _write_transcripts(collection.sessions, sampled, out / "transcripts")
+    corpus = collection.exporter.target if collection.exporter is not None else None
+    _write_transcripts(collection.sessions, sampled, out / "transcripts", corpus)
     inventory = _inventory(collection, homes, sampled, per_harness, sampling)
     (out / "inventory.json").write_text(json.dumps(inventory, indent=2), encoding="utf-8")
     print_summary(inventory, args, collection.repos, out)

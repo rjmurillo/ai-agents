@@ -27,6 +27,7 @@ CORPUS_ROLES = frozenset({"user", "assistant"})
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 REDACTION = "[REDACTED]"
 OUTPUT_FILES = frozenset({"inventory.json", "audit_manifest.json"})
+LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
 # Token shapes that must not reach a corpus file: OpenAI-style keys, GitHub tokens,
 # AWS access key ids, JWTs, Slack tokens, and bearer or token auth headers.
@@ -96,7 +97,9 @@ class CorpusExporter:
         self.rows_written = 0
 
     def write_session(self, harness: str, meta: Any, file: str) -> None:
-        fallback = meta.get("started_at") or ""
+        fallback = _iso_timestamp(meta.get("started_at"))
+        if not isinstance(fallback, str):
+            fallback = ""
         for row in self._capture.rows:
             record = {
                 "source": harness,
@@ -107,7 +110,9 @@ class CorpusExporter:
                 "role": row["role"],
                 "text": redact(row["text"]),
             }
-            self._stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+            line = json.dumps(record, ensure_ascii=False)
+            # A lone surrogate cannot encode as UTF-8 and would discard the whole corpus.
+            self._stream.write(LONE_SURROGATE.sub("\ufffd", line) + "\n")
             self.rows_written += 1
 
 
@@ -134,6 +139,20 @@ def refuse_output_collision(raw: str, out: Path) -> None:
         _refuse(f"--export-corpus names a report file under --out: {target}")
     if target.is_relative_to((root / "transcripts").resolve()):
         _refuse(f"--export-corpus must not write inside the transcripts directory: {target}")
+
+
+def refuse_transcript_collision(path: Path, corpus: Path | None) -> None:
+    """Refuse a transcript destination that is, or links to, the corpus file."""
+    if corpus is None:
+        return
+    same = path.resolve() == corpus.resolve()
+    if not same:
+        try:
+            same = os.path.samefile(path, corpus)
+        except OSError:
+            same = False
+    if same:
+        _refuse(f"sampled transcript {path} links to the --export-corpus file: {corpus}")
 
 
 @contextmanager
