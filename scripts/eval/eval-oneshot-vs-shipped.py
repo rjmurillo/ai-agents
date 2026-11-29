@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# taste-lint: ignore naming, hyphenated CLI name is the shipped entrypoint.
 """One-shot-vs-shipped benchmark CLI (issue #2788).
 
 Point an agent at a closed bug plus its full issue/PR discourse, withhold the
@@ -9,7 +10,10 @@ report writing.
 
 Spend boundary: `--dry-run` validates fixtures and prints the call plan with
 ZERO API spend, mirroring the main harness's no-spend path. A live run calls the
-model twice per fixture (agent + judge) and requires `ANTHROPIC_API_KEY`.
+model twice per fixture (agent + judge) and needs the credential of the selected
+cell. The default `claude-api` cell reads `ANTHROPIC_API_KEY`.
+`EVAL_PROVIDER=claude-subscription` runs on the `claude` CLI login and needs no
+API key.
 
 Exit codes (AGENTS.md): 0 ok, 2 config (bad path, malformed fixture, missing
 credentials, report write failure), 3 external (API failure during a live run).

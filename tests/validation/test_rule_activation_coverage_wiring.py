@@ -19,6 +19,7 @@ import pytest
 from scripts.validation import check_rule_activation_coverage as gate
 from scripts.validation.checks_spec import validate_rule_activation_coverage
 from scripts.validation.pre_pr import MissingScriptSkip
+from tests.validation.skill_case_tree_helpers import write_skill_cases
 
 GATE_SOURCE = Path(gate.__file__).resolve()
 _VALIDATION_DIR = GATE_SOURCE.parent
@@ -34,6 +35,7 @@ POSITIVE_PROMPT = "Fix the token expiration bug in auth.py before it ships."
 #                           portability_git
 #   portability_floor    -> portability_git
 _RUNTIME_DEPS = [
+    "skill_case_gates.py",
     "portability_baseline.py",
     "portability_baseline_write.py",
     "portability_floor.py",
@@ -60,17 +62,7 @@ def _build_repo(root: Path, *, with_script: bool = True) -> Path:
         ),
         encoding="utf-8",
     )
-    skill_scen = root / "tests" / "evals" / "skill-scenarios"
-    skill_scen.mkdir(parents=True)
-    (skill_scen / "s.json").write_text(
-        json.dumps(
-            {
-                "skill_path": ".claude/skills/s/SKILL.md",
-                "scenarios": [{"id": "c", "input": POSITIVE_PROMPT}],
-            }
-        ),
-        encoding="utf-8",
-    )
+    write_skill_cases(root, "s", [{"id": "c", "input": POSITIVE_PROMPT}])
 
     validation_dir = root / "scripts" / "validation"
     validation_dir.mkdir(parents=True)

@@ -1,4 +1,4 @@
-"""Offline checks for tests/evals/skill-scenarios/spec.json S5 and S6 (issue #6737).
+"""Offline checks for evals/skills/spec/ S5 and S6 (issue #6737).
 
 No model call. Asserts that the positive case (repeated GUI steps with a direct
 machine interface) and the negative case (a frozen narrow edit) each have
@@ -18,9 +18,11 @@ from typing import Any
 
 import pytest
 
+from tests.eval import _skill_case_tree_test_support as support
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
-SCENARIO_FILE = REPO_ROOT / "tests" / "evals" / "skill-scenarios" / "spec.json"
+SCENARIO_FILE = support.scenario_file("spec")
 SPEC_TEMPLATE = REPO_ROOT / "templates" / "skills" / "spec.SKILL.md.tmpl"
 
 _path_added = str(EVAL_DIR) not in sys.path
@@ -39,7 +41,7 @@ finally:
     if _path_added and str(EVAL_DIR) in sys.path:
         sys.path.remove(str(EVAL_DIR))
 
-DATA: dict[str, Any] = json.loads(SCENARIO_FILE.read_text(encoding="utf-8"))
+DATA: dict[str, Any] = support.legacy_file("spec")
 SCENARIOS: list[dict[str, Any]] = [s for s in DATA["scenarios"] if "decision" in s]
 IDS = [s["id"] for s in SCENARIOS]
 NEGATIVE_GATE = "skip-rule-not-applicable"

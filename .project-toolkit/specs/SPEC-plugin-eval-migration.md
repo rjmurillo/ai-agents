@@ -92,6 +92,13 @@ Both corpora move: the D2 corpus `tests/evals/skill-scenarios/*.json` (59 files,
 | `forbidden_routes` | `tool_used` grader, same `tool`, `min: 0`, `max: 0`, `arm: both` | One grader per forbidden route. |
 | `expected_gate` | `regex` grader on `last_message` only when the gate is a literal contract string (command, path, exit code, fixed label). Otherwise folded into the `llm` criteria. | Reviewed in the C1 diff. |
 | `expected_signals` | Dropped as keyword regexes. A signal that is a contract string becomes a `regex` grader. Others feed the `llm` criteria text. | Pure keyword matching tests the judge's vocabulary, not behavior. |
+| `expected_order` (2 autoplan scenarios) | One `tool_order` grader per consecutive pair, each side `{tool: Skill, input_match: <skill idiom>}`, `arm: both` | Subject to the same smoke-pass decision rule as `expected_route`. |
+| `decision` (10 scenarios, spec and skillforge) | `expected` becomes a `regex` grader on `last_message` per expected label; each `evidence_all` pattern becomes a `regex` grader; `options` is kept in the prompt as the old runner presented it | `known_good`, `known_good_variants`, `known_bad`, `keyword_stuffed`, and `right_token_bad_evidence` are converter self-test strings, not graders: conversion fails when a good string misses a pattern or a bad string matches all of them. |
+| `proof_points` (1 scenario) | Each `pattern` becomes a `regex` grader on `last_message`; its `desc` names the grader | |
+| `verdict_options` (verdict corpus) | Kept in the prompt as `eval-prompt-change.py` presents it; C1 copies that framing, no rewording | |
+| `expected_verdict` (verdict corpus) | `regex` grader on `last_message` for the label | A fixed label is a contract string. |
+| `expected_reason_contains` (verdict corpus, 181 of 219) | `regex` grader, `match: contains`, pattern escaped | |
+| Any other key | Conversion fails | The keys above cover every key present at 2bec8b73e (2026-11-28) in both corpora. |
 
 Every case sets `allowed_tools: [Skill, Read, Glob, Grep]` (read-only, matches "do not modify any files") and `max_turns: 6`. `allowed_tools` must list `Skill`, because a scored grader with `min >= 1` needs its tool allowed. Every case gets one `llm` grader (weight 1) for the verdict. Per ADR-058, that grader is advisory: the gate recomputes from deterministic graders only (item 6). A case with no deterministic grader is `advisory-only`: it runs, it is reported, it is not gated, and the PR C1 body lists the count.
 
@@ -122,7 +129,7 @@ Split rule for C2: stratified by `family` where present, then by case id hash, t
 Decision: replace `results.json` with a schema-2 receipt, and move the gate's data source. Breaking, per the owner's constraint. Semantics carry over unchanged: floors of 8 cases and 6 carried, scenario freeze, `retired.json`, append-only history, `_JUDGE_PATHS`.
 
 Receipt `evals/skill-rewrites/<skill>/receipt.json` (schema 2):
-`schema`, `skill`, `prompt_surface_sha256`, `cases_sha256`, `split_fingerprint`, `base_commit`, `claude_version` (from `claudeVersion`), `served_model` and `served_model_verified` (read from the trace, item 5), `ablation`, `runs`, `aggregate_sha256`, `gate` (per-case recomputed outcome, flake rate, flips), `trust` (noise floor, mechanism probe, oracle and known-bad result), `cost_usd` (sum of `costUsd` plus `judgeCostUsd`).
+`schema`, `skill`, `prompt_surface_sha256`, `skill_tree_sha256` (every tracked file in the skill directory, scripts included), `cases_sha256`, `split_fingerprint`, `base_commit`, `claude_version` (from `claudeVersion`), `served_model` and `served_model_verified` (read from the trace, item 5), `ablation`, `runs`, `aggregate_sha256`, `gate` (per-case recomputed outcome, flake rate, flips), `trust` (noise floor, mechanism probe, oracle and known-bad result), `cost_usd` (sum of `costUsd` plus `judgeCostUsd`).
 The raw `aggregate-result.json` is stored beside it with `tracePath` fields kept and the trace files left out of git.
 
 Gate change: `check_skill_rewrite_evidence.py` stops calling `load_runner()` (which imports `eval-prompt-change.py` by path). It validates the receipt, recomputes `prompt_surface_sha256` and `cases_sha256` from the tree, checks the floors, the freeze, and `retired.json`, and recomputes the headline from `aggregate-result.json` instead of trusting the receipt. `_SKILL_PATH_PATTERNS` and `_JUDGE_PATHS` change to name `evals/skills/<skill>/` in place of `tests/evals/skill-scenarios/` and `tests/evals/<skill>-scenarios.json`.
@@ -201,7 +208,7 @@ New or changed modules in `src/claude/skills/skillopt/scripts/`, all stdlib:
 I did not open every `_skillopt_*.py` file. The plan's PR B task 1 reads them before the design is fixed. File names above are from the directory listing at 2bec8b73e.
 
 What each gain does, with its host-schema workaround (the schema has no served-model field, no CI, no failure class, and no split):
-- Noise floor. The schema reports only means, and per-run scores sit in `arms.*[].score`. skillopt reruns the sel cases of an unchanged skill once, takes the per-case paired difference, and reports the 95 percent half-width (1.96 times the standard error of the mean difference). A gain at or below the floor is noise.
+- Noise floor. The schema reports only means, and per-run scores sit in `arms.*[].score`. skillopt reruns the sel cases of an unchanged skill once, takes the per-case paired difference, and computes the floor exactly as ADR-057 Amendment 2026-11-28 item 5 defines it: per-case deterministic pass fractions in the with-skill arm, s from two unchanged baseline samples, floor = max(t(0.975, df) times s divided by sqrt(m), 1/m). A gain at or below the floor is noise.
 - Mechanism probe. Build a scratch plugin copy without the target skill and rerun. The with-arm score must drop below the baseline by more than the floor. If it does not, the cases do not test the skill, and the pass is refused.
 - Oracle and known-bad. Before the first full pass, run one case whose regex grader is trivially satisfiable (must score 1.0) and one inverted copy (must score 0.0). A harness that cannot do both is broken.
 - Headline recompute. The gate sums `graders[]` (`passed`, `weight`, `scored`) and does not trust `score`. A mismatch with `aggregates.score` fails the pass.
@@ -222,17 +229,16 @@ Docs: PR B edits `docs/skills/skillopt.md` (`.claude/rules/agent-skill-docs.md` 
 
 Both go through `adr-generator`, then `adr-review`. ADR-087 is `proposed`. Amending a proposed ADR is allowed, and `adr-review` decides the verdict.
 
-ADR-057 amendment (dated 2026-11-28):
+ADR-057 amendment (dated 2026-11-28), as revised after the full panel's first round:
+
 1. Runner swap. `claude plugin eval` is the Core Pattern runner for skill cases. `eval-prompt-change.py` stays for non-skill corpora until their callers move.
-2. Scenario Storage. Skill cases live in `evals/skills/<skill>/<case-id>/`. The `tests/evals/skill-scenarios/` corpus and the skill rows of `tests/evals/<skill>-scenarios.json` are retired.
-3. Gate math on plugin-eval scores. A run passes when the weight of passed deterministic scored graders over their total weight equals 1.0, recomputed from `graders[]`. `ceil(2n/3)` required passes, the 40 percent flake block, the stable-base fraction, pass-to-fail flip blocking, and the security tier of 5 runs at 100 percent all keep their definitions, applied to those per-run results. The `llm` grader is advisory (ADR-058, unchanged). Cases with no deterministic grader are `advisory-only` and not gated.
-4. Judge model pinned per pass with `--judge-model`, recorded in the receipt.
-5. Trust checks added to the acceptance procedure: noise floor, mechanism probe, oracle and known-bad, headline recompute, judge spot-check, served-model check, failure taxonomy.
-6. Cost exception. The `$50 per month, reassess` line stays. A one-time exception allows a $260 total (owner decision D4, 2026-11-28, raised from D3 $150) across all migration passes, tracked by `evals/skills/ledger.jsonl`, ending when PR C2 closes. The exception end is a recommended default (see Open questions).
+2. Scenario Storage. Skill cases live in `evals/skills/<skill>/<case-id>/`. Retire the old skill corpus only at C1, after porting every consumer.
+3. Gate math. Reproduce the host headline over all scored graders; gate separately on the deterministic with-skill arm. A run passes only when all scored deterministic graders pass. Freeze gated membership from the expected deterministic graders; advisory-only cases count toward no floor. Preserve `ceil(2n/3)`, the 40 percent flake block, the stable-base fraction over gated cases, and flip blocking against the frozen baseline. Distinguish unscored infrastructure or grader errors from refusals, which fail on either side. Require sufficient after-side scored runs; the security tier requires 5 scored runs at 100 percent and no advisory-only cases. The hillclimb decision reads sel; repository evidence covers the whole gated corpus, including the 8-case and 6-carried floors. Require at least 3 gated sel cases.
+4. Pin the judge model per pass; compare only compatible host and model identities.
+5. Trust checks. Separate host-headline verification from deterministic gate scoring. Measure the noise floor from deterministic paired differences, using the t critical value and a nonzero minimum of one case divided by the number of cases being compared. Use a mechanism probe that excludes route-only signals, oracle and known-bad, failure taxonomy, served-model check and a train-only judge spot-check. An improvement must exceed the floor; an ordinary no-regression acceptance need not improve. Store the aggregates needed to recompute the gate. The detailed definitions and limits in ADR-057 Amendment 2026-11-28 govern where earlier items of this spec differ.
+6. Cost exception. Keep the `$50 per month, reassess` line. A one-time exception allows $260 total (D4, 2026-11-28), with the five owner-approved stage caps. Reserve projected spend against remaining stage and total balances before each pass and settle on completion. Release larger stages only after owner approval of measured affordability and gated-case coverage. The pass cap is the smaller of remaining stage and total balances, allowing for in-flight overshoot. Record stage, skill and pass kind. Use one checkout for paid passes. End the exception when C2 closes (the last PR if split). Do not apply this repository's ceiling as a permanent skillopt default.
 
-ADR-087 amendment (dated 2026-11-28): restate requirements 1 to 5 as in item 3, name `split.json`, the tags, the fingerprint, the `sel_budget`, and the corpus-hash refusal. Record that skillopt's fingerprint is pinned to `_optimizer_core.split_fingerprint` by a conformance test.
-
-Trust checks named for the ADRs: noise floor, mechanism probe, oracle and known-bad run, headline recompute, judge spot-check, served-model check.
+ADR-087 amendment (dated 2026-11-28): restate Decision Requirements 1 to 5 for the skill path. The split manifest adds `seed`, `sel_ratio`, and `tier`. `split_fingerprint` uses the canonical `_optimizer_core.split_fingerprint` algorithm (case ids, seed and ratios); the conformance test pins the stdlib copy. `corpus_sha256` binds split membership and case content as specified in the amendment; it equals receipt `cases_sha256`. Refuse a mismatch. Key `sel_budget` on skill and selection membership; changing corpus content alone does not reset the budget. Charge a candidate consultation before it starts, including partial or failed consultations. Pre-candidate fixed trust controls do not charge candidate consultations if they disclose no selection results to the proposer. The ledger also records the corpus identity, membership digest, and pass kind. The same-user boundary is procedural, and ADR-087 remains proposed. These revised definitions supersede earlier inconsistent gate, split and run-protocol details in this spec.
 
 ### Item 7: Run protocol under a $260 ceiling
 
@@ -323,7 +329,7 @@ Every hillclimb pass writes `evals/skill-rewrites/<skill>/receipt.json` only aft
 14. When a sel pass would exceed `sel_budget`, skillopt shall refuse it.
 15. When any case flips from pass to fail between the baseline and a candidate, the gate shall block the candidate, whatever the mean change.
 16. When `skillopt traces --split sel` is invoked in a proposer context, skillopt shall refuse.
-17. When a skill rewrite PR changes a skill under `src/claude/skills/<skill>/`, `check_skill_rewrite_evidence.py` shall require a schema-2 receipt whose `prompt_surface_sha256` and `cases_sha256` match the tree.
+17. When a skill rewrite PR changes a skill under `src/claude/skills/<skill>/`, `check_skill_rewrite_evidence.py` shall require a schema-2 receipt whose `prompt_surface_sha256`, `skill_tree_sha256`, and `cases_sha256` match the tree.
 18. The receipt shall carry no scenario count below the floor of 8 cases and 6 carried.
 19. When a case is edited in the same PR as its skill rewrite and the case is not in `retired.json`, the gate shall fail.
 20. When the receipt `claude_version` is missing, the gate shall fail.
