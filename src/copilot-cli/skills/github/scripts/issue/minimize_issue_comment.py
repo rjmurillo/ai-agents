@@ -15,7 +15,7 @@ lack of permission shows only on a real run.
 Exit codes follow ADR-035:
     0 - Every comment succeeded (or, with --dry-run, every comment exists)
     1 - Invalid parameters (reason missing, reason with --restore, id not positive)
-    2 - Config/environment error (invalid owner or repo, argument usage error)
+    2 - Config/environment error (invalid owner or repo, argument usage error, GraphQL blocked)
     3 - Any comment failed: not found, API error, or the mutation did not apply
     4 - Any comment failed on authorization or the session is not authenticated.
         Exit 4 wins over exit 3 when a batch has both.
@@ -87,7 +87,7 @@ examples:
 exit codes:
   0  every comment succeeded
   1  invalid parameters
-  2  invalid owner or repo, argument usage error (unknown reason, bad id), or plugin lib missing
+  2  invalid owner or repo, usage error (bad reason or id), GraphQL blocked, plugin lib missing
   3  any comment failed (not found, API error, mutation did not apply)
   4  any comment failed on authorization, or not authenticated (wins over 3)
 """

@@ -126,7 +126,7 @@ def _check_comment_exists(owner: str, repo: str, comment_id: int) -> None:
     payload, error = gh_api_get(f"repos/{owner}/{repo}/issues/comments/{comment_id}")
     if payload is not None:
         return
-    if is_auth_failure_text(error):
+    if is_auth_failure_text(error) or "by personal access token" in error.lower():
         error_and_exit(f"Auth error: {error}", 4)
     error_and_exit(f"Failed to read comment {comment_id} in {owner}/{repo}: {error}", 3)
 

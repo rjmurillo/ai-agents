@@ -6,7 +6,8 @@ Pins the contract that SKILL.md documents:
 - Missing comment: exit 3 (real edit and dry run)
 - Authorization failure: exit 4 (real edit and dry run)
 - Dry run: reads the comment, sends no PATCH
-- Invalid parameters: exit 1; escaped-newline body, gh missing, gh timeout: exit 2
+- Invalid parameters: exit 1; escaped-newline body, gh timeout, gh gone after
+  the auth check: exit 2; gh missing at the auth check: exit 4
 
 The real edit runs github_core.update_issue_comment with subprocess.run mocked
 to return explicit CompletedProcess objects. No test starts a process.
@@ -148,6 +149,15 @@ class TestDryRun:
 
     def test_dry_run_authorization_failure_exits_4(self, boundaries):
         boundaries["read"].return_value = (None, _FORBIDDEN)
+        with pytest.raises(SystemExit) as exc:
+            mod.main(["--comment-id", "77", "--body", "x", "--dry-run"])
+        assert exc.value.code == 4
+
+    def test_dry_run_fine_grained_token_refusal_exits_4(self, boundaries):
+        boundaries["read"].return_value = (
+            None,
+            "gh: Resource not accessible by personal access token (HTTP 403)",
+        )
         with pytest.raises(SystemExit) as exc:
             mod.main(["--comment-id", "77", "--body", "x", "--dry-run"])
         assert exc.value.code == 4
