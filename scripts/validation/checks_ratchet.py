@@ -101,6 +101,7 @@ class Ratchet:
 RATCHETS: tuple[Ratchet, ...] = (
     Ratchet("python-lint-ratchet", "scripts/ci/ruff_ratchet.py", True, False),
     Ratchet("python-lint-count-ratchet", "scripts/ci/ruff_count_ratchet.py", True, True),
+    Ratchet("anti-slop-count-ratchet", "scripts/ci/anti_slop_ratchet.py", True, True),
     Ratchet("taste-count-ratchet", "scripts/ci/taste_count_ratchet.py", False, True),
     Ratchet(
         "type-ignore-count-ratchet",

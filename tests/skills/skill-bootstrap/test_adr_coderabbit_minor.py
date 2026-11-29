@@ -214,7 +214,7 @@ def test_a_pr_url_with_a_unicode_blank_is_incomplete() -> None:
         "number": 5,
         "title": "Adopt Postgres for storage",
         "body": WHY,
-        "url": f"{ORIGIN}/pull /5",
+        "url": f"{ORIGIN}/pull\u2028/5",
         "merged_at": "2026-03-04T10:00:00Z",
         "author": {"login": "ada"},
     }

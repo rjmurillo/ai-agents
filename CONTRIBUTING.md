@@ -53,7 +53,7 @@ Without it the pwsh tests fail with `You must install or update .NET`. See
 Git hooks, then runs a quick test to prove the setup works:
 
 ```bash
-uv sync --frozen --extra dev && npm ci --ignore-scripts && uv run --frozen lefthook install --reset-hooks-path && uv run --frozen lefthook check-install && git config blame.ignoreRevsFile .git-blame-ignore-revs && uv run --frozen pytest tests/test_workspace_limits.py -q
+uv sync --frozen --extra dev && uv sync --frozen --project scripts/ci/anti_slop_rules && npm ci --ignore-scripts && npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts && uv run --frozen lefthook install --reset-hooks-path && uv run --frozen lefthook check-install && git config blame.ignoreRevsFile .git-blame-ignore-revs && uv run --frozen pytest tests/test_workspace_limits.py -q
 ```
 
 It covers steps 4, 5, 7, and 8 below. Step 6 (Git configuration) stays manual.
@@ -61,15 +61,15 @@ It covers steps 4, 5, 7, and 8 below. Step 6 (Git configuration) stays manual.
 1. Fork the repository
 2. Clone your fork locally
 3. **Install Python 3.14.x, UV, and Node.js LTS with npm** (see Prerequisites above)
-4. **Set up Python environment**: `uv sync --frozen --extra dev` (creates `.venv` from `uv.lock` without re-resolving it). This matches the locked environment the pre-push gate and CI use. On managed containers, `scripts/bootstrap-vm.sh` runs this automatically.
-5. **Install locked Node tools**: `npm ci --ignore-scripts`. This installs jscpd without lifecycle scripts. Tests and pre-PR validation require it.
+4. **Set up Python environment**: `uv sync --frozen --extra dev` (creates `.venv` from `uv.lock` without re-resolving it) and `uv sync --frozen --project scripts/ci/anti_slop_rules` for the isolated SlopCodeBench analyzer. This matches the locked environments the quality gates use. On managed containers, `scripts/bootstrap-vm.sh` runs the root environment setup automatically.
+5. **Install locked Node tools**: `npm ci --ignore-scripts` and `npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts`. These install jscpd and the TypeScript anti-slop linter without lifecycle scripts. Tests and pre-PR validation require them.
 6. Configure Git for cross-platform development (see [Git Configuration](#git-configuration) below)
 7. Install Git hooks: `uv run --frozen lefthook install --reset-hooks-path`, then verify with `uv run --frozen lefthook check-install`
 8. Hide the bulk format commit from blame: `git config blame.ignoreRevsFile .git-blame-ignore-revs`
 9. Make your changes following the guidelines below
 10. Submit a pull request
 
-**Open in dev container:** `.devcontainer/devcontainer.json` covers steps 3, 4, and 7; steps 5, 6, and 8 stay manual. It installs Python 3.14, uv, Node 26, PowerShell 7.5, and the GitHub CLI, then runs the `uv sync` and Lefthook commands above. It does not install the locked Node tools. Run `npm ci --ignore-scripts` after opening the container. It does not run the `tests/test_workspace_limits.py` check from the one command, so run that once to prove the environment. Use VS Code "Reopen in Container" or `devcontainer up --workspace-folder .`. Open a normal clone, not a git worktree: a worktree's `.git` file points outside the container mount, so the Lefthook install exits 128. Each feature reference carries a sha256 digest, so integrity is verified on every client without an extra flag. Add `--frozen-lockfile` to also check the committed `devcontainer-lock.json` against the config. If you change a feature, run `devcontainer upgrade --workspace-folder .` and commit both files.
+**Open in dev container:** `.devcontainer/devcontainer.json` covers steps 3 and 7 and the root Python environment in step 4; the remaining setup stays manual. It installs Python 3.14, uv, Node 26, PowerShell 7.5, and the GitHub CLI, then runs the `uv sync` and Lefthook commands above. Run the isolated Python sync in step 4 and both Node install commands in step 5 after opening the container. It does not run the `tests/test_workspace_limits.py` check from the one command, so run that once to prove the environment. Use VS Code "Reopen in Container" or `devcontainer up --workspace-folder .`. Open a normal clone, not a git worktree: a worktree's `.git` file points outside the container mount, so the Lefthook install exits 128. Each feature reference carries a sha256 digest, so integrity is verified on every client without an extra flag. Add `--frozen-lockfile` to also check the committed `devcontainer-lock.json` against the config. If you change a feature, run `devcontainer upgrade --workspace-folder .` and commit both files.
 
 **After setup, quality gates are automated.** Pre-commit hooks run ruff (Python) and markdownlint on staged files. Pre-push hooks run fast policy, drift, type, security, and pre-PR validation checks before each push. CI (`pytest.yml`, required `Run Python Tests`) runs the full pytest suite and whole-tree zero-collection check unconditionally on every push to `main`, pull request, and merge-queue event; run targeted `uv run --frozen pytest <paths>` locally when changing code or tests.
 

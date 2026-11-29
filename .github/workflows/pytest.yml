@@ -256,6 +256,12 @@ jobs:
       - name: Run ruff count ratchet (whole tree)
         run: uv run --frozen python scripts/ci/ruff_count_ratchet.py --base-ref FETCH_HEAD
 
+      - name: Install locked TypeScript lint tools
+        run: npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts
+
+      - name: Run anti-slop count ratchet (whole tree)
+        run: uv run --frozen --extra dev python3 scripts/ci/anti_slop_ratchet.py --base-ref FETCH_HEAD
+
       - name: Run subprocess encoding count ratchet (whole tree)
         run: uv run --frozen python scripts/ci/subprocess_encoding_count_ratchet.py --base-ref FETCH_HEAD
 
@@ -396,6 +402,9 @@ jobs:
 
       - name: Install locked scanner dependencies
         run: npm ci --ignore-scripts
+
+      - name: Install locked TypeScript lint tools
+        run: npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts
 
       # Issue #2655: blocking parse gate. PR #2640 shipped PEP 758 syntax
       # (unparenthesized except tuples) that Python 3.14 accepts but 3.13 and

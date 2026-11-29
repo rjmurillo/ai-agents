@@ -1,0 +1,10 @@
+[project]
+name = "ai-agents-scb-check"
+version = "0.1.0"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "scb-check @ git+https://github.com/gabeorlanski/scb-check.git@a8618228939def726c2ec48b354693e5aa1999d5",
+]
+
+[tool.uv]
+package = false

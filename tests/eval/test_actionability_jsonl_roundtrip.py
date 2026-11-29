@@ -27,7 +27,7 @@ from tests.eval._actionability_corpus_test_support import cc, corpus_row, write_
 
 io_module = importlib.import_module("scripts.eval.actionability_io")
 
-_LINE_BREAKERS = [" ", " ", "\x85", "\x1c", "\x1d", "\x1e", "\x0b", "\x0c"]
+_LINE_BREAKERS = ["\u2028", "\u2029", "\x85", "\x1c", "\x1d", "\x1e", "\x0b", "\x0c"]
 
 
 @pytest.fixture(autouse=True)
@@ -56,10 +56,10 @@ class TestWriteThenLoad:
         """Premise check: ensure_ascii=False writes U+2028, U+2029, and U+0085 unescaped."""
         path = tmp_path / "rows.jsonl"
 
-        io_module.write_jsonl(path, [{"body": "a b c\x85d"}])
+        io_module.write_jsonl(path, [{"body": "a\u2028b\u2029c\x85d"}])
 
         text = path.read_text(encoding="utf-8")
-        assert " " in text and " " in text and "\x85" in text
+        assert "\u2028" in text and "\u2029" in text and "\x85" in text
         assert len(text.split("\n")) == 2
 
     def test_crlf_line_endings_still_load(self, tmp_path: Path) -> None:
@@ -110,7 +110,7 @@ class TestPredictResumeReader:
 
 
 class TestCliRoundTrip:
-    @pytest.mark.parametrize("ch", [" ", " ", "\x85"])
+    @pytest.mark.parametrize("ch", ["\u2028", "\u2029", "\x85"])
     def test_sheet_then_merge_labels_survive_a_line_break_in_the_body(
         self, tmp_path: Path, ch: str
     ) -> None:

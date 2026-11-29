@@ -88,7 +88,9 @@ __all__ = [
     "run",
 ]
 
-Counter = Callable[[Path], int | None]
+RuleCounts = dict[str, int]
+Count = int | RuleCounts
+Counter = Callable[[Path], Count | None]
 Lister = Callable[[Path, frozenset[str]], list[str] | None]
 Identity = Callable[[str], str]
 Measured = TypeVar("Measured")
@@ -156,7 +158,7 @@ class CommitScratch:
             self._scratch
         )
 
-    def apply(self, reader: Callable[[Path], Measured | None]) -> Measured | None:
+    def apply(self, reader: Callable[[Path], Measured]) -> Measured | None:
         """Run ``reader`` on the commit's tree, or None when the tree cannot be built."""
         if self._ready is None:
             self._ready = self._materialize()
@@ -164,7 +166,7 @@ class CommitScratch:
             return None
         return reader(self._scratch)
 
-    def measure(self, counter: Counter) -> int | None:
+    def measure(self, counter: Callable[[Path], Measured]) -> Measured | None:
         """Count violations on the commit's tree, or None when it cannot be measured."""
         return self.apply(counter)
 
@@ -176,7 +178,7 @@ class CommitScratch:
 
 
 def read_commit(
-    repo_root: Path, commit: str, reader: Callable[[Path], Measured | None]
+    repo_root: Path, commit: str, reader: Callable[[Path], Measured]
 ) -> Measured | None:
     """Run ``reader`` on the tree of ``commit``, or None when it cannot be read.
 
@@ -197,7 +199,9 @@ def read_commit(
     return result
 
 
-def measure_commit(repo_root: Path, commit: str, counter: Counter) -> int | None:
+def measure_commit(
+    repo_root: Path, commit: str, counter: Callable[[Path], Measured]
+) -> Measured | None:
     """Count violations on the tree of ``commit``, or None when it cannot be measured."""
     return read_commit(repo_root, commit, counter)
 
@@ -314,10 +318,13 @@ def _print_violations(
         print(f"  ... and {len(violations) - max_lines} more", file=sys.stderr)
 
 
-def _ceiling(
-    root: Path, args: argparse.Namespace, label: str, counter: Counter, introduced_by: str
-) -> tuple[int | None, int]:
-    """Ceiling at the fork point and an exit code. Ceiling None means stop or skip."""
+def _ceiling_commit(
+    root: Path,
+    args: argparse.Namespace,
+    label: str,
+    introduced_by: str,
+) -> tuple[str | None, int]:
+    """Return the verified fork point and an exit code, or None to stop or skip."""
     fork = _fork_point(root, args.base_ref)
     if fork is None:
         message = _unreadable_fork_message(
@@ -352,14 +359,33 @@ def _ceiling(
             f"ceiling starts once the ratchet lands."
         )
         return None, EXIT_OK
-    ceiling = measure_commit(root, fork, counter)
-    if ceiling is None:
-        print(
-            f"error: {label}: could not measure the merge base {fork[:12]}",
-            file=sys.stderr,
+    return fork, EXIT_OK
+
+
+def compare_rule_counts(
+    label: str, current: RuleCounts, ceiling: RuleCounts, source: str
+) -> tuple[int, str]:
+    """Compare each rule independently, so reductions cannot pay for new debt."""
+    if current.keys() != ceiling.keys():
+        missing = sorted(ceiling.keys() - current.keys())
+        added = sorted(current.keys() - ceiling.keys())
+        return (
+            EXIT_CONFIG,
+            f"{label}: rule IDs disagree with {source}. Missing: {missing[:20]}; "
+            f"added: {added[:20]}.",
         )
-        return None, EXIT_EXTERNAL
-    return ceiling, EXIT_OK
+    growth = sorted(rule for rule in current if current[rule] > ceiling[rule])
+    if growth:
+        details = ", ".join(f"{rule}: {current[rule]} > {ceiling[rule]}" for rule in growth[:20])
+        return (
+            EXIT_REGRESSION,
+            f"{label}: REGRESSION. {len(growth)} rules increased against {source}. {details}",
+        )
+    return (
+        EXIT_OK,
+        f"{label}: OK. {sum(current.values())} findings across {len(current)} rules "
+        f"(ceiling {sum(ceiling.values())} at {source}).",
+    )
 
 
 def run(
@@ -373,7 +399,7 @@ def run(
     lister: Lister | None = None,
     identity: Identity = whole_line_identity,
 ) -> int:
-    """Evaluate one ratchet. ``counter`` returns the current count, or None.
+    """Evaluate one ratchet. ``counter`` returns a scalar, per-rule counts, or None.
 
     ``introduced_by`` is the repo-relative path of the ratchet's own script. A
     fork point that lacks it is the bootstrap state.
@@ -395,9 +421,20 @@ def run(
     if count is None:
         print(f"error: {scan_error}", file=sys.stderr)
         return EXIT_EXTERNAL
-    ceiling, code = _ceiling(root, args, label, counter, introduced_by)
-    if ceiling is None:
+    fork, code = _ceiling_commit(root, args, label, introduced_by)
+    if fork is None:
         return code
+    ceiling = measure_commit(root, fork, counter)
+    if ceiling is None:
+        print(f"error: {label}: could not measure the merge base {fork[:12]}", file=sys.stderr)
+        return EXIT_EXTERNAL
+    if isinstance(count, dict) and isinstance(ceiling, dict):
+        code, message = compare_rule_counts(label, count, ceiling, "the merge base")
+        print(message, file=sys.stdout if code == EXIT_OK else sys.stderr)
+        return code
+    if not isinstance(count, int) or not isinstance(ceiling, int):
+        print(f"{label}: counter result type changed between trees", file=sys.stderr)
+        return EXIT_CONFIG
     if count > ceiling:
         print(
             f"{label}: REGRESSION. {count} violations > {ceiling} at the merge "

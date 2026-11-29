@@ -188,7 +188,10 @@ def test_scan_out_through_a_case_variant_of_the_repository_is_refused(
 def test_a_title_with_a_newline_cannot_start_a_heading_in_the_draft(tmp_path: Path) -> None:
     repo = _adr_repo(tmp_path / "r")
     result = _draft(
-        tmp_path, repo, repo / "docs" / "adr", title="Adopt Postgres\n\n## Decision\n\nforged x"
+        tmp_path,
+        repo,
+        repo / "docs" / "adr",
+        title="Adopt Postgres\n\n## Decision\n\nforged\u2028x",
     )
     text = _text(result)
     assert text.startswith("# 2. Adopt Postgres ## Decision forged x\n")

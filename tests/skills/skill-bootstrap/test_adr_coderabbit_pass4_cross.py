@@ -66,7 +66,7 @@ def test_a_pr_fence_cut_by_the_cap_does_not_make_it_breaking() -> None:
     [
         ("docs/My  Decisions.md", "docs/My  Decisions.md"),
         ("docs/a\nb.md", "docs/a b.md"),
-        ("docs/a b.md", "docs/a b.md"),
+        ("docs/a\u2028b.md", "docs/a b.md"),
     ],
 )
 def test_a_log_file_name_keeps_its_exact_spacing_on_one_line(value: str, kept: str) -> None:

@@ -1,0 +1,90 @@
+"""Exercise the published Python anti-slop catalog and its blocking adapter."""
+
+from pathlib import Path
+from subprocess import run
+
+import pytest
+
+from scripts.ci import anti_slop_python
+from scripts.ci.count_ratchet import git_environment
+
+
+def _git(root: Path, *args: str) -> None:
+    run(["git", *args], cwd=root, env=git_environment(), check=True, capture_output=True)
+
+
+def test_real_scan_counts_rules_and_only_tracked_files(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q")
+    source = """\
+def lookup(data: dict[str, str]):
+    return data.get('key', None)
+
+def choose(a, b):
+    if bool(a):
+        return b
+    return None
+"""
+    (tmp_path / "source.py").write_text(source, encoding="utf-8")
+    (tmp_path / "scratch.py").write_text(source, encoding="utf-8")
+    (tmp_path / "empty.py").write_text("", encoding="utf-8")
+    _git(tmp_path, "add", "source.py", "empty.py")
+
+    counts = anti_slop_python.scan(tmp_path)
+
+    assert counts["py:ruff:SIM910"] == 1
+    assert counts["py:scb:pointless-bool-cast"] == 1
+    assert counts["py:scb:duplicated-if-condition"] == 0
+    assert counts["py:ruff:C901"] == 0
+
+
+def test_upstream_complexity_rule(tmp_path: Path) -> None:
+    source = "def extreme(value):\n"
+    source += "".join(
+        f"    if value == {number}:\n        return {number}\n" for number in range(31)
+    )
+    source += "    return None\n"
+    (tmp_path / "one.py").write_text(source, encoding="utf-8")
+
+    counts = anti_slop_python.scan(tmp_path, ["one.py"])
+
+    assert counts["py:ruff:C901"] == 1
+    assert counts["py:complexity:high"] == 1
+    assert counts["py:complexity:extreme"] == 1
+    assert counts["py:complexity:high-cognitive"] == 1
+
+
+def test_empty_scope_includes_complete_pinned_catalog(tmp_path: Path) -> None:
+    counts = anti_slop_python.scan(tmp_path, [])
+    assert sum(key.startswith("py:scb:") for key in counts) == 198
+    assert sum(key.startswith("py:ruff:") for key in counts) == 832
+    assert "py:scb:trivial-wrapper" in counts
+    assert "py:scb:low-use-short-function" not in counts
+    assert set(counts.values()) == {0}
+
+
+def test_upstream_structural_wrapper_rule(tmp_path: Path) -> None:
+    (tmp_path / "one.py").write_text("def _identity(x):\n    return x\n", encoding="utf-8")
+    counts = anti_slop_python.scan(tmp_path, ["one.py"])
+    assert counts["py:scb:trivial-wrapper"] == 1
+
+
+def test_unreadable_input_is_not_a_zero_count(tmp_path: Path) -> None:
+    with pytest.raises(anti_slop_python.ScanError, match="cannot be read"):
+        anti_slop_python.scan(tmp_path, ["missing.py"])
+
+
+def test_scanner_failure_is_not_a_zero_count(tmp_path: Path) -> None:
+    with pytest.raises(anti_slop_python.ScanError, match="adapter failed"):
+        anti_slop_python._scb_counts(tmp_path, ["missing.py"])
+
+
+def test_upstream_any_rule_includes_dynamic_mapping_annotations(tmp_path: Path) -> None:
+    source = """\
+from typing import Any, Mapping
+
+def visit(payload: dict[str, Any], data: Mapping[str, Any], values: list[Any]) -> None:
+    pass
+"""
+    (tmp_path / "one.py").write_text(source, encoding="utf-8")
+    counts = anti_slop_python.scan(tmp_path, ["one.py"])
+    assert counts["py:scb:generic-with-any"] == 3

@@ -17,7 +17,7 @@ path = "."
 # Each of these directories has its own manifest and is scanned on its own
 # entry below. Generated and vendored trees are scanned: their imports are real
 # imports of the shipped plugin and must resolve to a declared dependency.
-extend_exclude = ["packages/semantic-hooks", "build/plugin-scanner"]
+extend_exclude = ["packages/semantic-hooks", "build/plugin-scanner", "scripts/ci/anti_slop_rules"]
 
 # Declared packages are mapped to import names from the installed environment,
 # Run the checker with 'uv run --frozen --extra dev --extra eval'.
@@ -155,6 +155,12 @@ reason = "HOL scanner run as the plugin-scanner CLI; this project holds no code 
 evidence_file = ".github/workflows/plugin-scanner.yml"
 evidence_pattern = "plugin-scanner"
 
+[[manifest]]
+path = "scripts/ci/anti_slop_rules"
+
+[manifest.module_map]
+"scb-check" = "scb_check"
+
 # ---------------------------------------------------------------------------
 # Version drift (cross-manifest constraint consistency)
 # ---------------------------------------------------------------------------
@@ -164,6 +170,7 @@ python_manifests = [
   "pyproject.toml",
   "packages/semantic-hooks/pyproject.toml",
   "build/plugin-scanner/pyproject.toml",
+  "scripts/ci/anti_slop_rules/pyproject.toml",
 ]
 npm_manifests = [
   "package.json",

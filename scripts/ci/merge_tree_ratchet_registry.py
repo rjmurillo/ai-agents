@@ -9,12 +9,14 @@ from types import ModuleType
 from typing import cast
 
 from scripts.ci import (
+    anti_slop_ratchet,
     cli_exit_contract_ratchet,
     memory_index_count_ratchet,
     ruff_count_ratchet,
     taste_count_ratchet,
     type_ignore_count_ratchet,
 )
+from scripts.ci.base_derived_ratchet import Count
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,9 +34,9 @@ class MergeTreeRatchet:
     counter_module: ModuleType
     script_path: str
 
-    def current_count(self, repo_root: Path) -> int | None:
+    def current_count(self, repo_root: Path) -> Count | None:
         counter = cast(
-            Callable[[Path], int | None],
+            Callable[[Path], Count | None],
             self.counter_module.current_count,
         )
         return counter(repo_root)
@@ -53,6 +55,7 @@ RATCHETS: tuple[MergeTreeRatchet, ...] = (
     _base_derived("taste count ratchet", taste_count_ratchet),
     _base_derived("type-ignore count ratchet", type_ignore_count_ratchet),
     _base_derived("memory-index count ratchet", memory_index_count_ratchet),
+    _base_derived("anti-slop count ratchet", anti_slop_ratchet),
     MergeTreeRatchet(
         "cli exit contract ratchet",
         "scripts/ci/cli_exit_contract_baseline.txt",

@@ -412,6 +412,9 @@ jobs:
       #
       # Conflict policy: a conflicting PR cannot merge anyway; skip with a
       # message rather than blocking on a check that duplicates the merge gate.
+      - name: Install locked TypeScript lint tools
+        run: npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts
+
       - name: Run merge-tree ratchet
         env:
           BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
