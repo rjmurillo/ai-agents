@@ -208,24 +208,18 @@ jobs:
 
   count-ratchet-guard:
     name: Check whole-tree count ratchets (blocking)
-    # Issue #5636, decision D13. The ruff and subprocess-encoding count
-    # ratchets and the unused-argument gate score every tracked Python file in
-    # scope, so they are whole-tree checks
-    # (`.claude/skills/ai-agents-validation-and-qa/references/rule-ci-scripts.md`,
-    # "Path filters gate the diff, never the tree"). This job has no `needs:`
-    # and no `if:` on purpose, the same shape as zero-collection-guard above.
-    #
-    # This job's name is pinned in scripts/ci/ruleset_required_contexts.py and
-    # and must match ruleset 11104075 (ci-scripts.md MUST 22 dual-name rollout).
-    # `test-result` also needs this job, so "Run Python Tests" fails when a
-    # ratchet fails.
-    #
-    # `uv run --frozen` pins ruff to the lockfile; an open-ended `ruff>=` could
-    # fail the baseline on an unrelated PR after a rule change. BASE_REF stays
-    # in env, so a ref name never reaches the script source, and the ratchet
-    # receives the fixed literal FETCH_HEAD, never the ref name. All three gates
-    # compare against a ref: without one, raising the baseline in the change
-    # that adds the violations would pass as an improvement.
+    # Issue #5636, decision D13. Count ratchets and the unused-argument gate
+    # measure every tracked file in scope, so this job has no `needs:` or `if:`.
+    # Rule: "Path filters gate the diff, never the tree"
+    # (.claude/skills/ai-agents-validation-and-qa/references/rule-ci-scripts.md).
+    # The job name is pinned in scripts/ci/ruleset_required_contexts.py and
+    # must match ruleset 11104075 (ci-scripts.md MUST 22 dual-name rollout).
+    # `test-result` needs this job, so "Run Python Tests" fails on a ratchet fail.
+    # `uv run --frozen` pins the linters. An open version range could change
+    # the baseline on an unrelated PR.
+    # BASE_REF stays in env and each ratchet takes the literal FETCH_HEAD.
+    # Comparing against a ref prevents a change from raising its own baseline
+    # to allow new violations.
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
     permissions:
@@ -406,17 +400,14 @@ jobs:
       - name: Install locked TypeScript lint tools
         run: npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts
 
-      # Issue #2655: blocking parse gate. PR #2640 shipped PEP 758 syntax
-      # (unparenthesized except tuples) that Python 3.14 accepts but 3.13 and
-      # earlier reject; the CLI runs hooks under the host interpreter, so it
-      # wedged on older hosts. Nothing caught it because the dev/CI target is
-      # 3.14 (where it is valid), ruff E999 is report-only below and exempts the
-      # generated src/copilot-cli mirrors, and pytest only fails when a collected
-      # test imports the broken module. This step parses every tracked .py at the
-      # declared support floor (pyproject requires-python) via ast feature_version
-      # and blocks on any failure, even though this runner is 3.14. It is separate
-      # from the ruff style backlog: a parse failure is a zero-false-positive
-      # defect. Keep it BEFORE the ruff step and do NOT add continue-on-error.
+      # Issue #2655: PR #2640 shipped PEP 758 unparenthesized except tuples,
+      # accepted by Python 3.14 but rejected by older hook interpreters.
+      # Ruff E999 is report-only below and exempts generated src/copilot-cli
+      # mirrors. Pytest detects syntax only when a collected test imports it.
+      # This step parses every tracked .py at the declared support floor
+      # (pyproject requires-python) via ast feature_version, even on 3.14.
+      # A parse failure is a zero-false-positive defect, separate from style.
+      # Keep it BEFORE the ruff step and do NOT add continue-on-error.
       - name: Validate Python syntax (blocking)
         if: matrix.primary
         run: python scripts/validation/validate_python_syntax.py
