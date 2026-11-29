@@ -78,6 +78,11 @@ Apply in this order (REQ-039):
 
 ### Phase 0: Recon the target
 
+Before Phase 1, read `references/decision-procedure.md` for the six-step walk.
+For an authorized improvement, apply Continuous Evolution in that reference.
+For behavior-changing edits to existing skills, use the `skillopt` independent
+paired acceptance gate before commit.
+
 Before you classify, establish the target repository's stack. Do not assume the
 stack of the repo this skill ships from (Python-first). The target may be C#,
 TypeScript, Go, Rust, or anything else.
@@ -256,10 +261,7 @@ The Sovereignty row is the AGENTS.md Ask First list plus the Autonomy
 Guardrail. When a Sovereignty decision blocks the whole run, present 2 to 3
 options with trade-offs per the Confusion Protocol and wait. See
 `references/writing-style-and-confusion-protocol.md` for the full protocol,
-completeness scoring, and writing-style mechanics. Read
-`references/decision-procedure.md` before Phase 1: it is the six-step walk
-(scope constraint, search, lake or ocean, build, present and ask, stop at
-terminal) that used to live in the always-on builder-ethos rule.
+completeness scoring, and writing-style mechanics.
 `references/golden-age.md` holds the task-compression table behind Boil the
 Lake; read it when sizing a build-vs-skip call.
 The five `references/orchestrator-*.md` files serve the `orchestrator` agent, not this
