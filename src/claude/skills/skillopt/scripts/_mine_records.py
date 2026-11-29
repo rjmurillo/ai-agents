@@ -25,7 +25,8 @@ CORRECTION_CUES = (
 _CORRECTION_RE = re.compile("|".join(CORRECTION_CUES), re.IGNORECASE)
 
 _COMMAND_RE = re.compile(
-    r"<command-name>\s*/?([a-z0-9][a-z0-9_-]*)\s*</command-name>", re.IGNORECASE
+    r"<command-name>\s*/?([a-z0-9][a-z0-9_-]*(?::[a-z0-9][a-z0-9_-]*)?)\s*</command-name>",
+    re.IGNORECASE,
 )
 
 # Copilot CLI renders a skill invocation as `skill(<name>)` in the assistant
@@ -36,7 +37,11 @@ _SKILL_CALL_RE = re.compile(r"\bskill\(([a-z0-9][a-z0-9_-]*)\)", re.IGNORECASE)
 
 # Harness-injected user turns are not human feedback. Matched on stripped text.
 _COMPACTION_PREFIX = "This session is being continued from a previous conversation"
-_PR_WATCH_PREFIX = "Update on pull request #"
+# The generated PR-watch header: number, parenthesised URL, then the fixed clause.
+_PR_WATCH_RE = re.compile(
+    r"Update on pull request #\d+ \(\S+\),? which T3 Code is watching for you:"
+)
+_TASK_NOTIFICATION_TAG = "<task-notification>"
 _RESUME_RE = re.compile(r"continue (?:from )?where you left off\W*", re.IGNORECASE)
 _SYSTEM_REMINDER_RE = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
 
@@ -49,12 +54,13 @@ def _bare_skill_name(name: str) -> str:
 
 def is_harness_turn(record: dict[str, Any], text: str) -> bool:
     """True when a user turn was injected by the harness, not typed by a human."""
-    if record.get("isMeta") is True:
+    if record.get("isMeta") is True or record.get("isCompactSummary") is True:
         return True
     body = text.strip()
-    if "<task-notification>" in body:
+    # Text fallbacks match the envelope the harness generates, not a mention of it.
+    if body.startswith((_TASK_NOTIFICATION_TAG, _COMPACTION_PREFIX)):
         return True
-    if body.startswith((_COMPACTION_PREFIX, _PR_WATCH_PREFIX)):
+    if _PR_WATCH_RE.match(body):
         return True
     if _RESUME_RE.fullmatch(body):
         return True
@@ -99,12 +105,12 @@ def extract_skill_invocations(record: dict[str, Any]) -> list[str]:
                     name = inp.get("skill") or inp.get("command")
                     if isinstance(name, str) and name:
                         skills.append(_bare_skill_name(name.strip()))
-        skills.extend(_COMMAND_RE.findall(_content_text(message)))
+        skills.extend(_bare_skill_name(n) for n in _COMMAND_RE.findall(_content_text(message)))
     # last-prompt records carry the raw typed prompt (slash commands included)
     if record.get("type") == "last-prompt":
         prompt = record.get("prompt") or record.get("text")
         if isinstance(prompt, str):
-            skills.extend(_COMMAND_RE.findall(prompt))
+            skills.extend(_bare_skill_name(n) for n in _COMMAND_RE.findall(prompt))
     return skills
 
 
@@ -270,6 +276,7 @@ def rank(stats: dict[str, dict[str, int]], known: set[str] | None = None) -> lis
 
 def extract_tasks(records: Iterable[dict[str, Any]], skill: str, window: int = 4) -> list[str]:
     """The user prompts that most recently preceded each invocation of `skill`."""
+    skill = _bare_skill_name(skill)
     tasks: list[str] = []
     pending: list[str] = []  # recent user prompts
     for record in records:

@@ -260,14 +260,13 @@ class TestHarnessTurnsAreNotCorrections:
                 "The last step was wrong and had to be reverted."
             ),
             _harness("<task-notification><status>failed</status>it broke</task-notification>"),
-            _harness("note\n<task-notification>that's wrong</task-notification>"),
             _harness(
-                "Update on pull request #1 (https://example.invalid/pr/1)\n"
-                "Checks failed: the build is broken"
+                "Update on pull request #1 (https://example.invalid/pr/1), "
+                "which T3 Code is watching for you:\n- Checks failed: the build is broken"
             ),
             _harness("<system-reminder>the hook is broken, try again</system-reminder>"),
         ],
-        ids=["isMeta", "compaction", "task-notification", "task-notification-inline",
+        ids=["isMeta", "compaction", "task-notification",
              "pr-watch", "system-reminder-only"],
     )  # fmt: skip
     def test_not_credited(self, record: dict[str, Any]) -> None:
@@ -340,6 +339,60 @@ class TestPluginPrefixedNames:
         stats = {"project-toolkit:ship": {"invocations": 1, "corrections": 0}}
         assert ms.rank(stats, known={"ship"})[0]["in_repo"] is True
         assert ms.rank(stats, known={"other"})[0]["in_repo"] is False
+
+
+class TestQualifiedNamesAtEveryBoundary:
+    def test_tasks_skill_argument_accepts_prefixed_name(self) -> None:
+        recs = [user("ship the change"), skill_use("project-toolkit:ship")]
+        assert ms.extract_tasks(recs, "project-toolkit:ship") == ["ship the change"]
+        assert ms.extract_tasks(recs, "ship") == ["ship the change"]
+
+    def test_slash_command_tag_with_plugin_prefix_is_counted(self) -> None:
+        rec = user("<command-name>/project-toolkit:ship</command-name>")
+        assert mr.extract_skill_invocations(rec) == ["ship"]
+
+    def test_slash_command_tag_without_prefix_still_counted(self) -> None:
+        assert mr.extract_skill_invocations(user("<command-name>/ship</command-name>")) == ["ship"]
+
+    def test_last_prompt_prefixed_command_is_counted(self) -> None:
+        rec = {"type": "last-prompt", "prompt": "<command-name>/p:ship</command-name>"}
+        assert mr.extract_skill_invocations(rec) == ["ship"]
+
+    def test_merge_stats_folds_qualified_keys(self) -> None:
+        old = {"project-toolkit:ship": {"invocations": 4, "corrections": 1}}
+        new = {"ship": {"invocations": 2, "corrections": 0}}
+        assert ms.merge_stats([old, new]) == {"ship": {"invocations": 6, "corrections": 1}}
+
+
+class TestHarnessTurnPrecision:
+    PR_WATCH = (
+        "Update on pull request #42 (https://example.invalid/pr/42), "
+        "which T3 Code is watching for you:\n- All 8 required checks passed on abc1234."
+    )
+
+    def test_flagged_compact_summary_without_usual_opening_is_skipped(self) -> None:
+        rec = _harness("Earlier work was wrong and got reverted.", isCompactSummary=True)
+        assert ms.aggregate([skill_use("a"), rec])["a"]["corrections"] == 0
+
+    def test_compact_summary_flag_false_is_a_normal_turn(self) -> None:
+        rec = _harness("that's wrong", isCompactSummary=False)
+        assert ms.aggregate([skill_use("a"), rec])["a"]["corrections"] == 1
+
+    def test_quoted_task_notification_mid_sentence_counts(self) -> None:
+        text = "no, that's wrong: your <task-notification> handler dropped the status"
+        assert ms.aggregate([skill_use("a"), user(text)])["a"]["corrections"] == 1
+
+    def test_leading_task_notification_envelope_is_skipped(self) -> None:
+        text = "  \n<task-notification><status>failed</status>broken</task-notification>"
+        assert ms.aggregate([skill_use("a"), user(text)])["a"]["corrections"] == 0
+
+    def test_real_pr_watch_header_is_skipped(self) -> None:
+        stats = ms.aggregate([skill_use("a"), user(self.PR_WATCH + " It is broken.")])
+        assert stats["a"]["corrections"] == 0
+
+    def test_human_text_opening_like_pr_watch_still_counts(self) -> None:
+        text = "Update on pull request #42: the last change is wrong"
+        assert ms.aggregate([skill_use("a"), user(text)])["a"]["corrections"] == 1
 
 
 class TestExtractTasks:
