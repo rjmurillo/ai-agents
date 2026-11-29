@@ -18,7 +18,11 @@ SKILL = (ROOT / "src" / "claude" / "skills" / "pr-quality" / "SKILL.md").read_te
 
 def _process_step(number: int) -> str:
     """Return the text of one numbered Process step, joined onto one line."""
-    match = re.search(rf"^{number}\. (.*?)(?=^\d+\. |^## )", SKILL, flags=re.MULTILINE | re.DOTALL)
+    # Search from the Process heading: the always-on preamble above it has its own numbered list.
+    process = SKILL[SKILL.index("\n## Process\n") :]
+    match = re.search(
+        rf"^{number}\. (.*?)(?=^\d+\. |^## )", process, flags=re.MULTILINE | re.DOTALL
+    )
     assert match, f"SKILL.md has no Process step {number}"
     return " ".join(match.group(1).split())
 

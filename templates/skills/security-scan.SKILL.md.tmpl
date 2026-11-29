@@ -13,6 +13,8 @@ metadata:
 
 # Security Scan
 
+{{> always-on-preamble}}
+
 Proactive vulnerability detection for command injection (CWE-78) before PR submission.
 
 <!-- vendor-portability: declared. This skill cites .project-toolkit/analysis/closed-pr-reviewer-patterns-2026-02-08.md as the source for its detection patterns. It is a documentation citation only; scan_vulnerabilities.py scans the consumer's staged or specified files at runtime and does not read the .agents/ file. A vendored install without .agents/ loses the citation link, not the scan. -->

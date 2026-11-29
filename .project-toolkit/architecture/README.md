@@ -173,7 +173,7 @@ These bind today.
 | [ADR-117](ADR-117-state-conflation-failure-mode.md) | Add FM-13, State Conflation in a Boolean Guard, to the Failure Taxonomy | 2026-10-13 | Add one class to `FAILURE-MODES.md`, FM-13, State Conflation in a Boolean Guard. |
 | [ADR-118](ADR-118-widen-fm-11-to-hand-authored-cross-harness-instructions.md) | Widen FM-11 to Cover Hand-Authored Cross-Harness Instructions | 2026-10-13 | Widen FM-11. |
 | [ADR-119](ADR-119-symlinked-dogfood-agents-and-skills.md) | Symlink the Agent and Skill Dogfood Trees to the Plugin Tree | 2026-11-04 | A binplace manifest row may set `link: true` (`templates/platforms/binplace.yaml`). |
-| [ADR-120](ADR-120-completion-gate-unknown-verdict.md) | The Completion Gate Reports a Refused Session as Unknown | 2026-11-04 | `fail_open` stays false. |
+| [ADR-120](ADR-120-completion-gate-unknown-verdict.md) | The Completion Gate Reports a Refused Session as Unknown | 2026-11-27 | `fail_open` stays false. |
 | [ADR-122](ADR-122-scoped-parser-dependency-admission.md) | Admit the C# Parser Dependencies Without Hiding Their Coupling | 2026-11-22 | Add one fixed `csharpParserDependencyAdmission` record to `.qualityrc.json`. |
 | [ADR-123](ADR-123-skill-artifact-flow-declarations.md) | Skills Declare the Artifacts They Read and Write | 2026-11-19 | `metadata.outputs` and `metadata.inputs` become mappings keyed by artifact name. |
 | [ADR-125](ADR-125-exact-code-quality-review-approvals.md) | Require Exact Approval of Code-Quality Review Findings | 2026-11-24 | Keep the assessor's scores, output, configuration, and exit behavior. |
@@ -192,6 +192,7 @@ Recorded, not yet binding. The last column is what each record says is holding i
 | [ADR-121](ADR-121-one-resolver-for-plugin-root-commands.md) | One Resolver Launches Every Shipped Plugin-Root Shell Command | 2026-11-14 | Three classes of site. | review by 2027-02-11 |
 | [ADR-124](ADR-124-verify-documentation-sdk-symbols.md) | Verify Documentation SDK Symbols | 2026-11-20 | Prove framework symbols from pinned declarations bound to each occurrence. | Round 1 blocked, and the owner then narrowed the scope. Panel round 2 and owner acceptance are required before implementation. The debate appears in `.project-toolkit/critique/ADR-124-debate-log.md`.... |
 | [ADR-128](ADR-128-receipts-copilot-block-once.md) | The Receipts Stop Hook Blocks Once on Copilot CLI and Advises on Claude Code | 2026-11-25 | Claude Code stays advisory. | review by 2027-02-25; The Copilot hook stays unregistered until the Decision 7 gate passes and the owner accepts ADR-084 rule 2b. The debate record is... |
+| [ADR-130](ADR-130-plugin-skills-carry-always-on-preamble.md) | Plugin Skills Carry a Condensed Always-On Preamble | 2026-11-28 | `templates/skills/partials/always-on-preamble.mustache` holds a condensed statement of the `core` and `universal` MUSTs. | review by 2027-02-28 |
 
 ## Retired
 
