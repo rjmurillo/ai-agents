@@ -225,3 +225,17 @@ class TestCollectMerge:
         (bdir / "bad.json").write_text("{", encoding="utf-8")
         assert ms.main(["merge", "--baselines-dir", str(bdir)]) == 2
         assert "bad.json" in capsys.readouterr().err
+
+
+class TestRankPluginPrefix:
+    def test_prefixed_and_bare_share_one_row_and_survive_repo_only(
+        self, tmp_path: Path, capsys: Capture
+    ) -> None:
+        f = tmp_path / "t.jsonl"
+        write_jsonl(f, [skill_use("project-toolkit:ship"), skill_use("ship"), skill_use("x:other")])
+        sk = tmp_path / "skills"
+        (sk / "ship").mkdir(parents=True)
+        argv = ["rank", "--root", str(f), "--skills-dir", str(sk), "--repo-only", "--no-copilot"]
+        assert ms.main(argv) == 0
+        rows = json.loads(capsys.readouterr().out)
+        assert [(r["skill"], r["invocations"], r["in_repo"]) for r in rows] == [("ship", 2, True)]
