@@ -2,18 +2,24 @@
 """Replace the body of an issue comment by comment id.
 
 Reads the new body from --body or --body-file and replaces the whole body of
-one comment. The id is the REST id that ``get_issue_comments.py`` prints as
-``id``. ``post_issue_comment.py --marker ... --update-if-exists`` edits only a
-comment first posted with a marker; this script edits any comment you can edit.
+one comment. The script keeps no copy of the old body: read the comment with
+``get_issue_comments.py`` first and send the full intended text. The id is the
+REST id that script prints as ``id``, for an issue or pull request conversation
+comment, not a review thread comment. ``post_issue_comment.py --marker ...
+--update-if-exists`` edits only a comment first posted with a marker; this
+script edits any comment you can edit.
 
-``--dry-run`` reads the comment, so a missing or hidden comment fails like a
-real edit, and reports ``would_update``. It changes nothing.
+``--dry-run`` reads the comment, so a missing comment fails like a real edit,
+and reports ``would_update``. It changes nothing and does not check that you
+may edit the comment: a refusal for lack of permission shows only on a real run.
+A failure prints a message on stderr and exits with the code below, with no
+JSON envelope, as ``edit_issue_body.py`` does.
 
 Exit codes (per ADR-035):
     0 - Success
     1 - Invalid parameters / logic error
     2 - Config/environment error (body-file not found or rejected, gh CLI
-        missing, gh CLI timeout)
+        missing, gh CLI timeout on the edit itself, argument usage error)
     3 - External error (API failure, or the comment was not found)
     4 - Auth error (not authenticated, or no permission to edit the comment)
 """
@@ -72,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--comment-id",
         required=True,
         type=int,
-        help="REST comment id (the 'id' from get_issue_comments.py)",
+        help="REST id of an issue or PR conversation comment (not a review thread comment)",
     )
     parser.add_argument(
         "--body",
@@ -155,7 +161,9 @@ def main(argv: list[str] | None = None) -> int:
     except FileNotFoundError:
         error_and_exit("gh CLI not found on PATH", 2)
     except subprocess.TimeoutExpired:
-        error_and_exit("gh api timed out after 30s", 2)
+        error_and_exit(
+            "gh api timed out after 30s; the comment may be updated, so re-run is safe", 2
+        )
     except RuntimeError as exc:
         error_and_exit(str(exc), 3)
 

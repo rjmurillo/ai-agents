@@ -2,14 +2,15 @@
 """Minimize (hide) or restore one or more issue comments by id.
 
 Minimizing collapses a comment behind a reason such as OUTDATED. The comment
-stays on the issue and a reader can expand it. ``--restore`` expands a
-minimized comment again. The ids are the REST ids that ``get_issue_comments.py``
-prints as ``id``. Issue comments and pull request conversation comments share
-that id space; review thread comments do not and are not supported.
+stays on the issue and a reader can expand it. ``--restore`` expands it again.
+The ids are the REST ids that ``get_issue_comments.py`` prints as ``id``. They
+cover issue comments and pull request conversation comments, not review thread
+comments.
 
 Each id is read first (REST), so a missing comment is reported for that id and
-the batch goes on. ``--dry-run`` stops after that read: it reports
-``would_minimize`` or ``would_restore`` and changes nothing.
+the batch goes on. ``--dry-run`` stops after that read and changes nothing. It
+checks that the comment exists, not that you may minimize it: a refusal for
+lack of permission shows only on a real run.
 
 Exit codes follow ADR-035:
     0 - Every comment succeeded (or, with --dry-run, every comment exists)
@@ -63,7 +64,7 @@ REASONS = (
 _MINIMIZE_MUTATION = """\
 mutation($id: ID!, $classifier: ReportedContentClassifiers!) {
   minimizeComment(input: {subjectId: $id, classifier: $classifier}) {
-    minimizedComment { isMinimized minimizedReason }
+    minimizedComment { isMinimized }
   }
 }"""
 
@@ -105,7 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="+",
         type=int,
         required=True,
-        help="One or more REST comment ids (the 'id' from get_issue_comments.py)",
+        help="REST ids of issue or PR conversation comments (not review thread comments)",
     )
     parser.add_argument(
         "--reason",
@@ -184,7 +185,7 @@ def _mutate(comment_id: int, node_id: str, restore: bool, reason: str | None) ->
         comment_id,
         "minimized" if expected else "restored",
         node_id=node_id,
-        reason=comment.get("minimizedReason") if expected else None,
+        reason=reason if expected else None,
     )
 
 
@@ -270,8 +271,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if summary["failed"]:
         code = 4 if any(r["error_type"] == "AuthError" for r in results) else 3
+        names = ", ".join(
+            f"{r['comment_id']} {r['error_type']}" for r in results if not r["success"]
+        )
         write_skill_error(
-            f"{summary['failed']} of {summary['total_count']} comment(s) failed",
+            f"{summary['failed']} of {summary['total_count']} comment(s) failed: {names}",
             code,
             error_type="AuthError" if code == 4 else "ApiError",
             output_format=fmt,

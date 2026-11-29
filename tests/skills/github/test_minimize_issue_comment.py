@@ -19,10 +19,12 @@ import subprocess
 from unittest.mock import patch
 
 import pytest
-from github_core.api import RepoInfo
+from github_core.api import RepoInfo, resolve_repo_params
 from test_helpers import import_skill_script
 
 mod = import_skill_script("minimize_issue_comment")
+
+_MIN = ["--reason", "OUTDATED"]
 
 _NOT_FOUND = "gh: Not Found (HTTP 404)"
 _FORBIDDEN = "gh: Resource not accessible by integration (HTTP 403)"
@@ -166,6 +168,17 @@ class TestMissingComment:
         assert data["failed"] == 1
         assert boundaries["graphql"].call_count == 1
 
+    def test_human_failure_message_names_the_failed_id(self, boundaries, capsys):
+        boundaries["read"].side_effect = lambda endpoint: (
+            (None, _NOT_FOUND) if endpoint.endswith("/11") else _comment(12)
+        )
+        rc = mod.main(
+            ["--comment-id", "11", "12", "--reason", "OUTDATED", "--output-format", "human"]
+        )
+        assert rc == 3
+        captured = capsys.readouterr()
+        assert "1 of 2 comment(s) failed: 11 NotFound" in captured.out + captured.err
+
 
 class TestAuthorization:
     def test_auth_failure_on_read_exits_4(self, boundaries):
@@ -245,6 +258,14 @@ class TestInvalidParameters:
         with pytest.raises(SystemExit) as exc:
             mod.main(["--comment-id", "11", "--reason", "BORING"])
         assert exc.value.code == 2
+
+    def test_invalid_owner_exits_2_before_any_call(self, boundaries):
+        with patch.object(mod, "resolve_repo_params", resolve_repo_params):
+            with pytest.raises(SystemExit) as exc:
+                mod.main(["--owner", "bad owner", "--repo", "r", "--comment-id", "11"] + _MIN)
+        assert exc.value.code == 2
+        boundaries["read"].assert_not_called()
+        boundaries["graphql"].assert_not_called()
 
     def test_no_comment_id_is_rejected_by_the_parser(self, boundaries):
         with pytest.raises(SystemExit) as exc:

@@ -124,7 +124,7 @@ Need GitHub data?
    ├─ Reply to review → post_pr_comment_reply.py
    ├─ Reply to thread (GraphQL) → add_pr_review_thread_reply.py
    ├─ Comment on issue → post_issue_comment.py
-   ├─ Edit an issue comment by id → edit_issue_comment.py
+   ├─ Replace the body of an issue comment by id → edit_issue_comment.py
    ├─ Hide (minimize) or restore an issue comment by id → minimize_issue_comment.py
    ├─ Add reaction → add_comment_reaction.py
    ├─ Apply labels → set_issue_labels.py
