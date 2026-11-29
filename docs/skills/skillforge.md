@@ -100,4 +100,6 @@ That internal helper handles scalar typing and unquoting for their fallback pars
 - Source: [`SKILL.md`](../../src/claude/skills/skillforge/SKILL.md)
 - Content rules: [`skill-content-rules.md`](../../src/claude/skills/skillforge/references/skill-content-rules.md)
 - Depth contract: [`depth-contract.md`](../../src/claude/skills/skillforge/references/depth-contract.md)
+- Validation and packaging commands: [`validation-and-packaging-commands.md`](../../src/claude/skills/skillforge/references/validation-and-packaging-commands.md)
+- Depth contract summary: [`depth-contract-summary.md`](../../src/claude/skills/skillforge/references/depth-contract-summary.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

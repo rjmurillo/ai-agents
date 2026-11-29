@@ -192,6 +192,7 @@ Recorded, not yet binding. The last column is what each record says is holding i
 | [ADR-121](ADR-121-one-resolver-for-plugin-root-commands.md) | One Resolver Launches Every Shipped Plugin-Root Shell Command | 2026-11-14 | Three classes of site. | review by 2027-02-11 |
 | [ADR-124](ADR-124-verify-documentation-sdk-symbols.md) | Verify Documentation SDK Symbols | 2026-11-20 | Prove framework symbols from pinned declarations bound to each occurrence. | Round 1 blocked, and the owner then narrowed the scope. Panel round 2 and owner acceptance are required before implementation. The debate appears in `.project-toolkit/critique/ADR-124-debate-log.md`.... |
 | [ADR-128](ADR-128-receipts-copilot-block-once.md) | The Receipts Stop Hook Blocks Once on Copilot CLI and Advises on Claude Code | 2026-11-25 | Claude Code stays advisory. | review by 2027-02-25; The Copilot hook stays unregistered until the Decision 7 gate passes and the owner accepts ADR-084 rule 2b. The debate record is... |
+| [ADR-130](ADR-130-plugin-skills-carry-always-on-preamble.md) | Plugin Skills Carry a Condensed Always-On Preamble | 2026-11-28 | `templates/skills/partials/always-on-preamble.mustache` holds a condensed statement of the `core` and `universal` MUSTs. | review by 2027-02-28 |
 
 ## Retired
 

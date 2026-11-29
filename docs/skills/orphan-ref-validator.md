@@ -101,4 +101,5 @@ Missing targets, unreadable files, broken or outside-repo symlinks, symlink loop
 - [`build`](build.md): lists this skill as a Mandatory Exit Gate.
 - [`doc-accuracy`](doc-accuracy.md): checks doc claims against code.
 - Source: [`SKILL.md`](../../src/claude/skills/orphan-ref-validator/SKILL.md)
+- Wiring and baseline: [`wiring-and-baseline.md`](../../src/claude/skills/orphan-ref-validator/references/wiring-and-baseline.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

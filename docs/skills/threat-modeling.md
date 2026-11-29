@@ -86,4 +86,5 @@ Deeper material is in [`advanced-analysis.md`](../../src/claude/skills/threat-mo
 - [`codeql-scan`](codeql-scan.md): validates code against identified threats.
 - [`adr-review`](adr-review.md): security review of architecture decisions.
 - Source: [`SKILL.md`](../../src/claude/skills/threat-modeling/SKILL.md)
+- Threat entry format: [`threat-entry-format.md`](../../src/claude/skills/threat-modeling/references/threat-entry-format.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

@@ -112,5 +112,9 @@ The skill also ships `codeql_local_scan.py`, `codeql_prestep.py`, and `codeql_sc
 - [`pr-review`](pr-review.md): answers review comments and gives a completion-gate verdict.
 - [`analyst`](../agents/analyst.md): the axis that always runs.
 - Source: [`SKILL.md`](../../src/claude/skills/review/SKILL.md)
+- Deep review versus CI: [`deep-review-vs-ci.md`](../../src/claude/skills/review/resources/deep-review-vs-ci.md)
+- Local axis 1: [`local-axes.md`](../../src/claude/skills/review/resources/local-axes.md)
+- Step 4b rationale: [`step-details.md`](../../src/claude/skills/review/resources/step-details.md)
+- Verification checklist: [`verification-checklist.md`](../../src/claude/skills/review/resources/verification-checklist.md)
 - Axis prompts: [`spec-compliance.md`](../../src/claude/skills/review/references/spec-compliance.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

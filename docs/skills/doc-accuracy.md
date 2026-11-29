@@ -123,5 +123,7 @@ The skill states that Haiku agents are too shallow for Phase 4 and requires Sonn
 - [`api-doc-authoring`](api-doc-authoring.md): authors API docs and defers claim checking here.
 - [`style-enforcement`](style-enforcement.md): code style checks.
 - Source: [`SKILL.md`](../../src/claude/skills/doc-accuracy/SKILL.md)
+- Usage and artifacts: [`usage-and-artifacts.md`](../../src/claude/skills/doc-accuracy/references/usage-and-artifacts.md)
+- Phase 4 agent prompt: [`behavioral-agent-prompt.md`](../../src/claude/skills/doc-accuracy/references/behavioral-agent-prompt.md)
 - Diff scoping: [`diff-scoping.md`](../../src/claude/skills/doc-accuracy/references/diff-scoping.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

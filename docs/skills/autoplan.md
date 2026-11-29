@@ -101,5 +101,7 @@ The JSON `kind` field tells autoplan what to do:
 - [`spec`](spec.md), [`plan`](plan.md), [`build`](build.md), [`ship`](ship.md): the lifecycle chain autoplan routes feature work through.
 - [`orchestrator`](../agents/orchestrator.md): the destination for multi-domain work.
 - Source: [`SKILL.md`](../../src/claude/skills/autoplan/SKILL.md)
+- In-flight PR check: [`in-flight-pr-check.md`](../../src/claude/skills/autoplan/references/in-flight-pr-check.md)
+- Extension points: [`extension-points.md`](../../src/claude/skills/autoplan/references/extension-points.md)
 - References: [`decision-procedure.md`](../../src/claude/skills/autoplan/references/decision-procedure.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

@@ -19,6 +19,8 @@ metadata:
 
 # Pipeline Validator
 
+{{> always-on-preamble}}
+
 Discovers, triggers, and monitors Azure DevOps pipelines for the current repository and branch. When a pipeline fails, it diagnoses the issue from build logs, applies a fix, commits, pushes, and re-triggers, repeating until all pipelines succeed or a max retry limit is reached. Validates PR existence and description quality before starting pipeline runs.
 
 Invoke this skill explicitly. An Azure DevOps change-making skill listed under Integration with Other Skills may call it after it creates a PR. It does not apply to GitHub PRs; ship checks GitHub CI through `get_pr_checks.py`.

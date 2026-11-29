@@ -10,11 +10,14 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SKILL_MD = REPO_ROOT / ".claude" / "skills" / "skillforge" / "SKILL.md"
+SKILL_DIR = REPO_ROOT / ".claude" / "skills" / "skillforge"
+SKILL_MD = SKILL_DIR / "SKILL.md"
+# The validation commands moved out of SKILL.md to keep the body inside its token budget.
+VALIDATION_COMMANDS = SKILL_DIR / "references" / "validation-and-packaging-commands.md"
 
 
 def _launcher_block() -> str:
-    text = SKILL_MD.read_text(encoding="utf-8")
+    text = SKILL_MD.read_text(encoding="utf-8") + VALIDATION_COMMANDS.read_text(encoding="utf-8")
     match = re.search(
         r"```bash\n(# Validators enforce a path-traversal guard:.*?package_skill\.py.*?\n)```",
         text,

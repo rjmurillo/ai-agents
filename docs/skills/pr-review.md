@@ -106,4 +106,5 @@ Add completion criteria as entries in `completion_criteria`. Each names a comman
 - [`pr-babysit`](pr-babysit.md): watches one PR until it is ready.
 - [`github`](github.md): owns the scripts the gate calls.
 - Source: [`SKILL.md`](../../src/claude/skills/pr-review/SKILL.md)
+- Install-trusted config origin: [`install-trust.md`](../../src/claude/skills/pr-review/references/install-trust.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

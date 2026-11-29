@@ -94,5 +94,8 @@ In contributor mode, the skill never writes a marker commit, never creates a PR,
 - [`validate-pr-description`](validate-pr-description.md): checks PR metadata.
 - [`pipeline-validator`](pipeline-validator.md): Azure DevOps only. `/ship` does not call it.
 - Source: [`SKILL.md`](../../src/claude/skills/ship/SKILL.md)
+- Host detection: [`host-detection.md`](../../src/claude/skills/ship/references/host-detection.md)
+- Anti-patterns: [`anti-patterns.md`](../../src/claude/skills/ship/references/anti-patterns.md)
+- Extension points: [`extension-points.md`](../../src/claude/skills/ship/references/extension-points.md)
 - References: [`review-marker-resolution.md`](../../src/claude/skills/ship/references/review-marker-resolution.md), [`ado-policy-wait.md`](../../src/claude/skills/ship/references/ado-policy-wait.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

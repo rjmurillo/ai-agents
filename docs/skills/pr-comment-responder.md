@@ -126,4 +126,6 @@ Load a reference only when its condition holds: `workflow.md` (phase steps and t
 - [`orchestrator`](../agents/orchestrator.md): classifies and routes each comment.
 - Source: [`SKILL.md`](../../src/claude/skills/pr-comment-responder/SKILL.md)
 - Status vocabulary: [`gates.md`](../../src/claude/skills/pr-comment-responder/references/gates.md)
+- Domain-first processing workflow: [`domain-first-workflow.md`](../../src/claude/skills/pr-comment-responder/references/domain-first-workflow.md)
+- Anti-patterns: [`anti-patterns.md`](../../src/claude/skills/pr-comment-responder/references/anti-patterns.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

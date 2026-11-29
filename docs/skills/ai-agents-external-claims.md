@@ -83,4 +83,5 @@ For contracts that code depends on, the skill persists one `external-contract` r
 - [`avoiding-manufactured-work`](avoiding-manufactured-work.md): the same reward-bias root cause, on the deliverable side.
 - [`ai-agents-research-methodology`](ai-agents-research-methodology.md): for ideas that start inside the repo.
 - Source: [`SKILL.md`](../../src/claude/skills/ai-agents-external-claims/SKILL.md)
+- Durable provenance record: [`durable-provenance-record.md`](../../src/claude/skills/ai-agents-external-claims/references/durable-provenance-record.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
