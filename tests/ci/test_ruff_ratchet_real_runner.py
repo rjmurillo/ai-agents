@@ -7,7 +7,11 @@ from pathlib import Path
 import pytest
 
 from scripts.ci import ruff_ratchet
-from tests.ci.ruff_ratchet_test_helpers import _install_hung_popen, _install_noop_windows_job
+from tests.ci.ruff_ratchet_test_helpers import (
+    _install_hung_popen,
+    _install_noop_windows_job,
+    _NoProcessChild,
+)
 
 # --- Through the real shared runner ----------------------------------------
 #
@@ -78,8 +82,7 @@ def test_real_runner_missing_ruff_module_exits_external(
 ) -> None:
     from scripts.validation import subprocess_runner
 
-    class _MissingModulePopen:
-        pid = 1
+    class _MissingModulePopen(_NoProcessChild):
         returncode = 1
         _handle = 1
 

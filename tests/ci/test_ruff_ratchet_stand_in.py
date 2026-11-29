@@ -1,0 +1,71 @@
+"""The ruff ratchet ``Popen`` stand-ins have no process, so nothing may signal them."""
+
+from __future__ import annotations
+
+import os
+import sys
+
+import pytest
+
+from scripts.validation import subprocess_runner
+from tests.ci.ruff_ratchet_test_helpers import _HungPopen, _install_hung_popen, _NoProcessChild
+from tests.validation.subprocess_runner_helpers import POSIX_ONLY
+
+_REFUSAL = "nothing may signal it"
+
+
+class _FailedWaitChild(_NoProcessChild):
+    """A stand-in whose wait fails, which sends the runner to its stop path."""
+
+    returncode = None
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        raise RuntimeError("the wait failed")
+
+    def __enter__(self) -> _FailedWaitChild:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+
+def _record_kernel_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, ...]]:
+    """Replace the three calls that take a pid, so a regression records and sends no signal."""
+    calls: list[tuple[object, ...]] = []
+    for name in ("kill", "killpg", "getpgid"):
+        monkeypatch.setattr(os, name, lambda *args: calls.append(args))
+    return calls
+
+
+@pytest.mark.parametrize("child", [_NoProcessChild(), _HungPopen(b"", b""), _FailedWaitChild()])
+def test_the_stand_in_gives_no_pid(child: _NoProcessChild) -> None:
+    with pytest.raises(AssertionError, match=_REFUSAL):
+        _ = child.pid
+
+
+@POSIX_ONLY
+def test_a_failed_wait_cannot_signal_the_stand_in_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Negative: the runner's stop path ends on the refusal, not on a signal to group 1."""
+    calls = _record_kernel_calls(monkeypatch)
+    monkeypatch.setattr(subprocess_runner.subprocess, "Popen", lambda *_a, **_k: _FailedWaitChild())
+
+    with pytest.raises(AssertionError, match=_REFUSAL) as refusal:
+        subprocess_runner._run_subprocess([sys.executable, "--version"])
+
+    assert isinstance(refusal.value.__context__, RuntimeError)
+    assert calls == []
+
+
+@POSIX_ONLY
+def test_a_timeout_without_the_stop_stub_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Edge: ``_install_hung_popen`` stubs ``_terminate``. Without that stub the test must fail."""
+    real_terminate = subprocess_runner._terminate
+    calls = _record_kernel_calls(monkeypatch)
+    child = _install_hung_popen(monkeypatch, b"", b"")
+    monkeypatch.setattr(subprocess_runner, "_terminate", real_terminate)
+
+    with pytest.raises(AssertionError, match=_REFUSAL):
+        subprocess_runner._run_subprocess([sys.executable, "--version"], timeout=1)
+
+    assert calls == []
+    assert not child.killed

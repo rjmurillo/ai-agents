@@ -76,10 +76,25 @@ def stub_line_map(monkeypatch: pytest.MonkeyPatch, lines: dict[str, set[int]]) -
     monkeypatch.setattr(ruff_ratchet, "changed_line_map", lambda *_args, **_kwargs: lines)
 
 
-class _HungPopen:
+_NO_PROCESS = "the stand-in child has no process: nothing may signal it"
+
+
+class _NoProcessChild:
+    """Base for a ``Popen`` stand-in. No process is behind it, so it has no pid to signal.
+
+    A pid of 1 here is unsafe: ``os.killpg(1, ...)`` signals every process the
+    user owns. The runner reads the pid only on its stop path, so a test that
+    reaches the refusal reached that path with no stub in place.
+    """
+
+    @property
+    def pid(self) -> int:
+        raise AssertionError(_NO_PROCESS)
+
+
+class _HungPopen(_NoProcessChild):
     """``Popen`` stand-in whose first ``communicate`` times out, then drains."""
 
-    pid = 1
     returncode = None
     _handle = 1
 
