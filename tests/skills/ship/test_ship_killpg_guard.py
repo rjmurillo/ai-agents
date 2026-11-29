@@ -273,11 +273,19 @@ class TestKillChildRefusesUnsafePids:
         assert calls == []
 
     def test_a_non_int_group_gets_no_group_kill(self, scripts, monkeypatch):
-        """A valid pid whose getpgid result is not an int must not reach killpg."""
-        from unittest.mock import MagicMock
+        """A pgid that is not an int must not reach killpg, even when it equals the pid.
+
+        ``_AlwaysEqual`` compares equal to the child pid, so only the type check stops it.
+        """
+
+        class _AlwaysEqual:
+            def __eq__(self, other: object) -> bool:
+                return True
+
+            __hash__ = None  # type: ignore[assignment]
 
         signals = scripts[0]._signals
-        calls = self._record_all(monkeypatch, signals, lambda pid: MagicMock())
+        calls = self._record_all(monkeypatch, signals, lambda pid: _AlwaysEqual())
         child = _FakeChild(os.getpid() + 100000)
         with signals.Cancellation() as cancel:
             signals.kill_child(child, cancel)
