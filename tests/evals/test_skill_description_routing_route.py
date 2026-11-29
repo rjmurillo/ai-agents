@@ -144,6 +144,16 @@ def test_judge_makes_a_correct_pick_by_another_model_an_error(route: ModuleType)
     assert SONNET in str(verdict["error"])
 
 
+def test_judge_keeps_the_stream_error_of_a_run_another_model_served(route: ModuleType) -> None:
+    facts = _facts(route, _init(), _assistant(OTHER), _result(failed=True))
+
+    verdict = route.judge(SONNET, "review", facts)
+
+    assert verdict["outcome"] == "error"
+    assert OTHER in str(verdict["error"])
+    assert "error_during_execution" in str(verdict["error"])
+
+
 def test_judge_makes_a_mixed_model_run_an_error(route: ModuleType) -> None:
     facts = _facts(route, _init(), _assistant(SONNET, "review"), _assistant(OTHER), _result())
 
@@ -210,7 +220,7 @@ def test_run_facts_sum_tokens_and_name_the_serving_models() -> None:
         "cache_creation_input_tokens": 50,
         "output_tokens": 100,
     }
-    assert facts["stream_seconds"] == 9.5
+    assert facts["run_seconds"] == 9.5
 
 
 def test_run_facts_of_no_rows_are_zero() -> None:
@@ -218,4 +228,125 @@ def test_run_facts_of_no_rows_are_zero() -> None:
 
     assert facts["rows"] == 0
     assert facts["served"] == {}
-    assert facts["stream_seconds"] == 0
+    assert facts["run_seconds"] == 0
+
+
+ROW_KEYS = {
+    "model",
+    "arm",
+    "id",
+    "skill",
+    "kind",
+    "char_budget",
+    "served",
+    "session",
+    "picked",
+    "listed",
+    "usage",
+    "completed",
+    "error",
+    "first",
+    "outcome",
+    "seconds",
+}
+QUERY = {"id": "q1", "skill": "review", "kind": "close", "query": "request text"}
+
+
+class _Provider:
+    def __init__(self, **_kwargs: object) -> None:
+        pass
+
+    def _resolve_credential(self, _name: str) -> str:
+        return "credential"
+
+    def _build_env(self, _profile: Path, _credential: str, *, inherit: bool) -> dict[str, str]:
+        return {}
+
+
+class _Done:
+    def __init__(self, stdout: str) -> None:
+        self.stdout = stdout
+
+
+def _run_one(
+    route: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, run_cli: Any
+) -> dict[str, Any]:
+    monkeypatch.setattr(route, "_ClaudeCLIProvider", _Provider)
+    monkeypatch.setattr(route, "run_cli", run_cli)
+    out = tmp_path / "results.jsonl"
+    route.run_one(SONNET, "before", QUERY, {}, out, 5.0, 80000)
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    row: dict[str, Any] = json.loads(lines[0])
+    return row
+
+
+def test_run_one_writes_the_serving_model_and_session_to_the_row(
+    route: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stream = _stream(_init("s-7"), _assistant(SONNET, "review"), _result())
+
+    row = _run_one(route, monkeypatch, tmp_path, lambda *_a, **_k: _Done(stream))
+
+    assert row["served"] == [SONNET]
+    assert row["session"] == "s-7"
+    assert row["outcome"] == "correct"
+    assert row["char_budget"] == 80000
+    assert set(row) == ROW_KEYS
+    assert QUERY["query"] not in json.dumps(row)
+
+
+def test_run_one_writes_an_error_row_when_another_model_served(
+    route: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stream = _stream(_init("s-8"), _assistant(OTHER, "review"), _result())
+
+    row = _run_one(route, monkeypatch, tmp_path, lambda *_a, **_k: _Done(stream))
+
+    assert row["outcome"] == "error"
+    assert row["served"] == [OTHER]
+    assert row["session"] == "s-8"
+
+
+def test_run_one_records_no_serving_model_when_the_cli_fails(
+    route: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def boom(*_args: object, **_kwargs: object) -> _Done:
+        raise RuntimeError("cli exited 1")
+
+    row = _run_one(route, monkeypatch, tmp_path, boom)
+
+    assert row["outcome"] == "error"
+    assert row["served"] == []
+    assert row["session"] is None
+    assert "RuntimeError" in row["error"]
+
+
+def test_a_rerun_counts_once_in_the_run_facts(tmp_path: Path) -> None:
+    results = tmp_path / "results.jsonl"
+    key = {"model": SONNET, "arm": "before", "id": "q1"}
+    rows = [
+        {**key, "outcome": "error", "served": [OTHER], "seconds": 4.0},
+        {**key, "outcome": "correct", "served": [SONNET], "seconds": 6.0},
+    ]
+    results.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    facts = score.run_facts(list(score.load([str(results)]).values()))
+
+    assert facts["rows"] == 1
+    assert facts["served"] == {SONNET: 1}
+    assert facts["run_seconds"] == 6.0
+
+
+def test_score_reads_a_result_file_written_before_served_existed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    legacy = EVAL_DIR / "results" / "full-visibility-claude-sonnet-5-5.jsonl"
+    monkeypatch.setattr(sys, "argv", ["score.py", str(EVAL_DIR), str(legacy)])
+
+    assert score.main() == 0
+
+    run = json.loads(capsys.readouterr().out)["models"][SONNET]["run"]
+    assert run["served"] == {"not recorded": run["rows"]}
+    assert run["rows"] > 0
+    assert run["tokens"]["output_tokens"] > 0

@@ -76,9 +76,12 @@ Every row records `served`, the models the API responses named, and `session`, t
 A run is an `error` row when `served` is not exactly the requested model. That covers a run another model served, a run two models served, and a run that named no model.
 An error row reruns on the next invocation and never reaches the score.
 
+Pass `--models` the full model id, as the API names it. The check is an exact match, so an alias makes every run an error.
+
 `served` is what the stream reports. To confirm it, look the `session` ids up in the gateway's own request log.
 
-`score.py` prints a `run` block per model: the row count, the `served` values, the `char_budget` values, token totals and stream seconds.
+`score.py` prints a `run` block per model: the row count, the `served` values, the `char_budget` values, token totals and run seconds.
+Run seconds sum the whole of each run: the sandbox setup and the CLI process.
 `route_cli.py` prints the wall seconds of each invocation. Record these with every result.
 
 ## The listing cap

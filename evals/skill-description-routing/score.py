@@ -95,7 +95,7 @@ def run_facts(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "served": dict(served),
         "char_budget": dict(budgets),
         "tokens": tokens,
-        "stream_seconds": round(sum(float(row.get("seconds", 0)) for row in rows), 1),
+        "run_seconds": round(sum(float(row.get("seconds", 0)) for row in rows), 1),
     }
 
 

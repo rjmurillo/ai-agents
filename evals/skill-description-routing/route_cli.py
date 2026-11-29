@@ -156,8 +156,9 @@ def judge(model: str, target: str, facts: dict[str, Any]) -> dict[str, object]:
     first = facts["picked"][0].lstrip("/") if facts["picked"] else None
     verdict: dict[str, object] = {"first": first}
     if facts["served"] != [model]:
+        why = f"served by {facts['served'] or 'no named model'}, not {model}"
         verdict["outcome"] = "error"
-        verdict["error"] = f"served by {facts['served'] or 'no named model'}, not {model}"[:160]
+        verdict["error"] = "; ".join(filter(None, (why, facts["error"])))[:160]
     elif first is None:
         verdict["outcome"] = "none" if facts["completed"] else "error"
     else:
@@ -181,6 +182,8 @@ def run_one(
         "skill": query["skill"],
         "kind": query["kind"],
         "char_budget": char_budget,
+        "served": [],
+        "session": None,
     }
     started = time.time()
     try:
@@ -214,7 +217,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--arms", required=True)
     parser.add_argument("--queries", required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--models", nargs="+", required=True)
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        required=True,
+        help="full model ids, as the API names them; an alias makes every run an error",
+    )
     parser.add_argument("--arm-names", nargs="+", default=["before", "after"])
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--limit", type=int)
