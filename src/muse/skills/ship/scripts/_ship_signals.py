@@ -116,8 +116,11 @@ def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> Non
     group is not the caller's (issue #7907). A reaped pid is free for reuse, and any
     other group holds processes this run did not start: a missed group kill is
     recoverable, a kill of the wrong group is not. An unreaped zombie keeps its pid, so
-    its group is still safe. One window stays open: a signal after ``waitpid`` reaped
-    the child and before ``Popen`` set ``returncode``.
+    its group is still safe. macOS hides a zombie from ``getpgid``, so a non-reaping
+    ``waitid`` (Python 3.13 there) checks that the pid is still this child; while it
+    holds the pid, a group with that id is one the child created. One window stays
+    open: a signal after ``waitpid`` reaped the child and before ``Popen`` set
+    ``returncode``.
 
     A child that leads no group, or names the caller's group, is not a state ``run``
     can create, so that refusal writes a note to stderr after ``child.kill()``.
@@ -127,7 +130,15 @@ def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> Non
         cancel.defer()
         with contextlib.suppress(OSError):  # ESRCH: gone; EPERM: only zombies left
             if child.returncode is None:
-                pgid, own = os.getpgid(child.pid), os.getpgrp()
+                own = os.getpgrp()
+                try:
+                    pgid = os.getpgid(child.pid)
+                except ProcessLookupError:
+                    if not (hasattr(os, "waitid") and hasattr(os, "WNOWAIT")):
+                        raise  # without WNOWAIT, waitid would reap the child
+                    if os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None:
+                        raise
+                    pgid = child.pid
                 if pgid == child.pid != own:
                     os.killpg(pgid, signal.SIGKILL)
                 else:

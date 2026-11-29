@@ -143,6 +143,34 @@ class TestKillChildGroupGuard:
         finally:
             child.wait(timeout=10)
 
+    @pytest.mark.skipif(not os.path.exists("/proc/self/stat"), reason="reads /proc")
+    @pytest.mark.skipif(not hasattr(os, "WNOWAIT"), reason="needs os.waitid with WNOWAIT")
+    def test_a_zombie_leader_hidden_from_getpgid_still_gets_the_group_kill(
+        self, scripts, monkeypatch
+    ):
+        """macOS: ``getpgid`` raises for an unreaped zombie, and ``waitid`` must not reap it."""
+        signals = scripts[0]._signals
+        calls: list[tuple[int, bool]] = []
+        monkeypatch.setattr(
+            signals.os, "killpg", lambda pgid, _sig: calls.append((pgid, _is_zombie(pgid)))
+        )
+        child = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+        try:
+            deadline = time.monotonic() + 10
+            while not _is_zombie(child.pid) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert _is_zombie(child.pid)
+
+            def hidden(_pid):
+                raise ProcessLookupError
+
+            monkeypatch.setattr(signals.os, "getpgid", hidden)
+            with signals.Cancellation() as cancel:
+                signals.kill_child(child, cancel)
+            assert calls == [(child.pid, True)]  # still unreaped when the group kill ran
+        finally:
+            child.wait(timeout=10)
+
     def test_a_live_group_leader_gets_the_group_kill(self, scripts, monkeypatch):
         """The guard lets a live leader through; the group kill itself is stubbed."""
         signals = scripts[0]._signals
