@@ -86,6 +86,23 @@ def test_empty_trigger_fails(tree: Path, capsys: pytest.CaptureFixture[str]) -> 
 # ---------------------------------------------------------------------------
 
 
+def test_scenario_override_under_the_case_tree_passes(tree: Path) -> None:
+    _skill(
+        tree,
+        "renamed",
+        _routing(
+            role="explicit-only",
+            invoker="user",
+            trigger="t",
+            user_facing=True,
+            rationale="Explicit only; cases live under a different directory name.",
+            scenario="evals/skills/renamed-alt",
+        ),
+    )
+
+    assert gate.validate_skill_routing_roles(tree) is True
+
+
 def test_scenario_override_under_tests_evals_passes(tree: Path) -> None:
     _skill(
         tree,
@@ -270,7 +287,8 @@ def test_reachability_counted_by_declaration_for_user_and_harness(tree: Path) ->
 
 def test_scenario_coverage_counts_only_present_files(tree: Path) -> None:
     _report_catalog(tree)
-    _scenario_file(tree, "tests/evals/skill-scenarios/build.json")
+    _scenario_file(tree, "evals/skills/build/S1/prompt.md")
+    (tree / "evals" / "skills" / "report").mkdir(parents=True)
 
     _skills, _findings, evidence = gate.survey(tree)
 

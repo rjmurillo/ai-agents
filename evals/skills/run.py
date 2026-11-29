@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Run converted skill cases through `claude plugin eval` from a scratch plugin root.
+
+The host reads cases only from below the plugin root, and `src/claude` is a shipped plugin, so
+cases must not live there. This wrapper copies the plugin and `evals/skills/` cases into a
+throwaway root, runs the host on it, and appends one line to `evals/skills/ledger.jsonl`.
+
+The plugin and case copy is `build_scratch_root` from the skillopt skill. This file adds only the
+repo-specific steps: repo-local skills the cases name, and the `--only` prune.
+
+Every pass carries `--no-publish`, `--max-cost-usd`, and `--judge-model`. Publishing to claude.ai
+is the host default, so this wrapper refuses to build a command line without the flag.
+
+    python3 evals/skills/run.py --out ~/src/scratch/plugin-eval/p1 --max-cost-usd 1.00 \
+        --judge-model haiku --stage 0 --kind trust -- --case 'autoplan.R*' --runs 1
+
+Host flags such as `--case` and `--runs` go after `--`; the wrapper forwards only what follows it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+REPO = Path(__file__).resolve().parents[2]
+CASES = Path(__file__).resolve().parent
+LEDGER = CASES / "ledger.jsonl"
+PLUGIN = REPO / "src" / "claude"
+EXIT_OK = 0
+EXIT_CONFIG = 2
+EXIT_EXTERNAL = 3
+PASS_TIMEOUT_SECONDS = 2 * 60 * 60
+
+
+def _skillopt() -> Any:
+    """Import the skillopt plugin-eval adapter, which ships beside its skill, not as a package."""
+    scripts = str(PLUGIN / "skills" / "skillopt" / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import _skillopt_plugin_eval
+
+    return _skillopt_plugin_eval
+
+
+def build_root(
+    repo: Path, work: Path, cases: Path | None = None, only: list[str] | None = None
+) -> Path:
+    """Copy the plugin, the repo-local skills the cases name, and the cases into *work*/root."""
+    cases = cases or repo / "evals" / "skills"
+    plugin = repo / "src" / "claude"
+    if work.resolve().is_relative_to(repo.resolve()) and ".project-toolkit/scratch" not in str(
+        work
+    ):
+        raise ValueError("--out must be outside the repository (or under .project-toolkit/scratch)")
+    with tempfile.TemporaryDirectory() as staging:
+        staged = Path(staging) / "cases"
+        shutil.copytree(
+            cases, staged, ignore=shutil.ignore_patterns("*.jsonl", "*.py", "*.json", "__pycache__")
+        )
+        root: Path = _skillopt().build_scratch_root(plugin, staged, work)
+    for case_skill in sorted(p for p in cases.iterdir() if p.is_dir()):
+        if (plugin / "skills" / case_skill.name).is_dir():
+            continue
+        local = repo / ".claude" / "skills" / case_skill.name
+        if local.is_dir() and not local.is_symlink():
+            shutil.copytree(
+                local,
+                root / "skills" / case_skill.name,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+            )
+    if only:
+        keep = {Path(o) for o in only}
+        for prompt in sorted((root / "evals").rglob("prompt.md")):
+            case_dir = prompt.parent
+            if case_dir.relative_to(root / "evals") not in keep:
+                shutil.rmtree(case_dir)
+        missing = [o for o in only if not (root / "evals" / o / "prompt.md").is_file()]
+        if missing:
+            raise ValueError(f"--only names no case: {missing}")
+    return root
+
+
+def build_command(
+    root: Path, out: Path, *, max_cost: float, judge_model: str, extra: list[str]
+) -> list[str]:
+    """The host command line. Refuses a missing ceiling or judge model, always adds --no-publish."""
+    if max_cost <= 0:
+        raise ValueError("--max-cost-usd must be above 0")
+    if not judge_model:
+        raise ValueError("--judge-model is required")
+    if "--publish-report" in extra:
+        raise ValueError("--publish-report is not allowed")
+    return [
+        "claude",
+        "plugin",
+        "eval",
+        str(root),
+        "--trust-plugin",
+        "--no-publish",
+        "--max-cost-usd",
+        f"{max_cost:.2f}",
+        "--judge-model",
+        judge_model,
+        "--output-dir",
+        str(out),
+        "--json",
+        str(out / "result.json"),
+        *extra,
+    ]
+
+
+def sum_costs(result: dict[str, Any]) -> tuple[float, float]:
+    """(sum of per-run costUsd + judgeCostUsd, reported top-level costUsd)."""
+    total = 0.0
+    for case in result.get("cases", []):
+        for runs in case.get("arms", {}).values():
+            for run in runs:
+                total += float(run.get("costUsd") or 0) + float(run.get("judgeCostUsd") or 0)
+    return round(total, 6), float(result.get("costUsd") or 0)
+
+
+def cumulative(ledger: Path) -> float:
+    if not ledger.exists():
+        return 0.0
+    last = 0.0
+    for line in ledger.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            last = float(json.loads(line).get("cumulative_usd", last))
+    return last
+
+
+def append_ledger(ledger: Path, entry: dict[str, Any]) -> dict[str, Any]:
+    entry = {**entry, "cumulative_usd": round(cumulative(ledger) + float(entry["cost_usd"]), 6)}
+    with ledger.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+    return entry
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--out", type=Path, required=True, help="scratch directory, outside git")
+    parser.add_argument("--max-cost-usd", type=float, required=True)
+    parser.add_argument("--judge-model", required=True)
+    parser.add_argument("--stage", type=int, required=True)
+    parser.add_argument("--kind", choices=["baseline", "trust", "candidate"], required=True)
+    parser.add_argument("--note", default="", help="free text for the ledger line")
+    parser.add_argument("--skill", default="*", help="ledger label")
+    parser.add_argument(
+        "--only",
+        action="append",
+        default=None,
+        help="keep only this case dir (skill/id); repeatable",
+    )
+    parser.add_argument("--dry-run", action="store_true", help="build the root, print the command")
+    parser.add_argument("host_args", nargs="*", help="extra host flags after --")
+    args = parser.parse_args(argv)
+    out = args.out.expanduser().resolve()
+    try:
+        root = build_root(REPO, out, only=args.only)
+        out.mkdir(parents=True, exist_ok=True)
+        cmd = build_command(
+            root,
+            out,
+            max_cost=args.max_cost_usd,
+            judge_model=args.judge_model,
+            extra=args.host_args,
+        )
+    except (ValueError, OSError) as exc:
+        print(f"config error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    print(" ".join(cmd))
+    if args.dry_run:
+        return EXIT_OK
+    started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    proc = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=PASS_TIMEOUT_SECONDS,
+        check=False,
+    )
+    (out / "stdout.txt").write_text(proc.stdout, encoding="utf-8")
+    (out / "stderr.txt").write_text(proc.stderr, encoding="utf-8")
+    result_path = out / "result.json"
+    result: dict[str, Any] = {}
+    if result_path.exists():
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+    per_run, top = sum_costs(result)
+    # No result JSON means the spend is unknown. Log the ceiling so the total never undercounts.
+    cost = per_run if result else args.max_cost_usd
+    entry = append_ledger(
+        LEDGER,
+        {
+            "pass_id": out.name,
+            "utc": started,
+            "stage": args.stage,
+            "skill": args.skill,
+            "kind": args.kind,
+            "command": " ".join(cmd[:3] + cmd[4:])
+            .replace(str(REPO) + "/", "")
+            .replace(str(out), "<out>"),
+            "runs": sum(
+                len(r) for c in result.get("cases", []) for r in c.get("arms", {}).values()
+            ),
+            "ablation": result.get("suite", {}).get("ablation"),
+            "cost_usd": cost,
+            "reported_cost_usd": top,
+            "partial": bool(result.get("partial", not result)),
+            "partial_reason": result.get("partialReason"),
+            "exit_code": proc.returncode,
+            "served_model": None,
+            "note": args.note,
+        },
+    )
+    print(f"exit={proc.returncode} cost={cost} reported={top} cumulative={entry['cumulative_usd']}")
+    return EXIT_OK if proc.returncode == 0 else EXIT_EXTERNAL
+
+
+if __name__ == "__main__":
+    sys.exit(main())
