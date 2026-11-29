@@ -119,16 +119,16 @@ skill's tables.
 
 ## File ownership
 
-To decide which file owns an analysis or where a finding came from (UPSTREAM, LOCAL, VENDOR, UNKNOWN), before modifying a validator or linter, read [references/analysis-provenance.md](references/analysis-provenance.md).
+To classify who owns a validator, linter, or configuration file (UPSTREAM, LOCAL, VENDOR, UNKNOWN) before you modify it, read [references/analysis-provenance.md](references/analysis-provenance.md).
 
 ## Scripts
 
 | Script | Purpose | Exit codes |
 |--------|---------|------------|
 | `classify_lineage.py` | Loops, independence, authority, verdict, violations | `0` classified, `1` violation or failed claim, `2` bad input |
-| `check_provenance.py` | File ownership category and evidence (see the reference) | `0` determined, `1` script error |
+| `check_provenance.py` | File ownership category and evidence (see the reference) | `0` determined, `1` target not found, `2` bad arguments |
 
-Exit `0` means classified, not passed. `NO_VERIFIED_EVIDENCE` exits `0`, even
+For `classify_lineage.py`, exit `0` means classified, not passed. `NO_VERIFIED_EVIDENCE` exits `0`, even
 under `--promotion` with every item rejected. A promotion gate must also require
 a `CORROBORATED` or `SINGLE_LOOP` verdict and an empty `rejected` list.
 
