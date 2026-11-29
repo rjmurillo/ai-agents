@@ -42,8 +42,8 @@ Exit codes follow ADR-035:
 | --- | --- |
 | 0 | Success |
 | 1 | Logic error |
-| 2 | Config error |
-| 3 | External failure |
+| 2 | Config or usage error |
+| 3 | External failure, including a missing PR, issue, or milestone. `Error.Type` is `NotFound` for a missing object |
 | 4 | Auth error |
 
 Some scripts add their own meaning to a code. For example, `triage_red_check.py` exits `0` when the check is green on main, `1` when it is red on main, and `3` when it cannot tell.
@@ -112,7 +112,7 @@ In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run w
 - A reply to a review thread does not resolve it. When the thread is yours to resolve (bot-authored, or explicitly approved), call `resolve_pr_review_thread.py` after the reply. See [`pr-comment-responder`](pr-comment-responder.md).
 - Post several reactions with batch mode in `add_comment_reaction.py`, not one call each.
 - Use `--marker` on `post_issue_comment.py` to avoid duplicate comments.
-- `mergeStateStatus: blocked` is a cached field. Run `why_pr_blocked.py` first.
+- `mergeStateStatus: blocked` is a cached field. Run `why_pr_blocked.py` first. It names failing or missing required checks, unresolved threads, merge conflicts, and a review requesting changes. It counts that review only when the base branch has a `pull_request` ruleset rule. It does not read classic branch protection or required approval counts.
 
 To test a workflow locally with `act`, the skill bundles `test_workflow_locally.py`:
 

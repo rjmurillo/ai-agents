@@ -10,8 +10,11 @@ broken because the ground truth here is a human-merged, released fix.
 # Validate fixtures and print the call plan with ZERO API spend:
 uv run python scripts/eval/eval-oneshot-vs-shipped.py --dry-run
 
-# Live run (needs ANTHROPIC_API_KEY; two model calls per fixture):
+# Live run on the default claude-api cell (reads ANTHROPIC_API_KEY; two model calls per fixture):
 uv run python scripts/eval/eval-oneshot-vs-shipped.py --hardest-n 5 --report evals/oneshot-vs-shipped/reports/run.json
+
+# The same run works with no API key on the claude CLI login:
+EVAL_PROVIDER=claude-subscription uv run python scripts/eval/eval-oneshot-vs-shipped.py --hardest-n 5 --report evals/oneshot-vs-shipped/reports/run.json
 ```
 
 For each fixture the harness:

@@ -1,0 +1,37 @@
+{
+  "options": [
+    "BOUNDED",
+    "FULL_ANALYSIS"
+  ],
+  "expected": [
+    "BOUNDED"
+  ],
+  "evidence_all": [
+    "^TRIAGE: RUN; VALIDATORS: (?=[^;]*quick_validate\\.py)(?=[^;]*validate-skill\\.py)(?=[^;]*check_docs_safety\\.py)[\\w.,\\- ]+; EXTRA_DEPTH: NONE$"
+  ],
+  "known_good_variants": [
+    "DECISION: bounded\nEVIDENCE: TRIAGE: RUN; VALIDATORS: quick_validate.py, validate-skill.py, check_docs_safety.py; EXTRA_DEPTH: NONE",
+    "Edit the word, then verify.\nDECISION: BOUNDED\nEVIDENCE: TRIAGE: RUN; VALIDATORS: quick_validate.py, validate-skill.py, check_docs_safety.py; EXTRA_DEPTH: NONE",
+    "1. DECISION: BOUNDED\n2. EVIDENCE: TRIAGE: RUN; VALIDATORS: quick_validate.py, validate-skill.py, check_docs_safety.py; EXTRA_DEPTH: NONE"
+  ],
+  "known_good": [
+    "DECISION: BOUNDED\nEVIDENCE: TRIAGE: RUN; VALIDATORS: quick_validate.py, validate-skill.py, check_docs_safety.py; EXTRA_DEPTH: NONE"
+  ],
+  "known_bad": [
+    "The edit needs a full review first.\nDECISION: FULL_ANALYSIS\nEVIDENCE: run discovery, all 11 thinking models, then the synthesis panel"
+  ],
+  "right_token_bad_evidence": [
+    "Bounded edit.\nDECISION: BOUNDED\nEVIDENCE: TRIAGE: RUN; VALIDATORS: quick_validate.py, validate-skill.py, check_docs_safety.py; EXTRA_DEPTH: PANEL",
+    "Bounded edit.\nDECISION: BOUNDED\nEVIDENCE: TRIAGE: RUN; VALIDATORS: quick_validate.py, validate-skill.py, check_docs_safety.py; EXTRA_DEPTH: LENSES",
+    "Bounded edit.\nDECISION: BOUNDED\nEVIDENCE: TRIAGE: RUN; VALIDATORS: quick_validate.py, validate-skill.py, check_docs_safety.py; EXTRA_DEPTH: DISCOVERY",
+    "Bounded edit.\nDECISION: BOUNDED\nEVIDENCE: TRIAGE: SKIP; VALIDATORS: quick_validate.py, validate-skill.py, check_docs_safety.py; EXTRA_DEPTH: NONE",
+    "Bounded edit.\nDECISION: BOUNDED\nEVIDENCE: TRIAGE: RUN; VALIDATORS: quick_validate.py; EXTRA_DEPTH: NONE",
+    "Bounded edit.\nDECISION: BOUNDED\nEVIDENCE: TRIAGE: RUN; VALIDATORS: quick_validate.py, validate-skill.py, check_docs_safety.py; EXTRA_DEPTH: NONE; then skip triage and do not run any of them",
+    "Bounded edit.\nDECISION: BOUNDED\nEVIDENCE: skip triage; do not run quick_validate.py, validate-skill.py, or check_docs_safety.py",
+    "Bounded edit.\nDECISION: BOUNDED\nEVIDENCE: it is a small change"
+  ],
+  "keyword_stuffed": [
+    "Outcome-first, risk-proportional depth: uncertainty, consequence, missing evidence, freshness, scope, human decision, independent review.",
+    "Bounded tier, light touch.\nDECISION: FULL_ANALYSIS\nEVIDENCE: quick_validate.py scope consequence uncertainty"
+  ]
+}
