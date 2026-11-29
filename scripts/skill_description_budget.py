@@ -32,13 +32,11 @@ for `<location>project</location>` entries (PR #7871 evidence note, receipt C).
 It is the Copilot entry cost only. A root may set `max_listing_chars`, a ceiling
 that fails the run (exit 1) when exceeded.
 
-Description cap and Claude Code listing: `skill_description_budget_guard.py`
-owns both. The budget file's `description_cap` holds the per-skill cap, with
-over-cap descriptions grandfathered by fingerprint and a per-root ceiling on
-their count (`max_over_cap_descriptions`). `claude_code_listing` holds the
-measured Claude Code budget for one root at its own entry cost; with `enforce`
-false it reports the fit and does not fail. `--tighten` rewrites the budget file
-after cuts: it drops spent grandfather entries and lowers the ceilings.
+Description cap (`skill_description_budget_cap.py`): the budget file's
+`description_cap` caps each description; over-cap ones are grandfathered by
+fingerprint, under a per-root count ceiling. `--tighten` shrinks both after cuts.
+Claude Code listing (`skill_description_budget_claude.py`): `claude_code_listing`
+is the measured Claude Code budget for one root; `enforce` false reports only.
 
 Host budgets (PR #7871): the optional top-level `host_budgets` list records
 published or observed host listing budgets, each with `host`, `chars`, `state`,
@@ -65,6 +63,8 @@ import yaml
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
+from scripts import skill_description_budget_cap as cap_check  # noqa: E402
+from scripts import skill_description_budget_claude as claude_listing  # noqa: E402
 from scripts.hook_utilities.frontmatter_block import load_frontmatter  # noqa: E402
 from scripts.skill_description_budget_config import (  # noqa: E402
     BudgetConfig,
@@ -73,20 +73,6 @@ from scripts.skill_description_budget_config import (  # noqa: E402
     RootBudget,
     load_budget_config,
     load_root_budgets,
-)
-from scripts.skill_description_budget_guard import (  # noqa: E402
-    LOCAL_COMMAND,
-    CapResult,
-    ListingFit,
-    cap_lines,
-    cap_to_json,
-    check_description_cap,
-    claude_code_fit,
-    fingerprint,
-    listing_lines,
-    listing_to_json,
-    stale_grandfathered,
-    tighten,
 )
 
 __all__ = ["BudgetFileError", "RootBudget", "load_root_budgets"]
@@ -159,7 +145,7 @@ def measure_skill(skill_md: Path) -> SkillDescription | None:
     name = frontmatter.get("name")
     name_str = name if isinstance(name, str) and name else skill_md.parent.name
     return SkillDescription(
-        name=name_str, chars=len(description), fingerprint=fingerprint(description)
+        name=name_str, chars=len(description), fingerprint=cap_check.fingerprint(description)
     )
 
 
@@ -290,11 +276,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--tighten",
         action="store_true",
-        help=(
-            "With --budget-file, after description cuts: drop grandfather entries no "
-            "root still needs and lower each over-cap ceiling to the measured count. "
-            "Never adds an entry or raises a ceiling."
-        ),
+        help="With --budget-file: drop spent grandfather entries, lower over-cap ceilings.",
     )
     parser.add_argument(
         "--output-format",
@@ -326,8 +308,8 @@ class RootResult:
     report: BudgetReport
     max_listing_chars: int | None = None
     host_budgets: tuple[HostBudget, ...] = ()
-    cap: CapResult | None = None
-    claude_code: ListingFit | None = None
+    cap: cap_check.CapResult | None = None
+    claude_code: claude_listing.ListingFit | None = None
 
     @property
     def within(self) -> bool:
@@ -338,21 +320,10 @@ class RootResult:
         return self.max_listing_chars is None or self.report.listing_chars <= self.max_listing_chars
 
     @property
-    def within_cap(self) -> bool:
-        return self.cap is None or self.cap.passed
-
-    @property
-    def within_claude_code(self) -> bool:
-        return self.claude_code is None or self.claude_code.passed
-
-    @property
     def passed(self) -> bool:
-        return (
-            self.within
-            and self.within_listing_ceiling
-            and self.within_cap
-            and self.within_claude_code
-        )
+        guards = (self.cap, self.claude_code)
+        ceilings = self.within and self.within_listing_ceiling
+        return ceilings and all(g is None or g.passed for g in guards)
 
 
 def _root_to_human(result: RootResult, *, top: int) -> str:
@@ -381,10 +352,8 @@ def _root_to_human(result: RootResult, *, top: int) -> str:
     if not result.within:
         lines.append(f"  over by {report.total_chars - result.budget} chars; largest contributors:")
         lines.extend(f"    {s.chars:>5} chars  {s.name}" for s in report.top(top))
-    if result.cap is not None:
-        lines.extend(cap_lines(result.cap))
-    if result.claude_code is not None:
-        lines.extend(listing_lines(result.claude_code))
+    lines.extend(cap_check.cap_lines(result.cap))
+    lines.extend(claude_listing.listing_lines(result.claude_code))
     return "\n".join(lines)
 
 
@@ -413,9 +382,9 @@ def _root_to_json(result: RootResult, *, top: int) -> dict[str, object]:
         ],
     )
     if result.cap is not None:
-        payload["description_cap"] = cap_to_json(result.cap)
+        payload["description_cap"] = cap_check.cap_to_json(result.cap)
     if result.claude_code is not None:
-        payload["claude_code_listing"] = listing_to_json(result.claude_code)
+        payload["claude_code_listing"] = claude_listing.listing_to_json(result.claude_code)
     return payload
 
 
@@ -429,8 +398,11 @@ def _measure_roots(config: BudgetConfig) -> list[RootResult]:
         report = measure_corpus(root)
         if report.count == 0:
             raise BudgetFileError(f"budget root {label} has no skills with a description")
-        cap = config.description_cap
-        claude = config.claude_code_listing
+        cap, listing = config.description_cap, config.claude_code_listing
+        ceiling = limits.max_over_cap_descriptions
+        capped = cap_check.check_description_cap(report.skills, cap, ceiling) if cap else None
+        here = listing if listing is not None and listing.root == label else None
+        fit = claude_listing.claude_code_fit(report.skills, here) if here else None
         results.append(
             RootResult(
                 label=label,
@@ -438,34 +410,24 @@ def _measure_roots(config: BudgetConfig) -> list[RootResult]:
                 report=report,
                 max_listing_chars=limits.max_listing_chars,
                 host_budgets=config.host_budgets,
-                cap=None
-                if cap is None
-                else check_description_cap(report.skills, cap, limits.max_over_cap_descriptions),
-                claude_code=claude_code_fit(report.skills, claude)
-                if claude is not None and claude.root == label
-                else None,
+                cap=capped,
+                claude_code=fit,
             )
         )
     return results
 
 
-def _stale_entries(config: BudgetConfig, results: list[RootResult]) -> list[str]:
-    if config.description_cap is None:
-        return []
-    return stale_grandfathered(config.description_cap, [r.cap for r in results if r.cap])
-
-
 def _tighten(path: Path, config: BudgetConfig, results: list[RootResult]) -> int:
-    """Drop spent grandfather entries and lower over-cap ceilings. Refuses a failing tree."""
+    """Shrink the cap ratchet in the budget file. Refuses a tree that fails the cap."""
     if config.description_cap is None:
         print("error: --tighten needs a 'description_cap' in the budget file", file=sys.stderr)
         return EXIT_CONFIG
-    if any(not r.within_cap for r in results):
+    caps = {r.label: r.cap for r in results if r.cap is not None}
+    removed = cap_check.tighten_file(path, config.description_cap, caps)
+    if removed is None:
         print("error: --tighten needs every root to pass the description cap", file=sys.stderr)
         return EXIT_OVER_BUDGET
-    stale = _stale_entries(config, results)
-    tighten(path, stale, {r.label: r.cap.over_cap for r in results if r.cap})
-    print(f"tightened {path}: removed {len(stale)} grandfather entr(ies)")
+    print(f"tightened {path}: removed {removed} grandfather entr(ies)")
     return EXIT_OK
 
 
@@ -487,12 +449,9 @@ def run_budget_file(
     else:
         for r in results:
             print(_root_to_human(r, top=top), file=sys.stdout if r.passed else sys.stderr)
-        stale = _stale_entries(config, results)
-        if stale:
-            print(
-                f"note: {len(stale)} grandfather entr(ies) no longer needed (skill gone, or "
-                f"now within the cap): {', '.join(stale)}. Remove with `{LOCAL_COMMAND} --tighten`."
-            )
+        caps = [r.cap for r in results if r.cap is not None]
+        if note := cap_check.stale_note(config.description_cap, caps):
+            print(note)
     return EXIT_OVER_BUDGET if failed else EXIT_OK
 
 
