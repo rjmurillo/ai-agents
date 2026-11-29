@@ -494,3 +494,15 @@ class TestThirdReviewFixes:
         )
         found = workaround_candidates(events)
         assert found and "def-secret" not in found[0].error
+
+
+class TestHyphenatedCredentialFlags:
+    @pytest.mark.parametrize("flag", ["--client-secret", "--db-password", "--access-token"])
+    def test_hyphenated_flag_value_is_masked(self, flag: str) -> None:
+        assert "s3cr3tvalue" not in redact_text(f"deploy {flag} s3cr3tvalue now")
+
+    def test_hyphenated_word_inside_text_is_not_read_as_a_flag(self) -> None:
+        out = redact_text('error: TOKEN="abc\ndef-secret" tail')
+        assert "def-secret" not in out
+        assert "tail" in out
+        assert redact_text("see def-secret here") == "see def-secret here"

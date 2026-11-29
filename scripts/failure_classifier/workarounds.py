@@ -115,7 +115,7 @@ _SECRET_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(://[^\s/:@]+:)[^\s/@]+@"), r"\1" + _REDACTED + "@"),
     (
         re.compile(
-            r"(?im)((?<![\w-])--?(?:password|passwd|token|secret|api[-_]?key)"
+            r"(?im)((?<!\w)--?(?:\w+-)*(?:password|passwd|token|secret|api[-_]?key)"
             r"(?:[ \t=]+|(?=[\"'])))(?!-)" + _SHELL_WORD % ""
         ),
         r"\1" + _REDACTED,
