@@ -377,14 +377,15 @@ class TestMainLabelInput:
         rows = [json.loads(x) for x in out_file.read_text(encoding="utf-8").splitlines()]
         assert [r["id"] for r in rows] == ["R1", "R2"]
 
-    def test_label_input_wins_over_stats(
-        self, mod: Any, env: dict[str, Path], capsys: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize("other_mode", ["--stats", "--check"])
+    def test_label_input_rejects_conflicting_mode(
+        self, mod: Any, env: dict[str, Path], other_mode: str
     ) -> None:
         out_file = env["tmp"] / "li.jsonl"
-
-        run(mod, env, "--label-input", str(out_file), "--stats")
-
-        assert json.loads(capsys.readouterr().out) == {"label_input": 2}
+        with pytest.raises(SystemExit) as exc:
+            run(mod, env, "--label-input", str(out_file), other_mode)
+        assert exc.value.code == 2
+        assert not out_file.exists()
 
 
 class TestMainErrors:

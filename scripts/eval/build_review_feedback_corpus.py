@@ -211,9 +211,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--dump", type=Path, required=True, help="dump from the miner")
     parser.add_argument("--out-dir", type=Path, required=True, help="private corpus directory")
-    parser.add_argument("--check", action="store_true", help="compare, write nothing")
-    parser.add_argument("--stats", action="store_true", help="print the funnel, write nothing")
-    parser.add_argument("--label-input", type=Path, help="write unlabeled rows with text here")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="compare, write nothing")
+    mode.add_argument("--stats", action="store_true", help="print the funnel, write nothing")
+    mode.add_argument("--label-input", type=Path, help="write unlabeled rows with text here")
     parser.add_argument(
         "--label-key", default="theme", help="a row needs labeling when this key is missing"
     )

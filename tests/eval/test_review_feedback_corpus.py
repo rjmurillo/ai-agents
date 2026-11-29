@@ -155,7 +155,7 @@ class TestThreadRows:
         assert got["title"] == "pr 6000"
         assert got["disposition"] == "accepted"
 
-    def test_a_rejecting_reply_from_another_human_blocks_acceptance(self, mod: Any) -> None:
+    def test_author_fix_sha_takes_precedence_over_another_human_reply(self, mod: Any) -> None:
         t = thread(
             comment(BOT, "finding", 1),
             comment("bob", "False positive, generated copy."),

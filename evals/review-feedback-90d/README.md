@@ -232,10 +232,10 @@ uv run python -m scripts.eval.replay_review_feedback_checks
 
 Compare the result with `replay-results.json`. The baseline checker source
 comes from the initial study checkout, commit `df26bfb7520b4dd61cf3fc7375280ec6d0bb7be0`
-(2026-11-29). Baseline source SHA-256 fingerprints:
-
-- `same_pr.py`: `f8b2789974ad6a351ae0780fc9392d8ea0456f8b162d4ac80e5b20b1508e3969`
-- `io_portability_rules.py`: `799b9ac524d3da9db268b3861ab864a9cb5afcf5212e5076af6a8358cce3395b`
+(2026-11-29). The runner pins SHA-256 fingerprints for `same_pr.py` and
+`io_portability_rules.py` in `BASELINE_DIGESTS`. It exits 2 if either checker
+changes or if it cannot read the case input. The exit-code experiment has
+positive and negative control tests for both arms.
 
 The corpus builder accepts a mined dump and labels in a private output
 directory. It joins labels by URL and by key, preserving labels carried from

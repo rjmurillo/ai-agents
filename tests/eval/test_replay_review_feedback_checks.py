@@ -1,6 +1,10 @@
 """Check the replay experiment definitions without calling historical code."""
 
+import hashlib
+import json
 import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -70,3 +74,67 @@ def test_replay_counts_hits_misses_and_unavailable(monkeypatch: pytest.MonkeyPat
             "unavailable": 1,
         }
     }
+
+
+@pytest.mark.parametrize(
+    ("changed_script", "documented_code", "expected"),
+    [
+        (True, 0, (True, True)),
+        (False, 0, (False, True)),
+        (False, 2, (False, False)),
+    ],
+)
+def test_exit_code_replay_positive_and_negative_controls(
+    monkeypatch: pytest.MonkeyPatch,
+    changed_script: bool,
+    documented_code: int,
+    expected: tuple[bool, bool],
+) -> None:
+    doc = (
+        "Run `tools/cli.py`.\n\n## Exit Codes\n\n| Code | Meaning |\n"
+        f"| --- | --- |\n| {documented_code} | result |\n"
+    )
+
+    def git(*args: str) -> str:
+        if "--unified=0" in args:
+            return "@@ -0,0 +1,7 @@\n"
+        assert "--name-only" in args
+        return "tools/cli.py\n" if changed_script else ""
+
+    def source(_sha: str, path: str) -> str:
+        assert path == "tools/cli.py"
+        return "def main():\n    return 2\n"
+
+    monkeypatch.setattr(replay, "git", git)
+    monkeypatch.setattr(replay, "source", source)
+    row = {"path": "README.md", "commit": "a" * 40, "merge_base": "b" * 40, "line": 7}
+    assert replay.exit_code_hits(row, doc) == expected
+
+
+def test_baseline_digest_refuses_changed_checker(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "checker.py"
+    path.write_bytes(b"original")
+    monkeypatch.setattr(replay, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        replay, "BASELINE_DIGESTS", {"checker.py": hashlib.sha256(b"original").hexdigest()}
+    )
+    replay.check_baseline()
+    path.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="baseline checker changed"):
+        replay.check_baseline()
+
+
+def test_main_distinguishes_config_and_unavailable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "cases.jsonl"
+    monkeypatch.setattr(replay, "check_baseline", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["replay", "--cases", str(path)])
+    assert replay.main() == 2
+    assert "error:" in capsys.readouterr().err
+    path.write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(replay, "replay", lambda rows: {"test": {"rows": 1, "unavailable": 1}})
+    assert replay.main() == 1
+    assert json.loads(capsys.readouterr().out) == {"test": {"rows": 1, "unavailable": 1}}

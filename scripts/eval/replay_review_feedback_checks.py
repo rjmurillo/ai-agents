@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import re
 import subprocess
@@ -25,6 +26,21 @@ CASES = ROOT / "evals" / "review-feedback-90d" / "replay-cases.jsonl"
 WINDOW = 3
 SHA = re.compile(r"[a-f0-9]{40}")
 HUNK = re.compile(r"^@@ .*? \+(\d+)(?:,(\d+))? @@", re.M)
+BASELINE_DIGESTS = {
+    "src/claude/skills/doc-accuracy/scripts/same_pr.py": (
+        "f8b2789974ad6a351ae0780fc9392d8ea0456f8b162d4ac80e5b20b1508e3969"
+    ),
+    "scripts/validation/io_portability_rules.py": (
+        "799b9ac524d3da9db268b3861ab864a9cb5afcf5212e5076af6a8358cce3395b"
+    ),
+}
+
+
+def check_baseline() -> None:
+    for path, expected in BASELINE_DIGESTS.items():
+        actual = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+        if actual != expected:
+            raise ValueError(f"baseline checker changed: {path}")
 
 
 def _doc_checker() -> ModuleType:
@@ -184,8 +200,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cases", type=Path, default=CASES)
     args = parser.parse_args()
-    rows = [json.loads(line) for line in args.cases.read_text(encoding="utf-8").splitlines()]
-    results = replay(rows)
+    try:
+        check_baseline()
+        rows = [json.loads(line) for line in args.cases.read_text(encoding="utf-8").splitlines()]
+        results = replay(rows)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     print(json.dumps(results, indent=2))
     return int(any(counts.get("unavailable", 0) for counts in results.values()))
 
