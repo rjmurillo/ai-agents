@@ -331,12 +331,7 @@ def run_ruff(
         # Timeout (-1 plus the marker), missing ruff, a signal death, or a
         # ruff usage error. Show what ruff wrote so the failure is diagnosable.
         _print_signal_diagnostic("ruff", returncode, stderr)
-        if stdout.strip():
-            print(
-                f"ruff partial stdout (first {_PARTIAL_OUTPUT_LIMIT} chars):\n"
-                f"{stdout[:_PARTIAL_OUTPUT_LIMIT]}",
-                file=sys.stderr,
-            )
+        _print_partial_stdout("ruff", stdout)
         return EXIT_EXTERNAL
     if returncode == 0:
         print(f"Ruff ratchet passed for {len(files)} changed Python file(s).")
