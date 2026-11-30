@@ -12,6 +12,7 @@ updates:
       - "/"
       - "/build/plugin-scanner"
       - "/packages/semantic-hooks"
+      - "/scripts/ci/anti_slop_rules"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 0

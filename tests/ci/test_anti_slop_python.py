@@ -37,6 +37,23 @@ def choose(a, b):
     assert counts["py:ruff:C901"] == 0
 
 
+def test_index_symlink_is_excluded_in_text_link_checkout(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "core.symlinks", "false")
+    (tmp_path / "link.py").write_text("target.py", encoding="utf-8")
+    blob = run(
+        ["git", "hash-object", "-w", "link.py"],
+        cwd=tmp_path,
+        env=git_environment(),
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    _git(tmp_path, "update-index", "--add", "--cacheinfo", f"120000,{blob},link.py")
+
+    assert anti_slop_python._paths(tmp_path, None) == []
+
+
 def test_upstream_complexity_rule(tmp_path: Path) -> None:
     source = "def extreme(value):\n"
     source += "".join(

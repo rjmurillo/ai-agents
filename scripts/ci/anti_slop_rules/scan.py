@@ -15,8 +15,6 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from scb_check.resources import load_rule_severities, rules_file
-
 _RULE_SUMMARY = re.compile(r"effectiveRuleCount=(\d+),skippedRuleCount=(\d+)")
 _FILE_SUMMARY = re.compile(r"scannedFileCount=(\d+),skippedFileCount=(\d+)")
 
@@ -80,6 +78,9 @@ def _count_batch(binary: str, rules: Path, batch: list[str], counts: Counter[str
 
 def scan(batches: list[list[str]]) -> dict[str, int]:
     """Count the exact upstream rule IDs supplied by scb-check."""
+    # This dependency belongs to the isolated project, not the root environment.
+    from scb_check.resources import load_rule_severities, rules_file
+
     binary = shutil.which("ast-grep", path=str(Path(sys.executable).parent))
     if binary is None:
         raise RuntimeError("ast-grep is missing from the locked scb-check environment")

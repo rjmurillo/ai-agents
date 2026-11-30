@@ -83,7 +83,7 @@ def test_every_configured_rule_can_report(repo: Path, oxlint: None) -> None:
 
     counts = lint.scan(repo)
 
-    assert len(counts) == 31
+    assert len(counts) == 30
     assert all(count > 0 for count in counts.values()), counts
 
 
@@ -94,6 +94,15 @@ def test_tracked_scope_and_clean_upstream_code(repo: Path, oxlint: None) -> None
     _write(repo, "untracked.ts", "Reflect.get(owner, key);", track=False)
 
     assert not any(lint.scan(repo).values())
+
+
+def test_constants_filename_satisfies_both_factory_rules(repo: Path, oxlint: None) -> None:
+    _write(repo, "packages/ai-agents-cli/src/constants.ts", 'export const VALUE = "hello";')
+
+    counts = lint.scan(repo)
+
+    assert counts["ts/factory/filename-match-export"] == 0
+    assert counts["ts/factory/constants-file-organization"] == 0
 
 
 def test_untracked_test_does_not_hide_missing_test(repo: Path, oxlint: None) -> None:
@@ -168,7 +177,7 @@ def test_empty_scope_needs_no_node_modules(repo: Path, monkeypatch: pytest.Monke
 
     counts = lint.scan(repo)
 
-    assert len(counts) == 31
+    assert len(counts) == 30
     assert not any(counts.values())
 
 

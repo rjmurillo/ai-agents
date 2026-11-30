@@ -14,6 +14,9 @@ local `factory/oxlint-plugin.cjs` registers the upstream registry with Oxlint.
 The published npm package also installs plugins and configurations for Next.js,
 React, Jest and ESLint, which the custom rules do not import.
 
-The local `oxlint.json` selects all 18 generic Anti-slop rules, its native
+The local `oxlint.json` selects 17 generic Anti-slop rules, its native
 Oxlint dependency, and the 12 framework-independent Factory rules. The
-Effect, React, API-route and Jest rule groups are not enabled.
+Effect, React, API-route and Jest rule groups are not enabled. The upstream
+dictionary rule is disabled because its alias analysis can recurse without
+termination. Factory's filename rule uses its published `ignoredFiles`
+option for `constants.ts` and `constants.tsx`.

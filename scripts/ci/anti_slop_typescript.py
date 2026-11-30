@@ -34,7 +34,7 @@ _DISABLE_DIRECTIVE = re.compile(rb"(?://|/\*)\s*(?:eslint|oxlint)-disable\b")
 
 
 def _source_paths(repo_root: Path) -> list[str]:
-    paths = tracked_files(repo_root, _GLOBS)
+    paths = tracked_files(repo_root, _GLOBS, regular_only=True)
     if paths is None:
         raise RuntimeError("Could not enumerate tracked JavaScript and TypeScript files")
     return [p for p in paths if p not in _THIRD_PARTY and not p.startswith(_VENDOR_PREFIX)]

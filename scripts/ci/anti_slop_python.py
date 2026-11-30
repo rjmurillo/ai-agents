@@ -40,16 +40,14 @@ class ScanError(RuntimeError):
 
 def _paths(repo_root: Path, files: Sequence[str] | None) -> list[str]:
     if files is None:
-        files = tracked_files(repo_root, ("*.py", "*.pyi"))
+        files = tracked_files(repo_root, ("*.py", "*.pyi"), regular_only=True)
     if files is None:
         raise ScanError(f"cannot list tracked Python files in {repo_root}")
     paths = []
     for name in dict.fromkeys(files):
         path = repo_root / name
-        if (
-            path.suffix not in {".py", ".pyi"}
-            or name.startswith(".project-toolkit/security/benchmarks/vulnerable_samples/")
-            or path.is_symlink()
+        if path.suffix not in {".py", ".pyi"} or name.startswith(
+            ".project-toolkit/security/benchmarks/vulnerable_samples/"
         ):
             continue
         if find_symlinked_component(path, repo_root) is not None or not path.is_file():

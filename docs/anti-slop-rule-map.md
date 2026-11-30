@@ -47,14 +47,21 @@ configuration. The scanner excludes its vendored rule files and third-party
 
 | Rules | Disposition | Reason |
 | --- | --- | --- |
-| `no-array-filter-map`, `no-chained-type-assertions`, `no-conditional-empty-object-spread`, `no-known-value-widening`, `no-module-mocking`, `no-object-parameters`, `no-reduce-accumulator-copy`, `no-reflect-apply`, `no-reflect-get`, `no-runtime-typeof`, `no-shape-in-symbol-names`, `no-unknown-parameters`, `no-unknown-returns`, `no-unknown-type-aliases`, `no-unsafe-dictionary-type`, `no-widen-then-assert`, `require-readable-spacing`, `require-safety-comment-for-type-assertion`, `oxc/no-accumulating-spread` | Adopt as-is | Generic upstream rules apply to the repository's JS/TS code. |
+| `no-array-filter-map`, `no-chained-type-assertions`, `no-conditional-empty-object-spread`, `no-known-value-widening`, `no-module-mocking`, `no-object-parameters`, `no-reduce-accumulator-copy`, `no-reflect-apply`, `no-reflect-get`, `no-runtime-typeof`, `no-shape-in-symbol-names`, `no-unknown-parameters`, `no-unknown-returns`, `no-unknown-type-aliases`, `no-widen-then-assert`, `require-readable-spacing`, `require-safety-comment-for-type-assertion`, `oxc/no-accumulating-spread` | Adopt as-is | Generic upstream rules apply to the repository's JS/TS code. |
+| `no-unsafe-dictionary-type` | Reject | Upstream `shared/dictionary-types.ts` can recurse without termination during generic alias analysis. Keep the pinned source unchanged. |
 | `no-manual-effect-error-tag`, `no-manual-tag-comparison`, `no-manual-tagged-construction`, `no-service-constructor-imports`, `prefer-effect-match` | Reject | These are specifically for Effect, a framework absent from the repository. |
+
+The pinned `no-module-mocking` rule recognizes Jest and Vitest APIs. It does
+not cover Bun's mocking API. The Reflect rules and generic alias rules also
+have upstream AST coverage limits. Use their original behavior and update
+the pin when upstream improves it.
 
 ## Factory ESLint plugin (JS/TS)
 
 | Rules | Disposition | Reason |
 | --- | --- | --- |
-| `enum-file-organization`, `types-file-organization`, `constants-file-organization`, `errors-file-organization`, `test-utils-organization`, `test-file-location`, `filename-match-export`, `no-exported-function-expressions`, `no-exported-string-union-types`, `require-test-files`, `structured-logging`, `no-log-exception-with-throw` | Adopt as-is | General file, interface, test, and logging rules. Existing CLI conventions become baseline debt. |
+| `enum-file-organization`, `types-file-organization`, `constants-file-organization`, `errors-file-organization`, `test-utils-organization`, `test-file-location`, `no-exported-function-expressions`, `no-exported-string-union-types`, `require-test-files`, `structured-logging`, `no-log-exception-with-throw` | Adopt as-is | General file, interface, test, and logging rules. Existing CLI conventions become baseline debt. |
+| `filename-match-export` | Adapt (configuration only) | Use the published `ignoredFiles` option to accept `constants.ts` and `constants.tsx` required by Factory’s constants rule. |
 | `jest-mock-absolute-paths`, `jest-mock-require-actual`, `no-unstable-mock-module` | Reject | These target Jest-specific APIs. The CLI uses Bun. |
 | `require-route-middleware`, `require-v0-route-handle-middleware`, `require-v0-strict-schemas` | Reject | No Next.js or Express application routes. |
 | `require-tsx-test-stories-files`, `restrict-tsx-components`, `no-dynamic-styled-components`, `no-plain-html-text-elements`, `no-use-effect-in-hooks` | Reject | No React or TSX application. |
