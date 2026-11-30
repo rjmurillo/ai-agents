@@ -281,7 +281,11 @@ def _scanned_files() -> list[Path]:
     for directory in _SCANNED_DIRS:
         for path in sorted((_REPO_ROOT / directory).rglob("*.py")):
             relative = path.relative_to(_REPO_ROOT).as_posix()
-            if relative in _ALLOWLIST or "/lib/github_core/" in f"/{relative}":
+            if (
+                relative in _ALLOWLIST
+                or "/lib/github_core/" in f"/{relative}"
+                or "/.venv/" in f"/{relative}"
+            ):
                 continue
             found.append(path)
     return found
