@@ -1,7 +1,7 @@
 ---
 name: push-pr
 version: 1.0.0
-description: "Commit, push, and open a PR on GitHub or ADO with a diff-derived body. Use for `push and open a PR` or `push this branch`. Not pre-ship gates (use ship) or body validation."
+description: "Commit, push, and open a PR on GitHub or ADO with a diff-derived body. Use for `push and open a PR` or `push this branch`. Not pre-ship gates (use ship) or validation (use validate-pr-description)."
 license: Apache-2.0
 # Security note: python3 -I is the identity-hardened form.
 # az is deliberately NOT granted. A prefix grant cannot limit its flags, so each ADO create prompts.
