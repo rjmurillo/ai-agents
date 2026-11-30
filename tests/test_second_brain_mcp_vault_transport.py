@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -17,7 +18,14 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
 from scripts.second_brain_mcp.client import HindsightClient, Settings
-from scripts.second_brain_mcp.server import MAX_HTTP_BODY_BYTES, build_server, http_app
+from scripts.second_brain_mcp.policy import prohibited_retention
+from scripts.second_brain_mcp.server import (
+    MAX_HTTP_BODY_BYTES,
+    CredentialLogFilter,
+    build_server,
+    http_app,
+    sanitize_protocol_frame,
+)
 from scripts.second_brain_mcp.service import SecondBrain
 from tests.second_brain_mcp_helpers import (
     DOC,
@@ -381,3 +389,32 @@ def test_short_development_key_preserves_mcp_envelopes() -> None:
                             assert len((await session.list_tools()).tools) == 6
 
     asyncio.run(verify())
+
+
+def test_defense_in_depth_blocks_configured_key_in_retained_values_and_results() -> None:
+    assert prohibited_retention("example " + KEY, "source", KEY)
+    backend = Backend(bank_reply("hermes"), reply({"results": [fact("fact-1", text=KEY)]}))
+    result = read_result(call(backend, "recall", {"bank": "hermes", "query": "fact"}), error=True)
+    assert result["error"]["code"] == "policy_rejected"
+
+
+def test_protocol_error_data_and_logging_do_not_echo_configured_key() -> None:
+    frame = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": KEY,
+            "error": {"code": -32602, "message": KEY, "data": {"input": KEY}},
+        }
+    )
+    safe = sanitize_protocol_frame(frame, KEY)
+    assert KEY not in safe and json.loads(safe)["jsonrpc"] == "2.0"
+    try:
+        raise ValueError(KEY)
+    except ValueError:
+        record = logging.LogRecord(
+            "mcp", logging.ERROR, __file__, 1, "Input %s", (KEY,), sys.exc_info(), sinfo=KEY
+        )
+    assert CredentialLogFilter(KEY).filter(record)
+    assert KEY not in record.getMessage()
+    assert record.exc_text is not None and KEY not in record.exc_text
+    assert record.stack_info is not None and KEY not in record.stack_info
