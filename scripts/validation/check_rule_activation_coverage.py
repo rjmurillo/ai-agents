@@ -215,13 +215,10 @@ def _is_reference_scenario(repo_root: Path, data: Mapping[str, Any], path: Path)
     reference = data.get("reference_path")
     skill = data.get("skill_path")
     rule = data.get("rule_path")
-    has_reference = isinstance(reference, str) and bool(reference.strip())
-    has_skill = isinstance(skill, str) and bool(skill.strip())
-    has_rule = isinstance(rule, str) and bool(rule.strip())
-    if not (has_reference and has_skill and not has_rule):
+    if not isinstance(reference, str) or not isinstance(skill, str):
         return False
-    assert isinstance(reference, str)
-    assert isinstance(skill, str)
+    if not reference.strip() or not skill.strip() or (isinstance(rule, str) and rule.strip()):
+        return False
     reference_path = reference.strip()
     skill_path = skill.strip()
     _check_spelling(repo_root, skill_path, SKILLS_SUBDIR, "skill")
