@@ -79,9 +79,18 @@ Apply in this order (REQ-039):
 ### Phase 0: Recon the target
 
 Before Phase 1, read `references/decision-procedure.md` for the six-step walk.
-For an authorized improvement, apply Continuous Evolution in that reference.
-For behavior-changing edits to existing skills, use the `skillopt` independent
-paired acceptance gate before commit.
+During recon, define closure and abort conditions and establish the baseline
+for an authorized improvement. Do not start implementation or candidate
+testing before the selected route starts. For `your call` or
+`figure this out`, report the selected route before running it.
+
+Before editing an existing skill's behavior, confirm that an independent
+paired evaluator and its acceptance rule are available. Use `skillopt` for
+optimization (a gain and no regression); other behavioral edits use the
+applicable no-regression evaluator. On Hermes, `skillopt` requires the
+`project-toolkit-authoring` pack or an approved equivalent evaluator.
+If the required evaluator is unavailable, stop before editing and report
+the prerequisite.
 
 Before you classify, establish the target repository's stack. Do not assume the
 stack of the repo this skill ships from (Python-first). The target may be C#,
@@ -248,6 +257,9 @@ Apply these without asking. Log each application for the final gate.
 5. **Mirrors and gates.** Honor repo obligations without prompting: sync
    generated mirrors, update the per-issue handoff when needed, and keep commits
    atomic. Session log creation is discontinued.
+6. **Continuous Evolution.** For an authorized improvement, apply the
+   decision procedure through the selected route. Before committing a
+   behavior-changing skill edit, pass its independent paired evaluation.
 
 Classify every decision the run surfaces; never promote silently.
 

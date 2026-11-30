@@ -97,7 +97,7 @@ Runs with a Skill call by `gpt-6.2-sol`: `everything40-sol` 25 of 25, `hard-ever
 
 The forced arm starts every run with `/project-toolkit:autoplan`. In `hard-forced-autoplan`, 43 runs were served only by Sonnet. The router skill loaded in all 43. A run names a tier when its text holds "Trivial tier", "Standard tier", "tier: Trivial", or "classified as a Trivial". By that rule 22 runs named the Trivial tier, 14 named the Standard tier, and 7 named no tier. The count depends on the rule: a case-sensitive match on "Trivial tier" and "Standard tier" gives 16, 14, and 13. No Sonnet-only run in the forced arms (43 + 2 pilot) made a further `Skill` or `Agent` call.
 
-`src/claude/skills/autoplan/SKILL.md:144-145` holds the same rows as lines 139 and 140 at 2bec8b73e2 (2026-11-28) and at df26bfb752 (2026-11-29):
+`src/claude/skills/autoplan/SKILL.md:153-154` holds the same rows as lines 139 and 140 at 2bec8b73e2 (2026-11-28) and at df26bfb752 (2026-11-29):
 
 ```text
 | Trivial | One known file, no new capability, no contract change | Fix, test, commit |
