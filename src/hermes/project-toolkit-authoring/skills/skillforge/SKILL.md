@@ -1,7 +1,7 @@
 ---
 name: skillforge
 version: 4.1.0
-description: "Route/create/improve skills; hooks. Do NOT use for placement/compression/optimization/indexing/audits (use context-optimizer), eval tuning (use skillopt), repo history mining (use skill-bootstrap)."
+description: "Route/create/improve skills; hooks. Do NOT use for context placement/compression/optimization/indexing/audits (use context-optimizer), eval tuning (use skillopt), repo mining (use skill-bootstrap)."
 license: MIT
 user-invocable: true
 ---
