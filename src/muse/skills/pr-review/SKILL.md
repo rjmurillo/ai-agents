@@ -1,7 +1,7 @@
 ---
 name: pr-review
 version: 1.0.0
-description: "Respond to review comments across pull requests, then run the completion gate for a merge verdict. Use for `/pr-review 1234`. Do NOT use for CI-only fixes (use pr-autofix)."
+description: "Respond to review comments across pull requests, then run the merge gate. Use for `/pr-review 1234` or when asked to tell you if it can merge. Do NOT use for CI-only fixes (use pr-autofix)."
 license: Apache-2.0
 metadata:
   capability:

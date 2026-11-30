@@ -1,7 +1,7 @@
 ---
 name: spec-generator
 version: 1.0.1
-description: "Turn feature descriptions into Requirements, Design, and Tasks specs in EARS syntax. Use for \"generate spec\". Do NOT use for deciding what to build (use spec)."
+description: "Turn feature descriptions into Requirements, Design, and Tasks specs in EARS syntax. Use for \"generate spec\" or formalize requirements. Do NOT use for deciding what to build (use spec)."
 license: Apache-2.0
 user-invocable: true
 metadata:

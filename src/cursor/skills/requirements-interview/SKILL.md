@@ -1,7 +1,7 @@
 ---
 name: requirements-interview
 version: 0.2.0
-description: "Adversarially interview requirements through the design tree, or audit a multi-section spec for ambiguity. Use for \"interview me on this\". Not PRDs (use spec)."
+description: "Adversarially interview requirements through the design tree, or audit a spec for ambiguity. Use for \"interview me on this\" or grill me on the requirements. Not PRDs (use spec)."
 license: Apache-2.0
 metadata:
   routing:

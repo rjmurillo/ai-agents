@@ -1,7 +1,7 @@
 ---
 name: spec
 version: 1.0.0
-description: "Turn a problem into testable requirements with acceptance criteria through first-principles and prior-art gates. Use for `spec this out`. Do NOT use for REQ/DESIGN/TASK files (use spec-generator)."
+description: "Turn a problem into testable requirements/acceptance criteria with first-principles/prior-art gates. Use for `spec this out` or define requirements. Do NOT use REQ/DESIGN/TASK (use spec-generator)."
 license: Apache-2.0
 argument-hint: problem-statement-or-issue-number
 user-invocable: true

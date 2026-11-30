@@ -1,6 +1,6 @@
 ---
 name: security-detection
-description: "Detect security-critical infrastructure files and recommend security review; detection only. Use for \"did I touch security-critical files\". Do NOT use for injection scanning (use security-scan)."
+description: "Detect security-critical files; recommend review. Use for \"did I touch security-critical files\" or whether the security agent should review this. Do NOT use for injection scanning (use security-scan)."
 license: Apache-2.0
 metadata:
   routing:
