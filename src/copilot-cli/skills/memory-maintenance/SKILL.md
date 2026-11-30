@@ -1,7 +1,7 @@
 ---
 name: memory-maintenance
 version: 0.1.0
-description: "Memory maintenance: health, token, size, graph, benchmarks. Use for `check memory tier health`, `count memory tokens`, or `benchmark memory`. Do NOT use for search (use memory-search) or sessions."
+description: "Memory health, token, graph, benchmarks. Use for `check memory tier health`, `count memory tokens`, or `benchmark memory`. Do NOT use for search (use memory-search) or episodes (use memory-reflexion)."
 license: Apache-2.0
 metadata:
   adr: ADR-063, ADR-106

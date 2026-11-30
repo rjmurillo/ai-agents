@@ -1,7 +1,7 @@
 ---
 name: modernize
 version: 1.0.0
-description: "Rebase an aging PR onto current main, or take over an abandoned PR with credit. Use for `modernize this PR`. Do NOT use for conflicts alone (use merge-resolver agent or skill)."
+description: "Rebase an aging PR after checking it still belongs; ends MODERNIZE, REWORK, or CLOSE. Use for `modernize this PR`. Not conflicts alone (use merge-resolver) or takeover (use takeover)."
 license: MIT
 metadata:
   routing:
