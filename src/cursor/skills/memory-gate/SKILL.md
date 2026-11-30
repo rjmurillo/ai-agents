@@ -1,7 +1,7 @@
 ---
 name: memory-gate
 version: 0.1.0
-description: "Memory-First Gate (BLOCKING) and Chesterton's Fence: search memory before changing code, constraints, or protocol. Use when you say `memory-first gate`, `search memory before changing`, `chesterton fence check`, or `log this contradiction`. Do NOT use for plain lookups (use memory-search) or recording a session (use memory-reflexion)."
+description: "BLOCKING gate and Chesterton's Fence: search memory before changing code or rules. Use for `memory-first gate`, `memory gate`, or `log this contradiction`. Do NOT use for lookups (use memory-search)."
 license: Apache-2.0
 metadata:
   adr: ADR-063, ADR-070, ADR-106

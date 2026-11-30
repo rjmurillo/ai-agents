@@ -1,6 +1,6 @@
 ---
 name: prompt-engineer
-description: "Optimize system prompts for Claude Code agents. Use when you say \"optimize this prompt\", \"improve this system prompt\", or \"review my agent prompt\". Do NOT use for eval-gated prompt tuning (use skillopt) or context placement (use context-optimizer)."
+description: "Optimize system prompts and agent instructions. Use for \"optimize this prompt\" or \"review my agent prompt\". Not eval-gated tuning (use skillopt) or placement (use context-optimizer)."
 license: Apache-2.0
 metadata:
   routing:

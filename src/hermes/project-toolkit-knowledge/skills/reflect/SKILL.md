@@ -1,7 +1,7 @@
 ---
 name: reflect
 version: 1.0.0
-description: "Learning capture: extracts confidence-rated patterns from conversations. Use proactively after user corrections (\"no\", \"wrong\"), praise (\"perfect\", \"exactly\"), or discovered edge cases. Do NOT use to extract a session episode (use memory-reflexion)."
+description: "Extract confidence-rated lessons after corrections, praise, or edge cases. Use proactively after \"no\", \"wrong\", \"perfect\", or \"exactly\". Not session episodes (use memory-reflexion)."
 license: Apache-2.0
 ---
 

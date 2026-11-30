@@ -1,7 +1,7 @@
 ---
 name: negotiation
 version: 1.0.0
-description: "Offer analysis and counter-proposal drafting (real estate, compensation, vendor, resource allocation); quantifies value gaps with the RADAR protocol. Trigger on `review this offer`, `analyze counter`, `value gap`, `draft counter`, `should I walk`."
+description: "Analyze offers and draft counter-proposals with RADAR value gaps. Use for `review this offer`, `analyze counter`, or `should I walk`. Covers real estate, compensation, vendors, and resources."
 license: Apache-2.0
 ---
 

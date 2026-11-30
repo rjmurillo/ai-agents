@@ -1,6 +1,6 @@
 ---
 name: metrics
-description: "Collect agent usage metrics from git history (Invocation Rate, Coverage, Infrastructure Review, Usage Distribution) and generate health reports. Use when you say \"collect agent metrics\" or \"weekly metrics report\". Do NOT use to grade code quality (use quality-grades)."
+description: "Collect agent usage metrics and health reports from git history. Use for \"collect agent metrics\" or \"weekly metrics report\". Not code quality grading (use quality-grades)."
 license: Apache-2.0
 metadata:
   routing:
