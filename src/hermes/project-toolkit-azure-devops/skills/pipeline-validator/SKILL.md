@@ -1,7 +1,7 @@
 ---
 name: pipeline-validator
 version: 1.0.0
-description: "Discover, trigger, and monitor Azure DevOps pipelines (PR, Buddy Build, Buddy Release) for the current repo and branch; diagnose failures from logs, fix, push, and re-trigger until green or max retries. Invoke explicitly; Azure DevOps only, not for GitHub PRs."
+description: "Explicit use only: run Azure DevOps PR, Buddy Build or Buddy Release pipelines; diagnose and fix failures, retry until green or retry cap. Not for GitHub PRs."
 license: Apache-2.0
 ---
 

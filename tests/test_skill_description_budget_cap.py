@@ -457,8 +457,8 @@ def test_tighten_needs_a_budget_file_with_a_cap(tmp_path, monkeypatch, capsys):
 # The ratchet's starting point, measured 2026-11-29. These bounds only move down:
 # lower them when `--tighten` lowers the budget file. Raising one, or the cap,
 # lets descriptions grow back, so that edit needs the owner's approval.
-_MAX_GRANDFATHERED = 78
-_MAX_OVER_CAP = {_ROOT_CLAUDE: 78, _ROOT_SRC_CLAUDE: 64, _ROOT_COPILOT: 63}
+_MAX_GRANDFATHERED = 47
+_MAX_OVER_CAP = {_ROOT_CLAUDE: 47, _ROOT_SRC_CLAUDE: 33, _ROOT_COPILOT: 33}
 
 
 def test_live_ratchet_has_not_grown():

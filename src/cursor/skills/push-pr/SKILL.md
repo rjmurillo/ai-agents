@@ -1,7 +1,7 @@
 ---
 name: push-pr
 version: 1.0.0
-description: "Commit, push, and open a PR on GitHub or ADO with the repo template filled from the real diff. Use when you say `push and open a PR`, `open a pull request`, or `push this branch`, or when writing a push recipe or push lock file ($HOME/src/scratch/locks, the old /tmp lock). Do NOT use for pre-ship gates (use ship) or PR metadata validation alone (use validate-pr-description)."
+description: "Commit, push, and open a PR on GitHub or ADO with a diff-derived body. Use for `push and open a PR` or `push this branch`. Not pre-ship gates (use ship) or body validation."
 license: Apache-2.0
 metadata:
   routing:

@@ -1,7 +1,7 @@
 ---
 name: pr-comment-responder
 version: 2.0.0
-description: "Work the review threads on one PR: triage, fix or reply in-thread, record a status per thread. Use when you say \"respond to PR comments\", \"address the review feedback on this PR\", or \"handle bot review comments\". Do NOT use for several PRs or a merge verdict (use pr-review), a single known reply (use post_pr_comment_reply.py), pre-merge review (use review), or pre-push gates (use pr-quality)."
+description: "Triage, fix or reply to threads on one PR; record status. Use for \"respond to PR comments\". Do NOT use for merge verdict (use pr-review) or pre-merge review (review)."
 license: Apache-2.0
 argument-hint: Specify the PR number or review comments to address
 user-invocable: true
