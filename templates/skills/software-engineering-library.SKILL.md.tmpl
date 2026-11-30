@@ -1,7 +1,7 @@
 ---
 name: software-engineering-library
 version: 1.0.0
-description: "Route design and code-risk questions to engineering references for architecture, refactoring legacy code, consistency, and resilience. Not prior art (use programming-advisor)."
+description: "Route design and code-risk questions to engineering references for architecture boundaries, refactoring legacy code, consistency, and resilience. Not prior art (use programming-advisor)."
 license: Apache-2.0
 metadata:
   routing:

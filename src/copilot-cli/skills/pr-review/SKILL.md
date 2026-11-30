@@ -1,7 +1,7 @@
 ---
 name: pr-review
 version: 1.0.0
-description: "Respond to review comments across PRs, then run the completion gate for a merge verdict. Use for `/pr-review 1234`. Do NOT use for CI-only fixes (use pr-autofix)."
+description: "Respond to review comments across pull requests, then run the completion gate for a merge verdict. Use for `/pr-review 1234`. Do NOT use for CI-only fixes (use pr-autofix)."
 license: Apache-2.0
 allowed-tools: Bash(git:*), Bash(gh:*), Bash(python3:*), Bash(pwsh:*), Task, Skill, Read, Write, Edit, Glob, Grep, github/pull_request_read, github/list_pull_requests, github/issue_read, github/get_check_run, github/get_job_logs, github/add_issue_comment, github/add_reply_to_pull_request_comment, github/resolve_review_thread, github/unresolve_review_thread
 argument-hint: '<PR_NUMBERS> [--parallel --cleanup --dry-run]'

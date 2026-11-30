@@ -1,7 +1,7 @@
 ---
 name: context-optimizer
 version: 1.2.0
-description: "Analyze skill placement and compress markdown to pipe-delimited text. Use for \"analyze skill placement\". Do NOT use for context gathering (use context-gather)."
+description: "Place/shrink context: \"analyze skill placement\" \"compress markdown\" \"optimize context\" \"extract and index\" \"audit always-on rules\". Do NOT use: skills (use skillforge); gathering (use context-gather)."
 license: Apache-2.0
 user-invocable: true
 allowed-tools:
