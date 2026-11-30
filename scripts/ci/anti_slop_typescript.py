@@ -143,6 +143,7 @@ def scan(repo_root: Path, *, show_findings: bool = False) -> dict[str, int]:
     rules = json.loads(_CONFIG.read_text(encoding="utf-8"))["rules"]
     counts = dict.fromkeys((f"ts/{rule}" for rule in rules), 0)
     if not paths:
+        sys.stderr.write("anti-slop JS/TS: 0 findings in 0 files\n")
         return counts
     if not _OXLINT.is_file():
         raise RuntimeError(
@@ -158,4 +159,5 @@ def scan(repo_root: Path, *, show_findings: bool = False) -> dict[str, int]:
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(repo_root / path, destination)
         _scan_files(scan_root, paths, counts, show_findings=show_findings)
+    sys.stderr.write(f"anti-slop JS/TS: {sum(counts.values())} findings in {len(paths)} files\n")
     return counts
