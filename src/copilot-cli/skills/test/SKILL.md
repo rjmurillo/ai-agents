@@ -1,7 +1,7 @@
 ---
 name: test
 version: 1.0.0
-description: "Prove a change works across six quality gates. Use when you say `prove this works`, `run the test gates`, or `validate this change`, after build, or when editing tests under tests/ or *.Tests.ps1. Do NOT use to write the implementation or its first tests (use build) or open a PR (use ship)."
+description: "Prove a change works across six quality gates. Use for `prove this works` after build. Not implementation or first tests (use build) or opening a PR (use ship)."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(*)
 argument-hint: component-or-failure-description

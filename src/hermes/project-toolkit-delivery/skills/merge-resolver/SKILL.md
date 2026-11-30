@@ -1,7 +1,7 @@
 ---
 name: merge-resolver
 version: 2.3.0
-description: "Resolve merge conflicts from git history and commit intent. Use for \"resolve merge conflicts\" or \"PR has conflicts with main\". Not rebases or cherry-picks (use git-advanced-workflows)."
+description: "Resolve conflicted files from git history and commit intent. Use for \"resolve merge conflicts\" or \"PR has conflicts with main\". Not running rebases or cherry-picks (use git-advanced-workflows)."
 license: Apache-2.0
 ---
 # Merge Resolver

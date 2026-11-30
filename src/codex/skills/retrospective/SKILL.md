@@ -1,7 +1,7 @@
 ---
 name: retrospective
 version: 0.1.0
-description: "Extract learnings from a session or task: gather evidence, Five Whys, atomicity score, retrospective artifact. Use when you say \"run a retrospective\", \"retro fill\", \"list pending retros\", or \"extract learnings from this session\", when editing a docs/retros file, or when a retro is owed after a red main, revert, or user correction. Do NOT use for in-conversation correction capture (use reflect)."
+description: "Extract session learnings: gather evidence, find root causes, score atomicity, write the retrospective. Use for \"run a retrospective\". Not corrections in conversation (use reflect)."
 license: Apache-2.0
 argument-hint: "[fill <YYYY-MM-DD> | list | <scope>]"
 user-invocable: true

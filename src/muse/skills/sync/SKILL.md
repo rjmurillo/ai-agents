@@ -1,7 +1,7 @@
 ---
 name: sync
 version: 1.0.0
-description: "Detect Spec-to-Code drift: scan REQ, DESIGN, and TASK specs for references to code that no longer exists. Use when you say `detect spec drift`, `sync the specs`, or `did my refactor break a spec`. Do NOT use to write a spec (use spec) or auto-rewrite specs; it never edits."
+description: "Detect spec-to-code drift: scan REQ, DESIGN, and TASK specs for references to missing code. Use for `detect spec drift`. Not writing specs (use spec); it never edits."
 license: Apache-2.0
 metadata:
   routing:
