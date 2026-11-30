@@ -55,7 +55,7 @@ Priority tiers set invocation timing: HIGH (corrections and immediate fixes) inv
 - [`decision-tree-and-examples.md`](../../src/claude/skills/reflect/references/decision-tree-and-examples.md): worked examples and anti-patterns.
 - [`integration-and-design.md`](../../src/claude/skills/reflect/references/integration-and-design.md): integration, design decisions, and commit convention.
 
-[`curating-memories`](curating-memories.md) takes over when conflicting or stale learnings need maintenance.
+The [`memory`](memory.md#in-file-supersession) skill's supersession section takes over when conflicting or stale learnings need maintenance.
 
 ## Where it runs
 
@@ -70,7 +70,7 @@ Priority tiers set invocation timing: HIGH (corrections and immediate fixes) inv
 ## Related
 
 - [`retrospective`](retrospective.md): the full session retrospective.
-- [`curating-memories`](curating-memories.md): maintains and prunes skill memories.
+- [`memory`](memory.md#in-file-supersession): maintains and prunes skill memories.
 - [`memory`](memory.md): skill memories are part of Tier 1.
 - [`autoplan`](autoplan.md): routes corrections here.
 - Source: [`SKILL.md`](../../src/claude/skills/reflect/SKILL.md)

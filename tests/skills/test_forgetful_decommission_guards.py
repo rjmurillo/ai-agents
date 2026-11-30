@@ -45,9 +45,9 @@ MIRROR_ROOT = REPO_ROOT / "src" / "copilot-cli" / "skills"
 CLEANED_SKILL_FILES = (
     "ai-agents-build-and-env/SKILL.md",
     "ai-agents-docs-of-record/SKILL.md",
-    "memory-consolidate/SKILL.md",
-    "memory-documentary/SKILL.md",
-    "memory-documentary/references/execution-protocol.md",
+    "memory/references/memory-consolidate.md",
+    "memory/references/memory-documentary.md",
+    "memory/references/documentary-execution-protocol.md",
     "memory/references/zettelkasten-memory-agents.md",
     "programming-advisor/SKILL.md",
     "reflect/SKILL.md",
@@ -80,8 +80,8 @@ REMOVED_SPELLINGS = (
 # no `forgetful` substring, so the guard above cannot see them and they need their
 # own scan.
 MEMORY_DOCUMENTARY_FILES = (
-    "memory-documentary/SKILL.md",
-    "memory-documentary/references/execution-protocol.md",
+    "memory/references/memory-documentary.md",
+    "memory/references/documentary-execution-protocol.md",
 )
 
 _COUNT_WORDS = {
@@ -190,7 +190,7 @@ def test_reflect_related_table_drops_the_deleted_skill_row(
 ) -> None:
     """Both copies of the Related table carried a row for a skill that is gone."""
     content = _read(skills_root / relative_path)
-    assert "| `curating-memories` |" in content, (
+    assert "| `memory` (references/curating-memories.md) |" in content, (
         "the surviving rows must stay; this test would pass vacuously if the "
         "whole table were deleted"
     )
@@ -205,8 +205,8 @@ def test_memory_consolidate_boundary_names_the_live_sibling_contract(
     The old clause routed "Forgetful-store curation" to a skill that no longer
     does that, so the boundary named a store instead of an operation.
     """
-    content = _read(skills_root / "memory-consolidate" / "SKILL.md")
-    assert "in-file supersession markers (use curating-memories)" in content
+    content = _read(skills_root / "memory" / "references" / "memory-consolidate.md")
+    assert "`curating-memories.md`, which marks superseded content in place" in content
 
 
 @pytest.mark.parametrize("skills_root", TREE_ROOTS)
@@ -262,7 +262,7 @@ def test_memory_documentary_names_sources_by_availability(
     it when Forgetful was removed. ADR-126 removed the fixed list, so the block
     must stay gone and the description must name sources by availability.
     """
-    content = _read(skills_root / "memory-documentary" / "SKILL.md")
+    content = _read(skills_root / "memory" / "references" / "memory-documentary.md")
     assert "**Memory Systems (" not in content
     assert "available project memory" in content
 

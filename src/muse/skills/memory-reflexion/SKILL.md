@@ -1,7 +1,7 @@
 ---
 name: memory-reflexion
 version: 0.2.0
-description: "Tier 2 episode extraction: turns a completed session log into an episode for later replay. Use when you say `extract episode from session`, `record what happened this session`, or `re-extract this episode`. Do NOT use for Tier 1 lookups (use memory-search), citations (use memory-enhancement), or capturing a lesson (use reflect)."
+description: "Tier 2 episode extraction. Use if you say `extract episode from session`, `record session`, or `re-extract episode`. Do NOT use for lookups (use memory-search), citations (memory), lessons (reflect)."
 license: Apache-2.0
 metadata:
   adr: ADR-038, ADR-063, ADR-089, ADR-103, ADR-106
@@ -170,8 +170,8 @@ is committed and a later reader has no way to tell it from a true one.
 |-------|---------------------|
 | `memory` | Router for search, health, or maintenance operations |
 | `memory-search` | Tier 1 semantic lookup; smaller context than the full router |
-| `memory-enhancement` | Add citations, verify code references, track confidence |
-| `curating-memories` | Memory maintenance (obsolete, deduplicate, link) |
+| `memory` (references/memory-enhancement.md) | Add citations, verify code references, track confidence |
+| `memory` (references/curating-memories.md) | Memory maintenance (obsolete, deduplicate, link) |
 
 ## Troubleshooting
 

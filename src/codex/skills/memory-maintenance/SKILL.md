@@ -11,8 +11,8 @@ metadata:
   parent: memory
   routing:
     role: nested-helper
-    invoker: curating-memories
-    trigger: curating-memories routes store health, token, and size checks to memory-maintenance
+    invoker: memory
+    trigger: memory routes store health, token, and size checks to memory-maintenance
     user-facing: false
 ---
 
@@ -198,7 +198,7 @@ change. Re-run the relevant check to verify the result.
 | `memory` | Router for search, reflexion, or gate operations |
 | `memory-search` | Tier 1 semantic lookup, not a maintenance check |
 | `memory-reflexion` | Record a completed session as an episode |
-| `curating-memories` | Content maintenance (obsolete, deduplicate, link) |
+| `memory` (references/curating-memories.md) | Content maintenance (obsolete, deduplicate, link) |
 
 ## Troubleshooting
 

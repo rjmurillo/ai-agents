@@ -192,8 +192,8 @@ class TestDocumentationMatchesScoring:
     """
 
     SKILL_PATHS = (
-        Path(".claude/skills/memory-enhancement/SKILL.md"),
-        Path("src/copilot-cli/skills/memory-enhancement/SKILL.md"),
+        Path(".claude/skills/memory/references/memory-enhancement.md"),
+        Path("src/copilot-cli/skills/memory/references/memory-enhancement.md"),
     )
 
     def _repo_root(self) -> Path:
