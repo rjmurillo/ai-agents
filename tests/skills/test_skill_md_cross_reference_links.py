@@ -203,7 +203,8 @@ class TestCopilotMirrorStaysInSync:
         assert mirror.is_file(), f"mirror missing: {mirror}"
         assert source.read_text(encoding="utf-8") == mirror.read_text(encoding="utf-8")
 
-    def test_memory_enhancement_reference_mirror_matches_source(self):
+    @staticmethod
+    def test_memory_enhancement_reference_mirror_matches_source():
         relative = Path("memory") / "references" / "memory-enhancement.md"
         source = _REPO_ROOT / ".claude" / "skills" / relative
         mirror = _REPO_ROOT / "src" / "copilot-cli" / "skills" / relative
