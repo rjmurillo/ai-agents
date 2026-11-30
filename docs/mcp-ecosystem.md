@@ -8,6 +8,7 @@ This document describes the Model Context Protocol (MCP) tool ecosystem for ai-a
 |--------|---------|--------|
 | **Serena** | Code navigation, symbol analysis, memory management | Active |
 | **DeepWiki** | Repository documentation and AI-powered knowledge | Active |
+| [**Second brain**](second-brain-mcp.md) | Hindsight memory and remote vault access | Optional |
 
 ### Configuration
 

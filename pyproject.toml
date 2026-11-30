@@ -19,7 +19,18 @@ dependencies = [
     "tree-sitter-typescript==0.23.2",
 ]
 
+[project.scripts]
+second-brain-mcp = "scripts.second_brain_mcp.server:main"
+
 [project.optional-dependencies]
+second-brain = [
+    "anyio>=4.16.0,<5",
+    "mcp==1.30.0",
+    "httpx>=0.28.1,<1",
+    "pydantic>=2.14.3,<3",
+    "starlette>=1.10.0,<2",
+    "uvicorn>=0.54.0,<1",
+]
 dev = [
     "pytest>=9.0.3",
     "pytest-cov>=7.1.0",
