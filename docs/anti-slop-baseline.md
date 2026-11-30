@@ -1,8 +1,8 @@
 # Anti-slop enrollment baseline
 
-Measured on 2026-11-29 at `05ed1a03898323925822ddef6ef69de6af0c3e9d`.
+Measured on 2026-11-29 at `c0884a179d04022dd3880efd88d6609afebef133`.
 
-1,060 rule counters, 330,129 findings, 400 counters with findings, and 660 at zero.
+1,059 rule counters, 330,136 findings, 400 counters with findings, and 659 at zero.
 
 Reproduce with `uv run --frozen --extra dev python scripts/ci/anti_slop_ratchet.py --report`.
 The gate compares every counter independently against the merge base and the merged tree.
@@ -11,14 +11,14 @@ The gate compares every counter independently against the merge base and the mer
 
 | Rule | Count |
 | --- | ---: |
-| `py:ruff:S101` | 94,808 |
+| `py:ruff:S101` | 94,811 |
 | `py:ruff:DOC201` | 29,613 |
 | `py:ruff:PLR6301` | 24,346 |
 | `py:scb:generic-with-any` | 13,380 |
 | `py:ruff:TRY003` | 12,571 |
 | `py:ruff:PLR2004` | 10,552 |
 | `py:ruff:EM102` | 9,254 |
-| `py:ruff:SLF001` | 6,305 |
+| `py:ruff:SLF001` | 6,306 |
 | `py:scb:is-true-false-strict` | 6,157 |
 | `py:scb:object-type-annotation` | 5,800 |
 | `py:ruff:PLC2701` | 5,031 |
@@ -27,14 +27,14 @@ The gate compares every counter independently against the merge base and the mer
 | `py:ruff:ANN401` | 4,405 |
 | `py:ruff:EM101` | 3,645 |
 | `py:ruff:S603` | 3,108 |
-| `py:ruff:S607` | 2,671 |
+| `py:ruff:S607` | 2,672 |
 | `py:ruff:TC003` | 2,393 |
 | `py:ruff:INP001` | 2,303 |
 | `py:ruff:S404` | 2,278 |
 | `py:ruff:FBT001` | 2,200 |
-| `py:ruff:PLC0415` | 2,055 |
+| `py:ruff:PLC0415` | 2,056 |
 | `py:scb:dataclass-count-explosion` | 2,006 |
-| `py:ruff:ARG001` | 1,955 |
+| `py:ruff:ARG001` | 1,956 |
 | `py:ruff:EXE001` | 1,898 |
 | `py:ruff:PT018` | 1,739 |
 | `py:scb:verbose-list-append-loop` | 1,694 |
@@ -454,4 +454,4 @@ Each listed rule has a count of zero.
 | `py:scb:chained-comparison-opportunity`, `py:scb:check-key-in-dict-keys`, `py:scb:comprehension-used-but-ignored-result`, `py:scb:dataclass-tagged-union-discriminator`, `py:scb:defensive-or-empty`, `py:scb:dict-get-empty-string-default`, `py:scb:duplicate-regex-return`, `py:scb:duplicate-tuple-return-branches`, `py:scb:duplicate-wrapper-return-branches`, `py:scb:duplicated-if-condition`, `py:scb:except-oserror-ioerror-pair`, `py:scb:fixed-chunk-file-hash`, `py:scb:identity-dict-comprehension`, `py:scb:isinstance-then-bound-check`, `py:scb:items-unused-key`, `py:scb:items-unused-value`, `py:scb:legacy-typing-capitalized-imports`, `py:scb:list-self-concat` | 0 |
 | `py:scb:list-wrap-list`, `py:scb:listcomp-in-builtin-call`, `py:scb:manual-bool-str-parse`, `py:scb:manual-dict-get-assign`, `py:scb:manual-float-dot-check`, `py:scb:manual-min-max`, `py:scb:manual-quote-strip`, `py:scb:manual-removeprefix-replace`, `py:scb:manual-set-union-loop`, `py:scb:multiple-isinstance-or`, `py:scb:mutual-isinstance-or-and`, `py:scb:nested-attribute-guard-chain`, `py:scb:optional-param-self-getter-fallback`, `py:scb:oswalk-relpath-sep-replace`, `py:scb:pointless-lambda-call`, `py:scb:redundant-blank-check`, `py:scb:redundant-bool-in-condition`, `py:scb:redundant-bool-ternary` | 0 |
 | `py:scb:set-literal-list`, `py:scb:sorted-key-indexed-dict-comprehension`, `py:scb:sorted-list-comprehension-wrap`, `py:scb:stdout-or-if-stdout`, `py:scb:swallow-exception-pass-multi-stmt`, `py:scb:tokenizer-char-append-branch`, `py:scb:unnecessary-cast-str`, `py:scb:unnecessary-else-raise`, `py:scb:value-compare-return-ladder`, `py:scb:verbose-missing-remove-loop`, `py:scb:verbose-sorted-list`, `py:scb:verbose-string-concat-str`, `ts/anti-slop/no-chained-type-assertions`, `ts/anti-slop/no-module-mocking`, `ts/anti-slop/no-object-parameters`, `ts/anti-slop/no-reduce-accumulator-copy`, `ts/anti-slop/no-reflect-apply`, `ts/anti-slop/no-reflect-get` | 0 |
-| `ts/anti-slop/no-shape-in-symbol-names`, `ts/anti-slop/no-unknown-parameters`, `ts/anti-slop/no-unknown-returns`, `ts/anti-slop/no-unknown-type-aliases`, `ts/anti-slop/no-unsafe-dictionary-type`, `ts/anti-slop/no-widen-then-assert`, `ts/factory/enum-file-organization`, `ts/factory/no-exported-function-expressions`, `ts/factory/no-log-exception-with-throw`, `ts/factory/test-file-location`, `ts/factory/test-utils-organization`, `ts/oxc/no-accumulating-spread` | 0 |
+| `ts/anti-slop/no-shape-in-symbol-names`, `ts/anti-slop/no-unknown-parameters`, `ts/anti-slop/no-unknown-returns`, `ts/anti-slop/no-unknown-type-aliases`, `ts/anti-slop/no-widen-then-assert`, `ts/factory/enum-file-organization`, `ts/factory/no-exported-function-expressions`, `ts/factory/no-log-exception-with-throw`, `ts/factory/test-file-location`, `ts/factory/test-utils-organization`, `ts/oxc/no-accumulating-spread` | 0 |
