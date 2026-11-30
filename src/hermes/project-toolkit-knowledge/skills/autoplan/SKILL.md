@@ -68,6 +68,21 @@ Apply in this order (REQ-039):
 
 ### Phase 0: Recon the target
 
+Before Phase 1, read `references/decision-procedure.md` for the six-step walk.
+During recon, define closure and abort conditions and establish the baseline
+for an authorized improvement. Do not start implementation or candidate
+testing before the selected route starts. For `your call` or
+`figure this out`, report the selected route before running it.
+
+Before editing an existing skill's behavior, confirm that an independent
+paired evaluator and its acceptance rule are available. Freeze independent
+cases and score the incumbent baseline before authoring a candidate. Use `skillopt` for
+optimization (a gain and no regression); other behavioral edits use the
+applicable no-regression evaluator. On Hermes, `skillopt` requires the
+`project-toolkit-authoring` pack or an approved equivalent evaluator.
+If the required evaluator is unavailable, stop before editing and report
+the prerequisite.
+
 Before you classify, establish the target repository's stack. Do not assume the
 stack of the repo this skill ships from (Python-first). The target may be C#,
 TypeScript, Go, Rust, or anything else.
@@ -88,30 +103,15 @@ review before writing the implementation.
 (github skill; args from URL; `gh_unusable`: MCP PR search)
 before routing an `autoplan <issue-url>` request into new work;
 exit `1`: an open PR claims it; `2`-`4`: stop, report; only `0` clears. If an open PR
-already carries a closing keyword for the issue, do not treat "avoid
-duplicating that work" and "resolve the issue" as the same goal; they diverge
-whenever the PR bundles the requested scope with unrelated scope that has not
-cleared review. Do not infer that divergence from an advisory scope- or
-size-related label alone (a `needs-split`-style tag): such a label is
-routinely assigned purely from commit count or file count, unrelated to
-whether the PR's content is actually separable, and a long, cohesive PR can
-carry it too. Before trusting one, check what actually assigns it in the
-target repository (its CI workflow or label-automation config), not what its
-name suggests. Forking a PR on the label's presence alone risks creating a
-duplicate implementation instead of extracting anything, so treat any such
-label only as a prompt to open the diff and review state, never as evidence
-on its own. Confirm from the actual diff and review comments that the
-issue's scope sits in its own reviewed, extractable commits before acting;
-when it does, extract that slice into its own minimal, mergeable PR rather
-than filing a follow-up issue and reporting the parent issue as handled
-while it stays open with no merged artifact. (Learned from the
-`rjmurillo/ai-agents` repository, where
-`needs-split` was assigned purely from commit count and proves nothing about
-scope. Also from the same issue: two independently-extracted
-slices of the same blocking PR can race each other and one PR merging first
-does not retroactively make the other's extraction wrong, only redundant
-for the scope both cover; check what the winner actually shipped before
-re-deriving or discarding the loser's independent findings.)
+claims the issue but bundles unrelated scope that has not cleared review,
+avoiding duplicate work and resolving the issue diverge. A size label alone
+does not establish separability. Read its actual assignment rule and the PR
+diff and reviews. Extract a minimal PR only when those show the requested
+scope in reviewed, extractable commits. Do not create a duplicate or file a
+follow-up and claim closure while the parent issue has no merged artifact.
+If independent extractions race, inspect what the first merge shipped before
+discarding the other findings. In ai-agents, `needs-split` counts commits,
+not actual scope.
 
 ### Phase 1: Classify
 
@@ -233,6 +233,9 @@ Apply these without asking. Log each application for the final gate.
 5. **Mirrors and gates.** Honor repo obligations without prompting: sync
    generated mirrors, update the per-issue handoff when needed, and keep commits
    atomic. Session log creation is discontinued.
+6. **Continuous Evolution.** For an authorized improvement, apply the
+   decision procedure through the selected route. Before committing a
+   behavior-changing skill edit, pass its independent paired evaluation.
 
 Classify every decision the run surfaces; never promote silently.
 
@@ -246,10 +249,7 @@ The Sovereignty row is the AGENTS.md Ask First list plus the Autonomy
 Guardrail. When a Sovereignty decision blocks the whole run, present 2 to 3
 options with trade-offs per the Confusion Protocol and wait. See
 `references/writing-style-and-confusion-protocol.md` for the full protocol,
-completeness scoring, and writing-style mechanics. Read
-`references/decision-procedure.md` before Phase 1: it is the six-step walk
-(scope constraint, search, lake or ocean, build, present and ask, stop at
-terminal) that used to live in the always-on builder-ethos rule.
+completeness scoring, and writing-style mechanics.
 `references/golden-age.md` holds the task-compression table behind Boil the
 Lake; read it when sizing a build-vs-skip call.
 The five `references/orchestrator-*.md` files serve the `orchestrator` agent, not this
