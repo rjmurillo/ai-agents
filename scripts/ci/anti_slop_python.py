@@ -172,5 +172,5 @@ def scan(repo_root: Path, files: Sequence[str] | None = None) -> dict[str, int]:
     """Count each upstream rule separately, including rules with no findings."""
     paths = _paths(repo_root, files)
     counts = _ruff_counts(repo_root, paths) | _scb_counts(repo_root, paths)
-    sys.stderr.write(f"anti-slop Python: {sum(counts.values())} findings in {len(paths)} files\n")
+    sys.stderr.write(f"anti-slop Python: examined {len(paths)} files\n")
     return dict(sorted(counts.items()))
