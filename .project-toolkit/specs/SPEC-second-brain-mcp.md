@@ -1,6 +1,6 @@
 # Second-brain MCP product specification
 
-Status: Proposed for implementation, 2026-11-29.
+Status: Implemented, 2026-11-29. Release verification receipts below.
 Owner: Richard Murillo.
 
 ## Executive summary
@@ -289,3 +289,16 @@ Both reviewers reread the revised artifact and reported no remaining material fi
 ### Loop 6 (OB1 closure pass)
 
 Both reviewers reread the updated specification and found no material issues. The two OB1 review loops bring the total to six. The technical-writing pass used the W3C specification stylebook for normative clarity and the repository's prose lint. The two advisory heading-case findings refer to the proper product name Open Brain. The local document links resolve.
+
+## Implementation review
+
+Two independent reviewers examined the REST contract, tool schemas, write policy, HTTP authentication, stdio, result bounds, and install path. The following findings were accepted and corrected before publication.
+
+| Finding | Correction and verification |
+| --- | --- |
+| Malformed vault IDs could fail search; missing original text shared the null-text error. | Skip out-of-contract string IDs, keep malformed values distinct, and test missing versus null document text. |
+| A malformed retain receipt or read response lost known HTTP status. | Preserve status and valid Retry-After through response validation, with regression fixtures. |
+| Credentials in lookup inputs or malformed MCP frames could reach upstream or SDK output. | Reject configured-credential values before network access, sanitize protocol error fields and logs, and exercise both transports, including a short development key. |
+| Installed command lacked a repeatable stdio discovery check. | Add an official SDK subprocess test using the installed command. |
+
+Both reviewers reported no remaining material findings on the corrected implementation. The repository's 500-line and type-ignore ratchets then required splitting the test modules and typing the SDK registration boundary; the full 81-case suite and strict type check passed after those changes.
