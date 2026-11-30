@@ -2,7 +2,7 @@
 name: "skill-doctor"
 version: 1.0.0
 license: MIT
-description: "Score installed skills in recent sessions and draft evidence-backed edits. Use for `diagnose skill usage` or `check ADR drift`. Do NOT use for skill creation (use skill-bootstrap)."
+description: "Score installed skills in recent sessions and draft evidence-backed edits. Use for `diagnose skill usage` or `check ADR drift`. Do NOT use for skill creation (use skillforge)."
 user-invocable: true
 metadata:
   routing:

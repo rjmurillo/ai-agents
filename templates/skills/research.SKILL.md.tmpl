@@ -1,7 +1,7 @@
 ---
 name: research
 version: 1.0.0
-description: "Research an external topic, write a 3000-5000-word analysis, map it to this project, draft the follow-up issue. Use for `research this topic`. Not repo search (use memory)."
+description: "Research an external topic, write a 3000-5000-word analysis, map it to this project, draft the follow-up issue. Use for `research this topic`. Not repo search (use memory or grep)."
 license: Apache-2.0
 allowed-tools: WebSearch, WebFetch, Read, Write, Glob, Grep, Bash(python3:*/skills/github/scripts/*), Bash(python3:*/skills/ai-agents-external-claims/scripts/*), mcp__serena__*, Skill
 argument-hint: topic-and-context
