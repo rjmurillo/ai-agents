@@ -2,6 +2,8 @@
 
 As of 2026-11-29. Decision: specify the smallest bespoke second-brain MCP that lets the fleet use shared knowledge independently of Hermes. Methods: PM pack 0.86 `market-landscape-scan`, `competitive-research-snapshot`, `competitive-analysis-process`, and `positioning-statement`. Facts below come from public primary sources and the fleet inventory. Inferences are design judgments. Assumptions need testing.
 
+Richard subsequently directed an OKF-first product with standalone Markdown storage and optional Hindsight and Obsidian integrations. The updated decision and comparative evidence are in the [OKF-first product requirements](../specs/PRD-second-brain-okf.md). The store-proxy recommendations below record the earlier decision.
+
 ## 1. Scope
 
 Open Brain (OB1) is Richard's reference product. The comparison covers shared personal memory for AI clients, agent memory backends, and local knowledge vaults. It excludes general-purpose notes apps, unrelated chat interfaces, and commercial market sizing. GitHub counts are dated attention signals. Active installations, customer retention, revenue, and market share are unknown.

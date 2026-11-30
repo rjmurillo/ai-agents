@@ -1,6 +1,6 @@
 # Second-brain MCP product specification
 
-Status: Implemented, 2026-11-29. Release verification receipts below.
+Status: Store-proxy implementation, 2026-11-29. Product direction superseded by the [OKF-first product requirements](PRD-second-brain-okf.md). Release verification receipts below describe the store-proxy implementation.
 Owner: Richard Murillo.
 
 ## Executive summary
