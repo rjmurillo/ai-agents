@@ -1,7 +1,7 @@
 ---
 name: pr-babysit
 version: 1.0.0
-description: "Watch one PR through CI and review, one event-driven watcher, no polling. Use for \"babysit this PR\". Do NOT use for many PRs (use pr-autofix) or threads (pr-comment-responder)."
+description: "Watch one PR through CI and review with one watcher, not a hand-written polling loop. Use for \"babysit this PR\". Do NOT use for many PRs (use pr-autofix) or threads (pr-comment-responder)."
 license: MIT
 argument-hint: "<pr-number-or-url> [--until ready|green|any-change]"
 user-invocable: true

@@ -1,7 +1,7 @@
 ---
 name: pr-autofix
 version: 1.0.0
-description: "Fix open PRs: triage, reviews and CI; enable auto-merge at ready gate. Use for `pr-autofix` or `monitor open prs`. Do NOT use to watch one PR (use pr-babysit)."
+description: "Triage open PRs and act by tier: reviews, CI, conflicts, and ready-gate merge. Use for `pr-autofix` or `monitor open prs`. Do NOT use to watch one PR (use pr-babysit)."
 license: Apache-2.0
 metadata:
   routing:

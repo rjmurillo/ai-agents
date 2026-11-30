@@ -1,7 +1,7 @@
 ---
 name: github-url-intercept
 version: 2.1.0
-description: "BLOCKING: use for any github.com or gist.github.com URL, or \"analyze this PR\". Read via API calls. Do NOT use to write PRs, comments, or labels (use github)."
+description: "BLOCKING: use for any GitHub or gist URL, or \"analyze this PR\". Read via API calls. Do NOT use to write PRs, comments, or labels (use github)."
 license: Apache-2.0
 ---
 # GitHub URL Intercept

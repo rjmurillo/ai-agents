@@ -1,6 +1,6 @@
 ---
 name: planner
-description: "Draft, execute or resume an approved plan file via scripts. Use for \"run the planner workflow\". Do NOT use to decompose specs (use plan) or log progress (execution-plans)."
+description: "Draft and review a plan file, or execute or resume an approved one. Use for `run the planner workflow` or executor requests. Do NOT use to decompose specs (use plan)."
 license: Apache-2.0
 metadata:
   routing:
