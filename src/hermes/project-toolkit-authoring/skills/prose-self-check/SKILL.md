@@ -1,7 +1,7 @@
 ---
 name: prose-self-check
 version: 0.3.0
-description: "Check your own prose for AI vernacular before a log, ADR, retro, or PR description. Use for `prose self-check`. Not code style (use style-enforcement) or human text rewrites."
+description: "Check your own prose for AI vernacular before a log, ADR, retro, or PR description. Use for `prose self-check`, `audit my prose`, or `does this read as AI-written`. Not code style or human rewrites."
 license: Apache-2.0
 ---
 
