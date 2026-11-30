@@ -1,7 +1,7 @@
 ---
 name: skillforge
 version: 4.1.0
-description: "Route or create skills. Use for \"create a skill\" or before adding hooks. Do NOT use for placement, compression, optimization, indexing, audits (use context-optimizer) or eval tuning (use skillopt)."
+description: "Route or create skills. Use for \"create a skill\" or adding hooks. Do NOT use for context placement/compression/optimization/indexing/audits (use context-optimizer) or eval tuning (use skillopt)."
 license: MIT
 metadata:
   domains: [meta-skill, automation, skill-creation, orchestration, agentic, routing]
