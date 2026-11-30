@@ -48,6 +48,8 @@ def test_index_symlink_is_excluded_in_text_link_checkout(tmp_path: Path) -> None
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     ).stdout.strip()
     _git(tmp_path, "update-index", "--add", "--cacheinfo", f"120000,{blob},link.py")
 
