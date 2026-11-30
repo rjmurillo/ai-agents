@@ -8,7 +8,9 @@ shipped version to 6 of 7, with no lost passes or negative-control regressions.
 The independent `skillopt.py pair-gate` returned `ACCEPT_PARETO`, exit 0, for
 the concise candidate against the shipped version. Hosted review identified
 three behavioral gaps and a single-run stability limit. A revised candidate
-then passed a three-repeat stable-baseline gate on all twelve cases.
+passed a three-repeat stable-baseline gate but exceeded instruction budgets.
+The final candidate H passed the repeated behavioral gate and all budget
+checks.
 
 ## Design
 
@@ -89,7 +91,43 @@ registered repeated-case result.
 The runner retained 150 distinct attempt receipts: 34 from the initial
 A/B/C/D runs, 65 new B/E repeats (seven original B receipts reused), 15 D
 diagnostic repeats, and 36 F repeats (all 36 B repeats reused). Canonical gate
-receipts are separate. F is the admitted correction; no E change was committed.
+receipts are separate. F passed behavior but exceeded the instruction-budget
+reserve and F3/F4 ceilings. No E change was committed.
+
+## Final correction, 2026-11-30
+
+Compact G moved details into the reference but failed behavior: 8/12 threshold
+passes, four of five review constraints, one lost stable pass, and zero negative
+regressions. It was rejected despite a paired median token reduction of 3,971.
+
+H retains F's explicit route and evaluator behavior, freezes independent cases
+and scores the incumbent before authoring, and condenses the existing blocked-PR
+extraction guidance. The independent runner froze two extra constraints for that
+guidance with the original twelve unchanged. Registration SHA-256 is
+`fe56095d21ec6c0d0f6495bfd01032776a51291ad9a18b529b5c8644a4d46458`.
+
+| Arm | Threshold passes | Review constraints | Extraction constraints | Negative controls | Eligible repeats |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| B: Shipped reference | 12/14 | 4/5 | 1/2 | 3/4 | 42/42 |
+| H: Final correction | 13/14 | 5/5 | 2/2 | 4/4 | 42/42 |
+
+The runner verified exact GPT-6.2 Sol serving identity and successful isolated
+reference reads for every cell. B had eight stable passes, two stable fails,
+and four unstable cases (ten comparable). H gained one stable positive pass,
+lost none, and regressed no negative controls. Its paired median token delta
+was -303 (B median 23,769.5, H median 23,409.5). All six registered criteria
+passed. Canonical SkillOpt `pair-gate` returned `ACCEPT_PARETO`, exit 0, and
+the ADR-057 `acceptance_gate` returned `PASS` on the actual repeat outcomes.
+
+H rendered skill SHA-256 is
+`97fc1289b7bf8155bbca216f651ebdcafcf8e204e2d19e4ee0a602388d3f3fd6`.
+The exact rendered skill is 17,890 bytes. Actual instruction-budget checks
+passed with 1,058 bytes of minimum reserve (600 required), and all six fixture
+ceilings passed, including F4 at 67,653 bytes (68,300 ceiling).
+
+The runner retained 234 distinct attempt receipts across all runs: 150 through
+F, 36 G repeats, and 48 new B/H observations (six B and 42 H). The 36 prior B
+observations were reused. Canonical gate receipts are separate.
 
 ## Identities and limits
 
@@ -106,7 +144,7 @@ two gateway attempts requested `claude-sonnet-5-5` but served `gpt-6.2-sol`.
 Those attempts were excluded. A cross-model verdict remains inconclusive.
 
 The initial A/B/C/D evaluation used one planning rehearsal per case and arm.
-The B/E/F evaluation repeated each case three times. The result measures
+The B/E/F/G/H evaluations repeated each case three times. The result measures
 agent response behavior in that harness. Production outcome improvement and
 backend effort were not independently measured. Issue #7927 records the
 unresolved Claude comparison.
