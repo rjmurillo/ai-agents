@@ -114,6 +114,44 @@ def test_a_branch_above_the_merge_base_regresses(
     assert "Remove the violations." in err
 
 
+def test_per_rule_ratchet_blocks_an_equal_total_with_one_rule_increase(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _branch(repo, 7)
+
+    def counter(root: Path) -> brd.RuleCounts:
+        count = int((root / "count.txt").read_text(encoding="utf-8"))
+        return {"first": count, "second": 10 - count}
+
+    assert _run(repo, counter=counter) == brd.EXIT_REGRESSION
+    assert "second: 3 > 0" in capsys.readouterr().err
+
+
+def test_per_rule_ratchet_rejects_inconsistent_rule_ids() -> None:
+    code, message = brd.compare_rule_counts("test", {"a": 0}, {"b": 1}, "base")
+    assert code == brd.EXIT_CONFIG
+    assert "rule IDs disagree" in message
+
+
+def test_per_rule_ratchet_allows_independent_reductions() -> None:
+    code, _ = brd.compare_rule_counts("test", {"a": 0, "b": 2}, {"a": 1, "b": 2}, "base")
+    assert code == brd.EXIT_OK
+
+
+def test_per_rule_enrollment_allows_the_initial_baseline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(brd, "branch_registry", lambda: {"fake ratchet": MARKER})
+    repo = _init(tmp_path / "boot", 1, marker=False)
+    _git(repo, "checkout", "-qb", "topic")
+    _commit(repo, 2)
+
+    def counter(root: Path) -> brd.RuleCounts:
+        return {"rule": int((root / "count.txt").read_text(encoding="utf-8"))}
+
+    assert _run(repo, counter=counter) == brd.EXIT_OK
+
+
 def test_a_ceiling_lowered_on_main_after_the_fork_does_not_block_the_branch(
     repo: Path,
 ) -> None:

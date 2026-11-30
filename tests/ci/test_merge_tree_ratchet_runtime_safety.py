@@ -89,7 +89,7 @@ def test_moving_base_ref_does_not_change_pinned_merge_or_baseline(
     assert merge.call_args.args[1] == base_oid
     assert {call.args[1] for call in baseline_reader.call_args_list} == {base_oid}
     assert {call.args[0]._commit for call in measure.call_args_list} == {base_oid}
-    assert measure.call_count == 4
+    assert measure.call_count == sum(ratchet.baseline_path is None for ratchet in _m.RATCHETS)
     assert materialize.call_count == 1
     assert _git(repo, "rev-parse", "refs/remotes/origin/main").stdout.strip() == moved_oid
 

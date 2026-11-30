@@ -75,7 +75,7 @@ def _tree_count(name: str):
 
 @contextmanager
 def _tree_counters(cli: int = 0) -> Iterator[None]:
-    """Patch the four base-derived counters to read counts/ from the tree measured.
+    """Patch the base-derived counters to read counts/ from the tree measured.
 
     The base tip and the merged tree are separate trees, so a fake that returns a
     constant cannot tell them apart. Reading the tree keeps the gate's real
@@ -93,6 +93,7 @@ def _tree_counters(cli: int = 0) -> Iterator[None]:
             side_effect=_tree_count("memory_index"),
         ),
         patch("scripts.ci.cli_exit_contract_ratchet.current_count", return_value=cli),
+        patch("scripts.ci.anti_slop_ratchet.current_count", return_value={"example": 0}),
     ):
         yield
 
@@ -113,7 +114,7 @@ def _make_repo_with_baselines(
 ) -> Path:
     """A repo whose base tip carries every ratchet script and the fake counts.
 
-    The four base-derived ratchets keep no scalar (issue #5363): their counts
+    The scalar base-derived ratchets keep no baseline file (issue #5363): their counts
     live in counts/<name>.txt, read by ``_tree_counters``. The marker scripts
     keep the base tip out of the bootstrap state. Only the cli exit contract
     ratchet still has a committed scalar.
@@ -127,6 +128,7 @@ def _make_repo_with_baselines(
         "taste_count_ratchet",
         "type_ignore_count_ratchet",
         "memory_index_count_ratchet",
+        "anti_slop_ratchet",
     ):
         (ci / f"{script}.py").write_text("# marker\n", encoding="utf-8")
     _write_count(repo, "ruff", ruff)
@@ -160,6 +162,24 @@ def _run(repo: Path, base_ref: str = "HEAD") -> int:
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 @pytest.mark.usefixtures("_zero_non_target_aggregate_counts")
 class TestMergeTreeRatchetCheck:
+    def test_per_rule_regression_blocks_when_total_count_is_unchanged(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        repo = _make_repo_with_baselines(tmp_path, ruff=10, taste=10, ignore=10)
+        _branch_with_counts(repo, ruff=9, taste=11)
+
+        def count(root: Path) -> dict[str, int]:
+            return {"a": _tree_count("ruff")(root), "b": _tree_count("taste")(root)}
+
+        with (
+            patch("scripts.ci.ruff_count_ratchet.current_count", return_value=0),
+            patch("scripts.ci.taste_count_ratchet.current_count", return_value=0),
+            patch("scripts.ci.type_ignore_count_ratchet.current_count", return_value=0),
+            patch("scripts.ci.anti_slop_ratchet.current_count", side_effect=count),
+        ):
+            assert _m.main(["--repo-root", str(repo), "--base-ref", "main"]) == _m.EXIT_REGRESSION
+        assert "b: 11 > 10" in capsys.readouterr().err
+
     def test_clean_merge_passes(self, tmp_path: Path) -> None:
         """All counters under baseline -> EXIT_OK."""
         repo = _make_repo_with_baselines(tmp_path, ruff=10, taste=10, ignore=10)
