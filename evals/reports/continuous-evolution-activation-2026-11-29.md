@@ -86,8 +86,10 @@ The independent runner also reduced the actual repeat receipts through the
 installed `skillopt.py pair-gate` (`ACCEPT_PARETO`, exit 0) and the repository's
 ADR-057 `acceptance_gate` (`PASS`). Both canonical gate outcomes agree with the
 registered repeated-case result.
-The runner retained 150 attempt receipts across the original and repeated
-evaluations. F is the admitted correction; no E change was committed.
+The runner retained 150 distinct attempt receipts: 34 from the initial
+A/B/C/D runs, 65 new B/E repeats (seven original B receipts reused), 15 D
+diagnostic repeats, and 36 F repeats (all 36 B repeats reused). Canonical gate
+receipts are separate. F is the admitted correction; no E change was committed.
 
 ## Identities and limits
 
@@ -95,8 +97,8 @@ evaluations. F is the admitted correction; no E change was committed.
 - B commit: `57caa1e2c3ca539b432f990f333de07d4d0518db`.
 - Frozen independent case and scorer registration SHA-256:
   `14120d3fa1baabfd980a11780675250a613b38006c0d84996ba42b8190823ad9`.
-- The runner retained 34 attempt receipts, including excluded provider
-  failures, plus the canonical pair-gate receipt. Per-case details remain with
+- The initial A/B/C/D runs retained 34 attempt receipts, including excluded
+  provider failures, plus the canonical pair-gate receipt. Per-case details remain with
   the independent runner to preserve the held-out split.
 
 Claude was unavailable: the direct subscription hit its weekly limit, and
