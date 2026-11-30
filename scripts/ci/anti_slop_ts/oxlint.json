@@ -1,0 +1,39 @@
+{
+  "categories": {"correctness": "off"},
+  "jsPlugins": [
+    {"name": "anti-slop", "specifier": "./anti-slop/index.ts"},
+    {"name": "factory", "specifier": "./factory/oxlint-plugin.cjs"}
+  ],
+  "rules": {
+    "anti-slop/no-array-filter-map": "error",
+    "anti-slop/no-chained-type-assertions": "error",
+    "anti-slop/no-conditional-empty-object-spread": "error",
+    "anti-slop/no-known-value-widening": "error",
+    "anti-slop/no-module-mocking": "error",
+    "anti-slop/no-object-parameters": "error",
+    "anti-slop/no-reduce-accumulator-copy": "error",
+    "anti-slop/no-reflect-apply": "error",
+    "anti-slop/no-reflect-get": "error",
+    "anti-slop/no-runtime-typeof": "error",
+    "anti-slop/no-shape-in-symbol-names": "error",
+    "anti-slop/no-unknown-parameters": "error",
+    "anti-slop/no-unknown-returns": "error",
+    "anti-slop/no-unknown-type-aliases": "error",
+    "anti-slop/no-widen-then-assert": "error",
+    "anti-slop/require-readable-spacing": "error",
+    "anti-slop/require-safety-comment-for-type-assertion": "error",
+    "factory/constants-file-organization": "error",
+    "factory/enum-file-organization": "error",
+    "factory/errors-file-organization": "error",
+    "factory/filename-match-export": ["error", {"ignoredFiles": ["index.ts", "index.tsx", "index.js", "index.jsx", "constants.ts", "constants.tsx"]}],
+    "factory/no-exported-function-expressions": "error",
+    "factory/no-exported-string-union-types": "error",
+    "factory/no-log-exception-with-throw": "error",
+    "factory/require-test-files": "error",
+    "factory/structured-logging": "error",
+    "factory/test-file-location": "error",
+    "factory/test-utils-organization": "error",
+    "factory/types-file-organization": "error",
+    "oxc/no-accumulating-spread": "error"
+  }
+}

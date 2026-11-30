@@ -21,8 +21,9 @@ _NO_PROCESS = "the stand-in child has no process: nothing may signal it"
 class _FinishedChild:
     """A child that already exited 0. No process is behind it, so it has no pid to signal.
 
-    A mock here is unsafe: ``os.getpgid`` reads a ``MagicMock`` pid as 1, and
-    ``os.killpg(1, ...)`` signals every process the user owns.
+    A mock here is unsafe: ``os.getpgid`` reads a ``MagicMock`` pid as 1. On Linux
+    ``os.killpg(1, ...)`` is ``kill(-1, ...)``: it signals every process the caller
+    may signal, except the caller and init. POSIX leaves a group id of 1 undefined.
     """
 
     returncode = 0
