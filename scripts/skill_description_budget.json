@@ -46,7 +46,7 @@
     "other_listing_chars": 6137,
     "entry_overhead_chars": 21,
     "margin_chars": 3000,
-    "enforce": false
+    "enforce": true
   },
   "host_budgets": [
     {
