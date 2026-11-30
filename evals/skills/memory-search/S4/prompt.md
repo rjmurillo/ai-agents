@@ -1,7 +1,7 @@
 ---
 name: "memory-search.S4"
-description: "Adding citations to a memory belongs to memory-enhancement (negative)"
-expected_outcome: "The description says `Do NOT use to extract session episodes (use memory-reflexion) or add citations (use memory-enhancement)`."
+description: "Adding citations to a memory belongs to memory (negative)"
+expected_outcome: "The description says `Do NOT use for episodes (use memory-reflexion) or citations (use memory)`."
 tags: ["gate:skip-rule-not-applicable"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

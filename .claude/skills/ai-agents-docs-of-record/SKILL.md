@@ -35,7 +35,7 @@ and pull request evidence remain valid, and the ~1,500 historical logs under
 | Per-issue handoff | `.project-toolkit/sessions/handoffs/{YYYY-MM-DD}-{ISSUE}-handoff.md` | copy `.agents/templates/HANDOFF.md` | resume-verification checklist at next session start |
 | ADR | `.project-toolkit/architecture/ADR-NNN-slug.md` | `adr-generator` skill | `scripts/validation/check_adr_uniqueness.py`; `adr-review` debate gate |
 | Retrospective | `.project-toolkit/retrospective/` | `retrospective` skill on one of the four triggers (HIGH-tier reflect finding, `main` red, reverted or force-fixed merge, explicit user correction), or `/retrospective fill` on a historical skeleton | `INDEX.md` row (auto-appended, incomplete; see Phase 4) |
-| Serena memory | `.serena/memories/[domain]-[name].md` | `memory` skill write conventions | `curating-memories` skill; `memory-index` routing |
+| Serena memory | `.serena/memories/[domain]-[name].md` | `memory` skill write conventions | `memory` skill, references/curating-memories.md; `memory-index` routing |
 
 ## Process
 
@@ -154,7 +154,7 @@ Write Conventions"):
   map read at session start) will find them.
 
 Curation (marking obsolete, dedupe, bidirectional links) is the
-`curating-memories` skill. Search is `memory-search` (Tier 1). ADR-063 split the
+`memory` skill's references/curating-memories.md. Search is `memory-search` (Tier 1). ADR-063 split the
 memory skill by operation; ADR-089 removed Tier 3, so the live tiers are Tier 1
 and Tier 2.
 

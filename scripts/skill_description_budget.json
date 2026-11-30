@@ -2,19 +2,19 @@
   "_comment": "Local engineering ratchets on shipped skill roots (issues #5762, PR #7871). max_total_chars caps aggregate description characters, set just above the measured corpus; it is a local ratchet, not a measured limit of any model host. max_listing_chars caps ListingChars (the sum of 93 + len(name) + len(description) per skill, where 93 is the Copilot CLI per-entry markup cost for project entries); it is set at exactly the measured value and tied to that measured host entry cost. description_cap is the per-skill hard cap: a description over max_chars passes only while its fingerprint matches its grandfathered entry, so a new or edited description must land within the cap. max_over_cap_descriptions is the per-root ceiling on over-cap descriptions. Nothing adds a grandfather entry or raises that ceiling; after cuts, run the script with --tighten to drop spent entries and lower the ceilings. claude_code_listing is the measured Claude Code budget for one root at its own entry cost (entry_overhead_chars + len(name) + len(description)); the root may use listing_cap_chars minus other_listing_chars minus margin_chars. With enforce false it reports and does not fail. Ratchet rule: lower a value in the same PR as each cut; raise one only with a reviewed reason. host_budgets records each published or observed host listing budget with its state and source; they feed the fit report and do not gate. Enforced by .github/workflows/skill-passive-compliance.yml and the pre-PR gate Skill Description Budget.",
   "roots": {
     ".claude/skills": {
-      "max_total_chars": 32670,
-      "max_listing_chars": 45766,
-      "max_over_cap_descriptions": 78
+      "max_total_chars": 28012,
+      "max_listing_chars": 40665,
+      "max_over_cap_descriptions": 47
     },
     "src/claude/skills": {
-      "max_total_chars": 27228,
-      "max_listing_chars": 38278,
-      "max_over_cap_descriptions": 64
+      "max_total_chars": 22570,
+      "max_listing_chars": 33177,
+      "max_over_cap_descriptions": 33
     },
     "src/copilot-cli/skills": {
-      "max_total_chars": 26932,
-      "max_listing_chars": 37875,
-      "max_over_cap_descriptions": 63
+      "max_total_chars": 22386,
+      "max_listing_chars": 32886,
+      "max_over_cap_descriptions": 33
     }
   },
   "description_cap": {
@@ -36,38 +36,7 @@
       "ai-agents-validation-and-qa": "42e3a9ad497aa3f5",
       "build": "5e8808dcc92c443b",
       "context-optimizer": "6066325149fc91ab",
-      "github-url-intercept": "c1eef652d4deb369",
-      "golden-principles": "65dac06d22d1a480",
-      "maintainer-review": "3c4b530c47422dfa",
-      "memory": "4491dc4fbd845883",
-      "memory-consolidate": "075243d8fb5f69a8",
-      "memory-documentary": "969d9e058860e9e4",
-      "memory-enhancement": "1227debf9391dbf4",
-      "memory-gate": "d831085df02813c2",
-      "memory-maintenance": "cd24723277e060b2",
-      "memory-reflexion": "89c3aed460c2e516",
-      "memory-search": "f26dad5a7679905e",
-      "merge-resolver": "2fb9040a929992cd",
-      "metrics": "53adf20839c46d92",
-      "modernize": "e780be67b7cce6a6",
-      "negotiation": "3bb60f524d239fb0",
-      "orphan-ref-validator": "2f5c075b3bdfdf6a",
-      "panning-for-gold": "850a831cab1efdfc",
-      "pipeline-validator": "914138bc42a84a4a",
-      "plan": "76a8a596f4742b9b",
-      "planner": "645f52ea82cd88c0",
-      "pr-autofix": "aa8896a72f9f8bac",
-      "pr-babysit": "a9f09d3376286609",
-      "pr-comment-responder": "6bb23d50bb27c1a1",
-      "pr-quality": "6f0da70bb4a6c627",
       "pr-review": "d2c4f712134c39a7",
-      "pre-mortem": "d0da7d374caf4bb9",
-      "programming-advisor": "4b1671709ef2c2bb",
-      "prompt-engineer": "bae33c4bc04e35f2",
-      "prose-self-check": "d971554df4093f8b",
-      "push-pr": "74438ce130e68405",
-      "quality-grades": "00c6dffca3cb78df",
-      "reflect": "255896aeff29a00d",
       "requirements-interview": "8feab96538979b3b",
       "research": "83b40a7d3b4c9e36",
       "retrospective": "eeb6e488ce291fd0",

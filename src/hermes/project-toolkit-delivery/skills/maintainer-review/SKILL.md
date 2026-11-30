@@ -1,7 +1,7 @@
 ---
 name: maintainer-review
 version: 1.0.0
-description: Make a need-gated maintainer decision (merge, request changes, supersede, close) on one PR or issue and draft a comment, with no remote action. Use for `maintainer decision on this PR`. Do NOT use as the quality gate (use review) or to answer your own PR threads (use pr-comment-responder).
+description: "Decide merge, request changes, supersede, or close on one PR or issue; draft comment only. Use for `maintainer decision on this PR`. Not the quality gate (use review)."
 license: MIT
 ---
 

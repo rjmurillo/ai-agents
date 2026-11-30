@@ -13,11 +13,11 @@ Runs health, size, and speed checks on the memory stores. It counts tokens, vali
 
 - You want a Tier 1 search: use [`memory-search`](memory-search.md).
 - You want to record a session: use [`memory-reflexion`](memory-reflexion.md).
-- You want to mark content obsolete, deduplicate, or link: use [`curating-memories`](curating-memories.md).
+- You want to mark content obsolete, deduplicate, or link: use the [`memory`](memory.md#in-file-supersession) skill's supersession section.
 
 ## Quick start
 
-This skill has no short slash command, so the agent usually loads it for you. In Claude Code you can still type `/project-toolkit:memory-maintenance`. The agent loads it when your request matches, and [`curating-memories`](curating-memories.md) routes store checks here. To ask for it by name, say:
+This skill has no short slash command, so the agent usually loads it for you. In Claude Code you can still type `/project-toolkit:memory-maintenance`. The agent loads it when your request matches, and the [`memory`](memory.md#in-file-supersession) skill's supersession section routes store checks here. To ask for it by name, say:
 
 ```text
 Use the memory-maintenance skill to run a health check on the memory tiers and count tokens in .serena/memories/memory-index.md.
@@ -87,7 +87,7 @@ Details are in [`references/benchmarking.md`](../../src/claude/skills/memory-mai
 ## Related
 
 - [`memory`](memory.md): owns the scripts this skill runs.
-- [`curating-memories`](curating-memories.md): content maintenance, and the skill that routes here.
-- [`memory-consolidate`](memory-consolidate.md): merges files and tidies indexes.
+- [`memory`](memory.md#in-file-supersession): content maintenance (supersession section), which routes here.
+- [`memory`](memory.md#periodic-consolidation): merges files and tidies indexes (consolidation section).
 - Source: [`SKILL.md`](../../src/claude/skills/memory-maintenance/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

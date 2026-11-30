@@ -262,12 +262,19 @@ def _unmerged_note(paths: Sequence[str]) -> str:
 
 
 def tracked_files(
-    repo_root: Path, globs: Sequence[str], *, announce_unmerged: bool = True
+    repo_root: Path,
+    globs: Sequence[str],
+    *,
+    announce_unmerged: bool = True,
+    regular_only: bool = False,
 ) -> list[str] | None:
     """Git-tracked paths matching ``globs``, or None when git could not run.
 
     Each path appears once even mid-merge. See ``deduplicate_index_entries``
     for why git repeats an unmerged one and what that cost (issue #4746).
+
+    ``regular_only=True`` filters by Git index mode, including on checkouts
+    where symbolic links are represented by ordinary text files.
 
     ``announce_unmerged=False`` returns the same paths without the mid-merge
     note. One ratchet run reads the index twice: ``run`` calls the counter,
@@ -279,13 +286,21 @@ def tracked_files(
     count already said it. The returned paths are identical either way, so
     this suppresses an emission and never changes a count.
     """
-    proc = _git_run(repo_root, ["ls-files", "-z", "--", *globs])
+    options = ["-s"] if regular_only else []
+    proc = _git_run(repo_root, ["ls-files", "-z", *options, "--", *globs])
     if proc is None:
         return None
     if proc.returncode != 0:
         sys.stderr.write(proc.stderr)
         return None
-    unique, unmerged = deduplicate_index_entries([path for path in proc.stdout.split("\0") if path])
+    entries = [path for path in proc.stdout.split("\0") if path]
+    if regular_only:
+        entries = [
+            entry.partition("\t")[2]
+            for entry in entries
+            if entry.split(" ", 1)[0] in {"100644", "100755"}
+        ]
+    unique, unmerged = deduplicate_index_entries(entries)
     if unmerged and announce_unmerged:
         sys.stderr.write(_unmerged_note(unmerged))
     return unique

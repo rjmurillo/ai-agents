@@ -1,7 +1,7 @@
 ---
 name: plan
 version: 1.0.0
-description: "Decompose a spec into milestones and atomic tasks with dependency order, risk register, and sizing. Use when you say `plan how to build this`, `break this into milestones`, or `decompose this spec`, after spec. Do NOT use to decide what to build (use spec), write code (use build), or run a plan file through delegation (use planner)."
+description: "Decompose specs into milestones and tasks with risk, order and sizing. Use for `plan how to build this`. Do NOT use to define scope (spec), code (build), or run plans (use planner)."
 license: Apache-2.0
 argument-hint: spec-output-or-issue-number
 user-invocable: true

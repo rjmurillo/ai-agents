@@ -61,11 +61,11 @@ mcp__serena__write_memory(memory_file_name="github/github-observations", memory_
 
 **Migration**: Rename `{skill}-observations.md` (or legacy `skill-{name}.md`) to `{skill}-observations.md` and update index references.
 
-### Relationship to `curating-memories`
+### Relationship to `curating-memories.md`
 
-- `curating-memories` = general-purpose maintenance of any memory artifact (linking, pruning, marking obsolete).
+- `curating-memories.md` (a reference of the `memory` skill) = general-purpose maintenance of any memory artifact (linking, pruning, marking obsolete).
 - `reflect` = targeted retrospective that feeds those artifacts with new learnings.
-- When a sidecar accumulates conflicting guidance, route the file to `curating-memories` for cleanup.
+- When a sidecar accumulates conflicting guidance, route the file to the `memory` skill's `curating-memories.md` reference for cleanup.
 
 ### Durable Continuity Integration
 
@@ -75,7 +75,7 @@ mcp__serena__write_memory(memory_file_name="github/github-observations", memory_
 
 ## Extension Points
 
-1. **Curating memories**: route conflicting or stale learnings to `curating-memories` for consolidation.
+1. **Curating memories**: route conflicting or stale learnings to the `memory` skill's `curating-memories.md` reference for consolidation.
 2. **Memory skill**: use `memory` skill for search/recall before proposing redundant learnings.
 3. **Git and PR history**: preserve non-obvious rationale for manual sidecar edits in the change that carries them.
 
@@ -84,7 +84,7 @@ mcp__serena__write_memory(memory_file_name="github/github-observations", memory_
 | Skill | Relationship |
 |-------|--------------|
 | `memory` | Skill memories are part of Tier 1 |
-| `curating-memories` | For maintaining/pruning skill memories |
+| `memory` (references/curating-memories.md) | For maintaining/pruning skill memories |
 | `retrospective` | Full session retrospective (this is mini version) |
 
 ## Commit Convention

@@ -76,6 +76,18 @@ _ORPHANED_REASON = (
 # non-empty reason, so that adding one is a decision rather than a way to
 # silence this test.
 _NOT_WORKFLOW_INVOKED: dict[str, str] = {
+    "rule_counts.py": (
+        "Library used by base_derived_ratchet.py and merge_tree_ratchet_check.py. "
+        "Compares independent rule counts in the existing ratchet gates."
+    ),
+    "anti_slop_python.py": (
+        "Library imported by anti_slop_ratchet.py, which pytest.yml and the "
+        "merge-tree gate invoke. Counts Python anti-slop rule findings."
+    ),
+    "anti_slop_typescript.py": (
+        "Library imported by anti_slop_ratchet.py, which pytest.yml and the "
+        "merge-tree gate invoke. Counts JS/TS anti-slop rule findings."
+    ),
     "sarif_rules.py": (
         "Library imported by check_codeql_sarif.py, which codeql-analysis.yml "
         "invokes. Holds SARIF rule and level resolution. Covered by "

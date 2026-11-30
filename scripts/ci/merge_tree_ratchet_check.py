@@ -62,7 +62,11 @@ if TYPE_CHECKING:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from scripts.ci.base_derived_ratchet import CommitScratch, fork_registry_verdict, introduced_at
+from scripts.ci.base_derived_ratchet import (
+    CommitScratch,
+    fork_registry_verdict,
+    introduced_at,
+)
 from scripts.ci.merge_tree_materialization import create_scratch, guarded_scratch
 from scripts.ci.merge_tree_materialization import (
     init_scratch_repo as _init_scratch_repo,
@@ -71,6 +75,7 @@ from scripts.ci.merge_tree_materialization import materialize_tree as _materiali
 from scripts.ci.merge_tree_materialization import remove_scratch as _remove_scratch
 from scripts.ci.merge_tree_materialization import run_git as _git
 from scripts.ci.merge_tree_ratchet_registry import RATCHETS, MergeTreeRatchet
+from scripts.ci.rule_counts import compare_rule_counts
 
 EXIT_OK = 0
 EXIT_REGRESSION = 1
@@ -337,6 +342,10 @@ def _check_base_derived(
     ceiling = base_tip.measure(ratchet.counter_module.current_count)
     if ceiling is None:
         return EXIT_EXTERNAL, f"{label}: EXTERNAL ERROR - could not measure the base ref"
+    if isinstance(merged, dict) and isinstance(ceiling, dict):
+        return compare_rule_counts(label, merged, ceiling, "the base ref")
+    if not isinstance(merged, int) or not isinstance(ceiling, int):
+        return EXIT_CONFIG, f"{label}: counter result type changed between trees"
     if merged > ceiling:
         return (
             EXIT_REGRESSION,
@@ -359,7 +368,10 @@ def _check_registered(
         )
     base = _read_baseline_at_ref(repo_root, base_oid, ratchet.baseline_path)
     merged = _read_baseline_in_tree(scratch_root, ratchet.baseline_path)
-    return _check_one(ratchet.label, ratchet.current_count(scratch_root), base, merged)
+    count = ratchet.current_count(scratch_root)
+    if isinstance(count, dict):
+        return EXIT_CONFIG, f"{ratchet.label}: scalar baseline requires a scalar counter"
+    return _check_one(ratchet.label, count, base, merged)
 
 
 def _evaluate_registered_ratchets(repo_root: Path, base_oid: str, scratch_root: Path) -> int:

@@ -12,7 +12,7 @@ The `skillbook` agent turns a learning into an atomic skill entry in your memory
 
 - You still need the learnings analyzed: use [`retrospective`](retrospective.md) instead, then hand the results here.
 - You want a new user-invocable skill packaged for the toolkit: use the [`skillify`](../skills/skillify.md) skill instead.
-- You want to consolidate or prune memory files: use the [`memory-consolidate`](../skills/memory-consolidate.md) skill instead.
+- You want to consolidate or prune memory files: use the periodic consolidation section of the [`memory`](../skills/memory.md#periodic-consolidation) skill instead.
 
 ## Quick start
 
@@ -100,7 +100,7 @@ skillbook: take the three learnings in .project-toolkit/retrospective/2026-pr-qu
 ## Related
 
 - [`retrospective`](retrospective.md): extracts the learnings this agent persists.
-- [`memory-consolidate`](../skills/memory-consolidate.md): merges and prunes stored memories.
+- [`memory`](../skills/memory.md#periodic-consolidation): merges and prunes stored memories.
 - [`skillify`](../skills/skillify.md): packages finished work as a skill.
 - Source template: [`skillbook.shared.md`](../../templates/agents/skillbook.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

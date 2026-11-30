@@ -162,7 +162,7 @@ scores higher than a well-cited one with a single broken reference. Read a
 high confidence as "nothing is known to be broken", not "this was verified".
 
 The `confidence` subcommand prints scores and writes nothing. See
-`.claude/skills/memory-enhancement/references/confidence-scoring.md`.
+`.claude/skills/memory/references/confidence-scoring.md`.
 
 ## Health Score
 
@@ -266,7 +266,7 @@ does not check that a link target exists; `graph` does.
 `main`. It uses `dorny/paths-filter` to detect changes in:
 
 - `.serena/memories/**`
-- `.claude/skills/memory-enhancement/**`
+- `.claude/skills/memory/**`
 
 When changes are detected it sets up the code environment via
 `./.github/actions/setup-code-env` and runs:

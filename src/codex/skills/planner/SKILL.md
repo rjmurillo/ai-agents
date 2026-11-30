@@ -1,6 +1,6 @@
 ---
 name: planner
-description: "Script-guided plan-and-execute: planner.py drafts a plan; executor.py runs and resumes an approved plan file. Use when you say \"run the planner workflow\", \"review the plan file at plans/X.md\", \"execute the plan at plans/X.md\", or \"resume execution\". Do NOT use to decompose a spec (use plan) or log progress on a plan artifact (use execution-plans)."
+description: "Draft and review a plan file, or execute or resume an approved one. Use for `run the planner workflow` or executor requests. Do NOT use to decompose specs (use plan)."
 license: Apache-2.0
 metadata:
   routing:
