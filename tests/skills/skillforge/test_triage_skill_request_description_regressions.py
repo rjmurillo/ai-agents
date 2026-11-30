@@ -9,12 +9,12 @@ import pytest
 from tests.skills.skillforge.triage_support import run_triage, triage
 
 
-def _require(condition: bool, message: str) -> None:
+def _require(condition, message):
     if not condition:
         raise AssertionError(message)
 
 
-def _require_equal(actual: object, expected: object) -> None:
+def _require_equal(actual, expected):
     _require(actual == expected, f"expected {actual!r} to equal {expected!r}")
 
 
