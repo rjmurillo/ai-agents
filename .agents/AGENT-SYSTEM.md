@@ -660,7 +660,7 @@ Prioritize it against existing roadmap items.
 - Skill recommendations (ADD/UPDATE/TAG/REMOVE)
 - Process improvements
 
-**Delegates To**: `memory` skill (via orchestrator)
+**Delegates To**: None (returns to orchestrator, which persists through the `memory` skill)
 
 **Called By**: orchestrator
 
@@ -995,8 +995,8 @@ For capturing institutional knowledge.
 ```mermaid
 flowchart TD
     A[Task Completion] --> B[retrospective]
-    B -->|Analyze| C[memory skill]
-    C -->|Persist| D([Complete])
+    B -->|Return learnings| C[orchestrator]
+    C -->|Persist with memory skill| D([Complete])
 ```
 
 **Agents**: `orchestrator → retrospective`, then orchestrator persists with the `memory` skill
