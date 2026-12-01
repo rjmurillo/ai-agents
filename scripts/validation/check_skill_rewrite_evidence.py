@@ -385,9 +385,8 @@ def _examine(
     errors = [e for e in (base.error, side.error, side.tools_error) if e and side.skill_md_path]
     if errors:
         return [f"{name}: {e}" for e in errors], False
-    if subject.kind == "agent" and ctx.lacks_case_tree(
-        name, possible_rename=base.skill_md_path is None and deleted
-    ):
+    rename = base.skill_md_path is None and deleted
+    if subject.kind == "agent" and ctx.lacks_case_tree(name, possible_rename=rename):
         _log(f"agent {name} is not gated: {subject.cases_root}/{name}/ holds no case tree")
         return [], False
     findings = []
