@@ -90,7 +90,7 @@ devops: review .github/workflows, list steps without SHA pins or caching, propos
 
 ## Related
 
-- [`plan`](../skills/plan.md): the skill that requests the impact analysis.
+- [`plan`](../skills/plan.md): the skill that plans the implementation.
 - [`implementer`](implementer.md): builds on the finished pipeline.
 - [`security`](security.md): reviews pipeline security.
 - [`qa`](qa.md): sets up test infrastructure with you.
