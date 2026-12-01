@@ -24,7 +24,6 @@ change; CI fails if this file drifts from the templates.
 | [implementer](../templates/agents/implementer.shared.md) | executor | 641 | Implements approved plans with production-quality code, tests alongside, and atomic conventional commits. Enforces testability and encapsulation. Use when you need to ship code. |
 | [independent-thinker](../templates/agents/independent-thinker.shared.md) | strategic | 239 | Contrarian analyst who challenges assumptions with evidence and declares uncertainty. Use as devil's advocate for opposing critique, trade-off analysis, or verification rather than validation. |
 | [merge-resolver](../templates/agents/merge-resolver.shared.md) | executor | 149 | Resolve git merge conflicts by analyzing commit history, code intent, and metadata. Use when PRs have conflicts with base branch, rebase failures occur, or merge conflicts need systematic resolution. |
-| [negotiation](../templates/agents/negotiation.shared.md) | support | 208 | Analyzes offers, drafts counter-proposals, and surfaces deal intelligence. Use for any offer (real estate, compensation, vendor contract) or to detect information asymmetry and anchoring. |
 | [orchestrator](../templates/agents/orchestrator.shared.md) | coordinator | 353 | Coordinates specialized agents end-to-end, routing work, sequencing handoffs, and synthesizing results. Use for multi-step tasks needing coordination or complete end-to-end resolution. |
 | [pr-test-analyzer](../templates/agents/pr-test-analyzer.shared.md) | executor | 123 | Reviews a PR for test coverage quality and completeness. Use after a PR is created or updated to check that tests cover new functionality and edge cases. |
 | [qa](../templates/agents/qa.shared.md) | executor | 681 | Verifies implementations work for real users, not just passing tests. Designs test strategies, checks coverage against acceptance criteria, reports evidence. Use for regression and edge-case checks. |
@@ -34,4 +33,4 @@ change; CI fails if this file drifts from the templates.
 | [silent-failure-hunter](../templates/agents/silent-failure-hunter.shared.md) | executor | 165 | Finds silent failures, inadequate error handling, and inappropriate fallbacks in code changes. Use after work involving catch blocks, fallback logic, or code that could suppress errors. |
 | [type-design-analyzer](../templates/agents/type-design-analyzer.shared.md) | executor | 138 | Rates type design for encapsulation, invariant expression, usefulness, and enforcement. Use when adding a type, reviewing the types in a PR, or refactoring existing types. |
 
-_20 agent templates indexed._
+_19 agent templates indexed._

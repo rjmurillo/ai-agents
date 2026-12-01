@@ -68,12 +68,11 @@ Agents fall into four roles. Coordinators route and judge other work. Strategic 
 | [`analyst`](analyst.md) | Research root causes, unknowns, and feasibility before you build |
 | [`code-simplifier`](code-simplifier.md) | Simplify code you just wrote without changing what it does |
 | [`comment-analyzer`](comment-analyzer.md) | Check that code comments are accurate and still true |
-| [`negotiation`](negotiation.md) | Analyze an offer and draft a counter-proposal |
 | [`retrospective`](retrospective.md) | Turn a finished session into root causes and lessons |
 
 ## Retired agents
 
-Nine agents are removed. Each had 0 or 1 invocations in the 60 days to 2026-12-01, counted from the hub request log with eval sessions excluded (owner decision D4). To restore one, revert the commit that removed it and run `build_all.py`. A delegation to a removed agent fails, so use the replacement:
+Ten agents are removed. Each had 0 or 1 invocations in the 60 days to 2026-12-01, counted from the hub request log with eval sessions excluded (owner decision D4). To restore one, revert the commit that removed it and run `build_all.py`. A delegation to a removed agent fails, so use the replacement:
 
 - `debug`: use [`analyst`](analyst.md) to find the root cause, then [`implementer`](implementer.md) to fix it.
 - `janitor`: use [`code-simplifier`](code-simplifier.md) for cleanup and simplification.
@@ -84,6 +83,7 @@ Nine agents are removed. Each had 0 or 1 invocations in the 60 days to 2026-12-0
 - `task-decomposer`: use the [`plan`](../skills/plan.md) skill to split a milestone or PRD into atomic tasks.
 - `explainer`: use the [`technical-writing`](../skills/technical-writing.md) skill for explainers and documentation, or the [`spec`](../skills/spec.md) skill for a PRD or spec.
 - `issue-feature-review`: use the [`maintainer-review`](../skills/maintainer-review.md) skill on the issue.
+- `negotiation`: moved out of this repository to the `ubuntu-machine-config` repository, where it installs as a personal agent for Claude Code and Copilot CLI. No agent here replaces it.
 
 ## Related
 
