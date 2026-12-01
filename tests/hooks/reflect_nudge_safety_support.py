@@ -96,11 +96,11 @@ def tree_snapshot(directory: Path) -> dict[str, str]:
 
 
 def run_subprocess(
-    hook: Path, stdin_text: str, env: Mapping[str, str], cwd: Path
+    hook: Path, stdin_text: str, env: Mapping[str, str], cwd: Path, args: tuple[str, ...] = ()
 ) -> subprocess.CompletedProcess[str]:
-    """Run the hook script as the harness does: a python child with stdin and env."""
+    """Run the script as the harness does: a python child with stdin, env, and optional args."""
     return subprocess.run(
-        [sys.executable, str(hook)],
+        [sys.executable, str(hook), *args],
         input=stdin_text,
         capture_output=True,
         text=True,
