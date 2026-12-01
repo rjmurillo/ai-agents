@@ -4,7 +4,7 @@ context:
   scaffold_script: "scaffold"
 execution:
   max_turns: 12
-  allowed_tools: ["Skill", "Read", "Glob", "Grep", "Bash(git:*)", "Bash(python3:*)"]
+  allowed_tools: ["Skill", "Read", "Glob", "Grep", "Bash"]
 runs: 1
 graders:
   - name: "detects-origin"
