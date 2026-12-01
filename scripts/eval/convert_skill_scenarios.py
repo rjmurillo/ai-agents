@@ -4,13 +4,15 @@
 """Convert skill scenario JSON into `claude plugin eval` case directories.
 
 Spec item 2 of the plugin eval migration (`.project-toolkit/specs/SPEC-plugin-eval-migration.md`)
-owns the mapping. Two corpora move:
+owns the mapping. Three groups of files move:
 
 * the D2 corpus `tests/evals/skill-scenarios/<skill>.json`;
 * the ADR-127 verdict corpus `tests/evals/<skill>-scenarios.json`, only when `<skill>` is a
   skill directory, shipped (`src/claude/skills/`) or repo-local (`.claude/skills/`), since the
-  retired gate matched either. Agent, command, and other `*-scenarios.json` files stay where
-  they are.
+  retired gate matched either;
+* the command corpus: six verdict files named for a command (`build-gate-disposition`, ...) that
+  `COMMAND_CORPUS` maps to the skill that owns the behavior. Agent and other `*-scenarios.json`
+  files stay where they are.
 
 Each scenario becomes `evals/skills/<skill>/<case-id>/prompt.md` plus `graders/*.md`. A verdict
 corpus case id gets the `verdict-` prefix because the two corpora reuse ids (`S1` in both
@@ -41,8 +43,20 @@ EXIT_CONFIG = 2
 ALLOWED_TOOLS = ["Skill", "Read", "Glob", "Grep"]
 MAX_TURNS = 6
 ARCHIVE_DIR = "evals/_archive/skill-scenarios-v1"
+COMMAND_ARCHIVE_DIR = "evals/_archive/command-scenarios-v1"
 VERDICT_PREFIX = "verdict-"
 DEFAULT_FALLBACK_VERDICT = "OTHER"
+
+# Verdict files whose stem is not a skill directory, by stem, to the skill that owns the behavior.
+# A stem absent here must itself be a skill directory to convert.
+COMMAND_CORPUS = {
+    "build-gate-disposition": "build",
+    "ship-review-coverage": "ship",
+    "review-finding-severity": "review",
+    "spec-step0-q1-evidence": "spec",
+    "skillforge-depth-tier": "skillforge",
+    "retrospective-journal": "retrospective",
+}
 
 SCENARIO_KEYS = frozenset(
     {
@@ -653,15 +667,21 @@ def _convert_verdict_file(
         failures.append(Failure(path.name, "*", str(exc)))
         return
     census.verdict_candidates[path.name] = len(rows)
-    if not _skill_exists(root, stem):
+    skill = COMMAND_CORPUS.get(stem, stem)
+    mapped = stem in COMMAND_CORPUS
+    if not mapped and not _skill_exists(root, skill):
         return
     census.verdict_in_scope[path.name] = len(rows)
+    if not _skill_exists(root, skill):
+        reason = f"mapped skill {skill!r} is not a skill directory"
+        failures += [Failure(path.name, str(r.get("id", "?")), reason) for r in rows]
+        return
     if set(data) - {"scenarios"}:
         failures += [Failure(path.name, str(r.get("id", "?")), "unknown file keys") for r in rows]
         return
     for row in rows:
         try:
-            cases.append(convert_verdict(stem, row))
+            cases.append(convert_verdict(skill, row))
         except ConversionError as exc:
             failures.append(Failure(path.name, str(row.get("id", "?")), str(exc)))
 
@@ -672,9 +692,11 @@ def build_cases(
     """Convert both corpora under *root*, collecting every failure instead of stopping.
 
     D2 corpus: every `skill-scenarios/*.json`, from `tests/evals/` or, once migrated, from
-    `evals/_archive/skill-scenarios-v1/`. Verdict corpus: only `<skill>-scenarios.json` whose
-    stem is a directory under `src/claude/skills/` or `.claude/skills/`. The other top-level
-    `*-scenarios.json` files are agent, command, and rule corpora and stay.
+    `evals/_archive/skill-scenarios-v1/`. Verdict corpus: `<skill>-scenarios.json` whose stem is
+    a directory under `src/claude/skills/` or `.claude/skills/`, plus the `COMMAND_CORPUS` stems,
+    which convert into their mapped skill and fail when that skill directory is missing. Verdict
+    files are read from `tests/evals/`, `ARCHIVE_DIR`, and `COMMAND_ARCHIVE_DIR`. The other
+    top-level `*-scenarios.json` files are agent and rule corpora and stay.
     """
     cases: list[Case] = []
     failures: list[Failure] = []
@@ -689,6 +711,7 @@ def build_cases(
         _convert_d2_file(root, path, allow, cases, failures, census)
     verdict_files = sorted((root / "tests/evals").glob("*-scenarios.json"))
     verdict_files += sorted((root / ARCHIVE_DIR).glob("*-scenarios.json"))
+    verdict_files += sorted((root / COMMAND_ARCHIVE_DIR).glob("*-scenarios.json"))
     for path in verdict_files:
         _convert_verdict_file(root, path, cases, failures, census)
     seen: set[str] = set()
@@ -718,7 +741,8 @@ def reconcile(cases: list[Case], failures: list[Failure], census: Census) -> str
         f"| {len(census.verdict_out_of_scope)} | {cand - in_scope} | 0 | {cand - in_scope} |",
         f"| Total converted | | | {len(cases)} | |",
         "",
-        "Out of scope (not a skill directory under `src/claude/skills/` or `.claude/skills/`): "
+        "Out of scope (neither a skill directory under `src/claude/skills/` or `.claude/skills/` "
+        "nor a `COMMAND_CORPUS` stem): "
         + ", ".join(f"{n} ({c})" for n, c in sorted(census.verdict_out_of_scope.items())),
         "",
         "Unconverted scenarios: " + ("none" if not failures else str(len(failures))),
