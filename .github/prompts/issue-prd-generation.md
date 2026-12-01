@@ -199,7 +199,7 @@ This prompt is designed for the following agent pipeline:
 ```text
 orchestrator
     → analyst (research, gap analysis)
-    → explainer (PRD authoring)
+    → spec skill (PRD authoring)
     → [optional] architect (if architectural_impact criterion)
     → [optional] security (if security implications)
 ```

@@ -34,7 +34,7 @@ Nor does this regenerate the derived trees. After a `--write` run, run
 `src/vs-code-agents/`. Both follow-ups are printed after a write.
 
 Default mode is `--check`: report drift and exit non-zero, mutating nothing.
-`--write` performs the copy. The asymmetry is deliberate. Some of the eight
+`--write` performs the copy. The asymmetry is deliberate. Some of the five
 agents currently differ between `src/claude/` and `templates/agents/`, so a
 tool that wrote by default would turn an inspection into a large content change.
 
@@ -166,10 +166,7 @@ DESTINATIONS: tuple[Destination, ...] = (
 SLIMMED_AGENTS: tuple[str, ...] = (
     "analyst",
     "critic",
-    "explainer",
     "implementer",
-    "issue-feature-review",
-    "milestone-planner",
     "orchestrator",
     "roadmap",
 )

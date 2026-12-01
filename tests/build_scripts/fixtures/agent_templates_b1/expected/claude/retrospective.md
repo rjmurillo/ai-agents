@@ -246,7 +246,7 @@ When retrospective is complete:
 |--------|------|---------|
 | **memory** | Learnings ready | Store skills |
 | **implementer** | Coding skill found | Apply next time |
-| **milestone-planner** | Process improvement | Update approach |
+| **`plan` skill** | Process improvement | Update approach |
 | **architect** | Design insight | Update guidance |
 
 **Note**: Persist skills and observations with the `memory` skill, or Serena write tools when Serena is active (ADR-126). No delegation to memory agent required.
@@ -315,7 +315,7 @@ A filled example is in `handoff-example.md` under the references root.
 | **memory** | Skill candidates or memory updates present | Store skills, persist entities |
 | **git add** | Git operations listed | Commit memory files |
 | **implementer** | Coding skill found | Apply next time |
-| **milestone-planner** | Process improvement | Update approach |
+| **`plan` skill** | Process improvement | Update approach |
 | **architect** | Design insight | Update guidance |
 
 **Note**: Memory persistence is done directly via Serena write tools (see Memory Protocol section above).

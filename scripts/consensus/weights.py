@@ -63,7 +63,6 @@ AGENT_WEIGHTS: dict[DecisionDomain, dict[str, float]] = {
         "analyst": 0.8,
     },
     "documentation": {
-        "explainer": 2.0,
         "analyst": 1.2,
         "architect": 1.0,
         "implementer": 1.0,

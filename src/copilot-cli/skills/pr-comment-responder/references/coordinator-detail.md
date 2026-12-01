@@ -15,8 +15,8 @@ The orchestrator picks the path. You pass context and add no routing logic of yo
 | Path | Workers | Triage signal |
 |------|---------|---------------|
 | Quick Fix | `implementer`, then `qa` | You can explain the fix in one sentence |
-| Standard | `analyst`, `milestone-planner`, `implementer`, `qa` | Needs investigation first |
-| Strategic | `independent-thinker`, `high-level-advisor`, `task-decomposer` | The question is whether, not how |
+| Standard | `analyst`, the `plan` skill, `implementer`, `qa` | Needs investigation first |
+| Strategic | `independent-thinker`, `high-level-advisor` | The question is whether, not how |
 
 ### Quick Fix Path Criteria
 

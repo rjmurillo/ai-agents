@@ -22,7 +22,6 @@ This repository implements a coordinated multi-agent system for software develop
 | `implementer` | Writing agent prompts, modifying files |
 | `analyst` | Research and investigation |
 | `architect` | Design decisions, ADRs, system structure |
-| `milestone-planner` | Breaking down work into tasks |
 | `critic` | Validating plans before implementation |
 | `qa` | Test strategy and verification |
 | `spec-generator` | Creating EARS requirements from vibe prompts |
@@ -259,7 +258,7 @@ Refs: T-007
 fix(orchestrator): correct routing for spec requests
 
 Routes "create spec" and "generate requirements" to spec-generator
-instead of milestone-planner.
+instead of the `plan` skill.
 
 Refs: S-006
 ```
@@ -346,14 +345,14 @@ If you need context at session start, read these files in order:
 Use this workflow for any non-trivial feature:
 
 ```text
-analyst → architect → milestone-planner → critic → implementer → qa → retrospective
+analyst → architect → /plan → critic → implementer → qa → retrospective
 ```
 
 | Step | Agent | Purpose | Output |
 |------|-------|---------|--------|
 | 1 | `analyst` | Research existing code, gather context | `.project-toolkit/analysis/` |
 | 2 | `architect` | Design decision, create ADR if needed | `.project-toolkit/architecture/` |
-| 3 | `milestone-planner` | Break down into tasks with criteria | `.project-toolkit/planning/` |
+| 3 | `plan` skill | Break down into tasks with criteria | `.project-toolkit/planning/` |
 | 4 | `critic` | **Validate plan before implementation** | `.project-toolkit/critique/` |
 | 5 | `implementer` | Implement changes following the plan | Source files |
 | 6 | `qa` | Verify implementation, document tests | `.project-toolkit/qa/` |
@@ -364,15 +363,14 @@ analyst → architect → milestone-planner → critic → implementer → qa �
 For new features starting from vibe-level descriptions:
 
 ```text
-spec-generator → critic → milestone-planner → task-decomposer
+spec-generator → critic → /plan
 ```
 
 | Step | Agent | Purpose | Output |
 |------|-------|---------|--------|
 | 1 | `spec-generator` | Create EARS requirements, design, tasks | `.project-toolkit/specs/` |
 | 2 | `critic` | Validate spec completeness and clarity | `.project-toolkit/critique/` |
-| 3 | `milestone-planner` | Refine implementation approach | `.project-toolkit/planning/` |
-| 4 | `task-decomposer` | Create atomic task breakdown | Updated specs |
+| 3 | `plan` skill | Refine implementation approach and create atomic task breakdown | `.project-toolkit/planning/` |
 
 ### Quality Evaluation Workflow (Anthropic Pattern)
 

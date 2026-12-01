@@ -13,7 +13,7 @@ The `architect` agent is the technical authority for system design. It writes AD
 ## When not to use it
 
 - You want code written: use [`implementer`](implementer.md) instead. The architect writes no code.
-- You want a plan created: use [`milestone-planner`](milestone-planner.md) instead.
+- You want a plan created: use the [`plan`](../skills/plan.md) skill instead.
 - You want an ADR debated by several agents: use the [`adr-review`](../skills/adr-review.md) skill instead. The architect's ADR output routes there.
 - You want to author a new ADR with the generator workflow: use the [`adr-generator`](../skills/adr-generator.md) skill instead.
 
@@ -74,13 +74,13 @@ Before it finishes, the agent runs a self-critique pass: list weaknesses, fix ea
 
 Optional references live in the `adr-review` skill's `references/` folder: `architect-impact-analysis.md`, `architect-code-organization-review.md`, `architect-vendor-lock-in.md`, and `architect-strategic-principles.md`.
 
-In impact analysis mode, when `milestone-planner` asks, it saves `.project-toolkit/planning/impact-analysis-architecture-[feature].md`. For migrations it picks a pattern: Strangler Fig, Expand/Contract, or Sacrificial Architecture.
+In impact analysis mode, when the orchestrator asks, it saves `.project-toolkit/planning/impact-analysis-architecture-[feature].md`. For migrations it picks a pattern: Strangler Fig, Expand/Contract, or Sacrificial Architecture.
 
 The agent cannot delegate. It recommends these handoffs:
 
 | Target | When | Purpose |
 | --- | --- | --- |
-| `milestone-planner` | Architecture approved | Proceed with planning |
+| `plan` skill | Architecture approved | Proceed with planning |
 | `analyst` | More research needed | Investigate options |
 | `high-level-advisor` | Major decision conflict | Strategic guidance |
 | `implementer` | Design finalized | Begin implementation |
@@ -109,7 +109,7 @@ architect: review the proposed queue design in .project-toolkit/planning/PRD-mer
 - [`adr-review`](../skills/adr-review.md): the multi-agent review every ADR goes through.
 - [`adr-generator`](../skills/adr-generator.md): authors ADRs from a template.
 - [`critic`](critic.md): gives an independent review of a decision.
-- [`milestone-planner`](milestone-planner.md): plans after the design is approved.
+- [`plan`](../skills/plan.md): the skill that plans after the design is approved.
 - [`implementer`](implementer.md): builds the finished design.
 - Source template: [`architect.shared.md`](../../templates/agents/architect.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

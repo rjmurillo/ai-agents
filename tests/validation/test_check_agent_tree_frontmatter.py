@@ -81,7 +81,7 @@ def test_real_repository_tree_passes():
 def test_real_repository_tree_is_not_empty():
     """Negative control for the guard above: an empty scan would pass falsely."""
     scanned = sorted((REPO_ROOT / gate.AGENT_TREE).rglob("*.md"))
-    assert len(scanned) > 20
+    assert len(scanned) > 19
 
 
 # --- negative ------------------------------------------------------------

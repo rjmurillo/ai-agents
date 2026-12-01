@@ -11,8 +11,8 @@ The `roadmap` agent acts as the product owner. It decides what to build and why,
 
 ## When not to use it
 
-- You need an epic broken into milestones: use [`milestone-planner`](milestone-planner.md) instead.
-- You need a PRD or an explainer written: use [`explainer`](explainer.md) instead.
+- You need an epic broken into milestones: use the [`plan`](../skills/plan.md) skill instead.
+- You need a PRD or a spec written: use the [`spec`](../skills/spec.md) skill instead.
 - You need tactics for how to build something: leave that to engineering, such as [`implementer`](implementer.md) or [`architect`](architect.md). This agent does not prescribe tactics.
 - You need strategic advice when the alignment itself is unclear: use [`high-level-advisor`](high-level-advisor.md) instead.
 
@@ -43,7 +43,7 @@ The agent returns four things to the orchestrator:
 1. A prioritized epic list with RICE scores and rationale.
 2. Strategic concerns: drift, scope creep, and missing outcomes.
 3. Open questions that need stakeholder input.
-4. A recommended next step: `milestone-planner` to break accepted epics into work packages, `explainer` to draft PRDs for top-priority epics, or `high-level-advisor` if strategic alignment is unclear.
+4. A recommended next step: the `plan` skill to break accepted epics into work packages, the `spec` skill to draft PRDs for top-priority epics, or `high-level-advisor` if strategic alignment is unclear.
 
 Each epic has these sections: Outcome, Success Metrics, Hypothesis, Scope (in and out), Priority, Dependencies, Risk, Kill Criteria, and Outcome Review. The Outcome Review is filled after the epic ships. Its status is `shipped`, `rolled-back`, or `superseded`. Its hypothesis verdict is `confirmed`, `refuted`, or `inconclusive`. Its next action is `continue`, `iterate`, `kill`, or a new epic.
 
@@ -98,8 +98,8 @@ roadmap: review the epics in docs/roadmap.md, score each with RICE using the dat
 
 ## Related
 
-- [`milestone-planner`](milestone-planner.md): breaks accepted epics into milestones.
-- [`explainer`](explainer.md): drafts PRDs for top-priority epics.
+- [`plan`](../skills/plan.md): the skill that breaks accepted epics into milestones.
+- [`spec`](../skills/spec.md): the skill that drafts PRDs for top-priority epics.
 - [`high-level-advisor`](high-level-advisor.md): resolves unclear strategic alignment.
 - [`orchestrator`](orchestrator.md): receives the roadmap handoff.
 - Source template: [`roadmap.shared.md`](../../templates/agents/roadmap.shared.md)

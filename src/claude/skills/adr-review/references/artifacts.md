@@ -70,8 +70,7 @@ Return to orchestrator with structured recommendations:
 [If ADR accepted and implementation planning needed]
 
 **Recommend orchestrator routes to**:
-- milestone-planner: Create implementation work packages
-- task-decomposer: Break into atomic tasks
+- plan skill: Create implementation milestones and atomic tasks
 - None: ADR is informational only
 ```
 

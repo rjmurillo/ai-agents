@@ -78,13 +78,12 @@ none is found, ask what to plan rather than inferring it.
    verify rather than assuming.
 
    **Bound the search.** If three tool calls have not surfaced anything useful, stop searching and switch to first-principles reasoning. Document what you tried (which tool, what query, what came back) so the user can extend the search if the answer matters more than your time budget suggests.
-3. Delegate to the `milestone-planner` agent: You are a project planner. Break
-   the spec into milestones with clear exit criteria. Each milestone is
+3. Break the spec into milestones with clear exit criteria. Each milestone is
    independently shippable. Sequence by dependencies. Flag parallel
-   opportunities.
-4. Delegate to the `task-decomposer` agent: You are a work breakdown specialist.
-   Decompose each milestone into atomic tasks. Each task is independently
-   verifiable with a clear done definition. Size by complexity (S/M/L), not time.
+   opportunities. Do this step yourself.
+4. Decompose each milestone into atomic tasks. Each task is independently
+   verifiable with a clear done definition. Size by complexity (S/M/L), not
+   time. Do this step yourself.
 5. `Skill(skill="execution-plans")` to persist the plan as a versioned artifact.
 6. Delegate to the `analyst` agent: You are a risk analyst. Run a pre-mortem on
    this plan. What fails first? What dependencies are fragile? What assumptions
