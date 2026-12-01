@@ -1,6 +1,6 @@
 ---
 name: quality-auditor
-description: Periodically scans and grades product domains across architectural layers (agents, skills, scripts, tests, docs, workflows). Produces quality reports with gap tracking and trend analysis. Use when you need a systematic quality audit across the entire repository or specific domains. Use for repo-wide A-F domain grading and trend tracking. For the skill form use quality-grades. Do NOT use for single-file maintainability scoring (use code-qualities-assessment) or a pre-merge review (use review).
+description: Repo-wide A-F grading of domains (agents, skills, scripts, tests, docs, workflows) with gap and trend tracking. Do NOT use for one file (code-qualities-assessment) or pre-merge review (review).
 argument-hint: Provide domain names to audit, or omit for full scan
 tools:
   - shell

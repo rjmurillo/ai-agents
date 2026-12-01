@@ -45,6 +45,7 @@ from check_tmp_worktrees import validate_tmp_worktrees
 from check_unused_arguments import validate_unused_arguments
 from check_worktree_recipes import validate_worktree_recipes
 from checks_ci_parity import (
+    validate_agent_description_budget,
     validate_agent_skill_doc_review,
     validate_closure_manifest,
     validate_memory_placement,
@@ -124,6 +125,7 @@ __all__ = [
     "validate_rule_scope_declarations",
     "validate_serena_memory_worktree_scope",
     "validate_skill_description_budget",
+    "validate_agent_description_budget",
     "validate_skill_memory_references",
     "validate_skill_artifact_flow_declarations",
     "validate_skill_routing_roles_declarations",

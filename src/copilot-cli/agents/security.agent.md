@@ -1,6 +1,6 @@
 ---
 name: security
-description: Security specialist with a defense-first mindset. Threat-models changes, scores risk with evidence, and gates security-relevant PRs. Use before shipping any change touching auth, secrets, input handling, execution, or CI/CD.
+description: Defense-first security specialist. Threat-models changes, scores risk with evidence, and gates security-relevant PRs. Use before shipping changes touching auth, secrets, input handling, or CI/CD.
 argument-hint: Specify the code, feature, or changes to security review
 tools:
   - read
