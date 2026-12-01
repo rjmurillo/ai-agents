@@ -426,7 +426,7 @@ uv run python scripts/eval/eval-prompt-change.py \
 # Same comparison on the claude CLI login (needs no API key):
 uv run python scripts/eval/eval-prompt-change.py \
   --prompt templates/agents/analyst.shared.md \
-  --scenarios tests/evals/analyst-scenarios.json \
+  --scenarios evals/_archive/agent-scenarios-v1/analyst-scenarios.json \
   --base-ref main --provider claude-subscription
 
 # Replies truncated (token_limit, unscored runs)? Raise the reply budget (default 1024, max 16384):

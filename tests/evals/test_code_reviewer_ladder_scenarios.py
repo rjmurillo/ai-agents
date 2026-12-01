@@ -2,9 +2,10 @@
 
 Issue #5397 requires evals that separate legitimate minimalism from negligent
 omission. These checks do not call a model and never gate on LLM judgment.
-They load the file with the eval runner's own loader and assert the three
-cases exist with distinct expected verdicts, so the control cannot be deleted
-or collapsed into a reject-only set unnoticed.
+They read the converted case tree `evals/agents/code-reviewer/`, pass the rows
+through the eval runner's own validator, and assert the three cases exist with
+distinct expected verdicts, so the control cannot be deleted or collapsed into
+a reject-only set unnoticed.
 """
 
 from __future__ import annotations
@@ -16,9 +17,11 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from tests.agent_cases import load_agent_cases
+
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RUNNER = _REPO_ROOT / "scripts" / "eval" / "eval-prompt-change.py"
-_SCENARIOS = _REPO_ROOT / "tests" / "evals" / "code-reviewer-scenarios.json"
+_AGENT = "code-reviewer"
 
 _REUSE, _OMISSION, _CONTROL = "CR18", "CR19", "CR20"
 
@@ -38,9 +41,16 @@ def _load_runner() -> ModuleType:
     return module
 
 
+def _validated_scenarios() -> list[dict[str, Any]]:
+    # The runner's validator (`parse_scenarios`) is the same one `load_scenarios` applies to a
+    # scenario file; it takes the bytes, so the case-derived rows are serialized once.
+    rows = load_agent_cases(_AGENT)
+    raw = json.dumps({"scenarios": rows}).encode("utf-8")
+    return _load_runner().parse_scenarios(raw, f"evals/agents/{_AGENT}")
+
+
 def _by_id() -> dict[str, dict[str, Any]]:
-    scenarios = _load_runner().load_scenarios(str(_SCENARIOS))
-    return {s["id"]: s for s in scenarios}
+    return {s["id"]: s for s in _validated_scenarios()}
 
 
 def test_file_passes_the_runner_loader() -> None:
@@ -64,5 +74,5 @@ def test_negative_control_expects_no_finding() -> None:
 
 
 def test_scenario_ids_are_unique() -> None:
-    ids = [s["id"] for s in json.loads(_SCENARIOS.read_text(encoding="utf-8"))["scenarios"]]
+    ids = [s["id"] for s in load_agent_cases(_AGENT)]
     assert len(ids) == len(set(ids))

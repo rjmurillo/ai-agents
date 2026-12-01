@@ -73,13 +73,15 @@ made after seeing the data is a description, not a test. Concretely:
    ```bash
    uv run python scripts/eval/eval-prompt-change.py \
      --prompt templates/agents/analyst.shared.md \
-     --scenarios tests/evals/analyst-scenarios.json \
+     --scenarios evals/_archive/agent-scenarios-v1/analyst-scenarios.json \
      --base-ref main --dry-run
    ```
 
    (Both paths exist in-tree; there is no per-skill scenario fixture for every
-   prompt. Substitute your own prompt path and a real `tests/evals/*.json`
-   fixture; `ls tests/evals/` lists what is available.)
+   prompt. Substitute your own prompt path and a real scenario
+   JSON file; `ls tests/evals/` and `ls evals/_archive/agent-scenarios-v1/` list what is
+   available. The live agent cases are directories under `evals/agents/`, run with
+   `evals/agents/run.py`, not by this script.)
 
    `--dry-run` validates inputs and makes no API calls
    (scripts/eval/eval-prompt-change.py:986, `Validate inputs, no API calls`).

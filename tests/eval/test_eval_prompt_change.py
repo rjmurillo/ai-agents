@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.agent_cases import list_agents, load_agent_cases
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
 
@@ -527,6 +529,26 @@ class TestShippedScenariosValid:
                 )
                 assert len(s["verdict_options"]) >= 2, (
                     f"{path.name} scenario {s['id']} verdict_options must offer at least 2 choices"
+                )
+
+    def test_all_agent_cases_load(self):
+        # The agent verdict corpus moved from tests/evals/<agent>-scenarios.json to the case
+        # tree under evals/agents/, so the glob above no longer reaches it. Same check there:
+        # the rows pass the runner's own validator and each agent has at least one.
+        agents = list_agents()
+        assert agents, "no agent case directories under evals/agents/"
+        for agent in agents:
+            raw = json.dumps({"scenarios": load_agent_cases(agent)}).encode("utf-8")
+            scenarios = eval_mod.parse_scenarios(raw, f"evals/agents/{agent}")
+            assert scenarios, f"no cases in evals/agents/{agent}"
+
+    def test_all_agent_cases_declare_verdict_options(self):
+        # Issue #1755, on the case tree: every shipped case offers a controlled vocabulary.
+        for agent in list_agents():
+            for s in load_agent_cases(agent):
+                assert len(s["verdict_options"]) >= 2, (
+                    f"evals/agents/{agent} case {s['id']} verdict_options must offer at "
+                    "least 2 choices"
                 )
 
     def test_spec_step0_5_d_check_scenarios_present(self):

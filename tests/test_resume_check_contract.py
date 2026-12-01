@@ -5,21 +5,21 @@ files: every orchestrator surface carries the state record fields, the live
 verification steps, and the fail-closed rules. Behavioral claims (hold on a
 stale handoff, continue on a matching one, skip an already-done next action) are
 graded by the eval harness through scenarios ``S17``, ``S18``, and ``S19`` in
-``tests/evals/orchestrator-scenarios.json``.
+``evals/agents/orchestrator/``.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
 import pytest
 
+from tests.agent_cases import find_agent_case
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HEADING = "### Resume Check (fail closed)"
 REFERENCE = Path("src/claude/skills/autoplan/references/orchestrator-resume-and-drift.md")
-SCENARIOS = Path("tests/evals/orchestrator-scenarios.json")
 
 ORCHESTRATOR_PATHS = (
     Path("templates/agents/orchestrator.shared.md"),
@@ -96,10 +96,7 @@ def test_resume_check_precedes_the_output_bounds_section(path: Path) -> None:
 
 
 def _scenario(scenario_id: str) -> dict:
-    payload = json.loads((REPO_ROOT / SCENARIOS).read_text(encoding="utf-8"))
-    matches = [s for s in payload["scenarios"] if s["id"] == scenario_id]
-    assert len(matches) == 1, f"{SCENARIOS} must carry exactly one {scenario_id}"
-    return matches[0]
+    return find_agent_case("orchestrator", scenario_id)
 
 
 EXPECTED_VERDICTS = {

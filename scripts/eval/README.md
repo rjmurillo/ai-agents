@@ -2760,7 +2760,7 @@ which needs a seam that carries them.
 
 ## Agent Verdict Cases
 
-`evals/agents/<agent>/verdict-<id>/` holds the agent corpus as `claude plugin eval` cases.
+`evals/agents/<agent>/verdict-<id>/` holds the agent corpus as `claude plugin eval` cases. The source scenario JSON (14 files) is archived in `evals/_archive/agent-scenarios-v1/`. The converter reads `tests/evals/` first and the archive once a file has moved. Tests that pin a case field read the case tree through `tests/agent_cases.py`.
 
 ```bash
 uv run python scripts/eval/convert_agent_scenarios.py          # write the tree and print the table

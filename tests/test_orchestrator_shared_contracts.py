@@ -12,12 +12,10 @@ Behavioral claims, graded by the eval harness: whether a model continues an
 active phase instead of restarting or re-asking, and whether it caps an
 oversized synthesis at the stated bound. A pytest process runs no model, so it
 cannot observe either. Those scenarios live in
-``tests/evals/orchestrator-scenarios.json`` as ``S6`` and ``S7`` and are scored
-by the repository's prompt-change evaluator::
+``evals/agents/orchestrator/verdict-S6`` and ``verdict-S7`` and run through the
+agent case runner::
 
-    python3 scripts/eval/eval-prompt-change.py \
-        --prompt .claude/agents/orchestrator.md \
-        --scenarios tests/evals/orchestrator-scenarios.json
+    python3 evals/agents/run.py --agent orchestrator --out <scratch> --dry-run
 
 The registration tests below assert those scenarios stay present and stay tied
 to the prompt text, so deleting the graded coverage fails a test instead of
@@ -26,11 +24,12 @@ passing quietly.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests.agent_cases import find_agent_case
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,7 +60,7 @@ COST_ROUTING_CONTRACT = (
     "Benchmark costs are conditional",
 )
 
-BEHAVIORAL_SCENARIOS_PATH = Path("tests/evals/orchestrator-scenarios.json")
+BEHAVIORAL_SCENARIOS_PATH = Path("evals/agents/orchestrator")
 ACTIVE_PHASE_SCENARIO_ID = "S6"
 SYNTHESIS_BOUND_SCENARIO_ID = "S7"
 
@@ -89,14 +88,7 @@ def _section(path: Path, heading: str) -> str:
 
 
 def _scenario(scenario_id: str) -> dict[str, Any]:
-    payload = json.loads((REPO_ROOT / BEHAVIORAL_SCENARIOS_PATH).read_text(encoding="utf-8"))
-    matches = [s for s in payload["scenarios"] if s["id"] == scenario_id]
-    assert len(matches) == 1, (
-        f"{BEHAVIORAL_SCENARIOS_PATH} must carry exactly one scenario {scenario_id!r}; "
-        f"found {len(matches)}. This scenario is the graded evidence for the behavior; "
-        f"removing it leaves the acceptance criterion unmeasured."
-    )
-    return matches[0]
+    return find_agent_case("orchestrator", scenario_id)
 
 
 @pytest.mark.parametrize("path", ORCHESTRATOR_PATHS, ids=str)

@@ -326,3 +326,104 @@ def test_committed_tree_equals_converter_output() -> None:
     on_disk = tree(_REPO / "evals/agents")
     stray = [p for p in on_disk if p.endswith(".json") and not p.startswith("_trust")]
     _expect(stray, [], "json files outside _trust")
+
+
+def archive_sources(repo: Path, names: list[str]) -> None:
+    """Move the named sources from `tests/evals/` to the archive, as the migration did."""
+    archive = repo / conv.ARCHIVE_DIR
+    archive.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        shutil.move(str(repo / "tests/evals" / name), str(archive / name))
+
+
+def test_archive_dir_is_pinned() -> None:
+    _expect(conv.ARCHIVE_DIR, "evals/_archive/agent-scenarios-v1", "ARCHIVE_DIR")
+
+
+def test_the_real_corpus_lives_only_in_the_archive() -> None:
+    archived = sorted(p.name for p in (_REPO / conv.ARCHIVE_DIR).glob("*-scenarios.json"))
+    _expect(archived, sorted(EXPECTED_SOURCES), "archived files")
+    live = [n for n in EXPECTED_SOURCES if (_REPO / "tests/evals" / n).exists()]
+    _expect(live, [], "mapped files still under tests/evals")
+
+
+def test_source_path_prefers_the_live_file_over_the_archive(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    name = "analyst-scenarios.json"
+    (repo / conv.ARCHIVE_DIR).mkdir(parents=True)
+    (repo / conv.ARCHIVE_DIR / name).write_text("not json", encoding="utf-8")
+    _expect(conv.source_path(repo, name), repo / "tests/evals" / name, "source path")
+    _expect(conv.convert_all(repo)[2], [], "failures")
+
+
+def test_source_path_falls_back_to_the_archive(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    name = "analyst-scenarios.json"
+    archive_sources(repo, [name])
+    _expect(conv.source_path(repo, name), repo / conv.ARCHIVE_DIR / name, "source path")
+
+
+def test_source_path_names_the_archive_when_neither_exists(tmp_path: Path) -> None:
+    path = conv.source_path(make_repo(tmp_path), "ghost-scenarios.json")
+    _expect(path, tmp_path / "repo" / conv.ARCHIVE_DIR / "ghost-scenarios.json", "source path")
+
+
+def test_an_all_archived_repo_converts_like_a_live_one(tmp_path: Path) -> None:
+    live = make_repo(tmp_path / "live")
+    archived = make_repo(tmp_path / "archived")
+    archive_sources(archived, list(conv.SOURCES))
+    live_cases, live_rows, live_failures = conv.convert_all(live)
+    cases, rows, failures = conv.convert_all(archived)
+    _expect(failures, [], "failures")
+    _expect(live_failures, [], "live failures")
+    _expect(rows, live_rows, "table rows")
+    _expect(conv.expected_files(cases), conv.expected_files(live_cases), "case files")
+
+
+def test_a_half_archived_repo_still_converts_every_file(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    archive_sources(repo, ["analyst-scenarios.json", "qa-scenarios.json"])
+    cases, rows, failures = conv.convert_all(repo)
+    _expect(failures, [], "failures")
+    _expect(len(rows), SOURCE_FILES, "table rows")
+    _expect(len(cases), SOURCE_FILES, "case count")
+
+
+def test_an_archived_repo_writes_then_checks_clean(tmp_path: Path) -> None:
+    repo, out = make_repo(tmp_path), tmp_path / "out"
+    archive_sources(repo, list(conv.SOURCES))
+    _expect(conv.main(["--repo-root", str(repo), "--out", str(out)]), conv.EXIT_OK, "write exit")
+    code = conv.main(["--repo-root", str(repo), "--out", str(out), "--check"])
+    _expect(code, conv.EXIT_OK, "check exit")
+
+
+def test_a_bad_archived_source_fails_closed_and_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = make_repo(tmp_path)
+    archive_sources(repo, ["critic-scenarios.json"])
+    (repo / conv.ARCHIVE_DIR / "critic-scenarios.json").write_text("not json", encoding="utf-8")
+    out = tmp_path / "out"
+    code = conv.main(["--repo-root", str(repo), "--out", str(out)])
+    _expect(code, conv.EXIT_FAILURE, "exit code")
+    _expect_in("critic-scenarios.json", capsys.readouterr().err, "stderr")
+    _expect_absent(out)
+
+
+def test_a_source_missing_from_both_places_is_a_config_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = make_repo(tmp_path)
+    archive_sources(repo, ["qa-scenarios.json"])
+    (repo / conv.ARCHIVE_DIR / "qa-scenarios.json").unlink()
+    code = conv.main(["--repo-root", str(repo), "--out", str(tmp_path / "o")])
+    _expect(code, conv.EXIT_CONFIG, "exit code")
+    _expect_in(f"{conv.ARCHIVE_DIR}/qa-scenarios.json", capsys.readouterr().err, "stderr")
+
+
+def test_an_unmapped_archive_file_is_never_read(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    archive_sources(repo, list(conv.SOURCES))
+    (repo / conv.ARCHIVE_DIR / "other-team-scenarios.json").write_text("x", encoding="utf-8")
+    _, _, failures = conv.convert_all(repo)
+    _expect(failures, [], "failures")

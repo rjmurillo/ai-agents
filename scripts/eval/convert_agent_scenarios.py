@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the agent verdict corpus under `tests/evals/` to `claude plugin eval` case directories.
+"""Convert the agent verdict corpus to `claude plugin eval` case directories.
 
 Thin layer over `convert_skill_scenarios`: the verdict mapping, grader files, and writer are
 reused unchanged. This file adds the explicit source-to-agent map, the fail-closed collection,
@@ -48,6 +48,7 @@ SOURCES: dict[str, str] = {
     "qa-target-repo-verification-scenarios.json": "qa",
     "security-target-repo-verification-scenarios.json": "security",
 }
+ARCHIVE_DIR = "evals/_archive/agent-scenarios-v1"
 Row = tuple[str, str, int, int]
 
 
@@ -89,6 +90,19 @@ def _read_scenarios(path: Path) -> list[dict[str, JsonValue]]:
     return list(data["scenarios"])
 
 
+def source_path(repo: Path, name: str) -> Path:
+    """Locate one mapped source file: `tests/evals/` first, else the archive.
+
+    Mirrors `convert_skill_scenarios.build_cases`: the live location wins while the file is
+    there, and the archive serves it once the file has moved.
+
+    Returns:
+        The live path when that file exists, otherwise the archive path (which may not exist).
+    """
+    live = repo / "tests" / "evals" / name
+    return live if live.is_file() else repo / ARCHIVE_DIR / name
+
+
 def check_config(repo: Path) -> list[str]:
     """Missing source files and missing agent prompts, one message each.
 
@@ -96,9 +110,9 @@ def check_config(repo: Path) -> list[str]:
         The problem lines, empty when the config is complete.
     """
     problems = [
-        f"missing source file tests/evals/{name}"
+        f"missing source file tests/evals/{name} (and {ARCHIVE_DIR}/{name})"
         for name in SOURCES
-        if not (repo / "tests" / "evals" / name).is_file()
+        if not source_path(repo, name).is_file()
     ]
     problems += [
         f"missing agent file src/claude/agents/{agent}.md"
@@ -121,7 +135,7 @@ def convert_all(repo: Path) -> tuple[list[Case], list[Row], list[str]]:
     for name, agent in SOURCES.items():
         converted = 0
         try:
-            scenarios = _read_scenarios(repo / "tests" / "evals" / name)
+            scenarios = _read_scenarios(source_path(repo, name))
         except ConversionError as exc:
             failures += [str(exc)]
             rows += [(name, agent, 0, 0)]
