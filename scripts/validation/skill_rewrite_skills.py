@@ -1,4 +1,4 @@
-"""Read one skill at one git ref, for the ADR-127 evidence check.
+"""Read one skill or one agent at one git ref, for the ADR-127 evidence check.
 
 ``check_skill_rewrite_evidence.py`` owns the gate. This module owns the
 read-only git access, the prompt surface, the ``metadata.shape`` and
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -24,7 +25,9 @@ sys.path[:0] = [p for p in (str(_REPO_ROOT),) if p not in sys.path]
 from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
 
 SHAPES = frozenset({"driver", "reference"})
-_SKILL_DIRS = ("src/claude/skills/{n}", ".claude/skills/{n}")
+SKILL_DIRS = ("src/claude/skills/{n}", ".claude/skills/{n}")
+PLUGIN_DIR = "src/claude"
+AGENT_DIR = f"{PLUGIN_DIR}/agents"
 
 
 # Trigger 4: at least this many SKILL.md lines of at least this length must
@@ -33,6 +36,8 @@ _SKILL_DIRS = ("src/claude/skills/{n}", ".claude/skills/{n}")
 # each, SKILL.md shrank and a reference file gained the removed lines.
 MOVE_MIN_LINES = 3
 MOVE_MIN_CHARS = 32
+# A ``git cat-file --batch`` header is ``<object id> <type> <size>``.
+_BATCH_HEADER_FIELDS = 3
 
 # A `reference` skill may hold only these grants (ADR-127 decision 1). An
 # allowlist, not a denylist: a denylist of push and PR-write forms leaked
@@ -121,6 +126,9 @@ class Git:
 
         A symlink (120000) or a submodule (160000) is left out, as the receipt writer skips a
         symlink in the working tree.
+
+        Returns:
+            The regular file paths, in ``git ls-tree`` order.
         """
         out = self._run("ls-tree", "-r", "-z", ref, "--", prefix).stdout
         entries = filter(None, out.decode("utf-8", "replace").split("\0"))
@@ -128,9 +136,17 @@ class Git:
         return [path for meta, _, path in rows if meta.split()[0].startswith("100")]
 
     def sha256_of_files(self, ref: str, paths: list[str]) -> dict[str, str]:
-        """Path to the SHA-256 of its bytes at *ref*, from one ``git cat-file --batch`` run."""
+        """Hash the bytes of each path at *ref* with one ``git cat-file --batch`` run.
+
+        Returns:
+            Path to the SHA-256 of its bytes.
+
+        Raises:
+            GitError: A path holds a newline, git fails, or an object is not a blob.
+        """
         if any("\n" in p for p in paths):
-            raise GitError("a path with a newline cannot go through git cat-file --batch")
+            msg = "a path with a newline cannot go through git cat-file --batch"
+            raise GitError(msg)
         request = "".join(f"{ref}:{p}\n" for p in paths).encode("utf-8")
         out = self._run("cat-file", "--batch", stdin=request).stdout
         found: dict[str, str] = {}
@@ -138,8 +154,9 @@ class Git:
         for path in paths:
             end = out.index(b"\n", pos)
             header = out[pos:end].split()
-            if len(header) != 3 or header[1] != b"blob":
-                raise GitError(f"git cat-file --batch: {ref}:{path} is not a blob")
+            if len(header) != _BATCH_HEADER_FIELDS or header[1] != b"blob":
+                msg = f"git cat-file --batch: {ref}:{path} is not a blob"
+                raise GitError(msg)
             start = end + 1
             size = int(header[2])
             found[path] = hashlib.sha256(out[start : start + size]).hexdigest()
@@ -205,7 +222,7 @@ def _decode(data: bytes) -> str:
 def read_skill(git: Git, ref: str, name: str) -> SkillSide:
     """Load a skill's rendered prompt surface and frontmatter at *ref*."""
     side = SkillSide()
-    for template in _SKILL_DIRS:
+    for template in SKILL_DIRS:
         base = template.format(n=name)
         listing = git.files(ref, f"{base}/")
         if f"{base}/SKILL.md" not in listing:
@@ -334,13 +351,64 @@ def moved_lines(base: SkillSide, head: SkillSide) -> int:
     return len(removed & added)
 
 
-def plugin_rows(git: Git, ref: str, plugin_dir: str = "src/claude") -> list[list[str]]:
+def plugin_rows(git: Git, ref: str, plugin_dir: str = PLUGIN_DIR) -> list[list[str]]:
     """Sorted ``[path relative to plugin_dir, file sha256]`` rows of the regular files at *ref*.
 
     The plugin tree the runner stages is ``src/claude``. This is the row set that
     ``_skillopt_evidence_receipt.agent_tree_sha256`` hashes in the working tree.
+
+    Returns:
+        The rows, sorted by path.
     """
     prefix = f"{plugin_dir}/"
     files = git.regular_files(ref, prefix)
     shas = git.sha256_of_files(ref, files)
     return sorted([path[len(prefix) :], shas[path]] for path in files)
+
+
+def rows_digest(rows: list[list[str]]) -> str:
+    """Hash rows as the receipt writer does: canonical JSON over the sorted rows.
+
+    The conformance tests ``test_the_surface_hash_matches_the_writer`` and
+    ``test_the_tree_hash_matches_the_writer`` in ``tests/validation/test_agent_rewrite_gate.py``
+    fail when this digest and the writer's digest differ.
+
+    Returns:
+        The SHA-256 hex digest.
+    """
+    text = json.dumps(sorted(rows), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def read_agent(git: Git, ref: str, name: str) -> SkillSide:
+    """Read one agent at one ref. Only the existence of ``src/claude/agents/<name>.md`` matters.
+
+    Returns:
+        A side whose ``skill_md_path`` is the agent file, or None when it is absent.
+    """
+    path = f"{AGENT_DIR}/{name}.md"
+    return SkillSide(skill_md_path=path if path in git.files(ref, path) else None)
+
+
+def agent_prompt_surface_sha256(git: Git, ref: str, name: str) -> str:
+    """Hash the one row ``[["<name>.md", sha256]]``, as the receipt writer hashes the file.
+
+    Conformance test: ``test_the_surface_hash_matches_the_writer``.
+
+    Returns:
+        The SHA-256 hex digest of that row.
+    """
+    path = f"{AGENT_DIR}/{name}.md"
+    return rows_digest([[f"{name}.md", hashlib.sha256(git.blob(ref, path)).hexdigest()]])
+
+
+def agent_tree_sha256(rows: list[list[str]], name: str) -> str:
+    """Hash the plugin tree *rows* (from :func:`plugin_rows`) except ``agents/<name>.md``.
+
+    Conformance test: ``test_the_tree_hash_matches_the_writer``.
+
+    Returns:
+        The SHA-256 hex digest of the rows that are left.
+    """
+    skipped = f"agents/{name}.md"
+    return rows_digest([row for row in rows if row[0] != skipped])

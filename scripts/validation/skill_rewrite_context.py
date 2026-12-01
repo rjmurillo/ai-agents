@@ -14,18 +14,16 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
-from skill_rewrite_skills import _SKILL_DIRS, Git, plugin_rows
+from skill_rewrite_skills import AGENT_DIR, SKILL_DIRS, Git, plugin_rows
 
 EVIDENCE_ROOT = "evals/skill-rewrites"
 AGENT_EVIDENCE_ROOT = "evals/agent-rewrites"
 RETIRED_FILE = "retired.json"
-PLUGIN_DIR = "src/claude"
-AGENT_DIR = f"{PLUGIN_DIR}/agents"
 
 
-@dataclass(frozen=True)
-class Subject:
+class Subject(NamedTuple):
     """One kind of gated subject: where its cases and evidence live and which paths name it."""
 
     kind: str
@@ -34,7 +32,11 @@ class Subject:
     patterns: tuple[re.Pattern[str], ...]
 
     def names(self, paths: dict[str, str] | set[str]) -> set[str]:
-        """Subject names that any path in *paths* belongs to."""
+        """Find the subject names that the paths name.
+
+        Returns:
+            Each name that any path in *paths* belongs to.
+        """
         found = set()
         for path in paths:
             for pattern in self.patterns:
@@ -44,11 +46,15 @@ class Subject:
         return found
 
     def touches_surface(self, files: dict[str, str] | set[str], name: str) -> bool:
-        """True when *files* hold a path of the rendered or template surface of *name*."""
+        """Check the files against the rendered and template surface of *name*.
+
+        Returns:
+            True when *files* hold a path of that surface.
+        """
         if self.kind == "agent":
             return f"{AGENT_DIR}/{name}.md" in files
         template = f"templates/skills/{name}.SKILL.md.tmpl"
-        dirs = tuple(f"{d.format(n=name)}/" for d in _SKILL_DIRS)
+        dirs = tuple(f"{d.format(n=name)}/" for d in SKILL_DIRS)
         return any(f == template or f.startswith(dirs) for f in files)
 
 
@@ -109,7 +115,12 @@ class Context:
         return self._changes[commit]
 
     def plugin_rows(self, ref: str) -> list[list[str]]:
-        """Rows of the plugin tree at *ref*, read once per ref (one subprocess for all blobs)."""
-        if ref not in self._rows:
-            self._rows[ref] = plugin_rows(self.git, ref)
+        """Read the plugin tree at *ref* once per ref, with one subprocess for all blobs.
+
+        Returns:
+            The ``[path, sha256]`` rows of that tree.
+        """
+        if ref in self._rows:
+            return self._rows[ref]
+        self._rows[ref] = plugin_rows(self.git, ref)
         return self._rows[ref]

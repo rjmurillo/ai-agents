@@ -23,11 +23,13 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from skill_rewrite_collection import PYTEST_FILE_GLOB, defines_test, is_collected_file
 from skill_rewrite_context import RETIRED_FILE, Context
-from skill_rewrite_skills import Git
+
+if TYPE_CHECKING:
+    from skill_rewrite_skills import Git
 
 CASES_ROOT = "evals/skills"
 SPLIT_FILE = "split.json"
@@ -94,10 +96,8 @@ def case_inputs(git: Git, ref: str, name: str, root: str = CASES_ROOT) -> dict[s
     return found
 
 
-def _read_splits(
-    git: Git, ref: str, name: str, ids: list[str], tree: CaseTree, root: str = CASES_ROOT
-) -> None:
-    path = f"{root}/{name}/{SPLIT_FILE}"
+def _read_splits(git: Git, ref: str, case_dir: str, ids: list[str], tree: CaseTree) -> None:
+    path = f"{case_dir}/{SPLIT_FILE}"
     if path not in git.files(ref, path):
         tree.splits = {ALL_SPLIT: sorted(ids)}
         return
@@ -136,7 +136,7 @@ def read_tree(git: Git, ref: str, name: str, root: str = CASES_ROOT) -> CaseTree
             stem = rest.rsplit("/", 1)[1].removesuffix(".md")
             arm = fm.get("arm") if isinstance(fm.get("arm"), str) else None
             tree.graders.setdefault(case_id, []).append(Grader(stem, str(fm.get("type")), arm))
-    _read_splits(git, ref, name, list(tree.files), tree, root)
+    _read_splits(git, ref, f"{root}/{name}", list(tree.files), tree)
     return tree
 
 

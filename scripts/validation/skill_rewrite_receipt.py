@@ -44,11 +44,11 @@ import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from skill_rewrite_cases import CaseTree
+from skill_rewrite_history import Pass, order_findings, pass_key
 
 _SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"
 if str(_SKILLOPT_SCRIPTS) not in sys.path:
@@ -261,7 +261,7 @@ class Expected:
     @property
     def tree_key(self) -> str:
         """The key of the deciding pass: the head tree, plus the head surface for an agent."""
-        return pass_key(self.skill_tree_sha256, self.prompt_surface_sha256, self.agent)
+        return pass_key(self.skill_tree_sha256, self.prompt_surface_sha256, agent=self.agent)
 
     @property
     def base_tree_key(self) -> str:
@@ -271,83 +271,9 @@ class Expected:
         plugin tree (``skill_tree_sha256`` leaves the agent file out, so a baseline on the
         merge-base tree would not compare when a skill changes too) and the merge-base agent file.
         """
-        return pass_key(self.base_skill_tree_sha256, self.base_prompt_surface_sha256, self.agent)
-
-
-def pass_key(tree_sha256: str, surface_sha256: str, agent: bool) -> str:
-    """Key one pass by the tree it ran on. An agent also keys on its surface.
-
-    The agent file is outside ``skill_tree_sha256``, so two edits of one agent share a tree
-    hash. Keying on the tree alone would let the first candidate pass of the first edit decide
-    for every later edit. Stricter than a skill key, by design.
-    """
-    return f"{tree_sha256}:{surface_sha256}" if agent else tree_sha256
-
-
-@dataclass(frozen=True)
-class Pass:
-    """One pass directory: its receipt, stored aggregate, and whether this change adds it.
-
-    A pass that exists at the merge base is history. It stays append-only, but it is
-    neither re-verified against today's corpus nor counted toward the attempt limit.
-    """
-
-    name: str
-    receipt: Any
-    aggregate: Any
-    new: bool = True
-
-
-def started_at(agg: object) -> datetime | None:
-    """The host run start recorded in the aggregate (``startedAt``), or None when absent or bad.
-
-    The aggregate is hashed through ``aggregate_sha256``, so the value cannot move
-    after the receipt is written. A naive timestamp is read as UTC.
-    """
-    raw = agg.get("startedAt") if isinstance(agg, dict) else None
-    if not isinstance(raw, str):
-        return None
-    try:
-        stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
-
-
-def _order_findings(passes: list[Pass], agent: bool = False) -> tuple[list[Pass], list[str]]:
-    """Order *passes* by ``startedAt``; refuse an ambiguous order among candidates of one tree.
-
-    Two candidate passes for one skill tree decide which one is the first pass, so
-    their order must come from a recorded field. A missing, unreadable or equal
-    ``startedAt`` among them is a finding, never a guess from names or commits.
-    """
-    problems: list[str] = []
-    by_tree: dict[str, list[Pass]] = {}
-    for p in passes:
-        if p.receipt.get("pass_kind") == "candidate":
-            key = pass_key(
-                p.receipt["skill_tree_sha256"], p.receipt["prompt_surface_sha256"], agent
-            )
-            by_tree.setdefault(key, []).append(p)
-    for group in by_tree.values():
-        if len(group) < 2:
-            continue
-        stamps = {p.name: started_at(p.aggregate) for p in group}
-        for name, stamp in stamps.items():
-            if stamp is None:
-                problems.append(
-                    f"pass {name}: aggregate has no readable startedAt, so the order of"
-                    f" {len(group)} candidate passes for one skill tree is ambiguous"
-                )
-        known = [s for s in stamps.values() if s is not None]
-        if len(known) != len(set(known)):
-            names = ", ".join(sorted(stamps))
-            problems.append(
-                f"candidate passes {names} share an equal startedAt: order is ambiguous"
-            )
-    missing = datetime.max.replace(tzinfo=timezone.utc)
-    ordered = sorted(passes, key=lambda p: (started_at(p.aggregate) or missing, p.name))
-    return ordered, problems
+        return pass_key(
+            self.base_skill_tree_sha256, self.base_prompt_surface_sha256, agent=self.agent
+        )
 
 
 def _whole_corpus(agg: object, skill: str, tree: CaseTree) -> bool:
@@ -440,14 +366,16 @@ def verify_passes(
         problems += _pass_findings(p, expected, ancestor)
     if problems:
         return problems
-    passes, order_problems = _order_findings(passes, expected.agent)
+    passes, order_problems = order_findings(passes, agent=expected.agent)
     if order_problems:
         return order_problems
     tree, skill = expected.tree, expected.skill
     history = [
         {
             "skill_tree_sha256": pass_key(
-                p.receipt["skill_tree_sha256"], p.receipt["prompt_surface_sha256"], expected.agent
+                p.receipt["skill_tree_sha256"],
+                p.receipt["prompt_surface_sha256"],
+                agent=expected.agent,
             ),
             "pass_kind": p.receipt["pass_kind"],
             "whole_corpus": _whole_corpus(p.aggregate, skill, tree),
@@ -473,20 +401,11 @@ def verify_passes(
         ),
         None,
     )
+    held = "agent file on the head plugin tree" if expected.agent else "skill tree"
     if baseline is None:
-        what = (
-            "the merge-base agent file on the head plugin tree"
-            if expected.agent
-            else ("the merge-base skill tree")
-        )
-        problems.append(f"no whole-corpus baseline pass holds {what}")
+        problems.append(f"no whole-corpus baseline pass holds the merge-base {held}")
     if deciding is None:
-        what = (
-            "the head agent file on the head plugin tree"
-            if expected.agent
-            else ("the head skill tree")
-        )
-        problems.append(f"no whole-corpus candidate pass holds {what}")
+        problems.append(f"no whole-corpus candidate pass holds the head {held}")
     if baseline is None or deciding is None:
         # Say why the pass does not cover the corpus: the structural findings name the cases.
         for kind, tree_hash, found in (
