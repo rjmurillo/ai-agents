@@ -111,7 +111,14 @@ class TestCheckManifest:
 
     def test_overlap(self) -> None:
         m = _manifest(splits={"train": ["s1"], "sel": SEL})
-        assert any("overlap" in r for r in g.check_manifest(m, gated=SEL))
+        twice = _manifest(splits={"train": TRAIN, "sel": SEL, "context": ["t1"]})
+        overlap, repeated = g.check_manifest(m, gated=SEL), g.check_manifest(twice, gated=SEL)
+        assert (
+            any("overlap" in r for r in overlap),
+            any("more than one split" in r for r in overlap),
+            any("more than one split: ['t1']" in r for r in repeated),
+            any("overlap" in r for r in repeated),
+        ) == (True, False, True, False)
 
     def test_exposed_sel(self) -> None:
         assert any("exposed" in r for r in g.check_manifest(_manifest(exposed=["s2"]), gated=SEL))
@@ -145,32 +152,23 @@ class TestCheckManifest:
             split_fingerprint=g.split_fingerprint(["t1", "s1"], seed="7", sel_ratio=0.5),
         )
         reasons = g.check_manifest(m, gated=["s1"], cases_dir=tmp_path)
-        assert not any("corpus_sha256" in r for r in reasons)
-
-    def test_corpus_hash_covers_every_split(self, tmp_path: Path) -> None:
-        TestCorpusHash()._tree(tmp_path)
-        (tmp_path / "c1" / "graders").mkdir(parents=True)
-        (tmp_path / "c1" / "prompt.md").write_text("context case", encoding="utf-8")
-        splits = {"train": ["t1"], "sel": ["s1"], "context": ["c1"]}
-        m = _manifest(
-            splits=splits,
-            corpus_sha256=g.corpus_sha256(tmp_path, splits),
-            split_fingerprint=g.split_fingerprint(["t1", "s1"], seed="7", sel_ratio=0.5),
-        )
-        assert not any("corpus" in r for r in g.check_manifest(m, gated=["s1"], cases_dir=tmp_path))
-        (tmp_path / "c1" / "prompt.md").write_text("edited context case", encoding="utf-8")
-        reasons = g.check_manifest(m, gated=["s1"], cases_dir=tmp_path)
-        assert any("corpus_sha256 does not match" in r for r in reasons)
-
-    def test_case_in_two_splits(self) -> None:
-        m = _manifest(splits={"train": TRAIN, "sel": SEL, "context": ["t1"]})
-        reasons = g.check_manifest(m, gated=SEL)
-        assert any("more than one split: ['t1']" in r for r in reasons)
-
-    def test_manifest_splits_keeps_every_list(self) -> None:
-        m = {"splits": {"train": ["t1"], "sel": ["s1"], "context": ["c1"], "note": "x"}}
-        assert g.manifest_splits(m) == {"train": ["t1"], "sel": ["s1"], "context": ["c1"]}
-        assert g.manifest_splits({}) == {}
+        context = tmp_path / "c1"
+        (context / "graders").mkdir(parents=True)
+        (context / "prompt.md").write_text("context case", encoding="utf-8")
+        every = {**splits, "context": ["c1"]}
+        with_note = {**every, "note": "x"}
+        m_all = {**m, "splits": with_note, "corpus_sha256": g.corpus_sha256(tmp_path, every)}
+        covered = g.check_manifest(m_all, gated=["s1"], cases_dir=tmp_path)
+        (context / "prompt.md").write_text("edited context case", encoding="utf-8")
+        edited = g.check_manifest(m_all, gated=["s1"], cases_dir=tmp_path)
+        assert (
+            any("corpus_sha256" in r for r in reasons),
+            any("corpus" in r for r in covered),
+            any("corpus_sha256 does not match" in r for r in edited),
+            g.corpus_sha256(tmp_path, with_note) == g.corpus_sha256(tmp_path, every),
+            g.corpus_sha256(tmp_path, every) != g.corpus_sha256(tmp_path, splits),
+            g.corpus_sha256(tmp_path, {"note": "x"}) == g.corpus_sha256(tmp_path, {}),
+        ) == (False, False, True, True, True, True)
 
     def test_result_identity_mismatch(self) -> None:
         reasons = g.check_manifest(

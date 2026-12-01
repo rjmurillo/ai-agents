@@ -8,14 +8,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from _skillopt_patching import SkillOptError
 from _skillopt_taxonomy import case_arm_stats, expected_deterministic
 from _skillopt_trust import improvement_kept, mean_fraction
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 DEFAULT_RUNS = 3
 SECURITY_RUNS = 5
@@ -61,22 +65,41 @@ def split_fingerprint(
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def manifest_splits(manifest: dict[str, Any]) -> dict[str, list[str]]:
-    """Every split the manifest lists, the set both corpus hash writers cover.
+def _listed_splits(splits: Mapping[str, list[str]]) -> dict[str, list[str]]:
+    """Keep every split whose value is a list of case ids.
 
     A manifest may hold splits beyond `train` and `sel` (for example `context`, cases
     that are baselined but never gated). The repository receipt gate,
     `scripts/validation/skill_rewrite_cases.py` `corpus_sha256`, hashes every split in
-    `split.json`, so this side must hash the same set or the two identities differ.
+    `split.json`, so `corpus_sha256` here hashes the same set or the two identities differ.
+
+    Returns:
+        Split name to case ids, without any entry that is not a list.
     """
-    splits = manifest.get("splits") or {}
     return {str(k): [str(i) for i in v] for k, v in splits.items() if isinstance(v, list)}
 
 
-def corpus_sha256(cases_dir: Path, splits: dict[str, list[str]]) -> str:
+def _membership_reasons(splits: Mapping[str, list[str]]) -> list[str]:
+    """Refusals for a case listed in `train` and `sel`, or under more than one split.
+
+    Returns:
+        One reason per failed check, overlap first; empty when every case has one split.
+    """
+    train, sel = splits.get("train") or [], splits.get("sel") or []
+    overlap = sorted(set(train) & set(sel))
+    reasons = [f"train and sel overlap: {overlap}"] if overlap else []
+    listed = Counter(i for ids in _listed_splits(splits).values() for i in ids)
+    repeated = sorted(i for i, n in listed.items() if n > 1 and i not in overlap)
+    if repeated:
+        reasons.append(f"cases listed in more than one split: {repeated}")
+    return reasons
+
+
+def corpus_sha256(cases_dir: Path, splits: Mapping[str, list[str]]) -> str:
     """Hash split membership and case content from the actual tree.
 
-    Canonical UTF-8 JSON array of `{"split", "cases"}` sorted by split name; each
+    Hashes every split whose value is a list, not only `train` and `sel`. Canonical
+    UTF-8 JSON array of `{"split", "cases"}` sorted by split name; each
     case is `{"id", "files"}` sorted by id, with `[relative path, sha256]` pairs for
     `prompt.md`, `graders/*.md`, and a scaffolded case's `case.yaml` and top-level
     `scaffold*` files, sorted by path. Sidecars such as `decision.json` are not
@@ -85,10 +108,11 @@ def corpus_sha256(cases_dir: Path, splits: dict[str, list[str]]) -> str:
     files; `tests/validation/test_skill_rewrite_receipt.py`
     `test_the_gate_reader_hashes_what_the_writer_hashes` fails when they differ.
     """
+    listed = _listed_splits(splits)
     document = []
-    for split in sorted(splits):
+    for split in sorted(listed):
         cases = []
-        for case_id in sorted(splits[split]):
+        for case_id in sorted(listed[split]):
             base = cases_dir / case_id
             if not (base / "prompt.md").is_file():
                 raise SkillOptError(f"case {case_id!r} has no prompt.md under {cases_dir}")
@@ -117,15 +141,9 @@ def check_manifest(
     sel_consulted: int = 0,
 ) -> list[str]:
     """Refusals that precede any comparison. Returns a list of reasons; empty means usable."""
-    reasons: list[str] = []
     splits = manifest.get("splits") or {}
+    reasons = _membership_reasons(splits)
     train, sel = splits.get("train") or [], splits.get("sel") or []
-    if set(train) & set(sel):
-        reasons.append(f"train and sel overlap: {sorted(set(train) & set(sel))}")
-    listed = [i for ids in manifest_splits(manifest).values() for i in ids]
-    repeated = sorted({i for i in listed if listed.count(i) > 1} - (set(train) & set(sel)))
-    if repeated:
-        reasons.append(f"cases listed in more than one split: {repeated}")
     exposed_sel = sorted(set(manifest.get("exposed") or []) & set(sel))
     if exposed_sel:
         reasons.append(f"exposed sel cases: {exposed_sel}")
@@ -143,7 +161,7 @@ def check_manifest(
     if not isinstance(claimed, str) or not claimed:
         reasons.append("manifest has no corpus_sha256")
     if cases_dir is not None:
-        actual = corpus_sha256(cases_dir, manifest_splits(manifest))
+        actual = corpus_sha256(cases_dir, splits)
         if actual != claimed:
             reasons.append("corpus_sha256 does not match the case tree")
     for role, digest in (identities or {}).items():

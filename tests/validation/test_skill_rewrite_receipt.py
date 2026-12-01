@@ -8,7 +8,13 @@ from typing import Any
 
 import pytest
 
-from tests.validation.skill_rewrite_helpers import _VALIDATION, aggregate, cases_mod, receipt_mod
+from tests.validation.skill_rewrite_helpers import (
+    _VALIDATION,
+    aggregate,
+    cases_mod,
+    receipt_mod,
+    skills_mod,
+)
 
 assert _VALIDATION.is_dir()
 rm = receipt_mod
@@ -323,28 +329,13 @@ class TestHashConformanceWithTheWriter:
         assert gate.prompt_surface_sha256(git_, "HEAD", rel) == prompt_surface_sha256(skill)
 
     def test_the_corpus_hash_equals_the_writers(self, tmp_path) -> None:
+        """Both sides hash every split, and a scaffolded case's `case.yaml` and `scaffold*` files.
+
+        Sidecars such as `decision.json` stay out of the gate's reader.
+        """
         import hashlib
 
         from _skillopt_plugin_gate import corpus_sha256
-
-        cases = tmp_path / "cases"
-        files: dict[str, dict[str, str]] = {}
-        for cid in ("S1", "S2"):
-            (cases / cid / "graders").mkdir(parents=True)
-            (cases / cid / "prompt.md").write_text(f"p {cid}\n", encoding="utf-8")
-            (cases / cid / "graders/g.md").write_text(f"g {cid}\n", encoding="utf-8")
-            files[cid] = {
-                rel: hashlib.sha256((cases / cid / rel).read_bytes()).hexdigest()
-                for rel in ("prompt.md", "graders/g.md")
-            }
-        splits = {"train": ["S1"], "sel": ["S2"]}
-        assert cases_mod.corpus_sha256(_tree(files, splits)) == corpus_sha256(cases, splits)
-
-    def test_the_corpus_hash_equals_the_writers_with_a_context_split(self, tmp_path) -> None:
-        """A third split hashes the same on both sides once skillopt reads every split."""
-        import hashlib
-
-        from _skillopt_plugin_gate import corpus_sha256, manifest_splits
 
         cases = tmp_path / "cases"
         files: dict[str, dict[str, str]] = {}
@@ -356,22 +347,9 @@ class TestHashConformanceWithTheWriter:
                 rel: hashlib.sha256((cases / cid / rel).read_bytes()).hexdigest()
                 for rel in ("prompt.md", "graders/g.md")
             }
-        splits = {"train": ["S1"], "sel": ["S2"], "context": ["C1"]}
-        writer = corpus_sha256(cases, manifest_splits({"splits": splits}))
-        assert cases_mod.corpus_sha256(_tree(files, splits)) == writer
-        assert writer != corpus_sha256(cases, {"train": ["S1"], "sel": ["S2"]})
-
-    def test_the_gate_reader_hashes_what_the_writer_hashes(self, tmp_path) -> None:
-        """A scaffolded case hashes case.yaml and scaffold files on both sides.
-
-        Sidecars stay out.
-        """
-        import subprocess
-
-        import skill_rewrite_skills as skills
-        from _skillopt_plugin_gate import corpus_sha256
-
-        cases = tmp_path / "evals/skills/demo"
+        two = {"train": ["S1"], "sel": ["S2"]}
+        three = {**two, "context": ["C1"]}
+        scaffolded = tmp_path / "evals/skills/demo"
         layout = {
             "S1/prompt.md": "p S1\n",
             "S1/graders/g.md": "g S1\n",
@@ -383,29 +361,30 @@ class TestHashConformanceWithTheWriter:
             "S2/scaffold_repo": "print('repo')\n",
         }
         for rel, text in layout.items():
-            (cases / rel).parent.mkdir(parents=True, exist_ok=True)
-            (cases / rel).write_text(text, encoding="utf-8")
-        for args in (
-            ("init", "-q"),
-            ("add", "-A"),
-            ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"),
-        ):
-            subprocess.run(["git", *args], cwd=tmp_path, check=True)
-        tree = cases_mod.read_tree(skills.Git(tmp_path), "HEAD", "demo")
-        assert sorted(tree.files["S2"]) == [
-            "case.yaml",
-            "graders/g.md",
-            "prompt.md",
-            "scaffold",
-            "scaffold_repo",
-        ]
-        assert "decision.json" not in tree.files["S1"]
-        splits = {"train": ["S1"], "sel": ["S2"]}
-        tree.splits = splits
-        want = corpus_sha256(cases, splits)
-        assert cases_mod.corpus_sha256(tree) == want
-        (cases / "S2/scaffold_repo").write_text("print('changed')\n", encoding="utf-8")
-        assert corpus_sha256(cases, splits) != want
+            (scaffolded / rel).parent.mkdir(parents=True, exist_ok=True)
+            (scaffolded / rel).write_text(text, encoding="utf-8")
+        self._skill(tmp_path)
+        tree = cases_mod.read_tree(skills_mod.Git(tmp_path), "HEAD", "demo")
+        tree.splits = two
+        want = corpus_sha256(scaffolded, two)
+        (scaffolded / "S2/scaffold_repo").write_text("print('changed')\n", encoding="utf-8")
+        assert (
+            cases_mod.corpus_sha256(_tree(files, two)) == corpus_sha256(cases, two),
+            cases_mod.corpus_sha256(_tree(files, three)) == corpus_sha256(cases, three),
+            corpus_sha256(cases, three) != corpus_sha256(cases, two),
+            sorted(tree.files["S2"]),
+            "decision.json" in tree.files["S1"],
+            cases_mod.corpus_sha256(tree) == want,
+            corpus_sha256(scaffolded, two) != want,
+        ) == (
+            True,
+            True,
+            True,
+            ["case.yaml", "graders/g.md", "prompt.md", "scaffold", "scaffold_repo"],
+            False,
+            True,
+            True,
+        )
 
     def test_the_gate_and_the_writer_agree_on_a_tree_without_symlinks(self) -> None:
         """No tracked symlink sits under src/claude/skills, so the writer's skip never differs."""

@@ -23,7 +23,6 @@ from _skillopt_plugin_gate import (  # noqa: F401  (re-export)
     _ratio,
     check_manifest,
     corpus_sha256,
-    manifest_splits,
     plugin_gate,
     split_fingerprint,
 )
