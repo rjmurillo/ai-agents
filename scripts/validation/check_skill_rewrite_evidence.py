@@ -346,7 +346,7 @@ def _gate_or_skip(
     paths: dict[str, str],
     subject: Subject = SKILL,
     *,
-    deleted: bool,
+    deleted: list[str],
 ) -> list[str]:
     """Find the gate reasons for one readable skill or agent.
 
@@ -373,7 +373,7 @@ def _examine(
     sides: tuple[SkillSide, SkillSide],
     paths: dict[str, str],
     *,
-    deleted: bool,
+    deleted: list[str],
 ) -> tuple[list[str], bool]:
     """Check one changed skill or agent.
 
@@ -385,8 +385,8 @@ def _examine(
     errors = [e for e in (base.error, side.error, side.tools_error) if e and side.skill_md_path]
     if errors:
         return [f"{name}: {e}" for e in errors], False
-    rename = base.skill_md_path is None and deleted
-    if subject.kind == "agent" and ctx.lacks_case_tree(name, possible_rename=rename):
+    renamed = deleted if base.skill_md_path is None else []
+    if subject.kind == "agent" and ctx.lacks_case_tree(name, renamed_from=renamed):
         _log(f"agent {name} is not gated: {subject.cases_root}/{name}/ holds no case tree")
         return [], False
     findings = []
@@ -440,7 +440,7 @@ def _run_subject(
         n: (read(git, ctx.merge_base, n), read(git, ctx.head, n))
         for n in sorted(skill_names(paths, subject))
     }
-    deleted = any(b.skill_md_path and not h.skill_md_path for b, h in sides.values())
+    deleted = [n for n, (b, h) in sides.items() if b.skill_md_path and not h.skill_md_path]
     findings: list[str] = []
     examined = gated = 0
     for name, pair in sides.items():
