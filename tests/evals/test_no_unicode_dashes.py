@@ -63,11 +63,12 @@ def test_ascii_punctuation_is_allowed(ok_char: str) -> None:
     assert not _DASH_PATTERN.search(ok_char)
 
 
-def test_converted_skill_cases_have_no_unicode_dashes() -> None:
-    """The converted case tree under evals/skills/ obeys the same dash ban."""
-    cases = _REPO_ROOT / "evals" / "skills"
+@pytest.mark.parametrize("tree", ["skills", "agents"])
+def test_converted_cases_have_no_unicode_dashes(tree: str) -> None:
+    """The converted case trees under evals/skills/ and evals/agents/ obey the same dash ban."""
+    cases = _REPO_ROOT / "evals" / tree
     files = [p for p in cases.rglob("*") if p.is_file() and p.suffix in {".md", ".json"}]
-    assert files, "no case files found under evals/skills"
+    assert files, f"no case files found under evals/{tree}"
     hits = [
         p.relative_to(_REPO_ROOT).as_posix()
         for p in files

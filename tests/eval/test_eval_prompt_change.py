@@ -17,8 +17,12 @@ from pathlib import Path
 
 import pytest
 
+from tests.agent_cases import list_agents, load_agent_cases
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO_ROOT / "scripts" / "eval"
+# Issue #1755: a case offers at least this many verdict labels.
+MIN_AGENT_VERDICT_OPTIONS = 2
 
 # eval-prompt-change.py imports sibling modules (_anthropic_api, _eval_common)
 # via plain `from X import Y` statements, so EVAL_DIR must be on sys.path
@@ -528,6 +532,30 @@ class TestShippedScenariosValid:
                 assert len(s["verdict_options"]) >= 2, (
                     f"{path.name} scenario {s['id']} verdict_options must offer at least 2 choices"
                 )
+
+    @staticmethod
+    def test_all_agent_cases_load():
+        # The agent verdict corpus moved from tests/evals/<agent>-scenarios.json to the case
+        # tree under evals/agents/, so the glob above no longer reaches it. Same check there:
+        # the rows pass the runner's own validator and each agent has at least one.
+        agents = list_agents()
+        if not agents:
+            pytest.fail("no agent case directories under evals/agents/")
+        for agent in agents:
+            raw = json.dumps({"scenarios": load_agent_cases(agent)}).encode("utf-8")
+            if not eval_mod.parse_scenarios(raw, f"evals/agents/{agent}"):
+                pytest.fail(f"no cases in evals/agents/{agent}")
+
+    @staticmethod
+    def test_all_agent_cases_declare_verdict_options():
+        # Issue #1755, on the case tree: every shipped case offers a controlled vocabulary.
+        for agent in list_agents():
+            for s in load_agent_cases(agent):
+                if len(s["verdict_options"]) < MIN_AGENT_VERDICT_OPTIONS:
+                    pytest.fail(
+                        f"evals/agents/{agent} case {s['id']} verdict_options must offer at "
+                        f"least {MIN_AGENT_VERDICT_OPTIONS} choices"
+                    )
 
     def test_spec_step0_5_d_check_scenarios_present(self):
         scenarios = eval_mod.load_scenarios(

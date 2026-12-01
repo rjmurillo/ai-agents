@@ -13,13 +13,11 @@ Behavioral claims, graded by the eval harness: whether critic and QA approve
 a genuinely complete artifact without inventing a finding, and whether the
 orchestrator stops delegating once a task is terminal even with budget left.
 A pytest process runs no model, so it cannot observe any of those. Those
-scenarios live in ``tests/evals/critic-scenarios.json`` (``TC-1``),
-``tests/evals/qa-scenarios.json`` (``S3``), and
-``tests/evals/orchestrator-scenarios.json`` (``S8``), scored by::
+scenarios live in the case tree ``evals/agents/critic/`` (``TC-1``),
+``evals/agents/qa/`` (``S3``), and ``evals/agents/orchestrator/`` (``S8``), one
+``verdict-<id>`` directory each, and run through::
 
-    python3 scripts/eval/eval-prompt-change.py \
-        --prompt .claude/agents/critic.md \
-        --scenarios tests/evals/critic-scenarios.json
+    python3 evals/agents/run.py --agent critic --out <scratch> --dry-run
 
 The registration tests below assert those scenarios stay present and stay
 tied to the prompt text, so deleting the graded coverage fails a test
@@ -30,9 +28,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
+
+from tests.agent_cases import AgentCase, find_agent_case, load_agent_cases
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -82,9 +81,9 @@ COMPLETION_TAIL_PHRASES = (
     "no opt-in continuation edge",
 )
 
-CRITIC_SCENARIOS_PATH = Path("tests/evals/critic-scenarios.json")
-QA_SCENARIOS_PATH = Path("tests/evals/qa-scenarios.json")
-ORCHESTRATOR_SCENARIOS_PATH = Path("tests/evals/orchestrator-scenarios.json")
+CRITIC_SCENARIOS_PATH = Path("evals/agents/critic")
+QA_SCENARIOS_PATH = Path("evals/agents/qa")
+ORCHESTRATOR_SCENARIOS_PATH = Path("evals/agents/orchestrator")
 RUNTIME_FIXTURES_PATH = Path("tests/evals/completion-terminal-runtime-fixtures.json")
 
 # The full 1-14 scenario catalog for the task-completion contract (issue
@@ -125,15 +124,8 @@ def _text(path: Path) -> str:
     return (REPO_ROOT / path).read_text(encoding="utf-8")
 
 
-def _scenario(payload_path: Path, scenario_id: str) -> dict[str, Any]:
-    payload = json.loads((REPO_ROOT / payload_path).read_text(encoding="utf-8"))
-    matches = [s for s in payload["scenarios"] if s["id"] == scenario_id]
-    assert len(matches) == 1, (
-        f"{payload_path} must carry exactly one scenario {scenario_id!r}; "
-        f"found {len(matches)}. This scenario is the graded evidence for the "
-        f"behavior; removing it leaves the acceptance criterion unmeasured."
-    )
-    return matches[0]
+def _scenario(payload_path: Path, scenario_id: str) -> AgentCase:
+    return find_agent_case(payload_path.name, scenario_id, REPO_ROOT / payload_path.parent)
 
 
 @pytest.mark.parametrize("path", CORE_PATHS, ids=str)
@@ -184,15 +176,17 @@ def test_planted_defect_scenarios_still_expect_challenge() -> None:
     CHALLENGE. Relaxing one of those to APPROVE, or adding a second APPROVE
     fixture, would let the suite pass for a reviewer that approves everything.
     """
-    payload = json.loads((REPO_ROOT / CRITIC_SCENARIOS_PATH).read_text(encoding="utf-8"))
-    approving = {s["id"] for s in payload["scenarios"] if s["expected_verdict"] != "CHALLENGE"}
+    scenarios = load_agent_cases(
+        CRITIC_SCENARIOS_PATH.name, REPO_ROOT / CRITIC_SCENARIOS_PATH.parent
+    )
+    approving = {s["id"] for s in scenarios if s["expected_verdict"] != "CHALLENGE"}
     assert approving == set(CRITIC_APPROVE_SCENARIO_IDS), (
         f"{CRITIC_SCENARIOS_PATH} must expect CHALLENGE on every scenario except "
         f"{sorted(CRITIC_APPROVE_SCENARIO_IDS)}; found non-CHALLENGE on "
         f"{sorted(approving)}. A new passing fixture weakens the reviewer-"
         "asymmetry experiment that TC-1 completes."
     )
-    challenging = {s["id"] for s in payload["scenarios"] if s["expected_verdict"] == "CHALLENGE"}
+    challenging = {s["id"] for s in scenarios if s["expected_verdict"] == "CHALLENGE"}
     assert challenging, (
         f"{CRITIC_SCENARIOS_PATH} carries no planted-defect scenario; the "
         "zero-finding case would then be the whole experiment."
@@ -244,12 +238,15 @@ def test_orchestrator_budget_scenario_stays_tied_to_the_prompt_text() -> None:
 
     assert "terminal predicate" in text.lower(), (
         "templates/agents/orchestrator.shared.md no longer names the terminal "
-        f"predicate, which orchestrator-scenarios.json scenario "
+        f"predicate, which the orchestrator case "
         f"{scenario['id']!r} grades against"
     )
 
 
 def _entry_ids(payload_path: Path, collection_key: str) -> set[str]:
+    if collection_key == "scenarios":
+        cases = load_agent_cases(payload_path.name, REPO_ROOT / payload_path.parent)
+        return {case["id"] for case in cases}
     payload = json.loads((REPO_ROOT / payload_path).read_text(encoding="utf-8"))
     return {entry["id"] for entry in payload[collection_key]}
 
@@ -261,7 +258,7 @@ def test_every_scenario_number_maps_to_a_registered_id(scenario_number: int) -> 
     A scenario deleted from its source file (renamed, or dropped in a merge)
     fails this test by scenario number, pointing straight at which of the 14
     is now unmeasured, instead of silently leaving a gap only a full manual
-    diff of the catalog against three JSON files would notice.
+    diff of the catalog against the case tree and the fixtures file would notice.
     """
     for payload_path, collection_key, scenario_id in SCENARIO_CATALOG[scenario_number]:
         assert scenario_id in _entry_ids(payload_path, collection_key), (
