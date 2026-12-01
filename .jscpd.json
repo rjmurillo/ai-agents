@@ -30,6 +30,7 @@
     ".claude/lib/failure_classifier/**",
     ".claude/lib/bootstrap.py",
     ".claude/lib/paths.py",
-    ".claude/hooks/**"
+    ".claude/hooks/**",
+    "evals/skills/**/scaffold*"
   ]
 }
