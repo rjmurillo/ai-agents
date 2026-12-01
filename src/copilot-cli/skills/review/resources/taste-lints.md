@@ -21,7 +21,7 @@ Inspired by [OpenAI Harness Engineering](https://openai.com/index/harness-engine
 
 ## When to Use
 
-Use this skill when:
+Use this procedure when:
 
 - Writing or editing source files (catch taste violations early)
 - Preparing code for PR submission

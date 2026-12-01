@@ -439,6 +439,21 @@ Valid rule names are `script-language`, `skill-frontmatter`, `agent-definition`,
 
 `review` runs this procedure as one of its four local quality axes. The principle text lives in [`.agents/governance/golden-principles.md`](../../.agents/governance/golden-principles.md). A vendored install without that file loses the canonical text, but the bundled scanner still applies its built-in checks for GP-003 through GP-006 to your files. GP-001 is a warning there; see Repository opt-in for GP-001.
 
+## Folded skills
+
+Four skills that `review` already routed to are now procedures inside it. The skill names no longer exist, so a typed `/pr-quality`, `/security-detection`, `/taste-lints` or `/golden-principles` does not resolve. Use the phrase in the second column.
+
+| Former skill | Now | Say |
+| --- | --- | --- |
+| `pr-quality` | `resources/pr-quality.md` | `run the pre-push quality gate` |
+| `security-detection` | `resources/security-detection.md` | `did I touch security-critical files` (autoplan routes it to `review`) |
+| `taste-lints` | `resources/taste-lints.md` | `run taste lints` |
+| `golden-principles` | `resources/golden-principles.md` | `scan golden principles` |
+
+Why: each folded skill was reached only through `review` or `autoplan`, so four catalog entries and four descriptions bought no extra routing. Alternatives that were not taken: keep the four skills (four description budgets for one front door), or fold only `pr-quality` (leaves three skills that `review` calls by name). Rollback: revert the fold PR. Script and axis ids did not change.
+
+Cost: `pr-quality` ran under a read-only `allowed-tools` list of five git commands. `review` grants `Bash(*)`, so the limit is now the `Tool limits` section of `resources/pr-quality.md`, and `tests/skills/review/test_pr_quality_tool_limits.py` pins it.
+
 ## Where it runs
 
 | Host | Available |
@@ -448,6 +463,7 @@ Valid rule names are `script-language`, `skill-frontmatter`, `agent-definition`,
 | Codex | Yes |
 | Cursor | Yes |
 | Muse | Yes |
+| Hermes | No. `review` is not in the Hermes pack, so the pre-push gate, taste lints and golden principles do not run there. `build` exit gate 2 reports `taste lints NOT RUN`. |
 
 ## Related
 

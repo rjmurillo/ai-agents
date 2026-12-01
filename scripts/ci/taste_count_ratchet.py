@@ -77,6 +77,8 @@ _LINTER = Path(".claude/skills/review/scripts/taste_lints.py")
 # Before the fold of taste-lints into review, the linter lived at this path. The
 # base side of the ratchet measures the merge base, which predates the fold on
 # the one PR that moves the file, so fall back to it when the new path is absent.
+# Remove this fallback and `_linter_for` once origin/main holds the new path and
+# no open branch forks from a commit before the fold.
 _LEGACY_LINTER = Path(".claude/skills/taste-lints/scripts/taste_lints.py")
 
 

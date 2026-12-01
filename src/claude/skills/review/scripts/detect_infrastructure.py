@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-# taste-lint: ignore file-size -- the marker checks live in this file as well as in
-# validate_review_marker.py; a parity test pins the two copies.
+# taste-lint: ignore file-size -- the marker checks live in this file and in
+# validate_review_marker.py. security-detection could not import the review skill, so
+# the copy was needed; both now ship in one directory, and a parity test pins the two
+# copies until a later change merges them.
 """Detect infrastructure and security-critical file changes.
 
 Analyzes changed files to identify those requiring security agent review.

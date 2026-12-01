@@ -7,7 +7,7 @@
 - **Outcome**: Consensus
 - **Final Status**: accepted
 
-Scope of the edit: one sentence in the "Declarative transform" table cell. A backticked path to `.claude/skills/security-detection/SKILL.md` becomes the words "the `SKILL.md` of the former `security-detection` skill". The skill was folded into `review` in the same change set (commit 520b22a72), so the path no longer resolves. The ADR lifecycle ratchet `cited-paths-exist` counted the dead path as a new violation (57 to 58). The decision, constraints, and status of the ADR do not change. No frontmatter field changes.
+Scope of the edit: one sentence in the "Declarative transform" table cell. A backticked path to `.claude/skills/security-detection/SKILL.md` becomes the words "the `SKILL.md` of the former `security-detection` skill". The skill was folded into `review` in the same change set (commit 520b22a72, 2026-11-30), so the path no longer resolves. The ADR lifecycle ratchet `cited-paths-exist` counted the dead path as a new violation (57 to 58 on 2026-11-30). The decision, constraints, and status of the ADR do not change. No frontmatter field changes.
 
 ## Round 1 Summary
 

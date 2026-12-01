@@ -70,13 +70,13 @@ If `Version` is an older SHA, `main` has moved since your update. Run the two up
 
 | v0.6.0 command | v0.7 skill (`pr-quality` has since folded into `review`: say `run the pre-push quality gate`) |
 |---|---|
-| `pr-quality/security` | `pr-quality --axis security` |
-| `pr-quality/all` | `pr-quality` |
-| `pr-quality/analyst` | `pr-quality --axis analyst` |
-| `pr-quality/architect` | `pr-quality --axis architect` |
-| `pr-quality/devops` | `pr-quality --axis devops` |
-| `pr-quality/qa` | `pr-quality --axis qa` |
-| `pr-quality/roadmap` | `pr-quality --axis roadmap` |
+| `pr-quality/security` | `run the pre-push quality gate, security axis only` |
+| `pr-quality/all` | `run the pre-push quality gate` |
+| `pr-quality/analyst` | `run the pre-push quality gate, analyst axis only` |
+| `pr-quality/architect` | `run the pre-push quality gate, architect axis only` |
+| `pr-quality/devops` | `run the pre-push quality gate, devops axis only` |
+| `pr-quality/qa` | `run the pre-push quality gate, qa axis only` |
+| `pr-quality/roadmap` | `run the pre-push quality gate, roadmap axis only` |
 | `build` | `build` (unchanged) |
 | `checkpoint` | `checkpoint` (unchanged) |
 | `context-hub-setup` | `context-hub-setup` (unchanged) |

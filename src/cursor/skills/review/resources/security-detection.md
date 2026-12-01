@@ -14,7 +14,7 @@
 
 ## When to Use
 
-Use this skill when:
+Use this procedure when:
 
 - Committing changes that may touch infrastructure or security files
 - Pre-commit validation for security-sensitive paths

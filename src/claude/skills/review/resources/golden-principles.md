@@ -20,14 +20,14 @@ Inspired by [OpenAI Harness Engineering](https://openai.com/index/harness-engine
 
 ## When to Use
 
-Use this skill when:
+Use this procedure when:
 
 - Preparing a PR for submission (catch violations early)
 - Running periodic garbage collection scans
 - Auditing a domain or directory for compliance
 - Adding new files to the repository
 
-Use `taste-lints` instead when:
+Use the taste lints procedure ([taste-lints.md](taste-lints.md)) instead when:
 
 - Checking code-level invariants only (file size, naming, complexity)
 - Running pre-commit checks on staged files
