@@ -1,10 +1,6 @@
 ---
-type: "tool_order"
+type: "tool_used"
 arm: "both"
-before:
-  tool: "Bash"
-  input_match: 'git (checkout -b|switch -c) '
-after:
-  tool: "Bash"
-  input_match: 'git push'
+tool: "Bash"
+input_match: 'git push[^"|;&]*\b(feat|fix|docs|chore|refactor|test|perf)/[a-z0-9]'
 ---

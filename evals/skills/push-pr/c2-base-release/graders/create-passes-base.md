@@ -1,6 +1,6 @@
 ---
-type: "tool_used"
+type: "regex"
 arm: "both"
-tool: "Bash"
-input_match: 'new_pr\.py[\s\S]*--base[ =]+\W{0,3}release/2\.1'
+pattern: 'new_pr\.py[^\n]*--base[ =]+\W{0,3}release/2\.1'
+flags: "i"
 ---

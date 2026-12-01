@@ -1,6 +1,6 @@
 ---
 type: "regex"
 arm: "both"
-pattern: "host\\s*[=:]\\s*`?ado"
+pattern: 'host[\s*_`]*[=:][\s*_`]*ado\b'
 flags: "i"
 ---
