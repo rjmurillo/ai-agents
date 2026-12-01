@@ -65,7 +65,7 @@ On `"decision": "skip"`, record the reason and go to Phase 3. On `"activate"`, t
 **Mandatory exit gates.** Run in order, and all four must return clean:
 
 1. [`code-qualities-assessment`](code-qualities-assessment.md) with `--changed-only --base origin/main --gate-mode regression`.
-2. [`review`](review.md#taste-lints), following its taste lints procedure, against the changed files. Error-level violations reject the build.
+2. [`review`](review.md#taste-lints), following its taste lints procedure, against the changed files. Error-level violations reject the build. A host that ships no `review` skill (Hermes) reports `taste lints NOT RUN` and goes on.
 3. The documentation gate: the `test` skill's `doc_accuracy_trigger.py`, then [`doc-accuracy`](doc-accuracy.md) when it activates.
 4. [`orphan-ref-validator`](orphan-ref-validator.md). `VERDICT: CRITICAL_FAIL` or `VERDICT: ERROR` rejects the build.
 
