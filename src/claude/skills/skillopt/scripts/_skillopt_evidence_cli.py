@@ -22,14 +22,10 @@ from _skillopt_evidence import (
 )
 from _skillopt_evidence_receipt import (
     RECEIPT_SCHEMA,
-    agent_plugin_dir,
-    agent_prompt_surface_sha256,
-    agent_tree_sha256,
     build_receipt,
     canonical_sha256,
     check_receipt,
-    prompt_surface_sha256,
-    skill_tree_sha256,
+    surface_hashes,
 )
 from _skillopt_patching import SkillOptError
 
@@ -154,21 +150,9 @@ def _cmd_proposer_check(args: argparse.Namespace) -> int:
     return 0
 
 
-def _surface_hashes(args: argparse.Namespace) -> tuple[str, str]:
-    """The prompt surface and tree hashes of a skill directory or of one agent file."""
-    if bool(args.skill_dir) == bool(args.agent_file):
-        raise SkillOptError("pass exactly one of --skill-dir or --agent-file")
-    if args.skill_dir:
-        skill_dir = Path(args.skill_dir)
-        return prompt_surface_sha256(skill_dir), skill_tree_sha256(skill_dir)
-    agent_file = Path(args.agent_file)
-    plugin_dir = agent_plugin_dir(args.skill, agent_file)
-    return agent_prompt_surface_sha256(agent_file), agent_tree_sha256(plugin_dir, agent_file)
-
-
 def _cmd_receipt_write(args: argparse.Namespace) -> int:
     aggregate = _load_object(args.aggregate, "receipt aggregate")
-    surface_sha256, tree_sha256 = _surface_hashes(args)
+    surface_sha256, tree_sha256 = surface_hashes(args.skill, args.skill_dir, args.agent_file)
     receipt = build_receipt(
         {
             "schema": RECEIPT_SCHEMA,
