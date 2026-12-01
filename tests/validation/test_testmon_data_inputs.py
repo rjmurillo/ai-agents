@@ -118,6 +118,14 @@ def test_an_edited_corpus_is_reported(tmp_path: Path) -> None:
     assert inputs.changed_data_inputs(root) == [CORPUS]
 
 
+def test_an_edited_hook_case_and_its_archived_source_are_reported(tmp_path: Path) -> None:
+    root = make_repo(tmp_path, {HOOK_CASE: "a\n", HOOK_ARCHIVE: "{}\n"})
+    write(root, HOOK_CASE, "b\n")
+    write(root, HOOK_ARCHIVE, '{"a": 1}\n')
+    both = [HOOK_ARCHIVE, HOOK_CASE]
+    assert (inputs.changed_data_inputs(root), inputs.all_data_inputs(root)) == (both, both)
+
+
 def test_a_committed_edit_on_the_branch_is_reported(tmp_path: Path) -> None:
     root = make_repo(tmp_path, {CORPUS: "{}\n"})
     write(root, CORPUS, '{"a": 1}\n')
