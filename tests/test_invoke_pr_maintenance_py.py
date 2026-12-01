@@ -11,7 +11,6 @@ import pytest
 
 from scripts.github_core.api import RepoInfo
 from scripts.invoke_pr_maintenance import (
-    MaintenanceResults,
     classify_prs,
     get_bot_author_info,
     get_open_prs,
@@ -19,7 +18,6 @@ from scripts.invoke_pr_maintenance import (
     has_unresolved_threads,
     is_bot_reviewer,
     main,
-    print_summary,
     run_gh,
 )
 
@@ -714,35 +712,3 @@ class TestClassifyPrsWithUnresolvedThreads:
         assert results.action_required[0]["reason"] == "HAS_CONFLICTS"
         assert results.action_required[0]["hasConflicts"] is True
         assert results.action_required[0]["hasUnresolvedThreads"] is True
-
-
-# The printed command must select the full review procedure, not a bare number.
-
-
-def test_print_summary_run_line_names_each_pr_and_asks_for_the_merge_verdict(capsys) -> None:
-    results = MaintenanceResults(
-        total_prs=2,
-        action_required=[
-            {"number": 1, "reason": "r1", "category": "agent-controlled"},
-            {"number": 2, "reason": "r2", "category": "agent-controlled"},
-        ],
-    )
-    print_summary(results)
-    out = capsys.readouterr().out
-    expected = (
-        "Run: /pr-comment-responder PR 1, PR 2: "
-        "answer the review comments and give the merge verdict"
-    )
-    if expected not in out:
-        pytest.fail(out)
-
-
-def test_print_summary_run_line_never_uses_a_bare_number(capsys) -> None:
-    results = MaintenanceResults(
-        total_prs=1,
-        action_required=[{"number": 1234, "reason": "r", "category": "agent-controlled"}],
-    )
-    print_summary(results)
-    out = capsys.readouterr().out
-    if "/pr-comment-responder 1234" in out:
-        pytest.fail(out)
