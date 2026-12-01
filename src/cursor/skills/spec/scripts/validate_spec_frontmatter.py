@@ -24,10 +24,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib
 import os
 import re
 import sys
-from dataclasses import dataclass, field
 from pathlib import Path
 
 # ADR-047 keeps this bootstrap inline because imports need sys.path first.
@@ -36,19 +36,20 @@ from pathlib import Path
 # environment root is the fallback for a script copied outside its plugin.
 _PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-if _PLUGIN_ROOT and not os.path.isfile(_LIB_DIR / "hook_utilities" / "frontmatter_block.py"):
+if _PLUGIN_ROOT and not (_LIB_DIR / "hook_utilities" / "frontmatter_block.py").is_file():
     _LIB_DIR = Path(_PLUGIN_ROOT) / "lib"
 
-if not os.path.isdir(_LIB_DIR):
-    raise RuntimeError(
+if not _LIB_DIR.is_dir():
+    _LIB_MISSING = (
         "Expected portability helper lib directory not found: "
         f"{_LIB_DIR}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT to the "
         "plugin root, or run from an ai-agents checkout."
     )
+    raise RuntimeError(_LIB_MISSING)
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-from hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
+split_frontmatter = importlib.import_module("hook_utilities.frontmatter_block").split_frontmatter
 
 # --- Enum contracts, checked against references/spec-schemas.md -------
 
@@ -86,16 +87,26 @@ _REQUIRED: dict[str, tuple[str, ...]] = {
 _VALID_TYPES = frozenset(_STATUS_BY_TYPE)
 
 
-@dataclass
 class SpecValidation:
     """Result of validating one spec file's frontmatter."""
 
-    path: str
-    errors: list[str] = field(default_factory=list)
-    config_error: bool = False
+    def __init__(self, path: str) -> None:
+        """Start an empty result for one file.
+
+        Args:
+            path: The spec file the result describes.
+        """
+        self.path = path
+        self.errors: list[str] = []
+        self.config_error = False
 
     @property
     def ok(self) -> bool:
+        """Report whether the file has no validation error.
+
+        Returns:
+            True when no error was recorded.
+        """
         return not self.errors
 
 
@@ -105,6 +116,12 @@ def _strip_scalar(value: str) -> str:
     A quoted value is returned with its quotes removed and its contents intact,
     so an inner ``#`` (e.g. ``title: "Spec #2001"``) is preserved. An unquoted
     value has a trailing `` # inline comment`` stripped.
+
+    Args:
+        value: The raw scalar text after the colon.
+
+    Returns:
+        The normalized scalar.
     """
     if value and value[0] in "\"'":
         quote = value[0]
@@ -122,6 +139,12 @@ def extract_frontmatter(text: str) -> dict[str, str] | None:
     so required-field checks pass. Returns None when no complete frontmatter block
     is found (absent, or never closed). The fence rule is
     ``hook_utilities.frontmatter_block.split_frontmatter``.
+
+    Args:
+        text: The full spec file text.
+
+    Returns:
+        The key to scalar map, or None when no complete block exists.
     """
     split = split_frontmatter(text)
     if not split.found:
@@ -149,21 +172,28 @@ def _check_enum(
     result: SpecValidation, fields: dict[str, str], key: str, allowed: frozenset[str]
 ) -> None:
     value = fields.get(key, "")
-    if not value or value == "[]":
-        return  # presence handled by required-field check
-    if value == "[present]":
-        result.errors.append(
-            f"{key} must be a scalar value, not a list; allowed: {', '.join(sorted(allowed))}"
-        )
-        return
-    if value not in allowed:
-        result.errors.append(
-            f"{key}={value!r} is not a valid value; allowed: {', '.join(sorted(allowed))}"
-        )
+    # An empty or empty-list value is left to the required-field check.
+    if value and value != "[]":
+        if value == "[present]":
+            result.errors.append(
+                f"{key} must be a scalar value, not a list; allowed: {', '.join(sorted(allowed))}"
+            )
+        elif value not in allowed:
+            result.errors.append(
+                f"{key}={value!r} is not a valid value; allowed: {', '.join(sorted(allowed))}"
+            )
 
 
 def validate_fields(path: str, fields: dict[str, str]) -> SpecValidation:
-    """Validate a parsed frontmatter map against the per-type schema."""
+    """Validate a parsed frontmatter map against the per-type schema.
+
+    Args:
+        path: The spec file the fields came from.
+        fields: The parsed frontmatter map.
+
+    Returns:
+        The validation result for the file.
+    """
     result = SpecValidation(path=path)
     spec_type = fields.get("type", "")
     if spec_type not in _VALID_TYPES:
@@ -174,14 +204,14 @@ def validate_fields(path: str, fields: dict[str, str]) -> SpecValidation:
 
     for required in _REQUIRED[spec_type]:
         value = fields.get(required, "")
-        if not value or value == "[]" or value == "null":
+        if not value or value in {"[]", "null"}:
             result.errors.append(f"missing required field {required!r} for type {spec_type!r}")
 
     _check_enum(result, fields, "status", _STATUS_BY_TYPE[spec_type])
     _check_enum(result, fields, "priority", _PRIORITY)
     if spec_type == "requirement":
         _check_enum(result, fields, "category", _CATEGORY)
-    if spec_type == "task":
+    elif spec_type == "task":
         _check_enum(result, fields, "complexity", _COMPLEXITY)
 
     spec_id = fields.get("id", "")
@@ -193,11 +223,17 @@ def validate_fields(path: str, fields: dict[str, str]) -> SpecValidation:
 
 
 def validate_file(path: str) -> SpecValidation:
-    """Read and validate one spec file."""
+    """Read and validate one spec file.
+
+    Args:
+        path: The spec file to read.
+
+    Returns:
+        The validation result, with config_error set when the file is unreadable.
+    """
     result = SpecValidation(path=path)
     try:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
+        text = Path(path).read_text(encoding="utf-8")
     except OSError as exc:
         # Unreadable input is a configuration error (exit 2), not a logic
         # failure (exit 1), per the module exit-code contract above.
