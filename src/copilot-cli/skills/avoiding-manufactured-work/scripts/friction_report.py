@@ -307,8 +307,8 @@ def candidate_block(candidate: WorkaroundCandidate) -> str:
     hit = f"{candidate.tool} call failed: {candidate.failed}"
     if candidate.error:
         hit += f" | error: {candidate.error}"
-    if candidate.count > 1:
-        hit += f" (seen {candidate.count} times)"
+    if candidate.seen > 1:
+        hit += f" (seen {candidate.seen} times)"
     if candidate.kind == KIND_FIX_THEN_RETRY:
         did = f"ran {candidate.succeeded}, then the same call worked"
     else:
@@ -340,7 +340,7 @@ def render_candidates(
         )
     if unmarked:
         lines = ["Calls marked as success whose output states a failure (leads, not blocks):"]
-        lines.extend(f"- {u.command} | output: {u.line} (seen {u.count} times)" for u in unmarked)
+        lines.extend(f"- {u.command} | output: {u.line} (seen {u.seen} times)" for u in unmarked)
         parts.append("\n".join(lines))
     return "\n\n".join(parts)
 
@@ -371,7 +371,7 @@ def render_scripts(
     if inventory.inline:
         lines.append("Inline programs seen 2 or more times:")
         lines.extend(
-            f"- {g.interpreter} x{g.count} (hash {g.body_hash}, first at tool call "
+            f"- {g.interpreter} x{g.seen} (hash {g.body_hash}, first at tool call "
             f"{g.first_index + 1}): {g.sample}{keep}"
             for g in inventory.inline
         )

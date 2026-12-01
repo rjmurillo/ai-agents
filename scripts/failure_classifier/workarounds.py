@@ -201,8 +201,8 @@ class WorkaroundCandidate(NamedTuple):
     succeeded, and ``fix-then-retry`` when the same call succeeded after other
     successful calls ran between the failure and the retry. In the second case
     ``succeeded`` holds those intervening calls, not the retry.
-    ``count`` is how many failures with the same error collapsed into this one.
-    ``index`` is the transcript position of the first failure.
+    ``seen`` is how many failures with the same error collapsed into this one.
+    ``first_index`` is the transcript position of the first failure.
     """
 
     tool: str
@@ -210,8 +210,8 @@ class WorkaroundCandidate(NamedTuple):
     error: str
     succeeded: str
     kind: str
-    count: int = 1  # type: ignore[assignment]
-    index: int = 0  # type: ignore[assignment]
+    seen: int = 1
+    first_index: int = 0
 
 
 def _tokens(text: str) -> frozenset[str]:
@@ -416,7 +416,7 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
         key = failure_fingerprint(event.tool, "\n".join(lines)) or event.tool
         existing = grouped.get(key)
         if existing is not None:
-            grouped[key] = _with_count(existing, existing.count + 1)
+            grouped[key] = _with_count(existing, existing.seen + 1)
             continue
         grouped[key] = WorkaroundCandidate(
             tool=event.tool,
@@ -424,8 +424,8 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
             error=_snippet(" | ".join(shown), ERROR_MAX_CHARS),
             succeeded=succeeded,
             kind=kind,
-            count=1,
-            index=index,
+            seen=1,
+            first_index=index,
         )
     return list(grouped.values())
 
@@ -437,8 +437,8 @@ def _with_count(candidate: WorkaroundCandidate, count: int) -> WorkaroundCandida
         error=candidate.error,
         succeeded=candidate.succeeded,
         kind=candidate.kind,
-        count=count,
-        index=candidate.index,
+        seen=count,
+        first_index=candidate.first_index,
     )
 
 
@@ -457,14 +457,14 @@ _FAILURE_LINE = re.compile(
 class UnmarkedFailure(NamedTuple):
     """A shell call the harness marked as success whose output states a failure.
 
-    ``count`` is how many calls printed the same line. ``index`` is the
+    ``seen`` is how many calls printed the same line. ``first_index`` is the
     transcript position of the first one.
     """
 
     command: str
     line: str
-    count: int = 1  # type: ignore[assignment]
-    index: int = 0  # type: ignore[assignment]
+    seen: int = 1
+    first_index: int = 0
 
 
 def unmarked_failures(events: Iterable[FailureEvent]) -> list[UnmarkedFailure]:
@@ -488,12 +488,12 @@ def unmarked_failures(events: Iterable[FailureEvent]) -> list[UnmarkedFailure]:
         existing = grouped.get(key)
         if existing is not None:
             grouped[key] = UnmarkedFailure(
-                existing.command, existing.line, existing.count + 1, existing.index
+                existing.command, existing.line, existing.seen + 1, existing.first_index
             )
         elif len(grouped) < UNMARKED_MAX:
             grouped[key] = UnmarkedFailure(
                 command=_snippet(_display_text(event), COMMAND_MAX_CHARS),
                 line=_snippet(match.group(0), ERROR_MAX_CHARS),
-                index=index,
+                first_index=index,
             )
     return list(grouped.values())

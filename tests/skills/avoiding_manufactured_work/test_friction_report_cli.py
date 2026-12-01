@@ -231,7 +231,7 @@ class TestUnmarkedLeads:
         payload = json.loads(capsys.readouterr().out)
         require_equal(
             payload["unmarked"],
-            [{"command": "tail push.log", "line": "fatal: no remote", "count": 1, "index": 0}],
+            [{"command": "tail push.log", "line": "fatal: no remote", "seen": 1, "first_index": 0}],
         )
 
 
@@ -365,7 +365,7 @@ class TestScripts:
         require_equal(mod.main(["scripts", "--transcript", str(path), "--format", "json"]), 0)
         payload = json.loads(capsys.readouterr().out)
         require_equal(payload["events"], 2)
-        require_equal(payload["inline"][0]["count"], 2)
+        require_equal(payload["inline"][0]["seen"], 2)
         require_equal(payload["scratch"], [])
 
     @staticmethod

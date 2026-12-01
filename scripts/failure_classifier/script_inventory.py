@@ -34,11 +34,11 @@ if TYPE_CHECKING:
 
 
 class InlineScriptGroup(NamedTuple):
-    """An inline program seen ``count`` times, grouped by normalized body hash."""
+    """An inline program seen ``seen`` times, grouped by normalized body hash."""
 
     interpreter: str
     body_hash: str
-    count: int  # type: ignore[assignment]
+    seen: int
     sample: str
     first_index: int
 

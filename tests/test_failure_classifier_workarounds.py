@@ -118,7 +118,7 @@ class TestCandidatesPositive:
         step_ok = ("Bash", bash("post_reply.py --body 'x'"), "ok", False)
         found = workaround_candidates(calls(step_fail, step_ok, step_fail, step_ok))
         require_equal(len(found), 1)
-        require_equal(found[0].count, 2)
+        require_equal(found[0].seen, 2)
 
     @staticmethod
     def test_candidates_keep_transcript_order() -> None:
@@ -130,7 +130,7 @@ class TestCandidatesPositive:
             ("Bash", bash("edit_pr_body.py --file pr.md"), "updated", False),
         )
         found = workaround_candidates(events)
-        require_equal([c.index for c in found], sorted(c.index for c in found))
+        require_equal([c.first_index for c in found], sorted(c.first_index for c in found))
         require_equal(len(found), 2)
 
 
@@ -377,7 +377,7 @@ class TestUnmarkedFailures:
         require_equal(len(found), 1)
         require_equal(found[0].command, "git push 2>&1 | tail -4")
         require_equal(found[0].line, "ERROR: semgrep: no free heavy-stage slot after 420.001s")
-        require_equal(found[0].count, 1)
+        require_equal(found[0].seen, 1)
 
     @staticmethod
     @pytest.mark.parametrize(
@@ -424,7 +424,7 @@ class TestUnmarkedFailures:
         )
         found = unmarked_failures(events)
         require_equal(
-            [(item.command, item.count, item.index) for item in found], [("tail a.log", 2, 0)]
+            [(item.command, item.seen, item.first_index) for item in found], [("tail a.log", 2, 0)]
         )
 
     @staticmethod

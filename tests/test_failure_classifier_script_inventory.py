@@ -28,7 +28,7 @@ class TestInlineInventory:
         inventory = inline_script_inventory(events)
         require_equal(len(inventory.inline), 1)
         group = inventory.inline[0]
-        require_equal(group.count, 2)
+        require_equal(group.seen, 2)
         require_equal(group.interpreter, "python")
         require(
             len(group.sample) <= wa.SAMPLE_MAX_CHARS, "len(group.sample) <= wa.SAMPLE_MAX_CHARS"
@@ -42,7 +42,7 @@ class TestInlineInventory:
             calls(("Bash", bash(first), "x", False), ("Bash", bash(second), "x", False))
         )
         require_equal(len(inventory.inline), 1)
-        require_equal(inventory.inline[0].count, 2)
+        require_equal(inventory.inline[0].seen, 2)
 
     @staticmethod
     def test_single_use_program_is_not_reported() -> None:
@@ -84,7 +84,7 @@ class TestInlineInventory:
             )
         )
         require_equal(len(inventory.inline), 1)
-        require_equal(inventory.inline[0].count, 2)
+        require_equal(inventory.inline[0].seen, 2)
 
     @staticmethod
     def test_secret_in_program_is_redacted_in_sample() -> None:
