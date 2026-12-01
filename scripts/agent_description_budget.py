@@ -128,7 +128,7 @@ def load_agent_budget(path: Path) -> AgentBudget:
 def _measure(agent_md: Path) -> AgentDescription | None:
     try:
         text = agent_md.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return None
     fields = extract_frontmatter(text) or {}
     description = fields.get("description")

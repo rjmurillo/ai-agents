@@ -109,6 +109,13 @@ def test_unreadable_frontmatter_is_a_config_error(tmp_path, monkeypatch, capsys)
     _has(capsys.readouterr().err, "broken.md")
 
 
+def test_undecodable_agent_file_is_a_config_error(tmp_path, monkeypatch, capsys) -> None:
+    path = _repo(tmp_path, monkeypatch, {"a": "x" * 50}, total=50)
+    (tmp_path / _ROOT / "garbled.md").write_bytes(b"\xff\xfe\xfa")
+    _same(budget.run_budget_file(path), budget.EXIT_CONFIG)
+    _has(capsys.readouterr().err, "garbled.md")
+
+
 def test_agent_without_a_name_is_named_after_its_file(tmp_path, monkeypatch, capsys) -> None:
     path = _repo(tmp_path, monkeypatch, {}, total=_ROOMY)
     root = tmp_path / _ROOT
@@ -143,7 +150,7 @@ def test_tighten_refuses_a_failing_tree(tmp_path, monkeypatch, capsys) -> None:
 
 
 def test_more_than_ten_violations_are_summarized(tmp_path, monkeypatch, capsys) -> None:
-    agents = {f"wordy{n:02d}": "y" * (_CAP + 1) for n in range(12)}
+    agents: dict[str, str | None] = {f"wordy{n:02d}": "y" * (_CAP + 1) for n in range(12)}
     path = _repo(tmp_path, monkeypatch, agents, total=_ROOMY)
     _same(budget.run_budget_file(path), budget.EXIT_OVER_BUDGET)
     _has(capsys.readouterr().err, "and 2 more")
