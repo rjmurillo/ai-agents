@@ -23,13 +23,15 @@ The record keeps the first skill the model invoked. Each run gets one outcome:
 
 ## Queries
 
-`queries.json` holds 340 queries over 121 skills. Each query names its target skill and a kind.
+`queries.json` holds 338 queries over 108 skills. Each query names its target skill and a kind.
 
 | Kind | Count | Source |
 |---|---|---|
 | `verbatim` | 98 | The first trigger phrase quoted in the `before` description, extracted by script |
-| `close` | 121 | Written by a separate agent that saw only `before` descriptions |
-| `paraphrase` | 121 | Written by the same agent as a reworded request |
+| `close` | 120 | Written by a separate agent that saw only `before` descriptions |
+| `paraphrase` | 120 | Written by the same agent as a reworded request |
+
+The 2026-11-26 report scored 340 queries. The two `negotiation` queries (`close`, `paraphrase`) were removed when the skill left the toolkit. `score.py` reads `queries.json`, so rescoring the committed results scores 338 pairs per model and reports no exclusion for the two removed rows.
 
 The query author never saw the candidate text. That keeps the queries from favoring the `after` arm.
 The `verbatim` kind favors the `before` arm by design, since it quotes that arm.
@@ -41,7 +43,7 @@ The `verbatim` kind favors the `before` arm by design, since it quotes that arm.
 | `extract_arms.py` | Reads both trees and writes `arms.json`, `changed.json` and `before-descriptions.json` |
 | `route_cli.py` | Runs every query in every arm and appends one row per run to a JSONL file |
 | `score.py` | Scores one or more result files against gates G1 to G4 |
-| `queries.json` | The 340 queries |
+| `queries.json` | The 338 queries |
 | `changed.json` | The skills whose description differs from the base and ships in the change |
 | `results/` | One JSONL file per model for the deciding run |
 
@@ -90,7 +92,7 @@ Run seconds sum the whole of each run: the sandbox setup and the CLI process.
 
 Claude Code caps the skill listing it sends to the model. Past the cap it drops descriptions and keeps names.
 `--char-budget` sets `SLASH_COMMAND_TOOL_CHAR_BUDGET` for the run.
-A value of 80000 shows all 121 descriptions in both arms.
+In the 2026-11-26 run, a value of 80000 showed all 121 descriptions in both arms.
 
 Without it, the arms show different numbers of descriptions. A score then mixes three groups of skills.
 Some show in both arms, some only in `after`, and some in neither.

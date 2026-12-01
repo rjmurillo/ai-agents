@@ -68,7 +68,7 @@ artifacts:
            business-strategy, buy-vs-build-framework, checkpoint, chestertons-fence,
            codebase-documenter, context-gather, context-hub-setup,
            cynefin-classifier, decision-critic, decision-question, domain-design,
-           evidence-provenance, memory, negotiation,
+           evidence-provenance, memory,
            panning-for-gold, pre-mortem, programming-advisor, prompt-engineer,
            reflect, requirements-interview, retrospective,
            software-engineering-library, spec, using-serena-symbols, work-operating-model,
