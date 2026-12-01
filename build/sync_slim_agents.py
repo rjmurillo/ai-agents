@@ -160,7 +160,7 @@ DESTINATIONS: tuple[Destination, ...] = (
 # Agents whose bodies are kept in lockstep by this script.
 #
 # `spec-generator` was carried here by an earlier draft and removed: it is a
-# skill at `.claude/skills/spec-generator/`, not an agent, and exists in none of
+# skill (since folded into the `spec` skill), not an agent, and exists in none of
 # the agent trees. The stale entry produced a SKIP line and exit 0, which is
 # indistinguishable from a clean run.
 SLIMMED_AGENTS: tuple[str, ...] = (

@@ -56,7 +56,7 @@ One skill owns both modes. Do not start a second requirements skill.
 | Artifact | Location | Purpose |
 |----------|----------|---------|
 | Interview transcript | `.project-toolkit/specs/interviews/INTERVIEW-<slug>.md` | Audit trail of decisions and rationale |
-| Structured requirements | Returned to caller. `/spec` carries every PRD section through downstream steps and hands the full PRD to the spec-generator skill. | Problem, user stories, ontology, data model, integrations, failure modes, security, observability, acceptance criteria, out-of-scope, deferred, open questions |
+| Structured requirements | Returned to caller. `/spec` carries every PRD section through downstream steps and hands the full PRD to its Step 6 spec generation. | Problem, user stories, ontology, data model, integrations, failure modes, security, observability, acceptance criteria, out-of-scope, deferred, open questions |
 
 ## Process
 
@@ -171,13 +171,13 @@ Return to the caller as Markdown with the sections below. Each section uses the 
 
 ## Handoff
 
-After the interview, the caller (typically `/spec`) consumes the structured PRD across its downstream steps. The PRD is then handed to the spec-generator skill, which formalizes it into durable artifacts:
+After the interview, the caller (typically `/spec`) consumes the structured PRD across its downstream steps. The PRD is then handed to `/spec` Step 6, which formalizes it into durable artifacts:
 
 - `.project-toolkit/specs/requirements/REQ-NNN-{slug}.md` (one file per requirement, EARS syntax)
 - `.project-toolkit/specs/design/DESIGN-NNN-{slug}.md`
 - `.project-toolkit/specs/tasks/TASK-NNN-{slug}.md`
 
-Every PRD section reaches the spec-generator unchanged so it does not re-ask questions the interview already answered. This skill does not write the REQ/DESIGN/TASK files itself; it produces the structured input the formalizer needs.
+Every PRD section reaches Step 6 unchanged so it does not re-ask questions the interview already answered. This skill does not write the REQ/DESIGN/TASK files itself; it produces the structured input the formalizer needs.
 
 ## References
 

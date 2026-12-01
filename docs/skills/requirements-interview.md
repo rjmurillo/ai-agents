@@ -11,7 +11,7 @@ Interviews you about an idea, one design decision at a time, until every branch 
 ## When not to use it
 
 - The spec is clear and has no material ambiguity: the skill returns `NO MATERIAL GAPS` and asks nothing.
-- You want the durable REQ, DESIGN, and TASK files: use [`spec-generator`](spec-generator.md) instead. This skill produces the input for it and does not write those files.
+- You want the durable REQ, DESIGN, and TASK files: use [`spec`](spec.md) Step 6 instead. This skill produces the input for it and does not write those files.
 
 ## Quick start
 
@@ -74,7 +74,7 @@ The skill never picks business policy for the owner. Without repository evidence
 
 ### Chaining
 
-[`spec`](spec.md) Step 2 invokes this skill to walk the design tree before analysis. The caller (`/spec`) passes every PRD section to `spec-generator` unchanged, so it does not re-ask answered questions. Related skills: [`decision-critic`](decision-critic.md), [`pre-mortem`](pre-mortem.md), and [`cynefin-classifier`](cynefin-classifier.md).
+[`spec`](spec.md) Step 2 invokes this skill to walk the design tree before analysis. The caller (`/spec`) passes every PRD section to Step 6 unchanged, so it does not re-ask answered questions. Related skills: [`decision-critic`](decision-critic.md), [`pre-mortem`](pre-mortem.md), and [`cynefin-classifier`](cynefin-classifier.md).
 
 Reference files: [`ambiguity-audit.md`](../../src/claude/skills/requirements-interview/references/ambiguity-audit.md) covers the ledger schema, question rules, batching, and rebuild verification.
 
@@ -90,7 +90,7 @@ Reference files: [`ambiguity-audit.md`](../../src/claude/skills/requirements-int
 
 ## Related
 
-- [`spec-generator`](spec-generator.md): turns the PRD into REQ, DESIGN, and TASK files.
+- [`spec`](spec.md): Step 6 turns the PRD into REQ, DESIGN, and TASK files.
 - [`spec`](spec.md): the lifecycle command that calls this skill.
 - [`decision-critic`](decision-critic.md): stress-tests a single decision.
 - [`pre-mortem`](pre-mortem.md): finds failure causes before you build.

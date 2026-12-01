@@ -150,7 +150,7 @@ Include complexity estimates and file impact.
 
 #### spec-generator
 
-**File**: `.claude/skills/spec-generator/SKILL.md`
+**File**: `.claude/skills/spec/references/spec-generator.md`
 
 **Role**: Transforms vibe-level feature descriptions into structured 3-tier specifications
 

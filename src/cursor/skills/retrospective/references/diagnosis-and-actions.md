@@ -69,7 +69,7 @@ python3 scripts/traceability/show_traceability_graph.py --show-orphans
 
 | Issue | Fix | Owner |
 |-------|-----|-------|
-| [Issue] | [Action] | [spec-generator/milestone-planner] |
+| [Issue] | [Action] | [spec/milestone-planner] |
 ````
 
 **Integration with Learning Extraction:**

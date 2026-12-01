@@ -54,11 +54,9 @@ def _spec_surface() -> str:
     return "\n".join(parts)
 
 
-GENERATOR_PATH = REPO_ROOT / ".claude" / "skills" / "spec-generator" / "SKILL.md"
+GENERATOR_PATH = REPO_ROOT / ".claude" / "skills" / "spec" / "references" / "spec-generator.md"
 INTERVIEW_PATH = REPO_ROOT / ".claude" / "skills" / "requirements-interview" / "SKILL.md"
-GENERATOR_SCHEMA_PATH = (
-    REPO_ROOT / ".claude" / "skills" / "spec-generator" / "references" / "spec-schemas.md"
-)
+GENERATOR_SCHEMA_PATH = REPO_ROOT / ".claude" / "skills" / "spec" / "references" / "spec-schemas.md"
 COMPLETENESS_PATH = REPO_ROOT / ".github" / "prompts" / "spec-check-completeness.md"
 REFERENCE_FRAGMENT = (
     REPO_ROOT / ".project-toolkit" / "specs" / "ontology" / "spec-ontology-elicitation.md"
@@ -309,10 +307,10 @@ def test_ontology_in_prd_output_schema(spec_text: str) -> None:
 def test_generator_documents_ontology_section(generator_text: str) -> None:
     """spec-generator renders an `## Ontology` body section per requirement."""
     assert "## Ontology" in generator_text, (
-        "spec-generator SKILL.md must document the `## Ontology` body section"
+        "spec-generator reference must document the `## Ontology` body section"
     )
     assert "OntologyFragment" in generator_text, (
-        "spec-generator SKILL.md must reference the OntologyFragment as input"
+        "spec-generator reference must reference the OntologyFragment as input"
     )
 
 
@@ -360,14 +358,15 @@ def test_generator_design_traces_decision_rules_to_o5(
 
 def test_generator_documents_validator_script_contract(
     generator_text: str,
+    spec_text: str,
 ) -> None:
     """The validator script path and exit codes stay explicit."""
-    lowered = generator_text.lower()
+    lowered = spec_text.lower()
     assert "`2` configuration or file-read error" in lowered, (
-        "spec-generator must document validator exit code 2"
+        "spec must document validator exit code 2"
     )
-    assert ".claude/skills/spec-generator/scripts/validate_spec_frontmatter.py" in lowered, (
-        "spec-generator must cite the validator path that exists in the repo"
+    assert "skills/spec/scripts/validate_spec_frontmatter.py" in generator_text.lower(), (
+        "spec-generator reference must cite the validator path that exists in the repo"
     )
 
 
@@ -582,10 +581,10 @@ def test_reference_fragment_slug_matches_directory_convention() -> None:
 # ---------------------------------------------------------------------------
 
 SPEC_STEP0_GATES_PATH = (
-    REPO_ROOT / ".claude" / "skills" / "spec-generator" / "references" / "spec-step0-gates.md"
+    REPO_ROOT / ".claude" / "skills" / "spec" / "references" / "spec-step0-gates.md"
 )
 SPEC_PRIOR_ART_PATH = (
-    REPO_ROOT / ".claude" / "skills" / "spec-generator" / "references" / "spec-prior-art-schema.md"
+    REPO_ROOT / ".claude" / "skills" / "spec" / "references" / "spec-prior-art-schema.md"
 )
 
 SPEC_BYTE_CEILING = 24_000
@@ -597,7 +596,7 @@ def test_spec_md_is_under_byte_ceiling() -> None:
     size = SPEC_PATH.stat().st_size
     assert size < SPEC_BYTE_CEILING, (
         f"spec.md is {size} bytes, which exceeds the {SPEC_BYTE_CEILING}-byte ceiling. "
-        "Use progressive disclosure: extract reference material into spec-generator/references/."
+        "Use progressive disclosure: extract reference material into spec/references/."
     )
 
 

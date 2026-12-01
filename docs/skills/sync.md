@@ -78,7 +78,7 @@ For each finding, pick one case:
 
 Confirm each case with the author of the change before you touch the spec. Record the rationale in the PR description.
 
-The skill does not auto-apply edits. Handing findings to [`spec-generator`](spec-generator.md) to draft patches, and writing a sync log, are named in the source as planned follow-ups and are not wired yet.
+The skill does not auto-apply edits. Handing findings to [`spec`](spec.md) Step 6 to draft patches, and writing a sync log, are named in the source as planned follow-ups and are not wired yet.
 
 ## Where it runs
 
@@ -93,7 +93,7 @@ The skill does not auto-apply edits. Handing findings to [`spec-generator`](spec
 ## Related
 
 - [`spec`](spec.md): writes the specs this skill checks.
-- [`spec-generator`](spec-generator.md): the planned source of spec patches.
+- [`spec`](spec.md): the planned source of spec patches.
 - [`review`](review.md): where unnoticed drift would otherwise surface.
 - Source: [`SKILL.md`](../../src/claude/skills/sync/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

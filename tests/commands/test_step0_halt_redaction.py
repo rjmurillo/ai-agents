@@ -26,31 +26,20 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SPEC_MD = PROJECT_ROOT / ".claude" / "commands" / "spec.md"
 SKILL_MD = PROJECT_ROOT / "src" / "copilot-cli" / "skills" / "spec" / "SKILL.md"
 SPEC_STEP0_GATES = (
-    PROJECT_ROOT / ".claude" / "skills" / "spec-generator" / "references" / "spec-step0-gates.md"
+    PROJECT_ROOT / ".claude" / "skills" / "spec" / "references" / "spec-step0-gates.md"
 )
 SKILL_STEP0_GATES = (
-    PROJECT_ROOT
-    / "src"
-    / "copilot-cli"
-    / "skills"
-    / "spec-generator"
-    / "references"
-    / "spec-step0-gates.md"
+    PROJECT_ROOT / "src" / "copilot-cli" / "skills" / "spec" / "references" / "spec-step0-gates.md"
 )
 SPEC_PRIOR_ART_SCHEMA = (
-    PROJECT_ROOT
-    / ".claude"
-    / "skills"
-    / "spec-generator"
-    / "references"
-    / "spec-prior-art-schema.md"
+    PROJECT_ROOT / ".claude" / "skills" / "spec" / "references" / "spec-prior-art-schema.md"
 )
 SKILL_PRIOR_ART_SCHEMA = (
     PROJECT_ROOT
     / "src"
     / "copilot-cli"
     / "skills"
-    / "spec-generator"
+    / "spec"
     / "references"
     / "spec-prior-art-schema.md"
 )

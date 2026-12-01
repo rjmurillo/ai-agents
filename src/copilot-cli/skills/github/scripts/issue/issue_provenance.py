@@ -70,7 +70,7 @@ def marker_error(source: str, body: str) -> str | None:
 
 
 # Phrase column of the canonical hedge phrase list, copied verbatim and in order
-# from spec-step0-gates.md in the spec-generator skill's references folder (the
+# from spec-step0-gates.md in the spec skill's references folder (the
 # table that ends at the <!-- step0:hedge-table-end --> marker). The Hermes pack
 # build reads a skill-folder path in any file as a dependency, so this comment
 # names the file without spelling that path. Match rule, quoted from that

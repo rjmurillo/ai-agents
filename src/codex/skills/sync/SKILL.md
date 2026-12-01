@@ -102,7 +102,7 @@ Do not auto-apply edits. Confirm each case with the author of the change before 
 
 ### Step 3: Propose spec patches (follow-up, not in this slice)
 
-Patch proposal via the `spec-generator` agent is tracked as a follow-up. When wired, `/sync` will hand the drift findings to the `spec-generator` agent (Claude Code: `Task`; Copilot CLI: `task`; Codex: `spawn_agent`; Muse Code: `subagent_spawn`) to draft REQ/DESIGN/TASK edits and write a sync-log record, in a directory alongside the spec tiers, carrying the commit range it covered. Until then, apply the triage from Step 2 by hand and record the rationale in the PR description.
+Patch proposal via the `spec` skill (Step 6) is tracked as a follow-up. When wired, `/sync` will hand the drift findings to `spec` to draft REQ/DESIGN/TASK edits and write a sync-log record, in a directory alongside the spec tiers, carrying the commit range it covered. Until then, apply the triage from Step 2 by hand and record the rationale in the PR description.
 
 ## Principles
 
@@ -138,6 +138,6 @@ A gate is any check whose failure would falsify your conclusion. Only a current 
 
 ## Extension Points
 
-- Patch proposal via `spec-generator`.
+- Patch proposal via `spec` (Step 6).
 - Additional reference roots in `scripts/sync/detect_spec_drift.py`.
 - Sync log artifacts, in a directory alongside the spec tiers. Named without a path here on purpose: no such directory exists yet, and a citation to one would point at nothing.
