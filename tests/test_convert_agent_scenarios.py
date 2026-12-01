@@ -318,9 +318,10 @@ def test_check_fails_on_changed_line_endings(
     _expect_in(f"changed: qa/{target.parent.name}/prompt.md", capsys.readouterr().out, "stdout")
 
 
-def _is_split_file(path: str) -> bool:
+def _is_gate_input(path: str) -> bool:
+    """`<agent>/split.json` and the top-level `owner-read.json` are read by the gate and runner."""
     parts = path.split("/")
-    return len(parts) == 2 and parts[1] == "split.json"
+    return path == "owner-read.json" or (len(parts) == 2 and parts[1] == "split.json")
 
 
 def test_check_ignores_the_split_file_directly_under_an_agent(
@@ -348,9 +349,9 @@ def test_committed_tree_equals_converter_output() -> None:
     stray = [
         p
         for p in on_disk
-        if p.endswith(".json") and not p.startswith("_trust") and not _is_split_file(p)
+        if p.endswith(".json") and not p.startswith("_trust") and not _is_gate_input(p)
     ]
-    _expect(stray, [], "json files outside _trust, other than an agent split.json")
+    _expect(stray, [], "json files outside _trust, other than the gate inputs")
 
 
 def archive_sources(repo: Path, names: list[str]) -> None:
