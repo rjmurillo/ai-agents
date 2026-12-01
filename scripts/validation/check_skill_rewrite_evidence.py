@@ -367,6 +367,22 @@ def _gate_or_skip(
     return reasons
 
 
+def _lacks_case_tree(ctx: Context, name: str, base: SkillSide, *, deleted: bool) -> bool:
+    """Tell whether an agent was never gated for want of a case tree.
+
+    The tree must be absent at the merge base and at HEAD. A tree present at the
+    merge base but gone at HEAD is a deletion, and a new agent file beside a deleted
+    one may be a rename: both fall through so the gate fails closed.
+
+    Returns:
+        True when the agent has no case tree at either ref and is not a possible rename.
+    """
+    root = f"{ctx.subject.cases_root}/{name}/"
+    if ctx.git.files(ctx.head, root) or ctx.git.files(ctx.merge_base, root):
+        return False
+    return not (base.skill_md_path is None and deleted)
+
+
 def _examine(
     ctx: Context,
     name: str,
@@ -385,7 +401,7 @@ def _examine(
     errors = [e for e in (base.error, side.error, side.tools_error) if e and side.skill_md_path]
     if errors:
         return [f"{name}: {e}" for e in errors], False
-    if subject.kind == "agent" and not ctx.git.files(ctx.head, f"{subject.cases_root}/{name}/"):
+    if subject.kind == "agent" and _lacks_case_tree(ctx, name, base, deleted=deleted):
         _log(f"agent {name} is not gated: {subject.cases_root}/{name}/ holds no case tree")
         return [], False
     findings = []
