@@ -92,7 +92,6 @@ In contributor mode, the skill never writes a marker commit, never creates a PR,
 - [`review`](review.md): writes the marker that check 3 validates.
 - [`push-pr`](push-pr.md): opens the PR without gates.
 - [`validate-pr-description`](validate-pr-description.md): checks PR metadata.
-- [`pipeline-validator`](pipeline-validator.md): Azure DevOps only. `/ship` does not call it.
 - Source: [`SKILL.md`](../../src/claude/skills/ship/SKILL.md)
 - References: [`review-marker-resolution.md`](../../src/claude/skills/ship/references/review-marker-resolution.md), [`ado-policy-wait.md`](../../src/claude/skills/ship/references/ado-policy-wait.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

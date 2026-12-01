@@ -6,9 +6,9 @@ without a PR, and `/push-pr` is the step that creates the first PR, so a fresh b
 could never leave that state: check 1 stopped the run, the PR was never created, and the
 next `/ship` hit the same wall.
 
-The canonical contract this deadlock comes from is in
-`.claude/skills/pipeline-validator/SKILL.md`, Step 1 "Decision", read verbatim on
-2026-08-13:
+The contract this deadlock came from was in the `pipeline-validator` skill, Step 1
+"Decision", read verbatim on 2026-08-13. That skill was retired on 2026-12-01 (replacement
+none), so its file no longer exists:
 
     - **No PR found:** Report to user. A PR must exist before pipeline validation. The
       calling skill should have created one.
@@ -30,7 +30,8 @@ repair into a worse defect:
 Issue #6577. The existing-PR GitHub branch still invoked `pipeline-validator`, which
 drives Azure DevOps only: its Step 1 runs `az repos pr list`. A GitHub caller got an ADO
 workflow. Every GitHub branch now checks CI through `get_pr_checks.py`, and
-`TestGithubNeverRoutesToAdoValidator` pins that, with its own pre-fix control.
+`TestGithubNeverRoutesToAdoValidator` pins that, with its own pre-fix control. After the
+retirement it also pins that `/ship` no longer names the skill at all.
 
 Assertions parse the document into sections and bullets rather than substring-matching the
 whole file (`rule-testing.md` MUST 9): a bare `"pipeline-validator" in text` holds
@@ -57,8 +58,6 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMMAND_PATH = REPO_ROOT / ".claude" / "skills" / "ship" / "SKILL.md"
 COMMAND_MIRROR_PATH = REPO_ROOT / "src" / "copilot-cli" / "skills" / "ship" / "SKILL.md"
-VALIDATOR_SKILL_PATH = REPO_ROOT / ".claude" / "skills" / "pipeline-validator" / "SKILL.md"
-VALIDATOR_TEMPLATE_PATH = REPO_ROOT / "templates" / "skills" / "pipeline-validator.SKILL.md.tmpl"
 
 _FRONTMATTER_RE = re.compile(r"^---\r?\n.*?\r?\n---\r?\n", re.DOTALL)
 _HEADING_RE = re.compile(r"^## .+$", re.MULTILINE)
@@ -211,7 +210,6 @@ class TestPipelineHealthBranchesOnPrExistence:
         """Sibling non-regression: ADO still evaluates PR build policies, not the validator."""
         ado = ado_bullets(pipeline_item)
         assert len(ado) == 2
-        assert all("pipeline-validator does not apply" in b for b in ado)
         assert not any(invokes_pipeline_validator(b) for b in ado)
         assert "az repos pr policy list" in pipeline_item
 
@@ -219,65 +217,15 @@ class TestPipelineHealthBranchesOnPrExistence:
 class TestGithubNeverRoutesToAdoValidator:
     """Issue #6577: no GitHub branch may hand CI validation to the ADO-only validator."""
 
-    def test_validator_is_ado_only(self) -> None:
-        """Premise check: the validator's first step queries Azure DevOps, not GitHub."""
-        step1 = section(VALIDATOR_SKILL_PATH.read_text(encoding="utf-8"), "Process")
-        assert "az repos pr list" in step1
-        assert "get_pr_checks.py" not in step1
-
     def test_no_github_bullet_invokes_the_validator(self, pipeline_item: str) -> None:
         assert github_bullets_invoking_validator(pipeline_item) == []
 
     def test_no_process_step_invokes_the_validator(self, ship_text: str) -> None:
         assert not invokes_pipeline_validator(section(ship_text, "Process"))
 
-    def test_validator_routing_does_not_claim_ship_as_invoker(self) -> None:
-        """The validator's routing metadata must not say `/ship` invokes it."""
-        frontmatter = _FRONTMATTER_RE.match(VALIDATOR_TEMPLATE_PATH.read_text(encoding="utf-8"))
-        assert frontmatter is not None
-        routing = frontmatter.group(0)
-        assert "invoker: ship" not in routing
-        assert "ship invokes pipeline-validator" not in routing
-
-    def test_validator_text_does_not_claim_automatic_invocation(self) -> None:
-        """Explicit-only routing must not sit beside text that says it auto-runs.
-
-        Agent runtimes read the frontmatter `description` to decide when to invoke a
-        skill, so a stale "invoked automatically" there brings the #6577 misroute back.
-        """
-        text = VALIDATOR_TEMPLATE_PATH.read_text(encoding="utf-8").lower()
-        for stale in ("invoked automatically", "automatically invoked", "called automatically"):
-            assert stale not in text, f"pipeline-validator still says {stale!r}"
-
-    def test_validator_description_scopes_to_azure_devops(self) -> None:
-        frontmatter = _FRONTMATTER_RE.match(VALIDATOR_TEMPLATE_PATH.read_text(encoding="utf-8"))
-        assert frontmatter is not None
-        description = next(
-            line for line in frontmatter.group(0).splitlines() if line.startswith("description:")
-        )
-        assert "Invoke explicitly" in description
-        assert "not for GitHub PRs" in description
-
-    def test_validator_integration_table_names_only_real_skills(self) -> None:
-        """Every skill the validator lists as a caller must exist as a template."""
-        table = section(
-            VALIDATOR_TEMPLATE_PATH.read_text(encoding="utf-8"), "Integration with Other Skills"
-        )
-        callers = re.findall(r"^\| `(?P<name>[a-z0-9-]+)` \|", table, re.MULTILINE)
-        assert callers, "integration table lists no callers"
-        templates = REPO_ROOT / "templates" / "skills"
-        missing = [c for c in callers if not (templates / f"{c}.SKILL.md.tmpl").exists()]
-        assert missing == []
-
-    def test_anti_pattern_row_covers_ship_on_every_host(self, ship_text: str) -> None:
-        rows = [
-            line
-            for line in section(ship_text, "Anti-Patterns").splitlines()
-            if line.startswith("| Invoking pipeline-validator")
-        ]
-        assert len(rows) == 1
-        assert rows[0].startswith("| Invoking pipeline-validator from ship |")
-        assert "ADO" in rows[0]
+    def test_ship_does_not_name_the_retired_validator(self, ship_text: str) -> None:
+        """The skill was retired 2026-12-01; a surviving mention would be an orphan reference."""
+        assert "pipeline-validator" not in ship_text
 
 
 class TestCheckStatusWaitTimeout:
@@ -294,14 +242,6 @@ class TestCheckStatusWaitTimeout:
         discharge = numbered_item(section(ship_text, "Process"), "Discharge a deferred")
         assert "exit code 7" in discharge.lower()
         assert "re-run the same command" in discharge
-
-    def test_discharge_command_sits_beside_the_github_flow(self, ship_text: str) -> None:
-        """The command must read as the GitHub flow, not as part of pipeline-validator."""
-        discharge = numbered_item(section(ship_text, "Process"), "Discharge a deferred")
-        command = discharge.find("get_pr_checks.py")
-        validator = discharge.find("pipeline-validator")
-        assert command != -1 and validator != -1
-        assert command < validator
 
 
 def commands_waiting_on_all_checks(text: str) -> list[str]:

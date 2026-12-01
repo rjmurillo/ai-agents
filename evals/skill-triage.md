@@ -27,8 +27,8 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 |---|---|---|
 | Already covered | 10 | No new artifact. Cross-referenced below. |
 | Eval-worthy (deferred) | 33 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| Utility-skip | 17 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **60** | |
+| Utility-skip | 15 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
+| **Total** | **58** | |
 
 ### Decision rule
 
@@ -95,7 +95,7 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | work-operating-model | Five-layer interview eliciting team operating model. Elicitation depth is judgment. |
 | world-model-diagnostic | Twenty-minute paradigm diagnostic. Diagnostic accuracy is judgment. |
 
-## Utility-skip (17, no scaffold)
+## Utility-skip (15, no scaffold)
 
 Mechanical or deterministic skills. Agent-vs-baseline does not measure their correctness. Unit tests under `.claude/skills/<name>/tests/` are the right verification surface.
 
@@ -109,7 +109,6 @@ Mechanical or deterministic skills. Agent-vs-baseline does not measure their cor
 | github-url-intercept | Blocking intercept rule; routing decision, no judgment surface. |
 | metrics | Collects from git history. |
 | observability | Queries JSONL event logs. |
-| pipeline-validator | Discovers/triggers/monitors ADO pipelines. |
 | security-detection | File-path classification. |
 | security-scan | Regex scan for CWE-78. |
 | session-end | Validates session logs. |
@@ -117,7 +116,6 @@ Mechanical or deterministic skills. Agent-vs-baseline does not measure their cor
 | steering-matcher | Glob-pattern matcher. |
 | stuck-detection | Topic-signature similarity check. |
 | taste-lints | Lints with remediation. |
-| windows-image-updater | Automated Windows-container image bump. |
 
 A utility skill that grows a judgment surface (e.g., a future scoring or ranking step) should be reclassified.
 

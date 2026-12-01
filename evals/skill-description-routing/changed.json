@@ -52,7 +52,6 @@
  "metrics",
  "orphan-ref-validator",
  "panning-for-gold",
- "pipeline-validator",
  "plan",
  "planner",
  "pr-babysit",
@@ -83,7 +82,6 @@
  "test",
  "threat-modeling",
  "validate-pr-description",
- "windows-image-updater",
  "work-operating-model",
  "world-model-diagnostic"
 ]

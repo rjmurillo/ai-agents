@@ -51,7 +51,6 @@ def test_no_skill_template_restates_the_policy_it_includes() -> None:
     consumers = (
         "research",
         "security-review",
-        "pipeline-validator",
         "spec",
         "pr-comment-responder",
     )

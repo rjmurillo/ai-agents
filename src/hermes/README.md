@@ -101,13 +101,6 @@ Project Toolkit skills for creating, measuring, and tuning skills, context place
 - `skillify`
 - `skillopt`
 
-## project-toolkit-azure-devops
-
-Project Toolkit skills for Azure DevOps pipeline validation and OneBranch pipeline image updates.
-
-- `pipeline-validator`
-- `windows-image-updater`
-
 ## Excluded skills
 
 These skills ship in no pack.

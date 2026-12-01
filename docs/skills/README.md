@@ -172,8 +172,6 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`pipeline-validator`](pipeline-validator.md) | by name | Trigger and watch Azure DevOps validation pipelines |
-| [`windows-image-updater`](windows-image-updater.md) | by name | Move OneBranch pipelines to a newer Windows container image |
 
 ## Repository maintenance (this repository only)
 

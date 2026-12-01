@@ -460,10 +460,11 @@ class TestAdoWaitBehavior:
 
 
 class TestAdoProcessWording:
-    def test_discharge_explains_validator_scope(self, ship_text: str) -> None:
+    def test_discharge_does_not_name_the_retired_validator(self, ship_text: str) -> None:
+        """pipeline-validator was retired 2026-12-01; the discharge must not point at it."""
         discharge = numbered_item(section(ship_text, "Process"), "Discharge a deferred")
         assert "host-aware only for ADO" not in discharge
-        assert "ADO-only pipeline-validator" in discharge
+        assert "pipeline-validator" not in discharge
 
 
 # The pre-#6576 ADO branch, reduced to the parts these helpers read. Reproduced from

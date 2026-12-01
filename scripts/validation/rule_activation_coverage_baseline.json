@@ -39,7 +39,6 @@
     "observability",
     "orphan-ref-validator",
     "panning-for-gold",
-    "pipeline-validator",
     "planner",
     "pre-mortem",
     "programming-advisor",
@@ -51,7 +50,6 @@
     "steering-matcher",
     "stuck-detection",
     "using-serena-symbols",
-    "windows-image-updater",
     "work-operating-model",
     "world-model-diagnostic"
   ]
