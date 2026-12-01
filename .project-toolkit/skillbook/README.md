@@ -18,12 +18,13 @@ pass/fail, which is deterministic ground truth.
 ## Not the skillbook agent
 
 This directory is a **policy registry**. It is distinct from the `skillbook`
-agent persona (`templates/agents/skillbook.shared.md`), which curates skill
-definitions. The two share a name by coincidence of vocabulary, not of
-concept. When this README says "skillbook" it means the policy registry in
-this directory. The registry does happen to contain one policy *about* the
-skillbook agent (`pol-skillbook-atomic-skills`), the same way it holds a
-policy for every other agent.
+agent persona, which curated skill definitions and no longer exists. The two
+shared a name by coincidence of vocabulary, not of concept. When this README
+says "skillbook" it means the policy registry in this directory. The policies
+owned by the removed `skillbook`, `debug`, and `janitor` agents
+(`pol-skillbook-atomic-skills`, `pol-debug-root-cause-first`,
+`pol-janitor-remove-dead-artifacts`) carry `status: retired`, which the CLI
+keeps and `select` skips.
 
 ## Files
 

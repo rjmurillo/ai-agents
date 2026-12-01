@@ -21,8 +21,7 @@ Step 3. Apply the 6-phase framework:
 - Phase 4 (Learning Extraction): Atomic skills with execution evidence. Score atomicity 0-100%.
 - Phase 5 (Meta-Retrospective): ROTI score for this retrospective itself.
 
-Step 4. Delegate skill persistence to the skillbook agent. Read
-`.github/agents/skillbook.agent.md`, adopt the persona, and:
+Step 4. Persist skills with the `memory` skill:
 
 - Score every extracted skill for atomicity, evidence, and uniqueness.
 - Reject vague learnings; update existing skills before adding new ones.

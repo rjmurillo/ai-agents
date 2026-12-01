@@ -327,9 +327,9 @@ Add to retrospective artifact when Five Whys identifies root cause:
 - **Supersedes**: [Older patterns this replaces]
 ````
 
-### Integration with Skillbook
+### Integration with the Memory Skill
 
-After storing root cause patterns, delegate to skillbook for skill persistence:
+After storing root cause patterns, recommend the orchestrator route to the `memory` skill for skill persistence:
 
 1. **Extract prevention skill** from root cause analysis
 2. **Validate atomicity** (target: >85%)

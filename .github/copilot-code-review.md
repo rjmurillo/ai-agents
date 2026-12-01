@@ -116,7 +116,7 @@ The skill citation format must match:
 
 ### 9. Atomicity Scoring
 
-Scoring thresholds and penalties must be identical for skillbook/retrospective agents.
+Scoring thresholds and penalties must be identical across the retrospective agent and the retrospective skill.
 
 ## Review Checklist
 
@@ -150,7 +150,6 @@ All agents now have 1:1 parity across all three platforms:
 | `retrospective.agent.md` | `retrospective.agent.md` | `retrospective.md` |
 | `roadmap.agent.md` | `roadmap.agent.md` | `roadmap.md` |
 | `security.agent.md` | `security.agent.md` | `security.md` |
-| `skillbook.agent.md` | `skillbook.agent.md` | `skillbook.md` |
 | `task-decomposer.agent.md` | `task-decomposer.agent.md` | `task-decomposer.md` |
 
 ## Flagging Drift

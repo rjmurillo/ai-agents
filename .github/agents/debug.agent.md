@@ -1,1 +1,0 @@
-../../src/copilot-cli/agents/debug.agent.md

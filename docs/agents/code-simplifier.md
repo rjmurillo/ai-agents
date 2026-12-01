@@ -10,7 +10,6 @@ The `code-simplifier` agent simplifies recently modified code for clarity, consi
 
 ## When not to use it
 
-- You want deletion of dead code, unused dependencies, or tech debt: use [`janitor`](janitor.md) instead.
 - You want a behavior change or feature: use [`implementer`](implementer.md) instead.
 - You want a correctness review of a diff: use [`code-reviewer`](code-reviewer.md) instead.
 
@@ -99,6 +98,5 @@ code-simplifier: review the files changed on this branch, return the top refacto
 - [`implementer`](implementer.md): writes the code this agent refines.
 - [`qa`](qa.md): validates the simplified files still pass their tests.
 - [`security`](security.md): takes over when a refactor touches security-sensitive code.
-- [`janitor`](janitor.md): removes dead code and tech debt.
 - Source template: [`code-simplifier.shared.md`](../../templates/agents/code-simplifier.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

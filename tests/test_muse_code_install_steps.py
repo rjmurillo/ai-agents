@@ -176,6 +176,45 @@ def test_rerun_moves_retired_skill_folders_to_backup(tmp_path: Path) -> None:
             pytest.fail(f"{name} was not kept in the backup folder")
 
 
+def test_rerun_moves_retired_agent_files_to_backup(tmp_path: Path) -> None:
+    """Agents removed by owner decision D4 go to the backup folder, not stay active."""
+    root = tmp_path / ".config" / "muse"
+    retired = ("janitor", "debug", "skillbook", "quality-auditor", "dependency-auditor")
+    (root / "agents").mkdir(parents=True)
+    for name in retired:
+        (root / "agents" / f"{name}.md").write_text("local copy", encoding="utf-8")
+    user_agent = root / "agents" / "my-own-agent.md"
+    user_agent.write_text("mine", encoding="utf-8")
+
+    rerun = _install(tmp_path)
+
+    if rerun.returncode != 0:
+        pytest.fail(rerun.stderr)
+    (backup,) = root.glob(BACKUP_GLOB)
+    for name in retired:
+        if (root / "agents" / f"{name}.md").exists():
+            pytest.fail(f"{name} is still active")
+        if f"moved retired agent {name} to" not in rerun.stdout:
+            pytest.fail(f"the install block did not report the move of {name}")
+        kept = backup / "agents" / f"{name}.md"
+        if kept.read_text(encoding="utf-8") != "local copy":
+            pytest.fail(f"{name} was not kept in the backup folder")
+    if not user_agent.is_file():
+        pytest.fail("an agent the toolkit does not ship must be left alone")
+
+
+def test_the_install_block_ships_no_retired_agent(tmp_path: Path) -> None:
+    """A retired name must not come back through the shipped agent tree."""
+    result = _install(tmp_path)
+    if result.returncode != 0:
+        pytest.fail(result.stderr)
+
+    shipped = {p.stem for p in (tmp_path / ".config" / "muse" / "agents").glob("*.md")}
+    retired = {"janitor", "debug", "skillbook", "quality-auditor", "dependency-auditor"}
+    if not shipped.isdisjoint(retired):
+        pytest.fail(f"retired agents came back: {sorted(shipped & retired)}")
+
+
 LIMIT_HEADING = "### Known limit: skill scripts under the default Muse Code sandbox"
 # Each phrase is one fact issue #7364 asks the guide to state.
 LIMIT_FACTS = {

@@ -1,6 +1,6 @@
 # AI Agents: Multi-Agent Toolkit for Claude Code and GitHub Copilot CLI
 
-AI Agents is an open-source multi-agent toolkit for software development with Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat. An orchestrator routes work across 29 specialized agents, including analyst, architect, code-reviewer, dependency-auditor, implementer, critic, QA, security, and DevOps, to plan, build, review, and ship code with explicit handoffs and quality gates at each stage.
+AI Agents is an open-source multi-agent toolkit for software development with Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat. An orchestrator routes work across 24 specialized agents, including analyst, architect, code-reviewer, implementer, critic, QA, security, and DevOps, to plan, build, review, and ship code with explicit handoffs and quality gates at each stage.
 
 Built for platform teams, engineering managers, and organizations that want AI-assisted development with real governance: plan-to-ship lifecycle skills (`spec`, `plan`, `build`, `test`, `review`, `ship`) in both CLIs, run as slash commands in Claude Code, review gates and a session protocol in both CLIs, and ADR-steered agent behavior. Optional cross-session memory is available via Serena. Install from the plugin marketplace with `/plugin marketplace add rjmurillo/ai-agents` then `/plugin install project-toolkit@ai-agents`, in Claude Code or Copilot CLI. Apache 2.0 licensed.
 
@@ -433,7 +433,6 @@ Both bundles include every agent. `spec-generator` is now a skill (issue #2001),
 | **code-reviewer** | Code review for correctness, conventions, and duplicated logic | Findings with file and line evidence | both |
 | **code-simplifier** | Simplify recently changed code while preserving behavior | Rewrite diff or focused refactors | both |
 | **comment-analyzer** | Check code comments for accuracy, completeness, and maintainability | Specific corrections with evidence | both |
-| **dependency-auditor** | Audit dependencies for vulnerabilities, outdated versions, and deprecations | Prioritized supply-chain risk report | both |
 | **milestone-planner** | Milestones and work packages | Implementation plans with acceptance criteria | both |
 | **implementer** | Production code and tests | Code, tests, commits | both |
 | **critic** | Plan stress-testing, gap identification | Verdicts: APPROVED / APPROVED_WITH_CONCERNS / NEEDS_REVISION / BLOCKED | both |
@@ -443,15 +442,11 @@ Both bundles include every agent. `spec-generator` is now a skill (issue #2001),
 | **devops** | CI/CD pipelines, operational planning | Infrastructure configs, maintenance estimates | both |
 | **roadmap** | Strategic prioritization, RICE/KANO analysis | Priority stacks, cost-benefit analysis | both |
 | **retrospective** | Learning extraction | Actionable insights, skill updates | both |
-| **skillbook** | Skill management | Atomic strategy updates | both |
-| **quality-auditor** | Grade product domains across architectural layers | Quality reports with gap tracking and trends | both |
 | **explainer** | PRDs and documentation | Specs, user guides | both |
 | **task-decomposer** | Atomic task breakdown | Estimable work items with done criteria | both |
 | **high-level-advisor** | Strategic decisions, unblocking | Direct verdicts (DO / DON'T), Priority Stacks (P0-P2 / KILL), CONTINUE / PIVOT / CUT | both |
 | **independent-thinker** | Challenge assumptions, devil's advocate | Counter-arguments with alternatives | both |
 | **pr-test-analyzer** | Assess behavioral test coverage in pull requests | Ranked coverage gaps and recommendation | both |
-| **debug** | Debugging assistance, root cause analysis | Diagnostic findings with resolution steps | both |
-| **janitor** | Code and documentation cleanup | Refactoring and cleanup suggestions | both |
 | **issue-feature-review** | Feature-request triage on GitHub issues | Constructive verdict with next steps | both |
 | **merge-resolver** | Resolve git/PR merge conflicts | Pattern-based resolution plan | both |
 | **type-design-analyzer** | Evaluate type designs for invariants, encapsulation, and usefulness | Qualitative analysis and design ratings | both |
