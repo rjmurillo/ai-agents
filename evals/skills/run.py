@@ -25,10 +25,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 REPO = Path(__file__).resolve().parents[2]
 CASES = Path(__file__).resolve().parent
@@ -150,7 +152,11 @@ def main(
     build: Callable[..., Path] = build_root,
     ledger: Path = LEDGER,
 ) -> int:
-    """Run one pass. *build* makes the scratch root and *ledger* is the append-only cost log."""
+    """Run one pass. *build* makes the scratch root and *ledger* is the append-only cost log.
+
+    Returns:
+        Process exit code: 0 ok, 2 config error, 3 host failure.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="scratch directory, outside git")
     parser.add_argument("--max-cost-usd", type=float, required=True)

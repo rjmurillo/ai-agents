@@ -6,20 +6,29 @@ import importlib.util
 import json
 import shutil
 import sys
+from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import TypeVar
 
 import pytest
 
-_REPO = Path(__file__).resolve().parents[2]
+_REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO / "scripts" / "eval"))
 _SPEC = importlib.util.spec_from_file_location(
     "convert_agent_scenarios", _REPO / "scripts" / "eval" / "convert_agent_scenarios.py"
 )
-assert _SPEC is not None and _SPEC.loader is not None
+if not (_SPEC and _SPEC.loader):
+    _MSG = "cannot load scripts/eval/convert_agent_scenarios.py"
+    raise ImportError(_MSG)
 conv = importlib.util.module_from_spec(_SPEC)
 sys.modules["convert_agent_scenarios"] = conv
 _SPEC.loader.exec_module(conv)
+
+_T = TypeVar("_T")
+
+SOURCE_FILES = 14
+SCENARIO_TOTAL = 118
+AGENT_COUNT = 11
 
 PER_AGENT = {
     "analyst": 4, "architect": 5, "code-reviewer": 20, "code-simplifier": 2, "critic": 8,
@@ -46,12 +55,27 @@ EXPECTED_SOURCES = {
 }
 
 
+def _expect(actual: _T, expected: _T, what: str) -> None:
+    if actual != expected:
+        pytest.fail(f"{what}: got {actual!r}, expected {expected!r}")
+
+
+def _expect_in(needle: str, text: str, what: str) -> None:
+    if needle not in text:
+        pytest.fail(f"{what}: {needle!r} not found in {text!r}")
+
+
+def _expect_absent(path: Path) -> None:
+    if path.exists():
+        pytest.fail(f"{path} exists, expected nothing written")
+
+
 def test_the_source_map_is_pinned() -> None:
-    assert conv.SOURCES == EXPECTED_SOURCES
+    _expect(conv.SOURCES, EXPECTED_SOURCES, "SOURCES")
 
 
-def row(sid: str = "S1", **over: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {
+def row(sid: str = "S1", **over: int) -> dict[str, str | int | list[str]]:
+    base: dict[str, str | int | list[str]] = {
         "id": sid,
         "desc": "d",
         "input": "i",
@@ -63,7 +87,11 @@ def row(sid: str = "S1", **over: Any) -> dict[str, Any]:
 
 
 def make_repo(tmp_path: Path) -> Path:
-    """A fake repo: each mapped source holds one scenario, each agent has a prompt file."""
+    """A fake repo: each mapped source holds one scenario, each agent has a prompt file.
+
+    Returns:
+        The fake repo root.
+    """
     repo = tmp_path / "repo"
     (repo / "tests/evals").mkdir(parents=True)
     (repo / "src/claude/agents").mkdir(parents=True)
@@ -73,7 +101,7 @@ def make_repo(tmp_path: Path) -> Path:
     return repo
 
 
-def write_source(repo: Path, name: str, rows: list[dict[str, Any]]) -> None:
+def write_source(repo: Path, name: str, rows: list[dict[str, str | int | list[str]]]) -> None:
     body = json.dumps({"scenarios": rows})
     (repo / "tests/evals" / name).write_text(body, encoding="utf-8")
 
@@ -84,21 +112,22 @@ def tree(path: Path) -> list[str]:
 
 def test_reconcile_totals_and_per_agent_counts() -> None:
     cases, rows, failures = conv.convert_all(_REPO)
-    assert failures == []
-    assert len(rows) == 14
-    assert sum(r[2] for r in rows) == 118
-    assert sum(r[3] for r in rows) == 118
-    counts: dict[str, int] = {}
-    for case in cases:
-        counts[case.skill] = counts.get(case.skill, 0) + 1
-    assert counts == PER_AGENT
-    assert conv.reconcile(rows).splitlines()[-1].startswith("TOTAL (14 files)")
+    _expect(failures, [], "failures")
+    _expect(len(rows), SOURCE_FILES, "table rows")
+    _expect(sum(r[2] for r in rows), SCENARIO_TOTAL, "scenario total")
+    _expect(sum(r[3] for r in rows), SCENARIO_TOTAL, "case total")
+    _expect(dict(Counter(case.skill for case in cases)), PER_AGENT, "cases per agent")
+    last = conv.reconcile(rows).splitlines()[-1]
+    if not last.startswith(f"TOTAL ({SOURCE_FILES} files)"):
+        pytest.fail(f"last reconcile line {last!r}, expected a {SOURCE_FILES} file total")
 
 
 def test_case_ids_keep_the_verdict_prefix(tmp_path: Path) -> None:
     cases, _, _ = conv.convert_all(make_repo(tmp_path))
-    assert all(c.case_id.startswith("verdict-") for c in cases)
-    assert all(c.rel_dir == f"{c.skill}/{c.case_id}" for c in cases)
+    unprefixed = [c.case_id for c in cases if not c.case_id.startswith("verdict-")]
+    _expect(unprefixed, [], "case ids without the verdict- prefix")
+    misplaced = [c.rel_dir for c in cases if c.rel_dir != f"{c.skill}/{c.case_id}"]
+    _expect(misplaced, [], "rel_dir not <skill>/<case_id>")
 
 
 def test_unknown_scenario_key_fails_closed_and_writes_nothing(
@@ -108,9 +137,9 @@ def test_unknown_scenario_key_fails_closed_and_writes_nothing(
     write_source(repo, "analyst-scenarios.json", [row("S1"), row("S2", surprise=1)])
     out = tmp_path / "out"
     code = conv.main(["--repo-root", str(repo), "--out", str(out)])
-    assert code == conv.EXIT_FAILURE
-    assert "unknown verdict keys" in capsys.readouterr().err
-    assert not out.exists()
+    _expect(code, conv.EXIT_FAILURE, "exit code")
+    _expect_in("unknown verdict keys", capsys.readouterr().err, "stderr")
+    _expect_absent(out)
 
 
 @pytest.mark.parametrize(
@@ -127,19 +156,23 @@ def test_a_bad_mapped_source_fails_closed_and_writes_nothing(
     repo = make_repo(tmp_path)
     (repo / "tests/evals/analyst-scenarios.json").write_text(body, encoding="utf-8")
     out = tmp_path / "out"
-    assert conv.main(["--repo-root", str(repo), "--out", str(out)]) == conv.EXIT_FAILURE
+    code = conv.main(["--repo-root", str(repo), "--out", str(out)])
+    _expect(code, conv.EXIT_FAILURE, "exit code")
     err = capsys.readouterr().err
-    assert "analyst-scenarios.json" in err and message in err
-    assert not out.exists()
+    _expect_in("analyst-scenarios.json", err, "stderr")
+    _expect_in(message, err, "stderr")
+    _expect_absent(out)
 
 
 def test_every_failure_is_printed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo = make_repo(tmp_path)
     write_source(repo, "analyst-scenarios.json", [row("S1", x=1)])
     write_source(repo, "critic-scenarios.json", [row("S1", y=1)])
-    assert conv.main(["--repo-root", str(repo), "--out", str(tmp_path / "o")]) == 1
+    code = conv.main(["--repo-root", str(repo), "--out", str(tmp_path / "o")])
+    _expect(code, conv.EXIT_FAILURE, "exit code")
     err = capsys.readouterr().err
-    assert "analyst-scenarios.json" in err and "critic-scenarios.json" in err
+    _expect_in("analyst-scenarios.json", err, "stderr")
+    _expect_in("critic-scenarios.json", err, "stderr")
 
 
 def test_duplicate_case_id_inside_one_agent_fails(tmp_path: Path) -> None:
@@ -147,52 +180,59 @@ def test_duplicate_case_id_inside_one_agent_fails(tmp_path: Path) -> None:
     write_source(repo, "qa-scenarios.json", [row("S1")])
     write_source(repo, "qa-approval-parity-scenarios.json", [row("S1")])
     _, _, failures = conv.convert_all(repo)
-    assert any("duplicate case qa/verdict-S1" in f for f in failures)
-    assert conv.main(["--repo-root", str(repo), "--out", str(tmp_path / "o")]) == 1
-    assert not (tmp_path / "o").exists()
+    if not any("duplicate case qa/verdict-S1" in f for f in failures):
+        pytest.fail(f"no duplicate-case failure in {failures!r}")
+    code = conv.main(["--repo-root", str(repo), "--out", str(tmp_path / "o")])
+    _expect(code, conv.EXIT_FAILURE, "exit code")
+    _expect_absent(tmp_path / "o")
 
 
 def test_same_id_in_two_agents_is_not_a_duplicate(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     write_source(repo, "analyst-scenarios.json", [row("S1")])
     write_source(repo, "critic-scenarios.json", [row("S1")])
-    assert conv.convert_all(repo)[2] == []
+    _expect(conv.convert_all(repo)[2], [], "failures")
 
 
 def test_missing_source_file_is_a_config_error(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     (repo / "tests/evals/qa-scenarios.json").unlink()
-    assert conv.main(["--repo-root", str(repo), "--out", str(tmp_path / "o")]) == conv.EXIT_CONFIG
+    code = conv.main(["--repo-root", str(repo), "--out", str(tmp_path / "o")])
+    _expect(code, conv.EXIT_CONFIG, "exit code")
 
 
 def test_missing_agent_file_is_a_config_error(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     (repo / "src/claude/agents/critic.md").unlink()
-    assert conv.main(["--repo-root", str(repo), "--out", str(tmp_path / "o")]) == conv.EXIT_CONFIG
+    code = conv.main(["--repo-root", str(repo), "--out", str(tmp_path / "o")])
+    _expect(code, conv.EXIT_CONFIG, "exit code")
 
 
 def test_a_file_outside_the_map_is_never_read(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     (repo / "tests/evals/other-team-scenarios.json").write_text("not json", encoding="utf-8")
     cases, _, failures = conv.convert_all(repo)
-    assert failures == [] and len(cases) == 14
+    _expect(failures, [], "failures")
+    _expect(len(cases), SOURCE_FILES, "case count")
 
 
 def test_write_then_check_round_trips_and_ignores_non_case_entries(tmp_path: Path) -> None:
     repo, out = make_repo(tmp_path), tmp_path / "out"
-    assert conv.main(["--repo-root", str(repo), "--out", str(out)]) == 0
+    _expect(conv.main(["--repo-root", str(repo), "--out", str(out)]), conv.EXIT_OK, "write exit")
     (out / "run.py").write_text("x", encoding="utf-8")
     (out / "ledger.jsonl").write_text("{}\n", encoding="utf-8")
     (out / "_trust/cases").mkdir(parents=True)
     (out / "_trust/cases/p.md").write_text("x", encoding="utf-8")
-    assert conv.main(["--repo-root", str(repo), "--out", str(out), "--check"]) == 0
+    code = conv.main(["--repo-root", str(repo), "--out", str(out), "--check"])
+    _expect(code, conv.EXIT_OK, "check exit")
 
 
 def test_dry_run_writes_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo, out = make_repo(tmp_path), tmp_path / "out"
-    assert conv.main(["--repo-root", str(repo), "--out", str(out), "--dry-run"]) == 0
-    assert "TOTAL (14 files)" in capsys.readouterr().out
-    assert not out.exists()
+    code = conv.main(["--repo-root", str(repo), "--out", str(out), "--dry-run"])
+    _expect(code, conv.EXIT_OK, "exit code")
+    _expect_in(f"TOTAL ({SOURCE_FILES} files)", capsys.readouterr().out, "stdout")
+    _expect_absent(out)
 
 
 @pytest.fixture
@@ -207,7 +247,7 @@ def check(out: Path) -> int:
 
 
 def test_check_passes_on_the_committed_tree() -> None:
-    assert check(_REPO / "evals/agents") == 0
+    _expect(check(_REPO / "evals/agents"), conv.EXIT_OK, "check exit")
 
 
 def test_check_fails_on_a_changed_file(
@@ -215,8 +255,8 @@ def test_check_fails_on_a_changed_file(
 ) -> None:
     target = next(committed_copy.glob("qa/verdict-*/prompt.md"))
     target.write_text(target.read_text(encoding="utf-8") + "x\n", encoding="utf-8")
-    assert check(committed_copy) == 1
-    assert f"changed: qa/{target.parent.name}/prompt.md" in capsys.readouterr().out
+    _expect(check(committed_copy), conv.EXIT_FAILURE, "check exit")
+    _expect_in(f"changed: qa/{target.parent.name}/prompt.md", capsys.readouterr().out, "stdout")
 
 
 def test_check_fails_on_a_missing_file(
@@ -224,8 +264,8 @@ def test_check_fails_on_a_missing_file(
 ) -> None:
     target = next(committed_copy.glob("critic/verdict-*/graders/judge.md"))
     target.unlink()
-    assert check(committed_copy) == 1
-    assert "missing: critic/" in capsys.readouterr().out
+    _expect(check(committed_copy), conv.EXIT_FAILURE, "check exit")
+    _expect_in("missing: critic/", capsys.readouterr().out, "stdout")
 
 
 def test_check_fails_on_an_extra_case_directory(
@@ -233,8 +273,8 @@ def test_check_fails_on_an_extra_case_directory(
 ) -> None:
     (committed_copy / "analyst/verdict-ZZ").mkdir()
     (committed_copy / "analyst/verdict-ZZ/prompt.md").write_text("x", encoding="utf-8")
-    assert check(committed_copy) == 1
-    assert "extra: analyst/verdict-ZZ/prompt.md" in capsys.readouterr().out
+    _expect(check(committed_copy), conv.EXIT_FAILURE, "check exit")
+    _expect_in("extra: analyst/verdict-ZZ/prompt.md", capsys.readouterr().out, "stdout")
 
 
 def test_check_fails_on_an_agent_directory_outside_the_map(
@@ -242,16 +282,16 @@ def test_check_fails_on_an_agent_directory_outside_the_map(
 ) -> None:
     (committed_copy / "devops/verdict-S1").mkdir(parents=True)
     (committed_copy / "devops/verdict-S1/prompt.md").write_text("x", encoding="utf-8")
-    assert check(committed_copy) == 1
-    assert "extra: devops/verdict-S1/prompt.md" in capsys.readouterr().out
+    _expect(check(committed_copy), conv.EXIT_FAILURE, "check exit")
+    _expect_in("extra: devops/verdict-S1/prompt.md", capsys.readouterr().out, "stdout")
 
 
 def test_check_fails_on_a_loose_file_in_an_agent_directory(
     committed_copy: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (committed_copy / "qa/prompt.md").write_text("x", encoding="utf-8")
-    assert check(committed_copy) == 1
-    assert "extra: qa/prompt.md" in capsys.readouterr().out
+    _expect(check(committed_copy), conv.EXIT_FAILURE, "check exit")
+    _expect_in("extra: qa/prompt.md", capsys.readouterr().out, "stdout")
 
 
 def test_check_fails_on_changed_line_endings(
@@ -259,14 +299,15 @@ def test_check_fails_on_changed_line_endings(
 ) -> None:
     target = next(committed_copy.glob("qa/verdict-*/prompt.md"))
     target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
-    assert check(committed_copy) == 1
-    assert f"changed: qa/{target.parent.name}/prompt.md" in capsys.readouterr().out
+    _expect(check(committed_copy), conv.EXIT_FAILURE, "check exit")
+    _expect_in(f"changed: qa/{target.parent.name}/prompt.md", capsys.readouterr().out, "stdout")
 
 
 def test_committed_tree_equals_converter_output() -> None:
     cases, _, _ = conv.convert_all(_REPO)
     expected = conv.expected_files(cases)
-    assert conv.drift(expected, conv.disk_files(_REPO / "evals/agents")) == []
-    assert len({p.split("/")[0] for p in expected}) == 11
+    _expect(conv.drift(expected, conv.disk_files(_REPO / "evals/agents")), [], "drift")
+    _expect(len({p.split("/")[0] for p in expected}), AGENT_COUNT, "agent directories")
     on_disk = tree(_REPO / "evals/agents")
-    assert not [p for p in on_disk if p.endswith(".json") and not p.startswith("_trust")]
+    stray = [p for p in on_disk if p.endswith(".json") and not p.startswith("_trust")]
+    _expect(stray, [], "json files outside _trust")

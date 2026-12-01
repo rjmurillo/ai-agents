@@ -22,7 +22,10 @@ import sys
 import tempfile
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Protocol, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 REPO = Path(__file__).resolve().parents[2]
 CASES = Path(__file__).resolve().parent
@@ -31,21 +34,53 @@ TRUST_AGENT = "zz-probe"
 EXIT_CONFIG = 2
 
 
-def _skills_run() -> Any:
-    spec = importlib.util.spec_from_file_location("skills_run", CASES.parent / "skills" / "run.py")
-    assert spec and spec.loader
+class _SkillsRunner(Protocol):
+    """The part of `evals/skills/run.py` this wrapper uses."""
+
+    REPO: Path
+
+    def main(
+        self, argv: list[str] | None = None, *, build: Callable[..., Path], ledger: Path
+    ) -> int: ...
+
+    def build_root(
+        self, repo: Path, work: Path, cases: Path | None = None, only: list[str] | None = None
+    ) -> Path: ...
+
+
+def _skills_run() -> _SkillsRunner:
+    """Load `evals/skills/run.py` as a module.
+
+    Returns:
+        The loaded skills runner module.
+
+    Raises:
+        ImportError: The runner file has no import spec.
+    """
+    path = CASES.parent / "skills" / "run.py"
+    spec = importlib.util.spec_from_file_location("skills_run", path)
+    if not (spec and spec.loader):
+        msg = f"cannot load {path}"
+        raise ImportError(msg)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module
+    return cast("_SkillsRunner", module)
 
 
 def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str] | None) -> Path:
     """Build the scratch root from *cases* with the skills builder, then select *agent*.
 
     `build_root` in `evals/skills/run.py` owns the out-path guard and the `only` prune.
+
+    Returns:
+        The scratch root.
+
+    Raises:
+        ValueError: The scratch root already exists.
     """
     if (work / "root").exists():
-        raise ValueError(f"{work / 'root'} exists; pass a new --out")
+        msg = f"{work / 'root'} exists; pass a new --out"
+        raise ValueError(msg)
     root: Path = _skills_run().build_root(repo, work, cases=cases, only=only)
     settings = root / "settings.json"
     data = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
@@ -58,12 +93,20 @@ def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None 
     """Scratch root with the plugin, only *agent*'s cases, and `agent` set in `settings.json`.
 
     Cases land at `<root>/evals/<agent>/<case-id>/`; `only` entries use that `<agent>/<case-id>`.
+
+    Returns:
+        The scratch root.
+
+    Raises:
+        ValueError: The agent file or the agent's case directory is missing.
     """
     if not (repo / "src" / "claude" / "agents" / f"{agent}.md").is_file():
-        raise ValueError(f"no agent file src/claude/agents/{agent}.md")
+        msg = f"no agent file src/claude/agents/{agent}.md"
+        raise ValueError(msg)
     source = repo / "evals" / "agents" / agent
     if not source.is_dir():
-        raise ValueError(f"no case directory evals/agents/{agent}")
+        msg = f"no case directory evals/agents/{agent}"
+        raise ValueError(msg)
     with tempfile.TemporaryDirectory() as holder:
         cases = Path(holder) / "cases"
         shutil.copytree(source, cases / agent)
@@ -71,7 +114,11 @@ def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None 
 
 
 def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> Path:
-    """Scratch root with the trust cases and the probe agent selected in `settings.json`."""
+    """Scratch root with the trust cases and the probe agent selected in `settings.json`.
+
+    Returns:
+        The scratch root.
+    """
     trust = repo / "evals" / "agents" / "_trust"
     root = _stage_root(repo, work, trust / "cases", TRUST_AGENT, only)
     (root / "agents").mkdir(exist_ok=True)

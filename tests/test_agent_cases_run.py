@@ -1,0 +1,284 @@
+"""`evals/agents/run.py` builds one scratch root per agent and selects the agent by settings."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
+
+import pytest
+import yaml
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _load(name: str, relative: str) -> ModuleType:
+    """Load one runner file under the repo root as a module.
+
+    Args:
+        name: Module name to register the spec under.
+        relative: Path of the runner file relative to the repo root.
+
+    Returns:
+        The loaded module.
+
+    Raises:
+        ImportError: The file has no import spec.
+    """
+    path = REPO / relative
+    spec = importlib.util.spec_from_file_location(name, path)
+    if not (spec and spec.loader):
+        msg = f"cannot load {path}"
+        raise ImportError(msg)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+run = _load("agent_cases_run", "evals/agents/run.py")
+
+
+def _repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    manifest = repo / "src/claude/.claude-plugin/plugin.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("{}", encoding="utf-8")
+    for agent in ("qa", "critic", "orphan"):
+        (repo / f"src/claude/agents/{agent}.md").parent.mkdir(parents=True, exist_ok=True)
+        (repo / f"src/claude/agents/{agent}.md").write_text("agent", encoding="utf-8")
+    for agent, case in (("qa", "verdict-S1"), ("qa", "verdict-S2"), ("critic", "verdict-S1")):
+        case_dir = repo / "evals/agents" / agent / case
+        (case_dir / "graders").mkdir(parents=True)
+        (case_dir / "prompt.md").write_text("p", encoding="utf-8")
+        (case_dir / "graders/g.md").write_text("g", encoding="utf-8")
+    trust = repo / "evals/agents/_trust"
+    (trust / "cases/oracle").mkdir(parents=True)
+    (trust / "cases/oracle/prompt.md").write_text("p", encoding="utf-8")
+    (trust / "agents").mkdir()
+    (trust / "agents/zz-probe.md").write_text("probe", encoding="utf-8")
+    return repo
+
+
+def _settings(root: Path) -> dict[str, str]:
+    return json.loads((root / "settings.json").read_text(encoding="utf-8"))
+
+
+def test_root_selects_the_agent_and_stages_only_its_cases(tmp_path: Path) -> None:
+    root = run.build_agent_root(_repo(tmp_path), tmp_path / "work", "qa")
+    if _settings(root) != {"agent": "qa"}:
+        pytest.fail(f"settings {_settings(root)}, expected agent qa")
+    if not (root / "evals/qa/verdict-S1/graders/g.md").is_file():
+        pytest.fail("qa/verdict-S1 grader was not staged")
+    if not (root / "evals/qa/verdict-S2/prompt.md").is_file():
+        pytest.fail("qa/verdict-S2 prompt was not staged")
+    if (root / "evals/critic").exists():
+        pytest.fail("critic cases were staged for the qa root")
+    if (root / "evals/_trust").exists():
+        pytest.fail("trust cases were staged for the qa root")
+
+
+def test_only_keeps_the_named_cases(tmp_path: Path) -> None:
+    root = run.build_agent_root(_repo(tmp_path), tmp_path / "work", "qa", only=["qa/verdict-S2"])
+    if not (root / "evals/qa/verdict-S2/prompt.md").is_file():
+        pytest.fail("the named case qa/verdict-S2 was pruned")
+    if (root / "evals/qa/verdict-S1").exists():
+        pytest.fail("qa/verdict-S1 survived the --only prune")
+
+
+def test_only_naming_no_case_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="names no case"):
+        run.build_agent_root(_repo(tmp_path), tmp_path / "work", "qa", only=["qa/verdict-S9"])
+
+
+def test_unknown_agent_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="no agent file"):
+        run.build_agent_root(_repo(tmp_path), tmp_path / "work", "nope")
+
+
+def test_agent_without_case_directory_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="no case directory"):
+        run.build_agent_root(_repo(tmp_path), tmp_path / "work", "orphan")
+
+
+def test_a_work_dir_inside_the_repo_is_refused(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    with pytest.raises(ValueError, match="outside the repository"):
+        run.build_agent_root(repo, repo / "work", "qa")
+
+
+def test_an_existing_plugin_settings_file_keeps_its_other_keys(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo / "src/claude/settings.json").write_text('{"keep": 1, "agent": "old"}', encoding="utf-8")
+    root = run.build_agent_root(repo, tmp_path / "work", "critic")
+    written = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    if written != {"keep": 1, "agent": "critic"}:
+        pytest.fail(f"settings {written}, expected keep=1 and agent=critic")
+
+
+def test_trust_root_copies_the_probe_agent_and_selects_it(tmp_path: Path) -> None:
+    root = run.build_trust_root(_repo(tmp_path), tmp_path / "work")
+    if _settings(root) != {"agent": "zz-probe"}:
+        pytest.fail(f"settings {_settings(root)}, expected agent zz-probe")
+    probe = (root / "agents/zz-probe.md").read_text(encoding="utf-8")
+    if probe != "probe":
+        pytest.fail(f"probe agent text {probe!r}, expected 'probe'")
+    if not (root / "evals/oracle/prompt.md").is_file():
+        pytest.fail("the trust oracle case was not staged")
+
+
+def _argv(tmp_path: Path, *head: str, tail: tuple[str, ...] = ()) -> list[str]:
+    return [
+        *head,
+        "--out",
+        str(tmp_path / "work"),
+        "--max-cost-usd",
+        "1.00",
+        "--judge-model",
+        "haiku",
+        "--stage",
+        "0",
+        "--kind",
+        "trust",
+        "--dry-run",
+        *tail,
+    ]
+
+
+def test_dry_run_prints_the_guarded_command_and_writes_no_ledger(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    ledger = tmp_path / "ledger.jsonl"
+    monkeypatch.setattr(run, "LEDGER", ledger)
+    code = run.main(_argv(tmp_path, "--agent", "qa", tail=("--", "--runs", "1")))
+    printed = capsys.readouterr().out
+    if code != 0:
+        pytest.fail(f"exit {code}, expected 0")
+    if "--no-publish" not in printed:
+        pytest.fail(f"--no-publish missing from {printed!r}")
+    if "--trust-plugin" not in printed:
+        pytest.fail(f"--trust-plugin missing from {printed!r}")
+    if "--runs 1" not in printed:
+        pytest.fail(f"--runs 1 missing from {printed!r}")
+    if ledger.exists():
+        pytest.fail("a dry run wrote the ledger")
+    if _settings(tmp_path / "work/root") != {"agent": "qa"}:
+        pytest.fail(f"settings {_settings(tmp_path / 'work/root')}, expected agent qa")
+
+
+def test_a_second_run_on_the_same_out_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    first = run.main(_argv(tmp_path, "--agent", "qa"))
+    if first != 0:
+        pytest.fail(f"first run exit {first}, expected 0")
+    second = run.main(_argv(tmp_path, "--agent", "qa"))
+    if second != run.EXIT_CONFIG:
+        pytest.fail(f"second run exit {second}, expected {run.EXIT_CONFIG}")
+    err = capsys.readouterr().err
+    if "pass a new --out" not in err:
+        pytest.fail(f"'pass a new --out' missing from {err!r}")
+
+
+def test_a_pass_appends_one_labeled_line_to_the_agent_ledger(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not a dry run: the host call is replaced, so the ledger write is the thing under test."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    ledger = tmp_path / "ledger.jsonl"
+    monkeypatch.setattr(run, "LEDGER", ledger)
+    host_calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **_kwargs: bool | float | str) -> SimpleNamespace:
+        host_calls.append(list(cmd))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    runner = _load("skills_run_stub", "evals/skills/run.py")
+    # A wrapper that stops passing its ledger must not write to the skills ledger in the repo.
+    monkeypatch.setitem(runner.main.__kwdefaults__, "ledger", tmp_path / "skills-ledger.jsonl")
+    monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
+    monkeypatch.setattr(run, "_skills_run", lambda: runner)
+    argv = [a for a in _argv(tmp_path, "--agent", "qa") if a != "--dry-run"]
+    code = run.main(argv)
+    if code != 0:
+        pytest.fail(f"exit {code}, expected 0")
+    if len(host_calls) != 1:
+        pytest.fail(f"{len(host_calls)} host calls, expected 1")
+    if "--no-publish" not in host_calls[0]:
+        pytest.fail(f"--no-publish missing from host command {host_calls[0]}")
+    lines = ledger.read_text(encoding="utf-8").splitlines()
+    if len(lines) != 1:
+        pytest.fail(f"{len(lines)} ledger lines, expected 1")
+    entry = json.loads(lines[0])
+    if entry["skill"] != "agent:qa":
+        pytest.fail(f"ledger label {entry['skill']!r}, expected 'agent:qa'")
+    # The fake host writes no result JSON, so the wrapper logs the ceiling as the cost.
+    if entry["cost_usd"] != pytest.approx(1.0):
+        pytest.fail(f"cost_usd {entry['cost_usd']}, expected 1.0")
+    if entry["cumulative_usd"] != pytest.approx(1.0):
+        pytest.fail(f"cumulative_usd {entry['cumulative_usd']}, expected 1.0")
+
+
+def test_trust_dry_run_selects_the_probe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    code = run.main(_argv(tmp_path, "--trust"))
+    if code != 0:
+        pytest.fail(f"exit {code}, expected 0")
+    printed = capsys.readouterr().out
+    if "--no-publish" not in printed:
+        pytest.fail(f"--no-publish missing from {printed!r}")
+    if _settings(tmp_path / "work/root") != {"agent": "zz-probe"}:
+        pytest.fail(f"settings {_settings(tmp_path / 'work/root')}, expected agent zz-probe")
+
+
+@pytest.mark.parametrize("head", [["--agent", "qa", "--trust"], []])
+def test_agent_and_trust_together_or_neither_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, head: list[str]
+) -> None:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    code = run.main(_argv(tmp_path, *head))
+    if code != run.EXIT_CONFIG:
+        pytest.fail(f"exit {code}, expected {run.EXIT_CONFIG}")
+
+
+def test_unknown_agent_through_the_cli_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    code = run.main(_argv(tmp_path, "--agent", "nope"))
+    if code != run.EXIT_CONFIG:
+        pytest.fail(f"exit {code}, expected {run.EXIT_CONFIG}")
+
+
+def test_trust_cases_on_disk_are_well_formed() -> None:
+    trust = REPO / "evals/agents/_trust"
+    probe = (trust / "agents/zz-probe.md").read_text(encoding="utf-8")
+    if "name: zz-probe" not in probe:
+        pytest.fail("probe agent has no 'name: zz-probe' line")
+    if "description: " not in probe:
+        pytest.fail("probe agent has no description line")
+    if "PROBE-7Q4-ZEBRA" not in probe:
+        pytest.fail("probe agent does not carry the PROBE-7Q4-ZEBRA marker")
+    for case, match in (("oracle", "contains"), ("known-bad", "not_contains")):
+        head = (trust / "cases" / case / "prompt.md").read_text(encoding="utf-8").split("---")[1]
+        model = yaml.safe_load(head)["model"]
+        if model != "haiku":
+            pytest.fail(f"{case} model {model!r}, expected 'haiku'")
+        (grader,) = (trust / "cases" / case / "graders").glob("*.md")
+        spec = yaml.safe_load(grader.read_text(encoding="utf-8").split("---")[1])
+        if spec["pattern"] != "PROBE-7Q4-ZEBRA":
+            pytest.fail(f"{case} pattern {spec['pattern']!r}, expected 'PROBE-7Q4-ZEBRA'")
+        if spec["match"] != match:
+            pytest.fail(f"{case} match {spec['match']!r}, expected {match!r}")
+        if spec["arm"] != "both":
+            pytest.fail(f"{case} arm {spec['arm']!r}, expected 'both'")
+        if spec["target"] != "last_message":
+            pytest.fail(f"{case} target {spec['target']!r}, expected 'last_message'")

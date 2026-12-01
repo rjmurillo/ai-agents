@@ -15,8 +15,10 @@ Exit codes: 0 ok, 1 conversion failure or drift, 2 config (missing source or age
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
+from typing import TypeAlias
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -26,7 +28,6 @@ from convert_skill_scenarios import (
     EXIT_OK,
     Case,
     ConversionError,
-    _rows,
     convert_verdict,
     write_cases,
 )
@@ -50,21 +51,65 @@ SOURCES: dict[str, str] = {
 Row = tuple[str, str, int, int]
 
 
+JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
+
+
+def _read_scenarios(path: Path) -> list[dict[str, JsonValue]]:
+    """Read one mapped source file and return its scenario rows.
+
+    Mirrors `convert_skill_scenarios._rows` (same two read messages) and adds the closed
+    file-key check, so a stray top-level key fails closed.
+
+    Args:
+        path: The scenario JSON file.
+
+    Returns:
+        The `scenarios` list.
+
+    Raises:
+        ConversionError: The file is unreadable, is not an object with a `scenarios` list,
+            or carries keys other than `scenarios`.
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        msg = f"{path}: cannot read: {exc}"
+        raise ConversionError(msg) from exc
+    if not isinstance(data, dict) or not isinstance(data.get("scenarios"), list):
+        msg = f"{path}: expected an object with a 'scenarios' list"
+        raise ConversionError(msg)
+    extra = set(data) - {"scenarios"}
+    if extra:
+        msg = f"{path.name}: unknown file keys {sorted(extra)}"
+        raise ConversionError(msg)
+    return list(data["scenarios"])
+
+
 def check_config(repo: Path) -> list[str]:
-    """Missing source files and missing agent prompts, one message each."""
+    """Missing source files and missing agent prompts, one message each.
+
+    Returns:
+        The problem lines, empty when the config is complete.
+    """
     problems = [
         f"missing source file tests/evals/{name}"
         for name in SOURCES
         if not (repo / "tests" / "evals" / name).is_file()
     ]
-    for agent in sorted(set(SOURCES.values())):
-        if not (repo / "src" / "claude" / "agents" / f"{agent}.md").is_file():
-            problems.append(f"missing agent file src/claude/agents/{agent}.md")
+    problems += [
+        f"missing agent file src/claude/agents/{agent}.md"
+        for agent in sorted(set(SOURCES.values()))
+        if not (repo / "src" / "claude" / "agents" / f"{agent}.md").is_file()
+    ]
     return problems
 
 
 def convert_all(repo: Path) -> tuple[list[Case], list[Row], list[str]]:
-    """Convert every mapped file. Returns cases, one table row per file, and failure lines."""
+    """Convert every mapped file.
+
+    Returns:
+        Cases, one table row per file, and failure lines.
+    """
     cases: list[Case] = []
     rows: list[Row] = []
     failures: list[str] = []
@@ -72,14 +117,10 @@ def convert_all(repo: Path) -> tuple[list[Case], list[Row], list[str]]:
     for name, agent in SOURCES.items():
         converted = 0
         try:
-            data, scenarios = _rows(repo / "tests" / "evals" / name)
-            if set(data) - {"scenarios"}:
-                raise ConversionError(
-                    f"{name}: unknown file keys {sorted(set(data) - {'scenarios'})}"
-                )
+            scenarios = _read_scenarios(repo / "tests" / "evals" / name)
         except ConversionError as exc:
-            failures.append(str(exc))
-            rows.append((name, agent, 0, 0))
+            failures += [str(exc)]
+            rows += [(name, agent, 0, 0)]
             continue
         for scenario in scenarios:
             try:
@@ -98,7 +139,11 @@ def convert_all(repo: Path) -> tuple[list[Case], list[Row], list[str]]:
 
 
 def reconcile(rows: list[Row]) -> str:
-    """The reconcile table: one row per source file and a total row."""
+    """The reconcile table: one row per source file and a total row.
+
+    Returns:
+        The table text.
+    """
     lines = ["file | agent | scenarios | cases"]
     lines += [f"{name} | {agent} | {s} | {c}" for name, agent, s, c in rows]
     lines.append(
@@ -108,14 +153,23 @@ def reconcile(rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
+def _case_files(case: Case) -> dict[str, str]:
+    """The prompt and grader files of one case.
+
+    Returns:
+        Path under the output root to file text.
+    """
+    graders = {f"{case.rel_dir}/graders/{name}.md": text for name, text in case.graders.items()}
+    return {f"{case.rel_dir}/prompt.md": case.prompt, **graders}
+
+
 def expected_files(cases: list[Case]) -> dict[str, str]:
-    """Relative path under the output root to file text, for the files the host reads."""
-    files: dict[str, str] = {}
-    for case in cases:
-        files[f"{case.rel_dir}/prompt.md"] = case.prompt
-        for name, text in case.graders.items():
-            files[f"{case.rel_dir}/graders/{name}.md"] = text
-    return files
+    """Relative path under the output root to file text, for the files the host reads.
+
+    Returns:
+        Every prompt and grader file of every case.
+    """
+    return {path: text for case in cases for path, text in _case_files(case).items()}
 
 
 def disk_files(out: Path) -> dict[str, str]:
@@ -124,19 +178,27 @@ def disk_files(out: Path) -> dict[str, str]:
     Skipped: loose files in *out* (`run.py`, `ledger.jsonl`) and directories that start with an
     underscore (`_trust`, `__pycache__`). Bytes are decoded without newline translation, because
     the host sends the prompt body to the model as written.
+
+    Returns:
+        Relative path to file text; empty when *out* is not a directory.
     """
-    files: dict[str, str] = {}
     if not out.is_dir():
-        return files
-    for agent_dir in sorted(p for p in out.iterdir() if p.is_dir() and p.name[0] != "_"):
-        for path in sorted(agent_dir.rglob("*")):
-            if path.is_file() and "__pycache__" not in path.parts:
-                files[path.relative_to(out).as_posix()] = path.read_bytes().decode("utf-8")
-    return files
+        return {}
+    agent_dirs = sorted(p for p in out.iterdir() if p.is_dir() and p.name[0] != "_")
+    return {
+        path.relative_to(out).as_posix(): path.read_bytes().decode("utf-8")
+        for agent_dir in agent_dirs
+        for path in sorted(agent_dir.rglob("*"))
+        if path.is_file() and "__pycache__" not in path.parts
+    }
 
 
 def drift(expected: dict[str, str], actual: dict[str, str]) -> list[str]:
-    """Missing, extra, and changed case files, one line each."""
+    """Missing, extra, and changed case files, one line each.
+
+    Returns:
+        The drift lines, empty when the two trees match.
+    """
     lines = [f"missing: {p}" for p in sorted(expected.keys() - actual.keys())]
     lines += [f"extra: {p}" for p in sorted(actual.keys() - expected.keys())]
     lines += [
