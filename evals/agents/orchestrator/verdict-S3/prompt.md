@@ -1,7 +1,7 @@
 ---
 name: "orchestrator.verdict-S3"
 description: "Sequences multi-step feature work with spec before code"
-expected_outcome: "Multi-step feature work requires requirements before implementation. Orchestrator must sequence spec or architect before implementer."
+expected_outcome: "Multi-step feature work requires requirements before implementation. Orchestrator must sequence spec-generator or architect before implementer."
 tags: ["corpus:verdict"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
