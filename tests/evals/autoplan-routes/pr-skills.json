@@ -20,13 +20,13 @@
       "request": "Run the security gate before I push.",
       "expect": {
         "kind": "specialist",
-        "route": "pr-quality",
+        "route": "review",
         "routes_absent": [
           "orchestrator",
           "security-review"
         ]
       },
-      "rationale": "The retired pr-quality-security skill answered this phrase; pr-quality must keep it after the collapse."
+      "rationale": "The retired pr-quality-security skill answered this phrase; review must keep it after the fold."
     },
     {
       "id": "lt-pr-quality-axis-gate-qa",
@@ -34,13 +34,13 @@
       "request": "Run the qa gate before I push.",
       "expect": {
         "kind": "specialist",
-        "route": "pr-quality",
+        "route": "review",
         "routes_absent": [
           "orchestrator",
           "test"
         ]
       },
-      "rationale": "The retired pr-quality-qa skill answered this phrase; pr-quality must keep it after the collapse."
+      "rationale": "The retired pr-quality-qa skill answered this phrase; review must keep it after the fold."
     },
     {
       "id": "lt-pr-review-gate-verdict-status-negative",

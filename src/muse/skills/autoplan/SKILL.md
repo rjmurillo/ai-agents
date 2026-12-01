@@ -162,7 +162,7 @@ evidence (failing tests, widening diff), not on speculation.
 | Port, implement, or change cross-harness hooks | Skill: agent-harness-reference, then /build (in the ai-agents repository: ai-agents-portability-campaign) |
 | Software design depth, architecture boundaries, domain modeling, refactoring, legacy code, low coverage, old files, external APIs, queues, retries, transactions, event ordering, schema evolution, resilience | Skill: software-engineering-library, then the routed reference |
 | Code quality, health check | Skill: quality-grades (repo-wide) or review (pre-merge) |
-| "Did I touch security-critical files?" | Skill: security-detection |
+| "Did I touch security-critical files?" | Skill: review (security-detection procedure) |
 | Review a diff or snippet for vulnerabilities | Skill: security-review; injection scan via security-scan |
 | Correction received, lesson learned | Skill: reflect |
 | Document a decision, or a plan needs an ADR | Skill: adr-generator |

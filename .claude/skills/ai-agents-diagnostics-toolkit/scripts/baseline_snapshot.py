@@ -37,7 +37,7 @@ INSTRUMENT_ARGV: dict[str, list[str]] = {
     "orphan_refs": ["python3", f"{SK}/orphan-ref-validator/scripts/scan.py"],
     "golden_principles": [
         "python3",
-        f"{SK}/golden-principles/scripts/scan_principles.py",
+        f"{SK}/review/scripts/scan_principles.py",
         "--format",
         "json",
     ],

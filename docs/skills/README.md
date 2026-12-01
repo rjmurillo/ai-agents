@@ -66,7 +66,6 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`pr-quality`](pr-quality.md) | `/pr-quality` | Judge your working diff on six axes (security, QA, analyst, architect, DevOps, roadmap), or one with `--axis` |
 
 ## Memory and context
 
@@ -89,7 +88,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
 | [`codeql-scan`](codeql-scan.md) | match | Run CodeQL scans and get SARIF output |
-| [`security-detection`](security-detection.md) | match | Spot changed files that need a security review |
 | [`security-review`](security-review.md) | match | Bring security review knowledge into the current session |
 | [`security-scan`](security-scan.md) | match | Scan for command injection patterns before a PR |
 | [`threat-modeling`](threat-modeling.md) | match | Threat-model a system with STRIDE and the OWASP four questions |
@@ -115,11 +113,9 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`analyze`](analyze.md) | `/analyze` | Analyze a codebase and get ranked findings with file and line |
 | [`code-qualities-assessment`](code-qualities-assessment.md) | match | Score maintainability on cohesion, coupling, and three more qualities |
 | [`cva-analysis`](cva-analysis.md) | match | Find the right abstraction with commonality and variability analysis |
-| [`golden-principles`](golden-principles.md) | match | Scan for golden principle violations with fixes an agent can apply |
 | [`quality-grades`](quality-grades.md) | match | Grade each domain and layer from A to F |
 | [`sol-loop`](sol-loop.md) | `/sol-loop` | Get a GPT Sol second review after the critic, in at most 2 rounds |
 | [`style-enforcement`](style-enforcement.md) | match | Check code against `.editorconfig` and StyleCop rules |
-| [`taste-lints`](taste-lints.md) | match | Run taste lints such as file size limits |
 
 ## Architecture and design
 

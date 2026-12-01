@@ -11,11 +11,11 @@ Scans Python, PowerShell, Bash, and C# files for command injection (CWE-78) patt
 
 ## When not to use it
 
-- You want to decide whether a change needs security review: use [`security-detection`](security-detection.md).
+- You want to decide whether a change needs security review: use [`review`](review.md#security-critical-file-detection).
 - You want deep data-flow analysis or SARIF output: use [`codeql-scan`](codeql-scan.md).
 - You want design-level STRIDE analysis: use [`threat-modeling`](threat-modeling.md).
 - You want to check path traversal (CWE-22). CodeQL covers it for Python and GitHub Actions in CI. This scanner does not.
-- You want a broader review of your local diff for vulnerabilities and exposed secrets: use [`pr-quality`](pr-quality.md) with `--axis security` instead.
+- You want a broader review of your local diff for vulnerabilities and exposed secrets: use [`review`](review.md#pre-push-quality-gate) with `--axis security` instead.
 
 ## Quick start
 
@@ -81,7 +81,7 @@ Suppress a false positive with an inline comment that gives a reason:
 
 Suppressions are tracked in the scan output. The mechanism covers CWE-78 only.
 
-Recommended order: [`security-detection`](security-detection.md), then this scan, then [`codeql-scan`](codeql-scan.md) if it finds issues or high-risk files, then the [`security`](../agents/security.md) agent for flagged findings. The `references/` folder holds remediation detail, a PowerShell checklist, agent guardrails, dependency risk scoring, and a CWE catalog. Open one only when its topic applies, such as [`vulnerability-patterns.md`](../../src/claude/skills/security-scan/references/vulnerability-patterns.md).
+Recommended order: [`review`](review.md#security-critical-file-detection), then this scan, then [`codeql-scan`](codeql-scan.md) if it finds issues or high-risk files, then the [`security`](../agents/security.md) agent for flagged findings. The `references/` folder holds remediation detail, a PowerShell checklist, agent guardrails, dependency risk scoring, and a CWE catalog. Open one only when its topic applies, such as [`vulnerability-patterns.md`](../../src/claude/skills/security-scan/references/vulnerability-patterns.md).
 
 ## Where it runs
 
@@ -95,7 +95,7 @@ Recommended order: [`security-detection`](security-detection.md), then this scan
 
 ## Related
 
-- [`security-detection`](security-detection.md): decides whether review is warranted.
+- [`review`](review.md#security-critical-file-detection): decides whether review is warranted.
 - [`codeql-scan`](codeql-scan.md): full static analysis, including CWE-22.
 - [`threat-modeling`](threat-modeling.md): design-level STRIDE analysis.
 - [`security`](../agents/security.md): deep review of flagged findings.

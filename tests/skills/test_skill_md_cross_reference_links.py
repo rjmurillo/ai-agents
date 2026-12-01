@@ -16,12 +16,12 @@ skills: `golden-principles`, `memory-enhancement`, `session-init`, and
 `guard-maturity`. This PR repairs the first two; the other two are out
 of scope here. This module pins the two it repairs:
 
-- `.claude/skills/golden-principles/SKILL.md:138-140` linked
+- `.claude/skills/review/resources/golden-principles.md:138-140` linked
   `.agents/governance/golden-principles.md`,
-  `.claude/skills/taste-lints/SKILL.md`, and
+  `.claude/skills/review/resources/taste-lints.md`, and
   `.claude/skills/quality-grades/SKILL.md` as if those paths were
   repo-root-relative. Resolved from the file's own directory
-  (`.claude/skills/golden-principles/`), none of the three existed.
+  (`.claude/skills/golden-principles/`, before the fold into `review`), none of the three existed.
 - `.claude/skills/memory-enhancement/SKILL.md:319-320` linked
   `../../.project-toolkit/architecture/ADR-007-...` and `ADR-038-...`, one `../`
   short of the depth needed to reach the repo root from
@@ -30,7 +30,7 @@ of scope here. This module pins the two it repairs:
 Two different fixes apply depending on what the link crosses:
 
 - A link to a **sibling skill** (`golden-principles` -> `taste-lints`)
-  stays a real relative Markdown link (`../taste-lints/SKILL.md`): both
+  stays a real relative Markdown link (`taste-lints.md`, now a sibling resource of `review`): both
   `.claude/skills/` and its generated `src/copilot-cli/skills/` mirror
   nest skills the same way, so the same relative path resolves in both
   trees regardless of how deep `skills/` itself sits.
@@ -58,8 +58,6 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-
-import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -115,9 +113,9 @@ def _backtick_paths_in(line: str) -> list[str]:
 
 
 class TestGoldenPrinciplesCrossReferences:
-    """The three `## Cross-References` entries in golden-principles/SKILL.md."""
+    """The three `## Cross-References` entries in review/resources/golden-principles.md."""
 
-    SKILL_MD = _REPO_ROOT / ".claude" / "skills" / "golden-principles" / "SKILL.md"
+    SKILL_MD = _REPO_ROOT / ".claude" / "skills" / "review" / "resources" / "golden-principles.md"
 
     def test_golden_principles_document_citation_resolves_repo_root_relative(self):
         # Now a backtick path citation, not a Markdown link (the .agents/
@@ -142,9 +140,8 @@ class TestGoldenPrinciplesCrossReferences:
         assert links, f"expected a Markdown link on: {line!r}"
         resolved = _resolve_markdown_link(self.SKILL_MD, links[0])
         assert resolved.is_file(), f"{links[0]!r} does not resolve to a real file: {resolved}"
-        assert (
-            resolved == (_REPO_ROOT / ".claude" / "skills" / "taste-lints" / "SKILL.md").resolve()
-        )
+        expected = _REPO_ROOT / ".claude" / "skills" / "review" / "resources" / "taste-lints.md"
+        assert resolved == expected.resolve()
 
     def test_quality_grades_link_resolves(self):
         line = _line_with(self.SKILL_MD, "Cross-References", "quality-grades")
@@ -193,13 +190,11 @@ class TestMemoryEnhancementAdrCitations:
 class TestCopilotMirrorStaysInSync:
     """The generated `src/copilot-cli/skills/` mirror must carry the same fix."""
 
-    @pytest.mark.parametrize(
-        "skill_name",
-        ["golden-principles"],
-    )
-    def test_mirror_matches_source(self, skill_name: str):
-        source = _REPO_ROOT / ".claude" / "skills" / skill_name / "SKILL.md"
-        mirror = _REPO_ROOT / "src" / "copilot-cli" / "skills" / skill_name / "SKILL.md"
+    @staticmethod
+    def test_golden_principles_resource_mirror_matches_source():
+        relative = Path("review") / "resources" / "golden-principles.md"
+        source = _REPO_ROOT / ".claude" / "skills" / relative
+        mirror = _REPO_ROOT / "src" / "copilot-cli" / "skills" / relative
         assert mirror.is_file(), f"mirror missing: {mirror}"
         assert source.read_text(encoding="utf-8") == mirror.read_text(encoding="utf-8")
 

@@ -1,7 +1,7 @@
 ---
 name: style-enforcement
 version: 1.0.0
-description: "Validate code against .editorconfig, StyleCop.json, and Directory.Build.props. Use for \"check style compliance\". Not taste invariants (use taste-lints)."
+description: "Validate code against .editorconfig, StyleCop.json, and Directory.Build.props. Use for \"check style compliance\". Not taste invariants (use review)."
 license: Apache-2.0
 metadata:
   routing:

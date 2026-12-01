@@ -11,7 +11,7 @@ Inspired by [OpenAI Harness Engineering](https://openai.com/index/harness-engine
 ## How to Use
 
 1. Reference by ID (e.g., GP-001) in PRs, ADRs, and commit messages.
-2. Run `python3 .claude/skills/golden-principles/scripts/scan_principles.py` to check compliance.
+2. Run `python3 .claude/skills/review/scripts/scan_principles.py` to check compliance.
 3. Violations include remediation instructions agents can act on directly.
 
 ## Principles
@@ -105,5 +105,5 @@ Source files MUST NOT exceed 500 lines. Warning at 300 lines.
 
 - [PROJECT-CONSTRAINTS.md](PROJECT-CONSTRAINTS.md): Operational constraints (superset).
 - [agent-design-principles.md](agent-design-principles.md): Agent-specific design rules.
-- [taste-lints SKILL.md](../../.claude/skills/taste-lints/SKILL.md): Code-level linting.
+- [taste-lints SKILL.md](../../.claude/skills/review/resources/taste-lints.md): Code-level linting.
 - [quality-grades SKILL.md](../../.claude/skills/quality-grades/SKILL.md): Domain grading.

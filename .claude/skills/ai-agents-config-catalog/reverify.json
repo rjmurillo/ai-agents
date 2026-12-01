@@ -30,7 +30,7 @@
   },
   {
    "kind": "contains",
-   "path": "src/claude/skills/taste-lints/scripts/taste_lints.py",
+   "path": "src/claude/skills/review/scripts/taste_lints.py",
    "text": "\"size-exception: true\" in \"\".join(lines[:20])",
    "id": "R6"
   },

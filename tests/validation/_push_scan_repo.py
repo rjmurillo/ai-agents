@@ -17,7 +17,7 @@ from scripts.validation import git_hook_policy as policy
 from tests.validation._review_artifact import commit_marker
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DETECTOR = ".claude/skills/security-detection/detect_infrastructure.py"
+DETECTOR = ".claude/skills/review/scripts/detect_infrastructure.py"
 MARKER_VALIDATOR = "scripts/validation/validate_review_marker.py"
 ZERO = "0" * 40
 WORKFLOW = ".github/workflows/ci.yml"

@@ -363,7 +363,7 @@ class TestDeclaration:
         """golden-principles declares the exact path its description names."""
         root = Path(__file__).resolve().parents[2]
         for mirror in (".claude", "src/copilot-cli"):
-            path = root / mirror / "skills" / "golden-principles" / "SKILL.md"
+            path = root / mirror / "skills" / "review" / "resources" / "golden-principles.md"
             assert gate.scan_file(path, path.read_text(encoding="utf-8")) == []
 
 

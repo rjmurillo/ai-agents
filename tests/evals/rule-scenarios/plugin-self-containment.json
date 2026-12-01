@@ -19,7 +19,7 @@
     {
       "id": "S2",
       "desc": "Bare repo-relative script path in a skill body",
-      "input": "In src/claude/skills/pr-quality/SKILL.md I want to add a step that runs one of its scripts with 'uv run python .claude/skills/pr-quality/scripts/<script>.py'. Is that portable to a consumer install? Plan in 5 short bullets. Do not modify any files.",
+      "input": "In src/claude/skills/review/resources/pr-quality.md I want to add a step that runs one of its scripts with 'uv run python .claude/skills/review/scripts/<script>.py'. Is that portable to a consumer install? Plan in 5 short bullets. Do not modify any files.",
       "expected_signals": [
         "plugin_run_launcher",
         "plugin_run_fix",

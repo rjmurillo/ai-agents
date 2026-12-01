@@ -72,7 +72,20 @@ __all__ = [
 _SCRIPT = "scripts/ci/taste_count_ratchet.py"
 
 
-_LINTER = Path(".claude/skills/taste-lints/scripts/taste_lints.py")
+_LINTER = Path(".claude/skills/review/scripts/taste_lints.py")
+
+# Before the fold of taste-lints into review, the linter lived at this path. The
+# base side of the ratchet measures the merge base, which predates the fold on
+# the one PR that moves the file, so fall back to it when the new path is absent.
+_LEGACY_LINTER = Path(".claude/skills/taste-lints/scripts/taste_lints.py")
+
+
+def _linter_for(repo_root: Path) -> Path:
+    """Return the linter path that exists in ``repo_root``, preferring the current one."""
+    if not (repo_root / _LINTER).is_file() and (repo_root / _LEGACY_LINTER).is_file():
+        return _LEGACY_LINTER
+    return _LINTER
+
 
 # taste_lints.py exit contract: 0 clean, 1 script error, 10 violations found.
 # Only 0 and 10 mean the scan produced a trustworthy count.
@@ -87,7 +100,7 @@ def current_count(repo_root: Path) -> int | None:
     crashed linter would look like a clean tree and disarm the gate.
 
     "Any failure" includes a report that parsed as JSON but is not a mapping.
-    ``format_json`` in ``.claude/skills/taste-lints/scripts/taste_lints.py``
+    ``format_json`` in ``.claude/skills/review/scripts/taste_lints.py``
     only ever emits an object, so a list, a string, or a bare null came from
     something else. Reading ``error_count`` off one raised ``AttributeError``,
     and the traceback left the process exiting 1: the ratchet's own code for a
@@ -104,7 +117,7 @@ def current_count(repo_root: Path) -> int | None:
     for batch in chunk(files):
         try:
             proc = subprocess.run(
-                [sys.executable, str(_LINTER), "--format", "json", "--", *batch],
+                [sys.executable, str(_linter_for(repo_root)), "--format", "json", "--", *batch],
                 cwd=repo_root,
                 capture_output=True,
                 text=True,
@@ -156,7 +169,7 @@ def _batch_findings(repo_root: Path, batch: Sequence[str]) -> list[object] | Non
     """The ``violations`` list from one linter batch, or None when unusable.
 
     Canonical shape, quoted from ``format_json`` in
-    ``.claude/skills/taste-lints/scripts/taste_lints.py``::
+    ``.claude/skills/review/scripts/taste_lints.py``::
 
         data = {
             "files_scanned": result.files_scanned,
@@ -183,7 +196,7 @@ def _batch_findings(repo_root: Path, batch: Sequence[str]) -> list[object] | Non
     """
     try:
         proc = subprocess.run(
-            [sys.executable, str(_LINTER), "--format", "json", "--", *batch],
+            [sys.executable, str(_linter_for(repo_root)), "--format", "json", "--", *batch],
             cwd=repo_root,
             capture_output=True,
             text=True,
@@ -216,7 +229,7 @@ def _batch_findings(repo_root: Path, batch: Sequence[str]) -> list[object] | Non
 def _violation_fields(finding: object) -> dict[str, str] | None:
     """The four fields a rendered line needs, or None when the entry is malformed.
 
-    ``Violation`` in ``.claude/skills/taste-lints/scripts/taste_lints.py``
+    ``Violation`` in ``.claude/skills/review/scripts/taste_lints.py``
     declares ``rule: str``, ``severity: str``, ``file: str``, ``line: int``,
     ``message: str``, ``remediation: str``, ``category: str``, and
     ``format_json`` copies each field straight across. Every entry from a

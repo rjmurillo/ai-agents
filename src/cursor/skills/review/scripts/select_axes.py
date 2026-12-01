@@ -309,7 +309,7 @@ def _has_contiguous_segments(segments: list[str], marker: tuple[str, ...]) -> bo
 def _is_toolkit_artifact_path(path: str) -> bool:
     """Classify a path as toolkit governance, mirroring the GP scanner's domain.
 
-    Canonical source: `.claude/skills/golden-principles/scripts/scan_principles.py`,
+    Canonical source: `.claude/skills/review/scripts/scan_principles.py`,
     function `_is_applicable`. Its contract, quoted verbatim:
 
         suffix = Path(filepath).suffix
@@ -431,7 +431,7 @@ _ASSESS_SUFFIXES = frozenset(
         ".psd1",
     }
 )
-# Canonical source: .claude/skills/taste-lints/scripts/taste_lints.py, set
+# Canonical source: .claude/skills/review/scripts/taste_lints.py, set
 # `SCANNABLE_EXTENSIONS`, read through `Path(filepath).suffix in
 # SCANNABLE_EXTENSIONS`. No case folding there, so this mirror does not fold
 # either. Divergence: none. The canonical set has no entry for TypeScript,
@@ -496,7 +496,7 @@ def _taste_lints_reads(path: str) -> bool:
     """Return True when taste_lints.py would scan *path*.
 
     Mirrors `SCANNABLE_EXTENSIONS` in
-    `.claude/skills/taste-lints/scripts/taste_lints.py`; see the constant above
+    `.claude/skills/review/scripts/taste_lints.py`; see the constant above
     for the quoted contract and the divergence note.
     """
     return _suffix(path) in _TASTE_LINT_SUFFIXES
@@ -537,7 +537,7 @@ def _routes_doc_accuracy_by_combination(paths: Sequence[str]) -> list[str]:
 def _golden_principles_reads(path: str) -> bool:
     """Return True when the GP scanner would treat *path* as applicable.
 
-    Canonical source: `.claude/skills/golden-principles/scripts/scan_principles.py`,
+    Canonical source: `.claude/skills/review/scripts/scan_principles.py`,
     function `_is_applicable`, quoted verbatim in `_is_toolkit_artifact_path`
     above. Markers come from `scan_principles_core.py`: `.claude/skills/`,
     `.claude/agents/`, `.github/workflows/`, matched as contiguous components

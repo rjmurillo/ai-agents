@@ -22,10 +22,10 @@ from scripts.testing.mutation_workspace import (
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_CORE_REL = Path(".claude") / "skills" / "golden-principles" / "scripts" / "scan_principles_core.py"
+_CORE_REL = Path(".claude") / "skills" / "review" / "scripts" / "scan_principles_core.py"
 _TESTS = [
-    "tests/skills/golden-principles/test_scan_principles_core.py",
-    "tests/skills/golden-principles/test_scan_principles_diff_scope.py",
+    "tests/skills/review/test_scan_principles_core.py",
+    "tests/skills/review/test_scan_principles_diff_scope.py",
 ]
 
 

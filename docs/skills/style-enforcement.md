@@ -10,7 +10,7 @@ Checks your code against the style rules in `.editorconfig`, `StyleCop.json`, an
 
 ## When not to use it
 
-- Taste invariants such as file size or structured logging: use [`taste-lints`](taste-lints.md) instead.
+- Taste invariants such as file size or structured logging: use [`review`](review.md#taste-lints) instead.
 - Full ESLint or Prettier rules, full StyleCop analyzer output (`dotnet build`), or auto-formatting (`dotnet format`, `black`, `prettier`): use those tools directly.
 
 ## Quick start
@@ -107,7 +107,7 @@ Reference: [`dotnet-monorepo-standards.md`](../../src/claude/skills/style-enforc
 
 ## Related
 
-- [`taste-lints`](taste-lints.md): file size, naming, logging, and complexity invariants.
+- [`review`](review.md#taste-lints): file size, naming, logging, and complexity invariants.
 - [`code-qualities-assessment`](code-qualities-assessment.md): design quality rather than style.
 - [`analyze`](analyze.md): broad codebase investigation.
 - [`security-scan`](security-scan.md): security findings rather than style.

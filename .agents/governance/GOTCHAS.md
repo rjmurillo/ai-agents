@@ -74,11 +74,11 @@ Directory scanning is supported, but only through the flag:
 
 ```
 # works: 4 files scanned
-uv run --frozen python .claude/skills/taste-lints/scripts/taste_lints.py \
+uv run --frozen python .claude/skills/review/scripts/taste_lints.py \
   --rules file-size --directory .claude/skills/context-optimizer/references
 
 # silent no-op: 0 files scanned, exit 0
-uv run --frozen python .claude/skills/taste-lints/scripts/taste_lints.py \
+uv run --frozen python .claude/skills/review/scripts/taste_lints.py \
   --rules file-size .claude/skills/context-optimizer/references
 ```
 
@@ -391,7 +391,7 @@ help. Read the number: `585 > baseline 584` means your tree added one.
 Find the offending file directly rather than by bisecting the push:
 
 ```bash
-uv run --frozen python .claude/skills/taste-lints/scripts/taste_lints.py <changed files>
+uv run --frozen python .claude/skills/review/scripts/taste_lints.py <changed files>
 ```
 
 Note the path. The linter is not under `scripts/validation/`; it ships inside
