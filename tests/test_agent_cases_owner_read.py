@@ -278,10 +278,9 @@ def test_the_guard_refuses_without_yaml_instead_of_raising(
     # Drop the cached gate module so an import of it would run its `import yaml` again.
     monkeypatch.delitem(sys.modules, "skill_rewrite_skills", raising=False)
     monkeypatch.setitem(sys.modules, "yaml", None)
-    write(repo, f"{CASE}/prompt.md", "changed")
-    commit(repo, "edit")
-    if "owner has not read" not in _refusal(repo):
-        pytest.fail("the guard did not run without yaml")
+    reason = _refusal(repo)
+    if "the rewrite gate cannot load" not in reason:
+        pytest.fail(f"the guard did not refuse with a reason without yaml: {reason!r}")
     monkeypatch.setattr(run, "REPO", repo)
     monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("the runner was loaded"))
     code = run.main(_argv(tmp_path, "--agent", "qa", dry=False))

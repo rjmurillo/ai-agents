@@ -33,7 +33,6 @@ import importlib.util
 import json
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from functools import partial
@@ -42,10 +41,12 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from types import ModuleType
 
 REPO = Path(__file__).resolve().parents[2]
 CASES = Path(__file__).resolve().parent
 SKILLOPT_SCRIPTS = REPO / "src" / "claude" / "skills" / "skillopt" / "scripts"
+VALIDATION = REPO / "scripts" / "validation"
 TRUST_AGENT = "zz-probe"
 TRUST_ORACLE = "trust.oracle"
 TRUST_KNOWN_BAD = "trust.known-bad"
@@ -194,38 +195,41 @@ _GUARDED = ("evals/agents", "src/claude", ".claude/skills")
 _LEDGER_PATH = f"evals/agents/{LEDGER_FILE}"
 
 
-_GIT_TIMEOUT_SECONDS = 60
+def _gate_git() -> ModuleType:
+    """Load the `skill_rewrite_skills` module of the rewrite gate, which holds the `Git` reader.
+
+    That module imports PyYAML. Under an interpreter without it, the guard must refuse the pass
+    with a reason (exit 2), not stop with a traceback.
+
+    Returns:
+        The module.
+
+    Raises:
+        ValueError: The module or one of its imports cannot load.
+    """
+    if str(VALIDATION) not in sys.path:
+        sys.path.insert(0, str(VALIDATION))
+    try:
+        return importlib.import_module("skill_rewrite_skills")
+    except ImportError as exc:
+        msg = f"the rewrite gate cannot load ({exc}); run the runner with `uv run python`"
+        raise ValueError(msg) from exc
 
 
 def _git(repo: Path, *args: str, stdin: str = "") -> str:
-    """Run one git command in *repo* and return its standard output.
-
-    This uses the standard library only. The runner guard runs under a bare interpreter before
-    any dependency is installed, so it may not import the rewrite gate (which imports PyYAML).
+    """Run one git command in *repo* through the `Git` reader of the rewrite gate.
 
     Returns:
-        The standard output, decoded as UTF-8 with replacement.
+        The standard output.
 
     Raises:
-        ValueError: Git cannot start, times out, or exits non-zero.
+        ValueError: The gate cannot load, or git cannot start, times out, or exits non-zero.
     """
-    argv = ["git", "-C", str(repo), *args]
+    skills = _gate_git()
     try:
-        done = subprocess.run(
-            argv,
-            input=stdin.encode("utf-8"),
-            capture_output=True,
-            timeout=_GIT_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        msg = f"git {' '.join(args)} failed: {exc}"
-        raise ValueError(msg) from exc
-    if done.returncode != 0:
-        detail = done.stderr.decode("utf-8", errors="replace").strip()
-        msg = f"git {' '.join(args)} exited {done.returncode}: {detail}"
-        raise ValueError(msg)
-    return done.stdout.decode("utf-8", errors="replace")
+        return str(skills.Git(repo).text(*args, stdin=stdin.encode("utf-8") if stdin else None))
+    except skills.GitError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def read_hash(repo: Path, ref: str = "HEAD", *, trust: bool = False) -> tuple[str, int]:
