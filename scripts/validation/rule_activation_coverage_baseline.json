@@ -32,7 +32,6 @@
     "fix-markdown-fences",
     "git-advanced-workflows",
     "github-url-intercept",
-    "golden-principles",
     "memory-gate",
     "memory-maintenance",
     "memory-reflexion",
@@ -53,10 +52,7 @@
     "spec-generator",
     "steering-matcher",
     "stuck-detection",
-    "style-enforcement",
-    "taste-lints",
     "using-serena-symbols",
-    "validation-authority",
     "windows-image-updater",
     "work-operating-model",
     "world-model-diagnostic"

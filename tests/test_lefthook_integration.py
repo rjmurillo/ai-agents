@@ -72,7 +72,7 @@ POLICY_SUPPORT_FILES = (
     "scripts/validation/__init__.py",
     "scripts/validation/validate_review_marker.py",
     "build/scripts/validate_plugin_version_bump.py",
-    ".claude/skills/security-detection/detect_infrastructure.py",
+    ".claude/skills/review/scripts/detect_infrastructure.py",
 )
 
 

@@ -1,6 +1,6 @@
 ---
 name: roadmap
-description: CEO of the product, strategic product owner who defines what to build and why with outcome-focused vision. Creates epics, prioritizes by business value using RICE and KANO frameworks, guards against strategic drift. Use when you need direction, outcomes over outputs, sequencing by dependencies, or user-value validation.
+description: Product strategy owner. Creates epics, prioritizes by RICE and KANO, sequences by dependencies, and guards against strategic drift. Use for direction and outcome-focused vision.
 ---
 
 # Roadmap Agent

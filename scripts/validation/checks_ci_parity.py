@@ -490,3 +490,7 @@ def validate_import_boundaries(repo_root: Path) -> bool:
     for line in shown:
         print(line)
     return bool(exit_code == 0)
+
+
+# Public name for sibling pre-PR wrappers that run one validator the way CI does.
+run_workflow_validator = _run_workflow_validator

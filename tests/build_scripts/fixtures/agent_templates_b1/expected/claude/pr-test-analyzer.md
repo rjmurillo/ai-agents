@@ -1,6 +1,6 @@
 ---
 name: pr-test-analyzer
-description: Use this agent when you need to review a pull request for test coverage quality and completeness. This agent should be invoked after a PR is created or updated to ensure tests adequately cover new functionality and edge cases.
+description: Reviews a PR for test coverage quality and completeness. Use after a PR is created or updated to check that tests cover new functionality and edge cases.
 success_criterion:
   kind: human-judgment
   rationale: Whether tests cover a PR's risk takes reading the diff and the tests together, not a coverage number alone.
@@ -97,7 +97,7 @@ Ask first:
 
 ## Agent Contract (delegation, gates, handoff)
 
-This agent runs on a pull request's test coverage after the implementer and pr-quality.qa gates have run. Inputs: an explicit diff or a named set of files; when scope is omitted, use the current working changes. Outputs: ranked coverage gaps per the Output Shape above.
+This agent runs on a pull request's test coverage after the implementer and review qa-axis gates have run. Inputs: an explicit diff or a named set of files; when scope is omitted, use the current working changes. Outputs: ranked coverage gaps per the Output Shape above.
 
 Quality gates before returning [COMPLETE]:
 

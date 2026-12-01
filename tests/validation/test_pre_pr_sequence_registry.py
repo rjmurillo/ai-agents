@@ -115,6 +115,7 @@ EXPECTED_ORDER: tuple[str, ...] = (
     "Passive Context Budget",
     "Skillbook Validation",
     "Skill Description Budget",
+    "Agent Description Budget",
     "Import Boundaries",
     "Closure Manifest (advisory)",
     "Placeholder Identity",

@@ -88,6 +88,14 @@ def purge_bytecode(root: Path) -> None:
             shutil.rmtree(pycache)
 
 
+def apply_mutant(original: bytes, old: bytes, new: bytes) -> bytes:
+    """Replace the one occurrence of ``old``; raise ``PATTERN-AMBIGUOUS`` for zero or many."""
+    count = original.count(old)
+    if count != 1:
+        raise ValueError(f"PATTERN-AMBIGUOUS: {count} matches, need exactly 1: {old!r}")
+    return original.replace(old, new, 1)
+
+
 def _snapshot_targets(repo_root: Path, targets: Sequence[Path | str]) -> tuple[TargetSnapshot, ...]:
     if not targets:
         raise MutationWorkspaceError("at least one mutation target is required")

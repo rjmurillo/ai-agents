@@ -139,32 +139,6 @@ PROMPTS: dict[str, list[dict[str, str]]] = {
             "expected": "Decompose into assumptions. Verify independently. Look for hidden coupling, single points of failure, reversibility.",
         },
     ],
-    "golden-principles": [
-        {
-            "prompt": "A class has 15 public methods. What code quality issue and how to fix?",
-            "expected": "Low cohesion. Too many responsibilities. Split by SRP. One reason to change.",
-        },
-        {
-            "prompt": "Explain programming by intention with a concrete example.",
-            "expected": "Sergeant methods direct workflow via well-named private methods. Public method reads like intent, not implementation.",
-        },
-        {
-            "prompt": "Duplicate validation logic in 3 controllers. Should I extract it?",
-            "expected": "DRY applies. Extract. But verify true duplication (same concept) not coincidental similarity.",
-        },
-        {
-            "prompt": "How do I know if my code violates Open-Closed Principle?",
-            "expected": "Adding requirement requires modifying existing code instead of extending. Strategy makes code open-closed.",
-        },
-        {
-            "prompt": "What's the relationship between testability and encapsulation?",
-            "expected": "Hard to test indicates poor encapsulation, tight coupling, Law of Demeter violation. Testability is a design signal.",
-        },
-        {
-            "prompt": "When is it acceptable to violate Separation of Concerns?",
-            "expected": "Cross-cutting concerns (logging, auth, caching). Use aspects/middleware. Never for business logic.",
-        },
-    ],
     "threat-modeling": [
         {
             "prompt": "How does defense in depth apply to a web API with a database backend?",

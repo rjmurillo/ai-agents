@@ -138,7 +138,8 @@ SECURITY_PASSING_VERDICTS = frozenset({"PASS", "COMPLIANT"})
 # LOCAL_AXES copies select_axes.py:55 (canonical source, review skill scripts/
 # select_axes.py) verbatim:
 #   LOCAL_AXES = ("code-qualities-assessment", "doc-accuracy", "golden-principles", "taste-lints")
-# These are sibling skills run with ``Skill(skill=...)``. A test locks the two
+# The first two are skills run with ``Skill(skill=...)``; the last two are review
+# resources. A test locks the two
 # tuples together. ``correctness`` is the always-on step 4c pass named in the
 # review skill's SKILL.md ("Always-on correctness pass"); /review reports it on
 # every run, so a marker may list it. This copy is stricter than select_axes.py

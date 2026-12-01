@@ -61,9 +61,6 @@
       "research": [
         "research this topic"
       ],
-      "security-detection": [
-        "did I touch security-critical files"
-      ],
       "security-scan": [
         "scan for command injection"
       ],

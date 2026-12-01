@@ -13,8 +13,8 @@ Two axis families stay in separate output fields, because they load
 differently and conflating them misloads a caller-pinned local axis.
 **Canonical axes** are discovered from ``references/*.md`` and dispatched with
 the ``{stem}`` agent (Claude Code: ``Task``) using ``references/{stem}.md`` as the system
-prompt.  **Local-only skill axes** (see ``LOCAL_AXES``) are sibling skills
-invoked with ``Skill(skill="{name}")``; none has a ``references/{name}.md``
+prompt.  **Local-only axes** (see ``LOCAL_AXES``) run by name: the first two as
+``Skill(skill="{name}")``, the last two from ``resources/{name}.md``; none has a ``references/{name}.md``
 file, so a local axis in the canonical list resolves to a path that does not
 exist.  ``spec-compliance`` is the Stage-1 gate: it always runs, is never
 reported here, and is excluded from the canonical candidate set.
@@ -54,7 +54,7 @@ STAGE1_AXIS = "spec-compliance"
 # One general review always runs (issue #4981 acceptance criterion 2).
 ALWAYS_ON_CANONICAL = ("analyst",)
 
-# Sibling skills invoked with Skill(skill=...), not references/{stem}.md.
+# Run by name (Skill(skill=...) or resources/{name}.md), not references/{stem}.md.
 LOCAL_AXES = ("code-qualities-assessment", "doc-accuracy", "golden-principles", "taste-lints")
 
 # Every suffix either local scanner reads, plus the ones only the canonical
@@ -309,7 +309,7 @@ def _has_contiguous_segments(segments: list[str], marker: tuple[str, ...]) -> bo
 def _is_toolkit_artifact_path(path: str) -> bool:
     """Classify a path as toolkit governance, mirroring the GP scanner's domain.
 
-    Canonical source: `.claude/skills/golden-principles/scripts/scan_principles.py`,
+    Canonical source: `.claude/skills/review/scripts/scan_principles.py`,
     function `_is_applicable`. Its contract, quoted verbatim:
 
         suffix = Path(filepath).suffix
@@ -431,7 +431,7 @@ _ASSESS_SUFFIXES = frozenset(
         ".psd1",
     }
 )
-# Canonical source: .claude/skills/taste-lints/scripts/taste_lints.py, set
+# Canonical source: .claude/skills/review/scripts/taste_lints.py, set
 # `SCANNABLE_EXTENSIONS`, read through `Path(filepath).suffix in
 # SCANNABLE_EXTENSIONS`. No case folding there, so this mirror does not fold
 # either. Divergence: none. The canonical set has no entry for TypeScript,
@@ -496,7 +496,7 @@ def _taste_lints_reads(path: str) -> bool:
     """Return True when taste_lints.py would scan *path*.
 
     Mirrors `SCANNABLE_EXTENSIONS` in
-    `.claude/skills/taste-lints/scripts/taste_lints.py`; see the constant above
+    `.claude/skills/review/scripts/taste_lints.py`; see the constant above
     for the quoted contract and the divergence note.
     """
     return _suffix(path) in _TASTE_LINT_SUFFIXES
@@ -537,7 +537,7 @@ def _routes_doc_accuracy_by_combination(paths: Sequence[str]) -> list[str]:
 def _golden_principles_reads(path: str) -> bool:
     """Return True when the GP scanner would treat *path* as applicable.
 
-    Canonical source: `.claude/skills/golden-principles/scripts/scan_principles.py`,
+    Canonical source: `.claude/skills/review/scripts/scan_principles.py`,
     function `_is_applicable`, quoted verbatim in `_is_toolkit_artifact_path`
     above. Markers come from `scan_principles_core.py`: `.claude/skills/`,
     `.claude/agents/`, `.github/workflows/`, matched as contiguous components

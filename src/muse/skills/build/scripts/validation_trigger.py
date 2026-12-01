@@ -5,9 +5,9 @@
 generated mirror of one, or a baseline snapshot. Nothing before Phase 3 asks
 who owns the failing check first. This script decides, from verified changed
 paths and diff effects, whether the change needs the provenance-and-authority
-gate (`evidence-provenance` then `validation-authority`) before Phase 3 edits
-anything. It is a pure function of its arguments, so the same change always
-gets the same decision.
+gate (`evidence-provenance` then the `test` skill's `validation-authority`
+reference) before Phase 3 edits anything. It is a pure function of its
+arguments, so the same change always gets the same decision.
 
 A **path cue** flags a path that plausibly changes validation semantics on
 its own: validator code, a ratchet or baseline file, a known validator config
@@ -233,7 +233,7 @@ def resolve_generated_roots(repo_root: Path) -> _GeneratedRoots:
 def classify_path(path: str, repo_root: Path, roots: _GeneratedRoots | None = None) -> list[str]:
     """Return the path cues matching ``path`` alone (see module docstring).
 
-    Used by ``validation-authority``'s ``validation_record.py`` to check
+    Used by the ``test`` skill's ``validation_record.py`` to check
     "every path the trigger would flag" (DESIGN-039 Record rule 8) without
     duplicating the cue definitions in a second module.
     """

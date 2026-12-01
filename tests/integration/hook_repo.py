@@ -69,7 +69,7 @@ PRE_PUSH_JOBS = (
 # Every file a kept job imports. A missing sibling fails here with
 # ModuleNotFoundError, which is the roster doing its job.
 SUPPORT_FILES = (
-    ".claude/skills/security-detection/detect_infrastructure.py",
+    ".claude/skills/review/scripts/detect_infrastructure.py",
     "build/scripts/__init__.py",
     "build/scripts/validate_plugin_version_bump.py",
     "scripts/__init__.py",
