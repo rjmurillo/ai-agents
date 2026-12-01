@@ -1,7 +1,7 @@
 ---
 name: security-review
 version: 0.1.1
-description: "Inline security review of a diff or snippet: threat model, CWE/CVE-scored risk, verdict. Also use when editing a GitHub Actions workflow, lefthook config, .env or secrets file, Auth directory, or security benchmarks. Do NOT use for STRIDE system analysis (use threat-modeling), deciding if review is warranted (use security-detection), or the pre-push gate (use pr-quality)."
+description: "Inline review of a diff or snippet: threat model, CWE/CVE risk, verdict. Use for a sensitive file edit. Do NOT use for STRIDE (use threat-modeling) or triage (use security-detection)."
 license: Apache-2.0
 ---
 

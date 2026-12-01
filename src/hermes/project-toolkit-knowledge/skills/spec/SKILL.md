@@ -1,7 +1,7 @@
 ---
 name: spec
 version: 1.0.0
-description: "Turn a problem into testable requirements with acceptance criteria via a first-principles gate, prior-art gate, and PRD schema. Use when you say `spec this out`, `what should we build`, or `define the requirements`, before plan. Do NOT use to sequence milestones (use plan), write code (use build), or emit REQ/DESIGN/TASK files (use spec-generator, which this invokes)."
+description: "Turn a problem into testable requirements/acceptance criteria with first-principles/prior-art gates. Use for `spec this out` or define requirements. Do NOT use REQ/DESIGN/TASK (use spec-generator)."
 license: Apache-2.0
 argument-hint: problem-statement-or-issue-number
 user-invocable: true

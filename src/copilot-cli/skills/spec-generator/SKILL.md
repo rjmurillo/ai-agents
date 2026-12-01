@@ -1,7 +1,7 @@
 ---
 name: spec-generator
 version: 1.0.1
-description: "Turn feature descriptions into 3-tier specs (Requirements, Design, Tasks) in EARS syntax. Use when you say \"generate spec\", \"formalize requirements\", or \"create requirements/design/tasks\". Do NOT use to decide what to build or run the gates before it (use spec, which invokes this) or to audit a spec for ambiguity (use requirements-interview)."
+description: "Turn feature descriptions into Requirements, Design, and Tasks specs in EARS syntax. Use for \"generate spec\" or formalize requirements. Do NOT use for deciding what to build (use spec)."
 license: Apache-2.0
 user-invocable: true
 metadata:
