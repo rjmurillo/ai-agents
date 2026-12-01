@@ -17,6 +17,10 @@ generated agent files (`src/claude/agents`) and two limits:
 
 The agent files are generated from `templates/agents`. Never edit one by hand.
 
+The gate measures the Claude Code listing (`src/claude/agents`). The Copilot CLI and
+VS Code trees come from the same templates, and `tests/test_agent_description_budget.py`
+also holds each of them to the per-agent cap.
+
 Exit codes (AGENTS.md): 0 ok, 1 over budget, 2 config (bad budget file, root
 missing, no agents with a description).
 """
@@ -105,6 +109,11 @@ def load_agent_budget(path: Path) -> AgentBudget:
         raise BudgetFileError(message) from exc
     fields = require_object("budget file", data)
     cap = cap_check.parse_description_cap(fields.get("description_cap"))
+    if cap.grandfathered:
+        message = (
+            f"budget file {path}: nothing is grandfathered, drop description_cap.grandfathered"
+        )
+        raise BudgetFileError(message)
     root = fields.get("root")
     total = fields.get("max_total_chars")
     if not isinstance(root, str) or not root:
@@ -133,10 +142,13 @@ def _measure(agent_md: Path) -> AgentDescription | None:
     )
 
 
-# Measure every `<root>/*.md` with a usable description, sorted by file name.
-def measure_agents(root: Path) -> list[AgentDescription]:
-    measured = (_measure(agent_md) for agent_md in sorted(root.glob("*.md")))
-    return [agent for agent in measured if agent is not None]
+# Measure every `<root>/*.md`, sorted by file name. Returns the measured agents and the
+# names of files with no usable description (unreadable, bad frontmatter, or empty).
+def measure_agents(root: Path) -> tuple[list[AgentDescription], list[str]]:
+    paths = sorted(root.glob("*.md"))
+    measured = [(path, _measure(path)) for path in paths]
+    agents = [agent for _, agent in measured if agent is not None]
+    return agents, [path.name for path, agent in measured if agent is None]
 
 
 # Apply the per-agent cap (nothing grandfathered, ceiling 0) and the total ceiling.
@@ -152,7 +164,12 @@ def _load(path: Path) -> tuple[AgentBudget, list[AgentDescription]]:
     if not root.is_dir():
         message = f"budget root {budget.root} is not a directory at {root}"
         raise BudgetFileError(message)
-    agents = measure_agents(root)
+    agents, unmeasured = measure_agents(root)
+    if unmeasured:
+        # A file the gate cannot measure would escape the cap and the total, so fail.
+        names = ", ".join(unmeasured)
+        message = f"budget root {budget.root} has agent file(s) with no usable description: {names}"
+        raise BudgetFileError(message)
     if not agents:
         message = f"budget root {budget.root} has no agents with a description"
         raise BudgetFileError(message)
@@ -162,7 +179,10 @@ def _load(path: Path) -> tuple[AgentBudget, list[AgentDescription]]:
 def _fix_lines(max_chars: int) -> list[str]:
     cut = f"    1. Cut each named description to {max_chars} chars or fewer. {EDIT_HINT}"
     check = f"    2. Check before you push: `{LOCAL_COMMAND}`"
-    never = "    Never raise `max_total_chars` or `description_cap.max_chars`."
+    never = (
+        "    Never raise `description_cap.max_chars`. Raise `max_total_chars` only with a "
+        "reviewed reason in the same PR."
+    )
     return ["  How to fix:", cut, check, never]
 
 
@@ -214,11 +234,14 @@ def _tighten(path: Path, result: BudgetResult) -> int:
     if not result.passed:
         print("error: --tighten needs a passing tree; run without it first", file=sys.stderr)
         return EXIT_OVER_BUDGET
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if result.total_chars < data["max_total_chars"]:
+    if result.total_chars < result.budget.max_total_chars:
+        data = json.loads(path.read_text(encoding="utf-8"))
         data["max_total_chars"] = result.total_chars
         text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-        path.write_text(text, encoding="utf-8", newline="\n")
+        # Write beside the file, then replace, so an interrupted write cannot truncate it.
+        staged = path.with_name(path.name + ".tmp")
+        staged.write_text(text, encoding="utf-8", newline="\n")
+        staged.replace(path)
         print(f"tightened {path}: max_total_chars is now {result.total_chars}")
     else:
         print(f"{path} already at the measured total of {result.total_chars} chars")
@@ -247,7 +270,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Gate the shipped agent descriptions: per-agent cap and a total ratchet."
     )
-    parser.add_argument("--budget-file", type=Path, default=DEFAULT_BUDGET_FILE)
+    parser.add_argument("--budget-file", type=Path, default=_REPO_ROOT / DEFAULT_BUDGET_FILE)
     parser.add_argument("--top", type=int, default=10, help="Largest descriptions to list.")
     parser.add_argument(
         "--tighten", action="store_true", help="Lower max_total_chars to the measured total."

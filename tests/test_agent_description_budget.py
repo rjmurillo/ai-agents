@@ -88,18 +88,35 @@ def test_total_over_ceiling_fails(tmp_path, monkeypatch, capsys) -> None:
     _has(capsys.readouterr().err, "1 chars over the ceiling")
 
 
-def test_a_grandfather_entry_in_the_file_does_not_excuse_an_over_cap_agent(
-    tmp_path, monkeypatch
-) -> None:
+def test_a_grandfather_entry_in_the_file_is_a_config_error(tmp_path, monkeypatch, capsys) -> None:
     text = "y" * (_CAP + 1)
     recorded = {"wordy": fingerprint(text)}
     path = _repo(tmp_path, monkeypatch, {"wordy": text}, total=_ROOMY, grandfathered=recorded)
-    _same(budget.run_budget_file(path), budget.EXIT_OVER_BUDGET)
+    _same(budget.run_budget_file(path), budget.EXIT_CONFIG)
+    _has(capsys.readouterr().err, "nothing is grandfathered")
 
 
-def test_agent_without_a_description_is_skipped(tmp_path, monkeypatch) -> None:
+def test_agent_without_a_description_is_a_config_error(tmp_path, monkeypatch, capsys) -> None:
     path = _repo(tmp_path, monkeypatch, {"a": "x" * 50, "bare": None}, total=50)
-    _same(budget.run_budget_file(path), budget.EXIT_OK)
+    _same(budget.run_budget_file(path), budget.EXIT_CONFIG)
+    _has(capsys.readouterr().err, "bare.md")
+
+
+def test_unreadable_frontmatter_is_a_config_error(tmp_path, monkeypatch, capsys) -> None:
+    path = _repo(tmp_path, monkeypatch, {"a": "x" * 50}, total=50)
+    (tmp_path / _ROOT / "broken.md").write_text("no frontmatter here\n", encoding="utf-8")
+    _same(budget.run_budget_file(path), budget.EXIT_CONFIG)
+    _has(capsys.readouterr().err, "broken.md")
+
+
+def test_agent_without_a_name_is_named_after_its_file(tmp_path, monkeypatch, capsys) -> None:
+    path = _repo(tmp_path, monkeypatch, {}, total=_ROOMY)
+    root = tmp_path / _ROOT
+    root.mkdir(parents=True)
+    body = f"---\ndescription: {'y' * 300}\n---\nbody\n"
+    (root / "stemmed.md").write_text(body, encoding="utf-8")
+    _same(budget.run_budget_file(path), budget.EXIT_OVER_BUDGET)
+    _has(capsys.readouterr().err, "stemmed: 300 chars")
 
 
 def test_tighten_lowers_the_total_to_the_measured_value(tmp_path, monkeypatch, capsys) -> None:
@@ -123,6 +140,28 @@ def test_tighten_refuses_a_failing_tree(tmp_path, monkeypatch, capsys) -> None:
     _same(budget.run_budget_file(path, tighten=True), budget.EXIT_OVER_BUDGET)
     _same(path.read_text(encoding="utf-8"), before)
     _has(capsys.readouterr().err, "--tighten needs a passing tree")
+
+
+def test_more_than_ten_violations_are_summarized(tmp_path, monkeypatch, capsys) -> None:
+    agents = {f"wordy{n:02d}": "y" * (_CAP + 1) for n in range(12)}
+    path = _repo(tmp_path, monkeypatch, agents, total=_ROOMY)
+    _same(budget.run_budget_file(path), budget.EXIT_OVER_BUDGET)
+    _has(capsys.readouterr().err, "and 2 more")
+
+
+def test_passing_tree_below_the_ceiling_suggests_tightening(tmp_path, monkeypatch, capsys) -> None:
+    path = _repo(tmp_path, monkeypatch, {"a": "x" * 100}, total=150)
+    _same(budget.run_budget_file(path), budget.EXIT_OK)
+    _has(capsys.readouterr().out, "Lower it with `--tighten`")
+
+
+def test_total_over_ceiling_lists_the_largest_descriptions(tmp_path, monkeypatch, capsys) -> None:
+    path = _repo(tmp_path, monkeypatch, {"small": "x" * 10, "big": "y" * 150}, total=100)
+    _same(budget.run_budget_file(path, top=1), budget.EXIT_OVER_BUDGET)
+    err = capsys.readouterr().err
+    _has(err, "150 chars  big")
+    if "small" in err:
+        pytest.fail(f"expected only the largest description in {err!r}")
 
 
 def test_json_output_reports_totals_and_violations(tmp_path, monkeypatch, capsys) -> None:
@@ -176,3 +215,13 @@ def test_live_agent_descriptions_fit_the_committed_budget(capsys) -> None:
     code = budget.run_budget_file(_LIVE_BUDGET)
     out = capsys.readouterr()
     _same((code, out.err), (budget.EXIT_OK, ""))
+
+
+@pytest.mark.parametrize("mirror", ["src/copilot-cli/agents", "src/vs-code-agents"])
+def test_mirror_trees_hold_the_same_per_agent_cap(mirror) -> None:
+    """The Claude listing is gated; the mirrors come from the same templates."""
+    agents, _ = budget.measure_agents(_REPO / mirror)
+    over = [f"{a.name}: {a.chars}" for a in agents if a.chars > _CAP]
+    if not agents:
+        pytest.fail(f"no agent descriptions found under {mirror}")
+    _same(over, [])
