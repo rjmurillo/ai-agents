@@ -206,7 +206,7 @@ Thesis: a correction seen once should become a gated guard, not a memory that
 decays. ADR-097 retired every tool-call hook, and ADR-084 retired the `EVENT=`
 telemetry emitter and the guard classifier. No producer or consumer exists today.
 Live parts: Detect via `reflect`, Log via Serena memories, Graduate via the
-skillbook agent, retrieval via `memory` and `memory-search`.
+`skillbook` CLI, retrieval via `memory` and `memory-search`.
 
 Open step: add a calibration gate to Graduate. Replay a candidate guard against
 roughly the last 5 real PRs and show it fires where it should (recipe in

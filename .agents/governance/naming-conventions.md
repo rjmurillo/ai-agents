@@ -203,7 +203,7 @@ These artifacts use type prefixes for categorization without sequential numberin
 
 ### Skill Pattern
 
-**Used by**: skillbook agent
+**Used by**: the `skillbook` CLI
 
 | Element | Format | Example |
 |---------|--------|---------|

@@ -14,7 +14,7 @@ There is no calendar entry and no every-session run.
 
 ## When not to use it
 
-- You want the learnings written to the skill store: use [`skillbook`](skillbook.md) instead. This agent returns batches for it.
+- You want the learnings written to the skill store: use the [`memory`](../skills/memory.md) skill instead. This agent returns batches for it.
 - You want the retrospective as a skill workflow: use the [`retrospective`](../skills/retrospective.md) skill instead.
 - You want a quick reflection on a session: use the [`reflect`](../skills/reflect.md) skill instead.
 
@@ -44,7 +44,7 @@ A retrospective document saved in `.project-toolkit/retrospective/` as `YYYY-MM-
 
 1. The learnings and recommended skill updates.
 2. The `Findings for the owner` table, with Blocker rows first.
-3. A recommendation to route to `skillbook` for persistence, when it applies.
+3. A recommendation to route to the `memory` skill for persistence, when it applies.
 
 Each learning is scored 0 to 100 percent for atomicity and tied to execution evidence such as tool calls, timestamps, and outcomes. Every insight links to a specific artifact.
 
@@ -81,7 +81,7 @@ The agent runs the `prose-self-check` skill on prose artifacts. It cannot delega
 
 | Target | When | Purpose |
 | --- | --- | --- |
-| `skillbook` | Learnings ready | Store skills |
+| `memory` | Learnings ready | Store skills |
 | `implementer` | Coding skill found | Apply next time |
 | `milestone-planner` | Process improvement | Update approach |
 | `architect` | Design insight | Update guidance |
@@ -107,7 +107,7 @@ retrospective: analyze why main went red after PR 123, build the execution trace
 
 - [`retrospective`](../skills/retrospective.md): the skill that holds the references.
 - [`reflect`](../skills/reflect.md): a lighter reflection pass.
-- [`skillbook`](skillbook.md): persists the learnings.
+- [`memory`](../skills/memory.md): persists the learnings.
 - [`prose-self-check`](../skills/prose-self-check.md): audits the prose.
 - Source template: [`retrospective.shared.md`](../../templates/agents/retrospective.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

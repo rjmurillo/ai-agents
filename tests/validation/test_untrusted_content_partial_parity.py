@@ -68,7 +68,6 @@ _APPROVED_RESIDUE = frozenset(
         "templates/agents/code-reviewer.shared.md",
         "templates/agents/high-level-advisor.shared.md",
         "templates/agents/security.shared.md",
-        "templates/agents/skillbook.shared.md",
     }
 )
 

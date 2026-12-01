@@ -1,7 +1,7 @@
 """Planner delegations map to real agents and fall back when one is missing.
 
 Planner once named `developer`, `debugger` and `quality-reviewer`, which no
-template defines. They map to `implementer`, `debug`, `critic` (plan review),
+template defines. They map to `implementer`, `analyst`, `critic` (plan review),
 and `code-reviewer` (reconciliation and post-implementation review). Codex and
 Muse Code do not install read-only agents such as `comment-analyzer` and
 `code-reviewer`, so every planner SKILL.md carries the host-delegation
@@ -173,7 +173,7 @@ def test_delegation_form_has_no_mode_line() -> None:
 
 def test_delegation_form_lists_only_real_agents() -> None:
     text = _executor_outputs()["execution step 1"]
-    assert "<agent>@agent-[implementer|debug|qa|code-reviewer]</agent>" in text
+    assert "<agent>@agent-[implementer|analyst|qa|code-reviewer]</agent>" in text
 
 
 def test_qa_reconciliation_runs_sequentially() -> None:

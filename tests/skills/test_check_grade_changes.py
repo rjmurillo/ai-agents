@@ -28,7 +28,7 @@ def sample_grades() -> dict:
     """Build a sample grades payload with stable, degrading, and improving domains."""
     return {
         "generated_at": "2026-03-07T00:00:00+00:00",
-        "grading_agent": "quality-auditor",
+        "grading_agent": "quality-grades",
         "domains": [
             {
                 "domain": "security",

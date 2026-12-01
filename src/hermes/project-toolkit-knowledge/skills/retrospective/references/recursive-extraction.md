@@ -7,7 +7,7 @@ section of the artifact. The templates below are verbatim from the former agent 
 
 ---
 
-Transform session learnings into persistent Serena memories using skillbook agent. Continue recursively until all novel learnings worthy of bootstrapping an amnesiac are exhausted.
+Transform session learnings into persistent Serena memories using the `memory` skill. Continue recursively until all novel learnings worthy of bootstrapping an amnesiac are exhausted.
 
 ## Purpose
 

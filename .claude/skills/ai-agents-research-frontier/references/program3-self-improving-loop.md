@@ -11,7 +11,7 @@ Facts checked at 42e409325 on 2026-10-31. Issue #1345 is the origin.
 
 ## Live parts
 
-- Detect via the `reflect` skill. Log via Serena observation memories. Graduate via the skillbook agent.
+- Detect via the `reflect` skill. Log via Serena observation memories. Graduate via the `skillbook` CLI.
 - Retrieve corrections and topical memories explicitly through `memory` or `memory-search`. The advisory correction-applier and topical-memory-injection hooks were deleted (issue #3184).
 - `memory-reflexion` (ADR-063) extracts episodes. ADR-089 removed its derived causal graph for having no reader.
 

@@ -660,7 +660,7 @@ Prioritize it against existing roadmap items.
 - Skill recommendations (ADD/UPDATE/TAG/REMOVE)
 - Process improvements
 
-**Delegates To**: skillbook (via orchestrator)
+**Delegates To**: None (returns learnings to orchestrator)
 
 **Called By**: orchestrator
 
@@ -715,42 +715,6 @@ implementation from previous sessions.
 
 ---
 
-#### skillbook
-
-**File**: `src/claude/agents/skillbook.md`
-
-**Role**: Manages learned strategies and patterns
-
-**Specialization**: Skill storage, deduplication, quality gates
-
-**Input**:
-- Reflection with pattern, evidence, recommendation
-- Skill update requests
-
-**Output**:
-- Skill entity creation/update
-- Deduplication results
-- Quality validation
-
-**Delegates To**: None (returns to orchestrator)
-
-**Called By**: orchestrator (after retrospective)
-
-**When to Use**:
-- After retrospective analysis
-- Persisting proven strategies
-- Removing harmful patterns
-
-**Example Invocation**:
-```text
-@skillbook Add skill from retrospective:
-## Pattern: Use /m:1 flag for CI builds
-## Evidence: Reduced file locking errors by 100%
-## Recommendation: ADD
-```
-
----
-
 ## 2.5 Agent Coordination
 
 ### Overview
@@ -800,8 +764,8 @@ meanings:
 |------|---------|----------|
 | `strategic` | Sets direction, arbitrates priority, owns design authority | high-level-advisor, architect, roadmap, independent-thinker |
 | `coordinator` | Routes work, sequences plans, aggregates parallel results | orchestrator, milestone-planner, critic |
-| `executor` | Produces the change: code, tests, deployment, fixes | implementer, qa, devops, security, debug |
-| `support` | Supplies research, documentation, and context to any caller | analyst, explainer, task-decomposer, skillbook, retrospective |
+| `executor` | Produces the change: code, tests, deployment, fixes | implementer, qa, devops, security |
+| `support` | Supplies research, documentation, and context to any caller | analyst, explainer, task-decomposer, retrospective |
 
 `role` is descriptive metadata consumed by `build/generate_agent_catalog.py`
 (the catalog's Role column) and `scripts/openclaw_bridge.py` (the OpenClaw
@@ -1031,11 +995,10 @@ For capturing institutional knowledge.
 ```mermaid
 flowchart TD
     A[Task Completion] --> B[retrospective]
-    B -->|Analyze| C[skillbook]
-    C -->|Persist| D([Complete])
+    B -->|Persist via memory skill| D([Complete])
 ```
 
-**Agents**: `orchestrator → retrospective → skillbook`
+**Agents**: `orchestrator → retrospective`
 
 **Use When**: After task completion, failures, session end
 
@@ -1239,7 +1202,7 @@ Skills extracted from retrospectives are stored with:
 | `.project-toolkit/security/` | Threat models | security |
 | `.project-toolkit/sessions/*.json` | Historical session context (creation discontinued) | memory |
 | `.project-toolkit/sessions/handoffs/` | Active per-issue continuity records | all agents |
-| `.project-toolkit/skills/` | Skill files | skillbook |
+| `.project-toolkit/skills/` | Skill files | memory |
 | `.project-toolkit/specs/requirements/` | EARS requirements (Phase 1+) | spec-generator |
 | `.project-toolkit/specs/design/` | Design documents (Phase 1+) | architect |
 | `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | task-decomposer |
@@ -1721,7 +1684,6 @@ When work cannot proceed:
 | independent-thinker | opus | Deep analysis |
 | memory | sonnet | Simple operations |
 | retrospective | sonnet | Learning extraction |
-| skillbook | sonnet | Skill management |
 | devops | sonnet | Infrastructure |
 | roadmap | opus | Strategic vision |
 | security | opus | Thorough review |

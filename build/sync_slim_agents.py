@@ -172,7 +172,6 @@ SLIMMED_AGENTS: tuple[str, ...] = (
     "milestone-planner",
     "orchestrator",
     "roadmap",
-    "skillbook",
 )
 
 

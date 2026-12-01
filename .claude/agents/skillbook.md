@@ -1,1 +1,0 @@
-../../src/claude/agents/skillbook.md

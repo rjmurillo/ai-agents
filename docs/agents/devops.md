@@ -14,7 +14,6 @@ The `devops` agent designs and maintains CI/CD pipelines, build automation, and 
 - You need application code written: use [`implementer`](implementer.md) instead.
 - You need a security review of the pipeline: use [`security`](security.md) instead.
 - You need an architecture decision on infrastructure: use [`architect`](architect.md) instead.
-- You need to audit dependencies for vulnerabilities: use [`dependency-auditor`](dependency-auditor.md) instead.
 
 ## Quick start
 
@@ -95,6 +94,5 @@ devops: review .github/workflows, list steps without SHA pins or caching, propos
 - [`implementer`](implementer.md): builds on the finished pipeline.
 - [`security`](security.md): reviews pipeline security.
 - [`qa`](qa.md): sets up test infrastructure with you.
-- [`dependency-auditor`](dependency-auditor.md): runs dependency scans in CI.
 - Source template: [`devops.shared.md`](../../templates/agents/devops.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

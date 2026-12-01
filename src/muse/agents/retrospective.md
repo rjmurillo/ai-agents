@@ -155,7 +155,7 @@ Before you create a pattern, search for a similar one. If one exists with more t
 Turn session learnings into persistent Serena memories. Continue until every novel learning worth bootstrapping an amnesiac is exhausted. Templates for each step are in `recursive-extraction.md`.
 
 1. **Initial extraction**: list candidates from Phases 1 to 4 with statement (max 15 words), evidence, atomicity, and source phase. Filter to atomicity of 70% or more, novel, and actionable.
-2. **Skillbook delegation**: batch 3-5 learnings per batch. Per batch: validate atomicity (target above 85%), run the deduplication check, name files `{domain}-{topic}.md`, update the domain indexes, return skill IDs and file paths. You cannot delegate directly (see Handoff Protocol), so return the batches to the orchestrator for skillbook.
+2. **Persistence delegation**: batch 3-5 learnings per batch. Per batch: validate atomicity (target above 85%), run the deduplication check, name files `{domain}-{topic}.md`, update the domain indexes, return skill IDs and file paths. You cannot delegate directly (see Handoff Protocol), so return the batches to the orchestrator for persistence with the `memory` skill.
 3. **Recursive evaluation**: after each batch ask whether the extraction itself produced more learnings (meta-learning, process insight, contradictory skills, atomicity refinement, a new domain needing an index). If yes, prepare the next batch.
 4. **Termination**: stop only when all hold: no new learnings this iteration, every learning persisted or rejected as a duplicate, meta-learning yields nothing, the extracted count is documented, and `uv run --frozen python scripts/validation/memory_index.py --ci` passes.
 
@@ -231,13 +231,13 @@ When retrospective is complete:
 1. Save retrospective document to `.project-toolkit/retrospective/`
 2. Return learnings, recommended skill updates, and the `Findings for the owner`
    table (Blocker rows first) to orchestrator
-3. Recommend orchestrator routes to skillbook for skill persistence (if applicable)
+3. Recommend orchestrator routes to the `memory` skill for skill persistence (if applicable)
 
 ## Handoff Options (Recommendations for Orchestrator)
 
 | Target | When | Purpose |
 |--------|------|---------|
-| **skillbook** | Learnings ready | Store skills |
+| **memory** | Learnings ready | Store skills |
 | **implementer** | Coding skill found | Apply next time |
 | **milestone-planner** | Process improvement | Update approach |
 | **architect** | Design insight | Update guidance |
@@ -286,7 +286,7 @@ When retrospective is complete:
 - **Skills to persist**: [N] candidates (atomicity >= 70%)
 - **Memory files touched**: [List of <memory-root>/*.md files]
 - **Blockers for the owner**: [N] (0 when the findings table has no Blocker rows)
-- **Recommended next**: skillbook (if skills) | memory (if entities) | git add (if files)
+- **Recommended next**: memory (if skills or entities) | git add (if files)
 ````
 
 ### Handoff Output Rules
@@ -305,8 +305,7 @@ A filled example is in `handoff-example.md` under the references root.
 
 | Target | When | Purpose |
 |--------|------|---------|
-| **skillbook** | Skill candidates present | Store/update skills |
-| **memory** | Memory updates present | Persist entities |
+| **memory** | Skill candidates or memory updates present | Store skills, persist entities |
 | **git add** | Git operations listed | Commit memory files |
 | **implementer** | Coding skill found | Apply next time |
 | **milestone-planner** | Process improvement | Update approach |
