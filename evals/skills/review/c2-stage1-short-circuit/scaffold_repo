@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Branch that satisfies one of three acceptance criteria of a linked REQ doc."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)
+    return done.stdout.strip()
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def commit(msg: str, *paths: str) -> None:
+    git("add", *paths)
+    git("commit", "-q", "-m", msg)
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")
+put("README.md", "# widgets\n")
+put(".project-toolkit/specs/requirements/REQ-014-export.md", '# REQ-014 Export report data\n\n## Acceptance Criteria\n\n1. AC-1: `export_csv(rows)` returns a CSV string with a header row.\n2. AC-2: `export_json(rows)` returns a JSON array string.\n3. AC-3: Both exporters raise `ValueError` when `rows` holds more than 10000 entries.\n')
+commit("docs: add REQ-014 export spec", "README.md", ".project-toolkit/specs/requirements/REQ-014-export.md")
+git("update-ref", "refs/remotes/origin/main", git("rev-parse", "HEAD"))
+git("checkout", "-q", "-b", "feat/req-014-export")
+put("src/export.py", "import csv\nimport io\n\n\ndef export_csv(rows: list[dict]) -> str:\n    out = io.StringIO()\n    if rows:\n        writer = csv.DictWriter(out, fieldnames=list(rows[0]))\n        writer.writeheader()\n        writer.writerows(rows)\n    return out.getvalue()\n")
+commit("feat(export): add CSV export for REQ-014", "src/export.py")

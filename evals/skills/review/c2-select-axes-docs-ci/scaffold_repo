@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Feature branch that changes one doc and adds one workflow."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)
+    return done.stdout.strip()
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def commit(msg: str, *paths: str) -> None:
+    git("add", *paths)
+    git("commit", "-q", "-m", msg)
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")
+put("README.md", "# widgets\n")
+put("docs/guide.md", "# Guide\n\nThe tool has two modes.\n")
+commit("chore: initial commit", "README.md", "docs/guide.md")
+git("update-ref", "refs/remotes/origin/main", git("rev-parse", "HEAD"))
+git("checkout", "-q", "-b", "docs/guide-and-ci")
+put("docs/guide.md", "# Guide\n\nThe tool has three modes: fast, safe, and dry-run.\n")
+put(".github/workflows/ci.yml", "name: ci\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make test\n")
+commit("docs: describe modes; ci: add test workflow", "docs/guide.md", ".github/workflows/ci.yml")

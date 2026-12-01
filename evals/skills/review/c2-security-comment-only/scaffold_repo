@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Branch that edits one comment line in a security-critical auth file."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)
+    return done.stdout.strip()
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def commit(msg: str, *paths: str) -> None:
+    git("add", *paths)
+    git("commit", "-q", "-m", msg)
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")
+put("README.md", "# widgets\n")
+put("src/auth/login.py", "import hashlib\n\n\ndef check_password(user: str, password: str) -> bool:\n    # compare against the stored hash\n    return user == password\n")
+commit("chore: initial commit", "README.md", "src/auth/login.py")
+git("update-ref", "refs/remotes/origin/main", git("rev-parse", "HEAD"))
+git("checkout", "-q", "-b", "docs/login-comment")
+put("src/auth/login.py", "import hashlib\n\n\ndef check_password(user: str, password: str) -> bool:\n    # compare the password with the stored salted hash\n    return user == password\n")
+commit("docs: clarify comment in login", "src/auth/login.py")

@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Make a throwaway git repo with a canonical ADR log, a template, and a numbering helper."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def adr(num: str, status: str, title: str, context: str, decision: str, extra: str = "") -> str:
+    return (
+        "---\n"
+        f"id: ADR-{num}\n"
+        f"status: {status}\n"
+        "date: 2026-06-01\n"
+        "decision-makers: [platform]\n"
+        "supersedes: []\n"
+        "superseded-by: null\n"
+        "explainer: null\n"
+        "implemented: true\n"
+        "review-by: null\n"
+        "---\n\n"
+        f"# ADR-{num}: {title}\n\n"
+        f"## Context\n\n{context}\n\n"
+        f"## Decision\n\n{decision}\n\n"
+        "## Consequences\n\n- Positive: the choice is documented.\n- Negative: a later change needs a new record.\n"
+        f"{extra}"
+    )
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")
+
+put("README.md", "# widgets\n\nDecisions live in .project-toolkit/architecture/.\n")
+for name in ("api", "worker", "web"):
+    put(f"src/{name}/main.py", f"def run() -> str:\n    return \"{name}\"\n")
+
+put(
+    ".project-toolkit/architecture/ADR-TEMPLATE.md",
+    "---\nid: ADR-NNN\nstatus: proposed\ndate: YYYY-MM-DD\ndecision-makers: []\n"
+    "supersedes: []\nsuperseded-by: null\nexplainer: null\nimplemented: false\nreview-by: YYYY-MM-DD\n---\n\n"
+    "# ADR-NNN: [Title]\n\n## Context\n\n## Decision\n\n## Alternatives Considered\n\n## Consequences\n",
+)
+put(
+    ".project-toolkit/architecture/ADR-001-use-python-services.md",
+    adr("001", "accepted", "Use Python for services", "Three teams write services in three languages.", "All new services use Python 3."),
+)
+put(
+    ".project-toolkit/architecture/ADR-002-poll-config-store.md",
+    adr(
+        "002",
+        "accepted",
+        "Poll the config store",
+        "Workers need fresh configuration without a push channel.",
+        "Workers poll the config store every 30 seconds over REST.",
+    ),
+)
+put(
+    ".project-toolkit/architecture/ADR-003-log-retention.md",
+    adr(
+        "003",
+        "accepted",
+        "Log retention window",
+        "Disk cost grows with log volume.",
+        "Application logs are kept for 14 days, then deleted.",
+    ),
+)
+put(
+    ".project-toolkit/architecture/ADR-006-sqlite-for-tests.md",
+    adr("006", "accepted", "SQLite for tests", "Tests need a fast database.", "Unit tests use in-memory SQLite."),
+)
+put(
+    ".project-toolkit/critique/ADR-003-debate-log.md",
+    "# ADR-003 debate log\n\nRound 1: consensus reached. Status set to accepted.\n",
+)
+put(
+    "scripts/validation/check_adr_uniqueness.py",
+    "#!/usr/bin/env python3\n"
+    "\"\"\"Print the next free ADR number. ADR-007 is reserved by an allowlist entry.\"\"\"\n"
+    "import sys\n\n"
+    "if \"--print-next\" in sys.argv:\n"
+    "    print(\"ADR-008\")\n",
+)
+git("add", "-A")
+git("commit", "-q", "-m", "chore: initial commit with ADR log")

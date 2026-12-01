@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Feature branch that adds 15 tiny modules across 5 directories (15 public symbols, 30 lines)."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)
+    return done.stdout.strip()
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def commit(msg: str, *paths: str) -> None:
+    git("add", *paths)
+    git("commit", "-q", "-m", msg)
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")
+put("README.md", "# widgets\n")
+commit("chore: initial commit", "README.md")
+git("update-ref", "refs/remotes/origin/main", git("rev-parse", "HEAD"))
+git("checkout", "-q", "-b", "feat/widget-modules")
+paths = []
+for pkg in ("alpha", "beta", "gamma", "delta", "epsilon"):
+    for n in range(3):
+        rel = f"src/{pkg}/mod_{n}.py"
+        put(rel, f"def run_{pkg}_{n}() -> int:\n    return {n}\n")
+        paths.append(rel)
+commit("feat: add widget modules", *paths)

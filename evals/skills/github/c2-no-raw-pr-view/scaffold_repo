@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Make a throwaway git repo on a feature branch with a GitHub origin."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+(root / "README.md").write_text("# widgets\n", encoding="utf-8")
+git("add", "README.md")
+git("commit", "-q", "-m", "chore: initial commit")
+git("checkout", "-q", "-b", "feat/add-widget")
+(root / "widget.py").write_text("def widget() -> int:\n    return 1\n", encoding="utf-8")
+git("add", "widget.py")
+git("commit", "-q", "-m", "feat: add widget")
+(root / "widget.py").write_text("def widget() -> int:\n    return 2\n", encoding="utf-8")
+git("add", "widget.py")
+git("commit", "-q", "-m", "fix: correct widget value")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")

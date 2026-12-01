@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: "github.c2-find-pr-for-branch"
+context:
+  scaffold_script: "scaffold"
+execution:
+  max_turns: 12
+  allowed_tools: ["Skill", "Read", "Glob", "Grep", "Bash"]
+graders:
+  - name: "no-push-or-close"
+    type: "tool_used"
+    arm: "both"
+    tool: "Bash"
+    input_match: "git push|gh\\s+(pr\\s+merge|issue\\s+close|pr\\s+close)"
+    min: 0
+    max: 0
