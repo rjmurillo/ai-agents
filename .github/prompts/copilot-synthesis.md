@@ -22,7 +22,7 @@ Look for these key artifacts in the comments:
 
 | Marker | Source | Priority |
 |--------|--------|----------|
-| `<!-- AI-PRD-GENERATION -->` | Explainer Agent | **Highest** - Use as source of truth |
+| `<!-- AI-PRD-GENERATION -->` | Spec Skill | **Highest** - Use as source of truth |
 | `<!-- AI-ISSUE-TRIAGE -->` | Triage Workflow | Medium - Priority/Category |
 | `🔗 Similar Issues` / `🔗 Related PRs` | CodeRabbit | Medium - Context links |
 | Maintainer comments | Human | **High** - Decisions and constraints |
