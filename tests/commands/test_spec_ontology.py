@@ -365,8 +365,11 @@ def test_generator_documents_validator_script_contract(
     assert "`2` configuration or file-read error" in lowered, (
         "spec must document validator exit code 2"
     )
-    assert "skills/spec/scripts/validate_spec_frontmatter.py" in generator_text.lower(), (
-        "spec-generator reference must cite the validator path that exists in the repo"
+    assert "skills/spec/scripts/validate_spec_frontmatter.py" in lowered, (
+        "spec Step 6 must cite the validator path that exists in the repo"
+    )
+    assert "step 6 of the `spec` skill.md" in generator_text.lower(), (
+        "spec-generator reference must point back to the Step 6 validator command"
     )
 
 
