@@ -1,6 +1,8 @@
-"""Agent receipts: `receipt-write --agent-file` and the two hashes (ADR-057 Amendment 2026-12-01 item 3)."""
+"""Agent receipts: `receipt-write --agent-file` and the two hashes.
 
-# ruff: noqa: E501
+ADR-057 Amendment 2026-12-01 item 3.
+"""
+
 from __future__ import annotations
 
 import hashlib
