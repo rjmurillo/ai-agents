@@ -23,7 +23,7 @@ Implement the login form per the plan in .project-toolkit/planning/
 |------|--------|------|
 | Quick Fix | implementer → qa | One-sentence fix, single file |
 | Standard | analyst → plan skill → implementer → qa | Investigation needed, 2-5 files |
-| Strategic | independent-thinker → high-level-advisor | WHETHER questions, scope/priority |
+| Strategic | independent-thinker → high-level-advisor → plan skill | WHETHER questions, scope/priority |
 
 ### Handoff Protocol
 

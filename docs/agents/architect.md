@@ -74,7 +74,7 @@ Before it finishes, the agent runs a self-critique pass: list weaknesses, fix ea
 
 Optional references live in the `adr-review` skill's `references/` folder: `architect-impact-analysis.md`, `architect-code-organization-review.md`, `architect-vendor-lock-in.md`, and `architect-strategic-principles.md`.
 
-In impact analysis mode, when the `plan` skill asks, it saves `.project-toolkit/planning/impact-analysis-architecture-[feature].md`. For migrations it picks a pattern: Strangler Fig, Expand/Contract, or Sacrificial Architecture.
+In impact analysis mode, when the orchestrator asks, it saves `.project-toolkit/planning/impact-analysis-architecture-[feature].md`. For migrations it picks a pattern: Strangler Fig, Expand/Contract, or Sacrificial Architecture.
 
 The agent cannot delegate. It recommends these handoffs:
 

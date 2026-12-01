@@ -18,7 +18,7 @@ Task(subagent_type="implementer", prompt="Implement feature X per plan")
 |------|--------|------|
 | Quick Fix | implementer → qa | One-sentence fix, single file |
 | Standard | analyst → plan skill → implementer → qa | Investigation needed, 2-5 files |
-| Strategic | independent-thinker → high-level-advisor | WHETHER questions, scope/priority |
+| Strategic | independent-thinker → high-level-advisor → plan skill | WHETHER questions, scope/priority |
 
 ### Best Practices
 

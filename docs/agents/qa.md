@@ -88,7 +88,7 @@ It flags a test as `[FAIL]` when the test passes without running the code under 
 
 Risk-based effort: high-risk areas target 100 percent coverage with integration tests, medium-risk 80 percent, and low-risk 60 percent.
 
-Optional references live in the `test` skill's `references/` folder: `qa-impact-analysis.md` and `qa-test-quality-patterns.md`. In impact analysis mode, when the `plan` skill asks, it saves `.project-toolkit/planning/impact-analysis-qa-[feature].md`.
+Optional references live in the `test` skill's `references/` folder: `qa-impact-analysis.md` and `qa-test-quality-patterns.md`. In impact analysis mode, when the orchestrator asks, it saves `.project-toolkit/planning/impact-analysis-qa-[feature].md`.
 
 Handoffs: failures go to `implementer`, inadequate test infrastructure goes to the `plan` skill, and a pass goes to the orchestrator for business validation. The agent cannot delegate.
 

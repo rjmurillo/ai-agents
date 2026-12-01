@@ -85,7 +85,7 @@ Project documents: when `.agents/AGENT-INSTRUCTIONS.md` exists, the agent reads 
 
 It commits each verified atomic unit right away. A placeholder such as `TODO` or an empty body counts as unfinished work.
 
-Optional references live in the `build` skill's `references/` folder: `implementer-design-and-errors.md`, `implementer-impact-analysis.md`, and `implementer-estimation.md`. In impact analysis mode, when the `plan` skill asks, it saves `.project-toolkit/planning/impact-analysis-code-[feature].md`.
+Optional references live in the `build` skill's `references/` folder: `implementer-design-and-errors.md`, `implementer-impact-analysis.md`, and `implementer-estimation.md`. In impact analysis mode, when the orchestrator asks, it saves `.project-toolkit/planning/impact-analysis-code-[feature].md`.
 
 A multi-step prompt:
 

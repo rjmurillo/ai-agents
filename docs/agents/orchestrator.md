@@ -90,7 +90,7 @@ In Claude Code, the agent sets no `tools` list, so it inherits every tool the se
 A multi-step prompt:
 
 ```text
-orchestrator: take issue 42 from triage to merge-ready. Run the maintainer-review skill, then the plan skill, critic as a plan gate, implementer, qa, and security if auth files change. Synthesize one result and list unresolved items.
+orchestrator: take issue 42 from triage to merge-ready. I already ran the maintainer-review skill and it says build. Run the plan skill, critic as a plan gate, implementer, qa, and security if auth files change. Synthesize one result and list unresolved items.
 ```
 
 ## Where it runs

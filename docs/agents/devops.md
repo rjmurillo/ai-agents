@@ -43,7 +43,7 @@ It also stores implementation notes in memory and returns a completion status an
 
 ## Advanced use
 
-Impact analysis mode: when the `plan` skill asks for an impact analysis during planning, the agent writes `.project-toolkit/planning/impact-analysis-devops-[feature].md`. The file has these parts:
+Impact analysis mode: when the orchestrator asks for an impact analysis during planning, the agent writes `.project-toolkit/planning/impact-analysis-devops-[feature].md`. The file has these parts:
 
 - Impacts identified, direct and indirect.
 - Affected areas with a risk level of L, M, or H.

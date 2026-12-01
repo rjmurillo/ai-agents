@@ -73,7 +73,7 @@ Agents fall into four roles. Coordinators route and judge other work. Strategic 
 
 ## Retired agents
 
-Nine agents are removed. Each had 0 or 1 recorded invocations in 60 days (owner decision D4, 2026-12-01). A delegation to a removed agent fails, so use the replacement:
+Nine agents are removed. Each had 0 or 1 invocations in the 60 days to 2026-12-01, counted from the hub request log with eval sessions excluded (owner decision D4). To restore one, revert the removal commit and run `build_all.py`. A delegation to a removed agent fails, so use the replacement:
 
 - `debug`: use [`analyst`](analyst.md) to find the root cause, then [`implementer`](implementer.md) to fix it.
 - `janitor`: use [`code-simplifier`](code-simplifier.md) for cleanup and simplification.

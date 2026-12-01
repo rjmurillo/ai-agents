@@ -59,7 +59,7 @@ def test_surviving_agent_present_in_tree(tree: str, agent: str) -> None:
 def test_orchestrator_routing_omits_retired_agent(relative: str) -> None:
     text = (REPO_ROOT / relative).read_text(encoding="utf-8")
     assert RETIRED not in text
-    assert "critic" in text
+    assert "/plan" in text
 
 
 def test_generated_catalog_omits_retired_agent() -> None:

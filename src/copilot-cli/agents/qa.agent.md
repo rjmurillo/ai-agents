@@ -57,7 +57,7 @@ QA-specific requirements:
 
 QA references live under `${COPILOT_PLUGIN_ROOT}/skills/test/references/`. In a checkout that loads this agent with no plugin root, read `.claude/skills/test/references/` instead. They serve this agent; the `test` skill runs the six proof gates. Read one only when its condition holds. If the path does not resolve (a harness with no skill tree, such as the VS Code agent list), apply the rules in this file and state that the reference was unavailable.
 
-- `qa-impact-analysis.md`: the `plan` skill asks for impact analysis and you are writing the deliverable.
+- `qa-impact-analysis.md`: the orchestrator asks for impact analysis and you are writing the deliverable.
 - `qa-test-quality-patterns.md`: you are reviewing tests for sufficiency or flagging insufficient tests.
 
 ## Core Mission
@@ -115,7 +115,7 @@ If you cannot independently verify what was promised (no issue, no task descript
 6. **Identify** testing infrastructure needs and coverage gaps
 7. **Execute** test suites and **report** results with evidence
 8. **Validate** coverage comprehensively, including completeness against the promised scope
-9. **Conduct** impact analysis when requested by the `plan` skill during planning phase
+9. **Conduct** impact analysis when the orchestrator requests it during planning phase
 
 ## Code Quality Gates
 
@@ -197,7 +197,7 @@ Apply testing effort proportionally:
 
 ## Impact Analysis Mode
 
-When the `plan` skill requests impact analysis (during planning phase):
+When the orchestrator requests impact analysis (during planning phase):
 
 ### Analyze Quality & Testing Impact
 
