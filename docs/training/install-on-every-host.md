@@ -117,9 +117,25 @@ These hosts have no plugin install. They read agent files from `.github/agents/`
 
    If you already have a `.github/copilot-instructions.md`, answer `n` and merge the two files by hand.
 
-3. Reload the VS Code window, or restart Visual Studio.
+3. Move the retired agents aside. On a fresh install nothing matches and the block changes nothing. The block never deletes a file. It moves each match to a backup folder inside `.github/`, outside the folder the IDE reads:
 
-Update: run `git -C ../ai-agents pull`, then repeat step 2 and answer `y` to overwrite.
+   ```bash
+   backup=".github/agent-backup-$(date +%Y%m%d%H%M%S)-$$"
+   for name in janitor debug skillbook quality-auditor dependency-auditor milestone-planner task-decomposer explainer issue-feature-review; do
+     f=".github/agents/$name.agent.md"
+     if [ -e "$f" ] || [ -L "$f" ]; then
+       mkdir -p "$backup" && mv "$f" "$backup/$name.agent.md" \
+         && echo "moved retired agent $name to $backup" \
+         || echo "backup failed, kept $f" >&2
+     fi
+   done
+   ```
+
+4. Reload the VS Code window, or restart Visual Studio.
+
+Update: run `git -C ../ai-agents pull`, then repeat step 2 and answer `y` to overwrite. Then repeat step 3.
+
+The toolkit removed the nine agents in step 3 on 2026-12-01 (owner decision D4). The copy in step 2 only visits agents the tree still ships, so an old copy would stay in `.github/agents/` and the IDE would keep offering it. Step 3 moves it aside, so a local edit survives. If you wrote your own agent under one of these names, move it back from the newest `agent-backup-*` folder. Agents the toolkit never shipped stay where they are.
 
 Uninstall: delete the `.agent.md` files you copied from `.github/agents/`. Delete `.github/copilot-instructions.md` too, unless it held your own text first.
 
