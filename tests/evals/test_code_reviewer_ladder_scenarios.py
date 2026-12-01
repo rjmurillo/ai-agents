@@ -41,16 +41,12 @@ def _load_runner() -> ModuleType:
     return module
 
 
-def _validated_scenarios() -> list[dict[str, Any]]:
+def _by_id() -> dict[str, dict[str, Any]]:
     # The runner's validator (`parse_scenarios`) is the same one `load_scenarios` applies to a
     # scenario file; it takes the bytes, so the case-derived rows are serialized once.
-    rows = load_agent_cases(_AGENT)
-    raw = json.dumps({"scenarios": rows}).encode("utf-8")
-    return _load_runner().parse_scenarios(raw, f"evals/agents/{_AGENT}")
-
-
-def _by_id() -> dict[str, dict[str, Any]]:
-    return {s["id"]: s for s in _validated_scenarios()}
+    raw = json.dumps({"scenarios": load_agent_cases(_AGENT)}).encode("utf-8")
+    scenarios = _load_runner().parse_scenarios(raw, f"evals/agents/{_AGENT}")
+    return {s["id"]: s for s in scenarios}
 
 
 def test_file_passes_the_runner_loader() -> None:

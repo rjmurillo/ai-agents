@@ -93,8 +93,9 @@ def _read_scenarios(path: Path) -> list[dict[str, JsonValue]]:
 def source_path(repo: Path, name: str) -> Path:
     """Locate one mapped source file: `tests/evals/` first, else the archive.
 
-    Mirrors `convert_skill_scenarios.build_cases`: the live location wins while the file is
-    there, and the archive serves it once the file has moved.
+    The live location wins while the file is there, and the archive serves it once the file
+    has moved. `convert_skill_scenarios.build_cases` does this for its D2 directory only; it
+    reads verdict files from both places and fails on a file present in both.
 
     Returns:
         The live path when that file exists, otherwise the archive path (which may not exist).
