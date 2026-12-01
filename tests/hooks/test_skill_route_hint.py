@@ -89,7 +89,7 @@ def test_a_plain_prompt_emits_one_valid_hook_document() -> None:
         '{"prompt": null}',
         '{"prompt": "   "}',
         '{"prompt": "/project-toolkit:build"}',
-        "[" * 100000,
+        pytest.param("[" * 100000, id="deep-nesting"),
     ],
 )
 def test_bad_input_or_a_slash_command_fails_open_with_no_hint(stdin: str) -> None:
