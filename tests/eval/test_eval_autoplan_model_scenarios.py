@@ -100,7 +100,7 @@ def test_expected_routes_are_signals_the_judge_looks_for() -> None:
 
 def test_composition_scenarios_carry_the_issue_orders() -> None:
     orders = {s.id: s.expected_order for s in ev.load_model_scenarios(SCENARIO_FILE)}
-    assert orders["R7"] == ("evidence-provenance", "validation-authority")
+    assert orders["R7"] == ("evidence-provenance", "test")
     assert orders["R8"] == ("context-gather", "ai-agents-external-claims", "incorporation")
 
 
@@ -109,7 +109,7 @@ def test_issue_named_skills_appear_in_scenarios() -> None:
     assert {
         "ai-agents-external-claims",
         "evidence-provenance",
-        "validation-authority",
+        "test",
         "dx-review",
         "programming-advisor",
         "buy-vs-build-framework",

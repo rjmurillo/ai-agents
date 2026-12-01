@@ -99,7 +99,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`evidence-provenance`](evidence-provenance.md) | `/evidence-provenance` | Check whether evidence is independent, a check really ran, and who owns a file |
 | [`prose-self-check`](prose-self-check.md) | match | Catch AI-sounding phrasing in the agent's own writing |
 | [`stuck-detection`](stuck-detection.md) | match | Detect agent loops and nudge a change of approach |
-| [`validation-authority`](validation-authority.md) | match | Treat the upstream validator as the authority and align to it |
 
 ## Code quality
 
@@ -110,7 +109,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`cva-analysis`](cva-analysis.md) | match | Find the right abstraction with commonality and variability analysis |
 | [`quality-grades`](quality-grades.md) | match | Grade each domain and layer from A to F |
 | [`sol-loop`](sol-loop.md) | `/sol-loop` | Get a GPT Sol second review after the critic, in at most 2 rounds |
-| [`style-enforcement`](style-enforcement.md) | match | Check code against `.editorconfig` and StyleCop rules |
 
 ## Architecture and design
 

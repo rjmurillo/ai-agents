@@ -150,6 +150,26 @@ def test_rerun_replaces_skills_and_lib_and_moves_old_copies_to_backup(tmp_path: 
     assert _run_skill_script(root / "skills", tmp_path).returncode == 0
 
 
+def test_rerun_moves_retired_skill_folders_to_backup(tmp_path: Path) -> None:
+    """The fold of style-enforcement and validation-authority into test retires both folders."""
+    root = tmp_path / ".config" / "muse"
+    retired = ("style-enforcement", "validation-authority")
+    for name in retired:
+        (root / "skills" / name).mkdir(parents=True)
+        (root / "skills" / name / "SKILL.md").write_text("local copy", encoding="utf-8")
+
+    rerun = _install(tmp_path)
+
+    if rerun.returncode != 0:
+        pytest.fail(rerun.stderr)
+    (backup,) = root.glob(BACKUP_GLOB)
+    for name in retired:
+        if (root / "skills" / name).exists():
+            pytest.fail(f"{name} is still active next to test")
+        if not (backup / "skills" / name / "SKILL.md").is_file():
+            pytest.fail(f"{name} was not kept in the backup folder")
+
+
 LIMIT_HEADING = "### Known limit: skill scripts under the default Muse Code sandbox"
 # Each phrase is one fact issue #7364 asks the guide to state.
 LIMIT_FACTS = {

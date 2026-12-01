@@ -12,7 +12,7 @@ Decides whether two pieces of evidence are independent or the same loop twice, a
 ## When not to use it
 
 - You want to report progress: follow the voice rule instead.
-- You want to pick which validator governs a change: use [`validation-authority`](validation-authority.md).
+- You want to pick which validator governs a change: use [`test`](test.md#validator-authority).
 
 ## Quick start
 
@@ -115,9 +115,8 @@ The script checks dependency directories (`node_modules`, `.venv`, `vendor`, `.g
 ## Related
 
 - [`review`](review.md): invokes this skill and owns review verdicts.
-- [`validation-authority`](validation-authority.md): picks the validator that governs a change.
+- [`test`](test.md#validator-authority): picks the validator that governs a change, and configure versus modify validators.
 - [`build`](build.md): calls the file-ownership check in its Phase 2b, before it edits validation targets.
-- [`style-enforcement`](style-enforcement.md): configure versus modify validators.
 - [`analyze`](analyze.md): broad codebase investigation.
 - Source: [`SKILL.md`](../../src/claude/skills/evidence-provenance/SKILL.md)
 - Reference: [`lineage-model.md`](../../src/claude/skills/evidence-provenance/references/lineage-model.md)
