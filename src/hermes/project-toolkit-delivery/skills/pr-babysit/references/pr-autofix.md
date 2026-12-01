@@ -63,7 +63,8 @@ the per-harness spelling for the operation names. On top of it:
    issue bodies) all have MCP equivalents. Use them freely.
    Write operations (replies, resolving threads, arming auto-merge, merging)
    also have MCP equivalents, but rule 3 governs whether you may use them at
-   all, and the grant in this file's frontmatter does not include any of them.
+   all, and `pr-babysit` declares no tool grant, so the session's own
+   permissions decide each one.
    Do not read this row as permission: it says the tool exists, not that the
    operation is allowed here.
    Pushing is not on that list and has no MCP equivalent. `push_files` builds
