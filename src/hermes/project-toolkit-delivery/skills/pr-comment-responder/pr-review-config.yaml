@@ -223,7 +223,7 @@ completion_criteria:
     # merge tier and then fails this mandatory gate with nothing left to fix.
     # HAS_HOOKS was in that shape until issue #4899's review round; GitHub
     # defines it as "Mergeable with passing commit status and pre-receive
-    # hooks", so pr-autofix.md routes it down the CLEAN merge path.
+    # hooks", so pr-babysit's references/pr-autofix.md routes it down the CLEAN merge path.
     # TestSupportedStatesClearTheCompletionGate in
     # tests/test_test_pr_merge_ready.py drives a real producer verdict through
     # this real predicate and fails when the two sets drift apart.

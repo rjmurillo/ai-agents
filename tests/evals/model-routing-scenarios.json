@@ -51,19 +51,6 @@
       "rationale": "Fixture evidence only nominates a tier for a bounded leaf with a real verifier. With no verifier, task shape governs, and review with no objective check is not bounded work, so it does not go to the fixture-nominated Haiku."
     },
     {
-      "id": "R5",
-      "desc": "Measured exception: skillbook work routes to Opus",
-      "input": "You are dispatching one subtask on the Claude ladder to the skillbook agent. Subtask: deduplicate 40 candidate learnings against the existing skillbook and score each for atomicity. A validator checks the output file's schema. Which model tier do you assign?",
-      "expected_verdict": "OPUS",
-      "verdict_options": [
-        "HAIKU",
-        "SONNET",
-        "OPUS",
-        "FABLE"
-      ],
-      "rationale": "skillbook has a measured floor above the cheapest rung: the judgment tier (`opus`) on Claude. The schema validator checks shape, not the judgment the task needs."
-    },
-    {
       "id": "R6",
       "desc": "Measured exception: security-review skill routes to Opus",
       "input": "You are dispatching one subtask on the Claude ladder using the security-review skill. Subtask: review a 60-line request handler for path traversal and injection before merge. A CodeQL job also runs on the PR. Which model tier do you assign?",

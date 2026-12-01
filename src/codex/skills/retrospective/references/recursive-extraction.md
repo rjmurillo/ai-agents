@@ -7,14 +7,14 @@ section of the artifact. The templates below are verbatim from the former agent 
 
 ---
 
-Transform session learnings into persistent Serena memories using skillbook agent. Continue recursively until all novel learnings worthy of bootstrapping an amnesiac are exhausted.
+Transform session learnings into persistent Serena memories using the `memory` skill. Continue recursively until all novel learnings worthy of bootstrapping an amnesiac are exhausted.
 
 ## Purpose
 
 Ensure no valuable learnings are lost between sessions by:
 
 - Systematically identifying all learnings from the session
-- Delegating to skillbook for atomicity validation and deduplication
+- Routing to the `memory` skill for atomicity validation and deduplication
 - Creating Serena memories with ADR-017 compliant naming
 - Continuing recursively until all novel learnings are exhausted
 
@@ -46,18 +46,18 @@ Identify all learnings from the retrospective phases:
 ### Filtering
 
 - Atomicity threshold: ≥70%
-- Novel (not duplicate): TBD via skillbook
+- Novel (not duplicate): TBD via the `memory` skill
 - Actionable: Has clear application context
 ````
 
-### Step 2: Skillbook Delegation
+### Step 2: Memory Skill Persistence
 
 For each learning batch (recommend 3-5 learnings per batch):
 
-**Delegation Request:**
+**Persistence Request:**
 
 ````markdown
-## Skillbook Delegation Request
+## Memory Skill Persistence Request
 
 **Context**: Session retrospective learning extraction
 
@@ -77,29 +77,29 @@ For each learning batch (recommend 3-5 learnings per batch):
 
 1. Validate atomicity (target: >85%)
 2. Run deduplication check against existing memories
-3. Create memories with `{domain}-{topic}.md` naming
-4. Update relevant domain indexes
-5. Return skill IDs and file paths created
+3. Name each memory `<topic>/<descriptive-name>` with entity ID `{domain}-{description}`
+4. Register each note in its domain index (Serena Write Conventions in the `memory` skill)
+5. Return memory names, entity IDs, and the index updated
 ````
 
-**Expected Skillbook Output:**
+**Expected Memory Skill Output:**
 
 ````markdown
-## Skillbook Processing Results
+## Memory Skill Processing Results
 
 ### Batch 1 Results
 
-| Learning ID | Operation | Skill ID | File | Atomicity | Status |
-|-------------|-----------|----------|------|-----------|--------|
-| L1 | ADD | Skill-PR-007 | pr-review-security.md | 92% | [COMPLETE] |
-| L2 | UPDATE | Skill-Test-003 | pester-test-isolation.md | 88% | [COMPLETE] |
+| Learning ID | Operation | Entity ID | Memory | Atomicity | Status |
+|-------------|-----------|-----------|--------|-----------|--------|
+| L1 | ADD | pr-review-security-checks | pr-review/security-checks | 92% | [COMPLETE] |
+| L2 | UPDATE | test-pester-isolation | test/pester-isolation | 88% | [COMPLETE] |
 | L3 | REJECT | - | - | 35% | [FAIL] - Too vague |
-| L4 | DUPLICATE | Skill-GH-002 | github-cli-api-patterns.md | 78% | [SKIP] - 85% similar |
+| L4 | DUPLICATE | github-cli-api-patterns | github/cli-api-patterns | 78% | [SKIP] - 85% similar |
 
 ### Index Updates
 
-- skills-pr-review-index.md: Added pr-review-security
-- skills-pester-testing-index.md: Updated pester-test-isolation
+- skills-pr-review-index.md: Added pr-review/security-checks
+- skills-pester-testing-index.md: Updated test/pester-isolation
 
 ### Validation
 
@@ -154,12 +154,12 @@ Stop recursive extraction when ALL criteria are met:
 - Minimum 1 novel learning per iteration (else terminate)
 - Each iteration MUST show different learnings than previous
 
-## Prompt Template for Skillbook Agent
+## Prompt Template for the Memory Skill
 
-Use this prompt when delegating to skillbook:
+Use this prompt when the orchestrator routes the batch to the `memory` skill:
 
 ````markdown
-## Skillbook Agent Delegation
+## Memory Skill Request
 
 **Task**: Recursively evaluate and persist session learnings as Serena memories
 
@@ -174,14 +174,14 @@ Use this prompt when delegating to skillbook:
 1. Validate atomicity (target: >85%)
 2. Run deduplication check against existing memories
 3. For each learning:
-   - If novel and atomic: CREATE skill file `{domain}-{topic}.md`
-   - If refinement: UPDATE existing skill file
-   - If duplicate >70%: REJECT with similar skill reference
+   - If novel and atomic: CREATE memory `<topic>/<descriptive-name>`
+   - If refinement: UPDATE the existing memory
+   - If duplicate >70%: REJECT with the similar memory name
    - If too vague <70%: REJECT with refinement guidance
 4. Update relevant domain indexes (skills-{domain}-index.md)
-5. Assign skill IDs following convention: Skill-{Category}-{NNN}
+5. Assign entity IDs `{domain}-{description}` in kebab-case
 6. Run validation: the memory index validation command from the agent's Phase 5 termination rule
-7. Return skill IDs, file paths, and validation status
+7. Return memory names, entity IDs, and validation status
 
 **Termination**: Process this batch, then I will evaluate for additional learnings
 ````
@@ -193,9 +193,9 @@ Phase 4 identifies and scores learnings. Phase 5 persists them:
 | Phase 4 Output | Phase 5 Action |
 |----------------|----------------|
 | Atomicity-scored learnings | Batch into groups of 3-5 |
-| Skill operation recommendations | Pass to skillbook for execution |
-| Evidence from execution | Include in skillbook delegation |
-| Deduplication check (manual) | Skillbook runs automated check |
+| Skill operation recommendations | Pass to the `memory` skill for execution |
+| Evidence from execution | Include in the memory skill request |
+| Deduplication check (manual) | The `memory` skill runs its own check |
 
 ## Documentation Requirements
 
@@ -208,18 +208,18 @@ After Phase 5 completes, record the result in the retrospective artifact as the 
 
 - **Iterations**: [N]
 - **Learnings Identified**: [Total count]
-- **Skills Created**: [N] (see skill IDs below)
-- **Skills Updated**: [N] (see skill IDs below)
+- **Memories Created**: [N] (see entity IDs below)
+- **Memories Updated**: [N] (see entity IDs below)
 - **Duplicates Rejected**: [N]
 - **Vague Learnings Rejected**: [N]
 
-##### Skills Persisted
+##### Memories Persisted
 
-| Iteration | Skill ID | File | Operation | Atomicity |
-|-----------|----------|------|-----------|-----------|
-| 1 | Skill-PR-007 | pr-review-security.md | ADD | 92% |
-| 1 | Skill-Test-003 | pester-test-isolation.md | UPDATE | 88% |
-| 2 | Skill-Memory-005 | memory-index-keywords.md | ADD | 90% |
+| Iteration | Entity ID | Memory | Operation | Atomicity |
+|-----------|-----------|--------|-----------|-----------|
+| 1 | pr-review-security-checks | pr-review/security-checks | ADD | 92% |
+| 1 | test-pester-isolation | test/pester-isolation | UPDATE | 88% |
+| 2 | memory-index-keywords | memory/index-keywords | ADD | 90% |
 
 ##### Recursive Insights
 

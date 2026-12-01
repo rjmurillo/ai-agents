@@ -54,11 +54,11 @@ Repository sources were checked against `main` at `faeeb6db92` (2026-11-24).
 
 | Source | What stays in place |
 |---|---|
-| [pr-autofix gate](../../src/claude/skills/pr-autofix/SKILL.md#ready-to-merge-definition-4-conditions-all-required) | No conflict, required checks pass, threads addressed and resolved, acceptable merge state. |
+| [pr-autofix gate](../../src/claude/skills/pr-babysit/references/pr-autofix.md#ready-to-merge-definition-4-conditions-all-required) | No conflict, required checks pass, threads addressed and resolved, acceptable merge state. |
 | [Exact-head merge helper](../../src/claude/skills/github/scripts/pr/merge_pr.py#L22) | Full send still merges only the reviewed head. The approver never merges. |
 | [Review marker verifier](../../scripts/validation/validate_review_marker.py#L3) | The marker binds the report digest and verdicts to the reviewed commit. It is not a GitHub review. |
 | [#7512](https://github.com/rjmurillo/ai-agents/issues/7512), [#7514](https://github.com/rjmurillo/ai-agents/pull/7514), [#7538](https://github.com/rjmurillo/ai-agents/pull/7538) | The old verifier bound owner approval to exact SHAs and regression rows. It was deleted. Do not restore the comment protocol. |
-| [CodeRabbit handling](../../src/claude/skills/pr-autofix/SKILL.md#stale-bot-changes_requested-review) | Its approval can clear its prior objection. `COMMENTED` cannot. The policy cannot dismiss reviews or replace its verdict. |
+| [CodeRabbit handling](../../src/claude/skills/pr-babysit/references/pr-autofix.md#stale-bot-changes_requested-review) | Its approval can clear its prior objection. `COMMENTED` cannot. The policy cannot dismiss reviews or replace its verdict. |
 
 Live `main` uses ruleset `11104075`; classic protection returned `404 Branch not protected`.
 It requires zero approvals, resolves conversations, and dismisses stale approving reviews.

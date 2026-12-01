@@ -28,14 +28,6 @@ AGENT_SURFACES = {
 }
 
 ROUTING_SCENARIOS = {
-    "debug": (
-        "Debug a runtime failure where the app crashes after startup.",
-        ("runtime", "bug"),
-    ),
-    "dependency-auditor": (
-        "Audit dependency CVEs and package health before release.",
-        ("dependency", "cves", "package"),
-    ),
     "pr-test-analyzer": (
         "Review this PR for missing behavioral test coverage.",
         ("pr", "test", "coverage"),

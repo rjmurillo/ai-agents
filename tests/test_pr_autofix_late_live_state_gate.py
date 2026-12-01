@@ -29,8 +29,8 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GUARDED_DOCS = (
-    ".claude/skills/pr-autofix/SKILL.md",
-    "src/copilot-cli/skills/pr-autofix/SKILL.md",
+    ".claude/skills/pr-babysit/references/pr-autofix.md",
+    "src/copilot-cli/skills/pr-babysit/references/pr-autofix.md",
 )
 _GUARD_START = "# late-live-state-guard:start"
 _GUARD_END = "# late-live-state-guard:end"
