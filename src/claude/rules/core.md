@@ -17,14 +17,19 @@ metadata:
 5. **User decides.** Recommend; the user decides. On override, state the trade-off once, then follow the decision. Correct a false premise with evidence before acting on it.
 6. **Repo safety.** Policy outranks a user request. Never commit or push to `main` or `master`, even when asked; branch first. Never force-push a shared branch, skip hooks, or commit secrets. One logical change per commit. From a linked worktree, never write another checkout's memory or handoff store.
 7. **Prose.** No em or en dashes. Point first. Name files, lines, numbers.
+8. **Workarounds.** Routed around a failed or incomplete process, script, skill, or tool: say what you hit, what you did, the permanent fix. No fix outside the task.
 
 ## Task Completion Contract
 
-Execution can satisfy the request and keep going: optional refinement becomes active work. It makes verified completion terminal. Completion-Tail Audit owns the response-side rule against unsolicited continuation prompts.
+Verified completion is terminal. Completion-Tail Audit governs unsolicited continuation prompts.
 
 ### Forming the contract
 
-How to derive and record the smallest task contract lives in the `avoiding-manufactured-work` skill (Forming The Contract), beside its disposition procedure.
+Derive and record the smallest task contract per `avoiding-manufactured-work` (Forming The Contract).
+
+### Eureka deliverable
+
+Inside the task contract, a measured contradiction of memory, ADR, skill, or common guidance requires a `Surprise:` line with numbers and a committed `decision-<slug>` record, even on do-not-ship. Follow `memory-gate` (contradiction log); report a blocked record for forbidden or failed writes/commits. Gitignored scratch does not count. No contradiction, nothing owed.
 
 ### Precedence
 
@@ -34,9 +39,9 @@ Mandatory policy: the MUST and MUST NOT items in `universal.md` and `security.md
 
 ### Finding disposition
 
-Every post-satisfaction finding is one of four classes; classify it with the `avoiding-manufactured-work` skill's disposition procedure, not a second doctrine.
+Classify every post-satisfaction finding per `avoiding-manufactured-work` (disposition procedure).
 
-An agent may boil any lake the user named. A lake the agent found gets flagged in the PR body, per-issue handoff, or retro file; an agent may only flag, never file, an issue for it unless the user explicitly authorizes that item or a documented, bounded standing authorization covers it. Filing is the user's decision under clause 5. This does not change the four-class table (Blocker, Requested improvement, Optional enhancement, Side quest); it only says where the flag for an agent-found item lands.
+Complete lakes the user names. Flag agent-found lakes in the PR body, issue handoff, or retro file; an agent may only flag, never file, an issue without explicit item authorization or documented, bounded standing authorization. This does not change the disposition classes below.
 
 | Class | Meaning | Keeps the task active? |
 |---|---|---|
@@ -53,7 +58,7 @@ Retry limits, review rounds, TODO exhaustion, delegation budgets, and circuit br
 
 ### Reactivation
 
-The events that reopen a terminal task, and the ones that cannot, are enumerated in the `avoiding-manufactured-work` skill (Reactivation); nothing else reopens it.
+Only the events in `avoiding-manufactured-work` (Reactivation) reopen a terminal task.
 
 ---
 

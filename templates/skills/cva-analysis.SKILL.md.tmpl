@@ -1,7 +1,7 @@
 ---
 name: cva-analysis
 version: 1.0.0
-description: "Abstraction discovery via Commonality Variability Analysis: matrix of what varies vs what is constant, defer pattern choice. Use when facing multiple similar requirements and you need natural abstractions."
+description: "Commonality Variability Analysis: a matrix of what varies and what stays constant. Use when multiple similar requirements need a natural abstraction."
 license: Apache-2.0
 metadata:
   tier: 3
@@ -20,6 +20,8 @@ metadata:
 ---
 
 # CVA Analysis - Discover Natural Abstractions
+
+{{> always-on-preamble}}
 
 Commonality Variability Analysis (CVA) is a systematic technique for discovering abstractions from requirements. Instead of choosing patterns first, you build a matrix showing what's COMMON (constant across use cases) vs what VARIES (differs between cases). Patterns emerge naturally from the matrix structure.
 

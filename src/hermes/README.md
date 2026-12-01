@@ -68,7 +68,6 @@ Project Toolkit skills for security and reliability engineering, code and docume
 Project Toolkit skills for memory, context, decisions, requirements, strategy, and documentation.
 
 - `adr-generator`
-- `analysis-provenance`
 - `autoplan`
 - `avoiding-manufactured-work`
 - `business-strategy`
@@ -78,16 +77,12 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `codebase-documenter`
 - `context-gather`
 - `context-hub-setup`
-- `curating-memories`
 - `cynefin-classifier`
 - `decision-critic`
 - `decision-question`
 - `domain-design`
 - `evidence-provenance`
 - `memory`
-- `memory-consolidate`
-- `memory-documentary`
-- `memory-enhancement`
 - `negotiation`
 - `panning-for-gold`
 - `pre-mortem`

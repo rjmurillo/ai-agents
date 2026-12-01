@@ -64,11 +64,11 @@ artifacts:
       knowledge:
         description: "Project Toolkit skills for memory, context, decisions, requirements, strategy, and documentation."
         skills:
-          [adr-generator, analysis-provenance, autoplan, avoiding-manufactured-work,
+          [adr-generator, autoplan, avoiding-manufactured-work,
            business-strategy, buy-vs-build-framework, checkpoint, chestertons-fence,
            codebase-documenter, context-gather, context-hub-setup,
-           curating-memories, cynefin-classifier, decision-critic, decision-question, domain-design,
-           evidence-provenance, memory, memory-consolidate, memory-documentary, memory-enhancement, negotiation,
+           cynefin-classifier, decision-critic, decision-question, domain-design,
+           evidence-provenance, memory, negotiation,
            panning-for-gold, pre-mortem, programming-advisor, prompt-engineer,
            reflect, requirements-interview, retrospective,
            software-engineering-library, spec, using-serena-symbols, work-operating-model,

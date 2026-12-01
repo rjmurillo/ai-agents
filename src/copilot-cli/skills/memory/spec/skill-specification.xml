@@ -25,7 +25,7 @@
       to the tiered memory architecture. Reduce cognitive load on agents.
     </why>
     <existing_landscape>
-      - curating-memories: Maintenance only
+      - curating-memories (now memory/references/curating-memories.md): Maintenance only
       DISTINCTIVENESS: This skill unifies ALL tiers with automation scripts
     </existing_landscape>
   </context>

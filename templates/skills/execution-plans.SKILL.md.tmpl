@@ -1,7 +1,7 @@
 ---
 name: execution-plans
 version: 1.0.0
-description: "Manage execution plans as versioned artifacts with progress tracking and decision logs. Use when you say \"create execution plan\", \"update plan progress\", or \"log decision\". Do NOT use to break work into milestones (use plan) or run a plan file through delegation (use planner)."
+description: "Keep versioned execution plans with progress and decision logs. Use for \"create execution plan\" or \"update plan progress\". Do NOT use to plan milestones (use plan)."
 license: Apache-2.0
 metadata:
   outputs:
@@ -15,6 +15,8 @@ metadata:
 ---
 
 # Execution Plans Skill
+
+{{> always-on-preamble}}
 
 Treat execution plans as first-class artifacts, versioned in the repository.
 

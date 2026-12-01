@@ -1,0 +1,50 @@
+{
+  "author_family": "anthropic",
+  "branch": "t3/fix-pipe-abandon-and-docstring",
+  "counts": {
+    "dropped": 2,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 2,
+    "sol_only": 0
+  },
+  "critic_sha256": "be67d4ae704bdfd7212c6dec243b6e3ccc56b1ac85267e543aab6fc4af55bd0d",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "The Linux regression is unmarked and expects LF from raw child stdout. A direct run on native Windows can produce CRLF and fail after a successful abandonment",
+        "file": "tests/validation/test_subprocess_runner_interrupt_pipes.py",
+        "fix": "have the child write the readiness marker through sys.stdout.buffer, or mark the test Linux-only.",
+        "id": "S1",
+        "line": 325,
+        "repro": "run this test directly under Windows CPython with standard stdout newline translation",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    },
+    {
+      "finding": {
+        "claim": "Observing stdout chunks does not guarantee a reader has entered a blocked read, despite the docstring at line 291",
+        "file": "tests/validation/test_subprocess_runner_interrupt_pipes.py",
+        "fix": "qualify the docstring and, if deterministic scheduling coverage is needed, synchronize on entry into the next read.",
+        "id": "S2",
+        "line": 309,
+        "repro": "delay the stderr reader and pause the stdout reader between appending its first chunk and calling read1 again",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "e3b04dc08693f68c9b811662e8801c5cb7595baf",
+  "key": "t3/fix-pipe-abandon-and-docstring",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "",
+  "round": 1,
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-11-29T12:23:05Z",
+  "verdict": "APPROVE"
+}

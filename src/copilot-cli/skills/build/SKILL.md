@@ -1,7 +1,7 @@
 ---
 name: build
 version: 1.0.0
-description: "Implement a planned change in test-first vertical slices. Use when you say `build this`, `implement this slice`, or `write the code for this task`, after plan, or when editing .py, pyproject.toml, requirements*.txt, .ps1, or .cs files. Do NOT use to decide what to build (use spec), sequence work (use plan), or review a diff (use review)."
+description: "Implement a planned change in test-first vertical slices. Use for `build this` or `write the code for this task` after plan. Not deciding scope (use spec) or review (use review)."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Write, Edit, Glob, Grep, Bash(*)
 argument-hint: plan-step-or-task-description
@@ -63,7 +63,7 @@ translation:
 
 | Script | Purpose | Exit codes |
 |--------|---------|------------|
-| `validation_trigger.py` (this skill's script directory) | Decides whether Phase 2b composes `analysis-provenance` and `validation-authority`, from planned or verified changed paths and diff effects. Emits the decision, matched targets, and the skip or activation reason as JSON. | `0` decision emitted, `2` config error (no changed paths, or an unknown effect name) |
+| `validation_trigger.py` (this skill's script directory) | Decides whether Phase 2b composes `evidence-provenance` (file ownership) and `validation-authority`, from planned or verified changed paths and diff effects. Emits the decision, matched targets, and the skip or activation reason as JSON. | `0` decision emitted, `2` config error (no changed paths, or an unknown effect name) |
 
 ## Process
 
@@ -115,7 +115,7 @@ failing check first.
    effect name; fix the invocation and rerun. On `"decision": "skip"`, record
    the trigger's `reason` in the plan or issue handoff and go to Phase 3.
 2. **Classify.** On `"decision": "activate"`, invoke
-   `skill: "analysis-provenance"` for each path in `"targets"` to
+   `skill: "evidence-provenance"` and follow its `references/analysis-provenance.md` for each path in `"targets"` to
    determine whether it is `LOCAL`, `GENERATED`, `VENDOR`, `UPSTREAM`, or
    `UNKNOWN`, and to find the canonical source for a `GENERATED` target.
 3. **Authorize.** Invoke `skill: "validation-authority"` with the

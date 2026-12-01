@@ -11,7 +11,7 @@ Searches project memory (Tier 1) for facts, patterns, and rules. It reports rele
 ## When not to use it
 
 - You want to extract a session episode: use [`memory-reflexion`](memory-reflexion.md).
-- You want to add citations: use [`memory-enhancement`](memory-enhancement.md).
+- You want to add citations: use the [`memory`](memory.md#citations-and-confidence) skill's citations section.
 - You want a multi-source gather across Serena, Context7, DeepWiki, and the web: use [`context-gather`](context-gather.md).
 
 ## Quick start
@@ -57,7 +57,7 @@ Without the script, search the corpus by filename or consult its index.
 | Slow response | Large corpus | Lower `--max-results`. Every matched file is read for its preview. |
 | Partial results | Token budget hit mid-retrieval | Read the coverage note and decide whether to continue. |
 
-To add citations or confidence scoring, chain the output through [`memory-enhancement`](memory-enhancement.md). The script is shared with the [`memory`](memory.md) router, and this skill does not reimplement it. More detail is in [`references/skill-reference.md`](../../src/claude/skills/memory-search/references/skill-reference.md) and [`references/where-to-search.md`](../../src/claude/skills/memory-search/references/where-to-search.md).
+To add citations or confidence scoring, chain the output through the [`memory`](memory.md#citations-and-confidence) skill's citations section. The script is shared with the [`memory`](memory.md) router, and this skill does not reimplement it. More detail is in [`references/skill-reference.md`](../../src/claude/skills/memory-search/references/skill-reference.md) and [`references/where-to-search.md`](../../src/claude/skills/memory-search/references/where-to-search.md).
 
 ## Where it runs
 
@@ -72,8 +72,8 @@ To add citations or confidence scoring, chain the output through [`memory-enhanc
 ## Related
 
 - [`memory`](memory.md): router for episode extraction, health, and maintenance.
-- [`memory-enhancement`](memory-enhancement.md): citations and confidence on search results.
-- [`curating-memories`](curating-memories.md): marks stale memories.
+- [`memory`](memory.md#citations-and-confidence): citations and confidence on search results.
+- [`memory`](memory.md#in-file-supersession): marks stale memories (supersession section).
 - [`autoplan`](autoplan.md): routes recall requests here.
 - Source: [`SKILL.md`](../../src/claude/skills/memory-search/SKILL.md)
 - Reference: [`quick-start.md`](../../src/claude/skills/memory-search/references/quick-start.md)

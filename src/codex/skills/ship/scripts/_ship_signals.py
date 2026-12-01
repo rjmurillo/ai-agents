@@ -41,6 +41,10 @@ from types import FrameType, TracebackType
 from typing import Any
 
 _CANCEL_SIGNALS = ("SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT")
+# Flags for a waitid that does not reap; 0 where waitid or WNOWAIT is absent.
+_PEEK = (
+    os.WEXITED | os.WNOHANG | os.WNOWAIT if hasattr(os, "waitid") and hasattr(os, "WNOWAIT") else 0
+)
 
 
 class Cancellation:
@@ -92,7 +96,7 @@ class Cancellation:
         """Stop recording, kill a running child's group, then raise: no signal can skip the kill."""
         self.defer()
         child = self._child
-        if child is not None and child.returncode is None:
+        if child is not None and child.returncode is None:  # kill_child checks this again
             kill_child(child, self)
         _raise(signum)
 
@@ -109,12 +113,67 @@ def _raise(signum: int) -> None:
     raise SystemExit(128 + signum)
 
 
+def _is_signalable(pid: object) -> bool:
+    """True for a real int pid above 1: pid 1, 0, negatives and non-ints never take a signal."""
+    return type(pid) is int and pid > 1
+
+
+def _refuse(child: subprocess.Popen[str], cancel: Cancellation | None) -> None:
+    """Record the signal and say that no signal went out: not even ``child.kill()``."""
+    if cancel is not None:
+        cancel.defer()
+    with contextlib.suppress(OSError):  # os.write is safe in a signal handler
+        os.write(2, f"ship: refused to signal pid {child.pid!r}\n".encode())
+
+
+def _group_of(child: subprocess.Popen[str]) -> int:
+    """Return the group of ``child``; a zombie macOS hides from ``getpgid`` leads its own."""
+    try:
+        return os.getpgid(child.pid)
+    except ProcessLookupError:
+        if not _PEEK or os.waitid(os.P_PID, child.pid, _PEEK) is None:
+            raise  # not this child, or no WNOWAIT: a plain waitid would reap it
+        return child.pid
+
+
 def kill_child(child: subprocess.Popen[str], cancel: Cancellation | None) -> None:
-    """Kill ``child``; when ``cancel`` is set, record any signal first and kill its whole process group."""
+    """Kill ``child``; when ``cancel`` is set, record any signal first and kill the group it leads.
+
+    The group kill runs only for an unreaped child that leads its own group, when that
+    group is not the caller's (issue #7907). A reaped pid is free for reuse, and any
+    other group holds processes this run did not start: a missed group kill is
+    recoverable, a kill of the wrong group is not. An unreaped zombie keeps its pid, so
+    its group is still safe. macOS hides a zombie from ``getpgid``, so a non-reaping
+    ``waitid`` (Python 3.13 there) checks that the pid is still this child; while it
+    holds the pid, a group with that id is one the child created. One window stays
+    open: a signal after ``waitpid`` reaped the child and before ``Popen`` set
+    ``returncode``.
+
+    A pid that is not an int above 1 (a test double, pid 1, 0) takes no signal at all:
+    ``kill(-1, SIGKILL)`` ends every process the user owns, and no real child has such a
+    pid.
+
+    A child that leads no group, or names the caller's group, is not a state ``run``
+    can create, so that refusal writes a note to stderr after ``child.kill()``.
+    """
+    if not _is_signalable(child.pid):
+        _refuse(child, cancel)
+        return
+    note = ""
     if cancel is not None:
         cancel.defer()
         with contextlib.suppress(OSError):  # ESRCH: gone; EPERM: only zombies left
-            os.killpg(child.pid, signal.SIGKILL)
+            if child.returncode is None:
+                own = os.getpgrp()
+                pgid = _group_of(child)
+                if _is_signalable(pgid) and pgid == child.pid != own:
+                    os.killpg(pgid, signal.SIGKILL)
+                else:
+                    note = f"ship: skipped the group kill: pid {child.pid} pgid {pgid} "
+                    note += f"own pgrp {own}\n"
     child.kill()
+    if note:
+        with contextlib.suppress(OSError):  # os.write is safe in a signal handler; print is not
+            os.write(2, note.encode())
     if os.name == "nt":  # pragma: no cover - join the reader threads, as subprocess.run does
         child.communicate()

@@ -42,8 +42,8 @@ Exit codes follow ADR-035:
 | --- | --- |
 | 0 | Success |
 | 1 | Logic error |
-| 2 | Config error |
-| 3 | External failure |
+| 2 | Config or usage error |
+| 3 | External failure, including a missing PR, issue, or milestone. `Error.Type` is `NotFound` for a missing object |
 | 4 | Auth error |
 
 Some scripts add their own meaning to a code. For example, `triage_red_check.py` exits `0` when the check is green on main, `1` when it is red on main, and `3` when it cannot tell.
@@ -74,7 +74,7 @@ It exits `2` when the selected library directory does not exist.
 | --- | --- |
 | `pr/` read | `get_pull_requests.py`, `get_pr_context.py`, `get_pr_checks.py`, `get_pr_check_logs.py`, `triage_red_check.py`, `get_pr_review_comments.py`, `get_pr_review_threads.py`, `get_pr_reviews.py`, `test_pr_merge_ready.py`, `why_pr_blocked.py` |
 | `pr/` write | `new_pr.py`, `post_pr_comment_reply.py`, `add_pr_review_thread_reply.py`, `resolve_pr_review_thread.py`, `set_pr_auto_merge.py`, `update_pr_branch.py`, `rerun_failed_jobs.py`, `set_pr_ready.py`, `close_pr.py`, `merge_pr.py`, `edit_pr_title.py`, `dismiss_pr_review.py` |
-| `issue/` | `get_issue_context.py`, `new_issue.py`, `close_issue.py`, `set_issue_labels.py`, `set_issue_milestone.py`, `post_issue_comment.py`, `set_issue_relationship.py`, `get_issue_relationships.py` |
+| `issue/` | `get_issue_context.py`, `new_issue.py`, `close_issue.py`, `set_issue_labels.py`, `set_issue_milestone.py`, `post_issue_comment.py`, `edit_issue_comment.py`, `minimize_issue_comment.py`, `set_issue_relationship.py`, `get_issue_relationships.py` |
 | `milestone/` | `get_latest_semantic_milestone.py`, `set_item_milestone.py` |
 | `reactions/` | `add_comment_reaction.py` (batch mode) |
 | `notifications/` | `get_actionable_items.py` |
@@ -112,7 +112,7 @@ In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run w
 - A reply to a review thread does not resolve it. When the thread is yours to resolve (bot-authored, or explicitly approved), call `resolve_pr_review_thread.py` after the reply. See [`pr-comment-responder`](pr-comment-responder.md).
 - Post several reactions with batch mode in `add_comment_reaction.py`, not one call each.
 - Use `--marker` on `post_issue_comment.py` to avoid duplicate comments.
-- `mergeStateStatus: blocked` is a cached field. Run `why_pr_blocked.py` first.
+- `mergeStateStatus: blocked` is a cached field. Run `why_pr_blocked.py` first. It names failing or missing required checks, unresolved threads, merge conflicts, and a review requesting changes. It counts that review only when the base branch has a `pull_request` ruleset rule. It does not read classic branch protection or required approval counts.
 
 To test a workflow locally with `act`, the skill bundles `test_workflow_locally.py`:
 

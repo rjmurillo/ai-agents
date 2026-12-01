@@ -1,6 +1,6 @@
 ---
 name: steering-matcher
-description: "Match file paths against steering glob patterns to find applicable steering guidance. Use when you say \"match steering for these files\", \"which steering applies to this task\", or \"inject steering context\". Do NOT use when the steering file is already known; read it directly."
+description: "Match file paths against steering glob patterns to find applicable steering guidance. Use for \"match steering for these files\". Not when the steering file is already known."
 license: Apache-2.0
 metadata:
   routing:
@@ -14,6 +14,8 @@ model-rationale: cost. The 'haiku' rolling alias resolves via the platform model
 ---
 
 # Steering File Matcher Skill
+
+{{> always-on-preamble}}
 
 ## Triggers
 

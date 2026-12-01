@@ -1,7 +1,7 @@
 ---
 name: reflect
 version: 1.0.0
-description: "Learning capture: extracts confidence-rated patterns from conversations. Use proactively after user corrections (\"no\", \"wrong\"), praise (\"perfect\", \"exactly\"), or discovered edge cases. Do NOT use to extract a session episode (use memory-reflexion)."
+description: "Extract confidence-rated lessons after corrections, praise, or edge cases. Use proactively after \"no\", \"wrong\", \"perfect\", or \"exactly\". Not session episodes (use memory-reflexion)."
 license: Apache-2.0
 metadata:
   timelessness: 8/10
@@ -14,6 +14,8 @@ metadata:
 ---
 
 # Reflect Skill
+
+{{> always-on-preamble}}
 
 **Critical learning capture system** that prevents repeating mistakes and preserves successful patterns across sessions.
 
@@ -115,7 +117,7 @@ documentation), and the anti-patterns table.
 See [references/integration-and-design.md](references/integration-and-design.md)
 for integration with the session protocol and memory skill; the
 design-decision rationale (sidecar naming, the project store,
-relationship to `curating-memories`); extension points; and the commit
+relationship to the `memory` skill's curating-memories reference); extension points; and the commit
 convention for skill observation updates.
 
 ---
@@ -137,5 +139,5 @@ convention for skill observation updates.
 | Skill | Relationship |
 |-------|--------------|
 | `memory` | Skill memories are part of Tier 1 |
-| `curating-memories` | For maintaining/pruning skill memories |
+| `memory` (references/curating-memories.md) | For maintaining/pruning skill memories |
 | `retrospective` | Full session retrospective (this is mini version) |

@@ -68,6 +68,24 @@ Run the models one at a time. Two runs at once double the worker count.
 
 A run resumes. A row already in the output file is skipped unless it errored.
 
+## The serving model
+
+A gateway can answer a request with a model other than the one asked for. Such a run says nothing about the model under test.
+
+Every row records `served`, the models the API responses named, and `session`, the CLI session id.
+A run is an `error` row when `served` is not exactly the requested model. That covers a run another model served, a run two models served, and a run that named no model.
+An error row reruns on the next invocation and never reaches the score.
+A message Claude Code wrote itself, such as an API error, names the model `<synthetic>`. It does not count as a serving model.
+A row with no `served` field predates this check. It reruns when you resume its result file. `score.py` still reads it and reports it as `not recorded`.
+
+Pass `--models` the full model id, as the API names it. The check is an exact match, so an alias makes every run an error.
+
+`served` is what the stream reports. To confirm it, look the `session` ids up in the gateway's own request log.
+
+`score.py` prints a `run` block per model: the row count, the `served` values, the `char_budget` values, token totals and run seconds.
+Run seconds sum the whole of each run: the sandbox setup and the CLI process.
+`route_cli.py` prints the wall seconds of each invocation. Record these with every result.
+
 ## The listing cap
 
 Claude Code caps the skill listing it sends to the model. Past the cap it drops descriptions and keeps names.

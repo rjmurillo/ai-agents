@@ -110,4 +110,4 @@ Two AI models agreeing on a change is a strong signal. It is not a mandate. The 
 
 ## Decision Procedure
 
-The six-step walk (scope constraint, search, classify lake or ocean, build the complete lake, present and ask, stop at terminal) lives in the autoplan skill at `references/decision-procedure.md`. The Precedence Stack above is the summary; step 1 of the walk is that stack's first rule.
+The six-step walk and the Continuous Evolution practice live in the autoplan skill at `references/decision-procedure.md`. The Precedence Stack above is the summary; step 1 of the walk is that stack's first rule.

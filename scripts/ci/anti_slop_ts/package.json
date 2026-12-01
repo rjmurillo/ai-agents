@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@oxlint/plugins": "1.95.0",
+    "oxlint": "1.95.0"
+  }
+}

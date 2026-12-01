@@ -1,7 +1,7 @@
 ---
 name: golden-principles
 version: 1.0.0
-description: Scan repository for golden principle violations with agent-readable remediation. Enforces GP-001 through GP-008 from .agents/governance/golden-principles.md. Use when auditing compliance, preparing PRs, or running garbage collection scans.
+description: "Scan golden principle violations GP-001 through GP-008 with remediation. Use for compliance audits, PR preparation, or garbage collection scans. Not one-file lint (use taste-lints)."
 license: Apache-2.0
 metadata:
   routing:
@@ -12,6 +12,8 @@ metadata:
 ---
 
 # Golden Principles
+
+{{> always-on-preamble}}
 
 Scan the repository for violations of mechanically enforced golden principles.
 Produces remediation instructions that agents can act on directly.

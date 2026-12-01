@@ -159,9 +159,9 @@ class TestGoldenPrinciplesCrossReferences:
 
 
 class TestMemoryEnhancementAdrCitations:
-    """The two ADR citations in memory-enhancement/SKILL.md `## References`."""
+    """The two ADR citations in memory/references/memory-enhancement.md `## References`."""
 
-    SKILL_MD = _REPO_ROOT / ".claude" / "skills" / "memory-enhancement" / "SKILL.md"
+    SKILL_MD = _REPO_ROOT / ".claude" / "skills" / "memory" / "references" / "memory-enhancement.md"
 
     def test_adr_007_citation_resolves_repo_root_relative(self):
         line = _line_with(self.SKILL_MD, "References", "ADR-007-memory-first")
@@ -195,11 +195,19 @@ class TestCopilotMirrorStaysInSync:
 
     @pytest.mark.parametrize(
         "skill_name",
-        ["golden-principles", "memory-enhancement"],
+        ["golden-principles"],
     )
     def test_mirror_matches_source(self, skill_name: str):
         source = _REPO_ROOT / ".claude" / "skills" / skill_name / "SKILL.md"
         mirror = _REPO_ROOT / "src" / "copilot-cli" / "skills" / skill_name / "SKILL.md"
+        assert mirror.is_file(), f"mirror missing: {mirror}"
+        assert source.read_text(encoding="utf-8") == mirror.read_text(encoding="utf-8")
+
+    @staticmethod
+    def test_memory_enhancement_reference_mirror_matches_source():
+        relative = Path("memory") / "references" / "memory-enhancement.md"
+        source = _REPO_ROOT / ".claude" / "skills" / relative
+        mirror = _REPO_ROOT / "src" / "copilot-cli" / "skills" / relative
         assert mirror.is_file(), f"mirror missing: {mirror}"
         assert source.read_text(encoding="utf-8") == mirror.read_text(encoding="utf-8")
 
@@ -215,8 +223,8 @@ class TestMirrorDepthMismatch:
     """
 
     def test_claude_and_copilot_skill_dirs_differ_in_depth(self):
-        claude_dir = _REPO_ROOT / ".claude" / "skills" / "memory-enhancement"
-        copilot_dir = _REPO_ROOT / "src" / "copilot-cli" / "skills" / "memory-enhancement"
+        claude_dir = _REPO_ROOT / ".claude" / "skills" / "memory"
+        copilot_dir = _REPO_ROOT / "src" / "copilot-cli" / "skills" / "memory"
         claude_depth = len(claude_dir.relative_to(_REPO_ROOT).parts)
         copilot_depth = len(copilot_dir.relative_to(_REPO_ROOT).parts)
         assert claude_depth == 3
@@ -277,7 +285,7 @@ class TestMarkdownLinkResolutionHelper:
         target_dir.mkdir(parents=True)
         (target_dir / "golden-principles.md").write_text("stub\n", encoding="utf-8")
 
-        # Only two `../` (the original memory-enhancement / golden-principles
+        # Only two `../` (the original memory enhancement / golden-principles
         # bug), one short of the three needed to reach tmp_path from skill_dir.
         resolved = _resolve_markdown_link(skill_md, "../../.agents/governance/golden-principles.md")
         assert not resolved.is_file()

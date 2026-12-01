@@ -731,7 +731,7 @@ pre-push:
           #
           # Owner ruling 2026-11-27: CI is the test authority, so the heavy
           # `plugin-scanner` and `count-ratchets` jobs were removed too.
-          # `count-ratchets` is owned by CI: all ten checks_ratchet.RATCHETS
+          # `count-ratchets` is owned by CI: all checks_ratchet.RATCHETS
           # scripts run unconditionally in required jobs (`pytest.yml`
           # `count-ratchet-guard` and `test`, `pr-validation.yml` `validate-pr`).
           # `plugin-scanner` is owned by `.github/workflows/plugin-scanner.yml`

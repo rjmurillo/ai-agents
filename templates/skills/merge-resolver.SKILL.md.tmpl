@@ -1,7 +1,7 @@
 ---
 name: merge-resolver
 version: 2.3.0
-description: "Resolve merge conflicts from git history and commit intent (PR, branch, session file conflicts). Use when you say \"resolve merge conflicts\", \"fix conflicts on this branch\", or \"PR has conflicts with main\". Do NOT use for rebasing, cherry-picking, or history rewrites (use git-advanced-workflows)."
+description: "Resolve conflicted files from git history and commit intent. Use for \"resolve merge conflicts\" or \"PR has conflicts with main\". Not running rebases or cherry-picks (use git-advanced-workflows)."
 license: Apache-2.0
 metadata:
   domains:
@@ -21,6 +21,8 @@ metadata:
     rationale: Automatic routing would be noisy. Conflict callers already send work to the merge-resolver agent, so routing this skill too would duplicate that path.
 ---
 # Merge Resolver
+
+{{> always-on-preamble}}
 
 Resolve merge conflicts by analyzing git history and commit intent.
 

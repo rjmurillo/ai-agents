@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from scripts.ci import (
+    anti_slop_ratchet,
     canonical_citations_count_ratchet,
     cli_exit_contract_ratchet,
     count_ratchet,
@@ -50,6 +51,7 @@ RATCHET_MODULES = (
 )
 
 BASE_DERIVED_MODULES = (
+    anti_slop_ratchet,
     memory_index_count_ratchet,
     ruff_count_ratchet,
     taste_count_ratchet,

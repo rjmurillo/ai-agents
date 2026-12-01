@@ -1,6 +1,6 @@
 ---
 name: security-detection
-description: "Detect infrastructure and security-critical file changes and recommend security agent review (detection only). Use when you ask \"did I touch security-critical files\", \"should the security agent review this\". Do NOT use to scan source for injection patterns (use security-scan)."
+description: "Detect security-critical files; recommend review. Use for \"did I touch security-critical files\" or whether the security agent should review this. Do NOT use for injection scanning (use security-scan)."
 license: Apache-2.0
 metadata:
   routing:
@@ -14,6 +14,8 @@ model-rationale: cost. The 'haiku' rolling alias resolves via the platform model
 ---
 
 # Security Detection Utility
+
+{{> always-on-preamble}}
 
 ## Triggers
 

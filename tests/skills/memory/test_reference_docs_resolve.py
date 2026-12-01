@@ -40,7 +40,6 @@ MEMORY_SKILLS = (
     "memory-gate",
     "memory-reflexion",
     "memory-maintenance",
-    "memory-enhancement",
 )
 
 DOC_SUFFIXES = (".md", ".xml")

@@ -1,7 +1,7 @@
 ---
 name: memory-search
 version: 0.1.0
-description: "Recall scoped project memory from tools or repository files with token-budget warnings. Use when you say `search memory`, `what do we know about X`, or `recall prior context`. Do NOT use to extract session episodes (use memory-reflexion) or add citations (use memory-enhancement)."
+description: "Recall memory with token-budget warnings. Use when you say `search memory`, `what do we know about X`, or `recall prior context`. Do NOT use for episodes (memory-reflexion) or citations (use memory)."
 license: Apache-2.0
 metadata:
   adr: ADR-038, ADR-063, ADR-103, ADR-106
@@ -17,6 +17,8 @@ metadata:
 ---
 
 # Memory Search
+
+{{> always-on-preamble}}
 
 <!-- vendor-portability: .project-toolkit/memory/notes is the consumer repository's optional Markdown corpus. -->
 
@@ -85,4 +87,4 @@ If no stored memory applies, use current repository evidence.
 | `memory` | Write a durable fact or choose a memory operation |
 | `memory-gate` | Recover prior rationale before changing an existing system |
 | `memory-reflexion` | Read or record a completed session episode |
-| `memory-enhancement` | Add citations and verify code references |
+| `memory` (references/memory-enhancement.md) | Add citations and verify code references |

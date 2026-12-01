@@ -7,9 +7,9 @@ Reference documentation for the GitHub skill. For usage, see `../SKILL.md`.
 | Code | Meaning | Claude Action |
 |------|---------|---------------|
 | 0 | Success | Parse JSON output |
-| 1 | Invalid parameters | Check script parameters |
-| 2 | Resource not found | PR/issue/milestone doesn't exist |
-| 3 | GitHub API error | Check error message, may be rate limit |
+| 1 | Logic error | Read the error; some scripts give 1 a documented meaning |
+| 2 | Config or usage error | Fix the arguments, a local file path, or the environment |
+| 3 | External error, including a PR, issue, or milestone that does not exist | If the script prints an envelope, read `Error.Type`: `NotFound` means the object or result is absent, so fix the input and do not retry; `ApiError` or `Timeout` may be transient. Scripts that print only to stderr carry no type; read the message |
 | 4 | gh CLI not authenticated | Run `gh auth login` |
 | 100 | Not mergeable (`merge_pr.py`, script-specific) | PR has conflicts or checks failing |
 
@@ -114,7 +114,7 @@ All scripts import `modules/GitHubCore.psm1`:
 
 ## Body and Comment Files
 
-One rule covers every github skill script that reads `--body-file` or `--comment-file`: `post_issue_comment.py`, `new_issue.py`, `close_issue.py`, `reopen_issue.py`, `close_pr.py`, `edit_issue_body.py`, `post_pr_comment_reply.py`, `add_pr_review_thread_reply.py`, `new_pr_review_comment.py`, `new_pr.py`, and `edit_pr_body.py`.
+One rule covers every github skill script that reads `--body-file` or `--comment-file`: `post_issue_comment.py`, `new_issue.py`, `close_issue.py`, `reopen_issue.py`, `close_pr.py`, `edit_issue_body.py`, `edit_issue_comment.py`, `post_pr_comment_reply.py`, `add_pr_review_thread_reply.py`, `new_pr_review_comment.py`, `new_pr.py`, and `edit_pr_body.py`.
 
 Relative paths resolve differently per script, so pass an absolute path. `close_issue.py` resolves against `GITHUB_WORKSPACE` when set, else the checkout that holds the script. `reopen_issue.py` resolves against `GITHUB_WORKSPACE` when set, else the git root of the working directory. `new_pr.py` and `edit_pr_body.py` resolve against the repo root. Every other script resolves against the working directory. That base only resolves the path and is not an extra root. The file must resolve under the repo root, a temp directory (`TMPDIR`, the system temp dir, `/tmp`, `/private/tmp`), or the git dir; `new_pr.py` and `edit_pr_body.py` refuse the git dir (see below). Outside a repository there is no repo root, and the working directory is never a root. A path under `/proc`, `/sys` or `/dev` exits 2 under every root. Files below `/dev/shm` are exempt from that rule, so they pass only when `/dev/shm` is the temp directory, such as with `TMPDIR=/dev/shm`. Any other path exits 2, including a symlink that points out of those roots. A session scratchpad under `/tmp` passes, so write the body there and pass the path. Do not inline it with `--comment "$(cat file)"`.
 
@@ -173,10 +173,13 @@ Check for merge conflicts or failing required checks. Use `get_pr_context.py` to
 
 ## Blocked PR diagnosis
 
-`mergeable_state` and `mergeStateStatus: blocked` are cached and frequently stale. `why_pr_blocked.py` decomposes them into required checks, review threads, and merge conflicts. It does not query `reviewDecision` or the required-approving-review count, so a repository that requires approvals can still be blocked on that when the script reports no cause.
+`mergeable_state` and `mergeStateStatus: blocked` are cached and frequently stale. `why_pr_blocked.py` decomposes a blocked state into required checks, review threads, merge conflicts, and a review requesting changes. It counts `CHANGES_REQUESTED` only when the base branch has a `pull_request` ruleset rule. It reports `ReviewDecision` and `ChangesRequestedBlocking` either way. It does not read classic branch protection or the required-approving-review count. So `REVIEW_REQUIRED` is reported but never counted.
 
 - GitHub's "A conversation must be resolved before this pull request can be merged" message means unresolved review threads: resolve them with `resolve_pr_review_thread.py`.
-- If the script reports no cause and the PR is still blocked, compare `get_pr_context.py`'s `review_decision` field with the target branch's required-approving-review count.
+- `RulesetContextsAvailable` false means the rules were not read, so `ChangesRequestedBlocking` false is then unknown, not a verdict.
+- The review is judged against the PR base branch only. `RulesBranch` is the branch whose rules were read: the PR base branch by default, the `--base-branch` value when you pass one, or an empty string when no rules were read. `ChangesRequestedBlocking` false is a verdict only when `RulesBranch` equals `BaseBranch`.
+- When `--base-branch` names another branch, its rules supply the required checks only. `ChangesRequestedBlocking` stays false because the review rule is unknown. If the decision is `CHANGES_REQUESTED`, the summary names the branch that was read and says the review rule is unknown.
+- If the script reports no cause and the PR is still blocked, compare `ReviewDecision` with the branch's required approvals from `get_branch_protection.py`. For a bot review, run `detect_stale_bot_review.py`. It reports a dismissal handoff for a human and never dismisses.
 
 ## rerun_failed_jobs.py details
 
@@ -188,8 +191,8 @@ PR mode keeps the newest run per workflow and event, so a superseded run is not 
 |------|---------------|---------|
 | 0 | `rerun_requested`, `no_failed_runs` | Reruns requested, or nothing failed. Runs still in progress are listed in `skipped_in_progress` |
 | 1 | `run_in_progress`, `pr_not_open`, `job_run_mismatch` | Only in-progress runs, a PR that is not open, or a job from another run |
-| 2 | `invalid_params`, `not_found` | Bad arguments (ADR-035 usage error; argparse type errors print usage with no envelope), or PR, run, or job not found on a read |
-| 3 | `pagination_incomplete`, `api_error`, `timeout`, `rate_limited` | The run list had a gap, or a call failed. After a POST timeout the outcome is unknown |
+| 2 | `invalid_params` | Bad arguments (ADR-035 usage error; argparse type errors print usage with no envelope) |
+| 3 | `not_found`, `pagination_incomplete`, `api_error`, `timeout`, `rate_limited` | The PR, run, or job was not found on a read, the run list had a gap, or a call failed. After a POST timeout the outcome is unknown |
 | 4 | `auth` | Credential or permission fault, including a permission 403 on a POST |
 | 100 | `cannot_be_retried` | GitHub refused. Do not retry. The fallbacks are in `Data.fallbacks` and on stderr |
 
@@ -209,7 +212,8 @@ Starts a new review thread on a diff line. Use `post_pr_comment_reply.py` to rep
 - Exit 0: created. `Data` carries `comment_id`, `html_url`, `pull_request`, `path`, `line`, `side`, `commit_id`, `created_at`.
 - On an API failure, `Error.Code` is the exit code and `Error.Type` names the cause. `Data` echoes the PR, path, line, and side.
 - Argument and body errors happen before any API call. They print plain text to stderr and exit 2.
-- Exit 2: the PR is not found, the body is invalid, or the API returned 400 or 422 (line or path not in the diff).
+- Exit 2: the body is invalid, or the API returned 400 or 422 (line or path not in the diff).
+- Exit 3 with `Error.Type` `NotFound`: the PR does not exist.
 - A `--body-file` that is empty, unreadable, or not UTF-8 also exits 2. The literal backslash-n check applies to an inline `--body` only.
 - Exit 2 also covers a session whose network policy refuses GitHub.
 - Exit 3: another API failure, a quota refusal, or a timeout.

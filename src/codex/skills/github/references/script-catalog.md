@@ -10,7 +10,7 @@ of the skill's script directory, the last four in `issue`. Run every script with
 
 | Script | Purpose | Key Parameters |
 |--------|---------|----------------|
-| `check_pr_live_state.py` | Re-triage probe before acting on a queued PR. Exit 0 safe to act, exit 1 skip (merged, closed, or superseded by main), exit 2 not found | `--pull-request`, `--skip-fetch`, `--expected-head-sha`, `--expected-base-ref`, `--expected-base-sha` |
+| `check_pr_live_state.py` | Re-triage probe before acting on a queued PR. Exit 0 safe to act, exit 1 skip (merged, closed, or superseded by main), exit 3 not found (`Error.Type` `NotFound`) or API failure | `--pull-request`, `--skip-fetch`, `--expected-head-sha`, `--expected-base-ref`, `--expected-base-sha` |
 | `check_pr_round_cap.py` | Round and wall-clock circuit breaker for the pr-autofix thread loop. Exit 0 under both caps, exit 1 a cap is exceeded | `--pull-request`, `--max-rounds`, `--max-hours`, `--reset`, `--worktree`, `--dry-run` |
 | `run_completion_gate.py` | Run the `/pr-review` completion criteria from a config file and print one result per criterion. Exit 0 all pass, exit 1 any fails, exit 3 unverified | `--config`, `--pull-request`, `--json`, `--evidence-path`, `--trusted-ref`, `--verify-config-only` |
 | `check_review_thread_resolution_shas.py` | Verify that commits cited in resolved review threads are in the PR head | `--pull-request`, `--repo-path` |
@@ -21,6 +21,8 @@ of the skill's script directory, the last four in `issue`. Run every script with
 | `check_existing_pr_for_issue.py` | Before opening a PR, check whether an open PR already claims the issue with a closing keyword. Exit 0 safe to proceed, exit 1 an open PR claims it | `--issue` |
 | `claim_issue.py` | Self-assign an issue; refuse (exit 1) when another login holds it; warn about pushed branches that name the issue | `--issue`, `--dry-run` |
 | `edit_issue_body.py` | Replace an issue body from `--body` or `--body-file` | `--issue`, `--body`, `--body-file` |
+| `edit_issue_comment.py` | Replace the whole body of one issue or PR conversation comment by REST id (the `id` from `get_issue_comments.py`; not a review thread comment). The script keeps no copy of the old body, so read the comment first and send the full text. Act only on an id the user named. Failures print on stderr with no JSON envelope. Exit 0 updated, exit 1 invalid parameters, exit 2 config (bad body file, blank, escaped-newline, or oversized body, invalid owner or repo, `gh` timed out on the edit, argument usage error), exit 3 API failure or comment not found, exit 4 not authenticated, `gh` missing, or no permission to edit | `--comment-id`, `--body`, `--body-file`, `--dry-run` |
+| `minimize_issue_comment.py` | Minimize one or more issue comments by REST id (act only on ids the user named) with `--reason` (`ABUSE`, `DUPLICATE`, `LOW_QUALITY`, `OFF_TOPIC`, `OUTDATED`, `RESOLVED`, `SPAM`), or expand them with `--restore`. Reports each id and keeps going past a failure. Checks `isMinimized` in the response. Exit 0 all succeeded, exit 1 invalid parameters (no reason, reason with `--restore`, id not positive), exit 2 config (invalid owner or repo, session blocks GraphQL, or a session policy refuses the mutation after the read worked) or argument usage error, exit 3 any id failed (not found, API error, mutation not applied), exit 4 any id failed on authorization or not authenticated (wins over exits 2 and 3). Covers issue and PR conversation comments, not review thread comments | `--comment-id`, `--reason`, `--restore`, `--dry-run` |
 | `redact_secrets.py` | Redact secret and PII shapes from text on stdin or `FILE`; writes the result to stdout | `FILE` |
 | `get_pr_code_scanning_alerts.py` | Read a PR's CodeQL alerts for `/review` (ADR-041 amendment). GET only, every page, JSON on stdout. `Data.outcome` is CURRENT, STALE, NOT ANALYZED, or SKIPPED. Alerts reduce to rule id, path, line. Exit 0 outcome read, exit 2 usage, exit 3 SKIPPED (request or paging failed), exit 4 SKIPPED (auth or not found) | `--pull-request`, `--head-sha`, `--tree-state`, `--changed-file`, `--changed-files-from` |
 
@@ -52,7 +54,7 @@ Parameters: `--set`, `--expected-current`, `--dry-run`, `--output-format {json,h
 
 ### `why_pr_blocked.py`
 
-Diagnose a `mergeable_state`/`mergeStateStatus: blocked` PR: decomposes it into missing/failing/pending required checks, unresolved review threads, or merge conflicts, and says explicitly when none of those hold (the field can be stale).
+Diagnose a `mergeable_state`/`mergeStateStatus: blocked` PR: decomposes it into missing/failing/pending required checks, unresolved review threads, merge conflicts, or an enforced review requesting changes, and says explicitly when none of those hold (the field can be stale).
 
 Parameters: `--pull-request`, `--base-branch`, `--output-format {json,human,auto}`
 
@@ -81,12 +83,14 @@ adds the marker. Read the action to learn whether a change would happen.
 | `close_issue.py` | `would_close` | `--verify-claims` still runs and can still refuse |
 | `new_issue.py` | `would_create` | no label, issue, or milestone write |
 | `edit_issue_body.py` | `would_update` | reads the issue first; a missing or hidden issue exits 3, as the edit would |
+| `edit_issue_comment.py` | `would_update` | reads the comment first; a missing comment exits 3 and a read refused with a credential or permission message exits 4; a bare HTTP 403 or a rate limit on the read exits 3. It does not check edit permission |
+| `minimize_issue_comment.py` | `would_minimize`, `would_restore` | reads each comment first; a missing comment reports `not_found` and exits 3, a read refused with a credential or permission message exits 4 (a bare HTTP 403 or a rate limit exits 3); runs no mutation. It does not check minimize permission |
 | `set_issue_labels.py` | `would_set_labels` | reads the issue and label existence (a missing issue exits 3); lists `wouldCreate`, `wouldApply`, `wouldRemove` (including the stale `priority:*` label a new priority replaces) |
 | `set_issue_assignee.py` | `would_assign` | reads the issue first; a missing issue exits 3 |
 | `close_pr.py` | `would_close` | reports `wouldComment` and `commentDuplicate`, reads existing comments, and posts nothing; a real run skips an identical closing comment already posted by the same author (any bot when `GET /user` is denied), reports `commentPosted`, `commentSkipped`, and `existingCommentId`, and exits 3 leaving the PR open when the comment lookup or post fails |
 | `new_pr.py` | text line `Dry run: would create PR` | runs the pre-creation validations; writes no audit log; exits 2 with `--prepare-body-file` |
 | `new_pr_review_comment.py` | `would_post` | reads the PR head commit and every review comment; `would_skip` (reason `duplicate`) when the same author already posted the same body at the path, line, and side |
-| `post_pr_comment_reply.py` | `would_post` | reads the PR or comment first (exit 2 if missing, or if the comment is on another PR); names the endpoint and body length; `would_skip` (reason `duplicate`) when the same author already posted the same body in the thread or PR conversation |
+| `post_pr_comment_reply.py` | `would_post` | reads the PR or comment first (exit 3 if missing, or if the comment is on another PR); names the endpoint and body length; `would_skip` (reason `duplicate`) when the same author already posted the same body in the thread or PR conversation |
 | `add_pr_review_thread_reply.py` | `would_post` | reads the thread and applies the `--pull-request` and `--expected-*` guards as a real run does; `would_skip` when a real run skips (not found, resolved, another PR), exit 1 when the PR identity moved; with `--resolve` also reports `resolve_action: would_resolve`; posts, resolves, and disarms auto-merge nothing |
 | `resolve_pr_review_thread.py` | `would_resolve`, `would_skip` | reads the thread state as a real run does (`would_skip` for not found, already resolved, wrong PR); `--pull-request` pages every thread, exits 3 if a page cannot be read, and lists a per-thread `would_resolve` or `would_skip` |
 | `set_pr_auto_merge.py` | `WouldEnable`, `WouldDisable`, `NoChange` | enabling on a closed or merged PR exits 3, as a real run does |
@@ -117,8 +121,8 @@ Parameters: `--pull-request`, `--review-id`, `--message` (all required),
 `--skip-thread-check`, `--dry-run`, `--owner`, `--repo`.
 
 Exit 0 dismissed or no-op (already dismissed); 1 wrong state or unresolved
-threads; 2 not found or blank message; 3 API failure, including a thread
-check that could not run; 4 auth.
+threads; 2 blank message; 3 review not found (`Error.Type` `NotFound`) or API
+failure, including a thread check that could not run; 4 auth.
 
 ## edit_pr_title.py
 
@@ -132,8 +136,8 @@ because the REST API offers no conditional write for pull requests.
 Parameters: `--pull-request`, `--title` (required), `--expected-title`,
 `--dry-run`, `--owner`, `--repo`.
 
-Exit 0 updated or no-op; 1 stale write; 2 not found or blank title; 3 API
-failure; 4 auth.
+Exit 0 updated or no-op; 1 stale write; 2 blank title; 3 PR not found
+(`Error.Type` `NotFound`) or API failure; 4 auth.
 
 ## get_branch_protection.py
 
@@ -148,7 +152,7 @@ warning instead of a false clean bill.
 
 Parameters: `--branch` (default main), `--owner`, `--repo`.
 
-Exit 0 success; 2 usage error; 3 API failure; 4 auth.
+Exit 0 success; 2 usage error (blank `--branch`); 3 API failure, or the branch does not exist (`Error.Type` `NotFound`); 4 auth.
 
 ## get_workflow_runs.py (actions/)
 
@@ -171,4 +175,5 @@ Approving stays a human action in the GitHub UI.
 
 Parameters: `--run-id` (required), `--owner`, `--repo`.
 
-Exit 0 success; 2 run not found; 3 API failure; 4 auth.
+Exit 0 success; 2 usage error; 3 run not found (`Error.Type` `NotFound`) or API
+failure; 4 auth.

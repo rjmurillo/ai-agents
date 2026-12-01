@@ -11,7 +11,7 @@
 
 [Decision Records]
 |decision records CI checks ratchet pytest timing release gate: [skills-decision-ci-index](skills-decision-ci-index.md) (2124)
-|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (1524)
+|decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (1771)
 |decision records gate guard validator linter static analysis: [skills-decision-gate-index](skills-decision-gate-index.md) (1470)
 |decision records hook contract git hooks push recipe git parsing worktree: [skills-decision-hook-index](skills-decision-hook-index.md) (2311)
 |decision records review claims ADR security triage skills agents: [skills-decision-review-1-index](skills-decision-review-1-index.md) (2267)
@@ -302,9 +302,12 @@
 [Memory and Context]
 |context engineering token optimization progressive disclosure just-in-time token: [memory/context-engineering-principles](memory/context-engineering-principles.md) (600), [memory/memory-token-efficiency](memory/memory-token-efficiency.md) (862)
 |agentic session cost token replay cached input exec output fanout phase threads: [cost/cost-optimization-observations](cost/cost-optimization-observations.md) (707)
-|passive context AGENTS.md skills decision-point retrieval-led compression research: [memory/passive-context-vs-skills-vercel-research](memory/passive-context-vs-skills-vercel-research.md) (461), [claude/claude-md-anthropic-best-practices](claude/claude-md-anthropic-best-practices.md) (759), [claude/claude-code-skills-official-guidance](claude/claude-code-skills-official-guidance.md) (625)
+|passive context AGENTS.md skills decision-point retrieval-led compression research: [memory/passive-context-vs-skills-vercel-research](memory/passive-context-vs-skills-vercel-research.md) (516), [claude/claude-md-anthropic-best-practices](claude/claude-md-anthropic-best-practices.md) (759), [claude/claude-code-skills-official-guidance](claude/claude-code-skills-official-guidance.md) (625)
+|eureka docs index file map retrieval instruction AGENTS.md CLAUDE.md probe Vercel: [decision-the-retrieval-instruction-beats-the-docs-file-map](decision-the-retrieval-instruction-beats-the-docs-file-map.md) (812)
+|eureka plugin rules not loaded inline skill preamble ADR-130 issue 7885 CLAUDE_PLUGIN_ROOT: [decision-plugin-rule-files-never-load-only-inline-skill-text-delivers](decision-plugin-rule-files-never-load-only-inline-skill-text-delivers.md) (659)
 |portability symlink TOCTOU scan_all refuse_symlinked_scan_root: [decision-portability-ratchet-symlink-toctou](decision-portability-ratchet-symlink-toctou.md) (314)
 |instruction budget always-on ceiling applyTo scope headroom rule: [decision-the-instruction-budget-gate-already-exists](decision-the-instruction-budget-gate-already-exists.md) (1858)
+|skill discovery activation listing budget natural language voice dictation multi-skill composition owner requirements rejected hidden-skill design 45 tasks: [skills/skills-discovery-activation-evidence-2026-11-29](skills/skills-discovery-activation-evidence-2026-11-29.md) (1100)
 |memory index validator one direction unindexed orphan check: [memory-index-validator-checks-one-direction-only](memory-index-validator-checks-one-direction-only.md) (992)
 |memory index token count churn recount every row: [memory-index-token-counts-churn-across-branches](memory-index-token-counts-churn-across-branches.md) (1345)
 |memory size gate characters not bytes wc -c: [memory/memory-size-gate-counts-characters-not-bytes](memory/memory-size-gate-counts-characters-not-bytes.md) (537)
@@ -352,3 +355,4 @@
 |hermes pack packMaxFiles budget 400 file cap knowledge delivery hermes_pack_checks new skill file: [ci/ci-hermes-pack-max-files-budget](ci/ci-hermes-pack-max-files-budget.md) (537)
 |ADR debate log number collision add/add conflict critique rename next free number: [adr/adr-debate-log-number-collides-with-main](adr/adr-debate-log-number-collides-with-main.md) (301)
 |policy prohibits the merge dry-run passed T3 All 8 required checks passed missing required context not reported Run Python Tests late needs auto-merge ruleset set difference: [github/github-t3-required-check-count-can-omit-a-late-context](github/github-t3-required-check-count-can-omit-a-late-context.md) (670)
+|eureka SWE-bench skill-only routing accuracy activation plain task Sonnet edit tools cost paired eval 7914: [decision-a-skill-only-routing-eval-does-not-predict-activation-on-a-plain-task](decision-a-skill-only-routing-eval-does-not-predict-activation-on-a-plain-task.md) (816)
