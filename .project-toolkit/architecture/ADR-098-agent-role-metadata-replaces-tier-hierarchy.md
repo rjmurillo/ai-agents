@@ -58,7 +58,7 @@ in their own Handoff Protocol, including all four Expert-tier agents
 of the five Manager-tier agents (`milestone-planner`, `critic`,
 `issue-feature-review`). Only `orchestrator` and `pr-comment-responder` lack the
 line, and `pr-comment-responder` delegates in its own body
-(`.claude/agents/pr-comment-responder.md:81`, "**Task**: Delegate to
+(`.claude/agents/pr-comment-responder.md:81`, "**Task**: Delegate to <!-- citation-freshness: ignore -- historical: .claude/agents/pr-comment-responder.md was removed in #7169 (2026-11-09); the record quotes the file as it stood -->
 orchestrator (primary)"). The sharper instance is
 `templates/agents/pr-comment-responder.shared.md:216`, which instructs it to <!-- citation-freshness: ignore -- historical: templates/agents/pr-comment-responder.shared.md was removed in #7169 (2026-11-09); the record quotes the file as it stood -->
 "delegate directly to `implementer` (bypassing orchestrator) for efficiency".
