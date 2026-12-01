@@ -1,7 +1,7 @@
 ---
 name: quality-grades
 version: 1.0.0
-description: "Grade each product domain and layer A-F with gap tracking, as markdown or JSON. Use when you ask \"grade quality\", \"audit domain quality\", \"show quality gaps\", or \"run quality grades\" across a repo. Do NOT use for single-file maintainability (use code-qualities-assessment) or pre-merge review (use review)."
+description: "Grade repository domains and layers A-F with gap tracking. Use for \"grade quality\" or \"run quality grades\". Not one-file scores (code-qualities-assessment) or pre-merge review."
 license: Apache-2.0
 ---
 

@@ -67,6 +67,7 @@ _GATE_NAME = "Count Ratchets"
 _EXPECTED_RATCHETS = (
     ("python-lint-ratchet", "scripts/ci/ruff_ratchet.py", True, False),
     ("python-lint-count-ratchet", "scripts/ci/ruff_count_ratchet.py", True, True),
+    ("anti-slop-count-ratchet", "scripts/ci/anti_slop_ratchet.py", True, True),
     ("taste-count-ratchet", "scripts/ci/taste_count_ratchet.py", False, True),
     (
         "type-ignore-count-ratchet",

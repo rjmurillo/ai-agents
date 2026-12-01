@@ -75,11 +75,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`checkpoint`](checkpoint.md) | `/checkpoint` | Save a redacted snapshot of decisions and next steps |
 | [`context-gather`](context-gather.md) | match | Collect memory, library docs, and web sources before you plan |
 | [`context-hub-setup`](context-hub-setup.md) | `/context-hub-setup` | Check that the Serena and Context7 plugins are installed |
-| [`curating-memories`](curating-memories.md) | match | Keep Serena memory files current and mark stale content |
-| [`memory`](memory.md) | match | Find the right memory operation when you are not sure which |
-| [`memory-consolidate`](memory-consolidate.md) | match | Merge and prune memory files in a reflective pass |
-| [`memory-documentary`](memory-documentary.md) | match | Write an evidence-based report from all memory systems |
-| [`memory-enhancement`](memory-enhancement.md) | match | Add citations to memories and verify the code they point at |
+| [`memory`](memory.md) | match | Find the right memory operation, consolidate, cite, mark obsolete, or write a documentary report |
 | [`memory-gate`](memory-gate.md) | match | Search memory before you change something, as a blocking gate |
 | [`memory-maintenance`](memory-maintenance.md) | match | Run memory health checks and cleanup |
 | [`memory-reflexion`](memory-reflexion.md) | match | Record a session episode for later learning |

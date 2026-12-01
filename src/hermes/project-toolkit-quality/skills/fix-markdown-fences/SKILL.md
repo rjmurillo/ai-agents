@@ -1,7 +1,7 @@
 ---
 name: fix-markdown-fences
 version: 1.5.0
-description: "Repair malformed markdown code fence closings. Use when you say \"fix markdown fences\", \"repair code block closings\", \"markdown rendering broken\", or \"code blocks bleeding into content\" on any .md file. Do NOT use for doc accuracy or code example checks (use doc-accuracy)."
+description: "Repair malformed code fence closings in .md files. Use for \"fix markdown fences\" or \"markdown rendering broken\". Not for doc accuracy (use doc-accuracy)."
 license: Apache-2.0
 ---
 

@@ -44,7 +44,7 @@ These skills do the work:
 | `memory-search` | Find memories by keyword. |
 | `memory-gate` | Check memory before you change something that already exists. |
 | `memory` | Retain a verified project finding or choose a memory operation. |
-| `memory-consolidate` | Merge duplicates and tidy the index ([#4832](https://github.com/rjmurillo/ai-agents/pull/4832)). |
+| `memory` (consolidation reference) | Merge duplicates and tidy the index ([#4832](https://github.com/rjmurillo/ai-agents/pull/4832)). |
 | `memory-reflexion` | Extract an episode from an existing session log. New session logs are no longer created, so you rarely need it. |
 
 ## Steps
@@ -178,6 +178,6 @@ This page relies on these sources. Read them for the full detail:
 
 - [ADR-106](../../.project-toolkit/architecture/ADR-106-serena-only-memory-architecture.md): the Serena-only decision.
 - [Memory README](../../.serena/memories/README.md): directory layout, index format, and size limits.
-- [memory-search](../../src/claude/skills/memory-search/SKILL.md), [memory-gate](../../src/claude/skills/memory-gate/SKILL.md), and [memory-consolidate](../../src/claude/skills/memory-consolidate/SKILL.md): the memory skills.
+- [memory-search](../../src/claude/skills/memory-search/SKILL.md), [memory-gate](../../src/claude/skills/memory-gate/SKILL.md), and [memory](../../src/claude/skills/memory/SKILL.md) (which carries the consolidation reference): the memory skills.
 - [reflect](../../src/claude/skills/reflect/SKILL.md) and [retrospective](../../src/claude/skills/retrospective/SKILL.md): the two learning skills.
 - [invoke_reflect_nudge.py](../../.claude/hooks/Stop/invoke_reflect_nudge.py): the nudge, with its exit-code contract and patterns.

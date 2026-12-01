@@ -3,23 +3,14 @@
   "description": "Skill description trigger phrases that do not route through autoplan as advertised, one entry per check, skill, and phrase. Every added entry needs reviewer approval in the PR. Regenerate with: uv run python scripts/validation/check_skill_trigger_resolution.py --write-baseline",
   "violations": {
     "own-phrase-unrouted": {
-      "dx-review": [
-        "evaluate developer ergonomics",
-        "test the developer experience"
-      ],
       "programming-advisor": [
-        "do we already have this",
-        "is there a library for this",
-        "is there existing code for X in this repo"
+        "is there a library for this"
       ]
     },
     "phrase-routes-to-sibling": {},
     "front-door-phrases-without-intents": {
       "agent-harness-reference": [
-        "copilot cli hook behavior",
-        "harness contract",
-        "hook payload format",
-        "stale plugin root"
+        "harness contract"
       ],
       "ai-agents-portability-campaign": [
         "copilot hook timeout regression",
@@ -29,14 +20,10 @@
       ],
       "analyze": [
         "analyze this codebase",
-        "architecture review of this system",
-        "find code smells",
-        "review code quality",
-        "run security assessment"
+        "find code smells"
       ],
       "autoplan": [
         "do it",
-        "figure this out",
         "handle it"
       ],
       "build": [
@@ -45,18 +32,14 @@
         "write the code for this task"
       ],
       "context-gather": [
-        "gather context before planning",
-        "what do we know before I start"
+        "gather context before planning"
       ],
       "github": [
-        "add label to issue",
         "check CI status",
         "create a PR"
       ],
       "github-url-intercept": [
-        "analyze this PR",
-        "look at this issue",
-        "what does this commit do"
+        "analyze this PR"
       ],
       "memory-search": [
         "recall prior context",
@@ -64,26 +47,18 @@
         "what do we know about X"
       ],
       "plan": [
-        "break this into milestones",
-        "decompose this spec",
         "plan how to build this"
       ],
       "planner": [
-        "pick up where the plan left off",
-        "resume execution",
         "run the planner workflow"
       ],
       "push-pr": [
-        "open a pull request",
         "push and open a PR",
         "push this branch"
       ],
       "quality-grades": [
-        "audit domain quality",
-        "domain quality report",
         "grade quality",
-        "run quality grades",
-        "show quality gaps"
+        "run quality grades"
       ],
       "research": [
         "analyze this external practice for us",

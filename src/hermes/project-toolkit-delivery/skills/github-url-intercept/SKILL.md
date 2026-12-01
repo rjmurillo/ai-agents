@@ -1,7 +1,7 @@
 ---
 name: github-url-intercept
 version: 2.1.0
-description: "BLOCKING INTERCEPT: when ANY github.com URL appears in user input, use this skill instead of fetching the 5-10MB HTML page; it routes to 1-50KB API calls. Triggers on gist.github.com, pull/, issues/, blob/, tree/, commit/, compare/, or \"analyze this PR\", \"look at this issue\", \"what does this commit do\". Do NOT use for creating PRs, posting comments, or adding labels (use github)."
+description: "BLOCKING: use for any GitHub or gist URL, or \"analyze this PR\". Read via API calls. Do NOT use to write PRs, comments, or labels (use github)."
 license: Apache-2.0
 ---
 # GitHub URL Intercept

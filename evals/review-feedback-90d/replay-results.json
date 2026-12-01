@@ -1,0 +1,27 @@
+{
+  "exit-code-doc-drift.derive": {
+    "baseline_hits": 0,
+    "candidate_hits": 0,
+    "rows": 49
+  },
+  "oserror-only-read-handler.derive": {
+    "baseline_hits": 0,
+    "candidate_hits": 6,
+    "rows": 9
+  },
+  "oserror-only-read-handler.heldout": {
+    "baseline_hits": 0,
+    "candidate_hits": 3,
+    "rows": 4
+  },
+  "sys-path-leak.derive": {
+    "baseline_hits": 0,
+    "candidate_hits": 6,
+    "rows": 13
+  },
+  "sys-path-leak.heldout": {
+    "baseline_hits": 0,
+    "candidate_hits": 1,
+    "rows": 4
+  }
+}

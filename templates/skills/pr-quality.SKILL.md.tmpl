@@ -1,7 +1,7 @@
 ---
 name: pr-quality
 version: 1.0.0
-description: "Run the six PR quality axes, or one, on your working changes. Use when you say `/pr-quality`, `/pr-quality --axis security`, or `run all the quality gates`. Do NOT use as the pre-merge gate (use review), for PR comments (use pr-review), or inline snippet security review (use security-review)."
+description: "Run six pre-push quality axes or one on working changes. Use for `/pr-quality`. Do NOT use for comments (use pr-review) or pre-merge review (review)."
 license: Apache-2.0
 allowed-tools: Bash(git branch --show-current), Bash(git rev-parse:*), Bash(git merge-base:*), Bash(git diff:*), Bash(git ls-files:*), Read, Grep, Glob
 argument-hint: '[--axis security|qa|analyst|architect|devops|roadmap, base-branch]'

@@ -51,6 +51,7 @@ jobs:
           uv lock --check --project .
           uv lock --check --project packages/semantic-hooks
           uv lock --check --project build/plugin-scanner
+          uv lock --check --project scripts/ci/anti_slop_rules
 
       - name: Unused dependencies
         run: >-

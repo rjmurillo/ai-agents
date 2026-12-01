@@ -1,7 +1,7 @@
 ---
 name: github
 version: 4.0.0
-description: "Run GitHub operations (PRs, issues, milestones, labels, comments, merges) via Python scripts instead of raw gh. Use when you say \"create a PR\", \"add label to issue\", or \"check CI status\". Do NOT use to read a pasted github.com URL (use github-url-intercept)."
+description: "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. Use for \"create a PR\" or \"check CI status\". Do NOT use to read a github.com URL (use github-url-intercept)."
 license: Apache-2.0
 metadata:
   domains:
@@ -148,6 +148,8 @@ Need GitHub data?
    ├─ Reply to review → post_pr_comment_reply.py
    ├─ Reply to thread (GraphQL) → add_pr_review_thread_reply.py
    ├─ Comment on issue → post_issue_comment.py
+   ├─ Replace the body of an issue comment by id → edit_issue_comment.py
+   ├─ Hide (minimize) or restore an issue comment by id → minimize_issue_comment.py
    ├─ Add reaction → add_comment_reaction.py
    ├─ Apply labels → set_issue_labels.py
    ├─ Set issue milestone → set_issue_milestone.py
@@ -253,6 +255,8 @@ PR scripts and `github_core` import with the SDK blocked.
 | `set_issue_labels.py` | Labels | `--issue`, `--labels`, `--remove-labels`, `--priority`, `--dry-run` |
 | `set_issue_milestone.py` | Assign milestone | `--issue`, `--milestone`, `--dry-run` |
 | `post_issue_comment.py` | Comments with idempotency | `--issue`, `--body`, `--marker`, `--dry-run` |
+| `edit_issue_comment.py` | Replace the whole body of one comment by id, no old copy kept; act only on an id the user named (full text: `references/script-catalog.md`) | `--comment-id`, `--body`, `--body-file`, `--dry-run` |
+| `minimize_issue_comment.py` | Minimize comments by id with a reason, or restore them; act only on ids the user named (full text: `references/script-catalog.md`) | `--comment-id`, `--reason`, `--restore`, `--dry-run` |
 | `invoke_copilot_assignment.py` | Context for Copilot | `--issue-number`, `--what-if` |
 | `set_issue_assignee.py` | Assign users | `--issue`, `--assignees`, `--dry-run` |
 | `get_issue_relationships.py` | Native parent, sub-issues, blocked-by, blocking, relates-to | `--issue` |

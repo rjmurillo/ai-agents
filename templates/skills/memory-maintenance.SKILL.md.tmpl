@@ -1,7 +1,7 @@
 ---
 name: memory-maintenance
 version: 0.1.0
-description: "Memory maintenance: health checks, token-cost counts, size validation, graph density, benchmarking. Use when you say `check memory tier health`, `count memory tokens`, or `benchmark memory performance`. Do NOT use for search (use memory-search) or recording a session (use memory-reflexion)."
+description: "Memory health, token, graph, benchmarks. Use for `check memory tier health`, `count memory tokens`, or `benchmark memory`. Do NOT use for search (use memory-search) or episodes (use memory-reflexion)."
 license: Apache-2.0
 metadata:
   adr: ADR-063, ADR-106
@@ -11,8 +11,8 @@ metadata:
   parent: memory
   routing:
     role: nested-helper
-    invoker: curating-memories
-    trigger: curating-memories routes store health, token, and size checks to memory-maintenance
+    invoker: memory
+    trigger: memory routes store health, token, and size checks to memory-maintenance
     user-facing: false
 ---
 
@@ -186,7 +186,7 @@ change. Re-run the relevant check to verify the result.
 | `memory` | Router for search, reflexion, or gate operations |
 | `memory-search` | Tier 1 semantic lookup, not a maintenance check |
 | `memory-reflexion` | Record a completed session as an episode |
-| `curating-memories` | Content maintenance (obsolete, deduplicate, link) |
+| `memory` (references/curating-memories.md) | Content maintenance (obsolete, deduplicate, link) |
 
 ## Troubleshooting
 
