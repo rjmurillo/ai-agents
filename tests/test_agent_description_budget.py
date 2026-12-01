@@ -116,6 +116,14 @@ def test_undecodable_agent_file_is_a_config_error(tmp_path, monkeypatch, capsys)
     _has(capsys.readouterr().err, "garbled.md")
 
 
+def test_impossible_yaml_date_is_a_config_error(tmp_path, monkeypatch, capsys) -> None:
+    path = _repo(tmp_path, monkeypatch, {"a": "x" * 50}, total=50)
+    body = "---\nname: dated\ndescription: fine\nreleased: 2023-02-31\n---\nbody\n"
+    (tmp_path / _ROOT / "dated.md").write_text(body, encoding="utf-8")
+    _same(budget.run_budget_file(path), budget.EXIT_CONFIG)
+    _has(capsys.readouterr().err, "dated.md")
+
+
 def test_agent_without_a_name_is_named_after_its_file(tmp_path, monkeypatch, capsys) -> None:
     path = _repo(tmp_path, monkeypatch, {}, total=_ROOMY)
     root = tmp_path / _ROOT
@@ -224,11 +232,47 @@ def test_live_agent_descriptions_fit_the_committed_budget(capsys) -> None:
     _same((code, out.err), (budget.EXIT_OK, ""))
 
 
+# The only file in a mirror tree that is not an agent: VS Code's always-on instructions.
+_MIRROR_NON_AGENT_FILES = frozenset({"copilot-instructions.md"})
+
+
+# Problems in one mirror tree: an agent file the gate cannot measure, or a description over
+# the cap. Only the files named in _MIRROR_NON_AGENT_FILES are not agents.
+def _mirror_problems(root: Path) -> list[str]:
+    agents, unmeasured = budget.measure_agents(root)
+    broken = [n for n in unmeasured if n not in _MIRROR_NON_AGENT_FILES]
+    problems = [f"{n}: no usable description" for n in broken]
+    problems.extend(f"{a.name}: {a.chars} chars" for a in agents if a.chars > _CAP)
+    if not agents:
+        problems.append(f"no agent descriptions found under {root}")
+    return problems
+
+
 @pytest.mark.parametrize("mirror", ["src/copilot-cli/agents", "src/vs-code-agents"])
 def test_mirror_trees_hold_the_same_per_agent_cap(mirror) -> None:
     """The Claude listing is gated; the mirrors come from the same templates."""
-    agents, _ = budget.measure_agents(_REPO / mirror)
-    over = [f"{a.name}: {a.chars}" for a in agents if a.chars > _CAP]
-    if not agents:
-        pytest.fail(f"no agent descriptions found under {mirror}")
-    _same(over, [])
+    _same(_mirror_problems(_REPO / mirror), [])
+
+
+def test_mirror_check_fails_on_an_unreadable_agent_file(tmp_path) -> None:
+    _write_agent(tmp_path, "good.agent", "x" * 50)
+    (tmp_path / "garbled.agent.md").write_bytes(b"\xff\xfe\xfa")
+    _same(_mirror_problems(tmp_path), ["garbled.agent.md: no usable description"])
+
+
+def test_mirror_check_fails_on_an_agent_file_without_a_description(tmp_path) -> None:
+    _write_agent(tmp_path, "good.agent", "x" * 50)
+    _write_agent(tmp_path, "bare.agent", None)
+    _same(_mirror_problems(tmp_path), ["bare.agent.md: no usable description"])
+
+
+def test_mirror_check_fails_on_an_over_cap_agent(tmp_path) -> None:
+    _write_agent(tmp_path, "wordy.agent", "y" * (_CAP + 1))
+    _same(_mirror_problems(tmp_path), [f"wordy.agent: {_CAP + 1} chars"])
+
+
+def test_mirror_check_skips_only_the_named_non_agent_file(tmp_path) -> None:
+    _write_agent(tmp_path, "good.agent", "x" * 50)
+    (tmp_path / "copilot-instructions.md").write_text("no frontmatter\n", encoding="utf-8")
+    (tmp_path / "other-notes.md").write_text("no frontmatter\n", encoding="utf-8")
+    _same(_mirror_problems(tmp_path), ["other-notes.md: no usable description"])

@@ -130,7 +130,11 @@ def _measure(agent_md: Path) -> AgentDescription | None:
         text = agent_md.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
-    fields = extract_frontmatter(text) or {}
+    try:
+        fields = extract_frontmatter(text) or {}
+    except ValueError:
+        # PyYAML raises ValueError, not YAMLError, for a value such as 2023-02-31.
+        return None
     description = fields.get("description")
     if not isinstance(description, str) or not description:
         return None
