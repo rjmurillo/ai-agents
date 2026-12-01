@@ -1,7 +1,7 @@
 ---
 name: software-engineering-library
 version: 1.0.0
-description: "Route design and code-risk tasks to engineering references (architecture boundaries, interfaces, domain modeling, refactoring, legacy tests, data consistency, resilience). Prior-art goes to programming-advisor, scoring to code-qualities-assessment, CVA to cva-analysis."
+description: "Route design and code-risk questions to engineering references for architecture boundaries, refactoring legacy code, consistency, and resilience. Not prior art (use programming-advisor)."
 license: Apache-2.0
 metadata:
   routing:

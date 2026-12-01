@@ -1,7 +1,7 @@
 ---
 name: stuck-detection
 version: 1.3.0
-description: "Detect agent loops (repeated topics or tool failures) and emit a self-reflection nudge, as an orchestrator guard. Use when you say \"check stuck loop\", \"detect repetition\", or \"agent looping\". Do NOT use for semantic similarity or multi-turn intent tracking."
+description: "Detect agent loops from repeated topics or tool failures and emit a self-reflection nudge. Use for \"check stuck loop\". Not semantic similarity or multi-turn intent tracking."
 license: Apache-2.0
 metadata:
   routing:

@@ -1,6 +1,6 @@
 ---
 name: using-serena-symbols
-description: Guidance for using Serena's LSP-powered symbol analysis. Use when you say "how do I find a symbol", "trace references for this method", "explore this file's structure", or when grep/text search would be imprecise. Do NOT use for memory guidance (use memory).
+description: "Use Serena LSP symbols for definitions, references, and file structure. Use for \"how do I find a symbol\" or trace references for this method. Not for memory guidance (use memory)."
 license: Apache-2.0
 version: 1.0.0
 ---
