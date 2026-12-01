@@ -8,7 +8,7 @@ Watches one pull request from push to ready, or triages many open pull requests 
 - You want to be told when the PR is ready, not to check on it.
 - You want open PRs triaged and worked in bulk: land-ready first, then CI fixes, then review threads (`pr-autofix`).
 - You want one PR on your current branch fixed through to merge (`autofix this pr`).
-- You want periodic triage that does not merge. Say `monitor open prs` for that mode. The `pr-autofix` and `autofix this pr` forms can merge or turn on auto-merge.
+- You want periodic triage that never arms auto-merge and never merges. Say `monitor open prs` for that mode. Fixes and replies still run. The `pr-autofix` and `autofix this pr` forms can merge or turn on auto-merge.
 - Trigger phrases: `babysit this PR`, `watch this PR`, `monitor this PR until green`, `wait for checks`, `wait for ci`, `pr-autofix`, `autofix this pr`, `monitor open prs`, `auto-merge ready prs`, `address pr feedback`.
 
 ## When not to use it

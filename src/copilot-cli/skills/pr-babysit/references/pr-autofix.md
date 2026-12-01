@@ -22,7 +22,7 @@ that `pr-babysit` declares no tool grant (see MCP mode rule 1).
 |----------------|-----------|
 | `pr-autofix` | Triage all open PRs by tier and act |
 | `autofix this pr` | Single-PR mode on the current branch's open PR |
-| `monitor open prs` | Periodic triage without merging |
+| `monitor open prs` | Periodic triage: tier fixes and replies run, but arm no auto-merge and merge nothing |
 | `auto-merge ready prs` | Tier 1 only: enable auto-merge on land-ready PRs |
 | `address pr feedback` | Tier 3/4 only: walk thread lifecycle |
 
