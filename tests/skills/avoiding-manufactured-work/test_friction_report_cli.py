@@ -67,11 +67,6 @@ def transcript(tmp_path: Path) -> Path:
     return _write(tmp_path / "session.jsonl", _workaround_records())
 
 
-# ---------------------------------------------------------------------------
-# candidates
-# ---------------------------------------------------------------------------
-
-
 class TestCandidates:
     @staticmethod
     def test_prints_one_block_per_candidate_with_placeholder(
@@ -196,11 +191,6 @@ class TestCandidates:
         )
 
 
-# ---------------------------------------------------------------------------
-# transcript resolution
-# ---------------------------------------------------------------------------
-
-
 class TestUnmarkedLeads:
     @staticmethod
     def test_text_lists_calls_marked_success_that_state_a_failure(
@@ -310,11 +300,6 @@ class TestResolveTranscript:
         )
 
 
-# ---------------------------------------------------------------------------
-# scripts
-# ---------------------------------------------------------------------------
-
-
 class TestScripts:
     @staticmethod
     def test_lists_a_repeated_inline_program(
@@ -387,10 +372,6 @@ class TestScripts:
             "'transcript not found' in capsys.readouterr().err",
         )
 
-
-# ---------------------------------------------------------------------------
-# check
-# ---------------------------------------------------------------------------
 
 VALID = "Hit: a tool failed\nDid instead: ran another\nPermanent fix: change the tool\n"
 
@@ -479,11 +460,6 @@ class TestUsage:
     @staticmethod
     def test_unknown_subcommand_exits_two() -> None:
         require_equal(mod.main(["frobnicate"]), 2)
-
-
-# ---------------------------------------------------------------------------
-# bootstrap
-# ---------------------------------------------------------------------------
 
 
 class TestBootstrapWithForeignPluginRoot:

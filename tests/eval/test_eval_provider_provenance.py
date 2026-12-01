@@ -45,11 +45,6 @@ def _make_fixture() -> types_mod.Fixture:
     )
 
 
-# ---------------------------------------------------------------------------
-# Issue #4002: cost_basis and build_plan with non-Anthropic providers
-# ---------------------------------------------------------------------------
-
-
 class TestCostBasis:
     """cost_basis resolves provider correctly so plan and transport agree."""
 
@@ -181,11 +176,6 @@ class TestBuildPlanWithQuotaProvider:
         require("rate_as_of=" in cost_line[0], "'rate_as_of=' in cost_line[0]")
 
 
-# ---------------------------------------------------------------------------
-# Issue #3924: eval entry points use load_api_key_for_selected_provider
-# ---------------------------------------------------------------------------
-
-
 class TestApiKeyImport:
     """Verify scripts import the provider-aware key loader (fix for #3924).
 
@@ -223,11 +213,6 @@ class TestApiKeyImport:
         # Bare import: "load_api_key as _load_api_key" without "for_selected_provider"
         bare = "load_api_key as _load_api_key"
         require(bare not in source, f"{script} still has the bare {bare!r} import")
-
-
-# ---------------------------------------------------------------------------
-# Issue #3935: rule scenario files for code-quality and pragmatic-programmer
-# ---------------------------------------------------------------------------
 
 
 class TestRuleScenarioFiles:
@@ -424,11 +409,6 @@ class TestRuleScenarioFiles:
             require(not any(token in content for token in forbidden), path)
 
 
-# ---------------------------------------------------------------------------
-# Issue #3956: run provenance in eval-rule-activation output
-# ---------------------------------------------------------------------------
-
-
 def _load_eval_rule_activation():
     spec = importlib.util.spec_from_file_location(
         "eval_rule_activation", EVAL_DIR / "eval-rule-activation.py"
@@ -456,7 +436,11 @@ class TestRunProvenance:
 
     @staticmethod
     def _make_args(mod):
-        """Build a minimal argparse.Namespace for _build_run_provenance."""
+        """Build a minimal argparse.Namespace for _build_run_provenance.
+
+        Returns:
+            The argparse namespace with the fields the provenance builder reads.
+        """
         import argparse
 
         return argparse.Namespace(

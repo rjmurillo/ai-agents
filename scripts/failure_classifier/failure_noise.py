@@ -46,7 +46,11 @@ _SAFETY_DENIAL = "denied this command"
 
 
 def is_self_inflicted(command: str, error: str) -> bool:
-    """True when the failed ``command`` with output ``error`` is not a gap."""
+    """True when the failed ``command`` with output ``error`` is not a gap.
+
+    Returns:
+        True when the failed ``command`` with output ``error`` is not a gap.
+    """
     text = error[:SCAN_MAX_CHARS]
     if (
         _OWN_CODE_CRASH.search(text)

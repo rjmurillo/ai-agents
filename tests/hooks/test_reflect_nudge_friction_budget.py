@@ -28,14 +28,22 @@ RENDERED_HOOK = REPO_ROOT / ".claude" / "hooks" / "Stop" / "invoke_reflect_nudge
 
 
 def make_clock(*ticks: float) -> Any:
-    """A clock that replays ``ticks`` then stays on the last one."""
+    """A clock that replays ``ticks`` then stays on the last one.
+
+    Returns:
+        A clock that replays ``ticks`` then stays on the last one.
+    """
     queue = list(ticks)
     return lambda: queue.pop(0) if len(queue) > 1 else queue[0]
 
 
 @pytest.fixture
 def both(tmp_path: Path) -> Path:
-    """A correction first, then enough friction for tier 1."""
+    """A correction first, then enough friction for tier 1.
+
+    Returns:
+        A correction first, then enough friction for tier 1.
+    """
     return write_transcript(tmp_path / "t.jsonl", [human("no, wrong"), *friction_records(6)])
 
 

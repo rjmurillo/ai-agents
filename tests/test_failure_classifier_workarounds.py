@@ -38,7 +38,11 @@ def result(use_id: str, content: str, is_error: bool | None = None) -> dict[str,
 
 
 def calls(*steps: tuple[str, dict[str, Any], str, bool]) -> list[FailureEvent]:
-    """Events from (tool, input, output, failed) steps, in order."""
+    """Events from (tool, input, output, failed) steps, in order.
+
+    Returns:
+        Events from (tool, input, output, failed) steps, in order.
+    """
     records: list[dict[str, Any]] = []
     for number, (tool, tool_input, output, failed) in enumerate(steps):
         records.append(use(f"t{number}", tool, tool_input))
@@ -52,11 +56,6 @@ def bash(command: str) -> dict[str, Any]:
 
 BODY_FILE_FAIL = "Exit code 2\nerror: --body-file rejected: path is inside a dot directory"
 PERM_FAIL = "Exit code 1\nerror: refusing a group-writable file"
-
-
-# ---------------------------------------------------------------------------
-# workaround_candidates
-# ---------------------------------------------------------------------------
 
 
 class TestCandidatesPositive:
@@ -282,11 +281,6 @@ class TestCandidatesOutputSafety:
         )
 
 
-# ---------------------------------------------------------------------------
-# redact_text
-# ---------------------------------------------------------------------------
-
-
 SECRET_CORPUS = (
     "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8",
     "github_pat_" + "11ABCDEFG0abcdefghij_KLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuv",
@@ -362,10 +356,6 @@ class TestRedactText:
         )
         require(redact_text(sample) != sample, "redact_text(sample) != sample")
 
-
-# ---------------------------------------------------------------------------
-# unmarked_failures
-# ---------------------------------------------------------------------------
 
 SLOT_REFUSAL = "pushing\nERROR: semgrep: no free heavy-stage slot after 420.001s\ndone"
 

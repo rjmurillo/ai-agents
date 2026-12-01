@@ -54,7 +54,11 @@ def _bash(call_id: str, command: str, output: str, failed: bool) -> list[dict[st
 
 
 def workaround(index: int = 0) -> list[dict[str, Any]]:
-    """One failed call and the changed call that got past it."""
+    """One failed call and the changed call that got past it.
+
+    Returns:
+        One failed call and the changed call that got past it.
+    """
     tool = f"tools/{TOOLS[index]}.py"
     return [
         *_bash(

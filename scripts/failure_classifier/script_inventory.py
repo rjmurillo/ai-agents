@@ -30,10 +30,6 @@ from scripts.failure_classifier.workarounds import (
     redact_text,
 )
 
-# ---------------------------------------------------------------------------
-# Inline script inventory
-# ---------------------------------------------------------------------------
-
 
 @dataclass(frozen=True)
 class InlineScriptGroup:
@@ -122,7 +118,11 @@ _COMMAND_POSITION = re.compile(
 
 
 def _mask_quotes(prefix: str) -> str | None:
-    """``prefix`` with each closed quoted span replaced by ``Q``, or None if a quote is open."""
+    """``prefix`` with each closed quoted span replaced by ``Q``, or None if a quote is open.
+
+    Returns:
+        ``prefix`` with each closed quoted span replaced by ``Q``, or None if a quote is open.
+    """
     out: list[str] = []
     quote = ""
     for char in prefix:
@@ -142,6 +142,9 @@ def _at_command_position(prefix: str) -> bool:
 
     A separator inside a quoted example does not start a command, and a path
     before the interpreter name (``/usr/bin/python3``) is part of the word.
+
+    Returns:
+        True when an interpreter that follows ``prefix`` is the command word.
     """
     masked = _mask_quotes(prefix)
     if masked is None:
@@ -151,7 +154,11 @@ def _at_command_position(prefix: str) -> bool:
 
 
 def _command_interpreter(segment: str) -> str | None:
-    """The interpreter that is the command word of ``segment``, else None."""
+    """The interpreter that is the command word of ``segment``, else None.
+
+    Returns:
+        The interpreter that is the command word of ``segment``, else None.
+    """
     for word in _SHELL_WORD.findall(segment):
         if _ASSIGNMENT.fullmatch(word) or word in _LEADERS:
             continue
@@ -163,6 +170,9 @@ def _line_interpreter(prefix: str, tail: str) -> str | None:
     """The interpreter that reads a heredoc: the command word before ``<<``, else after a pipe.
 
     An interpreter name that is only an argument (``printf '%s' python``) does not read it.
+
+    Returns:
+        The interpreter that reads a heredoc: the command word before ``<<``, else after a pipe.
     """
     found = _command_interpreter(_SEPARATOR.split(prefix)[-1])
     if found:
@@ -209,7 +219,11 @@ def _command_programs(command: str) -> list[tuple[str, str]]:
 
 
 def _code_tool_input(event: FailureEvent) -> tuple[str, str] | None:
-    """The ``(language, code)`` of a code-running tool call, or None."""
+    """The ``(language, code)`` of a code-running tool call, or None.
+
+    Returns:
+        The ``(language, code)`` of a code-running tool call, or None.
+    """
     if not event.tool.endswith(_CODE_TOOL_SUFFIX) or event.input is None:
         return None
     try:
@@ -225,7 +239,11 @@ def _code_tool_input(event: FailureEvent) -> tuple[str, str] | None:
 
 
 def _command_text(event: FailureEvent) -> str:
-    """The text a call ran: the shell command, or a code tool's code."""
+    """The text a call ran: the shell command, or a code tool's code.
+
+    Returns:
+        The text a call ran: the shell command, or a code tool's code.
+    """
     if event.tool in SHELL_TOOLS:
         return _call_text(event)
     code_input = _code_tool_input(event)
@@ -233,7 +251,11 @@ def _command_text(event: FailureEvent) -> str:
 
 
 def _event_programs(event: FailureEvent) -> list[tuple[str, str]]:
-    """Inline programs one call carries, as ``(interpreter, body)`` pairs."""
+    """Inline programs one call carries, as ``(interpreter, body)`` pairs.
+
+    Returns:
+        Inline programs one call carries, as ``(interpreter, body)`` pairs.
+    """
     if event.tool in SHELL_TOOLS:
         return _command_programs(_call_text(event))
     code_input = _code_tool_input(event)
@@ -283,7 +305,11 @@ def _is_scratch_script(path: str) -> bool:
 
 
 def _written_paths(event: FailureEvent) -> list[str]:
-    """Files a successful call wrote: an edit tool's target, or a shell redirect."""
+    """Files a successful call wrote: an edit tool's target, or a shell redirect.
+
+    Returns:
+        Files a successful call wrote: an edit tool's target, or a shell redirect.
+    """
     if not event.ok:
         return []
     if event.edit_tool:
@@ -319,6 +345,9 @@ def inline_script_inventory(events: Iterable[FailureEvent]) -> ScriptInventory:
     ``MIN_GROUP_COUNT`` times or more is reported. A scratch script is a file
     with a script suffix that a Write or Edit call, a shell redirect, or ``tee``
     wrote to a path containing ``/scratch/`` or ``/tmp/``. Both lists run in transcript order.
+
+    Returns:
+        Recurring inline programs, and script files written under a scratch path.
     """
     ordered = list(events)
     groups = sorted(_inline_groups(ordered), key=lambda group: group.first_index)

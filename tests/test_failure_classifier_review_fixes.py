@@ -15,10 +15,6 @@ from scripts.failure_classifier import workarounds as wa
 from tests.require_support import require, require_equal
 from tests.test_failure_classifier_workarounds import bash, calls
 
-# ---------------------------------------------------------------------------
-# Review fixes: bounded redaction, explicit check mark, retry identity
-# ---------------------------------------------------------------------------
-
 
 class TestReviewFixes:
     @staticmethod

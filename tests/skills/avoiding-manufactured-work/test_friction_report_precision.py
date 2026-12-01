@@ -33,7 +33,11 @@ Step = tuple[str, str, bool]
 
 
 def _transcript(path: Path, steps: list[Step], cwd: str | None = None) -> Path:
-    """A Claude Code transcript of Bash calls: (command, output, failed)."""
+    """A Claude Code transcript of Bash calls: (command, output, failed).
+
+    Returns:
+        A Claude Code transcript of Bash calls: (command, output, failed).
+    """
     lines: list[str] = []
     for number, (command, output, failed) in enumerate(steps):
         use: dict[str, Any] = {
@@ -75,11 +79,6 @@ def _run(
 ) -> str:
     require_equal(mod.main([command, "--transcript", str(transcript), "--format", fmt]), 0)
     return capsys.readouterr().out
-
-
-# ---------------------------------------------------------------------------
-# candidates: precision
-# ---------------------------------------------------------------------------
 
 
 class TestCandidatePrecision:
@@ -258,10 +257,6 @@ class TestFailuresThatAreNotGaps:
         require_equal(out.count("Hit: "), 1)
 
 
-# ---------------------------------------------------------------------------
-# scripts: scratch files written from the shell
-# ---------------------------------------------------------------------------
-
 SCRATCH = ".project-toolkit/scratch/foo.py"
 
 
@@ -357,11 +352,6 @@ class TestShellWrittenScratchScripts:
         steps = [(command, "", False)]
         data = json.loads(_run(capsys, "scripts", _transcript(tmp_path / "s.jsonl", steps), "json"))
         require_equal(data["scratch"], [])
-
-
-# ---------------------------------------------------------------------------
-# scripts: the script location
-# ---------------------------------------------------------------------------
 
 
 def _repo(tmp_path: Path, *dirs: str) -> Path:

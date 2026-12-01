@@ -9,11 +9,6 @@ from scripts.failure_classifier import workarounds as wa
 from tests.require_support import require, require_equal
 from tests.test_failure_classifier_workarounds import bash, calls
 
-# ---------------------------------------------------------------------------
-# inline_script_inventory
-# ---------------------------------------------------------------------------
-
-
 HEREDOC = "python3 - <<'PY'\nimport json\nprint(json.dumps({'a': 1, 'b': [1, 2, 3]}))\nPY"
 
 
@@ -135,11 +130,6 @@ class TestInlineInventory:
         inventory = inline_script_inventory([])
         require_equal(inventory.inline, ())
         require_equal(inventory.scratch, ())
-
-
-# ---------------------------------------------------------------------------
-# validate_friction_block
-# ---------------------------------------------------------------------------
 
 
 GOOD_BLOCK = (
