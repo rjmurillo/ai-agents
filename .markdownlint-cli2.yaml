@@ -220,7 +220,7 @@ ignores:
   # and the prompt body is the old scenario `input`, sent verbatim.
   - "evals/skills/**"
   # Converted hook cases: same harness file names, same verbatim prompt body.
-  - "evals/hooks/**"
+  - "evals/hooks/*/*/**"
 
 # Per-glob rule overrides for skill trees.
 #
