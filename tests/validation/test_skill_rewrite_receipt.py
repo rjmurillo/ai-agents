@@ -341,7 +341,10 @@ class TestHashConformanceWithTheWriter:
         assert cases_mod.corpus_sha256(_tree(files, splits)) == corpus_sha256(cases, splits)
 
     def test_the_gate_reader_hashes_what_the_writer_hashes(self, tmp_path) -> None:
-        """A scaffolded case hashes case.yaml and scaffold files on both sides; sidecars stay out."""
+        """A scaffolded case hashes case.yaml and scaffold files on both sides.
+
+        Sidecars stay out.
+        """
         import subprocess
 
         import skill_rewrite_skills as skills

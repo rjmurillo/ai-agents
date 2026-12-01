@@ -2,10 +2,11 @@
 
 Reads ``evals/skills/<skill>/<case>/prompt.md`` and ``graders/*.md`` at a git
 revision, plus a scaffolded case's ``case.yaml`` and top-level ``scaffold*``
-files, because the host runs that scaffold before every run. The files hash into ``cases_sha256`` (the manifest ``corpus_sha256``)
-and ``split_fingerprint``. The cases must land before any commit that touches
-the skill and stay frozen after it. A case that is dropped or edited since the
-merge base needs a row in ``retired.json`` with a test that pytest collects.
+files, because the host runs that scaffold before every run. The files hash into
+``cases_sha256`` (the manifest ``corpus_sha256``) and ``split_fingerprint``. The cases
+must land before any commit that touches the skill and stay frozen after it. A case
+that is dropped or edited since the merge base needs a row in ``retired.json``
+with a test that pytest collects.
 ``check_skill_rewrite_evidence.py`` owns the gate.
 
 ``corpus_sha256`` encoding (ADR-087 amendment item 2 leaves the bytes open, so
