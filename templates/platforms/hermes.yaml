@@ -54,13 +54,13 @@ artifacts:
            pr-autofix, pr-babysit, pr-comment-responder, pr-review,
            push-pr, quality-grades, research, reviewer-findings,
            steering-matcher, sync, takeover, taste-lints, test,
-           validate-pr-description, validation-authority]
+           validate-pr-description]
       quality:
         description: "Project Toolkit skills for security and reliability engineering, code and documentation standards, metrics, and independent model review."
         skills:
           [chaos-experiment, codeql-scan, destructive-change-safety, fix-markdown-fences,
            golden-principles, llm-council, metrics, observability, security-review,
-           slo-designer, sol-loop, style-enforcement, technical-writing, threat-modeling]
+           slo-designer, sol-loop, technical-writing, threat-modeling]
       knowledge:
         description: "Project Toolkit skills for memory, context, decisions, requirements, strategy, and documentation."
         skills:

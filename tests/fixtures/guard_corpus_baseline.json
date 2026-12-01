@@ -226,7 +226,7 @@
         0
       ]
     ],
-    "style-enforcement/scripts/check_style.py": [
+    "test/scripts/check_style.py": [
       [
         "result = subprocess.run(",
         0

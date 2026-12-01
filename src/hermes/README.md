@@ -42,7 +42,6 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `taste-lints`
 - `test`
 - `validate-pr-description`
-- `validation-authority`
 
 ## project-toolkit-quality
 
@@ -59,7 +58,6 @@ Project Toolkit skills for security and reliability engineering, code and docume
 - `security-review`
 - `slo-designer`
 - `sol-loop`
-- `style-enforcement`
 - `technical-writing`
 - `threat-modeling`
 

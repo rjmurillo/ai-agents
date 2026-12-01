@@ -11,7 +11,7 @@ Runs custom lints for file size, naming conventions, function complexity, and sk
 
 ## When not to use it
 
-- Style rules from `.editorconfig` such as line endings and indentation: use [`style-enforcement`](style-enforcement.md) instead.
+- Style rules from `.editorconfig` such as line endings and indentation: use [`test`](test.md#check-style-compliance) instead.
 - A full pre-merge review: use [`review`](review.md). It runs this skill as one of its four local quality axes.
 
 ## Quick start
@@ -94,7 +94,7 @@ The idea comes from OpenAI's harness engineering write-up, which uses custom lin
 
 ## Related
 
-- [`style-enforcement`](style-enforcement.md): `.editorconfig` and StyleCop checks.
+- [`test`](test.md#check-style-compliance): `.editorconfig` and StyleCop checks.
 - [`review`](review.md): invokes taste lints as a review axis.
 - [`code-qualities-assessment`](code-qualities-assessment.md): design quality scoring.
 - Source: [`SKILL.md`](../../src/claude/skills/taste-lints/SKILL.md)

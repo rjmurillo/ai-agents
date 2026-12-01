@@ -53,10 +53,8 @@
     "spec-generator",
     "steering-matcher",
     "stuck-detection",
-    "style-enforcement",
     "taste-lints",
     "using-serena-symbols",
-    "validation-authority",
     "windows-image-updater",
     "work-operating-model",
     "world-model-diagnostic"

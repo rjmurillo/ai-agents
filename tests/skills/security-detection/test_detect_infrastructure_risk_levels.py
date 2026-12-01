@@ -99,7 +99,6 @@ class TestAuthFilenamePattern:
             "src/JwtAuthorityResolver.cs",
             "lib/Authority.cs",
             "lib/authorities.py",
-            ".claude/skills/validation-authority/scripts/validation_record.py",
         ],
     )
     def test_auth_names_stay_critical(self, path: str) -> None:
