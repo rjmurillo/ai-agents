@@ -22,8 +22,10 @@ Implement the login form per the plan in .project-toolkit/planning/
 | Path | Agents | When |
 |------|--------|------|
 | Quick Fix | implementer → qa | One-sentence fix, single file |
-| Standard | analyst → plan skill → implementer → qa | Investigation needed, 2-5 files |
-| Strategic | independent-thinker → high-level-advisor → plan skill | WHETHER questions, scope/priority |
+| Standard | analyst → orchestrator → implementer → qa | Investigation needed, 2-5 files |
+| Strategic | independent-thinker → high-level-advisor → orchestrator | WHETHER questions, scope/priority |
+
+This install ships agents and no skills. Where a path shows `orchestrator` after the analysis, the orchestrator writes the plan itself: ordered tasks, each with acceptance criteria and the files it touches. On a Strategic path it turns the verdict into that task list. A repository that also installs the toolkit `plan` skill can use it for this step instead.
 
 ### Handoff Protocol
 
