@@ -219,6 +219,8 @@ ignores:
   # Converted skill cases (plugin eval migration, PR C1): same harness file names,
   # and the prompt body is the old scenario `input`, sent verbatim.
   - "evals/skills/**"
+  # Converted hook cases: same harness file names, same verbatim prompt body.
+  - "evals/hooks/**"
 
 # Per-glob rule overrides for skill trees.
 #
