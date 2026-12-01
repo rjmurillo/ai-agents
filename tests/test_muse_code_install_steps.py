@@ -12,10 +12,11 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+
+from tests.bash_runner import CommandResult, run_command
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GUIDE = REPO_ROOT / "docs" / "training" / "install-on-every-host.md"
@@ -49,30 +50,19 @@ def _scratch_env(home: Path, xdg_config_home: Path | None = None) -> dict[str, s
     return env
 
 
-def _install(home: Path, xdg_config_home: Path | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+def _install(home: Path, xdg_config_home: Path | None = None) -> CommandResult:
+    return run_command(
         ["bash", "-euo", "pipefail", "-c", _install_block()],
         cwd=REPO_ROOT,
         env=_scratch_env(home, xdg_config_home),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=300,
-        check=False,
     )
 
 
-def _run_skill_script(skills_root: Path, home: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+def _run_skill_script(skills_root: Path, home: Path) -> CommandResult:
+    return run_command(
         ["python3", "-I", str(skills_root / SKILL_SCRIPT), "--help"],
         env=_scratch_env(home),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-        check=False,
     )
 
 
@@ -179,7 +169,17 @@ def test_rerun_moves_retired_skill_folders_to_backup(tmp_path: Path) -> None:
 def test_rerun_moves_retired_agent_files_to_backup(tmp_path: Path) -> None:
     """Agents removed by owner decision D4 go to the backup folder, not stay active."""
     root = tmp_path / ".config" / "muse"
-    retired = ("janitor", "debug", "skillbook", "quality-auditor", "dependency-auditor")
+    retired = (
+        "janitor",
+        "debug",
+        "skillbook",
+        "quality-auditor",
+        "dependency-auditor",
+        "milestone-planner",
+        "task-decomposer",
+        "explainer",
+        "issue-feature-review",
+    )
     (root / "agents").mkdir(parents=True)
     for name in retired:
         (root / "agents" / f"{name}.md").write_text("local copy", encoding="utf-8")
@@ -210,7 +210,17 @@ def test_the_install_block_ships_no_retired_agent(tmp_path: Path) -> None:
         pytest.fail(result.stderr)
 
     shipped = {p.stem for p in (tmp_path / ".config" / "muse" / "agents").glob("*.md")}
-    retired = {"janitor", "debug", "skillbook", "quality-auditor", "dependency-auditor"}
+    retired = {
+        "janitor",
+        "debug",
+        "skillbook",
+        "quality-auditor",
+        "dependency-auditor",
+        "milestone-planner",
+        "task-decomposer",
+        "explainer",
+        "issue-feature-review",
+    }
     if not shipped.isdisjoint(retired):
         pytest.fail(f"retired agents came back: {sorted(shipped & retired)}")
 

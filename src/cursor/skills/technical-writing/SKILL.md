@@ -55,7 +55,7 @@ own these:
 | Behavioral and cross-document claim checks | `doc-accuracy` | Run it when a page makes behavioral claims about code. |
 | Endpoint-driven API guides | `api-doc-authoring` | Hand off. This skill covers the surrounding guides and concepts. |
 | AI-vernacular scan of prose | `prose-self-check` | Its lint is the automated first pass in step 4. |
-| PRDs and specifications | `explainer` agent | Hand off. |
+| PRDs and specifications | `spec` | Hand off. |
 | Architecture decision records | `adr-generator` | Hand off. |
 | New repository README and architecture doc scaffolds | `codebase-documenter` | Hand off. Edits to an existing README are a docs page edit this skill owns. |
 

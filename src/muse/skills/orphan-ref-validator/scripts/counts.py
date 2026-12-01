@@ -9,7 +9,7 @@ skill that cannot legally be referenced, so it is excluded.
 Also enumerates the *sibling* artifact namespaces (agents, slash commands,
 review axes, Serena memories). ``SKILL_REF_RE`` matches any backticked
 kebab-case token, so a prose mention of an artifact that is not a skill
-(the ``issue-feature-review`` agent, the ``decision-rigor`` review axis, the
+(the ``high-level-advisor`` agent, the ``decision-rigor`` review axis, the
 ``testing-002-test-first-development`` memory) is indistinguishable from a
 reference to a deleted skill. Resolving against these namespaces is what
 separates "names a real thing that is not a skill" from "names nothing".

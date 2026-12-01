@@ -1,6 +1,6 @@
 # Code Impact Analysis Deliverable
 
-Loaded by the `implementer` agent when milestone-planner asks for impact analysis. The agent body keeps the save path, so this file holds the template only.
+Loaded by the `implementer` agent when the orchestrator asks for impact analysis. The agent body keeps the save path, so this file holds the template only.
 
 ```markdown
 # Impact Analysis: [Feature] - Code

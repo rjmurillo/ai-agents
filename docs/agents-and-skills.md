@@ -40,7 +40,7 @@ Browse them in [Skills](skills/README.md).
 Agents use skills, and skills call agents.
 
 - The `review` skill picks review axes for your branch, then hands them to agents such as `analyst` and `security`.
-- The `orchestrator` agent can route a lifecycle request through the `spec` skill, then through agents like `milestone-planner`, `critic`, `implementer`, and `qa`.
+- The `orchestrator` agent can route a lifecycle request through the `spec` skill, then through the `plan` skill and agents like `critic`, `implementer`, and `qa`.
 - The `autoplan` skill reads a request that names no skill and picks the destination: a skill, a lifecycle command, or an agent chain.
 
 If you are not sure which to use, start with `autoplan` (in Claude Code, `/project-toolkit:autoplan`). It makes the choice and tells you what it picked.

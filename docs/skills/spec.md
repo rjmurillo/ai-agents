@@ -13,7 +13,7 @@ Turns a problem into testable requirements with acceptance criteria, then into l
 
 - You want requirements sequenced into milestones: use [`plan`](plan.md).
 - You want code: use [`build`](build.md).
-- You want a PRD or explainer written for people to read, not testable requirements: use the [`explainer`](../agents/explainer.md) agent.
+- You want a PRD or explainer written for people to read, not testable requirements: use the [`technical-writing`](technical-writing.md) skill.
 
 ## Quick start
 

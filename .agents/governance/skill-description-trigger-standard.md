@@ -345,7 +345,7 @@ make a table and a description agree.
 - Decision tree (when to use this vs manual)
 - Verification checklist (validate output format)
 
-### Workflow Skills (milestone-planner, research-and-incorporate)
+### Workflow Skills (plan, research-and-incorporate)
 
 **Description pattern**: `[Workflow verb] + [multi-step process] + Use when [starting condition] + [outcome]`
 

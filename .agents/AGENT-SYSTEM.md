@@ -78,76 +78,6 @@ Include security review and test coverage.
 
 ---
 
-#### milestone-planner
-
-**File**: `src/claude/agents/milestone-planner.md`
-
-**Role**: Creates milestones and work packages from epics and PRDs
-
-**Specialization**: Task decomposition, dependency analysis, milestone definition
-
-**Input**:
-- Epic or PRD document
-- Technical constraints
-- Business requirements
-
-**Output**:
-- Milestone definitions with goals
-- Work packages with dependencies
-- Impact analysis requests to specialists
-
-**Delegates To**: analyst, architect, qa, devops, security (for impact analysis)
-
-**Called By**: orchestrator, roadmap
-
-**When to Use**:
-- Breaking down epics into implementable chunks
-- Creating project milestones
-- Understanding work dependencies
-
-**Example Invocation**:
-```text
-@milestone-planner Break down EPIC-001 (User Authentication) into milestones
-with clear acceptance criteria and dependencies.
-```
-
----
-
-#### task-decomposer
-
-**File**: `src/claude/agents/task-decomposer.md`
-
-**Role**: Creates atomic tasks with acceptance criteria from milestones
-
-**Specialization**: Task atomization, complexity estimation, sequencing
-
-**Input**:
-- Milestone or work package from milestone-planner
-- PRD requirements
-
-**Output**:
-- Atomic task definitions (TASK-NNN format)
-- Acceptance criteria per task
-- Complexity estimates (XS/S/M/L/XL)
-- Dependency graph
-
-**Delegates To**: None (returns to orchestrator)
-
-**Called By**: orchestrator, milestone-planner
-
-**When to Use**:
-- After PRD or milestone is created
-- When breaking work into assignable units
-- Generating implementation-ready task lists
-
-**Example Invocation**:
-```text
-@task-decomposer Generate atomic tasks from the Authentication milestone.
-Include complexity estimates and file impact.
-```
-
----
-
 #### spec-generator
 
 **File**: `.claude/skills/spec/references/spec-generator.md` (folded into the `spec` skill: invoke `/spec`, whose Step 6 reads it)
@@ -218,7 +148,7 @@ REQ-NNN (WHAT/WHY) → DESIGN-NNN (HOW) → TASK-NNN (IMPLEMENTATION)
 
 **Delegates To**: None (returns to orchestrator)
 
-**Called By**: orchestrator, milestone-planner
+**Called By**: orchestrator
 
 **When to Use**:
 - Writing new code for defined tasks
@@ -253,7 +183,7 @@ Follow the design in ADR-015. Security-critical paths require 100% coverage.
 
 **Delegates To**: None (returns to orchestrator)
 
-**Called By**: orchestrator, milestone-planner
+**Called By**: orchestrator
 
 **When to Use**:
 - Modifying `.github/workflows/`
@@ -360,7 +290,7 @@ from main with conflicts in 3 source files.
 
 **Delegates To**: None (returns to orchestrator)
 
-**Called By**: orchestrator, milestone-planner
+**Called By**: orchestrator
 
 **When to Use**:
 - After planning artifacts created
@@ -369,7 +299,7 @@ from main with conflicts in 3 source files.
 
 **Example Invocation**:
 ```text
-@critic Review the implementation plan at .project-toolkit/planning/PLAN-auth.md
+@critic Review the implementation plan at .project-toolkit/plans/active/auth.md
 Validate scope, risks, and alignment with requirements.
 ```
 
@@ -483,7 +413,7 @@ should we consider?
 
 **Delegates To**: None (returns to orchestrator)
 
-**Called By**: orchestrator, milestone-planner, roadmap
+**Called By**: orchestrator, roadmap
 
 **When to Use**:
 - Introducing new dependencies
@@ -519,7 +449,7 @@ Document the decision in an ADR with tradeoff analysis.
 
 **Delegates To**: None (returns to orchestrator)
 
-**Called By**: orchestrator, milestone-planner
+**Called By**: orchestrator
 
 **When to Use**:
 - Investigating bugs (unclear cause)
@@ -531,40 +461,6 @@ Document the decision in an ADR with tradeoff analysis.
 ```text
 @analyst Investigate why API responses are slow for large datasets.
 Identify the bottleneck and recommend solutions.
-```
-
----
-
-#### explainer
-
-**File**: `src/claude/agents/explainer.md`
-
-**Role**: Creates PRDs and technical documentation
-
-**Specialization**: Product requirements, feature specs, junior-developer-friendly docs
-
-**Input**:
-- Feature concept or request
-- Clarifying answers from user
-
-**Output**:
-- PRDs in `.project-toolkit/planning/PRD-*.md`
-- Explainer documents
-- Technical specifications
-
-**Delegates To**: None (returns to orchestrator)
-
-**Called By**: orchestrator, roadmap
-
-**When to Use**:
-- Creating feature specifications
-- Documenting requirements
-- Explaining complex features
-
-**Example Invocation**:
-```text
-@explainer Create a PRD for the user notification system.
-Ask clarifying questions before writing.
 ```
 
 ---
@@ -799,9 +695,9 @@ meanings:
 | Role | Meaning | Examples |
 |------|---------|----------|
 | `strategic` | Sets direction, arbitrates priority, owns design authority | high-level-advisor, architect, roadmap, independent-thinker |
-| `coordinator` | Routes work, sequences plans, aggregates parallel results | orchestrator, milestone-planner, critic |
+| `coordinator` | Routes work, sequences plans, aggregates parallel results | orchestrator, critic |
 | `executor` | Produces the change: code, tests, deployment, fixes | implementer, qa, devops, security |
-| `support` | Supplies research, documentation, and context to any caller | analyst, explainer, task-decomposer, retrospective |
+| `support` | Supplies research, documentation, and context to any caller | analyst, retrospective |
 
 `role` is descriptive metadata consumed by `build/generate_agent_catalog.py`
 (the catalog's Role column) and `scripts/openclaw_bridge.py` (the OpenClaw
@@ -864,13 +760,13 @@ For typical features requiring investigation and planning.
 flowchart TD
     A[User Request] --> B[orchestrator]
     B --> C[analyst]
-    C -->|Investigate| D[milestone-planner]
+    C -->|Investigate| D["/plan skill"]
     D -->|Create Plan| E[implementer]
     E -->|Execute| F[qa]
     F -->|Validate| G([Complete])
 ```
 
-**Agents**: `orchestrator → analyst → milestone-planner → implementer → qa`
+**Agents**: `orchestrator → analyst → /plan → implementer → qa`
 
 **Use When**:
 - Need to investigate first
@@ -883,12 +779,12 @@ flowchart TD
 
 **Variations**:
 
-- **Standard (lite)**: Skip milestone-planner for straightforward implementations after analysis
+- **Standard (lite)**: Skip `/plan` for straightforward implementations after analysis
   - Bug fixes: `analyst → implementer → qa`
-  - Documentation: `explainer → critic`
+  - Documentation: `/technical-writing → critic`
 
 - **Standard (extended)**: Add architecture/security review
-  - Multi-domain features: `analyst → architect → milestone-planner → critic → implementer → qa`
+  - Multi-domain features: `analyst → architect → /plan → critic → implementer → qa`
   - Security changes: `analyst → security → architect → critic → implementer → qa`
   - Infrastructure: `analyst → devops → security → critic → qa`
 
@@ -903,11 +799,11 @@ flowchart TD
     A[Decision Request] --> B[orchestrator]
     B --> C[independent-thinker]
     C -->|Challenge| D[high-level-advisor]
-    D -->|Verdict| E[task-decomposer]
+    D -->|Verdict| E["/plan skill"]
     E -->|Actions| F([Complete])
 ```
 
-**Agents**: `orchestrator → independent-thinker → high-level-advisor → task-decomposer`
+**Agents**: `orchestrator → independent-thinker → high-level-advisor → /plan`
 
 **Use When**:
 - "Should we do this?" questions
@@ -958,8 +854,8 @@ flowchart TD
 ```mermaid
 flowchart TD
     A[Proceed Decision] --> B[roadmap]
-    B -->|Epic vision| C[explainer]
-    C -->|PRD with requirements| D[task-decomposer]
+    B -->|Epic vision| C["/spec skill"]
+    C -->|PRD with requirements| D["/plan skill"]
     D -->|Work breakdown| E([Ready for Phase 4: Plan Review])
 ```
 
@@ -976,7 +872,7 @@ flowchart TD
     F -->|No| H([Back to planning])
 ```
 
-**Full Sequence**: `analyst → high-level-advisor → independent-thinker → critic → roadmap → explainer → task-decomposer → architect → devops → security → qa`
+**Full Sequence**: `analyst → high-level-advisor → independent-thinker → critic → roadmap → /spec → /plan → architect → devops → security → qa`
 
 **Defer Handling**: Create backlog entry at `.project-toolkit/roadmap/backlog.md` with resume conditions
 
@@ -998,8 +894,7 @@ For multi-domain changes (3+ domains: code, architecture, security, ops, quality
 ```mermaid
 flowchart TD
     A[Multi-Domain Change] --> B[orchestrator]
-    B --> C[milestone-planner]
-    C -->|Impact analysis plan| D{Orchestrator invokes specialists}
+    B -->|Creates impact analysis plan| D{Orchestrator invokes specialists}
     D --> E[implementer: code impact]
     D --> F[architect: design impact]
     D --> G[security: security impact]
@@ -1052,14 +947,14 @@ flowchart TD
     A[Feature Request] --> B[orchestrator]
     B --> C[spec]
     C -->|EARS Requirements: REQ-NNN| D[architect]
-    D -->|Design Documents: DESIGN-NNN| E[task-decomposer]
-    E -->|Atomic Tasks: TASK-NNN| F[critic]
+    D -->|Design Documents: DESIGN-NNN| E["/plan skill"]
+    E -->|Atomic tasks in the plan| F[critic]
     F -->|Traceability Validation| G[implementer]
     G -->|Execute Tasks| H[qa]
     H -->|Validate| I([Complete])
 ```
 
-**Agents**: `orchestrator → spec → architect → task-decomposer → critic → implementer → qa`
+**Agents**: `orchestrator → spec → architect → /plan → critic → implementer → qa`
 
 **Use When**: Formal requirements needed, regulatory compliance, complex features requiring traceability
 
@@ -1117,15 +1012,14 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 |-----------------|---------------|----------|-------|
 | "implement", "code", "fix", "add" | implementer | architect | Direct coding tasks |
 | "test", "coverage", "qa", "verify" | qa | implementer | Quality verification |
-| "design", "architecture", "ADR" | architect | milestone-planner | Design decisions |
-| "investigate", "research", "why" | analyst | explainer | Root cause analysis |
+| "design", "architecture", "ADR" | architect | `/plan` skill | Design decisions |
+| "investigate", "research", "why" | analyst | architect | Root cause analysis |
 | "review", "critique", "validate" | critic | independent-thinker | Plan validation |
 | "deploy", "ci", "pipeline", "build" | devops | implementer | Infrastructure |
 | "security", "vulnerability", "threat" | security | analyst | Security review |
-| "document", "explain", "PRD" | explainer | analyst | Documentation |
-| "plan", "break down", "milestone" | milestone-planner | task-decomposer | Work decomposition |
-| "task", "atomic", "estimate" | task-decomposer | milestone-planner | Task generation |
-| "spec", "requirements", "EARS", "specification" | spec | explainer | Formal specifications |
+| "document", "explain" | `/technical-writing` skill | analyst | Documentation |
+| "plan", "break down", "milestone", "task", "atomic", "estimate" | `/plan` skill | orchestrator | Work decomposition |
+| "spec", "requirements", "EARS", "specification", "PRD" | spec | analyst | Formal specifications |
 | "prioritize", "roadmap", "epic" | roadmap | high-level-advisor | Product strategy |
 | "decide", "verdict", "stuck" | high-level-advisor | independent-thinker | Strategic decisions |
 | "learn", "retro", "what went wrong" | retrospective | analyst | Learning extraction |
@@ -1136,10 +1030,10 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 | Task Type | Primary | Secondary | Validator |
 |-----------|---------|-----------|-----------|
 | Formal specification | spec | architect | critic |
-| New feature | architect | milestone-planner | critic |
+| New feature | architect | `/plan` skill | critic |
 | Bug fix | analyst | implementer | qa |
 | Refactor | architect | implementer | critic |
-| Documentation | explainer | analyst | - |
+| Documentation | `/technical-writing` skill | analyst | - |
 | Security review | security | analyst | critic |
 | Performance | analyst | implementer | qa |
 | CI/CD change | devops | implementer | security |
@@ -1230,7 +1124,8 @@ Skills extracted from retrospectives are stored with:
 |-----------|---------|-------|
 | `.project-toolkit/analysis/` | Research findings | analyst |
 | `.project-toolkit/architecture/` | ADRs only (no review documents) | architect |
-| `.project-toolkit/planning/` | PRDs, plans, tasks | milestone-planner, explainer |
+| `.project-toolkit/planning/` | PRDs, implementation notes | `/spec` skill, implementer |
+| `.project-toolkit/plans/active/` | Plans and work breakdowns | `/plan` skill |
 | `.project-toolkit/critique/` | Plan reviews, ADR reviews, design reviews | critic |
 | `.project-toolkit/qa/` | Test strategies, reports | qa |
 | `.project-toolkit/retrospective/` | Learning extractions | retrospective |
@@ -1242,7 +1137,7 @@ Skills extracted from retrospectives are stored with:
 | `.project-toolkit/skills/` | Skill files | skillbook |
 | `.project-toolkit/specs/requirements/` | EARS requirements (Phase 1+) | spec |
 | `.project-toolkit/specs/design/` | Design documents (Phase 1+) | architect |
-| `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | task-decomposer |
+| `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | spec-generator |
 | `.agents/steering/` | Context-aware guidance (Phase 4+) | orchestrator |
 | `.agents/governance/` | Naming, consistency protocols | all agents |
 
@@ -1663,7 +1558,7 @@ Orchestrator enforces boundaries:
 
 1. Compare current work against original scope
 2. Flag additions not in requirements
-3. Either: reject, or route to milestone-planner for scope update
+3. Either: reject, or route to the `/plan` skill for scope update
 4. Document decision
 
 ### 9.3 Blocked Tasks
@@ -1695,13 +1590,13 @@ When work cannot proceed:
 
 | Scenario | Workflow | Key Agents |
 |----------|----------|------------|
-| New feature from scratch | Ideation + Standard | architect, milestone-planner, implementer |
+| New feature from scratch | Ideation + Standard | architect, `/plan` skill, implementer |
 | Implement defined task | Quick Fix | implementer, qa |
 | Investigate issue | Analysis | analyst, architect |
 | Quality improvement | Standard | critic, qa |
 | Strategic decision | Strategic | independent-thinker, high-level-advisor |
 | Security review | Specialized | security, architect |
-| Documentation | Specialized | explainer, analyst |
+| Documentation | Specialized | `/technical-writing` skill, analyst |
 | PR comment response | PR Flow | `pr-comment-responder` skill, orchestrator |
 
 ### Agent Model Assignment
@@ -1712,11 +1607,8 @@ When work cannot proceed:
 | implementer | sonnet | Balanced code generation |
 | analyst | sonnet | Research efficiency |
 | architect | sonnet | Design analysis |
-| milestone-planner | sonnet | Planning speed |
 | critic | sonnet | Review efficiency |
 | qa | sonnet | Test validation |
-| explainer | sonnet | Documentation |
-| task-decomposer | sonnet | Task decomposition |
 | high-level-advisor | opus | Strategic depth |
 | independent-thinker | opus | Deep analysis |
 | memory | sonnet | Simple operations |
