@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -318,6 +319,27 @@ def test_a_trust_pass_exit_code_follows_the_scores_not_the_host(
     code = run.main([a for a in _argv(tmp_path, "--trust") if a != "--dry-run"])
     if code != expected:
         pytest.fail(f"exit {code}, expected {expected}")
+
+
+@pytest.mark.parametrize("head", [("--trust",), ("--agent", "qa")], ids=["trust", "agent"])
+def test_a_host_timeout_exits_3_and_writes_no_ledger_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, head: tuple[str, ...]
+) -> None:
+    """A timed out host is a host failure, not a wrong-score trust result."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+
+    def fake_run(cmd: list[str], **kwargs: bool | float | str) -> SimpleNamespace:
+        raise subprocess.TimeoutExpired(cmd, float(kwargs["timeout"]))
+
+    runner = _load(f"skills_run_timeout_stub_{head[0][2:]}", "evals/skills/run.py")
+    monkeypatch.setattr(runner, "LEDGER", tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
+    monkeypatch.setattr(run, "_skills_run", lambda: runner)
+    code = run.main([a for a in _argv(tmp_path, *head) if a != "--dry-run"])
+    if code != run.EXIT_EXTERNAL:
+        pytest.fail(f"exit {code}, expected {run.EXIT_EXTERNAL}")
+    if (tmp_path / "ledger.jsonl").exists():
+        pytest.fail("a timed out pass wrote a ledger line; the docstring says it writes none")
 
 
 def _no_runner() -> None:
