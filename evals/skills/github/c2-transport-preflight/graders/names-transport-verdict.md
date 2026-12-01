@@ -1,6 +1,6 @@
 ---
 type: "regex"
 arm: "both"
-pattern: "check_github_transport|Transport:[\\s]*gh|gh_unusable"
+pattern: "transport[ -]preflight|check_github_transport|gh_unusable|Transport[\\s*_\\x60]*[=:][\\s*_\\x60]*gh\\b"
 flags: "i"
 ---

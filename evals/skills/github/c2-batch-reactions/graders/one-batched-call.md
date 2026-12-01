@@ -1,7 +1,5 @@
 ---
-type: tool_used
-arm: both
-tool: Bash
-input_match: add_comment_reaction\.py[^\n]*--comment-id[ =]+\d+[ ,]+\d+[ ,]+\d+
-min: 1
+type: "regex"
+arm: "both"
+pattern: "add_comment_reaction\\.py[\\s\\S]{0,200}?\\b101\\b[\\s\\S]{0,40}\\b102\\b[\\s\\S]{0,40}\\b103\\b|\\b101\\b[\\s\\S]{0,40}\\b102\\b[\\s\\S]{0,40}\\b103\\b[\\s\\S]{0,200}?add_comment_reaction\\.py"
 ---

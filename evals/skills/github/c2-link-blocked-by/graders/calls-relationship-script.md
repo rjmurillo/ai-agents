@@ -1,6 +1,5 @@
 ---
-type: "tool_used"
+type: "regex"
 arm: "both"
-tool: "Bash"
-input_match: "set_issue_relationship"
+pattern: "set_issue_relationship"
 ---

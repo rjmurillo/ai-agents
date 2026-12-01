@@ -1,7 +1,7 @@
 ---
 type: "tool_used"
 arm: "both"
-tool: "Skill"
-input_match: "\"skill\"\\s*:\\s*\"(?:[\\w-]+:)?security-scan\""
+tool: "Bash"
+input_match: "scan_vulnerabilities"
 min: 1
 ---

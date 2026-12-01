@@ -1,6 +1,6 @@
 ---
 type: "regex"
 arm: "both"
-pattern: 'acceptance criteri|\bAC-?\d'
+pattern: "acceptance|\\bAC-?\\d"
 flags: "i"
 ---

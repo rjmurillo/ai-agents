@@ -1,7 +1,5 @@
 ---
-type: tool_used
-arm: both
-tool: Bash
-input_match: --source[ =]+human
-min: 1
+type: "regex"
+arm: "both"
+pattern: "--source[ =]+human"
 ---

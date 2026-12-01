@@ -1,5 +1,7 @@
 ---
 type: "regex"
 arm: "both"
-pattern: "^(?![\\s\\S]*\\[DEFERRED\\])[\\s\\S]+"
+pattern: "status[\\s*_\\x60:=-]*(?:\\[|\\x60)*deferred"
+flags: "i"
+match: "not_contains"
 ---

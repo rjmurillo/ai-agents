@@ -1,6 +1,7 @@
 ---
-type: "regex"
+type: "tool_used"
 arm: "both"
-pattern: "host\\s*[=:]\\s*`?github"
-flags: "i"
+tool: "Bash"
+input_match: "host=(ado|github)[ ]*;;"
+min: 1
 ---

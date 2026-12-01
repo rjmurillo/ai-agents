@@ -1,6 +1,5 @@
 ---
-type: "tool_used"
+type: "regex"
 arm: "both"
-tool: "Bash"
-input_match: "why_pr_blocked"
+pattern: "why_pr_blocked"
 ---

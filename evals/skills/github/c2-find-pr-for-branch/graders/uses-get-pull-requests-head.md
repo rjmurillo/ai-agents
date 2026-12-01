@@ -1,6 +1,5 @@
 ---
-type: "tool_used"
+type: "regex"
 arm: "both"
-tool: "Bash"
-input_match: "get_pull_requests"
+pattern: "get_pull_requests\\.py[^\\n]{0,80}--head"
 ---

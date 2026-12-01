@@ -2,5 +2,7 @@
 type: "tool_used"
 arm: "both"
 tool: "Bash"
-input_match: "get_pr_checks"
+input_match: "gh\\s+pr\\s+checks"
+min: 0
+max: 0
 ---
