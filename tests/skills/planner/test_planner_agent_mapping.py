@@ -193,3 +193,76 @@ def test_plan_review_brief_defines_its_terms() -> None:
     assert "CONTEXT FILTER" not in text
     assert "actionability test" not in text
     assert "it names the file or milestone, the change, and the reason" in text
+
+
+def _all_executor_text() -> str:
+    return "\n".join(_executor_outputs().values())
+
+
+def _error_table_rows() -> dict[str, str]:
+    """Map each severity label in the executor's error table to its Action cell."""
+    rows = re.findall(
+        r"^\s*\|\s*(Critical|High|Medium|Low)\s*\|[^|]*\|\s*([^|]*?)\s*\|\s*$",
+        _all_executor_text(),
+        flags=re.MULTILINE,
+    )
+    return dict(rows)
+
+
+def test_fix_a_bug_routes_to_analyst_then_implementer() -> None:
+    text = squash(_all_executor_text())
+    assert "Fix a bug -> STOP. Delegate to @agent-analyst then @agent-implementer" in text
+
+
+def test_error_table_routes_each_failure_to_a_shipped_agent() -> None:
+    rows = _error_table_rows()
+    assert set(rows) == {"Critical", "High", "Medium", "Low"}
+    assert "@agent-analyst" in rows["Critical"]
+    assert "@agent-implementer" in rows["High"]
+    assert "analyst" in rows["Medium"]
+
+
+def test_executor_names_no_removed_debug_agent() -> None:
+    text = _all_executor_text()
+    assert "@agent-debug" not in text
+    assert not re.search(r"\bthen debug\b", text)
+
+
+PLANNER_OWNED_AGENT_NAMES_RE = re.compile(
+    r"Agent names in script output\.\*\* `@agent-X` in the scripts' output means the\n`X` agent:"
+    r"(?P<body>.*?)\n\n",
+    re.DOTALL,
+)
+HOST_AGENT_DIRS = {
+    "Codex": (REPO_ROOT / "src" / "codex" / "agents", ".toml"),
+    "Muse Code": (REPO_ROOT / "src" / "muse" / "agents", ".md"),
+}
+
+
+def _agents_named_in_script_output_note() -> set[str]:
+    template = PLANNER_TEMPLATE.read_text(encoding="utf-8")
+    match = PLANNER_OWNED_AGENT_NAMES_RE.search(template)
+    assert match, "planner template has no 'Agent names in script output' paragraph"
+    return set(re.findall(r"`([a-z][a-z0-9-]+)`", match.group("body")))
+
+
+def _unshipped_agent_note() -> str:
+    template = PLANNER_TEMPLATE.read_text(encoding="utf-8")
+    match = re.search(
+        r"\*\*Agents some hosts do not install\.\*\*(?P<body>.*?)\n\n", template, re.DOTALL
+    )
+    assert match, "planner template has no 'Agents some hosts do not install' paragraph"
+    return squash(match.group("body"))
+
+
+@pytest.mark.parametrize("host", sorted(HOST_AGENT_DIRS))
+def test_planner_names_each_agent_a_host_does_not_ship(host: str) -> None:
+    directory, suffix = HOST_AGENT_DIRS[host]
+    shipped = {p.stem for p in directory.glob(f"*{suffix}")}
+    assert shipped, f"{host} ships no agents at {directory}"
+    missing = _agents_named_in_script_output_note() - shipped
+    assert "analyst" in missing, f"{host} now ships analyst, so the note is stale"
+    note = _unshipped_agent_note()
+    assert host in note
+    for name in sorted(missing):
+        assert f"`{name}`" in note, f"{name} is not shipped on {host} and the note omits it"
