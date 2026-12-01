@@ -27,7 +27,10 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 REPO = Path(__file__).resolve().parents[2]
 CASES = Path(__file__).resolve().parent
@@ -143,7 +146,82 @@ def append_ledger(ledger: Path, entry: dict[str, Any]) -> dict[str, Any]:
     return entry
 
 
-def main(argv: list[str] | None = None) -> int:
+def _text(data: str | bytes | None) -> str:
+    """Decode the output a `TimeoutExpired` holds; on POSIX it is bytes or None.
+
+    Returns:
+        The text, or an empty string.
+    """
+    if isinstance(data, bytes):
+        return data.decode("utf-8", errors="replace")
+    return data or ""
+
+
+def _run_host(
+    cmd: list[str], out: Path, label: str
+) -> tuple[subprocess.CompletedProcess[str], str | None]:
+    """Run the host once, with `PASS_TIMEOUT_SECONDS` as the limit.
+
+    Returns:
+        The host process and the timeout reason, or None. After a timeout the process holds the
+        partial output and exit code 3, and a result file in *out* is set aside, never read.
+    """
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=PASS_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        # A killed host leaves no result to trust. Keep its output, set any result file aside, and
+        # never read it: the ledger line gets the ceiling, and the caller gets the reason.
+        timed_out = f"host timeout after {exc.timeout:g} s"
+        if (out / "result.json").exists():
+            try:
+                (out / "result.json").replace(out / "result.timeout.json")
+            except OSError as err:
+                timed_out += "; result.json not set aside"
+                print(f"FAILED: cannot set aside {out / 'result.json'}: {err}", file=sys.stderr)
+        print(f"FAILED: {label}: {timed_out}; partial output in {out}", file=sys.stderr)
+        stdout, stderr = _text(exc.stdout), _text(exc.stderr)
+        return subprocess.CompletedProcess(cmd, EXIT_EXTERNAL, stdout, stderr), timed_out
+    return proc, None
+
+
+def _keep_output(out: Path, proc: subprocess.CompletedProcess[str]) -> None:
+    """Write the host stdout and stderr to *out*; report a failed write on stderr.
+
+    A failed write must not stop the ledger line that follows, which is the record of the spend.
+    """
+    for name, text in (("stdout.txt", proc.stdout), ("stderr.txt", proc.stderr)):
+        try:
+            (out / name).write_text(text, encoding="utf-8")
+        except OSError as err:
+            print(f"FAILED: cannot write {out / name}: {err}", file=sys.stderr)
+
+
+def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_root) -> int:
+    """Run one pass with `run_pass`.
+
+    Returns:
+        Process exit code: 0 ok, 2 config error, 3 host failure.
+    """
+    return run_pass(argv, build=build)[0]
+
+
+def run_pass(
+    argv: list[str] | None = None, *, build: Callable[..., Path] = build_root
+) -> tuple[int, str | None]:
+    """Run one pass. *build* makes the scratch root; the cost line goes to `LEDGER`.
+
+    Returns:
+        The exit code (0 ok, 2 config error, 3 host failure) and the timeout reason, or None.
+        A caller that reads the result file must skip it when the reason is set.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="scratch directory, outside git")
     parser.add_argument("--max-cost-usd", type=float, required=True)
@@ -163,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     out = args.out.expanduser().resolve()
     try:
-        root = build_root(REPO, out, only=args.only)
+        root = build(REPO, out, only=args.only)
         out.mkdir(parents=True, exist_ok=True)
         cmd = build_command(
             root,
@@ -174,25 +252,16 @@ def main(argv: list[str] | None = None) -> int:
         )
     except (ValueError, OSError) as exc:
         print(f"config error: {exc}", file=sys.stderr)
-        return EXIT_CONFIG
+        return EXIT_CONFIG, None
     print(" ".join(cmd))
     if args.dry_run:
-        return EXIT_OK
+        return EXIT_OK, None
     started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    proc = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=PASS_TIMEOUT_SECONDS,
-        check=False,
-    )
-    (out / "stdout.txt").write_text(proc.stdout, encoding="utf-8")
-    (out / "stderr.txt").write_text(proc.stderr, encoding="utf-8")
+    proc, timed_out = _run_host(cmd, out, args.skill)
+    _keep_output(out, proc)
     result_path = out / "result.json"
     result: dict[str, Any] = {}
-    if result_path.exists():
+    if result_path.exists() and not timed_out:
         result = json.loads(result_path.read_text(encoding="utf-8"))
     per_run, top = sum_costs(result)
     # No result JSON means the spend is unknown. Log the ceiling so the total never undercounts.
@@ -215,14 +284,15 @@ def main(argv: list[str] | None = None) -> int:
             "cost_usd": cost,
             "reported_cost_usd": top,
             "partial": bool(result.get("partial", not result)),
-            "partial_reason": result.get("partialReason"),
-            "exit_code": proc.returncode,
+            "partial_reason": result.get("partialReason") or timed_out,
+            "exit_code": None if timed_out else proc.returncode,
             "served_model": None,
             "note": args.note,
         },
     )
-    print(f"exit={proc.returncode} cost={cost} reported={top} cumulative={entry['cumulative_usd']}")
-    return EXIT_OK if proc.returncode == 0 else EXIT_EXTERNAL
+    status = "timeout" if timed_out else proc.returncode
+    print(f"exit={status} cost={cost} reported={top} cumulative={entry['cumulative_usd']}")
+    return (EXIT_OK if proc.returncode == 0 else EXIT_EXTERNAL), timed_out
 
 
 if __name__ == "__main__":

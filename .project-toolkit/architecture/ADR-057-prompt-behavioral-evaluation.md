@@ -1,7 +1,7 @@
 ---
 id: ADR-057
 status: accepted
-date: 2026-11-28
+date: 2026-12-01
 decision-makers: [architect, user]
 supersedes: []
 superseded-by: null
@@ -157,7 +157,7 @@ Estimated cost per eval cycle (based on Issue #1686 experience):
 - Total: ~20,000-50,000 tokens per eval cycle
 - Time: 2-5 minutes depending on model latency
 
-These estimates scale linearly with scenario count. Track actual costs per eval run. If cumulative monthly cost exceeds $50 or cumulative time exceeds 2 hours, reassess methodology scope. Amendment 2026-11-28 allows a one-time $260 exception for the plugin eval migration, ending when its PR C2 closes.
+These estimates scale linearly with scenario count. Track actual costs per eval run. If cumulative monthly cost exceeds $50 or cumulative time exceeds 2 hours, reassess methodology scope. Amendment 2026-11-28 allows a one-time $260 exception for the plugin eval migration, ending when its PR C2 closes. Amendment 2026-12-01 ([text](../analysis/ADR-057-amendment-2026-12-01-agent-corpus-migration.md), item 5) exempts the agent passes of its PR A3 from the $50 reassessment line, with no dollar cap, and keeps them outside the $260 exception, ending when PR A3 closes (merged or abandoned).
 
 ### Scenario Storage
 
@@ -458,7 +458,7 @@ The Core Pattern runner picks one verdict label per scenario. ADR-127 decision 7
 - Each future gated change pays for its runs plus the noise floor and the probe under the $50 line. The per-run rate is unmeasured.
 Residual limits, stated so no reader assumes more: the trust checks bound noise and harness faults, and they do not prove a case measures what a maintainer intended. The judge spot-check is a human read with no gate. The served-model check falls back to a pin when the trace has no model field.
 
-**Reversibility:** Revert in reverse order: PR C2, then PR C1. Reverting PR C1 first orphans the receipts and edits that PR C2 wrote. The corpus moves by `mv` into `evals/_archive/`, so history and the old gate return together. Revert of PR A leaves no code affected, because no code reads the amendment. Spend recorded in `evals/skills/ledger.jsonl` is not reverted.
+**Reversibility:** Revert in reverse order: PR C2, then PR C1. Reverting PR C1 first orphans the receipts and edits that PR C2 wrote. The corpus moves by `mv` into `evals/_archive/`, so history and the old gate return together. Revert of PR A leaves no code affected, because no code reads the amendment. Spend recorded in `evals/skills/ledger.jsonl` is not reverted. Amendment 2026-12-01 extends this migration to the agent corpus; its text is in [a separate file](../analysis/ADR-057-amendment-2026-12-01-agent-corpus-migration.md).
 
 ## Reversibility Assessment
 
@@ -492,6 +492,7 @@ Residual limits, stated so no reader assumes more: the trust checks bound noise 
 
 - [Issue #1686](https://github.com/rjmurillo/ai-agents/issues/1686): Stop-condition fix that proved behavioral evals catch regressions structural tests miss
 - [Issue #1688](https://github.com/rjmurillo/ai-agents/issues/1688): Source issue requesting this methodology formalization
+- [Amendment 2026-12-01 (agent corpus migration)](../analysis/ADR-057-amendment-2026-12-01-agent-corpus-migration.md): `claude plugin eval` runs agent cases; the owner decisions of 2026-12-01 and the PR A1, A2, and A3 contract. Its text moved out of this record to keep it under the 500-line cap.
 - [`.project-toolkit/testing/prompt-eval-methodology.md`](/.project-toolkit/testing/prompt-eval-methodology.md): Detailed methodology document (source material for this ADR)
 - [`.project-toolkit/security/benchmarks/test_agent_review_quality.py`](/.project-toolkit/security/benchmarks/test_agent_review_quality.py): Scenario-based test template
 - [`.agents/steering/testing-approach.md`](/.agents/steering/testing-approach.md): Pester testing conventions with cross-reference to behavioral evals

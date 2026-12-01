@@ -2758,6 +2758,27 @@ The remaining gap is that two of the three paths have no corpus source to read.
 That is ADR-087 open requirement 12: an identity derived from task contents,
 which needs a seam that carries them.
 
+## Agent Verdict Cases
+
+`evals/agents/<agent>/verdict-<id>/` holds the agent corpus as `claude plugin eval` cases. The source scenario JSON (14 files) is archived in `evals/_archive/agent-scenarios-v1/`. The converter reads `tests/evals/` first and the archive once a file has moved. Tests that pin a case field read the case tree through `tests/agent_cases.py`. The archive stays the source of the cases: to change a case, edit its row in the archived JSON and run the converter. An edit made only in the case tree fails `--check`. It also fails the field-for-field test in `tests/test_agent_cases.py` when it changes a field that `tests/agent_cases.py` reads; an edit to `graders/judge.md` fails only `--check`. The converter makes each grader file from archived fields, so a new kind of grader needs a converter change first, which keeps the archive the source. A case or grader change also needs a new owner read ([ADR-057 Amendment 2026-12-01](../../.project-toolkit/analysis/ADR-057-amendment-2026-12-01-agent-corpus-migration.md), item 6).
+
+```bash
+uv run python scripts/eval/convert_agent_scenarios.py          # write the tree and print the table
+uv run python scripts/eval/convert_agent_scenarios.py --check  # fail on missing, extra, changed files
+uv run python evals/agents/run.py --agent qa --out ~/src/scratch/plugin-eval/a1 \
+  --max-cost-usd 0.50 --judge-model haiku --stage 0 --kind trust --dry-run \
+  -- --ablation none --runs 1
+uv run python evals/agents/run.py --trust --out ~/src/scratch/plugin-eval/a2 \
+  --max-cost-usd 0.50 --judge-model haiku --stage 0 --kind trust --dry-run \
+  -- --ablation none --runs 1
+```
+
+Remove `--dry-run` to start a paid pass. Without `--ablation none` the host runs two arms for each case.
+
+`--trust` runs the probe agent on an oracle case and a known-bad case. Its exit code comes from `result.json`: 0 when the oracle scores 1 and the known-bad case scores 0, 1 for other scores, 3 when the result is missing or partial. A `--trust` pass refuses an `--out` that already holds `result.json` (exit code 2), so the check reads the file of this pass. An `--agent` pass returns the host result and does not prove that the host selected the agent.
+
+Write `--out` and `--dry-run` in full. The shared runner accepts a unique prefix of an option name, but the wrapper reads `--out`, `--dry-run`, and `--skill` by full name. It refuses a prefix of these three with exit code 2. It also refuses `--skill`, because it sets the `agent:<name>` ledger label.
+
 ## Scenario File Format
 
 See `examples/example-scenarios.json` for a working template.

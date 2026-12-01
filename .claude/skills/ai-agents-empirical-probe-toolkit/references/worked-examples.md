@@ -18,7 +18,7 @@ The war stories behind each recipe in `../SKILL.md`. Each incident is why the re
 
 ## Recipe 3: Behavioral A/B via Eval Harness
 
-**Worked example**: scenario files for 10+ agents exist under `tests/evals/` (`analyst-scenarios.json`, `security-scenarios.json`, ...) with the JSON shape documented in the `eval-prompt-change.py` module docstring (id, input, `expected_verdict`, `verdict_options`, `expected_reason_contains`). Spike fixtures live under `evals/<name>-spike/`.
+**Worked example**: scenario files for 10+ agents are archived under `evals/_archive/agent-scenarios-v1/` (`analyst-scenarios.json`, `security-scenarios.json`, ...), and the live agent cases are the `evals/agents/<agent>/verdict-<id>/` directories with the JSON shape documented in the `eval-prompt-change.py` module docstring (id, input, `expected_verdict`, `verdict_options`, `expected_reason_contains`). Spike fixtures live under `evals/<name>-spike/`.
 
 ## Recipe 4: Docs-vs-Reality Audit
 

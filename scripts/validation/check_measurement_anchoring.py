@@ -89,7 +89,7 @@ _SKILLS_ROOT = ".claude/skills/"
 _FIXTURE_FRAGMENT = "/fixtures/"
 # Eval case prompts and graders are model input: a quoted claim in one is test data, not a
 # repository claim. Only those files are exempt, not every Markdown file under the case root.
-_CASE_FILE = re.compile(r"^evals/skills/[^/]+/[^/]+/(?:prompt\.md|graders/[^/]+\.md)$")
+_CASE_FILE = re.compile(r"^evals/(?:skills|agents)/[^/]+/[^/]+/(?:prompt\.md|graders/[^/]+\.md)$")
 
 
 @dataclass(frozen=True)
