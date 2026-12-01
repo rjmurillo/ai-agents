@@ -85,7 +85,7 @@ Project documents: when `.agents/AGENT-INSTRUCTIONS.md` exists, the agent reads 
 
 It commits each verified atomic unit right away. A placeholder such as `TODO` or an empty body counts as unfinished work.
 
-Optional references live in the `build` skill's `references/` folder: `implementer-design-and-errors.md`, `implementer-impact-analysis.md`, and `implementer-estimation.md`. In impact analysis mode, when `milestone-planner` asks, it saves `.project-toolkit/planning/impact-analysis-code-[feature].md`.
+Optional references live in the `build` skill's `references/` folder: `implementer-design-and-errors.md`, `implementer-impact-analysis.md`, and `implementer-estimation.md`. In impact analysis mode, when the `plan` skill asks, it saves `.project-toolkit/planning/impact-analysis-code-[feature].md`.
 
 A multi-step prompt:
 
@@ -110,7 +110,7 @@ implementer: read .project-toolkit/planning/TASKS-dry-run.md, name the inverse c
 - [`critic`](critic.md): reviews before merge.
 - [`security`](security.md): reviews security-flagged changes.
 - [`code-simplifier`](code-simplifier.md): refines code after it works.
-- [`task-decomposer`](task-decomposer.md): supplies the tasks you implement.
+- [`plan`](../skills/plan.md): the skill that supplies the tasks you implement.
 - [`build`](../skills/build.md): the slice-by-slice build workflow.
 - Source template: [`implementer.shared.md`](../../templates/agents/implementer.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

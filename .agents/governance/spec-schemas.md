@@ -292,7 +292,7 @@ blocks:                  # Optional: tasks this blocks
 assignee: implementer    # Optional: assigned agent/person
 created: 2025-12-30
 updated: 2025-12-30
-author: task-decomposer
+author: plan
 tags:
   - mcp
   - typescript
@@ -367,7 +367,7 @@ blocks:
 assignee: implementer
 created: 2025-12-30
 updated: 2025-12-30
-author: task-decomposer
+author: plan
 tags:
   - mcp
   - typescript

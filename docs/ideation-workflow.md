@@ -63,8 +63,8 @@ GitHub Issue #42: "Add caching" (no further details)
 │  PHASE 3: Epic & PRD Creation           │
 │  Orchestrator routes sequentially:      │
 │    → roadmap → returns                  │
-│    → explainer → returns                │
-│    → task-decomposer → returns           │
+│    → /spec → returns                    │
+│    → /plan → returns                    │
 │  Output: Epic, PRD, Work Breakdown      │
 │  Location: .project-toolkit/roadmap/             │
 │            .project-toolkit/planning/            │
@@ -145,11 +145,11 @@ GitHub Issue #42: "Add caching" (no further details)
 
 **Orchestrator routes sequentially to planning agents:**
 
-| Agent | Output | Location |
-|-------|--------|----------|
+| Agent or skill | Output | Location |
+|----------------|--------|----------|
 | roadmap | Epic with vision and outcomes | `.project-toolkit/roadmap/epic-[topic].md` |
-| explainer | Full PRD with specifications | `.project-toolkit/planning/prd-[topic].md` |
-| task-decomposer | Work breakdown structure | `.project-toolkit/planning/tasks-[topic].md` |
+| `spec` skill | Full PRD with specifications | `.project-toolkit/planning/prd-[topic].md` |
+| `plan` skill | Work breakdown structure | `.project-toolkit/planning/tasks-[topic].md` |
 
 **Epic Contents**:
 
@@ -204,7 +204,7 @@ Full sequence for reference:
 
 ```text
 analyst -> high-level-advisor -> independent-thinker -> critic ->
-roadmap -> explainer -> task-decomposer -> architect -> devops -> security -> qa
+roadmap -> spec -> plan -> architect -> devops -> security -> qa
 ```
 
 Note: In Phase 4, architect/devops/security/qa can run in parallel for efficiency.

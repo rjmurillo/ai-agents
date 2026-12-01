@@ -38,7 +38,7 @@ upstream SDK-specific content and adds the safety invariants below.
 |----------|-------|
 | Should this change exist, and what should the maintainer do with it? | `maintainer-review` (this skill, the disposition gate) |
 | Is this diff correct, safe, and up to standard before merge? | `review` (the quality gate) |
-| Is this feature request worth building? | `issue-feature-review` agent |
+| Is this feature request worth building? | `maintainer-review` (this skill, run on the issue) |
 | Was this work demanded by a real consumer? | `avoiding-manufactured-work` |
 | Why does the code being removed or changed exist? | `chestertons-fence` |
 | Respond to review threads on a PR you own | `pr-comment-responder` |
@@ -202,7 +202,6 @@ Requires owner approval: yes
 ## Related
 
 - `review`: quality gate after this skill's need gate passes
-- `issue-feature-review` agent: feature request triage
 - `avoiding-manufactured-work`: consumer check for bot and agent work
 - `chestertons-fence`: history check before removing established behavior
 - `references/workflow-detail.md`: each process step and the three passes in full

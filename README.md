@@ -1,6 +1,6 @@
 # AI Agents: Multi-Agent Toolkit for Claude Code and GitHub Copilot CLI
 
-AI Agents is an open-source multi-agent toolkit for software development with Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat. An orchestrator routes work across 24 specialized agents, including analyst, architect, code-reviewer, implementer, critic, QA, security, and DevOps, to plan, build, review, and ship code with explicit handoffs and quality gates at each stage.
+AI Agents is an open-source multi-agent toolkit for software development with Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat. An orchestrator routes work across 20 specialized agents, including analyst, architect, code-reviewer, implementer, critic, QA, security, and DevOps, to plan, build, review, and ship code with explicit handoffs and quality gates at each stage.
 
 Built for platform teams, engineering managers, and organizations that want AI-assisted development with real governance: plan-to-ship lifecycle skills (`spec`, `plan`, `build`, `test`, `review`, `ship`) in both CLIs, run as slash commands in Claude Code, review gates and a session protocol in both CLIs, and ADR-steered agent behavior. Optional cross-session memory is available via Serena. Install from the plugin marketplace with `/plugin marketplace add rjmurillo/ai-agents` then `/plugin install project-toolkit@ai-agents`, in Claude Code or Copilot CLI. Apache 2.0 licensed.
 
@@ -16,7 +16,7 @@ Built for platform teams, engineering managers, and organizations that want AI-a
 
 ## Why AI Agents
 
-- **Orchestrated specialists.** An orchestrator routes work to specialist agents (`analyst`, `architect`, `milestone-planner`, `implementer`, `critic`, `qa`, `security`, `devops`) with explicit handoffs.
+- **Orchestrated specialists.** An orchestrator routes work to specialist agents (`analyst`, `architect`, `implementer`, `critic`, `qa`, `security`, `devops`) with explicit handoffs.
 - **Plan-to-ship lifecycle.** Six commands cover the path in Claude Code: `/spec`, `/plan`, `/build`, `/test`, `/review`, `/ship`. After a marketplace install, type them with the plugin prefix, such as `/project-toolkit:spec`. See [Call agents and skills](docs/call-agents-and-skills.md).
 - **Review gates that loop back.** The critic returns APPROVED, APPROVED_WITH_CONCERNS, NEEDS_REVISION, or BLOCKED. NEEDS_REVISION sends the plan back to the agent that produced it. A QA failure sends the work back to the implementer.
 - **One marketplace URL, two CLIs.** The same repository URL installs as a plugin marketplace in Claude Code and in GitHub Copilot CLI.
@@ -287,23 +287,23 @@ Shows the QA agent generating tests with specific coverage targets.
 
 Document a module:
 
-> explainer: document @scripts/memory_enhancement/ as a user guide. Include purpose, installation, CLI usage with examples, and architecture overview. Write for developers who have never seen this codebase.
+> /technical-writing document @scripts/memory_enhancement/ as a user guide. Include purpose, installation, CLI usage with examples, and architecture overview. Write for developers who have never seen this codebase.
 
-Shows the explainer creating developer documentation.
+Shows the `technical-writing` skill creating developer documentation.
 
 Plan a feature:
 
-> milestone-planner: break down "add webhook retry with exponential backoff" into milestones. Include acceptance criteria, estimated complexity, dependencies, and a suggested implementation order.
+> /plan break down "add webhook retry with exponential backoff" into milestones. Include acceptance criteria, estimated complexity, dependencies, and a suggested implementation order.
 
-Shows the planner creating structured work packages.
+Shows the `plan` skill creating structured work packages.
 
 #### Advanced Scenarios
 
 End-to-end feature pipeline:
 
-> orchestrator: build the webhook retry system described in @.project-toolkit/specs/webhook-retry.md. Start with analyst to verify requirements. Then milestone-planner to create work packages. Run critic to stress-test the plan. Then implementer to write code and tests. Run qa to verify coverage meets acceptance criteria. Run security to scan for injection and replay risks. Fix all critical findings recursively until critic, qa, and security pass. Open a PR.
+> orchestrator: build the webhook retry system described in @.project-toolkit/specs/webhook-retry.md. Start with analyst to verify requirements. Then the plan skill to create work packages. Run critic to stress-test the plan. Then implementer to write code and tests. Run qa to verify coverage meets acceptance criteria. Run security to scan for injection and replay risks. Fix all critical findings recursively until critic, qa, and security pass. Open a PR.
 
-The orchestrator chains seven agents into a full development pipeline with quality gates at each stage.
+The orchestrator chains five agents and the `plan` skill into a full development pipeline with quality gates at each stage.
 
 Architecture review:
 
@@ -433,7 +433,6 @@ Both bundles include every agent. `spec-generator` is now a skill (issue #2001),
 | **code-reviewer** | Code review for correctness, conventions, and duplicated logic | Findings with file and line evidence | both |
 | **code-simplifier** | Simplify recently changed code while preserving behavior | Rewrite diff or focused refactors | both |
 | **comment-analyzer** | Check code comments for accuracy, completeness, and maintainability | Specific corrections with evidence | both |
-| **milestone-planner** | Milestones and work packages | Implementation plans with acceptance criteria | both |
 | **implementer** | Production code and tests | Code, tests, commits | both |
 | **critic** | Plan stress-testing, gap identification | Verdicts: APPROVED / APPROVED_WITH_CONCERNS / NEEDS_REVISION / BLOCKED | both |
 | **qa** | Test strategy and verification | Test reports, coverage analysis | both |
@@ -442,12 +441,9 @@ Both bundles include every agent. `spec-generator` is now a skill (issue #2001),
 | **devops** | CI/CD pipelines, operational planning | Infrastructure configs, maintenance estimates | both |
 | **roadmap** | Strategic prioritization, RICE/KANO analysis | Priority stacks, cost-benefit analysis | both |
 | **retrospective** | Learning extraction | Actionable insights, skill updates | both |
-| **explainer** | PRDs and documentation | Specs, user guides | both |
-| **task-decomposer** | Atomic task breakdown | Estimable work items with done criteria | both |
 | **high-level-advisor** | Strategic decisions, unblocking | Direct verdicts (DO / DON'T), Priority Stacks (P0-P2 / KILL), CONTINUE / PIVOT / CUT | both |
 | **independent-thinker** | Challenge assumptions, devil's advocate | Counter-arguments with alternatives | both |
 | **pr-test-analyzer** | Assess behavioral test coverage in pull requests | Ranked coverage gaps and recommendation | both |
-| **issue-feature-review** | Feature-request triage on GitHub issues | Constructive verdict with next steps | both |
 | **merge-resolver** | Resolve git/PR merge conflicts | Pattern-based resolution plan | both |
 | **type-design-analyzer** | Evaluate type designs for invariants, encapsulation, and usefulness | Qualitative analysis and design ratings | both |
 | **negotiation** | Offer analysis and counter-proposals | Value-gap analysis with RADAR protocol | both |

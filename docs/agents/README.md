@@ -20,11 +20,10 @@ New here? Read [Agents and skills](../agents-and-skills.md) for how the two fit 
 | Review a diff before you commit | [`code-reviewer`](code-reviewer.md) |
 | Test that a change works for real users | [`qa`](qa.md) |
 | Threat-model a change or review it for security | [`security`](security.md) |
-| Break an epic into milestones | [`milestone-planner`](milestone-planner.md) |
-| Break a milestone or PRD into small tasks | [`task-decomposer`](task-decomposer.md) |
+| Break an epic or PRD into milestones and small tasks | the [`plan`](../skills/plan.md) skill |
 | Get a blunt priority call or a go or no-go verdict | [`high-level-advisor`](high-level-advisor.md) |
 | Hear the strongest case against your idea | [`independent-thinker`](independent-thinker.md) |
-| Write a PRD, spec, or explainer | [`explainer`](explainer.md) |
+| Write a PRD or spec | the [`spec`](../skills/spec.md) skill |
 | Fix a merge conflict | [`merge-resolver`](merge-resolver.md) |
 | Learn from a finished session | [`retrospective`](retrospective.md) |
 
@@ -37,8 +36,6 @@ Agents fall into four roles. Coordinators route and judge other work. Strategic 
 | Agent | Use it to |
 | --- | --- |
 | [`critic`](critic.md) | Stress-test a plan and get a ready-or-revise verdict |
-| [`issue-feature-review`](issue-feature-review.md) | Review a feature request and recommend what to do with it |
-| [`milestone-planner`](milestone-planner.md) | Turn a roadmap epic into milestones with acceptance criteria |
 | [`orchestrator`](orchestrator.md) | Route a multi-step task through the right agents, end to end |
 
 ### Strategic
@@ -71,20 +68,22 @@ Agents fall into four roles. Coordinators route and judge other work. Strategic 
 | [`analyst`](analyst.md) | Research root causes, unknowns, and feasibility before you build |
 | [`code-simplifier`](code-simplifier.md) | Simplify code you just wrote without changing what it does |
 | [`comment-analyzer`](comment-analyzer.md) | Check that code comments are accurate and still true |
-| [`explainer`](explainer.md) | Write PRDs, explainers, and specs a new developer can follow |
 | [`negotiation`](negotiation.md) | Analyze an offer and draft a counter-proposal |
 | [`retrospective`](retrospective.md) | Turn a finished session into root causes and lessons |
-| [`task-decomposer`](task-decomposer.md) | Break a PRD or epic into small, testable work items |
 
 ## Retired agents
 
-Five agents are removed. Each had 0 or 1 recorded invocations in 60 days (owner decision D4, 2026-12-01). A delegation to a removed agent fails, so use the replacement:
+Nine agents are removed. Each had 0 or 1 recorded invocations in 60 days (owner decision D4, 2026-12-01). A delegation to a removed agent fails, so use the replacement:
 
 - `debug`: use [`analyst`](analyst.md) to find the root cause, then [`implementer`](implementer.md) to fix it.
 - `janitor`: use [`code-simplifier`](code-simplifier.md) for cleanup and simplification.
 - `dependency-auditor`: use [`security`](security.md) for risk review. Dependabot and the dependency-review workflow cover version and advisory checks.
 - `quality-auditor`: use the [`quality-grades`](../skills/quality-grades.md) skill.
 - `skillbook`: use the [`memory`](../skills/memory.md) skill. The `skillbook` CLI for the policy registry stays.
+- `milestone-planner`: use the [`plan`](../skills/plan.md) skill to break an epic into milestones.
+- `task-decomposer`: use the [`plan`](../skills/plan.md) skill to split a milestone or PRD into atomic tasks.
+- `explainer`: use the [`technical-writing`](../skills/technical-writing.md) skill for explainers and documentation, or the [`spec`](../skills/spec.md) skill for a PRD or spec.
+- `issue-feature-review`: use the [`maintainer-review`](../skills/maintainer-review.md) skill on the issue.
 
 ## Related
 

@@ -286,7 +286,7 @@ You cannot delegate. Return to orchestrator with:
 2. Confidence level (HIGH/MEDIUM/LOW) with reasoning
 3. Recommended next step (only when an orchestrator delegated this task; when you report to the user directly, omit this item and end on the result):
    - architect for design decisions based on findings
-   - milestone-planner for implementation planning
+   - the `plan` skill for implementation planning
    - implementer for fixes with clear root cause
    - critic for hypothesis validation
 

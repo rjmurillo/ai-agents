@@ -43,7 +43,7 @@ It also stores implementation notes in memory and returns a completion status an
 
 ## Advanced use
 
-Impact analysis mode: when `milestone-planner` asks for an impact analysis during planning, the agent writes `.project-toolkit/planning/impact-analysis-devops-[feature].md`. The file has these parts:
+Impact analysis mode: when the `plan` skill asks for an impact analysis during planning, the agent writes `.project-toolkit/planning/impact-analysis-devops-[feature].md`. The file has these parts:
 
 - Impacts identified, direct and indirect.
 - Affected areas with a risk level of L, M, or H.
@@ -90,7 +90,7 @@ devops: review .github/workflows, list steps without SHA pins or caching, propos
 
 ## Related
 
-- [`milestone-planner`](milestone-planner.md): requests the impact analysis.
+- [`plan`](../skills/plan.md): the skill that requests the impact analysis.
 - [`implementer`](implementer.md): builds on the finished pipeline.
 - [`security`](security.md): reviews pipeline security.
 - [`qa`](qa.md): sets up test infrastructure with you.

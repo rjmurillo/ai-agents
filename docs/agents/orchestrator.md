@@ -63,21 +63,17 @@ Agents it can route to, by capability:
 | `architect` | ADRs, design review, patterns |
 | `critic` | Plan validation, pre-merge review |
 | `devops` | CI/CD, deployment, infrastructure |
-| `explainer` | PRDs, documentation, onboarding |
 | `high-level-advisor` | Strategy, priorities |
 | `implementer` | Code changes, tests |
 | `independent-thinker` | Challenge consensus |
-| `issue-feature-review` | Triage feature requests |
-| `milestone-planner` | Epic to milestones |
 | `qa` | Test strategy, user-outcome validation |
 | `pr-test-analyzer` | PR test coverage gaps |
 | `retrospective` | Post-mortem, learning extraction |
 | `roadmap` | Strategic prioritization |
 | `security` | Threat modeling, vulnerability review |
 | `silent-failure-hunter` | Error suppression, unsafe fallbacks |
-| `task-decomposer` | Plan to atomic tasks |
 
-A standard lifecycle routes sequentially: `/spec`, then `milestone-planner`, then `critic` as a plan gate, then `implementer`, then `qa`, then `critic` for readiness. At the plan gate, `APPROVED` or `APPROVED_WITH_CONCERNS` goes to `implementer`, `NEEDS_REVISION` goes back to `milestone-planner`, and `BLOCKED` is resolved first. Independent subtasks run in parallel with a fan-in synthesis.
+A standard lifecycle routes sequentially: `/spec`, then `/plan`, then `critic` as a plan gate, then `implementer`, then `qa`, then `critic` for readiness. At the plan gate, `APPROVED` or `APPROVED_WITH_CONCERNS` goes to `implementer`, `NEEDS_REVISION` goes back to `/plan`, and `BLOCKED` is resolved first. Independent subtasks run in parallel with a fan-in synthesis.
 
 Every delegation uses a work order with these fields: `DELEGATE TO`, `OBJECTIVE`, `NON-GOALS`, `CONTEXT`, `RISK TIER`, `ACCEPTANCE`, `STOP CONDITIONS`, `ESCALATE TO`, `ROLLBACK`, `EXPECTED OUTPUT`, `CONSTRAINTS`, `TIMEBOX`, and `TODO`. Non-trivial work without an objective, acceptance criteria, or risk tier is not routed. Workers return a completion record under 30 lines with artifacts, commands run, deltas, residual risks, confidence, and acceptance status. A return that lacks the record fails closed.
 
@@ -94,7 +90,7 @@ In Claude Code, the agent sets no `tools` list, so it inherits every tool the se
 A multi-step prompt:
 
 ```text
-orchestrator: take issue 42 from triage to merge-ready. Run issue-feature-review, then milestone-planner, critic as a plan gate, implementer, qa, and security if auth files change. Synthesize one result and list unresolved items.
+orchestrator: take issue 42 from triage to merge-ready. Run the maintainer-review skill, then the plan skill, critic as a plan gate, implementer, qa, and security if auth files change. Synthesize one result and list unresolved items.
 ```
 
 ## Where it runs
@@ -112,7 +108,7 @@ orchestrator: take issue 42 from triage to merge-ready. Run issue-feature-review
 
 - [`autoplan`](../skills/autoplan.md): the front-door router that hands multi-agent work to the orchestrator.
 - [`analyst`](analyst.md): the first stop when classification is ambiguous.
-- [`milestone-planner`](milestone-planner.md): plans the work.
+- [`plan`](../skills/plan.md): the skill that plans the work.
 - [`implementer`](implementer.md): builds the work.
 - [`qa`](qa.md): verifies the work.
 - [`critic`](critic.md): gates plans and readiness.

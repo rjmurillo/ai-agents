@@ -26,8 +26,8 @@ Agents differ from skills: every agent is a judgment-bearing role. No utility-sk
 | Category | Count | Action |
 |---|---|---|
 | Already covered | 4 | Cross-referenced below. No new artifact. |
-| Scaffold-needed (deferred) | 17 | Original plan was to scaffold per-agent spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| **Total** | **21** | |
+| Scaffold-needed (deferred) | 13 | Original plan was to scaffold per-agent spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
+| **Total** | **17** | |
 
 ### Naming
 
@@ -44,7 +44,7 @@ Existing spike dirs (`security-spike`, `reviewer-asymmetry-spike`) use bespoke n
 
 Reviewer-asymmetry-spike covers three agents in one corpus; security-spike covers one agent. Both are production-ready and run through `scripts/eval/eval-reviewer-asymmetry.py` and `scripts/eval/eval-agent-vs-baseline.py` respectively.
 
-## Scaffold-needed (17)
+## Scaffold-needed (13)
 
 Each gets `evals/<agent>-agent-spike/` with `README.md`, `fixtures/README.md`, `fixtures/.gitkeep`. Fixture authoring stays with the operator landing the first live A/B run.
 
@@ -56,17 +56,13 @@ Each gets `evals/<agent>-agent-spike/` with `README.md`, `fixtures/README.md`, `
 | backlog-generator | Task quality (sized, actionable, evidence-linked) when generating from project state |
 | context-retrieval | Coverage breadth, memory/doc relevance, latency |
 | devops | Pipeline correctness, security defaults, cache/concurrency hygiene |
-| explainer | PRD clarity, INVEST adherence, ambiguity reduction (junior-reviewer simulation) |
 | high-level-advisor | Priority ruthlessness, blind-spot exposure, paralysis resolution |
 | independent-thinker | Counter-evidence quality, contrarian-not-contrarian-for-its-own-sake calibration |
-| issue-feature-review | Cost/value verdict accuracy, unknown-flagging recall |
 | memory | Memory write atomicity, retrieval relevance, cross-session continuity |
-| milestone-planner | Milestone decomposition quality, dependency capture, AC clarity |
 | orchestrator | Routing correctness, handoff fidelity, synthesis quality |
 | retrospective | Pattern extraction quality, atomicity scoring, learning-matrix coverage |
 | roadmap | Outcome-focus, RICE/KANO application, strategic-drift detection |
 | spec-generator | EARS adherence, three-tier completeness, traceability |
-| task-decomposer | Atomicity, AC presence, DoD clarity, dependency sequencing |
 
 ## Suggested A/B fixture distribution (per agent)
 

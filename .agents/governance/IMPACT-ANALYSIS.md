@@ -2,7 +2,7 @@
 
 For complex, multi-domain changes, orchestrator manages impact analysis consultations with specialist agents.
 
-Since subagents cannot delegate, milestone-planner creates the analysis plan and orchestrator executes each specialist consultation.
+Since subagents cannot delegate, the `plan` skill creates the analysis plan and orchestrator executes each specialist consultation.
 
 ## When to Use
 
@@ -15,9 +15,9 @@ Since subagents cannot delegate, milestone-planner creates the analysis plan and
 ## Consultation Process
 
 ```text
-1. Orchestrator routes to milestone-planner with impact analysis flag
-2. Milestone-planner identifies change scope, affected domains, creates analysis plan
-3. Milestone-planner returns plan to orchestrator
+1. Orchestrator runs the `plan` skill with impact analysis flag
+2. The `plan` skill identifies change scope, affected domains, creates analysis plan
+3. The `plan` skill returns plan to orchestrator
 4. Orchestrator invokes specialist agents (sequentially or in parallel):
    - implementer: Code impact
    - architect: Design impact

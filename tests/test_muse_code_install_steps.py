@@ -173,7 +173,17 @@ def test_rerun_moves_retired_skill_folders_to_backup(tmp_path: Path) -> None:
 def test_rerun_moves_retired_agent_files_to_backup(tmp_path: Path) -> None:
     """Agents removed by owner decision D4 go to the backup folder, not stay active."""
     root = tmp_path / ".config" / "muse"
-    retired = ("janitor", "debug", "skillbook", "quality-auditor", "dependency-auditor")
+    retired = (
+        "janitor",
+        "debug",
+        "skillbook",
+        "quality-auditor",
+        "dependency-auditor",
+        "milestone-planner",
+        "task-decomposer",
+        "explainer",
+        "issue-feature-review",
+    )
     (root / "agents").mkdir(parents=True)
     for name in retired:
         (root / "agents" / f"{name}.md").write_text("local copy", encoding="utf-8")
@@ -204,7 +214,17 @@ def test_the_install_block_ships_no_retired_agent(tmp_path: Path) -> None:
         pytest.fail(result.stderr)
 
     shipped = {p.stem for p in (tmp_path / ".config" / "muse" / "agents").glob("*.md")}
-    retired = {"janitor", "debug", "skillbook", "quality-auditor", "dependency-auditor"}
+    retired = {
+        "janitor",
+        "debug",
+        "skillbook",
+        "quality-auditor",
+        "dependency-auditor",
+        "milestone-planner",
+        "task-decomposer",
+        "explainer",
+        "issue-feature-review",
+    }
     if not shipped.isdisjoint(retired):
         pytest.fail(f"retired agents came back: {sorted(shipped & retired)}")
 

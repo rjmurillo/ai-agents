@@ -18,7 +18,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RETIRED = "backlog-generator"
-SURVIVORS = ("orchestrator", "analyst", "task-decomposer", "implementer")
+SURVIVORS = ("orchestrator", "analyst", "critic", "implementer")
 
 AGENT_TREES = {
     "template": (REPO_ROOT / "templates" / "agents", "{agent}.shared.md"),
@@ -59,7 +59,7 @@ def test_surviving_agent_present_in_tree(tree: str, agent: str) -> None:
 def test_orchestrator_routing_omits_retired_agent(relative: str) -> None:
     text = (REPO_ROOT / relative).read_text(encoding="utf-8")
     assert RETIRED not in text
-    assert "task-decomposer" in text
+    assert "critic" in text
 
 
 def test_generated_catalog_omits_retired_agent() -> None:

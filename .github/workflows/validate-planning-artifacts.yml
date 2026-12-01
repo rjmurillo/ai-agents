@@ -86,7 +86,6 @@ jobs:
           echo "  1. Review the violations reported above"
           echo "  2. For estimate divergence: Add '## Estimate Reconciliation' section"
           echo "  3. For orphan conditions: Add 'Conditions' column to Work Breakdown table"
-          echo "  4. See src/claude/milestone-planner.md and src/claude/task-decomposer.md for templates"
           echo ""
 
   skip-validation:

@@ -223,11 +223,11 @@ name: merge-resolver
 
 - Multiple agents/tools coordinated
 - Review gates
-- Example: `milestone-planner`
+- Example: `planner`
 
 ```markdown
 ---
-name: milestone-planner
+name: planner
 ---
 
 # Planner

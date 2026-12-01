@@ -103,7 +103,7 @@ PRIMARY_AGENT_MAP = {
     "research": "analyst",
     "bug_fix": "analyst",
     "feature": "analyst",
-    "documentation": "explainer",
+    "documentation": "technical-writing",
     "refactoring": "analyst",
     "strategic": "roadmap",
     "unknown": "analyst",
@@ -139,17 +139,17 @@ AGENT_SEQUENCES = {
     ("feature", "multi_domain", "*"): [
         "analyst",
         "architect",
-        "milestone-planner",
+        "plan",
         "critic",
         "implementer",
         "qa",
     ],
-    ("feature", "multi_step", "*"): ["analyst", "milestone-planner", "implementer", "qa"],
+    ("feature", "multi_step", "*"): ["analyst", "plan", "implementer", "qa"],
     ("bug_fix", "multi_step", "*"): ["analyst", "implementer", "qa"],
     ("bug_fix", "simple", "*"): ["implementer", "qa"],
     ("research", "*", "*"): ["analyst"],
-    ("documentation", "*", "*"): ["explainer", "critic"],
-    ("strategic", "*", "*"): ["roadmap", "architect", "milestone-planner", "critic"],
+    ("documentation", "*", "*"): ["technical-writing", "critic"],
+    ("strategic", "*", "*"): ["roadmap", "architect", "plan", "critic"],
 }
 
 
@@ -629,7 +629,7 @@ sequence = [
 
 | Scenario | Action |
 |----------|--------|
-| Production incident | Skip milestone-planner, direct to implementer with security |
+| Production incident | Skip plan, direct to implementer with security |
 | Security breach | Security agent first, regardless of task type |
 | Revert needed | DevOps direct, no validation chain |
 
