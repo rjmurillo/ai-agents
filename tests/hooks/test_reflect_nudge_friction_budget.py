@@ -208,7 +208,7 @@ class TestFailOpen:
             "partial_budget",
             "friction_marker_name",
             "friction_marker_body",
-            "build_friction_nudge",
+            "build_friction_message",
         ],
     )
     def test_classifier_error_keeps_correction(
