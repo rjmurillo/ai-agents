@@ -57,7 +57,9 @@ The steps below work one PR's threads. For several PRs, `all-open`,
 [references/pr-review.md](references/pr-review.md). It owns PR selection,
 worktrees, parallel runs, the transport decision, and the completion-gate
 verdict, and it runs the steps below once per PR. A verdict request with no
-thread work asked runs the gate only: no replies, no pushes. This file owns what
+thread work asked runs Step 0, Step 1 and the gate only: no replies, no pushes,
+and no memory update. A run that Step 4 of that file launches for one PR follows
+this file and never re-enters it. This file owns what
 happens inside one PR's threads: the comment map, the status vocabulary, the
 gates, the replies, and the resolve calls. Trust-boundary detail for the gate is
 in [references/trust-boundary.md](references/trust-boundary.md).
@@ -86,8 +88,8 @@ in [references/trust-boundary.md](references/trust-boundary.md).
 |--------|--------|
 | `respond to PR comments` | Full workflow |
 | `address review feedback on this PR` | Full workflow |
-| `handle PR review comments` | Full workflow |
 | `reply to reviewer on this PR` | Target specific PR |
+| `tell me if it can merge` | Merge verdict only: references/pr-review.md |
 | `pr-review 1234` | Several PRs or a merge verdict: references/pr-review.md |
 
 ## Quick Reference

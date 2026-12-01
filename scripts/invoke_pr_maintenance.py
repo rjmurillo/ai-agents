@@ -380,7 +380,7 @@ def print_summary(results: MaintenanceResults) -> None:
             if item.get("hasConflicts"):
                 print("    -> Has conflicts, run /merge-resolver first")
             if item.get("hasUnresolvedThreads"):
-                print("    -> Has unresolved review threads, run /pr-review")
+                print("    -> Has unresolved review threads, run /pr-comment-responder")
 
         pr_numbers = ",".join(str(item["number"]) for item in results.action_required)
         print(f"Run: /pr-comment-responder {pr_numbers}")

@@ -29,7 +29,7 @@ In Claude Code, after a plugin install, run:
 
 In a Claude Code session inside a checkout of this repository, drop the prefix: `/pr-comment-responder PR 1234`. In GitHub Copilot CLI, name the skill with a slash in your prompt, such as `Use the /pr-comment-responder skill to ...`.
 
-For several PRs or a merge verdict, pass the numbers: `/project-toolkit:pr-comment-responder 12 15 --parallel` or `/project-toolkit:pr-comment-responder all-open`. The old `/pr-review 1234` form still routes here. The `pr-review` skill folder no longer exists.
+For several PRs or a merge verdict, pass the numbers: `/project-toolkit:pr-comment-responder 12 15 --parallel` or `/project-toolkit:pr-comment-responder all-open`. The `/pr-review` slash command no longer exists, because the `pr-review` skill folder is gone. A prompt that says `/pr-review 1234` or "tell me if it can merge" matches this skill by its description.
 
 The skill reads the PR number from your prompt. It accepts `PR 1234`, `PR #1234`, `pull request 1234`, `#1234`, or a `github.com/owner/repo/pull/1234` URL. It does not ask for a number you already gave.
 
@@ -50,7 +50,7 @@ The table in [`references/gates.md`](../../src/claude/skills/pr-comment-responde
 
 The run ends only when every comment has a status, CI checks pass, all threads are resolved, commits are pushed, and no new comments arrived after a 45-second wait.
 
-With several PRs or a merge request, you also get a summary table with one row per PR, in the format set by `pr-review-config.yaml`, and one completion-gate verdict per PR.
+With several PRs or a merge verdict, you also get a summary table with one row per PR, in the format set by `pr-review-config.yaml`, and one completion-gate verdict per PR.
 
 ## Advanced use
 
@@ -104,7 +104,7 @@ The caller passes `Transport: gh` or `Transport: gh_unusable`. With `gh_unusable
 | --- | --- |
 | Threads of one PR | `SKILL.md` only |
 | Several PRs, `all-open`, or `/pr-review 1234` | Steps 0 to 6 and the completion gate |
-| A merge verdict only | Step 0, then the completion gate. No thread loop, no replies, no pushes, no worktree. |
+| A merge verdict only | Step 0, Step 1, the completion gate, then the summary table. No thread loop, no replies, no pushes, no worktree. |
 
 | Argument | Description | Default |
 | --- | --- | --- |

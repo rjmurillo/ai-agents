@@ -79,8 +79,8 @@ def test_the_resolver_in_the_reference_names_the_parent_config() -> None:
 def test_a_verdict_only_request_skips_the_thread_loop() -> None:
     body = _text(_REFERENCE)
     row = next(line for line in body.splitlines() if line.startswith("| Verdict only"))
-    _require("Step 0, then the Completion Gate" in row)
-    _require("Skip Steps 3 to 5" in row)
+    _require("Step 0, Step 1, the Completion Gate, then the Step 6 summary" in row)
+    _require("Skip Steps 2 to 5" in row)
     _require("Reply to no thread" in row)
     _require("push nothing" in row)
     _require("create no worktree" in row)

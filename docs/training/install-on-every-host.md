@@ -392,12 +392,12 @@ Retired folder: `pr-review` is now part of the `pr-comment-responder` skill. The
 ```bash
 retired=~/workspace/retired-skills
 mkdir -p "$retired"
-if [ -e ~/workspace/custom-skills/pr-review ]; then
+if [ -e ~/workspace/custom-skills/pr-review ] && [ ! -e "$retired"/pr-review ]; then
   mv ~/workspace/custom-skills/pr-review "$retired"/pr-review
 fi
 ```
 
-If you wrote your own skill under this name, move it back from `~/workspace/retired-skills/`. The old copy's `pr-review-config.yaml` now lives in `pr-comment-responder`, so `pr-comment-responder` needs a fresh copy from step 2.
+If you wrote your own skill under this name, move it back from `~/workspace/retired-skills/`. The old copy's `pr-review-config.yaml` now lives in `pr-comment-responder`, so `pr-comment-responder` needs a fresh copy. Step 2 never replaces a folder that exists. Move your old `pr-comment-responder` folder into `~/workspace/retired-skills/` the same way, then run step 2 again. The `mv` runs only when the target name is free, so a second run changes nothing.
 
 Uninstall: delete the same folders and `~/workspace/lib`.
 
@@ -449,7 +449,7 @@ Retired folder: `pr-review` is now part of the `pr-comment-responder` skill. Ste
 ```bash
 root="${XDG_CONFIG_HOME:-$HOME/.config}/muse"
 mkdir -p "$root/retired-skills"
-if [ -e "$root/skills/pr-review" ]; then
+if [ -e "$root/skills/pr-review" ] && [ ! -e "$root/retired-skills/pr-review" ]; then
   mv "$root/skills/pr-review" "$root/retired-skills/pr-review"
 fi
 ```

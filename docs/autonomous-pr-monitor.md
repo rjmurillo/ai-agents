@@ -31,7 +31,7 @@ After completing session initialization (if this is a new session), you must che
 
 1. **Retrieve actionable items**: Run `gh notify -s` to get notifications and check for open PRs
 2. **Triage PRs**: Classify each PR into a tier (see PR Triage Protocol below)
-3. **Execute PR review**: Use the `/pr-review` command with appropriate flags:
+3. **Execute PR review**: Use the `/pr-comment-responder` command with appropriate flags:
    - The command accepts multiple PR numbers separated by spaces
    - Use `--parallel` flag to spawn multiple agent instances for efficiency
    - Use `--cleanup` flag to manage branch cleanup
@@ -40,16 +40,16 @@ When handling more than 5 open PRs, batch by tier rather than running all at onc
 
 ```bash
 # T1: Land-ready PRs first (no failures, no threads)
-/pr-review {T1_numbers} --parallel --cleanup
+/pr-comment-responder {T1_numbers} --parallel --cleanup
 
 # T2: CI-only failures (fix and land)
-/pr-review {T2_numbers} --parallel
+/pr-comment-responder {T2_numbers} --parallel
 
 # T3 and T4: Threads or both (requires review)
-/pr-review {T3_T4_numbers}
+/pr-comment-responder {T3_T4_numbers}
 ```
 
-Batch size limit: 8 PRs per `/pr-review` call. Above this, parallelism degrades. Do not mix T5 (bot validation failures) into other batches. Handle T5 PRs individually.
+Batch size limit: 8 PRs per `/pr-comment-responder` call. Above this, parallelism degrades. Do not mix T5 (bot validation failures) into other batches. Handle T5 PRs individually.
 
 This workflow should be completed after initialization and before proceeding with the main task, unless the main task itself involves PR review.
 
@@ -66,7 +66,7 @@ A PR is ready to merge ONLY when ALL of the following hold:
 
 ## PR Triage Protocol
 
-Before running `/pr-review`, classify each open PR into a tier. This determines batch order and handling.
+Before running `/pr-comment-responder`, classify each open PR into a tier. This determines batch order and handling.
 
 Use `test_pr_merge_ready.py` to collect merge readiness data for each PR. Then assign tiers:
 
@@ -285,7 +285,7 @@ If this IS a new session, list each phase of the blocking initialization protoco
 After initialization (or immediately if not a new session), plan the PR review workflow:
 - Will you check for actionable items via `gh notify -s`?
 - Are there open PRs that require review or comment responses?
-- If yes, list the PR numbers and plan the `/pr-review` command with appropriate flags
+- If yes, list the PR numbers and plan the `/pr-comment-responder` command with appropriate flags
 - Should you use `--parallel` for efficiency?
 - Document the complete command you'll execute
 
@@ -347,7 +347,7 @@ After completing your session analysis, follow this workflow:
 
 1. **If new session**: Execute all three phases of the initialization protocol
 2. **Check for PRs**: Run `gh notify -s` and check for open PRs requiring review
-3. **Execute PR reviews if needed**: Use `/pr-review` with appropriate flags and parallelism
+3. **Execute PR reviews if needed**: Use `/pr-comment-responder` with appropriate flags and parallelism
 4. **List memories**: Call `mcp__serena__list_memories`
 5. **Read relevant memories**: Call `mcp__serena__read_memory` for each relevant memory
 6. **Execute task**: Either delegate to orchestrator OR execute directly based on your analysis
@@ -372,7 +372,7 @@ Your response should follow this structure:
 2. **Tool Calls** (executed in sequence as needed)
    - Session initialization if this is a new session
    - `gh notify -s` to check for actionable PRs
-   - `/pr-review` command if PRs require attention
+   - `/pr-comment-responder` command if PRs require attention
    - `mcp__serena__list_memories`
    - `mcp__serena__read_memory` for each relevant memory
    - `Task(subagent_type="orchestrator", ...)` OR direct task execution
@@ -403,7 +403,7 @@ Checking for session logs: [what you find or "NONE FOUND"]
 2. PR Review Workflow Planning:
 [Will check gh notify -s: yes/no]
 [Open PRs identified: list PR numbers or "none"]
-[PR review command planned: /pr-review X Y Z --parallel --cleanup OR "not applicable"]
+[PR review command planned: /pr-comment-responder X Y Z --parallel --cleanup OR "not applicable"]
 [Justification for parallel/cleanup flags]
 
 3. Memory Inventory:

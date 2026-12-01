@@ -211,10 +211,9 @@ Failure signs and what to do:
 
 ## Next
 
-Four more skills finish the loop. Read each skill file before you use it.
+Three more skills finish the loop. Read each skill file before you use it.
 
-- `/pr-review` (served by `pr-comment-responder`) answers the review comments on a PR and runs the completion gate. Exit 3 with `verdict: unknown` means the session was refused, not the PR. See [ADR-120](../../.project-toolkit/architecture/ADR-120-completion-gate-unknown-verdict.md).
-- `pr-comment-responder` works every thread on one PR and records a terminal status for each.
+- `pr-comment-responder` answers the review comments on a PR, one thread at a time, and records a terminal status for each. For several PRs or a merge verdict, it also runs the completion gate. Exit 3 with `verdict: unknown` means the session was refused, not the PR. See [ADR-120](../../.project-toolkit/architecture/ADR-120-completion-gate-unknown-verdict.md).
 - `pr-autofix` triages open PRs by tier. It stops with `ESCALATE` after 5 rounds or 4 hours.
 - `maintainer-review` writes a decision for a maintainer. It never writes PR content into memory.
 

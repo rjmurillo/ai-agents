@@ -173,7 +173,7 @@ path sits inside a quoted payload, so every Copilot run stopped.
   `test_other_harness_token_is_reported_but_does_not_block`,
   `test_unnamed_harness_fails_closed_on_every_token`, and
   `test_unknown_harness_exits_2`
-  (`tests/skills/github/test_run_completion_gate.py:2080-2290`).
+  (`tests/skills/github/test_run_completion_gate.py:2087-2297`).
 
 **R2 (D5): a canonical Copilot launcher counts as the plain token for its
 script.**
@@ -212,7 +212,7 @@ script.**
   `scripts.copilot` entry renders the same in both.
 - Tests: `TestCopilotLauncherVerification`, including
   `test_tampered_launcher_stays_blocking`
-  (`tests/skills/github/test_run_completion_gate.py:2291-2666`).
+  (`tests/skills/github/test_run_completion_gate.py:2298-2673`).
 
 **R3 (D6, narrowed by D10): where the launched script lives decides how it
 is verified.**

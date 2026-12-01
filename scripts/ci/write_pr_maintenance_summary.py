@@ -25,14 +25,14 @@ def build_next_steps(action_required: list[dict[str, Any]]) -> str:
     pr_numbers = ", ".join(f"#{pr['number']}" for pr in action_required)
     numbers_csv = ",".join(str(pr["number"]) for pr in action_required)
     print(f"::notice::Action required for PRs: {pr_numbers}")
-    print(f"Run: /pr-review {numbers_csv}")
+    print(f"Run: /pr-comment-responder {numbers_csv}")
 
     lines = [
         "",
         "---",
         "### Next Steps",
         "",
-        "The following PRs require manual review via `/pr-review`:",
+        "The following PRs require manual review via `/pr-comment-responder`:",
         "",
         "| PR | Reason | Action |",
         "|----|--------|--------|",
@@ -40,7 +40,7 @@ def build_next_steps(action_required: list[dict[str, Any]]) -> str:
     for pr in action_required:
         num = pr.get("number", "")
         reason = pr.get("reason", "")
-        lines.append(f"| #{num} | {reason} | `/pr-review {num}` |")
+        lines.append(f"| #{num} | {reason} | `/pr-comment-responder {num}` |")
     return "\n".join(lines) + "\n"
 
 

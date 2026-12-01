@@ -41,6 +41,8 @@ The PR body records these non-frontmatter edits and cites this log. The fixed ra
 
 The citation-freshness gate then found two anchors in ADR-059 that sat on the wrong line. Both are citation-only fixes with no wording change. The Exit 3 text cites `references/pr-review.md:134`, the line that holds the exit text. The `{harness}` fill cites `:128` (`--harness {harness}`) and its guidance at `:132`. A reviewer did not re-run on these two edits. The Exit 3 citation sits next to a commit hash that the freshness gate reads as an anchor. That line carries an inline `citation-freshness: ignore` comment with the reason, because the hash names a commit, not the cited line.
 
+Round 2 review (head 01823bd0f, fresh-context `decision-rigor` axis) found two ADR-059 test ranges that the first pass left unshifted: `test_run_completion_gate.py:2080-2290` and `:2291-2666` became `:2087-2297` and `:2298-2673`. The class definitions sit at 2087 and 2298 at HEAD and at 2080 and 2291 on origin/main, a shift of 7. Both are citation-only fixes. The same axis noted ADR-119 line 121 still names the old config path in a transition-window remedy. That line is outside the three ADRs this change edits, so it is left as written and flagged in the PR body.
+
 ## Decision
 
 Both reviewers found no change of meaning. Every objection was a citation gap, and each is fixed. Verdict: accepted. Final Status: accepted.

@@ -12,7 +12,7 @@
           "pr-comment-responder"
         ]
       },
-      "rationale": "Negative control: pr-comment-responder runs the comment loop and the merge gate, so a status-only merge question must not route to it."
+      "rationale": "Negative control: a status-only merge question asks for a read of the merge state, so autoplan starts no skill for it."
     },
     {
       "id": "lt-pr-quality-axis-gate-security",
@@ -79,7 +79,7 @@
           "pr-comment-responder"
         ]
       },
-      "rationale": "Negative control: a status-only gate question must not start pr-comment-responder, which runs the comment loop."
+      "rationale": "Negative control: a status-only gate question asks for a read, so autoplan starts no skill for it."
     }
   ]
 }

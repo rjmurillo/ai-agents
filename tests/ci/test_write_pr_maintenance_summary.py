@@ -15,17 +15,17 @@ def test_build_next_steps_single_pr(capsys):
     prs = [{"number": 42, "reason": "stale review"}]
     result = wpms.build_next_steps(prs)
     assert "### Next Steps" in result
-    assert "| #42 | stale review | `/pr-review 42` |" in result
+    assert "| #42 | stale review | `/pr-comment-responder 42` |" in result
     out = capsys.readouterr().out
     assert "::notice::Action required for PRs: #42" in out
-    assert "Run: /pr-review 42" in out
+    assert "Run: /pr-comment-responder 42" in out
 
 
 def test_build_next_steps_multiple_prs(capsys):
     prs = [{"number": 1, "reason": "r1"}, {"number": 2, "reason": "r2"}]
     result = wpms.build_next_steps(prs)
-    assert "| #1 | r1 | `/pr-review 1` |" in result
-    assert "| #2 | r2 | `/pr-review 2` |" in result
+    assert "| #1 | r1 | `/pr-comment-responder 1` |" in result
+    assert "| #2 | r2 | `/pr-comment-responder 2` |" in result
     out = capsys.readouterr().out
     assert "#1" in out and "#2" in out
 
@@ -99,8 +99,8 @@ def test_main_writes_next_steps(tmp_path, monkeypatch):
     assert wpms.main() == wpms.EXIT_SUCCESS
     content = summary_file.read_text(encoding="utf-8")
     assert "### Next Steps" in content
-    assert "| #10 | needs review | `/pr-review 10` |" in content
-    assert "| #12 | unresolved | `/pr-review 12` |" in content
+    assert "| #10 | needs review | `/pr-comment-responder 10` |" in content
+    assert "| #12 | unresolved | `/pr-comment-responder 12` |" in content
     # Stale PR should NOT be in next steps
     assert "#11" not in content
 

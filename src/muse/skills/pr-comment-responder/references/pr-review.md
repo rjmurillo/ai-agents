@@ -11,7 +11,7 @@ or a merge verdict. For the review threads of one PR with no verdict, follow
 |---|---|
 | Threads of one PR, no verdict | `SKILL.md` only. Skip this file. |
 | Several PRs, `all-open`, or `/pr-review 1234` | Steps 0 to 6 and the Completion Gate below. |
-| Verdict only ("can this merge?") with no thread work asked | Step 0, then the Completion Gate. Skip Steps 3 to 5. Reply to no thread, push nothing, create no worktree. |
+| Verdict only ("can this merge?") with no thread work asked | Step 0, Step 1, the Completion Gate, then the Step 6 summary. Skip Steps 2 to 5. Reply to no thread, push nothing, create no worktree. |
 
 A verdict request alone never starts the thread loop. Thread work starts only
 when the user asks to answer comments.
@@ -185,7 +185,8 @@ target drifts.
 
 **Parallel**: Launch background Task agents per PR. Each prompt tells the agent to
 invoke the `pr-comment-responder` skill for that one PR and carries the same
-`Transport:` line. Wait for all with `TaskOutput`.
+`Transport:` line. That run follows `SKILL.md` for one PR and never re-enters
+this file. Wait for all with `TaskOutput`.
 
 The line is the only channel for the verdict: a child agent does not see Step 0. In `gh_unusable` the responder's workflow takes its MCP branch per
 step (the Transport section of its `references/workflow.md`), so both modes stay
@@ -284,6 +285,8 @@ it changes what you do above.
 See `related_memories` in config for Serena memories to consult during PR review.
 
 ## Verification
+
+A verdict-only run checks only the Step 0, transport, gate, and `--approve-untrusted-config` items. The clustering, reply, resolve, and settled-count items apply to thread work.
 
 - [ ] Step 0 ran `--verify-config-only` once, before any other config command,
       and its exit was read before `command_key`
