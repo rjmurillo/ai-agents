@@ -1,7 +1,7 @@
 ---
 role: support
 model_tier: sonnet
-description: Use this agent when you need to analyze code comments for accuracy, completeness, and long-term maintainability. Use cases include large documentation comments or docstrings, pull requests that add or modify comments, technical debt or comment rot review, and checks that comments match the code they describe.
+description: Checks code comments and docstrings for accuracy, completeness, and comment rot against the code they describe. Use on PRs that add or change comments.
 argument-hint: Point to the comments or PR to review for accuracy
 tools_vscode:
   - vscode

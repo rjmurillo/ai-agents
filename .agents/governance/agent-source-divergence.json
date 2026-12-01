@@ -80,7 +80,6 @@
     {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "capability:declaration", "digest": "802038c1543a7b0c0eb57a652ed3d7d405eabc35226a67d2c1dd1a66562d9cf2"},
     {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "capability:mcp:cloudmcp-manager", "digest": "587bae728805519c3542d21766295396bd01087b6c47765ae3cadbf679813bbe"},
     {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "capability:mcp:serena", "digest": "587bae728805519c3542d21766295396bd01087b6c47765ae3cadbf679813bbe"},
-    {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "frontmatter:description", "digest": "d1640d5d3e4b4846a2c1cc2162ede4549396fb16378ee2d24f51e9df1c3b2da1"},
     {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "order", "digest": "acf0ca080d5c77f4a5f37cac12df9c22037308b709650e4a5b2e2472fe8ab173"},
     {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "section:Memory Protocol", "digest": "adc1f43381d106bbeb7c3d040cf71b15cb769b6514a8dac1a020cb672007734d"},
     {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "section:Strategic Knowledge Available", "digest": "b9991cd1610b2ff6ce663d172bdfe297448f60282f731ccb80245fd2858d8f8e"},
