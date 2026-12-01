@@ -98,8 +98,8 @@ def build_command(
         raise ValueError("--max-cost-usd must be above 0")
     if not judge_model:
         raise ValueError("--judge-model is required")
-    if "--publish-report" in extra:
-        raise ValueError("--publish-report is not allowed")
+    if any(arg.startswith("--publish") for arg in extra):
+        raise ValueError("a host argument that starts with --publish is not allowed")
     return [
         "claude",
         "plugin",
@@ -214,9 +214,14 @@ def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_ro
 
 
 def run_pass(
-    argv: list[str] | None = None, *, build: Callable[..., Path] = build_root
+    argv: list[str] | None = None,
+    *,
+    build: Callable[..., Path] = build_root,
+    ledger: Path | None = None,
 ) -> tuple[int, str | None]:
-    """Run one pass. *build* makes the scratch root; the cost line goes to `LEDGER`.
+    """Run one pass. *build* makes the scratch root; the cost line goes to *ledger*.
+
+    *ledger* defaults to `LEDGER`, read at call time. The agent wrapper passes its own path.
 
     Returns:
         The exit code (0 ok, 2 config error, 3 host failure) and the timeout reason, or None.
@@ -267,7 +272,7 @@ def run_pass(
     # No result JSON means the spend is unknown. Log the ceiling so the total never undercounts.
     cost = per_run if result else args.max_cost_usd
     entry = append_ledger(
-        LEDGER,
+        ledger or LEDGER,
         {
             "pass_id": out.name,
             "utc": started,
