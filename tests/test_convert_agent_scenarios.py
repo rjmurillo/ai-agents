@@ -74,6 +74,11 @@ def test_the_source_map_is_pinned() -> None:
     _expect(conv.SOURCES, EXPECTED_SOURCES, "SOURCES")
 
 
+def test_the_exit_codes_are_pinned() -> None:
+    """The other tests compare with these names, so the numbers are checked here once."""
+    _expect((conv.EXIT_OK, conv.EXIT_FAILURE, conv.EXIT_CONFIG), (0, 1, 2), "exit codes")
+
+
 def row(sid: str = "S1", **over: int) -> dict[str, str | int | list[str]]:
     base: dict[str, str | int | list[str]] = {
         "id": sid,

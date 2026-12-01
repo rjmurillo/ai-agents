@@ -210,6 +210,8 @@ def test_a_pass_appends_one_labeled_line_to_the_agent_ledger(
         pytest.fail(f"exit {code}, expected 0")
     if len(host_calls) != 1:
         pytest.fail(f"{len(host_calls)} host calls, expected 1")
+    if host_calls[0][:3] != ["claude", "plugin", "eval"]:
+        pytest.fail(f"host command starts {host_calls[0][:3]}, expected claude plugin eval")
     if "--no-publish" not in host_calls[0]:
         pytest.fail(f"--no-publish missing from host command {host_calls[0]}")
     lines = ledger.read_text(encoding="utf-8").splitlines()
