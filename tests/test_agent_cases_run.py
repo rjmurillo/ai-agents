@@ -44,6 +44,12 @@ def _load(name: str, relative: str) -> ModuleType:
 run = _load("agent_cases_run", "evals/agents/run.py")
 
 
+@pytest.fixture(autouse=True)
+def _owner_read_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the runner. `test_agent_cases_owner_read.py` covers the refusals."""
+    monkeypatch.setattr(run, "owner_read_refusal", lambda *_args, **_kwargs: "")
+
+
 def _repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     manifest = repo / "src/claude/.claude-plugin/plugin.json"
@@ -175,23 +181,19 @@ def test_a_second_run_on_the_same_out_is_a_config_error(
         pytest.fail(f"'pass a new --out' missing from {err!r}")
 
 
-def test_the_skills_runner_ledger_is_the_migration_ledger() -> None:
-    """The wrapper selects no ledger, so the runner default is the path every agent pass uses."""
+def test_the_skills_runner_default_ledger_stays_the_skills_ledger() -> None:
+    """The wrapper passes its own ledger path in, so the runner default is not moved."""
     runner = _load("skills_run_ledger_path", "evals/skills/run.py")
     if runner.LEDGER != REPO / "evals/skills/ledger.jsonl":
         pytest.fail(f"runner ledger {runner.LEDGER}, expected evals/skills/ledger.jsonl")
 
 
-def test_a_pass_appends_one_labeled_line_to_the_migration_ledger(
+def test_a_pass_appends_one_labeled_line_to_the_agent_ledger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Not a dry run: the host call is replaced, so the ledger write is the thing under test.
-
-    ADR-057 (Amendment 2026-11-28, item 7) names one ledger for every migration pass, so the
-    wrapper must write where the skills runner writes and must not select a ledger of its own.
-    """
+    """Not a dry run: the host call is replaced; the line goes to evals/agents/ledger.jsonl."""
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
-    ledger = tmp_path / "ledger.jsonl"
+    ledger = tmp_path / "repo/evals/agents/ledger.jsonl"
     host_calls: list[list[str]] = []
 
     def fake_run(cmd: list[str], **_kwargs: bool | float | str) -> SimpleNamespace:
@@ -199,8 +201,6 @@ def test_a_pass_appends_one_labeled_line_to_the_migration_ledger(
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     runner = _load("skills_run_stub", "evals/skills/run.py")
-    # This copy of the runner writes to a temporary file, so the test leaves the repo ledger alone.
-    monkeypatch.setattr(runner, "LEDGER", ledger)
     monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     argv = [a for a in _argv(tmp_path, "--agent", "qa") if a != "--dry-run"]
@@ -300,7 +300,6 @@ def test_a_trust_pass_exit_code_follows_the_scores_not_the_host(
         return SimpleNamespace(returncode=1, stdout="", stderr="")
 
     runner = _load("skills_run_trust_stub", "evals/skills/run.py")
-    monkeypatch.setattr(runner, "LEDGER", tmp_path / "ledger.jsonl")
     monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     code = run.main([a for a in _argv(tmp_path, "--trust") if a != "--dry-run"])
@@ -326,11 +325,10 @@ def test_a_host_timeout_exits_3_and_logs_the_ceiling(
         raise real.TimeoutExpired(cmd, float(kwargs["timeout"]), output=b"partial")
 
     fake = SimpleNamespace(**{**vars(real), "run": fake_run})
-    monkeypatch.setattr(runner, "LEDGER", tmp_path / "ledger.jsonl")
     monkeypatch.setattr(runner, "subprocess", fake)
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     code = run.main([a for a in _argv(tmp_path, *head) if a != "--dry-run"])
-    e = json.loads((tmp_path / "ledger.jsonl").read_text(encoding="utf-8"))
+    e = json.loads((tmp_path / "repo/evals/agents/ledger.jsonl").read_text(encoding="utf-8"))
     reason, stuck = str(e["partial_reason"]), state == "stuck-result"
     timed_out = code == run.EXIT_EXTERNAL and e["partial"] and reason.startswith("host timeout")
     if e["cost_usd"] != pytest.approx(1.0) or e["exit_code"] is not None or not timed_out:
