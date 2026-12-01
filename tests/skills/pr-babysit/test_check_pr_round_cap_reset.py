@@ -16,7 +16,6 @@ import pytest
 from tests.skills.claude_skills_import import import_cached_module
 
 _harness = import_cached_module("tests/skills/pr-babysit/round_cap_harness.py", "round_cap_harness")
-MainHarness = _harness.MainHarness
 _completed = _harness._completed
 _mod = _harness.round_cap_module
 
@@ -305,7 +304,7 @@ class TestEscalationAlreadyPosted:
         assert payload == {"first_seen": "F", "round": 3}
 
 
-class TestMainReset(MainHarness):
+class TestMainReset(_harness.MainHarness):
     def _run(self, capsys, comments, extra_args=(), **kwargs):
         patches = self._patch_common(list_comments_result=comments, **kwargs)
         with (
