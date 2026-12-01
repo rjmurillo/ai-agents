@@ -7,7 +7,10 @@ layout, share this runner instead of each owning a ``subprocess.run`` call.
 from __future__ import annotations
 
 import subprocess
-from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 CommandResult = subprocess.CompletedProcess[str]
 
@@ -19,7 +22,11 @@ def run_command(
     env: dict[str, str] | None = None,
     timeout: int = 60,
 ) -> CommandResult:
-    """Run ``args`` with captured text output. A non-zero exit does not raise."""
+    """Run ``args`` with captured text output. A non-zero exit does not raise.
+
+    Returns:
+        The completed process, with ``stdout`` and ``stderr`` as text.
+    """
     return subprocess.run(
         args,
         cwd=cwd,
