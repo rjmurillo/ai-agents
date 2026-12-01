@@ -491,11 +491,7 @@ def test_apply_mutant_replaces_the_single_match() -> None:
     assert apply_mutant(b"a = 1\nb = 2\n", b"b = 2", b"b = 3") == b"a = 1\nb = 3\n"
 
 
-def test_apply_mutant_refuses_a_missing_pattern() -> None:
-    with pytest.raises(ValueError, match="PATTERN-AMBIGUOUS: pattern not found"):
-        apply_mutant(b"a = 1\n", b"b = 2", b"b = 3")
-
-
-def test_apply_mutant_refuses_a_repeated_pattern() -> None:
-    with pytest.raises(ValueError, match="pattern appears 2 times"):
-        apply_mutant(b"x\nx\n", b"x", b"y")
+@pytest.mark.parametrize(("original", "old"), [(b"a = 1\n", b"b = 2"), (b"x\nx\n", b"x")])
+def test_apply_mutant_refuses_a_missing_or_repeated_pattern(original: bytes, old: bytes) -> None:
+    with pytest.raises(ValueError, match="PATTERN-AMBIGUOUS"):
+        apply_mutant(original, old, b"y")

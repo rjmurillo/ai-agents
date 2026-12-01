@@ -6,6 +6,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from scripts.ci import count_ratchet
 from scripts.ci import taste_count_ratchet as ratchet
 
@@ -134,12 +136,22 @@ def test_counts_are_summed_across_batches(tmp_path, monkeypatch):
     assert ratchet.current_count(tmp_path) == batches
 
 
-def test_a_merge_base_that_predates_the_fold_is_measured_with_the_legacy_linter(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize(
+    ("current_exists", "expected"),
+    [
+        (False, ".claude/skills/taste-lints/scripts/taste_lints.py"),
+        (True, ".claude/skills/review/scripts/taste_lints.py"),
+    ],
+)
+def test_the_linter_path_follows_the_merge_base_layout(
+    tmp_path, monkeypatch, current_exists, expected
 ):
-    legacy = tmp_path / ".claude" / "skills" / "taste-lints" / "scripts" / "taste_lints.py"
-    legacy.parent.mkdir(parents=True)
-    legacy.write_text("", encoding="utf-8")
+    present = [".claude/skills/taste-lints/scripts/taste_lints.py"]
+    if current_exists:
+        present.append(".claude/skills/review/scripts/taste_lints.py")
+    for rel in present:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("", encoding="utf-8")
     seen: list[list[str]] = []
 
     def _run(cmd, **kwargs):
@@ -149,15 +161,8 @@ def test_a_merge_base_that_predates_the_fold_is_measured_with_the_legacy_linter(
         return subprocess.CompletedProcess(cmd, 0, stdout=_report(0), stderr="")
 
     monkeypatch.setattr(subprocess, "run", _run)
-    assert ratchet.current_count(tmp_path) == 0
-    assert seen[1][1] == str(Path(".claude/skills/taste-lints/scripts/taste_lints.py"))
-
-
-def test_the_current_linter_wins_when_both_paths_exist(tmp_path):
-    for rel in (ratchet._LINTER, ratchet._LEGACY_LINTER):
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text("", encoding="utf-8")
-    assert ratchet._linter_for(tmp_path) == ratchet._LINTER
+    ratchet.current_count(tmp_path)
+    assert seen[1][1] == str(Path(expected))
 
 
 def test_an_empty_tracked_set_counts_zero(tmp_path, monkeypatch):

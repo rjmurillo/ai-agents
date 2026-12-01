@@ -89,19 +89,10 @@ def purge_bytecode(root: Path) -> None:
 
 
 def apply_mutant(original: bytes, old: bytes, new: bytes) -> bytes:
-    """Replace the single occurrence of ``old`` in ``original`` with ``new``.
-
-    Raises ``ValueError`` (``PATTERN-AMBIGUOUS``) when ``old`` is absent or
-    appears more than once, so a mutant never lands on the wrong site or
-    silently does nothing.
-    """
+    """Replace the one occurrence of ``old``; raise ``PATTERN-AMBIGUOUS`` for zero or many."""
     count = original.count(old)
-    if count == 0:
-        raise ValueError(f"PATTERN-AMBIGUOUS: pattern not found: {old!r}")
-    if count > 1:
-        raise ValueError(
-            f"PATTERN-AMBIGUOUS: pattern appears {count} times (need exactly 1): {old!r}"
-        )
+    if count != 1:
+        raise ValueError(f"PATTERN-AMBIGUOUS: {count} matches, need exactly 1: {old!r}")
     return original.replace(old, new, 1)
 
 
