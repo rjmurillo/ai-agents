@@ -444,24 +444,6 @@ PROMPTS: dict[str, list[dict[str, Any]]] = {
             "expected": "Estimate vs actual breakdown by milestone. Where did the 3x come from? Scope creep, unknown unknowns, dependency delays? Atomicity scoring of original plan. Calibration recommendations for future estimates.",
         },
     ],
-    "skillbook": [
-        {
-            "prompt": "During this sprint, we learned: (1) our retry policy needs jitter, (2) structured logging caught a bug faster than unstructured, (3) the auth middleware has undocumented rate limiting. Encode these.",
-            "expected": "Three atomic skill updates. Each has: rule, why, how to apply. Deduplication check against existing skills. Scored for atomicity (one concept per update). Reject if too vague.",
-        },
-        {
-            "prompt": "A developer said 'mocking the database in tests is fine'. Later, a production migration failed that tests did not catch. Capture the learning.",
-            "expected": "Atomic skill: integration tests should hit real DB for migration safety. Why: mock/prod divergence masks schema issues. How to apply: migration tests always use real DB. Confidence: HIGH (production incident).",
-        },
-        {
-            "prompt": "We have been using the same deployment script for 6 months without issues. Should we capture anything?",
-            "expected": "Capture success pattern: what makes this script reliable? Immutability, idempotency, rollback steps? Don't create noise for 'it just works'. Only encode if there is a transferable principle.",
-        },
-        {
-            "prompt": "Three different developers independently chose the Strategy pattern for similar problems this month. Encode the pattern.",
-            "expected": "Meta-pattern: when the team reaches for Strategy, what is the trigger? Document the recognition heuristic (multiple conditional branches on type). Link to existing CVA/design skills. Avoid duplicating GoF docs.",
-        },
-    ],
     "adr-generator": [
         {
             "prompt": "We decided to use PostgreSQL over MongoDB for our new service because we need ACID transactions and complex joins. Write the ADR.",
@@ -478,24 +460,6 @@ PROMPTS: dict[str, list[dict[str, Any]]] = {
         {
             "prompt": "We are moving from REST to gRPC for internal service communication. Write the ADR.",
             "expected": "Context: REST overhead for high-frequency internal calls, schema drift. Decision: gRPC with protobuf. Alternatives: REST with OpenAPI, GraphQL. Consequences: protobuf schema management, learning curve, debugging tooling.",
-        },
-    ],
-    "quality-auditor": [
-        {
-            "prompt": "Audit the test infrastructure domain: test configuration, fixtures, mocking patterns, and CI integration.",
-            "expected": "Graded report (A-F) per layer. File counts and coverage. Specific gaps: missing integration tests, fixture sprawl, mock overuse. Trend vs previous audit if available. Actionable improvement items.",
-        },
-        {
-            "prompt": "The documentation domain has README.md, CLAUDE.md, and AGENTS.md. Grade it.",
-            "expected": "Grade per file: accuracy, completeness, freshness. Cross-reference: do docs match current code? Gap tracking: undocumented modules, stale references. Concrete improvement recommendations.",
-        },
-        {
-            "prompt": "Run a quality audit on the agent definitions in .claude/agents/.",
-            "expected": "Audit axes: prompt clarity, role overlap between agents, style guide compliance, tool access consistency, model assignment appropriateness. Grade A-F per agent. Surface redundancy and gaps.",
-        },
-        {
-            "prompt": "Scan the CI/CD configuration for quality issues.",
-            "expected": "Check: pinned action versions, secret handling, cache strategy, matrix efficiency, job dependencies, timeout configuration, artifact management. Grade with specific file:line references.",
         },
     ],
     "issue-feature-review": [

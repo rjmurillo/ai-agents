@@ -354,7 +354,7 @@ class TestFormatJson:
         ]
         output = format_json(grades, {"memory": "improving"})
         data = json.loads(output)
-        assert data["grading_agent"] == "quality-auditor"
+        assert data["grading_agent"] == "quality-grades"
         assert len(data["domains"]) == 1
         assert data["domains"][0]["domain"] == "memory"
         assert data["domains"][0]["trend"] == "improving"

@@ -62,8 +62,6 @@ Agents it can route to, by capability:
 | `analyst` | Research, root cause, feasibility |
 | `architect` | ADRs, design review, patterns |
 | `critic` | Plan validation, pre-merge review |
-| `debug` | Runtime failures, bug triage |
-| `dependency-auditor` | Dependency CVEs, package health |
 | `devops` | CI/CD, deployment, infrastructure |
 | `explainer` | PRDs, documentation, onboarding |
 | `high-level-advisor` | Strategy, priorities |
@@ -73,12 +71,10 @@ Agents it can route to, by capability:
 | `milestone-planner` | Epic to milestones |
 | `qa` | Test strategy, user-outcome validation |
 | `pr-test-analyzer` | PR test coverage gaps |
-| `quality-auditor` | Domain grading |
 | `retrospective` | Post-mortem, learning extraction |
 | `roadmap` | Strategic prioritization |
 | `security` | Threat modeling, vulnerability review |
 | `silent-failure-hunter` | Error suppression, unsafe fallbacks |
-| `skillbook` | Capture learnings as skills |
 | `task-decomposer` | Plan to atomic tasks |
 
 A standard lifecycle routes sequentially: `/spec`, then `milestone-planner`, then `critic` as a plan gate, then `implementer`, then `qa`, then `critic` for readiness. At the plan gate, `APPROVED` or `APPROVED_WITH_CONCERNS` goes to `implementer`, `NEEDS_REVISION` goes back to `milestone-planner`, and `BLOCKED` is resolved first. Independent subtasks run in parallel with a fan-in synthesis.
