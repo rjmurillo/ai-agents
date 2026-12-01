@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.validation.skill_rewrite_helpers import commit, git, skills_mod, write
+
+blobs_mod = importlib.import_module("skill_rewrite_blobs")
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,8 +24,8 @@ def _hash_stream(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, out: bytes) ->
         The path to hash map.
     """
     reader = skills_mod.Git(tmp_path)
-    monkeypatch.setattr(reader, "_run", lambda *_a, **_k: SimpleNamespace(stdout=out))
-    return dict(reader.sha256_of_files("HEAD", ["a.md"]))
+    monkeypatch.setattr(reader, "run", lambda *_a, **_k: SimpleNamespace(stdout=out))
+    return dict(blobs_mod.sha256_of_files(reader, "HEAD", ["a.md"]))
 
 
 @pytest.mark.parametrize(
@@ -55,6 +58,6 @@ def test_a_real_repository_hashes_the_blob(tmp_path: Path) -> None:
     git(tmp_path, "config", "user.name", "T")
     write(tmp_path, "a.md", "hello")
     commit(tmp_path, "a")
-    got = skills_mod.Git(tmp_path).sha256_of_files("HEAD", ["a.md"])
+    got = blobs_mod.sha256_of_files(skills_mod.Git(tmp_path), "HEAD", ["a.md"])
     if got != {"a.md": hashlib.sha256(b"hello").hexdigest()}:
         pytest.fail(f"unexpected hashes {got}")

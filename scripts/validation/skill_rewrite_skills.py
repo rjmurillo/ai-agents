@@ -9,8 +9,6 @@ moved-line count behind trigger 4.
 from __future__ import annotations
 
 import difflib
-import hashlib
-import json
 import re
 import subprocess
 import sys
@@ -26,8 +24,6 @@ from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: 
 
 SHAPES = frozenset({"driver", "reference"})
 SKILL_DIRS = ("src/claude/skills/{n}", ".claude/skills/{n}")
-PLUGIN_DIR = "src/claude"
-AGENT_DIR = f"{PLUGIN_DIR}/agents"
 
 
 # Trigger 4: at least this many SKILL.md lines of at least this length must
@@ -36,8 +32,6 @@ AGENT_DIR = f"{PLUGIN_DIR}/agents"
 # each, SKILL.md shrank and a reference file gained the removed lines.
 MOVE_MIN_LINES = 3
 MOVE_MIN_CHARS = 32
-# A ``git cat-file --batch`` header is ``<object id> <type> <size>``.
-_BATCH_HEADER_FIELDS = 3
 
 # A `reference` skill may hold only these grants (ADR-127 decision 1). An
 # allowlist, not a denylist: a denylist of push and PR-write forms leaked
@@ -90,7 +84,7 @@ class Git:
     def __init__(self, root: Path) -> None:
         self.root = root
 
-    def _run(
+    def run(
         self, *args: str, ok_codes: tuple[int, ...] = (0,), stdin: bytes | None = None
     ) -> subprocess.CompletedProcess[bytes]:
         try:
@@ -109,66 +103,17 @@ class Git:
         return proc
 
     def text(self, *args: str, stdin: bytes | None = None) -> str:
-        return self._run(*args, stdin=stdin).stdout.decode("utf-8", "replace")
+        return self.run(*args, stdin=stdin).stdout.decode("utf-8", "replace")
 
     def files(self, ref: str, prefix: str) -> list[str]:
-        out = self._run("ls-tree", "-r", "-z", "--name-only", ref, "--", prefix).stdout
+        out = self.run("ls-tree", "-r", "-z", "--name-only", ref, "--", prefix).stdout
         return [p for p in out.decode("utf-8", "replace").split("\0") if p]
 
     def tree_blobs(self, ref: str, prefix: str) -> dict[str, str]:
         """Path to blob id for each file at *ref* under *prefix* (a file or a directory)."""
-        out = self._run("ls-tree", "-r", "-z", ref, "--", prefix).stdout
+        out = self.run("ls-tree", "-r", "-z", ref, "--", prefix).stdout
         entries = filter(None, out.decode("utf-8", "replace").split("\0"))
         return {path: meta.split()[2] for meta, _, path in (e.partition("\t") for e in entries)}
-
-    def regular_files(self, ref: str, prefix: str) -> list[str]:
-        """Paths at *ref* under *prefix* whose mode is a regular file.
-
-        A symlink (120000) or a submodule (160000) is left out, as the receipt writer skips a
-        symlink in the working tree.
-
-        Returns:
-            The regular file paths, in ``git ls-tree`` order.
-        """
-        out = self._run("ls-tree", "-r", "-z", ref, "--", prefix).stdout
-        entries = filter(None, out.decode("utf-8", "replace").split("\0"))
-        rows = (e.partition("\t") for e in entries)
-        return [path for meta, _, path in rows if meta.split()[0].startswith("100")]
-
-    def sha256_of_files(self, ref: str, paths: list[str]) -> dict[str, str]:
-        """Hash the bytes of each path at *ref* with one ``git cat-file --batch`` run.
-
-        Returns:
-            Path to the SHA-256 of its bytes.
-
-        Raises:
-            GitError: A path holds a newline, git fails, an object is not a blob, or the
-                output is short or malformed.
-        """
-        if any("\n" in p for p in paths):
-            msg = "a path with a newline cannot go through git cat-file --batch"
-            raise GitError(msg)
-        request = "".join(f"{ref}:{p}\n" for p in paths).encode("utf-8")
-        out = self._run("cat-file", "--batch", stdin=request).stdout
-        found: dict[str, str] = {}
-        pos = 0
-        for path in paths:
-            end = out.find(b"\n", pos)
-            if end < 0:
-                msg = f"git cat-file --batch: output ends before the header of {ref}:{path}"
-                raise GitError(msg)
-            header = out[pos:end].split()
-            if len(header) != _BATCH_HEADER_FIELDS or header[1] != b"blob":
-                msg = f"git cat-file --batch: {ref}:{path} is not a blob"
-                raise GitError(msg)
-            start = end + 1
-            if not header[2].isdigit() or start + int(header[2]) > len(out):
-                msg = f"git cat-file --batch: output is short or malformed for {ref}:{path}"
-                raise GitError(msg)
-            size = int(header[2])
-            found[path] = hashlib.sha256(out[start : start + size]).hexdigest()
-            pos = start + size + 1
-        return found
 
     def adding_commit(self, ref: str, path: str) -> str | None:
         """The newest commit reachable from *ref* that added *path*, or None when none shows it.
@@ -195,11 +140,11 @@ class Git:
         return shas[0] if shas else None
 
     def blob(self, ref: str, path: str) -> bytes:
-        return self._run("cat-file", "blob", f"{ref}:{path}").stdout
+        return self.run("cat-file", "blob", f"{ref}:{path}").stdout
 
     def is_ancestor(self, ancestor: str, descendant: str) -> bool | None:
         """True or False, or None when git cannot find *ancestor* (exit 128)."""
-        proc = self._run("merge-base", "--is-ancestor", ancestor, descendant, ok_codes=(0, 1, 128))
+        proc = self.run("merge-base", "--is-ancestor", ancestor, descendant, ok_codes=(0, 1, 128))
         return None if proc.returncode == 128 else proc.returncode == 0
 
 
@@ -356,66 +301,3 @@ def moved_lines(base: SkillSide, head: SkillSide) -> int:
         old = {line.strip() for line in base.references.get(name, "").splitlines()}
         added |= {line.strip() for line in text.splitlines()} - old
     return len(removed & added)
-
-
-def plugin_rows(git: Git, ref: str, plugin_dir: str = PLUGIN_DIR) -> list[list[str]]:
-    """Sorted ``[path relative to plugin_dir, file sha256]`` rows of the regular files at *ref*.
-
-    The plugin tree the runner stages is ``src/claude``. This is the row set that
-    ``_skillopt_evidence_receipt.agent_tree_sha256`` hashes in the working tree.
-
-    Returns:
-        The rows, sorted by path.
-    """
-    prefix = f"{plugin_dir}/"
-    files = git.regular_files(ref, prefix)
-    shas = git.sha256_of_files(ref, files)
-    return sorted([path[len(prefix) :], shas[path]] for path in files)
-
-
-def rows_digest(rows: list[list[str]]) -> str:
-    """Hash rows as the receipt writer does: canonical JSON over the sorted rows.
-
-    The conformance tests ``test_the_surface_hash_matches_the_writer`` and
-    ``test_the_tree_hash_matches_the_writer`` in ``tests/validation/test_agent_rewrite_gate.py``
-    fail when this digest and the writer's digest differ.
-
-    Returns:
-        The SHA-256 hex digest.
-    """
-    text = json.dumps(sorted(rows), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def read_agent(git: Git, ref: str, name: str) -> SkillSide:
-    """Read one agent at one ref. Only the existence of ``src/claude/agents/<name>.md`` matters.
-
-    Returns:
-        A side whose ``skill_md_path`` is the agent file, or None when it is absent.
-    """
-    path = f"{AGENT_DIR}/{name}.md"
-    return SkillSide(skill_md_path=path if path in git.files(ref, path) else None)
-
-
-def agent_prompt_surface_sha256(git: Git, ref: str, name: str) -> str:
-    """Hash the one row ``[["<name>.md", sha256]]``, as the receipt writer hashes the file.
-
-    Conformance test: ``test_the_surface_hash_matches_the_writer``.
-
-    Returns:
-        The SHA-256 hex digest of that row.
-    """
-    path = f"{AGENT_DIR}/{name}.md"
-    return rows_digest([[f"{name}.md", hashlib.sha256(git.blob(ref, path)).hexdigest()]])
-
-
-def agent_tree_sha256(rows: list[list[str]], name: str) -> str:
-    """Hash the plugin tree *rows* (from :func:`plugin_rows`) except ``agents/<name>.md``.
-
-    Conformance test: ``test_the_tree_hash_matches_the_writer``.
-
-    Returns:
-        The SHA-256 hex digest of the rows that are left.
-    """
-    skipped = f"agents/{name}.md"
-    return rows_digest([row for row in rows if row[0] != skipped])

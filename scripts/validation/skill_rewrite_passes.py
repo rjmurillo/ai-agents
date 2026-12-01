@@ -1,0 +1,90 @@
+"""Order the stored passes of one skill or agent by their recorded start time.
+
+:func:`order_findings` orders the stored :class:`Pass` records by ``startedAt`` and reports
+an ambiguous order among the candidate passes of one tree (:func:`pass_key`).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
+
+
+def pass_key(tree_sha256: str, surface_sha256: str, *, agent: bool) -> str:
+    """Key one pass by the tree it ran on. An agent also keys on its surface.
+
+    The agent file is outside ``skill_tree_sha256``, so two edits of one agent share a tree
+    hash. Keying on the tree alone would let the first candidate pass of the first edit decide
+    for every later edit. Stricter than a skill key, by design.
+
+    Returns:
+        The tree hash for a skill, ``<tree>:<surface>`` for an agent.
+    """
+    return f"{tree_sha256}:{surface_sha256}" if agent else tree_sha256
+
+
+@dataclass(frozen=True)
+class Pass:
+    """One pass directory: its receipt, stored aggregate, and whether this change adds it.
+
+    A pass that exists at the merge base is history. It stays append-only, but it is
+    neither re-verified against today's corpus nor counted toward the attempt limit.
+    """
+
+    name: str
+    receipt: Any
+    aggregate: Any
+    new: bool = True
+
+
+def started_at(agg: object) -> datetime | None:
+    """The host run start recorded in the aggregate (``startedAt``), or None when absent or bad.
+
+    The aggregate is hashed through ``aggregate_sha256``, so the value cannot move
+    after the receipt is written. A naive timestamp is read as UTC.
+    """
+    raw = agg.get("startedAt") if isinstance(agg, dict) else None
+    if not isinstance(raw, str):
+        return None
+    try:
+        stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+
+
+def order_findings(passes: list[Pass], *, agent: bool = False) -> tuple[list[Pass], list[str]]:
+    """Order *passes* by ``startedAt``; refuse an ambiguous order among candidates of one tree.
+
+    Two candidate passes for one skill tree decide which one is the first pass, so
+    their order must come from a recorded field. A missing, unreadable or equal
+    ``startedAt`` among them is a finding, never a guess from names or commits.
+    """
+    problems: list[str] = []
+    by_tree: dict[str, list[Pass]] = {}
+    for p in passes:
+        if p.receipt.get("pass_kind") == "candidate":
+            key = pass_key(
+                p.receipt["skill_tree_sha256"], p.receipt["prompt_surface_sha256"], agent=agent
+            )
+            by_tree.setdefault(key, []).append(p)
+    for group in by_tree.values():
+        if len(group) < 2:
+            continue
+        stamps = {p.name: started_at(p.aggregate) for p in group}
+        for name, stamp in stamps.items():
+            if stamp is None:
+                problems.append(
+                    f"pass {name}: aggregate has no readable startedAt, so the order of"
+                    f" {len(group)} candidate passes for one skill tree is ambiguous"
+                )
+        known = [s for s in stamps.values() if s is not None]
+        if len(known) != len(set(known)):
+            names = ", ".join(sorted(stamps))
+            problems.append(
+                f"candidate passes {names} share an equal startedAt: order is ambiguous"
+            )
+    missing = datetime.max.replace(tzinfo=timezone.utc)
+    ordered = sorted(passes, key=lambda p: (started_at(p.aggregate) or missing, p.name))
+    return ordered, problems

@@ -88,29 +88,27 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _SCRIPT_DIR.parent.parent
 sys.path[:0] = [p for p in (str(_REPO_ROOT), str(_SCRIPT_DIR)) if p not in sys.path]
 
+from skill_rewrite_agent_rows import read_agent, rows_digest  # noqa: E402
 from skill_rewrite_cases import (  # noqa: E402
     CaseTree,
     corpus_sha256,
     load_cases,
     split_fingerprint,
 )
-from skill_rewrite_context import AGENT, SKILL, Context, Subject  # noqa: E402
+from skill_rewrite_context import Context  # noqa: E402
+from skill_rewrite_expected import agent_expected, run_subject, surface_reasons  # noqa: E402
 from skill_rewrite_history import AGGREGATE_FILE, RECEIPT_FILE, Pass, aggregate_history  # noqa: E402
 from skill_rewrite_receipt import MIN_GATED, Expected, verify_passes  # noqa: E402
 from skill_rewrite_skills import (  # noqa: E402
-    AGENT_DIR,
     MOVE_MIN_LINES,
     Git,
     GitError,
     SkillSide,
-    agent_prompt_surface_sha256,
-    agent_tree_sha256,
     moved_lines,
-    read_agent,
     read_skill,
     reference_grant_findings,
-    rows_digest,
 )
+from skill_rewrite_subject import AGENT, SKILL, Subject, lacks_case_tree  # noqa: E402
 
 EXIT_OK, EXIT_FINDINGS, EXIT_CONFIG = 0, 1, 2
 
@@ -131,20 +129,6 @@ def skill_names(paths: dict[str, str], subject: Subject = SKILL) -> set[str]:
     return subject.names(paths)
 
 
-def _surface_reasons(
-    name: str, base: SkillSide, head: SkillSide, paths: dict[str, str], subject: Subject
-) -> list[str]:
-    if subject.kind == "agent":
-        path = f"{AGENT_DIR}/{name}.md"
-        return [f"the rendered agent file {path} changes"] if path in paths else []
-    reasons = []
-    if base.shape != head.shape and not (base.shape is None and head.shape == "reference"):
-        reasons.append(f"metadata.shape changes from {base.shape} to {head.shape}")
-    if "driver" in (base.shape, head.shape) and base.surface != head.surface:
-        reasons.append("the prompt surface of a driver skill changes")
-    return reasons
-
-
 def gate_reasons(
     name: str, base: SkillSide, head: SkillSide, paths: dict[str, str], subject: Subject = SKILL
 ) -> list[str]:
@@ -153,7 +137,7 @@ def gate_reasons(
     Returns:
         One reason per trigger that fires.
     """
-    reasons = _surface_reasons(name, base, head, paths, subject)
+    reasons: list[str] = surface_reasons(name, base, head, paths, subject)
     root = subject.evidence_root
     if any(p.startswith(f"{root}/{name}/") for p in paths):
         reasons.append(f"the branch changes {root}/{name}/")
@@ -249,33 +233,6 @@ def _skill_expected(ctx: Context, name: str, head: SkillSide, tree: CaseTree) ->
     )
 
 
-def _agent_expected(ctx: Context, name: str, tree: CaseTree) -> Expected:
-    """An agent baseline holds the head plugin tree and the merge-base agent file.
-
-    The tree hash leaves the agent file out, so ``Expected.tree_key`` pairs it with the surface
-    hash. The baseline runs on the head tree, so a skill or sibling-agent edit in the same branch
-    leaves no baseline on a tree the candidate never ran on.
-
-    Returns:
-        The receipt fields the passes of *name* must hold.
-    """
-    head_tree = agent_tree_sha256(ctx.plugin_rows(ctx.head), name)
-    at_base = read_agent(ctx.git, ctx.merge_base, name).skill_md_path is not None
-    return Expected(
-        skill=name,
-        prompt_surface_sha256=agent_prompt_surface_sha256(ctx.git, ctx.head, name),
-        skill_tree_sha256=head_tree,
-        base_skill_tree_sha256=head_tree,
-        cases_sha256=corpus_sha256(tree),
-        split_fingerprint=split_fingerprint(tree),
-        tree=tree,
-        agent=True,
-        base_prompt_surface_sha256=(
-            agent_prompt_surface_sha256(ctx.git, ctx.merge_base, name) if at_base else ""
-        ),
-    )
-
-
 def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
     """Check the evidence of one gated skill or agent.
 
@@ -296,7 +253,7 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
     results_dir = f"{ctx.subject.evidence_root}/{name}/"
     passes, load_problems = _load_passes(ctx, results_dir)
     problems += load_problems + aggregate_history(ctx, results_dir)
-    expected = _agent_expected(ctx, name, tree) if agent else _skill_expected(ctx, name, head, tree)
+    expected = agent_expected(ctx, name, tree) if agent else _skill_expected(ctx, name, head, tree)
     problems += verify_passes(passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref))
     return problems
 
@@ -317,12 +274,7 @@ JUDGE_PATHS = (
     "scripts/validation/evidence.py",
     "scripts/validation/models.py",
     "scripts/validation/pre_pr_console.py",
-    "scripts/validation/skill_rewrite_cases.py",
-    "scripts/validation/skill_rewrite_collection.py",
-    "scripts/validation/skill_rewrite_context.py",
-    "scripts/validation/skill_rewrite_history.py",
-    "scripts/validation/skill_rewrite_receipt.py",
-    "scripts/validation/skill_rewrite_skills.py",
+    "scripts/validation/skill_rewrite_",
     "scripts/validation/subprocess_runner.py",
     "scripts/validation/windows_pipes.py",
     "scripts/validation/checks_ci_parity.py",
@@ -386,7 +338,7 @@ def _examine(
     if errors:
         return [f"{name}: {e}" for e in errors], False
     renamed = deleted if base.skill_md_path is None else []
-    if subject.kind == "agent" and ctx.lacks_case_tree(name, renamed_from=renamed):
+    if subject.kind == "agent" and lacks_case_tree(ctx, name, renamed_from=renamed):
         _log(f"agent {name} is not gated: {subject.cases_root}/{name}/ holds no case tree")
         return [], False
     findings = []
@@ -420,38 +372,10 @@ def run_check(git: Git, base_ref: str, head: str = "HEAD") -> tuple[list[str], i
     examined = gated = 0
     for subject, read in ((SKILL, read_skill), (AGENT, read_agent)):
         ctx = Context(git, base_ref, head, merge_base, commits, subject)
-        found, seen, was_gated = _run_subject(ctx, paths, read)
+        found, seen, was_gated = run_subject(ctx, paths, read, _examine)
         findings += found
         examined += seen
         gated += was_gated
-    return findings, examined, gated
-
-
-def _run_subject(
-    ctx: Context, paths: dict[str, str], read: Callable[[Git, str, str], SkillSide]
-) -> tuple[list[str], int, int]:
-    """Examine every skill or agent of one subject kind that the branch changes.
-
-    Returns:
-        The findings, the count of subjects examined, and the count gated.
-    """
-    subject, git = ctx.subject, ctx.git
-    sides = {
-        n: (read(git, ctx.merge_base, n), read(git, ctx.head, n))
-        for n in sorted(skill_names(paths, subject))
-    }
-    deleted = [n for n, (b, h) in sides.items() if b.skill_md_path and not h.skill_md_path]
-    findings: list[str] = []
-    examined = gated = 0
-    for name, pair in sides.items():
-        if pair[0].skill_md_path is None and pair[1].skill_md_path is None:
-            if any(p.startswith(f"{subject.evidence_root}/{name}/") for p in paths):
-                findings.append(f"{subject.evidence_root}/{name}/ names no {subject.kind}")
-            continue
-        examined += 1
-        found, is_gated = _examine(ctx, name, pair, paths, deleted=deleted)
-        findings += found
-        gated += is_gated
     return findings, examined, gated
 
 

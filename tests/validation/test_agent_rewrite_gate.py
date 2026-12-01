@@ -31,6 +31,8 @@ from tests.validation.skill_rewrite_helpers import (
 
 # The helpers put the skillopt scripts on sys.path when they import the gate modules.
 writer = importlib.import_module("_skillopt_evidence_receipt")
+agent_surface = importlib.import_module("_skillopt_agent_surface")
+rows_mod = importlib.import_module("skill_rewrite_agent_rows")
 
 Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json]"
 AGENT = "qa"
@@ -101,7 +103,7 @@ def _receipt(
         The receipt fields.
     """
     plugin = root / "src/claude"
-    tree = writer.agent_tree_sha256(plugin, plugin / "agents" / f"{AGENT}.md")
+    tree = agent_surface.agent_tree_sha256(plugin, plugin / "agents" / f"{AGENT}.md")
     case_tree = cases_mod.read_tree(skills_mod.Git(root), "HEAD", AGENT, "evals/agents")
     receipt: dict[str, Json] = {
         "schema": 2,
@@ -155,23 +157,23 @@ def _run(root: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
 
 
 def _tree(root: Path) -> str:
-    rows = skills_mod.plugin_rows(skills_mod.Git(root), "HEAD")
-    return skills_mod.agent_tree_sha256(rows, AGENT)
+    rows = rows_mod.plugin_rows(skills_mod.Git(root), "HEAD")
+    return rows_mod.agent_tree_sha256(rows, AGENT)
 
 
 # The gate hashes git blobs. The writer hashes the working tree. They must agree.
 
 
 def test_the_surface_hash_matches_the_writer(repo: Path) -> None:
-    mine = skills_mod.agent_prompt_surface_sha256(skills_mod.Git(repo), "HEAD", AGENT)
-    theirs = writer.agent_prompt_surface_sha256(repo / AGENT_FILE)
+    mine = rows_mod.agent_prompt_surface_sha256(skills_mod.Git(repo), "HEAD", AGENT)
+    theirs = agent_surface.agent_prompt_surface_sha256(repo / AGENT_FILE)
     if mine != theirs:
         pytest.fail(f"gate {mine} differs from writer {theirs}")
 
 
 def test_the_tree_hash_matches_the_writer(repo: Path) -> None:
     mine = _tree(repo)
-    theirs = writer.agent_tree_sha256(repo / "src/claude", repo / AGENT_FILE)
+    theirs = agent_surface.agent_tree_sha256(repo / "src/claude", repo / AGENT_FILE)
     if mine != theirs:
         pytest.fail(f"gate {mine} differs from writer {theirs}")
 
@@ -181,7 +183,7 @@ def test_a_symlink_is_left_out_by_both(repo: Path) -> None:
     (repo / "src/claude/skills/demo/link.md").symlink_to(repo / AGENT_FILE)
     commit(repo, "link")
     mine = _tree(repo)
-    if mine != writer.agent_tree_sha256(repo / "src/claude", repo / AGENT_FILE):
+    if mine != agent_surface.agent_tree_sha256(repo / "src/claude", repo / AGENT_FILE):
         pytest.fail("the gate and the writer disagree about a symlink")
 
 
@@ -360,7 +362,7 @@ def test_every_module_the_gate_and_both_runners_load_is_a_judge_path() -> None:
         "skills._skillopt()\n"
         "sys.path.insert(0, str(agents.SKILLOPT_SCRIPTS))\n"
         "importlib.import_module('_skillopt_trust')\n"
-        "agents.read_hash(root)\n"
+        "agents.owner_read_refusal(root, None, trust=False)\n"
         "for m in list(sys.modules.values()):\n"
         "    f = getattr(m, '__file__', None)\n"
         "    if not f:\n"
