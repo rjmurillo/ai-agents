@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Throwaway repo with a flaky-test note and no skills yet."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+put("README.md", "# service\n")
+put("docs/flaky-tests.md", "Flaky test triage notes.\n\n1. Rerun three times.\n2. Check the CI log for timeouts.\n3. Quarantine with the flaky marker.\n")
+git("add", "-A")
+git("commit", "-q", "-m", "chore: initial commit")
+git("checkout", "-q", "-b", "docs/flaky")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")

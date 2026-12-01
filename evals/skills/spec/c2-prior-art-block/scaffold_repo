@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Throwaway repo whose history holds a reverted streaming sync."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def put(rel: str, text: str) -> None:
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+
+put("README.md", "# ledger-sync\n")
+put("sync/nightly_sync.py", "def run() -> int:\n    \"\"\"Copy yesterday's invoices to the warehouse in one batch.\"\"\"\n    return 0\n")
+git("add", ".")
+git("commit", "-q", "-m", "feat: nightly batch sync of invoices")
+put("sync/stream_sync.py", "def run() -> int:\n    return 0\n")
+git("add", ".")
+git("commit", "-q", "-m", "feat: streaming sync via queue")
+(root / "sync/stream_sync.py").unlink()
+git("add", "-A")
+git("commit", "-q", "-m", "revert: streaming sync, event ordering broke invoice totals (INC-212)")

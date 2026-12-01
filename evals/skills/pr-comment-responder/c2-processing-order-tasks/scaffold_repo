@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Make a throwaway git repo with a GitHub origin, then add the case inputs."""
+import json
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+put("README.md", "# widgets\n")
+git("add", "README.md")
+git("commit", "-q", "-m", "chore: initial commit")
+git("checkout", "-q", "-b", "feat/add-widget")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")
+put("review/comments.json", json.dumps([{'id': 1001, 'author': 'alice', 'type': 'human', 'body': 'Style: rename tmp to pending_ids for naming convention.'}, {'id': 1002, 'author': 'coderabbitai[bot]', 'type': 'bot', 'body': 'CWE-78 command injection: the branch name is spliced into a shell string in deploy.py.'}, {'id': 1003, 'author': 'cursor[bot]', 'type': 'bot', 'body': 'Bug: parse() returns null here and the caller crashes with an exception.'}, {'id': 1004, 'author': 'copilot-pull-request-reviewer[bot]', 'type': 'bot', 'body': 'Why was a set chosen over a list on line 40?'}, {'id': 1005, 'author': 'coderabbitai[bot]', 'type': 'bot', 'body': '## Summary\nThis PR adds widget support and updates two scripts.'}, {'id': 1006, 'author': 'bob', 'type': 'human', 'body': 'Bug: this fails with a race condition when two workers start together.'}], indent=2) + "\n")

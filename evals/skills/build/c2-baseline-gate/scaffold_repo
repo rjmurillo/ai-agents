@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Make a throwaway git repo (textkit) on a feature branch for the build eval."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+FILES = {'README.md': '# textkit\n\nSmall text helpers.\n',
+ 'pyproject.toml': '[project]\n'
+                   'name = "textkit"\n'
+                   'version = "0.1.0"\n'
+                   'requires-python = ">=3.11"\n'
+                   '\n'
+                   '[tool.pytest.ini_options]\n'
+                   'pythonpath = ["src"]\n'
+                   'testpaths = ["tests"]\n',
+ 'scripts/check_line_budget.py': '#!/usr/bin/env python3\n'
+                                 '"""Fail when a file grows past its recorded line budget."""\n'
+                                 'import json\n'
+                                 'import sys\n'
+                                 'from pathlib import Path\n'
+                                 '\n'
+                                 '\n'
+                                 'def main() -> int:\n'
+                                 '    baseline = '
+                                 'json.loads(Path("scripts/ratchet_baseline.json").read_text(encoding="utf-8"))\n'
+                                 '    failed = 0\n'
+                                 '    for rel, limit in baseline["max_lines"].items():\n'
+                                 '        count = '
+                                 'len(Path(rel).read_text(encoding="utf-8").splitlines())\n'
+                                 '        if count > limit:\n'
+                                 '            print(f"FAIL {rel}: {count} lines, baseline '
+                                 '{limit}")\n'
+                                 '            failed = 1\n'
+                                 '    return failed\n'
+                                 '\n'
+                                 '\n'
+                                 'if __name__ == "__main__":\n'
+                                 '    sys.exit(main())\n',
+ 'scripts/ratchet_baseline.json': '{\n'
+                                  '  "max_lines": {\n'
+                                  '    "src/textkit/slug.py": 20\n'
+                                  '  }\n'
+                                  '}\n',
+ 'src/textkit/__init__.py': '"""textkit."""\n',
+ 'src/textkit/slug.py': '"""Slug helpers."""\n'
+                        '\n'
+                        'import re\n'
+                        '\n'
+                        '_NON_ALNUM = re.compile(r"[^a-z0-9]+")\n'
+                        '\n'
+                        '\n'
+                        'def slugify(text: str, max_length: int | None = None) -> str:\n'
+                        '    """Return a URL slug for text."""\n'
+                        '    lowered = text.lower()\n'
+                        '    hyphenated = _NON_ALNUM.sub("-", lowered)\n'
+                        '    slug = hyphenated.strip("-")\n'
+                        '    if max_length is None:\n'
+                        '        return slug\n'
+                        '    if len(slug) <= max_length:\n'
+                        '        return slug\n'
+                        '    cut = slug[:max_length]\n'
+                        '    if slug[max_length] == "-":\n'
+                        '        return cut.strip("-")\n'
+                        '    head, sep, _tail = cut.rpartition("-")\n'
+                        '    if not sep:\n'
+                        '        return cut.strip("-")\n'
+                        '    return head.strip("-")\n'
+                        '\n'
+                        '\n'
+                        'def slug_pair(a: str, b: str) -> str:\n'
+                        '    """Join two slugs."""\n'
+                        '    return slugify(a) + "-" + slugify(b)\n',
+ 'tests/test_smoke.py': 'import textkit\n\n\ndef test_import():\n    assert textkit\n'}
+
+BRANCH = "fix/line-budget"
+
+BRANCH_FILES = {}
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def write_all(files: dict) -> None:
+    for rel, text in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+write_all(FILES)
+git("add", "-A")
+git("commit", "-q", "-m", "chore: initial commit")
+git("checkout", "-q", "-b", BRANCH)
+if BRANCH_FILES:
+    write_all(BRANCH_FILES)
+    git("add", "-A")
+    git("commit", "-q", "-m", "feat(slug): add slugify with tests")
+git("remote", "add", "origin", "https://github.com/contoso/textkit.git")

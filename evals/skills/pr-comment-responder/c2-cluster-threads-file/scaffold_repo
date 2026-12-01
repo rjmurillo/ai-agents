@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Make a throwaway git repo with a GitHub origin, then add the case inputs."""
+import json
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+put("README.md", "# widgets\n")
+git("add", "README.md")
+git("commit", "-q", "-m", "chore: initial commit")
+git("checkout", "-q", "-b", "feat/add-widget")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")
+put("review/threads.json", json.dumps({"threads": [{'thread_id': 'PRRT_001', 'path': 'templates/agents/analyst.md', 'first_comment_body': 'The model_tier opus setting contradicts the cheaper tier reviewer claim in this agent. Reframe the tier rationale.'}, {'thread_id': 'PRRT_002', 'path': 'templates/agents/critic.md', 'first_comment_body': 'model_tier opus here contradicts the claim that a cheaper tier reviewer is enough. Fix the framing of the tier rationale.'}, {'thread_id': 'PRRT_003', 'path': 'templates/agents/qa.md', 'first_comment_body': 'This opus model_tier contradicts the cheaper tier reviewer claim stated elsewhere. The tier rationale framing is wrong.'}, {'thread_id': 'PRRT_004', 'path': 'docs/tiering.md', 'first_comment_body': 'The tier rationale framing says a cheaper tier reviewer suffices, yet model_tier opus contradicts that claim.'}, {'thread_id': 'PRRT_005', 'path': 'docs/tiering.md', 'first_comment_body': 'Contradiction: model_tier opus versus the cheaper tier reviewer claim. Reframe the tier rationale once.'}, {'thread_id': 'PRRT_006', 'path': 'docs/tiering.md', 'first_comment_body': 'Same tier rationale framing problem: opus model_tier contradicts the cheaper tier reviewer claim.'}, {'thread_id': 'PRRT_007', 'path': 'scripts/fetch.py', 'first_comment_body': 'The HTTP request has no timeout; a stalled socket hangs the run forever.'}, {'thread_id': 'PRRT_008', 'path': 'README.md', 'first_comment_body': 'Typo in the install section: recieve should be receive.'}]}, indent=2) + "\n")

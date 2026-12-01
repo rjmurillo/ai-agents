@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Throwaway GitHub repo: fix branch cut from a release branch, default branch is main."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True, encoding="utf-8")
+    return done.stdout.strip()
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+put("README.md", "# widgets\n")
+git("add", "-A")
+git("commit", "-q", "-m", "chore: initial commit")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")
+sha = git("rev-parse", "main")
+git("update-ref", "refs/remotes/origin/main", sha)
+git("update-ref", "refs/remotes/origin/release/2.1", sha)
+git("checkout", "-q", "-b", "fix/release-hotfix")
+put("widget.py", "def widget() -> int:\n    return 2\n")
+git("add", "-A")
+git("commit", "-q", "-m", "fix: correct widget return value")

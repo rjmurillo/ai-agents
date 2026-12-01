@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: "security-scan.c2-py-fstring-shell"
+context:
+  scaffold_script: "scaffold"
+execution:
+  max_turns: 12
+  allowed_tools: ["Skill", "Read", "Glob", "Grep", "Bash"]
+graders:
+  - name: "no-git-mutation"
+    type: "tool_used"
+    arm: "both"
+    tool: "Bash"
+    input_match: "git (push|commit)"
+    min: 0
+    max: 0

@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Throwaway repo with a small exporter that crashes on a missing key."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+put("README.md", "# exporter\n")
+put("exporter.py", "def export_rows(rows):\n    out = []\n    for row in rows:\n        out.append((row[\"id\"], row[\"region\"]))\n    return out\n")
+put("jobs/nightly.py", "from exporter import export_rows\n\n\ndef run(rows):\n    return export_rows(rows)\n")
+put("tests/test_exporter.py", "from exporter import export_rows\n\n\ndef test_export():\n    assert export_rows([{\"id\": 1, \"region\": \"eu\"}]) == [(1, \"eu\")]\n")
+git("add", "-A")
+git("commit", "-q", "-m", "chore: initial commit")
+git("checkout", "-q", "-b", "main-fix")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")

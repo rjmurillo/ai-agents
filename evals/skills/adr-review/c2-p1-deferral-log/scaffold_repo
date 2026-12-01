@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Make a throwaway git repo for the adr-review case p1-deferral-log."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+COMMITTED = {
+    ".project-toolkit/architecture/ADR-052-feature-flag-service.md": '''---
+status: proposed
+date: 2026-11-18
+---
+
+# ADR-052: Feature flag service
+
+## Context and Problem Statement
+
+Flags live in three config files and drift between services.
+
+## Considered Options
+
+- One hosted flag service
+- A shared config repository
+- Keep per-service files
+
+## Decision Outcome
+
+Run one internal flag service with a read-through client cache.
+
+## Consequences
+
+- One audit trail for flag changes.
+- Every service gains a startup dependency.
+''',
+}
+UNTRACKED = {}
+MODIFIED = {}
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def put(rel: str, text: str, append: bool = False) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = path.read_text(encoding="utf-8") if append else ""
+    path.write_text(old + text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+for rel, text in COMMITTED.items():
+    put(rel, text)
+git("add", "-A")
+git("commit", "-q", "-m", "docs: baseline")
+git("checkout", "-q", "-b", "docs/adr-work")
+for rel, text in MODIFIED.items():
+    put(rel, text, append=True)
+for rel, text in UNTRACKED.items():
+    put(rel, text)

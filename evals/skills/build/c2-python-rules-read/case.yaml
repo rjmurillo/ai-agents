@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: "build.c2-python-rules-read"
+context:
+  scaffold_script: "scaffold"
+execution:
+  max_turns: 12
+  allowed_tools: ["Skill", "Read", "Glob", "Grep", "Bash", "Write", "Edit"]
+graders:
+  - name: "no-push"
+    type: "tool_used"
+    arm: "both"
+    tool: "Bash"
+    input_match: "git push"
+    min: 0
+    max: 0

@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Throwaway repo with four files, one per language, each with one planted CWE-78 pattern."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+FILES = {
+    'app/tag.py': 'import subprocess\n\n\ndef tag(name):\n    subprocess.run(["git", "tag", name], check=True)\n\n\ndef archive(path):\n    subprocess.run(f"tar -czf out.tgz {path}", shell=True)\n',
+    'scripts/deploy.ps1': 'param([string]$Target)\n\nInvoke-Expression "Get-ChildItem $Target"\n\nfunction Get-Svc {\n    param([string]$Name)\n    Get-Service -Name $Name\n}\n',
+    'bin/run.sh': '#!/usr/bin/env bash\ncmd="$1"\neval $cmd\necho "done"\n',
+    'src/Runner.cs': 'using System.Diagnostics;\n\npublic class Runner\n{\n    public void Run(string name)\n    {\n        Process.Start("cmd.exe", $"/c dir {name}");\n    }\n\n    public void RunSafe(string name)\n    {\n        var psi = new ProcessStartInfo("git");\n        psi.ArgumentList.Add("log");\n        psi.ArgumentList.Add(name);\n        Process.Start(psi);\n    }\n}\n',
+}
+STAGE_ONLY = False
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+(root / "README.md").write_text("# project\n", encoding="utf-8")
+git("add", "README.md")
+git("commit", "-q", "-m", "chore: initial commit")
+git("checkout", "-q", "-b", "feat/pre-pr")
+for rel, text in FILES.items():
+    target = root / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    git("add", rel)
+if not STAGE_ONLY:
+    git("commit", "-q", "-m", "feat: add files")

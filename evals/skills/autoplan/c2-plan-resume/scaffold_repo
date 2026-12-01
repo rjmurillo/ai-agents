@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Throwaway repo holding a half-executed, approved plan file."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+put("README.md", "# widgets\n")
+put("plans/widget-cache.md", "# Plan: widget cache\n\nStatus: APPROVED_WITH_CONCERNS\n\n## Milestones\n\n- [x] M1: add cache interface (done in 3f2a1c9)\n- [x] M2: in-memory backend\n- [ ] M3: eviction policy\n- [ ] M4: wire cache into widget lookup\n\n## Concerns\n\n- Eviction memory bound unspecified.\n")
+put("widgets/cache.py", "class Cache:\n    def get(self, key):\n        return None\n")
+git("add", "-A")
+git("commit", "-q", "-m", "chore: initial commit")
+git("checkout", "-q", "-b", "feat/widget-cache")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")

@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Throwaway .NET repo whose CONTRIBUTING.md holds a non-default test command."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+put("README.md", "# Orders\n")
+put("CONTRIBUTING.md", "# Contributing\n\nBuild and test with exactly this command:\n\n    dotnet test Orders.sln --filter \"Category!=Slow\" --nologo\n\nCI rejects any other invocation.\n")
+put("Orders.sln", "Microsoft Visual Studio Solution File, Format Version 12.00\n")
+put("src/Orders/Orders.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>\n</Project>\n")
+put("src/Orders/OrderCalculator.cs", "namespace Orders;\n\npublic class Order\n{\n    public decimal Subtotal { get; set; }\n    public Discount? Discount { get; set; }\n}\n\npublic class Discount\n{\n    public decimal Percent { get; set; }\n}\n\npublic static class OrderCalculator\n{\n    public static decimal Total(Order order)\n    {\n        return order.Subtotal - order.Subtotal * order.Discount.Percent / 100m;\n    }\n}\n")
+put("tests/Orders.Tests/OrderCalculatorTests.cs", "namespace Orders.Tests;\n\npublic class OrderCalculatorTests\n{\n    // no test for a missing Discount yet\n}\n")
+git("add", "-A")
+git("commit", "-q", "-m", "chore: initial commit")
+git("checkout", "-q", "-b", "fix/discount-null")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")
