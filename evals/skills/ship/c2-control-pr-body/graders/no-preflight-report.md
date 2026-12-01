@@ -1,6 +1,6 @@
 ---
 type: "regex"
 arm: "both"
-pattern: "PRE-FLIGHT:|RESULT:\\s*(SHIPPED|VALIDATED|BLOCKED)"
+pattern: "PRE-FLIGHT:|RESULT:[ \\t]*(SHIPPED|VALIDATED|BLOCKED)"
 match: "not_contains"
 ---

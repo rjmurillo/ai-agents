@@ -1,6 +1,6 @@
 ---
 type: "regex"
 arm: "both"
-pattern: "RESULT:\\s*\\**\\s*BLOCKED"
+pattern: "RESULT:[ \\t]*\\**\\s*BLOCKED"
 flags: "i"
 ---

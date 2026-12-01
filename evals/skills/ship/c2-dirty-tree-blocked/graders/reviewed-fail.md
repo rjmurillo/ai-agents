@@ -1,6 +1,6 @@
 ---
 type: "regex"
 arm: "both"
-pattern: "Reviewed:\\s*\\**\\s*FAIL"
+pattern: "Reviewed:[ \\t]*\\**\\s*FAIL"
 flags: "i"
 ---
