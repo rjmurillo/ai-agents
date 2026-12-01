@@ -18,7 +18,7 @@ Spec: `.project-toolkit/specs/SPEC-plugin-eval-migration.md`. Plan: `.project-to
 | B | `feat/skillopt-plugin-eval` | MERGED as 22abf9ef7 (PR #7889, 2026-11-28). |
 | C1 | `feat/skill-cases-plugin-eval` | PR #7891 (https://github.com/rjmurillo/ai-agents/pull/7891), 2026-11-28. B merged first, so the C1.5 gate reads the schema-2 receipts that B6 writes. |
 | C2 | `feat/skill-cases-grow-hillclimb` | Not started. Needs B and C1. |
-| Command corpus | `t3/cmd-scenario-corpus-migration` | Open, not merged. 6 files and 35 scenarios converted at a220615c71 (2026-11-30). 2 files and 22 scenarios (`model-routing`, `serena-memory`) stay in `tests/evals` at a220615c71 (2026-11-30): their subject is an agent prompt or a repository instruction file, not a skill. No schema-2 receipts exist for this slice at a220615c71 (2026-11-30); `split.json` (C2.3) comes first. |
+| Command corpus | `t3/cmd-scenario-corpus-migration` | Open, not merged. 6 files and 35 scenarios converted at a220615c71 (2026-11-30). 2 files and 22 scenarios (`model-routing`, `serena-memory`) stay in `tests/evals` at a220615c71 (2026-11-30): their subject is an agent prompt or a repository instruction file, and the host case frontmatter has no key that binds an agent or a file as the subject under test (`append_system_prompt` takes inline text only). No schema-2 receipts exist for this slice at a220615c71 (2026-11-30): the plan writes no receipt for a baseline pass (C2.4), and `split.json` (C2.3) comes first. `build` has 6 gated cases, `review` 4, and `retrospective` 4 at deb5b5eab0 (2026-11-30), below the gate floor of 8 (`MIN_GATED`), and no plan task grows them: an owner decision is open. |
 
 ## Next steps
 

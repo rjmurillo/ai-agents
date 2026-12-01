@@ -343,7 +343,7 @@ Every hillclimb pass writes `evals/skill-rewrites/<skill>/receipt.json` only aft
 
 ## Out of scope
 
-- Rule scenarios (`tests/evals/rule-scenarios/`, 40 files), agent scenarios, command scenarios, and `eval-rule-activation.py`.
+- Rule scenarios (`tests/evals/rule-scenarios/`, 40 files), agent scenarios, command scenarios other than the six files the Item 2 amendment of 2026-11-30 moved, and `eval-rule-activation.py`.
 - Merging `optimize-artifact.py` into skillopt.
 - Hillclimbing the other 51 skills (they get a baseline only).
 - Any change to the host tool.
