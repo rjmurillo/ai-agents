@@ -337,7 +337,10 @@ def test_the_switch_arm_check_catches_a_quadratic_prefix_scan(
     def scanning(
         view: str, start: int, stop: int, opener: int, switch_braces: dict[int, bool]
     ) -> bool:
-        view.count("x;\nx", 0, start)
+        # One Python step per 16 characters of prefix. A tracer (coverage, testmon) slows
+        # Python steps and the real check alike, but not a C call such as `str.count`,
+        # which would shrink the gap between this variant and the baseline.
+        sum(1 for _ in range(start // 16))
         return bool(real(view, start, stop, opener, switch_braces))
 
     monkeypatch.setattr("csharp_holes._is_attribute_follower", scanning)
