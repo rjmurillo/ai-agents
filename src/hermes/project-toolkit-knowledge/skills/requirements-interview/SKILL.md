@@ -1,7 +1,7 @@
 ---
 name: requirements-interview
 version: 0.2.0
-description: "Adversarial requirements interview that walks the design tree (grill-me), or audits a multi-section spec for ambiguity. Use when you say \"interview me on this\", \"grill me on the requirements\", or \"walk the design tree\". Do NOT use for the first-principles gate or PRD (use spec) or REQ/DESIGN/TASK files (use spec-generator)."
+description: "Adversarially interview requirements through the design tree, or audit a spec for ambiguity. Use for \"interview me on this\" or grill me on the requirements. Not PRDs (use spec)."
 license: Apache-2.0
 user-invocable: true
 ---

@@ -1,7 +1,7 @@
 ---
 name: validate-pr-description
 version: 1.0.0
-description: "Validate a PR title and body for conventional commit format, issue-linking keywords, and template compliance. Use when you say `validate my PR description` or `check my PR title`. Do NOT use to open, update, or push a PR (use github or push-pr) or review the diff (use review)."
+description: "Validate a PR title and body for conventional commits, issue links, and template compliance. Use for `validate my PR description`. Not opening PRs (use push-pr)."
 license: Apache-2.0
 allowed-tools:
   - Bash(python3:*)

@@ -1,7 +1,7 @@
 ---
 name: taste-lints
 version: 1.0.0
-description: Use when you say `run taste lints`, `check file size`, or `lint taste invariants`. Custom lints with agent-readable remediation instructions for file size, naming conventions, structured logging, and complexity.
+description: "Run custom lints with agent-readable remediation for file size, naming, structured logging, and complexity. Use for `run taste lints` or `check file size`."
 license: Apache-2.0
 ---
 

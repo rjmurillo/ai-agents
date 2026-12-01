@@ -1,7 +1,7 @@
 ---
 name: build
 version: 1.0.0
-description: "Implement a planned change in test-first vertical slices. Use when you say `build this`, `implement this slice`, or `write the code for this task`, after plan, or when editing .py, pyproject.toml, requirements*.txt, .ps1, or .cs files. Do NOT use to decide what to build (use spec), sequence work (use plan), or review a diff (use review)."
+description: "Implement a planned change in test-first vertical slices. Use for `build this` or `write the code for this task` after plan. Not deciding scope (use spec) or review (use review)."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Write, Edit, Glob, Grep, Bash(*)
 argument-hint: plan-step-or-task-description
