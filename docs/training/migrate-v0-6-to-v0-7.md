@@ -187,7 +187,7 @@ sync hooks: (pre-merge-commit, pre-push, commit-msg, pre-commit)
 
 ### 8. Use the skill, not the agent, for review comments
 
-The `pr-comment-responder` agent is retired (PR #7169). The skill of the same name is now the only owner. Replace calls like `Task(subagent_type="pr-comment-responder")` with `/pr-comment-responder`. For several PRs at once, or a merge verdict, use `/pr-review`.
+The `pr-comment-responder` agent is retired (PR #7169). The skill of the same name is now the only owner. Replace calls like `Task(subagent_type="pr-comment-responder")` with `/pr-comment-responder`. For several PRs at once, or a merge verdict, use `/pr-comment-responder`.
 
 One default changed. The skill now sorts review threads by domain first, then by reviewer. A security comment from a bot runs before a human style comment.
 

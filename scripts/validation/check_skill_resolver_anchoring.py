@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Fail when a SKILL.md script-path resolver can select a stale out-of-repo copy.
+"""Fail when a skill script-path resolver can select a stale out-of-repo copy.
+
+The guard reads SKILL.md and references/*.md.
 
 Skills that shell out to helper scripts embed a resolver that walks candidate
 roots until one contains the scripts directory. Two properties make such a
@@ -191,7 +193,7 @@ def iter_skill_files(repo_root: Path) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".", help="repository root")
-    parser.add_argument("paths", nargs="*", help="explicit SKILL.md paths")
+    parser.add_argument("paths", nargs="*", help="explicit skill file paths")
     args = parser.parse_args(argv)
 
     repo_root = Path(args.repo_root).resolve()

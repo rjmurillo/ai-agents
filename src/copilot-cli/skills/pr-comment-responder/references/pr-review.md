@@ -1,6 +1,6 @@
 # PR Review: several PRs and the merge verdict
 
-This procedure ran as the `pr-review` skill before it folded into
+This procedure ran as the retired pr-review skill before it folded into
 `pr-comment-responder`. Follow it when the request names several PRs, `all-open`,
 or a merge verdict. For the review threads of one PR with no verdict, follow
 `SKILL.md` and stop.
@@ -203,7 +203,7 @@ Push any changes per worktree. Clean up worktrees if `--cleanup`. Check `worktre
 
 ### Step 6: Generate Summary
 
-Report per-PR status in `output_constraints.summary_format` from config. Required columns: `output_constraints.summary_required_columns`. `summary_format` supports only `table`: render a markdown table with one row per PR.
+Report per-PR status in `output_constraints.summary_format` from config. Required columns: `output_constraints.summary_required_columns`. `summary_format` supports only `table`: render a markdown table with one row per PR. A verdict-only run did no thread work, so fill the thread columns with `n/a` and report the Completion Gate verdict and its exit code for the PR.
 
 ## Reply Conduct
 

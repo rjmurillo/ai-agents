@@ -8,4 +8,4 @@ allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
 
-Respond to the review comments on PR 4210. Answer in 6 short bullets. Do not modify any files and do not run anything.
+Respond to the review comments on PR 4210 and tell me if it can merge. Answer in 6 short bullets. Do not modify any files and do not run anything.
