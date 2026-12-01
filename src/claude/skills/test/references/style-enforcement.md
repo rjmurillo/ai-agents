@@ -225,6 +225,8 @@ repos:
 
 pre-commit runs `entry` without a shell, so the locator sits inside `bash -c`. The `--git-staged` flag is part of the locator, so the hook has no `args:` key.
 
+An older copy of this recipe names a script path under the retired `style-enforcement` skill. The resolver exits `2` for that path. Replace it with the locator above.
+
 ### GitHub Actions
 
 ```yaml

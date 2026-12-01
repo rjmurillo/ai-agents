@@ -336,6 +336,7 @@ What to do depends on what you installed:
 - Both delivery and knowledge: reinstall delivery and knowledge over the old copies the way the Update step says, with `--force` after you read the findings. Then install quality and authoring with steps 1 to 3. The new delivery and knowledge packs no longer carry the moved skills, so skipping a new pack loses them. Count your skills afterwards (see "Check Hermes").
 - Only delivery: reinstall it the way the Update step says. Its remaining 31 skills keep working. Every skill that `/test` calls and Hermes ships stays in delivery; `security-scan` ships in no pack, as before. To keep the 12 moved skills, install the quality pack.
 - Only knowledge: reinstall it the way the Update step says. Replacing your old copy needs `--force`, though a fresh knowledge install no longer does. Its remaining 29 skills keep working. To keep the 6 moved skills, install the authoring pack. Without it, `retrospective` tells the agent to run `distill_artifact.py`, which you do not have.
+- Only quality: reinstall it the way the Update step says. `style-enforcement` is no longer in quality. It is now part of the `test` skill, which ships in delivery, so a quality-only install has no style check. Install the delivery pack to get it. A pre-commit hook that still calls `skills/style-enforcement/scripts/check_style.py` through `ptk_run.py` exits `2`. Change its path to `skills/test/scripts/check_style.py`.
 - Azure DevOps skills: `pipeline-validator` and `windows-image-updater` moved from delivery to their own pack, `project-toolkit-azure-devops`. To keep them, reinstall delivery the way the Update step says, then install the Azure DevOps pack (step 4). With an old delivery pack still installed, expect Hermes to list both skills twice. We did not measure the duplicate count for this move.
 - Order matters: reinstall delivery and knowledge before you install quality and authoring. With an old pack still installed, Hermes lists moved skills twice, once from each pack, until you reinstall the old pack. We measured this on 2026-11-24 against hermes-agent `63d0b94120` for the knowledge-to-authoring move: 95 skills listed with six duplicates, and 89 with none after reinstalling knowledge.
 
@@ -387,6 +388,20 @@ Muse has no plugin manifest in this repository. ADR-115 planned a generated `.mu
 
 Update: the step 2 loop never replaces a folder that exists, so running it again does not refresh your copy. Delete the folders named in `src/muse/skills/` from `~/workspace/custom-skills/`, and delete `~/workspace/lib`. Pull the clone and repeat steps 2 and 3.
 
+Retired folders: `style-enforcement` and `validation-authority` are now part of the `test` skill. The tree no longer holds them, so no step above removes your old copies, and they stay active next to `test`. Move them out of the skills folder. The command keeps a copy, so any local edit survives:
+
+```bash
+retired=~/workspace/retired-skills
+mkdir -p "$retired"
+for name in style-enforcement validation-authority; do
+  if [ -e ~/workspace/custom-skills/"$name" ]; then
+    mv ~/workspace/custom-skills/"$name" "$retired"/"$name"
+  fi
+done
+```
+
+If you wrote your own skill under one of these names, move it back from `~/workspace/retired-skills/`.
+
 Uninstall: delete the same folders and `~/workspace/lib`.
 
 ### Install on Muse Code
@@ -431,6 +446,20 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
    On 2026-11-11 the tree shipped 25 agents. It leaves out `analyst`, `code-reviewer`, `comment-analyzer`, and `security`, because their Claude files declare a `tools` list and Muse Code tool names are not documented. Each shipped body names the agents left out. Muse Code cannot spawn an agent with an unrecognized frontmatter key, so only `name` and `description` ship. On 2026-11-12, signed-in `muse exec` runs on 1.4.15 spawned all 25 from `~/.config/muse/agents/`, and each child's session log held its agent body. Muse Code refused a control agent with an extra frontmatter key as `agent_definition_invalid`. The load test is `tests/e2e/test_muse_agents_load.py`, and it needs a Muse login. Muse Code's default sandbox hides `~/.config/muse` from the model's shell, so the model cannot run a skill script from the user folder (`Permission denied`). It can read the skill with its skill tool. Account-wide agents have unrestricted tools and apply to every workspace. The Claude deny on starting subagents does not carry over. 24 agent bodies instead carry a Subagents section that asks the model not to start subagents. That is a prompt instruction, not a block.
 
 Update: pull the clone and run step 2 again. It moves the old copies aside.
+
+Retired folders: `style-enforcement` and `validation-authority` are now part of the `test` skill. Step 2 only moves folders that the new tree holds, so your old copies of these two stay active next to `test`. Move them out of the skills folder. The command keeps a copy, so any local edit survives:
+
+```bash
+root="${XDG_CONFIG_HOME:-$HOME/.config}/muse"
+mkdir -p "$root/retired-skills"
+for name in style-enforcement validation-authority; do
+  if [ -e "$root/skills/$name" ]; then
+    mv "$root/skills/$name" "$root/retired-skills/$name"
+  fi
+done
+```
+
+If you wrote your own skill under one of these names, move it back from `$root/retired-skills/`.
 
 Uninstall: move the folders named in `src/muse/skills/` out of `~/.config/muse/skills/`. Move the files named in `src/muse/agents/` out of `~/.config/muse/agents/`. Move `~/.config/muse/lib` out too. Use `$XDG_CONFIG_HOME/muse` in place of `~/.config/muse` when that variable is set.
 

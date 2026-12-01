@@ -268,6 +268,7 @@ A seventh gate needs a `## Gate 7` section, a row in the Step 0 table, and a row
 | Codex | Yes |
 | Cursor | Yes |
 | Muse | Yes |
+| Hermes | Yes, in the `project-toolkit-delivery` pack only. A quality-only install has no `test` skill, so it has no style check. Install delivery to get it. |
 
 ## Related
 
@@ -283,3 +284,33 @@ A seventh gate needs a `## Gate 7` section, a row in the Step 0 table, and a row
 - Validator procedure: [`validation-authority.md`](../../src/claude/skills/test/references/validation-authority.md)
 - Gate 5 procedure: [`doc-accuracy-gate.md`](../../src/claude/skills/test/references/doc-accuracy-gate.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
+
+## Folded skills
+
+Two skills are now procedures inside `test`. The names `style-enforcement` and `validation-authority` no longer resolve. Use the phrase in the third column.
+
+| Former skill | Now | Say |
+| --- | --- | --- |
+| `style-enforcement` | `references/style-enforcement.md` | `check style compliance`, `validate editorconfig rules` |
+| `validation-authority` | `references/validation-authority.md` | `should I change the validator`, `is this validator authoritative` |
+
+### Script paths moved
+
+No forwarding stub stays at the old paths. Folds 2 and 3 moved their scripts the same way. Edit any copy of the old path in your own configuration. Paths are relative to the plugin `skills/` folder.
+
+| Old path | New path |
+| --- | --- |
+| `style-enforcement/scripts/check_style.py` | `test/scripts/check_style.py` |
+| `validation-authority/scripts/relocation_collector.py` | `test/scripts/relocation_collector.py` |
+| `validation-authority/scripts/relocation_evidence.py` | `test/scripts/relocation_evidence.py` |
+| `validation-authority/scripts/trigger_recheck.py` | `test/scripts/trigger_recheck.py` |
+| `validation-authority/scripts/validation_record.py` | `test/scripts/validation_record.py` |
+
+A pre-commit hook or workflow step that copied the old style recipe passes `skills/style-enforcement/scripts/check_style.py` to `ptk_run.py`. After an upgrade, `ptk_run.py` finds no such file, prints `ptk_run: target is not a file under any plugin root`, and exits `2`. The hook then fails the commit and checks no style. Change the path to `skills/test/scripts/check_style.py`. The recipes in [`style-enforcement.md`](../../src/claude/skills/test/references/style-enforcement.md) already use it.
+
+### Hermes and Muse upgrades
+
+- Hermes: `style-enforcement` shipped in the `project-toolkit-quality` pack. `test` ships in `project-toolkit-delivery`. A user with only the quality pack loses the style check after a reinstall. Install the delivery pack to get it. No skill changed packs, but a quality-only user must now install delivery. ADR-115 Decision 6 asks for an owner decision when a move changes what users install. No such decision is recorded for this fold, and the pull request body flags it.
+- Muse and Muse Code: the install steps never remove a folder that the new tree no longer holds. Move the `style-enforcement` and `validation-authority` folders out of the active skills root. [Install on every host](../training/install-on-every-host.md) has the commands.
+
+Rollback: revert the fold PR.
