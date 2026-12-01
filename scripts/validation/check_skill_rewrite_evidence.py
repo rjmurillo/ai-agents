@@ -34,7 +34,8 @@ For a gated skill the check requires, and fails closed without:
 
 - a case tree ``evals/skills/<name>/`` at head, frozen (decision 7 item 8): no
   commit changes it with the skill, and every commit that touches the skill
-  holds head's case inputs (``prompt.md``, ``graders/*.md``, ``split.json``);
+  holds head's case inputs (``prompt.md``, ``graders/*.md``, ``case.yaml``,
+  ``scaffold*``, ``split.json``);
 - each case dropped or edited since the merge base listed in ``retired.json``
   with a test that exists at head;
 - pass directories ``evals/skill-rewrites/<name>/<pass>/`` that each hold the skillopt
@@ -108,7 +109,9 @@ _SKILL_PATH_PATTERNS = (
     re.compile(r"^templates/skills/(?P<n>[^/]+)\.SKILL\.md\.tmpl$"),
     re.compile(r"^src/claude/skills/(?P<n>[^/]+)/"),
     re.compile(r"^\.claude/skills/(?P<n>[^/]+)/"),
-    re.compile(r"^evals/skills/(?P<n>[^/_][^/]*)/[^/]+/(?:prompt\.md|graders/[^/]+\.md)$"),
+    re.compile(
+        r"^evals/skills/(?P<n>[^/_][^/]*)/[^/]+/(?:prompt\.md|graders/[^/]+\.md|case\.yaml|scaffold[^/]*)$"
+    ),
     re.compile(r"^evals/skills/(?P<n>[^/_][^/]*)/split\.json$"),
     re.compile(rf"^{EVIDENCE_ROOT}/(?P<n>[^/]+)/"),
 )

@@ -66,7 +66,12 @@ def corpus_sha256(cases_dir: Path, splits: dict[str, list[str]]) -> str:
 
     Canonical UTF-8 JSON array of `{"split", "cases"}` sorted by split name; each
     case is `{"id", "files"}` sorted by id, with `[relative path, sha256]` pairs for
-    `prompt.md` and `graders/*.md` sorted by path. Independent of any tag filter.
+    `prompt.md`, `graders/*.md`, and a scaffolded case's `case.yaml` and top-level
+    `scaffold*` files, sorted by path. Sidecars such as `decision.json` are not
+    hashed. Independent of any tag filter. The gate's reader,
+    `scripts/validation/skill_rewrite_cases.py` `_CASE_FILE`, selects the same
+    files; `tests/validation/test_skill_rewrite_receipt.py`
+    `test_the_gate_reader_hashes_what_the_writer_hashes` fails when they differ.
     """
     document = []
     for split in sorted(splits):
@@ -75,7 +80,12 @@ def corpus_sha256(cases_dir: Path, splits: dict[str, list[str]]) -> str:
             base = cases_dir / case_id
             if not (base / "prompt.md").is_file():
                 raise SkillOptError(f"case {case_id!r} has no prompt.md under {cases_dir}")
-            paths = [base / "prompt.md", *sorted((base / "graders").glob("*.md"))]
+            paths = [
+                base / "prompt.md",
+                *sorted((base / "graders").glob("*.md")),
+                *sorted(p for p in base.glob("case.yaml") if p.is_file()),
+                *sorted(p for p in base.glob("scaffold*") if p.is_file()),
+            ]
             files = sorted(
                 (p.relative_to(base).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest())
                 for p in paths

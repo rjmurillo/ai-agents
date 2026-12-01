@@ -1,7 +1,8 @@
 """Case-tree rules of the skill rewrite evidence check (ADR-057 Amendment 2026-11-28).
 
 Reads ``evals/skills/<skill>/<case>/prompt.md`` and ``graders/*.md`` at a git
-revision. The files hash into ``cases_sha256`` (the manifest ``corpus_sha256``)
+revision, plus a scaffolded case's ``case.yaml`` and top-level ``scaffold*``
+files, because the host runs that scaffold before every run. The files hash into ``cases_sha256`` (the manifest ``corpus_sha256``)
 and ``split_fingerprint``. The cases must land before any commit that touches
 the skill and stay frozen after it. A case that is dropped or edited since the
 merge base needs a row in ``retired.json`` with a test that pytest collects.
@@ -33,7 +34,9 @@ CASES_ROOT = "evals/skills"
 SPLIT_FILE = "split.json"
 ALL_SPLIT = "all"
 DETERMINISTIC = frozenset({"regex", "tool_used", "tool_order", "file_exists"})
-_CASE_FILE = re.compile(r"^(?P<id>[^/]+)/(?:prompt\.md|graders/[^/]+\.md)$")
+_CASE_FILE = re.compile(
+    r"^(?P<id>[^/]+)/(?:prompt\.md|graders/[^/]+\.md|case\.yaml|scaffold[^/]*)$"
+)
 
 
 @dataclass

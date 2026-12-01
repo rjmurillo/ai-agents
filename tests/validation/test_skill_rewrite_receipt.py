@@ -340,6 +340,49 @@ class TestHashConformanceWithTheWriter:
         splits = {"train": ["S1"], "sel": ["S2"]}
         assert cases_mod.corpus_sha256(_tree(files, splits)) == corpus_sha256(cases, splits)
 
+    def test_the_gate_reader_hashes_what_the_writer_hashes(self, tmp_path) -> None:
+        """A scaffolded case hashes case.yaml and scaffold files on both sides; sidecars stay out."""
+        import subprocess
+
+        import skill_rewrite_skills as skills
+        from _skillopt_plugin_gate import corpus_sha256
+
+        cases = tmp_path / "evals/skills/demo"
+        layout = {
+            "S1/prompt.md": "p S1\n",
+            "S1/graders/g.md": "g S1\n",
+            "S1/decision.json": "{}\n",
+            "S2/prompt.md": "p S2\n",
+            "S2/graders/g.md": "g S2\n",
+            "S2/case.yaml": 'schema_version: "1.1"\n',
+            "S2/scaffold": 'exec python3 "$(dirname "$0")/scaffold_repo"\n',
+            "S2/scaffold_repo": "print('repo')\n",
+        }
+        for rel, text in layout.items():
+            (cases / rel).parent.mkdir(parents=True, exist_ok=True)
+            (cases / rel).write_text(text, encoding="utf-8")
+        for args in (
+            ("init", "-q"),
+            ("add", "-A"),
+            ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"),
+        ):
+            subprocess.run(["git", *args], cwd=tmp_path, check=True)
+        tree = cases_mod.read_tree(skills.Git(tmp_path), "HEAD", "demo")
+        assert sorted(tree.files["S2"]) == [
+            "case.yaml",
+            "graders/g.md",
+            "prompt.md",
+            "scaffold",
+            "scaffold_repo",
+        ]
+        assert "decision.json" not in tree.files["S1"]
+        splits = {"train": ["S1"], "sel": ["S2"]}
+        tree.splits = splits
+        want = corpus_sha256(cases, splits)
+        assert cases_mod.corpus_sha256(tree) == want
+        (cases / "S2/scaffold_repo").write_text("print('changed')\n", encoding="utf-8")
+        assert corpus_sha256(cases, splits) != want
+
     def test_the_gate_and_the_writer_agree_on_a_tree_without_symlinks(self) -> None:
         """No tracked symlink sits under src/claude/skills, so the writer's skip never differs."""
         import subprocess
