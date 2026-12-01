@@ -284,7 +284,9 @@ class TestValidateConfig:
         # validator change is meant to prevent.
         import yaml
 
-        config_path = _REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml"
+        config_path = (
+            _REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+        )
         with open(config_path) as f:
             live = yaml.safe_load(f)
         assert "wait_for_settled_zero" in live["scripts"]["claude_code"], (

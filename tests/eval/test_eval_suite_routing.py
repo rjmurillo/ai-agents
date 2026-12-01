@@ -370,7 +370,6 @@ CONVERTED_COMMAND_SKILLS = [
     "context-hub-setup",
     "plan",
     "pr-autofix",
-    "pr-review",
     "push-pr",
     "research",
     "ship",

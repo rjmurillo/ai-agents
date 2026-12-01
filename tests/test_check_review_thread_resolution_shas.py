@@ -383,7 +383,7 @@ def test_main_exits_zero_and_emits_raw_json(capsys) -> None:
 
 
 def test_pr_review_config_contains_resolution_sha_gate() -> None:
-    config_path = _ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml"
+    config_path = _ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
     config = yaml.safe_load(config_path.read_text())
     criteria = config["completion_criteria"]
     sha_gate = next(

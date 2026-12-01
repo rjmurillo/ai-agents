@@ -57,7 +57,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`pr-autofix`](pr-autofix.md) | `/pr-autofix` | Fix open PRs: review threads, CI failures, and auto-merge |
 | [`pr-babysit`](pr-babysit.md) | `/pr-babysit` | Watch one PR through CI and review until it is ready |
 | [`pr-comment-responder`](pr-comment-responder.md) | `/pr-comment-responder` | Work every review thread on one PR to a final status |
-| [`pr-review`](pr-review.md) | `/pr-review` | Respond to comments on one or more PRs, then run the completion gate |
 | [`reviewer-findings`](reviewer-findings.md) | match | Verify a review finding before you act on it |
 | [`takeover`](takeover.md) | `/takeover` | Finish someone else's PR or branch and keep their credit |
 | [`validate-pr-description`](validate-pr-description.md) | `/validate-pr-description` | Check a PR title and body against repository rules |
@@ -133,7 +132,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`decision-critic`](decision-critic.md) | match | Stress-test the reasoning behind one decision |
 | [`execution-plans`](execution-plans.md) | match | Keep a versioned plan with progress and a decision log |
 | [`llm-council`](llm-council.md) | `/llm-council` | Ask several models one hard question and get a ranked verdict |
-| [`negotiation`](negotiation.md) | match | Analyze an offer and draft a counter-proposal |
 | [`panning-for-gold`](panning-for-gold.md) | match | Sort a transcript or brain dump into threads worth keeping |
 | [`planner`](planner.md) | match | Draft and run a plan one numbered step at a time |
 | [`pre-mortem`](pre-mortem.md) | match | Imagine the project failed and list the risks that caused it |

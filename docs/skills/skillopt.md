@@ -19,7 +19,7 @@ Improves a skill, agent file, or prompt through small patches and a held-out, pe
 In Claude Code, after a plugin install, run:
 
 ```text
-/project-toolkit:skillopt optimize the skill at .claude/skills/pr-review/SKILL.md using eval.json
+/project-toolkit:skillopt optimize the skill at .claude/skills/pr-comment-responder/SKILL.md using eval.json
 ```
 
 In a Claude Code session inside a checkout of this repository, drop the prefix: `/skillopt`. In GitHub Copilot CLI, name the skill with a slash in your prompt, such as `Use the /skillopt skill to ...`.

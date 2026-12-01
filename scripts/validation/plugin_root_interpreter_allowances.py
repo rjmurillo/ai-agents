@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-_PR_REVIEW_CONFIG = "skills/pr-review/pr-review-config.yaml"
+_PR_REVIEW_CONFIG = "skills/pr-comment-responder/pr-review-config.yaml"
 _GUARDED_MARKDOWN_IT = (
     "check_review_thread_resolution_shas.py imports markdown-it-py inside "
     "try/except ImportError and scans the raw body without it. Whether a guarded "

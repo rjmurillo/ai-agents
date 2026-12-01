@@ -32,9 +32,27 @@ _TREES = (
 )
 
 
+_ABSOLUTE_FLOOR = 20
+
+
 def _skill_dirs(tree: str) -> list[Path]:
     root = _REPO_ROOT / tree
     return sorted(p for p in root.iterdir() if (p / "SKILL.md").is_file())
+
+
+def _minimum_skills(templates_dir: Path) -> int:
+    # The fewest skills a healthy walk of a shipped tree can find. The floor
+    # only guards against an empty or broken walk. It is not a budget. It is
+    # half the skill templates, so a fold that retires a skill moves the floor
+    # with the templates and never trips it. _ABSOLUTE_FLOOR keeps a broken
+    # templates walk from lowering the floor to zero.
+    templates = sum(1 for _ in templates_dir.glob("*.SKILL.md.tmpl"))
+    return max(_ABSOLUTE_FLOOR, templates // 2)
+
+
+def _require_enough_skills(skill_dirs: list[Path], tree: str, templates_dir: Path) -> None:
+    floor = _minimum_skills(templates_dir)
+    assert len(skill_dirs) > floor, f"examined only {len(skill_dirs)} skills under {tree}"
 
 
 @pytest.mark.parametrize("tree", _TREES)
@@ -48,8 +66,50 @@ def test_every_shipped_frontmatter_parses_under_the_subset(tree: str) -> None:
         if doc.unsupported or doc.parse_error or doc.frontmatter_error
     }
 
-    assert len(skill_dirs) > 90, f"examined only {len(skill_dirs)} skills under {tree}"
+    _require_enough_skills(skill_dirs, tree, _REPO_ROOT / "templates" / "skills")
     assert failures == {}
+
+
+def _make_tree(root: Path, count: int) -> list[Path]:
+    root.mkdir()
+    for index in range(count):
+        (root / f"skill-{index}").mkdir()
+        (root / f"skill-{index}" / "SKILL.md").write_text("---\nname: x\n---\n", encoding="utf-8")
+    return (
+        _skill_dirs(str(root.relative_to(_REPO_ROOT)))
+        if root.is_relative_to(_REPO_ROOT)
+        else sorted(root.iterdir())
+    )
+
+
+@pytest.mark.parametrize("found", [0, 1, 5])
+def test_the_floor_rejects_a_broken_walk(tmp_path: Path, found: int) -> None:
+    """Negative control: the production check fails on an empty or near-empty walk."""
+    walked = _make_tree(tmp_path / "tree", found)
+    with pytest.raises(AssertionError, match="examined only"):
+        _require_enough_skills(walked, "tree", _REPO_ROOT / "templates" / "skills")
+
+
+def test_the_floor_accepts_a_healthy_walk(tmp_path: Path) -> None:
+    """Positive control: a walk above the floor passes the same check."""
+    templates = tmp_path / "templates"
+    templates.mkdir()
+    for index in range(60):
+        (templates / f"s{index}.SKILL.md.tmpl").write_text("x", encoding="utf-8")
+    walked = _make_tree(tmp_path / "tree", 31)
+    _require_enough_skills(walked, "tree", templates)
+
+
+@pytest.mark.parametrize(("templates", "expected"), [(0, 20), (30, 20), (100, 50)])
+def test_the_floor_is_half_the_templates_with_an_absolute_minimum(
+    tmp_path: Path, templates: int, expected: int
+) -> None:
+    for index in range(templates):
+        (tmp_path / f"s{index}.SKILL.md.tmpl").write_text("x", encoding="utf-8")
+    if _minimum_skills(tmp_path) != expected:
+        pytest.fail(
+            f"{templates} templates gave a floor of {_minimum_skills(tmp_path)}, not {expected}"
+        )
 
 
 @pytest.mark.parametrize(

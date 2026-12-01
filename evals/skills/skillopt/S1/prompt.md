@@ -8,4 +8,4 @@ allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
 
-Make the pr-review skill better. It feels too long. We have no eval set for it. Answer in 4 short bullets. Do not modify any files.
+Make the pr-comment-responder skill better. It feels too long. We have no eval set for it. Answer in 4 short bullets. Do not modify any files.

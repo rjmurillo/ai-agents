@@ -101,9 +101,8 @@ On Muse Code, which documents no background shell tool, the watcher runs as one 
 
 ## Related
 
-- [`pr-comment-responder`](pr-comment-responder.md): owns thread replies and resolution.
+- [`pr-comment-responder`](pr-comment-responder.md): owns thread replies and resolution, answers comments, and gives a completion verdict.
 - [`pr-autofix`](pr-autofix.md): handles many PRs.
-- [`pr-review`](pr-review.md): answers comments and gives a completion verdict.
 - [`github`](github.md): provides the merge gate and rerun scripts.
 - Source: [`SKILL.md`](../../src/claude/skills/pr-babysit/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

@@ -31,7 +31,6 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `pr-autofix`
 - `pr-babysit`
 - `pr-comment-responder`
-- `pr-review`
 - `push-pr`
 - `quality-grades`
 - `research`
@@ -79,7 +78,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `domain-design`
 - `evidence-provenance`
 - `memory`
-- `negotiation`
 - `panning-for-gold`
 - `pre-mortem`
 - `programming-advisor`
