@@ -10,8 +10,8 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -21,6 +21,11 @@ if TESTS_SKILLS_DIR not in sys.path:
     sys.path.insert(0, TESTS_SKILLS_DIR)
 
 from claude_skills_import import import_skill_script
+
+from tests.linear_scaling_helpers import LARGE_SCALE, SMALL_SCALE, assert_linear_growth
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 mod = import_skill_script(
     ".claude/skills/doc-accuracy/scripts/doc_accuracy.py",
@@ -308,6 +313,75 @@ class TestCsharpPreprocessorSymbols:
         result = _extract_identifiers(code, "csharp")
 
         assert "FakeWidget" in result
+
+
+def _assert_finds_widget(code: str) -> None:
+    assert "FakeWidget" in _extract_identifiers(code, "csharp"), code[:20]
+
+
+def _switch_arms(scale: int) -> Callable[[], None]:
+    # 50000 * scale lines, then a switch with 1000 * scale sections.
+    code = "x;\n" * (50000 * scale) + " switch {" + "[a(B: 1)] get => 1, " * (1000 * scale)
+    code += "};\nvar w = new FakeWidget();"
+    return lambda: _assert_finds_widget(code)
+
+
+def test_the_switch_arm_check_catches_a_quadratic_prefix_scan(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Negative control: scanning the whole prefix for every section must fail the check."""
+    # The first run imports csharp_holes, which doc_accuracy loads on demand.
+    _switch_arms(SMALL_SCALE)()
+    real = vars(sys.modules["csharp_holes"])["_is_attribute_follower"]
+
+    def scanning(
+        view: str, start: int, stop: int, opener: int, switch_braces: dict[int, bool]
+    ) -> bool:
+        # One Python step per 16 characters of prefix. A tracer (coverage, testmon) slows
+        # Python steps and the real check alike, but not a C call such as `str.count`,
+        # which would shrink the gap between this variant and the baseline.
+        sum(1 for _ in range(start // 16))
+        return bool(real(view, start, stop, opener, switch_braces))
+
+    monkeypatch.setattr("csharp_holes._is_attribute_follower", scanning)
+    with pytest.raises(AssertionError, match="switch arm sections grew"):
+        assert_linear_growth(_switch_arms, repeats=1, label="switch arm sections")
+
+
+def _hostile_hole_cases(scale: int) -> tuple[str, ...]:
+    # Crafted C# snippets; at scale 4 each repeat count is the number written.
+    def n(count: int) -> int:
+        return count // LARGE_SCALE * scale
+
+    return (
+        '$@"{\n' * n(40) + "var w = new FakeWidget();",
+        '$"{' * n(2000) + "FakeWidget" + '}"' * n(2000),
+        '$$"""' + "{{x}}" * n(50000) + '"""; var w = new FakeWidget();',
+        "[a]\n" + "//,[b]//\n" * n(20000) + ")\nvar w = new FakeWidget();",
+        " " * n(50000) + "[" * n(20000) + "\nvar w = new FakeWidget();",
+        '$"{' + "a:" * n(50000) + "\nvar w = new FakeWidget();",
+        '$$"""' + "{{x:N}}" * n(50000) + '"""; var w = new FakeWidget();',
+        '$"{x; ' + "a: {b} " * n(20000) + "\nvar w = new FakeWidget();",
+        '$"{d"\n' * n(20000) + "var w = new FakeWidget();",
+        '$"{a"' * n(20000) + "\nvar w = new FakeWidget();",
+        '$@"{d\n' * n(3000) + "var w = new FakeWidget();",
+        '$"{/*\n' * n(20000) + "var w = new FakeWidget();",
+        '$"{@"q\n' * n(20000) + "var w = new FakeWidget();",
+        'x = $"{a\n' * n(3000) + "var w = new FakeWidget();",
+        "x = "
+        + '"""'
+        + "\n" * 1
+        + ("x = " + '"""' + "\n") * n(20000)
+        + "var w = new FakeWidget();",
+        ("x = $$" + '"""' + "\n{{ a\n") * n(3000) + "var w = new FakeWidget();",
+        "var x = " + '$@"{' * n(60) + "q" + '\n}"a' * n(60) + ";\nvar w = new FakeWidget();",
+        "x = $"
+        + '"""'
+        + "\n"
+        + ("    {/*\n    " + '"""' + "*/x}\n") * n(20000)
+        + "var w = new FakeWidget();",
+        '"""a""" ' * n(320000) + "\nvar w = new FakeWidget();",
+    )
 
 
 class TestCsharpLiteralAndAttributeArguments:
@@ -721,53 +795,23 @@ class TestCsharpLiteralAndAttributeArguments:
         assert "FakeWidget" in result
 
     def test_many_switch_arm_sections_stay_fast(self) -> None:
-        """Sections sharing one switch brace check it once, so the pass stays linear."""
-        code = "x;\n" * 200000 + " switch {" + "[a(B: 1)] get => 1, " * 4000 + "};"
-        code += "\nvar w = new FakeWidget();"
-        started = time.monotonic()
+        """Sections sharing one switch brace check it once, so the pass stays linear.
 
-        result = _extract_identifiers(code, "csharp")
-
-        assert time.monotonic() - started < 2
-        assert "FakeWidget" in result
+        The check compares two input sizes, so a loaded runner or testmon tracing
+        slows both runs alike and the ratio stays put.
+        """
+        assert_linear_growth(_switch_arms, repeats=2, label="switch arm sections")
 
     def test_crafted_hole_nesting_stays_fast_and_safe(self) -> None:
-        cases = (
-            '$@"{\n' * 40 + "var w = new FakeWidget();",
-            '$"{' * 2000 + "FakeWidget" + '}"' * 2000,
-            '$$"""' + "{{x}}" * 50000 + '"""; var w = new FakeWidget();',
-            "[a]\n" + "//,[b]//\n" * 20000 + ")\nvar w = new FakeWidget();",
-            " " * 50000 + "[" * 20000 + "\nvar w = new FakeWidget();",
-            '$"{' + "a:" * 50000 + "\nvar w = new FakeWidget();",
-            '$$"""' + "{{x:N}}" * 50000 + '"""; var w = new FakeWidget();',
-            '$"{x; ' + "a: {b} " * 20000 + "\nvar w = new FakeWidget();",
-            '$"{d"\n' * 20000 + "var w = new FakeWidget();",
-            '$"{a"' * 20000 + "\nvar w = new FakeWidget();",
-            '$@"{d\n' * 3000 + "var w = new FakeWidget();",
-            '$"{/*\n' * 20000 + "var w = new FakeWidget();",
-            '$"{@"q\n' * 20000 + "var w = new FakeWidget();",
-            'x = $"{a\n' * 3000 + "var w = new FakeWidget();",
-            "x = "
-            + '"""'
-            + "\n" * 1
-            + ("x = " + '"""' + "\n") * 20000
-            + "var w = new FakeWidget();",
-            ("x = $$" + '"""' + "\n{{ a\n") * 3000 + "var w = new FakeWidget();",
-            "var x = " + '$@"{' * 60 + "q" + '\n}"a' * 60 + ";\nvar w = new FakeWidget();",
-            "x = $"
-            + '"""'
-            + "\n"
-            + ("    {/*\n    " + '"""' + "*/x}\n") * 20000
-            + "var w = new FakeWidget();",
-            '"""a""" ' * 320000 + "\nvar w = new FakeWidget();",
-        )
-        for code in cases:
-            started = time.monotonic()
+        """Each hostile snippet scans in linear time and still yields the widget."""
+        by_scale = {scale: _hostile_hole_cases(scale) for scale in (SMALL_SCALE, LARGE_SCALE)}
+        for index, case in enumerate(by_scale[LARGE_SCALE]):
 
-            result = _extract_identifiers(code, "csharp")
+            def prepare(scale: int, index: int = index) -> Callable[[], None]:
+                code = by_scale[scale][index]
+                return lambda: _assert_finds_widget(code)
 
-            assert time.monotonic() - started < 10, code[:20]
-            assert "FakeWidget" in result, code[:20]
+            assert_linear_growth(prepare, repeats=1, label=case[:20])
 
     def test_unclosed_bracket_does_not_reach_later_statements(self) -> None:
         code = "[Broken(\nvar a = 1;\nvar w = Build(Size: 3);"
