@@ -83,7 +83,7 @@ While the architecture is still open, a reframing check runs with Q2. End the Q2
 
 **Evaluation axes.** Problem clarity, requirement testability, completeness, traceability (REQ to DESIGN to TASK), and feasibility.
 
-**Step 6: spec files.** Step 6 follows [`spec-generator.md`](../../src/claude/skills/spec/references/spec-generator.md), a reference the skill reads in full before it writes any spec file. It carries the EARS rules, the schema gate, and the validator run. Each requirement uses one behavior in this shape:
+**Step 6: spec files.** Step 6 follows [`spec-generator.md`](../../src/claude/skills/spec/references/spec-generator.md), a reference the skill reads in full before it writes any spec file. It carries the EARS rules and the schema gate. The validator command sits in Step 6 of `SKILL.md`, because Claude Code expands the plugin-root token there and not in a reference. Each requirement uses one behavior in this shape:
 
 ```text
 WHEN [trigger]
