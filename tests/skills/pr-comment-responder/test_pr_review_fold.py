@@ -163,7 +163,10 @@ def test_sequential_batches_invoke_the_responder_once_per_pr() -> None:
     _require("once per PR" in sequential)
     _require("`PR <number>`" in sequential)
     _require("`Transport: gh`" in sequential)
-    _require("`--dry-run`" in sequential, "the per-PR invocation may still carry --dry-run")
+    _require(
+        "Leave `--dry-run` and any merge-verdict request out of\nthe invocation" in sequential,
+        "the per-PR invocation must exclude --dry-run and the verdict request",
+    )
 
 
 def test_parallel_agents_name_their_one_pr_the_same_way() -> None:

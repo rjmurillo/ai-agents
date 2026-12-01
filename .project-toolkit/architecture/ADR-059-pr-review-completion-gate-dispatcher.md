@@ -300,7 +300,7 @@ is verified.**
   tree: containment refuses the config (exit 2; a git failure exits 3).
 - Step 0 cannot verify the gate it runs. Its resolvers try plugin-root
   variables before `$repo_root/.claude`
-  (`src/claude/skills/pr-comment-responder/references/pr-review.md:88-120`), so a root naming a
+  (`src/claude/skills/pr-comment-responder/references/pr-review.md:89-122`), so a root naming a
   sibling serves the gate and the skill text from that tree. On
   2026-11-02, from the main clone with `CLAUDE_PLUGIN_ROOT=<this work
   tree>/.claude` and the Step 0 command, this branch's gate compared its
@@ -337,7 +337,7 @@ is verified.**
 
 **Step 0 text (D11).** Exit 0 says tracked scripts match; an untracked
 in-tree script is skipped and an installed plugin install-trusted, not
-compared. Exit 3 names the cwd check and git failure (`src/claude/skills/pr-comment-responder/references/pr-review.md:134`), <!-- citation-freshness: ignore -- the commit hash on the next line names a commit, not the cited line -->
+compared. Exit 3 names the cwd check and git failure (`src/claude/skills/pr-comment-responder/references/pr-review.md:135`), <!-- citation-freshness: ignore -- the commit hash on the next line names a commit, not the cited line -->
 and the config table carries both. `0d89522f8` (2026-11-02) did IT4; log 3 the rest.
 
 ### Alternatives considered
