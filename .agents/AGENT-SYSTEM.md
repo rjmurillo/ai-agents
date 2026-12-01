@@ -150,9 +150,7 @@ Include complexity estimates and file impact.
 
 #### spec-generator
 
-**File**: `.claude/skills/spec/references/spec-generator.md`
-
-**Status**: Folded into the `spec` skill. Invoke `/spec`. Step 6 of that skill reads this reference.
+**File**: `.claude/skills/spec/references/spec-generator.md` (folded into the `spec` skill: invoke `/spec`, whose Step 6 reads it)
 
 **Role**: Transforms vibe-level feature descriptions into structured 3-tier specifications
 
