@@ -119,12 +119,19 @@ def expected_files(cases: list[Case]) -> dict[str, str]:
 
 
 def disk_files(out: Path) -> dict[str, str]:
-    """Files in case directories of mapped agents. Everything else under *out* is ignored."""
+    """Every file under a directory of *out* that the run wrapper can stage as an agent.
+
+    Skipped: loose files in *out* (`run.py`, `ledger.jsonl`) and directories that start with an
+    underscore (`_trust`, `__pycache__`). Bytes are decoded without newline translation, because
+    the host sends the prompt body to the model as written.
+    """
     files: dict[str, str] = {}
-    for agent in sorted(set(SOURCES.values())):
-        for path in sorted((out / agent).rglob("*")) if (out / agent).is_dir() else []:
-            if path.is_file() and len(path.relative_to(out / agent).parts) > 1:
-                files[path.relative_to(out).as_posix()] = path.read_text(encoding="utf-8")
+    if not out.is_dir():
+        return files
+    for agent_dir in sorted(p for p in out.iterdir() if p.is_dir() and p.name[0] != "_"):
+        for path in sorted(agent_dir.rglob("*")):
+            if path.is_file() and "__pycache__" not in path.parts:
+                files[path.relative_to(out).as_posix()] = path.read_bytes().decode("utf-8")
     return files
 
 

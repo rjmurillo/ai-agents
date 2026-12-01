@@ -40,24 +40,13 @@ def _skills_run() -> Any:
 
 
 def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str] | None) -> Path:
-    """Build the scratch root from *cases*, write `settings.json`, prune to `only`."""
-    if work.resolve().is_relative_to(repo.resolve()) and ".project-toolkit/scratch" not in str(
-        work
-    ):
-        raise ValueError("--out must be outside the repository (or under .project-toolkit/scratch)")
-    runner = _skills_run()
-    with tempfile.TemporaryDirectory() as staging:
-        staged = Path(staging) / "cases"
-        shutil.copytree(cases, staged, ignore=shutil.ignore_patterns("__pycache__"))
-        root: Path = runner._skillopt().build_scratch_root(repo / "src" / "claude", staged, work)
-    if only:
-        keep = {Path(o) for o in only}
-        for prompt in sorted((root / "evals").rglob("prompt.md")):
-            if prompt.parent.relative_to(root / "evals") not in keep:
-                shutil.rmtree(prompt.parent)
-        missing = [o for o in only if not (root / "evals" / o / "prompt.md").is_file()]
-        if missing:
-            raise ValueError(f"--only names no case: {missing}")
+    """Build the scratch root from *cases* with the skills builder, then select *agent*.
+
+    `build_root` in `evals/skills/run.py` owns the out-path guard and the `only` prune.
+    """
+    if (work / "root").exists():
+        raise ValueError(f"{work / 'root'} exists; pass a new --out")
+    root: Path = _skills_run().build_root(repo, work, cases=cases, only=only)
     settings = root / "settings.json"
     data = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
     data["agent"] = agent

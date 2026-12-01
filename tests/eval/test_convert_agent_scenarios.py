@@ -27,6 +27,28 @@ PER_AGENT = {
     "silent-failure-hunter": 3,
 }  # fmt: skip
 
+# Written out, not read from the converter: a change to the map must change this table too.
+EXPECTED_SOURCES = {
+    "analyst-scenarios.json": "analyst",
+    "architect-scenarios.json": "architect",
+    "code-reviewer-scenarios.json": "code-reviewer",
+    "code-simplifier-scenarios.json": "code-simplifier",
+    "critic-scenarios.json": "critic",
+    "implementer-scenarios.json": "implementer",
+    "orchestrator-scenarios.json": "orchestrator",
+    "pr-test-analyzer-scenarios.json": "pr-test-analyzer",
+    "qa-scenarios.json": "qa",
+    "security-scenarios.json": "security",
+    "silent-failure-hunter-scenarios.json": "silent-failure-hunter",
+    "qa-approval-parity-scenarios.json": "qa",
+    "qa-target-repo-verification-scenarios.json": "qa",
+    "security-target-repo-verification-scenarios.json": "security",
+}
+
+
+def test_the_source_map_is_pinned() -> None:
+    assert conv.SOURCES == EXPECTED_SOURCES
+
 
 def row(sid: str = "S1", **over: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
@@ -88,6 +110,26 @@ def test_unknown_scenario_key_fails_closed_and_writes_nothing(
     code = conv.main(["--repo-root", str(repo), "--out", str(out)])
     assert code == conv.EXIT_FAILURE
     assert "unknown verdict keys" in capsys.readouterr().err
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (json.dumps({"scenarios": [], "x": 1}), "unknown file keys ['x']"),
+        ("not json", "cannot read"),
+        (json.dumps({"rows": []}), "expected an object with a 'scenarios' list"),
+    ],
+)
+def test_a_bad_mapped_source_fails_closed_and_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], body: str, message: str
+) -> None:
+    repo = make_repo(tmp_path)
+    (repo / "tests/evals/analyst-scenarios.json").write_text(body, encoding="utf-8")
+    out = tmp_path / "out"
+    assert conv.main(["--repo-root", str(repo), "--out", str(out)]) == conv.EXIT_FAILURE
+    err = capsys.readouterr().err
+    assert "analyst-scenarios.json" in err and message in err
     assert not out.exists()
 
 
@@ -193,6 +235,32 @@ def test_check_fails_on_an_extra_case_directory(
     (committed_copy / "analyst/verdict-ZZ/prompt.md").write_text("x", encoding="utf-8")
     assert check(committed_copy) == 1
     assert "extra: analyst/verdict-ZZ/prompt.md" in capsys.readouterr().out
+
+
+def test_check_fails_on_an_agent_directory_outside_the_map(
+    committed_copy: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (committed_copy / "devops/verdict-S1").mkdir(parents=True)
+    (committed_copy / "devops/verdict-S1/prompt.md").write_text("x", encoding="utf-8")
+    assert check(committed_copy) == 1
+    assert "extra: devops/verdict-S1/prompt.md" in capsys.readouterr().out
+
+
+def test_check_fails_on_a_loose_file_in_an_agent_directory(
+    committed_copy: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (committed_copy / "qa/prompt.md").write_text("x", encoding="utf-8")
+    assert check(committed_copy) == 1
+    assert "extra: qa/prompt.md" in capsys.readouterr().out
+
+
+def test_check_fails_on_changed_line_endings(
+    committed_copy: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = next(committed_copy.glob("qa/verdict-*/prompt.md"))
+    target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
+    assert check(committed_copy) == 1
+    assert f"changed: qa/{target.parent.name}/prompt.md" in capsys.readouterr().out
 
 
 def test_committed_tree_equals_converter_output() -> None:

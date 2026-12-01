@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 import yaml
@@ -133,6 +135,44 @@ def test_dry_run_prints_the_guarded_command_and_writes_no_ledger(
     assert "--runs 1" in printed
     assert not ledger.exists()
     assert _settings(tmp_path / "work/root") == {"agent": "qa"}
+
+
+def test_a_second_run_on_the_same_out_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    assert run.main(_argv(tmp_path, "--agent", "qa")) == 0
+    assert run.main(_argv(tmp_path, "--agent", "qa")) == run.EXIT_CONFIG
+    assert "pass a new --out" in capsys.readouterr().err
+
+
+def test_a_pass_appends_one_labeled_line_to_the_agent_ledger(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not a dry run: the host call is replaced, so the ledger write is the thing under test."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    ledger = tmp_path / "ledger.jsonl"
+    monkeypatch.setattr(run, "LEDGER", ledger)
+    real_run = subprocess.run
+    host_calls: list[list[str]] = []
+
+    def fake_run(cmd: Any, **kwargs: Any) -> Any:
+        if list(cmd[:3]) != ["claude", "plugin", "eval"]:
+            return real_run(cmd, **kwargs)
+        host_calls.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    argv = [a for a in _argv(tmp_path, "--agent", "qa") if a != "--dry-run"]
+    assert run.main(argv) == 0
+    assert len(host_calls) == 1 and "--no-publish" in host_calls[0]
+    lines = ledger.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    entry = json.loads(lines[0])
+    assert entry["skill"] == "agent:qa"
+    # The fake host writes no result JSON, so the wrapper logs the ceiling as the cost.
+    assert entry["cost_usd"] == 1.0
+    assert entry["cumulative_usd"] == 1.0
 
 
 def test_trust_dry_run_selects_the_probe(
