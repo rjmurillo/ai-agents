@@ -1,6 +1,6 @@
 # Spec Generator
 
-Read in full by the `spec` skill at Step 6, and by a direct request for REQ, DESIGN, and TASK files.
+Read in full by the `spec` skill at Step 6. A direct request for REQ, DESIGN, and TASK files reaches this step only after Step 0 and Step 0.5.
 
 Transform feature descriptions into 3-tier specifications: Requirements (WHAT/WHY) then Design (HOW) then Tasks (IMPLEMENTATION). Produce when context is sufficient. Push back when it is not.
 
