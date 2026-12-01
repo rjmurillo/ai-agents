@@ -1,6 +1,6 @@
 ---
 name: task-decomposer
-description: Breaks a PRD or epic into atomic, estimable work items with acceptance criteria, sequenced by dependencies. Do NOT use to sequence roadmap epics (use milestone-planner).
+description: Breaks a PRD or epic into atomic, estimable work items with acceptance criteria, sequenced by dependencies. Use to decompose a PRD. Do NOT use to sequence roadmap epics (use milestone-planner).
 success_criterion:
   kind: human-judgment
   rationale: A breakdown succeeds when each item is independently shippable, which the planner judges against the PRD.

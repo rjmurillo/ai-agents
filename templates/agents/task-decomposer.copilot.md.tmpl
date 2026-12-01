@@ -1,6 +1,6 @@
 ---
 role: support
-description: Breaks a PRD or epic into atomic, estimable work items with acceptance criteria, sequenced by dependencies. Do NOT use to sequence roadmap epics (use milestone-planner).
+description: Breaks a PRD or epic into atomic, estimable work items with acceptance criteria, sequenced by dependencies. Use to decompose a PRD. Do NOT use to sequence roadmap epics (use milestone-planner).
 argument-hint: Provide the PRD or epic to break into tasks
 tools_vscode:
   - $toolset:editor

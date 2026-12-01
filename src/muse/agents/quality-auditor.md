@@ -1,6 +1,6 @@
 ---
 name: quality-auditor
-description: Repo-wide A-F grading of domains (agents, skills, scripts, tests, docs, workflows) with gap and trend tracking. Do NOT use for one file (code-qualities-assessment) or pre-merge review (review).
+description: Repo-wide A-F grading of domains with gap and trend tracking. Use quality-grades for the skill form. Do NOT use for one file (code-qualities-assessment) or pre-merge review (review).
 ---
 # Quality Auditor Agent
 

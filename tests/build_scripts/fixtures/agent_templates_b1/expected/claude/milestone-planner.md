@@ -1,6 +1,6 @@
 ---
 name: milestone-planner
-description: Turns a roadmap epic into milestones with dependencies, risks, and acceptance criteria. Do NOT use to split one milestone into work items (use task-decomposer).
+description: Turns a roadmap epic into milestones with dependencies, risks, and acceptance criteria. Use to plan a roadmap item. Do NOT use to split one milestone into work items (use task-decomposer).
 success_criterion:
   kind: human-judgment
   rationale: Milestone sequencing is judged by the roadmap owner against dependencies and capacity.

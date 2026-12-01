@@ -1,6 +1,6 @@
 ---
 name: milestone-planner
-description: Turns a roadmap epic into milestones with dependencies, risks, and acceptance criteria. Do NOT use to split one milestone into work items (use task-decomposer).
+description: Turns a roadmap epic into milestones with dependencies, risks, and acceptance criteria. Use to plan a roadmap item. Do NOT use to split one milestone into work items (use task-decomposer).
 ---
 
 # Milestone Planner Agent
