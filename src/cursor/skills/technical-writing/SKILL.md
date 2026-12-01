@@ -1,7 +1,7 @@
 ---
 name: technical-writing
 version: 1.0.0
-description: Write, edit, or audit docs pages in the site's conventions and one stylebook. Use for fact-preserving Hemingway passes. Do NOT use for endpoint API guides (use api-doc-authoring) or claim checks (use doc-accuracy).
+description: "Write, edit, or audit docs pages in site conventions and one stylebook. Use for docs edits or fact-preserving Hemingway passes. Not endpoint API guides (use api-doc-authoring)."
 license: MIT
 metadata:
   capability:

@@ -2,7 +2,7 @@
 name: takeover
 version: 1.0.0
 license: MIT
-description: "Finish another contributor's PR, branch, or agent thread, keeping their credit. Use when you say `take over this PR`, `take over this branch`, or `takeover`. Do NOT use for threads on your own PR (use pr-comment-responder), conflicts alone (use the merge-resolver agent), many-PR triage (use pr-autofix), or rebasing your own aging PR (use modernize)."
+description: "Finish another contributor's PR, branch, or agent thread, keeping credit. Use for `take over this PR`. Not your PR threads (use pr-comment-responder) or conflicts alone (use merge-resolver agent)."
 metadata:
   routing:
     role: front-door

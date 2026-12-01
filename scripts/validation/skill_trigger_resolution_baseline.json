@@ -13,7 +13,6 @@
         "harness contract"
       ],
       "ai-agents-portability-campaign": [
-        "copilot hook timeout regression",
         "new copilot cli release, recheck the contract",
         "port hooks to a new harness",
         "run the portability campaign"
@@ -28,7 +27,6 @@
       ],
       "build": [
         "build this",
-        "implement this slice",
         "write the code for this task"
       ],
       "context-gather": [
@@ -61,39 +59,22 @@
         "run quality grades"
       ],
       "research": [
-        "analyze this external practice for us",
-        "research this topic",
-        "what does the literature say about X"
+        "research this topic"
       ],
       "security-detection": [
-        "did I touch security-critical files",
-        "should the security agent review this"
+        "did I touch security-critical files"
       ],
       "security-scan": [
-        "CWE-78 check before PR",
         "scan for command injection"
       ],
       "ship": [
-        "run pre-flight and open the PR",
-        "ship it",
-        "ship this branch"
-      ],
-      "skillforge": [
-        "SkillForge: {goal}",
-        "create a skill",
-        "do I have a skill for",
-        "improve the X skill",
-        "which skill should I use"
+        "ship it"
       ],
       "spec": [
-        "define the requirements",
-        "spec this out",
-        "what should we build"
+        "spec this out"
       ],
       "test": [
-        "prove this works",
-        "run the test gates",
-        "validate this change"
+        "prove this works"
       ]
     }
   }

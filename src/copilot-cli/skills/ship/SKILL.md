@@ -1,7 +1,7 @@
 ---
 name: ship
 version: 1.0.0
-description: Run the four pre-flight checks, then hand PR creation to push-pr or validate a contributor branch without touching it. Use when you say `ship it`, `ship this branch`, or `run pre-flight and open the PR`, and run it after review. Do NOT use to open a PR without the gates (use push-pr, which owns all PR creation on GitHub and Azure DevOps), and do NOT use to run the review axes themselves (use review).
+description: "Run four pre-flight checks after review, then hand PR creation to push-pr or validate a contributor branch untouched. Use for `ship it`. Not review itself (use review)."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(*)
 argument-hint: target-branch
