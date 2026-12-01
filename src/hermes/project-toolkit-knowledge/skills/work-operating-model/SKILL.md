@@ -43,7 +43,7 @@ A conversation-first elicitation skill. Surface what is documented, what is taci
 
 **Do not use this skill when:**
 
-- The question is about code, not people-process. Use the `analyst` agent.
+- The question is about code, not people-process. Investigate the code directly (use the `analyst` agent if the host ships it).
 - You need a strategic narrative for an external audience. Use the `technical-writing` skill.
 - A retrospective is what you actually need. Use the `retrospective` skill.
 
@@ -51,7 +51,7 @@ A conversation-first elicitation skill. Surface what is documented, what is taci
 
 | Capability | Investigates | Output |
 |------------|--------------|--------|
-| `analyst` agent | Code, repo state, bug paths | Findings document |
+| Code investigation | Code, repo state, bug paths | Findings document |
 | `technical-writing` skill | Concepts, decisions for a reader | Documentation page |
 | `retrospective` skill | A bounded past period | Learning matrix |
 | **work-operating-model** | **Team operating reality (people-process)** | **Structured operating model JSON** |

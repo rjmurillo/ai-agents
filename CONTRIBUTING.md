@@ -1010,9 +1010,6 @@ for agent in analyst architect critic devops high-level-advisor implementer inde
 done
 ```
 
-After retrospective Phase 5 writes repository memory, check the index with
-`uv run --frozen python scripts/validation/memory_index.py --ci`.
-
 ### Local Workflow Testing with gh act
 
 Use `gh act` (nektos/gh-act) to simulate CI workflows locally:
@@ -1291,6 +1288,11 @@ before merge.
 ### Resolving Security Scan Findings
 
 Fix reported findings before pushing. Do not bypass the scanner.
+
+## Retrospective memory index check
+
+After retrospective Phase 5 writes repository memory, check the index with
+`uv run --frozen python scripts/validation/memory_index.py --ci`.
 
 ## Questions?
 

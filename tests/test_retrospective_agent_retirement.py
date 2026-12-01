@@ -122,3 +122,17 @@ def test_contributor_agent_loop_excludes_retrospective() -> None:
     loop = re.search(r"^for agent in (.+); do$", text, re.MULTILINE)
     assert loop is not None
     assert "retrospective" not in loop.group(1).split()
+
+
+def test_artifact_and_handoff_contracts_live_in_skill() -> None:
+    text = SKILL.read_text(encoding="utf-8")
+    assert "The only added block is the recursive extraction result" in text
+    handoff = (SKILL.parent / "references" / "handoff-example.md").read_text(encoding="utf-8")
+    assert "Report completed persistence" in handoff
+    assert "**Learnings persisted**:" in handoff
+    assert "**Recommended next**: git add" in handoff
+
+
+def test_work_operating_model_fallback_uses_available_agent() -> None:
+    text = (SKILL.parent.parent / "work-operating-model" / "SKILL.md").read_text(encoding="utf-8")
+    assert "use the `analyst` agent if the host ships it" in text

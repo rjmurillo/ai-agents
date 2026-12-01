@@ -34,7 +34,7 @@ One Markdown file at `.project-toolkit/retrospective/YYYY-MM-DD-[scope].md`, mat
 
 When you fill an auto-retro skeleton, the skill overwrites the placeholders in the existing `YYYY-MM-DD-auto-retro.md` and removes the UNFILLED banner. Nothing writes new skeletons, because the Stop hook that did was deleted. Existing ones are historical but still fillable.
 
-The skill reads evidence and writes one artifact plus memory entries. It does not open PRs or file issues. Actionable items go in the artifact's `Findings for the owner` table, and the owner decides what becomes tracked work.
+The skill reads evidence and writes one artifact plus memory entries. It uses `prose-self-check` before writing the narrative where the host ships that skill. It does not open PRs or file issues. Actionable items go in the artifact's `Findings for the owner` table, and the owner decides what becomes tracked work.
 
 ## Advanced use
 

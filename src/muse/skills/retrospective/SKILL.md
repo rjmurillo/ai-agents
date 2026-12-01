@@ -243,6 +243,8 @@ Before the retrospective is complete, confirm:
 
 ## Boundaries
 
+- Before writing the retrospective narrative, use the `prose-self-check` skill when the host
+  ships it.
 - This skill reads evidence and writes one artifact plus memory entries. It does not open PRs
   or file issues; it lists delta items for the owner in the artifact.
 - Memory and GitHub are integration points. A failed memory call degrades to a documented

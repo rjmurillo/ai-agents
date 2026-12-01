@@ -950,7 +950,7 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 | "spec", "requirements", "EARS", "specification", "PRD" | spec-generator | `/spec` skill | Formal specifications |
 | "prioritize", "roadmap", "epic" | roadmap | high-level-advisor | Product strategy |
 | "decide", "verdict", "stuck" | high-level-advisor | independent-thinker | Strategic decisions |
-| "learn", "retro", "what went wrong" | `/retrospective` skill | analyst | Learning extraction |
+| "learn", "retro", "what went wrong" | `/retrospective` skill | caller | Learning extraction |
 | "PR comment", "review feedback" | `pr-comment-responder` skill (via autoplan) | orchestrator | PR management |
 
 ### Agent Selection Matrix

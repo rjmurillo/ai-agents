@@ -29,7 +29,7 @@ _SKILLS_DIR_NAME = "skills"
 _TEMPLATES_SEGMENTS = ("templates", "agents")
 _SPEC_GENERATOR_SEGMENTS = (_CLAUDE_DIR_NAME, _SKILLS_DIR_NAME, "spec-generator", "SKILL.md")
 
-_PROSE_AGENTS = ("analyst", "retrospective")
+_PROSE_AGENTS = ("analyst",)
 
 # pr-comment-responder moved from an agent to a skill, so its self-check pointer
 # lives in the skill template rather than a templates/agents shared body.
@@ -58,6 +58,7 @@ def _canonical_prose_sources() -> list[Path]:
     ]
     sources.append(REPO_ROOT.joinpath(*_SPEC_GENERATOR_SEGMENTS))
     sources.append(REPO_ROOT.joinpath(*_PROSE_SKILL_TEMPLATE_SEGMENTS))
+    sources.append(REPO_ROOT / "templates" / "skills" / "retrospective.SKILL.md.tmpl")
     return sources
 
 
@@ -95,5 +96,5 @@ def test_prose_agent_has_self_check_heading(name: str) -> None:
 
 
 def test_all_prose_agents_covered() -> None:
-    """Negative control: the covered set is exactly the two prose-emitting agents."""
-    assert set(_PROSE_AGENTS) == {"analyst", "retrospective"}
+    """Negative control: the covered set is exactly the remaining prose-emitting agent."""
+    assert set(_PROSE_AGENTS) == {"analyst"}
