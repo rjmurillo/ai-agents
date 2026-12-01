@@ -44,7 +44,10 @@ from typing import Protocol
 
 DATA_ROOT = "tests/evals/"
 CASE_ROOT = "evals/skills/"
-DATA_ROOTS = (DATA_ROOT, CASE_ROOT)
+# The hook case tree, and the archived source its guard reads.
+HOOK_CASE_ROOT = "evals/hooks/"
+HOOK_ARCHIVE_ROOT = "evals/_archive/hook-scenarios-v1/"
+DATA_ROOTS = (DATA_ROOT, CASE_ROOT, HOOK_CASE_ROOT, HOOK_ARCHIVE_ROOT)
 # A reader of the converted case tree goes through one of these, or names the skill's directory.
 CASE_READERS = (
     "evals/skills",
@@ -52,6 +55,8 @@ CASE_READERS = (
     "_skill_case_tree_test_support",
     "skill_case_tree_helpers",
 )
+# A hook case file has the same uninformative names, so its reader names the tree.
+HOOK_CASE_READERS = ("evals/hooks",)
 TEST_ROOT = "tests"
 BASE_REFS = ("origin/main", "main")
 GIT_TIMEOUT_SECONDS = 10
@@ -141,6 +146,9 @@ def _needles(changed: Iterable[str]) -> tuple[set[str], set[str]]:
             parts = PurePosixPath(path[len(CASE_ROOT) :]).parts
             if len(parts) > 1:
                 names.add(f'"{parts[0]}"')
+            continue
+        if path.startswith(HOOK_CASE_ROOT):
+            names.update(HOOK_CASE_READERS)
             continue
         relative = PurePosixPath(path[len(DATA_ROOT) :] if path.startswith(DATA_ROOT) else path)
         names.add(relative.name)

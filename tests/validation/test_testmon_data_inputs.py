@@ -84,6 +84,27 @@ def test_a_test_not_touching_the_case_tree_is_not_a_reader_of_a_case() -> None:
     assert inputs.reader_modules([CASE], {"tests/test_other.py": 'x = "prompt.md"\n'}) == set()
 
 
+HOOK_CASE = "evals/hooks/hook-feedback/verdict-HF1/prompt.md"
+HOOK_ARCHIVE = "evals/_archive/hook-scenarios-v1/hook-feedback-scenarios.json"
+
+
+def test_a_test_that_names_the_hook_tree_is_a_reader_of_an_edited_hook_case() -> None:
+    sources = {
+        "tests/test_hooks.py": 'CASES = ROOT / "evals/hooks/hook-feedback"\n',
+        "tests/test_names.py": 'x = "prompt.md"\n',
+        "tests/test_skills.py": "from skill_cases import load_cases\n",
+    }
+    assert inputs.reader_modules([HOOK_CASE], sources) == {"tests/test_hooks.py"}
+
+
+def test_a_test_that_names_the_archived_hook_source_is_its_reader() -> None:
+    sources = {
+        "tests/test_hooks.py": 'ARCHIVE = ROOT / "hook-feedback-scenarios.json"\n',
+        "tests/test_other.py": "def test_x(): pass\n",
+    }
+    assert inputs.reader_modules([HOOK_ARCHIVE], sources) == {"tests/test_hooks.py"}
+
+
 def test_nothing_changed_means_no_readers() -> None:
     assert inputs.reader_modules([], {READER: READER_TEXT}) == set()
 
