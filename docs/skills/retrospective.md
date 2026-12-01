@@ -49,6 +49,8 @@ The skill runs six phases in order:
 | 4. Learning extraction | Score and assemble. | Atomicity score 0 to 100 percent. Vague statements are rejected. |
 | 5. Persist and close | Store and evaluate. | Memory write, recursive extraction, index checks, +/Delta, ROTI, Helped, Hindered, Hypothesis. |
 
+Phase 5 adds the recursive extraction result under `### Memory Persistence` in the artifact. It checks the memory index with the consumer repository's documented check, or checks the notes and indexes against the `memory` skill conventions.
+
 Evidence sources are the latest session log under `.project-toolkit/sessions/`, `git log` for the period, optional GitHub activity through the `github` skill, and an optional native Copilot journal. A missing source is marked absent. The skill never invents data.
 
 Run the scripts from the root of a checkout of this repository:

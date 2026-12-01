@@ -50,7 +50,7 @@ Identify all learnings from the retrospective phases:
 
 ### Step 2: Memory Skill Persistence
 
-For each learning batch (recommend 3-5 learnings per batch):
+Invoke the `memory` skill for each batch (recommend 3-5 learnings per batch):
 
 **Persistence Request:**
 
@@ -137,9 +137,9 @@ After each batch is processed, ask:
 
 ### Step 4: Termination Criteria
 
-Check the memory index: in the ai-agents repository, run
-`uv run --frozen python scripts/validation/memory_index.py --ci`. In other repositories,
-check the written notes and indexes against the `memory` skill write conventions.
+Run the consumer repository's documented memory index check when it provides one.
+In this toolkit repository, the command is in CONTRIBUTING.md. Otherwise, check the
+written notes and indexes against the `memory` skill write conventions.
 Record the actual result; do not claim a check passed if it did not run.
 
 Stop recursive extraction when ALL criteria are met:
@@ -148,7 +148,7 @@ Stop recursive extraction when ALL criteria are met:
 - [ ] All learnings either persisted or rejected as duplicates
 - [ ] Meta-learning evaluation yields no insights
 - [ ] Extracted learnings count documented in the retrospective
-- [ ] Validation script passes: the memory index check in Step 4
+- [ ] The memory index check in Step 4 passes
 
 **Infinite Loop Prevention:**
 
@@ -159,7 +159,7 @@ Stop recursive extraction when ALL criteria are met:
 
 ## Prompt Template for the Memory Skill
 
-Use this prompt when the orchestrator routes the batch to the `memory` skill:
+Use this prompt when you invoke the `memory` skill for a batch:
 
 ````markdown
 ## Memory Skill Request
@@ -241,5 +241,5 @@ After Phase 5 completes, record the result in the retrospective artifact as the 
 - [ ] No duplicate skills created (deduplication check passed)
 - [ ] All skill files follow ADR-017 format
 - [ ] All domain indexes updated correctly
-- [ ] Validation script passes
+- [ ] The memory index check in Step 4 passes
 - [ ] Extracted learnings count documented

@@ -43,6 +43,7 @@ _MEMORY_INDEX_ENTRYPOINT = re.compile(
     r"scripts/validation/memory_index\.py --ci)"
 )
 _MEMORY_INDEX_DOCS = {
+    "CONTRIBUTING.md",
     ".project-toolkit/prototypes/agents/implementer.compressed.md",
 }
 
@@ -258,8 +259,8 @@ class TestDocumentedMemoryIndexEntrypoints:
                 match.group("command") for match in _MEMORY_INDEX_ENTRYPOINT.finditer(content)
             )
 
-        # One command, in the implementer prototype.
-        assert len(commands) == 1
+        # The contributor guide and the implementer prototype.
+        assert len(commands) == 2
         assert set(commands) == {"uv run --frozen python scripts/validation/memory_index.py --ci"}
 
         result = subprocess.run(

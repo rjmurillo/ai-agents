@@ -1,6 +1,6 @@
 # Example Handoff Output
 
-When the orchestrator requests a handoff, return the following sections. Include only
+When the orchestrator requests a handoff, return the following sections. Report completed persistence. Include only
 learning candidates with atomicity at or above 70 percent. Name exact memory paths and
 list all files that need staging. Copy the artifact's findings table, Blocker rows first.
 An empty table is valid. The owner decides what becomes tracked work. The example
@@ -38,8 +38,8 @@ shows the table shapes and summary.
 
 ### Handoff Summary
 
-- **Skills to persist**: 2 candidates (atomicity >= 70%)
+- **Learnings persisted**: 2 candidates (atomicity >= 70%)
 - **Memory files touched**: skills-ci-infrastructure.md, learnings-2025-12.md
 - **Blockers for the owner**: 0
-- **Recommended next**: memory -> git add
+- **Recommended next**: git add
 ````

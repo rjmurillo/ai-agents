@@ -213,8 +213,9 @@ Before the retrospective is complete, confirm:
 - [ ] One Markdown file exists at `.project-toolkit/retrospective/YYYY-MM-DD-[scope].md` (or the
   existing auto-retro skeleton was filled and its UNFILLED banner removed).
 - [ ] The artifact structure matches the
-  [Learning Extraction Template](references/learning-template.md) byte-for-byte, with
-  placeholders filled.
+  [Learning Extraction Template](references/learning-template.md), with placeholders filled.
+  The only added block is the recursive extraction result under `### Memory Persistence`
+  in Phase 5, as specified in `recursive-extraction.md`.
 - [ ] Every extracted learning carries an atomicity score and an evidence reference.
 - [ ] Learnings at or above 70 percent atomicity are persisted to Serena memory, or the
   memory write failure is noted in the artifact.

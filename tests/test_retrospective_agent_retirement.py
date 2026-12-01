@@ -110,7 +110,10 @@ def test_skill_references_do_not_name_a_live_retrospective_agent() -> None:
 
 def test_skill_owns_termination_check() -> None:
     text = (SKILL.parent / "references" / "recursive-extraction.md").read_text(encoding="utf-8")
-    assert "uv run --frozen python scripts/validation/memory_index.py --ci" in text
+    assert "documented memory index check" in text
+    assert "CONTRIBUTING.md" in text
+    guide = (REPO_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert "uv run --frozen python scripts/validation/memory_index.py --ci" in guide
     assert "Follow [recursive-extraction.md]" in SKILL.read_text(encoding="utf-8")
 
 
