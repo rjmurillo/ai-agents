@@ -131,7 +131,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`decision-critic`](decision-critic.md) | match | Stress-test the reasoning behind one decision |
 | [`execution-plans`](execution-plans.md) | match | Keep a versioned plan with progress and a decision log |
 | [`llm-council`](llm-council.md) | `/llm-council` | Ask several models one hard question and get a ranked verdict |
-| [`negotiation`](negotiation.md) | match | Analyze an offer and draft a counter-proposal |
 | [`panning-for-gold`](panning-for-gold.md) | match | Sort a transcript or brain dump into threads worth keeping |
 | [`planner`](planner.md) | match | Draft and run a plan one numbered step at a time |
 | [`pre-mortem`](pre-mortem.md) | match | Imagine the project failed and list the risks that caused it |

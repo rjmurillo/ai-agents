@@ -17,9 +17,11 @@ separates "names a real thing that is not a skill" from "names nothing".
 Accepted trade-off: when a skill is deleted and its name also exists in a
 sibling namespace, a *bare* mention of the name no longer flags. Measured on
 2026-07-26, 7 of 96 skills share a name with a sibling (``merge-resolver``,
-``negotiation``, ``pr-comment-responder`` and ``retrospective`` ship as both
-a skill and an agent; ``observability`` is also a review axis;
-``chestertons-fence`` and ``threat-modeling`` also name memories). A bare
+``negotiation``, ``pr-comment-responder`` and ``retrospective`` shipped as both
+a skill and an agent; ``negotiation`` is agent-only since 2026-12-01 and
+``pr-comment-responder`` is skill-only since 2026-11-09; ``observability`` is
+also a review axis; ``chestertons-fence`` and ``threat-modeling`` also name
+memories). A bare
 mention still resolves to a live artifact, so passing it is correct. Prose
 that explicitly calls the token a skill is held to REQ-009 AC-2 and resolves
 against the catalog alone, so the deletion is still caught. ``test_scan.py``
