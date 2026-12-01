@@ -21,11 +21,22 @@ EXIT_SUCCESS = 0
 EXIT_CONFIG = 2
 
 
+# The retired pr-review skill ran the full review procedure for a bare number.
+# The merged skill routes a request to that procedure only when it asks for a
+# merge verdict, and its context extractor accepts a PR only as "PR <number>".
+REVIEW_REQUEST = "answer the review comments and give the merge verdict"
+
+
+def _review_request(numbers: list[Any]) -> str:
+    """Return the request that selects the full review procedure for the PRs."""
+    return f"{', '.join(f'PR {number}' for number in numbers)}: {REVIEW_REQUEST}"
+
+
 def build_next_steps(action_required: list[dict[str, Any]]) -> str:
     pr_numbers = ", ".join(f"#{pr['number']}" for pr in action_required)
-    numbers_csv = ",".join(str(pr["number"]) for pr in action_required)
+    request = _review_request([pr["number"] for pr in action_required])
     print(f"::notice::Action required for PRs: {pr_numbers}")
-    print(f"Run: /pr-comment-responder {numbers_csv}")
+    print(f"Run: /pr-comment-responder {request}")
 
     lines = [
         "",
@@ -40,7 +51,7 @@ def build_next_steps(action_required: list[dict[str, Any]]) -> str:
     for pr in action_required:
         num = pr.get("number", "")
         reason = pr.get("reason", "")
-        lines.append(f"| #{num} | {reason} | `/pr-comment-responder {num}` |")
+        lines.append(f"| #{num} | {reason} | `/pr-comment-responder {_review_request([num])}` |")
     return "\n".join(lines) + "\n"
 
 

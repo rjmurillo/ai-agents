@@ -2,15 +2,16 @@
 
 This procedure ran as the retired pr-review skill before it folded into
 `pr-comment-responder`. Follow it when the request names several PRs, `all-open`,
-or a merge verdict. For the review threads of one PR with no verdict, follow
-`SKILL.md` and stop.
+or a merge verdict, or carries `--dry-run`. For the review threads of one PR
+with no verdict and no `--dry-run`, follow `SKILL.md` and stop.
 
 ## Request shapes
 
 | Request | Run |
 |---|---|
-| Threads of one PR, no verdict | `SKILL.md` only. Skip this file. |
-| Several PRs, `all-open`, or `/pr-review 1234` | Steps 0 to 6 and the Completion Gate below. |
+| Threads of one PR, no verdict, no `--dry-run` | `SKILL.md` only. Skip this file. |
+| Several PRs, `all-open`, `/pr-review 1234`, or comments plus a merge verdict | Steps 0 to 6 and the Completion Gate below. |
+| Any request with `--dry-run`, one PR included | Step 0 only. Read context, print the planned actions as JSON per `dry_run` in config, and stop. Post no reaction or reply, push nothing, create no worktree. |
 | Verdict only ("can this merge?") with no thread work asked | Step 0, Step 1, the Completion Gate, then the Step 6 summary. Skip Steps 2 to 5. Reply to no thread, push nothing, create no worktree. |
 
 A verdict request alone never starts the thread loop. Thread work starts only
@@ -177,16 +178,19 @@ git worktree add "../wt-pr-{number}" "$branch"
 
 ### Step 4: Launch Agents
 
-**Sequential**: Work each PR through the single-PR workflow in `SKILL.md`, one PR
-at a time, with the Step 0 verdict on its own line: `Transport: gh` or
-`Transport: gh_unusable`. `SKILL.md` owns the per-PR comment map and documents
-where it writes it, so the path is not restated here: a second copy of a write
-target drifts.
+**Sequential**: Invoke the `pr-comment-responder` skill once per PR, one PR at a
+time. Each invocation names that one PR as `PR <number>`, so the context
+extractor in `SKILL.md` selects it and not the first PR of the original request.
+Add the Step 0 verdict on its own line: `Transport: gh` or
+`Transport: gh_unusable`. Leave `--dry-run` and any merge-verdict request out of
+the invocation, so that run follows `SKILL.md` for one PR and never re-enters
+this file. `SKILL.md` owns the per-PR comment map and documents where it writes
+it, so the path is not restated here: a second copy of a write target drifts.
 
 **Parallel**: Launch background Task agents per PR. Each prompt tells the agent to
-invoke the `pr-comment-responder` skill for that one PR and carries the same
-`Transport:` line. That run follows `SKILL.md` for one PR and never re-enters
-this file. Wait for all with `TaskOutput`.
+invoke the `pr-comment-responder` skill for that one PR, names it as
+`PR <number>`, and carries the same `Transport:` line and the same exclusions.
+Wait for all with `TaskOutput`.
 
 The line is the only channel for the verdict: a child agent does not see Step 0. In `gh_unusable` the responder's workflow takes its MCP branch per
 step (the Transport section of its `references/workflow.md`), so both modes stay

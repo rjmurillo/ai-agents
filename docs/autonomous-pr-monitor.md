@@ -32,7 +32,8 @@ After completing session initialization (if this is a new session), you must che
 1. **Retrieve actionable items**: Run `gh notify -s` to get notifications and check for open PRs
 2. **Triage PRs**: Classify each PR into a tier (see PR Triage Protocol below)
 3. **Execute PR review**: Use the `/pr-comment-responder` command with appropriate flags:
-   - The command accepts multiple PR numbers separated by spaces
+   - Write each PR as `PR <number>` and separate PRs with commas, for example `PR 12, PR 15`. A bare number fails context extraction.
+   - End the request with `answer the review comments and give the merge verdict`. Without a merge verdict, a single PR skips the completion gate.
    - Use `--parallel` flag to spawn multiple agent instances for efficiency
    - Use `--cleanup` flag to manage branch cleanup
 
@@ -40,13 +41,13 @@ When handling more than 5 open PRs, batch by tier rather than running all at onc
 
 ```bash
 # T1: Land-ready PRs first (no failures, no threads)
-/pr-comment-responder {T1_numbers} --parallel --cleanup
+/pr-comment-responder {T1_prs}: answer the review comments and give the merge verdict --parallel --cleanup
 
 # T2: CI-only failures (fix and land)
-/pr-comment-responder {T2_numbers} --parallel
+/pr-comment-responder {T2_prs}: answer the review comments and give the merge verdict --parallel
 
 # T3 and T4: Threads or both (requires review)
-/pr-comment-responder {T3_T4_numbers}
+/pr-comment-responder {T3_T4_prs}: answer the review comments and give the merge verdict
 ```
 
 Batch size limit: 8 PRs per `/pr-comment-responder` call. Above this, parallelism degrades. Do not mix T5 (bot validation failures) into other batches. Handle T5 PRs individually.
@@ -403,7 +404,7 @@ Checking for session logs: [what you find or "NONE FOUND"]
 2. PR Review Workflow Planning:
 [Will check gh notify -s: yes/no]
 [Open PRs identified: list PR numbers or "none"]
-[PR review command planned: /pr-comment-responder X Y Z --parallel --cleanup OR "not applicable"]
+[PR review command planned: /pr-comment-responder PR X, PR Y, PR Z: answer the review comments and give the merge verdict --parallel --cleanup OR "not applicable"]
 [Justification for parallel/cleanup flags]
 
 3. Memory Inventory:

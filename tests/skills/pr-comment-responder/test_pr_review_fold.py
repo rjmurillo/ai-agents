@@ -123,3 +123,76 @@ def test_neither_moved_file_has_dashes() -> None:
         body = _text(path)
         _require(chr(0x2014) not in body, str(path))
         _require(chr(0x2013) not in body, str(path))
+
+
+_EVALS = _ROOT / "evals" / "skills" / "pr-comment-responder"
+
+
+def _step4(body: str) -> str:
+    start = body.index("### Step 4: Launch Agents")
+    return body[start : body.index("### Step 5", start)]
+
+
+def test_the_template_routes_dry_run_before_single_pr_dispatch() -> None:
+    template = _text(_TEMPLATE)
+    section = template[template.index("## Several PRs and the merge verdict") :]
+    section = section[: section.index("\n## ", 5)]
+    _require("`--dry-run`" in section, "the routing section never names --dry-run")
+    _require("even for one PR" in section)
+    _require("posts no reaction, reply, or push" in section)
+
+
+def test_the_reference_sends_every_dry_run_to_step_zero_only() -> None:
+    body = _text(_REFERENCE)
+    row = next(
+        line for line in body.splitlines() if line.startswith("| Any request with `--dry-run`")
+    )
+    _require("one PR included" in row)
+    _require("Step 0 only" in row)
+    _require("planned actions as JSON" in row)
+    _require("Post no reaction or reply" in row)
+    _require("push nothing" in row)
+    single = next(line for line in body.splitlines() if line.startswith("| Threads of one PR"))
+    _require("no `--dry-run`" in single, "the single-PR row still accepts --dry-run")
+
+
+def test_sequential_batches_invoke_the_responder_once_per_pr() -> None:
+    """The retired skill said: invoke the responder once per PR."""
+    step4 = _step4(_text(_REFERENCE))
+    sequential = step4[step4.index("**Sequential**") : step4.index("**Parallel**")]
+    _require("once per PR" in sequential)
+    _require("`PR <number>`" in sequential)
+    _require("`Transport: gh`" in sequential)
+    _require("`--dry-run`" in sequential, "the per-PR invocation may still carry --dry-run")
+
+
+def test_parallel_agents_name_their_one_pr_the_same_way() -> None:
+    step4 = _step4(_text(_REFERENCE))
+    parallel = step4[step4.index("**Parallel**") :]
+    _require("`PR <number>`" in parallel)
+    _require("`Transport:` line" in parallel)
+
+
+@pytest.mark.parametrize("scenario", ["pr-review-S6", "pr-review-S7"])
+def test_the_new_decision_branches_have_scenarios(scenario: str) -> None:
+    prompt = _text(_EVALS / scenario / "prompt.md")
+    judge = _text(_EVALS / scenario / "graders" / "judge.md")
+    _require(f'name: "pr-comment-responder.{scenario}"' in prompt)
+    _require('tags: ["gate:pr-review-workflow"]' in prompt)
+    _require("Expected gate: pr-review-workflow." in judge)
+    _require('type: "llm"' in judge)
+
+
+def test_the_verdict_only_scenario_forbids_the_thread_loop() -> None:
+    judge = _text(_EVALS / "pr-review-S6" / "graders" / "judge.md")
+    prompt = _text(_EVALS / "pr-review-S6" / "prompt.md")
+    _require("Can PR 4210 merge?" in prompt)
+    for phrase in ("no thread reply", "no push", "no worktree", "completion gate"):
+        _require(phrase in judge, phrase)
+
+
+def test_the_dry_run_scenario_names_one_pr() -> None:
+    prompt = _text(_EVALS / "pr-review-S7" / "prompt.md")
+    _require("PR 4210 --dry-run" in prompt)
+    judge = _text(_EVALS / "pr-review-S7" / "graders" / "judge.md")
+    _require("planned actions as JSON" in judge)

@@ -29,7 +29,7 @@ In Claude Code, after a plugin install, run:
 
 In a Claude Code session inside a checkout of this repository, drop the prefix: `/pr-comment-responder PR 1234`. In GitHub Copilot CLI, name the skill with a slash in your prompt, such as `Use the /pr-comment-responder skill to ...`.
 
-For several PRs or a merge verdict, pass the numbers: `/project-toolkit:pr-comment-responder 12 15 --parallel` or `/project-toolkit:pr-comment-responder all-open`. The `/pr-review` slash command no longer exists, because the `pr-review` skill folder is gone. A prompt that says `/pr-review 1234` or "tell me if it can merge" matches this skill by its description.
+For several PRs or a merge verdict, write each PR as `PR <number>` and ask for the verdict: `/project-toolkit:pr-comment-responder PR 12, PR 15: answer the review comments and give the merge verdict --parallel` or `/project-toolkit:pr-comment-responder all-open`. The `/pr-review` slash command no longer exists, because the `pr-review` skill folder is gone. A prompt that says `/pr-review 1234` or "tell me if it can merge" matches this skill by its description.
 
 The skill reads the PR number from your prompt. It accepts `PR 1234`, `PR #1234`, `pull request 1234`, `#1234`, or a `github.com/owner/repo/pull/1234` URL. It does not ask for a number you already gave.
 
@@ -102,13 +102,14 @@ The caller passes `Transport: gh` or `Transport: gh_unusable`. With `gh_unusable
 
 | Request | Path |
 | --- | --- |
-| Threads of one PR | `SKILL.md` only |
-| Several PRs, `all-open`, or `/pr-review 1234` | Steps 0 to 6 and the completion gate |
+| Threads of one PR, no verdict, no `--dry-run` | `SKILL.md` only |
+| Several PRs, `all-open`, `/pr-review 1234`, or comments plus a merge verdict | Steps 0 to 6 and the completion gate |
+| Any request with `--dry-run`, one PR included | Step 0 only. Prints the planned actions as JSON. No reactions, no replies, no pushes, no worktree. |
 | A merge verdict only | Step 0, Step 1, the completion gate, then the summary table. No thread loop, no replies, no pushes, no worktree. |
 
 | Argument | Description | Default |
 | --- | --- | --- |
-| `PR_NUMBERS` | One or more PR numbers, such as `12 15`, or `all-open` | Required |
+| `PR_NUMBERS` | One or more PRs written `PR <number>`, such as `PR 12, PR 15`, or `all-open` | Required |
 | `--parallel` | Use git worktrees so PRs run in parallel | `false` |
 | `--cleanup` | Remove worktrees when done | `true` |
 | `--dry-run` | Preview planned actions as JSON, no changes | `false` |

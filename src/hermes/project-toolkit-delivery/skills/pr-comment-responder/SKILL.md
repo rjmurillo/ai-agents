@@ -45,8 +45,10 @@ verdict.
 ## Several PRs and the merge verdict
 
 The steps below work one PR's threads. For several PRs, `all-open`,
-`/pr-review 1234`, or a merge verdict, follow
-[references/pr-review.md](references/pr-review.md). It owns PR selection,
+`/pr-review 1234`, a merge verdict, or any request with `--dry-run`, follow
+[references/pr-review.md](references/pr-review.md). A `--dry-run` request
+follows it even for one PR: it reads context, prints the planned actions as
+JSON, and posts no reaction, reply, or push. It owns PR selection,
 worktrees, parallel runs, the transport decision, and the completion-gate
 verdict, and it runs the steps below once per PR. A verdict request with no
 thread work asked runs Step 0, Step 1, the gate and the Step 6 summary only: no
