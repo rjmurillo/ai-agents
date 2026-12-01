@@ -26,15 +26,15 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from scripts import skill_description_budget_cap as cap_check  # noqa: E402
-from scripts.skill_description_budget import estimate_tokens, extract_frontmatter  # noqa: E402
-from scripts.skill_description_budget_fields import (  # noqa: E402
+from scripts import skill_description_budget_cap as cap_check
+from scripts.skill_description_budget import estimate_tokens, extract_frontmatter
+from scripts.skill_description_budget_fields import (
     BudgetFileError,
     is_positive_int,
     require_object,
@@ -49,16 +49,15 @@ LOCAL_COMMAND = (
     f"uv run python scripts/agent_description_budget.py --budget-file {DEFAULT_BUDGET_FILE}"
 )
 EDIT_HINT = (
-    "Edit the description in templates/agents/<name>.claude.md.tmpl, "
-    "<name>.copilot.md.tmpl, and <name>.shared.md, then run "
-    f"`{cap_check.REBUILD_COMMAND}`. A generated agent file is never edited by hand."
+    "Edit the description in templates/agents/<name>.claude.md.tmpl, <name>.copilot.md.tmpl, "
+    f"and <name>.shared.md, then run `{cap_check.REBUILD_COMMAND}`. "
+    "A generated agent file is never edited by hand."
 )
 # Named violations printed per run; the pre-PR gate shows 40 lines of output.
 _VIOLATIONS_SHOWN = 10
 
 
-@dataclass(frozen=True)
-class AgentDescription:
+class AgentDescription(NamedTuple):
     """One agent's description footprint. Satisfies `cap_check.Described`."""
 
     name: str
@@ -66,60 +65,19 @@ class AgentDescription:
     fingerprint: str
 
 
-@dataclass(frozen=True)
-class AgentBudget:
-    """Parsed budget file."""
+class AgentBudget(NamedTuple):
+    """The parsed budget file."""
 
     root: str
     max_chars: int
     max_total_chars: int
 
 
-def load_agent_budget(path: Path) -> AgentBudget:
-    """Parse the budget file, or raise BudgetFileError on any bad shape."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise BudgetFileError(f"cannot read budget file {path}: {exc}") from exc
-    fields = require_object("budget file", data)
-    root = fields.get("root")
-    if not isinstance(root, str) or not root:
-        raise BudgetFileError(f"budget file {path} needs a non-empty 'root' string")
-    cap = cap_check.parse_description_cap(fields.get("description_cap"))
-    total = fields.get("max_total_chars")
-    if not isinstance(total, int) or not is_positive_int(total):
-        raise BudgetFileError(f"budget file {path} needs a positive integer 'max_total_chars'")
-    return AgentBudget(root=root, max_chars=cap.max_chars, max_total_chars=total)
-
-
-def measure_agents(root: Path) -> list[AgentDescription]:
-    """Measure every `<root>/*.md` with a usable `description`. Sorted by name."""
-    agents: list[AgentDescription] = []
-    for agent_md in sorted(root.glob("*.md")):
-        try:
-            frontmatter = extract_frontmatter(agent_md.read_text(encoding="utf-8"))
-        except OSError:
-            continue
-        description = (frontmatter or {}).get("description")
-        if not isinstance(description, str) or not description:
-            continue
-        name = (frontmatter or {}).get("name")
-        agents.append(
-            AgentDescription(
-                name=name if isinstance(name, str) and name else agent_md.stem,
-                chars=len(description),
-                fingerprint=cap_check.fingerprint(description),
-            )
-        )
-    return agents
-
-
-@dataclass(frozen=True)
-class BudgetResult:
+class BudgetResult(NamedTuple):
     """The agent corpus measured against its budget."""
 
     budget: AgentBudget
-    agents: tuple[AgentDescription, ...]
+    agents: list[AgentDescription]
     cap: cap_check.CapResult
 
     @property
@@ -138,46 +96,107 @@ class BudgetResult:
         return sorted(self.agents, key=lambda a: (-a.chars, a.name))[:n]
 
 
-def check_budget(budget: AgentBudget, agents: list[AgentDescription]) -> BudgetResult:
-    """Apply the per-agent cap (nothing grandfathered, ceiling 0) and the total ceiling."""
-    cap = cap_check.check_description_cap(
-        agents, cap_check.DescriptionCap(max_chars=budget.max_chars, grandfathered={}), 0
+# Parse the budget file. Any bad shape raises BudgetFileError.
+def load_agent_budget(path: Path) -> AgentBudget:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        message = f"cannot read budget file {path}: {exc}"
+        raise BudgetFileError(message) from exc
+    fields = require_object("budget file", data)
+    cap = cap_check.parse_description_cap(fields.get("description_cap"))
+    root = fields.get("root")
+    total = fields.get("max_total_chars")
+    if not isinstance(root, str) or not root:
+        message = f"budget file {path} needs a non-empty 'root' string"
+        raise BudgetFileError(message)
+    if not isinstance(total, int) or not is_positive_int(total):
+        message = f"budget file {path} needs a positive integer 'max_total_chars'"
+        raise BudgetFileError(message)
+    return AgentBudget(root=root, max_chars=cap.max_chars, max_total_chars=total)
+
+
+def _measure(agent_md: Path) -> AgentDescription | None:
+    try:
+        text = agent_md.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    fields = extract_frontmatter(text) or {}
+    description = fields.get("description")
+    if not isinstance(description, str) or not description:
+        return None
+    name = fields.get("name")
+    return AgentDescription(
+        name=name if isinstance(name, str) and name else agent_md.stem,
+        chars=len(description),
+        fingerprint=cap_check.fingerprint(description),
     )
-    return BudgetResult(budget=budget, agents=tuple(agents), cap=cap)
 
 
-def to_human(result: BudgetResult, *, top: int) -> str:
-    total = result.total_chars
-    ceiling = result.budget.max_total_chars
-    lines = [
-        f"[{'OK' if result.passed else 'OVER BUDGET'}] {result.budget.root}: "
-        f"{len(result.agents)} agent(s), {total} chars (~{estimate_tokens(total)} est. tokens), "
-        f"ceiling {ceiling} chars (~{estimate_tokens(ceiling)} est. tokens)",
-        f"  per-agent cap {result.budget.max_chars} chars: {result.cap.over_cap} over",
-    ]
-    for v in result.cap.violations[:_VIOLATIONS_SHOWN]:
-        lines.append(f"    {v.name}: {v.chars} chars, {v.chars - result.budget.max_chars} over")
-    hidden = len(result.cap.violations) - _VIOLATIONS_SHOWN
+# Measure every `<root>/*.md` with a usable description, sorted by file name.
+def measure_agents(root: Path) -> list[AgentDescription]:
+    measured = (_measure(agent_md) for agent_md in sorted(root.glob("*.md")))
+    return [agent for agent in measured if agent is not None]
+
+
+# Apply the per-agent cap (nothing grandfathered, ceiling 0) and the total ceiling.
+def check_budget(budget: AgentBudget, agents: list[AgentDescription]) -> BudgetResult:
+    no_grandfather = cap_check.DescriptionCap(max_chars=budget.max_chars, grandfathered={})
+    return BudgetResult(budget, agents, cap_check.check_description_cap(agents, no_grandfather, 0))
+
+
+# Load the budget and measure its root. A relative root resolves against the repo root.
+def _load(path: Path) -> tuple[AgentBudget, list[AgentDescription]]:
+    budget = load_agent_budget(path)
+    root = _REPO_ROOT / budget.root
+    if not root.is_dir():
+        message = f"budget root {budget.root} is not a directory at {root}"
+        raise BudgetFileError(message)
+    agents = measure_agents(root)
+    if not agents:
+        message = f"budget root {budget.root} has no agents with a description"
+        raise BudgetFileError(message)
+    return budget, agents
+
+
+def _fix_lines(max_chars: int) -> list[str]:
+    cut = f"    1. Cut each named description to {max_chars} chars or fewer. {EDIT_HINT}"
+    check = f"    2. Check before you push: `{LOCAL_COMMAND}`"
+    never = "    Never raise `max_total_chars` or `description_cap.max_chars`."
+    return ["  How to fix:", cut, check, never]
+
+
+def to_human(result: BudgetResult, top: int) -> str:
+    total, ceiling = result.total_chars, result.budget.max_total_chars
+    status = "OK" if result.passed else "OVER BUDGET"
+    header = (
+        f"[{status}] {result.budget.root}: {len(result.agents)} agent(s), {total} chars "
+        f"(~{estimate_tokens(total)} est. tokens), ceiling {ceiling} chars "
+        f"(~{estimate_tokens(ceiling)} est. tokens)"
+    )
+    cap_line = f"  per-agent cap {result.budget.max_chars} chars: {result.cap.over_cap} over"
+    lines = [header, cap_line]
+    shown = result.cap.violations[:_VIOLATIONS_SHOWN]
+    lines.extend(
+        f"    {v.name}: {v.chars} chars, {v.chars - result.budget.max_chars} over" for v in shown
+    )
+    hidden = len(result.cap.violations) - len(shown)
     if hidden > 0:
         lines.append(f"    and {hidden} more: add `--output-format json` for the full list")
     if not result.within_total:
         lines.append(f"  total is {total - ceiling} chars over the ceiling; largest descriptions:")
         lines.extend(f"    {a.chars:>5} chars  {a.name}" for a in result.top(top))
     if not result.passed:
-        lines.extend(
-            [
-                "  How to fix:",
-                f"    1. Cut each named description to {result.budget.max_chars} chars or fewer. "
-                f"{EDIT_HINT}",
-                f"    2. Check before you push: `{LOCAL_COMMAND}`",
-                "    Never raise `max_total_chars` or `description_cap.max_chars`.",
-            ]
+        lines.extend(_fix_lines(result.budget.max_chars))
+    elif total < ceiling:
+        lines.append(
+            f"note: ceiling is {ceiling - total} chars above the total. Lower it with `--tighten`."
         )
     return "\n".join(lines)
 
 
-def to_json(result: BudgetResult, *, top: int) -> dict[str, object]:
-    return {
+def render_json(result: BudgetResult, top: int) -> str:
+    payload = {
         "root": result.budget.root,
         "agents": len(result.agents),
         "total_chars": result.total_chars,
@@ -187,59 +206,40 @@ def to_json(result: BudgetResult, *, top: int) -> dict[str, object]:
         "description_cap": cap_check.cap_to_json(result.cap),
         "top": [{"name": a.name, "chars": a.chars} for a in result.top(top)],
     }
+    return json.dumps(payload, indent=2, sort_keys=True)
 
 
-def tighten_file(path: Path, result: BudgetResult) -> bool:
-    """Lower `max_total_chars` to the measured total. Never raises it.
-
-    Returns True when the file changed. The caller refuses a failing tree first.
-    """
+# Lower `max_total_chars` to the measured total. Never raises it. A failing tree is refused.
+def _tighten(path: Path, result: BudgetResult) -> int:
+    if not result.passed:
+        print("error: --tighten needs a passing tree; run without it first", file=sys.stderr)
+        return EXIT_OVER_BUDGET
     data = json.loads(path.read_text(encoding="utf-8"))
-    if result.total_chars >= data["max_total_chars"]:
-        return False
-    data["max_total_chars"] = result.total_chars
-    path.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
-    )
-    return True
+    if result.total_chars < data["max_total_chars"]:
+        data["max_total_chars"] = result.total_chars
+        text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        path.write_text(text, encoding="utf-8", newline="\n")
+        print(f"tightened {path}: max_total_chars is now {result.total_chars}")
+    else:
+        print(f"{path} already at the measured total of {result.total_chars} chars")
+    return EXIT_OK
 
 
 def run_budget_file(
     path: Path, *, top: int = 10, output_format: str = "human", tighten: bool = False
 ) -> int:
-    """Gate the agent root named in a budget file. A relative root resolves against the repo."""
     try:
-        budget = load_agent_budget(path)
-        root = _REPO_ROOT / budget.root
-        if not root.is_dir():
-            raise BudgetFileError(f"budget root {budget.root} is not a directory at {root}")
-        agents = measure_agents(root)
-        if not agents:
-            raise BudgetFileError(f"budget root {budget.root} has no agents with a description")
+        budget, agents = _load(path)
     except BudgetFileError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
     result = check_budget(budget, agents)
     if tighten:
-        if not result.passed:
-            print("error: --tighten needs a passing tree; run without it first", file=sys.stderr)
-            return EXIT_OVER_BUDGET
-        changed = tighten_file(path, result)
-        print(
-            f"tightened {path}: max_total_chars is now {result.total_chars}"
-            if changed
-            else f"{path} already at the measured total of {result.total_chars} chars"
-        )
-        return EXIT_OK
+        return _tighten(path, result)
     if output_format == "json":
-        print(json.dumps(to_json(result, top=top), indent=2, sort_keys=True))
+        print(render_json(result, top))
     else:
-        print(to_human(result, top=top), file=sys.stdout if result.passed else sys.stderr)
-        if result.passed and result.total_chars < budget.max_total_chars:
-            print(
-                f"note: ceiling is {budget.max_total_chars - result.total_chars} chars above "
-                f"the total. Lower it with `{LOCAL_COMMAND} --tighten`."
-            )
+        print(to_human(result, top), file=sys.stdout if result.passed else sys.stderr)
     return EXIT_OK if result.passed else EXIT_OVER_BUDGET
 
 
