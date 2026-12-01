@@ -11,8 +11,7 @@ import hashlib
 import json
 import posixpath
 import re
-from collections.abc import Iterable
-from dataclasses import dataclass
+from typing import TYPE_CHECKING, NamedTuple
 
 from .classifier import SHELL_TOOLS, FailureEvent
 from .command_shape import _without_heredoc_bodies, shell_write_targets
@@ -30,9 +29,11 @@ from .workarounds import (
     redact_text,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
-@dataclass(frozen=True)
-class InlineScriptGroup:
+
+class InlineScriptGroup(NamedTuple):
     """An inline program seen ``count`` times, grouped by normalized body hash."""
 
     interpreter: str
@@ -42,8 +43,7 @@ class InlineScriptGroup:
     first_index: int
 
 
-@dataclass(frozen=True)
-class ScratchScript:
+class ScratchScript(NamedTuple):
     """A script file written under a scratch path, and how often it was used.
 
     ``references`` counts later shell or code-tool calls that name the file's
@@ -56,8 +56,7 @@ class ScratchScript:
     first_index: int
 
 
-@dataclass(frozen=True)
-class ScriptInventory:
+class ScriptInventory(NamedTuple):
     inline: tuple[InlineScriptGroup, ...]
     scratch: tuple[ScratchScript, ...]
 
@@ -159,11 +158,13 @@ def _command_interpreter(segment: str) -> str | None:
     Returns:
         The interpreter that is the command word of ``segment``, else None.
     """
-    for word in _SHELL_WORD.findall(segment):
-        if _ASSIGNMENT.fullmatch(word) or word in _LEADERS:
-            continue
-        return _interpreter(word)
-    return None
+    words = (
+        word
+        for word in _SHELL_WORD.findall(segment)
+        if not (_ASSIGNMENT.fullmatch(word) or word in _LEADERS)
+    )
+    first = next(words, None)
+    return _interpreter(first) if first else None
 
 
 def _line_interpreter(prefix: str, tail: str) -> str | None:
@@ -175,13 +176,9 @@ def _line_interpreter(prefix: str, tail: str) -> str | None:
         The interpreter that reads a heredoc: the command word before ``<<``, else after a pipe.
     """
     found = _command_interpreter(_SEPARATOR.split(prefix)[-1])
-    if found:
-        return found
     for piped in tail.split("|")[1:]:
-        found = _command_interpreter(piped)
-        if found:
-            return found
-    return None
+        found = found or _command_interpreter(piped)
+    return found
 
 
 def _heredoc_programs(command: str) -> list[tuple[str, str]]:
@@ -230,12 +227,10 @@ def _code_tool_input(event: FailureEvent) -> tuple[str, str] | None:
         data = json.loads(event.input)
     except ValueError:
         return None
-    if not isinstance(data, dict):
-        return None
-    language, code = data.get("language"), data.get("code")
-    if isinstance(language, str) and isinstance(code, str):
-        return language.strip().lower(), code
-    return None
+    fields = data if isinstance(data, dict) else {}
+    language, code = fields.get("language"), fields.get("code")
+    is_text = isinstance(language, str) and isinstance(code, str)
+    return (language.strip().lower(), code) if is_text else None
 
 
 def _command_text(event: FailureEvent) -> str:
@@ -263,11 +258,8 @@ def _event_programs(event: FailureEvent) -> list[tuple[str, str]]:
         return []
     language, code = code_input
     interpreter = _LANGUAGE_NAMES.get(language, language)
-    if interpreter == "shell":
-        embedded = _command_programs(code)
-        if embedded:
-            return embedded
-    return [(interpreter, code)] if len(code.strip()) >= MIN_BODY_CHARS else []
+    embedded = _command_programs(code) if interpreter == "shell" else []
+    return embedded or ([(interpreter, code)] if len(code.strip()) >= MIN_BODY_CHARS else [])
 
 
 def _sample(body: str) -> str:
@@ -275,11 +267,15 @@ def _sample(body: str) -> str:
     return _snippet(" | ".join(lines[:SAMPLE_MAX_LINES]), SAMPLE_MAX_CHARS)
 
 
-@dataclass
 class _Tally:
-    sample: str
-    first_index: int
-    count: int = 0
+    """Running count of one inline program, with its first body and position."""
+
+    __slots__ = ("body", "count", "first_index")
+
+    def __init__(self, body: str, first_index: int) -> None:
+        self.body = body
+        self.first_index = first_index
+        self.count = 0
 
 
 def _inline_groups(events: list[FailureEvent]) -> list[InlineScriptGroup]:
@@ -287,12 +283,9 @@ def _inline_groups(events: list[FailureEvent]) -> list[InlineScriptGroup]:
     for index, event in enumerate(events):
         for interpreter, body in _event_programs(event):
             digest = hashlib.sha256(_normalize(body).encode("utf-8", "replace")).hexdigest()[:12]
-            key = (interpreter, digest)
-            if key not in tallies:
-                tallies[key] = _Tally(_sample(body), index)
-            tallies[key].count += 1
+            tallies.setdefault((interpreter, digest), _Tally(body, index)).count += 1
     return [
-        InlineScriptGroup(interpreter, digest, tally.count, tally.sample, tally.first_index)
+        InlineScriptGroup(interpreter, digest, tally.count, _sample(tally.body), tally.first_index)
         for (interpreter, digest), tally in tallies.items()
         if tally.count >= MIN_GROUP_COUNT
     ]

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from typing import NamedTuple
 
 HIT = "Hit"
 DID_INSTEAD = "Did instead"
@@ -21,8 +21,7 @@ _STAGE_DID = 2
 _STAGE_DONE = 3
 
 
-@dataclass
-class _Field:
+class _Field(NamedTuple):
     label: str
     value: str
     line: int
@@ -36,10 +35,8 @@ def _fields(text: str) -> list[_Field]:
     """
     lines = text.splitlines()
     fields: list[_Field] = []
-    for number, line in enumerate(lines):
-        match = _LABEL_LINE.match(line)
-        if match is None:
-            continue
+    labelled = [(n, m) for n, line in enumerate(lines) if (m := _LABEL_LINE.match(line))]
+    for number, match in labelled:
         parts = [match.group(2)]
         follow_at = number + 1
         while follow_at < len(lines):
@@ -84,10 +81,10 @@ def validate_friction_block(text: str) -> list[str]:
     for field in _fields(text):
         problems.extend(_value_problems(field))
         if field.label == HIT:
-            if stage in (_STAGE_HIT, _STAGE_DID):
+            if stage in {_STAGE_HIT, _STAGE_DID}:
                 problems.append(f'line {hit_line}: "{HIT}:" is not followed by {_missing(stage)}')
             stage, hit_line = _STAGE_HIT, field.line
-        elif stage in (_STAGE_NONE, _STAGE_DONE):
+        elif stage in {_STAGE_NONE, _STAGE_DONE}:
             problems.append(f'line {field.line}: "{field.label}:" has no preceding "{HIT}:"')
         elif field.label == DID_INSTEAD:
             if stage == _STAGE_DID:
@@ -99,6 +96,6 @@ def validate_friction_block(text: str) -> list[str]:
                     f'line {field.line}: "{PERMANENT_FIX}:" comes before "{DID_INSTEAD}:"'
                 )
             stage = _STAGE_DONE
-    if stage in (_STAGE_HIT, _STAGE_DID):
+    if stage in {_STAGE_HIT, _STAGE_DID}:
         problems.append(f'line {hit_line}: "{HIT}:" is not followed by {_missing(stage)}')
     return problems

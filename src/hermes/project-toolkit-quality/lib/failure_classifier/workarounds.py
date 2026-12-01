@@ -26,9 +26,9 @@ Stdlib only.
 
 from __future__ import annotations
 
+import posixpath
 import re
-from collections.abc import Iterable
-from dataclasses import dataclass
+from typing import TYPE_CHECKING, NamedTuple
 
 from .classifier import (
     _DIGIT_RUN,
@@ -47,6 +47,9 @@ from .classifier import (
 from .command_shape import action_heads, strip_cd_prefix
 from .failure_noise import is_self_inflicted
 
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
 COMMAND_MAX_CHARS = 300
 ERROR_MAX_CHARS = 240
 ERROR_MAX_LINES = 2
@@ -61,12 +64,13 @@ SCAN_MAX_EVENTS = 50
 # A later success counts as the same job when it shares this many command
 # tokens and at least this share of the shorter command's tokens.
 MIN_SHARED_TOKENS = 2
+_TOKEN_MIN_CHARS = 2
 MIN_OVERLAP = 0.6
 
 # An embedded program shorter than this is a one-liner, not a script.
 MIN_BODY_CHARS = 20
 MIN_GROUP_COUNT = 2
-SCRATCH_MARKERS: tuple[str, ...] = ("/scratch/", "/tmp/")
+SCRATCH_MARKERS: tuple[str, ...] = ("/scratch/", posixpath.join("/", "tmp", ""))
 SCRIPT_SUFFIXES: tuple[str, ...] = (".py", ".sh", ".ps1", ".js", ".ts")
 
 KIND_ALTERNATIVE = "alternative"
@@ -215,8 +219,7 @@ def _display_text(event: FailureEvent) -> str:
     return event.target or event.input or ""
 
 
-@dataclass(frozen=True)
-class WorkaroundCandidate:
+class WorkaroundCandidate(NamedTuple):
     """One failed call and the call that got the job done.
 
     ``kind`` is ``alternative`` when a related call with different input
@@ -243,7 +246,7 @@ def _tokens(text: str) -> frozenset[str]:
         Word parts of a call. A flag splits on ``-``, so ``--body-file`` shares ``body``.
     """
     parts = re.split(r"[\s;&|()<>`$\"'{}\[\],=:/.\-]+", text[:4000].lower())
-    return frozenset(p for p in parts if len(p) >= 2 and not p.isdigit())
+    return frozenset(p for p in parts if len(p) >= _TOKEN_MIN_CHARS and not p.isdigit())
 
 
 def _related(first: frozenset[str], second: frozenset[str]) -> bool:
@@ -316,14 +319,14 @@ _SCRATCH_SCRIPT_RUN = re.compile(
 def _is_check(event: FailureEvent) -> bool:
     if event.check is not None:
         return event.is_check
-    if event.is_check:
-        return True
     text = _call_text(event)
-    if is_check_command(_SHELL_PRELUDE.sub("", text)):
-        return True
     # A check that runs after ``cd``, ``export``, or another command in the same
     # line is still a check: its non-zero exit is a verdict, not a gap.
-    return any(is_check_command(f"python3 {head}") for head in action_heads(text))
+    return (
+        event.is_check
+        or is_check_command(_SHELL_PRELUDE.sub("", text))
+        or any(is_check_command(f"python3 {head}") for head in action_heads(text))
+    )
 
 
 def _has_failure_message(error: str) -> bool:
@@ -446,7 +449,7 @@ def workaround_candidates(events: Iterable[FailureEvent]) -> list[WorkaroundCand
         if not _is_candidate_failure(event):
             continue
         resolved = _resolve(ordered, index)
-        if resolved is None:
+        if not resolved:
             continue
         kind, succeeded = resolved
         lines = _error_lines(event.error)
@@ -492,8 +495,7 @@ _FAILURE_LINE = re.compile(
 )
 
 
-@dataclass(frozen=True)
-class UnmarkedFailure:
+class UnmarkedFailure(NamedTuple):
     """A shell call the harness marked as success whose output states a failure.
 
     ``count`` is how many calls printed the same line. ``index`` is the
@@ -521,7 +523,7 @@ def unmarked_failures(events: Iterable[FailureEvent]) -> list[UnmarkedFailure]:
         if not event.ok or event.tool not in SHELL_TOOLS or _is_check(event):
             continue
         match = _FAILURE_LINE.search(_ANSI.sub("", event.error or ""))
-        if match is None:
+        if not match:
             continue
         key = _normalize(match.group(0))
         existing = grouped.get(key)

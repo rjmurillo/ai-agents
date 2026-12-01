@@ -29,6 +29,8 @@ CONVERSATION_TYPES = frozenset({"assistant", "user"})
 _INTEGER = re.compile(r"[+-]?[0-9]+")
 # A positive threshold too long to parse safely means "practically never".
 MAX_THRESHOLD = 10**18
+# One conversation record from the transcript, decoded JSON.
+ConversationRecord = Mapping[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +80,7 @@ def friction_tier(score: int, threshold: int) -> int:
     return tier
 
 
-def keeps_record(record: Mapping[str, Any]) -> bool:
+def keeps_record(record: ConversationRecord) -> bool:
     """True for a non-sidechain conversation record, the only kind the score reads.
 
     Returns:
@@ -88,7 +90,7 @@ def keeps_record(record: Mapping[str, Any]) -> bool:
 
 
 def collect_record(
-    kept: MutableSequence[Mapping[str, Any]], record: Mapping[str, Any], cap: int
+    kept: MutableSequence[ConversationRecord], record: ConversationRecord, cap: int
 ) -> int:
     """Append a scorable record to ``kept``. Returns 1 when ``cap`` dropped it, else 0.
 
@@ -143,7 +145,7 @@ def friction_marker_body(friction: Friction, version: int) -> dict[str, int]:
     return {"v": version, **asdict(friction)}
 
 
-def compute_friction(records: Iterable[Mapping[str, Any]], threshold: int) -> Friction:
+def compute_friction(records: Iterable[ConversationRecord], threshold: int) -> Friction:
     """Score collected conversation records and derive the FrictionTier.
 
     Returns:
@@ -178,7 +180,7 @@ def build_friction_message(friction: Friction, prefix: str) -> str:
 
 
 def build_friction_nudge(
-    friction: Friction, prefix: str, records: Iterable[Mapping[str, Any]]
+    friction: Friction, prefix: str, records: Iterable[ConversationRecord]
 ) -> str:
     """The friction message, plus a workaround candidate count when it is not 0.
 
@@ -192,6 +194,7 @@ def build_friction_nudge(
     text = build_friction_message(friction, prefix)
     try:
         count = len(workaround_candidates(events_from_records(tuple(records))))
-    except Exception:  # fail-open: a broken finder must not cost the nudge
+    except (ArithmeticError, LookupError, TypeError, ValueError, AttributeError, RuntimeError):
+        # fail-open: a broken finder must not cost the nudge
         return text
     return f"{text} Workaround candidates, not confirmed: {count}." if count > 0 else text

@@ -137,7 +137,7 @@ def _interpreter_head(words: list[str], index: int) -> str | None:
     following = words[index + 1] if index + 1 < len(words) else ""
     script, _ = _first_plain(words, index + 1)
     # ``python -c``, ``python -`` and ``python <<EOF`` run an inline program.
-    if following in ("-c", "-e", "-") or not script or script.startswith(_QUOTE_MARK):
+    if following in {"-c", "-e", "-"} or not script or script.startswith(_QUOTE_MARK):
         return None
     target = posixpath.basename(script)
     if target in _LAUNCHERS:
@@ -190,10 +190,11 @@ def action_heads(command: str) -> frozenset[str]:
     heads: set[str] = set()
     for segment in _SEGMENT_SPLIT.split(text)[: HEADS_MAX * 4]:
         head = _segment_head(segment)
-        if head and head not in _VIEWERS:
-            heads.add(head)
-            if len(heads) >= HEADS_MAX:
-                break
+        if not head or head in _VIEWERS:
+            continue
+        heads.add(head)
+        if len(heads) >= HEADS_MAX:
+            break
     return frozenset(heads)
 
 

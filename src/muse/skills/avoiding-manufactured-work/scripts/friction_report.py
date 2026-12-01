@@ -286,8 +286,8 @@ def render_candidates(
         payload = {
             "events": len(events),
             "failed": _failed_count(events),
-            "candidates": [dataclasses.asdict(c) for c in candidates],
-            "unmarked": [dataclasses.asdict(u) for u in unmarked],
+            "candidates": [c._asdict() for c in candidates],
+            "unmarked": [u._asdict() for u in unmarked],
         }
         return json.dumps(payload, indent=2)
     parts = [candidate_block(candidate) for candidate in candidates]
@@ -318,10 +318,8 @@ def render_scripts(
             "repository_root": redact_text(where.root) if where.root else None,
             "script_location": path,
             "script_location_status": where.status,
-            "inline": [dataclasses.asdict(g) | {"script_location": path} for g in inventory.inline],
-            "scratch": [
-                dataclasses.asdict(s) | {"script_location": path} for s in inventory.scratch
-            ],
+            "inline": [g._asdict() | {"script_location": path} for g in inventory.inline],
+            "scratch": [s._asdict() | {"script_location": path} for s in inventory.scratch],
         }
         return json.dumps(payload, indent=2)
     if not has_programs:

@@ -150,9 +150,6 @@ def _load_classifier() -> ModuleType | None:
     """Import the shared classifier from ``<root>/lib``, or None when absent.
 
     The path comes from this file's own location, never an env var (AC-22).
-
-    Returns:
-        Import the shared classifier from ``<root>/lib``, or None when absent.
     """
     lib_dir = str(Path(__file__).resolve().parents[2] / "lib")
     if os.path.isdir(lib_dir) and lib_dir not in sys.path:
@@ -189,11 +186,7 @@ class ScanResult:
 
 
 def read_payload(stream: IO[str]) -> dict[str, Any] | None:
-    """Return the Stop payload object, or None when absent or malformed.
-
-    Returns:
-        The Stop payload object, or None when absent or malformed.
-    """
+    """Return the Stop payload object, or None when absent or malformed."""
     try:
         raw = stream.read(MAX_STDIN_BYTES + 1)
         if len(raw.encode("utf-8", errors="replace")) > MAX_STDIN_BYTES:
@@ -205,11 +198,7 @@ def read_payload(stream: IO[str]) -> dict[str, Any] | None:
 
 
 def is_human_turn(record: Mapping[str, Any]) -> bool:
-    """Select a human-typed turn on positive evidence only.
-
-    Returns:
-        True when the record is a human-typed turn.
-    """
+    """Select a human-typed turn on positive evidence only."""
     if record.get("type") != "user":
         return False
     if "toolUseResult" in record or record.get("isMeta") or record.get("isSidechain"):
@@ -221,11 +210,7 @@ def is_human_turn(record: Mapping[str, Any]) -> bool:
 
 
 def human_text(record: Mapping[str, Any]) -> str:
-    """Return the leading text of a human turn, bounded to MAX_TURN_CHARS.
-
-    Returns:
-        The leading text of a human turn, bounded to MAX_TURN_CHARS.
-    """
+    """Return the leading text of a human turn, bounded to MAX_TURN_CHARS."""
     message = record.get("message")
     content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, list):
@@ -239,11 +224,7 @@ def human_text(record: Mapping[str, Any]) -> str:
 
 
 def classify(text: str) -> tuple[bool, bool]:
-    """Return (is_correction, is_praise_or_preference) for one human turn.
-
-    Returns:
-        (is_correction, is_praise_or_preference) for one human turn.
-    """
+    """Return (is_correction, is_praise_or_preference) for one human turn."""
     return (
         any(p.search(text) for p in HIGH_PATTERNS),
         any(p.search(text) for p in MED_PATTERNS),
@@ -256,9 +237,6 @@ def open_transcript(raw_path: str) -> IO[str] | None:
     Opens first and checks the open descriptor, so a path swapped for a FIFO
     between a check and the open cannot block the hook. O_NONBLOCK keeps a
     swapped-in FIFO from blocking the open itself.
-
-    Returns:
-        Open a regular, size-capped transcript, or return None.
     """
     path = Path(raw_path).resolve()
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
@@ -303,9 +281,6 @@ def scan_transcript(
 
     With ``collect`` the decoded conversation records are kept, up to
     MAX_FRICTION_RECORDS, for the friction branch.
-
-    Returns:
-        Stream the transcript once, stopping at the time or byte budget.
     """
     deadline = clock() + budget
     counts = dict.fromkeys(
@@ -371,50 +346,30 @@ def _scan_line(
 
 
 def has_signal(result: ScanResult) -> bool:
-    """Apply the reflect thresholds: at least 1 HIGH or 2 MED.
-
-    Returns:
-        True when the signal counts meet the reflect thresholds.
-    """
+    """Apply the reflect thresholds: at least 1 HIGH or 2 MED."""
     return result.high >= 1 or result.med >= MED_THRESHOLD
 
 
 def signal_hash(result: ScanResult) -> str:
-    """Hash of the signal set, so a changed set earns a new nudge.
-
-    Returns:
-        A short hash of the signal set.
-    """
+    """Hash of the signal set, so a changed set earns a new nudge."""
     return hashlib.sha256(f"{result.high}:{result.med}".encode()).hexdigest()[:16]
 
 
 def claim_marker(directory: Path, session_id: str, result: ScanResult) -> bool:
-    """Atomically claim the (session, signal set) correction marker.
-
-    Returns:
-        True when this call created the marker, False when it already existed.
-    """
+    """Atomically claim the (session, signal set) correction marker."""
     body = {"v": MARKER_VERSION, "high": result.high, "med": result.med}
     return claim(directory, f"{session_id}.{signal_hash(result)}.json", body)
 
 
 def claim_friction_marker(directory: Path, session_id: str, friction: Friction) -> bool:
-    """Atomically claim the (session, tier) friction marker. Body: counts only.
-
-    Returns:
-        True when this call created the marker, False when it already existed.
-    """
+    """Atomically claim the (session, tier) friction marker. Body: counts only."""
     fc = failure_classifier
     name = fc.friction_marker_name(session_id, friction.tier, MARKER_VERSION)
     return claim(directory, name, fc.friction_marker_body(friction, MARKER_VERSION))
 
 
 def build_message(result: ScanResult) -> str:
-    """Counts and the skill name only. Never quotes transcript text.
-
-    Returns:
-        The nudge text, counts and skill name only.
-    """
+    """Counts and the skill name only. Never quotes transcript text."""
     return (
         f"{HOOK_NAME}: this session holds {result.high} correction and "
         f"{result.med} praise or preference signal(s). "
@@ -423,11 +378,7 @@ def build_message(result: ScanResult) -> str:
 
 
 def status_line(result: ScanResult, outcome: str, note: str = "") -> str:
-    """Examined counts beside findings (ci-scripts MUST-12).
-
-    Returns:
-        The status line text.
-    """
+    """Examined counts beside findings (ci-scripts MUST-12)."""
     cut = f", scan truncated at {result.stopped_on} budget" if result.stopped_on else ""
     return (
         f"{HOOK_NAME}: {result.lines_scanned} lines scanned, {result.user_records} user records, "
@@ -452,11 +403,7 @@ def run(
     clock: Callable[[], float] = time.monotonic,
     now: Callable[[], float] = time.time,
 ) -> int:
-    """Run one Stop event. Always returns 0.
-
-    Returns:
-        Always 0, the process exit code.
-    """
+    """Run one Stop event. Always returns 0."""
     if is_off(env):
         return 0  # AC-12, AC-20: off is checked before any read or write
     fc = failure_classifier
@@ -492,11 +439,7 @@ def run(
 def _friction(
     fc: ModuleType | None, result: ScanResult, threshold: int | None
 ) -> tuple[Friction | None, str]:
-    """Score friction; any classifier error skips friction and keeps correction.
-
-    Returns:
-        The friction result, or None, and the skip reason.
-    """
+    """Score friction; any classifier error skips friction and keeps correction."""
     if fc is None or threshold is None or result.collect_failed:
         return None, ", friction skipped: classifier unavailable"
     try:
@@ -545,11 +488,7 @@ def _nudge_once(
 
 
 def main() -> int:
-    """Entry point. Any internal error exits 0.
-
-    Returns:
-        Always 0, the process exit code.
-    """
+    """Entry point. Any internal error exits 0."""
     try:
         return run(sys.stdin, sys.stdout, sys.stderr, os.environ)
     except Exception as exc:  # fail-open: a crashing Stop hook must not trap the session

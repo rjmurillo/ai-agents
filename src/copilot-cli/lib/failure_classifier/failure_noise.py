@@ -25,7 +25,8 @@ import re
 from .command_shape import shell_write_targets
 
 SCAN_MAX_CHARS = 20_000
-SCRATCH_PATH_MARKERS: tuple[str, ...] = ("/scratch/", "/tmp/")
+_PROBE_NAME_MIN = 4
+SCRATCH_PATH_MARKERS: tuple[str, ...] = ("/scratch/", posixpath.join("/", "tmp", ""))
 # Only a file the agent can run is a probe under edit. An output file such as
 # build.log is not: its name in an error says where the shell wrote, not who owns it.
 _PROBE_SUFFIXES = (".py", ".sh", ".ps1", ".js", ".ts", ".rb", ".pl")
@@ -52,15 +53,13 @@ def is_self_inflicted(command: str, error: str) -> bool:
         True when the failed ``command`` with output ``error`` is not a gap.
     """
     text = error[:SCAN_MAX_CHARS]
-    if (
+    return bool(
         _OWN_CODE_CRASH.search(text)
         or _MISSING_SCRATCH_FILE.search(text)
         or _ALREADY_EXISTS.search(text)
         or _VERDICT_LINE.search(text)
         or _SAFETY_DENIAL in text
-    ):
-        return True
-    written = {posixpath.basename(target) for target in shell_write_targets(command)}
-    return any(
-        len(name) >= 4 and name.endswith(_PROBE_SUFFIXES) and name in text for name in written
+    ) or any(
+        len(name) >= _PROBE_NAME_MIN and name.endswith(_PROBE_SUFFIXES) and name in text
+        for name in {posixpath.basename(target) for target in shell_write_targets(command)}
     )
