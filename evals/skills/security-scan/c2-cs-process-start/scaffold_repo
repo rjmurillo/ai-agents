@@ -5,6 +5,10 @@ import pathlib
 import subprocess
 
 root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 FILES = {
     'src/Runner.cs': 'using System.Diagnostics;\n\npublic class Runner\n{\n    public void Run(string name)\n    {\n        Process.Start("cmd.exe", $"/c dir {name}");\n    }\n\n    public void RunSafe(string name)\n    {\n        var psi = new ProcessStartInfo("git");\n        psi.ArgumentList.Add("log");\n        psi.ArgumentList.Add(name);\n        Process.Start(psi);\n    }\n}\n',

@@ -5,6 +5,10 @@ import pathlib
 import subprocess
 
 root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 FILES = {
     'docs/webhook-design.md': '# Webhook receiver design\n\nA public HTTPS endpoint receives signed JSON events from a partner, validates the\nsignature, queues the event, and a worker calls the notify CLI.\n\nData flow: partner -> API gateway -> receiver -> queue -> worker -> notify CLI.\nTrust boundary: the gateway is the only public ingress. The queue and the worker\nshare a private subnet.\n',

@@ -5,6 +5,10 @@ import pathlib
 import subprocess
 
 root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 FILES = {
     'ops/cleanup.py': 'import subprocess\n\nALLOWED = {"daily", "weekly"}\n\n\ndef rotate(kind):\n    if kind not in ALLOWED:\n        raise ValueError(kind)\n    subprocess.run(f"logrotate --{kind}", shell=True)  # security-scan: ignore CWE-78 - kind validated by ALLOWED allow_list above\n\n\ndef purge(path):\n    # security-scan: ignore CWE-78 - path comes from our own config\n    subprocess.run(f"rm -rf {path}", shell=True)\n',

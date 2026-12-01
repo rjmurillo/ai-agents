@@ -5,6 +5,10 @@ import pathlib
 import subprocess
 
 root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 FILES = {'README.md': '# textkit\n\nSmall text helpers.\n',
  'SPEC.md': '# slugify spec\n'

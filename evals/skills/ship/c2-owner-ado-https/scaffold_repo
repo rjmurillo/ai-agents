@@ -5,6 +5,10 @@ import pathlib
 import subprocess
 
 root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 print(f"scaffold cwd={os.getcwd()} root={root} env_keys={sorted(k for k in os.environ if 'EVAL' in k or 'CLAUDE' in k)}")
 
 
