@@ -68,7 +68,7 @@ def _read_scenarios(path: Path) -> list[dict[str, JsonValue]]:
 
     Raises:
         ConversionError: The file is unreadable, is not an object with a `scenarios` list,
-            or carries keys other than `scenarios`.
+            carries keys other than `scenarios`, or holds a scenario that is not an object.
     """
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -81,6 +81,10 @@ def _read_scenarios(path: Path) -> list[dict[str, JsonValue]]:
     extra = set(data) - {"scenarios"}
     if extra:
         msg = f"{path.name}: unknown file keys {sorted(extra)}"
+        raise ConversionError(msg)
+    bad = [i for i, row in enumerate(data["scenarios"]) if not isinstance(row, dict)]
+    if bad:
+        msg = f"{path.name}: scenarios {bad} are not objects"
         raise ConversionError(msg)
     return list(data["scenarios"])
 

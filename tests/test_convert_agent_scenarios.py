@@ -162,6 +162,7 @@ def test_unknown_scenario_key_fails_closed_and_writes_nothing(
         (json.dumps({"scenarios": [], "x": 1}), "unknown file keys ['x']"),
         ("not json", "cannot read"),
         (json.dumps({"rows": []}), "expected an object with a 'scenarios' list"),
+        (json.dumps({"scenarios": [{"id": "S1"}, "S2", None]}), "scenarios [1, 2] are not objects"),
     ],
 )
 def test_a_bad_mapped_source_fails_closed_and_writes_nothing(

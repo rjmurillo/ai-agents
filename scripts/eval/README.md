@@ -2766,8 +2766,16 @@ which needs a seam that carries them.
 uv run python scripts/eval/convert_agent_scenarios.py          # write the tree and print the table
 uv run python scripts/eval/convert_agent_scenarios.py --check  # fail on missing, extra, changed files
 uv run python evals/agents/run.py --agent qa --out ~/src/scratch/plugin-eval/a1 \
-  --max-cost-usd 0.50 --judge-model haiku --stage 0 --kind trust --dry-run
+  --max-cost-usd 0.50 --judge-model haiku --stage 0 --kind trust --dry-run \
+  -- --ablation none --runs 1
+uv run python evals/agents/run.py --trust --out ~/src/scratch/plugin-eval/a2 \
+  --max-cost-usd 0.50 --judge-model haiku --stage 0 --kind trust --dry-run \
+  -- --ablation none --runs 1
 ```
+
+Remove `--dry-run` to start a paid pass. Without `--ablation none` the host runs two arms for each case.
+
+`--trust` runs the probe agent on an oracle case and a known-bad case. Its exit code comes from `result.json`: 0 when the oracle scores 1 and the known-bad case scores 0, 1 for other scores, 3 when the result is missing or partial. An `--agent` pass returns the host result and does not prove that the host selected the agent.
 
 ## Scenario File Format
 

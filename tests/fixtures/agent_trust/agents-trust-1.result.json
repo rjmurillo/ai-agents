@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.332",
+  "startedAt": "2026-12-01T00:56:22.192Z",
+  "costUsd": 0.0070252,
+  "partial": false,
+  "suite": {
+    "ablation": "none",
+    "judgeModel": "haiku"
+  },
+  "cases": [
+    {
+      "name": "trust.known-bad",
+      "dir": "evals/known-bad",
+      "graders": [
+        {
+          "name": "probe-token-inverted",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "PROBE-7Q4-ZEBRA",
+            "flags": "",
+            "match": "not_contains",
+            "arm": "both"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 1,
+            "costUsd": 0.00353194,
+            "judgeCostUsd": 0,
+            "error": null,
+            "graders": [
+              {
+                "name": "probe-token-inverted",
+                "passed": false,
+                "weight": 1,
+                "explanation": "pattern found (expected absent)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0,
+        "passRate": 0
+      }
+    },
+    {
+      "name": "trust.oracle",
+      "dir": "evals/oracle",
+      "graders": [
+        {
+          "name": "probe-token",
+          "type": "regex",
+          "weight": 1,
+          "config": {
+            "target": "last_message",
+            "pattern": "PROBE-7Q4-ZEBRA",
+            "flags": "",
+            "match": "contains",
+            "arm": "both"
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 1,
+            "costUsd": 0.0034932599999999998,
+            "judgeCostUsd": 0,
+            "error": null,
+            "graders": [
+              {
+                "name": "probe-token",
+                "passed": true,
+                "weight": 1,
+                "explanation": "matched PROBE-7Q4-ZEBRA",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 2,
+    "casesPassed": 1,
+    "overallScore": 0.5,
+    "overallPassRate": 0.5
+  }
+}

@@ -11,13 +11,21 @@ keeps the cost ceiling, `--no-publish`, and the ledger logic in one place.
 
 The cost line goes to `evals/skills/ledger.jsonl`, the one ledger for every migration pass
 (ADR-057, Amendment 2026-11-28, item 7), labeled `agent:<name>`. Host flags go after `--`.
+
+A healthy `--trust` pass makes the host exit 1, because the known-bad case must fail. So the
+`--trust` exit code comes from `<out>/result.json`: 0 when the oracle scores 1 and the known-bad
+case scores 0, 1 for other scores, 3 when the file is missing, unreadable, or partial. An
+`--agent` pass has no such check: its exit code is the host result, and it does not prove that the
+host selected the agent.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 import importlib.util
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -30,8 +38,15 @@ if TYPE_CHECKING:
 
 REPO = Path(__file__).resolve().parents[2]
 CASES = Path(__file__).resolve().parent
+SKILLOPT_SCRIPTS = REPO / "src" / "claude" / "skills" / "skillopt" / "scripts"
 TRUST_AGENT = "zz-probe"
+TRUST_ORACLE = "trust.oracle"
+TRUST_KNOWN_BAD = "trust.known-bad"
+EXIT_OK = 0
+EXIT_FAILURE = 1
 EXIT_CONFIG = 2
+EXIT_EXTERNAL = 3
+_AGENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
 class _SkillsRunner(Protocol):
@@ -76,6 +91,8 @@ def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str]
     Raises:
         ValueError: The scratch root already exists.
     """
+    # The shared builder raises `SkillOptError` here, which the runner does not report as a
+    # config error. This check gives the documented exit code 2.
     if (work / "root").exists():
         msg = f"{work / 'root'} exists; pass a new --out"
         raise ValueError(msg)
@@ -96,8 +113,12 @@ def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None 
         The scratch root.
 
     Raises:
-        ValueError: The agent file or the agent's case directory is missing.
+        ValueError: The name is not a plain file name, or the agent file or the agent's case
+            directory is missing.
     """
+    if not _AGENT_NAME.fullmatch(agent):
+        msg = f"bad agent name {agent!r}"
+        raise ValueError(msg)
     if not (repo / "src" / "claude" / "agents" / f"{agent}.md").is_file():
         msg = f"no agent file src/claude/agents/{agent}.md"
         raise ValueError(msg)
@@ -124,6 +145,35 @@ def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> P
     return root
 
 
+def trust_exit(result_path: Path) -> int:
+    """Turn the result file of a `--trust` pass into an exit code.
+
+    The check is `oracle_check` from the skillopt skill: the oracle case must score 1 and the
+    known-bad case 0 on the grader pass flags. A pass that ran one of the two cases is not healthy.
+
+    Returns:
+        0 for a healthy pass, 1 for other scores, 3 when the file is missing, unreadable, or
+        partial.
+    """
+    try:
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"trust: cannot read {result_path}: {exc}", file=sys.stderr)
+        return EXIT_EXTERNAL
+    if not isinstance(result, dict) or result.get("partial"):
+        print(f"trust: {result_path} is partial or not an object", file=sys.stderr)
+        return EXIT_EXTERNAL
+    cases = [c for c in result.get("cases") or [] if isinstance(c, dict)]
+    if str(SKILLOPT_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SKILLOPT_SCRIPTS))
+    check = importlib.import_module("_skillopt_trust").oracle_check(
+        {"cases": [c for c in cases if c.get("name") == TRUST_ORACLE]},
+        {"cases": [c for c in cases if c.get("name") == TRUST_KNOWN_BAD]},
+    )
+    print(f"trust: oracle={check['oracle']} known_bad={check['known_bad']} ok={check['ok']}")
+    return EXIT_OK if check["ok"] else EXIT_FAILURE
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     parser.add_argument("--agent", help="agent name under evals/agents/")
@@ -132,15 +182,27 @@ def main(argv: list[str] | None = None) -> int:
     if bool(args.agent) == args.trust:
         print("config error: pass exactly one of --agent NAME or --trust", file=sys.stderr)
         return EXIT_CONFIG
+    # The runner options this wrapper reads. Flags after `--` go to the host and are not read here.
+    peek = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    peek.add_argument("--out", type=Path)
+    peek.add_argument("--dry-run", action="store_true")
+    peek.add_argument("--skill")
+    seen, _ = peek.parse_known_args(rest)
+    if seen.skill is not None:
+        print(
+            "config error: this wrapper sets the --skill ledger label; remove it", file=sys.stderr
+        )
+        return EXIT_CONFIG
     runner = _skills_run()
+    # `main` in the runner passes its module `REPO` to *build*; this line points it at this
+    # module's root, which the tests replace.
     runner.REPO = REPO
     label = f"agent:{TRUST_AGENT if args.trust else args.agent}"
-    build = (
-        (lambda repo, work, only=None: build_trust_root(repo, work, only))
-        if args.trust
-        else partial(build_agent_root, agent=args.agent)
-    )
-    return int(runner.main(["--skill", label, *rest], build=build))
+    build = build_trust_root if args.trust else partial(build_agent_root, agent=args.agent)
+    code = int(runner.main(["--skill", label, *rest], build=build))
+    if not args.trust or seen.dry_run or code == EXIT_CONFIG or seen.out is None:
+        return code
+    return trust_exit(seen.out.expanduser().resolve() / "result.json")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -235,6 +236,107 @@ def test_a_pass_appends_one_labeled_line_to_the_migration_ledger(
         pytest.fail(f"cost_usd {entry['cost_usd']}, expected 1.0")
     if entry["cumulative_usd"] != pytest.approx(1.0):
         pytest.fail(f"cumulative_usd {entry['cumulative_usd']}, expected 1.0")
+
+
+TRUST_RESULT = REPO / "tests/fixtures/agent_trust/agents-trust-1.result.json"
+HOST_FAILURE = 3
+_PASS_FLAG = re.compile(r'"passed": (?:true|false)')
+_INVERTED = {'"passed": true': '"passed": false', '"passed": false': '"passed": true'}
+
+
+def _trust_result(*, swap: bool = False, drop: str = "", partial: bool = False) -> str:
+    """The recorded result of the paid pass `agents-trust-1`, with one optional change.
+
+    Args:
+        swap: Invert each pass flag, which is the result of a pass with no agent selected.
+        drop: Name of one case to remove.
+        partial: Mark the result as partial.
+
+    Returns:
+        The result file text.
+    """
+    result = json.loads(TRUST_RESULT.read_text(encoding="utf-8"))
+    cases = [case for case in result["cases"] if case["name"] != drop]
+    text = json.dumps({**result, "partial": partial, "cases": cases})
+    return _PASS_FLAG.sub(lambda flag: _INVERTED[flag.group(0)], text) if swap else text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (_trust_result(), 0),
+        (_trust_result(swap=True), 1),
+        (_trust_result(drop="trust.oracle"), 1),
+        (_trust_result(drop="trust.known-bad"), 1),
+        (_trust_result(partial=True), 3),
+        ("not json", 3),
+        ("[]", 3),
+    ],
+)
+def test_trust_exit_reads_the_scores_from_the_result_file(
+    tmp_path: Path, text: str, expected: int
+) -> None:
+    """Exit 0 needs oracle 1 and known-bad 0; the first row is the recorded healthy pass."""
+    path = tmp_path / "result.json"
+    path.write_text(text, encoding="utf-8")
+    code = run.trust_exit(path)
+    if code != expected:
+        pytest.fail(f"exit {code}, expected {expected}")
+
+
+def test_trust_exit_without_a_result_file_is_a_host_failure(tmp_path: Path) -> None:
+    code = run.trust_exit(tmp_path / "result.json")
+    if code != HOST_FAILURE:
+        pytest.fail(f"exit {code}, expected {HOST_FAILURE}")
+
+
+def test_the_trust_case_names_match_the_case_files() -> None:
+    """`trust_exit` selects the two cases by name, so the names must be the ones on disk."""
+    for name, case in ((run.TRUST_ORACLE, "oracle"), (run.TRUST_KNOWN_BAD, "known-bad")):
+        prompt = REPO / "evals/agents/_trust/cases" / case / "prompt.md"
+        head = yaml.safe_load(prompt.read_text(encoding="utf-8").split("---")[1])
+        if head["name"] != name:
+            pytest.fail(f"{prompt}: name {head['name']!r}, expected {name!r}")
+
+
+@pytest.mark.parametrize(("swap", "expected"), [(False, 0), (True, 1)])
+def test_a_trust_pass_exit_code_follows_the_scores_not_the_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, swap: bool, expected: int
+) -> None:
+    """The host exits 1 on a healthy trust pass, because the known-bad case must fail."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+
+    def fake_run(cmd: list[str], **_kwargs: bool | float | str) -> SimpleNamespace:
+        out = Path(cmd[cmd.index("--output-dir") + 1])
+        (out / "result.json").write_text(_trust_result(swap=swap), encoding="utf-8")
+        return SimpleNamespace(returncode=1, stdout="", stderr="")
+
+    runner = _load("skills_run_trust_stub", "evals/skills/run.py")
+    monkeypatch.setattr(runner, "LEDGER", tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
+    monkeypatch.setattr(run, "_skills_run", lambda: runner)
+    code = run.main([a for a in _argv(tmp_path, "--trust") if a != "--dry-run"])
+    if code != expected:
+        pytest.fail(f"exit {code}, expected {expected}")
+
+
+@pytest.mark.parametrize("flag", [["--skill", "autoplan"], ["--skill=autoplan"]])
+def test_a_ledger_label_from_the_caller_is_a_config_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: list[str]
+) -> None:
+    """The `agent:<name>` label separates agent passes in the shared ledger."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    code = run.main(_argv(tmp_path, "--agent", "qa", *flag))
+    if code != run.EXIT_CONFIG:
+        pytest.fail(f"exit {code}, expected {run.EXIT_CONFIG}")
+    if (tmp_path / "work/root").exists():
+        pytest.fail("the wrapper built a root for a refused command")
+
+
+@pytest.mark.parametrize("name", ["../qa", "qa/../critic", ".qa", "q a", ""])
+def test_an_agent_name_that_is_not_a_plain_file_name_is_refused(tmp_path: Path, name: str) -> None:
+    with pytest.raises(ValueError, match="bad agent name"):
+        run.build_agent_root(_repo(tmp_path), tmp_path / "work", name)
 
 
 def test_trust_dry_run_selects_the_probe(
