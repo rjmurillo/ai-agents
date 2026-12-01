@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 RESOURCE = (
     Path(__file__).resolve().parents[3]
     / "src"
@@ -42,35 +44,40 @@ def disallowed_commands(text: str) -> list[str]:
     bad: list[str] = []
     for span in _spans(text):
         first = span.split(" ", 1)[0]
-        if first == "git" and not span.startswith(ALLOWED_GIT):
-            bad.append(span)
-        elif first in OTHER_TOOLS:
+        outside_git = first == "git" and not span.startswith(ALLOWED_GIT)
+        if outside_git or first in OTHER_TOOLS:
             bad.append(span)
     return bad
+
+
+def _expect(condition: bool, message: str) -> None:
+    if not condition:
+        pytest.fail(message)
 
 
 def test_tool_limits_section_names_the_five_commands() -> None:
     text = RESOURCE.read_text(encoding="utf-8")
     section = text.split("## Tool limits", 1)[1].split("\n## ", 1)[0]
     flat = " ".join(section.split())
-    assert "Make no other shell call." in flat
-    for command in ALLOWED_GIT:
-        assert f"`{command}`" in flat, command
+    missing = [c for c in ALLOWED_GIT if f"`{c}`" not in flat]
+    _expect("Make no other shell call." in flat, "the closing rule is missing")
+    _expect(not missing, f"commands missing from Tool limits: {missing}")
 
 
 def test_procedure_runs_only_allowed_commands() -> None:
-    text = RESOURCE.read_text(encoding="utf-8")
-    assert disallowed_commands(text) == []
+    bad = disallowed_commands(RESOURCE.read_text(encoding="utf-8"))
+    _expect(not bad, f"commands outside the allowlist: {bad}")
 
 
-def test_detector_flags_a_write_command() -> None:
-    assert disallowed_commands("Run `git push origin main` now.") == ["git push origin main"]
-
-
-def test_detector_flags_a_non_git_tool() -> None:
-    assert disallowed_commands("Run `gh pr view 1`.") == ["gh pr view 1"]
-
-
-def test_detector_accepts_each_allowed_command() -> None:
-    text = " ".join(f"`{command} x`" for command in ALLOWED_GIT)
-    assert disallowed_commands(text) == []
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Run `git push origin main` now.", ["git push origin main"]),
+        ("Run `gh pr view 1`.", ["gh pr view 1"]),
+        (" ".join(f"`{c} x`" for c in ALLOWED_GIT), []),
+    ],
+)
+def test_detector_classifies_commands(text: str, expected: list[str]) -> None:
+    got = disallowed_commands(text)
+    if got != expected:
+        pytest.fail(f"expected {expected}, got {got}")
