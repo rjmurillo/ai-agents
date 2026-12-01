@@ -20,7 +20,7 @@
 {"id":"R19","kind":"contains","path":".claude/skills/repository-pr-recovery/references/library.md","text":"## Maintenance"},
 {"id":"R20","kind":"path_exists","path":".claude/skills/repository-consumer-proof/SKILL.md"},
 {"id":"R21","kind":"path_exists","path":".claude/skills/repository-pr-recovery/SKILL.md"},
-{"id":"R22","kind":"line_count_at_least","path":"tests/test_run_completion_gate_install.py","min":453},
+{"id":"R22","kind":"line_count_at_least","path":"tests/test_run_completion_gate_install.py","min":454},
 {"id":"R23","kind":"path_exists","path":".claude/skills/repository-completion-proof/scripts/instruments.py"},
 {"id":"R24","kind":"path_exists","path":".claude/skills/github/scripts/pr/check_review_thread_resolution_shas.py"},
 {"id":"R25","kind":"path_exists","path":".claude/skills/github/scripts/pr/test_pr_merge_ready.py"}

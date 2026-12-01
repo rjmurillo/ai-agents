@@ -27,25 +27,31 @@ _RENDERED = [
 _DESCRIPTION_CAP = 200
 
 
+def _require(condition: object, message: object = "") -> None:
+    if not condition:
+        raise AssertionError(str(message))
+
+
 def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
 def _description(template: str) -> str:
     match = re.search(r'^description: "(.*)"$', template, flags=re.MULTILINE)
-    assert match, "the template has no description line"
+    if match is None:
+        raise AssertionError("the template has no description line")
     return match.group(1).replace('\\"', '"')
 
 
 def test_the_retired_skill_leaves_no_tree_behind() -> None:
-    assert not (_ROOT / "src" / "claude" / "skills" / "pr-review").exists()
-    assert not (_ROOT / "templates" / "skills" / "pr-review.SKILL.md.tmpl").exists()
-    assert not (_ROOT / "docs" / "skills" / "pr-review.md").exists()
+    _require(not (_ROOT / "src" / "claude" / "skills" / "pr-review").exists())
+    _require(not (_ROOT / "templates" / "skills" / "pr-review.SKILL.md.tmpl").exists())
+    _require(not (_ROOT / "docs" / "skills" / "pr-review.md").exists())
 
 
 @pytest.mark.parametrize("path", [_REFERENCE, _CONFIG, _TRUST])
 def test_the_moved_files_exist_under_the_parent(path: Path) -> None:
-    assert path.is_file(), f"{path} is missing"
+    _require(path.is_file(), f"{path} is missing")
 
 
 @pytest.mark.parametrize("root", _RENDERED, ids=["claude-install", "copilot-cli"])
@@ -55,67 +61,67 @@ def test_each_rendered_tree_carries_the_moved_files(root: Path) -> None:
         "references/pr-review.md",
         "references/trust-boundary.md",
     ):
-        assert (root / relative).is_file(), f"{root / relative} is missing"
+        _require((root / relative).is_file(), f"{root / relative} is missing")
 
 
 def test_the_dispatcher_default_points_at_the_parent_config() -> None:
     gate = _text(
         _ROOT / "src" / "claude" / "skills" / "github" / "scripts" / "pr" / "run_completion_gate.py"
     )
-    assert "skills/pr-comment-responder/pr-review-config.yaml" in gate
-    assert "skills/pr-review/" not in gate
+    _require("skills/pr-comment-responder/pr-review-config.yaml" in gate)
+    _require("skills/pr-review/" not in gate)
 
 
 def test_the_resolver_in_the_reference_names_the_parent_config() -> None:
     body = _text(_REFERENCE)
-    assert "skills/pr-comment-responder/pr-review-config.yaml" in body
-    assert "skills/pr-review/pr-review-config.yaml" not in body
+    _require("skills/pr-comment-responder/pr-review-config.yaml" in body)
+    _require("skills/pr-review/pr-review-config.yaml" not in body)
 
 
 def test_a_verdict_only_request_skips_the_thread_loop() -> None:
     body = _text(_REFERENCE)
     row = next(line for line in body.splitlines() if line.startswith("| Verdict only"))
-    assert "Step 0, then the Completion Gate" in row
-    assert "Skip Steps 3 to 5" in row
-    assert "Reply to no thread" in row
-    assert "push nothing" in row
-    assert "create no worktree" in row
-    assert "A verdict request alone never starts the thread loop." in body
+    _require("Step 0, then the Completion Gate" in row)
+    _require("Skip Steps 3 to 5" in row)
+    _require("Reply to no thread" in row)
+    _require("push nothing" in row)
+    _require("create no worktree" in row)
+    _require("A verdict request alone never starts the thread loop." in body)
 
 
 def test_one_pr_with_no_verdict_stays_in_the_parent_skill() -> None:
     body = _text(_REFERENCE)
     row = next(line for line in body.splitlines() if line.startswith("| Threads of one PR"))
-    assert "`SKILL.md` only" in row
+    _require("`SKILL.md` only" in row)
 
 
 def test_the_parent_keeps_both_triggers_and_both_exclusions() -> None:
     description = _description(_text(_TEMPLATE))
-    assert "respond to PR comments" in description
-    assert "/pr-review 1234" in description
-    assert "tell me if it can merge" in description
-    assert "pr-autofix" in description
-    assert "(review)" in description
-    assert "pr-review)" not in description, "the description still names the retired skill"
+    _require("Respond to PR review comments" in description)
+    _require("/pr-review 1234" in description)
+    _require("tell me if it can merge" in description)
+    _require("(use pr-autofix)" in description)
+    _require("(use review)" in description)
+    _require("use pr-review" not in description, "the description still names the retired skill")
 
 
 def test_the_parent_description_stays_within_the_cap() -> None:
-    assert len(_description(_text(_TEMPLATE))) <= _DESCRIPTION_CAP
+    _require(len(_description(_text(_TEMPLATE))) <= _DESCRIPTION_CAP)
 
 
 def test_the_parent_skill_routes_to_the_reference() -> None:
     template = _text(_TEMPLATE)
-    assert "[references/pr-review.md](references/pr-review.md)" in template
+    _require("[references/pr-review.md](references/pr-review.md)" in template)
     triggers = template[template.index("## Triggers") :]
-    assert "pr-review 1234" in triggers
+    _require("pr-review 1234" in triggers)
 
 
 def test_the_trust_note_points_at_the_reference() -> None:
-    assert "references/pr-review.md" in _text(_TRUST)
+    _require("references/pr-review.md" in _text(_TRUST))
 
 
 def test_neither_moved_file_has_dashes() -> None:
     for path in (_REFERENCE, _TRUST, _CONFIG):
         body = _text(path)
-        assert chr(0x2014) not in body, path
-        assert chr(0x2013) not in body, path
+        _require(chr(0x2014) not in body, path)
+        _require(chr(0x2013) not in body, path)

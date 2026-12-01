@@ -153,16 +153,16 @@ path sits inside a quoted payload, so every Copilot run stopped.
   names a true install, which makes the target external and verified
   (`gate.py:1624-1629`, `1845-1852`, `4495-4496`). The shipped Codex,
   Cursor, and Hermes configs all carry a Copilot map at line 30, so the
-  first route never holds as shipped (`src/codex/skills/pr-review/pr-review-config.yaml:30`).
+  first route never holds as shipped (`src/codex/skills/pr-comment-responder/pr-review-config.yaml:30`).
 - An `--harness` value with no `scripts` map exits 2 before any verdict
   prints (`gate.py:4758-4768`).
 - `--harness` without `--verify-config-only` exits 2 (`gate.py:4694-4698`).
   A caller cannot believe it narrowed a full gate run.
 - The stop is in the skill text. Step 0 proceeds only on exit 0 with an
   empty `blocking_unverifiable_command_tokens` list
-  (`templates/skills/pr-review.SKILL.md.tmpl:152-154`). The config table
+  (`src/claude/skills/pr-comment-responder/references/pr-review.md:132-134`). The config table
   `verify_config_only_exits` summarizes it; the template governs
-  (`src/claude/skills/pr-review/pr-review-config.yaml:103-109`).
+  (`src/claude/skills/pr-comment-responder/pr-review-config.yaml:103-109`).
 - So R1 has two strengths. Exit 2 is enforced by the gate. A blocking
   token is not: the gate still exits 0 (`gate.py:4778-4787`) and lists the
   token for the agent to stop on. The ADR-101 plane table rates files
@@ -300,7 +300,7 @@ is verified.**
   tree: containment refuses the config (exit 2; a git failure exits 3).
 - Step 0 cannot verify the gate it runs. Its resolvers try plugin-root
   variables before `$repo_root/.claude`
-  (`templates/skills/pr-review.SKILL.md.tmpl:107-140`), so a root naming a
+  (`src/claude/skills/pr-comment-responder/references/pr-review.md:88-120`), so a root naming a
   sibling serves the gate and the skill text from that tree. On
   2026-11-02, from the main clone with `CLAUDE_PLUGIN_ROOT=<this work
   tree>/.claude` and the Step 0 command, this branch's gate compared its
@@ -327,7 +327,7 @@ is verified.**
   `test_installed_plugin_launcher_with_tampered_payload_blocks`,
   `test_installed_plugin_without_the_script_blocks`, and
   `test_launcher_verifier_returns_none_and_names_the_cause`
-  (`tests/skills/github/test_run_completion_gate.py:2438-2649`). D10 adds
+  (`tests/skills/github/test_run_completion_gate.py:2445-2656`). D10 adds
   `test_run_completion_gate_same_repository.py` (linked worktree, sibling
   clone, kept install trust) and
   `test_run_completion_gate_same_repository_contracts.py` (probe failures,
@@ -337,7 +337,7 @@ is verified.**
 
 **Step 0 text (D11).** Exit 0 says tracked scripts match; an untracked
 in-tree script is skipped and an installed plugin install-trusted, not
-compared. Exit 3 names the cwd check and git failure (`templates/skills/pr-review.SKILL.md.tmpl:152`),
+compared. Exit 3 names the cwd check and git failure (`src/claude/skills/pr-comment-responder/references/pr-review.md:132`),
 and the config table carries both. `0d89522f8` (2026-11-02) did IT4; log 3 the rest.
 
 ### Alternatives considered
@@ -463,7 +463,7 @@ Negative:
   human-approved. The Copilot copy gets `--harness copilot` at build time
   (`build/scripts/copilot_body_translation.py:392`). Other copies rely on
   the agent to fill `{harness}`
-  (`templates/skills/pr-review.SKILL.md.tmpl:146`, guidance at `:150`).
+  (`src/claude/skills/pr-comment-responder/references/pr-review.md:126`, guidance at `:130`).
   The `claude_code` map has no unverifiable token, so the launcher exposure
   today is the Copilot map under a wrong `--harness claude_code`.
 - An agent that ignores a non-empty blocking list proceeds on exit 0, and
