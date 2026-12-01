@@ -320,17 +320,102 @@ def test_a_trust_pass_exit_code_follows_the_scores_not_the_host(
         pytest.fail(f"exit {code}, expected {expected}")
 
 
-@pytest.mark.parametrize("flag", [["--skill", "autoplan"], ["--skill=autoplan"]])
+def _no_runner() -> None:
+    """Stand-in for `run._skills_run`: a refused command must not load the runner."""
+    pytest.fail("the wrapper loaded the runner for a refused command")
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        ["--skill", "autoplan"],
+        ["--skill=autoplan"],
+        ["--ski", "autoplan"],
+        ["--skil=autoplan"],
+        ["--sk=autoplan"],
+    ],
+)
 def test_a_ledger_label_from_the_caller_is_a_config_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: list[str]
 ) -> None:
-    """The `agent:<name>` label separates agent passes in the shared ledger."""
+    """The `agent:<name>` label separates agent passes in the shared ledger.
+
+    The runner parser reads `--ski` as `--skill`, so a prefix must not pass the refusal.
+    """
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    monkeypatch.setattr(run, "_skills_run", _no_runner)
     code = run.main(_argv(tmp_path, "--agent", "qa", *flag))
     if code != run.EXIT_CONFIG:
         pytest.fail(f"exit {code}, expected {run.EXIT_CONFIG}")
     if (tmp_path / "work/root").exists():
         pytest.fail("the wrapper built a root for a refused command")
+
+
+@pytest.mark.parametrize(
+    ("full", "short"),
+    [("--out", "--ou"), ("--out", "--o"), ("--dry-run", "--dry"), ("--dry-run", "--d")],
+)
+def test_a_prefix_of_an_option_the_wrapper_reads_is_a_config_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    full: str,
+    short: str,
+) -> None:
+    """With `--ou` the wrapper saw no `--out`, so a trust pass skipped the result check."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    monkeypatch.setattr(run, "_skills_run", _no_runner)
+    argv = [short if arg == full else arg for arg in _argv(tmp_path, "--trust")]
+    code = run.main(argv)
+    if code != run.EXIT_CONFIG:
+        pytest.fail(f"exit {code}, expected {run.EXIT_CONFIG}")
+    message = capsys.readouterr().err
+    if f"write {short} in full" not in message:
+        pytest.fail(f"the message does not name {short}: {message!r}")
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [("--note=--o",), ("--only", "qa/verdict-S1"), ("--", "--sk", "a", "--o")],
+)
+def test_option_values_and_host_flags_are_not_refused_as_prefixes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tail: tuple[str, ...]
+) -> None:
+    """The refusal reads option names before `--` only; tokens after it go to the host."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    code = run.main(_argv(tmp_path, "--agent", "qa", tail=tail))
+    if code != run.EXIT_OK:
+        pytest.fail(f"exit {code}, expected {run.EXIT_OK}")
+
+
+def test_a_trust_pass_refuses_an_out_that_holds_an_old_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A host that writes nothing must not get exit 0 from the result of an earlier pass."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    monkeypatch.setattr(run, "_skills_run", _no_runner)
+    out = tmp_path / "work"
+    out.mkdir()
+    (out / "result.json").write_text(_trust_result(), encoding="utf-8")
+    code = run.main([a for a in _argv(tmp_path, "--trust") if a != "--dry-run"])
+    if code != run.EXIT_CONFIG:
+        pytest.fail(f"exit {code}, expected {run.EXIT_CONFIG}")
+    if (out / "root").exists():
+        pytest.fail("the wrapper built a root for a refused command")
+
+
+@pytest.mark.parametrize("head", [("--trust",), ("--agent", "qa")])
+def test_a_dry_run_does_not_refuse_an_old_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, head: tuple[str, ...]
+) -> None:
+    """A dry run reads no result file, so an old one is not a reason to refuse it."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    out = tmp_path / "work"
+    out.mkdir()
+    (out / "result.json").write_text(_trust_result(), encoding="utf-8")
+    code = run.main(_argv(tmp_path, *head))
+    if code != run.EXIT_OK:
+        pytest.fail(f"exit {code}, expected {run.EXIT_OK}")
 
 
 @pytest.mark.parametrize("name", ["../qa", "qa/../critic", ".qa", "q a", ""])

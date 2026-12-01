@@ -14,9 +14,15 @@ The cost line goes to `evals/skills/ledger.jsonl`, the one ledger for every migr
 
 A healthy `--trust` pass makes the host exit 1, because the known-bad case must fail. So the
 `--trust` exit code comes from `<out>/result.json`: 0 when the oracle scores 1 and the known-bad
-case scores 0, 1 for other scores, 3 when the file is missing, unreadable, or partial. An
-`--agent` pass has no such check: its exit code is the host result, and it does not prove that the
-host selected the agent.
+case scores 0, 1 for other scores, 3 when the file is missing or partial. The runner reads the
+file first to get the cost, so a file that is not JSON stops the runner with a traceback before
+this check. A `--trust` pass refuses an `--out` that already holds `result.json`, because the
+check must read the file of this pass. An `--agent` pass has no such check: its exit code is the
+host result, and it does not prove that the host selected the agent.
+
+Write `--out` and `--dry-run` in full. The runner accepts a unique prefix of an option name, but
+this wrapper reads `--out`, `--dry-run`, and `--skill` by full name, so it refuses a prefix of
+these three (exit 2). It also refuses `--skill`, because it sets that ledger label.
 """
 
 from __future__ import annotations
@@ -47,6 +53,8 @@ EXIT_FAILURE = 1
 EXIT_CONFIG = 2
 EXIT_EXTERNAL = 3
 _AGENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+# The runner options that `main` reads before it calls the runner.
+_PEEKED = ("--out", "--dry-run", "--skill")
 
 
 class _SkillsRunner(Protocol):
@@ -174,6 +182,42 @@ def trust_exit(result_path: Path) -> int:
     return EXIT_OK if check["ok"] else EXIT_FAILURE
 
 
+def _abbreviated(rest: list[str]) -> list[str]:
+    """Option names in *rest* that are a strict prefix of an option in `_PEEKED`.
+
+    The runner parser accepts a unique prefix of an option name. `main` reads the `_PEEKED`
+    options by full name, so a prefix would reach the runner unread. Tokens after `--` go to the
+    host, and neither parser reads them as options.
+
+    Returns:
+        The prefix names, in argument order.
+    """
+    before = rest[: rest.index("--")] if "--" in rest else rest
+    names = [token.split("=", 1)[0] for token in before if token.startswith("--")]
+    return [n for n in names if any(full != n and full.startswith(n) for full in _PEEKED)]
+
+
+def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> str:
+    """The reason to refuse the runner arguments, or an empty string.
+
+    Args:
+        rest: Arguments that go to the runner.
+        seen: The `_PEEKED` options that `main` read from *rest*.
+        result: Result file that a `--trust` pass reads for its exit code, else None.
+
+    Returns:
+        The reason, without the `config error:` prefix.
+    """
+    short = _abbreviated(rest)
+    if short:
+        return f"write {' '.join(short)} in full; this wrapper reads {' '.join(_PEEKED)} by name"
+    if seen.skill is not None:
+        return "this wrapper sets the --skill ledger label; remove it"
+    if result is not None and result.exists():
+        return f"{result} exists and can be from an earlier pass; pass a new --out"
+    return ""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     parser.add_argument("--agent", help="agent name under evals/agents/")
@@ -182,16 +226,20 @@ def main(argv: list[str] | None = None) -> int:
     if bool(args.agent) == args.trust:
         print("config error: pass exactly one of --agent NAME or --trust", file=sys.stderr)
         return EXIT_CONFIG
-    # The runner options this wrapper reads. Flags after `--` go to the host and are not read here.
+    # The `_PEEKED` options. Flags after `--` go to the host and are not read here.
     peek = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     peek.add_argument("--out", type=Path)
     peek.add_argument("--dry-run", action="store_true")
     peek.add_argument("--skill")
     seen, _ = peek.parse_known_args(rest)
-    if seen.skill is not None:
-        print(
-            "config error: this wrapper sets the --skill ledger label; remove it", file=sys.stderr
-        )
+    # A `--trust` pass that is not a dry run has a result file to check. The runner parser exits
+    # with code 2 when `--out` is absent, so `trust_exit` is skipped only for an argument error.
+    result = None
+    if args.trust and not seen.dry_run and seen.out is not None:
+        result = seen.out.expanduser().resolve() / "result.json"
+    problem = _refusal(rest, seen, result)
+    if problem:
+        print(f"config error: {problem}", file=sys.stderr)
         return EXIT_CONFIG
     runner = _skills_run()
     # `main` in the runner passes its module `REPO` to *build*; this line points it at this
@@ -200,9 +248,9 @@ def main(argv: list[str] | None = None) -> int:
     label = f"agent:{TRUST_AGENT if args.trust else args.agent}"
     build = build_trust_root if args.trust else partial(build_agent_root, agent=args.agent)
     code = int(runner.main(["--skill", label, *rest], build=build))
-    if not args.trust or seen.dry_run or code == EXIT_CONFIG or seen.out is None:
+    if result is None or code == EXIT_CONFIG:
         return code
-    return trust_exit(seen.out.expanduser().resolve() / "result.json")
+    return trust_exit(result)
 
 
 if __name__ == "__main__":

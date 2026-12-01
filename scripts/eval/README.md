@@ -2775,7 +2775,9 @@ uv run python evals/agents/run.py --trust --out ~/src/scratch/plugin-eval/a2 \
 
 Remove `--dry-run` to start a paid pass. Without `--ablation none` the host runs two arms for each case.
 
-`--trust` runs the probe agent on an oracle case and a known-bad case. Its exit code comes from `result.json`: 0 when the oracle scores 1 and the known-bad case scores 0, 1 for other scores, 3 when the result is missing or partial. An `--agent` pass returns the host result and does not prove that the host selected the agent.
+`--trust` runs the probe agent on an oracle case and a known-bad case. Its exit code comes from `result.json`: 0 when the oracle scores 1 and the known-bad case scores 0, 1 for other scores, 3 when the result is missing or partial. A `--trust` pass refuses an `--out` that already holds `result.json` (exit code 2), so the check reads the file of this pass. An `--agent` pass returns the host result and does not prove that the host selected the agent.
+
+Write `--out` and `--dry-run` in full. The shared runner accepts a unique prefix of an option name, but the wrapper reads `--out`, `--dry-run`, and `--skill` by full name. It refuses a prefix of these three with exit code 2. It also refuses `--skill`, because it sets the `agent:<name>` ledger label.
 
 ## Scenario File Format
 
