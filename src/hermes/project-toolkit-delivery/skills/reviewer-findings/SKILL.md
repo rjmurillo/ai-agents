@@ -1,7 +1,7 @@
 ---
 name: reviewer-findings
 version: 1.0.0
-description: "Verify a review finding before acting: split into verdict, diagnosis, and prescribed fix, each needing evidence. Use when you say \"address this review comment\", \"the bot flagged this\", \"handle this finding\", or when you inherit findings from a prior session. Do NOT use to produce a review (use review) or run the PR thread workflow (use pr-comment-responder)."
+description: "Verify a review finding before acting: verdict, diagnosis, and prescribed fix each need evidence. Use for \"address this review comment\". Not producing reviews (use review)."
 license: Apache-2.0
 ---
 

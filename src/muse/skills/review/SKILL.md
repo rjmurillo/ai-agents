@@ -1,7 +1,7 @@
 ---
 name: review
 version: 1.0.0
-description: "Pre-merge review: Stage-1 spec-compliance gate, then risk-selected Stage-2 axes (analyst always; deep review runs all). Run after /test. Do NOT invoke code-qualities-assessment, doc-accuracy, golden-principles, or taste-lints directly for a full review. Do NOT use for PR review comments (use pr-review) or the pre-push gate (use pr-quality)."
+description: "Run the pre-merge gate: spec compliance, then risk-selected review axes after /test. Use for final merge-readiness or a full diff review. Not PR comments (use pr-review)."
 license: Apache-2.0
 metadata:
   inputs:
