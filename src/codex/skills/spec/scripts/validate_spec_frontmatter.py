@@ -96,9 +96,40 @@ class SpecValidation:
         Args:
             path: The spec file the result describes.
         """
-        self.path = path
-        self.errors: list[str] = []
-        self.config_error = False
+        self._path = path
+        self._errors: list[str] = []
+        self._config_error = False
+
+    @property
+    def path(self) -> str:
+        """Return the spec file the result describes.
+
+        Returns:
+            The path given at construction.
+        """
+        return self._path
+
+    @property
+    def errors(self) -> list[str]:
+        """Return the recorded validation errors.
+
+        Returns:
+            The live error list. Append to it to record an error.
+        """
+        return self._errors
+
+    @property
+    def config_error(self) -> bool:
+        """Report whether the validator could not read the file.
+
+        Returns:
+            True when the file was unreadable.
+        """
+        return self._config_error
+
+    def mark_config_error(self) -> None:
+        """Record that the file could not be read."""
+        self._config_error = True
 
     @property
     def ok(self) -> bool:
@@ -107,7 +138,7 @@ class SpecValidation:
         Returns:
             True when no error was recorded.
         """
-        return not self.errors
+        return not self._errors
 
 
 def _strip_scalar(value: str) -> str:
@@ -238,7 +269,7 @@ def validate_file(path: str) -> SpecValidation:
         # Unreadable input is a configuration error (exit 2), not a logic
         # failure (exit 1), per the module exit-code contract above.
         result.errors.append(f"cannot read file: {exc}")
-        result.config_error = True
+        result.mark_config_error()
         return result
     fields = extract_frontmatter(text)
     if fields is None:

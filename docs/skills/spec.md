@@ -27,7 +27,7 @@ In a Claude Code session inside a checkout of this repository, drop the prefix: 
 
 First it asks six forcing questions. Answer them with specifics, because later steps read your answers verbatim.
 
-To go straight to the spec files from a finished PRD, run:
+To start from a finished PRD, run the command below. The skill still runs Step 0 and Step 0.5 before it writes the spec files:
 
 ```text
 /project-toolkit:spec generate spec for the password reset feature in docs/prd-password-reset.md
