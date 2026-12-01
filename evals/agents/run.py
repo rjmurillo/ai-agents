@@ -33,6 +33,7 @@ import importlib.util
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from functools import partial
@@ -45,7 +46,6 @@ if TYPE_CHECKING:
 REPO = Path(__file__).resolve().parents[2]
 CASES = Path(__file__).resolve().parent
 SKILLOPT_SCRIPTS = REPO / "src" / "claude" / "skills" / "skillopt" / "scripts"
-VALIDATION = REPO / "scripts" / "validation"
 TRUST_AGENT = "zz-probe"
 TRUST_ORACLE = "trust.oracle"
 TRUST_KNOWN_BAD = "trust.known-bad"
@@ -194,22 +194,38 @@ _GUARDED = ("evals/agents", "src/claude", ".claude/skills")
 _LEDGER_PATH = f"evals/agents/{LEDGER_FILE}"
 
 
+_GIT_TIMEOUT_SECONDS = 60
+
+
 def _git(repo: Path, *args: str, stdin: str = "") -> str:
-    """Run one git command in *repo* through the `Git` reader of the rewrite gate.
+    """Run one git command in *repo* and return its standard output.
+
+    This uses the standard library only. The runner guard runs under a bare interpreter before
+    any dependency is installed, so it may not import the rewrite gate (which imports PyYAML).
 
     Returns:
-        The standard output.
+        The standard output, decoded as UTF-8 with replacement.
 
     Raises:
         ValueError: Git cannot start, times out, or exits non-zero.
     """
-    if str(VALIDATION) not in sys.path:
-        sys.path.insert(0, str(VALIDATION))
-    skills = importlib.import_module("skill_rewrite_skills")
+    argv = ["git", "-C", str(repo), *args]
     try:
-        return str(skills.Git(repo).text(*args, stdin=stdin.encode("utf-8") if stdin else None))
-    except skills.GitError as exc:
-        raise ValueError(str(exc)) from exc
+        done = subprocess.run(
+            argv,
+            input=stdin.encode("utf-8"),
+            capture_output=True,
+            timeout=_GIT_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        msg = f"git {' '.join(args)} failed: {exc}"
+        raise ValueError(msg) from exc
+    if done.returncode != 0:
+        detail = done.stderr.decode("utf-8", errors="replace").strip()
+        msg = f"git {' '.join(args)} exited {done.returncode}: {detail}"
+        raise ValueError(msg)
+    return done.stdout.decode("utf-8", errors="replace")
 
 
 def read_hash(repo: Path, ref: str = "HEAD", *, trust: bool = False) -> tuple[str, int]:
@@ -271,7 +287,8 @@ def _unbound(repo: Path, agent: str) -> list[str]:
 
     `shutil.copytree` in `build_agent_root` copies the whole agent directory into the staged
     root, so a tracked file outside the bound paths reaches the session unread. `split.json` is
-    a gate input that the session never uses.
+    a gate input that the session never uses. This guard reads `git ls-files`, so it sees tracked
+    files only; `_ignored` covers the gitignored files of the same directory.
 
     Returns:
         The repository paths of those files.
@@ -281,13 +298,36 @@ def _unbound(repo: Path, agent: str) -> list[str]:
     return [p for p in tracked if not _BOUND.fullmatch(p) and p != f"{prefix}split.json"]
 
 
+def _ignored(repo: Path, agent: str) -> list[str]:
+    """Gitignored files under `evals/agents/<agent>/`.
+
+    `_dirty` and `_unbound` do not list ignored files, and `shutil.copytree` copies them. The
+    scope is the agent directory only: ignored `__pycache__` under `src/claude/` and
+    `.claude/skills/` is normal, and the stager leaves it out.
+
+    Returns:
+        The repository paths of those files.
+    """
+    out = _git(
+        repo,
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--",
+        f"evals/agents/{agent}/",
+    )
+    return out.splitlines()
+
+
 def owner_read_refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """The reason to refuse a paid pass, or an empty string.
 
     A paid pass is any pass that is not a dry run. It needs: no uncommitted or untracked change
     under `evals/agents/`, `src/claude/`, or `.claude/skills/`; the bound-path hash at HEAD equal
     to the one in `owner-read.json`; and, for an agent pass, no tracked file outside the bound
-    paths. A `--trust` pass also needs a matching `trust` hash for `evals/agents/_trust/`.
+    paths and no gitignored file. A `--trust` pass also needs a matching `trust` hash for
+    `evals/agents/_trust/`.
 
     Args:
         repo: Repository root.
@@ -321,6 +361,11 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
     if stray:
         reasons.append(
             f"evals/agents/{agent}/ holds tracked files the owner read skips: {stray[:5]}"
+        )
+    ignored = _ignored(repo, agent) if agent is not None else []
+    if ignored:
+        reasons.append(
+            f"evals/agents/{agent}/ holds gitignored files the stager copies: {ignored[:5]}"
         )
     return reasons
 

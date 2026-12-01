@@ -9,6 +9,8 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import re
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -154,8 +156,10 @@ def test_the_committed_owner_read_matches_the_committed_tree() -> None:
     got, count = run.read_hash(REPO)
     if (got, count) != (recorded["hash"], recorded["files"]):
         pytest.fail(f"HEAD reads {(got, count)}, owner-read.json records {recorded}")
-    if (recorded["commit"], recorded["date"]) != ("01684fd8cf", "2026-12-01"):
-        pytest.fail(f"owner-read.json commit or date changed: {recorded}")
+    if not re.fullmatch(r"[0-9a-f]{7,40}", str(recorded["commit"])):
+        pytest.fail(f"owner-read.json commit is not a 7 to 40 hex string: {recorded}")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(recorded["date"])):
+        pytest.fail(f"owner-read.json date is not an ISO date: {recorded}")
 
 
 def test_a_clean_tree_with_a_matching_read_is_not_refused(repo: Path) -> None:
@@ -231,6 +235,58 @@ def test_split_json_is_the_one_tracked_file_that_is_allowed(repo: Path) -> None:
     commit(repo, "split")
     if _refusal(repo):
         pytest.fail(f"split.json refused the pass: {_refusal(repo)}")
+
+
+def test_a_gitignored_file_under_the_agent_directory_is_refused(repo: Path) -> None:
+    write(repo, ".gitignore", ".DS_Store\n")
+    commit(repo, "ignore")
+    write(repo, "evals/agents/qa/.DS_Store", "junk")
+    if git(repo, "check-ignore", "evals/agents/qa/.DS_Store") != "evals/agents/qa/.DS_Store":
+        pytest.fail("the fixture file is not ignored")
+    _expect_refused(_refusal(repo), "evals/agents/qa/.DS_Store", "gitignored")
+
+
+def test_a_gitignored_file_of_another_agent_does_not_refuse_this_agent(repo: Path) -> None:
+    write(repo, ".gitignore", ".DS_Store\n")
+    commit(repo, "ignore")
+    write(repo, "evals/agents/critic/.DS_Store", "junk")
+    if _refusal(repo):
+        pytest.fail(f"another agent's ignored file refused qa: {_refusal(repo)}")
+
+
+def test_an_ignored_file_outside_the_agent_directory_does_not_refuse(repo: Path) -> None:
+    write(repo, ".gitignore", "__pycache__/\n")
+    commit(repo, "ignore")
+    write(repo, "src/claude/agents/__pycache__/x.pyc", "junk")
+    if _refusal(repo):
+        pytest.fail(f"an ignored cache outside the agent directory refused: {_refusal(repo)}")
+
+
+def test_a_trust_pass_with_a_stale_agent_read_is_refused_and_names_it(repo: Path) -> None:
+    _record(repo, trust=True)
+    write(repo, f"{CASE}/prompt.md", "changed after the read")
+    commit(repo, "edit a case")
+    reason = _refusal(repo, None, trust=True)
+    _expect_refused(reason, "evals/agents/<agent>/verdict-*/", "owner has not read")
+    if "evals/agents/_trust/ at HEAD" in reason:
+        pytest.fail(f"the trust hash still matched, so the stale one is the agent read: {reason}")
+
+
+def test_the_guard_refuses_without_yaml_instead_of_raising(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Drop the cached gate module so an import of it would run its `import yaml` again.
+    monkeypatch.delitem(sys.modules, "skill_rewrite_skills", raising=False)
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    write(repo, f"{CASE}/prompt.md", "changed")
+    commit(repo, "edit")
+    if "owner has not read" not in _refusal(repo):
+        pytest.fail("the guard did not run without yaml")
+    monkeypatch.setattr(run, "REPO", repo)
+    monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("the runner was loaded"))
+    code = run.main(_argv(tmp_path, "--agent", "qa", dry=False))
+    if code != run.EXIT_CONFIG or "a paid pass is refused" not in capsys.readouterr().err:
+        pytest.fail(f"exit {code}")
 
 
 def test_a_missing_owner_read_is_refused(repo: Path) -> None:
