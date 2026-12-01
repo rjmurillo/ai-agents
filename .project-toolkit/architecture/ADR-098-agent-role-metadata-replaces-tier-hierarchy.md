@@ -60,7 +60,7 @@ of the five Manager-tier agents (`milestone-planner`, `critic`,
 line, and `pr-comment-responder` delegates in its own body
 (`.claude/agents/pr-comment-responder.md:81`, "**Task**: Delegate to
 orchestrator (primary)"). The sharper instance is
-`templates/agents/pr-comment-responder.shared.md:216`, which instructs it to
+`templates/agents/pr-comment-responder.shared.md:216`, which instructs it to <!-- citation-freshness: ignore -- historical: templates/agents/pr-comment-responder.shared.md was removed in #7169 (2026-11-09); the record quotes the file as it stood -->
 "delegate directly to `implementer` (bypassing orchestrator) for efficiency".
 That contradicts the surviving prose this record relies on at
 `.agents/AGENT-SYSTEM.md:862`, `:1047`, and `:1206`, which describe delegation
