@@ -2758,6 +2758,17 @@ The remaining gap is that two of the three paths have no corpus source to read.
 That is ADR-087 open requirement 12: an identity derived from task contents,
 which needs a seam that carries them.
 
+## Agent Verdict Cases
+
+`evals/agents/<agent>/verdict-<id>/` holds the agent corpus as `claude plugin eval` cases.
+
+```bash
+uv run python scripts/eval/convert_agent_scenarios.py          # write the tree and print the table
+uv run python scripts/eval/convert_agent_scenarios.py --check  # fail on missing, extra, changed files
+uv run python evals/agents/run.py --agent qa --out ~/src/scratch/plugin-eval/a1 \
+  --max-cost-usd 0.50 --judge-model haiku --stage 0 --kind trust --dry-run
+```
+
 ## Scenario File Format
 
 See `examples/example-scenarios.json` for a working template.

@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -143,7 +144,13 @@ def append_ledger(ledger: Path, entry: dict[str, Any]) -> dict[str, Any]:
     return entry
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    build: Callable[..., Path] = build_root,
+    ledger: Path = LEDGER,
+) -> int:
+    """Run one pass. *build* makes the scratch root and *ledger* is the append-only cost log."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="scratch directory, outside git")
     parser.add_argument("--max-cost-usd", type=float, required=True)
@@ -163,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     out = args.out.expanduser().resolve()
     try:
-        root = build_root(REPO, out, only=args.only)
+        root = build(REPO, out, only=args.only)
         out.mkdir(parents=True, exist_ok=True)
         cmd = build_command(
             root,
@@ -198,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     # No result JSON means the spend is unknown. Log the ceiling so the total never undercounts.
     cost = per_run if result else args.max_cost_usd
     entry = append_ledger(
-        LEDGER,
+        ledger,
         {
             "pass_id": out.name,
             "utc": started,
