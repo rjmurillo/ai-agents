@@ -308,18 +308,20 @@ def test_a_trust_pass_exit_code_follows_the_scores_not_the_host(
         pytest.fail(f"exit {code}, expected {expected}")
 
 
-@pytest.mark.parametrize("wrote", [False, True], ids=["no-result", "healthy-result"])
+@pytest.mark.parametrize("state", ["no-result", "healthy-result", "stuck-result"])
 @pytest.mark.parametrize("head", [("--trust",), ("--agent", "qa")], ids=["trust", "agent"])
 def test_a_host_timeout_exits_3_and_logs_the_ceiling(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, head: tuple[str, ...], *, wrote: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, head: tuple[str, ...], *, state: str
 ) -> None:
-    """A timed out host is a host failure even after it wrote a healthy result; spend is unknown."""
+    """A timed out host is a host failure even when its healthy result file cannot move aside."""
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
-    runner = _load(f"skills_run_timeout_stub_{head[0][2:]}_{wrote}", "evals/skills/run.py")
+    runner = _load(f"skills_run_timeout_stub_{head[0][2:]}_{state}", "evals/skills/run.py")
     real = runner.subprocess
+    if state == "stuck-result":  # A directory at the target path makes the rename fail.
+        (tmp_path / "work/result.timeout.json").mkdir(parents=True)
 
     def fake_run(cmd: list[str], **kwargs: bool | float | str) -> SimpleNamespace:
-        if wrote:
+        if state != "no-result":
             (tmp_path / "work/result.json").write_text(_trust_result(), encoding="utf-8")
         raise real.TimeoutExpired(cmd, float(kwargs["timeout"]), output=b"partial")
 
@@ -330,13 +332,11 @@ def test_a_host_timeout_exits_3_and_logs_the_ceiling(
     monkeypatch.setattr(runner, "subprocess", fake)
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     code = run.main([a for a in _argv(tmp_path, *head) if a != "--dry-run"])
-    if code != run.EXIT_EXTERNAL:
-        pytest.fail(f"exit {code}, expected {run.EXIT_EXTERNAL}")
-    entry = json.loads((tmp_path / "ledger.jsonl").read_text(encoding="utf-8"))
-    timed_out = entry["partial"] and "host timeout" in str(entry["partial_reason"])
-    if entry["cost_usd"] != pytest.approx(1.0) or entry["exit_code"] is not None or not timed_out:
-        pytest.fail(f"ledger line {entry}, expected a partial 1.0 ceiling and no host exit code")
-    kept = (tmp_path / "work/result.timeout.json").exists() == wrote
+    e = json.loads((tmp_path / "ledger.jsonl").read_text(encoding="utf-8"))
+    timed_out = code == run.EXIT_EXTERNAL and e["partial"] and "timeout" in str(e["partial_reason"])
+    if e["cost_usd"] != pytest.approx(1.0) or e["exit_code"] is not None or not timed_out:
+        pytest.fail(f"exit {code}, ledger {e}; expected 3 and a partial 1.0 ceiling")
+    kept = (tmp_path / "work/result.timeout.json").exists() == (state != "no-result")
     if (tmp_path / "work/stdout.txt").read_text(encoding="utf-8") != "partial" or not kept:
         pytest.fail("the partial host output or the set-aside result file was not kept")
 

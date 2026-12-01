@@ -19,7 +19,7 @@ file first for the cost, so a file that is not JSON stops the runner with a trac
 this check. A `--trust` pass refuses an `--out` that already holds `result.json`, because the
 check must read the file of this pass. An `--agent` pass has no such check: its exit code is the
 host result, and it does not prove the host selected the agent. A host timeout exits 3 on both
-passes: the runner sets aside any result file and logs the ceiling, as the spend is unknown.
+passes and reads no result file; the runner logs the ceiling, as the spend is unknown.
 
 Write `--out` and `--dry-run` in full. The runner accepts a unique prefix of an option name, but
 this wrapper reads `--out`, `--dry-run`, and `--skill` by full name, so it refuses a prefix of
@@ -63,7 +63,7 @@ class _SkillsRunner(Protocol):
 
     REPO: Path
 
-    def main(self, argv: list[str] | None = None, *, build: Callable[..., Path]) -> int: ...
+    run_pass: Callable[..., tuple[int, str | None]]
 
     def build_root(
         self, repo: Path, work: Path, cases: Path | None = None, only: list[str] | None = None
@@ -248,8 +248,9 @@ def main(argv: list[str] | None = None) -> int:
     runner.REPO = REPO
     label = f"agent:{TRUST_AGENT if args.trust else args.agent}"
     build = build_trust_root if args.trust else partial(build_agent_root, agent=args.agent)
-    code = int(runner.main(["--skill", label, *rest], build=build))
-    if result is None or code == EXIT_CONFIG:
+    code, timed_out = runner.run_pass(["--skill", label, *rest], build=build)
+    # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
+    if result is None or code == EXIT_CONFIG or timed_out:
         return code
     return trust_exit(result)
 

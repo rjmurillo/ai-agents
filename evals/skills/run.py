@@ -158,10 +158,22 @@ def _text(data: str | bytes | None) -> str:
 
 
 def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_root) -> int:
-    """Run one pass. *build* makes the scratch root; the cost line goes to `LEDGER`.
+    """Run one pass with `run_pass`.
 
     Returns:
         Process exit code: 0 ok, 2 config error, 3 host failure.
+    """
+    return run_pass(argv, build=build)[0]
+
+
+def run_pass(
+    argv: list[str] | None = None, *, build: Callable[..., Path] = build_root
+) -> tuple[int, str | None]:
+    """Run one pass. *build* makes the scratch root; the cost line goes to `LEDGER`.
+
+    Returns:
+        The exit code (0 ok, 2 config error, 3 host failure) and the timeout reason, or None.
+        A caller that reads the result file must skip it when the reason is set.
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="scratch directory, outside git")
@@ -193,10 +205,10 @@ def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_ro
         )
     except (ValueError, OSError) as exc:
         print(f"config error: {exc}", file=sys.stderr)
-        return EXIT_CONFIG
+        return EXIT_CONFIG, None
     print(" ".join(cmd))
     if args.dry_run:
-        return EXIT_OK
+        return EXIT_OK, None
     started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     timed_out = None
     try:
@@ -210,8 +222,8 @@ def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_ro
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
-        # A killed host leaves no result to trust. Keep its output and set any result file aside,
-        # so a `--trust` check finds no file (exit 3). The ledger line below gets the ceiling.
+        # A killed host leaves no result to trust. Keep its output, set any result file aside, and
+        # never read it: the ledger line below gets the ceiling, and the caller gets the reason.
         timed_out = f"host timeout after {exc.timeout:g} s"
         proc = subprocess.CompletedProcess(cmd, EXIT_EXTERNAL, _text(exc.stdout), _text(exc.stderr))
         if (out / "result.json").exists():
@@ -255,7 +267,7 @@ def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_ro
     )
     status = "timeout" if timed_out else proc.returncode
     print(f"exit={status} cost={cost} reported={top} cumulative={entry['cumulative_usd']}")
-    return EXIT_OK if proc.returncode == 0 else EXIT_EXTERNAL
+    return (EXIT_OK if proc.returncode == 0 else EXIT_EXTERNAL), timed_out
 
 
 if __name__ == "__main__":
