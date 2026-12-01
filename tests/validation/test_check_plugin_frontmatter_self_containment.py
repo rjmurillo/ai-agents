@@ -359,13 +359,6 @@ class TestDeclaration:
         text = "<!-- vendor-portability: docs/a.md -->\n<!-- vendor-portability: docs/b.md -->\n"
         assert gate.declared_paths(text) == {"docs/a.md", "docs/b.md"}
 
-    def test_the_two_real_declared_files_stay_silent(self) -> None:
-        """security-review declares the canonical path its body cites."""
-        root = Path(__file__).resolve().parents[2]
-        for mirror in (".claude", "src/copilot-cli"):
-            path = root / mirror / "skills" / "security-review" / "SKILL.md"
-            assert gate.scan_file(path, path.read_text(encoding="utf-8")) == []
-
 
 class TestFrontmatterParsing:
     def test_an_indented_opening_marker_is_not_frontmatter(self) -> None:

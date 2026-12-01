@@ -116,12 +116,12 @@ Judges your working changes on six PR quality axes (security, QA, analyst, archi
 #### When to use it
 
 - You want one pre-push verdict across all six axes.
-- You want one axis only, such as a security pass on your diff: add `--axis security`.
+- You want one axis only, such as a security pass on your diff: ask for the security axis only.
 - You say `run the pre-push quality gate`, `run all the quality gates`, or `full pre-push review`.
 
 #### When not to use it
 
-- You want the pre-merge gate: use `review` instead. This skill reads working changes, not the PR.
+- You want the pre-merge gate: run `/review`, the main flow of this skill. This procedure reads working changes, not the PR.
 - You want an inline security review of a snippet: use [`security-review`](security-review.md) instead.
 
 #### Quick start
@@ -133,7 +133,7 @@ Use the review skill to run the pre-push quality gate on my working changes agai
 Use the review skill to run the pre-push quality gate, qa axis only.
 ```
 
-`--axis` takes `security`, `qa`, `analyst`, `architect`, `devops`, or `roadmap`. The base branch defaults to `main`.
+The axis names are `security`, `qa`, `analyst`, `architect`, `devops`, or `roadmap`. The base branch defaults to `main`.
 
 #### What you get
 
@@ -273,7 +273,7 @@ Runs custom lints for file size, naming conventions, function complexity, and sk
 #### When not to use it
 
 - Style rules from `.editorconfig` such as line endings and indentation: use [`style-enforcement`](style-enforcement.md) instead.
-- A full pre-merge review: use `review`. It runs this skill as one of its four local quality axes.
+- A full pre-merge review: run `/review`. It runs this procedure as one of its four local quality axes.
 
 #### Quick start
 
@@ -341,7 +341,7 @@ To suppress one rule for a file, add a comment:
 
 Valid rule names for suppression: `file-size`, `naming`, `complexity`, `skill-size`.
 
-The idea comes from OpenAI's harness engineering write-up, which uses custom lints so error messages carry remediation instructions into agent context. The `review` skill invokes this skill during Stage-2 review.
+The idea comes from OpenAI's harness engineering write-up, which uses custom lints so error messages carry remediation instructions into agent context. `review` runs this procedure during Stage-2 review.
 
 ### Golden principles
 
@@ -437,7 +437,7 @@ Valid rule names are `script-language`, `skill-frontmatter`, `agent-definition`,
 
 ##### Chaining and configuration
 
-`review` invokes this skill as one of its four local quality axes. The principle text lives in [`.agents/governance/golden-principles.md`](../../.agents/governance/golden-principles.md). A vendored install without that file loses the canonical text, but the bundled scanner still applies its built-in checks for GP-003 through GP-006 to your files. GP-001 is a warning there; see Repository opt-in for GP-001.
+`review` runs this procedure as one of its four local quality axes. The principle text lives in [`.agents/governance/golden-principles.md`](../../.agents/governance/golden-principles.md). A vendored install without that file loses the canonical text, but the bundled scanner still applies its built-in checks for GP-003 through GP-006 to your files. GP-001 is a warning there; see Repository opt-in for GP-001.
 
 ## Where it runs
 

@@ -62,9 +62,9 @@ Matching files:
 
 Run security agent before implementation:
   Delegate to the security agent: "Review infrastructure changes"
-  (Claude Code: subagent_type="security"; Codex: spawn_agent; Muse: subagent_spawn;
-  Codex agent_type="security"; Muse Code role="security"; Copilot CLI: task with
-  agent_type="project-toolkit:security")
+  (Claude Code: Task with subagent_type="security"; Copilot CLI: task with
+  agent_type="project-toolkit:security"; Codex: spawn_agent with
+  agent_type="security"; Muse Code: subagent_spawn with role="security")
 ```
 
 When no matches:

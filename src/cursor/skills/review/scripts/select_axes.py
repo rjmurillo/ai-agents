@@ -13,8 +13,8 @@ Two axis families stay in separate output fields, because they load
 differently and conflating them misloads a caller-pinned local axis.
 **Canonical axes** are discovered from ``references/*.md`` and dispatched with
 the ``{stem}`` agent (Claude Code: ``Task``) using ``references/{stem}.md`` as the system
-prompt.  **Local-only skill axes** (see ``LOCAL_AXES``) are sibling skills
-invoked with ``Skill(skill="{name}")``; none has a ``references/{name}.md``
+prompt.  **Local-only axes** (see ``LOCAL_AXES``) run by name: the first two as
+``Skill(skill="{name}")``, the last two from ``resources/{name}.md``; none has a ``references/{name}.md``
 file, so a local axis in the canonical list resolves to a path that does not
 exist.  ``spec-compliance`` is the Stage-1 gate: it always runs, is never
 reported here, and is excluded from the canonical candidate set.
@@ -54,7 +54,7 @@ STAGE1_AXIS = "spec-compliance"
 # One general review always runs (issue #4981 acceptance criterion 2).
 ALWAYS_ON_CANONICAL = ("analyst",)
 
-# Sibling skills invoked with Skill(skill=...), not references/{stem}.md.
+# Run by name (Skill(skill=...) or resources/{name}.md), not references/{stem}.md.
 LOCAL_AXES = ("code-qualities-assessment", "doc-accuracy", "golden-principles", "taste-lints")
 
 # Every suffix either local scanner reads, plus the ones only the canonical
