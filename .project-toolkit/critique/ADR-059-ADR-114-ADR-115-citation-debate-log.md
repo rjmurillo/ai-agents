@@ -43,6 +43,8 @@ The citation-freshness gate then found two anchors in ADR-059 that sat on the wr
 
 Round 2 review (head 01823bd0f, fresh-context `decision-rigor` axis) found two ADR-059 test ranges that the first pass left unshifted: `test_run_completion_gate.py:2080-2290` and `:2291-2666` became `:2087-2297` and `:2298-2673`. The class definitions sit at 2087 and 2298 at HEAD and at 2080 and 2291 on origin/main, a shift of 7. Both are citation-only fixes. The same axis noted ADR-119 line 121 still names the old config path in a transition-window remedy. That line is outside the three ADRs this change edits, so it is left as written and flagged in the PR body.
 
+Devin Review round (fix for the dry-run and per-PR routing findings) added one row to the request-shape table of `references/pr-review.md`. That moved the ADR-059 citations by one line: `:132-134` became `:133-135`, `:128` became `:129`, and the guidance anchor `:132` became `:133`. Each range was checked by reading the reference file at the cited lines. Paths and line numbers changed. No wording changed, and the status stays `accepted`.
+
 ## Decision
 
 Both reviewers found no change of meaning. Every objection was a citation gap, and each is fixed. Verdict: accepted. Final Status: accepted.

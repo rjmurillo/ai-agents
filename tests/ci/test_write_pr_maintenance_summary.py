@@ -6,6 +6,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 import scripts.ci.write_pr_maintenance_summary as wpms
 
 # ---------------------------------------------------------------------------
@@ -16,8 +18,13 @@ import scripts.ci.write_pr_maintenance_summary as wpms
 _ASK = "answer the review comments and give the merge verdict"
 
 
-def _extract_pr_numbers(text):
-    """Run the context extractor the single-PR workflow runs at Step -1.2."""
+def _require(condition, message=""):
+    if not condition:
+        pytest.fail(message or "requirement failed")
+
+
+def _extract_pr_numbers(text, capsys):
+    # Run the context extractor the single-PR workflow runs at Step -1.2.
     path = (
         Path(__file__).resolve().parents[2]
         / "src"
@@ -31,7 +38,11 @@ def _extract_pr_numbers(text):
     spec = importlib.util.spec_from_file_location("extract_github_context_under_test", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module._extract_context(text)["pr_numbers"]
+    capsys.readouterr()
+    code = module.main(["--text", text, "--require-pr"])
+    if code != 0:
+        return []
+    return json.loads(capsys.readouterr().out)["pr_numbers"]
 
 
 def test_build_next_steps_single_pr(capsys):
@@ -57,19 +68,22 @@ def test_build_next_steps_never_emits_a_bare_pr_number(capsys):
     """A bare number fails the extractor and skips the completion gate."""
     result = wpms.build_next_steps([{"number": 1234, "reason": "r"}])
     out = capsys.readouterr().out
-    assert "/pr-comment-responder 1234" not in result
-    assert "/pr-comment-responder 1234" not in out
+    _require("/pr-comment-responder 1234" not in result)
+    _require("/pr-comment-responder 1234" not in out)
+
+
+def test_the_extractor_rejects_the_old_bare_number_form(capsys):
+    _require(_extract_pr_numbers("1234", capsys) == [])
 
 
 def test_build_next_steps_request_survives_the_context_extractor(capsys):
     """The emitted request must name a PR the single-PR workflow can extract."""
-    prs = [{"number": 7, "reason": "a"}, {"number": 8, "reason": "b"}]
-    wpms.build_next_steps(prs)
+    wpms.build_next_steps([{"number": 7, "reason": "a"}, {"number": 8, "reason": "b"}])
     out = capsys.readouterr().out
     run_line = next(line for line in out.splitlines() if line.startswith("Run: "))
     request = run_line.removeprefix("Run: /pr-comment-responder ")
-    assert _extract_pr_numbers(request) == [7, 8]
-    assert "merge verdict" in request
+    _require(_extract_pr_numbers(request, capsys) == [7, 8], request)
+    _require("merge verdict" in request, request)
 
 
 # ---------------------------------------------------------------------------

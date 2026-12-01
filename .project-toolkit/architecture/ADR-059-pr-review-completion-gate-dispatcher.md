@@ -160,7 +160,7 @@ path sits inside a quoted payload, so every Copilot run stopped.
   A caller cannot believe it narrowed a full gate run.
 - The stop is in the skill text. Step 0 proceeds only on exit 0 with an
   empty `blocking_unverifiable_command_tokens` list
-  (`src/claude/skills/pr-comment-responder/references/pr-review.md:132-134`). The config table
+  (`src/claude/skills/pr-comment-responder/references/pr-review.md:133-135`). The config table
   `verify_config_only_exits` summarizes it; the template governs
   (`src/claude/skills/pr-comment-responder/pr-review-config.yaml:103-109`).
 - So R1 has two strengths. Exit 2 is enforced by the gate. A blocking
@@ -463,7 +463,7 @@ Negative:
   human-approved. The Copilot copy gets `--harness copilot` at build time
   (`build/scripts/copilot_body_translation.py:392`). Other copies rely on
   the agent to fill `{harness}`
-  (`src/claude/skills/pr-comment-responder/references/pr-review.md:128`, guidance at `:132`).
+  (`src/claude/skills/pr-comment-responder/references/pr-review.md:129`, guidance at `:133`).
   The `claude_code` map has no unverifiable token, so the launcher exposure
   today is the Copilot map under a wrong `--harness claude_code`.
 - An agent that ignores a non-empty blocking list proceeds on exit 0, and

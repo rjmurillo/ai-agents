@@ -27,8 +27,8 @@ EXIT_CONFIG = 2
 REVIEW_REQUEST = "answer the review comments and give the merge verdict"
 
 
-def _review_request(numbers: list[Any]) -> str:
-    """Return the request that selects the full review procedure for the PRs."""
+def _review_request(numbers: list[int]) -> str:
+    # The request that selects the full review procedure for these PRs.
     return f"{', '.join(f'PR {number}' for number in numbers)}: {REVIEW_REQUEST}"
 
 
