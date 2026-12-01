@@ -110,7 +110,7 @@ merge after it.
   `fa0b0258eea37deb19d5cf5c50a386a01031fca1`, state `MERGED`); `gh issue
   view 5404` state `OPEN` (the issue tracks the design, the contract it
   requested has already shipped). Live guard, not provenance alone:
-  `tests/test_completion_terminal_contracts.py:133-136`, function
+  `tests/test_completion_terminal_contracts.py:132-135`, function
   `test_core_carries_the_terminal_contract`, asserts
   `TERMINAL_CONTRACT_PHRASES` are present in every `core.md`
   path; `tests/evals/completion-terminal-runtime-fixtures.json` exists on
