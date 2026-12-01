@@ -185,10 +185,11 @@ def test_the_autofix_route_covers_all_open_prs_and_merges_only_on_request() -> N
     _require("merge only when the request allows it" in row)
 
 
-def test_the_monitor_route_triages_only() -> None:
+def test_the_monitor_route_never_arms_or_merges_but_still_disarms() -> None:
     row = _row(_routing_section(_text(_TEMPLATE)), "| `monitor open prs`")
     _require("all open PRs" in row)
     _require("arm no auto-merge and merge nothing" in row)
+    _require("still disarms auto-merge" in row)
     _require("merge only when" not in row)
 
 

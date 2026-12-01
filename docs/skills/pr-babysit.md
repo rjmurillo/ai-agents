@@ -8,7 +8,7 @@ Watches one pull request from push to ready, or triages many open pull requests 
 - You want to be told when the PR is ready, not to check on it.
 - You want open PRs triaged and worked in bulk: land-ready first, then CI fixes, then review threads (`pr-autofix`).
 - You want one PR on your current branch fixed through to merge (`autofix this pr`).
-- You want periodic triage that does not merge. Say `monitor open prs` for that mode. The no-argument and PR-number forms can merge or turn on auto-merge.
+- You want periodic triage that does not merge. Say `monitor open prs` for that mode. The `pr-autofix` and `autofix this pr` forms can merge or turn on auto-merge.
 - Trigger phrases: `babysit this PR`, `watch this PR`, `monitor this PR until green`, `wait for checks`, `wait for ci`, `pr-autofix`, `autofix this pr`, `monitor open prs`, `auto-merge ready prs`, `address pr feedback`.
 
 ## When not to use it
@@ -34,7 +34,7 @@ For many PRs, name the operation:
 /project-toolkit:pr-babysit pr-autofix
 ```
 
-The skill triages every open PR. For each PR it classifies a tier, checks the live state, acts, and reports. It stops and hands the PR to a human when a gate says so. To work one PR, check out its branch and name `autofix this pr`: `/project-toolkit:pr-babysit autofix this pr`. The route takes the current branch's open PR. A PR number after `pr-autofix` does not narrow the run. In a checkout of this repository, drop the prefix: `/pr-babysit pr-autofix`. The skill reads [`references/pr-autofix.md`](../../src/claude/skills/pr-babysit/references/pr-autofix.md) in full before it acts.
+The skill triages every open PR. For each PR it classifies a tier, checks the live state, acts, and reports. It stops and hands the PR to a human when a gate says so. To work one PR, check out its branch and name `autofix this pr`: `/project-toolkit:pr-babysit autofix this pr`. The route takes the current branch's open PR. The reference reads no PR number, so a number after `pr-autofix` does not narrow the run. In a checkout of this repository, drop the prefix: `/pr-babysit pr-autofix`. The skill reads [`references/pr-autofix.md`](../../src/claude/skills/pr-babysit/references/pr-autofix.md) in full before it acts.
 
 ## What you get
 

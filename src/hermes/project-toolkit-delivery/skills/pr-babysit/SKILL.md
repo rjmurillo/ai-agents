@@ -3,7 +3,7 @@ name: pr-babysit
 version: 1.0.0
 description: "Watch one PR with one watcher, or triage open PRs by tier and merge. Use for `babysit this PR`, `pr-autofix`, `monitor open prs`. Do NOT use for threads (use pr-comment-responder)."
 license: MIT
-argument-hint: "<pr-number-or-url> [--until ready|green|any-change] | pr-autofix [pull-request|mode]"
+argument-hint: "<pr-number-or-url> [--until ready|green|any-change] | pr-autofix | autofix this pr | monitor open prs"
 user-invocable: true
 ---
 
