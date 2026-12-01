@@ -17,6 +17,8 @@ if TESTS_SKILLS_DIR not in sys.path:
 
 from claude_skills_import import import_skill_script
 
+from tests.require_support import require, require_equal
+
 mod: Any = import_skill_script(
     ".claude/skills/avoiding-manufactured-work/scripts/friction_report.py"
 )
@@ -71,7 +73,7 @@ def _transcript(path: Path, steps: list[Step], cwd: str | None = None) -> Path:
 def _run(
     capsys: pytest.CaptureFixture[str], command: str, transcript: Path, fmt: str = "text"
 ) -> str:
-    assert mod.main([command, "--transcript", str(transcript), "--format", fmt]) == 0
+    require_equal(mod.main([command, "--transcript", str(transcript), "--format", fmt]), 0)
     return capsys.readouterr().out
 
 
@@ -81,8 +83,9 @@ def _run(
 
 
 class TestCandidatePrecision:
+    @staticmethod
     def test_shared_cd_prefix_alone_does_not_relate_two_calls(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         prefix = "cd /home/dev/worktrees/big-project/feature-branch-name && "
         steps = [
@@ -90,41 +93,45 @@ class TestCandidatePrecision:
             (prefix + "quux --list", "ok", False),
         ]
         out = _run(capsys, "candidates", _transcript(tmp_path / "s.jsonl", steps))
-        assert "Hit: " not in out
+        require("Hit: " not in out, "'Hit: ' not in out")
 
+    @staticmethod
     def test_same_script_after_a_shared_cd_prefix_is_still_a_candidate(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         steps = [
             ("cd /a/b && post_reply.py --body-file x", TOOL_FAIL, True),
             ("cd /a/b && post_reply.py --body-file y", "posted", False),
         ]
         out = _run(capsys, "candidates", _transcript(tmp_path / "s.jsonl", steps))
-        assert out.count("Hit: ") == 1
-        assert "post_reply.py --body-file y" in out
+        require_equal(out.count("Hit: "), 1)
+        require("post_reply.py --body-file y" in out, "'post_reply.py --body-file y' in out")
 
+    @staticmethod
     def test_a_later_call_that_only_views_output_is_not_a_workaround(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         steps = [
             ("python3 tools/build_report.py --out work/report.log --mode full", TOOL_FAIL, True),
             ("tail -n 20 work/report.log; grep -c full work/report.log", "0", False),
         ]
         out = _run(capsys, "candidates", _transcript(tmp_path / "s.jsonl", steps))
-        assert "Hit: " not in out
+        require("Hit: " not in out, "'Hit: ' not in out")
 
+    @staticmethod
     def test_a_crash_in_the_agents_own_inline_program_is_not_a_gap(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         fetch = "python3 tools/get_item.py --item 7 | python3 -c "
         crash = "\"import json,sys\nd=json.load(sys.stdin)['Data']\nprint(d)\""
         fixed = '"import json,sys\nd=json.load(sys.stdin)\nprint(d)"'
         steps = [(fetch + crash, INLINE_FAIL, True), (fetch + fixed, "{}", False)]
         out = _run(capsys, "candidates", _transcript(tmp_path / "s.jsonl", steps))
-        assert "Hit: " not in out
+        require("Hit: " not in out, "'Hit: ' not in out")
 
+    @staticmethod
     def test_a_check_script_run_after_a_setup_command_is_a_verdict_not_a_gap(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         check = "export MODE=ci; python3 tools/check_layout.py --strict"
         steps = [
@@ -132,10 +139,11 @@ class TestCandidatePrecision:
             (check + " --only src > work/layout.log", "ok", False),
         ]
         out = _run(capsys, "candidates", _transcript(tmp_path / "s.jsonl", steps))
-        assert "Hit: " not in out
+        require("Hit: " not in out, "'Hit: ' not in out")
 
+    @staticmethod
     def test_a_shared_read_only_git_query_does_not_relate_two_calls(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         count = "git rev-list --count HEAD..origin/main"
         steps = [
@@ -143,17 +151,18 @@ class TestCandidatePrecision:
             (f"git log -1 --format=%h origin/main && {count}", "3", False),
         ]
         out = _run(capsys, "candidates", _transcript(tmp_path / "s.jsonl", steps))
-        assert "Hit: " not in out
+        require("Hit: " not in out, "'Hit: ' not in out")
 
+    @staticmethod
     def test_a_different_interpreter_for_the_same_script_is_a_candidate(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         steps = [
             ("python3 tools/assess.py --target . --format json", TOOL_FAIL, True),
             ("uv run python tools/assess.py --target . --format json", "{}", False),
         ]
         out = _run(capsys, "candidates", _transcript(tmp_path / "s.jsonl", steps))
-        assert out.count("Hit: ") == 1
+        require_equal(out.count("Hit: "), 1)
 
 
 RUN = "python3 lib/ptk_run.py skills/demo/scripts/"
@@ -215,27 +224,30 @@ NOT_A_GAP: dict[str, tuple[str, str, str]] = {
 
 
 class TestFailuresThatAreNotGaps:
+    @staticmethod
     @pytest.mark.parametrize("case", sorted(NOT_A_GAP))
     def test_no_block_is_printed(
-        self, case: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        case: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         failed, error, succeeded = NOT_A_GAP[case]
         steps = [(failed, error, True), (succeeded, "ok", False)]
         out = _run(capsys, "candidates", _transcript(tmp_path / "s.jsonl", steps))
-        assert "Hit: " not in out
+        require("Hit: " not in out, "'Hit: ' not in out")
 
+    @staticmethod
     def test_a_launched_script_rerun_with_other_input_is_still_a_candidate(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         steps = [
             (RUN + "post_note.py --item 7 --body-file /dev/stdin", TOOL_FAIL, True),
             (RUN + "post_note.py --item 7 --body-file work/note.md", "posted", False),
         ]
         out = _run(capsys, "candidates", _transcript(tmp_path / "s.jsonl", steps))
-        assert out.count("Hit: ") == 1
+        require_equal(out.count("Hit: "), 1)
 
+    @staticmethod
     def test_a_lock_left_by_another_process_is_still_a_candidate(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         lock = "Exit code 128\nfatal: Unable to create '/r/.git/index.lock': File exists."
         steps = [
@@ -243,7 +255,7 @@ class TestFailuresThatAreNotGaps:
             ("tools/clear_lock.py && git merge --no-edit origin/main > work/merge.log", "", False),
         ]
         out = _run(capsys, "candidates", _transcript(tmp_path / "s.jsonl", steps))
-        assert out.count("Hit: ") == 1
+        require_equal(out.count("Hit: "), 1)
 
 
 # ---------------------------------------------------------------------------
@@ -254,6 +266,7 @@ SCRATCH = ".project-toolkit/scratch/foo.py"
 
 
 class TestQuotedSecretsAreRedactedWhole:
+    @staticmethod
     @pytest.mark.parametrize(
         "flag_value",
         [
@@ -282,28 +295,32 @@ class TestQuotedSecretsAreRedactedWhole:
         ],
     )
     def test_a_quoted_credential_with_a_space_leaves_no_part_behind(
-        self, flag_value: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        flag_value: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         steps: list[Step] = [
             (f"tools/deploy.py --env x {flag_value}", TOOL_FAIL, True),
             (f"tools/deploy.py --env y {flag_value}", "deployed", False),
         ]
         out = _run(capsys, "candidates", _transcript(tmp_path / "t.jsonl", steps))
-        assert "deploy.py" in out, "the pair must still be a candidate"
-        assert "tuna" not in out and "melt" not in out
+        require("deploy.py" in out, "the pair must still be a candidate")
+        require("tuna" not in out and "melt" not in out, "'tuna' not in out and 'melt' not in out")
 
+    @staticmethod
     def test_an_unquoted_credential_is_still_redacted_and_the_next_flag_kept(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         steps: list[Step] = [
             ("tools/deploy.py --password tunamelt --env x", TOOL_FAIL, True),
             ("tools/deploy.py --password tunamelt --env y", "deployed", False),
         ]
         out = _run(capsys, "candidates", _transcript(tmp_path / "t.jsonl", steps))
-        assert "tunamelt" not in out and "--env" in out
+        require(
+            "tunamelt" not in out and "--env" in out, "'tunamelt' not in out and '--env' in out"
+        )
 
 
 class TestShellWrittenScratchScripts:
+    @staticmethod
     @pytest.mark.parametrize(
         "command",
         [
@@ -315,13 +332,14 @@ class TestShellWrittenScratchScripts:
         ids=["heredoc", "truncate", "append", "tee"],
     )
     def test_each_shell_write_form_is_listed(
-        self, command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         steps = [(command, "", False), (f"python3 {SCRATCH}", "1", False)]
         data = json.loads(_run(capsys, "scripts", _transcript(tmp_path / "s.jsonl", steps), "json"))
-        assert [entry["path"] for entry in data["scratch"]] == [SCRATCH]
-        assert data["scratch"][0]["references"] == 1
+        require_equal([entry["path"] for entry in data["scratch"]], [SCRATCH])
+        require_equal(data["scratch"][0]["references"], 1)
 
+    @staticmethod
     @pytest.mark.parametrize(
         "command",
         [
@@ -334,11 +352,11 @@ class TestShellWrittenScratchScripts:
         ids=["non-scratch", "dev-null", "runs-not-writes", "not-a-script", "tee-log"],
     )
     def test_other_shell_writes_are_not_listed(
-        self, command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         steps = [(command, "", False)]
         data = json.loads(_run(capsys, "scripts", _transcript(tmp_path / "s.jsonl", steps), "json"))
-        assert data["scratch"] == []
+        require_equal(data["scratch"], [])
 
 
 # ---------------------------------------------------------------------------
@@ -359,57 +377,73 @@ RECURRING: list[Step] = [(HEREDOC, "{}", False), (HEREDOC, "{}", False)]
 
 
 class TestScriptLocation:
+    @staticmethod
     def test_existing_scripts_directory_is_printed_beside_each_program(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         root = _repo(tmp_path, "scripts")
         cwd = str(root / "pkg" / "deep")
         transcript = _transcript(tmp_path / "s.jsonl", RECURRING, cwd=cwd)
         text = _run(capsys, "scripts", transcript)
         program_lines = [line for line in text.splitlines() if line.startswith("- python")]
-        assert len(program_lines) == 1
-        assert str(root / "scripts") in program_lines[0]
+        require_equal(len(program_lines), 1)
+        require(
+            str(root / "scripts") in program_lines[0], "str(root / 'scripts') in program_lines[0]"
+        )
         data = json.loads(_run(capsys, "scripts", transcript, "json"))
-        assert data["script_location"] == str(root / "scripts")
-        assert data["inline"][0]["script_location"] == str(root / "scripts")
+        require_equal(data["script_location"], str(root / "scripts"))
+        require_equal(data["inline"][0]["script_location"], str(root / "scripts"))
 
+    @staticmethod
     def test_git_worktree_file_marks_the_root(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         root = tmp_path / "wt"
         (root / "scripts").mkdir(parents=True)
         (root / ".git").write_text("gitdir: /elsewhere\n", encoding="utf-8")
         transcript = _transcript(tmp_path / "s.jsonl", RECURRING, cwd=str(root))
         data = json.loads(_run(capsys, "scripts", transcript, "json"))
-        assert data["script_location"] == str(root / "scripts")
+        require_equal(data["script_location"], str(root / "scripts"))
 
+    @staticmethod
     def test_missing_scripts_directory_prints_a_friction_block(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         root = _repo(tmp_path, "tools")
         transcript = _transcript(tmp_path / "s.jsonl", RECURRING, cwd=str(root))
         text = _run(capsys, "scripts", transcript)
-        assert f"Hit: no scripts/ directory under {root}" in text
-        assert "Did instead: " in text
-        assert "Permanent fix: <model writes this>" in text
+        require(
+            f"Hit: no scripts/ directory under {root}" in text,
+            "f'Hit: no scripts/ directory under {root}' in text",
+        )
+        require("Did instead: " in text, "'Did instead: ' in text")
+        require(
+            "Permanent fix: <model writes this>" in text,
+            "'Permanent fix: <model writes this>' in text",
+        )
         data = json.loads(_run(capsys, "scripts", transcript, "json"))
-        assert data["script_location"] is None
-        assert data["script_location_status"] == "missing"
-        assert data["repository_root"] == str(root)
+        require(data["script_location"] is None, "data['script_location'] is None")
+        require_equal(data["script_location_status"], "missing")
+        require_equal(data["repository_root"], str(root))
 
+    @staticmethod
     def test_cwd_that_is_not_on_disk_claims_nothing_about_the_location(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         transcript = _transcript(tmp_path / "s.jsonl", RECURRING, cwd=str(tmp_path / "gone"))
         text = _run(capsys, "scripts", transcript)
-        assert "Hit: " not in text
+        require("Hit: " not in text, "'Hit: ' not in text")
         data = json.loads(_run(capsys, "scripts", transcript, "json"))
-        assert data["script_location_status"] == "unknown"
+        require_equal(data["script_location_status"], "unknown")
 
+    @staticmethod
     def test_transcript_with_no_cwd_claims_nothing_about_the_location(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         transcript = _transcript(tmp_path / "s.jsonl", RECURRING)
         text = _run(capsys, "scripts", transcript)
-        assert "Hit: " not in text
-        assert json.loads(_run(capsys, "scripts", transcript, "json"))["script_location"] is None
+        require("Hit: " not in text, "'Hit: ' not in text")
+        require(
+            json.loads(_run(capsys, "scripts", transcript, "json"))["script_location"] is None,
+            "json.loads(_run(capsys, 'scripts', transcript, 'json'))['script_location'] is None",
+        )

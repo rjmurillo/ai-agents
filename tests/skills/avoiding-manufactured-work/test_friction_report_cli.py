@@ -18,6 +18,8 @@ if TESTS_SKILLS_DIR not in sys.path:
 
 from claude_skills_import import PROJECT_ROOT, import_skill_script
 
+from tests.require_support import require, require_equal
+
 SCRIPT_REL = ".claude/skills/avoiding-manufactured-work/scripts/friction_report.py"
 mod: Any = import_skill_script(SCRIPT_REL)
 
@@ -71,96 +73,127 @@ def transcript(tmp_path: Path) -> Path:
 
 
 class TestCandidates:
+    @staticmethod
     def test_prints_one_block_per_candidate_with_placeholder(
-        self, transcript: Path, capsys: pytest.CaptureFixture[str]
+        transcript: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        assert mod.main(["candidates", "--transcript", str(transcript)]) == 0
+        require_equal(mod.main(["candidates", "--transcript", str(transcript)]), 0)
         out = capsys.readouterr().out
-        assert out.count("Hit: ") == 1
-        assert "Did instead: ran post_reply.py --pr 5 --body 'text'" in out
-        assert f"Permanent fix: {mod.PERMANENT_FIX_PLACEHOLDER}" in out
+        require_equal(out.count("Hit: "), 1)
+        require(
+            "Did instead: ran post_reply.py --pr 5 --body 'text'" in out,
+            "\"Did instead: ran post_reply.py --pr 5 --body 'text'\" in out",
+        )
+        require(
+            f"Permanent fix: {mod.PERMANENT_FIX_PLACEHOLDER}" in out,
+            "f'Permanent fix: {mod.PERMANENT_FIX_PLACEHOLDER}' in out",
+        )
 
+    @staticmethod
     def test_printed_blocks_fail_the_validator_until_the_fix_is_written(
-        self, transcript: Path, capsys: pytest.CaptureFixture[str], tmp_path: Path
+        transcript: Path, capsys: pytest.CaptureFixture[str], tmp_path: Path
     ) -> None:
         mod.main(["candidates", "--transcript", str(transcript)])
         block = capsys.readouterr().out
         draft = tmp_path / "draft.txt"
         draft.write_text(block, encoding="utf-8")
-        assert mod.main(["check", "--file", str(draft)]) == 1
+        require_equal(mod.main(["check", "--file", str(draft)]), 1)
         draft.write_text(block.replace(mod.PERMANENT_FIX_PLACEHOLDER, "allow dot dirs"), "utf-8")
-        assert mod.main(["check", "--file", str(draft)]) == 0
+        require_equal(mod.main(["check", "--file", str(draft)]), 0)
 
+    @staticmethod
     def test_no_candidates_exits_zero_with_counts(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         path = _write(tmp_path / "s.jsonl", _records(("Bash", {"command": "ls"}, "a", False)))
-        assert mod.main(["candidates", "--transcript", str(path)]) == 0
-        assert "No workaround candidates: 1 tool calls, 0 marked failed." in capsys.readouterr().out
+        require_equal(mod.main(["candidates", "--transcript", str(path)]), 0)
+        require(
+            "No workaround candidates: 1 tool calls, 0 marked failed." in capsys.readouterr().out,
+            "'No workaround candidates: 1 tool calls, 0 marked failed.' in capsys.readouterr().out",
+        )
 
-    def test_json_format_shape(self, transcript: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        assert mod.main(["candidates", "--transcript", str(transcript), "--format", "json"]) == 0
+    @staticmethod
+    def test_json_format_shape(transcript: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        require_equal(
+            mod.main(["candidates", "--transcript", str(transcript), "--format", "json"]), 0
+        )
         payload = json.loads(capsys.readouterr().out)
-        assert payload["events"] == 2
-        assert payload["failed"] == 1
-        assert len(payload["candidates"]) == 1
-        assert set(payload["candidates"][0]) >= {"tool", "failed", "error", "succeeded", "kind"}
+        require_equal(payload["events"], 2)
+        require_equal(payload["failed"], 1)
+        require_equal(len(payload["candidates"]), 1)
+        require(
+            set(payload["candidates"][0]) >= {"tool", "failed", "error", "succeeded", "kind"},
+            "set(payload['candidates'][0]) >= {'tool', 'failed', 'error', 'succeeded', 'kind'}",
+        )
 
-    def test_bad_json_lines_are_skipped(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    @staticmethod
+    def test_bad_json_lines_are_skipped(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         path = _write(tmp_path / "s.jsonl", _workaround_records(), ("{not json", "[1,", ""))
-        assert mod.main(["candidates", "--transcript", str(path)]) == 0
-        assert "Hit: " in capsys.readouterr().out
+        require_equal(mod.main(["candidates", "--transcript", str(path)]), 0)
+        require("Hit: " in capsys.readouterr().out, "'Hit: ' in capsys.readouterr().out")
 
+    @staticmethod
     def test_oversize_line_is_skipped(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         huge = json.dumps({"type": "system", "note": "x" * 5000})
         path = _write(tmp_path / "s.jsonl", _workaround_records(), (huge,))
         monkeypatch.setattr(mod, "MAX_LINE_CHARS", 3000)
-        assert mod.main(["candidates", "--transcript", str(path)]) == 0
-        assert "Hit: " in capsys.readouterr().out
+        require_equal(mod.main(["candidates", "--transcript", str(path)]), 0)
+        require("Hit: " in capsys.readouterr().out, "'Hit: ' in capsys.readouterr().out")
 
+    @staticmethod
     def test_secret_in_a_command_never_reaches_the_output(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
         path = _write(tmp_path / "s.jsonl", _workaround_records(f"--token {token}"))
-        assert mod.main(["candidates", "--transcript", str(path)]) == 0
-        assert token not in capsys.readouterr().out
+        require_equal(mod.main(["candidates", "--transcript", str(path)]), 0)
+        require(token not in capsys.readouterr().out, "token not in capsys.readouterr().out")
 
-    def test_missing_transcript_exits_two(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert mod.main(["candidates", "--transcript", "/nonexistent/none.jsonl"]) == 2
+    @staticmethod
+    def test_missing_transcript_exits_two(capsys: pytest.CaptureFixture[str]) -> None:
+        require_equal(mod.main(["candidates", "--transcript", "/nonexistent/none.jsonl"]), 2)
         captured = capsys.readouterr()
-        assert "transcript not found" in captured.err
-        assert captured.out == ""
+        require("transcript not found" in captured.err, "'transcript not found' in captured.err")
+        require_equal(captured.out, "")
 
+    @staticmethod
     def test_directory_as_transcript_exits_two(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        assert mod.main(["candidates", "--transcript", str(tmp_path)]) == 2
-        assert "friction_report:" in capsys.readouterr().err
+        require_equal(mod.main(["candidates", "--transcript", str(tmp_path)]), 2)
+        require(
+            "friction_report:" in capsys.readouterr().err,
+            "'friction_report:' in capsys.readouterr().err",
+        )
 
+    @staticmethod
     def test_transcript_over_the_cap_exits_two(
-        self, monkeypatch: pytest.MonkeyPatch, transcript: Path, capsys: pytest.CaptureFixture[str]
+        monkeypatch: pytest.MonkeyPatch, transcript: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         monkeypatch.setattr(mod, "MAX_TRANSCRIPT_BYTES", 10)
-        assert mod.main(["candidates", "--transcript", str(transcript)]) == 2
-        assert "cap" in capsys.readouterr().err
+        require_equal(mod.main(["candidates", "--transcript", str(transcript)]), 2)
+        require("cap" in capsys.readouterr().err, "'cap' in capsys.readouterr().err")
 
+    @staticmethod
     def test_read_error_after_open_exits_three(
-        self, monkeypatch: pytest.MonkeyPatch, transcript: Path, capsys: pytest.CaptureFixture[str]
+        monkeypatch: pytest.MonkeyPatch, transcript: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         def boom(_records: object) -> list[Any]:
             raise OSError(5, "Input/output error")
 
         monkeypatch.setattr(mod, "events_from_records", boom)
-        assert mod.main(["candidates", "--transcript", str(transcript)]) == 3
-        assert "read failed" in capsys.readouterr().err
+        require_equal(mod.main(["candidates", "--transcript", str(transcript)]), 3)
+        require(
+            "read failed" in capsys.readouterr().err, "'read failed' in capsys.readouterr().err"
+        )
 
-    def test_bad_format_value_exits_two(self, transcript: Path) -> None:
-        assert mod.main(["candidates", "--transcript", str(transcript), "--format", "xml"]) == 2
+    @staticmethod
+    def test_bad_format_value_exits_two(transcript: Path) -> None:
+        require_equal(
+            mod.main(["candidates", "--transcript", str(transcript), "--format", "xml"]), 2
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -169,8 +202,9 @@ class TestCandidates:
 
 
 class TestUnmarkedLeads:
+    @staticmethod
     def test_text_lists_calls_marked_success_that_state_a_failure(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         records = _records(
             (
@@ -181,38 +215,48 @@ class TestUnmarkedLeads:
             )
         )
         path = _write(tmp_path / "s.jsonl", records)
-        assert mod.main(["candidates", "--transcript", str(path)]) == 0
+        require_equal(mod.main(["candidates", "--transcript", str(path)]), 0)
         out = capsys.readouterr().out
-        assert "No workaround candidates: 1 tool calls, 0 marked failed." in out
-        assert (
+        require(
+            "No workaround candidates: 1 tool calls, 0 marked failed." in out,
+            "'No workaround candidates: 1 tool calls, 0 marked failed.' in out",
+        )
+        require(
             "- tail push.log | output: lefthook_runner: pre-push FAILED (exit 1) (seen 1 times)"
-            in out
+            in out,
+            "'- tail push.log | output: lefthook_runner: pre-push FAILED (exit 1) (seen 1 times)' in ou",
         )
 
+    @staticmethod
     def test_json_carries_the_unmarked_list(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         records = _records(("Bash", {"command": "tail push.log"}, "fatal: no remote", False))
         path = _write(tmp_path / "s.jsonl", records)
-        assert mod.main(["candidates", "--transcript", str(path), "--format", "json"]) == 0
+        require_equal(mod.main(["candidates", "--transcript", str(path), "--format", "json"]), 0)
         payload = json.loads(capsys.readouterr().out)
-        assert payload["unmarked"] == [
-            {"command": "tail push.log", "line": "fatal: no remote", "count": 1, "index": 0}
-        ]
+        require_equal(
+            payload["unmarked"],
+            [{"command": "tail push.log", "line": "fatal: no remote", "count": 1, "index": 0}],
+        )
 
 
 class TestResolveTranscript:
-    def test_slug_replaces_slashes_and_dots(self) -> None:
-        assert mod.project_slug("/home/a/src/x.y/z") == "-home-a-src-x-y-z"
+    @staticmethod
+    def test_slug_replaces_slashes_and_dots() -> None:
+        require_equal(mod.project_slug("/home/a/src/x.y/z"), "-home-a-src-x-y-z")
 
-    def test_slug_replaces_every_non_alphanumeric(self) -> None:
-        assert mod.project_slug("/work/my_repo with space") == "-work-my-repo-with-space"
+    @staticmethod
+    def test_slug_replaces_every_non_alphanumeric() -> None:
+        require_equal(mod.project_slug("/work/my_repo with space"), "-work-my-repo-with-space")
 
-    def test_explicit_path_wins(self, tmp_path: Path) -> None:
+    @staticmethod
+    def test_explicit_path_wins(tmp_path: Path) -> None:
         explicit = str(tmp_path / "x.jsonl")
-        assert mod.resolve_transcript(explicit, "/any", {}) == Path(explicit)
+        require_equal(mod.resolve_transcript(explicit, "/any", {}), Path(explicit))
 
-    def test_newest_transcript_for_the_cwd_is_used(self, tmp_path: Path) -> None:
+    @staticmethod
+    def test_newest_transcript_for_the_cwd_is_used(tmp_path: Path) -> None:
         cwd = "/work/proj.one"
         directory = tmp_path / "projects" / mod.project_slug(cwd)
         old = _write(directory / "old.jsonl", [])
@@ -220,19 +264,22 @@ class TestResolveTranscript:
         os.utime(old, (1_000, 1_000))
         os.utime(new, (2_000, 2_000))
         env = {"CLAUDE_CONFIG_DIR": str(tmp_path)}
-        assert mod.resolve_transcript(None, cwd, env) == new
+        require_equal(mod.resolve_transcript(None, cwd, env), new)
 
-    def test_equal_mtime_breaks_ties_by_name(self, tmp_path: Path) -> None:
+    @staticmethod
+    def test_equal_mtime_breaks_ties_by_name(tmp_path: Path) -> None:
         cwd = "/work/proj"
         directory = tmp_path / "projects" / mod.project_slug(cwd)
         first = _write(directory / "a.jsonl", [])
         second = _write(directory / "b.jsonl", [])
         os.utime(first, (5_000, 5_000))
         os.utime(second, (5_000, 5_000))
-        assert mod.resolve_transcript(None, cwd, {"CLAUDE_CONFIG_DIR": str(tmp_path)}) == second
+        require_equal(
+            mod.resolve_transcript(None, cwd, {"CLAUDE_CONFIG_DIR": str(tmp_path)}), second
+        )
 
+    @staticmethod
     def test_default_run_reads_the_newest_transcript(
-        self,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
@@ -243,11 +290,11 @@ class TestResolveTranscript:
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
         directory = tmp_path / "cfg" / "projects" / mod.project_slug(os.getcwd())
         _write(directory / "s.jsonl", _workaround_records())
-        assert mod.main(["candidates"]) == 0
-        assert "Hit: " in capsys.readouterr().out
+        require_equal(mod.main(["candidates"]), 0)
+        require("Hit: " in capsys.readouterr().out, "'Hit: ' in capsys.readouterr().out")
 
+    @staticmethod
     def test_no_transcript_for_the_cwd_exits_two(
-        self,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
@@ -256,8 +303,11 @@ class TestResolveTranscript:
         workdir.mkdir()
         monkeypatch.chdir(workdir)
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "empty-cfg"))
-        assert mod.main(["scripts"]) == 2
-        assert "pass --transcript" in capsys.readouterr().err
+        require_equal(mod.main(["scripts"]), 2)
+        require(
+            "pass --transcript" in capsys.readouterr().err,
+            "'pass --transcript' in capsys.readouterr().err",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -266,8 +316,9 @@ class TestResolveTranscript:
 
 
 class TestScripts:
+    @staticmethod
     def test_lists_a_repeated_inline_program(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         path = _write(
             tmp_path / "s.jsonl",
@@ -276,13 +327,17 @@ class TestScripts:
                 ("Bash", {"command": HEREDOC}, "{}", False),
             ),
         )
-        assert mod.main(["scripts", "--transcript", str(path)]) == 0
+        require_equal(mod.main(["scripts", "--transcript", str(path)]), 0)
         out = capsys.readouterr().out
-        assert "Inline programs seen 2 or more times:" in out
-        assert "- python x2" in out
+        require(
+            "Inline programs seen 2 or more times:" in out,
+            "'Inline programs seen 2 or more times:' in out",
+        )
+        require("- python x2" in out, "'- python x2' in out")
 
+    @staticmethod
     def test_lists_scratch_scripts_with_reference_counts(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         scratch = "/r/.project-toolkit/scratch/probe.py"
         path = _write(
@@ -292,17 +347,25 @@ class TestScripts:
                 ("Bash", {"command": f"python3 {scratch}"}, "ok", False),
             ),
         )
-        assert mod.main(["scripts", "--transcript", str(path)]) == 0
-        assert f"- {scratch}: written 1 times, named by 1 later commands" in capsys.readouterr().out
+        require_equal(mod.main(["scripts", "--transcript", str(path)]), 0)
+        require(
+            f"- {scratch}: written 1 times, named by 1 later commands" in capsys.readouterr().out,
+            "f'- {scratch}: written 1 times, named by 1 later commands' in capsys.readouterr().out",
+        )
 
+    @staticmethod
     def test_nothing_to_report_exits_zero(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         path = _write(tmp_path / "s.jsonl", _records(("Bash", {"command": "ls"}, "a", False)))
-        assert mod.main(["scripts", "--transcript", str(path)]) == 0
-        assert "No recurring inline programs and no scratch scripts" in capsys.readouterr().out
+        require_equal(mod.main(["scripts", "--transcript", str(path)]), 0)
+        require(
+            "No recurring inline programs and no scratch scripts" in capsys.readouterr().out,
+            "'No recurring inline programs and no scratch scripts' in capsys.readouterr().out",
+        )
 
-    def test_json_format_shape(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    @staticmethod
+    def test_json_format_shape(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         path = _write(
             tmp_path / "s.jsonl",
             _records(
@@ -310,15 +373,19 @@ class TestScripts:
                 ("Bash", {"command": HEREDOC}, "{}", False),
             ),
         )
-        assert mod.main(["scripts", "--transcript", str(path), "--format", "json"]) == 0
+        require_equal(mod.main(["scripts", "--transcript", str(path), "--format", "json"]), 0)
         payload = json.loads(capsys.readouterr().out)
-        assert payload["events"] == 2
-        assert payload["inline"][0]["count"] == 2
-        assert payload["scratch"] == []
+        require_equal(payload["events"], 2)
+        require_equal(payload["inline"][0]["count"], 2)
+        require_equal(payload["scratch"], [])
 
-    def test_missing_transcript_exits_two(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert mod.main(["scripts", "--transcript", "/nonexistent/none.jsonl"]) == 2
-        assert "transcript not found" in capsys.readouterr().err
+    @staticmethod
+    def test_missing_transcript_exits_two(capsys: pytest.CaptureFixture[str]) -> None:
+        require_equal(mod.main(["scripts", "--transcript", "/nonexistent/none.jsonl"]), 2)
+        require(
+            "transcript not found" in capsys.readouterr().err,
+            "'transcript not found' in capsys.readouterr().err",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -329,66 +396,89 @@ VALID = "Hit: a tool failed\nDid instead: ran another\nPermanent fix: change the
 
 
 class TestCheck:
-    def test_valid_file_exits_zero(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    @staticmethod
+    def test_valid_file_exits_zero(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         path = tmp_path / "r.txt"
         path.write_text(VALID, encoding="utf-8")
-        assert mod.main(["check", "--file", str(path)]) == 0
-        assert capsys.readouterr().out.strip() == "friction block valid"
+        require_equal(mod.main(["check", "--file", str(path)]), 0)
+        require_equal(capsys.readouterr().out.strip(), "friction block valid")
 
+    @staticmethod
     def test_invalid_file_exits_one_and_lists_problems(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         path = tmp_path / "r.txt"
         path.write_text("Hit: a tool failed\n", encoding="utf-8")
-        assert mod.main(["check", "--file", str(path)]) == 1
-        assert capsys.readouterr().out.startswith("line ")
+        require_equal(mod.main(["check", "--file", str(path)]), 1)
+        require(
+            capsys.readouterr().out.startswith("line "),
+            "capsys.readouterr().out.startswith('line ')",
+        )
 
+    @staticmethod
     def test_stdin_input_is_read_when_no_file_is_given(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         monkeypatch.setattr(sys, "stdin", io.StringIO(VALID))
-        assert mod.main(["check"]) == 0
-        assert "friction block valid" in capsys.readouterr().out
+        require_equal(mod.main(["check"]), 0)
+        require(
+            "friction block valid" in capsys.readouterr().out,
+            "'friction block valid' in capsys.readouterr().out",
+        )
 
+    @staticmethod
     def test_terminal_stdin_without_a_file_exits_two(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         class Tty(io.StringIO):
-            def isatty(self) -> bool:
+            @staticmethod
+            def isatty() -> bool:
                 return True
 
         monkeypatch.setattr(sys, "stdin", Tty(""))
-        assert mod.main(["check"]) == 2
-        assert "stdin is a terminal" in capsys.readouterr().err
+        require_equal(mod.main(["check"]), 2)
+        require(
+            "stdin is a terminal" in capsys.readouterr().err,
+            "'stdin is a terminal' in capsys.readouterr().err",
+        )
 
-    def test_missing_file_exits_two(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert mod.main(["check", "--file", "/nonexistent/r.txt"]) == 2
-        assert "file not found" in capsys.readouterr().err
+    @staticmethod
+    def test_missing_file_exits_two(capsys: pytest.CaptureFixture[str]) -> None:
+        require_equal(mod.main(["check", "--file", "/nonexistent/r.txt"]), 2)
+        require(
+            "file not found" in capsys.readouterr().err,
+            "'file not found' in capsys.readouterr().err",
+        )
 
+    @staticmethod
     def test_input_over_the_cap_exits_two(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         path = tmp_path / "r.txt"
         path.write_text(VALID, encoding="utf-8")
         monkeypatch.setattr(mod, "MAX_CHECK_CHARS", 10)
-        assert mod.main(["check", "--file", str(path)]) == 2
-        assert "cap" in capsys.readouterr().err
+        require_equal(mod.main(["check", "--file", str(path)]), 2)
+        require("cap" in capsys.readouterr().err, "'cap' in capsys.readouterr().err")
 
-    def test_text_with_no_friction_lines_exits_zero(self, tmp_path: Path) -> None:
+    @staticmethod
+    def test_text_with_no_friction_lines_exits_zero(tmp_path: Path) -> None:
         path = tmp_path / "r.txt"
         path.write_text("Nothing to report.\n", encoding="utf-8")
-        assert mod.main(["check", "--file", str(path)]) == 0
+        require_equal(mod.main(["check", "--file", str(path)]), 0)
 
 
 class TestUsage:
-    def test_no_subcommand_exits_two(self, capsys: pytest.CaptureFixture[str]) -> None:
-        assert mod.main([]) == 2
-        assert "friction_report:" in capsys.readouterr().err
+    @staticmethod
+    def test_no_subcommand_exits_two(capsys: pytest.CaptureFixture[str]) -> None:
+        require_equal(mod.main([]), 2)
+        require(
+            "friction_report:" in capsys.readouterr().err,
+            "'friction_report:' in capsys.readouterr().err",
+        )
 
-    def test_unknown_subcommand_exits_two(self) -> None:
-        assert mod.main(["frobnicate"]) == 2
+    @staticmethod
+    def test_unknown_subcommand_exits_two() -> None:
+        require_equal(mod.main(["frobnicate"]), 2)
 
 
 # ---------------------------------------------------------------------------
@@ -399,7 +489,8 @@ class TestUsage:
 class TestBootstrapWithForeignPluginRoot:
     """A plugin-root variable that names another plugin must not break the import."""
 
-    def _run(self, transcript: Path, root: Path | None) -> subprocess.CompletedProcess[str]:
+    @staticmethod
+    def _run(transcript: Path, root: Path | None) -> subprocess.CompletedProcess[str]:
         env = {k: v for k, v in os.environ.items() if not k.endswith("PLUGIN_ROOT")}
         if root is not None:
             env["CLAUDE_PLUGIN_ROOT"] = str(root)
@@ -422,10 +513,10 @@ class TestBootstrapWithForeignPluginRoot:
         foreign = tmp_path / "foreign-plugin"
         (foreign / "lib").mkdir(parents=True)
         done = self._run(transcript, foreign)
-        assert done.returncode == 0, done.stderr
-        assert "Hit: " in done.stdout
+        require(done.returncode == 0, done.stderr)
+        require("Hit: " in done.stdout, "'Hit: ' in done.stdout")
 
     def test_unset_root_runs_from_the_file_location(self, transcript: Path) -> None:
         done = self._run(transcript, None)
-        assert done.returncode == 0, done.stderr
-        assert "Hit: " in done.stdout
+        require(done.returncode == 0, done.stderr)
+        require("Hit: " in done.stdout, "'Hit: ' in done.stdout")
