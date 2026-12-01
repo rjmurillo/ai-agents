@@ -425,7 +425,7 @@
       "name": "Resolve competing positions by surfacing underlying interests",
       "description": "Find the interests behind competing positions and build a resolution on them, rather than splitting the difference.",
       "tier": "hypothesis",
-      "status": "active",
+      "status": "retired",
       "confirms": 0,
       "contradicts": 0,
       "application_count": 0,

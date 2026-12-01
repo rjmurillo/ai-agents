@@ -1,6 +1,6 @@
 # AI Agents: Multi-Agent Toolkit for Claude Code and GitHub Copilot CLI
 
-AI Agents is an open-source multi-agent toolkit for software development with Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat. An orchestrator routes work across 20 specialized agents, including analyst, architect, code-reviewer, implementer, critic, QA, security, and DevOps, to plan, build, review, and ship code with explicit handoffs and quality gates at each stage.
+AI Agents is an open-source multi-agent toolkit for software development with Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat. An orchestrator routes work across 19 specialized agents, including analyst, architect, code-reviewer, implementer, critic, QA, security, and DevOps, to plan, build, review, and ship code with explicit handoffs and quality gates at each stage.
 
 Built for platform teams, engineering managers, and organizations that want AI-assisted development with real governance: plan-to-ship lifecycle skills (`spec`, `plan`, `build`, `test`, `review`, `ship`) in both CLIs, run as slash commands in Claude Code, review gates and a session protocol in both CLIs, and ADR-steered agent behavior. Optional cross-session memory is available via Serena. Install from the plugin marketplace with `/plugin marketplace add rjmurillo/ai-agents` then `/plugin install project-toolkit@ai-agents`, in Claude Code or Copilot CLI. Apache 2.0 licensed.
 
@@ -446,7 +446,6 @@ Both bundles include every agent. Spec generation is part of the `spec` skill (i
 | **pr-test-analyzer** | Assess behavioral test coverage in pull requests | Ranked coverage gaps and recommendation | both |
 | **merge-resolver** | Resolve git/PR merge conflicts | Pattern-based resolution plan | both |
 | **type-design-analyzer** | Evaluate type designs for invariants, encapsulation, and usefulness | Qualitative analysis and design ratings | both |
-| **negotiation** | Offer analysis and counter-proposals | Value-gap analysis with RADAR protocol | both |
 
 See [AGENTS.md](AGENTS.md) for detailed agent documentation.
 

@@ -134,7 +134,7 @@ Fleet mode helps when subtasks are independent. The [fleet documentation](https:
 
 ## Option 3: a ready-made team with AI Agents
 
-AI Agents ships the roles so you do not write them. One install gives you 20 agents in either CLI, including orchestrator, analyst, architect, implementer, critic, qa, and security.
+AI Agents ships the roles so you do not write them. One install gives you 19 agents in either CLI, including orchestrator, analyst, architect, implementer, critic, qa, and security.
 
 ### Install
 
@@ -199,7 +199,7 @@ The loop in step 6 depends on who rejects. A failed QA run returns to the orches
 | Setup | Set one environment variable | Write one `.agent.md` file per role | Run two install commands per CLI |
 | Works in Claude Code | Yes | Not documented. Claude Code's documented subagent locations are `.claude/agents/`, `~/.claude/agents/`, and plugins | Yes |
 | Works in Copilot CLI | Not documented. Agent Teams is a Claude Code feature | Yes | Yes |
-| Reusable roles | Yes, through subagent definitions | Yes, one file per role | Yes, 30 roles included |
+| Reusable roles | Yes, through subagent definitions | Yes, one file per role | Yes, 19 roles included |
 | Plan before code | A teammate spawned from a lead in plan mode stays read-only until its plan is ready. The plan is auto-approved. Permission prompts are the gate | Plan mode, with `Shift`+`Tab` or `--plan` | The plan skill in Claude Code and the critic agent in both CLIs |
 | Parallel work | Yes. Teammates run as separate sessions | Yes, with `/fleet` or the `--fleet` flag | Yes, where the work is independent. The orchestrator routes in parallel where possible and combines the results |
 | Review gates | Hooks you write: `TeammateIdle`, `TaskCreated`, `TaskCompleted` | A reviewer agent you write. Copilot CLI also has a built-in code review agent | Critic, QA, and security agents, plus the review skill |
