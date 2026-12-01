@@ -272,12 +272,12 @@ Absence of the file does not block `/spec`; the tally is review-only data for th
    - [ ] .github/actions/pr-quality-gate/action.yml:"validity" -- add to valid input list
    - [ ] .github/workflows/pr-quality-gate.yml:"blockingVerdicts" -- decide whether to block
    - [ ] .github/workflows/pr-quality-gate.yml:"exit_code" -- map to exit code per ADR-035
-   - [ ] skills/review/references/analyst.md:"Output Schema" -- document new verdict in axis prose
-   - [ ] skills/review/references/architect.md:"Output Schema" -- document new verdict in axis prose
-   - [ ] skills/review/references/qa.md:"Output Schema" -- document new verdict in axis prose
-   - [ ] skills/review/references/security.md:"Output Schema" -- document new verdict in axis prose
-   - [ ] skills/review/references/devops.md:"Output Schema" -- document new verdict in axis prose
-   - [ ] skills/review/references/roadmap.md:"Output Schema" -- document new verdict in axis prose
+   - [ ] review/references/analyst.md:"Output Schema" -- document new verdict in axis prose
+   - [ ] review/references/architect.md:"Output Schema" -- document new verdict in axis prose
+   - [ ] review/references/qa.md:"Output Schema" -- document new verdict in axis prose
+   - [ ] review/references/security.md:"Output Schema" -- document new verdict in axis prose
+   - [ ] review/references/devops.md:"Output Schema" -- document new verdict in axis prose
+   - [ ] review/references/roadmap.md:"Output Schema" -- document new verdict in axis prose
    ```
 
    Each entry follows the documented contract literally: bare `{file_path}:{line_or_section}` with no backticks. When `{line_or_section}` is not a line number, quote it (for example, `"validity"`). `{what changes}` is a single phrase. The worked example pins the exact byte-level shape that future checklist linters will pattern-match against; do not paraphrase the separator or drop `--`.
