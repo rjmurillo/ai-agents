@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 RESEARCH_FRONTIER = REPO_ROOT / "templates" / "skills" / "ai-agents-research-frontier.SKILL.md.tmpl"
 ARCHITECTURE_CONTRACT = (
     REPO_ROOT / "templates" / "skills" / "ai-agents-architecture-contract.SKILL.md.tmpl"
@@ -38,12 +38,15 @@ OVERSTATEMENTS = (
 
 def _cli_subcommands() -> set[str]:
     spec = importlib.util.spec_from_file_location("skillbook_cli_under_test", SKILLBOOK_CLI)
-    assert spec is not None and spec.loader is not None
+    if spec is None or spec.loader is None:
+        pytest.fail(f"cannot load {SKILLBOOK_CLI}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    parser = module.build_parser()
-    actions = [a for a in parser._actions if getattr(a, "choices", None)]
-    return {name for action in actions for name in action.choices}
+    usage = " ".join(module.build_parser().format_usage().split())
+    match = re.search(r"\{([a-z,]+)\}", usage)
+    if match is None:
+        pytest.fail(f"skillbook usage lists no subcommands: {usage}")
+    return set(match.group(1).split(","))
 
 
 def _program_3_section() -> str:
@@ -57,25 +60,36 @@ def _program_3_section() -> str:
 def test_template_does_not_say_the_skillbook_graduates_observations(path: Path) -> None:
     text = " ".join(path.read_text(encoding="utf-8").split())
     found = [p.pattern for p in OVERSTATEMENTS if p.search(text)]
-    assert found == [], f"{path.name} overstates what skillbook does: {found}"
+    if found:
+        pytest.fail(f"{path.name} overstates what skillbook does: {found}")
 
 
 def test_research_frontier_names_only_real_skillbook_subcommands() -> None:
     section = " ".join(_program_3_section().split())
     match = re.search(r"retiers policies[^()]*\(([^)]*)\)", section)
-    assert match, "Program 3 does not list the CLI subcommands it relies on"
+    if match is None:
+        pytest.fail("Program 3 does not list the CLI subcommands it relies on")
     named = set(re.findall(r"`([a-z]+)`", match.group(1)))
-    assert named, "Program 3 lists no subcommands"
-    assert named <= _cli_subcommands(), f"unknown subcommands: {sorted(named - _cli_subcommands())}"
+    if not named:
+        pytest.fail("Program 3 lists no subcommands")
+    unknown = named - _cli_subcommands()
+    if unknown:
+        pytest.fail(f"unknown subcommands: {sorted(unknown)}")
 
 
 def test_research_frontier_says_graduation_is_by_hand() -> None:
     section = " ".join(_program_3_section().split())
-    assert "Graduate has no producer" in section
-    assert "by hand" in section
+    missing = [p for p in ("Graduate has no producer", "by hand") if p not in section]
+    if missing:
+        pytest.fail(f"Program 3 omits: {missing}")
 
 
 def test_architecture_contract_says_a_human_graduates_the_pattern() -> None:
     text = " ".join(ARCHITECTURE_CONTRACT.read_text(encoding="utf-8").split())
-    assert "a human graduates a pattern" in text
-    assert "only retiers policies already in the registry" in text
+    missing = [
+        p
+        for p in ("a human graduates a pattern", "only retiers policies already in the registry")
+        if p not in text
+    ]
+    if missing:
+        pytest.fail(f"architecture contract omits: {missing}")

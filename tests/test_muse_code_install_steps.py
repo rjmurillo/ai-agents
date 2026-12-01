@@ -197,12 +197,14 @@ def test_rerun_moves_retired_agent_files_to_backup(tmp_path: Path) -> None:
 
 def test_the_install_block_ships_no_retired_agent(tmp_path: Path) -> None:
     """A retired name must not come back through the shipped agent tree."""
-    assert _install(tmp_path).returncode == 0
+    result = _install(tmp_path)
+    if result.returncode != 0:
+        pytest.fail(result.stderr)
 
     shipped = {p.stem for p in (tmp_path / ".config" / "muse" / "agents").glob("*.md")}
-    assert shipped.isdisjoint(
-        {"janitor", "debug", "skillbook", "quality-auditor", "dependency-auditor"}
-    )
+    retired = {"janitor", "debug", "skillbook", "quality-auditor", "dependency-auditor"}
+    if not shipped.isdisjoint(retired):
+        pytest.fail(f"retired agents came back: {sorted(shipped & retired)}")
 
 
 LIMIT_HEADING = "### Known limit: skill scripts under the default Muse Code sandbox"

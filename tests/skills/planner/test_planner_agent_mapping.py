@@ -200,7 +200,7 @@ def _all_executor_text() -> str:
 
 
 def _error_table_rows() -> dict[str, str]:
-    """Map each severity label in the executor's error table to its Action cell."""
+    # Severity label in the executor error table -> its Action cell.
     rows = re.findall(
         r"^\s*\|\s*(Critical|High|Medium|Low)\s*\|[^|]*\|\s*([^|]*?)\s*\|\s*$",
         _all_executor_text(),
@@ -211,21 +211,24 @@ def _error_table_rows() -> dict[str, str]:
 
 def test_fix_a_bug_routes_to_analyst_then_implementer() -> None:
     text = squash(_all_executor_text())
-    assert "Fix a bug -> STOP. Delegate to @agent-analyst then @agent-implementer" in text
+    if "Fix a bug -> STOP. Delegate to @agent-analyst then @agent-implementer" not in text:
+        pytest.fail("fix-a-bug route is not analyst then implementer")
 
 
 def test_error_table_routes_each_failure_to_a_shipped_agent() -> None:
     rows = _error_table_rows()
-    assert set(rows) == {"Critical", "High", "Medium", "Low"}
-    assert "@agent-analyst" in rows["Critical"]
-    assert "@agent-implementer" in rows["High"]
-    assert "analyst" in rows["Medium"]
+    if set(rows) != {"Critical", "High", "Medium", "Low"}:
+        pytest.fail(f"error table severities changed: {sorted(rows)}")
+    expected = {"Critical": "@agent-analyst", "High": "@agent-implementer", "Medium": "analyst"}
+    wrong = {k: rows[k] for k, v in expected.items() if v not in rows[k]}
+    if wrong:
+        pytest.fail(f"error table rows do not route to a shipped agent: {wrong}")
 
 
 def test_executor_names_no_removed_debug_agent() -> None:
     text = _all_executor_text()
-    assert "@agent-debug" not in text
-    assert not re.search(r"\bthen debug\b", text)
+    if "@agent-debug" in text or re.search(r"\bthen debug\b", text):
+        pytest.fail("executor still routes to the removed debug agent")
 
 
 PLANNER_OWNED_AGENT_NAMES_RE = re.compile(
@@ -242,7 +245,8 @@ HOST_AGENT_DIRS = {
 def _agents_named_in_script_output_note() -> set[str]:
     template = PLANNER_TEMPLATE.read_text(encoding="utf-8")
     match = PLANNER_OWNED_AGENT_NAMES_RE.search(template)
-    assert match, "planner template has no 'Agent names in script output' paragraph"
+    if match is None:
+        pytest.fail("planner template has no 'Agent names in script output' paragraph")
     return set(re.findall(r"`([a-z][a-z0-9-]+)`", match.group("body")))
 
 
@@ -251,7 +255,8 @@ def _unshipped_agent_note() -> str:
     match = re.search(
         r"\*\*Agents some hosts do not install\.\*\*(?P<body>.*?)\n\n", template, re.DOTALL
     )
-    assert match, "planner template has no 'Agents some hosts do not install' paragraph"
+    if match is None:
+        pytest.fail("planner template has no 'Agents some hosts do not install' paragraph")
     return squash(match.group("body"))
 
 
@@ -259,10 +264,14 @@ def _unshipped_agent_note() -> str:
 def test_planner_names_each_agent_a_host_does_not_ship(host: str) -> None:
     directory, suffix = HOST_AGENT_DIRS[host]
     shipped = {p.stem for p in directory.glob(f"*{suffix}")}
-    assert shipped, f"{host} ships no agents at {directory}"
+    if not shipped:
+        pytest.fail(f"{host} ships no agents at {directory}")
     missing = _agents_named_in_script_output_note() - shipped
-    assert "analyst" in missing, f"{host} now ships analyst, so the note is stale"
+    if "analyst" not in missing:
+        pytest.fail(f"{host} now ships analyst, so the note is stale")
     note = _unshipped_agent_note()
-    assert host in note
+    if host not in note:
+        pytest.fail(f"the note does not name {host}")
     for name in sorted(missing):
-        assert f"`{name}`" in note, f"{name} is not shipped on {host} and the note omits it"
+        if f"`{name}`" not in note:
+            pytest.fail(f"{name} is not shipped on {host} and the note omits it")

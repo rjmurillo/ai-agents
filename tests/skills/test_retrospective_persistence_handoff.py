@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 MEMORY_SKILL = REPO_ROOT / "src" / "claude" / "skills" / "memory" / "SKILL.md"
 PARTIAL = (
     REPO_ROOT
@@ -43,31 +43,46 @@ def _squash(path: Path) -> str:
 
 @pytest.mark.parametrize("path", HANDOFF_SOURCES, ids=lambda p: p.name)
 def test_handoff_does_not_use_the_file_naming_the_memory_skill_lacks(path: Path) -> None:
-    assert OLD_FILE_NAMING not in _squash(path)
+    if OLD_FILE_NAMING in _squash(path):
+        pytest.fail(f"{path.name} still names files {OLD_FILE_NAMING}")
 
 
 def test_memory_skill_states_the_naming_the_handoff_relies_on() -> None:
     memory = _squash(MEMORY_SKILL)
-    assert "`<topic>/<descriptive-name>`" in memory
-    assert "`{domain}-{description}`" in memory
-    assert "## Write a Durable Project Fact" in MEMORY_SKILL.read_text(encoding="utf-8")
-    assert "## Serena Write Conventions" in MEMORY_SKILL.read_text(encoding="utf-8")
+    raw = MEMORY_SKILL.read_text(encoding="utf-8")
+    required = [
+        (memory, "`<topic>/<descriptive-name>`"),
+        (memory, "`{domain}-{description}`"),
+        (raw, "## Write a Durable Project Fact"),
+        (raw, "## Serena Write Conventions"),
+    ]
+    missing = [needle for haystack, needle in required if needle not in haystack]
+    if missing:
+        pytest.fail(f"memory skill omits: {missing}")
 
 
 @pytest.mark.parametrize("path", [PARTIAL, SHARED], ids=lambda p: p.name)
 def test_handoff_names_the_memory_skill_write_procedure_and_naming(path: Path) -> None:
     text = _squash(path)
-    assert "`<topic>/<descriptive-name>`" in text
-    assert "entity ID `{domain}-{description}`" in text
-    assert "Write a Durable Project Fact" in text
-    assert "Serena Write Conventions" in text
+    required = (
+        "`<topic>/<descriptive-name>`",
+        "entity ID `{domain}-{description}`",
+        "Write a Durable Project Fact",
+        "Serena Write Conventions",
+    )
+    missing = [needle for needle in required if needle not in text]
+    if missing:
+        pytest.fail(f"{path.name} omits: {missing}")
 
 
 def test_recursive_extraction_uses_memory_names_and_entity_ids() -> None:
     text = _squash(RECURSIVE)
-    assert (
-        "Name each memory `<topic>/<descriptive-name>` with entity ID `{domain}-{description}`"
-        in text
+    required = (
+        "Name each memory `<topic>/<descriptive-name>` with entity ID `{domain}-{description}`",
+        "Assign entity IDs `{domain}-{description}` in kebab-case",
     )
-    assert "Assign entity IDs `{domain}-{description}` in kebab-case" in text
-    assert "Skill-{Category}-{NNN}" not in text
+    missing = [needle for needle in required if needle not in text]
+    if missing:
+        pytest.fail(f"recursive-extraction omits: {missing}")
+    if "Skill-{Category}-{NNN}" in text:
+        pytest.fail("recursive-extraction still uses Skill-{Category}-{NNN} IDs")
