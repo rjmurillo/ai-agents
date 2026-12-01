@@ -39,14 +39,16 @@ def _load(name: str, relative: str) -> ModuleType:
 
 
 run = _load("agent_owner_read_run", "evals/agents/run.py")
+sys.path.insert(0, str(REPO / "scripts" / "validation"))
+guard = importlib.import_module("skill_rewrite_owner_read")
 
 
 def _record(root: Path, *, trust: bool = False) -> None:
     """Write `owner-read.json` for the current tree and commit it."""
-    entry = {"hash": run.read_hash(root)[0], "files": run.read_hash(root)[1]}
+    entry = {"hash": guard.read_hash(root)[0], "files": guard.read_hash(root)[1]}
     doc: dict[str, str | int | dict[str, str]] = dict(entry)
     if trust:
-        doc["trust"] = {"hash": run.read_hash(root, trust=True)[0]}
+        doc["trust"] = {"hash": guard.read_hash(root, trust=True)[0]}
     write(root, "evals/agents/owner-read.json", json.dumps(doc))
     commit(root, "owner read")
 
@@ -95,50 +97,50 @@ def test_the_hash_is_git_hash_object_over_the_filtered_ls_tree_rows(repo: Path) 
     data = "".join(f"{r}\n" for r in bound).encode("utf-8")
     # git hash-object names a blob by the SHA-1 of its header and bytes.
     want = hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
-    got, count = run.read_hash(repo)
+    got, count = guard.read_hash(repo)
     if (got, count) != (want, BOUND_FILES):
         pytest.fail(f"read_hash {(got, count)}, expected {(want, BOUND_FILES)}")
 
 
 def test_an_edit_to_a_bound_file_changes_the_hash(repo: Path) -> None:
-    before = run.read_hash(repo)[0]
+    before = guard.read_hash(repo)[0]
     write(repo, f"{CASE}/prompt.md", "changed")
     commit(repo, "edit")
-    if run.read_hash(repo)[0] == before:
+    if guard.read_hash(repo)[0] == before:
         pytest.fail("a bound edit left the hash unchanged")
 
 
 @pytest.mark.parametrize("rel", ["evals/agents/qa/split.json", "evals/agents/run.py"])
 def test_a_file_outside_the_bound_paths_leaves_the_hash(repo: Path, rel: str) -> None:
-    before = run.read_hash(repo)
+    before = guard.read_hash(repo)
     write(repo, rel, "x")
     commit(repo, "outside")
-    if run.read_hash(repo) != before:
+    if guard.read_hash(repo) != before:
         pytest.fail(f"{rel} changed the hash")
 
 
 def test_the_trust_files_are_a_separate_read(repo: Path) -> None:
-    bound, trust = run.read_hash(repo), run.read_hash(repo, trust=True)
+    bound, trust = guard.read_hash(repo), guard.read_hash(repo, trust=True)
     if trust[1] != TRUST_FILES or trust[0] == bound[0]:
         pytest.fail(f"trust read {trust}, bound read {bound}")
     write(repo, "evals/agents/_trust/cases/oracle/prompt.md", "changed")
     commit(repo, "trust edit")
-    if run.read_hash(repo) != bound:
+    if guard.read_hash(repo) != bound:
         pytest.fail("a trust edit changed the bound hash")
 
 
 def test_an_older_ref_is_read_from_that_ref(repo: Path) -> None:
     old = git(repo, "rev-parse", "HEAD")
-    before = run.read_hash(repo)
+    before = guard.read_hash(repo)
     write(repo, f"{CASE}/prompt.md", "changed")
     commit(repo, "edit")
-    if run.read_hash(repo, old) != before:
+    if guard.read_hash(repo, old) != before:
         pytest.fail("the ref argument was ignored")
 
 
 def test_a_directory_that_is_not_a_repository_raises(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="git ls-tree"):
-        run.read_hash(tmp_path)
+        guard.read_hash(tmp_path)
 
 
 def test_a_git_that_cannot_start_raises_and_refuses(
@@ -146,14 +148,14 @@ def test_a_git_that_cannot_start_raises_and_refuses(
 ) -> None:
     monkeypatch.setenv("PATH", str(repo / "no-such-bin"))
     with pytest.raises(ValueError, match="git ls-tree"):
-        run.read_hash(repo)
+        guard.read_hash(repo)
     _expect_refused(_refusal(repo), "git status")
 
 
 def test_the_committed_owner_read_matches_the_committed_tree() -> None:
     """The recorded value is what the ADR says `git ls-tree` prints at HEAD."""
     recorded = json.loads((REPO / "evals/agents/owner-read.json").read_text(encoding="utf-8"))
-    got, count = run.read_hash(REPO)
+    got, count = guard.read_hash(REPO)
     if (got, count) != (recorded["hash"], recorded["files"]):
         pytest.fail(f"HEAD reads {(got, count)}, owner-read.json records {recorded}")
     if not re.fullmatch(r"[0-9a-f]{7,40}", str(recorded["commit"])):
@@ -168,7 +170,7 @@ def test_a_clean_tree_with_a_matching_read_is_not_refused(repo: Path) -> None:
 
 
 def test_a_changed_case_since_the_read_is_refused_with_both_hashes(repo: Path) -> None:
-    recorded = run.read_hash(repo)[0]
+    recorded = guard.read_hash(repo)[0]
     write(repo, f"{CASE}/prompt.md", "changed")
     commit(repo, "edit")
     _expect_refused(_refusal(repo), "owner has not read this change", recorded)
@@ -277,6 +279,7 @@ def test_the_guard_refuses_without_yaml_instead_of_raising(
 ) -> None:
     # Drop the cached gate module so an import of it would run its `import yaml` again.
     monkeypatch.delitem(sys.modules, "skill_rewrite_skills", raising=False)
+    monkeypatch.delitem(sys.modules, "skill_rewrite_owner_read", raising=False)
     monkeypatch.setitem(sys.modules, "yaml", None)
     reason = _refusal(repo)
     if "the rewrite gate cannot load" not in reason:
