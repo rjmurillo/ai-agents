@@ -58,12 +58,12 @@ in their own Handoff Protocol, including all four Expert-tier agents
 of the five Manager-tier agents (`milestone-planner`, `critic`,
 `issue-feature-review`). Only `orchestrator` and `pr-comment-responder` lack the
 line, and `pr-comment-responder` delegates in its own body
-(`.claude/agents/pr-comment-responder.md:81`, "**Task**: Delegate to
+(`.claude/agents/pr-comment-responder.md:81`, "**Task**: Delegate to <!-- citation-freshness: ignore -- historical: .claude/agents/pr-comment-responder.md was removed in #7169 (2026-11-09); the record cites it as written on 2026-08-20 -->
 orchestrator (primary)"). The sharper instance is
-`templates/agents/pr-comment-responder.shared.md:216`, which instructs it to
+`templates/agents/pr-comment-responder.shared.md:216`, which instructs it to <!-- citation-freshness: ignore -- historical: templates/agents/pr-comment-responder.shared.md was removed in #7169 (2026-11-09); the record cites it as written on 2026-08-20, and the quoted text now lives at src/claude/skills/pr-comment-responder/references/coordinator-detail.md:23 -->
 "delegate directly to `implementer` (bypassing orchestrator) for efficiency".
 That contradicts the surviving prose this record relies on at
-`.agents/AGENT-SYSTEM.md:796`, `:981`, and `:1247`, which describe delegation
+`.agents/AGENT-SYSTEM.md:692`, `:876`, and `:1142`, which describe delegation
 as one-level-deep through the orchestrator. The retired section was the only
 document carrying that delegation-topology fact, which is why it is cited here
 rather than left to the Negative section alone.

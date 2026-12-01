@@ -90,10 +90,10 @@ class TestLosslessRendering:
                 f"Committed file {committed_path} differs from fixture {fixture_path}"
             )
 
-    def test_fixture_count_is_24(self) -> None:
-        """Exactly 24 fixtures must exist."""
+    def test_fixture_count_is_20(self) -> None:
+        """Exactly 20 fixtures must exist."""
         stems = _discover_fixture_stems()
-        assert len(stems) == 24, f"Expected 24 fixtures, found {len(stems)}: {stems}"
+        assert len(stems) == 20, f"Expected 20 fixtures, found {len(stems)}: {stems}"
 
     def test_negative_control_template_change_is_detected(self, tmp_path: Path) -> None:
         """Appending to template produces different bytes (proves test can fail)."""

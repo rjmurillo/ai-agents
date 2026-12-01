@@ -1,1 +1,0 @@
-../../src/copilot-cli/agents/issue-feature-review.agent.md

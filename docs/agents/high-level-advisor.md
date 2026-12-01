@@ -72,7 +72,7 @@ As a subagent it cannot delegate. It returns the verdict and next steps to the o
 | Target | When | Purpose |
 | --- | --- | --- |
 | `implementer` | Direction set | Execute the priority |
-| `milestone-planner` | Strategy clear | Break into tasks |
+| `plan` skill | Strategy clear | Break into tasks |
 | `analyst` | Research needed | Gather data first |
 | `independent-thinker` | Second challenge | Validate the verdict |
 
@@ -97,7 +97,7 @@ high-level-advisor: read docs/roadmap.md, give me the Priority Stack, issue a CO
 
 - [`independent-thinker`](independent-thinker.md): validates or challenges the verdict.
 - [`analyst`](analyst.md): gathers data before a decision.
-- [`milestone-planner`](milestone-planner.md): breaks the chosen direction into milestones.
+- [`plan`](../skills/plan.md): the skill that breaks the chosen direction into milestones.
 - [`implementer`](implementer.md): executes the priority.
 - Source template: [`high-level-advisor.shared.md`](../../templates/agents/high-level-advisor.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

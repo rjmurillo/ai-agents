@@ -83,7 +83,7 @@ The agent runs the `prose-self-check` skill on prose artifacts. It cannot delega
 | --- | --- | --- |
 | `memory` | Learnings ready | Store skills |
 | `implementer` | Coding skill found | Apply next time |
-| `milestone-planner` | Process improvement | Update approach |
+| `plan` skill | Process improvement | Update approach |
 | `architect` | Design insight | Update guidance |
 
 A multi-step prompt:

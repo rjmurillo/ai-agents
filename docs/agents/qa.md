@@ -88,9 +88,9 @@ It flags a test as `[FAIL]` when the test passes without running the code under 
 
 Risk-based effort: high-risk areas target 100 percent coverage with integration tests, medium-risk 80 percent, and low-risk 60 percent.
 
-Optional references live in the `test` skill's `references/` folder: `qa-impact-analysis.md` and `qa-test-quality-patterns.md`. In impact analysis mode, when `milestone-planner` asks, it saves `.project-toolkit/planning/impact-analysis-qa-[feature].md`.
+Optional references live in the `test` skill's `references/` folder: `qa-impact-analysis.md` and `qa-test-quality-patterns.md`. In impact analysis mode, when the orchestrator asks, it saves `.project-toolkit/planning/impact-analysis-qa-[feature].md`.
 
-Handoffs: failures go to `implementer`, inadequate test infrastructure goes to `milestone-planner`, and a pass goes to the orchestrator for business validation. The agent cannot delegate.
+Handoffs: failures go to `implementer`, inadequate test infrastructure goes to the `plan` skill, and a pass goes to the orchestrator for business validation. The agent cannot delegate.
 
 A multi-step prompt:
 
@@ -113,7 +113,7 @@ qa: run the pre-PR gate for the dry-run feature, paste the coverage tool output 
 
 - [`implementer`](implementer.md): fixes failures and gaps.
 - [`pr-test-analyzer`](pr-test-analyzer.md): ranks test gaps on a PR.
-- [`milestone-planner`](milestone-planner.md): revises plans when test infrastructure is inadequate.
+- [`plan`](../skills/plan.md): the skill that revises plans when test infrastructure is inadequate.
 - [`test`](../skills/test.md): runs the proof gates this agent's references serve.
 - [`validate-pr-description`](../skills/validate-pr-description.md): validates PR metadata.
 - Source template: [`qa.shared.md`](../../templates/agents/qa.shared.md)

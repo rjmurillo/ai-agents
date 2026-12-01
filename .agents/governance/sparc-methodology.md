@@ -29,7 +29,7 @@ Each phase produces artifacts. Quality gates block progression until criteria pa
 
 ### Phase 2: Pseudocode
 
-**Agent**: milestone-planner
+**Skill**: `plan`
 **Mode**: `plan`
 **Purpose**: Design algorithms, data flows, and test anchors.
 
@@ -86,7 +86,7 @@ Each phase produces artifacts. Quality gates block progression until criteria pa
 
 ### Phase 5: Completion
 
-**Agents**: qa, explainer
+**Agents**: qa; **Skill**: `technical-writing`
 **Mode**: `integration`
 **Purpose**: Validate integration, generate documentation, finalize.
 
@@ -189,10 +189,10 @@ SPARC phases map to existing AGENT-SYSTEM.md workflow patterns:
 | SPARC Phase | Workflow Pattern | Agents |
 |-------------|-----------------|--------|
 | Specification | Standard Development (analysis step) | analyst |
-| Pseudocode | Standard Development (planning step) | milestone-planner |
+| Pseudocode | Standard Development (planning step) | `plan` skill |
 | Architecture | Standard Extended (architecture step) | architect, critic |
 | Refinement | Standard Development (implementation step) | implementer |
-| Completion | Standard Development (validation step) | qa, explainer |
+| Completion | Standard Development (validation step) | qa, `technical-writing` skill |
 
 Quick Fix Flow maps to Phase 4 + Phase 5 only.
 Strategic Decision Flow maps to Phase 1 + Phase 3 only.
