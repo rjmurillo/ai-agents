@@ -1,9 +1,7 @@
 # Recursive Learning Extraction
 
-Phase 5 of the `retrospective` agent: templates, the
-delegation prompt, and the artifact block for recursive learning extraction. The agent body keeps the
-steps, loop limits, and quality gates; read this file when Phase 5 starts or when you fill the Phase 5
-section of the artifact. The templates below are verbatim from the former agent body.
+Phase 5 of the `retrospective` skill: steps, templates, loop limits, quality gates, and the
+artifact block for recursive learning extraction. Read this file at the start of Phase 5.
 
 ---
 
@@ -103,7 +101,7 @@ For each learning batch (recommend 3-5 learnings per batch):
 
 ### Validation
 
-[PASS] the memory index validation command from the agent's Phase 5 termination rule
+[PASS] the memory index check in Step 4
 ````
 
 ### Step 3: Recursive Evaluation
@@ -139,13 +137,18 @@ After each batch is processed, ask:
 
 ### Step 4: Termination Criteria
 
+Check the memory index: in the ai-agents repository, run
+`uv run --frozen python scripts/validation/memory_index.py --ci`. In other repositories,
+check the written notes and indexes against the `memory` skill write conventions.
+Record the actual result; do not claim a check passed if it did not run.
+
 Stop recursive extraction when ALL criteria are met:
 
 - [ ] No new learnings identified in current iteration
 - [ ] All learnings either persisted or rejected as duplicates
 - [ ] Meta-learning evaluation yields no insights
 - [ ] Extracted learnings count documented in the retrospective
-- [ ] Validation script passes: the memory index validation command from the agent's Phase 5 termination rule
+- [ ] Validation script passes: the memory index check in Step 4
 
 **Infinite Loop Prevention:**
 
@@ -180,7 +183,7 @@ Use this prompt when the orchestrator routes the batch to the `memory` skill:
    - If too vague <70%: REJECT with refinement guidance
 4. Update relevant domain indexes (skills-{domain}-index.md)
 5. Assign entity IDs `{domain}-{description}` in kebab-case
-6. Run validation: the memory index validation command from the agent's Phase 5 termination rule
+6. Run validation: the memory index check in Step 4
 7. Return memory names, entity IDs, and validation status
 
 **Termination**: Process this batch, then I will evaluate for additional learnings
@@ -229,7 +232,7 @@ After Phase 5 completes, record the result in the retrospective artifact as the 
 
 ##### Validation
 
-[PASS] the memory index validation command from the agent's Phase 5 termination rule
+[PASS] the memory index check in Step 4
 ````
 
 ## Quality Gates

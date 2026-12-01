@@ -854,11 +854,11 @@ For capturing institutional knowledge.
 ```mermaid
 flowchart TD
     A[Task Completion] --> B["/retrospective skill"]
-    B -->|Return learnings| C[orchestrator]
-    C -->|Persist with memory skill| D([Complete])
+    B -->|Persist with memory skill| C[Repository memory]
+    C --> D([Complete])
 ```
 
-**Agents and skills**: `orchestrator → /retrospective` skill, then orchestrator persists with the `memory` skill
+**Agents and skills**: `orchestrator → /retrospective` skill, which persists with the `memory` skill
 
 **Use When**: After task completion, failures, session end
 

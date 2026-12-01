@@ -383,9 +383,9 @@ Extracts episode data from session logs.
 
 ## Integration
 
-### With Retrospective Agent
+### With Retrospective Skill
 
-The retrospective agent auto-extracts episodes at session end:
+The `retrospective` skill can extract episodes from an existing session log:
 
 ```bash
 SESSION_LOG=".project-toolkit/sessions/${SESSION_ID}.json"

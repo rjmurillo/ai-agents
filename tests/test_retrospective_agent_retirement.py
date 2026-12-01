@@ -81,6 +81,7 @@ def test_post_pr_prompt_names_a_skill_path_that_exists() -> None:
     assert named
     assert all((REPO_ROOT / rel).is_file() for rel in named)
     assert "retrospective agent" not in text.lower()
+    assert "Phase 5 (Persist and Close)" in text
 
 
 def test_both_upgrade_retire_loops_include_retrospective() -> None:
@@ -89,5 +90,32 @@ def test_both_upgrade_retire_loops_include_retrospective() -> None:
         for match in RETIRE_LOOP.finditer(GUIDE.read_text(encoding="utf-8"))
         if "janitor" in match.group("names")
     ]
-    assert loops
+    assert len(loops) == 2
     assert all("retrospective" in names for names in loops)
+
+
+def test_skill_references_do_not_name_a_live_retrospective_agent() -> None:
+    for rel in (
+        "memory-gate/references/agent-integration.md",
+        "memory-reflexion/references/reflexion-memory.md",
+        "retrospective/references/handoff-example.md",
+        "retrospective/references/recursive-extraction.md",
+    ):
+        text = (SKILL.parent.parent / rel).read_text(encoding="utf-8").lower()
+        assert "retrospective agent" not in text
+        assert "`retrospective` agent" not in text
+        assert "agent body" not in text
+        assert "agent's phase 5" not in text
+
+
+def test_skill_owns_termination_check() -> None:
+    text = (SKILL.parent / "references" / "recursive-extraction.md").read_text(encoding="utf-8")
+    assert "uv run --frozen python scripts/validation/memory_index.py --ci" in text
+    assert "Follow [recursive-extraction.md]" in SKILL.read_text(encoding="utf-8")
+
+
+def test_contributor_agent_loop_excludes_retrospective() -> None:
+    text = (REPO_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    loop = re.search(r"^for agent in (.+); do$", text, re.MULTILINE)
+    assert loop is not None
+    assert "retrospective" not in loop.group(1).split()

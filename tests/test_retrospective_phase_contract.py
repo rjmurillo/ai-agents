@@ -137,10 +137,6 @@ def test_phase_contract_does_not_confuse_phase_50_with_phase_5() -> None:
 
 RECURSIVE = ROOT / ".claude" / "skills" / "retrospective" / "references" / "recursive-extraction.md"
 RECURSIVE_HEADING = "#### Recursive Learning Extraction"
-ASSEMBLY_RULE = (
-    "Record the Phase 5 result as the `#### Recursive Learning Extraction` block from "
-    "`recursive-extraction.md`, the last block under `### Memory Persistence`."
-)
 
 
 def _fenced_block(text: str, after: str) -> str:
@@ -151,7 +147,7 @@ def _fenced_block(text: str, after: str) -> str:
 
 
 def _assemble_artifact() -> str:
-    """Apply the agent's documented assembly rule to the template and the Phase 5 block."""
+    """Apply the skill's documented assembly rule to the template and the Phase 5 block."""
     skeleton = _fenced_block(TEMPLATE.read_text(encoding="utf-8"), "# Learning Extraction Template")
     recursive = _fenced_block(
         RECURSIVE.read_text(encoding="utf-8"), "## Documentation Requirements"

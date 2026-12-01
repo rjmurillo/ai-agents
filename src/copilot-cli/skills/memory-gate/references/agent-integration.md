@@ -256,9 +256,9 @@ decisions = [
 ]
 ```
 
-### Retrospective Agent
+### Retrospective Skill
 
-The retrospective agent captures learnings:
+The `retrospective` skill captures learnings when a session log exists:
 
 ```bash
 # Extract session episode

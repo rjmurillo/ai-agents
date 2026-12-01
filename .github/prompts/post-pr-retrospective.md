@@ -3,7 +3,7 @@
 You are running the `retrospective` skill for a closed pull request.
 
 Step 1. Read `.claude/skills/retrospective/SKILL.md` and follow its 6-phase
-workflow (Data Gathering, Insight Generation, Diagnosis, Decide What to Do,
+workflow (Data Gathering, Generate Insights, Diagnosis, Decide What to Do,
 Learning Extraction, Persist and Close).
 
 Step 2. Gather PR execution trace using gh CLI:
@@ -15,11 +15,11 @@ Step 2. Gather PR execution trace using gh CLI:
 Step 3. Apply the 6-phase framework:
 
 - Phase 0 (Data Gathering): 4-step debrief, execution trace, outcome classification.
-- Phase 1 (Insights): Five Whys on every failure, rework, or CI red. Fishbone if multiple causes.
+- Phase 1 (Generate Insights): Five Whys on every failure, rework, or CI red. Fishbone if multiple causes.
 - Phase 2 (Diagnosis): Critical errors, success patterns, near misses.
-- Phase 3 (Actions): Concrete process or skill changes with owner and verification.
+- Phase 3 (Decide What to Do): Concrete process or skill changes with owner and verification.
 - Phase 4 (Learning Extraction): Atomic skills with execution evidence. Score atomicity 0-100%.
-- Phase 5 (Meta-Retrospective): ROTI score for this retrospective itself.
+- Phase 5 (Persist and Close): ROTI score for this retrospective itself.
 
 Step 4. Persist skills with the `memory` skill:
 

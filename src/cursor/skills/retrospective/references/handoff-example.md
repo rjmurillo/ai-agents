@@ -1,8 +1,10 @@
 # Example Handoff Output
 
-Filled example of the structured handoff block the `retrospective` agent ends with (Claude Code
-only). Read it when you write the block and want a reference for the table shapes. The block
-contract and output rules stay in the agent body.
+When the orchestrator requests a handoff, return the following sections. Include only
+learning candidates with atomicity at or above 70 percent. Name exact memory paths and
+list all files that need staging. Copy the artifact's findings table, Blocker rows first.
+An empty table is valid. The owner decides what becomes tracked work. The example
+shows the table shapes and summary.
 
 ````markdown
 ## Retrospective Handoff
