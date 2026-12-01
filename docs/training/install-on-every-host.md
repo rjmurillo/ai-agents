@@ -430,6 +430,12 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
          || echo "backup failed, kept $root/skills/$name" >&2
      fi
    done
+   for name in janitor debug skillbook quality-auditor dependency-auditor; do
+     if [ -e "$root/agents/$name.md" ] || [ -L "$root/agents/$name.md" ]; then
+       mkdir -p "$backup/agents" && mv "$root/agents/$name.md" "$backup/agents/$name.md" \
+         || echo "backup failed, kept $root/agents/$name.md" >&2
+     fi
+   done
    for d in src/muse/skills/*/; do
      name="$(basename "$d")"
      if [ -e "$root/skills/$name" ] || [ -L "$root/skills/$name" ]; then
@@ -454,6 +460,8 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
 Update: pull the clone and run step 2 again. It moves the old copies aside.
 
 Step 2 also moves the retired `style-enforcement`, `validation-authority`, `pr-review`, and `negotiation` skill folders aside. The first two are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill. `negotiation` left the toolkit as a skill. A tree that no longer holds a folder would otherwise leave your old copy active. The folders go to the backup folder, so a local edit survives. If you wrote your own skill under one of these names, move it back from the `skills` folder inside the newest `install-backup-*` folder next to it.
+
+Step 2 also moves the retired `janitor`, `debug`, `skillbook`, `quality-auditor`, and `dependency-auditor` agent files aside. The toolkit removed those five agents on 2026-12-01 (owner decision D4). The copy loop only visits agents the tree still ships, so an old copy would stay active and Muse Code would keep listing it. The files go to the `agents` folder inside the backup folder. If you wrote your own agent under one of these names, move it back from there.
 
 Uninstall: move the folders named in `src/muse/skills/` out of `~/.config/muse/skills/`. Move the files named in `src/muse/agents/` out of `~/.config/muse/agents/`. Move `~/.config/muse/lib` out too. Use `$XDG_CONFIG_HOME/muse` in place of `~/.config/muse` when that variable is set.
 
