@@ -247,7 +247,7 @@ pre-commit:
             timeout: 60s
             run: >-
               uv run --frozen python
-              .claude/skills/security-detection/detect_infrastructure.py
+              .claude/skills/review/scripts/detect_infrastructure.py
               --files {staged_files}
             glob: "**/*"
 

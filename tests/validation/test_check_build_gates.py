@@ -73,7 +73,7 @@ Some text.
 Run, in order:
 
 1. {_QUALITY_GATE}
-2. Skill(skill="taste-lints") against the changed files.
+2. Skill(skill="review"), then follow resources/taste-lints.md against the changed files.
 3. Skill(skill="doc-accuracy") with `--diff-base main`.
 
 ## Guardrails
@@ -233,7 +233,7 @@ def test_duplicate_code_quality_options_are_flagged(
 def test_missing_taste_lints_flagged(fake_repo: Path) -> None:
     """Dropping taste-lints is a violation."""
     bad = _VALID_BUILD_MD.replace(
-        'Skill(skill="taste-lints") against the changed files.',
+        'Skill(skill="review"), then follow resources/taste-lints.md against the changed files.',
         "(skipped).",
     )
     _write_build_md(fake_repo, bad)

@@ -59,7 +59,7 @@ FLAGS: dict[str, dict[str, Any]] = {
         "needle": "size-exception",
         "files": [
             "scripts/validation/skill_size.py",
-            ".claude/skills/taste-lints/scripts/taste_lints.py",
+            ".claude/skills/review/scripts/taste_lints.py",
         ],
     },
     "orphan-ref-ignore": {

@@ -69,7 +69,7 @@ Use this skill when:
 - After a security incident to identify additional attack vectors
 - Before a security audit to prepare documentation
 
-Use [security-detection](../security-detection/SKILL.md) instead when:
+Use the security-detection procedure of [review](../review/SKILL.md) (`resources/security-detection.md`) instead when:
 
 - Detecting security-critical file changes in a PR (automated scanning)
 
@@ -480,7 +480,7 @@ Exit code 0 indicates a valid, complete threat model.
 
 | Skill | Relationship |
 |-------|--------------|
-| `security-detection` | Triggers threat model review on sensitive file changes |
+| `review` (security-detection procedure) | Triggers threat model review on sensitive file changes |
 | `codeql-scan` | Validates code against identified threats |
 | `adr-review` | Security agent reviews architecture decisions |
 

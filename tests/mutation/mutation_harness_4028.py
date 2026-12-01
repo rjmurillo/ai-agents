@@ -17,15 +17,16 @@ import sys
 from pathlib import Path
 
 from scripts.testing.mutation_workspace import (
+    apply_mutant,
     isolated_mutation_worktree,
     purge_bytecode,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_CORE_REL = Path(".claude") / "skills" / "golden-principles" / "scripts" / "scan_principles_core.py"
+_CORE_REL = Path(".claude") / "skills" / "review" / "scripts" / "scan_principles_core.py"
 _TESTS = [
-    "tests/skills/golden-principles/test_scan_principles_core.py",
-    "tests/skills/golden-principles/test_scan_principles_diff_scope.py",
+    "tests/skills/review/test_scan_principles_core.py",
+    "tests/skills/review/test_scan_principles_diff_scope.py",
 ]
 
 
@@ -45,17 +46,6 @@ def _run_tests(repo_root: Path) -> int:
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
     )
     return result.returncode
-
-
-def _apply_mutant(original: bytes, old: bytes, new: bytes) -> bytes:
-    count = original.count(old)
-    if count == 0:
-        raise ValueError(f"PATTERN-AMBIGUOUS: pattern not found: {old!r}")
-    if count > 1:
-        raise ValueError(
-            f"PATTERN-AMBIGUOUS: pattern appears {count} times (need exactly 1): {old!r}"
-        )
-    return original.replace(old, new, 1)
 
 
 def run_mutants(repo_root: Path) -> None:
@@ -89,7 +79,7 @@ def run_mutants(repo_root: Path) -> None:
     for name, old, new in mutants:
         print(f"\n--- Mutant: {name} ---")
         try:
-            mutated = _apply_mutant(original_bytes, old, new)
+            mutated = apply_mutant(original_bytes, old, new)
         except ValueError as exc:
             print(f"  SKIP: {exc}")
             continue

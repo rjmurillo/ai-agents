@@ -15,7 +15,7 @@ The `security` agent reviews changes with a defense-first mindset. It threat-mod
 - You want a dependency scan for vulnerable or outdated packages: use [`dependency-auditor`](dependency-auditor.md) instead.
 - You want fixes applied: use [`implementer`](implementer.md) instead.
 - You want a pattern scan for command injection: use the [`security-scan`](../skills/security-scan.md) skill instead.
-- You want to decide whether a security review is warranted: use the [`security-detection`](../skills/security-detection.md) skill instead.
+- You want to decide whether a security review is warranted: use the [`review`](../skills/review.md#security-critical-file-detection) skill instead.
 - You want a STRIDE threat model of a system you describe, in your current session: use the [`threat-modeling`](../skills/threat-modeling.md) skill instead.
 
 ## Quick start

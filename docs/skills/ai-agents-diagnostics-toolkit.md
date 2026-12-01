@@ -55,7 +55,7 @@ This skill ships only in a checkout of `rjmurillo/ai-agents`. It is not part of 
 - [`ai-agents-debugging-playbook`](ai-agents-debugging-playbook.md): fix what an instrument surfaces.
 - [`ai-agents-validation-and-qa`](ai-agents-validation-and-qa.md): evidence standards.
 - [`orphan-ref-validator`](orphan-ref-validator.md): the orphan-reference scan.
-- [`golden-principles`](golden-principles.md): the golden-principles scan.
+- [`review`](review.md#golden-principles): the golden-principles scan.
 - Source: [`SKILL.md`](../../.claude/skills/ai-agents-diagnostics-toolkit/SKILL.md)
 - Reference: [`instrument-guides.md`](../../.claude/skills/ai-agents-diagnostics-toolkit/references/instrument-guides.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

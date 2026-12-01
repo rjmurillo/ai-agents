@@ -11,7 +11,7 @@ Inspired by [OpenAI Harness Engineering](https://openai.com/index/harness-engine
 ## How to Use
 
 1. Reference by ID (e.g., GP-001) in PRs, ADRs, and commit messages.
-2. Run `python3 .claude/skills/golden-principles/scripts/scan_principles.py` to check compliance.
+2. Run `python3 .claude/skills/review/scripts/scan_principles.py` to check compliance.
 3. Violations include remediation instructions agents can act on directly.
 
 ## Principles
@@ -74,7 +74,7 @@ Files follow language-specific naming conventions:
 Python = `snake_case`, Skills/YAML = `kebab-case`, PowerShell = `PascalCase`.
 
 - **Rationale**: Consistent naming reduces cognitive load and enables automated tooling.
-- **Enforcement**: `taste-lints` skill (rule: `naming`).
+- **Enforcement**: `review` skill, `resources/taste-lints.md` (rule: `naming`).
 - **Exception**: Add `# taste-lint: ignore naming` with justification.
 
 ### GP-008: File Size Limits
@@ -82,7 +82,7 @@ Python = `snake_case`, Skills/YAML = `kebab-case`, PowerShell = `PascalCase`.
 Source files MUST NOT exceed 500 lines. Warning at 300 lines.
 
 - **Rationale**: Large files indicate poor cohesion. Smaller files are easier to navigate and test.
-- **Enforcement**: `taste-lints` skill (rule: `file-size`).
+- **Enforcement**: `review` skill, `resources/taste-lints.md` (rule: `file-size`).
 - **Exception**: Add `# taste-lint: ignore file-size` with justification.
 
 ## Garbage Collection Cadence
@@ -105,5 +105,5 @@ Source files MUST NOT exceed 500 lines. Warning at 300 lines.
 
 - [PROJECT-CONSTRAINTS.md](PROJECT-CONSTRAINTS.md): Operational constraints (superset).
 - [agent-design-principles.md](agent-design-principles.md): Agent-specific design rules.
-- [taste-lints SKILL.md](../../.claude/skills/taste-lints/SKILL.md): Code-level linting.
+- [taste-lints SKILL.md](../../.claude/skills/review/resources/taste-lints.md): Code-level linting.
 - [quality-grades SKILL.md](../../.claude/skills/quality-grades/SKILL.md): Domain grading.

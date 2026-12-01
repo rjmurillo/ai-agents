@@ -11,7 +11,7 @@ Reviews a diff or snippet for vulnerabilities inside your current session. It th
 ## When not to use it
 
 - You want STRIDE attack-surface analysis of a system or architecture: use [`threat-modeling`](threat-modeling.md).
-- You want to decide whether a review is needed at all: use [`security-detection`](security-detection.md).
+- You want to decide whether a review is needed at all: use [`review`](review.md#security-critical-file-detection).
 - You want a dispatched subagent with its own context: use the [`security`](../agents/security.md) agent.
 
 ## Quick start
@@ -69,6 +69,6 @@ The agent template [`templates/agents/security.shared.md`](../../templates/agent
 - [`security`](../agents/security.md): the subagent form of the same review.
 - [`threat-modeling`](threat-modeling.md): STRIDE analysis of systems.
 - [`security-scan`](security-scan.md): regex scanner for CWE-78 command injection.
-- [`security-detection`](security-detection.md): decides whether review is warranted.
+- [`review`](review.md#security-critical-file-detection): decides whether review is warranted.
 - Source: [`SKILL.md`](../../src/claude/skills/security-review/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
