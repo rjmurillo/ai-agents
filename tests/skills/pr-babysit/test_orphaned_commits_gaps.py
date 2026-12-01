@@ -18,7 +18,7 @@ _base = import_cached_module(
 )
 LIVE = _base.LIVE
 FakeGit = _base.FakeGit
-_record = _base._record
+record_text = _base.record_text
 
 
 def _commit(*files: tuple[str, str]) -> oc.Commit:
@@ -32,7 +32,7 @@ class TestDetectionGaps:
         assert result.risks == ()
 
     def test_failed_show_makes_the_report_unverified_with_a_reason(self):
-        log = _record("b" * 40, "edit tests", ("M", "tests/test_wiring.py"))
+        log = record_text("b" * 40, "edit tests", ("M", "tests/test_wiring.py"))
         report = oc.scan_unpushed_commits(LIVE, FakeGit(log=(0, log), show=(128, "")))
         assert report["status"] == "unverified"
         assert "git show failed for 1 commit(s): bbbbbbbbb" in str(report["reason"])
@@ -41,12 +41,12 @@ class TestDetectionGaps:
         assert "bbbbbbbbb edit tests" in str(report["warning"])
 
     def test_readable_show_keeps_the_ahead_status(self):
-        log = _record("b" * 40, "edit tests", ("M", "tests/test_wiring.py"))
+        log = record_text("b" * 40, "edit tests", ("M", "tests/test_wiring.py"))
         report = oc.scan_unpushed_commits(LIVE, FakeGit(log=(0, log), show=(0, "+def test_a():\n")))
         assert report["status"] == "ahead"
 
     def test_diverged_branch_lists_commits_and_flags_force_push(self):
-        log = _record("b" * 40, "local work", ("M", "src/a.py")) + _record(
+        log = record_text("b" * 40, "local work", ("M", "src/a.py")) + record_text(
             "c" * 40, "weaken gate", ("M", "lefthook.yml")
         )
         git = FakeGit(ancestor=1, log=(0, log))
@@ -62,7 +62,7 @@ class TestDetectionGaps:
         assert ["merge-base", LIVE, "HEAD"] in git.calls
 
     def test_diverged_warning_does_not_claim_the_commits_are_unpushed(self):
-        log = _record("b" * 40, "local", ("M", "src/a.py"))
+        log = record_text("b" * 40, "local", ("M", "src/a.py"))
         git = FakeGit(ancestor=1, log=(0, log))
         warning = str(oc.scan_unpushed_commits(LIVE, git, pr_checkout=True)["warning"])
         assert "not in live PR head" in warning
@@ -70,7 +70,7 @@ class TestDetectionGaps:
         assert "No record shows" not in warning
 
     def test_diverged_without_common_ancestor_lists_head_history(self):
-        log = _record("b" * 40, "root", ("A", "README.md"))
+        log = record_text("b" * 40, "root", ("A", "README.md"))
         git = FakeGit(ancestor=1, log=(0, log), base=(1, ""))
         report = oc.scan_unpushed_commits(LIVE, git, pr_checkout=True)
         assert report["status"] == "unverified"
@@ -102,7 +102,7 @@ class TestDetectionGaps:
         assert not any(c[0] == "log" for c in git.calls)
 
     def test_diverged_without_a_named_worktree_lists_nothing_and_raises_no_alarm(self):
-        log = _record("b" * 40, "someone else's work", ("M", "src/a.py"))
+        log = record_text("b" * 40, "someone else's work", ("M", "src/a.py"))
         git = FakeGit(ancestor=1, log=(0, log))
         report = oc.scan_unpushed_commits(LIVE, git, pr_checkout=False)
         assert report["status"] == "unverified"
@@ -111,7 +111,7 @@ class TestDetectionGaps:
         assert not any(c[0] == "log" for c in git.calls)
 
     def test_scan_if_escalated_forwards_pr_checkout(self):
-        git = FakeGit(ancestor=1, log=(0, _record("b" * 40, "x", ("M", "a.py"))))
+        git = FakeGit(ancestor=1, log=(0, record_text("b" * 40, "x", ("M", "a.py"))))
         report = oc.scan_if_escalated(True, LIVE, git, pr_checkout=False)
         assert "force_push_suspected" not in report
 

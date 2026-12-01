@@ -18,7 +18,7 @@ LIVE = "a" * 40
 SEP = "\x1e"
 
 
-def _record(sha: str, subject: str, *files: tuple[str, ...]) -> str:
+def record_text(sha: str, subject: str, *files: tuple[str, ...]) -> str:
     body = "".join("\n" + "\t".join(fields) for fields in files)
     return f"{SEP}{sha}\t{subject}{body}\n"
 
@@ -41,7 +41,7 @@ class FakeGit:
 
 class TestParseLog:
     def test_parses_sha_subject_and_files(self):
-        text = _record("b" * 40, "fix: thing", ("M", "a.py"), ("D", "b.py"))
+        text = record_text("b" * 40, "fix: thing", ("M", "a.py"), ("D", "b.py"))
         (commit,) = oc.parse_log(text)
         assert commit.sha == "b" * 40
         assert commit.subject == "fix: thing"
@@ -52,7 +52,7 @@ class TestParseLog:
         assert oc.parse_log(f"{SEP}\n{SEP}  \n") == []
 
     def test_commit_with_no_files(self):
-        (commit,) = oc.parse_log(_record("c" * 40, "chore: empty"))
+        (commit,) = oc.parse_log(record_text("c" * 40, "chore: empty"))
         assert commit.files == ()
 
     def test_malformed_file_line_is_ignored(self):
@@ -61,12 +61,12 @@ class TestParseLog:
         assert commit.files == (("M", "ok.py"),)
 
     def test_control_characters_in_subject_are_neutralized(self):
-        (commit,) = oc.parse_log(_record("e" * 40, "bad\x1b[31m subject\r"))
+        (commit,) = oc.parse_log(record_text("e" * 40, "bad\x1b[31m subject\r"))
         assert "\x1b" not in commit.subject
         assert "\r" not in commit.subject
 
     def test_rename_keeps_destination_path(self):
-        text = _record("f" * 40, "mv", ("R100", "old.py", "new.py"))
+        text = record_text("f" * 40, "mv", ("R100", "old.py", "new.py"))
         (commit,) = oc.parse_log(text)
         assert commit.files == (("R100", "new.py"),)
 
@@ -148,7 +148,7 @@ class TestScanUnpushed:
         assert report["warning"] == ""
 
     def test_commits_ahead_are_listed_with_warning(self):
-        log = _record("b" * 40, "fix: threads", ("M", "src/a.py")) + _record(
+        log = record_text("b" * 40, "fix: threads", ("M", "src/a.py")) + record_text(
             "c" * 40, "drop duplicate gate", ("M", "lefthook.yml")
         )
         report = oc.scan_unpushed_commits(LIVE, FakeGit(log=(0, log)))
@@ -170,7 +170,7 @@ class TestScanUnpushed:
         assert f"--max-count={oc.MAX_COMMITS + 1}" in log_args
 
     def test_more_than_max_commits_is_truncated_to_newest(self):
-        log = "".join(_record(f"{i:040x}", f"c{i}") for i in range(oc.MAX_COMMITS + 1))
+        log = "".join(record_text(f"{i:040x}", f"c{i}") for i in range(oc.MAX_COMMITS + 1))
         report = oc.scan_unpushed_commits(LIVE, FakeGit(log=(0, log)))
         assert report["truncated"] is True
         assert len(report["commits"]) == oc.MAX_COMMITS
@@ -178,7 +178,7 @@ class TestScanUnpushed:
         assert f"latest {oc.MAX_COMMITS} shown" in str(report["warning"])
 
     def test_exactly_max_commits_is_not_truncated(self):
-        log = "".join(_record(f"{i:040x}", f"c{i}") for i in range(oc.MAX_COMMITS))
+        log = "".join(record_text(f"{i:040x}", f"c{i}") for i in range(oc.MAX_COMMITS))
         report = oc.scan_unpushed_commits(LIVE, FakeGit(log=(0, log)))
         assert report["truncated"] is False
 
@@ -240,7 +240,7 @@ class TestScanIfEscalated:
         assert "unknown" in str(report["warning"])
 
     def test_escalated_with_head_scans(self):
-        log = _record("b" * 40, "x", ("M", "a.py"))
+        log = record_text("b" * 40, "x", ("M", "a.py"))
         report = oc.scan_if_escalated(True, LIVE, FakeGit(log=(0, log)))
         assert report["status"] == "ahead"
 

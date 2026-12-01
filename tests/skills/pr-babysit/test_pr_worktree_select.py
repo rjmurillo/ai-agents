@@ -56,7 +56,7 @@ def _blocks() -> list[str]:
     return [textwrap.dedent(block) for block in found]
 
 
-def _git(cwd: Path, *args: str) -> str:
+def run_git(cwd: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
         cwd=cwd,
@@ -72,14 +72,14 @@ def make_repos(tmp_path: Path) -> dict[str, object]:
     """Build a repository with the PR branch checked out in a linked worktree."""
     main = tmp_path / "main"
     main.mkdir()
-    _git(main, "init", "-q", "-b", "main")
+    run_git(main, "init", "-q", "-b", "main")
     (main / "a.txt").write_text("a", encoding="utf-8")
-    _git(main, "add", ".")
-    _git(main, "commit", "-q", "-m", "base")
-    _git(main, "remote", "add", "origin", f"https://github.com/{REPO}.git")
+    run_git(main, "add", ".")
+    run_git(main, "commit", "-q", "-m", "base")
+    run_git(main, "remote", "add", "origin", f"https://github.com/{REPO}.git")
     wt = tmp_path / "wt"
-    _git(main, "worktree", "add", "-q", "-b", BRANCH, str(wt))
-    return {"main": main, "wt": wt, "head": _git(wt, "rev-parse", "HEAD"), "tmp": tmp_path}
+    run_git(main, "worktree", "add", "-q", "-b", BRANCH, str(wt))
+    return {"main": main, "wt": wt, "head": run_git(wt, "rev-parse", "HEAD"), "tmp": tmp_path}
 
 
 @pytest.fixture
@@ -103,7 +103,7 @@ def _run(block: str, cwd: Path, var: str, env: dict[str, str]) -> str:
     return result.stdout
 
 
-def _dispatch(repos: dict[str, object], **overrides: str) -> str:
+def run_dispatch(repos: dict[str, object], **overrides: str) -> str:
     env = {
         "PR_HEAD_REF": BRANCH,
         "PR_HEAD_REPO": REPO,
@@ -129,30 +129,30 @@ def test_template_carries_both_selection_blocks() -> None:
 
 class TestDispatchSelection:
     def test_matching_ref_head_and_origin_selects_the_worktree(self, repos) -> None:
-        assert _dispatch(repos) == str(repos["wt"])
+        assert run_dispatch(repos) == str(repos["wt"])
 
     def test_worktree_ahead_of_the_live_head_is_selected(self, repos) -> None:
         wt = Path(str(repos["wt"]))
         (wt / "b.txt").write_text("unpushed", encoding="utf-8")
-        _git(wt, "add", ".")
-        _git(wt, "commit", "-q", "-m", "unpushed")
-        assert _dispatch(repos) == str(wt)
+        run_git(wt, "add", ".")
+        run_git(wt, "commit", "-q", "-m", "unpushed")
+        assert run_dispatch(repos) == str(wt)
 
     def test_other_origin_with_the_same_branch_name_is_rejected(self, repos) -> None:
-        _git(
+        run_git(
             Path(str(repos["wt"])),
             "remote",
             "set-url",
             "origin",
             "https://github.com/evil/repo.git",
         )
-        assert _dispatch(repos) == ""
+        assert run_dispatch(repos) == ""
 
     def test_origin_that_only_ends_like_the_repo_is_rejected(self, repos) -> None:
-        _git(
+        run_git(
             Path(str(repos["wt"])), "remote", "set-url", "origin", "https://github.com/xowner/repo"
         )
-        assert _dispatch(repos) == ""
+        assert run_dispatch(repos) == ""
 
     @pytest.mark.parametrize(
         "url",
@@ -164,18 +164,18 @@ class TestDispatchSelection:
         ],
     )
     def test_url_spellings_of_the_head_repo_match(self, repos, url: str) -> None:
-        _git(Path(str(repos["wt"])), "remote", "set-url", "origin", url)
-        assert _dispatch(repos) == str(repos["wt"])
+        run_git(Path(str(repos["wt"])), "remote", "set-url", "origin", url)
+        assert run_dispatch(repos) == str(repos["wt"])
 
     def test_head_repo_case_differences_match(self, repos) -> None:
-        assert _dispatch(repos, PR_HEAD_REPO="Owner/Repo") == str(repos["wt"])
+        assert run_dispatch(repos, PR_HEAD_REPO="Owner/Repo") == str(repos["wt"])
 
     @pytest.mark.parametrize("missing", ["PR_HEAD_REF", "PR_HEAD_REPO", "EXPECTED_HEAD_SHA"])
     def test_a_missing_input_fails_closed(self, repos, missing: str) -> None:
-        assert _dispatch(repos, **{missing: ""}) == ""
+        assert run_dispatch(repos, **{missing: ""}) == ""
 
     def test_a_branch_with_no_worktree_selects_nothing(self, repos) -> None:
-        assert _dispatch(repos, PR_HEAD_REF="no/such-branch") == ""
+        assert run_dispatch(repos, PR_HEAD_REF="no/such-branch") == ""
 
 
 class TestCleanupSelection:
@@ -185,23 +185,27 @@ class TestCleanupSelection:
     def test_head_ahead_of_the_merged_head_is_not_selected(self, repos) -> None:
         wt = Path(str(repos["wt"]))
         (wt / "b.txt").write_text("later", encoding="utf-8")
-        _git(wt, "add", ".")
-        _git(wt, "commit", "-q", "-m", "later")
+        run_git(wt, "add", ".")
+        run_git(wt, "commit", "-q", "-m", "later")
         assert _cleanup(repos) == ""
 
     def test_other_origin_is_not_selected(self, repos) -> None:
-        _git(Path(str(repos["wt"])), "remote", "set-url", "origin", "git@github.com:evil/repo.git")
+        run_git(
+            Path(str(repos["wt"])), "remote", "set-url", "origin", "git@github.com:evil/repo.git"
+        )
         assert _cleanup(repos) == ""
 
     def test_head_that_differs_from_the_merged_head_is_not_selected(self, repos) -> None:
         assert _cleanup(repos, MERGED_HEAD_SHA="2" * 40) == ""
 
     def test_ssh_spelling_matches(self, repos) -> None:
-        _git(Path(str(repos["wt"])), "remote", "set-url", "origin", "git@github.com:owner/repo.git")
+        run_git(
+            Path(str(repos["wt"])), "remote", "set-url", "origin", "git@github.com:owner/repo.git"
+        )
         assert _cleanup(repos) == str(repos["wt"])
 
     def test_fork_pr_selects_the_worktree_whose_origin_is_the_fork(self, repos) -> None:
-        _git(
+        run_git(
             Path(str(repos["wt"])),
             "remote",
             "set-url",
@@ -258,8 +262,8 @@ class TestCleanupKeepGuard:
         wt = Path(str(repos["wt"]))
         wt.rename(conventional)
         main = Path(str(repos["main"]))
-        _git(main, "worktree", "repair", str(conventional))
-        _git(conventional, "remote", "set-url", "origin", "https://github.com/evil/repo.git")
+        run_git(main, "worktree", "repair", str(conventional))
+        run_git(conventional, "remote", "set-url", "origin", "https://github.com/evil/repo.git")
 
         result = self._run_guard(repos)
 

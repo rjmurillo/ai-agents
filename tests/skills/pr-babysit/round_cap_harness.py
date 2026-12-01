@@ -28,6 +28,7 @@ def _import_script(name: str):
 
 
 _mod = _import_script("check_pr_round_cap")
+round_cap_module = _mod
 main = _mod.main
 build_parser = _mod.build_parser
 evaluate_round_cap = _mod.evaluate_round_cap

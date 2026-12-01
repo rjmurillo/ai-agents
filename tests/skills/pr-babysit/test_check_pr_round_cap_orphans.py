@@ -15,7 +15,7 @@ from tests.skills.claude_skills_import import import_cached_module
 
 _harness = import_cached_module("tests/skills/pr-babysit/round_cap_harness.py", "round_cap_harness")
 MainHarness = _harness.MainHarness
-_mod = _harness._mod
+_mod = _harness.round_cap_module
 
 main = _mod.main
 render_state_marker = _mod.render_state_marker

@@ -21,8 +21,8 @@ _base = import_cached_module(
 )
 BASH = _base.BASH
 BRANCH = _base.BRANCH
-_dispatch = _base._dispatch
-_git = _base._git
+run_dispatch = _base.run_dispatch
+run_git = _base.run_git
 make_repos = _base.make_repos
 
 pytestmark = pytest.mark.skipif(BASH is None, reason="bash is required")
@@ -50,20 +50,20 @@ def _publish(repos: dict[str, object], tmp_path: Path) -> Path:
     wt = Path(str(repos["wt"]))
     bare = tmp_path / "remote" / "owner" / "repo.git"
     bare.parent.mkdir(parents=True)
-    _git(tmp_path, "init", "-q", "--bare", str(bare))
-    _git(wt, "remote", "set-url", "origin", str(bare))
-    _git(wt, "push", "-q", "origin", f"{BRANCH}:{BRANCH}")
-    _git(wt, "fetch", "-q", "origin")
+    run_git(tmp_path, "init", "-q", "--bare", str(bare))
+    run_git(wt, "remote", "set-url", "origin", str(bare))
+    run_git(wt, "push", "-q", "origin", f"{BRANCH}:{BRANCH}")
+    run_git(wt, "fetch", "-q", "origin")
     other = tmp_path / "other"
-    _git(tmp_path, "clone", "-q", "-b", BRANCH, str(bare), str(other))
+    run_git(tmp_path, "clone", "-q", "-b", BRANCH, str(bare), str(other))
     return other
 
 
 def _commit_file(checkout: Path, name: str, subject: str) -> str:
     (checkout / name).write_text(subject, encoding="utf-8")
-    _git(checkout, "add", ".")
-    _git(checkout, "commit", "-q", "-m", subject)
-    return _git(checkout, "rev-parse", "HEAD")
+    run_git(checkout, "add", ".")
+    run_git(checkout, "commit", "-q", "-m", subject)
+    return run_git(checkout, "rev-parse", "HEAD")
 
 
 def _force_pushed(repos: dict[str, object], tmp_path: Path) -> str:
@@ -72,16 +72,16 @@ def _force_pushed(repos: dict[str, object], tmp_path: Path) -> str:
     _commit_file(wt, "pushed.txt", "pushed")
     other = _publish(repos, tmp_path)
     _commit_file(wt, "local.txt", "local only")
-    _git(other, "commit", "-q", "--amend", "-m", "rewritten")
-    _git(other, "push", "-q", "--force", "origin", f"{BRANCH}:{BRANCH}")
-    return _git(other, "rev-parse", "HEAD")
+    run_git(other, "commit", "-q", "--amend", "-m", "rewritten")
+    run_git(other, "push", "-q", "--force", "origin", f"{BRANCH}:{BRANCH}")
+    return run_git(other, "rev-parse", "HEAD")
 
 
 def _advanced(repos: dict[str, object], tmp_path: Path) -> str:
     """Add a commit on the remote from another clone; the worktree is only behind."""
     other = _publish(repos, tmp_path)
     live = _commit_file(other, "newer.txt", "newer")
-    _git(other, "push", "-q", "origin", f"{BRANCH}:{BRANCH}")
+    run_git(other, "push", "-q", "origin", f"{BRANCH}:{BRANCH}")
     return live
 
 
@@ -93,14 +93,14 @@ class TestSelection:
     def test_origin_matched_head_that_lacks_the_live_sha_is_selected(
         self, repos: dict[str, object]
     ) -> None:
-        assert _dispatch(repos, EXPECTED_HEAD_SHA="1" * 40) == str(repos["wt"])
+        assert run_dispatch(repos, EXPECTED_HEAD_SHA="1" * 40) == str(repos["wt"])
 
     def test_the_selector_itself_never_fetches(
         self, repos: dict[str, object], tmp_path: Path
     ) -> None:
         forced = _force_pushed(repos, tmp_path)
         wt = Path(str(repos["wt"]))
-        assert _dispatch(repos, EXPECTED_HEAD_SHA=forced) == str(wt)
+        assert run_dispatch(repos, EXPECTED_HEAD_SHA=forced) == str(wt)
         assert not _has_commit(wt, forced)
 
 
@@ -114,7 +114,7 @@ class TestForcePushedHeadFromTheLoop:
         wt = Path(str(repos["wt"]))
         assert not _has_commit(wt, forced)
 
-        selected = _dispatch(repos, EXPECTED_HEAD_SHA=forced)
+        selected = run_dispatch(repos, EXPECTED_HEAD_SHA=forced)
         report = _scan(forced, selected)
 
         assert selected == str(wt)
@@ -131,12 +131,12 @@ class TestForcePushedHeadFromTheLoop:
         forced = _force_pushed(repos, tmp_path)
         wt = Path(str(repos["wt"]))
         ref = f"refs/remotes/origin/{BRANCH}"
-        before = _git(wt, "rev-parse", ref)
+        before = run_git(wt, "rev-parse", ref)
 
-        _scan(forced, _dispatch(repos, EXPECTED_HEAD_SHA=forced))
+        _scan(forced, run_dispatch(repos, EXPECTED_HEAD_SHA=forced))
 
         assert _has_commit(wt, forced)
-        assert _git(wt, "rev-parse", ref) == before
+        assert run_git(wt, "rev-parse", ref) == before
 
     def test_fetch_runs_no_repository_hook(self, repos: dict[str, object], tmp_path: Path) -> None:
         forced = _force_pushed(repos, tmp_path)
@@ -147,7 +147,7 @@ class TestForcePushedHeadFromTheLoop:
         hook = hooks / "reference-transaction"
         hook.write_text(f"#!/bin/sh\ntouch '{marker}'\n", encoding="utf-8")
         hook.chmod(0o755)
-        _git(wt, "config", "core.hooksPath", str(hooks))
+        run_git(wt, "config", "core.hooksPath", str(hooks))
 
         _scan(forced, str(wt))
 
@@ -169,7 +169,7 @@ class TestForcePushedHeadFromTheLoop:
         self, repos: dict[str, object], tmp_path: Path
     ) -> None:
         live = _advanced(repos, tmp_path)
-        selected = _dispatch(repos, EXPECTED_HEAD_SHA=live)
+        selected = run_dispatch(repos, EXPECTED_HEAD_SHA=live)
         report = _scan(live, selected)
 
         assert selected == str(repos["wt"])
@@ -182,7 +182,7 @@ class TestForcePushedHeadFromTheLoop:
     ) -> None:
         _publish(repos, tmp_path)
         missing = "1" * 40
-        report = _scan(missing, _dispatch(repos, EXPECTED_HEAD_SHA=missing))
+        report = _scan(missing, run_dispatch(repos, EXPECTED_HEAD_SHA=missing))
 
         assert report["status"] == "unverified"
         assert "could not fetch the live head" in str(report["reason"])

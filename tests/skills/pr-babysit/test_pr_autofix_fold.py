@@ -74,7 +74,7 @@ def test_no_rendered_root_carries_the_retired_skill(root: Path) -> None:
     _require(not (root / "pr-autofix").exists(), f"{root / 'pr-autofix'} still exists")
 
 
-@pytest.mark.parametrize("name", ("pr-autofix.md", *_SUB_REFERENCES))
+@pytest.mark.parametrize("name", ["pr-autofix.md", *_SUB_REFERENCES])
 def test_the_moved_files_exist_under_the_parent(name: str) -> None:
     _require((_REFERENCES / name).is_file(), f"{_REFERENCES / name} is missing")
 
@@ -142,13 +142,13 @@ def test_the_parent_keeps_at_most_five_trigger_phrases() -> None:
 
 @pytest.mark.parametrize(
     "intent",
-    (
+    [
         "pr-autofix",
         "autofix this pr",
         "monitor open prs",
         "auto-merge ready prs",
         "address pr feedback",
-    ),
+    ],
 )
 def test_the_parent_routes_each_retired_intent(intent: str) -> None:
     _require(f"      - {intent}\n" in _text(_TEMPLATE), f"intent missing: {intent}")
@@ -208,12 +208,12 @@ def test_the_round_cap_script_keeps_its_dry_run_flag() -> None:
 
 @pytest.mark.parametrize(
     ("scenario", "gate"),
-    (
+    [
         ("pr-autofix-S5", "pr-autofix-monitor"),
         ("pr-autofix-S6", "pr-autofix-single"),
         ("pr-autofix-S7", "pr-autofix-round-cap-dry-run"),
         ("pr-autofix-S8", "pr-autofix-many"),
-    ),
+    ],
 )
 def test_each_folded_route_has_a_scenario(scenario: str, gate: str) -> None:
     prompt = _text(_EVALS / scenario / "prompt.md")
