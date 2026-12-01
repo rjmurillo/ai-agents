@@ -374,12 +374,6 @@
   },
   {
    "kind": "contains",
-   "path": "src/vs-code-agents/negotiation.agent.md",
-   "text": "serena/*",
-   "id": "R67"
-  },
-  {
-   "kind": "contains",
    "path": ".claude/rules/claude-agents.md",
    "text": "frontmatter fields `name`, `version`, `description`",
    "id": "R68"

@@ -179,6 +179,7 @@ def test_rerun_moves_retired_agent_files_to_backup(tmp_path: Path) -> None:
         "task-decomposer",
         "explainer",
         "issue-feature-review",
+        "negotiation",
     )
     (root / "agents").mkdir(parents=True)
     for name in retired:
@@ -220,6 +221,7 @@ def test_the_install_block_ships_no_retired_agent(tmp_path: Path) -> None:
         "task-decomposer",
         "explainer",
         "issue-feature-review",
+        "negotiation",
     }
     if not shipped.isdisjoint(retired):
         pytest.fail(f"retired agents came back: {sorted(shipped & retired)}")
