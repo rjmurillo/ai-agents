@@ -80,13 +80,11 @@
  "spec-generator",
  "steering-matcher",
  "stuck-detection",
- "style-enforcement",
  "sync",
  "takeover",
  "test",
  "threat-modeling",
  "validate-pr-description",
- "validation-authority",
  "windows-image-updater",
  "work-operating-model",
  "world-model-diagnostic"

@@ -1,7 +1,7 @@
 ---
 name: test
 version: 1.0.0
-description: "Prove a change works across six quality gates. Use for `prove this works` after build. Not implementation or first tests (use build) or opening a PR (use ship)."
+description: "Prove a change works in six gates, check style, or judge a failed validator. Use after build. Not implementation or first tests (use build) or a PR (use ship)."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(*)
 argument-hint: component-or-failure-description
@@ -36,14 +36,16 @@ single user-invocable surface.
 
 ## Triggers
 
-`prove this works`, `run the test gates`, `validate this change`,
-`is this ready for review`
+`prove this works`, `run the test gates`, `check style compliance`,
+`validation failed unexpectedly`, `is this ready for review`
 
 ## Arguments
 
 Test: the problem statement from the conversation (under Copilot CLI the skill tool takes no argument vector, so state it in your message)
 
 If `$ARGUMENTS` is empty, test the current branch diff against the base branch.
+
+A folded-reference call skips this default, Hook Routing, Step 0, and the gates.
 
 ## Cross-Harness Hook Routing
 
@@ -63,8 +65,17 @@ generated shims, event translation, or hook output:
 |--------|---------|------------|
 | `dx_trigger.py` (this skill's script directory) | Decides whether Gate 5 composes `dx-review`, from verified changed paths and DX effects. Emits the decision, journeys, and skip or activation reason as JSON. | `0` decision emitted, `2` config error (review-axis classifier missing or unloadable) |
 | `doc_accuracy_trigger.py` | Decides whether Gate 5 composes `doc-accuracy`. Emits JSON. | `0` decision emitted, `2` config error or blank diff base |
+| `check_style.py` | Checks code style. | `0` compliant, `1` script error, `10` violations |
+| `validation_record.py` | Checks the `/build` Phase 2b record. Helpers: `relocation_collector.py`, `relocation_evidence.py`, `trigger_recheck.py`. | `0` passed, `1` defects, `2` config error |
 
 Folded rule: before you write or edit a test, a fixture, a baseline, or a mutation harness, read [testing](references/rule-testing.md).
+
+## Folded References
+
+Read only the named reference.
+
+- Code style: [style-enforcement](references/style-enforcement.md).
+- A validator fails unexpectedly, or you change one: [validation-authority](references/validation-authority.md).
 
 ## Step 0: Classify PR Type
 
@@ -139,7 +150,7 @@ Delegate to the `devops` agent: You are a build and release engineer. Focus on p
 5. **Artifact integrity** - Correct upload/download, retention policy, no sensitive data in artifacts.
 
 If `/build` handed over a provenance/authority record path, re-run it against the current changed paths before this gate's findings:
-`( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/validation-authority/scripts/validation_record.py --record <record-path> --changed-path <path>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )` (one `--changed-path <path>` per path in this PR, all inside the locator). Exit `1` is `CRITICAL_FAIL`: a target lost its permitted change location or gained an unrecorded one. Exit `2` is also `CRITICAL_FAIL`: fix the record or the invocation and rerun. No record path handed over: skip this step.
+`( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/test/scripts/validation_record.py --record <record-path> --changed-path <path>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )` (one `--changed-path <path>` per path in this PR, all inside the locator). Exit `1` is `CRITICAL_FAIL`: a target lost its permitted change location or gained an unrecorded one. Exit `2` is also `CRITICAL_FAIL`: fix the record or the invocation and rerun. No record path handed over: skip this step.
 
 Output: `VERDICT: PASS|WARN|CRITICAL_FAIL` with findings array.
 

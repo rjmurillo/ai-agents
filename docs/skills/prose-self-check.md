@@ -10,7 +10,7 @@ Checks the prose an agent is about to write for AI-vernacular tells. It runs two
 
 ## When not to use it
 
-- You want to check code style: use [`style-enforcement`](style-enforcement.md).
+- You want to check code style: use [`test`](test.md#check-style-compliance).
 - You want to rewrite text a human wrote. This skill does not touch human-authored text.
 - You want to check documentation facts: use [`doc-accuracy`](doc-accuracy.md).
 
@@ -77,7 +77,7 @@ uv run python .claude/skills/prose-self-check/scripts/burstiness.py draft.md
 ## Related
 
 - [`spec-generator`](spec-generator.md): runs this skill before it emits any prose artifact.
-- [`style-enforcement`](style-enforcement.md): code style, which this skill leaves alone.
+- [`test`](test.md#check-style-compliance): code style, which this skill leaves alone.
 - [`prompt-engineer`](prompt-engineer.md): authors prompts but does not audit emitted prose.
 - [`doc-accuracy`](doc-accuracy.md): factual accuracy of docs, separate from vernacular.
 - Source: [`SKILL.md`](../../src/claude/skills/prose-self-check/SKILL.md)

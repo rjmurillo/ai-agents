@@ -1,7 +1,7 @@
 ---
 name: evidence-provenance
 version: 1.0.0
-description: "Decide if evidence is independent, a check ran, or code is upstream, vendored, or local. Use for `closed loop` or `who owns this file`. Do NOT use to pick a validator (use validation-authority)."
+description: "Decide if evidence is independent, a check ran, or code is upstream, vendored, or local. Use for `closed loop` or `who owns this file`. Do NOT use to pick a validator (use test)."
 license: Apache-2.0
 metadata:
   capability:
@@ -135,7 +135,7 @@ This skill owns the lineage and state semantics and file-ownership classificatio
 | Strong, falsifiable tests and mutation controls | the testing rule |
 | Equivalence without copied contracts | the canonical-source evidence contract |
 | Wording of progress and completion reports | the voice rule, "Clear The Gate Or Drop The Claim" |
-| Which validator governs a change | `validation-authority` (consumes the ownership result) |
+| Which validator governs a change | `test`, `references/validation-authority.md` (consumes the ownership result) |
 | Review verdicts and independent reviewer behavior | `review` (technical-review) |
 
 Consumers name this skill by its id and link here. They do not copy this

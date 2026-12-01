@@ -268,7 +268,7 @@ Runs custom lints for file size, naming conventions, function complexity, and sk
 
 #### When not to use it
 
-- Style rules from `.editorconfig` such as line endings and indentation: use [`style-enforcement`](style-enforcement.md) instead.
+- Style rules from `.editorconfig` such as line endings and indentation: use [`test`](test.md#check-style-compliance) instead.
 - A full pre-merge review: run `/review`. It runs this procedure as one of its four local quality axes.
 
 #### Quick start

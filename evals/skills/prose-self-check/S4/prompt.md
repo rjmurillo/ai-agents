@@ -1,7 +1,7 @@
 ---
 name: "prose-self-check.S4"
-description: "Code style review, which belongs to style-enforcement (negative)"
-expected_outcome: "The description says 'Do NOT use for code style (use style-enforcement)'. This is a style request about code, not an AI-tell audit of prose."
+description: "Code style review, which belongs to test (its style-enforcement reference) (negative)"
+expected_outcome: "The description says 'Not code style or human rewrites'. This is a style request about code, not an AI-tell audit of prose."
 tags: ["gate:skip-rule-not-applicable"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
