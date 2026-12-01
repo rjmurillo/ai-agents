@@ -12,7 +12,7 @@ import pytest
 from scripts.invoke_pr_maintenance import MaintenanceResults, print_summary
 
 
-def _action(number: int) -> dict[str, object]:
+def _action(number: int) -> dict[str, int | str]:
     return {"number": number, "reason": "r", "category": "agent-controlled"}
 
 
