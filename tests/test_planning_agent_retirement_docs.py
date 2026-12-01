@@ -22,6 +22,7 @@ RETIRED_PATTERN = re.compile(r"\b(" + "|".join(re.escape(name) for name in RETIR
 GUIDE = REPO_ROOT / "docs" / "training" / "install-on-every-host.md"
 IDE_HEADING = "### Install on VS Code and Visual Studio"
 VS_CODE_TREE = REPO_ROOT / "src" / "vs-code-agents"
+SKILLS_TREE = REPO_ROOT / "src" / "claude" / "skills"
 MIN_TABLE_CELLS = 2
 MIN_WORKFLOW_STEPS = 6
 RETIRE_BLOCKS = 1
@@ -72,7 +73,10 @@ def test_vs_code_workflow_paths_route_only_to_shipped_agents() -> None:
 def test_vs_code_instructions_address_every_skill_step_the_agent_files_name() -> None:
     """The tree ships no skills, so the instructions must tell agents to skip each skill step."""
     instructions = (VS_CODE_TREE / "copilot-instructions.md").read_text(encoding="utf-8")
-    skill_step = re.compile(r"(?<![\w./-])/(?:spec|plan)(?![\w/-])")
+    skills = sorted(path.name for path in SKILLS_TREE.iterdir() if path.is_dir())
+    skill_step = re.compile(
+        r"(?<![\w./-])/(?:" + "|".join(re.escape(name) for name in skills) + r")(?![\w/.-])"
+    )
     named = {
         match.group(0)
         for path in VS_CODE_TREE.glob("*.agent.md")
@@ -86,6 +90,8 @@ def test_vs_code_instructions_address_every_skill_step_the_agent_files_name() ->
 
     if unaddressed:
         pytest.fail(f"agent files name {unaddressed} but the instructions never address them")
+    if "no skills" not in instructions or "Skip each of those steps" not in instructions:
+        pytest.fail("the instructions do not tell agents to skip the skill steps")
 
 
 def _ide_retire_block() -> str:
