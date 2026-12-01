@@ -19,6 +19,9 @@ def minimum_skills() -> int:
     Half the skill templates, so a fold that retires a skill moves the floor with
     the templates. ABSOLUTE_SKILL_FLOOR keeps a broken templates walk from lowering
     it to zero. Same rule as tests/skills/skillforge/test_corpus_frontmatter_subset.py.
+
+    Returns:
+        The smallest skill count a healthy walk may report.
     """
     templates = sum(1 for _ in (PROJECT_ROOT / "templates" / "skills").glob("*.SKILL.md.tmpl"))
     return max(ABSOLUTE_SKILL_FLOOR, templates // 2)
