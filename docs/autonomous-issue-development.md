@@ -72,7 +72,7 @@ Before opening a PR, you must:
 PHASE 6: PR CREATION AND REVIEW
 - Open a new pull request from your branch to the main branch
 - Ensure the PR description references the issue number and summarizes the changes
-- After the PR is opened, execute the command: /pr-review <PR_NUM> where <PR_NUM> is the pull request number
+- After the PR is opened, execute the command: /pr-comment-responder PR <PR_NUM>: answer the review comments and give the merge verdict where <PR_NUM> is the pull request number
 - Monitor for and resolve any comments from the PR review
 - Follow the protocol documented at: {{GITHUB_REPO_URL}}/blob/main/docs/autonomous-pr-monitor.md
 
@@ -264,7 +264,7 @@ fi
 gh pr create --title "feat: ${pr_title}" --body "Fixes #{number}"
 
 # Run PR review after creation
-/pr-review {pr_number}
+/pr-comment-responder PR {pr_number}: answer the review comments and give the merge verdict
 ```
 
 ## Example Session Output
@@ -281,7 +281,7 @@ The agent tracks progress using TodoWrite and provides structured output for eac
 [5. [completed] ITERATION 3: Critic review - APPROVED]
 [6. [completed] ITERATION 3: QA review - APPROVED (added test case)]
 [7. [completed] ITERATION 3: Security review - APPROVED]
-[8. [in_progress] ITERATION 3: Create PR and run /pr-review]
+[8. [in_progress] ITERATION 3: Create PR and run /pr-comment-responder]
 [9. [pending] ITERATION 4: Start next issue]
 ```
 
@@ -337,7 +337,7 @@ Implementation: Changed line 112 from `#$Issue:` to `#${Issue}:`
 ### Phase 6: PR Created
 - PR #552: fix(skill): escape variable in Set-IssueLabels.ps1 string
 - URL: https://github.com/owner/repo/pull/552
-- Status: /pr-review 552 executed
+- Status: /pr-comment-responder PR 552: answer the review comments and give the merge verdict executed
 
 **Progress: 3 of 5 PRs opened**
 ```

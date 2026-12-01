@@ -31,7 +31,6 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `pr-autofix`
 - `pr-babysit`
 - `pr-comment-responder`
-- `pr-review`
 - `push-pr`
 - `quality-grades`
 - `research`

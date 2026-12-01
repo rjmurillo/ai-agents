@@ -31,7 +31,7 @@ def _stub_ruleset_required_contexts(monkeypatch: pytest.MonkeyPatch) -> None:
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 # The loader resolves its own realpath, which is the canonical src/claude tree (ADR-119).
-CONFIG_PATH = "src/claude/skills/pr-review/pr-review-config.yaml"
+CONFIG_PATH = "src/claude/skills/pr-comment-responder/pr-review-config.yaml"
 LISTED = ".github/workflows/ai-spec-validation.yml"
 # Listed on purpose (owner decision, issue 6182) but holds no model job: the
 # deterministic Validate Spec Coverage check. The test pins that it stays so.

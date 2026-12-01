@@ -23,7 +23,7 @@ The record keeps the first skill the model invoked. Each run gets one outcome:
 
 ## Queries
 
-`queries.json` holds 338 queries over 109 skills. Each query names its target skill and a kind.
+`queries.json` holds 338 queries over 108 skills. Each query names its target skill and a kind.
 
 | Kind | Count | Source |
 |---|---|---|
