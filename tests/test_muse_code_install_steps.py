@@ -12,10 +12,11 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+
+from tests.bash_runner import CommandResult, run_command
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GUIDE = REPO_ROOT / "docs" / "training" / "install-on-every-host.md"
@@ -49,30 +50,19 @@ def _scratch_env(home: Path, xdg_config_home: Path | None = None) -> dict[str, s
     return env
 
 
-def _install(home: Path, xdg_config_home: Path | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+def _install(home: Path, xdg_config_home: Path | None = None) -> CommandResult:
+    return run_command(
         ["bash", "-euo", "pipefail", "-c", _install_block()],
         cwd=REPO_ROOT,
         env=_scratch_env(home, xdg_config_home),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=300,
-        check=False,
     )
 
 
-def _run_skill_script(skills_root: Path, home: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+def _run_skill_script(skills_root: Path, home: Path) -> CommandResult:
+    return run_command(
         ["python3", "-I", str(skills_root / SKILL_SCRIPT), "--help"],
         env=_scratch_env(home),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-        check=False,
     )
 
 

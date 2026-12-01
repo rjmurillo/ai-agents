@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+
+from tests.bash_runner import CommandResult, run_command
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RETIRED = ("milestone-planner", "task-decomposer", "explainer", "issue-feature-review")
@@ -21,6 +22,9 @@ RETIRED_PATTERN = re.compile(r"\b(" + "|".join(re.escape(name) for name in RETIR
 GUIDE = REPO_ROOT / "docs" / "training" / "install-on-every-host.md"
 IDE_HEADING = "### Install on VS Code and Visual Studio"
 VS_CODE_TREE = REPO_ROOT / "src" / "vs-code-agents"
+MIN_TABLE_CELLS = 2
+MIN_WORKFLOW_STEPS = 6
+RETIRE_BLOCKS = 1
 
 
 @pytest.mark.parametrize(
@@ -46,11 +50,9 @@ def _workflow_path_steps() -> list[tuple[str, str]]:
     steps: list[tuple[str, str]] = []
     for line in section.splitlines():
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if not line.startswith("|") or len(cells) < 2 or set(cells[0]) <= {"-", " "}:
-            continue
-        if cells[0] == "Path":
-            continue
-        steps.extend((cells[0], step.strip()) for step in cells[1].split("→"))
+        is_row = line.startswith("|") and len(cells) >= MIN_TABLE_CELLS
+        if is_row and not set(cells[0]) <= {"-", " "} and cells[0] != "Path":
+            steps.extend((cells[0], step.strip()) for step in cells[1].split("→"))
     return steps
 
 
@@ -58,7 +60,7 @@ def test_vs_code_workflow_paths_route_only_to_shipped_agents() -> None:
     """A VS Code install ships agents and no skills, so every step must be an agent file."""
     shipped = {path.name.removesuffix(".agent.md") for path in VS_CODE_TREE.glob("*.agent.md")}
     steps = _workflow_path_steps()
-    if len(steps) < 6:
+    if len(steps) < MIN_WORKFLOW_STEPS:
         pytest.fail(f"the workflow table parse found only {len(steps)} steps")
 
     missing = [f"{path}: {step}" for path, step in steps if step not in shipped]
@@ -75,7 +77,7 @@ def _ide_retire_block() -> str:
         for block in re.findall(r"```bash\n(.*?)```", section, flags=re.DOTALL)
     ]
     retire = [block for block in blocks if "retired agent" in block]
-    if len(retire) != 1:
+    if len(retire) != RETIRE_BLOCKS:
         pytest.fail(f"expected one retire block in the IDE section, found {len(retire)}")
     return retire[0]
 
@@ -87,16 +89,8 @@ def _ide_retire_names() -> list[str]:
     return match.group(1).split()
 
 
-def _run_retire_block(cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", _ide_retire_block()],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        check=False,
-    )
+def _run_retire_block(cwd: Path) -> CommandResult:
+    return run_command(["bash", "-euo", "pipefail", "-c", _ide_retire_block()], cwd=cwd)
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash is required")
