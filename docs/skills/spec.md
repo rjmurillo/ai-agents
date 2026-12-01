@@ -144,6 +144,4 @@ The redaction step is blocking: if it fails, do not write. The validator is bloc
 - Source: [`SKILL.md`](../../src/claude/skills/spec/SKILL.md)
 - Reference: [`spec-generator.md`](../../src/claude/skills/spec/references/spec-generator.md)
 - Reference: [`step-0-5-memory-gate.md`](../../src/claude/skills/spec/references/step-0-5-memory-gate.md)
-- Reference: [`output-schema.md`](../../src/claude/skills/spec/references/output-schema.md), the section list of the requirements document
-- Reference: [`scripts.md`](../../src/claude/skills/spec/references/scripts.md), purpose and exit codes of the bundled scripts
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

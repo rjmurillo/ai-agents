@@ -171,15 +171,12 @@ def test_the_parent_declares_the_spec_outputs_the_child_declared() -> None:
         require(f"    {name}:\n      path: {path}" in template, f"{name} output missing")
 
 
-def test_the_scripts_reference_lists_the_validator_with_its_exit_codes() -> None:
-    reference = read_text(
-        _ROOT / "src" / "claude" / "skills" / "spec" / "references" / "scripts.md"
-    )
+def test_the_scripts_table_lists_the_validator_with_its_exit_codes() -> None:
+    template = read_text(_TEMPLATE)
     marker = "| `validate_spec_frontmatter.py`"
-    row = next(item for item in reference.splitlines() if item.startswith(marker))
+    row = next(item for item in template.splitlines() if item.startswith(marker))
     for code in ("`0` valid", "`1` validation failure", "`2` configuration or file-read error"):
         require(code in row, f"{code} missing from the validator row")
-    require("references/scripts.md" in read_text(_TEMPLATE), "the parent does not point to it")
 
 
 def test_prose_self_check_names_the_parent_as_its_invoker() -> None:
