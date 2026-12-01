@@ -10,20 +10,24 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.github_core import orphaned_commits as oc
 from tests.skills.claude_skills_import import import_cached_module
 
-_base = import_cached_module(
-    "tests/skills/pr-babysit/test_pr_worktree_select.py", "test_pr_worktree_select"
-)
-BASH = _base.BASH
-BRANCH = _base.BRANCH
-run_dispatch = _base.run_dispatch
-run_git = _base.run_git
-make_repos = _base.make_repos
+if TYPE_CHECKING:
+    from test_pr_worktree_select import BASH, BRANCH, make_repos, run_dispatch, run_git
+else:
+    _base = import_cached_module(
+        "tests/skills/pr-babysit/test_pr_worktree_select.py", "test_pr_worktree_select"
+    )
+    BASH = _base.BASH
+    BRANCH = _base.BRANCH
+    run_dispatch = _base.run_dispatch
+    run_git = _base.run_git
+    make_repos = _base.make_repos
 
 pytestmark = pytest.mark.skipif(BASH is None, reason="bash is required")
 

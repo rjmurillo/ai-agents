@@ -9,12 +9,20 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from tests.skills.claude_skills_import import import_cached_module
 
-_harness = import_cached_module("tests/skills/pr-babysit/round_cap_harness.py", "round_cap_harness")
-_mod = _harness.round_cap_module
+if TYPE_CHECKING:
+    from round_cap_harness import MainHarness
+    from round_cap_harness import round_cap_module as _mod
+else:
+    _harness = import_cached_module(
+        "tests/skills/pr-babysit/round_cap_harness.py", "round_cap_harness"
+    )
+    MainHarness = _harness.MainHarness
+    _mod = _harness.round_cap_module
 
 main = _mod.main
 render_state_marker = _mod.render_state_marker
@@ -34,7 +42,7 @@ def _state(**extra):
     return render_state_marker({**base, **extra})
 
 
-class TestOrphanedCommitsWiring(_harness.MainHarness):
+class TestOrphanedCommitsWiring(MainHarness):
     def _run(self, patches, extra_args=("--output-format", "json"), scan=None):
         scan_patch = patch("check_pr_round_cap.scan_if_escalated", return_value=scan, wraps=None)
         with patches[0], patches[1], patches[2], patch("check_pr_round_cap._post_comment"):

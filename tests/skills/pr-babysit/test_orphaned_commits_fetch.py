@@ -9,16 +9,20 @@ from __future__ import annotations
 import os
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from scripts.github_core import orphaned_commits as oc
 from tests.skills.claude_skills_import import import_cached_module
 
-_base = import_cached_module(
-    "tests/skills/pr-babysit/test_orphaned_commits.py", "test_orphaned_commits"
-)
-LIVE = _base.LIVE
-FakeGit = _base.FakeGit
+if TYPE_CHECKING:
+    from test_orphaned_commits import LIVE, FakeGit
+else:
+    _base = import_cached_module(
+        "tests/skills/pr-babysit/test_orphaned_commits.py", "test_orphaned_commits"
+    )
+    LIVE = _base.LIVE
+    FakeGit = _base.FakeGit
 
 
 def _commit(*files: tuple[str, str]) -> oc.Commit:

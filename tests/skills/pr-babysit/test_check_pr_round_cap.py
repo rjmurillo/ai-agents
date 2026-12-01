@@ -21,14 +21,22 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
 
 from tests.skills.claude_skills_import import import_cached_module
 
-_harness = import_cached_module("tests/skills/pr-babysit/round_cap_harness.py", "round_cap_harness")
-_mod = _harness.round_cap_module
+if TYPE_CHECKING:
+    from round_cap_harness import MainHarness
+    from round_cap_harness import round_cap_module as _mod
+else:
+    _harness = import_cached_module(
+        "tests/skills/pr-babysit/round_cap_harness.py", "round_cap_harness"
+    )
+    MainHarness = _harness.MainHarness
+    _mod = _harness.round_cap_module
 
 main = _mod.main
 build_parser = _mod.build_parser
@@ -194,7 +202,7 @@ class TestMarkerRoundTrip:
 # ---------------------------------------------------------------------------
 
 
-class TestMain(_harness.MainHarness):
+class TestMain(MainHarness):
     def test_first_round_acts_and_exits_zero(self, capsys):
         patches = self._patch_common(list_comments_result=[])
         with (

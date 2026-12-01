@@ -9,16 +9,20 @@ base behavior has its tests in test_orphaned_commits.py.
 from __future__ import annotations
 
 import subprocess
+from typing import TYPE_CHECKING
 
 from scripts.github_core import orphaned_commits as oc
 from tests.skills.claude_skills_import import import_cached_module
 
-_base = import_cached_module(
-    "tests/skills/pr-babysit/test_orphaned_commits.py", "test_orphaned_commits"
-)
-LIVE = _base.LIVE
-FakeGit = _base.FakeGit
-record_text = _base.record_text
+if TYPE_CHECKING:
+    from test_orphaned_commits import LIVE, FakeGit, record_text
+else:
+    _base = import_cached_module(
+        "tests/skills/pr-babysit/test_orphaned_commits.py", "test_orphaned_commits"
+    )
+    LIVE = _base.LIVE
+    FakeGit = _base.FakeGit
+    record_text = _base.record_text
 
 
 def _commit(*files: tuple[str, str]) -> oc.Commit:
