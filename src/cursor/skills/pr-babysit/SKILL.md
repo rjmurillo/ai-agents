@@ -65,9 +65,10 @@ One PR to watch: use the Process below. Several open PRs to triage and act on
 by tier (reviews, CI, conflicts, ready-gate merge), or any request that names
 `pr-autofix`: read `references/pr-autofix.md` in full before any action, then
 follow it. It is the multi-PR protocol, and its tier, live-state, and disarm
-gates run only when you read all of it. Do not summarize it from memory. Never
-arm auto-merge, merge, or push for a PR before Phase 0 and the live-state gate
-in that reference have run.
+gates run only when you read all of it. Do not summarize it from memory. On
+these routes, write nothing to a PR before Phase 0 and the live-state gate in
+that reference have run. A write is a reply, a thread resolution, an
+auto-merge arm, a merge, or a push.
 
 | Request | Route |
 |---------|-------|

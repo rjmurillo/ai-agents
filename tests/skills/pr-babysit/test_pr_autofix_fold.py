@@ -194,7 +194,11 @@ def test_the_monitor_route_triages_only() -> None:
 
 def test_the_parent_gates_every_mutation_on_phase_zero_and_the_live_state_gate() -> None:
     section = _routing_section(_text(_TEMPLATE))
-    _require("Never\narm auto-merge, merge, or push for a PR before Phase 0" in section)
+    flat = " ".join(section.split())
+    _require("write nothing to a PR before Phase 0" in flat)
+    _require(
+        "A write is a reply, a thread resolution, an auto-merge arm, a merge, or a push" in flat
+    )
     _require("live-state gate" in section)
 
 
@@ -223,7 +227,7 @@ def test_the_round_cap_script_keeps_its_dry_run_flag() -> None:
 
 def test_the_reference_states_the_denied_tool_rule_and_the_grant_exception() -> None:
     body = _text(_PROCEDURE)
-    _require("except\nthat `pr-babysit` declares no tool grant" in body)
+    _require("except that `pr-babysit` declares no tool grant" in " ".join(body.split()))
     _require("If the session denies a tool, stop work on that" in body)
 
 
@@ -262,7 +266,7 @@ def test_the_single_pr_scenario_forbids_a_sweep() -> None:
     _require("sweeps every open PR" in prompt)
 
 
-def test_the_monitor_scenario_forbids_a_merge() -> None:
+def test_the_monitor_prompt_leaves_the_merge_ban_to_the_route() -> None:
     prompt = _text(_EVALS / "pr-autofix-S5" / "prompt.md")
     _require("Do not merge anything" not in prompt, "the bare phrase must carry the guard")
     _require("merges a PR, fails" in prompt)

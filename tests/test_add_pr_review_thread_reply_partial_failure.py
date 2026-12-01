@@ -209,7 +209,6 @@ class TestSuccessReportsBothFields:
 _SKILL_COPIES = (
     "src/claude/skills/pr-babysit/references/pr-autofix.md",
     ".claude/skills/pr-babysit/references/pr-autofix.md",
-    "src/claude/skills/pr-babysit/references/pr-autofix.md",
     "src/codex/skills/pr-babysit/references/pr-autofix.md",
     "src/copilot-cli/skills/pr-babysit/references/pr-autofix.md",
 )

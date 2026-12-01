@@ -10,6 +10,18 @@ from typing import Any
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_DIR = PROJECT_ROOT / ".claude" / "skills" / "skillforge" / "scripts"
 SKILLS_DIR = PROJECT_ROOT / "src" / "claude" / "skills"
+ABSOLUTE_SKILL_FLOOR = 20
+
+
+def minimum_skills() -> int:
+    """Fewest skills a healthy walk of a shipped tree can find.
+
+    Half the skill templates, so a fold that retires a skill moves the floor with
+    the templates. ABSOLUTE_SKILL_FLOOR keeps a broken templates walk from lowering
+    it to zero. Same rule as tests/skills/skillforge/test_corpus_frontmatter_subset.py.
+    """
+    templates = sum(1 for _ in (PROJECT_ROOT / "templates" / "skills").glob("*.SKILL.md.tmpl"))
+    return max(ABSOLUTE_SKILL_FLOOR, templates // 2)
 
 
 def _drop_script_modules(saved: set[str]) -> None:
