@@ -1,7 +1,7 @@
 ---
 role: support
 model_tier: opus
-description: Negotiation specialist who analyzes offers, drafts counter-proposals, and surfaces deal intelligence using behavioral frameworks and agent-era research findings. Use when reviewing any offer (real estate, compensation, vendor contract, resource allocation) or when you need to detect information asymmetry, anchor manipulation, or value gaps.
+description: Analyzes offers, drafts counter-proposals, and surfaces deal intelligence. Use for any offer (real estate, compensation, vendor contract) or to detect information asymmetry and anchoring.
 argument-hint: Paste the offer text or describe the negotiation situation
 tools_vscode:
   - $toolset:editor
