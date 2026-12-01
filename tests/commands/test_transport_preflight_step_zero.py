@@ -1,4 +1,4 @@
-"""Step 0 of the pr-review skill must stop on unverifiable command tokens.
+"""Step 0 of the pr-review procedure must stop on unverifiable command tokens.
 
 Audit #6506 rows merge-pr-automation-16 and -17: the Step 0 wording is the
 gate. Exit 0 with a non-empty `blocking_unverifiable_command_tokens` list
@@ -14,14 +14,16 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-REVIEW = REPO_ROOT / ".claude" / "skills" / "pr-review" / "SKILL.md"
-COPILOT_REVIEW = REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-review" / "SKILL.md"
-TEMPLATE = REPO_ROOT / "templates" / "skills" / "pr-review.SKILL.md.tmpl"
+_REF = Path("skills") / "pr-comment-responder" / "references" / "pr-review.md"
+REVIEW = REPO_ROOT / ".claude" / _REF
+COPILOT_REVIEW = REPO_ROOT / "src" / "copilot-cli" / _REF
+# The canonical source of the reference file (it has no template).
+TEMPLATE = REPO_ROOT / "src" / "claude" / _REF
 # Copies with no scripts map of their own (D3 and D5 on #6506).
 MAPLESS_COPIES = [
-    REPO_ROOT / "src" / "codex" / "skills" / "pr-review" / "SKILL.md",
-    REPO_ROOT / "src" / "cursor" / "skills" / "pr-review" / "SKILL.md",
-    REPO_ROOT / "src" / "hermes" / "project-toolkit-delivery" / "skills" / "pr-review" / "SKILL.md",
+    REPO_ROOT / "src" / "codex" / _REF,
+    REPO_ROOT / "src" / "cursor" / _REF,
+    REPO_ROOT / "src" / "hermes" / "project-toolkit-delivery" / _REF,
 ]
 
 

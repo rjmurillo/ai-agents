@@ -78,12 +78,12 @@ Status words:
 
 | Status | Meaning |
 | --- | --- |
-| `[COMPLETE]` | Findings produced. Hand off to `implementer` to write tests, or to `pr-review` if APPROVED. |
+| `[COMPLETE]` | Findings produced. Hand off to `implementer` to write tests, or to `pr-comment-responder` if APPROVED. |
 | `[BLOCKED]` | The PR adds a new test framework. Hand off to `architect` first. |
 | `[NEEDS_DECOMPOSITION]` | More than 10 findings rated 5 or higher. It returns the top 10 and proposes a follow-up audit issue. |
 | `[SECURITY_FLAG]` | A gap touches authentication, authorization, secrets, or input validation. It hands off to `security` for sign-off, whatever the score. |
 
-The agent runs after the `implementer` and QA gates. A `[COMPLETE]` response ends with a recommended next step: `implementer` to write tests when any finding is 7 or higher, or `pr-review` for the final diff check when APPROVED.
+The agent runs after the `implementer` and QA gates. A `[COMPLETE]` response ends with a recommended next step: `implementer` to write tests when any finding is 7 or higher, or `pr-comment-responder` for the final diff check when APPROVED.
 
 A multi-step prompt:
 
@@ -108,6 +108,6 @@ pr-test-analyzer: review PR 123, list findings rated 7 or higher, then give me t
 - [`qa`](qa.md): verifies the feature for real users.
 - [`security`](security.md): signs off on gaps in security paths.
 - [`architect`](architect.md): decides when a PR adds a new test framework.
-- [`pr-review`](../skills/pr-review.md): gives the final completion verdict.
+- [`pr-comment-responder`](../skills/pr-comment-responder.md): gives the final completion verdict.
 - Source template: [`pr-test-analyzer.shared.md`](../../templates/agents/pr-test-analyzer.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

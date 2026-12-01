@@ -12,7 +12,7 @@ Walks your open pull requests, sorts them into tiers, fixes failing CI and unres
 ## When not to use it
 
 - You want to watch a single PR: use [`pr-babysit`](pr-babysit.md) instead.
-- You want to answer one PR's review comments: use [`pr-review`](pr-review.md) instead.
+- You want to answer one PR's review comments: use [`pr-comment-responder`](pr-comment-responder.md) instead.
 - You want to run the quality axes before pushing: use [`review`](review.md#pre-push-quality-gate) instead.
 
 ## Quick start
@@ -152,7 +152,7 @@ Three procedures load on demand from `references/`:
 ## Related
 
 - [`pr-babysit`](pr-babysit.md): watch one PR.
-- [`pr-review`](pr-review.md): answer one PR's review comments and run the completion gate. It redirects a red check with no review comments to this skill.
+- [`pr-comment-responder`](pr-comment-responder.md): answer one PR's review comments, or run several PRs and the completion gate. It redirects a red check with no review comments to this skill.
 - [`review`](review.md#pre-push-quality-gate): run the quality axes before you push.
 - [`merge-resolver`](merge-resolver.md): resolve a real merge conflict on a `DIRTY` PR.
 - [`github`](github.md): provides the PR scripts and the transport preflight.

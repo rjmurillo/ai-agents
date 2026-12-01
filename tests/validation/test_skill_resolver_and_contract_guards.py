@@ -211,6 +211,24 @@ class TestContractBindingNegativeControl:
         assert contract_guard.main(["--repo-root", str(tmp_path)]) == 1
 
 
+class TestReferenceScan:
+    """A folded child skill keeps its resolver in references/, so the guard reads it."""
+
+    def test_reference_markdown_is_scanned_and_checked(self, tmp_path: Path) -> None:
+        ref = tmp_path / "src" / "claude" / "skills" / "demo" / "references" / "child.md"
+        ref.parent.mkdir(parents=True)
+        ref.write_text(UNANCHORED_RESOLVER, encoding="utf-8")
+        if ref not in resolver_guard.iter_skill_files(tmp_path):
+            pytest.fail("the guard did not scan references/child.md")
+        if resolver_guard.main(["--repo-root", str(tmp_path)]) != 1:
+            pytest.fail("the guard did not flag the unanchored resolver in references/")
+
+    def test_live_tree_scans_the_folded_pr_review_reference(self) -> None:
+        folded = REPO_ROOT / "src/claude/skills/pr-comment-responder/references/pr-review.md"
+        if folded not in resolver_guard.iter_skill_files(REPO_ROOT):
+            pytest.fail("the guard does not scan the folded pr-review reference")
+
+
 class TestBaselineRatchet:
     """The checked-in baseline file must be well-formed and non-empty."""
 

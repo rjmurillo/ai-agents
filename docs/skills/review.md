@@ -14,7 +14,7 @@ Reviews your branch or pull request before merge. It runs a spec-compliance gate
 - You want one quality check on its own: use [`code-qualities-assessment`](code-qualities-assessment.md) or [`doc-accuracy`](doc-accuracy.md) directly. For a full review, let `review` select them.
 - You want to prove the change works: use [`test`](test.md).
 - You want to run pre-flight checks and open the PR: use [`ship`](ship.md).
-- You want to answer reviewer comments on a PR: use [`pr-review`](pr-review.md) or [`pr-comment-responder`](pr-comment-responder.md).
+- You want to answer reviewer comments on a PR: use [`pr-comment-responder`](pr-comment-responder.md).
 
 ## Quick start
 
@@ -465,7 +465,7 @@ Cost: `pr-quality` ran under a read-only `allowed-tools` list of five git comman
 
 - [`test`](test.md): run it before `review`.
 - [`ship`](ship.md): runs pre-flight checks and requires the review marker.
-- [`pr-review`](pr-review.md): answers review comments and gives a completion-gate verdict.
+- [`pr-comment-responder`](pr-comment-responder.md): answers review comments and gives a completion-gate verdict.
 - [`analyst`](../agents/analyst.md): the axis that always runs.
 - Source: [`SKILL.md`](../../src/claude/skills/review/SKILL.md)
 - Axis prompts: [`spec-compliance.md`](../../src/claude/skills/review/references/spec-compliance.md)

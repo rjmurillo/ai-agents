@@ -15,10 +15,14 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AUTOFIX = REPO_ROOT / ".claude" / "skills" / "pr-autofix" / "SKILL.md"
-REVIEW = REPO_ROOT / ".claude" / "skills" / "pr-review" / "SKILL.md"
-CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml"
+_REVIEW_REF = Path("skills") / "pr-comment-responder" / "references" / "pr-review.md"
+REVIEW = REPO_ROOT / ".claude" / _REVIEW_REF
+CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
 COPILOT_AUTOFIX = REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-autofix" / "SKILL.md"
-COPILOT_REVIEW = REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-review" / "SKILL.md"
+COPILOT_REVIEW = REPO_ROOT / "src" / "copilot-cli" / _REVIEW_REF
+# The pr-review procedure folded into pr-comment-responder. The parent declares
+# no `allowed-tools`, so the old pr-review grant did not carry over.
+PARENT = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "SKILL.md"
 
 
 def _bash_blocks(body):
@@ -140,10 +144,10 @@ _MCP_FORBIDDEN = frozenset(
 
 def _granted(path):
     body = path.read_text(encoding="utf-8")
-    allowed = next(line for line in body.splitlines() if line.startswith("allowed-tools:")).split(
-        ":", 1
-    )[1]
-    return {t.strip() for t in allowed.split(",")}
+    line = next((x for x in body.splitlines() if x.startswith("allowed-tools:")), None)
+    if line is None:
+        return set()
+    return {t.strip() for t in line.split(":", 1)[1].split(",")}
 
 
 class TestMcpGrantsAreEnumerated:
@@ -156,24 +160,19 @@ class TestMcpGrantsAreEnumerated:
     repository.
     """
 
-    @pytest.mark.parametrize("path", [AUTOFIX, REVIEW])
-    def test_the_reads_mcp_mode_depends_on_are_granted(self, path):
-        granted = _granted(path)
+    def test_the_reads_mcp_mode_depends_on_are_granted(self):
+        granted = _granted(AUTOFIX)
         missing = sorted(op for op in _MCP_READS if f"mcp__github__{op}" not in granted)
-        assert not missing, f"{path.name} cannot call MCP operations it names: {missing}"
+        assert not missing, f"{AUTOFIX.name} cannot call MCP operations it names: {missing}"
 
-    def test_pr_review_is_granted_its_reply_and_resolve_operations(self):
-        granted = _granted(REVIEW)
-        missing = sorted(op for op in _MCP_REVIEW_WRITES if f"mcp__github__{op}" not in granted)
-        assert not missing, f"pr-review cannot answer or resolve a thread: {missing}"
+    def test_pr_comment_responder_declares_no_allowed_tools(self):
+        """The folded pr-review procedure runs under the session's own permissions.
 
-    def test_pr_review_can_enumerate_the_open_queue(self):
-        """`all-open` is a documented argument, so Step 1 needs the operation.
-
-        Without it the command parses `all-open`, cannot list anything, and
-        stops before the first review in gh_unusable mode.
+        The retired pr-review skill pre-approved Bash and a list of GitHub MCP
+        operations. The parent never carried them, so widening the parent to
+        match is a permission change that needs its own review.
         """
-        assert f"mcp__github__{_MCP_QUEUE_READ}" in _granted(REVIEW)
+        assert _granted(PARENT) == set()
 
     def test_pr_autofix_cannot_enumerate_the_open_queue(self):
         """Rule 3 forbids the sweep, so the grant has to forbid it too."""
@@ -191,13 +190,13 @@ class TestMcpGrantsAreEnumerated:
         )
         assert not writes, f"pr-autofix is read-only but grants: {writes}"
 
-    @pytest.mark.parametrize("path", [AUTOFIX, REVIEW])
+    @pytest.mark.parametrize("path", [AUTOFIX, PARENT])
     def test_no_repository_mutation_is_granted(self, path):
         granted = _granted(path)
         forbidden = sorted(op for op in _MCP_FORBIDDEN if f"mcp__github__{op}" in granted)
         assert not forbidden, f"{path.name} grants a repository mutation: {forbidden}"
 
-    @pytest.mark.parametrize("path", [AUTOFIX, REVIEW])
+    @pytest.mark.parametrize("path", [AUTOFIX, PARENT])
     def test_no_github_namespace_wildcard_survives(self, path):
         """The control for every assertion above: `mcp__github__*` satisfies them.
 
@@ -223,9 +222,9 @@ class TestMcpGrantsAreEnumerated:
         import yaml
 
         config = yaml.safe_load(
-            (REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml").read_text(
-                encoding="utf-8"
-            )
+            (
+                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+            ).read_text(encoding="utf-8")
         )
         missing = []
         for key, command in config["scripts"][harness].items():
@@ -251,9 +250,9 @@ class TestMcpGrantsAreEnumerated:
         import yaml
 
         config = yaml.safe_load(
-            (REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml").read_text(
-                encoding="utf-8"
-            )
+            (
+                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+            ).read_text(encoding="utf-8")
         )
         claude_keys = set(config["scripts"]["claude_code"])
         copilot_keys = set(config["scripts"]["copilot"])
@@ -266,8 +265,8 @@ class TestMcpGrantsAreEnumerated:
     @pytest.mark.parametrize(
         "consumer",
         [
-            (".claude/skills/pr-review/SKILL.md", "claude_code"),
-            ("src/copilot-cli/skills/pr-review/SKILL.md", "copilot"),
+            (".claude/skills/pr-comment-responder/references/pr-review.md", "claude_code"),
+            ("src/copilot-cli/skills/pr-comment-responder/references/pr-review.md", "copilot"),
         ],
         ids=lambda value: value[0],
     )
@@ -279,9 +278,9 @@ class TestMcpGrantsAreEnumerated:
 
         path, harness = consumer
         config = yaml.safe_load(
-            (REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml").read_text(
-                encoding="utf-8"
-            )
+            (
+                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+            ).read_text(encoding="utf-8")
         )
         available = set(config["scripts"][harness])
         text = (REPO_ROOT / path).read_text(encoding="utf-8")
@@ -417,17 +416,7 @@ class TestMcpGrantsAreEnumerated:
             f"{path} does not run the verification before dispatching command_key"
         )
 
-    def test_pr_review_may_run_the_copilot_launcher(self):
-        """The Copilot check_transport entry shells pwsh, so the grant must allow it.
-
-        The generated Copilot skill copies this grant verbatim, so without a
-        scoped pwsh entry a restricted invocation is denied before the blocking
-        preflight runs, and the workflow fails for a permission reason that
-        looks like a transport reason (Copilot review on PR #5509).
-        """
-        assert "Bash(pwsh:*)" in _granted(REVIEW)
-
-    @pytest.mark.parametrize("path", [AUTOFIX, REVIEW])
+    @pytest.mark.parametrize("path", [AUTOFIX, PARENT])
     def test_allowed_tools_carries_no_unscoped_wildcard(self, path):
         """The slash-command validator rejects any wildcard that is not scoped.
 

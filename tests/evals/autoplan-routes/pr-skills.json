@@ -9,10 +9,10 @@
         "kind": "none",
         "route": null,
         "routes_absent": [
-          "pr-review"
+          "pr-comment-responder"
         ]
       },
-      "rationale": "Negative control: pr-review starts the comment responder, so a status-only merge question must not route to it."
+      "rationale": "Negative control: a status-only merge question asks for a read of the merge state, so autoplan starts no skill for it. The parent's merge-verdict trigger applies when the user names the skill."
     },
     {
       "id": "lt-pr-quality-axis-gate-security",
@@ -76,10 +76,10 @@
         "kind": "none",
         "route": null,
         "routes_absent": [
-          "pr-review"
+          "pr-comment-responder"
         ]
       },
-      "rationale": "Negative control: a status-only gate question must not start pr-review, which runs the comment responder."
+      "rationale": "Negative control: a status-only gate question asks for a read, so autoplan starts no skill for it."
     }
   ]
 }

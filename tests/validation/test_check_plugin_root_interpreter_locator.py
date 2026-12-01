@@ -216,7 +216,7 @@ def test_an_invocation_split_across_lines_counts_once() -> None:
         ("templates/AGENTS.md", "templates"),
         ("src/claude/skills/pr-review/references/x.md", "src/claude"),
         ("src/claude/skills/pr-review/scripts/x.py", "src/claude"),
-        ("src/claude/skills/pr-review/pr-review-config.yaml", "src/claude yaml"),
+        ("src/claude/skills/pr-comment-responder/pr-review-config.yaml", "src/claude yaml"),
         ("src/claude/AGENTS.md", "src/claude"),
         ("src/claude/lib/paths.py", "src/claude"),
         ("src/claude/lib/ptk_run.py", "src/claude"),
