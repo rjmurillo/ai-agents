@@ -157,6 +157,53 @@ def _text(data: str | bytes | None) -> str:
     return data or ""
 
 
+def _run_host(
+    cmd: list[str], out: Path, label: str
+) -> tuple[subprocess.CompletedProcess[str], str | None]:
+    """Run the host once, with `PASS_TIMEOUT_SECONDS` as the limit.
+
+    Returns:
+        The host process and the timeout reason, or None. After a timeout the process holds the
+        partial output and exit code 3, and a result file in *out* is set aside, never read.
+    """
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=PASS_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        # A killed host leaves no result to trust. Keep its output, set any result file aside, and
+        # never read it: the ledger line gets the ceiling, and the caller gets the reason.
+        timed_out = f"host timeout after {exc.timeout:g} s"
+        if (out / "result.json").exists():
+            try:
+                (out / "result.json").replace(out / "result.timeout.json")
+            except OSError as err:
+                timed_out += "; result.json not set aside"
+                print(f"FAILED: cannot set aside {out / 'result.json'}: {err}", file=sys.stderr)
+        print(f"FAILED: {label}: {timed_out}; partial output in {out}", file=sys.stderr)
+        stdout, stderr = _text(exc.stdout), _text(exc.stderr)
+        return subprocess.CompletedProcess(cmd, EXIT_EXTERNAL, stdout, stderr), timed_out
+    return proc, None
+
+
+def _keep_output(out: Path, proc: subprocess.CompletedProcess[str]) -> None:
+    """Write the host stdout and stderr to *out*; report a failed write on stderr.
+
+    A failed write must not stop the ledger line that follows, which is the record of the spend.
+    """
+    for name, text in (("stdout.txt", proc.stdout), ("stderr.txt", proc.stderr)):
+        try:
+            (out / name).write_text(text, encoding="utf-8")
+        except OSError as err:
+            print(f"FAILED: cannot write {out / name}: {err}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_root) -> int:
     """Run one pass with `run_pass`.
 
@@ -210,35 +257,8 @@ def run_pass(
     if args.dry_run:
         return EXIT_OK, None
     started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    timed_out = None
-    try:
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=PASS_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        # A killed host leaves no result to trust. Keep its output, set any result file aside, and
-        # never read it: the ledger line below gets the ceiling, and the caller gets the reason.
-        timed_out = f"host timeout after {exc.timeout:g} s"
-        proc = subprocess.CompletedProcess(cmd, EXIT_EXTERNAL, _text(exc.stdout), _text(exc.stderr))
-        if (out / "result.json").exists():
-            try:
-                (out / "result.json").replace(out / "result.timeout.json")
-            except OSError as err:
-                timed_out += "; result.json not set aside"
-                print(f"FAILED: cannot set aside {out / 'result.json'}: {err}", file=sys.stderr)
-        print(f"FAILED: {args.skill}: {timed_out}; partial output in {out}", file=sys.stderr)
-    # A failed write must not stop the ledger line below, which is the record of the spend.
-    for name, text in (("stdout.txt", proc.stdout), ("stderr.txt", proc.stderr)):
-        try:
-            (out / name).write_text(text, encoding="utf-8")
-        except OSError as err:
-            print(f"FAILED: cannot write {out / name}: {err}", file=sys.stderr)
+    proc, timed_out = _run_host(cmd, out, args.skill)
+    _keep_output(out, proc)
     result_path = out / "result.json"
     result: dict[str, Any] = {}
     if result_path.exists() and not timed_out:
