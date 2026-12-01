@@ -178,7 +178,7 @@ Include complexity estimates and file impact.
 
 **Example Invocation**:
 ```text
-@spec-generator Create specifications for a session state persistence feature.
+/spec Create specifications for a session state persistence feature.
 I need requirements in EARS format, a design doc, and atomic tasks.
 ```
 
@@ -1083,7 +1083,7 @@ After approval: Routes to implementer for TASK execution
 **Example 2: Invoke spec-generator directly for a known feature**
 
 ```text
-User: "@spec-generator Create EARS requirements for rate limiting on the GraphQL API"
+User: "/spec Create EARS requirements for rate limiting on the GraphQL API"
 spec-generator: Asks clarifying questions about scope
 spec-generator: Produces REQ-NNN, DESIGN-NNN, TASK-NNN documents
 User or orchestrator: Validates traceability chain manually or via critic

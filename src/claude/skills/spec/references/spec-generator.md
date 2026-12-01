@@ -1,4 +1,3 @@
-
 # Spec Generator
 
 Read in full by the `spec` skill at Step 6, and by a direct request for REQ, DESIGN, and TASK files.
@@ -209,4 +208,4 @@ Return:
 4. Estimated effort (complexity counts, total hours)
 5. Recommended next step: critic for review, architect for design validation, implementer to start TASK-001
 
-<!-- vendor-portability: declared. This skill writes the REQ/DESIGN/TASK spec tier under .project-toolkit/specs/ and reads the optional ontology fragment at .project-toolkit/specs/ontology/. The frontmatter schema is bundled at references/spec-schemas.md, with .agents/governance/spec-schemas.md named as the canonical source; the specs paths are write targets created on demand. -->
+<!-- vendor-portability: declared. This skill writes the REQ/DESIGN/TASK spec tier under .project-toolkit/specs/ and reads the optional ontology fragment at .project-toolkit/specs/ontology/. The frontmatter schema is bundled at references/spec-schemas.md, and .agents/governance/spec-schemas.md only points to it; the specs paths are write targets created on demand. -->

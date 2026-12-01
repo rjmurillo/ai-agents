@@ -90,8 +90,7 @@ Reference files: [`ambiguity-audit.md`](../../src/claude/skills/requirements-int
 
 ## Related
 
-- [`spec`](spec.md): Step 6 turns the PRD into REQ, DESIGN, and TASK files.
-- [`spec`](spec.md): the lifecycle command that calls this skill.
+- [`spec`](spec.md): the lifecycle command that calls this skill. Its Step 6 turns the PRD into REQ, DESIGN, and TASK files.
 - [`decision-critic`](decision-critic.md): stress-tests a single decision.
 - [`pre-mortem`](pre-mortem.md): finds failure causes before you build.
 - Source: [`SKILL.md`](../../src/claude/skills/requirements-interview/SKILL.md)

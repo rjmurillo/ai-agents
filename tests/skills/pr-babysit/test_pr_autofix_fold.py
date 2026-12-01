@@ -13,7 +13,9 @@ import re
 from pathlib import Path
 
 import pytest
-from fold_contract_support import frontmatter_description, read_text, require
+
+from tests.require_support import require
+from tests.skills.fold_contract_support import frontmatter_description, read_text
 
 _ROOT = Path(__file__).resolve().parents[3]
 _PARENT = _ROOT / "src" / "claude" / "skills" / "pr-babysit"

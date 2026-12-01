@@ -13,7 +13,7 @@ related:
 
 ## Overview
 
-This document defines the YAML front matter schemas for the 3-tier specification layer: Requirements, Design, and Tasks. These schemas enable automated validation and ensure consistency across specification documents. Body-section checklists in this bundled reference add the spec generation ontology contract to the frontmatter schema whose canonical source is `.agents/governance/spec-schemas.md`; `validate_spec_frontmatter.py` validates frontmatter only.
+This document defines the YAML front matter schemas for the 3-tier specification layer: Requirements, Design, and Tasks. These schemas enable automated validation and ensure consistency across specification documents. Body-section checklists in this bundled reference add the spec generation ontology contract to the frontmatter schema; `validate_spec_frontmatter.py` validates frontmatter only.
 
 ## Common Fields
 
@@ -473,4 +473,4 @@ python3 scripts/validation/spec_contradiction.py --advisory
 - Spec Layer README (`specs/README.md`): overview
 - Enhancement project plan (`enhancement-PROJECT-PLAN.md`): Phase 1 tasks
 
-<!-- vendor-portability: declared. This doc names .project-toolkit/specs/requirements/, design/, and tasks/ as the locations the three spec tiers are written to, and cites .agents/governance/spec-schemas.md as canonical. The specs paths are write targets created on demand; the governance path is provenance for the bundled schema. Issue #2050. -->
+<!-- vendor-portability: declared. This doc names .project-toolkit/specs/requirements/, design/, and tasks/ as the locations the three spec tiers are written to. The specs paths are write targets created on demand. Issue #2050. -->

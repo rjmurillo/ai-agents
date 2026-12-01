@@ -8,20 +8,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def require(condition, message=""):
-    """Check a condition.
-
-    Args:
-        condition: The value that must be true.
-        message: The failure text.
-
-    Raises:
-        AssertionError: The condition is false.
-    """
-    if not condition:
-        raise AssertionError(message)
-
-
 def read_text(path: Path) -> str:
     """Read a UTF-8 file.
 

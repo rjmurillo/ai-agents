@@ -92,8 +92,7 @@ The skill does not auto-apply edits. Handing findings to [`spec`](spec.md) Step 
 
 ## Related
 
-- [`spec`](spec.md): writes the specs this skill checks.
-- [`spec`](spec.md): the planned source of spec patches.
+- [`spec`](spec.md): writes the specs this skill checks, and is the planned source of spec patches.
 - [`review`](review.md): where unnoticed drift would otherwise surface.
 - Source: [`SKILL.md`](../../src/claude/skills/sync/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
