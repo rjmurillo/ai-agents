@@ -194,7 +194,7 @@ def _case_faults(scenario: dict, files: _Files) -> list[str]:
     reason = _grader_pattern(files, f"{case_id}/graders/reason-contains.md")
     judge = files.get(f"{case_id}/graders/judge.md", "")
     unchecked = sorted(set(scenario) - _SOURCE_KEYS)
-    options = [str(option).strip().upper() for option in scenario.get("verdict_options", [])]
+    options = [str(option).strip().upper() for option in scenario["verdict_options"]]
     expected = str(scenario.get("expected_verdict")).strip().upper()
     checks = (
         (not unchecked, f"source keys with no check: {unchecked}"),
@@ -274,7 +274,7 @@ _HF2 = "verdict-HF2"
             "no source",
         ),
         (lambda scenarios, files: (scenarios[:1], files), f"no source scenario: {_HF2}"),
-        (lambda scenarios, files: ([], files), "no source scenario"),
+        (lambda scenarios, files: (scenarios[:0], files), "no source scenario"),
         (_source(unmapped_assertion="x"), "source keys with no check"),
     ],
 )

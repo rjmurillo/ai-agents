@@ -57,6 +57,7 @@ CASE_READERS = (
 )
 # A hook case file has the same uninformative names, so its reader names the tree.
 HOOK_CASE_READERS = ("evals/hooks",)
+CASE_READERS_BY_ROOT = {CASE_ROOT: CASE_READERS, HOOK_CASE_ROOT: HOOK_CASE_READERS}
 TEST_ROOT = "tests"
 BASE_REFS = ("origin/main", "main")
 GIT_TIMEOUT_SECONDS = 10
@@ -139,16 +140,14 @@ def _needles(changed: Iterable[str]) -> tuple[set[str], set[str]]:
     names: set[str] = set()
     dirs: set[str] = set()
     for path in changed:
-        if path.startswith(CASE_ROOT):
+        case_root = next((root for root in CASE_READERS_BY_ROOT if path.startswith(root)), None)
+        if case_root:
             # Every case file is named `prompt.md` or `<grader>.md`, so the name says nothing.
             # A reader names the tree, a loader module, or the skill directory it reads.
-            names.update(CASE_READERS)
-            parts = PurePosixPath(path[len(CASE_ROOT) :]).parts
+            names.update(CASE_READERS_BY_ROOT[case_root])
+            parts = PurePosixPath(path[len(case_root) :]).parts
             if len(parts) > 1:
                 names.add(f'"{parts[0]}"')
-            continue
-        if path.startswith(HOOK_CASE_ROOT):
-            names.update(HOOK_CASE_READERS)
             continue
         relative = PurePosixPath(path[len(DATA_ROOT) :] if path.startswith(DATA_ROOT) else path)
         names.add(relative.name)
