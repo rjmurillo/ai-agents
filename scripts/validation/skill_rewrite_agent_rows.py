@@ -10,13 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import TYPE_CHECKING
 
 from skill_rewrite_blobs import regular_files, sha256_of_files
 from skill_rewrite_skills import Git, SkillSide
-
-if TYPE_CHECKING:
-    from skill_rewrite_context import Context
 
 PLUGIN_DIR = "src/claude"
 AGENT_DIR = f"{PLUGIN_DIR}/agents"
@@ -83,15 +79,3 @@ def agent_tree_sha256(rows: list[list[str]], name: str) -> str:
     """
     skipped = f"agents/{name}.md"
     return rows_digest([row for row in rows if row[0] != skipped])
-
-
-def rows_at(ctx: Context, ref: str) -> list[list[str]]:
-    """Read the plugin tree at *ref* once per ref, with one subprocess for all blobs.
-
-    Returns:
-        The ``[path, sha256]`` rows of that tree.
-    """
-    if ref not in ctx.rows:
-        ctx.rows[ref] = plugin_rows(ctx.git, ref)
-    rows: list[list[str]] = ctx.rows[ref]
-    return rows

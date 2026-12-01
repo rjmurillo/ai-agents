@@ -144,12 +144,14 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
     reasons.append(_owner_read_problem(repo, trust=False))
     if trust:
         reasons.append(_owner_read_problem(repo, trust=True))
-    stray = _unbound(repo, agent) if agent is not None else []
+    if agent is None:
+        return reasons
+    stray = _unbound(repo, agent)
     if stray:
         reasons.append(
             f"evals/agents/{agent}/ holds tracked files the owner read skips: {stray[:5]}"
         )
-    ignored = _ignored(repo, agent) if agent is not None else []
+    ignored = _ignored(repo, agent)
     if ignored:
         reasons.append(
             f"evals/agents/{agent}/ holds gitignored files the stager copies: {ignored[:5]}"

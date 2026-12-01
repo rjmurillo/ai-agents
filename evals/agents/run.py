@@ -189,16 +189,8 @@ LEDGER_FILE = "ledger.jsonl"
 def owner_read_refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """The reason to refuse a paid pass, or an empty string.
 
-    A paid pass is any pass that is not a dry run. It needs: no uncommitted or untracked change
-    under `evals/agents/`, `src/claude/`, or `.claude/skills/`; the bound-path hash at HEAD equal
-    to the one in `owner-read.json`; and, for an agent pass, no tracked file outside the bound
-    paths and no gitignored file. A `--trust` pass also needs a matching `trust` hash for
-    `evals/agents/_trust/`.
-
-    Args:
-        repo: Repository root.
-        agent: Agent of an `--agent` pass, else None.
-        trust: True for a `--trust` pass.
+    A paid pass is any pass that is not a dry run. The checks live in
+    `scripts/validation/skill_rewrite_owner_read.py`, `refusal`, which this function loads.
 
     Returns:
         The reasons joined by `; `, or an empty string.

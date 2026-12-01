@@ -10,7 +10,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from _skillopt_agent_surface import surface_hashes
 from _skillopt_bundle import overlaps
 from _skillopt_evidence import (
     TIER_HINT,
@@ -26,6 +25,7 @@ from _skillopt_evidence_receipt import (
     build_receipt,
     canonical_sha256,
     check_receipt,
+    surface_hashes,
 )
 from _skillopt_patching import SkillOptError
 

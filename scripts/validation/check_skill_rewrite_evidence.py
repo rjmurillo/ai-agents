@@ -84,22 +84,17 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-_SCRIPT_DIR = Path(__file__).resolve().parent
-_REPO_ROOT = _SCRIPT_DIR.parent.parent
-sys.path[:0] = [p for p in (str(_REPO_ROOT), str(_SCRIPT_DIR)) if p not in sys.path]
+# Sibling modules import by name, so the repo root and this directory go on sys.path first.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from skill_rewrite_agent_rows import read_agent, rows_digest  # noqa: E402
-from skill_rewrite_cases import (  # noqa: E402
-    CaseTree,
-    corpus_sha256,
-    load_cases,
-    split_fingerprint,
-)
-from skill_rewrite_context import Context  # noqa: E402
-from skill_rewrite_expected import agent_expected, run_subject, surface_reasons  # noqa: E402
-from skill_rewrite_history import AGGREGATE_FILE, RECEIPT_FILE, Pass, aggregate_history  # noqa: E402
-from skill_rewrite_receipt import MIN_GATED, Expected, verify_passes  # noqa: E402
-from skill_rewrite_skills import (  # noqa: E402
+from skill_rewrite_agent_rows import read_agent, rows_digest
+from skill_rewrite_cases import CaseTree, corpus_sha256, load_cases, split_fingerprint
+from skill_rewrite_context import Context
+from skill_rewrite_expected import agent_expected, lacks_case_tree, run_subject, surface_reasons
+from skill_rewrite_history import AGGREGATE_FILE, RECEIPT_FILE, Pass, aggregate_history
+from skill_rewrite_receipt import MIN_GATED, Expected, verify_passes
+from skill_rewrite_skills import (
     MOVE_MIN_LINES,
     Git,
     GitError,
@@ -108,7 +103,7 @@ from skill_rewrite_skills import (  # noqa: E402
     read_skill,
     reference_grant_findings,
 )
-from skill_rewrite_subject import AGENT, SKILL, Subject, lacks_case_tree  # noqa: E402
+from skill_rewrite_subject import AGENT, SKILL, Subject
 
 EXIT_OK, EXIT_FINDINGS, EXIT_CONFIG = 0, 1, 2
 
@@ -337,7 +332,9 @@ def _examine(
     errors = [e for e in (base.error, side.error, side.tools_error) if e and side.skill_md_path]
     if errors:
         return [f"{name}: {e}" for e in errors], False
-    renamed = deleted if base.skill_md_path is None else []
+    renamed = deleted
+    if base.skill_md_path is not None:
+        renamed = []
     if subject.kind == "agent" and lacks_case_tree(ctx, name, renamed_from=renamed):
         _log(f"agent {name} is not gated: {subject.cases_root}/{name}/ holds no case tree")
         return [], False
@@ -381,7 +378,11 @@ def run_check(git: Git, base_ref: str, head: str = "HEAD") -> tuple[list[str], i
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
-    parser.add_argument("--repo-root", default=str(_REPO_ROOT), help="Repository root path.")
+    parser.add_argument(
+        "--repo-root",
+        default=str(Path(__file__).resolve().parents[2]),
+        help="Repository root path.",
+    )
     parser.add_argument("--base-ref", default=None, help="Base ref (default: resolved PR base).")
     parser.add_argument(
         "--head-ref",

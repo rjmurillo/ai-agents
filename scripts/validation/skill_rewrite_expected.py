@@ -12,14 +12,14 @@ from skill_rewrite_agent_rows import (
     AGENT_DIR,
     agent_prompt_surface_sha256,
     agent_tree_sha256,
+    plugin_rows,
     read_agent,
-    rows_at,
 )
 from skill_rewrite_cases import corpus_sha256, split_fingerprint
 from skill_rewrite_receipt import Expected
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from skill_rewrite_cases import CaseTree
     from skill_rewrite_context import Context
@@ -97,3 +97,32 @@ def run_subject(
         findings += found
         gated += is_gated
     return findings, examined, gated
+
+
+def rows_at(ctx: Context, ref: str) -> list[list[str]]:
+    """Read the plugin tree at *ref* once per ref, with one subprocess for all blobs.
+
+    Returns:
+        The ``[path, sha256]`` rows of that tree.
+    """
+    if ref in ctx.rows:
+        cached: list[list[str]] = ctx.rows[ref]
+        return cached
+    fresh: list[list[str]] = plugin_rows(ctx.git, ref)
+    ctx.rows[ref] = fresh
+    return fresh
+
+
+def lacks_case_tree(ctx: Context, name: str, *, renamed_from: Sequence[str] = ()) -> bool:
+    """Tell whether an agent was never gated for want of a case tree.
+
+    The tree must be absent at HEAD, at the merge base, and at the base ref, so a branch
+    that deletes the tree, or that forked before the tree landed, still fails closed. A new
+    agent file beside deleted ones may be a rename, so the trees of *renamed_from* count too.
+
+    Returns:
+        True when no ref holds a case tree for the agent or for an agent it may replace.
+    """
+    roots = [f"{ctx.subject.cases_root}/{n}/" for n in (name, *renamed_from)]
+    refs = (ctx.head, ctx.merge_base, ctx.base_ref)
+    return not any(ctx.git.files(ref, root) for ref in refs for root in roots)

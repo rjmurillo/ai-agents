@@ -31,7 +31,6 @@ from tests.validation.skill_rewrite_helpers import (
 
 # The helpers put the skillopt scripts on sys.path when they import the gate modules.
 writer = importlib.import_module("_skillopt_evidence_receipt")
-agent_surface = importlib.import_module("_skillopt_agent_surface")
 rows_mod = importlib.import_module("skill_rewrite_agent_rows")
 
 Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json]"
@@ -103,7 +102,7 @@ def _receipt(
         The receipt fields.
     """
     plugin = root / "src/claude"
-    tree = agent_surface.agent_tree_sha256(plugin, plugin / "agents" / f"{AGENT}.md")
+    tree = writer.agent_tree_sha256(plugin, plugin / "agents" / f"{AGENT}.md")
     case_tree = cases_mod.read_tree(skills_mod.Git(root), "HEAD", AGENT, "evals/agents")
     receipt: dict[str, Json] = {
         "schema": 2,
@@ -166,14 +165,14 @@ def _tree(root: Path) -> str:
 
 def test_the_surface_hash_matches_the_writer(repo: Path) -> None:
     mine = rows_mod.agent_prompt_surface_sha256(skills_mod.Git(repo), "HEAD", AGENT)
-    theirs = agent_surface.agent_prompt_surface_sha256(repo / AGENT_FILE)
+    theirs = writer.agent_prompt_surface_sha256(repo / AGENT_FILE)
     if mine != theirs:
         pytest.fail(f"gate {mine} differs from writer {theirs}")
 
 
 def test_the_tree_hash_matches_the_writer(repo: Path) -> None:
     mine = _tree(repo)
-    theirs = agent_surface.agent_tree_sha256(repo / "src/claude", repo / AGENT_FILE)
+    theirs = writer.agent_tree_sha256(repo / "src/claude", repo / AGENT_FILE)
     if mine != theirs:
         pytest.fail(f"gate {mine} differs from writer {theirs}")
 
@@ -183,7 +182,7 @@ def test_a_symlink_is_left_out_by_both(repo: Path) -> None:
     (repo / "src/claude/skills/demo/link.md").symlink_to(repo / AGENT_FILE)
     commit(repo, "link")
     mine = _tree(repo)
-    if mine != agent_surface.agent_tree_sha256(repo / "src/claude", repo / AGENT_FILE):
+    if mine != writer.agent_tree_sha256(repo / "src/claude", repo / AGENT_FILE):
         pytest.fail("the gate and the writer disagree about a symlink")
 
 

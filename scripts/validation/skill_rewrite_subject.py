@@ -8,15 +8,10 @@ belongs to.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, NamedTuple
+from typing import NamedTuple
 
 from skill_rewrite_agent_rows import AGENT_DIR
 from skill_rewrite_skills import SKILL_DIRS
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from skill_rewrite_context import Context
 
 EVIDENCE_ROOT = "evals/skill-rewrites"
 AGENT_EVIDENCE_ROOT = "evals/agent-rewrites"
@@ -82,18 +77,3 @@ AGENT = Subject(
         re.compile(rf"^{AGENT_EVIDENCE_ROOT}/(?P<n>[^/]+)/"),
     ),
 )
-
-
-def lacks_case_tree(ctx: Context, name: str, *, renamed_from: Sequence[str] = ()) -> bool:
-    """Tell whether an agent was never gated for want of a case tree.
-
-    The tree must be absent at HEAD, at the merge base, and at the base ref, so a branch
-    that deletes the tree, or that forked before the tree landed, still fails closed. A new
-    agent file beside deleted ones may be a rename, so the trees of *renamed_from* count too.
-
-    Returns:
-        True when no ref holds a case tree for the agent or for an agent it may replace.
-    """
-    roots = [f"{ctx.subject.cases_root}/{n}/" for n in (name, *renamed_from)]
-    refs = (ctx.head, ctx.merge_base, ctx.base_ref)
-    return not any(ctx.git.files(ref, root) for ref in refs for root in roots)
