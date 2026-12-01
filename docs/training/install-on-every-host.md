@@ -433,6 +433,7 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
    for name in janitor debug skillbook quality-auditor dependency-auditor; do
      if [ -e "$root/agents/$name.md" ] || [ -L "$root/agents/$name.md" ]; then
        mkdir -p "$backup/agents" && mv "$root/agents/$name.md" "$backup/agents/$name.md" \
+         && echo "moved retired agent $name to $backup/agents" \
          || echo "backup failed, kept $root/agents/$name.md" >&2
      fi
    done

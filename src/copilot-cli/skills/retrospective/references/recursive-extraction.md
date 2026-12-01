@@ -89,12 +89,12 @@ For each learning batch (recommend 3-5 learnings per batch):
 
 ### Batch 1 Results
 
-| Learning ID | Operation | Skill ID | File | Atomicity | Status |
-|-------------|-----------|----------|------|-----------|--------|
-| L1 | ADD | Skill-PR-007 | pr-review-security.md | 92% | [COMPLETE] |
-| L2 | UPDATE | Skill-Test-003 | pester-test-isolation.md | 88% | [COMPLETE] |
+| Learning ID | Operation | Entity ID | Memory | Atomicity | Status |
+|-------------|-----------|-----------|--------|-----------|--------|
+| L1 | ADD | pr-review-security-checks | pr-review/security-checks | 92% | [COMPLETE] |
+| L2 | UPDATE | test-pester-isolation | test/pester-isolation | 88% | [COMPLETE] |
 | L3 | REJECT | - | - | 35% | [FAIL] - Too vague |
-| L4 | DUPLICATE | Skill-GH-002 | github-cli-api-patterns.md | 78% | [SKIP] - 85% similar |
+| L4 | DUPLICATE | github-cli-api-patterns | github/cli-api-patterns | 78% | [SKIP] - 85% similar |
 
 ### Index Updates
 
@@ -175,8 +175,8 @@ Use this prompt when the orchestrator routes the batch to the `memory` skill:
 2. Run deduplication check against existing memories
 3. For each learning:
    - If novel and atomic: CREATE memory `<topic>/<descriptive-name>`
-   - If refinement: UPDATE existing skill file
-   - If duplicate >70%: REJECT with similar skill reference
+   - If refinement: UPDATE the existing memory
+   - If duplicate >70%: REJECT with the similar memory name
    - If too vague <70%: REJECT with refinement guidance
 4. Update relevant domain indexes (skills-{domain}-index.md)
 5. Assign entity IDs `{domain}-{description}` in kebab-case
@@ -208,18 +208,18 @@ After Phase 5 completes, record the result in the retrospective artifact as the 
 
 - **Iterations**: [N]
 - **Learnings Identified**: [Total count]
-- **Skills Created**: [N] (see skill IDs below)
-- **Skills Updated**: [N] (see skill IDs below)
+- **Memories Created**: [N] (see entity IDs below)
+- **Memories Updated**: [N] (see entity IDs below)
 - **Duplicates Rejected**: [N]
 - **Vague Learnings Rejected**: [N]
 
-##### Skills Persisted
+##### Memories Persisted
 
-| Iteration | Skill ID | File | Operation | Atomicity |
-|-----------|----------|------|-----------|-----------|
-| 1 | Skill-PR-007 | pr-review-security.md | ADD | 92% |
-| 1 | Skill-Test-003 | pester-test-isolation.md | UPDATE | 88% |
-| 2 | Skill-Memory-005 | memory-index-keywords.md | ADD | 90% |
+| Iteration | Entity ID | Memory | Operation | Atomicity |
+|-----------|-----------|--------|-----------|-----------|
+| 1 | pr-review-security-checks | pr-review/security-checks | ADD | 92% |
+| 1 | test-pester-isolation | test/pester-isolation | UPDATE | 88% |
+| 2 | memory-index-keywords | memory/index-keywords | ADD | 90% |
 
 ##### Recursive Insights
 

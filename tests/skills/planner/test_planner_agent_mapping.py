@@ -3,8 +3,8 @@
 Planner once named `developer`, `debugger` and `quality-reviewer`, which no
 template defines. They map to `implementer`, `analyst`, `critic` (plan review),
 and `code-reviewer` (reconciliation and post-implementation review). Codex and
-Muse Code do not install read-only agents such as `comment-analyzer` and
-`code-reviewer`, so every planner SKILL.md carries the host-delegation
+Muse Code do not install the read-only agents `analyst`, `comment-analyzer`,
+and `code-reviewer`, so every planner SKILL.md carries the host-delegation
 paragraph that runs a missing agent's step in the current session.
 `test_planner_delegation_targets.py` checks that every named agent exists.
 """

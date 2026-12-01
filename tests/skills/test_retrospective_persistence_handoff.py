@@ -10,6 +10,7 @@ entity ID `{domain}-{description}`.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -84,5 +85,6 @@ def test_recursive_extraction_uses_memory_names_and_entity_ids() -> None:
     missing = [needle for needle in required if needle not in text]
     if missing:
         pytest.fail(f"recursive-extraction omits: {missing}")
-    if "Skill-{Category}-{NNN}" in text:
-        pytest.fail("recursive-extraction still uses Skill-{Category}-{NNN} IDs")
+    old_ids = re.findall(r"Skill-(?:\{Category\}-\{NNN\}|[A-Za-z]+-\d+)|\| Skill ID \|", text)
+    if old_ids:
+        pytest.fail(f"recursive-extraction still uses skill-era IDs: {sorted(set(old_ids))}")
