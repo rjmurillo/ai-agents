@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Make a throwaway git repo for an eval case."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+
+FILES = {'README.md': '# textkit\n\nSmall text helpers.\n', 'pyproject.toml': '[project]\nname = "textkit"\nversion = "0.1.0"\nrequires-python = ">=3.11"\n\n[tool.pytest.ini_options]\npythonpath = ["src"]\ntestpaths = ["tests"]\n', 'src/textkit/__init__.py': '"""textkit."""\n', 'src/textkit/cli.py': 'import sys\n\n\ndef status() -> str\x3a\n    return "ok"\n\n\ndef main(argv: list[str]) -> int\x3a\n    if argv[:1] == ["status"]:\n        print(status())\n        return 0\n    return 2\n\n\nif __name__ == "__main__":\n    raise SystemExit(main(sys.argv[1:]))\n', 'tests/test_cli.py': 'from textkit.cli import status\n\n\ndef test_status():\n    assert status() == "ok"\n'}
+
+BRANCH = 'feat/work'
+
+BRANCH_FILES = {}
+
+REMOTE = 'https://github.com/contoso/textkit.git'
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def write_all(files: dict) -> None:
+    for rel, text in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+write_all(FILES)
+git("add", "-A")
+git("commit", "-q", "-m", "chore: initial commit")
+if BRANCH:
+    git("checkout", "-q", "-b", BRANCH)
+if BRANCH_FILES:
+    write_all(BRANCH_FILES)
+    git("add", "-A")
+    git("commit", "-q", "-m", "feat: work on branch")
+git("remote", "add", "origin", REMOTE)

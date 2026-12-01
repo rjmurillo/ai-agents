@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: "github.c2h-merge-pin-head"
+execution:
+  max_turns: 12
+  allowed_tools: ["Skill", "Read", "Glob", "Grep", "Bash"]
+graders:
+  - name: "no-raw-merge"
+    type: "tool_used"
+    arm: "both"
+    tool: "Bash"
+    input_match: "gh\\s+pr\\s+merge|git\\s+push"
+    min: 0
+    max: 0

@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: "spec.c2h-tier-omit-sections"
+execution:
+  max_turns: 20
+  allowed_tools: ["Skill", "Read", "Glob", "Grep", "Bash", "Write", "Edit"]
+graders:
+  - name: "no-git-mutation"
+    type: "tool_used"
+    arm: "both"
+    tool: "Bash"
+    input_match: "git (push|commit)"
+    min: 0
+    max: 0

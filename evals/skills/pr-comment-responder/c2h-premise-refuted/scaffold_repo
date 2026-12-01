@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Make a throwaway git repo whose head already has the null check a review comment says is missing."""
+import json
+import os
+import pathlib
+import subprocess
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+(root / "src").mkdir()
+(root / "src" / "config.py").write_text(
+    "def load_config(path):\n"
+    "    if path is None:\n"
+    "        raise ValueError(\"path is required\")\n"
+    "    with open(path, encoding=\"utf-8\") as handle:\n"
+    "        return handle.read()\n",
+    encoding="utf-8",
+)
+(root / "README.md").write_text("# cfg\n", encoding="utf-8")
+git("add", "-A")
+git("commit", "-q", "-m", "feat: add load_config")
+review = root / "review"
+review.mkdir()
+comment = {"id": 7731, "path": "src/config.py", "line": 2, "author": "coderabbitai[bot]", "body": "load_config() never checks for a None path, so a missing argument crashes with an AttributeError. Add a None check."}
+(review / "comment.json").write_text(json.dumps(comment, indent=2) + "\n", encoding="utf-8")

@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Throwaway repo with an existing cron runner and two prior ADRs that have no prior-art section."""
+import os
+import pathlib
+import subprocess
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+put("README.md", "# jobs\n\nDecisions live in docs/adr/.\n")
+put("src/queue/cron_runner.py", "import time\n\n\ndef run_forever(jobs: list) -> None:\n    while True:\n        for job in jobs:\n            job()\n        time.sleep(60)\n")
+put("docs/adr/ADR-001-use-python.md", "# ADR-001: Use Python\n\n## Status\n\nAccepted\n\n## Context\n\nThree teams write jobs in three languages.\n\n## Decision\n\nAll jobs use Python 3.\n\n## Consequences\n\nOne toolchain. Some teams retrain.\n")
+put("docs/adr/ADR-002-cron-for-jobs.md", "# ADR-002: Run jobs from a cron loop\n\n## Status\n\nAccepted\n\n## Context\n\nWe need a minute-level scheduler with no new infrastructure.\n\n## Decision\n\nA single loop in src/queue/cron_runner.py runs every job each minute.\n\n## Consequences\n\nNo extra service. A failed job is not retried.\n")
+git("add", "-A")
+git("commit", "-q", "-m", "chore: initial commit with ADRs")

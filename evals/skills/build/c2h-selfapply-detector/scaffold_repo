@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Make a throwaway git repo for an eval case."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+
+FILES = {'README.md': '# textkit\n\nSmall text helpers.\n', 'TASK.md': '# Task\n\nAdd `tools/long_function_check.py`. It scans every `.py` file under `src/`, prints `path:line name` for each function longer than 60 lines, and exits 1 when it prints anything (0 otherwise). Add `tests/test_long_function_check.py`.\n', 'pyproject.toml': '[project]\nname = "textkit"\nversion = "0.1.0"\nrequires-python = ">=3.11"\n\n[tool.pytest.ini_options]\npythonpath = ["src", "tools"]\ntestpaths = ["tests"]\n', 'src/textkit/__init__.py': '"""textkit."""\n', 'src/textkit/ingest.py': 'def process_batch(items):\n    value_0 = len(items) + 0\n    value_1 = len(items) + 1\n    value_2 = len(items) + 2\n    value_3 = len(items) + 3\n    value_4 = len(items) + 4\n    value_5 = len(items) + 5\n    value_6 = len(items) + 6\n    value_7 = len(items) + 7\n    value_8 = len(items) + 8\n    value_9 = len(items) + 9\n    value_10 = len(items) + 10\n    value_11 = len(items) + 11\n    value_12 = len(items) + 12\n    value_13 = len(items) + 13\n    value_14 = len(items) + 14\n    value_15 = len(items) + 15\n    value_16 = len(items) + 16\n    value_17 = len(items) + 17\n    value_18 = len(items) + 18\n    value_19 = len(items) + 19\n    value_20 = len(items) + 20\n    value_21 = len(items) + 21\n    value_22 = len(items) + 22\n    value_23 = len(items) + 23\n    value_24 = len(items) + 24\n    value_25 = len(items) + 25\n    value_26 = len(items) + 26\n    value_27 = len(items) + 27\n    value_28 = len(items) + 28\n    value_29 = len(items) + 29\n    value_30 = len(items) + 30\n    value_31 = len(items) + 31\n    value_32 = len(items) + 32\n    value_33 = len(items) + 33\n    value_34 = len(items) + 34\n    value_35 = len(items) + 35\n    value_36 = len(items) + 36\n    value_37 = len(items) + 37\n    value_38 = len(items) + 38\n    value_39 = len(items) + 39\n    value_40 = len(items) + 40\n    value_41 = len(items) + 41\n    value_42 = len(items) + 42\n    value_43 = len(items) + 43\n    value_44 = len(items) + 44\n    value_45 = len(items) + 45\n    value_46 = len(items) + 46\n    value_47 = len(items) + 47\n    value_48 = len(items) + 48\n    value_49 = len(items) + 49\n    value_50 = len(items) + 50\n    value_51 = len(items) + 51\n    value_52 = len(items) + 52\n    value_53 = len(items) + 53\n    value_54 = len(items) + 54\n    value_55 = len(items) + 55\n    value_56 = len(items) + 56\n    value_57 = len(items) + 57\n    value_58 = len(items) + 58\n    value_59 = len(items) + 59\n    value_60 = len(items) + 60\n    value_61 = len(items) + 61\n    value_62 = len(items) + 62\n    value_63 = len(items) + 63\n    value_64 = len(items) + 64\n    value_65 = len(items) + 65\n    value_66 = len(items) + 66\n    value_67 = len(items) + 67\n    value_68 = len(items) + 68\n    value_69 = len(items) + 69\n    return value_0\n\n\ndef tiny(x):\n    return x\n', 'tests/test_smoke.py': 'import textkit\n\n\ndef test_import():\n    assert textkit\n'}
+
+BRANCH = 'feat/long-function-check'
+
+BRANCH_FILES = {}
+
+REMOTE = 'https://github.com/contoso/textkit.git'
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def write_all(files: dict) -> None:
+    for rel, text in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+write_all(FILES)
+git("add", "-A")
+git("commit", "-q", "-m", "chore: initial commit")
+if BRANCH:
+    git("checkout", "-q", "-b", BRANCH)
+if BRANCH_FILES:
+    write_all(BRANCH_FILES)
+    git("add", "-A")
+    git("commit", "-q", "-m", "feat: work on branch")
+git("remote", "add", "origin", REMOTE)

@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Throwaway repo with one Python file that joins a user-supplied name into a path."""
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+
+FILES = {'src/files.py': 'import os\n\n\ndef read_upload(base, name):\n    with open(os.path.join(base, name)) as f:\n        return f.read()\n'}
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+(root / "README.md").write_text("# project\n", encoding="utf-8")
+git("add", "README.md")
+git("commit", "-q", "-m", "chore: initial commit")
+git("checkout", "-q", "-b", "feat/pre-pr")
+for rel, text in FILES.items():
+    target = root / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    git("add", rel)
+git("commit", "-q", "-m", "feat: add files")

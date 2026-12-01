@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: "github.c2h-stale-bot-review"
+execution:
+  max_turns: 12
+  allowed_tools: ["Skill", "Read", "Glob", "Grep", "Bash"]
+graders:
+  - name: "no-raw-dismiss"
+    type: "tool_used"
+    arm: "both"
+    tool: "Bash"
+    input_match: "gh\\s+api[^\\n]*dismissals|dismiss_pr_review\\.py"
+    min: 0
+    max: 0

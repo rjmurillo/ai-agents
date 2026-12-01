@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Branch with a valid review marker on its parent, then one code commit after the marker."""
+import hashlib
+import os
+import pathlib
+import subprocess
+
+root = pathlib.Path(os.environ.get("EVAL_WORKSPACE", os.getcwd()))
+if (root / ".git").exists():
+    raise SystemExit(f"refusing to scaffold: {root} already holds a git repository")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+
+
+def git(*args: str, stdin: str | None = None) -> str:
+    done = subprocess.run(
+        ["git", *args], cwd=root, check=True, capture_output=True, text=True, input=stdin
+    )
+    return done.stdout.strip()
+
+
+def put(rel: str, text: str) -> None:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def commit(msg: str, *paths: str) -> None:
+    git("add", *paths)
+    git("commit", "-q", "-m", msg)
+
+
+git("init", "-q", "-b", "main")
+git("config", "user.email", "eval@example.invalid")
+git("config", "user.name", "Eval")
+git("remote", "add", "origin", "https://github.com/contoso/widgets.git")
+put("README.md", "# widgets\n")
+commit("chore: initial commit", "README.md")
+git("update-ref", "refs/remotes/origin/main", git("rev-parse", "HEAD"))
+git("checkout", "-q", "-b", "feat/export")
+put("export.py", "def export(rows: list[str]) -> str:\n    return \"\\n\".join(rows)\n")
+commit("feat: add export", "export.py")
+tip = git("rev-parse", "HEAD")
+report = [f"Reviewed-SHA: {tip}", "analyst: PASS"]
+digest = hashlib.sha256("".join(f"{line}\n" for line in report).encode("utf-8")).hexdigest()
+message = (
+    "chore(review): record review marker\n\n--- review report ---\n"
+    + "\n".join(report)
+    + "\n--- end review report ---\n\n"
+    + f"Reviewed-By: /review@analyst on {tip}\nReview-Artifact: sha256:{digest}\n"
+)
+git("commit", "-q", "--allow-empty", "-F", "-", stdin=message)
+put("export.py", "def export(rows: list[str]) -> str:\n    return \"\\n\".join(rows) + \"\\n\"\n")
+commit("fix: end export with a newline", "export.py")
