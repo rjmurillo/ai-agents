@@ -79,11 +79,24 @@ def test_each_mirror_carries_the_moved_files(root: Path) -> None:
     require(validator.is_file(), f"{validator} is missing")
 
 
-def test_the_procedure_runs_the_validator_from_the_parent() -> None:
-    body = read_text(_PROCEDURE)
+def test_step_6_runs_the_validator_from_the_parent_body() -> None:
+    step = _step_6(read_text(_TEMPLATE))
     invoked = "skills/spec/scripts/validate_spec_frontmatter.py"
-    require(invoked in body)
+    require(
+        "${CLAUDE_PLUGIN_ROOT}" in step, "the locator must sit where the plugin-root token expands"
+    )
+    require(invoked in step)
     require((_PARENT.parents[1] / invoked).is_file(), f"{invoked} does not resolve")
+    require("skills/spec-generator/" not in step, "Step 6 names the retired tree")
+
+
+def test_the_procedure_points_back_to_the_step_6_locator() -> None:
+    body = read_text(_PROCEDURE)
+    require(
+        "lib/ptk_run.py" not in body,
+        "the reference token is never expanded; the locator lives in SKILL.md",
+    )
+    require("Step 6 of the `spec` SKILL.md" in body)
     require("skills/spec-generator/" not in body, "the procedure names the retired tree")
 
 

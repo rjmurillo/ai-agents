@@ -127,6 +127,12 @@ Runs when the PRD is ready to formalize, or on `generate spec`,
 follow it. It carries the schema gate, the EARS rules, and the frontmatter
 validator run. Never write frontmatter from memory, and do not report
 completion until `validate_spec_frontmatter.py` exits 0 on every emitted file.
+Run it from here: the plugin-root token expands in this file, not in the
+reference.
+
+```bash
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/spec/scripts/validate_spec_frontmatter.py <file> [<file> ...]; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
+```
 
 A direct `generate spec` request still runs Step 0 and Step 0.5 first. Step 6
 never runs before them.
