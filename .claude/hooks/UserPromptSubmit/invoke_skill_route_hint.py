@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Add a short skill route hint to the model context on each user prompt.
+
+Plain coding prompts name no skill, and the model starts none (issue #7914).
+This hook adds one fixed line that maps a task shape to the lifecycle skill
+that fits it. The line is guidance the model decides on. It holds no rules
+and the hook never rewrites the prompt (SPEC-skill-activation-on-plain-tasks
+REQ-3).
+
+Customer value: plugin users get build, test, and review skills offered on plain prompts.
+Off: AI_AGENTS_SKILL_ROUTE_HINT=0|off|false.
+
+Hook Type: UserPromptSubmit (non-blocking, fail-open, standard library only)
+Exit Codes:
+    0 = always. Exit code 2 on this event would block the prompt and erase
+        it, so this hook never returns it and never emits a block decision.
+        Bad input, an empty prompt, a slash command, or an opt-out prints
+        nothing and exits 0.
+Output: one ``hookSpecificOutput.additionalContext`` JSON document on stdout.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from typing import TextIO
+
+HOOK_NAME = "skill-route-hint"
+EVENT = "UserPromptSubmit"
+OPT_OUT_ENV = "AI_AGENTS_SKILL_ROUTE_HINT"
+OPT_OUT_VALUES = frozenset({"0", "off", "false"})
+PLUGIN_NAME = "project-toolkit"
+# Lifecycle skills the hint routes to. A test checks each one exists in the
+# plugin tree, so a rename or removal fails the build and not a user prompt.
+ROUTED_SKILLS = ("build", "test", "review")
+
+HINT = (
+    "Skill routing (project-toolkit). Skills hold the workflow for these tasks:"
+    " a code change or bug fix: project-toolkit:build;"
+    " tests: project-toolkit:test;"
+    " before a merge or PR: project-toolkit:review."
+    " Call the one that fits with the Skill tool before you edit."
+    " A plain question needs none."
+)
+
+
+def _opted_out(env: os._Environ[str] | dict[str, str]) -> bool:
+    return env.get(OPT_OUT_ENV, "").strip().lower() in OPT_OUT_VALUES
+
+
+def _prompt_from(stdin: TextIO) -> str:
+    """Return the submitted prompt, or an empty string on any bad input."""
+    try:
+        payload = json.loads(stdin.read())
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    prompt = payload.get("prompt")
+    return prompt.strip() if isinstance(prompt, str) else ""
+
+
+def run(stdin: TextIO, stdout: TextIO, env: os._Environ[str] | dict[str, str]) -> int:
+    """Print the hint for a plain prompt. Print nothing otherwise."""
+    if _opted_out(env):
+        return 0
+    prompt = _prompt_from(stdin)
+    # A slash command means the user already chose the skill.
+    if not prompt or prompt.startswith("/"):
+        return 0
+    document = {"hookSpecificOutput": {"hookEventName": EVENT, "additionalContext": HINT}}
+    print(json.dumps(document), file=stdout, flush=True)
+    return 0
+
+
+def main() -> int:
+    """Entry point. Any internal error exits 0 with no hint."""
+    try:
+        return run(sys.stdin, sys.stdout, os.environ)
+    except Exception as exc:  # fail-open: a crashing hook must not erase a prompt
+        print(f"[WARNING] {HOOK_NAME} error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

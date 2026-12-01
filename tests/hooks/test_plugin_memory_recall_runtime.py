@@ -140,8 +140,9 @@ class Harness:
             # CI redirects the temp root (run_pytest_non_tmp.py); keep it.
             "TMPDIR": tempfile.gettempdir(),
         }
-        if "AI_AGENTS_MEMORY_RECALL" in os.environ:
-            env["AI_AGENTS_MEMORY_RECALL"] = os.environ["AI_AGENTS_MEMORY_RECALL"]
+        for name in ("AI_AGENTS_MEMORY_RECALL", "AI_AGENTS_SKILL_ROUTE_HINT"):
+            if name in os.environ:
+                env[name] = os.environ[name]
         return env
 
     def payload(self, prompt: str = PROMPT) -> str:
@@ -421,6 +422,8 @@ def test_opt_out_env_disables_recall_through_the_registered_command(
     harness: Harness, monkeypatch: pytest.MonkeyPatch, value: str
 ) -> None:
     monkeypatch.setenv("AI_AGENTS_MEMORY_RECALL", value)
+    # The group also carries the skill route hint shim, which has its own opt-out.
+    monkeypatch.setenv("AI_AGENTS_SKILL_ROUTE_HINT", "off")
 
     result = harness.run()
 

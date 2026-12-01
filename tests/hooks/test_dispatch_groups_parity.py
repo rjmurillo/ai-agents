@@ -154,7 +154,12 @@ def test_repo_settings_cover_plugin_shims_minus_documented_prunes():
     # (require_subagent_model, serena_worktree_scope_guard,
     # serena_memory_scope_guard) went with their hooks; leaving them here would
     # trip the stale-prune-entry half of the assertion below.
-    pruned: set[str] = set()
+    #
+    # invoke_skill_route_hint.py (issue #7914) is a deliberate prune. It exists
+    # to start skills on plain tasks in a consumer install, where no AGENTS.md
+    # routing is loaded. This checkout loads AGENTS.md and the rules, so the
+    # hint would add per-prompt tokens here for no activation gain.
+    pruned: set[str] = {"invoke_skill_route_hint.py"}
     uncovered = (
         _group_shim_basenames(surface_is_plugin=True)
         - _group_shim_basenames(surface_is_plugin=False)
@@ -209,6 +214,10 @@ AUTHORIZED_HOOKS = {
     "invoke_plugin_hook_drift_check.py": "#5085 KEEP: name installed plugin "
     "copies that register hooks this checkout does not, read-only, fail-open, "
     "dogfood-only",
+    "invoke_skill_route_hint.py": "#7914 KEEP: fixed one-line skill route hint, "
+    "stdlib only, never blocks, fail-open, plugin-only via group "
+    "plugin-userpromptsubmit-1-memory_recall (owner decision 2026-12-01: the "
+    "hook carries activation only, skills carry the rules, ADR-130)",
     "invoke_reflect_nudge.py": "#5817 KEEP: deterministic transcript scan, "
     "advisory systemMessage only, never blocks, fail-open. Dogfood via "
     ".claude/settings.json and vendored via group plugin-stop-1-reflect_nudge "

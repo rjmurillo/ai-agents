@@ -15,7 +15,7 @@ tree, per TASK-034 Acceptance Criteria: "the first render byte-identical
 to today's committed files."
 
 Independent pin on the corpus size (mirrors test_rule_templates_lossless.py's
-CodeRabbit-motivated frozenset): the 14 executables and dispatch_groups.json, from
+CodeRabbit-motivated frozenset): the 15 executables and dispatch_groups.json, from
 `git ls-files .claude/hooks` at HEAD (TASK-034 counted 16 hooks-class files
 including the markdownlint safe config, since removed). The repo-only names are
 pinned separately and independently of ``binplace.yaml``, so a loader or list
@@ -48,6 +48,7 @@ EXPECTED_HOOK_TREE_FILES = frozenset(
         "Stop/_reflect_nudge_state.py",
         "Stop/invoke_reflect_nudge.py",
         "UserPromptSubmit/invoke_memory_recall.py",
+        "UserPromptSubmit/invoke_skill_route_hint.py",
     }
 )
 

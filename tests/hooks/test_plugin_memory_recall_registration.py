@@ -47,7 +47,11 @@ def test_group_is_a_plugin_surface_user_prompt_submit_group_excluded_from_copilo
     assert spec["mode"] == "gate_all"
     assert spec["surface"] == "plugin"
     assert "advisory" not in spec
-    (shim,) = spec["shims"]
+    shim, hint_shim = spec["shims"]
+    assert hint_shim["file"] == "UserPromptSubmit/invoke_skill_route_hint.py"
+    assert hint_shim["copilotExclude"] is True
+    assert hint_shim["copilotExcludeIssue"] == "#7914"
+    assert hint_shim["copilotExcludeDecision"] == "ADR-109"
     assert shim["file"] == SHIM
     assert shim["copilotExclude"] is True
     assert shim["copilotExcludeIssue"] == "#7493"
