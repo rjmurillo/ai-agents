@@ -187,4 +187,3 @@ Backticked paths below are in the `rjmurillo/ai-agents` repository. They do not 
 - `infrastructure-file-patterns.md`, in the upstream repository. Infrastructure file patterns.
 - `static-analysis-checklist.md`, in the upstream repository. Security agent capabilities.
 - `orchestrator-routing-algorithm.md`, in the upstream repository. Orchestrator routing algorithm.
-
