@@ -325,20 +325,20 @@ def test_a_host_timeout_exits_3_and_logs_the_ceiling(
             (tmp_path / "work/result.json").write_text(_trust_result(), encoding="utf-8")
         raise real.TimeoutExpired(cmd, float(kwargs["timeout"]), output=b"partial")
 
-    fake = SimpleNamespace(
-        run=fake_run, TimeoutExpired=real.TimeoutExpired, CompletedProcess=real.CompletedProcess
-    )
+    fake = SimpleNamespace(**{**vars(real), "run": fake_run})
     monkeypatch.setattr(runner, "LEDGER", tmp_path / "ledger.jsonl")
     monkeypatch.setattr(runner, "subprocess", fake)
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     code = run.main([a for a in _argv(tmp_path, *head) if a != "--dry-run"])
     e = json.loads((tmp_path / "ledger.jsonl").read_text(encoding="utf-8"))
-    timed_out = code == run.EXIT_EXTERNAL and e["partial"] and "timeout" in str(e["partial_reason"])
+    reason, stuck = str(e["partial_reason"]), state == "stuck-result"
+    timed_out = code == run.EXIT_EXTERNAL and e["partial"] and reason.startswith("host timeout")
     if e["cost_usd"] != pytest.approx(1.0) or e["exit_code"] is not None or not timed_out:
         pytest.fail(f"exit {code}, ledger {e}; expected 3 and a partial 1.0 ceiling")
-    kept = (tmp_path / "work/result.timeout.json").exists() == (state != "no-result")
+    left = ("not set aside" in reason) == stuck == (tmp_path / "work/result.json").exists()
+    kept = left and (tmp_path / "work/result.timeout.json").exists() == (state != "no-result")
     if (tmp_path / "work/stdout.txt").read_text(encoding="utf-8") != "partial" or not kept:
-        pytest.fail("the partial host output or the set-aside result file was not kept")
+        pytest.fail(f"{state}: partial output, result files, or reason {reason!r} is wrong")
 
 
 def _no_runner() -> None:

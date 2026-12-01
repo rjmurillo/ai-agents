@@ -230,10 +230,15 @@ def run_pass(
             try:
                 (out / "result.json").replace(out / "result.timeout.json")
             except OSError as err:
+                timed_out += "; result.json not set aside"
                 print(f"FAILED: cannot set aside {out / 'result.json'}: {err}", file=sys.stderr)
         print(f"FAILED: {args.skill}: {timed_out}; partial output in {out}", file=sys.stderr)
-    (out / "stdout.txt").write_text(proc.stdout, encoding="utf-8")
-    (out / "stderr.txt").write_text(proc.stderr, encoding="utf-8")
+    # A failed write must not stop the ledger line below, which is the record of the spend.
+    for name, text in (("stdout.txt", proc.stdout), ("stderr.txt", proc.stderr)):
+        try:
+            (out / name).write_text(text, encoding="utf-8")
+        except OSError as err:
+            print(f"FAILED: cannot write {out / name}: {err}", file=sys.stderr)
     result_path = out / "result.json"
     result: dict[str, Any] = {}
     if result_path.exists() and not timed_out:

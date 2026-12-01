@@ -2,7 +2,7 @@
 """Run converted agent cases through `claude plugin eval`, one agent per scratch root.
 
 The host selects the main-thread agent from the plugin root `settings.json` key `agent`, so each
-root stages one agent's cases and writes that file. Pass-through to `evals/skills/run.py` `main`
+root stages one agent's cases and writes that file. Calling `evals/skills/run.py` `run_pass`
 keeps the cost ceiling, `--no-publish`, and the ledger logic in one place.
 
     python3 evals/agents/run.py --agent qa --out ~/src/scratch/plugin-eval/a1 \
@@ -243,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"config error: {problem}", file=sys.stderr)
         return EXIT_CONFIG
     runner = _skills_run()
-    # `main` in the runner passes its module `REPO` to *build*; this line points it at this
+    # `run_pass` in the runner passes its module `REPO` to *build*; this line points it at this
     # module's root, which the tests replace.
     runner.REPO = REPO
     label = f"agent:{TRUST_AGENT if args.trust else args.agent}"
