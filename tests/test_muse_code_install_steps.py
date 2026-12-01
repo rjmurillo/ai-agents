@@ -151,9 +151,9 @@ def test_rerun_replaces_skills_and_lib_and_moves_old_copies_to_backup(tmp_path: 
 
 
 def test_rerun_moves_retired_skill_folders_to_backup(tmp_path: Path) -> None:
-    """The folds of style-enforcement, validation-authority and pr-review retire their folders."""
+    """The folds of four skills retire their folders: the Muse step moves each aside."""
     root = tmp_path / ".config" / "muse"
-    retired = ("style-enforcement", "validation-authority", "pr-review")
+    retired = ("style-enforcement", "validation-authority", "pr-review", "pr-autofix")
     for name in retired:
         (root / "skills" / name).mkdir(parents=True)
         (root / "skills" / name / "SKILL.md").write_text("local copy", encoding="utf-8")

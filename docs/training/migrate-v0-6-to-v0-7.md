@@ -81,7 +81,7 @@ If `Version` is an older SHA, `main` has moved since your update. Run the two up
 | `checkpoint` | `checkpoint` (unchanged) |
 | `context-hub-setup` | `context-hub-setup` (unchanged) |
 | `plan` | `plan` (unchanged) |
-| `pr-autofix` | `pr-autofix` (unchanged) |
+| `pr-autofix` | `pr-babysit` (`pr-autofix` has since folded into it: a prompt that says `pr-autofix` or `monitor open prs` matches this skill by its description) |
 | `pr-review` | `pr-comment-responder` (`pr-review` has since folded into it, and the `/pr-review` slash command is gone: a prompt that says `/pr-review 1234` matches this skill by its description) |
 | `push-pr` | `push-pr` (unchanged) |
 | `research` | `research` (unchanged) |

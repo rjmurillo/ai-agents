@@ -1,7 +1,7 @@
 ---
 name: pr-babysit
 version: 1.0.0
-description: "Watch one PR through CI and review with one watcher, not a hand-written polling loop. Use for \"babysit this PR\". Do NOT use for many PRs (use pr-autofix) or threads (pr-comment-responder)."
+description: "Watch one PR with one watcher, or triage open PRs by tier and merge. Use for `babysit this PR`, `pr-autofix`, `monitor open prs`. Do NOT use for threads (use pr-comment-responder)."
 license: MIT
 metadata:
   source_pattern: t3dotgg/tstack babysit-pr (MIT)
@@ -12,7 +12,7 @@ metadata:
   routing:
     role: front-door
     invoker: autoplan
-    trigger: autoplan's long-tail resolver matches a request to watch or babysit one PR
+    trigger: autoplan's long-tail resolver matches a request to watch or babysit one PR, or to triage many open PRs (`pr-autofix`). pr-comment-responder also sends a red check with no review comments here
     user-facing: true
     intents:
       - babysit pr
@@ -23,6 +23,11 @@ metadata:
       - wait for checks
       - wait for ci
       - wait for review
+      - pr-autofix
+      - autofix this pr
+      - monitor open prs
+      - auto-merge ready prs
+      - address pr feedback
 ---
 
 # PR Babysit
@@ -52,7 +57,30 @@ through `pr-comment-responder`.
 ## Triggers
 
 `babysit this PR`, `watch this PR`, `monitor this PR until green`,
-`wait for checks and reviews`
+`pr-autofix`, `monitor open prs`
+
+## Several PRs and `pr-autofix`
+
+One PR to watch: use the Process below. Several open PRs to triage and act on
+by tier (reviews, CI, conflicts, ready-gate merge), or any request that names
+`pr-autofix`: read `references/pr-autofix.md` in full before any action, then
+follow it. It is the multi-PR protocol, and its tier, live-state, and disarm
+gates run only when you read all of it. Do not summarize it from memory.
+
+| Request | Route |
+|---------|-------|
+| `babysit this PR`, `watch this PR` | The Process below, one watcher |
+| `pr-autofix`, `monitor open prs` | `references/pr-autofix.md`, all open PRs, merge only when the request allows it |
+| `autofix this pr` | `references/pr-autofix.md`, single-PR mode on the current branch's open PR |
+| `auto-merge ready prs` | `references/pr-autofix.md`, Tier 1 only |
+| `address pr feedback` | `references/pr-autofix.md`, Tier 3 and 4 thread lifecycle |
+
+Its sub-references sit beside it: `references/post-merge-cleanup.md`,
+`references/merge-check-exit-codes.md`, `references/extension-points.md`. Each
+names its own read-when condition in `references/pr-autofix.md`.
+
+This skill declares no `allowed-tools` grant for that procedure. It runs under
+the session's permissions.
 
 ## Process
 
