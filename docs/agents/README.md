@@ -25,7 +25,7 @@ New here? Read [Agents and skills](../agents-and-skills.md) for how the two fit 
 | Hear the strongest case against your idea | [`independent-thinker`](independent-thinker.md) |
 | Write a PRD or spec | the [`spec`](../skills/spec.md) skill |
 | Fix a merge conflict | [`merge-resolver`](merge-resolver.md) |
-| Learn from a finished session | [`retrospective`](retrospective.md) |
+| Learn from a finished session | the [`retrospective`](../skills/retrospective.md) skill |
 
 ## All agents
 
@@ -68,11 +68,10 @@ Agents fall into four roles. Coordinators route and judge other work. Strategic 
 | [`analyst`](analyst.md) | Research root causes, unknowns, and feasibility before you build |
 | [`code-simplifier`](code-simplifier.md) | Simplify code you just wrote without changing what it does |
 | [`comment-analyzer`](comment-analyzer.md) | Check that code comments are accurate and still true |
-| [`retrospective`](retrospective.md) | Turn a finished session into root causes and lessons |
 
 ## Retired agents
 
-Ten agents are removed. Nine of them had 0 or 1 invocations in the 60 days to 2026-12-01, counted from the hub request log with eval sessions excluded (owner decision D4). `negotiation` moved to another repository. To restore one, revert the commit that removed it and run `build_all.py`. A delegation to a removed agent fails, so use the replacement where one exists:
+Eleven agents are removed. Ten of them had 0 or 1 invocations in the 60 days to 2026-12-01, counted from the hub request log with eval sessions excluded (owner decision D4). `negotiation` moved to another repository. To restore one, revert the commit that removed it and run `build_all.py`. A delegation to a removed agent fails, so use the replacement where one exists:
 
 - `debug`: use [`analyst`](analyst.md) to find the root cause, then [`implementer`](implementer.md) to fix it.
 - `janitor`: use [`code-simplifier`](code-simplifier.md) for cleanup and simplification.
@@ -83,6 +82,7 @@ Ten agents are removed. Nine of them had 0 or 1 invocations in the 60 days to 20
 - `task-decomposer`: use the [`plan`](../skills/plan.md) skill to split a milestone or PRD into atomic tasks.
 - `explainer`: use the [`technical-writing`](../skills/technical-writing.md) skill for explainers and documentation, or the [`spec`](../skills/spec.md) skill for a PRD or spec.
 - `issue-feature-review`: use the [`maintainer-review`](../skills/maintainer-review.md) skill on the issue.
+- `retrospective`: use the [`retrospective`](../skills/retrospective.md) skill. The skill stays; only the agent is removed.
 - `negotiation`: moved out of this repository to the `ubuntu-machine-config` repository, where it installs as a personal agent for Claude Code and Copilot CLI. No agent here replaces it.
 
 ## Related

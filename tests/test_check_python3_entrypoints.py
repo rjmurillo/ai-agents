@@ -44,12 +44,6 @@ _MEMORY_INDEX_ENTRYPOINT = re.compile(
 )
 _MEMORY_INDEX_DOCS = {
     ".project-toolkit/prototypes/agents/implementer.compressed.md",
-    ".claude/agents/retrospective.md",
-    ".github/agents/retrospective.agent.md",
-    "src/claude/agents/retrospective.md",
-    "src/copilot-cli/agents/retrospective.agent.md",
-    "src/vs-code-agents/retrospective.agent.md",
-    "templates/agents/retrospective.shared.md",
 }
 
 # Subprocess captures below pass encoding="utf-8", errors="replace". The
@@ -264,10 +258,8 @@ class TestDocumentedMemoryIndexEntrypoints:
                 match.group("command") for match in _MEMORY_INDEX_ENTRYPOINT.finditer(content)
             )
 
-        # One command in the implementer prototype plus one per retrospective
-        # surface (six). The retrospective agent kept a single copy of the
-        # command when its Phase 5 templates moved into a skill reference.
-        assert len(commands) == 7
+        # One command, in the implementer prototype.
+        assert len(commands) == 1
         assert set(commands) == {"uv run --frozen python scripts/validation/memory_index.py --ci"}
 
         result = subprocess.run(

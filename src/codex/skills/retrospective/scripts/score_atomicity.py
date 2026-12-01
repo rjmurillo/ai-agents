@@ -6,8 +6,7 @@ every extracted learning and rejects vague statements before they reach memory.
 
 Canonical source: the deduction table and quality thresholds are lifted verbatim
 from ``.claude/skills/retrospective/references/diagnosis-and-actions.md``
-(section "Atomicity Scoring", lines 199-218). That reference in turn quotes the
-agent body at ``.claude/agents/retrospective.md``. Quoted contract:
+(section "Atomicity Scoring", lines 199-218). Quoted contract:
 
     | Factor | Adjustment |
     |--------|------------|

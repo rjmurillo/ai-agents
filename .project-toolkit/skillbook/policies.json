@@ -178,7 +178,7 @@
       "name": "Turn each session's experience into durable, classified learnings",
       "description": "Run a structured retrospective that gathers data, generates insights, and extracts classified learnings into institutional memory.",
       "tier": "hypothesis",
-      "status": "active",
+      "status": "retired",
       "confirms": 0,
       "contradicts": 0,
       "application_count": 0,

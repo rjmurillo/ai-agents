@@ -65,7 +65,7 @@ uv run python .claude/skills/retrospective/scripts/score_atomicity.py "Run pre_p
 | `extract_evidence.py` | `--scope`, `--project-dir`, `--since`, `--journal` | 0 evidence gathered, 2 bad project directory, 3 external failure |
 | `score_atomicity.py` | `learning` (or stdin), `--json` | 0 at or above 70 percent, 1 below, 2 no learning given |
 
-The `fill` and `list` argument handling is in [`references/skeleton-fill.md`](../../src/claude/skills/retrospective/references/skeleton-fill.md). The rubrics live in [`frameworks.md`](../../src/claude/skills/retrospective/references/frameworks.md) and [`diagnosis-and-actions.md`](../../src/claude/skills/retrospective/references/diagnosis-and-actions.md). The [`retrospective` agent](../agents/retrospective.md) loads these references.
+The `fill` and `list` argument handling is in [`references/skeleton-fill.md`](../../src/claude/skills/retrospective/references/skeleton-fill.md). The rubrics live in [`frameworks.md`](../../src/claude/skills/retrospective/references/frameworks.md) and [`diagnosis-and-actions.md`](../../src/claude/skills/retrospective/references/diagnosis-and-actions.md).
 
 For a large session log, distill it once with the [`context-optimizer`](context-optimizer.md) skill and search the raw source for any detail the digest lacks.
 
@@ -81,7 +81,6 @@ For a large session log, distill it once with the [`context-optimizer`](context-
 
 ## Related
 
-- [`retrospective` agent](../agents/retrospective.md): the agent that loads this skill's rubrics.
 - [`reflect`](reflect.md): the mini version for in-conversation corrections.
 - [`checkpoint`](checkpoint.md): redirects retrospective requests here.
 - Source: [`SKILL.md`](../../src/claude/skills/retrospective/SKILL.md)

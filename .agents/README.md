@@ -159,7 +159,7 @@ src/claude/*.md → load agent-prompts.md steering
 3. Check off tasks
 
 **End**:
-1. Run retrospective agent
+1. Run the `retrospective` skill
 2. Update HANDOFF.md
 3. Commit all documentation
 4. Verify clean state

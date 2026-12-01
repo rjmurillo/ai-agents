@@ -51,7 +51,7 @@ Phase 0 through Phase 5 workflow that gathers evidence, generates insights, diag
 causes, decides actions, scores atomicity, and persists learnings. The long-form rubrics
 live verbatim in `references/`; this file is the orchestration contract.
 
-This skill owns the long-form rubrics the retrospective agent loads from `references/`.
+This skill owns the long-form rubrics in `references/`.
 It is callable from `Skill("retrospective")` and from `/retrospective fill <date>`.
 
 **Argument dispatch.** The request is $ARGUMENTS. When its first word is exactly
@@ -268,11 +268,9 @@ Before the retrospective is complete, confirm:
   SMART validation, atomicity scoring, evidence-based tagging, memory protocol).
 - [learning-template.md](references/learning-template.md): the byte-exact Learning Extraction
   Template that the output artifact must match.
-- [recursive-extraction.md](references/recursive-extraction.md): the agent's Phase 5 templates
+- [recursive-extraction.md](references/recursive-extraction.md): the Phase 5 templates
   (candidate list, delegation request, termination rules, artifact block).
-- [handoff-example.md](references/handoff-example.md): a filled example of the agent's
+- [handoff-example.md](references/handoff-example.md): a filled example of the
   structured handoff block.
 - [skeleton-fill.md](references/skeleton-fill.md): the `fill` and `list` operations for
   auto-retro skeletons, including the untrusted-data rules for their filenames and bodies.
-- `.claude/agents/retrospective.md`: the agent that loads these references. The references
-  are the canonical home of the rubrics; the agent keeps only the gates and load conditions.

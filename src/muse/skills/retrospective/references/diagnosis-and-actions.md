@@ -2,9 +2,7 @@
 
 Phase 2 (Diagnosis), Phase 3 (Decide What to Do), Phase 4 (Atomicity Scoring and tagging),
 Root Cause Pattern Management, and the Memory Protocol. These rubrics are the canonical home
-of that detail. The agent `.claude/agents/retrospective.md` and its Copilot and VS Code
-variants keep the required gates and load this file when a phase starts. The SKILL.md
-orchestration links to the headings here.
+of that detail. The SKILL.md orchestration links to the headings here.
 
 ---
 

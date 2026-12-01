@@ -68,7 +68,6 @@ Agents it can route to, by capability:
 | `independent-thinker` | Challenge consensus |
 | `qa` | Test strategy, user-outcome validation |
 | `pr-test-analyzer` | PR test coverage gaps |
-| `retrospective` | Post-mortem, learning extraction |
 | `roadmap` | Strategic prioritization |
 | `security` | Threat modeling, vulnerability review |
 | `silent-failure-hunter` | Error suppression, unsafe fallbacks |

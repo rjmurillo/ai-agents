@@ -1,1 +1,0 @@
-../../src/copilot-cli/agents/retrospective.agent.md

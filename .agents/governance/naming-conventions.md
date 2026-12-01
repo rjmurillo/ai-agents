@@ -194,7 +194,7 @@ These artifacts use type prefixes for categorization without sequential numberin
 
 ### Retrospective Pattern
 
-**Used by**: retrospective agent
+**Used by**: `retrospective` skill
 
 | Element | Format | Example |
 |---------|--------|---------|

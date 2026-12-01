@@ -13,7 +13,7 @@ Interviews you in five layers to find out how a team really works: rhythms, deci
 
 - Questions about code, not people and process: use the [`analyst`](../agents/analyst.md) agent instead.
 - A strategic narrative for an outside audience: use the [`technical-writing`](technical-writing.md) skill instead.
-- A look back at a bounded past period: use the [`retrospective`](../agents/retrospective.md) agent instead.
+- A look back at a bounded past period: use the [`retrospective`](retrospective.md) skill instead.
 - Mapping where automated judgment is safe: use [`world-model-diagnostic`](world-model-diagnostic.md).
 
 ## Quick start
@@ -93,7 +93,7 @@ Reference files: [`layer-questions.md`](../../src/claude/skills/work-operating-m
 
 - [`world-model-diagnostic`](world-model-diagnostic.md): maps where automated judgment is safe.
 - [`analyst`](../agents/analyst.md): code and repo investigation.
-- [`retrospective`](../agents/retrospective.md): bounded past periods.
+- [`retrospective`](retrospective.md): bounded past periods.
 - [`spec`](spec.md): calls this skill for Tier 5 PRD context.
 - Source: [`SKILL.md`](../../src/claude/skills/work-operating-model/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

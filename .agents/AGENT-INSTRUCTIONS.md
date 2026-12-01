@@ -26,7 +26,6 @@ This repository implements a coordinated multi-agent system for software develop
 | `qa` | Test strategy and verification |
 | `spec-generator` | Creating EARS requirements from vibe prompts |
 | `independent-thinker` | Alternative perspectives, evaluation |
-| `retrospective` | Session learnings, skill extraction |
 
 ---
 
@@ -345,7 +344,7 @@ If you need context at session start, read these files in order:
 Use this workflow for any non-trivial feature:
 
 ```text
-analyst → architect → /plan → critic → implementer → qa → retrospective
+analyst → architect → /plan → critic → implementer → qa → /retrospective
 ```
 
 | Step | Agent | Purpose | Output |
@@ -356,7 +355,7 @@ analyst → architect → /plan → critic → implementer → qa → retrospect
 | 4 | `critic` | **Validate plan before implementation** | `.project-toolkit/critique/` |
 | 5 | `implementer` | Implement changes following the plan | Source files |
 | 6 | `qa` | Verify implementation, document tests | `.project-toolkit/qa/` |
-| 7 | `retrospective` | Extract learnings, update skills | `.project-toolkit/retrospective/` |
+| 7 | `retrospective` skill | Extract learnings, update skills | `.project-toolkit/retrospective/` |
 
 ### Spec Generation Workflow (Kiro Pattern)
 
@@ -426,7 +425,7 @@ The critic will:
 After completing significant work:
 
 ```text
-@retrospective Analyze this session for learnings.
+/retrospective Analyze this session for learnings.
 Evidence: transcript, per-issue handoff, Serena memory, or a historical session log if one exists
 Tasks completed: [list]
 ```
@@ -465,7 +464,7 @@ Context:
 @qa Verify [feature] and document test strategy
 
 # Extract learnings (after significant work)
-@retrospective Analyze session and extract learnings
+/retrospective Analyze session and extract learnings
 
 # Generate specs from vibe prompt
 @spec-generator Create specifications for: [vibe-level description]
@@ -636,7 +635,7 @@ Before delegating to an agent:
 - ✅ Update the per-issue handoff before session ends, when work remains open
 - ✅ **Invoke critic agent** before major implementations
 - ✅ **Invoke qa agent** after implementations
-- ✅ **Run retrospective agent** after significant sessions
+- ✅ **Run the `retrospective` skill** after significant sessions
 - ✅ Follow traceability rules for specs
 - ✅ Apply relevant steering context
 

@@ -160,7 +160,7 @@ Use this template when proposing ADR exceptions:
 2. **Architect** validates Chesterton's Fence analysis
 3. **Architect** verifies alternatives were genuinely attempted
 4. If approved, **Architect** adds exception to original ADR as amendment
-5. **Retrospective agent** captures pattern for future reference
+5. **The `retrospective` skill** captures the pattern for future reference
 
 ## Anti-Patterns
 

@@ -250,7 +250,7 @@ None currently documented. Add here if legacy code violates constraints but is a
 
 | Attribute | Value |
 |-----------|-------|
-| Owner | Retrospective agent (quarterly review) |
+| Owner | `retrospective` skill (quarterly review) |
 | Update trigger | When ADRs added/amended, new preferences documented |
 | Review cadence | Quarterly (align with agent consolidation review) |
 | Validation | Link checker (all Source links valid) |

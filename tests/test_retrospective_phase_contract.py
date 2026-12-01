@@ -136,12 +136,6 @@ def test_phase_contract_does_not_confuse_phase_50_with_phase_5() -> None:
 
 
 RECURSIVE = ROOT / ".claude" / "skills" / "retrospective" / "references" / "recursive-extraction.md"
-AGENT_SURFACES = (
-    "templates/agents/retrospective.shared.md",
-    "src/claude/agents/retrospective.md",
-    "src/copilot-cli/agents/retrospective.agent.md",
-    "src/vs-code-agents/retrospective.agent.md",
-)
 RECURSIVE_HEADING = "#### Recursive Learning Extraction"
 ASSEMBLY_RULE = (
     "Record the Phase 5 result as the `#### Recursive Learning Extraction` block from "
@@ -201,11 +195,3 @@ def test_duplicate_phase_heading_is_detected() -> None:
     )
     matching = [h for h in _headings(broken, 2) if h.startswith("## Phase 5:")]
     assert len(matching) == 2
-
-
-def test_agent_surfaces_carry_the_one_artifact_shape() -> None:
-    for rel in AGENT_SURFACES:
-        prose = " ".join((ROOT / rel).read_text(encoding="utf-8").split())
-        assert ASSEMBLY_RULE in prose, rel
-        assert "there is no Phase 6 heading in the artifact" in prose, rel
-        assert "byte for byte" not in prose, rel

@@ -36,7 +36,7 @@ Task(subagent_type="analyst", prompt="Investigate API latency issues")
 
 ### Agent Count
 
-This system includes **19 specialized agents** organized into 5 categories.
+This system includes **18 specialized agents** organized into 5 categories.
 
 ---
 
@@ -538,42 +538,6 @@ Prioritize it against existing roadmap items.
 
 ---
 
-#### retrospective
-
-**File**: `src/claude/agents/retrospective.md`
-
-**Role**: Extracts learnings from execution
-
-**Specialization**: Five Whys, Fishbone analysis, skill extraction
-
-**Input**:
-- Task or session to analyze
-- Execution artifacts
-- Feedback
-
-**Output**:
-- Retrospective reports in `.project-toolkit/retrospective/`
-- Skill recommendations (ADD/UPDATE/TAG/REMOVE)
-- Process improvements
-
-**Delegates To**: None (returns to orchestrator, which persists through the `memory` skill)
-
-**Called By**: orchestrator
-
-**When to Use**:
-- After task completion
-- After failures
-- Session end
-- Milestone completion
-
-**Example Invocation**:
-```text
-@retrospective Analyze the authentication implementation session.
-Extract learnings and recommend skill updates.
-```
-
----
-
 ### 2.6 Support Agents
 
 #### memory skill and Serena tools
@@ -661,7 +625,7 @@ meanings:
 | `strategic` | Sets direction, arbitrates priority, owns design authority | high-level-advisor, architect, roadmap, independent-thinker |
 | `coordinator` | Routes work, sequences plans, aggregates parallel results | orchestrator, critic |
 | `executor` | Produces the change: code, tests, deployment, fixes | implementer, qa, devops, security |
-| `support` | Supplies research, documentation, and context to any caller | analyst, retrospective |
+| `support` | Supplies research, documentation, and context to any caller | analyst |
 
 `role` is descriptive metadata consumed by `build/generate_agent_catalog.py`
 (the catalog's Role column) and `scripts/openclaw_bridge.py` (the OpenClaw
@@ -889,12 +853,12 @@ For capturing institutional knowledge.
 
 ```mermaid
 flowchart TD
-    A[Task Completion] --> B[retrospective]
+    A[Task Completion] --> B["/retrospective skill"]
     B -->|Return learnings| C[orchestrator]
     C -->|Persist with memory skill| D([Complete])
 ```
 
-**Agents**: `orchestrator → retrospective`, then orchestrator persists with the `memory` skill
+**Agents and skills**: `orchestrator → /retrospective` skill, then orchestrator persists with the `memory` skill
 
 **Use When**: After task completion, failures, session end
 
@@ -986,7 +950,7 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 | "spec", "requirements", "EARS", "specification", "PRD" | spec-generator | `/spec` skill | Formal specifications |
 | "prioritize", "roadmap", "epic" | roadmap | high-level-advisor | Product strategy |
 | "decide", "verdict", "stuck" | high-level-advisor | independent-thinker | Strategic decisions |
-| "learn", "retro", "what went wrong" | retrospective | analyst | Learning extraction |
+| "learn", "retro", "what went wrong" | `/retrospective` skill | analyst | Learning extraction |
 | "PR comment", "review feedback" | `pr-comment-responder` skill (via autoplan) | orchestrator | PR management |
 
 ### Agent Selection Matrix
@@ -1092,7 +1056,7 @@ Skills extracted from retrospectives are stored with:
 | `.project-toolkit/plans/active/` | Plans and work breakdowns | `/plan` skill |
 | `.project-toolkit/critique/` | Plan reviews, ADR reviews, design reviews | critic |
 | `.project-toolkit/qa/` | Test strategies, reports | qa |
-| `.project-toolkit/retrospective/` | Learning extractions | retrospective |
+| `.project-toolkit/retrospective/` | Learning extractions | `/retrospective` skill |
 | `.project-toolkit/roadmap/` | Epic definitions | roadmap |
 | `.project-toolkit/devops/` | Pipeline configs | devops |
 | `.project-toolkit/security/` | Threat models | security |
@@ -1576,7 +1540,6 @@ When work cannot proceed:
 | high-level-advisor | opus | Strategic depth |
 | independent-thinker | opus | Deep analysis |
 | memory | sonnet | Simple operations |
-| retrospective | sonnet | Learning extraction |
 | devops | sonnet | Infrastructure |
 | roadmap | opus | Strategic vision |
 | security | opus | Thorough review |

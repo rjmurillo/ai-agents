@@ -146,7 +146,7 @@ The agent will:
 | 4a. Critic Review | Validate completeness | Critic | Approval or feedback |
 | 4b. QA Review | Test functionality | QA | Approval or feedback |
 | 4c. Security Review | Check vulnerabilities | Security | Approval or feedback |
-| 5. Retrospective | Document learnings | Retrospective | Retrospective doc |
+| 5. Retrospective | Document learnings | `/retrospective` skill | Retrospective doc |
 | 6. PR Creation | Open and review PR | - | PR URL |
 
 ## Common Development Patterns
@@ -370,7 +370,6 @@ Ready for PR creation."
 | **Critic** | Validates plan completeness | Requirements alignment, gaps |
 | **QA** | Tests functionality | Edge cases, test coverage |
 | **Security** | Reviews for vulnerabilities | OWASP, secure coding |
-| **Retrospective** | Extracts learnings | What worked, what didn't |
 
 ## Troubleshooting
 

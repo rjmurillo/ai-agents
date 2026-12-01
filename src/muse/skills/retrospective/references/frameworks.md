@@ -1,10 +1,8 @@
 # Retrospective Frameworks
 
 Phase 0 (Data Gathering), Phase 1 (Generate Insights), and the closing activities. These
-rubrics are the canonical home of that detail. The agent `.claude/agents/retrospective.md`
-and its Copilot and VS Code variants keep the required gates and load this file when a
-phase starts. Keep the SKILL.md headings links working; the SKILL.md orchestration links
-to the activity headings here.
+rubrics are the canonical home of that detail. Keep the SKILL.md headings links working;
+the SKILL.md orchestration links to the activity headings here.
 
 ---
 

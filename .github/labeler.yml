@@ -207,13 +207,6 @@ agent-roadmap:
           - "src/vs-code-agents/roadmap.agent.md"
           - "templates/agents/roadmap.shared.md"
 
-agent-retrospective:
-  - changed-files:
-      - any-glob-to-any-file:
-          - "src/claude/agents/retrospective.md"
-          - "src/copilot-cli/agents/retrospective.agent.md"
-          - "src/vs-code-agents/retrospective.agent.md"
-          - "templates/agents/retrospective.shared.md"
 
 # ============================================================================
 # BRANCH-BASED LABELS (Conventional Commits standard)

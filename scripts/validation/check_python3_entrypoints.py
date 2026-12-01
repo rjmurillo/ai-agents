@@ -55,12 +55,6 @@ _DEFAULT_DOCS: list[str] = [
     ".github/copilot-instructions.md",
     "README.md",
     ".project-toolkit/prototypes/agents/implementer.compressed.md",
-    ".claude/agents/retrospective.md",
-    ".github/agents/retrospective.agent.md",
-    "src/claude/agents/retrospective.md",
-    "src/copilot-cli/agents/retrospective.agent.md",
-    "src/vs-code-agents/retrospective.agent.md",
-    "templates/agents/retrospective.shared.md",
 ]
 
 

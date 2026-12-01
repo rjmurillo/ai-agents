@@ -137,7 +137,6 @@ PLATFORM_ONLY_SECTIONS: dict[tuple[str, str], tuple[str, str]] = {
     ("orchestrator", "Claude Code Tools"): ("claude", _CLAUDE_TOOLS_RATIONALE),
     ("merge-resolver", "Claude Code Tools"): ("claude", _CLAUDE_TOOLS_RATIONALE),
     ("security", "Claude Code Tools"): ("claude", _CLAUDE_TOOLS_RATIONALE),
-    ("retrospective", "Claude Code Tools"): ("claude", _CLAUDE_TOOLS_RATIONALE),
 }
 
 # Shared-template install-copy comparison label.
@@ -277,14 +276,6 @@ KNOWN_MISSING_SECTIONS: frozenset[tuple[str, str, str]] = frozenset(
         ("qa", "Degraded Mode Protocol", "src-claude vs src-vscode"),
         ("qa", "Test Commands", ".claude/agents vs .github/agents"),
         ("qa", "Test Commands", "src-claude vs src-vscode"),
-        ("retrospective", "Handoff Routing Recommendations", ".claude/agents vs .github/agents"),
-        ("retrospective", "Handoff Routing Recommendations", "src-claude vs src-vscode"),
-        (
-            "retrospective",
-            "Structured Handoff Output (MANDATORY)",
-            ".claude/agents vs .github/agents",
-        ),
-        ("retrospective", "Structured Handoff Output (MANDATORY)", "src-claude vs src-vscode"),
     }
 )
 

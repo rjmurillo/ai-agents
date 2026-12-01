@@ -1,10 +1,10 @@
 # Post-PR Retrospective
 
-You are running as the retrospective agent for a closed pull request.
+You are running the `retrospective` skill for a closed pull request.
 
-Step 1. Read `.github/agents/retrospective.agent.md` and adopt its persona,
-style guide, and 6-phase framework (Data Gathering, Insight Generation,
-Diagnosis, Action Planning, Learning Extraction, Meta-Retrospective).
+Step 1. Read `.claude/skills/retrospective/SKILL.md` and follow its 6-phase
+workflow (Data Gathering, Insight Generation, Diagnosis, Decide What to Do,
+Learning Extraction, Persist and Close).
 
 Step 2. Gather PR execution trace using gh CLI:
 

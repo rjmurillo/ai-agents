@@ -17,14 +17,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MEMORY_SKILL = REPO_ROOT / "src" / "claude" / "skills" / "memory" / "SKILL.md"
-PARTIAL = (
-    REPO_ROOT
-    / "templates"
-    / "agents"
-    / "partials"
-    / "retrospective-integration-with-skillbook.mustache"
-)
-SHARED = REPO_ROOT / "templates" / "agents" / "retrospective.shared.md"
 RECURSIVE = (
     REPO_ROOT
     / "src"
@@ -34,7 +26,7 @@ RECURSIVE = (
     / "references"
     / "recursive-extraction.md"
 )
-HANDOFF_SOURCES = [PARTIAL, SHARED, RECURSIVE]
+HANDOFF_SOURCES = [RECURSIVE]
 OLD_FILE_NAMING = "`{domain}-{topic}.md`"
 
 
@@ -60,20 +52,6 @@ def test_memory_skill_states_the_naming_the_handoff_relies_on() -> None:
     missing = [needle for haystack, needle in required if needle not in haystack]
     if missing:
         pytest.fail(f"memory skill omits: {missing}")
-
-
-@pytest.mark.parametrize("path", [PARTIAL, SHARED], ids=lambda p: p.name)
-def test_handoff_names_the_memory_skill_write_procedure_and_naming(path: Path) -> None:
-    text = _squash(path)
-    required = (
-        "`<topic>/<descriptive-name>`",
-        "entity ID `{domain}-{description}`",
-        "Write a Durable Project Fact",
-        "Serena Write Conventions",
-    )
-    missing = [needle for needle in required if needle not in text]
-    if missing:
-        pytest.fail(f"{path.name} omits: {missing}")
 
 
 def test_recursive_extraction_uses_memory_names_and_entity_ids() -> None:

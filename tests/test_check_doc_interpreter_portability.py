@@ -439,7 +439,7 @@ def test_historical_records_are_out_of_scope(path: str) -> None:
     "path",
     [
         "src/copilot-cli/skills/reflect/SKILL.md",
-        "src/vs-code-agents/retrospective.agent.md",
+        "src/vs-code-agents/orchestrator.agent.md",
         ".github/instructions/python.instructions.md",
     ],
 )

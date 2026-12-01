@@ -6,7 +6,6 @@
     ".github/agents/devops.agent.md": 3,
     ".github/agents/orchestrator.agent.md": 3,
     ".github/agents/qa.agent.md": 6,
-    ".github/agents/retrospective.agent.md": 3,
     ".github/agents/security.agent.md": 6,
     "src/claude/agents/architect.md": 12,
     "src/claude/agents/critic.md": 4,
@@ -14,7 +13,6 @@
     "src/claude/agents/implementer.md": 38,
     "src/claude/agents/orchestrator.md": 3,
     "src/claude/agents/qa.md": 7,
-    "src/claude/agents/retrospective.md": 2,
     "src/claude/agents/security.md": 8,
     "src/claude/skills/analyze/references/DEVELOPMENT.md": 2,
     "src/claude/skills/benchmark-models/SKILL.md": 1,
@@ -46,7 +44,6 @@
     "src/copilot-cli/agents/devops.agent.md": 3,
     "src/copilot-cli/agents/orchestrator.agent.md": 3,
     "src/copilot-cli/agents/qa.agent.md": 6,
-    "src/copilot-cli/agents/retrospective.agent.md": 3,
     "src/copilot-cli/agents/security.agent.md": 6,
     "src/copilot-cli/skills/analyze/references/DEVELOPMENT.md": 2,
     "src/copilot-cli/skills/benchmark-models/SKILL.md": 1,
@@ -78,7 +75,6 @@
     "templates/agents/devops.shared.md": 3,
     "templates/agents/orchestrator.shared.md": 3,
     "templates/agents/qa.shared.md": 6,
-    "templates/agents/retrospective.shared.md": 3,
     "templates/agents/security.shared.md": 6
   },
   "marker_files": {

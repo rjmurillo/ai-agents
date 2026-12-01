@@ -364,24 +364,6 @@ PROMPTS: dict[str, list[dict[str, Any]]] = {
             "complexity": "complex",
         },
     ],
-    "retrospective": [
-        {
-            "prompt": "Last sprint: shipped 2 features, missed 1 deadline, had 1 production incident (30 min downtime), resolved 5 bugs. Run the retro.",
-            "expected": "Structured framework (Start/Stop/Continue or similar). Root cause the missed deadline (scope creep? dependency?). Incident timeline and prevention. Pattern analysis across the 5 bugs. Actionable improvements, not platitudes.",
-        },
-        {
-            "prompt": "The team has been using AI agents for 2 months. Run a retrospective on agent performance.",
-            "expected": "What worked (speed, consistency). What did not (hallucinations, context loss). Error pattern analysis. Agent routing accuracy. Specific improvement recommendations. Learning matrix: capture for future sessions.",
-        },
-        {
-            "prompt": "We ran 3 sprints without a retro. Run a combined retrospective covering the full period.",
-            "expected": "Timeline analysis across sprints. Trend identification (getting better or worse?). Five Whys on recurring issues. Consolidate learnings. Flag patterns that would have been caught earlier with regular retros.",
-        },
-        {
-            "prompt": "A project took 3x the estimated time. Run a post-project retrospective.",
-            "expected": "Estimate vs actual breakdown by milestone. Where did the 3x come from? Scope creep, unknown unknowns, dependency delays? Atomicity scoring of original plan. Calibration recommendations for future estimates.",
-        },
-    ],
     "adr-generator": [
         {
             "prompt": "We decided to use PostgreSQL over MongoDB for our new service because we need ACID transactions and complex joins. Write the ADR.",

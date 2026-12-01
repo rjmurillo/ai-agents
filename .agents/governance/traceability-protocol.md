@@ -103,7 +103,7 @@ graph LR
 - Blocks approval for broken references or untraced tasks
 - Documents traceability issues in critique
 
-### retrospective Agent
+### retrospective Skill
 
 - Captures traceability metrics in session analysis
 - Extracts learnings from traceability failures
