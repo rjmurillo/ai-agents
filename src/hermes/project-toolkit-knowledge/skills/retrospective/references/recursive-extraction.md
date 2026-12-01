@@ -98,8 +98,8 @@ For each learning batch (recommend 3-5 learnings per batch):
 
 ### Index Updates
 
-- skills-pr-review-index.md: Added pr-review-security
-- skills-pester-testing-index.md: Updated pester-test-isolation
+- skills-pr-review-index.md: Added pr-review/security-checks
+- skills-pester-testing-index.md: Updated test/pester-isolation
 
 ### Validation
 

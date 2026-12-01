@@ -188,6 +188,8 @@ def test_rerun_moves_retired_agent_files_to_backup(tmp_path: Path) -> None:
     for name in retired:
         if (root / "agents" / f"{name}.md").exists():
             pytest.fail(f"{name} is still active")
+        if f"moved retired agent {name} to" not in rerun.stdout:
+            pytest.fail(f"the install block did not report the move of {name}")
         kept = backup / "agents" / f"{name}.md"
         if kept.read_text(encoding="utf-8") != "local copy":
             pytest.fail(f"{name} was not kept in the backup folder")

@@ -275,3 +275,18 @@ def test_planner_names_each_agent_a_host_does_not_ship(host: str) -> None:
     for name in sorted(missing):
         if f"`{name}`" not in note:
             pytest.fail(f"{name} is not shipped on {host} and the note omits it")
+
+
+def test_planner_page_names_each_agent_no_host_ships() -> None:
+    shipped = [
+        {p.stem for p in directory.glob(f"*{suffix}")}
+        for directory, suffix in HOST_AGENT_DIRS.values()
+    ]
+    expected = _agents_named_in_script_output_note().difference(*shipped)
+    page = squash((REPO_ROOT / "docs" / "skills" / "planner.md").read_text(encoding="utf-8"))
+    match = re.search(r"Codex and Muse Code don't install (?P<body>.*?) because", page)
+    if match is None:
+        pytest.fail("docs/skills/planner.md has no 'Codex and Muse Code don't install' sentence")
+    named = set(re.findall(r"`([a-z][a-z0-9-]+)`", match.group("body")))
+    if named != expected:
+        pytest.fail(f"planner page names {sorted(named)}, the hosts lack {sorted(expected)}")
