@@ -24,7 +24,7 @@ else:
         "tests/skills/pr-babysit/round_cap_harness.py", "round_cap_harness"
     )
     MainHarness = _harness.MainHarness
-    _completed = _harness._completed
+    _completed = _harness.completed_process
     _mod = _harness.round_cap_module
 
 main = _mod.main

@@ -43,6 +43,9 @@ def _completed(stdout: str = "", stderr: str = "", rc: int = 0):
     return subprocess.CompletedProcess(args=[], returncode=rc, stdout=stdout, stderr=stderr)
 
 
+completed_process = _completed
+
+
 class MainHarness:
     """Shared patch plumbing for the main() test classes."""
 
