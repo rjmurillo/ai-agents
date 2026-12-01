@@ -219,6 +219,8 @@ ignores:
   # Converted skill cases (plugin eval migration, PR C1): same harness file names,
   # and the prompt body is the old scenario `input`, sent verbatim.
   - "evals/skills/**"
+  # Converted agent cases (same harness file names; the prompt body is the old scenario input).
+  - "evals/agents/**"
 
 # Per-glob rule overrides for skill trees.
 #

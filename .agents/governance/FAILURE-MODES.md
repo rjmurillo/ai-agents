@@ -550,7 +550,7 @@ Issue #5404 names the mechanism directly rather than one dated incident. The rec
 | Task-contract ownership | `.claude/rules/core.md` Task Completion Contract: terminal predicate, finding disposition, reactivation rules | Prompt-level (always-on) |
 | Response-tail ownership | `.claude/rules/core.md` Completion-Tail Audit; `.claude/rules/voice.md` holds the long form for skill authors | Prompt-level (always-on) |
 | Reviewer quota removal | `templates/agents/critic.shared.md`, `templates/agents/qa.shared.md`: exhaustive inspection replaces a minimum finding count, mirrored to generated and hand-maintained copies | Prompt-level |
-| Verdict/decision scenarios | `tests/evals/critic-scenarios.json`, `tests/evals/qa-scenarios.json`, `tests/evals/orchestrator-scenarios.json` scored by `scripts/eval/eval-prompt-change.py` | Eval harness (manual/CI-optional) |
+| Verdict/decision scenarios | `evals/agents/critic/`, `evals/agents/qa/`, `evals/agents/orchestrator/` (`verdict-<id>` case directories) scored by `evals/agents/run.py` | Eval harness (manual/CI-optional) |
 | Ordinary response-tail scenarios | `tests/evals/completion-terminal-runtime-fixtures.json` scored by `scripts/eval/eval_runtime_parity.py` | Eval harness (manual): installs both rule files into an isolated Claude workspace, grades each reply with a calibrated model grader, and compares against the pre-#5506 rules with `--instructions-ref` |
 
 The principle: **completion is a terminal state, not an invitation to search for or solicit a new objective.** A finding manufactured to satisfy a quota and a question appended to satisfy a habit of helpfulness are the same failure viewed from two sides of one response.

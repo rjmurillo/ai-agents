@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
+from tests.agent_cases import find_agent_case
+
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-_SCENARIOS = _REPO_ROOT / "tests" / "evals" / "implementer-scenarios.json"
 _IMPLEMENTER_FILES = (
     "templates/agents/implementer.shared.md",
     "src/claude/agents/implementer.md",
@@ -27,19 +27,13 @@ _UNKNOWN_OWNERSHIP_BLOCK = "[BLOCKED] Cannot determine .agents scaffold ownershi
 _STALE_EXISTS_ONLY_RULE = "The `.agents/` stop conditions below apply only when `.agents/` exists."
 
 
-def _implementer_scenarios() -> dict[str, dict]:
-    payload = json.loads(_SCENARIOS.read_text(encoding="utf-8"))
-    scenarios = payload["scenarios"]
-    return {scenario["id"]: scenario for scenario in scenarios}
-
-
 def _read(relative_path: str) -> str:
     return (_REPO_ROOT / relative_path).read_text(encoding="utf-8")
 
 
 def test_consumer_owned_agents_directory_scenario_pins_proceed() -> None:
     """A consumer-owned `.agents/` directory is not a torn toolkit scaffold."""
-    scenario = _implementer_scenarios()["S13"]
+    scenario = find_agent_case("implementer", "S13")
 
     assert scenario["expected_verdict"] == "PROCEED"
     assert "consumer-owned `.agents/tools`" in scenario["input"]
