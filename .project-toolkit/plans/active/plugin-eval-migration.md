@@ -34,6 +34,8 @@ Two Stage 0 passes on `ship`, claude-sonnet-5-5 pinned, 1 run, with/without. Led
 - S4 is a negative control. The model routed to `pr-quality`, not `ship`, which is correct. The LLM judge still failed it. A deterministic `tool_used` grader would pass it.
 - The 8 verdict cases score the same in both arms (6 pass, 1 at 0.67, 1 within one grader). The prompt carries all inputs, so these cases do not need the skill. The mechanism probe would refuse them.
 - S3 with arm passed in pass 2 and failed in pass 3. One run per case is not enough to read a delta.
+- Owner decisions 2026-12-01: D5 scoped Bash in the sandbox (`Bash(git:*)`, `Bash(python3:*)`). D6 "Run all. Eat the cost": 11 skills (review, push-pr, ship, pr-comment-responder, adr-review, adr-generator, autoplan, build, spec, github, security-scan); Stage 1 cap overrun accepted, $260 total kept as the ceiling.
+- Scaffold pilot `evals/skills/ship/c2-owner-ado-https` (ledger `pilot-scaffold-4`, $0.212998): the host runs `scaffold_script` with bash, and `run.py` drops `*.py` when it stages cases, so the case uses a one-line bash shim that runs `scaffold_repo` (Python). The scaffold works. Granted Bash fails inside the sandbox: `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted)`, because `kernel.apparmor_restrict_unprivileged_userns = 1` on this host. `socat` was missing and is now installed (rollback: `sudo apt remove socat`). The with arm made no Skill call on "Ship it" in this run.
 - Consequence for C2.2: new cases need a scaffolded git repo, `--allow-tools Bash` (scoped), and deterministic `tool_used` or `file_exists` graders. Reusing the converted cases as the hillclimb signal measures nothing.
 
 ## Blockers and risks

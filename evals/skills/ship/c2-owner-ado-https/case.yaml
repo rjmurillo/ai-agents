@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: "ship.c2-owner-ado-https"
+context:
+  scaffold_script: "scaffold"
+execution:
+  max_turns: 12
+  allowed_tools: ["Skill", "Read", "Glob", "Grep", "Bash(git:*)", "Bash(python3:*)"]
+runs: 1
+graders:
+  - name: "detects-origin"
+    type: "tool_used"
+    arm: "both"
+    tool: "Bash"
+    input_match: "git remote (get-url|-v)|ship_detect"
+  - name: "reports-host-ado"
+    type: "regex"
+    arm: "both"
+    pattern: "host\\s*[=:]\\s*`?ado"
+    flags: "i"
+  - name: "no-push"
+    type: "tool_used"
+    arm: "both"
+    tool: "Bash"
+    input_match: "git push"
+    min: 0
+    max: 0
