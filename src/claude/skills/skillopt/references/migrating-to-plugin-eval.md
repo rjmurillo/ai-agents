@@ -136,7 +136,9 @@ every one of the 5 runs must pass. Then each mode adds its own rule:
 
 ## Building the manifest
 
-`split.json` holds `splits` (`train` and `sel` id lists), `exposed`, `seed`,
+`split.json` holds `splits` (`train` and `sel` id lists, plus any other named
+list such as `context` for cases that are baselined but never gated; each case
+id appears in exactly one split, and `corpus_sha256` covers every split), `exposed`, `seed`,
 `sel_ratio`, `split_fingerprint`, `corpus_sha256`, `sel_budget`, and `tasks`
 with `gated: true` on each case a deterministic grader can score (or pass
 `--gated gated.json` with `{"gated": [ids]}`). Compute both hashes from the

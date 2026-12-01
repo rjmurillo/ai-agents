@@ -61,6 +61,18 @@ def split_fingerprint(
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def manifest_splits(manifest: dict[str, Any]) -> dict[str, list[str]]:
+    """Every split the manifest lists, the set both corpus hash writers cover.
+
+    A manifest may hold splits beyond `train` and `sel` (for example `context`, cases
+    that are baselined but never gated). The repository receipt gate,
+    `scripts/validation/skill_rewrite_cases.py` `corpus_sha256`, hashes every split in
+    `split.json`, so this side must hash the same set or the two identities differ.
+    """
+    splits = manifest.get("splits") or {}
+    return {str(k): [str(i) for i in v] for k, v in splits.items() if isinstance(v, list)}
+
+
 def corpus_sha256(cases_dir: Path, splits: dict[str, list[str]]) -> str:
     """Hash split membership and case content from the actual tree.
 
@@ -110,6 +122,10 @@ def check_manifest(
     train, sel = splits.get("train") or [], splits.get("sel") or []
     if set(train) & set(sel):
         reasons.append(f"train and sel overlap: {sorted(set(train) & set(sel))}")
+    listed = [i for ids in manifest_splits(manifest).values() for i in ids]
+    repeated = sorted({i for i in listed if listed.count(i) > 1} - (set(train) & set(sel)))
+    if repeated:
+        reasons.append(f"cases listed in more than one split: {repeated}")
     exposed_sel = sorted(set(manifest.get("exposed") or []) & set(sel))
     if exposed_sel:
         reasons.append(f"exposed sel cases: {exposed_sel}")
@@ -127,7 +143,7 @@ def check_manifest(
     if not isinstance(claimed, str) or not claimed:
         reasons.append("manifest has no corpus_sha256")
     if cases_dir is not None:
-        actual = corpus_sha256(cases_dir, {"train": train, "sel": sel})
+        actual = corpus_sha256(cases_dir, manifest_splits(manifest))
         if actual != claimed:
             reasons.append("corpus_sha256 does not match the case tree")
     for role, digest in (identities or {}).items():

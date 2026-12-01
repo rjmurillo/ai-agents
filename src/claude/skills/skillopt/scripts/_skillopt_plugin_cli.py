@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from _skillopt_evidence_receipt import normalize_aggregate
-from _skillopt_gates import GATE_MODES, check_manifest, corpus_sha256, plugin_gate
+from _skillopt_gates import GATE_MODES, check_manifest, corpus_sha256, manifest_splits, plugin_gate
 from _skillopt_patching import SkillOptError
 from _skillopt_plugin_eval import (
     EXIT_EXTERNAL,
@@ -111,9 +111,7 @@ def _charge_or_release(
             ledger,
             skill=args.skill,
             sel_ids=list(splits.get("sel") or []),
-            corpus_sha256=corpus_sha256(
-                cases_dir, {k: splits.get(k) or [] for k in ("train", "sel")}
-            ),
+            corpus_sha256=corpus_sha256(cases_dir, manifest_splits(manifest)),
             pass_id=pass_id,
             cap=int(manifest.get("sel_budget") or 3),
         )
@@ -134,9 +132,8 @@ def _copied_corpus_refusals(
     """Hash the copied case tree, the one the host evaluates. A changed copy releases the pass."""
     if manifest is None:
         return []
-    splits = manifest.get("splits") or {}
     try:
-        actual = corpus_sha256(root / "evals", {k: splits.get(k) or [] for k in ("train", "sel")})
+        actual = corpus_sha256(root / "evals", manifest_splits(manifest))
     except Exception:
         settle_pass(
             ledger,

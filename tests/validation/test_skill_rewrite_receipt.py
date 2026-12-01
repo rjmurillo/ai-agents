@@ -340,6 +340,27 @@ class TestHashConformanceWithTheWriter:
         splits = {"train": ["S1"], "sel": ["S2"]}
         assert cases_mod.corpus_sha256(_tree(files, splits)) == corpus_sha256(cases, splits)
 
+    def test_the_corpus_hash_equals_the_writers_with_a_context_split(self, tmp_path) -> None:
+        """A third split hashes the same on both sides once skillopt reads every split."""
+        import hashlib
+
+        from _skillopt_plugin_gate import corpus_sha256, manifest_splits
+
+        cases = tmp_path / "cases"
+        files: dict[str, dict[str, str]] = {}
+        for cid in ("S1", "S2", "C1"):
+            (cases / cid / "graders").mkdir(parents=True)
+            (cases / cid / "prompt.md").write_text(f"p {cid}\n", encoding="utf-8")
+            (cases / cid / "graders/g.md").write_text(f"g {cid}\n", encoding="utf-8")
+            files[cid] = {
+                rel: hashlib.sha256((cases / cid / rel).read_bytes()).hexdigest()
+                for rel in ("prompt.md", "graders/g.md")
+            }
+        splits = {"train": ["S1"], "sel": ["S2"], "context": ["C1"]}
+        writer = corpus_sha256(cases, manifest_splits({"splits": splits}))
+        assert cases_mod.corpus_sha256(_tree(files, splits)) == writer
+        assert writer != corpus_sha256(cases, {"train": ["S1"], "sel": ["S2"]})
+
     def test_the_gate_reader_hashes_what_the_writer_hashes(self, tmp_path) -> None:
         """A scaffolded case hashes case.yaml and scaffold files on both sides.
 
