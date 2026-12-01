@@ -158,7 +158,9 @@ def test_shipped_source_is_the_canonical_claude_tree() -> None:
 
 
 def test_shipped_slimmed_agents_match_the_spec() -> None:
-    """The declared list is exactly AC-7's nine minus the removed skillbook agent, checked before path existence.
+    """The declared list is exactly AC-7's nine minus the removed skillbook agent.
+
+    The check runs before path existence.
 
     `find_missing_paths` returns an empty list for an empty input, so an
     existence check alone passes just as happily with entries deleted as with
