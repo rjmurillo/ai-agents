@@ -43,7 +43,9 @@ def test_real_repository_tree_passes():
 
 
 def test_pr_autofix_awk_fields_use_parenthesized_form():
-    text = (REPO_ROOT / ".claude/skills/pr-autofix/SKILL.md").read_text(encoding="utf-8")
+    text = (REPO_ROOT / ".claude/skills/pr-babysit/references/pr-autofix.md").read_text(
+        encoding="utf-8"
+    )
     assert gate.find_placeholders(text) == []
     assert "substr($(0), 10)" in text
 

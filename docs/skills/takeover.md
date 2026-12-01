@@ -11,7 +11,7 @@ Finishes another contributor's PR, branch, or agent thread while keeping their c
 
 - You have review threads on your own PR: use [`pr-comment-responder`](pr-comment-responder.md).
 - You only have merge conflicts: use the [`merge-resolver`](../agents/merge-resolver.md) agent.
-- You need to triage many PRs: use [`pr-autofix`](pr-autofix.md).
+- You need to triage many PRs: use [`pr-babysit`](pr-babysit.md) (its `pr-autofix` procedure).
 
 ## Quick start
 

@@ -55,7 +55,7 @@
  "pipeline-validator",
  "plan",
  "planner",
- "pr-autofix",
+ "pr-babysit",
  "pr-comment-responder",
  "pre-mortem",
  "programming-advisor",

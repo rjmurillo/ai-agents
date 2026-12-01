@@ -77,7 +77,7 @@ For a verdict without a branch change, run phases 1 to 3 and hand off to [`maint
 - [`maintainer-review`](maintainer-review.md): decide whether a PR should exist, with no branch change.
 - [`merge-resolver`](merge-resolver.md): resolve conflicts only.
 - [`git-advanced-workflows`](git-advanced-workflows.md): rebase and recover your own branch.
-- [`pr-autofix`](pr-autofix.md): force-push safety rules that this skill reuses.
+- [`pr-babysit`](pr-babysit.md): the force-push safety rules of its `pr-autofix` procedure, which this skill reuses.
 - Source: [`SKILL.md`](../../src/claude/skills/modernize/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
 - Upstream: adapted from [t3dotgg/tstack](https://github.com/t3dotgg/tstack) `skills/modernize` at `11e37a7` and [garrytan/gstack](https://github.com/garrytan/gstack/blob/e6dd567349e85506127c2f4cf69a0392923c032c/modernize/SKILL.md.tmpl) `modernize` at `e6dd567`, both MIT.

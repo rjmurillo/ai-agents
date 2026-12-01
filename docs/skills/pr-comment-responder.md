@@ -13,7 +13,7 @@ It also runs across several pull requests and ends with a completion gate that t
 
 ## When not to use it
 
-- A check is red and there are no review comments: use [`pr-autofix`](pr-autofix.md).
+- A check is red and there are no review comments: use [`pr-babysit`](pr-babysit.md) (its `pr-autofix` procedure).
 - You want to watch a PR until CI and review settle: use [`pr-babysit`](pr-babysit.md).
 - You have one known reply to post: run `post_pr_comment_reply.py` directly.
 - You want a full pre-merge review of the diff: use [`review`](review.md).
@@ -198,7 +198,7 @@ Load a reference only when its condition holds: `workflow.md` (phase steps and t
 
 ## Related
 
-- [`pr-autofix`](pr-autofix.md): fixes red checks across PRs.
+- [`pr-babysit`](pr-babysit.md): its `pr-autofix` procedure fixes red checks across PRs.
 - [`github`](github.md): owns the scripts the completion gate calls.
 - [`reviewer-findings`](reviewer-findings.md): verifies each finding before you act.
 - [`pr-babysit`](pr-babysit.md): watches the PR and hands thread work to this skill.
