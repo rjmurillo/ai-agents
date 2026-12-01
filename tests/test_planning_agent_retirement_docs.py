@@ -17,7 +17,13 @@ import pytest
 from tests.bash_runner import CommandResult, run_command
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-RETIRED = ("milestone-planner", "task-decomposer", "explainer", "issue-feature-review")
+RETIRED = (
+    "milestone-planner",
+    "task-decomposer",
+    "explainer",
+    "issue-feature-review",
+    "negotiation",
+)
 RETIRED_PATTERN = re.compile(r"\b(" + "|".join(re.escape(name) for name in RETIRED) + r")\b")
 GUIDE = REPO_ROOT / "docs" / "training" / "install-on-every-host.md"
 IDE_HEADING = "### Install on VS Code and Visual Studio"

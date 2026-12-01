@@ -36,7 +36,7 @@ Task(subagent_type="analyst", prompt="Investigate API latency issues")
 
 ### Agent Count
 
-This system includes **20 specialized agents** organized into 5 categories.
+This system includes **19 specialized agents** organized into 5 categories.
 
 ---
 
@@ -1098,7 +1098,7 @@ Skills extracted from retrospectives are stored with:
 | `.project-toolkit/security/` | Threat models | security |
 | `.project-toolkit/sessions/*.json` | Historical session context (creation discontinued) | memory |
 | `.project-toolkit/sessions/handoffs/` | Active per-issue continuity records | all agents |
-| `.project-toolkit/skills/` | Skill files | memory |
+| `.project-toolkit/skills/` | Skill files | none (the skillbook agent was removed) |
 | `.project-toolkit/specs/requirements/` | EARS requirements (Phase 1+) | spec-generator |
 | `.project-toolkit/specs/design/` | Design documents (Phase 1+) | architect |
 | `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | spec-generator |

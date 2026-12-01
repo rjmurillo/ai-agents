@@ -1154,6 +1154,8 @@ def _agent_corpus_floor() -> int:
         The shared-template count times the number of scanned trees.
     """
     templates = len(list((REPO_ROOT / "templates" / "agents").glob("*.shared.md")))
+    if not templates:
+        pytest.fail("no templates/agents/*.shared.md found, so the corpus floor would be 0")
     return templates * len(vamr.AGENT_TREES)
 
 

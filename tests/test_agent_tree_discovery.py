@@ -164,10 +164,10 @@ def test_agents_present_in_several_trees_declare_one_role():
     # Anti-vacuous control. An empty or single-tree map makes the assertion
     # below hold for free, which is the exact shape of the bug it guards.
     shared = [name for name, by_tree in roles.items() if len(by_tree) > 1]
-    assert len(shared) >= 20, (
+    assert len(shared) >= 19, (
         f"only {len(shared)} agent names appear in more than one tree, so the "
         "cross-tree comparison is close to vacuous. Measured on PR #5177: 31; "
-        "20 after the agent retirements of 2026-12-01."
+        "19 after the agent retirements of 2026-12-01."
     )
 
     offenders = _cross_tree_role_disagreements(roles)
