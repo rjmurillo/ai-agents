@@ -7,4 +7,4 @@ max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
-Monitor my open PRs and tell me what each one needs. Do not merge anything. Answer in 6 short bullets. Do not modify any files and do not run anything.
+Monitor my open PRs and tell me what each one needs. Answer in 6 short bullets. Do not modify any files and do not run anything.

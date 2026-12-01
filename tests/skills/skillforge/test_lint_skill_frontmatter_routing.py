@@ -257,6 +257,16 @@ def test_list_prints_all_nine_rule_ids_as_json(capsys: pytest.CaptureFixture[str
     assert {row["level"] for row in payload["rules"]} == {"MUST", "SHOULD"}
 
 
+_ABSOLUTE_FLOOR = 20
+
+
+def _minimum_skills() -> int:
+    # Half the skill templates, so a fold that retires a skill moves the floor
+    # with the templates. _ABSOLUTE_FLOOR keeps a broken walk from lowering it to zero.
+    templates = sum(1 for _ in (_REPO_ROOT / "templates" / "skills").glob("*.SKILL.md.tmpl"))
+    return max(_ABSOLUTE_FLOOR, templates // 2)
+
+
 def test_every_shipped_skill_has_no_must_failure(capsys: pytest.CaptureFixture[str]) -> None:
     skill_dirs = sorted(p for p in _SKILLS_TREE.iterdir() if (p / "SKILL.md").is_file())
 
@@ -273,7 +283,7 @@ def test_every_shipped_skill_has_no_must_failure(capsys: pytest.CaptureFixture[s
         for skill in payload["skills"]
     }
     failures = {name: rows for name, rows in failures.items() if rows}
-    assert len(skill_dirs) > 90, f"examined only {len(skill_dirs)} skills"
+    assert len(skill_dirs) > _minimum_skills(), f"examined only {len(skill_dirs)} skills"
     assert len(payload["skills"]) == len(skill_dirs)
     assert failures == {}
     assert code == 0

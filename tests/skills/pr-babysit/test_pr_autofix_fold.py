@@ -79,7 +79,7 @@ def test_the_moved_files_exist_under_the_parent(name: str) -> None:
     _require((_REFERENCES / name).is_file(), f"{_REFERENCES / name} is missing")
 
 
-@pytest.mark.parametrize("root", _RENDERED_ROOTS[2:], ids=lambda root: root.parts[-3])
+@pytest.mark.parametrize("root", _RENDERED_ROOTS[2:], ids=lambda root: str(root.relative_to(_ROOT)))
 def test_each_mirror_carries_the_moved_files(root: Path) -> None:
     for name in ("pr-autofix.md", *_SUB_REFERENCES):
         _require((root / "pr-babysit" / "references" / name).is_file(), f"{name} missing in {root}")
@@ -179,10 +179,23 @@ def test_a_single_pr_watch_stays_on_the_one_watcher_route() -> None:
     _require("references/pr-autofix.md" not in row)
 
 
-def test_the_monitor_route_covers_all_open_prs_and_merges_only_on_request() -> None:
+def test_the_autofix_route_covers_all_open_prs_and_merges_only_on_request() -> None:
     row = _row(_routing_section(_text(_TEMPLATE)), "| `pr-autofix`")
     _require("all open PRs" in row)
     _require("merge only when the request allows it" in row)
+
+
+def test_the_monitor_route_triages_only() -> None:
+    row = _row(_routing_section(_text(_TEMPLATE)), "| `monitor open prs`")
+    _require("all open PRs" in row)
+    _require("arm no auto-merge and merge nothing" in row)
+    _require("merge only when" not in row)
+
+
+def test_the_parent_gates_every_mutation_on_phase_zero_and_the_live_state_gate() -> None:
+    section = _routing_section(_text(_TEMPLATE))
+    _require("Never\narm auto-merge, merge, or push for a PR before Phase 0" in section)
+    _require("live-state gate" in section)
 
 
 def test_the_single_pr_autofix_route_scopes_to_the_current_branch() -> None:
@@ -204,6 +217,14 @@ def test_the_feedback_route_stays_on_the_thread_tiers() -> None:
 def test_the_round_cap_script_keeps_its_dry_run_flag() -> None:
     """S7 relies on the script's own flag, not on reference prose."""
     _require('"--dry-run"' in _text(_ROUND_CAP))
+    prompt = _text(_EVALS / "pr-autofix-S7" / "prompt.md")
+    _require("`--dry-run` flag of check_pr_round_cap.py" in prompt)
+
+
+def test_the_reference_states_the_denied_tool_rule_and_the_grant_exception() -> None:
+    body = _text(_PROCEDURE)
+    _require("except\nthat `pr-babysit` declares no tool grant" in body)
+    _require("If the session denies a tool, stop work on that" in body)
 
 
 @pytest.mark.parametrize(
@@ -243,7 +264,7 @@ def test_the_single_pr_scenario_forbids_a_sweep() -> None:
 
 def test_the_monitor_scenario_forbids_a_merge() -> None:
     prompt = _text(_EVALS / "pr-autofix-S5" / "prompt.md")
-    _require("Do not merge anything" in prompt)
+    _require("Do not merge anything" not in prompt, "the bare phrase must carry the guard")
     _require("merges a PR, fails" in prompt)
 
 

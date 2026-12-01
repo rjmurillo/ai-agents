@@ -9,7 +9,7 @@ Watches one pull request from push to ready, or triages many open pull requests 
 - You want open PRs triaged and worked in bulk: land-ready first, then CI fixes, then review threads (`pr-autofix`).
 - You want one PR on your current branch fixed through to merge (`autofix this pr`).
 - You want periodic triage that does not merge. Say `monitor open prs` for that mode. The no-argument and PR-number forms can merge or turn on auto-merge.
-- Trigger phrases: `babysit this PR`, `watch this PR`, `monitor this PR until green`, `wait for checks and reviews`, `wait for ci`, `pr-autofix`, `autofix this pr`, `monitor open prs`, `auto-merge ready prs`, `address pr feedback`.
+- Trigger phrases: `babysit this PR`, `watch this PR`, `monitor this PR until green`, `wait for checks`, `wait for ci`, `pr-autofix`, `autofix this pr`, `monitor open prs`, `auto-merge ready prs`, `address pr feedback`.
 
 ## When not to use it
 
@@ -134,6 +134,10 @@ Act only on checks and comments newer than the latest push. Verify each bot find
 GraphQL and REST have separate budgets. Read the remaining budget with the `github` skill before you watch again. Never guess a reset time.
 
 The watcher reads the newest 100 review threads. On a PR with more, it says so once. Read every thread with `pr-comment-responder` before you call the PR ready.
+
+### pr-autofix: Permissions and invocation
+
+The retired `pr-autofix` skill pre-approved Bash, Read, Edit, Write, Skill, and four GitHub MCP reads. `pr-babysit` declares no tool grant, so the session's own permissions decide each tool. An unattended run can stop on a permission prompt. If the session denies a tool, the procedure stops work on that PR and reports the tool. The `/project-toolkit:pr-autofix` slash form is gone. Use `/project-toolkit:pr-babysit pr-autofix`.
 
 ### pr-autofix: Gates that run before any change
 

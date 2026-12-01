@@ -42,12 +42,15 @@ One PR to watch: use the Process below. Several open PRs to triage and act on
 by tier (reviews, CI, conflicts, ready-gate merge), or any request that names
 `pr-autofix`: read `references/pr-autofix.md` in full before any action, then
 follow it. It is the multi-PR protocol, and its tier, live-state, and disarm
-gates run only when you read all of it. Do not summarize it from memory.
+gates run only when you read all of it. Do not summarize it from memory. Never
+arm auto-merge, merge, or push for a PR before Phase 0 and the live-state gate
+in that reference have run.
 
 | Request | Route |
 |---------|-------|
 | `babysit this PR`, `watch this PR` | The Process below, one watcher |
-| `pr-autofix`, `monitor open prs` | `references/pr-autofix.md`, all open PRs, merge only when the request allows it |
+| `pr-autofix` | `references/pr-autofix.md`, all open PRs, merge only when the request allows it |
+| `monitor open prs` | `references/pr-autofix.md`, all open PRs, triage only: arm no auto-merge and merge nothing |
 | `autofix this pr` | `references/pr-autofix.md`, single-PR mode on the current branch's open PR |
 | `auto-merge ready prs` | `references/pr-autofix.md`, Tier 1 only |
 | `address pr feedback` | `references/pr-autofix.md`, Tier 3 and 4 thread lifecycle |
@@ -58,6 +61,10 @@ names its own read-when condition in `references/pr-autofix.md`.
 
 This skill declares no `allowed-tools` grant for that procedure. It runs under
 the session's permissions.
+
+Rationale: one front door takes both routes, so a request that names a PR or
+open PRs lands in one place. The table keeps the merge-capable route behind a
+full read of the reference.
 
 ## Process
 

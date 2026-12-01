@@ -1,4 +1,4 @@
-<!-- # taste-lint: ignore file-size -- moved whole from the retired pr-autofix skill template; the guard blocks, tier table, and read-in-full contract must stay in one file -->
+<!-- # taste-lint: ignore file-size -- moved whole from the retired pr-autofix skill template; the guard blocks, tier table, and read-in-full contract must stay in one file; preserved invariant: live-state revalidation and the auto-merge disarm order; behavioral tests: tests/test_pr_autofix_late_live_state_gate.py and tests/skills/pr-babysit/test_pr_autofix_fold.py; review trigger: split only after a measured eval run shows the gates still load -->
 # PR Autofix procedure
 
 This file is the whole multi-PR protocol that `pr-babysit` routes to. Read it
@@ -13,7 +13,8 @@ preflight, and MCP mode reads its routing reference. Everything else needed
 to run this procedure is here.
 
 This procedure began as the stand-alone pr-autofix skill, and `pr-babysit` now owns it.
-Every operation, flag, gate, and script path of that skill is unchanged.
+Every operation, flag, gate, and script path of that skill is unchanged, except
+that `pr-babysit` declares no tool grant (see MCP mode rule 1).
 
 ## Operations
 
@@ -66,7 +67,8 @@ the per-harness spelling for the operation names. On top of it:
    all, and `pr-babysit` declares no tool grant, so the session's own
    permissions decide each one.
    Do not read this row as permission: it says the tool exists, not that the
-   operation is allowed here.
+   operation is allowed here. If the session denies a tool, stop work on that
+   PR and report the denied tool. Do not retry through another route.
    Pushing is not on that list and has no MCP equivalent. `push_files` builds
    a new remote commit out of file contents you supply; it does not transfer
    local commits or branch history, so it cannot stand in for `git push`.

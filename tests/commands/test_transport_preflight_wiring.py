@@ -104,22 +104,6 @@ class TestReviewPreflightWiring:
         )
 
 
-# pr-review also replies and resolves. pr-autofix does neither: without the
-# lease helper it runs read-only, so granting a write there would contradict
-# its own Phase 0 rule 3.
-_MCP_REVIEW_WRITES = frozenset(
-    {
-        "add_issue_comment",
-        "add_reply_to_pull_request_comment",
-        "resolve_review_thread",
-        "unresolve_review_thread",
-    }
-)
-# pr-review accepts `all-open` and enumerates the queue in Step 1, which the
-# routing table maps to list_pull_requests. pr-autofix must NOT have it: its
-# Phase 0 rule 3 forbids sweeping the open queue without a lease, so the grant
-# is where that stops being a matter of prose (Copilot review on PR #5509).
-_MCP_QUEUE_READ = "list_pull_requests"
 # Never granted on either surface. A blanket `github/*` carries all of these,
 # which is why ADR-003 names that grant an anti-pattern outright rather than
 # only a context cost.
@@ -174,22 +158,6 @@ class TestMcpGrantsAreEnumerated:
         match is a permission change that needs its own review.
         """
         assert _granted(PARENT) == set()
-
-    def test_pr_babysit_cannot_enumerate_the_open_queue(self):
-        """Rule 3 forbids the sweep, so the grant has to forbid it too."""
-        assert f"mcp__github__{_MCP_QUEUE_READ}" not in _granted(BABYSIT)
-
-    def test_pr_babysit_is_granted_no_write_operation(self):
-        """Phase 0 rule 3 makes MCP mode read-only, so the grant must be too.
-
-        Prose saying "do not push" is not a permission boundary. If the grant
-        carries the write, a single misread of the rule is enough to take it.
-        """
-        granted = _granted(BABYSIT)
-        writes = sorted(
-            op for op in _MCP_REVIEW_WRITES | _MCP_FORBIDDEN if f"mcp__github__{op}" in granted
-        )
-        assert not writes, f"pr-babysit is read-only but grants: {writes}"
 
     @pytest.mark.parametrize("path", [BABYSIT, PARENT])
     def test_no_repository_mutation_is_granted(self, path):

@@ -27,6 +27,16 @@ import check_skill_trigger_resolution
 import skill_size
 
 _SKILLS = _REPO_ROOT / "src" / "claude" / "skills"
+_ABSOLUTE_FLOOR = 20
+
+
+def _minimum_skills() -> int:
+    # Half the skill templates, so a fold that retires a skill moves the floor
+    # with the templates. _ABSOLUTE_FLOOR keeps a broken walk from lowering it to zero.
+    templates = sum(1 for _ in (_REPO_ROOT / "templates" / "skills").glob("*.SKILL.md.tmpl"))
+    return max(_ABSOLUTE_FLOOR, templates // 2)
+
+
 lint = load("skillforge_frontmatter_lint_mirror_under_test", "lint_skill_frontmatter.py")
 
 
@@ -94,7 +104,7 @@ def test_trigger_phrase_extraction_matches_the_gate_on_every_shipped_description
         if lint.trigger_phrases(text) != tuple(check_skill_trigger_resolution.extract_phrases(text))
     ]
 
-    assert len(descriptions) > 90
+    assert len(descriptions) > _minimum_skills()
     assert mismatches == []
 
 
