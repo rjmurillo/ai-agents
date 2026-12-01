@@ -425,20 +425,6 @@ def validate_skill_description_budget(repo_root: Path) -> bool:
     )
 
 
-def validate_agent_description_budget(repo_root: Path) -> bool:
-    """Fail when an agent description passes its cap or the total passes its ceiling.
-
-    ``tests/test_agent_description_budget.py`` asserts the same budget file in
-    CI (``pytest.yml``); running it here catches a regrown description before push.
-    """
-    return _run_workflow_validator(
-        repo_root,
-        "scripts/agent_description_budget.py",
-        "--budget-file",
-        "scripts/agent_description_budget.json",
-    )
-
-
 # import-linter ships a console script and no ``__main__``, so the gate calls the
 # click command through the interpreter running pre_pr. ``--no-cache`` matches the
 # pytest.yml step and the pre-push ``import-boundaries`` job.

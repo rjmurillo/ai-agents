@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from scripts import agent_description_budget as budget
+from scripts.skill_description_budget_cap import fingerprint
 
 _REPO = Path(__file__).resolve().parents[1]
 _LIVE_BUDGET = _REPO / "scripts" / "agent_description_budget.json"
@@ -71,8 +72,8 @@ def test_a_grandfather_entry_in_the_file_does_not_excuse_an_over_cap_agent(
 ) -> None:
     path = _repo(tmp_path, monkeypatch, {"wordy": "y" * (_CAP + 1)}, total=10_000)
     data = json.loads(path.read_text(encoding="utf-8"))
-    fingerprint = budget.cap_check.fingerprint("y" * (_CAP + 1))
-    data["description_cap"]["grandfathered"] = {"wordy": fingerprint}
+    recorded = fingerprint("y" * (_CAP + 1))
+    data["description_cap"]["grandfathered"] = {"wordy": recorded}
     path.write_text(json.dumps(data), encoding="utf-8")
     assert budget.run_budget_file(path) == budget.EXIT_OVER_BUDGET
 

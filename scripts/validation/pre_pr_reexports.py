@@ -44,8 +44,8 @@ from check_template_repo_refs import validate_template_repo_refs
 from check_tmp_worktrees import validate_tmp_worktrees
 from check_unused_arguments import validate_unused_arguments
 from check_worktree_recipes import validate_worktree_recipes
+from checks_agent_budget import validate_agent_description_budget
 from checks_ci_parity import (
-    validate_agent_description_budget,
     validate_agent_skill_doc_review,
     validate_closure_manifest,
     validate_memory_placement,
