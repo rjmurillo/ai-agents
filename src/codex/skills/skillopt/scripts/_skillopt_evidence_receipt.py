@@ -11,6 +11,10 @@ included: a plugin eval session runs them), `cases_sha256` (the manifest
 `served_model`, `served_model_verified`, `ablation`, `runs`, `aggregate_sha256`,
 `gate`, `trust`, `cost_usd`, `judge_model`, `pass_kind`.
 
+An agent receipt (ADR-057 Amendment 2026-12-01 item 3) keeps these fields. Its `skill` holds the
+agent name, `prompt_surface_sha256` hashes the one row `[["<agent>.md", sha256]]`, and
+`skill_tree_sha256` hashes the tracked files of the plugin directory without that agent file.
+
 First-pass rule (ADR-127 decision 9, carried over): the first whole-corpus candidate
 pass after the frozen baseline for one skill tree sets the verdict. A later pass of
 the same tree is diagnostic. A skill edit starts a new first pass with every
@@ -21,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -109,6 +114,40 @@ def prompt_surface_sha256(skill_dir: Path) -> str:
         if parts == ("SKILL.md",) or parts[0] == "references":
             files.append(path)
     return _digest(skill_dir, files)
+
+
+def agent_plugin_dir(agent: str, agent_file: Path) -> Path:
+    """Return the plugin directory of *agent_file*, which must be `src/claude/agents/<agent>.md`.
+
+    The path is checked as written, with no symlink followed: `.claude/agents/<agent>.md` links
+    to the same text and is refused, as is a symlink at the right path.
+    """
+    path = Path(os.path.abspath(agent_file))
+    if not agent or Path(agent).name != agent:
+        raise SkillOptError(f"agent name {agent!r} is not a plain file name")
+    if path.parts[-4:] != ("src", "claude", "agents", f"{agent}.md"):
+        raise SkillOptError(f"--agent-file must be src/claude/agents/{agent}.md, got {agent_file}")
+    if path.is_symlink() or not path.is_file():
+        raise SkillOptError(f"--agent-file {agent_file} is not a regular file")
+    return path.parents[1]
+
+
+def agent_prompt_surface_sha256(agent_file: Path) -> str:
+    """Hash the one agent file as the row `[["<agent>.md", sha256]]`, relative to `agents/`."""
+    return canonical_sha256(
+        [[agent_file.name, hashlib.sha256(agent_file.read_bytes()).hexdigest()]]
+    )
+
+
+def agent_tree_sha256(plugin_dir: Path, agent_file: Path) -> str:
+    """Hash every tracked file of the plugin directory except *agent_file*.
+
+    A case session loads the whole plugin tree, so an edit to a sibling agent or a skill moves
+    this hash and an edit to *agent_file* does not.
+    """
+    skipped = f"agents/{agent_file.name}"
+    files = [p for p in _files(plugin_dir) if p.relative_to(plugin_dir).as_posix() != skipped]
+    return _digest(plugin_dir, files)
 
 
 def build_receipt(fields: dict[str, Any]) -> dict[str, Any]:

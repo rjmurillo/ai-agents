@@ -22,6 +22,9 @@ from _skillopt_evidence import (
 )
 from _skillopt_evidence_receipt import (
     RECEIPT_SCHEMA,
+    agent_plugin_dir,
+    agent_prompt_surface_sha256,
+    agent_tree_sha256,
     build_receipt,
     canonical_sha256,
     check_receipt,
@@ -151,14 +154,27 @@ def _cmd_proposer_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _surface_hashes(args: argparse.Namespace) -> tuple[str, str]:
+    """The prompt surface and tree hashes of a skill directory or of one agent file."""
+    if bool(args.skill_dir) == bool(args.agent_file):
+        raise SkillOptError("pass exactly one of --skill-dir or --agent-file")
+    if args.skill_dir:
+        skill_dir = Path(args.skill_dir)
+        return prompt_surface_sha256(skill_dir), skill_tree_sha256(skill_dir)
+    agent_file = Path(args.agent_file)
+    plugin_dir = agent_plugin_dir(args.skill, agent_file)
+    return agent_prompt_surface_sha256(agent_file), agent_tree_sha256(plugin_dir, agent_file)
+
+
 def _cmd_receipt_write(args: argparse.Namespace) -> int:
     aggregate = _load_object(args.aggregate, "receipt aggregate")
+    surface_sha256, tree_sha256 = _surface_hashes(args)
     receipt = build_receipt(
         {
             "schema": RECEIPT_SCHEMA,
             "skill": args.skill,
-            "prompt_surface_sha256": prompt_surface_sha256(Path(args.skill_dir)),
-            "skill_tree_sha256": skill_tree_sha256(Path(args.skill_dir)),
+            "prompt_surface_sha256": surface_sha256,
+            "skill_tree_sha256": tree_sha256,
             "cases_sha256": args.cases_sha256,
             "split_fingerprint": args.split_fingerprint,
             "base_commit": args.base_commit,
@@ -233,7 +249,11 @@ def add_evidence_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser
 
     p = sub.add_parser("receipt-write", help="write a schema 2 evidence receipt")
     p.add_argument("--skill", required=True)
-    p.add_argument("--skill-dir", required=True, help="skill directory to hash")
+    p.add_argument("--skill-dir", help="skill directory to hash")
+    p.add_argument(
+        "--agent-file",
+        help="agent receipt: src/claude/agents/<name>.md for the agent named by --skill",
+    )
     p.add_argument("--aggregate", required=True, help="stored aggregate-result.json")
     p.add_argument("--gate", required=True, help="JSON from plugin-gate")
     p.add_argument("--trust", required=True, help="JSON of the trust block")
