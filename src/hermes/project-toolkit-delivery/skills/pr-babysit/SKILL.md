@@ -51,7 +51,7 @@ auto-merge arm, a merge, or a push.
 |---------|-------|
 | `babysit this PR`, `watch this PR` | The Process below, one watcher |
 | `pr-autofix` | `references/pr-autofix.md`, all open PRs, merge only when the request allows it |
-| `monitor open prs` | `references/pr-autofix.md`, all open PRs, triage only: arm no auto-merge and merge nothing |
+| `monitor open prs` | `references/pr-autofix.md`, all open PRs, tier actions apply, but arm no auto-merge and merge nothing. The gate still disarms auto-merge on a PR that is not provably ready |
 | `autofix this pr` | `references/pr-autofix.md`, single-PR mode on the current branch's open PR |
 | `auto-merge ready prs` | `references/pr-autofix.md`, Tier 1 only |
 | `address pr feedback` | `references/pr-autofix.md`, Tier 3 and 4 thread lifecycle |

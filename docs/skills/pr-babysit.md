@@ -31,10 +31,10 @@ The argument is a PR number or URL. `--until` is `ready` (default), `green`, or 
 For many PRs, name the operation:
 
 ```text
-/project-toolkit:pr-babysit pr-autofix 1234
+/project-toolkit:pr-babysit pr-autofix
 ```
 
-The argument after `pr-autofix` is a pull request or a mode. With no argument the skill triages every open PR. For each PR it classifies a tier, checks the live state, acts, and reports. It stops and hands the PR to a human when a gate says so. In a checkout of this repository, drop the prefix: `/pr-babysit pr-autofix 1234`. The skill reads [`references/pr-autofix.md`](../../src/claude/skills/pr-babysit/references/pr-autofix.md) in full before it acts.
+The skill triages every open PR. For each PR it classifies a tier, checks the live state, acts, and reports. It stops and hands the PR to a human when a gate says so. To work one PR, check out its branch and name `autofix this pr`: `/project-toolkit:pr-babysit autofix this pr`. The route takes the current branch's open PR. A PR number after `pr-autofix` does not narrow the run. In a checkout of this repository, drop the prefix: `/pr-babysit pr-autofix`. The skill reads [`references/pr-autofix.md`](../../src/claude/skills/pr-babysit/references/pr-autofix.md) in full before it acts.
 
 ## What you get
 
