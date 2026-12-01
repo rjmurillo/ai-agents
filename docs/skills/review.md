@@ -7,7 +7,7 @@ Reviews your branch or pull request before merge. It runs a spec-compliance gate
 - You finished `/test` and want a verdict before you merge.
 - You want the diff checked against the spec or the PR's acceptance criteria.
 - You want a quick pre-push quality check on working changes, taste lints, a golden principles scan, or a check for security-critical files. See [Folded skills](#folded-skills).
-- Trigger phrases: `/review` (optionally followed by a branch or PR), `review before merge`, `run the pre-push quality gate`, `run taste lints`, `scan golden principles`.
+- Trigger phrases: `/review` (optionally followed by a branch or PR), `review before merge`, `run the pre-push quality gate`, `full pre-push review`, `run taste lints`, `scan golden principles`.
 
 ## When not to use it
 
@@ -113,7 +113,7 @@ Judges your working changes on six PR quality axes (security, QA, analyst, archi
 
 - You want one pre-push verdict across all six axes.
 - You want one axis only, such as a security pass on your diff: ask for the security axis only.
-- You say `run the pre-push quality gate`, `run all the quality gates`.
+- You say `run the pre-push quality gate`, `full pre-push review`, `run all the quality gates`.
 
 #### When not to use it
 
@@ -441,7 +441,7 @@ Four skills that `review` already routed to are now procedures inside it. The sk
 
 | Former skill | Now | Say |
 | --- | --- | --- |
-| `pr-quality` | `resources/pr-quality.md` | `run the pre-push quality gate` |
+| `pr-quality` | `resources/pr-quality.md` | `run the pre-push quality gate`, `full pre-push review` |
 | `security-detection` | `resources/security-detection.md` | `did I touch security-critical files` (autoplan routes it to `review`) |
 | `taste-lints` | `resources/taste-lints.md` | `run taste lints` |
 | `golden-principles` | `resources/golden-principles.md` | `scan golden principles` |

@@ -22,6 +22,8 @@ metadata:
     user-facing: true
     intents:
       - run all the quality gates
+      - full pre-push review
+      - pre-push quality gate
       - gate before push
 ---
 
@@ -29,14 +31,14 @@ metadata:
 
 Review: $ARGUMENTS
 
-If no argument, review the current branch diff against the base branch. Detect the base branch from `gh pr view --json baseRefName` or fall back to `main`.
+If no argument, review the current branch diff against the base branch (`gh pr view --json baseRefName`, else `main`).
 
 ## Triggers
 
 | Trigger Phrase | Operation |
 |----------------|-----------|
-| `/review`, or "review before merge" | Run the Stage-1 spec-compliance gate, then the Stage-2 review against the current branch diff, or the branch or PR named after it |
-| `run the pre-push quality gate` | Follow resources/pr-quality.md |
+| `/review`, or "review before merge" | Run the Stage-1 spec-compliance gate, then Stage 2, on the current branch diff or the named branch or PR |
+| `run the pre-push quality gate`, or "full pre-push review" | Follow resources/pr-quality.md |
 | `run taste lints` | Follow resources/taste-lints.md |
 | `scan golden principles` | Follow resources/golden-principles.md |
 | `did I touch security-critical files` | Follow resources/security-detection.md |
