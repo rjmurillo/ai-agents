@@ -1,15 +1,16 @@
 """Every xdist worker must deselect the same tests (issue #6747).
 
-testmon 2.2.0 lets each xdist worker read ``.testmondata`` on its own and decide
-which files and tests to skip, and in what order to run the rest. When another
-pytest process saves records to that file while the workers start, an early and
-a late worker disagree. xdist then stops the partition with "Different tests
-were collected" before any test runs.
+testmon before 2.3.1 lets each xdist worker read ``.testmondata`` on its own and
+decide which files and tests to skip, and in what order to run the rest. When
+another pytest process saves records to that file while the workers start, an
+early and a late worker disagree. xdist then stops the partition with
+"Different tests were collected" before any test runs. testmon 2.3.1 fixed this
+upstream: a worker takes the controller's selection and reads nothing.
 
 ``scripts.validation.testmon_scoped_sync`` sends the controller's read to each
 worker, so there is one decision. These tests cover the pure helpers, the two
-hooks with fakes, and a replay with real xdist and testmon: the control without
-the plugin fails with the xdist error, the run with it passes.
+hooks with fakes, and a replay with real xdist and testmon. The replay passes
+with the plugin, and without it on testmon 2.3.1 or later.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ import sys
 import time
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -81,8 +82,13 @@ class _Node:
             self.workerinput = workerinput
 
 
+def _typed(config: _Config):
+    # The fake has no rootpath on purpose: a real one would start the corpus reselection.
+    return cast("Any", config)
+
+
 def _controller(select: _Select | None) -> sync._SelectionBroadcast:
-    return sync._SelectionBroadcast(_Config(select))
+    return sync._SelectionBroadcast(_typed(_Config(select)))
 
 
 def test_payload_is_sorted_plain_lists() -> None:
@@ -166,34 +172,34 @@ def test_worker_adopts_the_controller_choice_over_its_own_read() -> None:
     select = _Select(["local.py"], ["local.py::t"])
     payload = {"files": ["a.py"], "tests": ["b.py::t"]}
     config = _Config(select, {sync.WORKERINPUT_KEY: payload})
-    sync._SelectionBroadcast(config).pytest_sessionstart(object())
+    sync._SelectionBroadcast(_typed(config)).pytest_sessionstart(object())
     assert select.deselected_files == frozenset({"a.py"})
     assert select.deselected_tests == frozenset({"b.py::t"})
 
 
 def test_worker_without_a_payload_keeps_testmon_default() -> None:
     select = _Select(["local.py"], ["local.py::t"])
-    sync._SelectionBroadcast(_Config(select, {})).pytest_sessionstart(object())
+    sync._SelectionBroadcast(_typed(_Config(select, {}))).pytest_sessionstart(object())
     assert select.deselected_files == ["local.py"]
     assert select.deselected_tests == ["local.py::t"]
 
 
 def test_controller_session_start_changes_nothing() -> None:
     select = _Select(["local.py"], [])
-    sync._SelectionBroadcast(_Config(select)).pytest_sessionstart(object())
+    sync._SelectionBroadcast(_typed(_Config(select))).pytest_sessionstart(object())
     assert select.deselected_files == ["local.py"]
 
 
 def test_worker_without_testmon_selection_is_left_alone() -> None:
     config = _Config(None, {sync.WORKERINPUT_KEY: {"files": [], "tests": []}})
-    sync._SelectionBroadcast(config).pytest_sessionstart(object())
+    sync._SelectionBroadcast(_typed(config)).pytest_sessionstart(object())
 
 
 def test_configure_registers_the_broadcast_once() -> None:
     config = _Config(None)
-    sync.pytest_configure(config)
+    sync.pytest_configure(_typed(config))
     first = config.pluginmanager.get_plugin(sync._BROADCAST_PLUGIN)
-    sync.pytest_configure(config)
+    sync.pytest_configure(_typed(config))
     assert isinstance(first, sync._SelectionBroadcast)
     assert config.pluginmanager.get_plugin(sync._BROADCAST_PLUGIN) is first
 
@@ -312,15 +318,18 @@ def _replay(project: Path, *, plugin: bool) -> tuple[int, str]:
     return _finish(first)
 
 
-def test_control_without_the_plugin_collects_different_tests_per_worker(tmp_path: Path) -> None:
-    """Pins the testmon 2.2.0 behavior the plugin works around (issue #6747).
+def test_testmon_workers_collect_the_same_tests_without_the_plugin(tmp_path: Path) -> None:
+    """Pins the upstream fix for the per-worker read (issue #6747).
 
-    If an upgrade makes this pass, testmon fixed the per-worker read and the
-    deselection broadcast can be removed.
+    Since testmon 2.3.1 an xdist worker skips the database read and takes the
+    controller's selection, so the replay passes with no plugin. testmon 2.2.0
+    and 2.3.0 fail it with "Different tests were collected", which is why
+    pyproject sets 2.3.1 as the floor. A failure here means a testmon release
+    lost the fix, and the broadcast in `testmon_scoped_sync` must stay.
     """
     code, output = _replay(tmp_path, plugin=False)
-    assert code != 0
-    assert "Different tests were collected" in output
+    assert code == 0, output
+    assert "Different tests were collected" not in output
 
 
 def test_the_plugin_makes_every_worker_collect_the_same_tests(tmp_path: Path) -> None:

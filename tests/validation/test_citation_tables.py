@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import time
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.validation import citation_tables
 from scripts.validation.citation_tables import table_row
+from tests.linear_scaling_helpers import assert_linear_growth
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def _rows(text: str) -> list[bool]:
@@ -430,7 +435,36 @@ def test_many_list_items_are_classified_in_linear_time() -> None:
     _assert_linear(lines, len(lines) - 1)
 
 
+def _lazy_under_nesting(scale: int) -> Callable[[], None]:
+    # 375 * scale nested items and 5000 * scale lazy lines; scale 4 is 1500 and 20000.
+    lines = [f"{'  ' * depth}- item {depth}" for depth in range(375 * scale)]
+    lines += ["lazy"] * (5_000 * scale)
+
+    def classify() -> None:
+        # A fresh list per call: table_row keeps the last list it classified, so a
+        # reused list would turn every later call into a lookup.
+        table_row(list(lines), 0)
+
+    return classify
+
+
 def test_lazy_lines_under_deep_nesting_are_classified_in_linear_time() -> None:
-    """A lazy line keeps every open item without walking the item stack."""
-    lines = [f"{'  ' * depth}- item {depth}" for depth in range(1500)]
-    _assert_linear(lines + ["lazy"] * 20_000, 0)
+    """A lazy line keeps every open item without walking the item stack.
+
+    The check compares two input sizes, so a loaded runner or testmon tracing
+    slows both runs alike and the ratio stays put.
+    """
+    assert_linear_growth(_lazy_under_nesting, label="lazy lines under deep nesting")
+
+
+def test_the_lazy_line_check_catches_a_quadratic_item_walk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Negative control: walking the item stack for every line must fail the check."""
+
+    def walking(items: list, indent: int, *, key: Callable) -> int:
+        return sum(1 for item in items if key(item) <= indent)
+
+    monkeypatch.setattr(citation_tables, "bisect_right", walking)
+    with pytest.raises(AssertionError, match="lazy lines under deep nesting grew"):
+        assert_linear_growth(_lazy_under_nesting, repeats=1, label="lazy lines under deep nesting")
