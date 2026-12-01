@@ -1,3 +1,4 @@
+<!-- # taste-lint: ignore file-size -- moved whole from the retired pr-autofix skill template; the guard blocks, tier table, and read-in-full contract must stay in one file -->
 # PR Autofix procedure
 
 This file is the whole multi-PR protocol that `pr-babysit` routes to. Read it
