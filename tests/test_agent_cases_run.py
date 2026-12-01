@@ -336,8 +336,9 @@ def test_a_host_timeout_exits_3_and_logs_the_ceiling(
     timed_out = entry["partial"] and "host timeout" in str(entry["partial_reason"])
     if entry["cost_usd"] != pytest.approx(1.0) or entry["exit_code"] is not None or not timed_out:
         pytest.fail(f"ledger line {entry}, expected a partial 1.0 ceiling and no host exit code")
-    if (tmp_path / "work/stdout.txt").read_text(encoding="utf-8") != "partial":
-        pytest.fail("the partial host output was not kept")
+    kept = (tmp_path / "work/result.timeout.json").exists() == wrote
+    if (tmp_path / "work/stdout.txt").read_text(encoding="utf-8") != "partial" or not kept:
+        pytest.fail("the partial host output or the set-aside result file was not kept")
 
 
 def _no_runner() -> None:

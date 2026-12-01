@@ -211,17 +211,20 @@ def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_ro
         )
     except subprocess.TimeoutExpired as exc:
         # A killed host leaves no result to trust. Keep its output and set any result file aside,
-        # so the ledger line below gets the ceiling and a `--trust` check finds no file (exit 3).
+        # so a `--trust` check finds no file (exit 3). The ledger line below gets the ceiling.
         timed_out = f"host timeout after {exc.timeout:g} s"
         proc = subprocess.CompletedProcess(cmd, EXIT_EXTERNAL, _text(exc.stdout), _text(exc.stderr))
         if (out / "result.json").exists():
-            (out / "result.json").replace(out / "result.timeout.json")
+            try:
+                (out / "result.json").replace(out / "result.timeout.json")
+            except OSError as err:
+                print(f"FAILED: cannot set aside {out / 'result.json'}: {err}", file=sys.stderr)
         print(f"FAILED: {args.skill}: {timed_out}; partial output in {out}", file=sys.stderr)
     (out / "stdout.txt").write_text(proc.stdout, encoding="utf-8")
     (out / "stderr.txt").write_text(proc.stderr, encoding="utf-8")
     result_path = out / "result.json"
     result: dict[str, Any] = {}
-    if result_path.exists():
+    if result_path.exists() and not timed_out:
         result = json.loads(result_path.read_text(encoding="utf-8"))
     per_run, top = sum_costs(result)
     # No result JSON means the spend is unknown. Log the ceiling so the total never undercounts.
