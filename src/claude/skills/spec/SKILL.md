@@ -124,8 +124,8 @@ not the gate.
 Runs when the PRD is ready to formalize, or on `generate spec`,
 `formalize requirements`, or `create requirements/design/tasks`. Read
 `references/spec-generator.md` in full before you write any spec file, then
-follow it. It carries the schema gate, the EARS rules, and the frontmatter
-validator run. Never write frontmatter from memory, and do not report
+follow it. It carries the schema gate and the EARS rules. Never write
+frontmatter from memory, and do not report
 completion until `validate_spec_frontmatter.py` exits 0 on every emitted file.
 Run it from here: the plugin-root token expands in this file, not in the
 reference.

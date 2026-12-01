@@ -257,7 +257,7 @@ Absence of the file does not block `/spec`; the tally is review-only data for th
    - [ ] {file_path}:{line_or_section} -- {what changes}
    ```
 
-   - `{file_path}` is repo-relative (no leading `/`).
+   - `{file_path}` is repo-relative (no leading `/`). For a file inside a bundled skill, write the path relative to the skills directory, as in `review/references/qa.md`.
    - `{line_or_section}` is a line number when known, otherwise a section name in quotes.
    - `{what changes}` is a single phrase, not a full sentence.
    - The `-- ` separator is distinct from standard markdown list conventions in this repo and is machine-parseable for future linting.
