@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -134,21 +133,8 @@ def test_trust_root_copies_the_probe_agent_and_selects_it(tmp_path: Path) -> Non
 
 
 def _argv(tmp_path: Path, *head: str, tail: tuple[str, ...] = ()) -> list[str]:
-    return [
-        *head,
-        "--out",
-        str(tmp_path / "work"),
-        "--max-cost-usd",
-        "1.00",
-        "--judge-model",
-        "haiku",
-        "--stage",
-        "0",
-        "--kind",
-        "trust",
-        "--dry-run",
-        *tail,
-    ]
+    flags = "--max-cost-usd 1.00 --judge-model haiku --stage 0 --kind trust --dry-run".split()
+    return [*head, "--out", str(tmp_path / "work"), *flags, *tail]
 
 
 def test_dry_run_prints_the_guarded_command_and_writes_no_ledger(
@@ -322,24 +308,31 @@ def test_a_trust_pass_exit_code_follows_the_scores_not_the_host(
 
 
 @pytest.mark.parametrize("head", [("--trust",), ("--agent", "qa")], ids=["trust", "agent"])
-def test_a_host_timeout_exits_3_and_writes_no_ledger_line(
+def test_a_host_timeout_exits_3_and_logs_the_ceiling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, head: tuple[str, ...]
 ) -> None:
-    """A timed out host is a host failure, not a wrong-score trust result."""
+    """A timed out host is a host failure, not a wrong-score trust result; its spend is unknown."""
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    runner = _load(f"skills_run_timeout_stub_{head[0][2:]}", "evals/skills/run.py")
+    real = runner.subprocess
 
     def fake_run(cmd: list[str], **kwargs: bool | float | str) -> SimpleNamespace:
-        raise subprocess.TimeoutExpired(cmd, float(kwargs["timeout"]))
+        raise real.TimeoutExpired(cmd, float(kwargs["timeout"]), output=b"partial")
 
-    runner = _load(f"skills_run_timeout_stub_{head[0][2:]}", "evals/skills/run.py")
+    fake = SimpleNamespace(
+        run=fake_run, TimeoutExpired=real.TimeoutExpired, CompletedProcess=real.CompletedProcess
+    )
     monkeypatch.setattr(runner, "LEDGER", tmp_path / "ledger.jsonl")
-    monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
+    monkeypatch.setattr(runner, "subprocess", fake)
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     code = run.main([a for a in _argv(tmp_path, *head) if a != "--dry-run"])
     if code != run.EXIT_EXTERNAL:
         pytest.fail(f"exit {code}, expected {run.EXIT_EXTERNAL}")
-    if (tmp_path / "ledger.jsonl").exists():
-        pytest.fail("a timed out pass wrote a ledger line; the docstring says it writes none")
+    entry = json.loads((tmp_path / "ledger.jsonl").read_text(encoding="utf-8"))
+    if entry["cost_usd"] != pytest.approx(1.0) or entry["exit_code"] is not None:
+        pytest.fail(f"ledger line {entry}, expected the 1.0 ceiling and no host exit code")
+    if (tmp_path / "work/stdout.txt").read_text(encoding="utf-8") != "partial":
+        pytest.fail("the partial host output was not kept")
 
 
 def _no_runner() -> None:

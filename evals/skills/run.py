@@ -146,6 +146,17 @@ def append_ledger(ledger: Path, entry: dict[str, Any]) -> dict[str, Any]:
     return entry
 
 
+def _text(data: str | bytes | None) -> str:
+    """Decode the output a `TimeoutExpired` holds; on POSIX it is bytes or None.
+
+    Returns:
+        The text, or an empty string.
+    """
+    if isinstance(data, bytes):
+        return data.decode("utf-8", errors="replace")
+    return data or ""
+
+
 def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_root) -> int:
     """Run one pass. *build* makes the scratch root; the cost line goes to `LEDGER`.
 
@@ -187,15 +198,22 @@ def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_ro
     if args.dry_run:
         return EXIT_OK
     started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    proc = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=PASS_TIMEOUT_SECONDS,
-        check=False,
-    )
+    timed_out = None
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=PASS_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        # Keep the partial output. The ledger line below gets the ceiling and no host exit code.
+        timed_out = f"host timeout after {exc.timeout:g} s"
+        proc = subprocess.CompletedProcess(cmd, EXIT_EXTERNAL, _text(exc.stdout), _text(exc.stderr))
+        print(f"FAILED: {args.skill}: {timed_out}; partial output in {out}", file=sys.stderr)
     (out / "stdout.txt").write_text(proc.stdout, encoding="utf-8")
     (out / "stderr.txt").write_text(proc.stderr, encoding="utf-8")
     result_path = out / "result.json"
@@ -223,8 +241,8 @@ def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_ro
             "cost_usd": cost,
             "reported_cost_usd": top,
             "partial": bool(result.get("partial", not result)),
-            "partial_reason": result.get("partialReason"),
-            "exit_code": proc.returncode,
+            "partial_reason": result.get("partialReason") or timed_out,
+            "exit_code": None if timed_out else proc.returncode,
             "served_model": None,
             "note": args.note,
         },

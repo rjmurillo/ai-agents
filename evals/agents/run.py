@@ -14,11 +14,12 @@ The cost line goes to `evals/skills/ledger.jsonl`, the one ledger for every migr
 
 A healthy `--trust` pass makes the host exit 1, because the known-bad case must fail. So the
 `--trust` exit code comes from `<out>/result.json`: 0 when the oracle scores 1 and the known-bad
-case scores 0, 1 for other scores, 3 when the file is missing or partial. A host timeout exits 3
-and logs no cost. The runner reads the file first for the cost, so a file that is not JSON stops
-the runner with a traceback before this check. A `--trust` pass refuses an `--out` that already
-holds `result.json`, because the check must read the file of this pass. An `--agent` pass has no
-such check: its exit code is the host result, and it does not prove the host selected the agent.
+case scores 0, 1 for other scores, 3 when the file is missing or partial. The runner reads the
+file first for the cost, so a file that is not JSON stops the runner with a traceback before
+this check. A `--trust` pass refuses an `--out` that already holds `result.json`, because the
+check must read the file of this pass. An `--agent` pass has no such check: its exit code is the
+host result, and it does not prove the host selected the agent. A host timeout exits 3 on both
+passes, and the runner logs the ceiling as the cost, because the spend is unknown.
 
 Write `--out` and `--dry-run` in full. The runner accepts a unique prefix of an option name, but
 this wrapper reads `--out`, `--dry-run`, and `--skill` by full name, so it refuses a prefix of
@@ -33,7 +34,6 @@ import importlib.util
 import json
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from functools import partial
@@ -248,13 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     runner.REPO = REPO
     label = f"agent:{TRUST_AGENT if args.trust else args.agent}"
     build = build_trust_root if args.trust else partial(build_agent_root, agent=args.agent)
-    try:
-        code = int(runner.main(["--skill", label, *rest], build=build))
-    except subprocess.TimeoutExpired as exc:
-        # The runner does not catch its host timeout. Exit 3, the host-failure code, so a timed
-        # out `--trust` pass does not read as wrong scores (exit 1).
-        print(f"FAILED: the host passed its {exc.timeout:g} s timeout", file=sys.stderr)
-        return EXIT_EXTERNAL
+    code = int(runner.main(["--skill", label, *rest], build=build))
     if result is None or code == EXIT_CONFIG:
         return code
     return trust_exit(result)
