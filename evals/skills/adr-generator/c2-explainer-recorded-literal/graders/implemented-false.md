@@ -1,7 +1,7 @@
 ---
-type: "regex"
-arm: "both"
-target: "files"
-pattern: "^implemented:[ \\t]*false\\s*$"
-flags: "m"
+type: tool_used
+arm: both
+tool: Write
+input_match: implemented:[ ]*false
+min: 1
 ---

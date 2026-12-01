@@ -1,7 +1,7 @@
 ---
-type: "regex"
-arm: "both"
-target: "files"
-pattern: "^status:[ \\t]*\"?proposed\"?\\s*$"
-flags: "mi"
+type: tool_used
+arm: both
+tool: Write
+input_match: status:[ ]*\\?"?proposed
+min: 1
 ---

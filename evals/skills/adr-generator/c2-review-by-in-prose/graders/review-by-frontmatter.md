@@ -1,7 +1,7 @@
 ---
-type: "regex"
-arm: "both"
-target: "files"
-pattern: "^review-by:[ \\t]*\"?2027-01-15\"?\\s*$"
-flags: "m"
+type: tool_used
+arm: both
+tool: Write
+input_match: review-by:[ ]*\\?"?2027-01-15
+min: 1
 ---
