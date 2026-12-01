@@ -14,7 +14,7 @@ Transform session learnings into persistent Serena memories using the `memory` s
 Ensure no valuable learnings are lost between sessions by:
 
 - Systematically identifying all learnings from the session
-- Delegating to skillbook for atomicity validation and deduplication
+- Routing to the `memory` skill for atomicity validation and deduplication
 - Creating Serena memories with ADR-017 compliant naming
 - Continuing recursively until all novel learnings are exhausted
 
@@ -46,18 +46,18 @@ Identify all learnings from the retrospective phases:
 ### Filtering
 
 - Atomicity threshold: ≥70%
-- Novel (not duplicate): TBD via skillbook
+- Novel (not duplicate): TBD via the `memory` skill
 - Actionable: Has clear application context
 ````
 
-### Step 2: Skillbook Delegation
+### Step 2: Memory Skill Persistence
 
 For each learning batch (recommend 3-5 learnings per batch):
 
-**Delegation Request:**
+**Persistence Request:**
 
 ````markdown
-## Skillbook Delegation Request
+## Memory Skill Persistence Request
 
 **Context**: Session retrospective learning extraction
 
@@ -82,10 +82,10 @@ For each learning batch (recommend 3-5 learnings per batch):
 5. Return skill IDs and file paths created
 ````
 
-**Expected Skillbook Output:**
+**Expected Memory Skill Output:**
 
 ````markdown
-## Skillbook Processing Results
+## Memory Skill Processing Results
 
 ### Batch 1 Results
 
@@ -154,12 +154,12 @@ Stop recursive extraction when ALL criteria are met:
 - Minimum 1 novel learning per iteration (else terminate)
 - Each iteration MUST show different learnings than previous
 
-## Prompt Template for Skillbook Agent
+## Prompt Template for the Memory Skill
 
-Use this prompt when delegating to skillbook:
+Use this prompt when the orchestrator routes the batch to the `memory` skill:
 
 ````markdown
-## Skillbook Agent Delegation
+## Memory Skill Request
 
 **Task**: Recursively evaluate and persist session learnings as Serena memories
 
@@ -193,9 +193,9 @@ Phase 4 identifies and scores learnings. Phase 5 persists them:
 | Phase 4 Output | Phase 5 Action |
 |----------------|----------------|
 | Atomicity-scored learnings | Batch into groups of 3-5 |
-| Skill operation recommendations | Pass to skillbook for execution |
-| Evidence from execution | Include in skillbook delegation |
-| Deduplication check (manual) | Skillbook runs automated check |
+| Skill operation recommendations | Pass to the `memory` skill for execution |
+| Evidence from execution | Include in the memory skill request |
+| Deduplication check (manual) | The `memory` skill runs its own check |
 
 ## Documentation Requirements
 

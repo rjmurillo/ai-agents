@@ -534,7 +534,7 @@ Installed plugins:
 
 `copilot skill list` prints a `Plugin skills:` heading, then one line per skill. The first is `adr-generator`.
 
-The Copilot tree has one skill fewer than the Claude tree. It omits `merge-resolver`. It holds 24 agents and 15 instruction files, and registers no hooks (ADR-097). The install output confirms the 104 skills. We did not list agents from the host.
+The Copilot tree has one skill fewer than the Claude tree. It omits `merge-resolver`. It held 29 agents and 15 instruction files when we ran this install, and registers no hooks (ADR-097). The install output confirms the 104 skills. We did not list agents from the host.
 
 Not run: asking an agent a question with `copilot --agent analyst --prompt "Hello, are you available?"`. That needs a signed-in session. See [Verify Installation](../installation.md#verify-installation).
 

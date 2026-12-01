@@ -63,10 +63,8 @@ Each gets `evals/<agent>-agent-spike/` with `README.md`, `fixtures/README.md`, `
 | memory | Memory write atomicity, retrieval relevance, cross-session continuity |
 | milestone-planner | Milestone decomposition quality, dependency capture, AC clarity |
 | orchestrator | Routing correctness, handoff fidelity, synthesis quality |
-| quality-auditor | Grade accuracy across domains, gap-tracking recall |
 | retrospective | Pattern extraction quality, atomicity scoring, learning-matrix coverage |
 | roadmap | Outcome-focus, RICE/KANO application, strategic-drift detection |
-| skillbook | Skill quality gates, dedup detection, atomicity rejection |
 | spec-generator | EARS adherence, three-tier completeness, traceability |
 | task-decomposer | Atomicity, AC presence, DoD clarity, dependency sequencing |
 
