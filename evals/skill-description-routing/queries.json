@@ -185,8 +185,6 @@
 {"id": "modernize:verbatim", "skill": "modernize", "kind": "verbatim", "query": "modernize this PR"},
 {"id": "modernize:close", "skill": "modernize", "kind": "close", "query": "PR 1204 is eight months stale; before rebasing, decide whether the idea still belongs, should be reworked, or should be closed."},
 {"id": "modernize:paraphrase", "skill": "modernize", "kind": "paraphrase", "query": "This old branch has aged out against main. Check if the change is still wanted and end with a clear verdict to update, redo, or drop it."},
-{"id": "negotiation:close", "skill": "negotiation", "kind": "close", "query": "I got a job offer at 285k base plus equity; compare it against my current comp and draft a counter-proposal."},
-{"id": "negotiation:paraphrase", "skill": "negotiation", "kind": "paraphrase", "query": "The vendor quoted 40 percent above what we expected; figure out the value gap, whether to walk away, and write our reply."},
 {"id": "observability:verbatim", "skill": "observability", "kind": "verbatim", "query": "query agent logs"},
 {"id": "observability:close", "skill": "observability", "kind": "close", "query": "Search the agent event logs for errors from the last run and trace the decisions leading up to them."},
 {"id": "observability:paraphrase", "skill": "observability", "kind": "paraphrase", "query": "Our agent runs got slower; mine the structured JSONL traces to see where the time goes."},

@@ -50,7 +50,6 @@
  "memory-search",
  "merge-resolver",
  "metrics",
- "negotiation",
  "orphan-ref-validator",
  "panning-for-gold",
  "pipeline-validator",
