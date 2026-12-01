@@ -151,13 +151,14 @@ class Harness:
         )
 
     def run(
-        self, command: str | None = None, prompt: str = PROMPT
+        self, command: str | None = None, prompt: str = PROMPT, stdin: str | None = None
     ) -> subprocess.CompletedProcess[str]:
+        # ``stdin`` replaces the prompt payload when given.
         return subprocess.run(
             ["bash", "-c", command or self.command],
             cwd=self._workdir,
             env=self.env(),
-            input=self.payload(prompt),
+            input=self.payload(prompt) if stdin is None else stdin,
             capture_output=True,
             encoding="utf-8",
             errors="replace",

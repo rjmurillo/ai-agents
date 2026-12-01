@@ -24,7 +24,10 @@ from __future__ import annotations
 import json
 import os
 import sys
-from typing import TextIO
+from typing import TYPE_CHECKING, TextIO
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 HOOK_NAME = "skill-route-hint"
 EVENT = "UserPromptSubmit"
@@ -45,24 +48,28 @@ HINT = (
 )
 
 
-def _opted_out(env: os._Environ[str] | dict[str, str]) -> bool:
+def _opted_out(env: Mapping[str, str]) -> bool:
     return env.get(OPT_OUT_ENV, "").strip().lower() in OPT_OUT_VALUES
 
 
 def _prompt_from(stdin: TextIO) -> str:
-    """Return the submitted prompt, or an empty string on any bad input."""
+    """Read the submitted prompt from the hook payload.
+
+    Returns:
+        The stripped prompt, or an empty string on any bad input.
+    """
     try:
-        payload = json.loads(stdin.read())
-    except (OSError, ValueError):
+        return json.load(stdin)["prompt"].strip()
+    except (OSError, ValueError, RecursionError, KeyError, TypeError, AttributeError):
         return ""
-    if not isinstance(payload, dict):
-        return ""
-    prompt = payload.get("prompt")
-    return prompt.strip() if isinstance(prompt, str) else ""
 
 
-def run(stdin: TextIO, stdout: TextIO, env: os._Environ[str] | dict[str, str]) -> int:
-    """Print the hint for a plain prompt. Print nothing otherwise."""
+def run(stdin: TextIO, stdout: TextIO, env: Mapping[str, str]) -> int:
+    """Print the hint for a plain prompt. Print nothing otherwise.
+
+    Returns:
+        Always 0.
+    """
     if _opted_out(env):
         return 0
     prompt = _prompt_from(stdin)
@@ -75,10 +82,14 @@ def run(stdin: TextIO, stdout: TextIO, env: os._Environ[str] | dict[str, str]) -
 
 
 def main() -> int:
-    """Entry point. Any internal error exits 0 with no hint."""
+    """Entry point. An output failure exits 0 with no hint.
+
+    Returns:
+        Always 0.
+    """
     try:
         return run(sys.stdin, sys.stdout, os.environ)
-    except Exception as exc:  # fail-open: a crashing hook must not erase a prompt
+    except OSError as exc:  # fail-open: a closed stdout must not erase a prompt
         print(f"[WARNING] {HOOK_NAME} error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 0
 
