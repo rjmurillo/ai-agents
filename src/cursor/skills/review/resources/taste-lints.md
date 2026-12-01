@@ -75,7 +75,7 @@ Skills exceeding 500 lines need progressive disclosure refactoring.
 
 | Script | Platform | Usage |
 |--------|----------|-------|
-| `scripts/taste_lints.py` | Python 3.11+ | Scan staged files, diff scopes, directories, or explicit files for taste invariant violations |
+| `taste_lints.py` | Python 3.11+ | Scan staged files, diff scopes, directories, or explicit files for taste invariant violations |
 
 ```bash
 # Scan staged files

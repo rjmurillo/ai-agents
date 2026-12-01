@@ -1,6 +1,7 @@
 """Pin the pr-quality base-ref input check (maintainer decision D2).
 
-The procedure is prose, so these tests read the folded resource `review/resources/pr-quality.md`. They extract
+The procedure is prose, so these tests read the folded resource
+`review/resources/pr-quality.md`. They extract
 the allowlist the skill states and run real inputs through it, and they pin
 the steps that keep a refused or unresolved base out of a shell.
 """

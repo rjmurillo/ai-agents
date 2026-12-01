@@ -16,13 +16,13 @@ skills: `golden-principles`, `memory-enhancement`, `session-init`, and
 `guard-maturity`. This PR repairs the first two; the other two are out
 of scope here. This module pins the two it repairs:
 
-- `.claude/skills/review/resources/golden-principles.md:138-140` linked
+- `golden-principles/SKILL.md` (now `review/resources/golden-principles.md`), lines 138-140, linked
   `.agents/governance/golden-principles.md`,
   `.claude/skills/review/resources/taste-lints.md`, and
   `.claude/skills/quality-grades/SKILL.md` as if those paths were
   repo-root-relative. Resolved from the file's own directory
   (`.claude/skills/golden-principles/`, before the fold into `review`), none of the three existed.
-- `.claude/skills/memory-enhancement/SKILL.md:319-320` linked
+- `memory-enhancement/SKILL.md`, lines 319-320, linked
   `../../.project-toolkit/architecture/ADR-007-...` and `ADR-038-...`, one `../`
   short of the depth needed to reach the repo root from
   `.claude/skills/memory-enhancement/` (three levels, not two).
@@ -117,21 +117,25 @@ class TestGoldenPrinciplesCrossReferences:
 
     SKILL_MD = _REPO_ROOT / ".claude" / "skills" / "review" / "resources" / "golden-principles.md"
 
-    def test_golden_principles_document_citation_resolves_repo_root_relative(self):
-        # Now a backtick path citation, not a Markdown link (the .agents/
-        # escape cannot be a depth-correct link; see module docstring).
-        # Resolved against the repo root, not this file's dir.
-        line = _line_with(self.SKILL_MD, "Cross-References", "golden-principles.md")
-        paths = _backtick_paths_in(line)
-        assert paths, f"expected a backtick-quoted path on: {line!r}"
-        resolved = (_REPO_ROOT / paths[0]).resolve()
-        assert resolved.is_file(), f"{paths[0]!r} does not resolve to a real file: {resolved}"
+    def test_golden_principles_document_citation_names_a_real_constant(self):
+        # The resource names the governance document through the scanner's
+        # GOVERNANCE_DOC constant, not a path: the portability ratchet bars an
+        # upstream path from shipped prose. The constant must resolve against
+        # the repo root, where the scanned repository keeps the document.
+        line = _line_with(self.SKILL_MD, "Cross-References", "Golden Principles Document")
+        assert "GOVERNANCE_DOC" in line
+        core = _REPO_ROOT / "src" / "claude" / "skills" / "review" / "scripts"
+        source = (core / "scan_principles_core.py").read_text(encoding="utf-8")
+        match = re.search(r'^GOVERNANCE_DOC\s*=\s*"([^"]+)"', source, re.MULTILINE)
+        assert match, "GOVERNANCE_DOC constant not found in scan_principles_core.py"
+        resolved = (_REPO_ROOT / match.group(1)).resolve()
+        assert resolved.is_file(), f"{match.group(1)!r} does not resolve to a real file: {resolved}"
         assert resolved.name == "golden-principles.md"
 
     def test_golden_principles_document_is_not_a_markdown_link(self):
         # Regression guard: converting this back to `[text](path)` would
         # reintroduce the exact depth-mismatch bug this fix avoids.
-        line = _line_with(self.SKILL_MD, "Cross-References", "golden-principles.md")
+        line = _line_with(self.SKILL_MD, "Cross-References", "Golden Principles Document")
         assert _links_in(line) == []
 
     def test_taste_lints_link_resolves(self):

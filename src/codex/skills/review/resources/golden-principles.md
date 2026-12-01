@@ -3,8 +3,6 @@
 Scan the repository for violations of mechanically enforced golden principles.
 Produces remediation instructions that agents can act on directly.
 
-<!-- vendor-portability: declared. This skill enforces GP-001 through GP-008 defined in .agents/governance/golden-principles.md and cites that document plus .claude/skills/ siblings. The governance file is the upstream rule source; a vendored install without it loses the canonical principle text, while the bundled scanner still applies its built-in GP-003 through GP-006 checks against the consumer's files. GP-001 reports only a warning in a repository without that file, because it enforces this repository's own ADR-042. GP-002 is enforced elsewhere, not by this scanner. -->
-
 Inspired by [OpenAI Harness Engineering](https://openai.com/index/harness-engineering/):
 
 > "We started encoding what we call 'golden principles' directly into the repository
@@ -83,7 +81,7 @@ GP-002, GP-007, GP-008 are enforced by existing tools (git hooks, taste-lints).
 ### Repository opt-in for GP-001
 
 GP-001 is a repository policy, not a code check. It is an error when the
-scanned repository has `.agents/governance/golden-principles.md` at its root.
+scanned repository has its golden-principles governance document at the path `GOVERNANCE_DOC` names in `scan_principles_core.py`.
 A `--diff-scope` scan also counts that file at the base commit, so a branch
 cannot exempt itself by deleting it. Without the file, a new `.sh` or `.bash`
 file is a warning with an advisory remediation, and the scan exits 0. The JSON output reports the state as
@@ -101,7 +99,7 @@ file is a warning with an advisory remediation, and the scan exits 0. The JSON o
 
 | Script | Purpose | Exit codes |
 |---|---|---|
-| `scripts/scan_principles.py` | Scan a path (repo, directory, or diff scope) for GP-001..GP-006 violations and emit AGENT_REMEDIATION blocks. Supports `--directory`, `--diff-scope`, `--rules`, `--format`, `--output`. | `0` no violations; `10` violations detected; `1` tool error (bad arguments, file not found). |
+| `scan_principles.py` | Scan a path (repo, directory, or diff scope) for GP-001..GP-006 violations and emit AGENT_REMEDIATION blocks. Supports `--directory`, `--diff-scope`, `--rules`, `--format`, `--output`. | `0` no violations; `10` violations detected; `1` tool error (bad arguments, file not found). |
 
 ## Suppression
 
@@ -137,6 +135,6 @@ echo "exit=$?"   # 0 = clean, 10 = violations found, 1 = tool error
 
 ## Cross-References
 
-- Golden Principles Document: `.agents/governance/golden-principles.md`
+- Golden Principles Document: the path `GOVERNANCE_DOC` names in `scan_principles_core.py`
 - [Taste Lints](taste-lints.md) for GP-007, GP-008
 - [Quality Grades](../../quality-grades/SKILL.md) for domain-level grading

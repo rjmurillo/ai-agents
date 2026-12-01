@@ -19,6 +19,7 @@ from scripts.testing.mutation_workspace import (
     EXIT_BLOCKED,
     EXIT_OK,
     MutationWorkspaceError,
+    apply_mutant,
     check_markers,
     isolated_mutation_worktree,
     marker_directory,
@@ -484,3 +485,17 @@ def test_pre_push_runs_mutation_safety_before_validation() -> None:
     assert names.index("mutation-safety") < names.index("push-ref-staleness")
     job = next(item for item in jobs if item.get("name") == "mutation-safety")
     assert job["run"].endswith("scripts.testing.mutation_workspace check")
+
+
+def test_apply_mutant_replaces_the_single_match() -> None:
+    assert apply_mutant(b"a = 1\nb = 2\n", b"b = 2", b"b = 3") == b"a = 1\nb = 3\n"
+
+
+def test_apply_mutant_refuses_a_missing_pattern() -> None:
+    with pytest.raises(ValueError, match="PATTERN-AMBIGUOUS: pattern not found"):
+        apply_mutant(b"a = 1\n", b"b = 2", b"b = 3")
+
+
+def test_apply_mutant_refuses_a_repeated_pattern() -> None:
+    with pytest.raises(ValueError, match="pattern appears 2 times"):
+        apply_mutant(b"x\nx\n", b"x", b"y")

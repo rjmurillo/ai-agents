@@ -8,15 +8,8 @@ review-by: 2026-07-11
 
 Five principles for object-oriented design that promote maintainability and flexibility.
 
-## Overview
-
-| Principle | One-liner |
-|-----------|-----------|
-| Single Responsibility (SRP) | A class should have one reason to change |
-| Open-Closed (OCP) | Open for extension, closed for modification |
-| Liskov Substitution (LSP) | Subtypes must be substitutable for base types |
-| Interface Segregation (ISP) | Many specific interfaces over one general interface |
-| Dependency Inversion (DIP) | Depend on abstractions, not concretions |
+The one-line summaries and the principle-to-quality mapping live in the
+[SOLID reference of quality-grades](../../quality-grades/references/solid-principles.md).
 
 ## Single Responsibility (SRP)
 
@@ -57,16 +50,6 @@ Traditional: `BusinessLogic -> Database`
 Inverted: `BusinessLogic -> IRepository <- Database`
 
 Achieve through interface definitions, constructor injection, and DI containers.
-
-## SOLID and Code Qualities
-
-| Principle | Supports |
-|-----------|----------|
-| SRP | Cohesion |
-| OCP | Encapsulation, Low Coupling |
-| LSP | Encapsulation, Testability |
-| ISP | Cohesion |
-| DIP | Low Coupling, Encapsulation |
 
 ## Reference
 

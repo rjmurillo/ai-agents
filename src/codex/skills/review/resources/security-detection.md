@@ -86,14 +86,14 @@ No infrastructure/security files detected.
 
 - CI/CD workflows (`.github/workflows/*`)
 - Git hook configuration (`{lefthook,.lefthook,lefthook-local,.lefthook-local}.{yml,yaml,json,jsonc,toml}`, `.config/{lefthook,lefthook-local}.{yml,yaml,json,jsonc,toml}`, `.husky/*`)
-- Git hook policy (`scripts/validation/git_hook_policy.py`, `scripts/validation/adr_debate_evidence.py`)
+- Git hook policy (`git_hook_policy.py`, `adr_debate_evidence.py`)
 - Authentication code (`**/Auth/**`, `**/Security/**`)
 - Environment files (`*.env*`)
 - Credentials and keys (`*.pem`, `*.key`, `*secret*`)
 
 ### High (Review Recommended)
 
-- Build scripts (`build/**/*.ps1`, `scripts/**/*.sh`)
+- Build scripts (PowerShell files under the build directory, shell files under the scripts directory)
 - Container configs (`Dockerfile*`, `docker-compose*`)
 - API controllers (`**/Controllers/**`)
 - App configuration (`appsettings*.json`)
@@ -184,8 +184,6 @@ After running security detection:
 
 Backticked paths below are in the `rjmurillo/ai-agents` repository. They do not ship with this skill; a consumer install cannot resolve them.
 
-- `.project-toolkit/security/infrastructure-file-patterns.md`. Infrastructure file patterns.
-- `.project-toolkit/security/static-analysis-checklist.md`. Security agent capabilities.
-- `docs/orchestrator-routing-algorithm.md`. Orchestrator routing algorithm.
-
-<!-- vendor-portability: declared. This skill cites scripts/validation/git_hook_policy.py and scripts/validation/adr_debate_evidence.py as upstream gate implementations. It also cites .project-toolkit/security/infrastructure-file-patterns.md, .project-toolkit/security/static-analysis-checklist.md, and docs/orchestrator-routing-algorithm.md as background reading. These citations are optional. The detection patterns are self-contained. A vendored install loses context, not capability. -->
+- `infrastructure-file-patterns.md`, in the upstream repository. Infrastructure file patterns.
+- `static-analysis-checklist.md`, in the upstream repository. Security agent capabilities.
+- `orchestrator-routing-algorithm.md`, in the upstream repository. Orchestrator routing algorithm.

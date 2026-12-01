@@ -1,12 +1,5 @@
 # PR Quality Gate
 
-<!-- vendor-portability: contributor-facing pre-push gate for the rjmurillo/ai-agents
-     repo itself. It emits against .agents/schemas/pr-quality-gate-output.schema.json
-     and cites .claude/lib/ai_review_common/verdict.py and
-     .claude/lib/ai_review_common/issue_triage.py as the canonical merge and emoji
-     tables, so its audience is repo contributors, not plugin consumers
-     (ADR-083). -->
-
 Judge your working changes on six quality axes before you push, then merge the
 verdicts into one answer. Each axis applies the criteria file the `review` skill
 owns, so this gate and `/review` judge the same things.
@@ -74,7 +67,7 @@ authoritative. The focus line only orients the read.
 
 ## Verdict Aggregation
 
-Canonical: `.claude/lib/ai_review_common/verdict.py:merge_verdicts`.
+Canonical: `ai_review_common.verdict.merge_verdicts`.
 
 - ANY `CRITICAL_FAIL`, `REJECTED`, `FAIL`, `NEEDS_REVIEW`, or `NON_COMPLIANT` -> Final: **CRITICAL_FAIL**
 - ANY `WARN` or `PARTIAL` (no critical failures) -> Final: **WARN**
@@ -99,7 +92,7 @@ MESSAGE: [One sentence summary]
 ```
 
 Then a fenced JSON block conforming to
-`.agents/schemas/pr-quality-gate-output.schema.json` with `"agent": "<name>"`.
+`pr-quality-gate-output.schema.json` with `"agent": "<name>"`.
 
 With more than one axis, finish with:
 
@@ -114,7 +107,7 @@ With more than one axis, finish with:
 
 **FINAL VERDICT**: [PASS|WARN|UNKNOWN|CRITICAL_FAIL]
 
-Emoji mapping, canonical at `.claude/lib/ai_review_common/issue_triage.py:get_verdict_emoji`:
+Emoji mapping, canonical at `ai_review_common.issue_triage.get_verdict_emoji`:
 PASS and COMPLIANT are a check mark, WARN and PARTIAL a warning sign,
 CRITICAL_FAIL / REJECTED / FAIL / NEEDS_REVIEW / NON_COMPLIANT a cross mark, and
 UNKNOWN a question mark.

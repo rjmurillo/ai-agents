@@ -792,7 +792,8 @@ def adapt_local_axis_verdict(
 
     # golden-principles and taste-lints ship one exit-code contract, stated
     # identically in the Exit Codes tables of
-    # .claude/skills/review/resources/golden-principles.md and .claude/skills/review/resources/taste-lints.md:
+    # .claude/skills/review/resources/golden-principles.md and
+    # .claude/skills/review/resources/taste-lints.md:
     #   | 0 | No violations found |
     #   | 1 | Script error (bad arguments, file not found) |
     #   | 10 | Violations detected |

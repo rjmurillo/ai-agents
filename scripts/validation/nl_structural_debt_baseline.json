@@ -27,7 +27,6 @@
     ".claude/skills/planner/references/strategy-ooda-loop.md|.claude/skills/pre-mortem/references/strategy-ooda-loop.md": 4,
     ".claude/skills/pr-comment-responder/references/workflow.md|.claude/skills/reflect/references/integration-and-design.md": 1,
     ".claude/skills/pr-comment-responder/references/workflow.md|.claude/skills/retrospective/references/diagnosis-and-actions.md": 1,
-    ".claude/skills/quality-grades/references/solid-principles.md|.claude/skills/review/resources/design-solid-principles.md": 3,
     ".claude/skills/reflect/references/integration-and-design.md|.claude/skills/retrospective/references/diagnosis-and-actions.md": 1,
     ".claude/skills/reflect/references/triggers.md|templates/skills/reflect.SKILL.md.tmpl": 2,
     ".claude/skills/review/references/agent-safety.md|.claude/skills/review/references/analyst.md": 32,
