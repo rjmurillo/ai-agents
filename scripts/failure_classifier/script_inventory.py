@@ -38,7 +38,7 @@ class InlineScriptGroup(NamedTuple):
 
     interpreter: str
     body_hash: str
-    count: int
+    count: int  # type: ignore[assignment]
     sample: str
     first_index: int
 
@@ -229,8 +229,9 @@ def _code_tool_input(event: FailureEvent) -> tuple[str, str] | None:
         return None
     fields = data if isinstance(data, dict) else {}
     language, code = fields.get("language"), fields.get("code")
-    is_text = isinstance(language, str) and isinstance(code, str)
-    return (language.strip().lower(), code) if is_text else None
+    if not (isinstance(language, str) and isinstance(code, str)):
+        return None
+    return language.strip().lower(), code
 
 
 def _command_text(event: FailureEvent) -> str:

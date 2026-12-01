@@ -210,8 +210,8 @@ class WorkaroundCandidate(NamedTuple):
     error: str
     succeeded: str
     kind: str
-    count: int = 1
-    index: int = 0
+    count: int = 1  # type: ignore[assignment]
+    index: int = 0  # type: ignore[assignment]
 
 
 def _tokens(text: str) -> frozenset[str]:
@@ -463,8 +463,8 @@ class UnmarkedFailure(NamedTuple):
 
     command: str
     line: str
-    count: int = 1
-    index: int = 0
+    count: int = 1  # type: ignore[assignment]
+    index: int = 0  # type: ignore[assignment]
 
 
 def unmarked_failures(events: Iterable[FailureEvent]) -> list[UnmarkedFailure]:
