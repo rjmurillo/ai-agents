@@ -48,6 +48,9 @@ def parse_threshold(env: Mapping[str, str], default: int = FRICTION_TIER1_DEFAUL
     Off is the literal ``0`` or ``off`` (case-insensitive, whitespace ignored).
     ``00``, ``+0``, and ``-0`` are not off, and like a negative or non-integer
     value they select ``default``. Only ASCII digits parse as an integer.
+
+    Returns:
+        The tier 1 threshold, or None when the hook is off (AC-11 to AC-13).
     """
     raw = env.get(THRESHOLD_ENV)
     if raw is None:
@@ -64,7 +67,11 @@ def parse_threshold(env: Mapping[str, str], default: int = FRICTION_TIER1_DEFAUL
 
 
 def friction_tier(score: int, threshold: int) -> int:
-    """Highest n with ``score >= threshold * 2**(n-1)``; 0 below the threshold."""
+    """Highest n with ``score >= threshold * 2**(n-1)``; 0 below the threshold.
+
+    Returns:
+        Highest n with ``score >= threshold * 2**(n-1)``; 0 below the threshold.
+    """
     tier = 0
     while tier < MAX_TIER and score >= threshold << tier:
         tier += 1
@@ -72,14 +79,22 @@ def friction_tier(score: int, threshold: int) -> int:
 
 
 def keeps_record(record: Mapping[str, Any]) -> bool:
-    """True for a non-sidechain conversation record, the only kind the score reads."""
+    """True for a non-sidechain conversation record, the only kind the score reads.
+
+    Returns:
+        True for a non-sidechain conversation record, the only kind the score reads.
+    """
     return record.get("type") in CONVERSATION_TYPES and record.get("isSidechain") is not True
 
 
 def collect_record(
     kept: MutableSequence[Mapping[str, Any]], record: Mapping[str, Any], cap: int
 ) -> int:
-    """Append a scorable record to ``kept``. Returns 1 when ``cap`` dropped it, else 0."""
+    """Append a scorable record to ``kept``. Returns 1 when ``cap`` dropped it, else 0.
+
+    Returns:
+        1 when ``cap`` dropped the record, else 0.
+    """
     if not keeps_record(record):
         return 0
     if len(kept) >= cap:
@@ -89,12 +104,20 @@ def collect_record(
 
 
 def partial_budget(stopped_on: str, dropped: int) -> str:
-    """Name the budget that makes a score partial (``time``, ``bytes``, ``events``), or empty."""
+    """Name the budget that makes a score partial (``time``, ``bytes``, ``events``), or empty.
+
+    Returns:
+        The budget name (``time``, ``bytes``, ``events``), or an empty string.
+    """
     return stopped_on or ("events" if dropped else "")
 
 
 def friction_status(stopped_on: str, dropped: int, friction: Friction | None) -> str:
-    """Status-line tail for the friction branch: the skip reason or the score."""
+    """Status-line tail for the friction branch: the skip reason or the score.
+
+    Returns:
+        Status-line tail for the friction branch: the skip reason or the score.
+    """
     budget = partial_budget(stopped_on, dropped)
     if budget:
         return f", friction skipped: {budget} budget"
@@ -102,18 +125,30 @@ def friction_status(stopped_on: str, dropped: int, friction: Friction | None) ->
 
 
 def friction_marker_name(session_id: str, tier: int, version: int) -> str:
-    """Marker file name keyed on (session, marker version, "friction", tier)."""
+    """Marker file name keyed on (session, marker version, "friction", tier).
+
+    Returns:
+        The marker file name.
+    """
     key = f"{session_id}:{version}:friction:{tier}"
     return f"{session_id}.friction-{hashlib.sha256(key.encode()).hexdigest()[:16]}.json"
 
 
 def friction_marker_body(friction: Friction, version: int) -> dict[str, int]:
-    """Marker body: counts only, never transcript text."""
+    """Marker body: counts only, never transcript text.
+
+    Returns:
+        The marker body, counts only.
+    """
     return {"v": version, **asdict(friction)}
 
 
 def compute_friction(records: Iterable[Mapping[str, Any]], threshold: int) -> Friction:
-    """Score collected conversation records and derive the FrictionTier."""
+    """Score collected conversation records and derive the FrictionTier.
+
+    Returns:
+        The friction score and its tier.
+    """
     kept = tuple(records)
     signals = classify(events_from_records(kept))
     feedback = stop_feedback_count(kept)
@@ -128,7 +163,11 @@ def compute_friction(records: Iterable[Mapping[str, Any]], threshold: int) -> Fr
 
 
 def build_friction_message(friction: Friction, prefix: str) -> str:
-    """Fixed template: integers and the skill name only (AC-07)."""
+    """Fixed template: integers and the skill name only (AC-07).
+
+    Returns:
+        The message text.
+    """
     return (
         f"{prefix}: this session shows friction (score {friction.score}, tier "
         f"{friction.tier}): {friction.denials} permission denial(s), "
@@ -146,6 +185,9 @@ def build_friction_nudge(
     The count rides on a message that already fires. It never fires one, and
     it is not part of the score, the tier, or the marker. A finder error
     drops the count and keeps the message. Integers only (AC-07).
+
+    Returns:
+        The friction message, plus a workaround candidate count when it is not 0.
     """
     text = build_friction_message(friction, prefix)
     try:

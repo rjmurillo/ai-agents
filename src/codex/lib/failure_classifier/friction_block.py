@@ -5,10 +5,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-# ---------------------------------------------------------------------------
-# Friction block check
-# ---------------------------------------------------------------------------
-
 HIT = "Hit"
 DID_INSTEAD = "Did instead"
 PERMANENT_FIX = "Permanent fix"
@@ -33,7 +29,11 @@ class _Field:
 
 
 def _fields(text: str) -> list[_Field]:
-    """Label lines with their values. Indented lines after a label continue it."""
+    """Label lines with their values. Indented lines after a label continue it.
+
+    Returns:
+        The labeled fields, in order.
+    """
     lines = text.splitlines()
     fields: list[_Field] = []
     for number, line in enumerate(lines):
@@ -74,6 +74,9 @@ def validate_friction_block(text: str) -> list[str]:
     non-empty and not an angle-bracket placeholder such as ``<...>``. A
     ``Did instead:`` or ``Permanent fix:`` with no ``Hit:`` before it is a
     problem. Text with no friction lines is valid: zero items.
+
+    Returns:
+        Problems in a friction report, one string each; empty when valid.
     """
     problems: list[str] = []
     stage = _STAGE_NONE

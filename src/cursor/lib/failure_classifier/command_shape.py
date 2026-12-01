@@ -63,7 +63,11 @@ _VIEWERS = frozenset(
 
 
 def strip_cd_prefix(command: str) -> str:
-    """``command`` without leading ``cd <path> &&`` or ``cd <path>;`` parts."""
+    """``command`` without leading ``cd <path> &&`` or ``cd <path>;`` parts.
+
+    Returns:
+        ``command`` without leading ``cd <path> &&`` or ``cd <path>;`` parts.
+    """
     text = command
     while (match := _CD_PREFIX.match(text)) is not None:
         text = text[match.end() :]
@@ -71,7 +75,11 @@ def strip_cd_prefix(command: str) -> str:
 
 
 def _without_heredoc_bodies(command: str) -> str:
-    """Drop each heredoc body: it is data or inline code, not shell words."""
+    """Drop each heredoc body: it is data or inline code, not shell words.
+
+    Returns:
+        The command with each heredoc body removed.
+    """
     parts: list[str] = []
     pos = 0
     while (match := _HEREDOC.search(command, pos)) is not None:
@@ -86,7 +94,11 @@ def _without_heredoc_bodies(command: str) -> str:
 
 
 def _first_plain(words: list[str], start: int) -> tuple[str, int]:
-    """The first word at or after ``start`` that is not a flag, and its index."""
+    """The first word at or after ``start`` that is not a flag, and its index.
+
+    Returns:
+        The first word at or after ``start`` that is not a flag, and its index.
+    """
     for index in range(start, len(words)):
         word = words[index]
         if word.startswith(("<", ">")):
@@ -104,7 +116,11 @@ _VALUE_OPTIONS = frozenset(
 
 
 def _subcommand(words: list[str], start: int) -> str:
-    """The first subcommand word after ``start``, skipping value-taking options."""
+    """The first subcommand word after ``start``, skipping value-taking options.
+
+    Returns:
+        The first subcommand word after ``start``, skipping value-taking options.
+    """
     index = start
     while index < len(words):
         word = words[index]
@@ -165,6 +181,9 @@ def action_heads(command: str) -> frozenset[str]:
     name, so ``python3 a/x.py`` and ``uv run python a/x.py`` share ``x.py``.
     ``git`` and similar tools are named with their subcommand. Programs that
     only view output, and inline programs, are left out.
+
+    Returns:
+        The programs ``command`` runs that act, by name.
     """
     text = _without_heredoc_bodies(command[:SCAN_MAX_CHARS])
     text = _QUOTED.sub(_QUOTE_MARK, text)
@@ -182,7 +201,11 @@ _TEE_BEFORE = re.compile(r"\btee(?:[ \t]+-\w+)*$")
 
 
 def _keep_write_target(match: re.Match[str]) -> str:
-    """Mask quoted text, except a quoted word that directly follows ``>`` or ``tee``."""
+    """Mask quoted text, except a quoted word that directly follows ``>`` or ``tee``.
+
+    Returns:
+        The replacement text for the match.
+    """
     before = match.string[: match.start()].rstrip(" \t")
     if before.endswith(">") or _TEE_BEFORE.search(before):
         return match.group(0)
@@ -194,6 +217,9 @@ def shell_write_targets(command: str) -> list[str]:
 
     Descriptor forms (``2>&1``, ``>&2``) are not files. A target that holds a
     variable or a substitution is skipped: its path is not known here.
+
+    Returns:
+        Files ``command`` writes by ``> p``, ``>> p``, ``cat > p <<EOF``, or ``tee p``.
     """
     text = _without_heredoc_bodies(command[:SCAN_MAX_CHARS])
     text = _QUOTED.sub(_keep_write_target, text)

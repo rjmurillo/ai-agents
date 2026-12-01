@@ -100,18 +100,21 @@ class _Parser(argparse.ArgumentParser):
         raise UsageError(message)
 
 
-# ---------------------------------------------------------------------------
-# Transcript input
-# ---------------------------------------------------------------------------
-
-
 def project_slug(cwd: str) -> str:
-    """The directory name Claude Code uses for a working directory."""
+    """The directory name Claude Code uses for a working directory.
+
+    Returns:
+        The directory name Claude Code uses for a working directory.
+    """
     return _SLUG_UNSAFE.sub("-", cwd)
 
 
 def resolve_transcript(explicit: str | None, cwd: str, env: Mapping[str, str]) -> Path:
-    """The transcript to read: ``explicit``, else the newest one for ``cwd``."""
+    """The transcript to read: ``explicit``, else the newest one for ``cwd``.
+
+    Returns:
+        The transcript to read: ``explicit``, else the newest one for ``cwd``.
+    """
     if explicit:
         return Path(explicit)
     config = Path(env.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser()
@@ -164,6 +167,9 @@ def load_session(path: Path) -> tuple[list[FailureEvent], str | None]:
     """``path`` as FailureEvents plus its recorded working directory.
 
     Exit 2 on open failure, 3 on read failure.
+
+    Returns:
+        ``path`` as FailureEvents plus its recorded working directory.
     """
     try:
         size = path.stat().st_size
@@ -184,13 +190,13 @@ def load_session(path: Path) -> tuple[list[FailureEvent], str | None]:
 
 
 def load_events(path: Path) -> list[FailureEvent]:
-    """Stream ``path`` into FailureEvents. Exit 2 on open failure, 3 on read failure."""
+    """Stream ``path`` into FailureEvents. Exit 2 on open failure, 3 on read failure.
+
+    Returns:
+        Stream ``path`` into FailureEvents. Exit 2 on open failure, 3 on read failure.
+    """
     return load_session(path)[0]
 
-
-# ---------------------------------------------------------------------------
-# Script location
-# ---------------------------------------------------------------------------
 
 LOCATION_FOUND = "found"
 LOCATION_MISSING = "missing"
@@ -215,6 +221,9 @@ def resolve_script_location(cwd: str | None) -> ScriptLocation:
     (a directory, or a file in a linked worktree). A ``cwd`` that is absent, not
     on this disk, or outside a repository gives ``unknown``: the program then
     claims nothing about the location.
+
+    Returns:
+        ``<root>/scripts`` for the repository that holds ``cwd``.
     """
     if not cwd:
         return ScriptLocation(LOCATION_UNKNOWN)
@@ -234,7 +243,11 @@ def resolve_script_location(cwd: str | None) -> ScriptLocation:
 
 
 def missing_location_block(location: ScriptLocation, inventory: ScriptInventory) -> str:
-    """The friction block for a repository with no scripts directory."""
+    """The friction block for a repository with no scripts directory.
+
+    Returns:
+        The friction block for a repository with no scripts directory.
+    """
     count = len(inventory.inline) + len(inventory.scratch)
     return (
         f"Hit: no {SCRIPT_DIR_NAME}/ directory under {redact_text(location.root or '')}\n"
@@ -243,13 +256,12 @@ def missing_location_block(location: ScriptLocation, inventory: ScriptInventory)
     )
 
 
-# ---------------------------------------------------------------------------
-# Output
-# ---------------------------------------------------------------------------
-
-
 def candidate_block(candidate: WorkaroundCandidate) -> str:
-    """One friction block. Hit and Did instead come from evidence."""
+    """One friction block. Hit and Did instead come from evidence.
+
+    Returns:
+        One friction block. Hit and Did instead come from evidence.
+    """
     hit = f"{candidate.tool} call failed: {candidate.failed}"
     if candidate.error:
         hit += f" | error: {candidate.error}"
@@ -332,11 +344,6 @@ def render_scripts(
     if where.status == LOCATION_MISSING:
         lines.extend(("", missing_location_block(where, inventory)))
     return "\n".join(lines)
-
-
-# ---------------------------------------------------------------------------
-# Commands
-# ---------------------------------------------------------------------------
 
 
 def _transcript_events(args: argparse.Namespace) -> list[FailureEvent]:
