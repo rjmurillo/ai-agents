@@ -360,10 +360,10 @@ class TestDeclaration:
         assert gate.declared_paths(text) == {"docs/a.md", "docs/b.md"}
 
     def test_the_two_real_declared_files_stay_silent(self) -> None:
-        """golden-principles declares the exact path its description names."""
+        """security-review declares the canonical path its body cites."""
         root = Path(__file__).resolve().parents[2]
         for mirror in (".claude", "src/copilot-cli"):
-            path = root / mirror / "skills" / "review" / "resources" / "golden-principles.md"
+            path = root / mirror / "skills" / "security-review" / "SKILL.md"
             assert gate.scan_file(path, path.read_text(encoding="utf-8")) == []
 
 

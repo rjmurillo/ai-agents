@@ -62,11 +62,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`takeover`](takeover.md) | `/takeover` | Finish someone else's PR or branch and keep their credit |
 | [`validate-pr-description`](validate-pr-description.md) | `/validate-pr-description` | Check a PR title and body against repository rules |
 
-## PR quality axes
-
-| Skill | Slash command | Use it to |
-| --- | --- | --- |
-
 ## Memory and context
 
 | Skill | Slash command | Use it to |
