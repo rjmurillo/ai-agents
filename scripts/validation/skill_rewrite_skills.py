@@ -142,7 +142,8 @@ class Git:
             Path to the SHA-256 of its bytes.
 
         Raises:
-            GitError: A path holds a newline, git fails, or an object is not a blob.
+            GitError: A path holds a newline, git fails, an object is not a blob, or the
+                output is short or malformed.
         """
         if any("\n" in p for p in paths):
             msg = "a path with a newline cannot go through git cat-file --batch"
@@ -152,12 +153,18 @@ class Git:
         found: dict[str, str] = {}
         pos = 0
         for path in paths:
-            end = out.index(b"\n", pos)
+            end = out.find(b"\n", pos)
+            if end < 0:
+                msg = f"git cat-file --batch: output ends before the header of {ref}:{path}"
+                raise GitError(msg)
             header = out[pos:end].split()
             if len(header) != _BATCH_HEADER_FIELDS or header[1] != b"blob":
                 msg = f"git cat-file --batch: {ref}:{path} is not a blob"
                 raise GitError(msg)
             start = end + 1
+            if not header[2].isdigit() or start + int(header[2]) > len(out):
+                msg = f"git cat-file --batch: output is short or malformed for {ref}:{path}"
+                raise GitError(msg)
             size = int(header[2])
             found[path] = hashlib.sha256(out[start : start + size]).hexdigest()
             pos = start + size + 1
