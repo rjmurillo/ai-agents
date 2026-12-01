@@ -69,6 +69,25 @@ def test_vs_code_workflow_paths_route_only_to_shipped_agents() -> None:
         pytest.fail("steps with no agent file in src/vs-code-agents: " + "; ".join(missing))
 
 
+def test_vs_code_instructions_address_every_skill_step_the_agent_files_name() -> None:
+    """The tree ships no skills, so the instructions must tell agents to skip each skill step."""
+    instructions = (VS_CODE_TREE / "copilot-instructions.md").read_text(encoding="utf-8")
+    skill_step = re.compile(r"(?<![\w./-])/(?:spec|plan)(?![\w/-])")
+    named = {
+        match.group(0)
+        for path in VS_CODE_TREE.glob("*.agent.md")
+        for match in skill_step.finditer(path.read_text(encoding="utf-8"))
+    }
+    addressed = {match.group(0) for match in skill_step.finditer(instructions)}
+    if not named:
+        pytest.fail("no agent file names a skill step; the check has nothing to cover")
+
+    unaddressed = sorted(named - addressed)
+
+    if unaddressed:
+        pytest.fail(f"agent files name {unaddressed} but the instructions never address them")
+
+
 def _ide_retire_block() -> str:
     text = GUIDE.read_text(encoding="utf-8")
     section = text.split(IDE_HEADING, 1)[1].split("\n### ", 1)[0]
@@ -135,7 +154,7 @@ def test_ide_upgrade_block_changes_nothing_on_a_fresh_install(tmp_path: Path) ->
         pytest.fail("a fresh install must not create a backup folder")
 
 
-def test_ide_retire_list_covers_the_four_agents_and_the_tree_ships_none() -> None:
+def test_ide_retire_list_contains_the_four_agents_and_the_tree_ships_none() -> None:
     names = _ide_retire_names()
     shipped = {path.name.removesuffix(".agent.md") for path in VS_CODE_TREE.glob("*.agent.md")}
 
@@ -145,15 +164,24 @@ def test_ide_retire_list_covers_the_four_agents_and_the_tree_ships_none() -> Non
         pytest.fail(f"the VS Code tree ships a retired agent: {sorted(shipped & set(names))}")
 
 
-def test_ideation_workflow_puts_the_plan_skill_output_where_plan_saves_it() -> None:
-    """The plan skill persists through execution-plans, which names the folder."""
+def _plan_folder() -> str:
+    """Return the folder the plan skill saves to, read from the execution-plans template.
+
+    Returns:
+        The folder path that the template copies TEMPLATE.md into.
+    """
     template = (REPO_ROOT / "templates" / "skills" / "execution-plans.SKILL.md.tmpl").read_text(
         encoding="utf-8"
     )
     saved = re.search(r"Copy TEMPLATE\.md to `([^`{]+)\{slug\}\.md`", template)
     if saved is None:
         pytest.fail("execution-plans no longer names the folder in the expected form")
-    folder = saved.group(1)
+    return saved.group(1)
+
+
+def test_ideation_workflow_puts_the_plan_skill_output_where_plan_saves_it() -> None:
+    """The plan skill persists through execution-plans, which names the folder."""
+    folder = _plan_folder()
 
     doc = (REPO_ROOT / "docs" / "ideation-workflow.md").read_text(encoding="utf-8")
     row = next(line for line in doc.splitlines() if line.startswith("| `plan` skill |"))
@@ -184,13 +212,7 @@ def test_ide_upgrade_moves_a_dangling_symlink_without_touching_its_target(tmp_pa
 
 
 def test_agent_system_artifact_table_puts_plan_output_where_plan_saves_it() -> None:
-    template = (REPO_ROOT / "templates" / "skills" / "execution-plans.SKILL.md.tmpl").read_text(
-        encoding="utf-8"
-    )
-    saved = re.search(r"Copy TEMPLATE\.md to `([^`{]+)\{slug\}\.md`", template)
-    if saved is None:
-        pytest.fail("execution-plans no longer names the folder in the expected form")
-    folder = saved.group(1)
+    folder = _plan_folder()
 
     guide = (REPO_ROOT / ".agents" / "AGENT-SYSTEM.md").read_text(encoding="utf-8")
     rows = [
