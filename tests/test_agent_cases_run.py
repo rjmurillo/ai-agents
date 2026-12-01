@@ -133,8 +133,9 @@ def test_trust_root_copies_the_probe_agent_and_selects_it(tmp_path: Path) -> Non
 
 
 def _argv(tmp_path: Path, *head: str, tail: tuple[str, ...] = ()) -> list[str]:
-    flags = "--max-cost-usd 1.00 --judge-model haiku --stage 0 --kind trust --dry-run".split()
-    return [*head, "--out", str(tmp_path / "work"), *flags, *tail]
+    cost = ["--max-cost-usd", "1.00", "--judge-model", "haiku"]
+    rest = ["--stage", "0", "--kind", "trust", "--dry-run"]
+    return [*head, "--out", str(tmp_path / "work"), *cost, *rest, *tail]
 
 
 def test_dry_run_prints_the_guarded_command_and_writes_no_ledger(
@@ -307,16 +308,19 @@ def test_a_trust_pass_exit_code_follows_the_scores_not_the_host(
         pytest.fail(f"exit {code}, expected {expected}")
 
 
+@pytest.mark.parametrize("wrote", [False, True], ids=["no-result", "healthy-result"])
 @pytest.mark.parametrize("head", [("--trust",), ("--agent", "qa")], ids=["trust", "agent"])
 def test_a_host_timeout_exits_3_and_logs_the_ceiling(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, head: tuple[str, ...]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, head: tuple[str, ...], *, wrote: bool
 ) -> None:
-    """A timed out host is a host failure, not a wrong-score trust result; its spend is unknown."""
+    """A timed out host is a host failure even after it wrote a healthy result; spend is unknown."""
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
-    runner = _load(f"skills_run_timeout_stub_{head[0][2:]}", "evals/skills/run.py")
+    runner = _load(f"skills_run_timeout_stub_{head[0][2:]}_{wrote}", "evals/skills/run.py")
     real = runner.subprocess
 
     def fake_run(cmd: list[str], **kwargs: bool | float | str) -> SimpleNamespace:
+        if wrote:
+            (tmp_path / "work/result.json").write_text(_trust_result(), encoding="utf-8")
         raise real.TimeoutExpired(cmd, float(kwargs["timeout"]), output=b"partial")
 
     fake = SimpleNamespace(
@@ -329,8 +333,9 @@ def test_a_host_timeout_exits_3_and_logs_the_ceiling(
     if code != run.EXIT_EXTERNAL:
         pytest.fail(f"exit {code}, expected {run.EXIT_EXTERNAL}")
     entry = json.loads((tmp_path / "ledger.jsonl").read_text(encoding="utf-8"))
-    if entry["cost_usd"] != pytest.approx(1.0) or entry["exit_code"] is not None:
-        pytest.fail(f"ledger line {entry}, expected the 1.0 ceiling and no host exit code")
+    timed_out = entry["partial"] and "host timeout" in str(entry["partial_reason"])
+    if entry["cost_usd"] != pytest.approx(1.0) or entry["exit_code"] is not None or not timed_out:
+        pytest.fail(f"ledger line {entry}, expected a partial 1.0 ceiling and no host exit code")
     if (tmp_path / "work/stdout.txt").read_text(encoding="utf-8") != "partial":
         pytest.fail("the partial host output was not kept")
 
@@ -488,11 +493,7 @@ def test_trust_cases_on_disk_are_well_formed() -> None:
             pytest.fail(f"{case} model {model!r}, expected 'haiku'")
         (grader,) = (trust / "cases" / case / "graders").glob("*.md")
         spec = yaml.safe_load(grader.read_text(encoding="utf-8").split("---")[1])
-        if spec["pattern"] != "PROBE-7Q4-ZEBRA":
-            pytest.fail(f"{case} pattern {spec['pattern']!r}, expected 'PROBE-7Q4-ZEBRA'")
-        if spec["match"] != match:
-            pytest.fail(f"{case} match {spec['match']!r}, expected {match!r}")
-        if spec["arm"] != "both":
-            pytest.fail(f"{case} arm {spec['arm']!r}, expected 'both'")
-        if spec["target"] != "last_message":
-            pytest.fail(f"{case} target {spec['target']!r}, expected 'last_message'")
+        got = (spec["pattern"], spec["match"], spec["arm"], spec["target"])
+        want = ("PROBE-7Q4-ZEBRA", match, "both", "last_message")
+        if got != want:
+            pytest.fail(f"{case} pattern, match, arm, target {got}, expected {want}")

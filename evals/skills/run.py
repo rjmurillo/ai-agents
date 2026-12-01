@@ -210,9 +210,12 @@ def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_ro
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
-        # Keep the partial output. The ledger line below gets the ceiling and no host exit code.
+        # A killed host leaves no result to trust. Keep its output and set any result file aside,
+        # so the ledger line below gets the ceiling and a `--trust` check finds no file (exit 3).
         timed_out = f"host timeout after {exc.timeout:g} s"
         proc = subprocess.CompletedProcess(cmd, EXIT_EXTERNAL, _text(exc.stdout), _text(exc.stderr))
+        if (out / "result.json").exists():
+            (out / "result.json").replace(out / "result.timeout.json")
         print(f"FAILED: {args.skill}: {timed_out}; partial output in {out}", file=sys.stderr)
     (out / "stdout.txt").write_text(proc.stdout, encoding="utf-8")
     (out / "stderr.txt").write_text(proc.stderr, encoding="utf-8")
@@ -247,7 +250,8 @@ def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_ro
             "note": args.note,
         },
     )
-    print(f"exit={proc.returncode} cost={cost} reported={top} cumulative={entry['cumulative_usd']}")
+    status = "timeout" if timed_out else proc.returncode
+    print(f"exit={status} cost={cost} reported={top} cumulative={entry['cumulative_usd']}")
     return EXIT_OK if proc.returncode == 0 else EXIT_EXTERNAL
 
 

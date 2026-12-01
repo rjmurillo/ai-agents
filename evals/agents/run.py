@@ -19,7 +19,7 @@ file first for the cost, so a file that is not JSON stops the runner with a trac
 this check. A `--trust` pass refuses an `--out` that already holds `result.json`, because the
 check must read the file of this pass. An `--agent` pass has no such check: its exit code is the
 host result, and it does not prove the host selected the agent. A host timeout exits 3 on both
-passes, and the runner logs the ceiling as the cost, because the spend is unknown.
+passes: the runner sets aside any result file and logs the ceiling, as the spend is unknown.
 
 Write `--out` and `--dry-run` in full. The runner accepts a unique prefix of an option name, but
 this wrapper reads `--out`, `--dry-run`, and `--skill` by full name, so it refuses a prefix of
