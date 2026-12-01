@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.agent_cases import find_agent_case
+from tests.agent_cases import AgentCase, find_agent_case
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HEADING = "### Resume Check (fail closed)"
@@ -95,7 +95,7 @@ def test_resume_check_precedes_the_output_bounds_section(path: Path) -> None:
     assert start < text.index(HEADING) < text.index("## Output Bounds")
 
 
-def _scenario(scenario_id: str) -> dict:
+def _scenario(scenario_id: str) -> AgentCase:
     return find_agent_case("orchestrator", scenario_id)
 
 

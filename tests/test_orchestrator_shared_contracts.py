@@ -25,11 +25,10 @@ passing quietly.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from tests.agent_cases import find_agent_case
+from tests.agent_cases import AgentCase, find_agent_case
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -87,7 +86,7 @@ def _section(path: Path, heading: str) -> str:
     return rest if end == -1 else rest[:end]
 
 
-def _scenario(scenario_id: str) -> dict[str, Any]:
+def _scenario(scenario_id: str) -> AgentCase:
     return find_agent_case("orchestrator", scenario_id)
 
 

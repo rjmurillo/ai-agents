@@ -28,11 +28,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from tests.agent_cases import find_agent_case, load_agent_cases
+from tests.agent_cases import AgentCase, find_agent_case, load_agent_cases
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -125,7 +124,7 @@ def _text(path: Path) -> str:
     return (REPO_ROOT / path).read_text(encoding="utf-8")
 
 
-def _scenario(payload_path: Path, scenario_id: str) -> dict[str, Any]:
+def _scenario(payload_path: Path, scenario_id: str) -> AgentCase:
     return find_agent_case(payload_path.name, scenario_id, REPO_ROOT / payload_path.parent)
 
 

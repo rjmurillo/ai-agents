@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.agent_cases import find_agent_case
+from tests.agent_cases import AgentCase, find_agent_case
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HEADING = "## Handoff Contract"
@@ -112,7 +112,7 @@ def test_bare_findings_synthesis_is_invalid(path: Path) -> None:
         assert disposition in text
 
 
-def _scenario(scenario_id: str) -> dict:
+def _scenario(scenario_id: str) -> AgentCase:
     return find_agent_case("orchestrator", scenario_id)
 
 
