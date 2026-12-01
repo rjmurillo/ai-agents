@@ -183,6 +183,8 @@ def iter_skill_files(repo_root: Path) -> list[Path]:
         if not base.is_dir():
             continue
         found.extend(sorted(base.rglob("SKILL.md")))
+        # A folded child skill keeps its resolver in references/<child>.md.
+        found.extend(sorted(base.rglob("references/*.md")))
     return found
 
 
@@ -204,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
         # report success. This guard was written after a green run that had
         # simply never opened the relevant files.
         print(
-            "error: no SKILL.md files found; refusing to report success on an "
+            "error: no skill files found; refusing to report success on an "
             f"empty scan (repo root: {repo_root})",
             file=sys.stderr,
         )
@@ -219,10 +221,10 @@ def main(argv: list[str] | None = None) -> int:
         for violation in violations:
             print(violation.render())
             print()
-        print(f"{len(violations)} violation(s) across {len(targets)} SKILL.md file(s).")
+        print(f"{len(violations)} violation(s) across {len(targets)} skill file(s).")
         return 1
 
-    print(f"Resolver anchoring OK. {len(targets)} SKILL.md file(s) scanned.")
+    print(f"Resolver anchoring OK. {len(targets)} skill file(s) scanned.")
     return 0
 
 

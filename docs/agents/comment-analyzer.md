@@ -99,8 +99,7 @@ Codex and Muse cannot limit an agent's tools, so the build leaves this agent out
 ## Related
 
 - [`implementer`](implementer.md): applies the proposed comment changes.
-- [`pr-comment-responder`](../skills/pr-comment-responder.md): applies changes when the findings come from a PR thread.
-- [`pr-comment-responder`](../skills/pr-comment-responder.md): confirms the final diff after edits.
+- [`pr-comment-responder`](../skills/pr-comment-responder.md): applies changes when the findings come from a PR thread, and confirms the final diff after edits.
 - [`code-reviewer`](code-reviewer.md): reviews code correctness and conventions.
 - Source template: [`comment-analyzer.shared.md`](../../templates/agents/comment-analyzer.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

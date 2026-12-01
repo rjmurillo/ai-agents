@@ -65,8 +65,8 @@ The steps below work one PR's threads. For several PRs, `all-open`,
 [references/pr-review.md](references/pr-review.md). It owns PR selection,
 worktrees, parallel runs, the transport decision, and the completion-gate
 verdict, and it runs the steps below once per PR. A verdict request with no
-thread work asked runs Step 0, Step 1 and the gate only: no replies, no pushes,
-and no memory update. A run that Step 4 of that file launches for one PR follows
+thread work asked runs Step 0, Step 1, the gate and the Step 6 summary only: no
+replies, no pushes, and no memory update. A run that Step 4 of that file launches for one PR follows
 this file and never re-enters it. This file owns what
 happens inside one PR's threads: the comment map, the status vocabulary, the
 gates, the replies, and the resolve calls. Trust-boundary detail for the gate is

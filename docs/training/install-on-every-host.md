@@ -446,7 +446,7 @@ Update: pull the clone and run step 2 again. It moves the old copies aside.
 
 Retired folder: `pr-review` is now part of the `pr-comment-responder` skill. Step 2 only moves folders that the new tree holds, so your old copy of `pr-review` stays active next to `pr-comment-responder`. Move it out of the skills folder. The command keeps a copy, so any local edit survives:
 
-```bash
+```sh
 root="${XDG_CONFIG_HOME:-$HOME/.config}/muse"
 mkdir -p "$root/retired-skills"
 if [ -e "$root/skills/pr-review" ] && [ ! -e "$root/retired-skills/pr-review" ]; then

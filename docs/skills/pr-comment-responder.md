@@ -9,7 +9,7 @@ It also runs across several pull requests and ends with a completion gate that t
 - A PR has unanswered review comments from people or bots such as CodeRabbit, Copilot, or cursor.
 - You want each comment triaged by domain and reviewer, not answered ad hoc.
 - You have comments on several PRs, or you want a merge verdict at the end.
-- Trigger phrases: `respond to PR comments`, `address the review feedback on this PR`, `handle PR review comments`, `reply to reviewer on this PR`, `/pr-review 1234`, `respond to review comments and tell me if it can merge`.
+- Trigger phrases: `respond to PR comments`, `address the review feedback on this PR`, `handle bot review comments`, `reply to reviewer on this PR`, `/pr-review 1234`, `respond to review comments and tell me if it can merge`.
 
 ## When not to use it
 
