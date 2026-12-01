@@ -21,7 +21,7 @@ Before emitting any prose artifact (spec narrative, requirements, design, tasks,
 
 ## BLOCKING: Schema Compliance (read before writing any spec file)
 
-The frontmatter schema is bundled at `references/spec-schemas.md`; `.agents/governance/spec-schemas.md` is the canonical source for frontmatter fields. The body-section checklist in the bundled reference documents this skill's ontology contract; `validate_spec_frontmatter.py` validates frontmatter only, while structural tests and the CI completeness prompt enforce ontology body sections. You MUST:
+The frontmatter schema is bundled at `references/spec-schemas.md`, the one owner of the frontmatter fields; `.agents/governance/spec-schemas.md` only points to it. The body-section checklist in the bundled reference documents this skill's ontology contract; `validate_spec_frontmatter.py` validates frontmatter only, while structural tests and the CI completeness prompt enforce ontology body sections. You MUST:
 
 1. Read `references/spec-schemas.md` before emitting any frontmatter.
 2. Use only these enum values. They are copied verbatim from the schema:

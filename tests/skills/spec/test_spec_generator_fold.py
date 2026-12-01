@@ -126,7 +126,7 @@ def test_the_parent_description_stays_within_the_caps() -> None:
 def test_the_parent_description_names_the_generation_route_and_no_retired_skill() -> None:
     description = _description(_text(_TEMPLATE))
     _require("`spec this out`" in description)
-    _require("`generate spec`" in description)
+    _require("generate spec" in description)
     _require("spec-generator" not in description)
 
 

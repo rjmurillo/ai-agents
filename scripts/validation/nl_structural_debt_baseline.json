@@ -5,7 +5,6 @@
     "templates/rules/knowledge-persistence.md": 5
   },
   "duplicate_blocks": {
-    ".agents/governance/spec-schemas.md|.claude/skills/spec/references/spec-schemas.md": 92,
     ".claude/skills/adr-review/references/issue-resolution.md|.claude/skills/memory-gate/references/agent-integration.md": 1,
     ".claude/skills/adr-review/references/issue-resolution.md|.claude/skills/pr-comment-responder/references/workflow.md": 1,
     ".claude/skills/adr-review/references/issue-resolution.md|.claude/skills/reflect/references/integration-and-design.md": 1,

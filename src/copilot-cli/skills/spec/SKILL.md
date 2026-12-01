@@ -1,7 +1,7 @@
 ---
 name: spec
 version: 1.0.0
-description: "Turn a problem into testable requirements and REQ/DESIGN/TASK specs, behind first-principles/prior-art gates. Use for `spec this out`, define requirements, `generate spec`. Not plans (use plan)."
+description: "Turn a problem into testable requirements and REQ/DESIGN/TASK specs, behind first-principles/prior-art gates. Use for `spec this out`, define requirements, generate spec. Not plans (use plan)."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Write, Glob, Grep
 argument-hint: problem-statement-or-issue-number

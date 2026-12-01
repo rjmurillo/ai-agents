@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate spec frontmatter against the canonical spec schema enums.
 
-Canonical source: ``.agents/governance/spec-schemas.md`` (S-003 requirement,
+Canonical source: ``references/spec-schemas.md`` of this skill (S-003 requirement,
 S-004 design, S-005 task). The enum sets and id patterns below conform to that
 schema. ``tests/skills/spec/test_validate_spec_frontmatter_conformance.py``
 reads the schema and fails when any constant differs, so this file carries no
@@ -50,7 +50,7 @@ if str(_LIB_DIR) not in sys.path:
 
 from hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
 
-# --- Enum contracts, checked against .agents/governance/spec-schemas.md -------
+# --- Enum contracts, checked against references/spec-schemas.md -------
 
 _STATUS_BY_TYPE: dict[str, frozenset[str]] = {
     "requirement": frozenset({"draft", "review", "approved", "implemented", "rejected"}),

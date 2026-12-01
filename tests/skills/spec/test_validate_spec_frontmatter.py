@@ -1,6 +1,6 @@
 """Contract tests for validate_spec_frontmatter (issue #2001).
 
-These tests pin the schema enum contract from .agents/governance/spec-schemas.md.
+These tests pin the schema enum contract from references/spec-schemas.md of the spec skill.
 The negative cases are the exact frontmatter drift the spec-generator agent
 shipped on PR #1995 and PR #1989 (priority=medium, category=tooling,
 status=ready, complexity mismatch); the validator MUST reject each.

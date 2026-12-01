@@ -1,6 +1,6 @@
 """Conformance test: validate_spec_frontmatter enums equal the schema document.
 
-Canonical source: .agents/governance/spec-schemas.md. The validator keeps its
+Canonical source: src/claude/skills/spec/references/spec-schemas.md. The validator keeps its
 enum constants, and this test reads the schema and fails when they differ, so
 the validator docstring no longer needs a hand-copied table (issue #5399).
 """
@@ -34,7 +34,7 @@ def _load_validator():
 
 validator = _load_validator()
 
-SCHEMA = REPO_ROOT / ".agents" / "governance" / "spec-schemas.md"
+SCHEMA = REPO_ROOT / "src" / "claude" / "skills" / "spec" / "references" / "spec-schemas.md"
 
 _TYPE_LINE = re.compile(r"^type: (requirement|design|task)\s*$")
 # A YAML template line: values are pipe-separated plain words, no backticks, with
