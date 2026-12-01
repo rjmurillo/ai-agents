@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -18,9 +17,12 @@ if TESTS_SKILLS_DIR not in sys.path:
 
 from claude_skills_import import PROJECT_ROOT, import_skill_script
 
+from tests.hooks.reflect_nudge_safety_support import run_subprocess
 from tests.require_support import require, require_equal
 
 SCRIPT_REL = ".claude/skills/avoiding-manufactured-work/scripts/friction_report.py"
+# Any value a test double accepts or returns.
+AnyValue = Any
 mod: Any = import_skill_script(SCRIPT_REL)
 
 BODY_FILE_FAIL = "Exit code 2\nerror: --body-file rejected: path is inside a dot directory"
@@ -32,7 +34,7 @@ def _use(use_id: str, name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
     return {"type": "assistant", "isSidechain": False, "message": {"content": [block]}}
 
 
-def _result(use_id: str, content: str, failed: bool) -> dict[str, Any]:
+def _result(use_id: str, content: str, *, failed: bool) -> dict[str, Any]:
     block: dict[str, Any] = {"type": "tool_result", "tool_use_id": use_id, "content": content}
     if failed:
         block["is_error"] = True
@@ -40,11 +42,14 @@ def _result(use_id: str, content: str, failed: bool) -> dict[str, Any]:
 
 
 def _records(*steps: tuple[str, dict[str, Any], str, bool]) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    for number, (tool, tool_input, output, failed) in enumerate(steps):
-        out.append(_use(f"t{number}", tool, tool_input))
-        out.append(_result(f"t{number}", output, failed))
-    return out
+    return [
+        record
+        for number, (tool, tool_input, output, failed) in enumerate(steps)
+        for record in (
+            _use(f"t{number}", tool, tool_input),
+            _result(f"t{number}", output, failed=failed),
+        )
+    ]
 
 
 def _write(path: Path, records: list[dict[str, Any]], extra_lines: tuple[str, ...] = ()) -> Path:
@@ -175,7 +180,7 @@ class TestCandidates:
     def test_read_error_after_open_exits_three(
         monkeypatch: pytest.MonkeyPatch, transcript: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        def boom(_records: object) -> list[Any]:
+        def boom(_records: AnyValue) -> list[Any]:
             raise OSError(5, "Input/output error")
 
         monkeypatch.setattr(mod, "events_from_records", boom)
@@ -278,7 +283,7 @@ class TestResolveTranscript:
         workdir.mkdir()
         monkeypatch.chdir(workdir)
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
-        directory = tmp_path / "cfg" / "projects" / mod.project_slug(os.getcwd())
+        directory = tmp_path / "cfg" / "projects" / mod.project_slug(str(Path.cwd()))
         _write(directory / "s.jsonl", _workaround_records())
         require_equal(mod.main(["candidates"]), 0)
         require("Hit: " in capsys.readouterr().out, "'Hit: ' in capsys.readouterr().out")
@@ -335,7 +340,7 @@ class TestScripts:
         require_equal(mod.main(["scripts", "--transcript", str(path)]), 0)
         require(
             f"- {scratch}: written 1 times, named by 1 later commands" in capsys.readouterr().out,
-            "f'- {scratch}: written 1 times, named by 1 later commands' in capsys.readouterr().out",
+            "the scratch script line is missing from the candidates output",
         )
 
     @staticmethod
@@ -466,21 +471,20 @@ class TestBootstrapWithForeignPluginRoot:
     """A plugin-root variable that names another plugin must not break the import."""
 
     @staticmethod
-    def _run(transcript: Path, root: Path | None) -> subprocess.CompletedProcess[str]:
-        env = {k: v for k, v in os.environ.items() if not k.endswith("PLUGIN_ROOT")}
+    def _run(transcript: Path, root: Path | None) -> AnyValue:
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.endswith("PLUGIN_ROOT") and not k.startswith("PYTHON")
+        }
         if root is not None:
             env["CLAUDE_PLUGIN_ROOT"] = str(root)
-        script = PROJECT_ROOT / SCRIPT_REL
-        return subprocess.run(
-            [sys.executable, "-I", str(script), "candidates", "--transcript", str(transcript)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=env,
-            cwd=transcript.parent,
-            timeout=60,
-            check=False,
+        return run_subprocess(
+            PROJECT_ROOT / SCRIPT_REL,
+            "",
+            env,
+            transcript.parent,
+            ("candidates", "--transcript", str(transcript)),
         )
 
     def test_foreign_root_falls_back_to_the_plugin_lib(

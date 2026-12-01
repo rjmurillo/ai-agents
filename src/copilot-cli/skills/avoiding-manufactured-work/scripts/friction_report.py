@@ -38,14 +38,16 @@ Stdlib only, plus this plugin's own ``lib/``.
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import json
 import os
 import re
 import sys
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import ExitStack
 from pathlib import Path
-from typing import IO, NoReturn
+from typing import IO, TYPE_CHECKING, Any, NamedTuple, NoReturn
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator, Mapping
 
 # ADR-047 keeps this bootstrap inline because imports need sys.path first.
 # The skill directory sits at <plugin root>/skills/avoiding-manufactured-work/
@@ -62,7 +64,7 @@ if not (_LIB_DIR / "failure_classifier").is_dir():
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-from failure_classifier import (  # noqa: E402
+from failure_classifier import (
     KIND_FIX_THEN_RETRY,
     FailureEvent,
     ScriptInventory,
@@ -85,19 +87,31 @@ MAX_LINE_CHARS = 16 * 1024 * 1024
 MAX_CHECK_CHARS = 1024 * 1024
 PERMANENT_FIX_PLACEHOLDER = "<model writes this>"
 _SLUG_UNSAFE = re.compile(r"[^A-Za-z0-9]")
+# One decoded JSON line from the transcript.
+_Record = Any
 
 
-class UsageError(Exception):
-    """A configuration or usage problem: exit 2."""
+class ReportError(Exception):
+    """A failure that ends the run with an exit code: 2 for usage, 3 for I/O."""
+
+    def __init__(self, message: str, code: int) -> None:
+        super().__init__(message)
+        self.code = code
 
 
-class ExternalError(Exception):
-    """An I/O failure after the input opened: exit 3."""
+def _fail(message: str, code: int, cause: BaseException | None = None) -> NoReturn:
+    """End the run with ``message`` and exit ``code``.
+
+    Raises:
+        ReportError: Always.
+    """
+    raise ReportError(message, code) from cause
 
 
 class _Parser(argparse.ArgumentParser):
-    def error(self, message: str) -> NoReturn:
-        raise UsageError(message)
+    @staticmethod
+    def error(message: str) -> NoReturn:
+        _fail(message, EXIT_USAGE)
 
 
 def project_slug(cwd: str) -> str:
@@ -122,39 +136,50 @@ def resolve_transcript(explicit: str | None, cwd: str, env: Mapping[str, str]) -
     try:
         found = list(directory.glob("*.jsonl"))
     except OSError as exc:
-        raise UsageError(f"cannot list {directory}: {exc.strerror or exc}") from exc
+        _fail(f"cannot list {directory}: {exc.strerror or exc}", EXIT_USAGE, exc)
     if not found:
-        raise UsageError(f"no *.jsonl transcript under {directory}; pass --transcript PATH")
+        _fail(f"no *.jsonl transcript under {directory}; pass --transcript PATH", EXIT_USAGE)
     try:
         return max(found, key=lambda path: (path.stat().st_mtime, path.name))
     except OSError as exc:
-        raise UsageError(f"cannot stat a transcript in {directory}: {exc.strerror or exc}") from exc
+        _fail(f"cannot stat a transcript in {directory}: {exc.strerror or exc}", EXIT_USAGE, exc)
 
 
-def iter_records(handle: IO[str]) -> Iterator[object]:
-    """Decoded JSON records, one per line. Bad and oversize lines are skipped."""
-    while True:
-        line = handle.readline(MAX_LINE_CHARS + 1)
-        if not line:
-            return
-        if len(line) > MAX_LINE_CHARS:
-            while line and not line.endswith("\n"):
-                line = handle.readline(MAX_LINE_CHARS)
+def _decode(line: str) -> tuple[_Record, ...]:
+    """The one record ``line`` holds, or no record when it is not JSON.
+
+    Returns:
+        A one-item tuple with the record, or an empty tuple.
+    """
+    try:
+        return (json.loads(line),)
+    except (ValueError, RecursionError):
+        return ()
+
+
+def iter_records(handle: IO[str]) -> Iterator[_Record]:
+    """Decoded JSON records, one per line. Bad and oversize lines are skipped.
+
+    Yields:
+        Each decoded record, in file order.
+    """
+    for line in iter(lambda: handle.readline(MAX_LINE_CHARS + 1), ""):
+        if len(line) <= MAX_LINE_CHARS:
+            yield from _decode(line)
             continue
-        try:
-            yield json.loads(line)
-        except (ValueError, RecursionError):
-            continue
+        rest = line
+        while rest and not rest.endswith("\n"):
+            rest = handle.readline(MAX_LINE_CHARS)
 
 
 class _CwdTap:
     """Pass records through and keep the first working directory one carries."""
 
-    def __init__(self, records: Iterator[object]) -> None:
+    def __init__(self, records: Iterator[_Record]) -> None:
         self._records = records
         self.cwd: str | None = None
 
-    def __iter__(self) -> Iterator[object]:
+    def __iter__(self) -> Iterator[_Record]:
         for record in self._records:
             if self.cwd is None and isinstance(record, dict):
                 cwd = record.get("cwd")
@@ -171,22 +196,21 @@ def load_session(path: Path) -> tuple[list[FailureEvent], str | None]:
     Returns:
         ``path`` as FailureEvents plus its recorded working directory.
     """
-    try:
-        size = path.stat().st_size
-        handle = path.open("r", encoding="utf-8", errors="replace")
-    except FileNotFoundError as exc:
-        raise UsageError(f"transcript not found: {path}") from exc
-    except OSError as exc:
-        raise UsageError(f"cannot read transcript {path}: {exc.strerror or exc}") from exc
-    if size > MAX_TRANSCRIPT_BYTES:
-        handle.close()
-        raise UsageError(f"transcript is {size} bytes, over the {MAX_TRANSCRIPT_BYTES} cap")
-    with handle:
+    with ExitStack() as stack:
+        try:
+            size = path.stat().st_size
+            handle = stack.enter_context(path.open("r", encoding="utf-8", errors="replace"))
+        except FileNotFoundError as exc:
+            _fail(f"transcript not found: {path}", EXIT_USAGE, exc)
+        except OSError as exc:
+            _fail(f"cannot read transcript {path}: {exc.strerror or exc}", EXIT_USAGE, exc)
+        if size > MAX_TRANSCRIPT_BYTES:
+            _fail(f"transcript is {size} bytes, over the {MAX_TRANSCRIPT_BYTES} cap", EXIT_USAGE)
         try:
             tap = _CwdTap(iter_records(handle))
             return events_from_records(tap), tap.cwd
         except OSError as exc:
-            raise ExternalError(f"read failed for {path}: {exc.strerror or exc}") from exc
+            _fail(f"read failed for {path}: {exc.strerror or exc}", EXIT_EXTERNAL, exc)
 
 
 def load_events(path: Path) -> list[FailureEvent]:
@@ -205,13 +229,22 @@ SCRIPT_DIR_NAME = "scripts"
 _ROOT_SEARCH_DEPTH = 64
 
 
-@dataclasses.dataclass(frozen=True)
-class ScriptLocation:
+class ScriptLocation(NamedTuple):
     """Where the project keeps scripts. ``root`` is None when it is unknown."""
 
     status: str
     root: str | None = None
     path: str | None = None
+
+
+def _repo_root(start: Path) -> Path | None:
+    """The nearest directory at or above ``start`` with a ``.git`` entry, or None.
+
+    Returns:
+        The repository root, or None when no directory in range has ``.git``.
+    """
+    candidates = (start, *start.parents)[:_ROOT_SEARCH_DEPTH]
+    return next((path for path in candidates if (path / ".git").exists()), None)
 
 
 def resolve_script_location(cwd: str | None) -> ScriptLocation:
@@ -229,17 +262,15 @@ def resolve_script_location(cwd: str | None) -> ScriptLocation:
         return ScriptLocation(LOCATION_UNKNOWN)
     try:
         start = Path(cwd)
-        if not start.is_absolute() or not start.is_dir():
+        root = _repo_root(start) if start.is_absolute() and start.is_dir() else None
+        if root is None:
             return ScriptLocation(LOCATION_UNKNOWN)
-        for directory in (start, *start.parents)[:_ROOT_SEARCH_DEPTH]:
-            if (directory / ".git").exists():
-                scripts = directory / SCRIPT_DIR_NAME
-                if scripts.is_dir():
-                    return ScriptLocation(LOCATION_FOUND, str(directory), str(scripts))
-                return ScriptLocation(LOCATION_MISSING, str(directory))
+        scripts = root / SCRIPT_DIR_NAME
+        if scripts.is_dir():
+            return ScriptLocation(LOCATION_FOUND, str(root), str(scripts))
+        return ScriptLocation(LOCATION_MISSING, str(root))
     except (OSError, ValueError):
         return ScriptLocation(LOCATION_UNKNOWN)
-    return ScriptLocation(LOCATION_UNKNOWN)
 
 
 def missing_location_block(location: ScriptLocation, inventory: ScriptInventory) -> str:
@@ -345,7 +376,7 @@ def render_scripts(
 
 
 def _transcript_events(args: argparse.Namespace) -> list[FailureEvent]:
-    path = resolve_transcript(args.transcript, os.getcwd(), os.environ)
+    path = resolve_transcript(args.transcript, str(Path.cwd()), os.environ)
     return load_events(path)
 
 
@@ -357,34 +388,39 @@ def run_candidates(args: argparse.Namespace) -> int:
 
 
 def run_scripts(args: argparse.Namespace) -> int:
-    events, cwd = load_session(resolve_transcript(args.transcript, os.getcwd(), os.environ))
+    events, cwd = load_session(resolve_transcript(args.transcript, str(Path.cwd()), os.environ))
     location = resolve_script_location(cwd)
     print(render_scripts(events, inline_script_inventory(events), args.format, location))
     return EXIT_OK
 
 
-def _read_check_text(file: str | None) -> str:
-    if file is None:
-        if sys.stdin.isatty():
-            raise UsageError("no --file given and stdin is a terminal")
+def _read_stdin() -> str:
+    try:
+        return sys.stdin.read(MAX_CHECK_CHARS + 1)
+    except OSError as exc:
+        _fail(f"cannot read stdin: {exc.strerror or exc}", EXIT_EXTERNAL, exc)
+
+
+def _read_file(file: str) -> str:
+    with ExitStack() as stack:
         try:
-            text = sys.stdin.read(MAX_CHECK_CHARS + 1)
-        except OSError as exc:
-            raise ExternalError(f"cannot read stdin: {exc.strerror or exc}") from exc
-    else:
-        try:
-            handle = Path(file).open("r", encoding="utf-8", errors="replace")
+            handle = stack.enter_context(Path(file).open("r", encoding="utf-8", errors="replace"))
         except FileNotFoundError as exc:
-            raise UsageError(f"file not found: {file}") from exc
+            _fail(f"file not found: {file}", EXIT_USAGE, exc)
         except OSError as exc:
-            raise UsageError(f"cannot open {file}: {exc.strerror or exc}") from exc
-        with handle:
-            try:
-                text = handle.read(MAX_CHECK_CHARS + 1)
-            except OSError as exc:
-                raise ExternalError(f"cannot read {file}: {exc.strerror or exc}") from exc
+            _fail(f"cannot open {file}: {exc.strerror or exc}", EXIT_USAGE, exc)
+        try:
+            return handle.read(MAX_CHECK_CHARS + 1)
+        except OSError as exc:
+            _fail(f"cannot read {file}: {exc.strerror or exc}", EXIT_EXTERNAL, exc)
+
+
+def _read_check_text(file: str | None) -> str:
+    if file is None and sys.stdin.isatty():
+        _fail("no --file given and stdin is a terminal", EXIT_USAGE)
+    text = _read_file(file) if file is not None else _read_stdin()
     if len(text) > MAX_CHECK_CHARS:
-        raise UsageError(f"input is over the {MAX_CHECK_CHARS} character cap")
+        _fail(f"input is over the {MAX_CHECK_CHARS} character cap", EXIT_USAGE)
     return text
 
 
@@ -426,12 +462,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(argv)
         return _HANDLERS[args.command](args)
-    except UsageError as exc:
+    except ReportError as exc:
         print(f"friction_report: {exc}", file=sys.stderr)
-        return EXIT_USAGE
-    except ExternalError as exc:
-        print(f"friction_report: {exc}", file=sys.stderr)
-        return EXIT_EXTERNAL
+        return exc.code
 
 
 if __name__ == "__main__":

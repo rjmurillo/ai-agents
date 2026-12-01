@@ -20,7 +20,9 @@ from scripts.redact_secrets import redact
 from tests.require_support import require, require_equal
 
 
-def use(use_id: str, name: str, tool_input: Any, sidechain: bool = False) -> dict[str, Any]:
+def use(
+    use_id: str, name: str, tool_input: ToolInput, *, sidechain: bool = False
+) -> dict[str, Any]:
     return {
         "type": "assistant",
         "isSidechain": sidechain,
@@ -30,7 +32,7 @@ def use(use_id: str, name: str, tool_input: Any, sidechain: bool = False) -> dic
     }
 
 
-def result(use_id: str, content: str, is_error: bool | None = None) -> dict[str, Any]:
+def result(use_id: str, content: str, *, is_error: bool | None = None) -> dict[str, Any]:
     block: dict[str, Any] = {"type": "tool_result", "tool_use_id": use_id, "content": content}
     if is_error is not None:
         block["is_error"] = is_error
@@ -43,17 +45,26 @@ def calls(*steps: tuple[str, dict[str, Any], str, bool]) -> list[FailureEvent]:
     Returns:
         Events from (tool, input, output, failed) steps, in order.
     """
-    records: list[dict[str, Any]] = []
-    for number, (tool, tool_input, output, failed) in enumerate(steps):
-        records.append(use(f"t{number}", tool, tool_input))
-        records.append(result(f"t{number}", output, True if failed else None))
-    return events_from_records(records)
+    return events_from_records(
+        [
+            record
+            for number, (tool, tool_input, output, failed) in enumerate(steps)
+            for record in (
+                use(f"t{number}", tool, tool_input),
+                result(f"t{number}", output, is_error=True if failed else None),
+            )
+        ]
+    )
 
 
 def bash(command: str) -> dict[str, Any]:
     return {"command": command}
 
 
+# The most input redact_text reads; a longer input is cut.
+REDACT_INPUT_CAP = 20_000
+# A tool_use input: a dict for most tools, any JSON value in a test.
+ToolInput = Any
 BODY_FILE_FAIL = "Exit code 2\nerror: --body-file rejected: path is inside a dot directory"
 PERM_FAIL = "Exit code 1\nerror: refusing a group-writable file"
 
@@ -211,7 +222,7 @@ class TestCandidatesNegative:
     def test_sidechain_calls_are_ignored() -> None:
         records = [
             use("s1", "Bash", bash("post_reply.py --body-file .a/x.md"), sidechain=True),
-            {**result("s1", BODY_FILE_FAIL, True), "isSidechain": True},
+            {**result("s1", BODY_FILE_FAIL, is_error=True), "isSidechain": True},
             use("s2", "Bash", bash("post_reply.py --body 'x'"), sidechain=True),
             {**result("s2", "ok"), "isSidechain": True},
         ]
@@ -323,14 +334,12 @@ class TestRedactText:
     @staticmethod
     def test_long_hex_run_is_removed() -> None:
         digest = "0123456789abcdef" * 4
-        require(
-            digest not in redact_text(f"sha {digest}"), "digest not in redact_text(f'sha {digest}')"
-        )
+        require(digest not in redact_text(f"sha {digest}"), "a 64-char hex digest is not masked")
 
     @staticmethod
     def test_oversize_input_is_bounded() -> None:
         out = redact_text("word " * 100_000)
-        require(len(out) <= wa._REDACT_INPUT_MAX_CHARS, "len(out) <= wa._REDACT_INPUT_MAX_CHARS")
+        require(len(out) <= REDACT_INPUT_CAP, "the redacted output exceeds the input cap")
 
     @staticmethod
     @pytest.mark.parametrize("secret", LIB_ONLY_CORPUS)

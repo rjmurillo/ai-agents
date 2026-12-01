@@ -30,6 +30,9 @@ STATE_DIR = "ai-agents-reflect-nudge"
 SENTINEL = "SENTINEL-9b27e4-candidate-text"
 # Different names and error lines: repeats of one failure fold into one candidate.
 TOOLS = ("post_reply", "sync_labels", "render_page")
+MIN_SENTINEL_HITS = 6
+# Any value a test double accepts or returns.
+AnyValue = Any
 BASE_11 = (
     "reflect-trigger: this session shows friction (score 11, tier 1): "
     "4 permission denial(s), 1 Stop hook feedback message(s), and a longest "
@@ -37,7 +40,7 @@ BASE_11 = (
 )
 
 
-def _bash(call_id: str, command: str, output: str, failed: bool) -> list[dict[str, Any]]:
+def _bash(call_id: str, command: str, output: str, *, failed: bool) -> list[dict[str, Any]]:
     block: dict[str, Any] = {"type": "tool_result", "tool_use_id": call_id, "content": output}
     if failed:
         block["is_error"] = True
@@ -65,9 +68,9 @@ def workaround(index: int = 0) -> list[dict[str, Any]]:
             f"w{index}a",
             f"{tool} --body-file {SENTINEL}-x.md",
             f"Exit code 2\nerror: {TOOLS[index]} rejected the body file {SENTINEL}",
-            True,
+            failed=True,
         ),
-        *_bash(f"w{index}b", f"{tool} --body-file {SENTINEL}-y.md", "posted", False),
+        *_bash(f"w{index}b", f"{tool} --body-file {SENTINEL}-y.md", "posted", failed=False),
     ]
 
 
@@ -166,8 +169,9 @@ class TestCountFailsOpen:
     def test_a_raising_candidate_finder_keeps_the_plain_message(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        def boom(*_a: Any, **_k: Any) -> Any:
-            raise RuntimeError("finder broke")
+        def boom(*_a: AnyValue, **_k: AnyValue) -> AnyValue:
+            message = "finder broke"
+            raise RuntimeError(message)
 
         monkeypatch.setattr(sys.modules[fc.__name__ + ".friction"], "workaround_candidates", boom)
         records = [*friction_records(denials=4, feedback=1), *workaround()]
@@ -195,7 +199,7 @@ class TestMessageContract:
         records = [*friction_records(denials=4, feedback=1), *workaround(0), *workaround(1)]
         transcript = write_transcript(tmp_path / "t.jsonl", records)
         require(
-            transcript.read_text(encoding="utf-8").count(SENTINEL) >= 6,
+            transcript.read_text(encoding="utf-8").count(SENTINEL) >= MIN_SENTINEL_HITS,
             "transcript.read_text(encoding='utf-8').count(SENTINEL) >= 6",
         )
         state = tmp_path / "s"
@@ -229,8 +233,10 @@ class TestMessageContract:
         text = message(out)
         require(text.startswith("reflect-trigger: "), "text.startswith('reflect-trigger: ')")
         require(
-            not re.search(r"\b(you must|do not|don't|claude|assistant|agent)\b", text, re.I),
-            'not re.search("\\\\b(you must|do not|don\'t|claude|assistant|agent)\\\\b", text, re.I)',
+            not re.search(
+                r"\b(you must|do not|don't|claude|assistant|agent)\b", text, re.IGNORECASE
+            ),
+            'not re.search("\\\\b(you must|do not|don\'t|claude|assistant|agent)\\\\b", text, re.IGNORECASE)',
         )
         require(
             "decision" not in out and "block" not in out,

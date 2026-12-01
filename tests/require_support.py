@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Any
 
-def require(condition: object, message: str = "requirement failed") -> None:
+# Any value a test checks or compares.
+_Value = Any
+
+
+def require(condition: _Value, message: str = "requirement failed") -> None:
     """Fail the test with message unless condition is truthy.
 
     Args:
@@ -17,7 +22,7 @@ def require(condition: object, message: str = "requirement failed") -> None:
         raise AssertionError(message)
 
 
-def require_equal(actual: object, expected: object) -> None:
+def require_equal(actual: _Value, expected: _Value) -> None:
     """Fail the test unless actual equals expected.
 
     Args:

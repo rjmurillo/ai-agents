@@ -435,7 +435,7 @@ class TestRunProvenance:
                 sys.path.remove(str(EVAL_DIR))
 
     @staticmethod
-    def _make_args(mod):
+    def _make_args():
         """Build a minimal argparse.Namespace for _build_run_provenance.
 
         Returns:
@@ -449,11 +449,11 @@ class TestRunProvenance:
         )
 
     def test_build_run_provenance_returns_dict(self, mod):
-        prov = mod._build_run_provenance(self._make_args(mod))
+        prov = mod._build_run_provenance(self._make_args())
         require(isinstance(prov, dict), "isinstance(prov, dict)")
 
     def test_provenance_has_timestamp(self, mod):
-        prov = mod._build_run_provenance(self._make_args(mod))
+        prov = mod._build_run_provenance(self._make_args())
         require("timestamp_utc" in prov, "'timestamp_utc' in prov")
         require(prov["timestamp_utc"] is not None, "prov['timestamp_utc'] is not None")
         ts = prov["timestamp_utc"]
@@ -461,24 +461,24 @@ class TestRunProvenance:
         require("T" in ts, "'T' in ts")
 
     def test_provenance_has_git_commit_key(self, mod):
-        prov = mod._build_run_provenance(self._make_args(mod))
+        prov = mod._build_run_provenance(self._make_args())
         # git_commit is present; may be empty string in a detached env.
         require("git_commit" in prov, "'git_commit' in prov")
 
     def test_provenance_has_provider_key(self, mod):
-        prov = mod._build_run_provenance(self._make_args(mod))
+        prov = mod._build_run_provenance(self._make_args())
         require("provider" in prov, "'provider' in prov")
         require(isinstance(prov["provider"], str), "isinstance(prov['provider'], str)")
 
     def test_provenance_git_commit_is_str(self, mod):
-        prov = mod._build_run_provenance(self._make_args(mod))
+        prov = mod._build_run_provenance(self._make_args())
         require(isinstance(prov["git_commit"], str), "isinstance(prov['git_commit'], str)")
 
     def test_provenance_survives_git_unavailable(self, mod):
         # Simulate git not on PATH; provenance must still return a dict
         # with timestamp populated and git_commit as empty string.
         with patch("subprocess.run", side_effect=FileNotFoundError):
-            prov = mod._build_run_provenance(self._make_args(mod))
+            prov = mod._build_run_provenance(self._make_args())
         require(isinstance(prov, dict), "isinstance(prov, dict)")
         require_equal(prov["git_commit"], "")
         require(prov["timestamp_utc"] is not None, "prov['timestamp_utc'] is not None")

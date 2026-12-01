@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 
+from scripts.failure_classifier import command_shape as cs
 from scripts.failure_classifier import inline_script_inventory, validate_friction_block
 from scripts.failure_classifier import workarounds as wa
 from tests.require_support import require, require_equal
 from tests.test_failure_classifier_workarounds import bash, calls
+
+if TYPE_CHECKING:
+    from scripts.failure_classifier.script_inventory import InlineScriptGroup
 
 HEREDOC = "python3 - <<'PY'\nimport json\nprint(json.dumps({'a': 1, 'b': [1, 2, 3]}))\nPY"
 
@@ -242,61 +247,59 @@ class TestValidateFrictionBlock:
     @staticmethod
     def test_problems_are_json_serializable_text() -> None:
         problems = validate_friction_block("Hit: a")
-        require_equal(json.loads(json.dumps(problems)), problems)
+        require(
+            json.dumps(problems).startswith('["'), "problems serialize as a JSON list of strings"
+        )
+
+
+def _inline_groups(command: str) -> list[InlineScriptGroup]:
+    """Inline programs the inventory finds when ``command`` runs twice.
+
+    Returns:
+        The inline program groups, in the order the inventory reports them.
+    """
+    events = calls(("Bash", bash(command), "", False), ("Bash", bash(command), "", False))
+    return list(inline_script_inventory(events).inline)
 
 
 def test_sample_redacts_a_value_on_the_next_line() -> None:
-    from scripts.failure_classifier import script_inventory as si
-
-    require(
-        "hunter2" not in si._sample("password:\nhunter2"),
-        "'hunter2' not in si._sample('password:\\nhunter2')",
-    )
+    groups = _inline_groups('python3 -c "x=1\npassword:\nhunter2\nprint(1234567890123456789012)"')
+    require(groups, "the inline program is found")
+    require("hunter2" not in groups[0].sample, "the value on the next line is masked in the sample")
 
 
 def test_quoted_example_is_not_an_inline_program() -> None:
-    from scripts.failure_classifier import script_inventory as si
-
     command = "printf '%s\\n' 'python -c \"print(1234567890123456789012)\"'"
-    require_equal(si._flag_programs(command), [])
+    require_equal(_inline_groups(command), [])
     require(
-        si._flag_programs('python -c "print(1234567890123456789012)"') != [],
-        "si._flag_programs('python -c \"print(1234567890123456789012)\"') != []",
+        _inline_groups('python -c "print(1234567890123456789012)"'),
+        "a real flag program is found",
     )
 
 
 def test_interpreter_argument_does_not_read_the_heredoc() -> None:
-    from scripts.failure_classifier import script_inventory as si
-
-    require(
-        si._line_interpreter("printf '%s' python ", "") is None,
-        "si._line_interpreter(\"printf '%s' python \", '') is None",
-    )
-    require_equal(si._line_interpreter("python3 - ", ""), "python")
+    body = "print(1234567890123456789012)"
+    require_equal(_inline_groups(f"printf '%s' python <<'EOF'\n{body}\nEOF"), [])
+    heredoc = _inline_groups(f"python3 - <<'PY'\n{body}\nPY")
+    require_equal([group.interpreter for group in heredoc], ["python"])
 
 
 def test_backup_name_is_not_a_script_reference() -> None:
-    from scripts.failure_classifier import command_shape as cs
-
     require_equal(cs.action_heads("git -C /repo status"), cs.action_heads("git status"))
     require_equal(cs.shell_write_targets("printf '%s' 'cat > config.json'"), [])
     require_equal(cs.shell_write_targets("cat > config.json"), ["config.json"])
 
 
 def test_quoted_separator_does_not_start_a_command() -> None:
-    from scripts.failure_classifier import script_inventory as si
-
     body = "print(1234567890123456789012)"
-    require_equal(si._flag_programs(f"printf '%s' 'example; python -c \"{body}\"'"), [])
+    require_equal(_inline_groups(f"printf '%s' 'example; python -c \"{body}\"'"), [])
     require(
-        si._flag_programs(f'/usr/bin/python3 -c "{body}"') != [],
-        "si._flag_programs(f'/usr/bin/python3 -c \"{body}\"') != []",
+        _inline_groups(f'/usr/bin/python3 -c "{body}"'),
+        "a path-qualified interpreter with a flag program is still found",
     )
 
 
 def test_quoted_write_target_with_space_is_one_operand() -> None:
-    from scripts.failure_classifier import command_shape as cs
-
     require_equal(
-        cs.shell_write_targets('cat > "/tmp/report script.py"'), ["/tmp/report script.py"]
+        cs.shell_write_targets('cat > "/work/report script.py"'), ["/work/report script.py"]
     )

@@ -178,8 +178,10 @@ NOT_A_GAP: dict[str, tuple[str, str, str]] = {
     ),
     "own-scratch-script-crash": (
         "D=/w/review/scratch && git show main:t.py > $D/t.py && python3 $D/probe.py",
-        'Exit code 1\nTraceback (most recent call last):\n  File "/w/review/scratch/probe.py", '
-        "line 9, in <module>\nValueError: bad",
+        (
+            'Exit code 1\nTraceback (most recent call last):\n  File "/w/review/scratch/probe.py", '
+            "line 9, in <module>\nValueError: bad"
+        ),
         "D=/w/review/scratch && sed -i s/a/b/ $D/probe.py && python3 $D/probe.py",
     ),
     "file-the-command-just-wrote": (
@@ -189,8 +191,10 @@ NOT_A_GAP: dict[str, tuple[str, str, str]] = {
     ),
     "missing-scratch-file": (
         "F=.project-toolkit/scratch/r.md && chmod 600 $F && tools/post.py --body-file $F",
-        "Exit code 1\nchmod: cannot access '.project-toolkit/scratch/r.md': "
-        "No such file or directory",
+        (
+            "Exit code 1\nchmod: cannot access '.project-toolkit/scratch/r.md': "
+            "No such file or directory"
+        ),
         "F=.project-toolkit/scratch/r.md && printf hi > $F && tools/post.py --body-file $F",
     ),
     "already-exists": (
@@ -205,8 +209,10 @@ NOT_A_GAP: dict[str, tuple[str, str, str]] = {
     ),
     "ordinary-output-with-no-error-line": (
         "tools/sync.py --branch x && git status -sb | head -n 5 && tools/verify.py",
-        "Exit code 1\n## x...origin/x [ahead 3]\n"
-        "6af7636 review: marker failed checks cleared\n M a.md",
+        (
+            "Exit code 1\n## x...origin/x [ahead 3]\n"
+            "6af7636 review: marker failed checks cleared\n M a.md"
+        ),
         "tools/sync.py --branch x --force && tools/verify.py",
     ),
     "permission-request-aborted": (
@@ -404,7 +410,7 @@ class TestScriptLocation:
         text = _run(capsys, "scripts", transcript)
         require(
             f"Hit: no scripts/ directory under {root}" in text,
-            "f'Hit: no scripts/ directory under {root}' in text",
+            "the missing-scripts block names the repository root",
         )
         require("Did instead: " in text, "'Did instead: ' in text")
         require(

@@ -7,13 +7,29 @@ import pytest
 from scripts.failure_classifier import (
     KIND_ALTERNATIVE,
     FailureEvent,
+    WorkaroundCandidate,
     redact_text,
     unmarked_failures,
     workaround_candidates,
 )
-from scripts.failure_classifier import workarounds as wa
+from scripts.failure_classifier.failure_noise import is_self_inflicted
 from tests.require_support import require, require_equal
 from tests.test_failure_classifier_workarounds import bash, calls
+
+_DOT_DIR_ERROR = "Exit code 2\nerror: --body-file rejected: path is inside a dot directory"
+
+
+def _candidates_after(failed_command: str, *, check: bool | None) -> list[WorkaroundCandidate]:
+    """Candidates when ``failed_command`` fails and a changed call then works.
+
+    Returns:
+        The workaround candidates the finder reports.
+    """
+    failed = FailureEvent.build(
+        "Bash", ok=False, error=_DOT_DIR_ERROR, input=failed_command, check=check
+    )
+    fixed = FailureEvent.build("Bash", ok=True, error="ok", input="pytest -q --body 'x'")
+    return workaround_candidates([failed, fixed])
 
 
 class TestReviewFixes:
@@ -23,15 +39,13 @@ class TestReviewFixes:
 
     @staticmethod
     def test_explicit_check_false_is_not_a_check() -> None:
-        event = FailureEvent.build(
-            "Bash", False, "error: boom", "set -o pipefail; pytest -q", check=False
-        )
-        require(wa._is_check(event) is False, "wa._is_check(event) is False")
+        found = _candidates_after("set -o pipefail; pytest -q --body-file .a/x.md", check=False)
+        require_equal(len(found), 1)
 
     @staticmethod
     def test_derived_check_still_a_check() -> None:
-        event = FailureEvent.build("Bash", False, "error: boom", "pytest -q")
-        require(wa._is_check(event) is True, "wa._is_check(event) is True")
+        found = _candidates_after("set -o pipefail; pytest -q --body-file .a/x.md", check=None)
+        require_equal(found, [])
 
     @staticmethod
     def test_retry_with_different_number_is_an_alternative() -> None:
@@ -109,8 +123,6 @@ class TestSecondReviewFixes:
 
     @staticmethod
     def test_output_file_name_in_error_is_not_self_inflicted() -> None:
-        from scripts.failure_classifier.failure_noise import is_self_inflicted
-
         require(
             not is_self_inflicted(
                 "python3 build.py > build.log", "sh: build.log: No space left on device"
@@ -146,7 +158,7 @@ class TestHyphenatedCredentialFlags:
     def test_hyphenated_flag_value_is_masked(flag: str) -> None:
         require(
             "s3cr3tvalue" not in redact_text(f"deploy {flag} s3cr3tvalue now"),
-            "'s3cr3tvalue' not in redact_text(f'deploy {flag} s3cr3tvalue now')",
+            "a hyphenated flag value is not masked",
         )
 
     @staticmethod
