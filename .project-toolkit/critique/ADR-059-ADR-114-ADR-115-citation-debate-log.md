@@ -39,6 +39,8 @@ No decision, constraint, status or frontmatter field changed.
 
 The PR body records these non-frontmatter edits and cites this log. The fixed ranges were checked by reading the reference file at the cited lines after the edit. The architect did not re-review the fixes.
 
+The citation-freshness gate then found two anchors in ADR-059 that sat on the wrong line. Both are citation-only fixes with no wording change. The Exit 3 text cites `references/pr-review.md:134`, the line that holds the exit text. The `{harness}` fill cites `:128` (`--harness {harness}`) and its guidance at `:132`. A reviewer did not re-run on these two edits. The Exit 3 citation sits next to a commit hash that the freshness gate reads as an anchor. That line carries an inline `citation-freshness: ignore` comment with the reason, because the hash names a commit, not the cited line.
+
 ## Decision
 
 Both reviewers found no change of meaning. Every objection was a citation gap, and each is fixed. Verdict: accepted. Final Status: accepted.

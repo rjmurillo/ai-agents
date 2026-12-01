@@ -9,7 +9,6 @@ paths, the verdict-only rule, and the routing text in the parent.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
@@ -27,9 +26,9 @@ _RENDERED = [
 _DESCRIPTION_CAP = 200
 
 
-def _require(condition: object, message: object = "") -> None:
+def _require(condition, message="") -> None:
     if not condition:
-        raise AssertionError(str(message))
+        raise AssertionError(message)
 
 
 def _text(path: Path) -> str:
@@ -37,10 +36,9 @@ def _text(path: Path) -> str:
 
 
 def _description(template: str) -> str:
-    match = re.search(r'^description: "(.*)"$', template, flags=re.MULTILINE)
-    if match is None:
-        raise AssertionError("the template has no description line")
-    return match.group(1).replace('\\"', '"')
+    prefix = 'description: "'
+    line = next(item for item in template.splitlines() if item.startswith(prefix))
+    return line[len(prefix) : -1].replace('\\"', '"')
 
 
 def test_the_retired_skill_leaves_no_tree_behind() -> None:
@@ -123,5 +121,5 @@ def test_the_trust_note_points_at_the_reference() -> None:
 def test_neither_moved_file_has_dashes() -> None:
     for path in (_REFERENCE, _TRUST, _CONFIG):
         body = _text(path)
-        _require(chr(0x2014) not in body, path)
-        _require(chr(0x2013) not in body, path)
+        _require(chr(0x2014) not in body, str(path))
+        _require(chr(0x2013) not in body, str(path))

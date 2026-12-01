@@ -337,7 +337,7 @@ is verified.**
 
 **Step 0 text (D11).** Exit 0 says tracked scripts match; an untracked
 in-tree script is skipped and an installed plugin install-trusted, not
-compared. Exit 3 names the cwd check and git failure (`src/claude/skills/pr-comment-responder/references/pr-review.md:132`),
+compared. Exit 3 names the cwd check and git failure (`src/claude/skills/pr-comment-responder/references/pr-review.md:134`), <!-- citation-freshness: ignore -- the commit hash on the next line names a commit, not the cited line -->
 and the config table carries both. `0d89522f8` (2026-11-02) did IT4; log 3 the rest.
 
 ### Alternatives considered
@@ -463,7 +463,7 @@ Negative:
   human-approved. The Copilot copy gets `--harness copilot` at build time
   (`build/scripts/copilot_body_translation.py:392`). Other copies rely on
   the agent to fill `{harness}`
-  (`src/claude/skills/pr-comment-responder/references/pr-review.md:126`, guidance at `:130`).
+  (`src/claude/skills/pr-comment-responder/references/pr-review.md:128`, guidance at `:132`).
   The `claude_code` map has no unverifiable token, so the launcher exposure
   today is the Copilot map under a wrong `--harness claude_code`.
 - An agent that ignores a non-empty blocking list proceeds on exit 0, and
