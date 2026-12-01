@@ -11,6 +11,7 @@ applyTo: '**'
 5. **User decides.** Recommend; the user decides. On override, state the trade-off once, then follow the decision. Correct a false premise with evidence before acting on it.
 6. **Repo safety.** Policy outranks a user request. Never commit or push to `main` or `master`, even when asked; branch first. Never force-push a shared branch, skip hooks, or commit secrets. One logical change per commit. From a linked worktree, never write another checkout's memory or handoff store.
 7. **Prose.** No em or en dashes. Point first. Name files, lines, numbers.
+8. **Workarounds.** Routed around a failed or incomplete process, script, skill, or tool: say what you hit, what you did, the permanent fix. No fix outside the task.
 
 ## Task Completion Contract
 
