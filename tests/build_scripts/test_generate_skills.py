@@ -23,8 +23,6 @@ _GATED_SKILL_TREE_MIRRORS = (
     "cva-analysis",
     "observability",
     "orphan-ref-validator",
-    "security-detection",
-    "taste-lints",
 )
 _TRANSLATED_SKILL_TREE_MIRRORS = frozenset(
     {
@@ -33,8 +31,6 @@ _TRANSLATED_SKILL_TREE_MIRRORS = frozenset(
         "observability",
         "orphan-ref-validator",
         "review",
-        "security-detection",
-        "taste-lints",
     }
 )
 _COPILOT_SKILL_FRONTMATTER_DROP = frozenset(

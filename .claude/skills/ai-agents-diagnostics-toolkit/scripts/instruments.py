@@ -47,7 +47,7 @@ INSTRUMENTS: list[dict[str, Any]] = [
     _row(
         "golden-principles",
         "Where does the repo violate the mechanical golden principles? (exit 10 on violations)",
-        f"python3 {SK}/golden-principles/scripts/scan_principles.py",
+        f"python3 {SK}/review/scripts/scan_principles.py",
     ),
     _row(
         "agent-drift",

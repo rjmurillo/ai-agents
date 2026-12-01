@@ -187,7 +187,7 @@ def test_layers_are_counted_apart() -> None:
     }
     model = ev.evaluate_model(scenarios, results)
     htd = model["families"]["high-traffic-direct"]
-    assert (htd["scenarios"], htd["exercised"], htd["scored"], htd["passed"]) == (7, 2, 2, 1)
+    assert (htd["scenarios"], htd["exercised"], htd["scored"], htd["passed"]) == (8, 2, 2, 1)
     assert htd["accuracy"] == 0.5
     adj = model["families"]["conditional-adjunct"]
     assert (adj["exercised"], adj["scored"], adj["passed"]) == (2, 0, 0)
@@ -242,7 +242,7 @@ def test_unreachable_route_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
         {"id": "R2", "routes": ["github"]},
         {"id": "R13", "routes": ["github"]},
     ]
-    assert model["families"]["high-traffic-direct"]["reachable"] == 4
+    assert model["families"]["high-traffic-direct"]["reachable"] == 5
 
 
 def test_route_exists_covers_skills_and_agents() -> None:
@@ -286,7 +286,7 @@ def test_model_miss_is_advisory_and_exit_stays_zero(
     code = ev.main(["--model-results", str(run)])
     out = capsys.readouterr().out
     assert code == ev.EXIT_OK
-    line = "model family high-traffic-direct: scenarios=7 reachable=7 exercised=2 scored=2"
+    line = "model family high-traffic-direct: scenarios=8 reachable=8 exercised=2 scored=2"
     assert f"{line} passed=1 accuracy=50%" in out
     assert "MODEL-MISS R2 [high-traffic-direct] score=1.00 (advisory)" in out
     assert "not scored: pass --model-results" not in out
@@ -332,7 +332,7 @@ def test_runner_accepts_the_scenario_file_without_a_model() -> None:
         timeout=60,
     )
     assert proc.returncode == 0, proc.stderr
-    assert "autoplan: 17 scenarios" in proc.stdout
+    assert "autoplan: 18 scenarios" in proc.stdout
 
 
 def _runner() -> Any:

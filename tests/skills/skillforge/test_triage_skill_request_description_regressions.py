@@ -70,13 +70,13 @@ def test_distinguishing_request_terms_keep_their_owner_visible(
     _require(math.isclose(match["coverage"], 1.0), "coverage must be 1.0")
 
 
-def test_security_detection_stays_first_for_security_agent_review_triage(
+def test_review_stays_first_for_security_agent_review_triage(
     real_index: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     data = _triaged("should the security agent review this", real_index, monkeypatch)
 
     _require_equal(data["action"], triage.Action.USE_EXISTING)
-    _require_equal(data["top_matches"][0]["name"], "security-detection")
+    _require_equal(data["top_matches"][0]["name"], "review")
 
 
 def test_finished_work_skill_capture_stays_on_skillify(

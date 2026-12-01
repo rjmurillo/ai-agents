@@ -15,7 +15,7 @@ Proves a change works across six gates: functional, non-functional, security, De
 - You want to write the implementation or its first tests: use [`build`](build.md).
 - You want to run pre-flight checks and open a PR: use [`ship`](ship.md).
 - You want a pre-merge review of the diff: use [`review`](review.md).
-- You want taste invariants such as file size or structured logging: use [`taste-lints`](taste-lints.md).
+- You want taste invariants such as file size or structured logging: use [`review`](review.md#taste-lints).
 - You want to know who owns a file before you edit it: use [`evidence-provenance`](evidence-provenance.md).
 
 ## Quick start
@@ -275,7 +275,7 @@ A seventh gate needs a `## Gate 7` section, a row in the Step 0 table, and a row
 - [`review`](review.md): run it after `test`.
 - [`ship`](ship.md): run pre-flight and open the PR.
 - [`evidence-provenance`](evidence-provenance.md): classifies each validation target before the validator procedure decides.
-- [`taste-lints`](taste-lints.md): file size, naming, logging, and complexity invariants.
+- [`review`](review.md#taste-lints): file size, naming, logging, and complexity invariants.
 - [`code-qualities-assessment`](code-qualities-assessment.md): design quality rather than style.
 - [`security-scan`](security-scan.md): security findings rather than style.
 - Source: [`SKILL.md`](../../src/claude/skills/test/SKILL.md)

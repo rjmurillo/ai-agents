@@ -481,7 +481,7 @@ class TestBeforeAfterExamples:
             | User Phrase | Skill |
             |-------------|-------|
             | "create a PR" | github |
-            | "run PR review" | pr-quality:all |
+            | "run PR review" | review |
             | "commit and push" | github |
             | "resolve conflicts" | merge-resolver |
 
