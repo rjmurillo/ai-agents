@@ -109,3 +109,42 @@ Claims in ADR-057 Amendment 2026-11-28, read from the working tree on 2026-11-28
 | 11 | The served model is readable from the trace. | behavior | none | UNCONFIRMED by the spec. The ADR states the fallback and does not assert it. NOT RUN |
 | 12 | Per-run cost rates. | count | none | INFERRED in the spec. The ADR states stage caps and the ceiling only. NOT RUN |
 | 13 | The $50 monthly line and the 2 hour line are in Cost Expectations. | quote | `grep -n "exceeds \$50" ADR-057-prompt-behavioral-evaluation.md` | Present. VERIFIED |
+
+## Amendment 2026-12-01 (agent corpus migration)
+
+Checked against the working tree on 2026-12-01, branch `t3/agent-corpus-plugin-eval-migration` at 53e65aae06.
+
+| # | Claim | Kind | Check | Result |
+|---|---|---|---|---|
+| 1 | The spec defers agent corpora with the trigger "after C2 shows the noise floor on skills". | quote | `sed -n 352p .project-toolkit/specs/SPEC-plugin-eval-migration.md` | Line 352 holds the Deferred item with that trigger. VERIFIED |
+| 2 | `_JUDGE_PATHS` starts at `check_skill_rewrite_evidence.py:248`. | path | `sed -n 248p scripts/validation/check_skill_rewrite_evidence.py` | `_JUDGE_PATHS = (`. VERIFIED |
+| 3 | 119 cases for 11 agents at 53e65aae06. | count | `git ls-tree -r --name-only 53e65aae06 evals/agents`, count `verdict-*/prompt.md` and distinct agents | 119 cases, 11 agents. VERIFIED |
+| 4 | 5 agents are under 8 cases: code-simplifier 2, pr-test-analyzer 2, silent-failure-hunter 3, analyst 4, architect 5. | count | same listing, per agent | 2, 2, 3, 4, 5. VERIFIED |
+| 5 | The 14 source files moved to `evals/_archive/agent-scenarios-v1/`, none left in `tests/evals/`. | count | `git ls-tree` of both directories at 53e65aae06 | 14 archived, 0 left. VERIFIED |
+| 6 | `tests/agent_cases.py` exists. | path | `git cat-file -t 53e65aae06:tests/agent_cases.py` | blob. VERIFIED |
+| 7 | `convert_agent_scenarios.py --check` reads the archive and passes. | behavior | `uv run python scripts/eval/convert_agent_scenarios.py --check` | exit 0, "119 cases match". VERIFIED |
+| 8 | `MIN_GATED = 8` and `MIN_CARRIED = 6` at `skill_rewrite_receipt.py:61-62`. | quote | `sed -n 61,62p scripts/validation/skill_rewrite_receipt.py` | Both present. VERIFIED |
+| 9 | The receipt has `skill_tree_sha256`, `prompt_surface_sha256`, and `skill` fields. | path | `grep -n` in `_skillopt_evidence_receipt.py` | Lines 7, 8, 33. VERIFIED |
+| 10 | The PR A1 trust passes are in `evals/skills/ledger.jsonl`. | count | `grep -c '"skill": "agent:' evals/skills/ledger.jsonl` | 4 lines. VERIFIED |
+| 11 | An `--agent` pass does not prove the host selected the agent. | quote | `sed -n 20,21p evals/agents/run.py` | Docstring states it. VERIFIED |
+| 12 | The read covers the case tree whose `git ls-files -s` listing hashes to f6e77b271c, unchanged since 01684fd8cf. | behavior | `git ls-files -s evals/agents \| grep -v /_trust/ \| git hash-object --stdin`; `git diff --stat 01684fd8cf HEAD -- evals/agents` | f6e77b271cc3858ba104f4e968618897e7a5e3b5, empty diff. VERIFIED |
+| 13 | PR A2 and PR A3 code (`--agent-file`, agent gate, no-agent staging, `evals/agents/ledger.jsonl`). | behavior | none | Not written. NOT RUN, stated as a decision with its PR |
+| 14 | Only the 14 verdict source files in `SOURCES` (`scripts/eval/convert_agent_scenarios.py:35`) are the agent corpus. | absence | `git grep -l neutral-editor` | `tests/evals/agents/neutral-editor.md` is a recurrence-ablation fixture read by `tests/test_recurrence_ablation_contract.py`, not a verdict source. VERIFIED |
+
+Refuting seat (analyst, Haiku, 2026-12-01): 2 factual findings, both fixed in the draft before hand-off. F1: the draft quoted "`$50 per month, reassess`", text that ADR-057 does not hold (line 160 states the rule in other words); the draft now paraphrases line 160. F2: the draft named the owner decisions D1 to D3, which collide with D1 to D4 of Amendment 2026-11-28; the draft now names them by content. Rows 7 and 12 were UNAVAILABLE to the seat (no shell); the writer ran both commands, results above.
+
+Round 1 revision, 2026-12-01 (after the six-seat round 1 of `.project-toolkit/critique/ADR-057-debate-log-5.md`):
+
+| # | Claim | Kind | Check | Result |
+|---|---|---|---|---|
+| 15 | The read binds 464 case and grader files that hash to `f4f35cd45d3bdb5d1a6b46c586e970523dbda124` at 01684fd8cf and at 53e65aae06. Row 12 is superseded by this narrower binding. | behavior | `git ls-tree -r <ref> -- evals/agents \| grep -E '	evals/agents/[^_/][^/]*/verdict-[^/]+/(prompt\.md\|graders/[^/]+\.md)$' \| git hash-object --stdin`, and `grep -c` of the same rows, at both refs | Same 40-hex value and 464 rows at both refs. VERIFIED |
+| 16 | 29 `.md` files are in `src/claude/agents/`, and 11 agents have a case tree. | count | `ls src/claude/agents/*.md \| wc -l`; row 3 | 29 and 11. VERIFIED |
+| 17 | The PR A1 trust passes cost $0.235463 over 4 ledger lines. | count | sum of `cost_usd` over the `"skill": "agent:` lines of `evals/skills/ledger.jsonl` | 0.235463. VERIFIED |
+| 18 | No agent and no skill corpus has a `split.json` on this branch. | absence | `ls evals/agents/*/split.json evals/skills/*/split.json` | No match in either tree. VERIFIED |
+| 19 | Every case of the 5 small agents has deterministic `regex` graders, so gated counts equal directory counts. | count | analyst seat round 1 read of the grader files | Two `regex` graders with `arm: both` per case. VERIFIED by the analyst seat, not rerun by the writer |
+
+Round 2 revision, 2026-12-01 (after round 2 of `.project-toolkit/critique/ADR-057-debate-log-5.md`):
+
+| # | Claim | Kind | Check | Result |
+|---|---|---|---|---|
+| 20 | The runner copies the whole agent tree into the staged root (`evals/agents/run.py:139`), and no tracked file under an agent tree is outside the 464 bound paths at 53e65aae06. | behavior, count | read `evals/agents/run.py:132-142`; `git ls-files evals/agents` filtered to agent trees, minus the 464-path pattern, counted | `shutil.copytree(source, cases / agent)` at line 139; 0 extra files. VERIFIED |
