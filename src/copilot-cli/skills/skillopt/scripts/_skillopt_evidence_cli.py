@@ -236,7 +236,10 @@ def add_evidence_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser
     p.add_argument("--skill-dir", help="skill directory to hash")
     p.add_argument(
         "--agent-file",
-        help="agent receipt: src/claude/agents/<name>.md for the agent named by --skill",
+        help=(
+            "agent receipt: src/claude/agents/<name>.md in the rjmurillo/ai-agents repository "
+            "for the agent named by --skill (agent receipts are for its contributors)"
+        ),
     )
     p.add_argument("--aggregate", required=True, help="stored aggregate-result.json")
     p.add_argument("--gate", required=True, help="JSON from plugin-gate")
