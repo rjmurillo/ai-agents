@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "plugin-scanner", specifier = "==3.60.0" }]
+requires-dist = [{ name = "plugin-scanner", specifier = "==3.61.0" }]
 
 [[package]]
 name = "annotated-types"
@@ -538,7 +538,7 @@ wheels = [
 
 [[package]]
 name = "plugin-scanner"
-version = "3.60.0"
+version = "3.61.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -553,7 +553,7 @@ dependencies = [
     { name = "typing-extensions" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3d/ef/506086e95c5c387024f9843313733bafde892a69bd694b4ff46462f74fcb/plugin_scanner-3.60.0-py3-none-any.whl", hash = "sha256:62544c59abf05336ec42f00f33bfa4d94a4b1f454226c2dc2d4547c334f1130f", size = 6206468, upload-time = "2026-11-19T13:09:40.24Z" },
+    { url = "https://files.pythonhosted.org/packages/16/64/79a9418c889fe2a8a097302d1cb7336ae02d254ba80d4d7385ede7bba8b6/plugin_scanner-3.61.0-py3-none-any.whl", hash = "sha256:8e7dcb7dd1e72fcac77cce2781eacc44ee57c770ce230cdcd8f454afc32ff22a", size = 6198409, upload-time = "2026-11-23T13:39:29.697Z" },
 ]
 
 [[package]]
