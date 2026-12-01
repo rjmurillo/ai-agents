@@ -153,8 +153,8 @@ def test_dry_run_prints_the_guarded_command_and_writes_no_ledger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
-    ledger = tmp_path / "ledger.jsonl"
-    monkeypatch.setattr(run, "LEDGER", ledger)
+    ledger = REPO / "evals/skills/ledger.jsonl"
+    before = ledger.read_bytes()
     code = run.main(_argv(tmp_path, "--agent", "qa", tail=("--", "--runs", "1")))
     printed = capsys.readouterr().out
     if code != 0:
@@ -165,8 +165,8 @@ def test_dry_run_prints_the_guarded_command_and_writes_no_ledger(
         pytest.fail(f"--trust-plugin missing from {printed!r}")
     if "--runs 1" not in printed:
         pytest.fail(f"--runs 1 missing from {printed!r}")
-    if ledger.exists():
-        pytest.fail("a dry run wrote the ledger")
+    if ledger.read_bytes() != before:
+        pytest.fail("a dry run changed evals/skills/ledger.jsonl")
     if _settings(tmp_path / "work/root") != {"agent": "qa"}:
         pytest.fail(f"settings {_settings(tmp_path / 'work/root')}, expected agent qa")
 
@@ -186,13 +186,23 @@ def test_a_second_run_on_the_same_out_is_a_config_error(
         pytest.fail(f"'pass a new --out' missing from {err!r}")
 
 
-def test_a_pass_appends_one_labeled_line_to_the_agent_ledger(
+def test_the_skills_runner_ledger_is_the_migration_ledger() -> None:
+    """The wrapper selects no ledger, so the runner default is the path every agent pass uses."""
+    runner = _load("skills_run_ledger_path", "evals/skills/run.py")
+    if runner.LEDGER != REPO / "evals/skills/ledger.jsonl":
+        pytest.fail(f"runner ledger {runner.LEDGER}, expected evals/skills/ledger.jsonl")
+
+
+def test_a_pass_appends_one_labeled_line_to_the_migration_ledger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Not a dry run: the host call is replaced, so the ledger write is the thing under test."""
+    """Not a dry run: the host call is replaced, so the ledger write is the thing under test.
+
+    ADR-057 (Amendment 2026-11-28, item 7) names one ledger for every migration pass, so the
+    wrapper must write where the skills runner writes and must not select a ledger of its own.
+    """
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
     ledger = tmp_path / "ledger.jsonl"
-    monkeypatch.setattr(run, "LEDGER", ledger)
     host_calls: list[list[str]] = []
 
     def fake_run(cmd: list[str], **_kwargs: bool | float | str) -> SimpleNamespace:
@@ -200,8 +210,8 @@ def test_a_pass_appends_one_labeled_line_to_the_agent_ledger(
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     runner = _load("skills_run_stub", "evals/skills/run.py")
-    # A wrapper that stops passing its ledger must not write to the skills ledger in the repo.
-    monkeypatch.setitem(runner.main.__kwdefaults__, "ledger", tmp_path / "skills-ledger.jsonl")
+    # This copy of the runner writes to a temporary file, so the test leaves the repo ledger alone.
+    monkeypatch.setattr(runner, "LEDGER", ledger)
     monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     argv = [a for a in _argv(tmp_path, "--agent", "qa") if a != "--dry-run"]

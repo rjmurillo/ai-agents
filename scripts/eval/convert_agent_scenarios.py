@@ -175,7 +175,7 @@ def expected_files(cases: list[Case]) -> dict[str, str]:
 def disk_files(out: Path) -> dict[str, str]:
     """Every file under a directory of *out* that the run wrapper can stage as an agent.
 
-    Skipped: loose files in *out* (`run.py`, `ledger.jsonl`) and directories that start with an
+    Skipped: loose files in *out* (`run.py`) and directories that start with an
     underscore (`_trust`, `__pycache__`). Bytes are decoded without newline translation, because
     the host sends the prompt body to the model as written.
 

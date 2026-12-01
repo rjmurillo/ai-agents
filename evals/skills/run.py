@@ -146,13 +146,8 @@ def append_ledger(ledger: Path, entry: dict[str, Any]) -> dict[str, Any]:
     return entry
 
 
-def main(
-    argv: list[str] | None = None,
-    *,
-    build: Callable[..., Path] = build_root,
-    ledger: Path = LEDGER,
-) -> int:
-    """Run one pass. *build* makes the scratch root and *ledger* is the append-only cost log.
+def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_root) -> int:
+    """Run one pass. *build* makes the scratch root; the cost line goes to `LEDGER`.
 
     Returns:
         Process exit code: 0 ok, 2 config error, 3 host failure.
@@ -211,7 +206,7 @@ def main(
     # No result JSON means the spend is unknown. Log the ceiling so the total never undercounts.
     cost = per_run if result else args.max_cost_usd
     entry = append_ledger(
-        ledger,
+        LEDGER,
         {
             "pass_id": out.name,
             "utc": started,

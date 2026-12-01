@@ -74,6 +74,15 @@ def test_the_source_map_is_pinned() -> None:
     _expect(conv.SOURCES, EXPECTED_SOURCES, "SOURCES")
 
 
+def test_each_mapped_agent_file_names_its_map_value() -> None:
+    """The host selects an agent by its `name` field; a different name runs unselected."""
+    for agent in sorted(set(conv.SOURCES.values())):
+        text = (_REPO / "src/claude/agents" / f"{agent}.md").read_text(encoding="utf-8")
+        head = text.split("---")[1]
+        names = [ln.split(":", 1)[1].strip() for ln in head.splitlines() if ln.startswith("name:")]
+        _expect(names, [agent], f"name field of src/claude/agents/{agent}.md")
+
+
 def test_the_exit_codes_are_pinned() -> None:
     """The other tests compare with these names, so the numbers are checked here once."""
     _expect((conv.EXIT_OK, conv.EXIT_FAILURE, conv.EXIT_CONFIG), (0, 1, 2), "exit codes")

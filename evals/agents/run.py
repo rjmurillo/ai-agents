@@ -9,7 +9,8 @@ keeps the cost ceiling, `--no-publish`, and the ledger logic in one place.
         --max-cost-usd 1.00 --judge-model haiku --stage 0 --kind trust --dry-run
     python3 evals/agents/run.py --trust --out ~/src/scratch/plugin-eval/a2 ...
 
-The ledger is `evals/agents/ledger.jsonl`, labeled `agent:<name>`. Host flags go after `--`.
+The cost line goes to `evals/skills/ledger.jsonl`, the one ledger for every migration pass
+(ADR-057, Amendment 2026-11-28, item 7), labeled `agent:<name>`. Host flags go after `--`.
 """
 
 from __future__ import annotations
@@ -29,7 +30,6 @@ if TYPE_CHECKING:
 
 REPO = Path(__file__).resolve().parents[2]
 CASES = Path(__file__).resolve().parent
-LEDGER = CASES / "ledger.jsonl"
 TRUST_AGENT = "zz-probe"
 EXIT_CONFIG = 2
 
@@ -39,9 +39,7 @@ class _SkillsRunner(Protocol):
 
     REPO: Path
 
-    def main(
-        self, argv: list[str] | None = None, *, build: Callable[..., Path], ledger: Path
-    ) -> int: ...
+    def main(self, argv: list[str] | None = None, *, build: Callable[..., Path]) -> int: ...
 
     def build_root(
         self, repo: Path, work: Path, cases: Path | None = None, only: list[str] | None = None
@@ -142,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.trust
         else partial(build_agent_root, agent=args.agent)
     )
-    return int(runner.main(["--skill", label, *rest], build=build, ledger=LEDGER))
+    return int(runner.main(["--skill", label, *rest], build=build))
 
 
 if __name__ == "__main__":
