@@ -23,7 +23,7 @@ The record keeps the first skill the model invoked. Each run gets one outcome:
 
 ## Queries
 
-`queries.json` holds 338 queries over 120 skills. Each query names its target skill and a kind.
+`queries.json` holds 338 queries over 109 skills. Each query names its target skill and a kind.
 
 | Kind | Count | Source |
 |---|---|---|
@@ -92,7 +92,7 @@ Run seconds sum the whole of each run: the sandbox setup and the CLI process.
 
 Claude Code caps the skill listing it sends to the model. Past the cap it drops descriptions and keeps names.
 `--char-budget` sets `SLASH_COMMAND_TOOL_CHAR_BUDGET` for the run.
-A value of 80000 shows all 121 descriptions in both arms.
+In the 2026-11-26 run, a value of 80000 showed all 121 descriptions in both arms.
 
 Without it, the arms show different numbers of descriptions. A score then mixes three groups of skills.
 Some show in both arms, some only in `after`, and some in neither.
