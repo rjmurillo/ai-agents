@@ -114,6 +114,21 @@ class Context:
         self._changes[commit] = {parts[i + 1]: parts[i] for i in range(0, len(parts) - 1, 2)}
         return self._changes[commit]
 
+    def lacks_case_tree(self, name: str, *, possible_rename: bool) -> bool:
+        """Tell whether an agent was never gated for want of a case tree.
+
+        The tree must be absent at the merge base and at HEAD. A tree at the merge base but not
+        at HEAD is a deletion, and a new agent file beside a deleted one may be a rename: both
+        return False so the gate fails closed.
+
+        Returns:
+            True when the agent has no case tree at either ref and is not a possible rename.
+        """
+        root = f"{self.subject.cases_root}/{name}/"
+        if self.git.files(self.head, root) or self.git.files(self.merge_base, root):
+            return False
+        return not possible_rename
+
     def plugin_rows(self, ref: str) -> list[list[str]]:
         """Read the plugin tree at *ref* once per ref, with one subprocess for all blobs.
 

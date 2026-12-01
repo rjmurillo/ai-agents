@@ -3,19 +3,26 @@
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.validation.skill_rewrite_helpers import commit, git, skills_mod, write
 
+if TYPE_CHECKING:
+    from pathlib import Path
 
-def _stream(monkeypatch: pytest.MonkeyPatch, out: bytes) -> Any:
-    git_reader = skills_mod.Git(Path("."))
-    monkeypatch.setattr(git_reader, "_run", lambda *_a, **_k: SimpleNamespace(stdout=out))
-    return git_reader
+
+def _hash_stream(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, out: bytes) -> dict[str, str]:
+    """Hash one path from a canned ``cat-file --batch`` stream.
+
+    Returns:
+        The path to hash map.
+    """
+    reader = skills_mod.Git(tmp_path)
+    monkeypatch.setattr(reader, "_run", lambda *_a, **_k: SimpleNamespace(stdout=out))
+    return dict(reader.sha256_of_files("HEAD", ["a.md"]))
 
 
 @pytest.mark.parametrize(
@@ -28,16 +35,16 @@ def _stream(monkeypatch: pytest.MonkeyPatch, out: bytes) -> Any:
     ],
 )
 def test_a_short_or_malformed_batch_stream_raises_git_error(
-    monkeypatch: pytest.MonkeyPatch, out: bytes
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, out: bytes
 ) -> None:
-    reader = _stream(monkeypatch, out)
     with pytest.raises(skills_mod.GitError, match="cat-file --batch"):
-        reader.sha256_of_files("HEAD", ["a.md"])
+        _hash_stream(tmp_path, monkeypatch, out)
 
 
-def test_a_well_formed_batch_stream_is_hashed(monkeypatch: pytest.MonkeyPatch) -> None:
-    reader = _stream(monkeypatch, b"abc blob 5\nhello\n")
-    got = reader.sha256_of_files("HEAD", ["a.md"])
+def test_a_well_formed_batch_stream_is_hashed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    got = _hash_stream(tmp_path, monkeypatch, b"abc blob 5\nhello\n")
     if got != {"a.md": hashlib.sha256(b"hello").hexdigest()}:
         pytest.fail(f"unexpected hashes {got}")
 

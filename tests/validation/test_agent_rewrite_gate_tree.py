@@ -7,7 +7,7 @@ repository of ``test_agent_rewrite_gate.py``.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -20,6 +20,9 @@ from tests.validation.test_agent_rewrite_gate import (
     _run,
 )
 from tests.validation.test_agent_rewrite_gate import repo as agent_repo
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 repo = agent_repo
 
