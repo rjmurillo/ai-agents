@@ -167,6 +167,7 @@ def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
         pytest.skip("git is required to create the consumer repository")
     # A developer shell that exports the opt-out must not silence the positive tests.
     monkeypatch.delenv("AI_AGENTS_SKILL_ROUTE_HINT", raising=False)
+    monkeypatch.delenv("AI_AGENTS_MEMORY_RECALL", raising=False)
     return Harness(tmp_path)
 
 

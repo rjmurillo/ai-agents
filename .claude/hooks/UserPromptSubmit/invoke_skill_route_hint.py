@@ -44,10 +44,10 @@ SLASH_COMMAND = re.compile(r"/[A-Za-z][\w.:-]*(?:\s|$)")
 
 HINT = (
     "Skill routing (project-toolkit). Skills hold the workflow for these tasks:"
-    " a code change or bug fix: project-toolkit:build;"
-    " tests: project-toolkit:test;"
+    " a code change, bug fix, or new tests: project-toolkit:build;"
+    " proving a finished change works: project-toolkit:test;"
     " before a merge or PR: project-toolkit:review."
-    " Call the one that fits with the Skill tool before you edit."
+    " If one fits, call it with the Skill tool before you edit."
     " A plain question needs none."
 )
 
