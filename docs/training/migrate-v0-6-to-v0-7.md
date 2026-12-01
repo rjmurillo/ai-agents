@@ -68,7 +68,7 @@ If `Version` is an older SHA, `main` has moved since your update. Run the two up
 
 `.claude/commands/` is gone ([ADR-064](../../.project-toolkit/architecture/ADR-064-commands-to-skills-migration.md), PR #5640). Every command became a skill with `user-invocable: true`, so the slash names you type still work. Only the `pr-quality/` group changed: it is now one skill that takes `--axis`.
 
-| v0.6.0 command | v0.7 skill |
+| v0.6.0 command | v0.7 skill (`pr-quality` has since folded into `review`: say `run the pre-push quality gate`) |
 |---|---|
 | `pr-quality/security` | `pr-quality --axis security` |
 | `pr-quality/all` | `pr-quality` |
@@ -100,7 +100,7 @@ To prove a skill is visible in your installed host, not only in the source tree,
 claude plugin details project-toolkit@ai-agents
 ```
 
-Look for `pr-quality` under `Skills`.
+Look for `review` under `Skills`.
 
 ### 3. Know which hooks stopped running
 
@@ -205,7 +205,7 @@ claude plugin list
 claude plugin details project-toolkit@ai-agents
 ```
 
-`Skills` includes `pr-quality` and `pr-comment-responder`. `Agents` does not include `pr-comment-responder`. `Hooks (1)` shows `Stop`. At commit `b959011e3f60` the counts were 105 skills, 29 agents, and 1 hook.
+`Skills` includes `review` and `pr-comment-responder`. `Agents` does not include `pr-comment-responder`. `Hooks (1)` shows `Stop`. At commit `b959011e3f60` the counts were 105 skills, 29 agents, and 1 hook.
 
 Contributors also run these in a clone:
 
@@ -231,7 +231,7 @@ If a check fails, start here:
 - **`claude-agents` shows `failed to load`.** Run `claude plugin uninstall claude-agents@ai-agents`.
 - **`Version` still reads `0.6.0`.** Run `claude plugin marketplace update ai-agents`, then update again. Restart Claude Code.
 - **`/plugin` is not recognized.** Update Claude Code to a build that supports plugin marketplaces. See [Troubleshooting](../installation.md#troubleshooting).
-- **A `/pr-quality/...` command is not found.** Use `/pr-quality --axis <name>` from the table in step 2.
+- **A `/pr-quality/...` command is not found.** Say `run the pre-push quality gate` and name the axis, as the table in step 2 shows.
 - **`lefthook check-install` fails.** Rerun `uv run --frozen lefthook install --reset-hooks-path`. In a linked worktree, check the shared hooks instead. [CONTRIBUTING.md](../../CONTRIBUTING.md#pre-commit-hooks) explains why.
 - **A script still writes to `.agents/`.** Change its path to `.project-toolkit/`, using step 6.
 

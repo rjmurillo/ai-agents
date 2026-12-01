@@ -395,7 +395,7 @@ uv run --frozen python .claude/skills/review/scripts/taste_lints.py <changed fil
 ```
 
 Note the path. The linter is not under `scripts/validation/`; it ships inside
-the `taste-lints` skill, which is where the plugin needs it.
+the `review` skill, which is where the plugin needs it.
 
 The fix is usually a split rather than a suppression. A test file that grew by
 appending a second, self-contained group of guards splits cleanly on the

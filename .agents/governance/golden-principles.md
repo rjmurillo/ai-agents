@@ -74,7 +74,7 @@ Files follow language-specific naming conventions:
 Python = `snake_case`, Skills/YAML = `kebab-case`, PowerShell = `PascalCase`.
 
 - **Rationale**: Consistent naming reduces cognitive load and enables automated tooling.
-- **Enforcement**: `taste-lints` skill (rule: `naming`).
+- **Enforcement**: `review` skill, `resources/taste-lints.md` (rule: `naming`).
 - **Exception**: Add `# taste-lint: ignore naming` with justification.
 
 ### GP-008: File Size Limits
@@ -82,7 +82,7 @@ Python = `snake_case`, Skills/YAML = `kebab-case`, PowerShell = `PascalCase`.
 Source files MUST NOT exceed 500 lines. Warning at 300 lines.
 
 - **Rationale**: Large files indicate poor cohesion. Smaller files are easier to navigate and test.
-- **Enforcement**: `taste-lints` skill (rule: `file-size`).
+- **Enforcement**: `review` skill, `resources/taste-lints.md` (rule: `file-size`).
 - **Exception**: Add `# taste-lint: ignore file-size` with justification.
 
 ## Garbage Collection Cadence

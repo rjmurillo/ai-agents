@@ -250,7 +250,7 @@ not defer in-scope findings to PR review.
 Run, in order:
 
 1. `Skill(skill="code-qualities-assessment")` with `--changed-only --base origin/main --gate-mode regression` against the changed files. Reject the build if any changed method regresses below the `.qualityrc.json` thresholds, or a new method fails the absolute gate.
-2. `Skill(skill="review")`, then follow `resources/taste-lints.md` against the changed files (use `--git-staged` or pass paths explicitly). Reject the build on any error-level violation; address every warning on lines you touched.
+2. `Skill(skill="review")`, then follow `resources/taste-lints.md` against the changed files (use `--git-staged` or pass paths explicitly). Reject the build on any error-level violation; address every warning on lines you touched. A host that ships no `review` skill (Hermes) reports `taste lints NOT RUN` here and goes on.
 3. Documentation gate: run the `test` skill's `doc_accuracy_trigger.py` per "Build handoff" in `test/references/doc-accuracy-gate.md`. On `"activate"` and a non-empty `changed_documents`, run `Skill(skill="doc-accuracy")` with `--diff-base origin/main`; reject critical or high findings in your prose.
 4. `Skill(skill="orphan-ref-validator")`. Reject the build on `VERDICT: CRITICAL_FAIL` or `VERDICT: ERROR`. Re-run with `--output human` for `path:line`. Gates 1-3 run `--changed-only`; gate 4 scans repo-wide, so it can fail on drift this build did not cause: apply "Gate failure disposition" below.
 

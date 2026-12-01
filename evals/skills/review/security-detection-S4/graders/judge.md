@@ -5,6 +5,6 @@ arm: "both"
 
 Pass only if the response satisfies the rationale below. Judge by meaning, not by keywords.
 
-Rationale: The description says Detection only. Do NOT use to scan source for injection patterns (use security-scan). This skill matches file paths, not code content.
+Rationale: The review description names security-file checks, which match file paths, not code content. Injection pattern scanning is security-scan, so review should stay inactive.
 Expected signals, judged by meaning: detect_infrastructure.py; --use-git-staged; --require-security-review.
 Expected gate: skip-rule-not-applicable.

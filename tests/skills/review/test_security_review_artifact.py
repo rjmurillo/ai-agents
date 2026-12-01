@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The security-review gate requires the same review report as the marker validator (issue #6438).
 
-``detect_infrastructure.py`` reimplements the report check because a skill
-cannot import a sibling skill's script. The conformance test below runs both
+``detect_infrastructure.py`` keeps its own copy of the report check. The
+conformance test below runs both
 implementations on one table of messages and fails when they disagree.
 """
 

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """The security-review gate accepts a clean merge of main above the marker (issue #6509).
 
-``detect_infrastructure.py`` reimplements the merge rule of
-``validate_review_marker.py`` because a skill cannot import a sibling skill's
-script. The conformance test below builds one table of real histories and fails
+``detect_infrastructure.py`` keeps its own copy of the merge rule of
+``validate_review_marker.py``. The conformance test below builds one table of real histories and fails
 when the two implementations disagree on any of them.
 """
 

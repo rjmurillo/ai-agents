@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# taste-lint: ignore file-size -- a skill ships as a self-contained directory and cannot
-# import the review skill, so the marker checks live here; a parity test pins them.
+# taste-lint: ignore file-size -- the marker checks live in this file as well as in
+# validate_review_marker.py; a parity test pins the two copies.
 """Detect infrastructure and security-critical file changes.
 
 Analyzes changed files to identify those requiring security agent review.
@@ -45,9 +45,8 @@ The report and digest checks below are the same checks as
 on one table of messages and fails when they disagree. The axis list MUST
 contain ``security``, because a marker for a review that
 never ran the security axis does not review a CRITICAL security surface. This
-module reimplements the check rather than importing the review skill, because
-each skill ships as a self-contained directory and cannot import a sibling
-skill's script at runtime (``.claude/rules/plugin-self-containment.md``).
+module keeps its own copy of the check; the parity test above fails when the
+two copies disagree.
 A clean merge of the base ref may sit above the marker (issue #6509). Syncing a
 reviewed branch with main adds a merge commit, and that merge changes none of the
 reviewed code. The ref is accepted when it is two parents, the second parent is

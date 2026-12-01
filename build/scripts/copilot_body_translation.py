@@ -49,7 +49,7 @@ byte-parity tests in `tests/commands/test_spec_step0.py`; that indirection is
 gone. Those parity tests now apply this same translation to the source block
 before comparing, so the mirror is a pure in-place translation of the source
 with no appended section. Transform 3 runs over the whole body, fenced code
-included, because two skills (security-detection, cva-analysis) carry
+included, because two skills (the former security-detection, and cva-analysis) carry
 their only calls inside fenced example blocks.
 """
 

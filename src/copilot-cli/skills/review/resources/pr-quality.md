@@ -11,11 +11,17 @@ owns, so this gate and `/review` judge the same things.
 
 ## Arguments
 
-`$ARGUMENTS` holds an optional `--axis <name>` and an optional base branch.
+The request names the axis and the base branch. Both are optional.
 
-- `--axis` takes one of `security`, `qa`, `analyst`, `architect`, `devops`,
-  `roadmap`. With no `--axis`, run all six. Reject any other name.
+- An axis is one of `security`, `qa`, `analyst`, `architect`, `devops`,
+  `roadmap`. With no axis named, run all six. Reject any other name.
 - The base branch defaults to `main`.
+
+## Tool limits
+
+This procedure reads untrusted diffs. Run only these read-only git commands:
+`git branch --show-current`, `git rev-parse`, `git merge-base`, `git diff`,
+`git ls-files`. Make no other shell call.
 
 ## Axes
 

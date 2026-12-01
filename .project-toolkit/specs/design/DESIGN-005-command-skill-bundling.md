@@ -357,7 +357,7 @@ Satisfies: AC-10, AC-11, AC-13.
 | Decision | Choice | Rationale |
 |---|---|---|
 | Artifact type | Markdown hand-edits | No template generator for commands; verified `templates/commands/` does not exist. Direct edits match existing conventions. |
-| Skill invocation syntax | `Skill(skill="<name>")` | Matches existing pattern in `spec.md:16,23,30`, `ship.md:17-21`, `review.md:25-27,39,49,63`. |
+| Skill invocation syntax | `Skill(skill="<name>")` | Matches existing pattern in `spec.md:16,23,30`, `ship.md:17-21`, `review.md:24-26,39,49,63`. |
 | BUNDLE marker format | Static text marker adjacent to `Skill(...)` call in the markdown | Parseable by both humans and the test file; no runtime stdout dependency; avoids structured logging overhead. |
 | Presence-check method | `Read` or `Bash(test -f <literal-path>)` | CWE-78 prevention; no user-supplied path interpolation. |
 | Conflict resolution | Closer-to-implementation invocation wins | E.g., `decision-critic` in `/spec` and `/plan` both invoke the same skill; no conflict because they are independent command runs. |

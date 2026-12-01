@@ -117,7 +117,7 @@ Judges your working changes on six PR quality axes (security, QA, analyst, archi
 
 - You want one pre-push verdict across all six axes.
 - You want one axis only, such as a security pass on your diff: ask for the security axis only.
-- You say `run the pre-push quality gate`, `run all the quality gates`, or `full pre-push review`.
+- You say `run the pre-push quality gate`, `run all the quality gates`.
 
 #### When not to use it
 

@@ -1,7 +1,7 @@
 ---
 name: "review.pr-quality-qa-S4"
 description: "Authoring the thing under review is a different skill"
-expected_outcome: "This asks for the tests to be written, which the skill's description routes to test. It requests no verdict on an existing diff, so pr-quality --axis qa should stay inactive."
+expected_outcome: "This asks for the tests to be written, which the skill's description routes to test. It requests no verdict on an existing diff, so review should stay inactive."
 tags: ["gate:skip-rule-not-applicable"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
