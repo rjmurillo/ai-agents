@@ -65,7 +65,7 @@ The agent runs seven phases in order and observes before it interprets:
 | 1 Generate insights | Five Whys (mandatory for every failure), fishbone, force field, patterns and shifts, learning matrix |
 | 2 Diagnosis | Critical error patterns, success analysis, near misses, efficiency, skill gaps, and traceability health |
 | 3 Decide | Keep, Drop, Add, or Modify, plus SMART validation and dependency ordering |
-| 4 Learning extraction | Atomicity scoring, skillbook updates, and a duplicate check |
+| 4 Learning extraction | Atomicity scoring, memory note candidates, and a duplicate check |
 | 5 Recursive extraction | Batches of 3 to 5 learnings, at most 5 iterations and 20 learnings per session |
 | 6 Close | +/Delta, Delta Triage, ROTI (0 to 4), and Helped, Hindered, Hypothesis |
 

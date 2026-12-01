@@ -77,9 +77,9 @@ For each learning batch (recommend 3-5 learnings per batch):
 
 1. Validate atomicity (target: >85%)
 2. Run deduplication check against existing memories
-3. Create memories with `{domain}-{topic}.md` naming
-4. Update relevant domain indexes
-5. Return skill IDs and file paths created
+3. Name each memory `<topic>/<descriptive-name>` with entity ID `{domain}-{description}`
+4. Register each note in its domain index (Serena Write Conventions in the `memory` skill)
+5. Return memory names, entity IDs, and the index updated
 ````
 
 **Expected Memory Skill Output:**
@@ -174,14 +174,14 @@ Use this prompt when the orchestrator routes the batch to the `memory` skill:
 1. Validate atomicity (target: >85%)
 2. Run deduplication check against existing memories
 3. For each learning:
-   - If novel and atomic: CREATE skill file `{domain}-{topic}.md`
+   - If novel and atomic: CREATE memory `<topic>/<descriptive-name>`
    - If refinement: UPDATE existing skill file
    - If duplicate >70%: REJECT with similar skill reference
    - If too vague <70%: REJECT with refinement guidance
 4. Update relevant domain indexes (skills-{domain}-index.md)
-5. Assign skill IDs following convention: Skill-{Category}-{NNN}
+5. Assign entity IDs `{domain}-{description}` in kebab-case
 6. Run validation: the memory index validation command from the agent's Phase 5 termination rule
-7. Return skill IDs, file paths, and validation status
+7. Return memory names, entity IDs, and validation status
 
 **Termination**: Process this batch, then I will evaluate for additional learnings
 ````
