@@ -668,11 +668,11 @@ def _convert_verdict_file(
         return
     census.verdict_candidates[path.name] = len(rows)
     skill = COMMAND_CORPUS.get(stem, stem)
-    mapped = stem in COMMAND_CORPUS
-    if not mapped and not _skill_exists(root, skill):
+    exists = _skill_exists(root, skill)
+    if stem not in COMMAND_CORPUS and not exists:
         return
     census.verdict_in_scope[path.name] = len(rows)
-    if not _skill_exists(root, skill):
+    if not exists:
         reason = f"mapped skill {skill!r} is not a skill directory"
         failures += [Failure(path.name, str(r.get("id", "?")), reason) for r in rows]
         return
@@ -689,7 +689,7 @@ def _convert_verdict_file(
 def build_cases(
     root: Path, allow: dict[str, Any] | None = None
 ) -> tuple[list[Case], list[Failure], Census]:
-    """Convert both corpora under *root*, collecting every failure instead of stopping.
+    """Convert the D2 and verdict corpora under *root*, collecting every failure, never stopping.
 
     D2 corpus: every `skill-scenarios/*.json`, from `tests/evals/` or, once migrated, from
     `evals/_archive/skill-scenarios-v1/`. Verdict corpus: `<skill>-scenarios.json` whose stem is
@@ -735,7 +735,7 @@ def reconcile(cases: list[Case], failures: list[Failure], census: Census) -> str
         "|---|---|---|---|---|",
         f"| D2 `tests/evals/skill-scenarios/*.json` | {census.d2_files} "
         f"| {census.d2_scenarios} | {d2_cases} | {census.d2_scenarios - d2_cases} |",
-        f"| Verdict, skill-named (in scope) | {len(census.verdict_in_scope)} "
+        f"| Verdict, skill-named or `COMMAND_CORPUS` (in scope) | {len(census.verdict_in_scope)} "
         f"| {in_scope} | {verdict_cases} | {in_scope - verdict_cases} |",
         f"| Verdict, other top-level files (out of scope, untouched) "
         f"| {len(census.verdict_out_of_scope)} | {cand - in_scope} | 0 | {cand - in_scope} |",

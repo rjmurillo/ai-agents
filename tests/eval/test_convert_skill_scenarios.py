@@ -376,22 +376,25 @@ class TestBuild:
 
     def test_every_unconverted_scenario_is_listed_with_reason(self, tmp_path: Path) -> None:
         # `build-gate-disposition` maps to the `build` skill, which this tree does not have.
+        # `ship` and `ship-review-coverage` both write `ship/verdict-V1`: one case directory, twice.
         row = {"id": "V1", "desc": "d", "input": "i", "expected_verdict": "A", "rationale": "r"}
+        verdict = {"build-gate-disposition": [row, {**row, "id": "V2"}],
+                   "ship": [row], "ship-review-coverage": [row]}  # fmt: skip
         repo = make_repo(
-            tmp_path,
-            {"ship": [scenario(id="S1"), scenario(id="S2", bogus=1)]},
-            verdict={"build-gate-disposition": [row]},
+            tmp_path, {"ship": [scenario(id="S1"), scenario(id="S2", bogus=1)]}, verdict=verdict
         )
         cases, failures, _ = conv.build_cases(repo)
-        assert len(cases) == 1
+        made = ["ship/S1", "ship/verdict-V1", "ship/verdict-V1"]
+        assert [c.rel_dir for c in cases] == made and "unknown scenario keys" in failures[0].reason
         assert [(f.file, f.scenario_id) for f in failures] == [
             ("ship.json", "S2"),
             ("build-gate-disposition-scenarios.json", "V1"),
+            ("build-gate-disposition-scenarios.json", "V2"),
+            ("verdict", "verdict-V1"),
         ]
-        assert ("unknown scenario keys" in failures[0].reason, failures[1].reason) == (
-            True,
-            "mapped skill 'build' is not a skill directory",
-        )
+        no_skill = "mapped skill 'build' is not a skill directory"
+        twice = "case directory ship/verdict-V1 is produced twice"
+        assert [f.reason for f in failures[1:]] == [no_skill, no_skill, twice]
 
     def test_skill_id_must_match_file_stem(self, tmp_path: Path) -> None:
         repo = make_repo(tmp_path, {"ship": [scenario()]})
@@ -409,7 +412,12 @@ class TestBuild:
         repo = make_repo(tmp_path, {"ship": [scenario(id="S1")]}, verdict=verdict, skills=["build"])
         cases, failures, _ = conv.build_cases(repo)
         expected = {"ship/S1", "ship/verdict-S1", "build/verdict-S1"}
-        assert failures == [] and {c.rel_dir for c in cases} == expected
+        # The whole table is pinned: a changed owner moves the cases of a file to another skill.
+        owners = {"build-gate-disposition": "build", "ship-review-coverage": "ship",
+                  "review-finding-severity": "review", "spec-step0-q1-evidence": "spec",
+                  "skillforge-depth-tier": "skillforge",
+                  "retrospective-journal": "retrospective"}  # fmt: skip
+        assert (failures, {c.rel_dir for c in cases}, conv.COMMAND_CORPUS) == ([], expected, owners)
 
 
 class TestCli:
