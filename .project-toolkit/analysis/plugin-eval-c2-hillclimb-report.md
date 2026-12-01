@@ -4,11 +4,11 @@ Plan: `.project-toolkit/plans/PLAN-plugin-eval-migration.md`, task C2.7. Branch 
 
 ## Outcome
 
-No skill edit is kept. One candidate reached the gate and `plugin-gate --mode hillclimb` rejected it (`REJECT_NOISE`). The owner chose to stop paid passes after it (D12, option A). Total spend is $153.014012 of $260, from the `cumulative_usd` of the last line in `evals/skills/ledger.jsonl` (`cand1-github`).
+No skill edit is kept. One candidate reached the gate and `plugin-gate --mode hillclimb` rejected it (`REJECT_NOISE`). The owner chose to stop paid passes after it (D12, option A). This branch spent $153.014012 of the $260 budget (the `cumulative_usd` of `cand1-github` before the merge of origin/main). After the merge, the shared `evals/skills/ledger.jsonl` ends at $153.249474: main added 4 lines from another session (`agent-probe`, `agents-trust-1`, `agents-qa-smoke-1`, `agents-qa-name-probe`, $0.235463 together).
 
 ## Cost by stage
 
-From a `python3 -c` sum over `evals/skills/ledger.jsonl` (41 lines):
+From a `python3 -c` sum over the 41 ledger lines this branch wrote before the merge (the 4 lines from main are not in this table):
 
 | Stage | Kind | USD | Ledger lines |
 |---|---|---|---|

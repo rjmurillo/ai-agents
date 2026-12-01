@@ -106,7 +106,7 @@ def corpus_sha256(cases_dir: Path, splits: Mapping[str, list[str]]) -> str:
     hashed. Independent of any tag filter. The gate's reader,
     `scripts/validation/skill_rewrite_cases.py` `_CASE_FILE`, selects the same
     files; `tests/validation/test_skill_rewrite_receipt.py`
-    `test_the_gate_reader_hashes_what_the_writer_hashes` fails when they differ.
+    `test_the_corpus_hash_equals_the_writers` fails when they differ.
     """
     listed = _listed_splits(splits)
     document = []

@@ -150,8 +150,9 @@ from pathlib import Path
 from _skillopt_gates import corpus_sha256, split_fingerprint
 
 train, sel = ["t1", "t2"], ["s1", "s2", "s3"]
+splits = {"train": train, "sel": sel}  # add every other split, such as "context"
 print(split_fingerprint([*train, *sel], seed="1", sel_ratio=0.5))
-print(corpus_sha256(Path("CASES"), {"train": train, "sel": sel}))
+print(corpus_sha256(Path("CASES"), splits))
 ```
 
 ```json
