@@ -244,9 +244,9 @@ not a running system.
       checkable).
 - [ ] REQ-022-AC3: WHEN the row for the pre-push duplicate-gate finding is
       recorded, THE SYSTEM SHALL classify it `KEEP`.
-      Evidence citations: `scripts/validation/pre_pr_sequence.py:899-910`,
+      Evidence citations: `scripts/validation/pre_pr_sequence.py:901-912`,
       `lefthook.yml:703`, and
-      `tests/validation/test_pre_pr_sequence_registry.py:202-331`.
+      `tests/validation/test_pre_pr_sequence_registry.py:203-332`.
       THE SYSTEM SHALL NOT propose a deletion PR for this mechanism SO
       THAT the already-fixed finding is recorded rather than re-solved
       (DR3, this REQ's motivating example).
