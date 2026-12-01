@@ -81,6 +81,8 @@ The generic scratch-root builder ships in skillopt (`_skillopt_plugin_eval.py`, 
 
 Both corpora move: the D2 corpus `tests/evals/skill-scenarios/*.json` (59 files, 348 scenarios at 2bec8b73e) and the ADR-127 verdict corpus `tests/evals/<skill>-scenarios.json` for skills under rewrite. D2 names only the first. The second is read by `check_skill_rewrite_evidence.py` (`_SKILL_PATH_PATTERNS`, `^tests/evals/(?P<n>[^/]+)-scenarios\.json$`), so leaving it would leave the old gate alive. Rule-scenario, agent-scenario, and other `tests/evals/*-scenarios.json` files (30 top-level files at 2bec8b73e, mostly agent and command corpora) stay where they are.
 
+Amendment 2026-11-30 (owner brief, command slice): six command verdict files with 35 scenarios moved to `evals/skills/<skill>/verdict-<id>/` at a220615c71 (2026-11-30). `COMMAND_CORPUS` in `scripts/eval/convert_skill_scenarios.py` names the skill that owns each file, and the sources sit in `evals/_archive/command-scenarios-v1/`. `model-routing-scenarios.json` and `serena-memory-scenarios.json` stay in `tests/evals/`: their subject is an agent prompt or a repository instruction file, not a skill.
+
 | Scenario key | Becomes | Rule |
 |---|---|---|
 | `id` | case directory name and `name` | One directory per scenario. |
