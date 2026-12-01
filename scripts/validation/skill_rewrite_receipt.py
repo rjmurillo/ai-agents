@@ -255,6 +255,33 @@ class Expected:
     cases_sha256: str
     split_fingerprint: str
     tree: CaseTree
+    agent: bool = False
+    base_prompt_surface_sha256: str = ""
+
+    @property
+    def tree_key(self) -> str:
+        """The key of the deciding pass: the head tree, plus the head surface for an agent."""
+        return pass_key(self.skill_tree_sha256, self.prompt_surface_sha256, self.agent)
+
+    @property
+    def base_tree_key(self) -> str:
+        """The key of the baseline pass.
+
+        A skill baseline holds the merge-base skill tree. An agent baseline holds the head
+        plugin tree (``skill_tree_sha256`` leaves the agent file out, so a baseline on the
+        merge-base tree would not compare when a skill changes too) and the merge-base agent file.
+        """
+        return pass_key(self.base_skill_tree_sha256, self.base_prompt_surface_sha256, self.agent)
+
+
+def pass_key(tree_sha256: str, surface_sha256: str, agent: bool) -> str:
+    """Key one pass by the tree it ran on. An agent also keys on its surface.
+
+    The agent file is outside ``skill_tree_sha256``, so two edits of one agent share a tree
+    hash. Keying on the tree alone would let the first candidate pass of the first edit decide
+    for every later edit. Stricter than a skill key, by design.
+    """
+    return f"{tree_sha256}:{surface_sha256}" if agent else tree_sha256
 
 
 @dataclass(frozen=True)
@@ -287,7 +314,7 @@ def started_at(agg: object) -> datetime | None:
     return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
 
 
-def _order_findings(passes: list[Pass]) -> tuple[list[Pass], list[str]]:
+def _order_findings(passes: list[Pass], agent: bool = False) -> tuple[list[Pass], list[str]]:
     """Order *passes* by ``startedAt``; refuse an ambiguous order among candidates of one tree.
 
     Two candidate passes for one skill tree decide which one is the first pass, so
@@ -298,7 +325,10 @@ def _order_findings(passes: list[Pass]) -> tuple[list[Pass], list[str]]:
     by_tree: dict[str, list[Pass]] = {}
     for p in passes:
         if p.receipt.get("pass_kind") == "candidate":
-            by_tree.setdefault(p.receipt["skill_tree_sha256"], []).append(p)
+            key = pass_key(
+                p.receipt["skill_tree_sha256"], p.receipt["prompt_surface_sha256"], agent
+            )
+            by_tree.setdefault(key, []).append(p)
     for group in by_tree.values():
         if len(group) < 2:
             continue
@@ -410,13 +440,15 @@ def verify_passes(
         problems += _pass_findings(p, expected, ancestor)
     if problems:
         return problems
-    passes, order_problems = _order_findings(passes)
+    passes, order_problems = _order_findings(passes, expected.agent)
     if order_problems:
         return order_problems
     tree, skill = expected.tree, expected.skill
     history = [
         {
-            "skill_tree_sha256": p.receipt["skill_tree_sha256"],
+            "skill_tree_sha256": pass_key(
+                p.receipt["skill_tree_sha256"], p.receipt["prompt_surface_sha256"], expected.agent
+            ),
             "pass_kind": p.receipt["pass_kind"],
             "whole_corpus": _whole_corpus(p.aggregate, skill, tree),
             "aggregate_sha256": p.receipt["aggregate_sha256"],
@@ -428,7 +460,7 @@ def verify_passes(
     if verdict["owner_decides"]:
         problems.append("three skill trees have a first whole-corpus pass: the owner decides")
     deciding = next(
-        (e for e in verdict["verdicts"] if e["skill_tree_sha256"] == expected.skill_tree_sha256),
+        (e for e in verdict["verdicts"] if e["skill_tree_sha256"] == expected.tree_key),
         None,
     )
     baseline = next(
@@ -437,19 +469,29 @@ def verify_passes(
             for e in history
             if e["pass_kind"] == "baseline"
             and e["whole_corpus"]
-            and e["skill_tree_sha256"] == expected.base_skill_tree_sha256
+            and e["skill_tree_sha256"] == expected.base_tree_key
         ),
         None,
     )
     if baseline is None:
-        problems.append("no whole-corpus baseline pass holds the merge-base skill tree")
+        what = (
+            "the merge-base agent file on the head plugin tree"
+            if expected.agent
+            else ("the merge-base skill tree")
+        )
+        problems.append(f"no whole-corpus baseline pass holds {what}")
     if deciding is None:
-        problems.append("no whole-corpus candidate pass holds the head skill tree")
+        what = (
+            "the head agent file on the head plugin tree"
+            if expected.agent
+            else ("the head skill tree")
+        )
+        problems.append(f"no whole-corpus candidate pass holds {what}")
     if baseline is None or deciding is None:
         # Say why the pass does not cover the corpus: the structural findings name the cases.
         for kind, tree_hash, found in (
-            ("baseline", expected.base_skill_tree_sha256, baseline),
-            ("candidate", expected.skill_tree_sha256, deciding),
+            ("baseline", expected.base_tree_key, baseline),
+            ("candidate", expected.tree_key, deciding),
         ):
             near = next(
                 (

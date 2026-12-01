@@ -9,6 +9,7 @@ moved-line count behind trigger 4.
 from __future__ import annotations
 
 import difflib
+import hashlib
 import re
 import subprocess
 import sys
@@ -85,11 +86,15 @@ class Git:
         self.root = root
 
     def _run(
-        self, *args: str, ok_codes: tuple[int, ...] = (0,)
+        self, *args: str, ok_codes: tuple[int, ...] = (0,), stdin: bytes | None = None
     ) -> subprocess.CompletedProcess[bytes]:
         try:
             proc = subprocess.run(
-                ["git", "-C", str(self.root), *args], capture_output=True, check=False, timeout=60
+                ["git", "-C", str(self.root), *args],
+                capture_output=True,
+                check=False,
+                timeout=60,
+                input=stdin,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise GitError(f"git {' '.join(args)}: {exc}") from exc
@@ -110,6 +115,36 @@ class Git:
         out = self._run("ls-tree", "-r", "-z", ref, "--", prefix).stdout
         entries = filter(None, out.decode("utf-8", "replace").split("\0"))
         return {path: meta.split()[2] for meta, _, path in (e.partition("\t") for e in entries)}
+
+    def regular_files(self, ref: str, prefix: str) -> list[str]:
+        """Paths at *ref* under *prefix* whose mode is a regular file.
+
+        A symlink (120000) or a submodule (160000) is left out, as the receipt writer skips a
+        symlink in the working tree.
+        """
+        out = self._run("ls-tree", "-r", "-z", ref, "--", prefix).stdout
+        entries = filter(None, out.decode("utf-8", "replace").split("\0"))
+        rows = (e.partition("\t") for e in entries)
+        return [path for meta, _, path in rows if meta.split()[0].startswith("100")]
+
+    def sha256_of_files(self, ref: str, paths: list[str]) -> dict[str, str]:
+        """Path to the SHA-256 of its bytes at *ref*, from one ``git cat-file --batch`` run."""
+        if any("\n" in p for p in paths):
+            raise GitError("a path with a newline cannot go through git cat-file --batch")
+        request = "".join(f"{ref}:{p}\n" for p in paths).encode("utf-8")
+        out = self._run("cat-file", "--batch", stdin=request).stdout
+        found: dict[str, str] = {}
+        pos = 0
+        for path in paths:
+            end = out.index(b"\n", pos)
+            header = out[pos:end].split()
+            if len(header) != 3 or header[1] != b"blob":
+                raise GitError(f"git cat-file --batch: {ref}:{path} is not a blob")
+            start = end + 1
+            size = int(header[2])
+            found[path] = hashlib.sha256(out[start : start + size]).hexdigest()
+            pos = start + size + 1
+        return found
 
     def adding_commit(self, ref: str, path: str) -> str | None:
         """The newest commit reachable from *ref* that added *path*, or None when none shows it.
@@ -297,3 +332,15 @@ def moved_lines(base: SkillSide, head: SkillSide) -> int:
         old = {line.strip() for line in base.references.get(name, "").splitlines()}
         added |= {line.strip() for line in text.splitlines()} - old
     return len(removed & added)
+
+
+def plugin_rows(git: Git, ref: str, plugin_dir: str = "src/claude") -> list[list[str]]:
+    """Sorted ``[path relative to plugin_dir, file sha256]`` rows of the regular files at *ref*.
+
+    The plugin tree the runner stages is ``src/claude``. This is the row set that
+    ``_skillopt_evidence_receipt.agent_tree_sha256`` hashes in the working tree.
+    """
+    prefix = f"{plugin_dir}/"
+    files = git.regular_files(ref, prefix)
+    shas = git.sha256_of_files(ref, files)
+    return sorted([path[len(prefix) :], shas[path]] for path in files)

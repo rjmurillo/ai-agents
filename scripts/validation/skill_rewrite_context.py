@@ -1,19 +1,82 @@
 """Branch history shared by the skill rewrite evidence check and its case and history rules.
 
-``check_skill_rewrite_evidence.py`` builds one :class:`Context` per run. The
+``check_skill_rewrite_evidence.py`` builds one :class:`Context` per run and subject. The
 rules in ``skill_rewrite_cases.py`` and ``skill_rewrite_history.py`` take it
 too, so it lives here: the checker imports them, and a second import back
 would be circular.
+
+A :class:`Subject` is what the gate protects: a skill or an agent (ADR-057 Amendment
+2026-12-01 item 4). It carries the cases root, the evidence root, and the path patterns
+that name the subject a changed path belongs to.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
-from skill_rewrite_skills import Git
+from skill_rewrite_skills import _SKILL_DIRS, Git, plugin_rows
 
 EVIDENCE_ROOT = "evals/skill-rewrites"
+AGENT_EVIDENCE_ROOT = "evals/agent-rewrites"
 RETIRED_FILE = "retired.json"
+PLUGIN_DIR = "src/claude"
+AGENT_DIR = f"{PLUGIN_DIR}/agents"
+
+
+@dataclass(frozen=True)
+class Subject:
+    """One kind of gated subject: where its cases and evidence live and which paths name it."""
+
+    kind: str
+    cases_root: str
+    evidence_root: str
+    patterns: tuple[re.Pattern[str], ...]
+
+    def names(self, paths: dict[str, str] | set[str]) -> set[str]:
+        """Subject names that any path in *paths* belongs to."""
+        found = set()
+        for path in paths:
+            for pattern in self.patterns:
+                match = pattern.match(path)
+                if match:
+                    found.add(match.group("n"))
+        return found
+
+    def touches_surface(self, files: dict[str, str] | set[str], name: str) -> bool:
+        """True when *files* hold a path of the rendered or template surface of *name*."""
+        if self.kind == "agent":
+            return f"{AGENT_DIR}/{name}.md" in files
+        template = f"templates/skills/{name}.SKILL.md.tmpl"
+        dirs = tuple(f"{d.format(n=name)}/" for d in _SKILL_DIRS)
+        return any(f == template or f.startswith(dirs) for f in files)
+
+
+SKILL = Subject(
+    kind="skill",
+    cases_root="evals/skills",
+    evidence_root=EVIDENCE_ROOT,
+    patterns=(
+        re.compile(r"^templates/skills/(?P<n>[^/]+)\.SKILL\.md\.tmpl$"),
+        re.compile(r"^src/claude/skills/(?P<n>[^/]+)/"),
+        re.compile(r"^\.claude/skills/(?P<n>[^/]+)/"),
+        re.compile(r"^evals/skills/(?P<n>[^/_][^/]*)/[^/]+/(?:prompt\.md|graders/[^/]+\.md)$"),
+        re.compile(r"^evals/skills/(?P<n>[^/_][^/]*)/split\.json$"),
+        re.compile(rf"^{EVIDENCE_ROOT}/(?P<n>[^/]+)/"),
+    ),
+)
+
+AGENT = Subject(
+    kind="agent",
+    cases_root="evals/agents",
+    evidence_root=AGENT_EVIDENCE_ROOT,
+    patterns=(
+        re.compile(rf"^{AGENT_DIR}/(?P<n>[^/]+)\.md$"),
+        re.compile(r"^evals/agents/(?P<n>[^/_][^/]*)/[^/]+/(?:prompt\.md|graders/[^/]+\.md)$"),
+        re.compile(r"^evals/agents/(?P<n>[^/_][^/]*)/split\.json$"),
+        re.compile(rf"^{AGENT_EVIDENCE_ROOT}/(?P<n>[^/]+)/"),
+    ),
+)
 
 
 @dataclass
@@ -23,7 +86,9 @@ class Context:
     head: str
     merge_base: str
     commits: list[str]
+    subject: Subject = SKILL
     _changes: dict[str, dict[str, str]] = field(default_factory=dict)
+    _rows: dict[str, list[list[str]]] = field(default_factory=dict)
 
     def changes(self, commit: str) -> dict[str, str]:
         """Path to status for one commit. ``--cc`` keeps a merge's own edits."""
@@ -42,3 +107,9 @@ class Context:
         parts = [p for p in raw.split("\0") if p]
         self._changes[commit] = {parts[i + 1]: parts[i] for i in range(0, len(parts) - 1, 2)}
         return self._changes[commit]
+
+    def plugin_rows(self, ref: str) -> list[list[str]]:
+        """Rows of the plugin tree at *ref*, read once per ref (one subprocess for all blobs)."""
+        if ref not in self._rows:
+            self._rows[ref] = plugin_rows(self.git, ref)
+        return self._rows[ref]
