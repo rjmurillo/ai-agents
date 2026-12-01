@@ -7,7 +7,7 @@ template, and the hand-maintained references, so a regression in any of them
 fails.
 
 Planner also named three agents no template defines: `developer`, `debugger`
-and `quality-reviewer`. They now map to `implementer`, `debug`, and `critic`
+and `quality-reviewer`. They now map to `implementer`, `analyst`, and `critic`
 (plan review) or `code-reviewer` (reconciliation and post-implementation
 review). No exemption remains: every `@agent-*` the planner names must exist.
 """

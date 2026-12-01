@@ -426,7 +426,7 @@ uv run python scripts/eval/eval-prompt-change.py \
 # Same comparison on the claude CLI login (needs no API key):
 uv run python scripts/eval/eval-prompt-change.py \
   --prompt templates/agents/analyst.shared.md \
-  --scenarios tests/evals/analyst-scenarios.json \
+  --scenarios evals/_archive/agent-scenarios-v1/analyst-scenarios.json \
   --base-ref main --provider claude-subscription
 
 # Replies truncated (token_limit, unscored runs)? Raise the reply budget (default 1024, max 16384):
@@ -1005,7 +1005,7 @@ copilot --no-auto-update --version
 copilot --no-auto-update --log-level all --agent analyst --prompt "Reply with only the word OK"
 
 # Test all shared agents
-for agent in analyst architect critic devops explainer high-level-advisor implementer independent-thinker memory milestone-planner orchestrator pr-comment-responder qa retrospective roadmap security skillbook task-decomposer; do
+for agent in analyst architect critic devops explainer high-level-advisor implementer independent-thinker memory milestone-planner orchestrator pr-comment-responder qa retrospective roadmap security task-decomposer; do
   copilot --no-auto-update --log-level all --agent "$agent" --prompt "Reply OK" 2>&1 | grep -i warning && echo "FAIL: $agent" || echo "PASS: $agent"
 done
 ```

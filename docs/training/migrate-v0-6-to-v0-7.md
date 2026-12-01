@@ -81,8 +81,8 @@ If `Version` is an older SHA, `main` has moved since your update. Run the two up
 | `checkpoint` | `checkpoint` (unchanged) |
 | `context-hub-setup` | `context-hub-setup` (unchanged) |
 | `plan` | `plan` (unchanged) |
-| `pr-autofix` | `pr-autofix` (unchanged) |
-| `pr-review` | `pr-review` (unchanged) |
+| `pr-autofix` | `pr-babysit` (`pr-autofix` has since folded into it: a prompt that says `pr-autofix` or `monitor open prs` matches this skill by its description). The `/project-toolkit:pr-autofix` slash form is gone: call `/project-toolkit:pr-babysit pr-autofix`. `pr-babysit` declares no tool grant, so session permissions decide each tool |
+| `pr-review` | `pr-comment-responder` (`pr-review` has since folded into it, and the `/pr-review` slash command is gone: a prompt that says `/pr-review 1234` matches this skill by its description) |
 | `push-pr` | `push-pr` (unchanged) |
 | `research` | `research` (unchanged) |
 | `retro` | `retro` (unchanged) |
@@ -187,7 +187,7 @@ sync hooks: (pre-merge-commit, pre-push, commit-msg, pre-commit)
 
 ### 8. Use the skill, not the agent, for review comments
 
-The `pr-comment-responder` agent is retired (PR #7169). The skill of the same name is now the only owner. Replace calls like `Task(subagent_type="pr-comment-responder")` with `/pr-comment-responder`. For several PRs at once, or a merge verdict, use `/pr-review`.
+The `pr-comment-responder` agent is retired (PR #7169). The skill of the same name is now the only owner. Replace calls like `Task(subagent_type="pr-comment-responder")` with `/pr-comment-responder`. The same skill takes several PRs at once and gives a merge verdict.
 
 One default changed. The skill now sorts review threads by domain first, then by reviewer. A security comment from a bot runs before a human style comment.
 

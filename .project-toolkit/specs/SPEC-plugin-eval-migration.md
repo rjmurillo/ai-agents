@@ -341,7 +341,7 @@ Every hillclimb pass writes `evals/skill-rewrites/<skill>/receipt.json` only aft
 
 ## Out of scope
 
-- Rule scenarios (`tests/evals/rule-scenarios/`, 40 files), agent scenarios, command scenarios other than the six files the Item 2 amendment of 2026-11-30 moved, and `eval-rule-activation.py`.
+- Rule scenarios (`tests/evals/rule-scenarios/`, 40 files), agent scenarios other than the 14 files that ADR-057 Amendment 2026-12-01 moved, command scenarios other than the six files the Item 2 amendment of 2026-11-30 moved, and `eval-rule-activation.py`.
 - Merging `optimize-artifact.py` into skillopt.
 - Hillclimbing the other 51 skills (they get a baseline only).
 - Any change to the host tool.
@@ -349,7 +349,7 @@ Every hillclimb pass writes `evals/skill-rewrites/<skill>/receipt.json` only aft
 
 ## Deferred
 
-- Move rule and agent corpora to `claude plugin eval`. Owner: repository owner. Trigger: after C2 shows the noise floor on skills.
+- Move rule and agent corpora to `claude plugin eval`. Owner: repository owner. Trigger: after C2 shows the noise floor on skills. ADR-057 Amendment 2026-12-01 moved the trigger forward for the agent corpus (PR #7952); rule corpora stay here.
 - Unify the two optimizers. Owner: repository owner.
 - Trim the `llm` grader to `baseline` graders once trace baselines exist.
 

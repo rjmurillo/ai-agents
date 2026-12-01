@@ -14,11 +14,20 @@ import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-AUTOFIX = REPO_ROOT / ".claude" / "skills" / "pr-autofix" / "SKILL.md"
-REVIEW = REPO_ROOT / ".claude" / "skills" / "pr-review" / "SKILL.md"
-CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml"
-COPILOT_AUTOFIX = REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-autofix" / "SKILL.md"
-COPILOT_REVIEW = REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-review" / "SKILL.md"
+AUTOFIX = REPO_ROOT / ".claude" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
+_REVIEW_REF = Path("skills") / "pr-comment-responder" / "references" / "pr-review.md"
+REVIEW = REPO_ROOT / ".claude" / _REVIEW_REF
+CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+COPILOT_AUTOFIX = (
+    REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
+)
+COPILOT_REVIEW = REPO_ROOT / "src" / "copilot-cli" / _REVIEW_REF
+# The pr-review procedure folded into pr-comment-responder. The parent declares
+# no `allowed-tools`, so the old pr-review grant did not carry over.
+PARENT = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "SKILL.md"
+# The pr-autofix procedure folded into pr-babysit. The parent declares no
+# `allowed-tools`, so the old pr-autofix MCP read grant did not carry over.
+BABYSIT = REPO_ROOT / ".claude" / "skills" / "pr-babysit" / "SKILL.md"
 
 
 def _bash_blocks(body):
@@ -95,32 +104,6 @@ class TestReviewPreflightWiring:
         )
 
 
-# The reads every MCP-mode consumer needs: PR context and threads, issue
-# bodies, one check run's output, and CI logs.
-_MCP_READS = frozenset(
-    {
-        "pull_request_read",
-        "issue_read",
-        "get_check_run",
-        "get_job_logs",
-    }
-)
-# pr-review also replies and resolves. pr-autofix does neither: without the
-# lease helper it runs read-only, so granting a write there would contradict
-# its own Phase 0 rule 3.
-_MCP_REVIEW_WRITES = frozenset(
-    {
-        "add_issue_comment",
-        "add_reply_to_pull_request_comment",
-        "resolve_review_thread",
-        "unresolve_review_thread",
-    }
-)
-# pr-review accepts `all-open` and enumerates the queue in Step 1, which the
-# routing table maps to list_pull_requests. pr-autofix must NOT have it: its
-# Phase 0 rule 3 forbids sweeping the open queue without a lease, so the grant
-# is where that stops being a matter of prose (Copilot review on PR #5509).
-_MCP_QUEUE_READ = "list_pull_requests"
 # Never granted on either surface. A blanket `github/*` carries all of these,
 # which is why ADR-003 names that grant an anti-pattern outright rather than
 # only a context cost.
@@ -140,10 +123,10 @@ _MCP_FORBIDDEN = frozenset(
 
 def _granted(path):
     body = path.read_text(encoding="utf-8")
-    allowed = next(line for line in body.splitlines() if line.startswith("allowed-tools:")).split(
-        ":", 1
-    )[1]
-    return {t.strip() for t in allowed.split(",")}
+    line = next((x for x in body.splitlines() if x.startswith("allowed-tools:")), None)
+    if line is None:
+        return set()
+    return {t.strip() for t in line.split(":", 1)[1].split(",")}
 
 
 class TestMcpGrantsAreEnumerated:
@@ -156,48 +139,33 @@ class TestMcpGrantsAreEnumerated:
     repository.
     """
 
-    @pytest.mark.parametrize("path", [AUTOFIX, REVIEW])
-    def test_the_reads_mcp_mode_depends_on_are_granted(self, path):
-        granted = _granted(path)
-        missing = sorted(op for op in _MCP_READS if f"mcp__github__{op}" not in granted)
-        assert not missing, f"{path.name} cannot call MCP operations it names: {missing}"
+    def test_pr_babysit_declares_no_allowed_tools(self):
+        """The folded pr-autofix procedure runs under the session's own permissions.
 
-    def test_pr_review_is_granted_its_reply_and_resolve_operations(self):
-        granted = _granted(REVIEW)
-        missing = sorted(op for op in _MCP_REVIEW_WRITES if f"mcp__github__{op}" not in granted)
-        assert not missing, f"pr-review cannot answer or resolve a thread: {missing}"
-
-    def test_pr_review_can_enumerate_the_open_queue(self):
-        """`all-open` is a documented argument, so Step 1 needs the operation.
-
-        Without it the command parses `all-open`, cannot list anything, and
-        stops before the first review in gh_unusable mode.
+        The retired pr-autofix skill pre-approved Bash and four GitHub MCP reads.
+        The parent never carried them, so widening it to match is a permission
+        change that needs its own review. The session grants or refuses each
+        read on its own.
         """
-        assert f"mcp__github__{_MCP_QUEUE_READ}" in _granted(REVIEW)
+        assert _granted(BABYSIT) == set()
+        assert _granted(AUTOFIX) == set()
 
-    def test_pr_autofix_cannot_enumerate_the_open_queue(self):
-        """Rule 3 forbids the sweep, so the grant has to forbid it too."""
-        assert f"mcp__github__{_MCP_QUEUE_READ}" not in _granted(AUTOFIX)
+    def test_pr_comment_responder_declares_no_allowed_tools(self):
+        """The folded pr-review procedure runs under the session's own permissions.
 
-    def test_pr_autofix_is_granted_no_write_operation(self):
-        """Phase 0 rule 3 makes MCP mode read-only, so the grant must be too.
-
-        Prose saying "do not push" is not a permission boundary. If the grant
-        carries the write, a single misread of the rule is enough to take it.
+        The retired pr-review skill pre-approved Bash and a list of GitHub MCP
+        operations. The parent never carried them, so widening the parent to
+        match is a permission change that needs its own review.
         """
-        granted = _granted(AUTOFIX)
-        writes = sorted(
-            op for op in _MCP_REVIEW_WRITES | _MCP_FORBIDDEN if f"mcp__github__{op}" in granted
-        )
-        assert not writes, f"pr-autofix is read-only but grants: {writes}"
+        assert _granted(PARENT) == set()
 
-    @pytest.mark.parametrize("path", [AUTOFIX, REVIEW])
+    @pytest.mark.parametrize("path", [BABYSIT, PARENT])
     def test_no_repository_mutation_is_granted(self, path):
         granted = _granted(path)
         forbidden = sorted(op for op in _MCP_FORBIDDEN if f"mcp__github__{op}" in granted)
         assert not forbidden, f"{path.name} grants a repository mutation: {forbidden}"
 
-    @pytest.mark.parametrize("path", [AUTOFIX, REVIEW])
+    @pytest.mark.parametrize("path", [BABYSIT, PARENT])
     def test_no_github_namespace_wildcard_survives(self, path):
         """The control for every assertion above: `mcp__github__*` satisfies them.
 
@@ -223,9 +191,9 @@ class TestMcpGrantsAreEnumerated:
         import yaml
 
         config = yaml.safe_load(
-            (REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml").read_text(
-                encoding="utf-8"
-            )
+            (
+                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+            ).read_text(encoding="utf-8")
         )
         missing = []
         for key, command in config["scripts"][harness].items():
@@ -251,9 +219,9 @@ class TestMcpGrantsAreEnumerated:
         import yaml
 
         config = yaml.safe_load(
-            (REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml").read_text(
-                encoding="utf-8"
-            )
+            (
+                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+            ).read_text(encoding="utf-8")
         )
         claude_keys = set(config["scripts"]["claude_code"])
         copilot_keys = set(config["scripts"]["copilot"])
@@ -266,8 +234,8 @@ class TestMcpGrantsAreEnumerated:
     @pytest.mark.parametrize(
         "consumer",
         [
-            (".claude/skills/pr-review/SKILL.md", "claude_code"),
-            ("src/copilot-cli/skills/pr-review/SKILL.md", "copilot"),
+            (".claude/skills/pr-comment-responder/references/pr-review.md", "claude_code"),
+            ("src/copilot-cli/skills/pr-comment-responder/references/pr-review.md", "copilot"),
         ],
         ids=lambda value: value[0],
     )
@@ -279,9 +247,9 @@ class TestMcpGrantsAreEnumerated:
 
         path, harness = consumer
         config = yaml.safe_load(
-            (REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml").read_text(
-                encoding="utf-8"
-            )
+            (
+                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+            ).read_text(encoding="utf-8")
         )
         available = set(config["scripts"][harness])
         text = (REPO_ROOT / path).read_text(encoding="utf-8")
@@ -417,17 +385,7 @@ class TestMcpGrantsAreEnumerated:
             f"{path} does not run the verification before dispatching command_key"
         )
 
-    def test_pr_review_may_run_the_copilot_launcher(self):
-        """The Copilot check_transport entry shells pwsh, so the grant must allow it.
-
-        The generated Copilot skill copies this grant verbatim, so without a
-        scoped pwsh entry a restricted invocation is denied before the blocking
-        preflight runs, and the workflow fails for a permission reason that
-        looks like a transport reason (Copilot review on PR #5509).
-        """
-        assert "Bash(pwsh:*)" in _granted(REVIEW)
-
-    @pytest.mark.parametrize("path", [AUTOFIX, REVIEW])
+    @pytest.mark.parametrize("path", [BABYSIT, PARENT])
     def test_allowed_tools_carries_no_unscoped_wildcard(self, path):
         """The slash-command validator rejects any wildcard that is not scoped.
 

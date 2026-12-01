@@ -10,7 +10,7 @@ The `negotiation` agent analyzes offers and drafts counter-proposals. It works t
 
 ## When not to use it
 
-- You want the same workflow as a skill: use the [`negotiation`](../skills/negotiation.md) skill instead.
+- You want the same workflow as a skill: this toolkit no longer ships a `negotiation` skill.
 - You want a decision challenged on its assumptions: use [`independent-thinker`](independent-thinker.md) instead.
 - You want strategic advice on a business conflict: use [`high-level-advisor`](high-level-advisor.md) instead.
 
@@ -85,7 +85,6 @@ negotiation: analyze the offer in contracts/acme-renewal.txt with RADAR, quantif
 
 ## Related
 
-- [`negotiation`](../skills/negotiation.md): the skill form of this workflow.
 - [`independent-thinker`](independent-thinker.md): challenges your assumptions about a deal.
 - [`high-level-advisor`](high-level-advisor.md): gives a strategic verdict.
 - Source template: [`negotiation.shared.md`](../../templates/agents/negotiation.shared.md)

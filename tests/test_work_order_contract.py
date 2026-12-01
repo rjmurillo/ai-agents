@@ -8,19 +8,19 @@ implementer, critic, and qa prompts point at the contract instead of copying it.
 Behavioral claims (a plausible but wrong implementation that passes its own
 check must be blocked, and a work order without acceptance or risk tier must not
 be routed) are graded by the eval harness through scenarios ``S15`` and ``S16``
-in ``tests/evals/orchestrator-scenarios.json``.
+in ``evals/agents/orchestrator/``.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
+from tests.agent_cases import AgentCase, find_agent_case
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HEADING = "## Handoff Contract"
-SCENARIOS = Path("tests/evals/orchestrator-scenarios.json")
 
 ORCHESTRATOR_PATHS = (
     Path("templates/agents/orchestrator.shared.md"),
@@ -112,11 +112,8 @@ def test_bare_findings_synthesis_is_invalid(path: Path) -> None:
         assert disposition in text
 
 
-def _scenario(scenario_id: str) -> dict:
-    payload = json.loads((REPO_ROOT / SCENARIOS).read_text(encoding="utf-8"))
-    matches = [s for s in payload["scenarios"] if s["id"] == scenario_id]
-    assert len(matches) == 1, f"{SCENARIOS} must carry exactly one {scenario_id}"
-    return matches[0]
+def _scenario(scenario_id: str) -> AgentCase:
+    return find_agent_case("orchestrator", scenario_id)
 
 
 def _synthesis(path: Path) -> str:

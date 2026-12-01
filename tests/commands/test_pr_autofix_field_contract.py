@@ -89,7 +89,7 @@ def test_mirror_reads_match_source_reads(command_body: str) -> None:
     ]
 
     assert source == mirror, (
-        "src/copilot-cli/skills/pr-autofix/SKILL.md is stale. Re-run "
+        "src/copilot-cli/skills/pr-babysit/references/pr-autofix.md is stale. Re-run "
         "`uv run python build/scripts/generate_commands.py`."
     )
 

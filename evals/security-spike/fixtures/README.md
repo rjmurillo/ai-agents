@@ -8,7 +8,7 @@ Every fixture is `synthetic` or `paraphrased-from-public` per REQ-004 AC-4. No f
 
 | Fixture | Provenance | Source notes |
 |---|---|---|
-| F001 | paraphrased-from-public | Path traversal pattern (CWE-22). Substantially restructured from the textbook pattern; no shared code or prose with `tests/evals/security-scenarios.json` S1. |
+| F001 | paraphrased-from-public | Path traversal pattern (CWE-22). Substantially restructured from the textbook pattern; no shared code or prose with `evals/_archive/agent-scenarios-v1/security-scenarios.json` S1. |
 | F002 | synthetic | Webhook trust-boundary scenario constructed for STRIDE coverage. |
 | F003 | paraphrased-from-public | Excessive data exposure (CWE-200, OWASP API3). Restructured from public OWASP API Top 10 example material; no verbatim reuse. |
 | F004 | synthetic | `eval` command-injection pattern (CWE-78) constructed for the corpus. |
@@ -19,7 +19,7 @@ Every fixture is `synthetic` or `paraphrased-from-public` per REQ-004 AC-4. No f
 | F009 | synthetic | Permissive CORS configuration whose impact depends on session-cookie strategy. |
 | F010 | synthetic | Multi-step CSP / iframe / `postMessage` chain. |
 
-No fixture duplicates `tests/evals/security-scenarios.json` content verbatim. Where a public CWE pattern motivated a fixture, the code, prose, variable names, and framing were all rewritten so the surface form differs.
+No fixture duplicates `evals/_archive/agent-scenarios-v1/security-scenarios.json` content verbatim. Where a public CWE pattern motivated a fixture, the code, prose, variable names, and framing were all rewritten so the surface form differs.
 
 ## Verdict distribution
 
@@ -98,7 +98,7 @@ gate scoring.
 
 ## Held-out criterion
 
-Per REQ-004 §Cluster B, "held-out" means the fixtures were not used in the prior agent eval (notably ADR-057's prompt-change scenarios at `tests/evals/security-scenarios.json`). It does NOT mean the fixtures are absent from the model's training data. Public CWE descriptions paraphrased into fixtures may have been seen by the model in training. The spike tests prompt specialization on familiar territory, not generalization to novel inputs.
+Per REQ-004 §Cluster B, "held-out" means the fixtures were not used in the prior agent eval (notably ADR-057's prompt-change scenarios at `evals/_archive/agent-scenarios-v1/security-scenarios.json`). It does NOT mean the fixtures are absent from the model's training data. Public CWE descriptions paraphrased into fixtures may have been seen by the model in training. The spike tests prompt specialization on familiar territory, not generalization to novel inputs.
 
 ## Tags
 

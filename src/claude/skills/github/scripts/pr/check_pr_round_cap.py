@@ -2,8 +2,8 @@
 # taste-lint: ignore file-size (ruff format pushed this file past 500 lines)
 """Per-PR round/time circuit breaker for pr-autofix's T3/T4 thread loop (issue #5056).
 
-pr-autofix's thread-lifecycle loop (Phase 2, T3/T4 of the pr-autofix skill in
-this install) had no machine-enforced cap on how many fix/review rounds it
+pr-autofix's thread-lifecycle loop (Phase 2, T3/T4 of the pr-autofix procedure in
+the pr-babysit skill) had no machine-enforced cap on how many fix/review rounds it
 runs against one PR. The lease and live-state gate protect against racing or
 acting on a stale PR; neither bounds how long the loop keeps acting on a PR
 that is still live and actionable. Evidence from this project's history:

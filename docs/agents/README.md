@@ -14,7 +14,6 @@ New here? Read [Agents and skills](../agents-and-skills.md) for how the two fit 
 | --- | --- |
 | Hand off a multi-step job and let the toolkit pick the specialists | [`orchestrator`](orchestrator.md) |
 | Find the root cause of a bug or research a question | [`analyst`](analyst.md) |
-| Fix a bug with a step-by-step debugging pass | [`debug`](debug.md) |
 | Write code from an approved plan | [`implementer`](implementer.md) |
 | Review a design or write an ADR | [`architect`](architect.md) |
 | Stress-test a plan before you build it | [`critic`](critic.md) |
@@ -56,8 +55,6 @@ Agents fall into four roles. Coordinators route and judge other work. Strategic 
 | Agent | Use it to |
 | --- | --- |
 | [`code-reviewer`](code-reviewer.md) | Review a diff for bugs, project conventions, and duplicated logic |
-| [`debug`](debug.md) | Find and fix a bug through a structured root-cause pass |
-| [`dependency-auditor`](dependency-auditor.md) | Audit dependencies for vulnerabilities and outdated versions |
 | [`devops`](devops.md) | Design or fix CI/CD pipelines, builds, and deployment |
 | [`implementer`](implementer.md) | Write production code and tests from an approved plan |
 | [`merge-resolver`](merge-resolver.md) | Resolve merge conflicts using history and commit intent |
@@ -75,12 +72,19 @@ Agents fall into four roles. Coordinators route and judge other work. Strategic 
 | [`code-simplifier`](code-simplifier.md) | Simplify code you just wrote without changing what it does |
 | [`comment-analyzer`](comment-analyzer.md) | Check that code comments are accurate and still true |
 | [`explainer`](explainer.md) | Write PRDs, explainers, and specs a new developer can follow |
-| [`janitor`](janitor.md) | Clean up dead code and pay down small tech debt |
 | [`negotiation`](negotiation.md) | Analyze an offer and draft a counter-proposal |
-| [`quality-auditor`](quality-auditor.md) | Grade each part of a repository from A to F and track gaps |
 | [`retrospective`](retrospective.md) | Turn a finished session into root causes and lessons |
-| [`skillbook`](skillbook.md) | Turn lessons into clean, deduplicated skill updates |
 | [`task-decomposer`](task-decomposer.md) | Break a PRD or epic into small, testable work items |
+
+## Retired agents
+
+Five agents are removed. Each had 0 or 1 recorded invocations in 60 days (owner decision D4, 2026-12-01). A delegation to a removed agent fails, so use the replacement:
+
+- `debug`: use [`analyst`](analyst.md) to find the root cause, then [`implementer`](implementer.md) to fix it.
+- `janitor`: use [`code-simplifier`](code-simplifier.md) for cleanup and simplification.
+- `dependency-auditor`: use [`security`](security.md) for risk review. Dependabot and the dependency-review workflow cover version and advisory checks.
+- `quality-auditor`: use the [`quality-grades`](../skills/quality-grades.md) skill.
+- `skillbook`: use the [`memory`](../skills/memory.md) skill. The `skillbook` CLI for the policy registry stays.
 
 ## Related
 

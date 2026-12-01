@@ -85,7 +85,7 @@ def _wait(child: str, summary: str, status: str = "ready") -> dict[str, object]:
     return _result("subagent_wait", {"status": status, "subagent_id": child, "summary": summary})
 
 
-NAMES = ["architect", "critic", "debug"]
+NAMES = ["architect", "critic", "devops"]
 
 
 def test_parse_events_keeps_only_records_with_a_payload_type() -> None:
@@ -140,7 +140,7 @@ def test_spawned_agents_ignores_a_wait_for_a_child_that_was_never_spawned() -> N
 
 def test_the_code_not_the_label_decides_which_role_a_child_answered_for() -> None:
     events = [_spawn("c1", 1, "critic"), _wait("c1", spawn_code(2))]
-    assert spawned_agents(events, NAMES) == {"debug"}
+    assert spawned_agents(events, NAMES) == {"devops"}
 
 
 def test_child_replies_reads_a_reply_that_arrives_through_read_result() -> None:

@@ -39,5 +39,5 @@ contract and output rules stay in the agent body.
 - **Skills to persist**: 2 candidates (atomicity >= 70%)
 - **Memory files touched**: skills-ci-infrastructure.md, learnings-2025-12.md
 - **Blockers for the owner**: 0
-- **Recommended next**: skillbook -> memory -> git add
+- **Recommended next**: memory -> git add
 ````

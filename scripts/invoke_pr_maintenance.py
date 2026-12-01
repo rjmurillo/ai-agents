@@ -380,10 +380,15 @@ def print_summary(results: MaintenanceResults) -> None:
             if item.get("hasConflicts"):
                 print("    -> Has conflicts, run /merge-resolver first")
             if item.get("hasUnresolvedThreads"):
-                print("    -> Has unresolved review threads, run /pr-review")
+                print("    -> Has unresolved review threads, run /pr-comment-responder")
 
-        pr_numbers = ",".join(str(item["number"]) for item in results.action_required)
-        print(f"Run: /pr-comment-responder {pr_numbers}")
+        # A bare number fails the context extractor and skips the completion
+        # gate, so name each PR as "PR <number>" and ask for the merge verdict.
+        prs = ", ".join(f"PR {item['number']}" for item in results.action_required)
+        print(
+            f"Run: /pr-comment-responder {prs}: "
+            "answer the review comments and give the merge verdict"
+        )
 
     if results.blocked:
         print("---")

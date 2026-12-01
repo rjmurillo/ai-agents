@@ -369,8 +369,6 @@ CONVERTED_COMMAND_SKILLS = [
     "checkpoint",
     "context-hub-setup",
     "plan",
-    "pr-autofix",
-    "pr-review",
     "push-pr",
     "research",
     "ship",

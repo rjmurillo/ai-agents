@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -112,3 +113,39 @@ def test_host_flags_without_the_separator_are_refused(
     with pytest.raises(SystemExit) as exc:
         _dry_run(tmp_path, monkeypatch, ["--case", "autoplan.R*", "--runs", "1"])
     assert exc.value.code == 2
+
+
+def test_a_timeout_logs_the_ceiling_when_the_result_file_cannot_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A failed set-aside or output write is reported, and the ledger line is still written."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    work = tmp_path / "work"
+    # A directory at a target path makes the rename and the write raise a real OSError.
+    (work / "result.timeout.json").mkdir(parents=True)
+    (work / "result.timeout.json/held").write_text("x", encoding="utf-8")
+    (work / "stdout.txt").mkdir()
+    real = run.subprocess
+
+    def fake_run(cmd: list[str], **kwargs: bool | float | str) -> None:
+        (work / "result.json").write_text('{"costUsd": 0.01, "cases": []}', encoding="utf-8")
+        raise real.TimeoutExpired(cmd, float(kwargs["timeout"]))
+
+    fake = SimpleNamespace(
+        run=fake_run, TimeoutExpired=real.TimeoutExpired, CompletedProcess=real.CompletedProcess
+    )
+    monkeypatch.setattr(run, "subprocess", fake)
+    monkeypatch.setattr(run, "LEDGER", tmp_path / "ledger.jsonl")
+    argv = ["--out", str(work), "--max-cost-usd", "1.00", "--judge-model", "haiku"]
+    code = run.main([*argv, "--stage", "0", "--kind", "trust"])
+    captured = capsys.readouterr()
+    entry = json.loads((tmp_path / "ledger.jsonl").read_text(encoding="utf-8"))
+    if code != run.EXIT_EXTERNAL or entry["cost_usd"] != pytest.approx(1.0) or not entry["partial"]:
+        pytest.fail(f"exit {code}, ledger line {entry}; expected 3 and a partial 1.0 ceiling")
+    if "not set aside" not in str(entry["partial_reason"]):
+        pytest.fail(
+            f"ledger reason {entry['partial_reason']!r} does not record the failed set-aside"
+        )
+    reported = all(s in captured.err for s in ("cannot set aside", "cannot write"))
+    if not reported or "exit=timeout" not in captured.out:
+        pytest.fail(f"stderr {captured.err!r}, stdout {captured.out!r}")

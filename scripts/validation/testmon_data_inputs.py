@@ -43,11 +43,12 @@ from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 DATA_ROOT = "tests/evals/"
-CASE_ROOT = "evals/skills/"
-DATA_ROOTS = (DATA_ROOT, CASE_ROOT)
-# A reader of the converted case tree goes through one of these, or names the skill's directory.
+CASE_ROOTS = ("evals/skills/", "evals/agents/")
+DATA_ROOTS = (DATA_ROOT, *CASE_ROOTS)
+# A reader of a converted case tree goes through one of these, or names the case directory.
 CASE_READERS = (
     "evals/skills",
+    "evals/agents",
     "skill_cases",
     "_skill_case_tree_test_support",
     "skill_case_tree_helpers",
@@ -134,11 +135,12 @@ def _needles(changed: Iterable[str]) -> tuple[set[str], set[str]]:
     names: set[str] = set()
     dirs: set[str] = set()
     for path in changed:
-        if path.startswith(CASE_ROOT):
+        case_root = next((r for r in CASE_ROOTS if path.startswith(r)), None)
+        if case_root:
             # Every case file is named `prompt.md` or `<grader>.md`, so the name says nothing.
-            # A reader names the tree, a loader module, or the skill directory it reads.
+            # A reader names the tree, a loader module, or the skill or agent directory it reads.
             names.update(CASE_READERS)
-            parts = PurePosixPath(path[len(CASE_ROOT) :]).parts
+            parts = PurePosixPath(path[len(case_root) :]).parts
             if len(parts) > 1:
                 names.add(f'"{parts[0]}"')
             continue

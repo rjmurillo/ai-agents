@@ -2,15 +2,19 @@
 
 Works every review thread on one pull request. It reads each comment, reacts, checks the claim, fixes the code or replies in the thread, and records a final status for each thread.
 
+It also runs across several pull requests and ends with a completion gate that tells you whether each PR can merge. That second mode was the `pr-review` skill. See [Several PRs and the merge verdict](#several-prs-and-the-merge-verdict).
+
 ## When to use it
 
 - A PR has unanswered review comments from people or bots such as CodeRabbit, Copilot, or cursor.
 - You want each comment triaged by domain and reviewer, not answered ad hoc.
-- Trigger phrases: `respond to PR comments`, `address the review feedback on this PR`, `handle bot review comments`, `reply to reviewer`, `fix PR review issues`.
+- You have comments on several PRs, or you want a merge verdict at the end.
+- Trigger phrases: `respond to PR comments`, `address the review feedback on this PR`, `handle bot review comments`, `reply to reviewer on this PR`, `/pr-review 1234`, `respond to review comments and tell me if it can merge`.
 
 ## When not to use it
 
-- You have several PRs, or you want a merge verdict: use [`pr-review`](pr-review.md).
+- A check is red and there are no review comments: use [`pr-babysit`](pr-babysit.md) (its `pr-autofix` procedure).
+- You want to watch a PR until CI and review settle: use [`pr-babysit`](pr-babysit.md).
 - You have one known reply to post: run `post_pr_comment_reply.py` directly.
 - You want a full pre-merge review of the diff: use [`review`](review.md).
 - You want to run the local quality gates before you push: use [`review`](review.md#pre-push-quality-gate).
@@ -24,6 +28,8 @@ In Claude Code, after a plugin install, run:
 ```
 
 In a Claude Code session inside a checkout of this repository, drop the prefix: `/pr-comment-responder PR 1234`. In GitHub Copilot CLI, name the skill with a slash in your prompt, such as `Use the /pr-comment-responder skill to ...`.
+
+For several PRs or a merge verdict, write each PR as `PR <number>` and ask for the verdict: `/project-toolkit:pr-comment-responder PR 12, PR 15: answer the review comments and give the merge verdict --parallel` or `/project-toolkit:pr-comment-responder all-open`. The `/pr-review` slash command no longer exists, because the `pr-review` skill folder is gone. A prompt that says `/pr-review 1234` or "tell me if it can merge" matches this skill by its description.
 
 The skill reads the PR number from your prompt. It accepts `PR 1234`, `PR #1234`, `pull request 1234`, `#1234`, or a `github.com/owner/repo/pull/1234` URL. It does not ask for a number you already gave.
 
@@ -43,6 +49,8 @@ The skill reads the PR number from your prompt. It accepts `PR 1234`, `PR #1234`
 The table in [`references/gates.md`](../../src/claude/skills/pr-comment-responder/references/gates.md) is the only definition of these statuses.
 
 The run ends only when every comment has a status, CI checks pass, all threads are resolved, commits are pushed, and no new comments arrived after a 45-second wait.
+
+With several PRs or a merge verdict, you also get a summary table with one row per PR, in the format set by `pr-review-config.yaml`, and one completion-gate verdict per PR.
 
 ## Advanced use
 
@@ -88,6 +96,76 @@ Phase 4.5 covers Copilot follow-up PRs. Read [`references/bots.md`](../../src/cl
 
 The caller passes `Transport: gh` or `Transport: gh_unusable`. With `gh_unusable`, the skill uses MCP operations step by step, per [`references/workflow.md`](../../src/claude/skills/pr-comment-responder/references/workflow.md). A transport failure is an unknown, not a verdict.
 
+### Several PRs and the merge verdict
+
+[`references/pr-review.md`](../../src/claude/skills/pr-comment-responder/references/pr-review.md) holds this procedure. The skill picks the path from the request.
+
+| Request | Path |
+| --- | --- |
+| Threads of one PR, no verdict, no `--dry-run` | `SKILL.md` only |
+| Several PRs, `all-open`, `/pr-review 1234`, or comments plus a merge verdict | Steps 0 to 6 and the completion gate |
+| Any request with `--dry-run`, one PR included | Step 0 only. Prints the planned actions as JSON. No reactions, no replies, no pushes, no worktree. |
+| A merge verdict only | Step 0, Step 1, the completion gate, then the summary table. No thread loop, no replies, no pushes, no worktree. |
+
+| Argument | Description | Default |
+| --- | --- | --- |
+| `PR_NUMBERS` | One or more PRs written `PR <number>`, such as `PR 12, PR 15`, or `all-open` | Required |
+| `--parallel` | Use git worktrees so PRs run in parallel | `false` |
+| `--cleanup` | Remove worktrees when done | `true` |
+| `--dry-run` | Preview planned actions as JSON, no changes | `false` |
+
+`all-open` is capped by `invocation_limits.all_open_max_prs` in the config (default 5). The skill reports the overflow count and applies `invocation_limits.all_open_overflow_action`.
+
+1. **Step 0, trust and transport.** Runs `run_completion_gate.py --verify-config-only` once, before any command from the config. It executes nothing. Then it checks whether `gh` is usable. A transport failure is never a PR verdict.
+2. **Step 1, validate PRs.** Skips merged PRs.
+3. **Step 2, status.** Runs thread clustering, reads every thread and comment, checks mergeability and failing checks. After the last thread resolves, `wait_for_settled_zero` needs three clean readings 180 seconds apart. Bot scans can land 30 to 120 seconds after a push.
+4. **Step 3, worktrees** (only with `--parallel`). They go in a sibling of the checkout, never under it and never under `/tmp`.
+5. **Step 4, launch.** Runs the thread procedure per PR with a `Transport: gh` or `Transport: gh_unusable` line. Parallel runs use background agents.
+6. **Steps 5 and 6.** Push, clean up, and print the summary.
+
+The completion gate runs each criterion in the config as an external command. The command's JSON output decides the verdict.
+
+| Gate exit | Meaning |
+| --- | --- |
+| `0` | Every criterion passed |
+| `1` | At least one criterion failed. The skill shows the criterion's name, command, reason, and an output excerpt, then stops. |
+| `2` | Config error, including a config that differs from the trusted ref |
+| `3` | The trust check could not run, or the verdict is `unknown` |
+
+After a failure, the skill does not re-run the gate for a different answer. It fixes the cause first, then runs the gate once more.
+
+#### Where the files moved
+
+The fold moved two files from the retired `pr-review` skill into this skill. Update any script, doc, or install step that names the old path.
+
+| Old path | New path |
+| --- | --- |
+| `src/claude/skills/pr-review/pr-review-config.yaml` | `src/claude/skills/pr-comment-responder/pr-review-config.yaml` |
+| `src/claude/skills/pr-review/references/trust-boundary.md` | `src/claude/skills/pr-comment-responder/references/trust-boundary.md` |
+| `src/claude/skills/pr-review/SKILL.md` | [`references/pr-review.md`](../../src/claude/skills/pr-comment-responder/references/pr-review.md) |
+
+The config keeps its file name. `run_completion_gate.py` now looks for it under `skills/pr-comment-responder/`, and the plugin-root install-trust check keys on that path.
+
+#### Trust boundary
+
+The gate refuses to run if `pr-review-config.yaml`, or a file its commands name, differs from the trusted ref (`origin/main` by default). The ref must be a remote-tracking ref. A human must read the diff before anyone passes `--approve-untrusted-config`. That flag never applies to an exit-3 halt. Read [`trust-boundary.md`](../../src/claude/skills/pr-comment-responder/references/trust-boundary.md) before you approve.
+
+The gate parses YAML. If PyYAML is missing, it exits 2 with a clear message. Run it with `uv run --with pyyaml python ...`.
+
+#### Gate script
+
+Run this from the root of a checkout of this repository:
+
+```bash
+uv run python .claude/skills/github/scripts/pr/run_completion_gate.py --help
+```
+
+Flags: `--config`, `--pull-request` (required), `--json`, `--evidence-path`, `--trusted-ref`, `--verify-config-only`, `--harness`, `--approve-untrusted-config`. `--harness` needs `--verify-config-only` and takes `claude_code` or `copilot`.
+
+#### Extending the gate
+
+Add completion criteria as entries in `completion_criteria`. Each names a command whose JSON output is the verdict. Installed consumers replace the shipped criteria with their own and keep the dispatcher.
+
 ### Scripts
 
 Run these from the root of a checkout of this repository:
@@ -120,7 +198,8 @@ Load a reference only when its condition holds: `workflow.md` (phase steps and t
 
 ## Related
 
-- [`pr-review`](pr-review.md): runs this skill per PR and adds the completion gate.
+- [`pr-babysit`](pr-babysit.md): its `pr-autofix` procedure fixes red checks across PRs.
+- [`github`](github.md): owns the scripts the completion gate calls.
 - [`reviewer-findings`](reviewer-findings.md): verifies each finding before you act.
 - [`pr-babysit`](pr-babysit.md): watches the PR and hands thread work to this skill.
 - [`orchestrator`](../agents/orchestrator.md): classifies and routes each comment.

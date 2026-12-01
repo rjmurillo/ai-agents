@@ -123,6 +123,7 @@ First failure expected: R2 or R3 at C1.4. Both surface in a $10 pass.
 
 - Rule, agent, and command corpora on `claude plugin eval`.
   - Amendment 2026-11-30: the command slice moved six files with 35 scenarios at a220615c71 (2026-11-30). `model-routing` and `serena-memory` stay deferred. State: `.project-toolkit/plans/active/plugin-eval-migration.md`.
+  - ADR-057 Amendment 2026-12-01: the agent slice converted 14 files with 119 scenarios into 119 cases under `evals/agents/` and archived the 14 files in `evals/_archive/agent-scenarios-v1/`, in PR #7952 (2026-12-01).
 - Merging `scripts/eval/optimize-artifact.py` into skillopt.
 - Hillclimbing the other 51 skills.
 - `baseline` graders from stored traces.

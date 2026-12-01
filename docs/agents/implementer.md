@@ -12,7 +12,7 @@ The `implementer` agent writes production-quality code from an approved plan. It
 ## When not to use it
 
 - Design decisions are still open: use [`architect`](architect.md) instead.
-- The cause of a bug is unknown: use [`debug`](debug.md) or [`analyst`](analyst.md) first.
+- The cause of a bug is unknown: use [`analyst`](analyst.md) first.
 - You want post-implementation polish on code that already works: use [`code-simplifier`](code-simplifier.md) instead.
 - You want a slice-by-slice build workflow: use the [`build`](../skills/build.md) skill instead.
 

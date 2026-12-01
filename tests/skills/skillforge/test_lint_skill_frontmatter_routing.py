@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.skills.skillforge.conformance_support import minimum_skills
 from tests.skills.skillforge.lint_support import (  # noqa: F401
     _DESCRIPTION,
     _REPO_ROOT,
@@ -273,7 +274,7 @@ def test_every_shipped_skill_has_no_must_failure(capsys: pytest.CaptureFixture[s
         for skill in payload["skills"]
     }
     failures = {name: rows for name, rows in failures.items() if rows}
-    assert len(skill_dirs) > 90, f"examined only {len(skill_dirs)} skills"
+    assert len(skill_dirs) > minimum_skills(), f"examined only {len(skill_dirs)} skills"
     assert len(payload["skills"]) == len(skill_dirs)
     assert failures == {}
     assert code == 0
