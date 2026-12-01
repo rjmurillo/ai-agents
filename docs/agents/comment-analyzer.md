@@ -75,7 +75,7 @@ Status words:
 | `[BLOCKED]` | Intent cannot be determined without the author. It flags and routes to the author. |
 | `[NEEDS_DECOMPOSITION]` | More than 10 findings. It returns the top 10, ranked Update, then Remove, then Preserve. |
 
-When an orchestrator delegated the task, a `[COMPLETE]` response ends with a recommendation to run `pr-review` to confirm the final diff.
+When an orchestrator delegated the task, a `[COMPLETE]` response ends with a recommendation to run `pr-comment-responder` to confirm the final diff.
 
 A multi-step prompt:
 
@@ -100,7 +100,7 @@ Codex and Muse cannot limit an agent's tools, so the build leaves this agent out
 
 - [`implementer`](implementer.md): applies the proposed comment changes.
 - [`pr-comment-responder`](../skills/pr-comment-responder.md): applies changes when the findings come from a PR thread.
-- [`pr-review`](../skills/pr-review.md): confirms the final diff after edits.
+- [`pr-comment-responder`](../skills/pr-comment-responder.md): confirms the final diff after edits.
 - [`code-reviewer`](code-reviewer.md): reviews code correctness and conventions.
 - Source template: [`comment-analyzer.shared.md`](../../templates/agents/comment-analyzer.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

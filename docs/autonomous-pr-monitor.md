@@ -123,7 +123,7 @@ Not all failing checks block merge. Distinguish them before acting.
 - Non-required check PENDING or WAITING (for example, a job waiting on an environment approval): do not wait. Only the owner approves environments.
 - Review bot that has not posted: do not wait. Work its threads if it posts.
 
-The required set is the `main` ruleset, read live with `get_pr_checks.py --required-only`. Do not keep a hand list of optional checks. Workflows that never block in any state are listed in `advisory_agent_workflows` in `.claude/skills/pr-review/pr-review-config.yaml`. The full policy is the github skill reference `required-vs-optional-checks.md`.
+The required set is the `main` ruleset, read live with `get_pr_checks.py --required-only`. Do not keep a hand list of optional checks. Workflows that never block in any state are listed in `advisory_agent_workflows` in `.claude/skills/pr-comment-responder/pr-review-config.yaml`. The full policy is the github skill reference `required-vs-optional-checks.md`.
 
 When a gated run matters to the change, run the same job locally instead of waiting for an approval. For the plugin CLI smoke, the commands are in the "Local equivalent" block of the header of `.github/workflows/plugin-cli-smoke.yml`. Report the local result in the PR body.
 

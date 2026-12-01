@@ -350,7 +350,7 @@ def test_real_repository_reaches_intent_routed_front_doors() -> None:
     skills, _findings, evidence = gate.survey(repo_root)
     reached = set(evidence.intent_reached)
 
-    assert {"pr-review", "takeover", "domain-design"} <= reached
+    assert {"takeover", "domain-design"} <= reached
     assert reached.isdisjoint(evidence.unresolved)
 
 

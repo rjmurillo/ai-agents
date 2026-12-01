@@ -1945,7 +1945,7 @@ class TestDispositionRegistryWiring:
 class TestShippedDispositionsFile:
     """The committed file has to satisfy the validator that reads it.
 
-    `.claude/skills/pr-review/pr-review-config.yaml` passes this exact path to the
+    `.claude/skills/pr-comment-responder/pr-review-config.yaml` passes this exact path to the
     readiness check, so a file that fails its own bounds is a silent no-op.
 
     Stricter than the validator on one point: `_disposition_accepts` treats
@@ -2980,7 +2980,7 @@ class TestSupportedStatesClearTheCompletionGate:
         `mergeStateStatus` values reach tier `T1`, the auto-merge tier.
       * the `MergeStateStatus in (...)` clause of the `pass_when_python`
         predicate for "PR is ready to merge (CI green, no conflicts)" in
-        `.claude/skills/pr-review/pr-review-config.yaml` decides which values clear the
+        `.claude/skills/pr-comment-responder/pr-review-config.yaml` decides which values clear the
         completion gate that `.claude/skills/pr-autofix/SKILL.md` Phase 3 runs
         before any merge is enabled.
 
@@ -2996,7 +2996,7 @@ class TestSupportedStatesClearTheCompletionGate:
         Path(__file__).resolve().parents[1]
         / ".claude"
         / "skills"
-        / "pr-review"
+        / "pr-comment-responder"
         / "pr-review-config.yaml"
     )
     _CRITERION = "PR is ready to merge (CI green, no conflicts)"

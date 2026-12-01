@@ -57,7 +57,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`pr-autofix`](pr-autofix.md) | `/pr-autofix` | Fix open PRs: review threads, CI failures, and auto-merge |
 | [`pr-babysit`](pr-babysit.md) | `/pr-babysit` | Watch one PR through CI and review until it is ready |
 | [`pr-comment-responder`](pr-comment-responder.md) | `/pr-comment-responder` | Work every review thread on one PR to a final status |
-| [`pr-review`](pr-review.md) | `/pr-review` | Respond to comments on one or more PRs, then run the completion gate |
 | [`reviewer-findings`](reviewer-findings.md) | match | Verify a review finding before you act on it |
 | [`takeover`](takeover.md) | `/takeover` | Finish someone else's PR or branch and keep their credit |
 | [`validate-pr-description`](validate-pr-description.md) | `/validate-pr-description` | Check a PR title and body against repository rules |

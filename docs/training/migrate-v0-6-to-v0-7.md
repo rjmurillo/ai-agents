@@ -82,7 +82,7 @@ If `Version` is an older SHA, `main` has moved since your update. Run the two up
 | `context-hub-setup` | `context-hub-setup` (unchanged) |
 | `plan` | `plan` (unchanged) |
 | `pr-autofix` | `pr-autofix` (unchanged) |
-| `pr-review` | `pr-review` (unchanged) |
+| `pr-review` | `pr-comment-responder` (`pr-review` has since folded into it: `/pr-review 1234` still routes there) |
 | `push-pr` | `push-pr` (unchanged) |
 | `research` | `research` (unchanged) |
 | `retro` | `retro` (unchanged) |

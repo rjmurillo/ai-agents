@@ -24,7 +24,7 @@ from tests.skills.github.dynamic_load_helpers import REPO_ROOT, gate, write
 
 _FORM = "${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}"
 _EMIT = "skills/probe/scripts/emit.py"
-_CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml"
+_CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
 
 
 @pytest.fixture(autouse=True)
