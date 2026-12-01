@@ -151,9 +151,9 @@ def test_rerun_replaces_skills_and_lib_and_moves_old_copies_to_backup(tmp_path: 
 
 
 def test_rerun_moves_retired_skill_folders_to_backup(tmp_path: Path) -> None:
-    """The fold of style-enforcement and validation-authority into test retires both folders."""
+    """Retired skills (the test fold and the negotiation move) go to the backup folder."""
     root = tmp_path / ".config" / "muse"
-    retired = ("style-enforcement", "validation-authority")
+    retired = ("style-enforcement", "validation-authority", "negotiation")
     for name in retired:
         (root / "skills" / name).mkdir(parents=True)
         (root / "skills" / name / "SKILL.md").write_text("local copy", encoding="utf-8")
@@ -165,7 +165,7 @@ def test_rerun_moves_retired_skill_folders_to_backup(tmp_path: Path) -> None:
     (backup,) = root.glob(BACKUP_GLOB)
     for name in retired:
         if (root / "skills" / name).exists():
-            pytest.fail(f"{name} is still active next to test")
+            pytest.fail(f"{name} is still active")
         if not (backup / "skills" / name / "SKILL.md").is_file():
             pytest.fail(f"{name} was not kept in the backup folder")
 

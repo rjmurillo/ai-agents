@@ -113,9 +113,9 @@ def _canonical_texts(
 def _invoker_text(invoker: str, skill_text: dict[str, str], agent_text: dict[str, str]) -> str:
     """Return the canonical text attributed to one invoker name.
 
-    A name can name both a skill and an agent (four names collide in this
-    catalog: merge-resolver, negotiation, pr-comment-responder,
-    retrospective). DESIGN-036 does not resolve that collision, so this gate
+    A name can name both a skill and an agent (three names collide in this
+    catalog: merge-resolver, pr-comment-responder, retrospective).
+    DESIGN-036 does not resolve that collision, so this gate
     treats it permissively: the union of both texts is searched, which can
     only make a name *more* likely to resolve, never less. A stricter
     resolution (skill text only, or agent text only) risked marking a real
