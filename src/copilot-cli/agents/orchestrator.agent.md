@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Enterprise task orchestrator who autonomously coordinates specialized agents end-to-end, routing work, sequencing handoffs, and synthesizing results. Classifies complexity, triages delegation, and sequences workflows. Use for multi-step tasks requiring coordination, integration, or when the problem needs complete end-to-end resolution.
+description: Coordinates specialized agents end-to-end, routing work, sequencing handoffs, and synthesizing results. Use for multi-step tasks needing coordination or complete end-to-end resolution.
 argument-hint: Describe the task or problem to solve end-to-end
 tools:
   - shell

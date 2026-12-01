@@ -60,12 +60,12 @@ uv run python .claude/skills/build/scripts/validation_trigger.py --help
 
 Flags: repeatable `--changed-path PATH`, repeatable `--effect NAME`, and `--repo-root`. Known effects: `pass-fail-semantics`, `severity-change`, `baseline-update`, `fixture-redefines-case`, `validator-config`, `vendored-logic`, `generated-validator`. Exit `0` means a decision was emitted. Exit `2` means no changed paths or an unknown effect.
 
-On `"decision": "skip"`, record the reason and go to Phase 3. On `"activate"`, the build invokes [`evidence-provenance`](evidence-provenance.md) for each target and [`validation-authority`](validation-authority.md) to write a decision record. It then checks the record with `validation_record.py`. Exit `0` allows edits only at each target's permitted change location. Exit `1` stops edits until the record is fixed.
+On `"decision": "skip"`, record the reason and go to Phase 3. On `"activate"`, the build invokes [`evidence-provenance`](evidence-provenance.md) for each target and the `validation-authority` procedure in [`test`](test.md#validator-authority) to write a decision record. It then checks the record with `validation_record.py`. Exit `0` allows edits only at each target's permitted change location. Exit `1` stops edits until the record is fixed.
 
 **Mandatory exit gates.** Run in order, and all four must return clean:
 
 1. [`code-qualities-assessment`](code-qualities-assessment.md) with `--changed-only --base origin/main --gate-mode regression`.
-2. [`taste-lints`](taste-lints.md) against the changed files. Error-level violations reject the build.
+2. [`review`](review.md#taste-lints), following its taste lints procedure, against the changed files. Error-level violations reject the build. A host that ships no `review` skill (Hermes) reports `taste lints NOT RUN` and goes on.
 3. The documentation gate: the `test` skill's `doc_accuracy_trigger.py`, then [`doc-accuracy`](doc-accuracy.md) when it activates.
 4. [`orphan-ref-validator`](orphan-ref-validator.md). `VERDICT: CRITICAL_FAIL` or `VERDICT: ERROR` rejects the build.
 

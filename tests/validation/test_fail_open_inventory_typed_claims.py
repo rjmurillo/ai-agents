@@ -21,7 +21,7 @@ Two resolution levels, because the tables differ:
   requires the script to import ``CheckOutcome`` from the evidence module, or,
   for a self-contained skill script that cannot import the repository package,
   to define the module-level ``TYPED_RESULT_VOCABULARY`` mirror that
-  ``tests/skills/security-detection/test_typed_vocabulary_parity.py`` checks
+  ``tests/skills/review/test_typed_vocabulary_parity.py`` checks
   against ``evidence.py``.
 
 * A workflow or lefthook row (``Job.step`` tables) cites a YAML file, not a

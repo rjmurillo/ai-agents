@@ -87,6 +87,7 @@ from check_tmp_worktrees import validate_tmp_worktrees
 from check_unreachable_code import validate_unreachable_code
 from check_unused_arguments import validate_unused_arguments
 from check_worktree_recipes import validate_worktree_recipes
+from checks_agent_budget import validate_agent_description_budget
 from checks_ci_parity import (
     validate_adr_uniqueness,
     validate_agent_registry,
@@ -568,6 +569,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # pre-push test job. It took seconds to run and cost a rejected push when
     # pre_pr skipped it (issue #6426).
     _Gate("Skill Description Budget", _root_only(validate_skill_description_budget)),
+    _Gate("Agent Description Budget", _root_only(validate_agent_description_budget)),
     # Module boundaries in pyproject.toml [tool.importlinter]. The pytest.yml
     # step and the pre-push import-boundaries job run the same command.
     _Gate("Import Boundaries", _root_only(validate_import_boundaries)),
@@ -667,7 +669,7 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # Heuristic; soft warn unless STRICT_CANONICAL_CHECK=1. PR #1887
     # retrospective, Layer 4.
     _Gate("Canonical Citation Check", _root_only(validate_canonical_citations)),
-    # Fails when a backtick path citation in .claude/skills/pr-quality/SKILL.md
+    # Fails when a backtick path citation in .claude/skills/review/resources/pr-quality.md
     # points to a file that no longer exists. Issue #1966.
     _Gate("Orchestrator Citation Check", _root_only(validate_orchestrator_citations)),
     # Branch-wide em/en-dash check (issue #1923, REQ-006-AC7). Deferred to the

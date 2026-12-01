@@ -356,6 +356,7 @@ _NEW_GATES: dict[str, str] = {
     "Memory Placement": "check_memory_placement.py",
     "Skill Rewrite Evidence (ADR-127)": "check_skill_rewrite_evidence.py",
     "Skill Description Budget": "skill_description_budget.py",
+    "Agent Description Budget": "agent_description_budget.py",
     "Import Boundaries": "lint_imports_command",
 }
 

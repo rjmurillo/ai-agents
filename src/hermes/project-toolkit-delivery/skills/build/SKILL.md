@@ -44,7 +44,7 @@ translation:
 
 | Script | Purpose | Exit codes |
 |--------|---------|------------|
-| `validation_trigger.py` (this skill's script directory) | Decides whether Phase 2b composes `evidence-provenance` (file ownership) and `validation-authority`, from planned or verified changed paths and diff effects. Emits the decision, matched targets, and the skip or activation reason as JSON. | `0` decision emitted, `2` config error (no changed paths, or an unknown effect name) |
+| `validation_trigger.py` (this skill's script directory) | Decides whether Phase 2b composes `evidence-provenance` (file ownership) and the `test` skill's `references/validation-authority.md`, from planned or verified changed paths and diff effects. Emits the decision, matched targets, and the skip or activation reason as JSON. | `0` decision emitted, `2` config error (no changed paths, or an unknown effect name) |
 
 ## Process
 
@@ -98,13 +98,14 @@ failing check first.
    `Skill(skill="evidence-provenance")` and follow its `references/analysis-provenance.md` for each path in `"targets"` to
    determine whether it is `LOCAL`, `GENERATED`, `VENDOR`, `UPSTREAM`, or
    `UNKNOWN`, and to find the canonical source for a `GENERATED` target.
-3. **Authorize.** Invoke `Skill(skill="validation-authority")` with the
+3. **Authorize.** Invoke `Skill(skill="test")`, read only its
+   `references/validation-authority.md`, and follow it with the
    trigger output and the provenance findings. It writes one decision record
    naming, for every target, the owner, the diagnosis, and the one permitted
-   change location (see that skill's Validation Change Record contract for
+   change location (see that reference's Validation Change Record contract for
    where the record file resolves, `<record-path>` below).
 4. **Check.** Run the record validator:
-   `( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/validation-authority/scripts/validation_record.py --record <record-path> --changed-path <path>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
+   `( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/test/scripts/validation_record.py --record <record-path> --changed-path <path>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
    (repeat `--changed-path` for every path from step 1). Exit `0`: Phase 3 may
    edit only the location each target's `authority.permitted_change_location`
    names. Exit `1`: stop editing the named targets until the record is
@@ -250,7 +251,7 @@ not defer in-scope findings to PR review.
 Run, in order:
 
 1. `Skill(skill="code-qualities-assessment")` with `--changed-only --base origin/main --gate-mode regression` against the changed files. Reject the build if any changed method regresses below the `.qualityrc.json` thresholds, or a new method fails the absolute gate.
-2. `Skill(skill="taste-lints")` against the changed files (use `--git-staged` or pass paths explicitly). Reject the build on any error-level violation; address every warning on lines you touched.
+2. `Skill(skill="review")`, then follow `resources/taste-lints.md` against the changed files (use `--git-staged` or pass paths explicitly). Reject the build on any error-level violation; address every warning on lines you touched. A host that ships no `review` skill (Hermes) reports `taste lints NOT RUN` here and goes on.
 3. Documentation gate: run the `test` skill's `doc_accuracy_trigger.py` per "Build handoff" in `test/references/doc-accuracy-gate.md`. On `"activate"` and a non-empty `changed_documents`, run `Skill(skill="doc-accuracy")` with `--diff-base origin/main`; reject critical or high findings in your prose.
 4. `Skill(skill="orphan-ref-validator")`. Reject the build on `VERDICT: CRITICAL_FAIL` or `VERDICT: ERROR`. Re-run with `--output human` for `path:line`. Gates 1-3 run `--changed-only`; gate 4 scans repo-wide, so it can fail on drift this build did not cause: apply "Gate failure disposition" below.
 

@@ -199,7 +199,7 @@ Before completing a security scan task:
 
 | Skill | Purpose | When to Use |
 |-------|---------|-------------|
-| `security-detection` | Detect security-critical file changes | Before CodeQL scan to identify high-risk changes |
+| `review` (security-detection procedure) | Detect security-critical file changes | Before CodeQL scan to identify high-risk changes |
 | `github` | GitHub operations (PR comments, issues) | Report CodeQL findings to PR reviews |
 
 ## References

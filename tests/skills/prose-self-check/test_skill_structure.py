@@ -219,8 +219,9 @@ def test_distinguishes_from_style_enforcement() -> None:
     body = _read_skill().lower()
 
     # Act / Assert: the skill must scope itself to prose and disclaim code style.
-    assert "style-enforcement" in body, (
-        "SKILL.md must name style-enforcement to mark the prose-vs-code boundary"
+    assert "references/style-enforcement.md" in body, (
+        "SKILL.md must name the test skill's style-enforcement reference "
+        "to mark the prose-vs-code boundary"
     )
 
 

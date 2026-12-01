@@ -1,6 +1,6 @@
 ---
 role: support
-description: Reflective analyst who extracts learnings through structured retrospective frameworks, diagnosing agent performance, identifying error patterns, and documenting success strategies. Uses Five Whys, timeline analysis, and learning matrices. Use when you need root-cause analysis, atomicity scoring, or to transform experience into institutional knowledge.
+description: Extracts learnings from a session or incident with Five Whys, timeline analysis, and learning matrices. Use for root-cause analysis, atomicity scoring, and institutional knowledge.
 argument-hint: Describe the task or session to analyze for learnings
 tools_vscode:
   - $toolset:editor

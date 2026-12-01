@@ -43,10 +43,8 @@ PROJECTIONS = [
     for harness in ("claude", "copilot-cli", "codex", "cursor", "muse")
 ]
 
-GOLDEN_SCANNER = (
-    PROJECT_ROOT / ".claude" / "skills" / "golden-principles" / "scripts" / "scan_principles.py"
-)
-TASTE_SCANNER = PROJECT_ROOT / ".claude" / "skills" / "taste-lints" / "scripts" / "taste_lints.py"
+GOLDEN_SCANNER = PROJECT_ROOT / ".claude" / "skills" / "review" / "scripts" / "scan_principles.py"
+TASTE_SCANNER = PROJECT_ROOT / ".claude" / "skills" / "review" / "scripts" / "taste_lints.py"
 UNSPECIFIED = "UNSPECIFIED"
 _ROW = re.compile(r"^\|\s*(?P<values>`[^|]+?)\s*\|\s*(?P<label>[A-Z]+)\s*\|\s*$", re.MULTILINE)
 _TOKEN = re.compile(r"`([^`]+)`")

@@ -38,14 +38,14 @@
   {
     "id": "security-01-scan-cwe",
     "query": "Scan this source for command injection. Run the CWE-78 check before I open the PR.",
-    "candidates": ["security-detection", "security-scan"],
+    "candidates": ["review", "security-scan"],
     "correct": "security-scan"
   },
   {
     "id": "security-02-detection-gate",
     "query": "Did I touch any security-critical files in this diff? Decide whether the security agent should review this.",
-    "candidates": ["security-detection", "security-scan"],
-    "correct": "security-detection"
+    "candidates": ["review", "security-scan"],
+    "correct": "review"
   },
   {
     "id": "review-01-full-premerge",

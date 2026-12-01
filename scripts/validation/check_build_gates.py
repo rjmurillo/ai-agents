@@ -4,7 +4,7 @@
 The /build command is the implementer's exit path. Layer 2 of the PR #1887
 retrospective (`.project-toolkit/retrospective/2026-05-05-pr-1887-iteration-paradox.md`)
 named the failure mode: existing skills (code-qualities-assessment,
-taste-lints, doc-accuracy) were invoke-on-demand and not on the exit path,
+taste lints, doc-accuracy) were invoke-on-demand and not on the exit path,
 so review-time bots flagged what they should have caught.
 
 This validator pins the contract: any future edit that drops one of the
@@ -42,7 +42,9 @@ _REQUIRED_GATES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     (
         "taste-lints",
-        re.compile(r"""Skill\(\s*skill\s*=\s*["']taste-lints["']\s*\)"""),
+        re.compile(
+            r"""Skill\(\s*skill\s*=\s*["']review["']\s*\)[^\n]{0,40}resources/taste-lints\.md"""
+        ),
     ),
     (
         "doc-accuracy",

@@ -288,4 +288,4 @@ After running:
 | `doc-coverage` | **Replaced**: Symbol extraction logic preserved in Phase 1 |
 | `doc-sync` | **Replaced**: Structural audit absorbed into Phase 6 |
 | `analyze` | Complementary: broader codebase analysis |
-| `style-enforcement` | Complementary: code style checks |
+| `test` (`references/style-enforcement.md`) | Complementary: code style checks |

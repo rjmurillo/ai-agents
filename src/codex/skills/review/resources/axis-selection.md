@@ -59,7 +59,7 @@ JSON on stdout:
 | Field | Meaning |
 |-------|---------|
 | `canonical_selected` | Axes to dispatch as subagents, each loading `references/{stem}.md` as its prompt. Process step 4 of SKILL.md carries the dispatch form for the harness you are running; this file names the field, not the syntax. Contains `analyst` whenever `references/analyst.md` exists; if that prompt is absent, `analyst` is reported in `unresolved_axes` and the run fails closed instead. |
-| `local_selected` | Local-only sibling skills to invoke by name, per Process step 4b of SKILL.md. Never overlaps `canonical_selected`. |
+| `local_selected` | Local-only axes to run by name, per Process step 4b of SKILL.md. Never overlaps `canonical_selected`. |
 | `selection_reasons` | Per axis, why it was selected: the risk categories, the effects, `always-on`, `caller-pinned`, `deep review`, or `fail-closed`. |
 | `skipped` | Per unselected axis, the skip reason. Copy it into the output table verbatim. A skipped axis is never PASS. |
 | `unresolved_axes` | Axes a matched risk category or diff effect demanded that have no `references/{stem}.md` prompt to load. Non-empty sets `fail_closed`. Report each as UNKNOWN; an axis the change demanded is never silently absent from both `canonical_selected` and `skipped`. |

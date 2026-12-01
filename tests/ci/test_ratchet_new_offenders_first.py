@@ -24,7 +24,7 @@ from tests.ci.count_ratchet_git_harness import commit_all, git, init_repo
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
-_LINTER_RELATIVE = Path(".claude/skills/taste-lints/scripts/taste_lints.py")
+_LINTER_RELATIVE = Path(".claude/skills/review/scripts/taste_lints.py")
 _MARKER = "scripts/ci/marker_ratchet.py"
 
 
