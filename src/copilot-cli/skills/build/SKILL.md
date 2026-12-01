@@ -119,8 +119,8 @@ failing check first.
    determine whether it is `LOCAL`, `GENERATED`, `VENDOR`, `UPSTREAM`, or
    `UNKNOWN`, and to find the canonical source for a `GENERATED` target.
 3. **Authorize.** Invoke `skill: "test"`, read only its
-   `references/validation-authority.md` (no gates), and follow it with the
-   trigger output and the provenance findings. The reference writes one decision record
+   `references/validation-authority.md`, and follow it with the
+   trigger output and the provenance findings. It writes one decision record
    naming, for every target, the owner, the diagnosis, and the one permitted
    change location (see that reference's Validation Change Record contract for
    where the record file resolves, `<record-path>` below).
