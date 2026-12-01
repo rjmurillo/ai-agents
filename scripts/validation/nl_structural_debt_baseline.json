@@ -20,7 +20,6 @@
     ".claude/skills/autoplan/references/writing-style-and-confusion-protocol.md|templates/skills/partials/writing-style.mustache": 2,
     ".claude/skills/github/references/examples.md|.claude/skills/github/references/patterns.md": 1,
     ".claude/skills/github/references/transport-routing.md|templates/skills/github.SKILL.md.tmpl": 2,
-    ".claude/skills/github/references/transport-routing.md|templates/skills/pr-autofix.SKILL.md.tmpl": 2,
     ".claude/skills/memory-gate/references/agent-integration.md|.claude/skills/pr-comment-responder/references/workflow.md": 1,
     ".claude/skills/memory-gate/references/agent-integration.md|.claude/skills/reflect/references/integration-and-design.md": 1,
     ".claude/skills/memory-gate/references/agent-integration.md|.claude/skills/retrospective/references/diagnosis-and-actions.md": 1,
@@ -314,7 +313,6 @@
     "templates/agents/retrospective.copilot.md.tmpl|templates/agents/retrospective.shared.md": 4,
     "templates/agents/retrospective.shared.md|templates/agents/security.shared.md": 2,
     "templates/agents/retrospective.shared.md|templates/skills/partials/serena-worktree-write-guard.mustache": 4,
-    "templates/agents/security.shared.md|templates/skills/partials/untrusted-content.mustache": 4,
-    "templates/skills/github.SKILL.md.tmpl|templates/skills/pr-autofix.SKILL.md.tmpl": 2
+    "templates/agents/security.shared.md|templates/skills/partials/untrusted-content.mustache": 4
   }
 }

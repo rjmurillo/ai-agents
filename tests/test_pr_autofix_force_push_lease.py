@@ -28,9 +28,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Every agent-facing document that hands out a force-push command.
 GUARDED_DOCS = (
-    ".claude/skills/pr-autofix/SKILL.md",
+    ".claude/skills/pr-babysit/references/pr-autofix.md",
     "docs/autonomous-pr-monitor.md",
-    "src/copilot-cli/skills/pr-autofix/SKILL.md",
+    "src/copilot-cli/skills/pr-babysit/references/pr-autofix.md",
 )
 
 _REFSPEC_PUSH = re.compile(r"\bgit\s+push\b[^\n]*refs/heads/")

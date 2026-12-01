@@ -141,7 +141,15 @@ class TestResolverAnchoringPositiveControl:
         Skipped rather than failed once the underlying skills are fixed, so
         the test does not become an obstacle to the fix it is asking for.
         """
-        target = REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-autofix" / "SKILL.md"
+        target = (
+            REPO_ROOT
+            / "src"
+            / "copilot-cli"
+            / "skills"
+            / "pr-babysit"
+            / "references"
+            / "pr-autofix.md"
+        )
         if not target.is_file():
             pytest.skip("pr-autofix SKILL.md not present in this tree")
         violations = resolver_guard.check_file(target)
