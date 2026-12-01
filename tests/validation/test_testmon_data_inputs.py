@@ -80,6 +80,28 @@ def test_a_case_tree_loader_is_a_reader_of_an_edited_case() -> None:
     assert inputs.reader_modules([CASE], sources) == {"tests/test_loader.py", "tests/test_names.py"}
 
 
+AGENT_CASE = "evals/agents/qa/verdict-S1/prompt.md"
+
+
+def test_an_edited_agent_case_selects_its_loader_and_its_directory_readers() -> None:
+    sources = {
+        "tests/test_agents.py": 'ROOT = "evals/agents"\n',
+        "tests/test_names.py": 'x = "qa"\n',
+        "tests/test_other.py": "def test_x(): pass\n",
+    }
+    assert inputs.reader_modules([AGENT_CASE], sources) == {
+        "tests/test_agents.py",
+        "tests/test_names.py",
+    }
+
+
+def test_agent_case_files_are_data_inputs(tmp_path: Path) -> None:
+    root = make_repo(tmp_path, {AGENT_CASE: "a\n", "tests/test_x.py": "pass\n"})
+    write(root, AGENT_CASE, "b\n")
+    assert inputs.changed_data_inputs(root) == [AGENT_CASE]
+    assert inputs.all_data_inputs(root) == [AGENT_CASE]
+
+
 def test_a_test_not_touching_the_case_tree_is_not_a_reader_of_a_case() -> None:
     assert inputs.reader_modules([CASE], {"tests/test_other.py": 'x = "prompt.md"\n'}) == set()
 
