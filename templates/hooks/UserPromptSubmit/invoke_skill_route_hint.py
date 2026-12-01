@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from typing import TYPE_CHECKING, TextIO
 
@@ -37,6 +38,9 @@ PLUGIN_NAME = "project-toolkit"
 # Lifecycle skills the hint routes to. A test checks each one exists in the
 # plugin tree, so a rename or removal fails the build and not a user prompt.
 ROUTED_SKILLS = ("build", "test", "review")
+# A slash command is one leading token such as /build or /project-toolkit:build.
+# An absolute path (/home/dev/app.py) holds a second slash, so it is a plain prompt.
+SLASH_COMMAND = re.compile(r"/[A-Za-z][\w.:-]*(?:\s|$)")
 
 HINT = (
     "Skill routing (project-toolkit). Skills hold the workflow for these tasks:"
@@ -75,7 +79,7 @@ def run(stdin: TextIO, stdout: TextIO, env: Mapping[str, str]) -> int:
         return 0
     prompt = _prompt_from(stdin)
     # A slash command means the user already chose the skill.
-    if not prompt or prompt.startswith("/"):
+    if not prompt or SLASH_COMMAND.match(prompt):
         return 0
     document = {"hookSpecificOutput": {"hookEventName": EVENT, "additionalContext": HINT}}
     print(json.dumps(document), file=stdout, flush=True)

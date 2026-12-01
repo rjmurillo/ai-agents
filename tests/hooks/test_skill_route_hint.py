@@ -96,6 +96,21 @@ def test_bad_input_or_a_slash_command_fails_open_with_no_hint(stdin: str) -> Non
     _require_equal(_run(stdin), (0, ""))
 
 
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "/home/dev/app/utils.py has a broken parse_date function; fix it",
+        "/srv/build/out.log shows a crash, find the cause",
+        "/ fix the root",
+    ],
+)
+def test_a_prompt_that_starts_with_an_absolute_path_still_gets_the_hint(prompt: str) -> None:
+    """Negative control for the slash command skip: only a command token skips."""
+    _, out = _run(_payload(prompt))
+
+    _require(shim.HINT in out, f"no hint for {prompt!r}")
+
+
 @pytest.mark.parametrize("value", ["0", "off", "false", "OFF", " False "])
 def test_the_opt_out_env_var_silences_the_hint(value: str) -> None:
     _require_equal(_run(_payload(PLAIN_PROMPT), {"AI_AGENTS_SKILL_ROUTE_HINT": value}), (0, ""))
@@ -147,9 +162,11 @@ def test_the_hint_is_short_and_adds_no_dashes() -> None:
 
 
 @pytest.fixture
-def harness(tmp_path: Path) -> Harness:
+def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Harness:
     if shutil.which("git") is None:
         pytest.skip("git is required to create the consumer repository")
+    # A developer shell that exports the opt-out must not silence the positive tests.
+    monkeypatch.delenv("AI_AGENTS_SKILL_ROUTE_HINT", raising=False)
     return Harness(tmp_path)
 
 
@@ -189,6 +206,13 @@ def test_registered_command_adds_no_hint_for_a_slash_command(harness: Harness) -
 
     _require_equal(result.returncode, 0)
     _require(shim.HINT not in result.stdout, result.stdout)
+
+
+def test_registered_command_adds_the_hint_for_an_absolute_path_prompt(harness: Harness) -> None:
+    result = harness.run(prompt="/home/dev/app/utils.py has a broken parse_date; fix it")
+
+    _require_equal(result.returncode, 0)
+    _require(shim.HINT in result.stdout, result.stdout)
 
 
 @pytest.mark.parametrize("stdin", ["", "not json", "[1]", '{"prompt": 3}'])
