@@ -147,4 +147,4 @@ Round 2 revision, 2026-12-01 (after round 2 of `.project-toolkit/critique/ADR-05
 
 | # | Claim | Kind | Check | Result |
 |---|---|---|---|---|
-| 20 | The runner copies the whole agent tree into the staged root (`evals/agents/run.py:139`), and no tracked file under an agent tree is outside the 464 bound paths at 53e65aae06. | behavior, count | read `evals/agents/run.py:132-142`; `git ls-files evals/agents` filtered to agent trees, minus the 464-path pattern, counted | `shutil.copytree(source, cases / agent)` at line 139; 0 extra files. VERIFIED |
+| 20 | The runner copies the whole agent tree into the staged root (`evals/agents/run.py:140`), and no tracked file under an agent tree is outside the 464 bound paths at 53e65aae06. | behavior, count | read `evals/agents/run.py:133-143`; `git ls-files evals/agents` filtered to agent trees, minus the 464-path pattern, counted | `shutil.copytree(source, cases / agent)` at line 140 (139 at 53e65aae06); 0 extra files. VERIFIED |
