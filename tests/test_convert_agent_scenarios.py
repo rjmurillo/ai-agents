@@ -27,12 +27,12 @@ _SPEC.loader.exec_module(conv)
 _T = TypeVar("_T")
 
 SOURCE_FILES = 14
-SCENARIO_TOTAL = 118
+SCENARIO_TOTAL = 119
 AGENT_COUNT = 11
 
 PER_AGENT = {
     "analyst": 4, "architect": 5, "code-reviewer": 20, "code-simplifier": 2, "critic": 8,
-    "implementer": 16, "orchestrator": 32, "pr-test-analyzer": 2, "qa": 15, "security": 11,
+    "implementer": 16, "orchestrator": 33, "pr-test-analyzer": 2, "qa": 15, "security": 11,
     "silent-failure-hunter": 3,
 }  # fmt: skip
 
