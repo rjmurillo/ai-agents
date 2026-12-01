@@ -134,6 +134,24 @@ def test_rerun_replaces_skills_and_lib_and_moves_old_copies_to_backup(tmp_path: 
     assert _bash(_install_section_blocks()[1], tmp_path).returncode == 0
 
 
+def test_rerun_moves_the_retired_negotiation_skill_to_backup(tmp_path: Path) -> None:
+    """The install loop only visits shipped skills, so the retired folder needs its own move."""
+    install, _ = _install_section_blocks()
+    assert _bash(install, tmp_path).returncode == 0
+    workspace = tmp_path / "workspace"
+    old_copy = workspace / "custom-skills" / "negotiation"
+    old_copy.mkdir()
+    (old_copy / "SKILL.md").write_text("old release", encoding="utf-8")
+
+    rerun = _bash(install, tmp_path)
+
+    assert rerun.returncode == 0, rerun.stderr
+    assert not old_copy.exists()
+    (backup,) = workspace.glob(BACKUP_GLOB)
+    kept = backup / "custom-skills" / "negotiation" / "SKILL.md"
+    assert kept.read_text(encoding="utf-8") == "old release"
+
+
 def test_personal_install_creates_no_agent_files(tmp_path: Path) -> None:
     """The personal agent has no documented agent format, so it gets no agents."""
     install, _ = _install_section_blocks()
