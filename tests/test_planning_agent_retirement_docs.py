@@ -87,6 +87,18 @@ def _ide_retire_names() -> list[str]:
     return match.group(1).split()
 
 
+def _run_retire_block(cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", _ide_retire_block()],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+
+
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash is required")
 def test_ide_upgrade_moves_retired_agents_aside_and_keeps_other_agents(tmp_path: Path) -> None:
     agents = tmp_path / ".github" / "agents"
@@ -99,15 +111,7 @@ def test_ide_upgrade_moves_retired_agents_aside_and_keeps_other_agents(tmp_path:
     kept = agents / "analyst.agent.md"
     kept.write_text("shipped", encoding="utf-8")
 
-    result = subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", _ide_retire_block()],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        check=False,
-    )
+    result = _run_retire_block(tmp_path)
 
     if result.returncode != 0:
         pytest.fail(result.stderr)
@@ -129,15 +133,7 @@ def test_ide_upgrade_moves_retired_agents_aside_and_keeps_other_agents(tmp_path:
 def test_ide_upgrade_block_changes_nothing_on_a_fresh_install(tmp_path: Path) -> None:
     (tmp_path / ".github" / "agents").mkdir(parents=True)
 
-    result = subprocess.run(
-        ["bash", "-euo", "pipefail", "-c", _ide_retire_block()],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        check=False,
-    )
+    result = _run_retire_block(tmp_path)
 
     if result.returncode != 0:
         pytest.fail(result.stderr)
@@ -172,3 +168,45 @@ def test_ideation_workflow_puts_the_plan_skill_output_where_plan_saves_it() -> N
         pytest.fail(f"the plan skill row does not name {folder}: {row}")
     if "planning/tasks-" in doc:
         pytest.fail("a work breakdown path under planning/tasks- is left in the doc")
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash is required")
+def test_ide_upgrade_moves_a_dangling_symlink_without_touching_its_target(tmp_path: Path) -> None:
+    agents = tmp_path / ".github" / "agents"
+    agents.mkdir(parents=True)
+    name = _ide_retire_names()[0]
+    link = agents / f"{name}.agent.md"
+    link.symlink_to(tmp_path / "missing-target.md")
+
+    result = _run_retire_block(tmp_path)
+
+    if result.returncode != 0:
+        pytest.fail(result.stderr)
+    (backup,) = (tmp_path / ".github").glob("agent-backup-*")
+    if link.is_symlink():
+        pytest.fail("the dangling symlink is still in the folder the IDE reads")
+    if not (backup / f"{name}.agent.md").is_symlink():
+        pytest.fail("the dangling symlink was not kept in the backup folder")
+
+
+def test_agent_system_artifact_table_puts_plan_output_where_plan_saves_it() -> None:
+    template = (REPO_ROOT / "templates" / "skills" / "execution-plans.SKILL.md.tmpl").read_text(
+        encoding="utf-8"
+    )
+    saved = re.search(r"Copy TEMPLATE\.md to `([^`{]+)\{slug\}\.md`", template)
+    if saved is None:
+        pytest.fail("execution-plans no longer names the folder in the expected form")
+    folder = saved.group(1)
+
+    guide = (REPO_ROOT / ".agents" / "AGENT-SYSTEM.md").read_text(encoding="utf-8")
+    rows = [
+        line
+        for line in guide.splitlines()
+        if line.startswith("| `.project-toolkit/") and "`/plan` skill" in line
+    ]
+
+    if not rows:
+        pytest.fail("the artifact table has no row owned by the plan skill")
+    wrong = [row for row in rows if folder not in row]
+    if wrong:
+        pytest.fail(f"a plan skill row names a folder other than {folder}: {wrong}")

@@ -299,7 +299,7 @@ from main with conflicts in 3 source files.
 
 **Example Invocation**:
 ```text
-@critic Review the implementation plan at .project-toolkit/planning/PLAN-auth.md
+@critic Review the implementation plan at .project-toolkit/plans/active/auth.md
 Validate scope, risks, and alignment with requirements.
 ```
 
@@ -948,7 +948,7 @@ flowchart TD
     B --> C[spec-generator]
     C -->|EARS Requirements: REQ-NNN| D[architect]
     D -->|Design Documents: DESIGN-NNN| E["/plan skill"]
-    E -->|Atomic Tasks: TASK-NNN| F[critic]
+    E -->|Atomic tasks in the plan| F[critic]
     F -->|Traceability Validation| G[implementer]
     G -->|Execute Tasks| H[qa]
     H -->|Validate| I([Complete])
@@ -1124,7 +1124,8 @@ Skills extracted from retrospectives are stored with:
 |-----------|---------|-------|
 | `.project-toolkit/analysis/` | Research findings | analyst |
 | `.project-toolkit/architecture/` | ADRs only (no review documents) | architect |
-| `.project-toolkit/planning/` | PRDs, plans, tasks | `/plan` skill, `/spec` skill |
+| `.project-toolkit/planning/` | PRDs, implementation notes | `/spec` skill, implementer |
+| `.project-toolkit/plans/active/` | Plans and work breakdowns | `/plan` skill |
 | `.project-toolkit/critique/` | Plan reviews, ADR reviews, design reviews | critic |
 | `.project-toolkit/qa/` | Test strategies, reports | qa |
 | `.project-toolkit/retrospective/` | Learning extractions | retrospective |
@@ -1136,7 +1137,7 @@ Skills extracted from retrospectives are stored with:
 | `.project-toolkit/skills/` | Skill files | skillbook |
 | `.project-toolkit/specs/requirements/` | EARS requirements (Phase 1+) | spec-generator |
 | `.project-toolkit/specs/design/` | Design documents (Phase 1+) | architect |
-| `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | `/plan` skill |
+| `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | spec-generator |
 | `.agents/steering/` | Context-aware guidance (Phase 4+) | orchestrator |
 | `.agents/governance/` | Naming, consistency protocols | all agents |
 

@@ -135,7 +135,7 @@ These hosts have no plugin install. They read agent files from `.github/agents/`
 
 Update: run `git -C ../ai-agents pull`, then repeat step 2 and answer `y` to overwrite. Then repeat step 3.
 
-The toolkit removed the nine agents in step 3 on 2026-12-01 (owner decision D4). The copy in step 2 only visits agents the tree still ships, so an old copy would stay in `.github/agents/` and the IDE would keep offering it. Step 3 moves it aside, so a local edit survives. If you wrote your own agent under one of these names, move it back from the newest `agent-backup-*` folder. Agents the toolkit never shipped stay where they are.
+The toolkit removed the nine agents in step 3 on 2026-12-01. The copy in step 2 only visits agents the tree still ships, so an old copy would stay in `.github/agents/` and the IDE would keep offering it. Step 3 moves it aside, so a local edit survives. Delete the backup folder, or add it to `.gitignore`, once you have checked it. If you wrote your own agent under one of these names, move it back from the newest `agent-backup-*` folder. Agents the toolkit never shipped stay where they are.
 
 Uninstall: delete the `.agent.md` files you copied from `.github/agents/`. Delete `.github/copilot-instructions.md` too, unless it held your own text first.
 
