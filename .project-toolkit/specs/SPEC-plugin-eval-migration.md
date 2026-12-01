@@ -79,7 +79,7 @@ The generic scratch-root builder ships in skillopt (`_skillopt_plugin_eval.py`, 
 
 ### Item 2: Mapping from scenario JSON to prompt.md plus graders
 
-Both corpora move: the D2 corpus `tests/evals/skill-scenarios/*.json` (59 files, 348 scenarios at 2bec8b73e) and the ADR-127 verdict corpus `tests/evals/<skill>-scenarios.json` for skills under rewrite. D2 names only the first. The second is read by `check_skill_rewrite_evidence.py` (`_SKILL_PATH_PATTERNS`, `^tests/evals/(?P<n>[^/]+)-scenarios\.json$`), so leaving it would leave the old gate alive. Rule-scenario, agent-scenario, and other `tests/evals/*-scenarios.json` files (30 top-level files at 2bec8b73e, mostly agent and command corpora) stay where they are.
+Both corpora move: the D2 corpus `tests/evals/skill-scenarios/*.json` (59 files, 348 scenarios at 2bec8b73e) and the ADR-127 verdict corpus `tests/evals/<skill>-scenarios.json` for skills under rewrite. D2 names only the first. The second is read by `check_skill_rewrite_evidence.py` (`_SKILL_PATH_PATTERNS`, `^tests/evals/(?P<n>[^/]+)-scenarios\.json$`), so leaving it would leave the old gate alive. Rule-scenario, agent-scenario, and other `tests/evals/*-scenarios.json` files (30 top-level files at 2bec8b73e, mostly agent and command corpora) stay where they are. Amendment 2026-11-30 (owner brief, command slice): six command verdict files with 35 scenarios moved to `evals/skills/<skill>/verdict-<id>/` at a220615c71 (2026-11-30). `COMMAND_CORPUS` in `scripts/eval/convert_skill_scenarios.py` names the skill that owns each file, and the sources sit in `evals/_archive/command-scenarios-v1/`. `model-routing-scenarios.json` and `serena-memory-scenarios.json` stay in `tests/evals/`: their subject is an agent prompt or a repository instruction file, not a skill.
 
 | Scenario key | Becomes | Rule |
 |---|---|---|
@@ -341,7 +341,7 @@ Every hillclimb pass writes `evals/skill-rewrites/<skill>/receipt.json` only aft
 
 ## Out of scope
 
-- Rule scenarios (`tests/evals/rule-scenarios/`, 40 files), agent scenarios, command scenarios, and `eval-rule-activation.py`.
+- Rule scenarios (`tests/evals/rule-scenarios/`, 40 files), agent scenarios, command scenarios other than the six files the Item 2 amendment of 2026-11-30 moved, and `eval-rule-activation.py`.
 - Merging `optimize-artifact.py` into skillopt.
 - Hillclimbing the other 51 skills (they get a baseline only).
 - Any change to the host tool.
