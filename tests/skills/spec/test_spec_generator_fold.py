@@ -10,6 +10,7 @@ the untrusted-content include, and the retired skill trees.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -41,6 +42,8 @@ _RENDERED_ROOTS = [
     _ROOT / "src" / "hermes" / "project-toolkit-knowledge" / "skills",
 ]
 
+_RETIRED_ROOTS = [*_RENDERED_ROOTS, _ROOT / ".agents" / "skills"]
+
 
 def _step_6(template: str) -> str:
     start = template.index("### Step 6: Generate the REQ, DESIGN, and TASK files")
@@ -53,9 +56,10 @@ def test_the_retired_skill_leaves_no_tree_behind() -> None:
     require(not (_ROOT / "tests" / "skills" / "spec-generator").exists())
 
 
-@pytest.mark.parametrize("root", _RENDERED_ROOTS, ids=lambda root: str(root.relative_to(_ROOT)))
+@pytest.mark.parametrize("root", _RETIRED_ROOTS, ids=lambda root: str(root.relative_to(_ROOT)))
 def test_no_rendered_root_carries_the_retired_skill(root: Path) -> None:
-    require(not (root / "spec-generator").exists(), f"{root / 'spec-generator'} still exists")
+    retired = root / "spec-generator"
+    require(not os.path.lexists(retired), f"{retired} still exists, or is a dangling link")
 
 
 @pytest.mark.parametrize("name", ["spec-generator.md", *_MOVED_REFERENCES])
@@ -71,11 +75,15 @@ def test_the_validator_moved_under_the_parent() -> None:
 def test_each_mirror_carries_the_moved_files(root: Path) -> None:
     for name in ("spec-generator.md", *_MOVED_REFERENCES):
         require((root / "spec" / "references" / name).is_file(), f"{name} missing in {root}")
+    validator = root / "spec" / "scripts" / _VALIDATOR.name
+    require(validator.is_file(), f"{validator} is missing")
 
 
 def test_the_procedure_runs_the_validator_from_the_parent() -> None:
     body = read_text(_PROCEDURE)
-    require("skills/spec/scripts/validate_spec_frontmatter.py" in body)
+    invoked = "skills/spec/scripts/validate_spec_frontmatter.py"
+    require(invoked in body)
+    require((_PARENT.parents[1] / invoked).is_file(), f"{invoked} does not resolve")
     require("skills/spec-generator/" not in body, "the procedure names the retired tree")
 
 

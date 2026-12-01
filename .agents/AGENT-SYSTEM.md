@@ -152,6 +152,8 @@ Include complexity estimates and file impact.
 
 **File**: `.claude/skills/spec/references/spec-generator.md`
 
+**Status**: Folded into the `spec` skill. Invoke `/spec`. Step 6 of that skill reads this reference.
+
 **Role**: Transforms vibe-level feature descriptions into structured 3-tier specifications
 
 **Specialization**: EARS requirements format, traceability chains, specification hierarchy
@@ -1050,7 +1052,7 @@ For structured requirements management with 3-tier traceability.
 ```mermaid
 flowchart TD
     A[Feature Request] --> B[orchestrator]
-    B --> C[spec-generator]
+    B --> C[spec]
     C -->|EARS Requirements: REQ-NNN| D[architect]
     D -->|Design Documents: DESIGN-NNN| E[task-decomposer]
     E -->|Atomic Tasks: TASK-NNN| F[critic]
@@ -1059,7 +1061,7 @@ flowchart TD
     H -->|Validate| I([Complete])
 ```
 
-**Agents**: `orchestrator → spec-generator → architect → task-decomposer → critic → implementer → qa`
+**Agents**: `orchestrator → spec → architect → task-decomposer → critic → implementer → qa`
 
 **Use When**: Formal requirements needed, regulatory compliance, complex features requiring traceability
 
@@ -1073,19 +1075,19 @@ flowchart TD
 
 ```text
 User: "We need a new authentication system with audit logging"
-Orchestrator: Detects complexity + traceability need → routes to spec-generator
-spec-generator: Produces REQ-010-authentication-system.md, DESIGN-010-auth-design.md, TASK-010-*.md
+Orchestrator: Detects complexity + traceability need → routes to spec
+spec: Produces REQ-010-authentication-system.md, DESIGN-010-auth-design.md, TASK-010-*.md
 Orchestrator: Routes to critic for EARS compliance validation
 Orchestrator: Routes to architect for design review
 After approval: Routes to implementer for TASK execution
 ```
 
-**Example 2: Invoke spec-generator directly for a known feature**
+**Example 2: Invoke spec directly for a known feature**
 
 ```text
 User: "/spec Create EARS requirements for rate limiting on the GraphQL API"
-spec-generator: Asks clarifying questions about scope
-spec-generator: Produces REQ-NNN, DESIGN-NNN, TASK-NNN documents
+spec: Asks clarifying questions about scope
+spec: Produces REQ-NNN, DESIGN-NNN, TASK-NNN documents
 User or orchestrator: Validates traceability chain manually or via critic
 ```
 
@@ -1102,10 +1104,10 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 
 | Symptom | Cause | Resolution |
 |---------|-------|------------|
-| Duplicate REQ/DESIGN/TASK IDs | Manual spec creation bypassing spec-generator | Rename file; update YAML `id` field; fix cross-references in `related:` arrays |
-| Orphan requirement (REQ with no DESIGN) | spec-generator interrupted before completing full 3-tier output | Re-invoke spec-generator with existing REQ as input using `--continue` mode |
+| Duplicate REQ/DESIGN/TASK IDs | Manual spec creation bypassing spec Step 6 | Rename file; update YAML `id` field; fix cross-references in `related:` arrays |
+| Orphan requirement (REQ with no DESIGN) | spec interrupted before completing full 3-tier output | Re-invoke spec with existing REQ as input using `--continue` mode |
 | Status inconsistency (TASK `done`, REQ `draft`) | Out-of-order status updates | Update parent status to `approved` before marking child `done` |
-| Non-EARS requirement body | Spec created without spec-generator | Rewrite body using WHEN/THE SYSTEM SHALL/SO THAT pattern per `.agents/governance/ears-format.md` |
+| Non-EARS requirement body | Spec created without spec Step 6 | Rewrite body using WHEN/THE SYSTEM SHALL/SO THAT pattern per `.agents/governance/ears-format.md` |
 
 ---
 
@@ -1125,7 +1127,7 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 | "document", "explain", "PRD" | explainer | analyst | Documentation |
 | "plan", "break down", "milestone" | milestone-planner | task-decomposer | Work decomposition |
 | "task", "atomic", "estimate" | task-decomposer | milestone-planner | Task generation |
-| "spec", "requirements", "EARS", "specification" | spec-generator | explainer | Formal specifications |
+| "spec", "requirements", "EARS", "specification" | spec | explainer | Formal specifications |
 | "prioritize", "roadmap", "epic" | roadmap | high-level-advisor | Product strategy |
 | "decide", "verdict", "stuck" | high-level-advisor | independent-thinker | Strategic decisions |
 | "learn", "retro", "what went wrong" | retrospective | analyst | Learning extraction |
@@ -1135,7 +1137,7 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 
 | Task Type | Primary | Secondary | Validator |
 |-----------|---------|-----------|-----------|
-| Formal specification | spec-generator | architect | critic |
+| Formal specification | spec | architect | critic |
 | New feature | architect | milestone-planner | critic |
 | Bug fix | analyst | implementer | qa |
 | Refactor | architect | implementer | critic |
@@ -1240,7 +1242,7 @@ Skills extracted from retrospectives are stored with:
 | `.project-toolkit/sessions/*.json` | Historical session context (creation discontinued) | memory |
 | `.project-toolkit/sessions/handoffs/` | Active per-issue continuity records | all agents |
 | `.project-toolkit/skills/` | Skill files | skillbook |
-| `.project-toolkit/specs/requirements/` | EARS requirements (Phase 1+) | spec-generator |
+| `.project-toolkit/specs/requirements/` | EARS requirements (Phase 1+) | spec |
 | `.project-toolkit/specs/design/` | Design documents (Phase 1+) | architect |
 | `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | task-decomposer |
 | `.agents/steering/` | Context-aware guidance (Phase 4+) | orchestrator |
