@@ -21,8 +21,7 @@ from tests.hooks.reflect_nudge_safety_support import run_subprocess
 from tests.require_support import require, require_equal
 
 SCRIPT_REL = ".claude/skills/avoiding-manufactured-work/scripts/friction_report.py"
-# Any value a test double accepts or returns.
-AnyValue = Any
+AnyValue = Any  # a value a test double accepts or returns
 mod: Any = import_skill_script(SCRIPT_REL)
 
 BODY_FILE_FAIL = "Exit code 2\nerror: --body-file rejected: path is inside a dot directory"
@@ -219,7 +218,7 @@ class TestUnmarkedLeads:
         require(
             "- tail push.log | output: lefthook_runner: pre-push FAILED (exit 1) (seen 1 times)"
             in out,
-            "'- tail push.log | output: lefthook_runner: pre-push FAILED (exit 1) (seen 1 times)' in ou",
+            "the unmarked failure line is missing from the output",
         )
 
     @staticmethod
@@ -457,10 +456,7 @@ class TestUsage:
     @staticmethod
     def test_no_subcommand_exits_two(capsys: pytest.CaptureFixture[str]) -> None:
         require_equal(mod.main([]), 2)
-        require(
-            "friction_report:" in capsys.readouterr().err,
-            "'friction_report:' in capsys.readouterr().err",
-        )
+        require("friction_report:" in capsys.readouterr().err, "the usage error is not reported")
 
     @staticmethod
     def test_unknown_subcommand_exits_two() -> None:

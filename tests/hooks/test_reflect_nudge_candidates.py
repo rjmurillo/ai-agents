@@ -236,7 +236,7 @@ class TestMessageContract:
             not re.search(
                 r"\b(you must|do not|don't|claude|assistant|agent)\b", text, re.IGNORECASE
             ),
-            'not re.search("\\\\b(you must|do not|don\'t|claude|assistant|agent)\\\\b", text, re.IGNORECASE)',
+            "the nudge text carries an imperative or an agent name",
         )
         require(
             "decision" not in out and "block" not in out,

@@ -208,7 +208,7 @@ class TestValidateFrictionBlock:
     def test_duplicate_did_instead_is_reported() -> None:
         require(
             validate_friction_block("Hit: a\nDid instead: b\nDid instead: c\nPermanent fix: d"),
-            "validate_friction_block('Hit: a\\nDid instead: b\\nDid instead: c\\nPermanent fix: d')",
+            "a duplicate Did instead line is reported",
         )
 
     @staticmethod

@@ -28,7 +28,8 @@ from __future__ import annotations
 
 import posixpath
 import re
-from typing import TYPE_CHECKING, NamedTuple
+from collections.abc import Iterable
+from typing import NamedTuple
 
 from .classifier import (
     _DIGIT_RUN,
@@ -41,14 +42,8 @@ from .classifier import (
     is_check_command,
     is_denial,
 )
-
-# Same digit, hex, and whitespace normalization that ``failure_fingerprint``
-# applies to an error line (classifier.py), applied here to whole texts.
 from .command_shape import action_heads, strip_cd_prefix
 from .failure_noise import is_self_inflicted
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
 
 COMMAND_MAX_CHARS = 300
 ERROR_MAX_CHARS = 240
@@ -162,11 +157,7 @@ def redact_text(text: str) -> str:
 
 
 def _clip(text: str, limit: int) -> str:
-    """Collapse whitespace runs to one space, then cap at ``limit`` characters.
-
-    Returns:
-        The collapsed text, cut to ``limit`` characters.
-    """
+    """Collapse whitespace runs to one space, then cap at ``limit`` characters."""
     flat = _WHITESPACE_RUN.sub(" ", text).strip()
     if len(flat) <= limit:
         return flat
@@ -174,20 +165,12 @@ def _clip(text: str, limit: int) -> str:
 
 
 def _snippet(text: str, limit: int) -> str:
-    """Redact first, then cap, so a cut cannot leave half a secret.
-
-    Returns:
-        The redacted and capped text.
-    """
+    """Redact first, then cap, so a cut cannot leave half a secret."""
     return _clip(redact_text(text), limit)
 
 
 def _normalize(text: str) -> str:
-    """Hex runs to ``H``, digit runs to ``N``, whitespace collapsed.
-
-    Returns:
-        The normalized text.
-    """
+    """Hex runs to ``H``, digit runs to ``N``, whitespace collapsed."""
     return _WHITESPACE_RUN.sub(" ", _DIGIT_RUN.sub("N", _HEX_RUN.sub("H", text))).strip()
 
 
@@ -196,11 +179,7 @@ def _family(event: FailureEvent) -> str:
 
 
 def _call_text(event: FailureEvent) -> str:
-    """The text that identifies what a call did: the command, else the input.
-
-    Returns:
-        The text that identifies what a call did: the command, else the input.
-    """
+    """The text that identifies what a call did: the command, else the input."""
     if event.tool in SHELL_TOOLS:
         command = check_command(event.input)
         if command is not None:
@@ -209,11 +188,7 @@ def _call_text(event: FailureEvent) -> str:
 
 
 def _display_text(event: FailureEvent) -> str:
-    """The text shown to a reader: the command, else the target, else the input.
-
-    Returns:
-        The text shown to a reader: the command, else the target, else the input.
-    """
+    """The text shown to a reader: the command, else the target, else the input."""
     if event.tool in SHELL_TOOLS:
         return _call_text(event)
     return event.target or event.input or ""
@@ -240,11 +215,7 @@ class WorkaroundCandidate(NamedTuple):
 
 
 def _tokens(text: str) -> frozenset[str]:
-    """Word parts of a call. A flag splits on ``-``, so ``--body-file`` shares ``body``.
-
-    Returns:
-        Word parts of a call. A flag splits on ``-``, so ``--body-file`` shares ``body``.
-    """
+    """Word parts of a call. A flag splits on ``-``, so ``--body-file`` shares ``body``."""
     parts = re.split(r"[\s;&|()<>`$\"'{}\[\],=:/.\-]+", text[:4000].lower())
     return frozenset(p for p in parts if len(p) >= _TOKEN_MIN_CHARS and not p.isdigit())
 
@@ -260,9 +231,6 @@ def _shape(text: str) -> tuple[frozenset[str], frozenset[str]]:
 
     Many calls in one session open with the same ``cd <worktree> &&``. Tokens
     from that path say where a call ran, not what it did.
-
-    Returns:
-        Word tokens and action heads of a call, without its ``cd <path> &&`` lead.
     """
     body = strip_cd_prefix(text)
     return _tokens(body), action_heads(body)
@@ -278,9 +246,6 @@ def _error_lines(error: str) -> list[str]:
     Claude Code opens a failed Bash result with ``Exit code N``, so that line
     alone says nothing. A failure with no other line (``grep`` found no match)
     is not evidence of a gap.
-
-    Returns:
-        Error lines that carry a diagnostic: no blanks, no bare ``Exit code N``.
     """
     lines = (_TOOL_ERROR_TAG.sub("", line).strip() for line in error.splitlines())
     return [line for line in lines if line and not _EXIT_CODE_LINE.fullmatch(line)]
@@ -347,9 +312,6 @@ def _is_candidate_failure(event: FailureEvent) -> bool:
     tool is rarely a workaround. Not a denial or user rejection, not a check
     command, not a run of the agent's own scratch script, and not one of the
     self-inflicted kinds in ``failure_noise``.
-
-    Returns:
-        A failed shell call that says why it failed and is not normal work.
     """
     return (
         not event.ok
@@ -377,9 +339,6 @@ def _is_alternative(tokens: frozenset[str], heads: frozenset[str], later_text: s
 
     Shared words are not enough: a ``tail`` of the log the failed call wrote
     shares its path. The two calls must also share a program that acts.
-
-    Returns:
-        A later call that reruns one of the failed call's programs another way.
     """
     later_tokens, later_heads = _shape(later_text)
     return bool((heads & later_heads) - _COMMIT_LOOP) and _related(tokens, later_tokens)

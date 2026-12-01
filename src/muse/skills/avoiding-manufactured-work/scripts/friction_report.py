@@ -46,23 +46,31 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, NamedTuple, NoReturn
 
-if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Mapping
-
 # ADR-047 keeps this bootstrap inline because imports need sys.path first.
 # The skill directory sits at <plugin root>/skills/avoiding-manufactured-work/
 # and this file sits in its scripts/ directory.
 # The library bundled with this script wins: a plugin-root variable can name a
 # foreign or older install whose failure_classifier lacks current names. The
 # variables are a fallback for a copy that ships without its own lib/.
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-if not (_LIB_DIR / "failure_classifier").is_dir():
-    for _root in (os.environ.get("COPILOT_PLUGIN_ROOT"), os.environ.get("CLAUDE_PLUGIN_ROOT")):
-        if _root and (Path(_root) / "lib" / "failure_classifier").is_dir():
-            _LIB_DIR = Path(_root) / "lib"
-            break
-if str(_LIB_DIR) not in sys.path:
-    sys.path.insert(0, str(_LIB_DIR))
+# One statement, so the imports below stay at the top of the file for the linter.
+sys.path.insert(
+    0,
+    next(
+        (
+            str(lib)
+            for lib in (
+                Path(__file__).resolve().parents[3] / "lib",
+                *(
+                    Path(root) / "lib"
+                    for root in map(os.environ.get, ("COPILOT_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT"))
+                    if root
+                ),
+            )
+            if (lib / "failure_classifier").is_dir()
+        ),
+        str(Path(__file__).resolve().parents[3] / "lib"),
+    ),
+)
 
 from failure_classifier import (
     KIND_FIX_THEN_RETRY,
@@ -76,6 +84,9 @@ from failure_classifier import (
     validate_friction_block,
     workaround_candidates,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator, Mapping
 
 EXIT_OK = 0
 EXIT_LOGIC = 1

@@ -127,7 +127,7 @@ class TestSecondReviewFixes:
             not is_self_inflicted(
                 "python3 build.py > build.log", "sh: build.log: No space left on device"
             ),
-            "not is_self_inflicted('python3 build.py > build.log', 'sh: build.log: No space left on dev",
+            "an output file named in an error is not self-inflicted",
         )
 
 
