@@ -166,7 +166,8 @@ def test_agents_present_in_several_trees_declare_one_role():
     shared = [name for name, by_tree in roles.items() if len(by_tree) > 1]
     assert len(shared) >= 20, (
         f"only {len(shared)} agent names appear in more than one tree, so the "
-        "cross-tree comparison is close to vacuous. Measured on PR #5177: 31; 20 after the agent retirements of 2026-12-01."
+        "cross-tree comparison is close to vacuous. Measured on PR #5177: 31; "
+        "20 after the agent retirements of 2026-12-01."
     )
 
     offenders = _cross_tree_role_disagreements(roles)
