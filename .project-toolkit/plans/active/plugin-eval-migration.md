@@ -25,6 +25,17 @@ Spec: `.project-toolkit/specs/SPEC-plugin-eval-migration.md`. Plan: `.project-to
 2. C1 merges origin/main after B merged and before its own merge (merge, not rebase).
 3. C2: rank skills with `mine_sessions.py rank` plus the ROI inputs above. Then grow, baseline, and hillclimb within $260. Keep the spend in `evals/skills/ledger.jsonl`.
 
+## C2 pilot (2026-12-01, branch head 7dbd26e5f)
+
+Two Stage 0 passes on `ship`, claude-sonnet-5-5 pinned, 1 run, with/without. Ledger lines `pilot-ship-2` ($1.823817) and `pilot-ship-3` ($0.695119). Cumulative $5.858665 of $260; smoke cap $10.
+
+- Activation: with trigger prompts, the with arm called the Skill tool in 3 of 4 cases (S1 and S2 `project-toolkit:ship`, S4 `project-toolkit:pr-quality`). The without arm made no Skill call. Source: traces kept by `--keep-temp` in pass 3.
+- The 4 prose cases (S1 to S4) fail in both arms in pass 3. The sandbox has no git checkout, and `allowed_tools` has no Bash, so the skill cannot run its pre-flight checks. The judge fails a correct "NOT RUN" answer.
+- S4 is a negative control. The model routed to `pr-quality`, not `ship`, which is correct. The LLM judge still failed it. A deterministic `tool_used` grader would pass it.
+- The 8 verdict cases score the same in both arms (6 pass, 1 at 0.67, 1 within one grader). The prompt carries all inputs, so these cases do not need the skill. The mechanism probe would refuse them.
+- S3 with arm passed in pass 2 and failed in pass 3. One run per case is not enough to read a delta.
+- Consequence for C2.2: new cases need a scaffolded git repo, `--allow-tools Bash` (scoped), and deterministic `tool_used` or `file_exists` graders. Reusing the converted cases as the hillclimb signal measures nothing.
+
 ## Blockers and risks
 
 - These threads could not be read. `t3_thread_read` returned thread_not_found on this host and on hermes, and TRX40 is unreachable:
