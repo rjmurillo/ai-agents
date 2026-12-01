@@ -95,7 +95,7 @@ def source_path(repo: Path, name: str) -> Path:
 
     The live location wins while the file is there, and the archive serves it once the file
     has moved. `convert_skill_scenarios.build_cases` does this for its D2 directory only; it
-    reads verdict files from both places and fails on a file present in both.
+    reads verdict files from three directories and fails on a case directory produced twice.
 
     Returns:
         The live path when that file exists, otherwise the archive path (which may not exist).

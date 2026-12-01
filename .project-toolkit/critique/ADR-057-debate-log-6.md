@@ -51,3 +51,11 @@ The architect voted Accept in round 1 and raised only P2 items, each applied as 
 2. **Critic P2-b.** The analysis file header names all three ADR links.
 
 The debate closes at round 2 with consensus, 2 of 2 Accept. Dissent on record: none.
+
+## Record corrections (2026-12-01, after close)
+
+The `/review` decision-rigor axis found three record errors in this log. They change no vote and no decision. The text above stays as closed; these lines correct it.
+
+1. **Summary, Outcome.** Round 1 was architect Accept and critic Disagree-and-Commit. Round 2 was critic Accept. "2 Accept" is wrong for round 1.
+2. **Round 1 resolutions 1 and 6, round 2 resolution 1.** The `scripts/eval/README.md` link landed in commit 733f785228 (2026-12-01), not in commit 3113f2dd8d, which adds this log.
+3. **Round 1 resolution 3.** The edit also replaced "exempts the agent passes of its PR A3 from both" with the item 5 wording: "from the $50 reassessment line" and "outside the $260 exception". The new text follows item 5, so the pointer now matches the amendment.
