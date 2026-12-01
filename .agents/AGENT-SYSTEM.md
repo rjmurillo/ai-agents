@@ -1137,7 +1137,7 @@ Skills extracted from retrospectives are stored with:
 | `.project-toolkit/skills/` | Skill files | skillbook |
 | `.project-toolkit/specs/requirements/` | EARS requirements (Phase 1+) | spec |
 | `.project-toolkit/specs/design/` | Design documents (Phase 1+) | architect |
-| `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | spec-generator |
+| `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | spec |
 | `.agents/steering/` | Context-aware guidance (Phase 4+) | orchestrator |
 | `.agents/governance/` | Naming, consistency protocols | all agents |
 
