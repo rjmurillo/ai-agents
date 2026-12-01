@@ -1,44 +1,45 @@
-# ADR Debate Log: re-anchor three ADR-098 citations of AGENT-SYSTEM delegation prose
+# ADR Debate Log: ADR-098 citation set after the skillbook section removal
 
 ## Summary
 
 - **Rounds**: 1 of 10
-- **Prior debate log**: `ADR-098-agent-system-citation-reanchor-2026-12-01-debate-log-4.md`, closed on `origin/main` at `b01fcad55`
-- **Outcome**: Consensus. The architect returned PASS. The critic returned WARN because the log did not exist yet. This file closes that gap.
+- **Prior debate log**: [`ADR-098-agent-system-citation-reanchor-2026-12-01-debate-log-4.md`](ADR-098-agent-system-citation-reanchor-2026-12-01-debate-log-4.md)
+- **Outcome**: Consensus after round 1 fixes. The architect returned WARN and the critic returned READY. The fixes answer each in-scope finding.
 - **Final Status**: ADR-098 stays accepted. No decision, status, or date changes.
-- **Scope**: three numbers on ADR-098 line 66. `.agents/AGENT-SYSTEM.md:728`, `:912` and `:1178` become `:692`, `:876` and `:1142`.
-- **Panel**: reduced panel, architect and critic. The edit changes line numbers only and no gate logic.
-- **Why the edit**: the negotiation agent removal PR (Refs D4) deletes the leftover `#### skillbook` section, 36 lines, from `.agents/AGENT-SYSTEM.md` at base line 614. The three cited lines sit below it. The Citation Freshness (reverse pass) gate flagged each old number and suggested the new one.
-- **Base**: `b01fcad55`.
+- **Scope**: [ADR-098](../architecture/ADR-098-agent-role-metadata-replaces-tier-hierarchy.md) line 66 only, the citation set into [`.agents/AGENT-SYSTEM.md`](../../.agents/AGENT-SYSTEM.md).
+- **Panel**: reduced panel, architect and critic. The edit changes line numbers only. It adds no executable enforcement and no rule that a gate reads.
+- **Why**: PR #7962 deleted the skillbook agent. This change removes the stale `#### skillbook` section and other skillbook lines from [`.agents/AGENT-SYSTEM.md`](../../.agents/AGENT-SYSTEM.md). The removal moves the text that ADR-098 line 66 cites, and the pre-PR `Citation Freshness (reverse pass)` gate failed on `:1311`.
+- **Base**: `a17f747a87` (2026-12-01) for the review. The branch then merged `b01fcad550` (PR #7965, 2026-12-01).
 
 ## Round 1
 
 ### Key Issues Addressed
 
-- Each old line at `origin/main` and its new line in the working file hold identical text. Both reviewers compared the full lines.
-- The shift is 36 lines for all three. `git diff origin/main -U0 -- .agents/AGENT-SYSTEM.md` shows one deletion hunk, `@@ -614,36 +613,0 @@`, above all three lines. The file goes from 1765 to 1728 lines. The extra line comes from a one-line removal at line 1616, below the cited lines.
-- The three lines still carry the delegation claim the ADR sentence cites. Line 692 names the orchestrator as the coordinator of delegation. Lines 876 and 1142 say subagents cannot delegate to each other.
-- `git diff --stat` shows one file, one insertion, one deletion. Frontmatter and decision text are unchanged.
-- No other ADR under `.project-toolkit/architecture` cites a line of `.agents/AGENT-SYSTEM.md`.
+- The old set `:862`, `:1047`, `:1311` was stale at the base. Lines 862 and 1047 were blank, and line 1311 was the heading `#### Execution Steps`. At the base the cited passages were at lines 832, 1017, and 1283.
+- ADR-098 near line 298 names the three passages: the `**Reference**:` note, the `**Note**: Orchestrator executes each consultation and aggregates` line, and the `The orchestrator manages all parallel execution coordination` sentence.
+- Against base `a17f747a87`, those passages moved to lines 796, 981, and 1247 of [`.agents/AGENT-SYSTEM.md`](../../.agents/AGENT-SYSTEM.md). Both reviewers checked each line.
+- PR #7965 then merged and set line 66 to `:728`, `:912`, and `:1178`. After the merge, the skillbook section removal moves the same three passages up 36 lines, to 692, 876, and 1142. The passages and the claim do not change.
+- The architect found that the first draft wrote retrospective `**Delegates To**` as the `memory` skill. Line 154 of [`templates/agents/retrospective.shared.md`](../../templates/agents/retrospective.shared.md) says retrospective cannot delegate and returns batches to the orchestrator. The line now reads "None (returns to orchestrator, which persists through the `memory` skill)". The section 3.6 flowchart now shows the orchestrator step.
 
 ### Major Changes Made
 
-- ADR-098 line 66: `:728`, `:912`, `:1178` become `:692`, `:876`, `:1142`. Line 305 keeps `:862`, `:1047` and `:1311`, because it names those numbers as past stale citations.
+- ADR-098 line 66 cites `:692`, `:876`, and `:1142`.
+- No decision text, status, date, or rendered sentence changes.
 
 ### Agent Positions
 
 | Agent | Position |
 |-------|----------|
-| architect | PASS. All three mappings are exact, the claim holds, and the edit changes only numbers. |
-| critic | WARN. The numbers are correct. A number-only body edit is not frontmatter-only, so a staged debate log is required and none existed. This file is that log. |
+| architect | WARN. Anchors 796, 981, and 1247 match. The old anchors were stale at the base. Fix the retrospective `Delegates To` line and the flowchart edge so they show the orchestrator step. Optional: cite by quoted phrase, not line number. |
+| critic | READY. No skillbook reference remains in [`.agents/AGENT-SYSTEM.md`](../../.agents/AGENT-SYSTEM.md). The anchors hold the passages. No out-of-scope change. No prohibited dashes in added lines. |
 
 ### Findings outside this edit
 
-- ADR-098 line 297 names `../../src/claude/orchestrator.md`. The text at `.agents/AGENT-SYSTEM.md:692` reads `../../src/claude/agents/orchestrator.md`. This predates the edit and stays unchanged.
-- The ADR-098 list of 14 templates with no constraint line includes `negotiation`, which this PR removes. The ADR records a past state, so the list stays. The list still names `debug`, `janitor` and `quality-auditor`, which earlier PRs removed.
-- Line-number citations go stale again on any later edit above line 692. Issue #1769 tracks the relocation.
+- Declined: cite by quoted phrase, not line number. That changes the citation style of the ADR, which is outside this change.
+- ADR-098 near line 298 names `../../src/claude/orchestrator.md`. Line 692 of [`.agents/AGENT-SYSTEM.md`](../../.agents/AGENT-SYSTEM.md) names `../../src/claude/agents/orchestrator.md`. This mismatch was in the ADR before this change.
+- [`templates/agents/retrospective.shared.md`](../../templates/agents/retrospective.shared.md) lines 45, 75, and 138 still use the word "Skillbook" for the store of learnings. This edit leaves them alone.
 
 ### Next Steps
 
-- Commit the three-number edit with this log.
-- Report the out-of-scope findings in the PR body.
+- Commit the citation set with this log.
+- Done: PR #7965 merged first. This branch merged main and computed the anchors again.

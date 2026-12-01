@@ -556,7 +556,7 @@ Prioritize it against existing roadmap items.
 - Skill recommendations (ADD/UPDATE/TAG/REMOVE)
 - Process improvements
 
-**Delegates To**: None. The `memory` skill persists learnings.
+**Delegates To**: None (returns to orchestrator, which persists through the `memory` skill)
 
 **Called By**: orchestrator
 
@@ -890,11 +890,11 @@ For capturing institutional knowledge.
 ```mermaid
 flowchart TD
     A[Task Completion] --> B[retrospective]
-    B -->|Analyze| C[memory skill]
-    C -->|Persist| D([Complete])
+    B -->|Return learnings| C[orchestrator]
+    C -->|Persist with memory skill| D([Complete])
 ```
 
-**Agents**: `orchestrator → retrospective`, then the `memory` skill
+**Agents**: `orchestrator → retrospective`, then orchestrator persists with the `memory` skill
 
 **Use When**: After task completion, failures, session end
 
@@ -1098,7 +1098,7 @@ Skills extracted from retrospectives are stored with:
 | `.project-toolkit/security/` | Threat models | security |
 | `.project-toolkit/sessions/*.json` | Historical session context (creation discontinued) | memory |
 | `.project-toolkit/sessions/handoffs/` | Active per-issue continuity records | all agents |
-| `.project-toolkit/skills/` | Skill files | none (the skillbook agent was removed) |
+| `.project-toolkit/skills/` | Skill files (legacy, no active writer) | none |
 | `.project-toolkit/specs/requirements/` | EARS requirements (Phase 1+) | spec-generator |
 | `.project-toolkit/specs/design/` | Design documents (Phase 1+) | architect |
 | `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | spec-generator |
