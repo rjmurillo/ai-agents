@@ -140,9 +140,8 @@ class Harness:
             # CI redirects the temp root (run_pytest_non_tmp.py); keep it.
             "TMPDIR": tempfile.gettempdir(),
         }
-        for name in ("AI_AGENTS_MEMORY_RECALL", "AI_AGENTS_SKILL_ROUTE_HINT"):
-            if name in os.environ:
-                env[name] = os.environ[name]
+        forwarded = ("AI_AGENTS_MEMORY_RECALL", "AI_AGENTS_SKILL_ROUTE_HINT")
+        env.update({name: os.environ[name] for name in forwarded if name in os.environ})
         return env
 
     def payload(self, prompt: str = PROMPT) -> str:
@@ -154,11 +153,14 @@ class Harness:
         self, command: str | None = None, prompt: str = PROMPT, stdin: str | None = None
     ) -> subprocess.CompletedProcess[str]:
         # ``stdin`` replaces the prompt payload when given.
+        payload = self.payload(prompt)
+        if stdin is not None:
+            payload = stdin
         return subprocess.run(
             ["bash", "-c", command or self.command],
             cwd=self._workdir,
             env=self.env(),
-            input=self.payload(prompt) if stdin is None else stdin,
+            input=payload,
             capture_output=True,
             encoding="utf-8",
             errors="replace",

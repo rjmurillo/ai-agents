@@ -33,6 +33,12 @@ CLAUDE_PLUGIN_HOOKS = CLAUDE_PLUGIN_HOOKS_DIR / "hooks.json"
 COPILOT_HOOKS = REPO_ROOT / "src" / "copilot-cli" / "hooks" / "hooks.json"
 
 
+def _expect(actual: tuple, expected: tuple) -> None:
+    message = f"expected {actual!r} to equal {expected!r}"
+    if actual != expected:
+        raise AssertionError(message)
+
+
 def _load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -48,10 +54,15 @@ def test_group_is_a_plugin_surface_user_prompt_submit_group_excluded_from_copilo
     assert spec["surface"] == "plugin"
     assert "advisory" not in spec
     shim, hint_shim = spec["shims"]
-    assert hint_shim["file"] == "UserPromptSubmit/invoke_skill_route_hint.py"
-    assert hint_shim["copilotExclude"] is True
-    assert hint_shim["copilotExcludeIssue"] == "#7914"
-    assert hint_shim["copilotExcludeDecision"] == "ADR-109"
+    _expect(
+        (
+            hint_shim["file"],
+            hint_shim["copilotExclude"],
+            hint_shim["copilotExcludeIssue"],
+            hint_shim["copilotExcludeDecision"],
+        ),
+        ("UserPromptSubmit/invoke_skill_route_hint.py", True, "#7914", "ADR-109"),
+    )
     assert shim["file"] == SHIM
     assert shim["copilotExclude"] is True
     assert shim["copilotExcludeIssue"] == "#7493"

@@ -59,9 +59,10 @@ def _prompt_from(stdin: TextIO) -> str:
         The stripped prompt, or an empty string on any bad input.
     """
     try:
-        return json.load(stdin)["prompt"].strip()
+        prompt: str = json.load(stdin)["prompt"].strip()
     except (OSError, ValueError, RecursionError, KeyError, TypeError, AttributeError):
         return ""
+    return prompt
 
 
 def run(stdin: TextIO, stdout: TextIO, env: Mapping[str, str]) -> int:
