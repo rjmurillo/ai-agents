@@ -39,10 +39,10 @@ Use the security agent directly instead when:
 
 ```bash
 # Analyze staged files
-python detect_infrastructure.py --use-git-staged
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/review/scripts/detect_infrastructure.py --use-git-staged; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 
 # Analyze specific files
-python detect_infrastructure.py --files .github/workflows/ci.yml src/auth/login.cs
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/review/scripts/detect_infrastructure.py --files .github/workflows/ci.yml src/auth/login.cs; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
 ## Output

@@ -35,11 +35,11 @@ If no argument, review the current branch diff against the base branch. Detect t
 
 | Trigger Phrase | Operation |
 |----------------|-----------|
-| `/review` | Run the Stage-1 spec-compliance gate, then the Stage-2 review against the current branch diff, or the branch or PR named after it |
-| `review before merge` | Same as /review |
+| `/review`, or "review before merge" | Run the Stage-1 spec-compliance gate, then the Stage-2 review against the current branch diff, or the branch or PR named after it |
 | `run the pre-push quality gate` | Follow resources/pr-quality.md |
 | `run taste lints` | Follow resources/taste-lints.md |
 | `scan golden principles` | Follow resources/golden-principles.md |
+| `did I touch security-critical files` | Follow resources/security-detection.md |
 
 ## Convergence contract (REQ-008-04)
 
@@ -73,7 +73,7 @@ This skill runs in two layouts: the source Claude Code project (where `.claude/`
 - **Complexity tiers reference** (`engineering-complexity-tiers.md`): try each candidate in order, use the first that exists:
   1. `.claude/skills/analyze/references/engineering-complexity-tiers.md` (Claude Code project layout)
   2. `skills/analyze/references/engineering-complexity-tiers.md` (vendored install, plugin-root relative)
-- **Chained-skill scripts** (`assess.py`, `doc_accuracy.py`, `scan_principles.py`, `taste_lints.py` for local axes 1-4; `{skill}` is `review` for the last two): `CLAUDE_SKILL_DIR` does not locate them. For each, use the first candidate that exists:
+- **Chained-skill scripts** (`assess.py`, `doc_accuracy.py`, `scan_principles.py`, `taste_lints.py` for local axes 1-4; `{skill}` is `review` for the last two): `CLAUDE_SKILL_DIR` locates only the last two. For each, use the first candidate that exists:
   1. `.claude/skills/{skill}/scripts/{script}` (Claude Code project layout)
   2. `skills/{skill}/scripts/{script}` (vendored install, plugin-root relative)
 
@@ -85,7 +85,7 @@ The skill body MUST NOT hard-fail when the `.claude/` path is missing; it MUST a
 |--------|---------|------------|
 | `scripts/validate_review_marker.py` | Validates the SHA-bound `Reviewed-By: /review@...` marker `/ship` requires and the review report its `Review-Artifact` digest covers. `--digest REPORT_FILE` prints that digest. | `0` valid, `1` missing, stale, bad axis list, or no valid review report, `2` config error |
 | `review_depth_tier.py` (same directory) | Review depth tier from the diff on stdin, as JSON. | `0` emitted, `2` no diff header |
-| `detect_infrastructure.py` (same directory) | Lists security-critical changed files. For that request, follow `resources/security-detection.md`, not a full review. | `0` detection finished, `1` blocked under `--require-security-review`, `3` git unreadable under that flag |
+| `detect_infrastructure.py` (same directory) | Lists security-critical changed files. | `0` detection finished, `1` blocked under `--require-security-review`, `3` git unreadable under that flag |
 | `taste_lints.py`, `scan_principles.py`, `scan_principles_core.py` (same directory) | Local axes 4 and 3. Procedures: `resources/{taste-lints,golden-principles}.md`. | see them |
 | `select_axes.py` (same directory) | Selects the Stage-2 canonical axes and the local-only skill axes from verified changed paths and diff effects. Emits the selection, per-axis reasons, and skips as JSON. | `0` selection emitted, `2` config error (unknown pinned axis, or references directory missing or empty) |
 

@@ -102,10 +102,6 @@ The skill also ships `codeql_local_scan.py`, `codeql_prestep.py`, and `codeql_sc
 - Every axis input starts with `CONTEXT_MODE: full`, `summary`, or `partial`. An axis cannot return `PASS` on evidence it never saw.
 - When the `devops` axis runs on a diff that changes CI itself (a workflow, a composite action, a script a workflow runs, or a file a job loads as input), it does not accept a green run as proof. It checks for coverage loss, events the pull request run never exercised, and other workflows that consume the change. It returns `WARN` when a gate is dropped without evidence of equivalent coverage, or when evidence cannot answer a check about changed behavior. A version bump of a pinned action with no other edit, or a comment-only edit, gets a note, not a `WARN`. A Markdown or data file that a job loads as input to its logic counts as a CI input. A file that a workflow only lints, link-checks, or path-filters does not. By path, `review` selects `devops` for CI files such as those under `.github/workflows/` and `.github/actions/`. A script-only change reaches it through a diff effect, a pin, or a deep review. The method is in [`ci-change-validation.md`](../../src/claude/skills/review/resources/ci-change-validation.md).
 
-### Folded skills
-
-Four skills that used to have their own pages now live here: `pr-quality`, `security-detection`, `taste-lints`, and `golden-principles`. Each procedure ships in the skill's `resources/<name>.md`. Name the task in your prompt and `review` reads that file.
-
 ### Pre-push quality gate
 
 Judges your working changes on six PR quality axes (security, QA, analyst, architect, DevOps, roadmap), or on one axis you name. It merges the verdicts into one answer about whether the branch is safe to push.
@@ -450,9 +446,9 @@ Four skills that `review` already routed to are now procedures inside it. The sk
 | `taste-lints` | `resources/taste-lints.md` | `run taste lints` |
 | `golden-principles` | `resources/golden-principles.md` | `scan golden principles` |
 
-Why: each folded skill was reached only through `review` or `autoplan`, so four catalog entries and four descriptions bought no extra routing. Alternatives that were not taken: keep the four skills (four description budgets for one front door), or fold only `pr-quality` (leaves three skills that `review` calls by name). Rollback: revert the fold PR. Script and axis ids did not change.
+Why: `review` already routed to each folded skill, so four catalog entries and four descriptions bought no extra routing. Two other callers existed: `build` step 2 called `taste-lints`, and the Hermes pack shipped `taste-lints` and `golden-principles` on their own. Both now resolve to `review` (see Where it runs for the Hermes cost). Alternatives that were not taken: keep the four skills (four description budgets for one front door), or fold only `pr-quality` (leaves three skills that `review` calls by name). Rollback: revert the fold PR. Script and axis ids did not change.
 
-Cost: `pr-quality` ran under a read-only `allowed-tools` list of five git commands. `review` grants `Bash(*)`, so the limit is now the `Tool limits` section of `resources/pr-quality.md`, and `tests/skills/review/test_pr_quality_tool_limits.py` pins it.
+Cost: `pr-quality` ran under a read-only `allowed-tools` list of five git commands. `review` grants `Bash(*)`, so the limit is now the `Tool limits` section of `resources/pr-quality.md`, and `tests/skills/review/test_pr_quality_tool_limits.py` pins it. `security-detection` also lost its `model: haiku` pin, so it runs on the model of `review`.
 
 ## Where it runs
 
