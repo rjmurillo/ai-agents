@@ -1,0 +1,83 @@
+{
+  "corpus_sha256": "02cdcfca1f756c25ec4d237709b496cfcda57f55377bd5a28fb0612a7d21ecc1",
+  "exposed": [],
+  "frozen_at": "2026-12-01T18:35:35Z",
+  "seed": "c2-2026-12-01",
+  "sel_budget": 5,
+  "sel_ratio": 0.3333,
+  "split_fingerprint": "290695bc1553e4a5e7c2197b757b67ca9aae69b8f869b3909996515b7b5a15c5",
+  "splits": {
+    "context": [
+      "S1",
+      "S10",
+      "S2",
+      "S3",
+      "S4",
+      "S5",
+      "S6",
+      "S7",
+      "S8",
+      "S9",
+      "verdict-GD-1",
+      "verdict-GD-2",
+      "verdict-GD-3",
+      "verdict-GD-4",
+      "verdict-GD-5",
+      "verdict-GD-6"
+    ],
+    "sel": [
+      "c2h-dotnet-net10",
+      "c2h-hook-routing",
+      "c2h-review-not-build",
+      "c2h-selfapply-detector"
+    ],
+    "train": [
+      "c2-baseline-gate",
+      "c2-existing-pr-stop",
+      "c2-exit-gates",
+      "c2-premortem-first",
+      "c2-python-rules-read",
+      "c2-spec-not-build",
+      "c2-tdd-order-ac",
+      "c2-tier-poc-stop"
+    ]
+  },
+  "tasks": {
+    "c2-baseline-gate": {
+      "gated": true
+    },
+    "c2-existing-pr-stop": {
+      "gated": true
+    },
+    "c2-exit-gates": {
+      "gated": true
+    },
+    "c2-premortem-first": {
+      "gated": true
+    },
+    "c2-python-rules-read": {
+      "gated": true
+    },
+    "c2-spec-not-build": {
+      "gated": true
+    },
+    "c2-tdd-order-ac": {
+      "gated": true
+    },
+    "c2-tier-poc-stop": {
+      "gated": true
+    },
+    "c2h-dotnet-net10": {
+      "gated": true
+    },
+    "c2h-hook-routing": {
+      "gated": true
+    },
+    "c2h-review-not-build": {
+      "gated": true
+    },
+    "c2h-selfapply-detector": {
+      "gated": true
+    }
+  }
+}

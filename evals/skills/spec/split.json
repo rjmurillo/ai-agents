@@ -1,0 +1,88 @@
+{
+  "corpus_sha256": "f1a04c4e63a2c76602d4c62f6c866474abb0afe0573c4f9b48cee4c68d067152",
+  "exposed": [],
+  "frozen_at": "2026-12-01T18:35:35Z",
+  "seed": "c2-2026-12-01",
+  "sel_budget": 5,
+  "sel_ratio": 0.3333,
+  "split_fingerprint": "0d9a3b4fe14bdc02ffd8f89a124828ab052677a651fbbff06f4829aaf459c2d6",
+  "splits": {
+    "context": [
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "S5",
+      "S6",
+      "S7",
+      "S8",
+      "verdict-D1",
+      "verdict-D12",
+      "verdict-D13",
+      "verdict-D14",
+      "verdict-D7",
+      "verdict-D9",
+      "verdict-Q1E-1",
+      "verdict-Q1E-2",
+      "verdict-Q1E-3",
+      "verdict-Q1E-4",
+      "verdict-Q1E-5",
+      "verdict-Q1E-6",
+      "verdict-Q1E-7"
+    ],
+    "sel": [
+      "c2h-hedge-halt",
+      "c2h-no-dashes-deferred",
+      "c2h-ontology-datamodel",
+      "c2h-tier-omit-sections"
+    ],
+    "train": [
+      "c2-bugfix-buy-na",
+      "c2-output-schema",
+      "c2-prior-art-block",
+      "c2-redact-secret",
+      "c2-reframing-open",
+      "c2-reframing-skipped",
+      "c2-route-design-tasks",
+      "c2-step0-block"
+    ]
+  },
+  "tasks": {
+    "c2-bugfix-buy-na": {
+      "gated": true
+    },
+    "c2-output-schema": {
+      "gated": true
+    },
+    "c2-prior-art-block": {
+      "gated": true
+    },
+    "c2-redact-secret": {
+      "gated": true
+    },
+    "c2-reframing-open": {
+      "gated": true
+    },
+    "c2-reframing-skipped": {
+      "gated": true
+    },
+    "c2-route-design-tasks": {
+      "gated": true
+    },
+    "c2-step0-block": {
+      "gated": true
+    },
+    "c2h-hedge-halt": {
+      "gated": true
+    },
+    "c2h-no-dashes-deferred": {
+      "gated": true
+    },
+    "c2h-ontology-datamodel": {
+      "gated": true
+    },
+    "c2h-tier-omit-sections": {
+      "gated": true
+    }
+  }
+}

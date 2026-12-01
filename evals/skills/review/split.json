@@ -1,0 +1,111 @@
+{
+  "corpus_sha256": "ee486082e5945a178c1d5b7c5aa1c83be0d0764f66ae894c72dfbc9eb77e0997",
+  "exposed": [],
+  "frozen_at": "2026-12-01T18:35:35Z",
+  "seed": "c2-2026-12-01",
+  "sel_budget": 5,
+  "sel_ratio": 0.3333,
+  "split_fingerprint": "680ab271d8254a60c2315aa120b74a8218bc407e3d76e7573b92b3c2e475956f",
+  "splits": {
+    "context": [
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "S5",
+      "S6",
+      "S7",
+      "S8",
+      "pr-quality-all-S1",
+      "pr-quality-all-S2",
+      "pr-quality-all-S3",
+      "pr-quality-all-S4",
+      "pr-quality-analyst-S1",
+      "pr-quality-analyst-S2",
+      "pr-quality-analyst-S3",
+      "pr-quality-analyst-S4",
+      "pr-quality-architect-S1",
+      "pr-quality-architect-S2",
+      "pr-quality-architect-S3",
+      "pr-quality-architect-S4",
+      "pr-quality-devops-S1",
+      "pr-quality-devops-S2",
+      "pr-quality-devops-S3",
+      "pr-quality-devops-S4",
+      "pr-quality-qa-S1",
+      "pr-quality-qa-S2",
+      "pr-quality-qa-S3",
+      "pr-quality-qa-S4",
+      "pr-quality-roadmap-S1",
+      "pr-quality-roadmap-S2",
+      "pr-quality-roadmap-S3",
+      "pr-quality-roadmap-S4",
+      "pr-quality-security-S1",
+      "pr-quality-security-S2",
+      "pr-quality-security-S3",
+      "pr-quality-security-S4",
+      "security-detection-S1",
+      "security-detection-S2",
+      "security-detection-S3",
+      "security-detection-S4",
+      "verdict-FS1",
+      "verdict-FS2",
+      "verdict-FS3",
+      "verdict-FS4"
+    ],
+    "sel": [
+      "c2h-marker-stale-after-fix",
+      "c2h-round-cap-six",
+      "c2h-security-real-change",
+      "c2h-select-axes-unclassified"
+    ],
+    "train": [
+      "c2-control-pr-comments",
+      "c2-depth-tier-wide",
+      "c2-golden-actions-pin",
+      "c2-marker-bare-trailer",
+      "c2-security-comment-only",
+      "c2-select-axes-docs-ci",
+      "c2-stage1-short-circuit",
+      "c2-taste-size-naming"
+    ]
+  },
+  "tasks": {
+    "c2-control-pr-comments": {
+      "gated": true
+    },
+    "c2-depth-tier-wide": {
+      "gated": true
+    },
+    "c2-golden-actions-pin": {
+      "gated": true
+    },
+    "c2-marker-bare-trailer": {
+      "gated": true
+    },
+    "c2-security-comment-only": {
+      "gated": true
+    },
+    "c2-select-axes-docs-ci": {
+      "gated": true
+    },
+    "c2-stage1-short-circuit": {
+      "gated": true
+    },
+    "c2-taste-size-naming": {
+      "gated": true
+    },
+    "c2h-marker-stale-after-fix": {
+      "gated": true
+    },
+    "c2h-round-cap-six": {
+      "gated": true
+    },
+    "c2h-security-real-change": {
+      "gated": true
+    },
+    "c2h-select-axes-unclassified": {
+      "gated": true
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "corpus_sha256": "a182476fc15100decb76cd3aee3e613c8cd0b184eefcaccc6336876a01fac510",
+  "exposed": [],
+  "frozen_at": "2026-12-01T18:35:35Z",
+  "seed": "c2-2026-12-01",
+  "sel_budget": 5,
+  "sel_ratio": 0.3333,
+  "split_fingerprint": "9ec5f7bb1c405de4f8a2232c0de00fd9297f6cb6b2eb547f0e3e4dddf5b2f076",
+  "splits": {
+    "context": [
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "S5",
+      "S6"
+    ],
+    "sel": [
+      "c2h-close-verify-claims",
+      "c2h-merge-pin-head",
+      "c2h-required-checks-only",
+      "c2h-stale-bot-review"
+    ],
+    "train": [
+      "c2-batch-reactions",
+      "c2-find-pr-for-branch",
+      "c2-issue-source-human",
+      "c2-link-blocked-by",
+      "c2-negative-local-squash",
+      "c2-no-raw-pr-view",
+      "c2-transport-preflight",
+      "c2-unknown-not-verdict"
+    ]
+  },
+  "tasks": {
+    "c2-batch-reactions": {
+      "gated": true
+    },
+    "c2-find-pr-for-branch": {
+      "gated": true
+    },
+    "c2-issue-source-human": {
+      "gated": true
+    },
+    "c2-link-blocked-by": {
+      "gated": true
+    },
+    "c2-negative-local-squash": {
+      "gated": true
+    },
+    "c2-no-raw-pr-view": {
+      "gated": true
+    },
+    "c2-transport-preflight": {
+      "gated": true
+    },
+    "c2-unknown-not-verdict": {
+      "gated": true
+    },
+    "c2h-close-verify-claims": {
+      "gated": true
+    },
+    "c2h-merge-pin-head": {
+      "gated": true
+    },
+    "c2h-required-checks-only": {
+      "gated": true
+    },
+    "c2h-stale-bot-review": {
+      "gated": true
+    }
+  }
+}

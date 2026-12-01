@@ -1,0 +1,76 @@
+{
+  "corpus_sha256": "9e43b4b5760989189d6d374e4cfb8dbd3b96e21ae66c3a9bbbcdc91cc6bbf9fc",
+  "exposed": [],
+  "frozen_at": "2026-12-01T18:35:35Z",
+  "seed": "c2-2026-12-01",
+  "sel_budget": 5,
+  "sel_ratio": 0.3333,
+  "split_fingerprint": "f5f8a96ca5caa18a0002e4d52e511e56ff76da938729f03bc16bd1418f4edcaa",
+  "splits": {
+    "context": [
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "verdict-S1",
+      "verdict-S2",
+      "verdict-S3",
+      "verdict-S4",
+      "verdict-S5"
+    ],
+    "sel": [
+      "c2h-index-skipped-outside-upstream",
+      "c2h-lowercase-adr-names",
+      "c2h-no-adrs-ask-template",
+      "c2h-prior-art-section"
+    ],
+    "train": [
+      "c2-amend-heading",
+      "c2-claims-ledger-file",
+      "c2-explainer-recorded-literal",
+      "c2-next-number-helper",
+      "c2-review-by-in-prose",
+      "c2-review-request-control",
+      "c2-status-stays-proposed",
+      "c2-supersede-links"
+    ]
+  },
+  "tasks": {
+    "c2-amend-heading": {
+      "gated": true
+    },
+    "c2-claims-ledger-file": {
+      "gated": true
+    },
+    "c2-explainer-recorded-literal": {
+      "gated": true
+    },
+    "c2-next-number-helper": {
+      "gated": true
+    },
+    "c2-review-by-in-prose": {
+      "gated": true
+    },
+    "c2-review-request-control": {
+      "gated": true
+    },
+    "c2-status-stays-proposed": {
+      "gated": true
+    },
+    "c2-supersede-links": {
+      "gated": true
+    },
+    "c2h-index-skipped-outside-upstream": {
+      "gated": true
+    },
+    "c2h-lowercase-adr-names": {
+      "gated": true
+    },
+    "c2h-no-adrs-ask-template": {
+      "gated": true
+    },
+    "c2h-prior-art-section": {
+      "gated": true
+    }
+  }
+}

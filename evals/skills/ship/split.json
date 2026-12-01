@@ -1,0 +1,85 @@
+{
+  "corpus_sha256": "1d16215d0d35cff6612a6b11def094e51b58020e4fd4c099d42eba6ee0b12e2b",
+  "exposed": [],
+  "frozen_at": "2026-12-01T18:35:35Z",
+  "seed": "c2-2026-12-01",
+  "sel_budget": 5,
+  "sel_ratio": 0.3333,
+  "split_fingerprint": "41995d42eae065e9ca19ac5898f992c9e03203b18704718610eae1838fb5b5e6",
+  "splits": {
+    "context": [
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "verdict-RC-1",
+      "verdict-RC-2",
+      "verdict-RC-3",
+      "verdict-RC-4",
+      "verdict-RC-5",
+      "verdict-RC-6",
+      "verdict-S1-ado-devazure-https",
+      "verdict-S2-ado-devazure-ssh",
+      "verdict-S3-ado-visualstudio-https",
+      "verdict-S4-github-origin",
+      "verdict-S5-no-origin-hard-error",
+      "verdict-S6-open-pr-other-author-contributor",
+      "verdict-S7-closed-or-merged-pr-not-open-owner",
+      "verdict-S8-owner-mode-requires-review-marker"
+    ],
+    "sel": [
+      "c2h-ado-deferred-no-pr",
+      "c2h-ado-policy-eval",
+      "c2h-contributor-on-colleague-branch",
+      "c2h-control-bug-review"
+    ],
+    "train": [
+      "c2-control-pr-body",
+      "c2-dirty-tree-blocked",
+      "c2-github-ci-script",
+      "c2-legacy-vs-ssh",
+      "c2-no-origin-stop",
+      "c2-owner-ado-https",
+      "c2-pr-query-fails",
+      "c2-redact-token-url"
+    ]
+  },
+  "tasks": {
+    "c2-control-pr-body": {
+      "gated": true
+    },
+    "c2-dirty-tree-blocked": {
+      "gated": true
+    },
+    "c2-github-ci-script": {
+      "gated": true
+    },
+    "c2-legacy-vs-ssh": {
+      "gated": true
+    },
+    "c2-no-origin-stop": {
+      "gated": true
+    },
+    "c2-owner-ado-https": {
+      "gated": true
+    },
+    "c2-pr-query-fails": {
+      "gated": true
+    },
+    "c2-redact-token-url": {
+      "gated": true
+    },
+    "c2h-ado-deferred-no-pr": {
+      "gated": true
+    },
+    "c2h-ado-policy-eval": {
+      "gated": true
+    },
+    "c2h-contributor-on-colleague-branch": {
+      "gated": true
+    },
+    "c2h-control-bug-review": {
+      "gated": true
+    }
+  }
+}

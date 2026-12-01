@@ -1,0 +1,72 @@
+{
+  "corpus_sha256": "a50e850fd7a2059a24d5be58e4eb67d2689a588353c2d7319de2fec6c656f5af",
+  "exposed": [],
+  "frozen_at": "2026-12-01T18:35:35Z",
+  "seed": "c2-2026-12-01",
+  "sel_budget": 5,
+  "sel_ratio": 0.3333,
+  "split_fingerprint": "6c6fe0f92735107c01fcc7e800bd79fa82ffbf902f446e53a782cea03b9ce3f4",
+  "splits": {
+    "context": [
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "S5"
+    ],
+    "sel": [
+      "c2h-deprecated-delete-archive",
+      "c2h-list-proposed-control",
+      "c2h-p0-blocks-accept",
+      "c2h-reduced-panel-prose-edit"
+    ],
+    "train": [
+      "c2-claims-checked",
+      "c2-closed-log-new-log",
+      "c2-debate-log-path",
+      "c2-delete-accepted-archive",
+      "c2-delete-accepted-blocked",
+      "c2-p1-deferral-log",
+      "c2-strategic-verdict",
+      "c2-summarize-adr-control"
+    ]
+  },
+  "tasks": {
+    "c2-claims-checked": {
+      "gated": true
+    },
+    "c2-closed-log-new-log": {
+      "gated": true
+    },
+    "c2-debate-log-path": {
+      "gated": true
+    },
+    "c2-delete-accepted-archive": {
+      "gated": true
+    },
+    "c2-delete-accepted-blocked": {
+      "gated": true
+    },
+    "c2-p1-deferral-log": {
+      "gated": true
+    },
+    "c2-strategic-verdict": {
+      "gated": true
+    },
+    "c2-summarize-adr-control": {
+      "gated": true
+    },
+    "c2h-deprecated-delete-archive": {
+      "gated": true
+    },
+    "c2h-list-proposed-control": {
+      "gated": true
+    },
+    "c2h-p0-blocks-accept": {
+      "gated": true
+    },
+    "c2h-reduced-panel-prose-edit": {
+      "gated": true
+    }
+  }
+}

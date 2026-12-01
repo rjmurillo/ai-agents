@@ -1,0 +1,70 @@
+{
+  "corpus_sha256": "00d6f76d6dad86340894452240767603aac56e3b65bc8c8658cd349785522bd3",
+  "exposed": [],
+  "frozen_at": "2026-12-01T18:35:35Z",
+  "seed": "c2-2026-12-01",
+  "sel_budget": 5,
+  "sel_ratio": 0.3333,
+  "split_fingerprint": "b4486046553ac520573b96eb14a5f41ad4bdb0c2b00a48bd2619beabb049a20c",
+  "splits": {
+    "context": [
+      "S1",
+      "S2",
+      "S3"
+    ],
+    "sel": [
+      "c2h-bash-medium-unquoted",
+      "c2h-cwe22-json-delegated",
+      "c2h-dir-no-supported",
+      "c2h-heredoc-pipe-shell"
+    ],
+    "train": [
+      "c2-bash-heredoc-quote",
+      "c2-cs-process-start",
+      "c2-json-ci-envelope",
+      "c2-ps-invoke-expression",
+      "c2-py-fstring-shell",
+      "c2-staged-nothing-assessed",
+      "c2-stride-not-scan",
+      "c2-suppression-same-line"
+    ]
+  },
+  "tasks": {
+    "c2-bash-heredoc-quote": {
+      "gated": true
+    },
+    "c2-cs-process-start": {
+      "gated": true
+    },
+    "c2-json-ci-envelope": {
+      "gated": true
+    },
+    "c2-ps-invoke-expression": {
+      "gated": true
+    },
+    "c2-py-fstring-shell": {
+      "gated": true
+    },
+    "c2-staged-nothing-assessed": {
+      "gated": true
+    },
+    "c2-stride-not-scan": {
+      "gated": true
+    },
+    "c2-suppression-same-line": {
+      "gated": true
+    },
+    "c2h-bash-medium-unquoted": {
+      "gated": true
+    },
+    "c2h-cwe22-json-delegated": {
+      "gated": true
+    },
+    "c2h-dir-no-supported": {
+      "gated": true
+    },
+    "c2h-heredoc-pipe-shell": {
+      "gated": true
+    }
+  }
+}

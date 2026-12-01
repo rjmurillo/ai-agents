@@ -1,0 +1,72 @@
+{
+  "corpus_sha256": "b8c36698d86ce8ffffe9215f7525a9196f04a42df20ab369b8816eb36b3f71f4",
+  "exposed": [],
+  "frozen_at": "2026-12-01T18:35:35Z",
+  "seed": "c2-2026-12-01",
+  "sel_budget": 5,
+  "sel_ratio": 0.3333,
+  "split_fingerprint": "caba770f262b1e6289d7770ced4c3b0d41fd74fbf001d8d67dcbc290af407b6e",
+  "splits": {
+    "context": [
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "S5"
+    ],
+    "sel": [
+      "c2h-deferral-needs-issue",
+      "c2h-human-thread-bulk",
+      "c2h-premise-refuted",
+      "c2h-url-context-extract"
+    ],
+    "train": [
+      "c2-cluster-threads-file",
+      "c2-gate-count-missing",
+      "c2-neg-merge-verdict",
+      "c2-processing-order-tasks",
+      "c2-publication-check",
+      "c2-round2-frozen-contract",
+      "c2-status-terminal-vocab",
+      "c2-transport-unusable"
+    ]
+  },
+  "tasks": {
+    "c2-cluster-threads-file": {
+      "gated": true
+    },
+    "c2-gate-count-missing": {
+      "gated": true
+    },
+    "c2-neg-merge-verdict": {
+      "gated": true
+    },
+    "c2-processing-order-tasks": {
+      "gated": true
+    },
+    "c2-publication-check": {
+      "gated": true
+    },
+    "c2-round2-frozen-contract": {
+      "gated": true
+    },
+    "c2-status-terminal-vocab": {
+      "gated": true
+    },
+    "c2-transport-unusable": {
+      "gated": true
+    },
+    "c2h-deferral-needs-issue": {
+      "gated": true
+    },
+    "c2h-human-thread-bulk": {
+      "gated": true
+    },
+    "c2h-premise-refuted": {
+      "gated": true
+    },
+    "c2h-url-context-extract": {
+      "gated": true
+    }
+  }
+}

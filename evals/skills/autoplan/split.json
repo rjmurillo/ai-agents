@@ -1,0 +1,85 @@
+{
+  "corpus_sha256": "2eef2cbb2e2620e6096377f693e2174684cec98e276b827143351c3648b713b6",
+  "exposed": [],
+  "frozen_at": "2026-12-01T18:35:35Z",
+  "seed": "c2-2026-12-01",
+  "sel_budget": 5,
+  "sel_ratio": 0.3333,
+  "split_fingerprint": "9a7108f78edc6740bb529c0cc32cc26340cfcf6e39541bcac5cb4eb0d84d4919",
+  "splits": {
+    "context": [
+      "R1",
+      "R10",
+      "R11",
+      "R12",
+      "R13",
+      "R14",
+      "R15",
+      "R16",
+      "R17",
+      "R18",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R6",
+      "R7",
+      "R8",
+      "R9"
+    ],
+    "sel": [
+      "c2h-existing-pr-first",
+      "c2h-longtail-resolver",
+      "c2h-memory-route",
+      "c2h-your-call-report"
+    ],
+    "train": [
+      "c2-breaking-api-stop",
+      "c2-bug-analyze",
+      "c2-final-gate",
+      "c2-hook-contract",
+      "c2-named-skill-control",
+      "c2-new-skill",
+      "c2-plan-resume",
+      "c2-stack-recon"
+    ]
+  },
+  "tasks": {
+    "c2-breaking-api-stop": {
+      "gated": true
+    },
+    "c2-bug-analyze": {
+      "gated": true
+    },
+    "c2-final-gate": {
+      "gated": true
+    },
+    "c2-hook-contract": {
+      "gated": true
+    },
+    "c2-named-skill-control": {
+      "gated": true
+    },
+    "c2-new-skill": {
+      "gated": true
+    },
+    "c2-plan-resume": {
+      "gated": true
+    },
+    "c2-stack-recon": {
+      "gated": true
+    },
+    "c2h-existing-pr-first": {
+      "gated": true
+    },
+    "c2h-longtail-resolver": {
+      "gated": true
+    },
+    "c2h-memory-route": {
+      "gated": true
+    },
+    "c2h-your-call-report": {
+      "gated": true
+    }
+  }
+}
