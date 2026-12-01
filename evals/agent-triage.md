@@ -26,8 +26,8 @@ Agents differ from skills: every agent is a judgment-bearing role. No utility-sk
 | Category | Count | Action |
 |---|---|---|
 | Already covered | 4 | Cross-referenced below. No new artifact. |
-| Scaffold-needed (deferred) | 19 | Original plan was to scaffold per-agent spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| **Total** | **23** | |
+| Scaffold-needed (deferred) | 17 | Original plan was to scaffold per-agent spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
+| **Total** | **21** | |
 
 ### Naming
 
@@ -44,7 +44,7 @@ Existing spike dirs (`security-spike`, `reviewer-asymmetry-spike`) use bespoke n
 
 Reviewer-asymmetry-spike covers three agents in one corpus; security-spike covers one agent. Both are production-ready and run through `scripts/eval/eval-reviewer-asymmetry.py` and `scripts/eval/eval-agent-vs-baseline.py` respectively.
 
-## Scaffold-needed (19)
+## Scaffold-needed (17)
 
 Each gets `evals/<agent>-agent-spike/` with `README.md`, `fixtures/README.md`, `fixtures/.gitkeep`. Fixture authoring stays with the operator landing the first live A/B run.
 

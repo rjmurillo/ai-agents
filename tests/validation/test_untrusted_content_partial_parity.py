@@ -73,12 +73,12 @@ _APPROVED_RESIDUE = frozenset(
 
 
 def test_only_the_approved_residue_carries_the_policy_verbatim() -> None:
-    """A fifth verbatim copy is a violation, not residue (security-review reference).
+    """A fourth verbatim copy is a violation, not residue (security-review reference).
 
     The capability gate skips partial-text comparison for every
     `templates/agents/*.shared.md` body, because the agent generator reads them
     without expansion. This test closes that by name: the partials plus the
-    four named shared bodies are the whole set allowed to carry the text. It
+    three named shared bodies are the whole set allowed to carry the text. It
     uses the gate's own run matcher, so an excerpt that drops one sentence
     still counts as a copy (PR #7694 review).
     """

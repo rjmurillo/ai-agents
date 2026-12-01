@@ -76,6 +76,16 @@ Agents fall into four roles. Coordinators route and judge other work. Strategic 
 | [`retrospective`](retrospective.md) | Turn a finished session into root causes and lessons |
 | [`task-decomposer`](task-decomposer.md) | Break a PRD or epic into small, testable work items |
 
+## Retired agents
+
+Five agents are removed. Each had 0 or 1 recorded invocations in 60 days (owner decision D4, 2026-12-01). A delegation to a removed agent fails, so use the replacement:
+
+- `debug`: use [`analyst`](analyst.md) to find the root cause, then [`implementer`](implementer.md) to fix it.
+- `janitor`: use [`code-simplifier`](code-simplifier.md) for cleanup and simplification.
+- `dependency-auditor`: use [`security`](security.md) for risk review. Dependabot and the dependency-review workflow cover version and advisory checks.
+- `quality-auditor`: use the [`quality-grades`](../skills/quality-grades.md) skill.
+- `skillbook`: use the [`memory`](../skills/memory.md) skill. The `skillbook` CLI for the policy registry stays.
+
 ## Related
 
 - [Skills](../skills/README.md): the reusable workflows agents run.
