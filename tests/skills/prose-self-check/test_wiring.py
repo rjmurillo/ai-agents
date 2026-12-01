@@ -56,9 +56,13 @@ def _canonical_prose_sources() -> list[Path]:
     sources = [
         REPO_ROOT.joinpath(*_TEMPLATES_SEGMENTS, f"{name}.shared.md") for name in _PROSE_AGENTS
     ]
-    sources.append(REPO_ROOT.joinpath(*_SPEC_GENERATOR_SEGMENTS))
-    sources.append(REPO_ROOT.joinpath(*_PROSE_SKILL_TEMPLATE_SEGMENTS))
-    sources.append(REPO_ROOT / "templates" / "skills" / "retrospective.SKILL.md.tmpl")
+    sources.extend(
+        (
+            REPO_ROOT.joinpath(*_SPEC_GENERATOR_SEGMENTS),
+            REPO_ROOT.joinpath(*_PROSE_SKILL_TEMPLATE_SEGMENTS),
+            REPO_ROOT / "templates" / "skills" / "retrospective.SKILL.md.tmpl",
+        )
+    )
     return sources
 
 
