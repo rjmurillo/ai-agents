@@ -35,9 +35,12 @@ def test_pending_retrospectives_stay_covered_on_the_real_index(
     )
 
 
-def test_pr_review_stays_first_for_review_comments_plus_merge_readiness(
+def test_pr_comment_responder_stays_in_the_top_three_for_review_comments_plus_merge_readiness(
     real_index: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # pr-review folded into pr-comment-responder. The old skill led this query
+    # on its name ("review"); the parent has no such name match, so `review`
+    # now ranks first and the parent must stay in view.
     data = _triaged(
         "Which skill can respond to review comments and tell me if it can merge?",
         real_index,
@@ -45,7 +48,8 @@ def test_pr_review_stays_first_for_review_comments_plus_merge_readiness(
     )
 
     _require_equal(data["action"], triage.Action.USE_EXISTING)
-    _require_equal(data["top_matches"][0]["name"], "pr-review")
+    top_three = [match["name"] for match in data["top_matches"][:3]]
+    _require("pr-comment-responder" in top_three, f"expected pr-comment-responder in {top_three}")
 
 
 @pytest.mark.parametrize(

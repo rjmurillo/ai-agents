@@ -17,7 +17,7 @@ We ran the commands on 2026-11-11 with main at `d34536c95c`. Counts come from th
 | Cursor | Agent CLI 2026.10.14-0f9edde | 105 | 28 | Local plugin directory | Partly |
 | Grok Build | 1.0.77 | 105 | 29 | Marketplace | Yes |
 | Pi | 1.5.0 | 105 | None | `pi install` from git | Yes |
-| Hermes | hermes-agent at `63d0b94` | 80, in five packs | None | `hermes plugins install` per pack | Yes |
+| Hermes | hermes-agent at `63d0b94` | 79, in five packs | None | `hermes plugins install` per pack | Yes |
 | Muse personal agent | Not run | 105 | None | Copy skill folders | No |
 | Muse Code | 1.4.15, at `fc91afcf2` | 105 | 25; a signed-in run spawned all 25 | Copy skill and agent folders | Partly |
 
@@ -281,13 +281,13 @@ Hermes caps a plugin at 400 files. The toolkit does not fit in one plugin, so it
 
 | Pack | Skills | Holds |
 |------|--------|-------|
-| `project-toolkit-delivery` | 31 | Pull request work, planning, build, test, review gates |
+| `project-toolkit-delivery` | 30 | Pull request work, planning, build, test, review gates |
 | `project-toolkit-knowledge` | 29 | Memory, context, decisions, requirements, strategy, documentation |
 | `project-toolkit-quality` | 12 | Security and reliability engineering, code and documentation standards, metrics, model review |
 | `project-toolkit-authoring` | 6 | Creating, measuring, and tuning skills, context placement, agent prose |
 | `project-toolkit-azure-devops` | 2 | Azure DevOps pipeline validation and OneBranch pipeline image updates |
 
-That is 80 skills. Another 13 skills ship in no pack. `skill-doctor` has a file over the 1 MiB limit. Seven are listed as rated dangerous by Hermes, and five more refer to an excluded skill. [src/hermes/README.md](../../src/hermes/README.md) lists each one with its reason. No skill links to a script or reference file in another pack by path. Two `skillforge` scripts look in the other packs at run time when they are installed, and some skills name a skill or script from another pack in their text (for example, `retrospective` in knowledge names `distill_artifact.py` from `context-optimizer` in authoring, and `autoplan` in knowledge names a `github` script in delivery). Install all five packs for the full toolkit. No sign-in is needed.
+That is 79 skills. Another 13 skills ship in no pack. `skill-doctor` has a file over the 1 MiB limit. Seven are listed as rated dangerous by Hermes, and five more refer to an excluded skill. [src/hermes/README.md](../../src/hermes/README.md) lists each one with its reason. No skill links to a script or reference file in another pack by path. Two `skillforge` scripts look in the other packs at run time when they are installed, and some skills name a skill or script from another pack in their text (for example, `retrospective` in knowledge names `distill_artifact.py` from `context-optimizer` in authoring, and `autoplan` in knowledge names a `github` script in delivery). Install all five packs for the full toolkit. No sign-in is needed.
 
 Hermes scans each pack before it installs it. At the pinned hermes-agent commit (`63d0b94120`) it rated `project-toolkit-quality`, `project-toolkit-knowledge`, and `project-toolkit-azure-devops` `SAFE`, and authoring and delivery `CAUTION`. A `CAUTION` pack needs `--force`.
 
@@ -334,7 +334,7 @@ Moving from two or three packs: 19 skills moved into two new packs (`project-too
 What to do depends on what you installed:
 
 - Both delivery and knowledge: reinstall delivery and knowledge over the old copies the way the Update step says, with `--force` after you read the findings. Then install quality and authoring with steps 1 to 3. The new delivery and knowledge packs no longer carry the moved skills, so skipping a new pack loses them. Count your skills afterwards (see "Check Hermes").
-- Only delivery: reinstall it the way the Update step says. Its remaining 31 skills keep working. Every skill that `/test` calls and Hermes ships stays in delivery; `security-scan` ships in no pack, as before. To keep the 12 moved skills, install the quality pack.
+- Only delivery: reinstall it the way the Update step says. Its remaining 30 skills keep working. Every skill that `/test` calls and Hermes ships stays in delivery; `security-scan` ships in no pack, as before. To keep the 12 moved skills, install the quality pack.
 - Only knowledge: reinstall it the way the Update step says. Replacing your old copy needs `--force`, though a fresh knowledge install no longer does. Its remaining 29 skills keep working. To keep the 6 moved skills, install the authoring pack. Without it, `retrospective` tells the agent to run `distill_artifact.py`, which you do not have.
 - Only quality: reinstall it the way the Update step says. `style-enforcement` is no longer in quality. It is now part of the `test` skill, which ships in delivery, so a quality-only install has no style check. Install the delivery pack to get it. A pre-commit hook that still calls `skills/style-enforcement/scripts/check_style.py` through `ptk_run.py` exits `2`. Change its path to `skills/test/scripts/check_style.py`.
 - Azure DevOps skills: `pipeline-validator` and `windows-image-updater` moved from delivery to their own pack, `project-toolkit-azure-devops`. To keep them, reinstall delivery the way the Update step says, then install the Azure DevOps pack (step 4). With an old delivery pack still installed, expect Hermes to list both skills twice. We did not measure the duplicate count for this move.
@@ -388,12 +388,12 @@ Muse has no plugin manifest in this repository. ADR-115 planned a generated `.mu
 
 Update: the step 2 loop never replaces a folder that exists, so running it again does not refresh your copy. Delete the folders named in `src/muse/skills/` from `~/workspace/custom-skills/`, and delete `~/workspace/lib`. Pull the clone and repeat steps 2 and 3.
 
-Retired folders: `style-enforcement` and `validation-authority` are now part of the `test` skill. The tree no longer holds them, so no step above removes your old copies, and they stay active next to `test`. Move them out of the skills folder. The command keeps a copy, so any local edit survives:
+Retired folders: `style-enforcement` and `validation-authority` are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill, which also holds its `pr-review-config.yaml`. The tree no longer holds these folders, so no step above removes your old copies, and they stay active next to `test` and `pr-comment-responder`. Move them out of the skills folder. The command keeps a copy, so any local edit survives:
 
 ```bash
 retired=~/workspace/retired-skills
 mkdir -p "$retired"
-for name in style-enforcement validation-authority; do
+for name in style-enforcement validation-authority pr-review; do
   if [ -e ~/workspace/custom-skills/"$name" ]; then
     mv ~/workspace/custom-skills/"$name" "$retired"/"$name"
   fi
@@ -424,7 +424,7 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
    else
      echo "backup failed, kept $root/lib" >&2
    fi
-   for name in style-enforcement validation-authority; do
+   for name in style-enforcement validation-authority pr-review; do
      if [ -e "$root/skills/$name" ] || [ -L "$root/skills/$name" ]; then
        mkdir -p "$backup/skills" && mv "$root/skills/$name" "$backup/skills/$name" \
          || echo "backup failed, kept $root/skills/$name" >&2
@@ -453,7 +453,7 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
 
 Update: pull the clone and run step 2 again. It moves the old copies aside.
 
-Step 2 also moves the retired `style-enforcement` and `validation-authority` skill folders aside. Both are now part of the `test` skill. A tree that no longer holds a folder would otherwise leave your old copy active next to `test`. The folders go to the backup folder, so a local edit survives. If you wrote your own skill under one of these names, move it back from the `skills` folder inside the newest `install-backup-*` folder next to it.
+Step 2 also moves the retired `style-enforcement`, `validation-authority`, and `pr-review` skill folders aside. The first two are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill. A tree that no longer holds a folder would otherwise leave your old copy active next to its new home. The folders go to the backup folder, so a local edit survives. If you wrote your own skill under one of these names, move it back from the `skills` folder inside the newest `install-backup-*` folder next to it.
 
 Uninstall: move the folders named in `src/muse/skills/` out of `~/.config/muse/skills/`. Move the files named in `src/muse/agents/` out of `~/.config/muse/agents/`. Move `~/.config/muse/lib` out too. Use `$XDG_CONFIG_HOME/muse` in place of `~/.config/muse` when that variable is set.
 
@@ -782,7 +782,7 @@ ls -d "${HERMES_HOME:-$HOME/.hermes}"/plugins/project-toolkit-authoring/skills/*
 ls -d "${HERMES_HOME:-$HOME/.hermes}"/plugins/project-toolkit-azure-devops/skills/*/ | wc -l
 ```
 
-Expect `31`, `29`, `12`, `6`, and `2` (80 skills total). Hermes gets skills only.
+Expect `30`, `29`, `12`, `6`, and `2` (79 skills total). Hermes gets skills only.
 
 Not run: a Hermes model turn that uses a skill. `hermes skills list` showed no plugin skills in our run, so do not use it as your check.
 

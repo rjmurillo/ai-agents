@@ -68,7 +68,7 @@ class TestDecisionEightInvariant:
     data before the ``gh`` preflight. A verifier that did could steer its own exit."""
 
     def test_every_shipped_verifier_calls_the_preflight_first(self):
-        config_path = REPO_ROOT / "src/claude/skills/pr-review/pr-review-config.yaml"
+        config_path = REPO_ROOT / "src/claude/skills/pr-comment-responder/pr-review-config.yaml"
         config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
         scripts = [
             re.search(r"/skills/github/scripts/pr/(\w+\.py)", criterion["command"]).group(1)

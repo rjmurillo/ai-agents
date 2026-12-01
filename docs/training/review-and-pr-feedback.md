@@ -207,14 +207,13 @@ Failure signs and what to do:
 | `UNKNOWN` verdict in step 4 | An axis could not run or its output could not be read. | Read the row for the axis. Fix the cause and re-run `/review`. |
 | `[FAIL]` from the marker check | The marker is missing or stale. | Re-run `/review` on the final code. |
 | Reply script refuses to resolve | The PR head moved after you read it. | Read the PR again, then pass the new head SHA. |
-| HTTP 403 from every GitHub script | The session blocks `gh` for a reason unrelated to your PR. | Treat it as unknown, not as a verdict. See the [pr-review skill](../../.claude/skills/pr-review/SKILL.md). |
+| HTTP 403 from every GitHub script | The session blocks `gh` for a reason unrelated to your PR. | Treat it as unknown, not as a verdict. See the [pr-comment-responder skill](../skills/pr-comment-responder.md). |
 
 ## Next
 
-Four more skills finish the loop. Read each skill file before you use it.
+Three more skills finish the loop. Read each skill file before you use it.
 
-- `/pr-review` answers the review comments on a PR and runs the completion gate. Exit 3 with `verdict: unknown` means the session was refused, not the PR. See [ADR-120](../../.project-toolkit/architecture/ADR-120-completion-gate-unknown-verdict.md).
-- `pr-comment-responder` works every thread on one PR and records a terminal status for each.
+- `pr-comment-responder` answers the review comments on a PR, one thread at a time, and records a terminal status for each. For several PRs or a merge verdict, it also runs the completion gate. Exit 3 with `verdict: unknown` means the session was refused, not the PR. See [ADR-120](../../.project-toolkit/architecture/ADR-120-completion-gate-unknown-verdict.md).
 - `pr-autofix` triages open PRs by tier. It stops with `ESCALATE` after 5 rounds or 4 hours.
 - `maintainer-review` writes a decision for a maintainer. It never writes PR content into memory.
 
@@ -223,7 +222,7 @@ Then read [Clear a blocked commit with Lefthook local gates](local-gates-and-hoo
 Reference sources:
 
 - [review skill](../../.claude/skills/review/SKILL.md), with [axis selection](../../.claude/skills/review/resources/axis-selection.md), [marker format](../../.claude/skills/review/resources/marker-and-no-task.md), and the [CodeQL pre-step](../../.claude/skills/review/resources/codeql-prestep.md)
-- [pr-review skill](../../.claude/skills/pr-review/SKILL.md) and [ADR-059](../../.project-toolkit/architecture/ADR-059-pr-review-completion-gate-dispatcher.md)
+- [pr-comment-responder skill](../skills/pr-comment-responder.md) and [ADR-059](../../.project-toolkit/architecture/ADR-059-pr-review-completion-gate-dispatcher.md)
 - [pr-comment-responder skill](../../.claude/skills/pr-comment-responder/SKILL.md)
 - [pr-autofix skill](../../.claude/skills/pr-autofix/SKILL.md), [merge guards](../merge-guards.md), and [ADR-112](../../.project-toolkit/architecture/ADR-112-risk-tiered-action-boundaries.md)
 - [maintainer-review skill](../../.claude/skills/maintainer-review/SKILL.md)

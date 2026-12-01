@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Fail when a SKILL.md script-path resolver can select a stale out-of-repo copy.
+"""Fail when a skill script-path resolver can select a stale out-of-repo copy.
+
+The guard reads SKILL.md and references/*.md.
 
 Skills that shell out to helper scripts embed a resolver that walks candidate
 roots until one contains the scripts directory. Two properties make such a
@@ -183,13 +185,15 @@ def iter_skill_files(repo_root: Path) -> list[Path]:
         if not base.is_dir():
             continue
         found.extend(sorted(base.rglob("SKILL.md")))
+        # A folded child skill keeps its resolver in references/<child>.md.
+        found.extend(sorted(base.rglob("references/*.md")))
     return found
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".", help="repository root")
-    parser.add_argument("paths", nargs="*", help="explicit SKILL.md paths")
+    parser.add_argument("paths", nargs="*", help="explicit skill file paths")
     args = parser.parse_args(argv)
 
     repo_root = Path(args.repo_root).resolve()
@@ -204,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
         # report success. This guard was written after a green run that had
         # simply never opened the relevant files.
         print(
-            "error: no SKILL.md files found; refusing to report success on an "
+            "error: no skill files found; refusing to report success on an "
             f"empty scan (repo root: {repo_root})",
             file=sys.stderr,
         )
@@ -219,10 +223,10 @@ def main(argv: list[str] | None = None) -> int:
         for violation in violations:
             print(violation.render())
             print()
-        print(f"{len(violations)} violation(s) across {len(targets)} SKILL.md file(s).")
+        print(f"{len(violations)} violation(s) across {len(targets)} skill file(s).")
         return 1
 
-    print(f"Resolver anchoring OK. {len(targets)} SKILL.md file(s) scanned.")
+    print(f"Resolver anchoring OK. {len(targets)} skill file(s) scanned.")
     return 0
 
 

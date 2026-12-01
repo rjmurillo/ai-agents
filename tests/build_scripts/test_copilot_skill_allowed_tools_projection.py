@@ -202,8 +202,9 @@ def test_predicate_covers_the_argument_scoped_skills() -> None:
     # A floor, not a pin: it catches a predicate that stops matching. It was 16
     # until the seven pr-quality skills became one on 2026-11-19 (11 since), and
     # 10 once pr-quality, security-detection, taste-lints and golden-principles
-    # folded into review on 2026-11-30.
-    assert len(scoped) >= 10
+    # folded into review on 2026-11-30, and 9 once pr-review folded into
+    # pr-comment-responder on 2026-12-01, which declares no allowed-tools.
+    assert len(scoped) >= 9
 
 
 @pytest.mark.parametrize("skill", _skills_with_allowed_tools())
