@@ -108,8 +108,8 @@ class Git:
             raise GitError(f"git {' '.join(args)} exited {proc.returncode}: {err}")
         return proc
 
-    def text(self, *args: str) -> str:
-        return self._run(*args).stdout.decode("utf-8", "replace")
+    def text(self, *args: str, stdin: bytes | None = None) -> str:
+        return self._run(*args, stdin=stdin).stdout.decode("utf-8", "replace")
 
     def files(self, ref: str, prefix: str) -> list[str]:
         out = self._run("ls-tree", "-r", "-z", "--name-only", ref, "--", prefix).stdout

@@ -360,6 +360,7 @@ def test_every_module_the_gate_and_both_runners_load_is_a_judge_path() -> None:
         "skills._skillopt()\n"
         "sys.path.insert(0, str(agents.SKILLOPT_SCRIPTS))\n"
         "importlib.import_module('_skillopt_trust')\n"
+        "agents.read_hash(root)\n"
         "for m in list(sys.modules.values()):\n"
         "    f = getattr(m, '__file__', None)\n"
         "    if not f:\n"

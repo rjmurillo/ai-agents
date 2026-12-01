@@ -33,7 +33,6 @@ import importlib.util
 import json
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from functools import partial
@@ -46,6 +45,7 @@ if TYPE_CHECKING:
 REPO = Path(__file__).resolve().parents[2]
 CASES = Path(__file__).resolve().parent
 SKILLOPT_SCRIPTS = REPO / "src" / "claude" / "skills" / "skillopt" / "scripts"
+VALIDATION = REPO / "scripts" / "validation"
 TRUST_AGENT = "zz-probe"
 TRUST_ORACLE = "trust.oracle"
 TRUST_KNOWN_BAD = "trust.known-bad"
@@ -195,29 +195,21 @@ _LEDGER_PATH = f"evals/agents/{LEDGER_FILE}"
 
 
 def _git(repo: Path, *args: str, stdin: str = "") -> str:
-    """Run one git command in *repo* and return stdout.
+    """Run one git command in *repo* through the `Git` reader of the rewrite gate.
+
+    Returns:
+        The standard output.
 
     Raises:
         ValueError: Git cannot start, times out, or exits non-zero.
     """
+    if str(VALIDATION) not in sys.path:
+        sys.path.insert(0, str(VALIDATION))
+    skills = importlib.import_module("skill_rewrite_skills")
     try:
-        proc = subprocess.run(
-            ["git", "-C", str(repo), *args],
-            input=stdin,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=60,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        msg = f"git {args[0]} failed: {exc}"
-        raise ValueError(msg) from exc
-    if proc.returncode != 0:
-        msg = f"git {args[0]} exited {proc.returncode}: {proc.stderr.strip()}"
-        raise ValueError(msg)
-    return proc.stdout
+        return str(skills.Git(repo).text(*args, stdin=stdin.encode("utf-8") if stdin else None))
+    except skills.GitError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def read_hash(repo: Path, ref: str = "HEAD", *, trust: bool = False) -> tuple[str, int]:
@@ -239,7 +231,11 @@ def read_hash(repo: Path, ref: str = "HEAD", *, trust: bool = False) -> tuple[st
 
 
 def _owner_read_problem(repo: Path, *, trust: bool) -> str:
-    """The reason the recorded owner read does not cover HEAD, or an empty string."""
+    """Compare the recorded owner read with the tree at HEAD.
+
+    Returns:
+        The reason the recorded owner read does not cover HEAD, or an empty string.
+    """
     scope = _TRUST_PREFIX if trust else "evals/agents/<agent>/verdict-*/"
     path = repo / "evals" / "agents" / OWNER_READ_FILE
     try:
@@ -261,7 +257,11 @@ def _owner_read_problem(repo: Path, *, trust: bool) -> str:
 
 
 def _dirty(repo: Path) -> list[str]:
-    """Uncommitted or untracked paths under the guarded trees, the ledger excepted."""
+    """List the uncommitted or untracked paths under the guarded trees, the ledger excepted.
+
+    Returns:
+        The paths as `git status --porcelain` prints them.
+    """
     out = _git(repo, "status", "--porcelain", "--untracked-files=all", "--", *_GUARDED)
     return [line[3:] for line in out.splitlines() if line[3:] != _LEDGER_PATH]
 
@@ -272,6 +272,9 @@ def _unbound(repo: Path, agent: str) -> list[str]:
     `shutil.copytree` in `build_agent_root` copies the whole agent directory into the staged
     root, so a tracked file outside the bound paths reaches the session unread. `split.json` is
     a gate input that the session never uses.
+
+    Returns:
+        The repository paths of those files.
     """
     prefix = f"evals/agents/{agent}/"
     tracked = _git(repo, "ls-files", "--", prefix).splitlines()
@@ -296,22 +299,30 @@ def owner_read_refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """
     if agent is not None and not _AGENT_NAME.fullmatch(agent):
         return f"bad agent name {agent!r}"
-    reasons: list[str] = []
     try:
-        dirty = _dirty(repo)
-        if dirty:
-            reasons.append(f"uncommitted or untracked changes: {', '.join(sorted(dirty)[:5])}")
-        reasons.append(_owner_read_problem(repo, trust=False))
-        if trust:
-            reasons.append(_owner_read_problem(repo, trust=True))
-        stray = _unbound(repo, agent) if agent is not None else []
-        if stray:
-            reasons.append(
-                f"evals/agents/{agent}/ holds tracked files the owner read skips: {stray[:5]}"
-            )
+        reasons = _refusal_reasons(repo, agent, trust=trust)
     except ValueError as exc:
         return str(exc)
     return "; ".join(r for r in reasons if r)
+
+
+def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]:
+    """Collect each reason of `owner_read_refusal`.
+
+    Returns:
+        One entry per check; an empty entry is a check that passed.
+    """
+    dirty = _dirty(repo)
+    reasons = [f"uncommitted or untracked changes: {', '.join(sorted(dirty)[:5])}" if dirty else ""]
+    reasons.append(_owner_read_problem(repo, trust=False))
+    if trust:
+        reasons.append(_owner_read_problem(repo, trust=True))
+    stray = _unbound(repo, agent) if agent is not None else []
+    if stray:
+        reasons.append(
+            f"evals/agents/{agent}/ holds tracked files the owner read skips: {stray[:5]}"
+        )
+    return reasons
 
 
 def _abbreviated(rest: list[str]) -> list[str]:
