@@ -349,7 +349,7 @@ Every hillclimb pass writes `evals/skill-rewrites/<skill>/receipt.json` only aft
 
 ## Deferred
 
-- Move rule and agent corpora to `claude plugin eval`. Owner: repository owner. Trigger: after C2 shows the noise floor on skills.
+- Move rule and agent corpora to `claude plugin eval`. Owner: repository owner. Trigger: after C2 shows the noise floor on skills. ADR-057 Amendment 2026-12-01 moved the trigger forward for the agent corpus (PR #7952); rule corpora stay here.
 - Unify the two optimizers. Owner: repository owner.
 - Trim the `llm` grader to `baseline` graders once trace baselines exist.
 
