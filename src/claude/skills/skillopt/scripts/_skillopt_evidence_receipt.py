@@ -4,12 +4,9 @@ The receipt holds hashes, scores, and trust results. It never holds trace text.
 `aggregate_sha256` binds the raw `aggregate-result.json` stored beside it, so the
 repository gate can recompute the headline and the flips from the stored files.
 
-Fields (all required): `schema` (2), `skill`, `prompt_surface_sha256` (SKILL.md and
-references/), `skill_tree_sha256` (every tracked file in the skill directory, scripts
-included: a plugin eval session runs them), `cases_sha256` (the manifest
-`corpus_sha256`), `split_fingerprint`, `base_commit`, `claude_version`,
-`served_model`, `served_model_verified`, `ablation`, `runs`, `aggregate_sha256`,
-`gate`, `trust`, `cost_usd`, `judge_model`, `pass_kind`.
+`REQUIRED_FIELDS` defines the schema. The skill surface covers SKILL.md and
+references/. The tree covers all tracked files, including scripts that run in a
+plugin eval session. `cases_sha256` binds the manifest `corpus_sha256`.
 
 An agent receipt (ADR-057 Amendment 2026-12-01 item 3) keeps these fields. Its `skill` holds the
 agent name, `prompt_surface_sha256` hashes the one row `[["<agent>.md", sha256]]`, and
@@ -116,77 +113,32 @@ def prompt_surface_sha256(skill_dir: Path) -> str:
     return _digest(skill_dir, files)
 
 
-def _agent_file_problem(agent: str, agent_file: Path, path: Path) -> str | None:
-    if not agent or Path(agent).name != agent:
-        return f"agent name {agent!r} is not a plain file name"
-    if path.parts[-4:] != ("src", "claude", "agents", f"{agent}.md"):
-        return f"--agent-file must be src/claude/agents/{agent}.md, got {agent_file}"
-    regular = path.is_file() and not path.is_symlink()
-    return None if regular else f"--agent-file {agent_file} is not a regular file"
-
-
-def agent_plugin_dir(agent: str, agent_file: Path) -> Path:
-    """Return the plugin directory of *agent_file*, which must be `src/claude/agents/<agent>.md`.
-
-    The path is checked as written, with no symlink followed: `.claude/agents/<agent>.md` links
-    to the same text and is refused, as is a symlink at the right path.
-
-    Returns:
-        The plugin directory, two levels above *agent_file*.
-
-    Raises:
-        SkillOptError: The name is not a plain file name, or the path is wrong or not a file.
-    """
-    path = Path(os.path.normpath(agent_file.absolute()))
-    problem = _agent_file_problem(agent, agent_file, path)
-    if problem is not None:
-        raise SkillOptError(problem)
-    return path.parents[1]
-
-
-def agent_prompt_surface_sha256(agent_file: Path) -> str:
-    """Hash the one agent file as the row `[["<agent>.md", sha256]]`, relative to `agents/`.
-
-    Returns:
-        The canonical hash of that one row.
-    """
-    return canonical_sha256(
-        [[agent_file.name, hashlib.sha256(agent_file.read_bytes()).hexdigest()]]
-    )
-
-
 def surface_hashes(skill: str, skill_dir: str | None, agent_file: str | None) -> tuple[str, str]:
-    """Hash a skill directory, or the agent file named by *skill*: exactly one is given.
+    """Hash exactly one skill directory or a regular agent file at src/claude/agents/<name>.md.
 
     Returns:
-        The prompt surface hash and the tree hash.
-
+        The prompt surface and tree hashes.
     Raises:
-        SkillOptError: Both or neither of *skill_dir* and *agent_file* are given.
+        SkillOptError: Invalid source selection, agent name, or agent path.
     """
     if bool(skill_dir) == bool(agent_file):
-        msg = "pass exactly one of --skill-dir or --agent-file"
-        raise SkillOptError(msg)
-    if skill_dir:
+        problem = "pass exactly one of --skill-dir or --agent-file"
+    elif skill_dir:
         directory = Path(skill_dir)
         return prompt_surface_sha256(directory), skill_tree_sha256(directory)
-    agent_path = Path(str(agent_file))
-    plugin_dir = agent_plugin_dir(skill, agent_path)
-    return agent_prompt_surface_sha256(agent_path), agent_tree_sha256(plugin_dir, agent_path)
-
-
-def agent_tree_sha256(plugin_dir: Path, agent_file: Path) -> str:
-    """Hash every tracked file of the plugin directory except *agent_file*.
-
-    A case session loads the whole plugin tree, so an edit to a sibling agent or a skill moves
-    this hash and an edit to *agent_file* does not.
-
-    Returns:
-        The canonical hash of the path and content rows.
-    """
-    skipped = f"agents/{agent_file.name}"
-    files = [p for p in _files(plugin_dir) if p.relative_to(plugin_dir).as_posix() != skipped]
-    return _digest(plugin_dir, files)
+    else:
+        path = Path(os.path.normpath(Path(str(agent_file)).absolute()))
+        if not skill or Path(skill).name != skill:
+            problem = f"agent name {skill!r} is not a plain file name"
+        elif path.parts[-4:] != ("src", "claude", "agents", f"{skill}.md"):
+            problem = f"--agent-file must be src/claude/agents/{skill}.md, got {agent_file}"
+        elif not path.is_file() or path.is_symlink():
+            problem = f"--agent-file {agent_file} is not a regular file"
+        else:
+            plugin = path.parents[1]
+            files = [p for p in _files(plugin) if p != path]
+            return _digest(path.parent, [path]), _digest(plugin, files)
+    raise SkillOptError(problem)
 
 
 def build_receipt(fields: dict[str, Any]) -> dict[str, Any]:

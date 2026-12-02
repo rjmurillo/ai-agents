@@ -101,8 +101,7 @@ def _receipt(
     Returns:
         The receipt fields.
     """
-    plugin = root / "src/claude"
-    tree = writer.agent_tree_sha256(plugin, plugin / "agents" / f"{AGENT}.md")
+    tree = writer.surface_hashes(AGENT, None, str(root / AGENT_FILE))[1]
     case_tree = cases_mod.read_tree(skills_mod.Git(root), "HEAD", AGENT, "evals/agents")
     receipt: dict[str, Json] = {
         "schema": 2,
@@ -165,14 +164,14 @@ def _tree(root: Path) -> str:
 
 def test_the_surface_hash_matches_the_writer(repo: Path) -> None:
     mine = rows_mod.agent_prompt_surface_sha256(skills_mod.Git(repo), "HEAD", AGENT)
-    theirs = writer.agent_prompt_surface_sha256(repo / AGENT_FILE)
+    theirs = writer.surface_hashes(AGENT, None, str(repo / AGENT_FILE))[0]
     if mine != theirs:
         pytest.fail(f"gate {mine} differs from writer {theirs}")
 
 
 def test_the_tree_hash_matches_the_writer(repo: Path) -> None:
     mine = _tree(repo)
-    theirs = writer.agent_tree_sha256(repo / "src/claude", repo / AGENT_FILE)
+    theirs = writer.surface_hashes(AGENT, None, str(repo / AGENT_FILE))[1]
     if mine != theirs:
         pytest.fail(f"gate {mine} differs from writer {theirs}")
 
@@ -182,7 +181,7 @@ def test_a_symlink_is_left_out_by_both(repo: Path) -> None:
     (repo / "src/claude/skills/demo/link.md").symlink_to(repo / AGENT_FILE)
     commit(repo, "link")
     mine = _tree(repo)
-    if mine != writer.agent_tree_sha256(repo / "src/claude", repo / AGENT_FILE):
+    if mine != writer.surface_hashes(AGENT, None, str(repo / AGENT_FILE))[1]:
         pytest.fail("the gate and the writer disagree about a symlink")
 
 

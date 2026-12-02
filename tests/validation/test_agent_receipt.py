@@ -54,33 +54,37 @@ def _agent_file(plugin: Path, name: str = AGENT) -> Path:
     return plugin / "agents" / f"{name}.md"
 
 
+def _hashes(agent: Path, name: str = AGENT) -> tuple[str, str]:
+    return rc.surface_hashes(name, None, str(agent))
+
+
 def _tree(plugin: Path, name: str = AGENT) -> str:
-    return rc.agent_tree_sha256(plugin, _agent_file(plugin, name))
+    return _hashes(_agent_file(plugin, name), name)[1]
 
 
 def test_the_surface_is_one_row_relative_to_the_agents_directory(plugin: Path) -> None:
     digest = hashlib.sha256(b"qa agent\n").hexdigest()
     expected = rc.canonical_sha256([["qa.md", digest]])
-    if rc.agent_prompt_surface_sha256(_agent_file(plugin)) != expected:
+    if _hashes(_agent_file(plugin))[0] != expected:
         pytest.fail("surface hash is not the single row [['qa.md', sha256]]")
 
 
 def test_an_edit_to_the_agent_file_moves_the_surface_and_leaves_the_tree(plugin: Path) -> None:
     agent = _agent_file(plugin)
-    surface, tree = rc.agent_prompt_surface_sha256(agent), _tree(plugin)
+    surface, tree = _hashes(agent)
     agent.write_text("qa agent, edited\n", encoding="utf-8")
-    if rc.agent_prompt_surface_sha256(agent) == surface:
+    if _hashes(agent)[0] == surface:
         pytest.fail("an agent edit did not change prompt_surface_sha256")
     if _tree(plugin) != tree:
         pytest.fail("an agent edit changed skill_tree_sha256")
 
 
 def test_an_edit_to_a_sibling_agent_changes_the_tree_and_not_the_surface(plugin: Path) -> None:
-    surface, tree = rc.agent_prompt_surface_sha256(_agent_file(plugin)), _tree(plugin)
+    surface, tree = _hashes(_agent_file(plugin))
     _agent_file(plugin, "critic").write_text("critic, edited\n", encoding="utf-8")
     if _tree(plugin) == tree:
         pytest.fail("a sibling agent edit left skill_tree_sha256 unchanged")
-    if rc.agent_prompt_surface_sha256(_agent_file(plugin)) != surface:
+    if _hashes(_agent_file(plugin))[0] != surface:
         pytest.fail("a sibling agent edit changed prompt_surface_sha256")
 
 
@@ -108,9 +112,11 @@ def test_the_tree_is_the_digest_of_every_tracked_file_but_the_agent(plugin: Path
         pytest.fail("the tree hash is not the digest of every tracked file but the agent")
 
 
-def test_the_path_for_the_named_agent_returns_the_plugin_directory(plugin: Path) -> None:
-    if rc.agent_plugin_dir(AGENT, _agent_file(plugin)) != plugin:
-        pytest.fail("the plugin directory is not src/claude")
+def test_relative_and_absolute_agent_paths_hash_the_same_plugin(plugin: Path) -> None:
+    agent = _agent_file(plugin)
+    relative = os.path.relpath(agent)
+    if rc.surface_hashes(AGENT, None, relative) != _hashes(agent):
+        pytest.fail("the relative path did not hash the same plugin directory")
 
 
 @pytest.mark.parametrize(
@@ -125,13 +131,13 @@ def test_the_path_for_the_named_agent_returns_the_plugin_directory(plugin: Path)
 )
 def test_any_other_path_is_refused(plugin: Path, relative: str) -> None:
     with pytest.raises(SkillOptError):
-        rc.agent_plugin_dir("missing" if "missing" in relative else AGENT, plugin / relative)
+        _hashes(plugin / relative, "missing" if "missing" in relative else AGENT)
 
 
 @pytest.mark.parametrize("name", ["", "../qa", "a/b"])
 def test_a_name_that_is_not_a_plain_file_name_is_refused(plugin: Path, name: str) -> None:
     with pytest.raises(SkillOptError, match="plain file name"):
-        rc.agent_plugin_dir(name, _agent_file(plugin))
+        _hashes(_agent_file(plugin), name)
 
 
 def test_a_path_that_is_not_under_src_claude_agents_is_refused(tmp_path: Path) -> None:
@@ -139,7 +145,7 @@ def test_a_path_that_is_not_under_src_claude_agents_is_refused(tmp_path: Path) -
     stray.parent.mkdir()
     stray.write_text("x", encoding="utf-8")
     with pytest.raises(SkillOptError, match=r"src/claude/agents/qa\.md"):
-        rc.agent_plugin_dir(AGENT, stray)
+        _hashes(stray)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
@@ -149,7 +155,7 @@ def test_a_symlink_at_the_right_path_is_refused(plugin: Path, tmp_path: Path) ->
     link = _agent_file(plugin, "linked")
     link.symlink_to(elsewhere)
     with pytest.raises(SkillOptError, match="regular file"):
-        rc.agent_plugin_dir("linked", link)
+        _hashes(link, "linked")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
@@ -158,7 +164,7 @@ def test_a_dotclaude_link_to_the_agent_is_refused(plugin: Path) -> None:
     link.parent.mkdir(parents=True)
     link.symlink_to(os.path.relpath(_agent_file(plugin), link.parent))
     with pytest.raises(SkillOptError):
-        rc.agent_plugin_dir(AGENT, link)
+        _hashes(link)
 
 
 def _aggregate(tmp_path: Path) -> str:
@@ -187,7 +193,7 @@ def test_the_receipt_holds_the_agent_name_and_both_hashes(plugin: Path, tmp_path
     receipt = json.loads((tmp_path / "receipt.json").read_text(encoding="utf-8"))
     if code != 0 or receipt["skill"] != AGENT or receipt["schema"] != RECEIPT_SCHEMA:
         pytest.fail(f"exit {code}, receipt {receipt}")
-    if receipt["prompt_surface_sha256"] != rc.agent_prompt_surface_sha256(agent):
+    if receipt["prompt_surface_sha256"] != _hashes(agent)[0]:
         pytest.fail("receipt surface hash differs from the agent surface hash")
     if receipt["skill_tree_sha256"] != _tree(plugin):
         pytest.fail("receipt tree hash differs from the agent tree hash")

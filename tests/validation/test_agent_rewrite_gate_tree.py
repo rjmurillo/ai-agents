@@ -11,14 +11,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.validation.skill_rewrite_helpers import commit, git, write
+from tests.validation.skill_rewrite_helpers import checker, commit, git, write
 from tests.validation.test_agent_rewrite_gate import (
     AGENT,
     AGENT_FILE,
     CASES,
     EDITED,
     _run,
-    checker,
 )
 from tests.validation.test_agent_rewrite_gate import repo as agent_repo
 

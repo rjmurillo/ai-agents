@@ -21,8 +21,8 @@ AGENT_DIR = f"{PLUGIN_DIR}/agents"
 def plugin_rows(git: Git, ref: str, plugin_dir: str = PLUGIN_DIR) -> list[list[str]]:
     """Sorted ``[path relative to plugin_dir, file sha256]`` rows of the regular files at *ref*.
 
-    The plugin tree the runner stages is ``src/claude``. This is the row set that
-    ``_skillopt_evidence_receipt.agent_tree_sha256`` hashes in the working tree.
+    The plugin tree the runner stages is ``src/claude``. The writer
+    ``_skillopt_evidence_receipt.surface_hashes`` uses these rows except the named agent.
 
     Returns:
         The rows, sorted by path.
