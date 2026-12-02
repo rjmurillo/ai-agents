@@ -20,8 +20,12 @@ def regular_files(git: Git, ref: str, prefix: str) -> list[str]:
     Returns:
         The regular file paths, in ``git ls-tree`` order.
     Raises:
-        GitError: A tracked input is a symlink or a submodule.
+        GitError: The prefix is not a Git tree, or a tracked input is non-regular.
     """
+    directory = prefix.rstrip("/")
+    if git.text("cat-file", "-t", f"{ref}:{directory}").strip() != "tree":
+        msg = f"{directory} is not a tracked directory at {ref}"
+        raise GitError(msg)
     out = git.run("ls-tree", "-r", "-z", ref, "--", prefix).stdout
     entries = filter(None, out.decode("utf-8", "replace").split("\0"))
     rows = [e.partition("\t") for e in entries]

@@ -89,19 +89,19 @@ def _skills_run() -> _SkillsRunner:
     return cast("_SkillsRunner", module)
 
 
-def _require_regular_inputs(root: Path) -> None:
-    """Refuse file types that a copy would resolve rather than preserve.
+def _require_regular_inputs(repo: Path, root: Path) -> None:
+    """Require ordinary input directories and files below the trusted repository root.
 
     Raises:
-        ValueError: The root or an input is non-regular.
+        ValueError: The input tree is outside the repo or contains non-regular paths.
     """
-    nonregular = (
-        [root]
-        if root.is_symlink()
-        else [p for p in root.rglob("*") if p.is_symlink() or not (p.is_file() or p.is_dir())]
-    )
-    if nonregular:
-        msg = f"{root} has non-regular inputs: {nonregular[:5]}"
+    parents = [root, *(p for p in root.parents if p.is_relative_to(repo))]
+    if (
+        not root.is_relative_to(repo)
+        or any(p.is_symlink() or not p.is_dir() for p in reversed(parents))
+        or any(p.is_symlink() or not (p.is_file() or p.is_dir()) for p in root.rglob("*"))
+    ):
+        msg = f"{root} has non-regular inputs"
         raise ValueError(msg)
 
 
@@ -116,7 +116,7 @@ def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str]
     Raises:
         ValueError: The scratch root already exists or the plugin contains a non-regular input.
     """
-    _require_regular_inputs(repo / "src" / "claude")
+    _require_regular_inputs(repo, repo / "src" / "claude")
     # The shared builder raises `SkillOptError` here, which the runner does not report as a
     # config error. This check gives the documented exit code 2.
     if (work / "root").exists():
@@ -151,7 +151,7 @@ def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None 
     if not source.is_dir():
         msg = f"no case directory evals/agents/{agent}"
         raise ValueError(msg)
-    _require_regular_inputs(source)
+    _require_regular_inputs(repo, source)
     with tempfile.TemporaryDirectory() as holder:
         cases = Path(holder) / "cases"
         shutil.copytree(source, cases / agent)
@@ -167,7 +167,7 @@ def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> P
         ValueError: Non-regular input or invalid scratch root.
     """
     trust = repo / "evals" / "agents" / "_trust"
-    _require_regular_inputs(trust)
+    _require_regular_inputs(repo, trust)
     root = _stage_root(repo, work, trust / "cases", TRUST_AGENT, only)
     (root / "agents").mkdir(exist_ok=True)
     shutil.copy2(trust / "agents" / f"{TRUST_AGENT}.md", root / "agents" / f"{TRUST_AGENT}.md")

@@ -207,6 +207,26 @@ def test_a_nonregular_case_input_is_refused_even_with_a_matching_read(
     )
 
 
+@pytest.mark.parametrize("path", ["missing", "src/claude/agents/qa.md"])
+def test_regular_files_requires_a_tracked_directory(repo: Path, path: str) -> None:
+    blobs = importlib.import_module("skill_rewrite_blobs")
+    with pytest.raises(blobs.GitError):
+        blobs.regular_files(blobs.Git(repo), "HEAD", f"{path}/")
+
+
+@pytest.mark.parametrize("path", ["missing", "src/claude/agents/qa.md"])
+def test_regular_inputs_requires_a_directory(repo: Path, path: str) -> None:
+    with pytest.raises(ValueError, match="non-regular inputs"):
+        run._require_regular_inputs(repo, repo / path)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
+def test_regular_inputs_rejects_a_linked_parent(repo: Path) -> None:
+    (repo / "linked").symlink_to(repo / "src", target_is_directory=True)
+    with pytest.raises(ValueError, match="non-regular inputs"):
+        run._require_regular_inputs(repo, repo / "linked/claude")
+
+
 def test_a_changed_case_since_the_read_is_refused_with_both_hashes(repo: Path) -> None:
     recorded = guard.read_hash(repo)[0]
     write(repo, f"{CASE}/prompt.md", "changed")
