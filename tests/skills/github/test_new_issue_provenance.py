@@ -371,7 +371,7 @@ class TestCanonicalParity:
         spec = importlib.util.spec_from_file_location("_step0_parser_for_new_issue", parser_path)
         parser = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(parser)
-        gates = PROJECT_ROOT / ".claude/skills/spec-generator/references/spec-step0-gates.md"
+        gates = PROJECT_ROOT / ".claude/skills/spec/references/spec-step0-gates.md"
         canonical = parser.parse_hedge_phrases(gates.read_text(encoding="utf-8"))
         assert list(provenance.HEDGE_PHRASES) == canonical
 

@@ -9,7 +9,7 @@ for references to code paths and artifacts that no longer exist in the working
 tree. A stale reference is evidence the spec drifted from the code.
 
 Scope of this slice: detection and reporting only. The detector reports drift;
-it does NOT auto-rewrite specs. Patch proposal via the `spec-generator` agent is
+it does NOT auto-rewrite specs. Patch proposal via the `spec` skill (Step 6) is
 tracked as a follow-up (see the `/sync` command file and issue #1997).
 
 Output envelope uses the ADR-056 four-field shape

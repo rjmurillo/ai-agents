@@ -57,7 +57,6 @@ def test_pr_comment_responder_stays_in_the_top_three_for_review_comments_plus_me
     [
         ("grill me on the requirements", "requirements-interview"),
         ("define the requirements", "spec"),
-        ("formalize requirements", "spec-generator"),
         ("trace references for this method", "using-serena-symbols"),
     ],
 )
