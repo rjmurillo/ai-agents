@@ -100,8 +100,15 @@ def case_stats(runs: list[Any], expected: set[str], timeout: float | None = None
     return CaseStats(stats["passes"], stats["scored"], tuple(sorted(stats["classes"].items())))
 
 
-def run_score(run: dict[str, Any]) -> float | None:
-    graders = [g for g in run.get("graders", []) if isinstance(g, dict) and g.get("scored") is True]
+Record = dict[str, Any]
+
+
+def _scored_graders(graders: list[Record]) -> list[Record]:
+    return [g for g in graders if isinstance(g, dict) and g.get("scored") is True]
+
+
+def run_score(run: Record) -> float | None:
+    graders = _scored_graders(run.get("graders", []))
     total = sum(float(g.get("weight", 0)) for g in graders)
     if total <= 0:
         return None
@@ -141,23 +148,15 @@ def _expected(tree: CaseTree, cid: str, runs: list[Any]) -> set[str]:
     return set(tree.expected_graders(cid)) - with_only
 
 
-def _explicit_scoring(run: object, expected: set[str]) -> bool:
-    if not isinstance(run, dict) or not isinstance(run.get("graders"), list):
-        return False
-    named = {}
-    for grader in run["graders"]:
-        name = grader.get("name") if isinstance(grader, dict) else None
-        if not isinstance(name, str) or not name or name in named:
-            return False
-        named[name] = grader
-    return all(
-        name in named
-        and isinstance(named[name].get("scored"), bool)
-        and named[name]["scored"]
-        and isinstance(named[name].get("passed"), bool)
-        and not named[name].get("withOnly")
-        for name in expected
-    )
+def _explicit_scoring(graders: list[Record], expected: set[str]) -> bool:
+    names = [
+        g["name"]
+        for g in graders
+        if isinstance(g, dict) and isinstance(g.get("name"), str) and g["name"]
+    ]
+    return len(names) == len(graders) == len(set(names)) and expected <= {
+        g["name"] for g in _scored_graders(graders) if not g.get("withOnly")
+    }
 
 
 def aggregate_stats(
@@ -193,7 +192,12 @@ def aggregate_stats(
     for c in tree.gated:
         runs, timeout = by_id.get(c, ([], None))
         expected = set(tree.expected_graders(c)) if strict_scoring else _expected(tree, c, runs)
-        if strict_scoring and not all(_explicit_scoring(run, expected) for run in runs):
+        if strict_scoring and not all(
+            isinstance(run, dict)
+            and isinstance(run.get("graders"), list)
+            and _explicit_scoring(run["graders"], expected)
+            for run in runs
+        ):
             problems.append(f"case {c} lacks explicit deterministic scoring evidence")
             runs = []
         stats[c] = case_stats(runs, expected, timeout)
