@@ -88,11 +88,11 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+import skill_rewrite_history as history
 from skill_rewrite_agent_rows import read_agent, rows_digest
 from skill_rewrite_cases import CaseTree, corpus_sha256, load_cases, split_fingerprint
 from skill_rewrite_context import Context
 from skill_rewrite_expected import agent_expected, lacks_case_tree, run_subject, surface_reasons
-from skill_rewrite_history import AGGREGATE_FILE, RECEIPT_FILE, Pass, aggregate_history
 from skill_rewrite_receipt import MIN_GATED, Expected, verify_passes
 from skill_rewrite_skills import (
     MOVE_MIN_LINES,
@@ -179,7 +179,7 @@ def _load_json(ctx: Context, path: str) -> tuple[Any, str | None]:
         return None, f"{path} is not readable JSON: {exc}"
 
 
-def _load_passes(ctx: Context, results_dir: str) -> tuple[list[Pass], list[str]]:
+def _load_passes(ctx: Context, results_dir: str) -> tuple[list[history.Pass], list[str]]:
     """Pass directories at head, sorted by name, each flagged new when absent at the merge base.
 
     Order of decision is not decided here: ``verify_passes`` orders by the aggregate
@@ -188,30 +188,30 @@ def _load_passes(ctx: Context, results_dir: str) -> tuple[list[Pass], list[str]]
     Files directly under the skill directory belong to the legacy layout and are not passes.
     """
     problems: list[str] = []
-    found: list[Pass] = []
+    found: list[history.Pass] = []
     receipts = [
         f
         for f in ctx.git.files(ctx.head, results_dir)
-        if f.endswith(f"/{RECEIPT_FILE}") and f[len(results_dir) :].count("/") == 1
+        if f.endswith(f"/{history.RECEIPT_FILE}") and f[len(results_dir) :].count("/") == 1
     ]
     for lone in ctx.git.files(ctx.head, results_dir):
         directory = lone.rsplit("/", 1)[0]
         if (
-            lone.endswith(f"/{AGGREGATE_FILE}")
+            lone.endswith(f"/{history.AGGREGATE_FILE}")
             and lone[len(results_dir) :].count("/") == 1
-            and f"{directory}/{RECEIPT_FILE}" not in receipts
+            and f"{directory}/{history.RECEIPT_FILE}" not in receipts
         ):
-            problems.append(f"{lone} has no {RECEIPT_FILE} beside it")
+            problems.append(f"{lone} has no {history.RECEIPT_FILE} beside it")
     for receipt_path in receipts:
         directory = receipt_path.rsplit("/", 1)[0]
         name = directory[len(results_dir) :]
         receipt, error = _load_json(ctx, receipt_path)
-        aggregate, agg_error = _load_json(ctx, f"{directory}/{AGGREGATE_FILE}")
+        aggregate, agg_error = _load_json(ctx, f"{directory}/{history.AGGREGATE_FILE}")
         if error or agg_error:
             problems += [e for e in (error, agg_error) if e]
             continue
         is_new = receipt_path not in ctx.git.files(ctx.merge_base, receipt_path)
-        found.append(Pass(name, receipt, aggregate, is_new))
+        found.append(history.Pass(name, receipt, aggregate, is_new))
     return sorted(found, key=lambda p: p.name), problems
 
 
@@ -254,7 +254,7 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
     passes, load_problems = _load_passes(ctx, results_dir)
     problems += load_problems
     if not agent:
-        problems += aggregate_history(ctx, results_dir)
+        problems += history.aggregate_history(ctx, results_dir)
     expected = agent_expected(ctx, name, tree) if agent else _skill_expected(ctx, name, head, tree)
     problems += verify_passes(passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref))
     return problems
@@ -337,9 +337,6 @@ def _examine(
     base, side = sides
     subject = ctx.subject
     findings = []
-    if subject.kind == "agent":
-        results_dir = f"{subject.evidence_root}/{name}/"
-        findings = [f"{name}: {f}" for f in aggregate_history(ctx, results_dir)]
     errors = [e for e in (base.error, side.error, side.tools_error) if e and side.skill_md_path]
     if errors:
         return findings + [f"{name}: {e}" for e in errors], False
@@ -379,6 +376,8 @@ def run_check(git: Git, base_ref: str, head: str = "HEAD") -> tuple[list[str], i
     examined = gated = 0
     for subject, read in ((SKILL, read_skill), (AGENT, read_agent)):
         ctx = Context(git, base_ref, head, merge_base, commits, subject)
+        if subject.kind == "agent":
+            findings += history.agent_history(ctx, paths)
         found, seen, was_gated = run_subject(ctx, paths, read, _examine)
         findings += found
         examined += seen

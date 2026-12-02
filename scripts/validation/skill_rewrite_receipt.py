@@ -49,6 +49,7 @@ from typing import Any
 
 from skill_rewrite_cases import CaseTree
 from skill_rewrite_history import Pass, order_findings, pass_key
+from skill_rewrite_passes import comparable_findings
 
 _SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"
 if str(_SKILLOPT_SCRIPTS) not in sys.path:
@@ -165,12 +166,26 @@ def _explicit_scoring(graders: list[Record], expected: set[str]) -> bool:
     }
 
 
+def _agent_runs(runs: list[Any], expected: set[str]) -> tuple[list[Any], bool]:
+    valid = [
+        isinstance(run, dict)
+        and isinstance(run.get("graders"), list)
+        and _explicit_scoring(run["graders"], expected)
+        for run in runs
+    ]
+    normalized = [
+        run if ok else dict(run, graders=[]) if isinstance(run, dict) else {}
+        for run, ok in zip(runs, valid, strict=True)
+    ]
+    return normalized, all(valid)
+
+
 def aggregate_stats(
-    agg: object, skill: str, tree: CaseTree, *, strict_scoring: bool = False
+    agg: object, skill: str, tree: CaseTree, *, strict_scoring: bool = False, agent: bool = False
 ) -> tuple[dict[str, CaseStats], list[str]]:
     """Per gated case stats from one stored aggregate, and its structural findings.
 
-    Security-agent passes need an explicit scored flag for each deterministic grader.
+    Agent stats use declared graders. Invalid scoring is unscored, or a security-tier finding.
     """
     if not isinstance(agg, dict) or not isinstance(agg.get("cases"), list):
         return {}, ["aggregate is not a host result with a cases list"]
@@ -197,15 +212,14 @@ def aggregate_stats(
     stats = {}
     for c in tree.gated:
         runs, timeout = by_id.get(c, ([], None))
-        expected = set(tree.expected_graders(c)) if strict_scoring else _expected(tree, c, runs)
-        if strict_scoring and not all(
-            isinstance(run, dict)
-            and isinstance(run.get("graders"), list)
-            and _explicit_scoring(run["graders"], expected)
-            for run in runs
-        ):
-            problems.append(f"case {c} lacks explicit deterministic scoring evidence")
-            runs = []
+        expected = (
+            set(tree.expected_graders(c)) if agent or strict_scoring else _expected(tree, c, runs)
+        )
+        if agent or strict_scoring:
+            runs, valid = _agent_runs(runs, expected)
+            if strict_scoring and not valid:
+                problems.append(f"case {c} lacks explicit deterministic scoring evidence")
+                runs = []
         stats[c] = case_stats(runs, expected, timeout)
     return stats, problems
 
@@ -372,14 +386,6 @@ def _trust_findings(receipt: dict[str, Any], where: str) -> list[str]:
     return problems
 
 
-def _comparable(base: dict[str, Any], deciding: dict[str, Any]) -> list[str]:
-    return [
-        f"baseline and deciding pass differ in {key}: {base[key]!r} vs {deciding[key]!r}"
-        for key in ("judge_model", "claude_version", "served_model", "ablation")
-        if base[key] != deciding[key]
-    ]
-
-
 def verify_passes(
     passes: list[Pass], expected: Expected, ancestor: Callable[[str], bool | None]
 ) -> list[str]:
@@ -466,11 +472,12 @@ def verify_passes(
     if d.receipt["prompt_surface_sha256"] != expected.prompt_surface_sha256:
         problems.append(f"pass {d.name}: prompt_surface_sha256 does not match the head surface")
     problems += _trust_findings(d.receipt, f"pass {d.name}")
-    problems += _comparable(b.receipt, d.receipt)
+    problems += comparable_findings(b, d, agent=expected.agent)
     security = tree.tier == "security"
     strict_scoring = expected.agent and security
-    before, issues_b = aggregate_stats(b.aggregate, skill, tree, strict_scoring=strict_scoring)
-    after, issues_d = aggregate_stats(d.aggregate, skill, tree, strict_scoring=strict_scoring)
+    options = {"strict_scoring": strict_scoring, "agent": expected.agent}
+    before, issues_b = aggregate_stats(b.aggregate, skill, tree, **options)
+    after, issues_d = aggregate_stats(d.aggregate, skill, tree, **options)
     problems += [f"pass {b.name}: {i}" for i in issues_b] + [
         f"pass {d.name}: {i}" for i in issues_d
     ]

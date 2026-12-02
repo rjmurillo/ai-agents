@@ -7,18 +7,31 @@ the throwaway repository of ``test_agent_rewrite_gate.py``.
 
 from __future__ import annotations
 
+import importlib
 from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.validation.skill_rewrite_helpers import checker, commit, git, write
+from tests.validation.skill_rewrite_helpers import (
+    cases_mod,
+    checker,
+    commit,
+    git,
+    skills_mod,
+    write,
+)
 from tests.validation.test_agent_rewrite_gate import (
     AGENT,
     AGENT_FILE,
     CASES,
     EDITED,
     EVID,
+    _agg,
+    _edit_agent,
+    _receipt,
     _run,
+    _surface_of,
+    _write_pass,
 )
 from tests.validation.test_agent_rewrite_gate import repo as agent_repo
 
@@ -99,6 +112,47 @@ def test_agent_retirement_keeps_prior_evidence(
     commit(repo, "retire agent and remove receipt")
     code, out = _run(repo, capsys)
     if code != 1 or "aggregates are append-only" not in out:
+        pytest.fail(f"exit {code}\n{out}")
+
+
+def test_agent_history_checks_each_committed_receipt(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = f"{EVID}/old/receipt.json"
+    write(repo, path, "{}")
+    commit(repo, "historical fixture")
+    git(repo, "rm", "-q", path)
+    commit(repo, "remove fixture")
+    code, out = _run(repo, capsys)
+    if code != 1 or "aggregates are append-only" not in out:
+        pytest.fail(f"exit {code}\n{out}")
+
+
+def test_ordinary_agent_counts_only_explicit_declared_scores(repo: Path) -> None:
+    receipt = importlib.import_module("skill_rewrite_receipt")
+    tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
+    extra = {"graders": [{"name": "rx", "passed": True, "weight": 1, "withOnly": True}]}
+    stats, problems = receipt.aggregate_stats(_agg(runs=2, extra=extra), AGENT, tree, agent=True)
+    for case in stats.values():
+        if (case.runs, case.passes, dict(case.classes).get("grader_error")) != (2, 2, 1):
+            pytest.fail(f"ordinary agent score counts are wrong: {case}")
+    if problems or set(stats) != set(tree.gated):
+        pytest.fail(f"unexpected aggregate findings: {problems}")
+
+
+@pytest.mark.parametrize("stamp", [None, 0, 1])
+def test_agent_baseline_has_to_precede_candidate(
+    repo: Path, capsys: pytest.CaptureFixture[str], stamp: int | None
+) -> None:
+    _edit_agent(repo, EDITED)
+    base, cand = _agg(1), _agg(stamp or 0)
+    if stamp is None:
+        cand.pop("startedAt")
+    _write_pass(repo, "b", base, _receipt(repo, base, "baseline", _surface_of("qa agent\n")))
+    _write_pass(repo, "c", cand, _receipt(repo, cand, "candidate", _surface_of(EDITED)))
+    commit(repo, "fixture passes")
+    code, out = _run(repo, capsys)
+    if code != 1 or "agent baseline must start before its deciding candidate" not in out:
         pytest.fail(f"exit {code}\n{out}")
 
 

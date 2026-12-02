@@ -7,7 +7,7 @@ an ambiguous order among the candidate passes of one tree (:func:`pass_key`).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from typing import Any
 
 
@@ -52,6 +52,21 @@ def started_at(agg: object) -> datetime | None:
     except ValueError:
         return None
     return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+
+
+def comparable_findings(b: Pass, d: Pass, *, agent: bool) -> list[str]:
+    """Check receipt comparability and recorded agent pass order."""
+    base, deciding = b.receipt, d.receipt
+    problems = [
+        f"baseline and deciding pass differ in {key}: {base[key]!r} vs {deciding[key]!r}"
+        for key in ("judge_model", "claude_version", "served_model", "ablation")
+        if base[key] != deciding[key]
+    ]
+    before = started_at(b.aggregate) or datetime.max.replace(tzinfo=UTC)
+    after = started_at(d.aggregate) or datetime.min.replace(tzinfo=UTC)
+    if agent and before >= after:
+        problems.append("agent baseline must start before its deciding candidate")
+    return problems
 
 
 def order_findings(passes: list[Pass], *, agent: bool = False) -> tuple[list[Pass], list[str]]:
