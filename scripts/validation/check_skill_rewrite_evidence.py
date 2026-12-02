@@ -336,7 +336,7 @@ def _examine(
     """
     base, side = sides
     subject = ctx.subject
-    findings = []
+    findings: list[str] = []
     errors = [e for e in (base.error, side.error, side.tools_error) if e and side.skill_md_path]
     if errors:
         return findings + [f"{name}: {e}" for e in errors], False

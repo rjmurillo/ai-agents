@@ -26,6 +26,7 @@ from tests.validation.test_agent_rewrite_gate import (
     CASES,
     EDITED,
     EVID,
+    Json,
     _agg,
     _edit_agent,
     _receipt,
@@ -131,7 +132,7 @@ def test_agent_history_checks_each_committed_receipt(
 def test_ordinary_agent_counts_only_explicit_declared_scores(repo: Path) -> None:
     receipt = importlib.import_module("skill_rewrite_receipt")
     tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
-    extra = {"graders": [{"name": "rx", "passed": True, "weight": 1, "withOnly": True}]}
+    extra: Json = {"graders": [{"name": "rx", "passed": True, "weight": 1, "withOnly": True}]}
     stats, problems = receipt.aggregate_stats(_agg(runs=2, extra=extra), AGENT, tree, agent=True)
     for case in stats.values():
         if (case.runs, case.passes, dict(case.classes).get("grader_error")) != (2, 2, 1):

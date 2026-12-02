@@ -299,10 +299,11 @@ def _cmd_trust(args: argparse.Namespace) -> int:
         return 0 if report["ok"] else EXIT_LOGIC
     if check == "floor":
         manifest = _manifest(args.manifest)
-        sel = (manifest.get("splits") or {}).get("sel") or []
+        gated = _gated(args, manifest)
+        sel = gated if args.regression_only else (manifest.get("splits") or {}).get("sel") or []
         a = case_fractions(_load_aggregate(args.sample_a))
         b = case_fractions(_load_aggregate(args.sample_b))
-        report = noise_floor(a, b, _gated(args, manifest), sel)
+        report = noise_floor(a, b, gated, sel)
         _emit(report)
         return 0 if report["valid"] else EXIT_LOGIC
     if check == "probe":
@@ -403,6 +404,7 @@ def add_plugin_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     p.add_argument("--manifest")
     p.add_argument("--gated")
     p.add_argument("--pinned-model")
+    p.add_argument("--regression-only", action="store_true", help="floor uses all gated cases")
     p.set_defaults(func=_cmd_trust)
 
     p = sub.add_parser("taxonomy", help="count runs by failure class")
