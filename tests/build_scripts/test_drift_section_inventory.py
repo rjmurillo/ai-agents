@@ -73,7 +73,7 @@ class TestFencedBlockAwareness:
     def test_four_backtick_outer_fence_tolerates_three_backtick_inner(self) -> None:
         """A 4-backtick outer fence is not closed by a shorter 3-backtick line.
 
-        Real example: .github/agents/task-decomposer.agent.md uses a
+        Real example: .github/agents/qa.agent.md uses a
         4-backtick outer fence wrapping a 3-backtick inner code sample.
         """
         content = (

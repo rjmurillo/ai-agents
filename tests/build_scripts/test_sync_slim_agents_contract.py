@@ -42,22 +42,20 @@ sys.modules["sync_slim_agents_contract"] = sync_slim_agents
 _spec.loader.exec_module(sync_slim_agents)
 
 
-# The eight mirrored slim targets. AC-7 in
+# The five mirrored slim targets. AC-7 in
 # .agents/archive/planning/SPEC-agent-consolidation.md named nine: "9 of the 11
 # slim targets (explainer, implementer, issue-feature-review, roadmap,
 # milestone-planner, analyst, critic, orchestrator, skillbook) are propagated
-# to all four mirror locations". The skillbook agent was removed (Refs D4), so
-# its entry left the set. Held here rather than derived from the module,
-# so a deletion from SLIMMED_AGENTS fails instead of quietly shrinking the set
-# of files the tool checks.
+# to all four mirror locations". The skillbook agent was removed in the first
+# retirement PR and explainer, issue-feature-review and milestone-planner in the
+# second (Refs D4), so their entries left the set. Held here rather than derived
+# from the module, so a deletion from SLIMMED_AGENTS fails instead of quietly
+# shrinking the set of files the tool checks.
 _SPEC_SLIM_TARGETS = frozenset(
     {
         "analyst",
         "critic",
-        "explainer",
         "implementer",
-        "issue-feature-review",
-        "milestone-planner",
         "orchestrator",
         "roadmap",
     }

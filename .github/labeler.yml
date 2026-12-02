@@ -167,22 +167,6 @@ agent-implementer:
           - "src/vs-code-agents/implementer.agent.md"
           - "templates/agents/implementer.shared.md"
 
-agent-milestone-planner:
-  - changed-files:
-      - any-glob-to-any-file:
-          - "src/claude/agents/milestone-planner.md"
-          - "src/copilot-cli/agents/milestone-planner.agent.md"
-          - "src/vs-code-agents/milestone-planner.agent.md"
-          - "templates/agents/milestone-planner.shared.md"
-
-agent-task-decomposer:
-  - changed-files:
-      - any-glob-to-any-file:
-          - "src/claude/agents/task-decomposer.md"
-          - "src/copilot-cli/agents/task-decomposer.agent.md"
-          - "src/vs-code-agents/task-decomposer.agent.md"
-          - "templates/agents/task-decomposer.shared.md"
-
 agent-critic:
   - changed-files:
       - any-glob-to-any-file:
@@ -222,14 +206,6 @@ agent-roadmap:
           - "src/copilot-cli/agents/roadmap.agent.md"
           - "src/vs-code-agents/roadmap.agent.md"
           - "templates/agents/roadmap.shared.md"
-
-agent-explainer:
-  - changed-files:
-      - any-glob-to-any-file:
-          - "src/claude/agents/explainer.md"
-          - "src/copilot-cli/agents/explainer.agent.md"
-          - "src/vs-code-agents/explainer.agent.md"
-          - "templates/agents/explainer.shared.md"
 
 agent-retrospective:
   - changed-files:

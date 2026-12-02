@@ -331,7 +331,7 @@ echo "exit=$?"   # must be 0; exit 10 means missing required sections (inventory
 | Skill | Relationship |
 |-------|--------------|
 | decision-critic | Post-decision validation (pre-mortem is pre-decision) |
-| milestone-planner | Use pre-mortem output to inform planning |
+| plan | Use pre-mortem output to inform planning |
 | architect | Technical risks feed into ADR considerations |
 
 ## References

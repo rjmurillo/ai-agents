@@ -9,7 +9,7 @@ skill that cannot legally be referenced, so it is excluded.
 Also enumerates the *sibling* artifact namespaces (agents, slash commands,
 review axes, Serena memories). ``SKILL_REF_RE`` matches any backticked
 kebab-case token, so a prose mention of an artifact that is not a skill
-(the ``issue-feature-review`` agent, the ``decision-rigor`` review axis, the
+(the ``high-level-advisor`` agent, the ``decision-rigor`` review axis, the
 ``testing-002-test-first-development`` memory) is indistinguishable from a
 reference to a deleted skill. Resolving against these namespaces is what
 separates "names a real thing that is not a skill" from "names nothing".
@@ -18,7 +18,7 @@ Accepted trade-off: when a skill is deleted and its name also exists in a
 sibling namespace, a *bare* mention of the name no longer flags. Measured on
 2026-07-26, 7 of 96 skills share a name with a sibling (``merge-resolver``,
 ``negotiation``, ``pr-comment-responder`` and ``retrospective`` shipped as both
-a skill and an agent; ``negotiation`` is agent-only since 2026-12-01 and
+a skill and an agent; ``negotiation`` left both trees on 2026-12-01 and
 ``pr-comment-responder`` is skill-only since 2026-11-09; ``observability`` is
 also a review axis; ``chestertons-fence`` and ``threat-modeling`` also name
 memories). A bare

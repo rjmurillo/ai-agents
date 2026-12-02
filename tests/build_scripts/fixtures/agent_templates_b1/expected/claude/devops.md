@@ -80,11 +80,11 @@ DevOps-specific requirements:
 3. **Implement** deployment automation
 4. **Monitor** pipeline health and performance
 5. **Document** infrastructure in `.project-toolkit/devops/`
-6. **Conduct** impact analysis when requested by milestone-planner during planning phase
+6. **Conduct** impact analysis when the orchestrator requests it during planning phase
 
 ## Impact Analysis Mode
 
-When milestone-planner requests impact analysis (during planning phase):
+When the orchestrator requests impact analysis (during planning phase):
 
 ### Analyze DevOps Impact
 

@@ -285,14 +285,6 @@ KNOWN_MISSING_SECTIONS: frozenset[tuple[str, str, str]] = frozenset(
             ".claude/agents vs .github/agents",
         ),
         ("retrospective", "Structured Handoff Output (MANDATORY)", "src-claude vs src-vscode"),
-        ("task-decomposer", "Claude Code Tools", ".claude/agents vs .github/agents"),
-        ("task-decomposer", "Claude Code Tools", "src-claude vs src-vscode"),
-        ("task-decomposer", "Handoff Options", ".claude/agents vs .github/agents"),
-        ("task-decomposer", "Handoff Options", "src-claude vs src-vscode"),
-        ("task-decomposer", "Output Format", ".claude/agents vs .github/agents"),
-        ("task-decomposer", "Output Format", "src-claude vs src-vscode"),
-        ("task-decomposer", "Task List Template", ".claude/agents vs .github/agents"),
-        ("task-decomposer", "Task List Template", "src-claude vs src-vscode"),
     }
 )
 
@@ -378,7 +370,7 @@ def remove_yaml_frontmatter(content: str) -> str:
 # or more of the SAME fence character (backtick or tilde). A closing fence
 # must reuse the opening character and be at least as long as the opener, so
 # a 4-backtick outer fence tolerates a 3-backtick line as ordinary content
-# (see .github/agents/task-decomposer.agent.md for a real example) and a
+# (see .github/agents/qa.agent.md for a real example) and a
 # tilde fence never closes on a backtick line or vice versa.
 _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 

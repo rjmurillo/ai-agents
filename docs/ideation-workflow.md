@@ -63,11 +63,12 @@ GitHub Issue #42: "Add caching" (no further details)
 │  PHASE 3: Epic & PRD Creation           │
 │  Orchestrator routes sequentially:      │
 │    → roadmap → returns                  │
-│    → explainer → returns                │
-│    → task-decomposer → returns           │
+│    → /spec → returns                    │
+│    → /plan → returns                    │
 │  Output: Epic, PRD, Work Breakdown      │
 │  Location: .project-toolkit/roadmap/             │
 │            .project-toolkit/planning/            │
+│            .project-toolkit/plans/active/        │
 └─────────────────────────────────────────┘
      │
      ▼
@@ -145,11 +146,13 @@ GitHub Issue #42: "Add caching" (no further details)
 
 **Orchestrator routes sequentially to planning agents:**
 
-| Agent | Output | Location |
-|-------|--------|----------|
+| Agent or skill | Output | Location |
+|----------------|--------|----------|
 | roadmap | Epic with vision and outcomes | `.project-toolkit/roadmap/epic-[topic].md` |
-| explainer | Full PRD with specifications | `.project-toolkit/planning/prd-[topic].md` |
-| task-decomposer | Work breakdown structure | `.project-toolkit/planning/tasks-[topic].md` |
+| `spec` skill | Full PRD with specifications | `.project-toolkit/planning/prd-[topic].md` |
+| `plan` skill | Work breakdown structure | `.project-toolkit/plans/active/[slug].md` |
+
+The `plan` skill saves its work breakdown through the `execution-plans` skill, so the file lands under `.project-toolkit/plans/active/`, not under `.project-toolkit/planning/`. The `Validate Planning Artifacts` workflow and `build/scripts/validate_planning_artifacts.py` read only `.project-toolkit/planning/`. They do not check a work breakdown from the `plan` skill. They still check the PRD and any other file in that folder. The Phase 4 review is the check on the work breakdown.
 
 **Epic Contents**:
 
@@ -204,7 +207,7 @@ Full sequence for reference:
 
 ```text
 analyst -> high-level-advisor -> independent-thinker -> critic ->
-roadmap -> explainer -> task-decomposer -> architect -> devops -> security -> qa
+roadmap -> spec -> plan -> architect -> devops -> security -> qa
 ```
 
 Note: In Phase 4, architect/devops/security/qa can run in parallel for efficiency.
@@ -217,7 +220,7 @@ Note: In Phase 4, architect/devops/security/qa can run in parallel for efficienc
 | 2 | Validation decision | `.project-toolkit/analysis/ideation-[topic]-validation.md` |
 | 3 | Epic | `.project-toolkit/roadmap/epic-[topic].md` |
 | 3 | PRD | `.project-toolkit/planning/prd-[topic].md` |
-| 3 | Tasks (WBS) | `.project-toolkit/planning/tasks-[topic].md` |
+| 3 | Tasks (WBS) | `.project-toolkit/plans/active/[slug].md` |
 | 4 | Implementation plan | `.project-toolkit/planning/implementation-plan-[topic].md` |
 
 ## Exit Points

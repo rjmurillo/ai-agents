@@ -29,7 +29,7 @@ _SKILLS_DIR_NAME = "skills"
 _TEMPLATES_SEGMENTS = ("templates", "agents")
 _SPEC_GENERATOR_SEGMENTS = (_CLAUDE_DIR_NAME, _SKILLS_DIR_NAME, "spec-generator", "SKILL.md")
 
-_PROSE_AGENTS = ("analyst", "explainer", "retrospective")
+_PROSE_AGENTS = ("analyst", "retrospective")
 
 # pr-comment-responder moved from an agent to a skill, so its self-check pointer
 # lives in the skill template rather than a templates/agents shared body.
@@ -95,5 +95,5 @@ def test_prose_agent_has_self_check_heading(name: str) -> None:
 
 
 def test_all_prose_agents_covered() -> None:
-    """Negative control: the covered set is exactly the three prose-emitting agents."""
-    assert set(_PROSE_AGENTS) == {"analyst", "explainer", "retrospective"}
+    """Negative control: the covered set is exactly the two prose-emitting agents."""
+    assert set(_PROSE_AGENTS) == {"analyst", "retrospective"}

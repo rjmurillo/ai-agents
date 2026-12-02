@@ -27,6 +27,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 AGENT_TEMPLATES = REPO_ROOT / "templates" / "agents"
+SKILL_TEMPLATES = REPO_ROOT / "templates" / "skills"
 
 CRITIC_PATHS = (
     Path("templates/agents/critic.shared.md"),
@@ -37,8 +38,8 @@ ORCHESTRATOR_PATHS = (
     Path(".claude/agents/orchestrator.md"),
 )
 
-_ROUTE = re.compile(r"(?:→|->)\s*(?:return to |escalate to )?([a-z][a-z-]+)")
-_AGENT_TOKEN = re.compile(r"[a-z][a-z-]+")
+_ROUTE = re.compile(r"(?:→|->)\s*(?:return to |escalate to )?(/?[a-z][a-z-]+)")
+_AGENT_TOKEN = re.compile(r"/?[a-z][a-z-]+")
 _PLAN_GATE = re.compile(r"Plan gate:(.+)")
 
 # The exact verdict-to-agent contract REQ-029 AC1 and AC2 pin. A registered
@@ -47,13 +48,13 @@ _PLAN_GATE = re.compile(r"Plan gate:(.+)")
 CRITIC_ROUTES = {
     "APPROVED": {"implementer"},
     "APPROVED_WITH_CONCERNS": {"implementer"},
-    "NEEDS_REVISION": {"milestone-planner", "task-decomposer"},
+    "NEEDS_REVISION": {"/plan"},
     "BLOCKED": {"orchestrator"},
 }
 PLAN_GATE_ROUTES = {
     "APPROVED": {"implementer"},
     "APPROVED_WITH_CONCERNS": {"implementer"},
-    "NEEDS_REVISION": {"milestone-planner"},
+    "NEEDS_REVISION": {"/plan"},
     "BLOCKED": set(),
 }
 _VERDICT_ROW = re.compile(r"^\| \*\*([A-Z_]+)\*\* \|", re.MULTILINE)
@@ -66,6 +67,15 @@ def registered_agents() -> set[str]:
     return names | {"orchestrator"}
 
 
+def registered_targets() -> set[str]:
+    # Registered agents plus each skill a route can name as ``/<skill>``. The
+    # planning agents were retired (Refs D4), so a plan revision routes to the
+    # ``plan`` skill, and a slash route resolves only when a skill template ships.
+    skill_files = SKILL_TEMPLATES.glob("*.SKILL.md.tmpl")
+    skills = {p.name.removesuffix(".SKILL.md.tmpl") for p in skill_files}
+    return registered_agents() | {f"/{name}" for name in skills}
+
+
 def handoff_section(text: str) -> str:
     """Return the body of the last ``## Handoff`` section."""
     parts = re.split(r"^## Handoff\s*$", text, flags=re.MULTILINE)
@@ -76,7 +86,7 @@ def handoff_section(text: str) -> str:
 
 def agents_on(line: str) -> set[str]:
     """Registered agent names mentioned anywhere on one route line."""
-    return set(_AGENT_TOKEN.findall(line)) & registered_agents()
+    return set(_AGENT_TOKEN.findall(line)) & registered_targets()
 
 
 def route_lines(text: str, verdicts: set[str]) -> dict[str, str]:
@@ -110,8 +120,8 @@ def test_critic_verdict_routes_name_registered_agents(path: Path) -> None:
     section = handoff_section((REPO_ROOT / path).read_text(encoding="utf-8"))
     routes = _ROUTE.findall(section)
     assert routes, f"{path}: no verdict routes found in Handoff"
-    unknown = sorted(set(routes) - registered_agents())
-    assert not unknown, f"{path}: handoff routes to unregistered agents {unknown}"
+    unknown = sorted(set(routes) - registered_targets())
+    assert not unknown, f"{path}: handoff routes to unregistered targets {unknown}"
 
 
 @pytest.mark.parametrize("path", CRITIC_PATHS, ids=str)

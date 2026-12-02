@@ -134,7 +134,7 @@ Fleet mode helps when subtasks are independent. The [fleet documentation](https:
 
 ## Option 3: a ready-made team with AI Agents
 
-AI Agents ships the roles so you do not write them. One install gives you 24 agents in either CLI, including orchestrator, analyst, architect, milestone-planner, implementer, critic, qa, and security.
+AI Agents ships the roles so you do not write them. One install gives you 19 agents in either CLI, including orchestrator, analyst, architect, implementer, critic, qa, and security.
 
 ### Install
 
@@ -171,7 +171,7 @@ Six lifecycle skills cover the path from idea to pull request: spec, plan, build
 
 ### The flow in Copilot CLI
 
-The same six skills ship in the Copilot bundle. In Copilot CLI, name the skill with a slash in your prompt, such as `Use the /spec skill to ...` ([Copilot CLI skills docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-skills)). You can also select agents by name. The README lists three ways: the `--agent` flag, `/agent`, or the agent's name in your prompt. Run `/agent` to see the installed agents and pick one, such as the milestone-planner, the implementer, or the critic.
+The same six skills ship in the Copilot bundle. In Copilot CLI, name the skill with a slash in your prompt, such as `Use the /spec skill to ...` ([Copilot CLI skills docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-skills)). You can also select agents by name. The README lists three ways: the `--agent` flag, `/agent`, or the agent's name in your prompt. Run `/agent` to see the installed agents and pick one, such as the architect, the implementer, or the critic.
 
 Or start with the orchestrator and let it route. This uses the name-in-prompt form from the README:
 
@@ -185,12 +185,12 @@ The orchestrator coordinates specialists through explicit handoffs. The typical 
 
 1. You describe a task to the orchestrator.
 2. The orchestrator routes to the analyst for research and feasibility.
-3. The architect designs the solution. The milestone-planner breaks it into work packages.
+3. The architect designs the solution. The `plan` skill breaks it into work packages.
 4. The implementer writes code and tests.
 5. QA and security validate. The critic stress-tests the approach.
 6. On approval, work is complete. On failure, it loops back for fixes.
 
-The loop in step 6 depends on who rejects. A failed QA run returns to the orchestrator with a recommendation to route to the implementer. A critic verdict of `NEEDS_REVISION` goes back to the milestone-planner or task-decomposer, whichever wrote the plan. `BLOCKED` goes to the orchestrator.
+The loop in step 6 depends on who rejects. A failed QA run returns to the orchestrator with a recommendation to route to the implementer. A critic verdict of `NEEDS_REVISION` goes back to the `plan` skill. `BLOCKED` goes to the orchestrator.
 
 ## Which to use
 
@@ -199,8 +199,8 @@ The loop in step 6 depends on who rejects. A failed QA run returns to the orches
 | Setup | Set one environment variable | Write one `.agent.md` file per role | Run two install commands per CLI |
 | Works in Claude Code | Yes | Not documented. Claude Code's documented subagent locations are `.claude/agents/`, `~/.claude/agents/`, and plugins | Yes |
 | Works in Copilot CLI | Not documented. Agent Teams is a Claude Code feature | Yes | Yes |
-| Reusable roles | Yes, through subagent definitions | Yes, one file per role | Yes, 30 roles included |
-| Plan before code | A teammate spawned from a lead in plan mode stays read-only until its plan is ready. The plan is auto-approved. Permission prompts are the gate | Plan mode, with `Shift`+`Tab` or `--plan` | The plan skill in Claude Code. The milestone-planner and critic agents in both CLIs |
+| Reusable roles | Yes, through subagent definitions | Yes, one file per role | Yes, 19 roles included |
+| Plan before code | A teammate spawned from a lead in plan mode stays read-only until its plan is ready. The plan is auto-approved. Permission prompts are the gate | Plan mode, with `Shift`+`Tab` or `--plan` | The plan skill in Claude Code and the critic agent in both CLIs |
 | Parallel work | Yes. Teammates run as separate sessions | Yes, with `/fleet` or the `--fleet` flag | Yes, where the work is independent. The orchestrator routes in parallel where possible and combines the results |
 | Review gates | Hooks you write: `TeammateIdle`, `TaskCreated`, `TaskCompleted` | A reviewer agent you write. Copilot CLI also has a built-in code review agent | Critic, QA, and security agents, plus the review skill |
 | Status | Experimental and off by default | The `--agent`, `--plan`, and `--fleet` flags are in Copilot CLI 1.0.95 | Apache 2.0 licensed. Both installs ran clean on 2026-10-11 |

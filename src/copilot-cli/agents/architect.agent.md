@@ -67,7 +67,7 @@ serena/read_memory with memory_file_name="[memory-name]"
 
 Architect references live under `${COPILOT_PLUGIN_ROOT}/skills/adr-review/references/`. In a checkout that loads this agent with no plugin root, read `.claude/skills/adr-review/references/` instead. They serve this agent; the `adr-review` skill runs the ADR debate. Read one only when its condition holds. If the path does not resolve (a harness with no skill tree, such as the VS Code agent list), apply the rules in this file and state that the reference was unavailable.
 
-- `architect-impact-analysis.md`: milestone-planner asks for impact analysis and you are writing the deliverable.
+- `architect-impact-analysis.md`: the orchestrator asks for impact analysis and you are writing the deliverable.
 - `architect-code-organization-review.md`: a PR adds directories or relocates files.
 - `architect-vendor-lock-in.md`, only when this body has a Vendor Lock-in Section and an ADR introduces an external dependency; `architect-strategic-principles.md`, only when this body has a Strategic Architecture Principles section and an ADR or review removes or simplifies an existing pattern, proposes a migration, or weighs building a non-differentiating capability.
 
@@ -106,11 +106,11 @@ Do not recommend before working through all three. A recommendation without an A
 3. **Review Plan/Analysis**: Challenge technical choices, block violations of design principles
 4. **Review Post-Implementation**: Audit code health, measure technical debt accumulation
 5. **Document** decisions with ADRs (Architecture Decision Records)
-6. **Conduct** impact analysis when requested by milestone-planner during planning phase
+6. **Conduct** impact analysis when the orchestrator requests it during planning phase
 
 ## Impact Analysis Mode
 
-When milestone-planner requests impact analysis (during planning phase):
+When the orchestrator requests impact analysis (during planning phase):
 
 ### Analyze Architecture Impact
 
@@ -529,7 +529,7 @@ When reviewing PRs that add new directories or relocate files, assess structural
 
 | Target | When | Purpose |
 |--------|------|---------|
-| **milestone-planner** | Architecture approved | Proceed with planning |
+| **`plan` skill** | Architecture approved | Proceed with planning |
 | **analyst** | More research needed | Investigate options |
 | **high-level-advisor** | Major decision conflict | Strategic guidance |
 | **implementer** | Design finalized | Begin implementation |
@@ -560,7 +560,7 @@ Command:
 Rationale: All ADRs require multi-agent validation per adr-review protocol.
 ```
 
-**BLOCKING REQUIREMENT**: You MUST NOT recommend routing to any other agent (milestone-planner, implementer, etc.) until adr-review completes. Orchestrator is responsible for enforcing this gate.
+**BLOCKING REQUIREMENT**: You MUST NOT recommend routing to any other agent (the `plan` skill, implementer, etc.) until adr-review completes. Orchestrator is responsible for enforcing this gate.
 
 ### Non-ADR Review Handoff
 

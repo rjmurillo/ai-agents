@@ -52,7 +52,7 @@ Total: 12. Pass threshold: 9. Below 9, the message will read as pressure or nois
 
 ## Conflicts with other frameworks
 
-- **Negotiation** (deal analysis, as the `negotiation` agent does it): negotiation says slow down, quantify, never match urgency. Influence's Scarcity principle says use a real deadline to compress the decision. Resolve by situation: in an adversarial deal with a counterparty protecting their own value, negotiation wins; suppress your Scarcity play and let them set no false clock either. In a low-stakes one-shot ask to a willing party, Influence's Scarcity is fine.
+- **Negotiation frameworks** (deal analysis, offers and counter-offers): negotiation says slow down, quantify, never match urgency. Influence's Scarcity principle says use a real deadline to compress the decision. Resolve by situation: in an adversarial deal with a counterparty protecting their own value, negotiation wins; suppress your Scarcity play and let them set no false clock either. In a low-stakes one-shot ask to a willing party, Influence's Scarcity is fine.
 - **Decision-rigor / pre-mortem framing**: rigor frameworks slow a decision to surface hidden risk; Influence speeds a decision to capture a yes. When the stakes are high and irreversible for the person you are persuading, defer to rigor. Do not use Scarcity or Commitment to rush someone past a decision they should make slowly. Persuasion ethics and decision quality point the same way here: help them decide well, then ask.
 
 ## Example

@@ -12,7 +12,7 @@ Interviews you in five layers to find out how a team really works: rhythms, deci
 ## When not to use it
 
 - Questions about code, not people and process: use the [`analyst`](../agents/analyst.md) agent instead.
-- A strategic narrative for an outside audience: use the [`explainer`](../agents/explainer.md) agent instead.
+- A strategic narrative for an outside audience: use the [`technical-writing`](technical-writing.md) skill instead.
 - A look back at a bounded past period: use the [`retrospective`](../agents/retrospective.md) agent instead.
 - Mapping where automated judgment is safe: use [`world-model-diagnostic`](world-model-diagnostic.md).
 
