@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 from typing import TYPE_CHECKING
 
 import pytest
@@ -29,3 +30,19 @@ def mock_stdin(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
         monkeypatch.setattr("sys.stdin", io.StringIO(content))
 
     return _mock_stdin
+
+
+# DEBUG-7973 (revert before merge): surface failing node IDs as check
+# annotations. The Harden Runner post step buries pytest output beyond the
+# log tail APIs, so the summary hook re-emits the verdict where it stays
+# readable. Gated on WINDOWS_TEST_FILES: only the Windows lane sets it.
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    if os.environ.get("WINDOWS_TEST_FILES") is None:
+        return
+    failed = []
+    for category in ("failed", "error"):
+        failed.extend(terminalreporter.stats.get(category, []))
+    if failed:
+        names = " | ".join(report.nodeid.replace("::", "#") for report in failed[:30])
+        print(f"::error::windows-lane failures: {names[:2000]}")
+    print(f"::warning::windows-lane exit={exitstatus}")
