@@ -55,6 +55,23 @@ _PS51_GAPS = ("&&", "||", "??")
 # which is the home jump this file guards against. `$(` opens a
 # subexpression, so the pattern leaves it alone.
 _BARE_PS_VARIABLE = re.compile(r"\$(?:\{(?!env:)[^}]*\}|(?!env:)[A-Za-z_])")
+
+
+def _slash(text: str) -> str:
+    """Collapse separator runs so Windows and POSIX stderr compare the same.
+
+    CPython doubles each separator inside ``can't open file '...'`` (run
+    30878223824, pinned by ``TestSeparatorNormalization`` in
+    ``tests/build_scripts/test_generate_hooks_runtime_contract.py``; this
+    module met the same shape on run 46952544904). A raw ``home in stderr``
+    check fails on Windows for a reason outside the contract under test.
+
+    Returns:
+        The text with every backslash run replaced by one forward slash.
+    """
+    return re.sub(r"\\+", "/", text)
+
+
 _RECALL_PROMPT = "how does claude hook group dispatch work"
 _SHELL_ENV_VAR = "HOOK_POWERSHELL_UNDER_TEST"
 _CLOUD_VARS = ("COPILOT_AGENT_PROMPT", "GITHUB_COPILOT_API_TOKEN")
@@ -365,11 +382,39 @@ def test_posix_command_fails_open_under_powershell(tmp_path):
         pytest.fail(f"{label} sh anchor unexpectedly resolved under PowerShell")
     if "can't open file" not in result.stderr:
         pytest.fail(f"{label} failure misses the signature: {result.stderr}")
-    home = str(Path.home()).lower()
-    if home not in result.stderr.lower():
+    home = _slash(str(Path.home())).lower()
+    if home not in _slash(result.stderr).lower():
         pytest.fail(f"{label} failure is not home anchored: {result.stderr}")
     if ".claude" not in result.stderr:
         pytest.fail(f"{label} failure names no hooks path: {result.stderr}")
+
+
+@pytest.mark.unit
+def test_home_check_matches_the_observed_windows_stderr():
+    """The verbatim Windows failure from run 46952544904, as a regression test.
+
+    The interpreter prefix carries single separators and the quoted path
+    carries doubled ones. The home comparison must normalize both sides or
+    the negative control fails on Windows while every POSIX run stays green.
+    """
+    stderr = (
+        r"C:\hostedtoolcache\windows\Python\3.15.2\x64\python3.exe: "
+        r"can't open file 'C:\\Users\\runneradmin\\.claude\\hooks"
+        r"\\UserPromptSubmit\\invoke_memory_recall.py': "
+        "[Errno 2] No such file or directory\n"
+    )
+    home = _slash(r"C:\Users\runneradmin").lower()
+    if home not in _slash(stderr).lower():
+        pytest.fail(f"normalized home misses the observed stderr: {stderr!r}")
+
+
+@pytest.mark.unit
+def test_home_check_rejects_a_path_it_does_not_name():
+    """Guard the guard: normalization must not make everything match."""
+    stderr = r"can't open file 'C:\\Users\\runneradmin\\.claude\\hooks\\x.py'"
+    elsewhere = _slash(r"C:\Users\someone-else").lower()
+    if elsewhere in _slash(stderr).lower():
+        pytest.fail(f"normalized home matched a foreign path: {stderr!r}")
 
 
 @pytest.mark.unit
