@@ -282,9 +282,35 @@ def test_powershell_twins_run_from_a_foreign_cwd(event, label, hook, tmp_path):
         pytest.fail(f"{label} twin missed its script: {result.stderr}")
 
 
+def _imports_frontmatter(interpreter: str) -> bool:
+    """True when one interpreter imports the recall parser dependency.
+
+    Returns:
+        True when `import frontmatter` exits cleanly there.
+    """
+    probe = run_command([interpreter, "-c", "import frontmatter"], timeout=60)
+    return probe.returncode == 0
+
+
+def _recall_mechanism_ready() -> bool:
+    """True when recall can reach its parser on this box.
+
+    Returns:
+        True when a project venv interpreter exists for the hook reexec,
+        or the twin interpreter already imports frontmatter.
+    """
+    venv = REPO_ROOT / ".venv"
+    candidates = (venv / "bin" / "python", venv / "Scripts" / "python.exe")
+    venv_ready = any(candidate.is_file() for candidate in candidates)
+    interpreter = shutil.which("python")
+    return venv_ready or (interpreter is not None and _imports_frontmatter(interpreter))
+
+
 @pytest.mark.unit
 def test_recall_twin_emits_memory_context(tmp_path):
     """The recall twin returns context through PowerShell like the sh twin."""
+    if not _recall_mechanism_ready():
+        pytest.skip("recall needs frontmatter or a project .venv; neither is here")
     case = next(case for case in _CASES if case[0] == "UserPromptSubmit")
     event, label, hook = case
     exe = _shell_exe()
@@ -313,11 +339,12 @@ def test_posix_command_fails_open_under_powershell(tmp_path):
         pytest.skip("the reported failure shape needs &&, which is pwsh-only")
     _require_shell(exe)
     probe = run_command(
-        [exe, "-NoProfile", "-NonInteractive", "-Command", "Get-Command python3"],
+        [exe, "-NoProfile", "-NonInteractive", "-Command", "python3 -c \"print('probe-ok')\""],
         timeout=60,
     )
-    if probe.returncode != 0:
-        pytest.skip("python3 is not on PATH, so the sh shape cannot reach the script")
+    usable = probe.returncode == 0 and "probe-ok" in probe.stdout
+    if not usable:
+        pytest.skip("python3 cannot run here, so the sh shape cannot reach the script")
     case = next(case for case in _CASES if case[0] == "UserPromptSubmit")
     event, label, hook = case
     userland = tmp_path / "userland"
