@@ -1,6 +1,6 @@
 """Hash the plugin tree and one agent file at one git ref, for the agent evidence check.
 
-The rows and digests here are the ones ``_skillopt_agent_surface`` writes in the working tree
+The rows and digests here are the ones ``_skillopt_evidence_receipt.surface_hashes`` writes
 (ADR-057 Amendment 2026-12-01 item 3). ``test_the_surface_hash_matches_the_writer`` and
 ``test_the_tree_hash_matches_the_writer`` in ``tests/validation/test_agent_rewrite_gate.py``
 fail when they differ.

@@ -252,7 +252,9 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
         return problems
     results_dir = f"{ctx.subject.evidence_root}/{name}/"
     passes, load_problems = _load_passes(ctx, results_dir)
-    problems += load_problems + aggregate_history(ctx, results_dir)
+    problems += load_problems
+    if not agent:
+        problems += aggregate_history(ctx, results_dir)
     expected = agent_expected(ctx, name, tree) if agent else _skill_expected(ctx, name, head, tree)
     problems += verify_passes(passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref))
     return problems
@@ -334,18 +336,21 @@ def _examine(
     """
     base, side = sides
     subject = ctx.subject
+    findings = []
+    if subject.kind == "agent":
+        results_dir = f"{subject.evidence_root}/{name}/"
+        findings = [f"{name}: {f}" for f in aggregate_history(ctx, results_dir)]
     errors = [e for e in (base.error, side.error, side.tools_error) if e and side.skill_md_path]
     if errors:
-        return [f"{name}: {e}" for e in errors], False
+        return findings + [f"{name}: {e}" for e in errors], False
     renamed = deleted
     if base.skill_md_path is not None:
         renamed = []
     if subject.kind == "agent" and lacks_case_tree(ctx, name, renamed_from=renamed):
         _log(f"agent {name} is not gated: {subject.cases_root}/{name}/ holds no case tree")
-        return [], False
-    findings = []
+        return findings, False
     if side.shape == "reference":
-        findings = [f"{name}: {f}" for f in reference_grant_findings(name, side.allowed_tools)]
+        findings += [f"{name}: {f}" for f in reference_grant_findings(name, side.allowed_tools)]
     reasons = _gate_or_skip(name, sides, paths, subject, deleted=deleted)
     if not reasons:
         _log(f"{subject.kind} {name} is not gated: no ADR-127 decision 7 trigger fired")

@@ -17,6 +17,7 @@ from tests.validation.test_agent_rewrite_gate import (
     AGENT_FILE,
     CASES,
     EDITED,
+    EVID,
     _run,
 )
 from tests.validation.test_agent_rewrite_gate import repo as agent_repo
@@ -82,6 +83,37 @@ def test_a_new_agent_beside_a_deleted_agent_with_no_cases_is_not_gated(
     commit(repo, "replace an agent that has no cases")
     code, out = _run(repo, capsys)
     if code != 0 or "agent fresh is not gated: evals/agents/fresh/ holds no case tree" not in out:
+        pytest.fail(f"exit {code}\n{out}")
+
+
+def test_agent_retirement_keeps_prior_evidence(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = f"{EVID}/old/receipt.json"
+    git(repo, "checkout", "-q", "main")
+    write(repo, path, "{}")
+    commit(repo, "historical fixture")
+    git(repo, "checkout", "-q", "feature")
+    git(repo, "merge", "--ff-only", "main")
+    git(repo, "rm", "-q", AGENT_FILE, path)
+    commit(repo, "retire agent and remove receipt")
+    code, out = _run(repo, capsys)
+    if code != 1 or "aggregates are append-only" not in out:
+        pytest.fail(f"exit {code}\n{out}")
+
+
+def test_existing_agent_can_gain_a_case_tree(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "main")
+    write(repo, "src/claude/agents/fresh.md", "fresh agent\n")
+    commit(repo, "add agent without cases")
+    git(repo, "checkout", "-q", "feature")
+    git(repo, "merge", "--ff-only", "main")
+    write(repo, "evals/agents/fresh/verdict-S1/prompt.md", "---\nname: fresh.verdict-S1\n---\nT.\n")
+    commit(repo, "add initial case tree")
+    code, out = _run(repo, capsys)
+    if code != 0 or "agent fresh is not gated" not in out:
         pytest.fail(f"exit {code}\n{out}")
 
 
