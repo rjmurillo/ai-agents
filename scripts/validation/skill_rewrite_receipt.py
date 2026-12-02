@@ -126,10 +126,14 @@ def headline(agg: dict[str, Any]) -> float | None:
     return sum(case_scores) / len(case_scores) if case_scores else None
 
 
-def _partial(agg: dict[str, Any]) -> bool | None:
+def _boolean_fields(record: Record, keys: tuple[str, ...]) -> list[bool]:
+    return [record[k] for k in keys if isinstance(record.get(k), bool)]
+
+
+def _partial(agg: Record) -> bool | None:
     """True when the adapter's ``skilloptPartial`` or the host ``partial`` is set, False when
     one is False and none is True, ``None`` when neither is a boolean."""
-    flags = [agg[k] for k in ("skilloptPartial", "partial") if isinstance(agg.get(k), bool)]
+    flags = _boolean_fields(agg, ("skilloptPartial", "partial"))
     return any(flags) if flags else None
 
 
@@ -155,7 +159,9 @@ def _explicit_scoring(graders: list[Record], expected: set[str]) -> bool:
         if isinstance(g, dict) and isinstance(g.get("name"), str) and g["name"]
     ]
     return len(names) == len(graders) == len(set(names)) and expected <= {
-        g["name"] for g in _scored_graders(graders) if not g.get("withOnly")
+        g["name"]
+        for g in _scored_graders(graders)
+        if not g.get("withOnly") and _boolean_fields(g, ("passed",))
     }
 
 

@@ -279,6 +279,16 @@ def test_security_agent_requires_genuine_runs(
         pytest.fail(f"exit {code}\n{out}")
 
 
+@pytest.mark.parametrize("outcome", [1, "unknown"])
+def test_security_agent_needs_a_boolean_outcome(repo: Path, outcome: Json) -> None:
+    receipt = importlib.import_module("skill_rewrite_receipt")
+    tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
+    extra: Json = {"graders": [{"name": "rx", "passed": outcome, "weight": 1, "scored": True}]}
+    _, problems = receipt.aggregate_stats(_agg(extra=extra), AGENT, tree, strict_scoring=True)
+    if not any("lacks explicit deterministic scoring evidence" in p for p in problems):
+        pytest.fail(f"invalid outcome was not refused: {problems}")
+
+
 def test_security_agent_refuses_an_advisory_only_case(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
