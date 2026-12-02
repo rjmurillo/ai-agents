@@ -214,17 +214,18 @@ def test_regular_files_requires_a_tracked_directory(repo: Path, path: str) -> No
         blobs.regular_files(blobs.Git(repo), "HEAD", f"{path}/")
 
 
-@pytest.mark.parametrize("path", ["missing", "src/claude/agents/qa.md"])
-def test_regular_inputs_requires_a_directory(repo: Path, path: str) -> None:
+def test_trust_root_requires_a_directory(tmp_path: Path) -> None:
+    write(tmp_path, "evals/agents/_trust", "file")
     with pytest.raises(ValueError, match="non-regular inputs"):
-        run._require_regular_inputs(repo, repo / path)
+        run.build_trust_root(tmp_path, tmp_path / "work")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
-def test_regular_inputs_rejects_a_linked_parent(repo: Path) -> None:
-    (repo / "linked").symlink_to(repo / "src", target_is_directory=True)
+def test_trust_root_rejects_a_linked_repo(repo: Path, tmp_path: Path) -> None:
+    linked = tmp_path / "linked"
+    linked.symlink_to(repo, target_is_directory=True)
     with pytest.raises(ValueError, match="non-regular inputs"):
-        run._require_regular_inputs(repo, repo / "linked/claude")
+        run.build_trust_root(linked, tmp_path / "work")
 
 
 def test_a_changed_case_since_the_read_is_refused_with_both_hashes(repo: Path) -> None:

@@ -161,10 +161,10 @@ def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None 
 def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> Path:
     """Scratch root with the trust cases and the probe agent selected in `settings.json`.
 
+    Reject non-regular inputs and an invalid scratch root.
+
     Returns:
         The scratch root.
-    Raises:
-        ValueError: Non-regular input or invalid scratch root.
     """
     trust = repo / "evals" / "agents" / "_trust"
     _require_regular_inputs(repo, trust)
