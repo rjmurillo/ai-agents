@@ -98,8 +98,13 @@ def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str]
         The scratch root.
 
     Raises:
-        ValueError: The scratch root already exists.
+        ValueError: The scratch root already exists or the plugin contains a non-regular input.
     """
+    plugin = repo / "src" / "claude"
+    nonregular = [p for p in plugin.rglob("*") if p.is_symlink() or not (p.is_file() or p.is_dir())]
+    if nonregular:
+        msg = f"agent plugin has non-regular inputs: {nonregular[:5]}"
+        raise ValueError(msg)
     # The shared builder raises `SkillOptError` here, which the runner does not report as a
     # config error. This check gives the documented exit code 2.
     if (work / "root").exists():

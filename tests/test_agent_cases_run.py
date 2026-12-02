@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -87,6 +88,18 @@ def test_root_selects_the_agent_and_stages_only_its_cases(tmp_path: Path) -> Non
         pytest.fail("critic cases were staged for the qa root")
     if (root / "evals/_trust").exists():
         pytest.fail("trust cases were staged for the qa root")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
+@pytest.mark.parametrize("trust", [False, True])
+def test_stager_refuses_nonregular_plugin_inputs(tmp_path: Path, trust: bool) -> None:
+    repo = _repo(tmp_path)
+    (repo / "src/claude/link.md").symlink_to(repo / "src/claude/agents/qa.md")
+    work = tmp_path / "work"
+    builder = run.build_trust_root if trust else run.build_agent_root
+    args = (repo, work) if trust else (repo, work, "qa")
+    with pytest.raises(ValueError, match="non-regular inputs"):
+        builder(*args)
 
 
 def test_only_keeps_the_named_cases(tmp_path: Path) -> None:

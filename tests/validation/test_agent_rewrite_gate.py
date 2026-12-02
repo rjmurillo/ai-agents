@@ -67,7 +67,7 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def _agg(stamp: int = 0) -> dict[str, Json]:
+def _agg(stamp: int = 0, runs: int = 3, *, extra: Json = None) -> dict[str, Json]:
     run: Json = {
         "graders": [
             {"name": "rx", "passed": True, "weight": 1, "scored": True},
@@ -75,7 +75,11 @@ def _agg(stamp: int = 0) -> dict[str, Json]:
         ]
     }
     cases: list[Json] = [
-        {"name": f"{AGENT}.verdict-S{i}", "arms": {"with": [run, run, run]}} for i in range(1, 9)
+        {
+            "name": f"{AGENT}.verdict-S{i}",
+            "arms": {"with": [run] * runs + ([extra] if extra else [])},
+        }
+        for i in range(1, 9)
     ]
     return {
         "schemaVersion": "1",
@@ -177,12 +181,11 @@ def test_the_tree_hash_matches_the_writer(repo: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
-def test_a_symlink_is_left_out_by_both(repo: Path) -> None:
+def test_the_gate_refuses_a_nonregular_plugin_input(repo: Path) -> None:
     (repo / "src/claude/skills/demo/link.md").symlink_to(repo / AGENT_FILE)
     commit(repo, "link")
-    mine = _tree(repo)
-    if mine != writer.surface_hashes(AGENT, None, str(repo / AGENT_FILE))[1]:
-        pytest.fail("the gate and the writer disagree about a symlink")
+    with pytest.raises(skills_mod.GitError, match="non-regular tracked inputs"):
+        _tree(repo)
 
 
 def test_an_agent_edit_keeps_the_tree_and_a_sibling_edit_moves_it(repo: Path) -> None:
@@ -227,6 +230,46 @@ def test_an_agent_edit_with_matching_evidence_passes(
     _evidence(repo)
     code, out = _run(repo, capsys)
     if code != 0 or "agent qa is gated" not in out:
+        pytest.fail(f"exit {code}\n{out}")
+
+
+@pytest.mark.parametrize("side", ["", "baseline", "candidate"])
+def test_security_agent_requires_genuine_runs(
+    repo: Path, capsys: pytest.CaptureFixture[str], side: str
+) -> None:
+    ids = [f"verdict-S{i}" for i in range(1, 9)]
+    write(repo, f"{CASES}/split.json", json.dumps({"tier": "security", "splits": {"all": ids}}))
+    commit(repo, "security tier")
+    _edit_agent(repo, EDITED)
+    for name, kind, surface in (
+        ("b", "baseline", _surface_of("qa agent\n")),
+        ("c", "candidate", _surface_of(EDITED)),
+    ):
+        agg = _agg(
+            0 if kind == "baseline" else 1, 5, extra={"aborted": True} if side == kind else None
+        )
+        _write_pass(repo, name, agg, _receipt(repo, agg, kind, surface))
+    commit(repo, "synthetic security evidence")
+    code, out = _run(repo, capsys)
+    if side:
+        if code != 1 or f"security tier has non-genuine runs in {side}" not in out:
+            pytest.fail(f"exit {code}\n{out}")
+    elif code != 0:
+        pytest.fail(f"exit {code}\n{out}")
+
+
+def test_security_agent_refuses_an_advisory_only_case(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_cases(repo, 9)
+    git(repo, "add", "--", CASES)
+    git(repo, "rm", "-f", f"{CASES}/verdict-S9/graders/rx.md")
+    ids = [f"verdict-S{i}" for i in range(1, 10)]
+    write(repo, f"{CASES}/split.json", json.dumps({"tier": "security", "splits": {"all": ids}}))
+    commit(repo, "security case without deterministic grader")
+    _edit_agent(repo, EDITED)
+    code, out = _run(repo, capsys)
+    if code != 1 or "security tier needs deterministic graders: verdict-S9" not in out:
         pytest.fail(f"exit {code}\n{out}")
 
 

@@ -239,6 +239,11 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
     if tree is None:
         return problems
     agent = ctx.subject.kind == "agent"
+    if agent and tree.tier == "security":
+        problems += [
+            f"security tier needs deterministic graders: {c}"
+            for c in sorted(set(tree.files) - set(tree.gated))
+        ]
     if agent and len(tree.gated) < MIN_GATED:
         problems.append(
             f"{ctx.subject.cases_root}/{name}/ holds {len(tree.gated)} gated cases, "

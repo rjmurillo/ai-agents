@@ -11,6 +11,7 @@ import json
 import re
 from typing import TYPE_CHECKING
 
+from skill_rewrite_blobs import regular_files
 from skill_rewrite_skills import Git, GitError
 
 if TYPE_CHECKING:
@@ -140,6 +141,7 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
         One entry per check; an empty entry is a check that passed.
     """
     dirty = _dirty(repo)
+    regular_files(Git(repo), "HEAD", "src/claude/")
     reasons = [f"uncommitted or untracked changes: {', '.join(sorted(dirty)[:5])}" if dirty else ""]
     reasons.append(_owner_read_problem(repo, trust=False))
     if trust:
@@ -180,6 +182,6 @@ def refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     """
     try:
         reasons = _refusal_reasons(repo, agent, trust=trust)
-    except ValueError as exc:
+    except (ValueError, GitError) as exc:
         return str(exc)
     return "; ".join(r for r in reasons if r)

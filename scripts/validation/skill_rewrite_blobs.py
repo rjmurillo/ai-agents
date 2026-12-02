@@ -15,18 +15,21 @@ _BATCH_HEADER_FIELDS = 3
 
 
 def regular_files(git: Git, ref: str, prefix: str) -> list[str]:
-    """Paths at *ref* under *prefix* whose mode is a regular file.
-
-    A symlink (120000) or a submodule (160000) is left out, as the receipt writer skips a
-    symlink in the working tree.
+    """Paths at *ref* under *prefix*, refusing non-regular agent plugin inputs.
 
     Returns:
         The regular file paths, in ``git ls-tree`` order.
+    Raises:
+        GitError: A tracked input is a symlink or a submodule.
     """
     out = git.run("ls-tree", "-r", "-z", ref, "--", prefix).stdout
     entries = filter(None, out.decode("utf-8", "replace").split("\0"))
-    rows = (e.partition("\t") for e in entries)
-    return [path for meta, _, path in rows if meta.split()[0].startswith("100")]
+    rows = [e.partition("\t") for e in entries]
+    nonregular = [path for meta, _, path in rows if not meta.split()[0].startswith("100")]
+    if nonregular:
+        msg = f"agent plugin has non-regular tracked inputs: {nonregular[:5]}"
+        raise GitError(msg)
+    return [path for _, _, path in rows]
 
 
 def sha256_of_files(git: Git, ref: str, paths: list[str]) -> dict[str, str]:

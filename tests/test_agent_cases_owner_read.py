@@ -169,6 +169,13 @@ def test_a_clean_tree_with_a_matching_read_is_not_refused(repo: Path) -> None:
         pytest.fail(f"refused a clean tree: {_refusal(repo)}")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
+def test_a_tracked_nonregular_plugin_input_is_refused(repo: Path) -> None:
+    (repo / "src/claude/link.md").symlink_to(repo / "src/claude/agents/qa.md")
+    commit(repo, "plugin link")
+    _expect_refused(_refusal(repo), "non-regular tracked inputs", "src/claude/link.md")
+
+
 def test_a_changed_case_since_the_read_is_refused_with_both_hashes(repo: Path) -> None:
     recorded = guard.read_hash(repo)[0]
     write(repo, f"{CASE}/prompt.md", "changed")

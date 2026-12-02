@@ -437,6 +437,13 @@ def verify_passes(
         f"pass {d.name}: {i}" for i in issues_d
     ]
     security = tree.tier == "security"
+    if expected.agent and security:
+        problems += [
+            f"security tier has non-genuine runs in {side}: {c}"
+            for side, stats in (("baseline", before), ("candidate", after))
+            for c, case in stats.items()
+            if any(kind != "genuine" and count for kind, count in case.classes)
+        ]
     required = SECURITY_RUNS if security else DEFAULT_RUNS
     problems += floor_findings(before, required)
     problems += compare(before, after, required, security)["reasons"]
