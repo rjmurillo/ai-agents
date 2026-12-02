@@ -21,8 +21,11 @@ def run_command(
     cwd: Path | None = None,
     env: dict[str, str] | None = None,
     timeout: int = 60,
+    stdin_text: str | None = None,
 ) -> CommandResult:
-    """Run ``args`` with captured text output. A non-zero exit does not raise.
+    """Run ``args`` with captured text output and optional stdin text.
+
+    A non-zero exit does not raise.
 
     Returns:
         The completed process, with ``stdout`` and ``stderr`` as text.
@@ -33,6 +36,7 @@ def run_command(
         env=env,
         capture_output=True,
         text=True,
+        input=stdin_text,
         encoding="utf-8",
         errors="replace",
         timeout=timeout,

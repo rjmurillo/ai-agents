@@ -77,6 +77,7 @@
                     {
                         "type": "command",
                         "command": "cd \"$CLAUDE_PROJECT_DIR\" && ./.claude/hooks/session-start.sh",
+                        "powershell": "if ($env:COPILOT_PROJECT_DIR) { Set-Location $env:COPILOT_PROJECT_DIR }; if (Get-Command bash -ErrorAction SilentlyContinue) { bash ./.claude/hooks/session-start.sh } else { [Console]::Error.WriteLine(\"session-start.sh skipped: bash not found\") }",
                         "timeout": 900,
                         "statusMessage": "Installing project dependencies (matches CI)"
                     }
@@ -87,6 +88,7 @@
                     {
                         "type": "command",
                         "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -u .claude/hooks/invoke_dispatch_claude.py --group sessionstart-1-context_loader",
+                        "powershell": "if ($env:COPILOT_PROJECT_DIR) { Set-Location $env:COPILOT_PROJECT_DIR }; python -u .claude/hooks/invoke_dispatch_claude.py --group sessionstart-1-context_loader",
                         "timeout": 125,
                         "statusMessage": "Running sessionstart-1-context_loader hooks (grouped, #3075)"
                     }
@@ -97,6 +99,7 @@
                     {
                         "type": "command",
                         "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -u .claude/hooks/invoke_dispatch_claude.py --group sessionstart-2-checkout_freshness",
+                        "powershell": "if ($env:COPILOT_PROJECT_DIR) { Set-Location $env:COPILOT_PROJECT_DIR }; python -u .claude/hooks/invoke_dispatch_claude.py --group sessionstart-2-checkout_freshness",
                         "timeout": 45,
                         "statusMessage": "Running sessionstart-2-checkout_freshness hooks (grouped, #4689)"
                     }
@@ -107,6 +110,7 @@
                     {
                         "type": "command",
                         "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -u .claude/hooks/invoke_dispatch_claude.py --group sessionstart-3-plugin_hook_drift",
+                        "powershell": "if ($env:COPILOT_PROJECT_DIR) { Set-Location $env:COPILOT_PROJECT_DIR }; python -u .claude/hooks/invoke_dispatch_claude.py --group sessionstart-3-plugin_hook_drift",
                         "timeout": 25,
                         "statusMessage": "Running sessionstart-3-plugin_hook_drift hooks (grouped, #5085)"
                     }
@@ -119,6 +123,7 @@
                     {
                         "type": "command",
                         "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -u .claude/hooks/UserPromptSubmit/invoke_memory_recall.py",
+                        "powershell": "if ($env:COPILOT_PROJECT_DIR) { Set-Location $env:COPILOT_PROJECT_DIR }; python -u .claude/hooks/UserPromptSubmit/invoke_memory_recall.py",
                         "timeout": 10,
                         "statusMessage": "Recalling relevant memories (#4011)"
                     }
@@ -131,6 +136,7 @@
                     {
                         "type": "command",
                         "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -u .claude/hooks/Stop/invoke_reflect_nudge.py || true",
+                        "powershell": "if ($env:COPILOT_PROJECT_DIR) { Set-Location $env:COPILOT_PROJECT_DIR }; python -u .claude/hooks/Stop/invoke_reflect_nudge.py; exit 0",
                         "timeout": 10,
                         "statusMessage": "Checking the session for unrecorded corrections (#5817)"
                     }
@@ -143,6 +149,7 @@
                     {
                         "type": "command",
                         "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -u .claude/hooks/SessionEnd/invoke_memory_reflection.py",
+                        "powershell": "if ($env:COPILOT_PROJECT_DIR) { Set-Location $env:COPILOT_PROJECT_DIR }; python -u .claude/hooks/SessionEnd/invoke_memory_reflection.py",
                         "timeout": 60,
                         "statusMessage": "Summarizing memory health (#4011)"
                     }
@@ -155,6 +162,7 @@
                     {
                         "type": "command",
                         "command": "cd \"$CLAUDE_PROJECT_DIR\" && python3 -u .claude/hooks/PreCompact/invoke_compact_checkpoint.py",
+                        "powershell": "if ($env:COPILOT_PROJECT_DIR) { Set-Location $env:COPILOT_PROJECT_DIR }; python -u .claude/hooks/PreCompact/invoke_compact_checkpoint.py",
                         "timeout": 30,
                         "statusMessage": "Checkpointing state before compaction (#1703)"
                     }
