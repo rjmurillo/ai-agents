@@ -102,6 +102,35 @@ def test_an_untracked_file_is_outside_the_tree(plugin: Path) -> None:
         pytest.fail("an untracked file changed skill_tree_sha256")
 
 
+def test_a_missing_tracked_input_refuses_the_agent_hash(plugin: Path) -> None:
+    sibling = _agent_file(plugin, "critic")
+    sibling.rename(sibling.with_suffix(".bak"))
+    with pytest.raises(SkillOptError, match="regular tracked inputs"):
+        _hashes(_agent_file(plugin))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
+def test_a_tracked_link_refuses_the_agent_hash(plugin: Path) -> None:
+    link = plugin / "agents/link.md"
+    link.symlink_to(_agent_file(plugin))
+    git(plugin, "add", "agents/link.md")
+    with pytest.raises(SkillOptError, match="regular tracked inputs"):
+        _hashes(_agent_file(plugin))
+
+
+def test_an_untracked_agent_refuses_the_hash(plugin: Path) -> None:
+    path = _agent_file(plugin, "new")
+    path.write_text("new agent", encoding="utf-8")
+    with pytest.raises(SkillOptError, match="regular tracked inputs"):
+        _hashes(path, "new")
+
+
+def test_agent_hash_needs_git(plugin: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", str(plugin / "missing"))
+    with pytest.raises(SkillOptError, match="regular tracked inputs"):
+        _hashes(_agent_file(plugin))
+
+
 def test_the_tree_is_the_digest_of_every_tracked_file_but_the_agent(plugin: Path) -> None:
     rows = [
         [rel, hashlib.sha256(text.encode("utf-8")).hexdigest()]

@@ -75,17 +75,17 @@ def normalize_aggregate(
     return out
 
 
-def _files(directory: Path) -> list[Path]:
+def _files(directory: Path, *, tracked_only: bool = False) -> list[Path]:
     try:
         listed = subprocess.run(
             ["git", "ls-files", "-z", "--", "."],
             cwd=directory, capture_output=True, check=True, timeout=30,
         ).stdout.decode("utf-8")  # fmt: skip
-        names = [n for n in listed.split("\0") if n]
-        if names:
-            return sorted(directory / n for n in names)
+        if listed or tracked_only:
+            return sorted(directory / n for n in listed.split("\0") if n)
     except (OSError, subprocess.SubprocessError):
-        pass
+        if tracked_only:
+            return []  # The caller rejects an agent absent from the tracked list.
     return sorted(p for p in directory.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
 
 
@@ -105,11 +105,8 @@ def skill_tree_sha256(skill_dir: Path) -> str:
 
 def prompt_surface_sha256(skill_dir: Path) -> str:
     """Hash SKILL.md and references/ only: the prose a model reads."""
-    files = []
-    for path in _files(skill_dir):
-        parts = path.relative_to(skill_dir).parts
-        if parts == ("SKILL.md",) or parts[0] == "references":
-            files.append(path)
+    root, refs = skill_dir / "SKILL.md", skill_dir / "references"
+    files = [p for p in _files(skill_dir) if p == root or p.is_relative_to(refs)]
     return _digest(skill_dir, files)
 
 
@@ -123,22 +120,26 @@ def surface_hashes(skill: str, skill_dir: str | None, agent_file: str | None) ->
     """
     if bool(skill_dir) == bool(agent_file):
         problem = "pass exactly one of --skill-dir or --agent-file"
-    elif skill_dir:
+        raise SkillOptError(problem)
+    if skill_dir:
         directory = Path(skill_dir)
         return prompt_surface_sha256(directory), skill_tree_sha256(directory)
-    else:
-        path = Path(os.path.normpath(Path(str(agent_file)).absolute()))
-        if not skill or Path(skill).name != skill:
-            problem = f"agent name {skill!r} is not a plain file name"
-        elif path.parts[-4:] != ("src", "claude", "agents", f"{skill}.md"):
-            problem = f"--agent-file must be src/claude/agents/{skill}.md, got {agent_file}"
-        elif not path.is_file() or path.is_symlink():
-            problem = f"--agent-file {agent_file} is not a regular file"
-        else:
-            plugin = path.parents[1]
-            files = [p for p in _files(plugin) if p != path]
-            return _digest(path.parent, [path]), _digest(plugin, files)
-    raise SkillOptError(problem)
+    path = Path(os.path.normpath(Path(str(agent_file)).absolute()))
+    if not skill or Path(skill).name != skill:
+        problem = f"agent name {skill!r} is not a plain file name"
+        raise SkillOptError(problem)
+    if path.parts[-4:] != ("src", "claude", "agents", f"{skill}.md"):
+        problem = f"--agent-file must be src/claude/agents/{skill}.md, got {agent_file}"
+        raise SkillOptError(problem)
+    plugin, repo = path.parents[1], path.parents[3]
+    files = _files(plugin, tracked_only=True)
+    if path not in files or any(
+        not p.is_file() or any(q.is_symlink() for q in (p, *p.parents) if q.is_relative_to(repo))
+        for p in files
+    ):
+        problem = "agent receipt needs regular tracked inputs: regular files only"
+        raise SkillOptError(problem)
+    return _digest(path.parent, [path]), _digest(plugin, [p for p in files if p != path])
 
 
 def build_receipt(fields: dict[str, Any]) -> dict[str, Any]:
