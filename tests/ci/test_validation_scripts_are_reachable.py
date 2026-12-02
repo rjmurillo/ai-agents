@@ -182,9 +182,19 @@ def _module_name(rel: str) -> str:
     return module.removesuffix(".__init__")
 
 
+def _literal_dynamic_imports(tree: ast.AST) -> set[str]:
+    return {
+        arg.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "importlib.import_module"
+        for arg in node.args[:1]
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+    }
+
+
 def _imported_modules(tree: ast.AST, caller: str) -> set[str]:
-    """Resolve import statements to in-repo module names."""
-    modules: set[str] = set()
+    """Resolve imports to in-repo module names."""
+    modules = _literal_dynamic_imports(tree)
     caller_module = _module_name(caller)
     package = caller_module if caller.endswith("/__init__.py") else caller_module.rpartition(".")[0]
     for node in ast.walk(tree):
@@ -203,12 +213,6 @@ def _imported_modules(tree: ast.AST, caller: str) -> set[str]:
             for alias in node.names:
                 if alias.name != "*":
                     modules.add(".".join(part for part in (base, alias.name) if part))
-        elif isinstance(node, ast.Call) and ast.unparse(node.func) == "importlib.import_module":
-            modules.update(
-                arg.value
-                for arg in node.args[:1]
-                if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
-            )
     return modules
 
 
@@ -742,12 +746,11 @@ class TestTheReachabilityProbeWorks:
         assert seen == {"a.py", "b.py", "c.py"}
 
     def test_an_import_is_resolved(self) -> None:
-        tree = ast.parse("from scripts.validation import pre_pr")
-        assert "scripts.validation.pre_pr" in _imported_modules(tree, "entry.py")
-
-    def test_literal_dynamic_import_is_resolved(self) -> None:
-        tree = ast.parse('importlib.import_module("actual_guard")\nimportlib.import_module(name)')
-        assert _imported_modules(tree, "entry.py") == {"actual_guard"}
+        tree = ast.parse(
+            'import scripts.validation.pre_pr\nimportlib.import_module("actual_guard")\n'
+            "importlib.import_module(name)"
+        )
+        assert _imported_modules(tree, "entry.py") == {"scripts.validation.pre_pr", "actual_guard"}
 
     def test_a_relative_import_is_resolved_from_the_caller(self) -> None:
         tree = ast.parse("from . import models")
