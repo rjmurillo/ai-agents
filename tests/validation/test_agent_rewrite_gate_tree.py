@@ -63,14 +63,14 @@ def test_a_new_agent_with_no_tree_at_either_ref_and_no_deletion_is_not_gated(
         pytest.fail(f"exit {code}\n{out}")
 
 
-def test_a_new_agent_with_a_case_tree_and_no_deletion_is_not_gated(
+def test_a_new_agent_with_a_case_tree_and_no_deletion_is_gated(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     write(repo, "src/claude/agents/fresh.md", "fresh agent\n")
     write(repo, "evals/agents/fresh/verdict-S1/prompt.md", "---\nname: fresh.verdict-S1\n---\nT.\n")
     commit(repo, "add an agent with cases")
     code, out = _run(repo, capsys)
-    if code != 0 or "agent fresh is new; it has no base to hold against" not in out:
+    if code != 1 or "agent fresh is gated:" not in out:
         pytest.fail(f"exit {code}\n{out}")
 
 

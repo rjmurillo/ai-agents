@@ -305,11 +305,11 @@ def _gate_or_skip(
     if side.skill_md_path is None:
         _log(f"{kind} {name} is deleted; nothing to evaluate")
         return []
-    if base.skill_md_path is None and not deleted:
+    if base.skill_md_path is None and not deleted and kind == "skill":
         _log(f"{kind} {name} is new; it has no base to hold against")
         return []
     reasons = gate_reasons(name, base, side, paths, subject)
-    if base.skill_md_path is None:
+    if base.skill_md_path is None and deleted:
         reasons.append(f"a new {kind} lands beside a deleted one, so it may be a rename")
     return reasons
 
