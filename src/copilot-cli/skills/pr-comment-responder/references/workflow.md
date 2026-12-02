@@ -41,9 +41,10 @@ steps and does not restate the full mapping.
 | 1.2 | `get_pr_reviewers.py` | Union of `get_reviews`, `get_review_comments`, `get_comments`, and `get`. |
 | 1.4 | `check_pr_live_state.py` | No single call. Read `get` for state, merged flag, and head SHA, derive the verdict, and record it as derived. |
 | 2.1 | `add_comment_reaction.py` | `add_issue_comment` with `reaction` and `comment_id`, one call per comment. Confirm each comment belongs to this PR and its thread is unresolved from the read you just made. |
-| 5, 6 | `add_pr_review_thread_reply.py` | `add_reply_to_pull_request_comment` with the thread's root review-comment id. Check ownership and `isResolved` yourself first. |
+| 5, 6, 8.2 | `add_pr_review_thread_reply.py` | For a reply, use `add_reply_to_pull_request_comment` with the thread's root review-comment ID after the live-thread write gate. For guarded resolution, leave the thread open if the transport cannot enforce the PR identity and auto-merge guards. |
+| 8.2 | `get_thread_by_id.py` | Use `get_review_comments` for the live thread and its latest reply. If pagination, thread identity, or reply metadata cannot be verified, skip the write. |
 | 5 | `post_pr_comment_reply.py` | `add_reply_to_pull_request_comment` for a review comment, `add_issue_comment` for a PR-level reply. |
-| 6, 8.2 | `resolve_pr_review_thread.py` | `resolve_review_thread`, one thread per call. Count what you resolved. |
+| 6, 8.2 | `resolve_pr_review_thread.py` | Do not use an unguarded `resolve_review_thread` as a fallback. Resolve one verified thread only when the transport can satisfy the live-thread write gate and auto-merge guard. |
 | SKILL.md Phase 0 | `cluster_threads.py` | Fetch with `get_review_comments`, write one object per unresolved thread (`thread_id`, `path`, `first_comment_body`) to a repository-relative JSON file, and run the script with `--threads-file`. The clustering stays scripted; only the fetch changes. |
 | Gate 4, Gate 5, 8.2 | `get_pr_review_threads.py` and the inline `gh api graphql` unresolved counts | `get_review_comments`, paged to the end, counting threads whose `isResolved` is false. A truncated read is an incomplete count, not zero. |
 | 8.4 | `get_pr_checks.py`, `triage_red_check.py` | `get_check_runs` paged to the end, latest run per context name, plus `get` for merge state. The required-context set cannot be read, so report checks and merge state and never emit a PASS. `triage_red_check.py` compares the PR run with recent base-branch runs. Read the base branch's check runs with `get_check_runs` on its head SHA; when you cannot, record the triage verdict as UNKNOWN and attribute nothing to the base branch. |
@@ -219,26 +220,30 @@ returns `Data.action=SKIP` without mutation.
 
 ## Phase 2: Comment Map Generation
 
-### Step 2.1: Acknowledge All Comments (Batch)
+### Step 2.1: Record an Acknowledgment Outcome for Each Comment
+
+For each review comment, check the live thread and latest reply before a
+single authorized reaction. Skip if verification is unavailable. Append one
+`reaction eyes review <id> applied` or `reaction eyes review <id> skipped <reason>`
+line to the PR comment log per ID. An intentional skip is an acknowledgment
+outcome, not a reaction. Do not log a failed call as either outcome.
+
+For one completed review acknowledgment, set `id` and `outcome` from that
+comment's result, then append:
+
+```bash
+PR_COMMENT_LOG=".project-toolkit/pr-comments/PR-[number]/session.log"
+printf 'reaction eyes review %s %s\n' "$id" "$outcome" >> "$PR_COMMENT_LOG"
+```
 
 ```bash
 
-# Review and issue comments use different endpoints. Keep the batches separate.
+# Review reactions are handled one at a time above. Batch only issue comments.
 comments=$( ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_review_comments.py --pull-request [number] --include-issue-comments; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) )
-review_ids=$(echo "$comments" | jq -r '.Comments[] | select(.CommentType == "Review") | .Id')
 issue_ids=$(echo "$comments" | jq -r '.Comments[] | select(.CommentType == "Issue") | .Id')
 
-# Review reactions requery each target thread and reject resolved, missing,
-# or wrong-PR comments before mutation.
 # Gate 0 created this log. Gate 1 counts its `reaction eyes` records.
 PR_COMMENT_LOG=".project-toolkit/pr-comments/PR-[number]/session.log"
-
-if [ -n "$review_ids" ]; then
-  ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/reactions/add_comment_reaction.py --pull-request [number] --comment-id $review_ids --reaction eyes; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) || exit 1
-  for id in $review_ids; do
-    printf 'reaction eyes review %s\n' "$id" >> "$PR_COMMENT_LOG"
-  done
-fi
 
 if [ -n "$issue_ids" ]; then
   ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/reactions/add_comment_reaction.py --comment-type issue --comment-id $issue_ids --reaction eyes; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) || exit 1

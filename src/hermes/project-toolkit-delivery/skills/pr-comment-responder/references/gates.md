@@ -203,10 +203,9 @@ loaded handoff.
 
 ## Gate 1: Acknowledgment Verification
 
-**After Phase 2**: Verify eyes reaction count equals total comment count. A comment the
-reaction helper skipped by its live-state gate (resolved, missing, or wrong PR) is still
-recorded by Step 2.1, because the helper exits 0 only when every id was reacted or
-deliberately skipped.
+**After Phase 2**: Verify the acknowledgment outcome count equals the total
+comment count. `reaction eyes` records include successful reactions and
+intentional skips recorded by Step 2.1. A failed call does not count.
 
 ```bash
 REACTIONS_ADDED=$(cat .project-toolkit/pr-comments/PR-[number]/session.log | grep -c "reaction.*eyes")
@@ -227,7 +226,7 @@ esac
 COMMENT_COUNT=$TOTAL_COMMENTS
 
 if [ "$REACTIONS_ADDED" -ne "$COMMENT_COUNT" ]; then
-  echo "[BLOCKED] Reactions: $REACTIONS_ADDED != Comments: $COMMENT_COUNT"
+  echo "[BLOCKED] Acknowledgment outcomes: $REACTIONS_ADDED != Comments: $COMMENT_COUNT"
   exit 1
 fi
 ```
@@ -560,18 +559,20 @@ fi
 
 ### Phase 8.2: Conversation Resolution
 
-```bash
+The responder's live-thread write gate still applies. Read the thread and
+latest reply for each resolution. On GitHub, after you verify that the latest
+reply suffices, pass its `node_id` and `updated_at` from `get_thread_by_id.py`
+and the captured PR identity to the single-thread resolver. Use the same
+path for a reply just posted, edited, or reused. The resolver posts no reply.
+Its final read must confirm the same latest reply and that auto-merge is off.
 
-# Resolve all threads for a PR
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/get_pr_review_threads.py --pull-request [number] --unresolved-only; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 ) | \
-  jq -r '.threads[].thread_id' | while read tid; do
-    ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/resolve_pr_review_thread.py --expected-pull-request [number] --thread-id "$tid"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
-  done
+```bash
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/pr/add_pr_review_thread_reply.py --pull-request [number] --thread-id [thread-id] --expected-head-sha [head-sha] --expected-base-ref [base-ref] --expected-base-sha [base-sha] --resolve-existing-reply [comment-node-id] [updated-at]; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
-Each single-thread resolve requeries the target after the PR-level gate.
-`Data.action=SKIP` means the thread is resolved, missing, or belongs to another
-PR. Do not retry a safe skip with a lower-level mutation.
+Check `Data.thread_resolved` and read the live state to verify the result.
+If the resolver skips and the thread remains open, record the blocker. Do
+not retry a safe skip with a lower-level mutation.
 
 ### Phase 8.3: Re-check for New Comments
 

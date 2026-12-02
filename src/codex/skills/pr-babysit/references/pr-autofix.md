@@ -870,14 +870,23 @@ returns `ESCALATE`, stop and hand off instead of requesting another review.
 
 - **Thread resolution**: Verify the reply with a fresh read. Resolve only
   under separate authority, after checking the live thread and latest reply
-  again. The resolution path must keep the PR identity guard and prevent
-  resolution from triggering armed auto-merge before the completion gate.
-  `add_pr_review_thread_reply.py --resolve` combines writes; do not use it
-  when it cannot check the latest reply before resolution. The standalone
-  resolver does not supply the auto-merge guard. If no path satisfies both
-  gates, leave the thread open and report the blocker. Verify any resolution.
-  When an error reports `reply_posted=true`, do not retry publication.
-- **Armed auto-merge + final thread**: `add_pr_review_thread_reply.py --resolve` holds the guard; the standalone resolver has no auto-merge guard. Never resolve that thread outside this script. If the combined helper cannot meet the live-thread gate, leave the thread open and hand off without retrying the reply.
+  again. Use the verified latest reply's `node_id` and `updated_at` from
+  `get_thread_by_id.py`. This second
+  invocation posts no reply and retains the auto-merge guard.
+
+  ```bash
+  run_pr_mutation_if_live python3 "$SCRIPTS_DIR/add_pr_review_thread_reply.py" \
+      --pull-request "$PR" --thread-id "$THREAD_ID" \
+      --resolve-existing-reply "$LATEST_REPLY_NODE_ID" "$LATEST_REPLY_UPDATED_AT" \
+      --expected-head-sha "$EXPECTED_HEAD_SHA" \
+      --expected-base-ref "$EXPECTED_BASE_REF" \
+      --expected-base-sha "$EXPECTED_BASE_SHA"
+  ```
+
+  Verify `Data.thread_resolved` against live state. If the thread remains
+  open, report the blocker. When an error reports `reply_posted=true`, do
+  not retry publication.
+- **Armed auto-merge + final thread**: The standalone resolver has no auto-merge guard. Never resolve that thread outside this script. If the guarded command cannot confirm resolution, hand off without retrying the reply.
 - **Session validation failure**: Hand-edit the log to satisfy the session-log schema, then re-validate it.
 
 ## Force-Push Safety

@@ -5,7 +5,7 @@
 Posts a reply to a review thread using the thread ID (PRRT_...) rather than
 comment ID. Required for proper thread management with branch protection rules.
 
-Optionally resolves the thread after posting the reply.
+Optionally resolves after posting, or resolves an existing reply without reposting.
 
 With --dry-run, it reads the thread and applies the same guards, then reports
 the reply (and the resolve, with --resolve) it would make. It posts, resolves,
@@ -82,6 +82,9 @@ query($threadId: ID!) {
         ... on PullRequestReviewThread {
             id
             isResolved
+            comments(last: 1) {
+                nodes { id updatedAt }
+            }
             pullRequest {
                 number
                 state
@@ -162,6 +165,12 @@ def build_parser() -> argparse.ArgumentParser:
     body_group = parser.add_mutually_exclusive_group(required=True)
     body_group.add_argument("--body", help="Reply text (inline)")
     body_group.add_argument("--body-file", help="Path to file containing reply")
+    body_group.add_argument(
+        "--resolve-existing-reply",
+        nargs=2,
+        metavar=("COMMENT_NODE_ID", "UPDATED_AT"),
+        help="Resolve without posting, only if the verified reply is still latest and unchanged",
+    )
     add_output_format_arg(parser)
     return parser
 
@@ -198,6 +207,9 @@ def _thread_decision(
     thread_id: str,
     expected_pull_request: int | None,
     expected_identity: dict[str, str] | None = None,
+    expected_reply: list[str] | None = None,
+    *,
+    require_unarmed: bool = False,
 ) -> tuple[str, str]:
     thread = query_thread_state(thread_id)
     if thread is None:
@@ -214,12 +226,27 @@ def _thread_decision(
     )
     if mismatches:
         return "STALE", f"pull_request_identity_changed: {', '.join(mismatches)}"
+    if expected_reply is not None:
+        if thread.get("id") != thread_id or thread.get("isResolved") is not False:
+            return "SKIP", "thread_state_unavailable"
+        if not isinstance(pull_request, dict) or pull_request.get("state") != "OPEN":
+            return "SKIP", "pull_request_not_open"
+        if require_unarmed and (
+            "autoMergeRequest" not in pull_request or pull_request["autoMergeRequest"] is not None
+        ):
+            return "SKIP", "auto_merge_armed_or_unavailable"
+        comments = thread.get("comments")
+        reply_id, updated_at = expected_reply
+        if not isinstance(comments, dict) or comments.get("nodes") != [
+            {"id": reply_id, "updatedAt": updated_at}
+        ]:
+            return "SKIP", "latest_reply_changed_or_unavailable"
     return "ACT", "thread_unresolved"
 
 
 def _guard_auto_merge_before_resolution(
     args: argparse.Namespace,
-    comment: dict[str, Any],
+    comment: dict[str, Any] | None,
     fmt: str,
     expected_identity: dict[str, str] | None,
 ) -> dict[str, Any]:
@@ -239,7 +266,7 @@ def _guard_auto_merge_before_resolution(
         return result
     except RuntimeError as exc:
         _resolve_reply_error(
-            f"Thread reply posted but auto-merge guard failed; thread left unresolved: {exc}",
+            f"Auto-merge guard failed; thread left unresolved: {exc}",
             3,
             "ApiError",
             "auto_merge_guard_failed",
@@ -416,10 +443,11 @@ def _post_reply(
 
 def _resolve_after_reply(
     args: argparse.Namespace,
-    comment: dict[str, Any],
+    comment: dict[str, Any] | None,
     fmt: str,
 ) -> tuple[dict[str, object], int]:
-    if not args.resolve:
+    expected_reply = args.resolve_existing_reply
+    if not args.resolve and expected_reply is None:
         return {
             "thread_resolved": False,
             "resolve_action": "SKIP",
@@ -427,10 +455,12 @@ def _resolve_after_reply(
         }, 0
     expected_identity = _expected_identity(args)
     try:
-        action, reason = _thread_decision(args.thread_id, args.pull_request, expected_identity)
+        action, reason = _thread_decision(
+            args.thread_id, args.pull_request, expected_identity, expected_reply
+        )
     except RuntimeError as exc:
         return _resolve_reply_error(
-            f"Reply posted but failed to requery thread before resolve: {exc}",
+            f"Failed to requery thread before resolve: {exc}",
             3,
             "ApiError",
             "resolve_state_query_failed",
@@ -446,13 +476,34 @@ def _resolve_after_reply(
             "resolve_action": action,
             "resolve_reason": reason,
         }, 0
+    if args.dry_run:
+        return {
+            "thread_resolved": False,
+            "resolve_action": "would_resolve",
+            "resolve_reason": reason,
+        }, 0
 
     auto_merge_guard = _guard_auto_merge_before_resolution(args, comment, fmt, expected_identity)
     try:
+        if expected_reply is not None:
+            action, reason = _thread_decision(
+                args.thread_id,
+                args.pull_request,
+                expected_identity,
+                expected_reply,
+                require_unarmed=True,
+            )
+            if action != "ACT":
+                return {
+                    "thread_resolved": reason == "thread_resolved",
+                    "resolve_action": "SKIP",
+                    "resolve_reason": reason,
+                    "auto_merge_guard": auto_merge_guard,
+                }, 0
         thread_resolved = _resolve_thread_after_reply(args.thread_id)
     except RuntimeError as exc:
         return _resolve_reply_error(
-            f"Reply posted but failed to resolve thread: {exc}",
+            f"Failed to resolve thread: {exc}",
             3,
             "ApiError",
             "resolve_failed",
@@ -468,7 +519,7 @@ def _resolve_after_reply(
             "auto_merge_guard": auto_merge_guard,
         }, 0
     return _resolve_reply_error(
-        "Reply posted but the thread remains unresolved",
+        "The thread remains unresolved",
         1,
         "VerificationFailed",
         "resolve_not_confirmed",
@@ -484,16 +535,21 @@ def _resolve_reply_error(
     error_type: str,
     reason: str,
     args: argparse.Namespace,
-    comment: dict[str, Any],
+    comment: dict[str, Any] | None,
     fmt: str,
 ) -> tuple[dict[str, object], int]:
+    state = (
+        _reply_posted_state(args, comment)
+        if comment is not None
+        else {"reply_posted": False, "thread_resolved": False, "thread_id": args.thread_id}
+    )
     write_skill_error(
         message,
         code,
         error_type=error_type,
         output_format=fmt,
         script_name="add_pr_review_thread_reply.py",
-        extra={"action": "ACT", "reason": reason, **_reply_posted_state(args, comment)},
+        extra={"action": "ACT" if comment is not None else "SKIP", "reason": reason, **state},
     )
     return {}, code
 
@@ -503,6 +559,21 @@ def _validate_args(args: argparse.Namespace) -> str:
         error_and_exit("Invalid ThreadId format. Expected PRRT_... format.", 2)
     if args.pull_request is not None and args.pull_request <= 0:
         error_and_exit("Pull request number must be positive.", 2)
+    if args.resolve_existing_reply is not None:
+        if not all(value.strip() for value in args.resolve_existing_reply) or not all(
+            (
+                args.pull_request,
+                args.expected_head_sha,
+                args.expected_base_ref,
+                args.expected_base_sha,
+            )
+        ):
+            error_and_exit(
+                "--resolve-existing-reply requires a comment node ID and update time, --pull-request, "
+                "--expected-head-sha, --expected-base-ref, and --expected-base-sha.",
+                2,
+            )
+        return ""
     if args.resolve and _expected_identity(args) is None:
         error_and_exit(
             "--resolve requires at least one of --expected-head-sha, "
@@ -521,6 +592,23 @@ def main(argv: list[str] | None = None) -> int:
     fmt = get_output_format(args.output_format)
     body = _validate_args(args)
     assert_gh_authenticated()
+
+    if args.resolve_existing_reply is not None:
+        resolution, code = _resolve_after_reply(args, None, fmt)
+        if not code:
+            write_skill_output(
+                {
+                    "action": resolution["resolve_action"],
+                    "thread_id": args.thread_id,
+                    "reply_posted": False,
+                    **({"dryRun": True} if args.dry_run else {}),
+                    **resolution,
+                },
+                output_format=fmt,
+                human_summary=f"{resolution['resolve_action']}: {resolution['resolve_reason']}",
+                script_name="add_pr_review_thread_reply.py",
+            )
+        return code
 
     gate_code = _initial_thread_gate(args, fmt)
     if gate_code is not None:

@@ -36,8 +36,8 @@ The skill reads the PR number from your prompt. It accepts `PR 1234`, `PR #1234`
 ## What you get
 
 - A comment map at `.project-toolkit/pr-comments/PR-[N]/comments.md` and a task list, `tasks.md`, beside it.
-- An in-thread reply or an explicit skip for each comment. React only when
-  the operation is supported and authorized.
+- An in-thread reply or an explicit skip for each comment. React only after
+  checking the live thread, and only when supported and authorized.
 - A terminal status on every comment:
 
 | Status | Meaning |
@@ -49,7 +49,9 @@ The skill reads the PR number from your prompt. It accepts `PR 1234`, `PR #1234`
 
 The table in [`references/gates.md`](../../src/claude/skills/pr-comment-responder/references/gates.md) is the only definition of these statuses.
 
-The run ends only when every comment has a status, CI checks pass, all threads are resolved, commits are pushed, and no new comments arrived after a 45-second wait.
+A response report can leave threads open and name the blocked operations.
+That report is not a merge-ready verdict. The GitHub completion gate also
+requires green CI, resolved threads, pushed commits, and a quiet recheck.
 
 With several PRs or a merge verdict, you also get a summary table with one row per PR, in the format set by `pr-review-config.yaml`, and one completion-gate verdict per PR.
 

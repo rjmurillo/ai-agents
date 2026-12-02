@@ -714,7 +714,8 @@ def test_workflow_reference_names_both_artifacts(path: Path) -> None:
 
 REACTION_LOG_PATH = ".project-toolkit/pr-comments/PR-[number]/session.log"
 REACTION_RECORD_PATTERN = re.compile(
-    r"printf 'reaction eyes (review|issue) %s\\n' \"\$id\" >> \"\$PR_COMMENT_LOG\""
+    r"printf 'reaction eyes (review|issue) %s(?: %s)?\\n' "
+    r"\"\$id\"(?: \"\$outcome\")? >> \"\$PR_COMMENT_LOG\""
 )
 
 
@@ -743,6 +744,7 @@ def test_step_two_one_records_both_comment_kinds_in_the_log_gate_one_reads(path:
     gates_text = (path.parent / "gates.md").read_text(encoding="utf-8")
 
     assert _step_two_one_kinds(workflow_text) == {"review", "issue"}, _carrier_id(path)
+    assert "`reaction eyes review <id> skipped <reason>`" in workflow_text
     assert _gate_zero_creates_log(gates_text), f"{_carrier_id(path)} Gate 0 never creates the log"
     assert _gate_one_reads_log(gates_text), f"{_carrier_id(path)} Gate 1 reads a different log"
 
