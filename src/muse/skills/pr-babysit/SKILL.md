@@ -62,12 +62,12 @@ routes below. For Azure DevOps, Bitbucket, or another provider, use the
 authorized integration for that host. Do not pass its PR to a GitHub helper.
 
 For a non-GitHub PR, read the current source revision, required checks, merge
-state, and review threads. Handle existing events first. If the integration
-offers a watcher for that provider, use one watcher for the exact PR and
-re-read live state on each wake. Otherwise return the snapshot and say that
-watching is unavailable. An unavailable check or unreadable thread is unknown,
-not green. The scripted watcher, multi-PR automation, and merge procedure below
-are GitHub-specific; do not substitute them for missing provider capabilities.
+state, and review threads. In read-only mode, return the snapshot without
+acting. Otherwise handle only authorized events. Start one watcher only if
+requested and supported for the exact PR; re-read live state on each wake.
+If watching is unavailable, return the snapshot and say so. An unavailable
+check or unreadable thread is unknown, not green. The scripted watcher,
+multi-PR automation, and merge procedure below are GitHub-specific.
 
 ## Triggers
 
@@ -84,6 +84,11 @@ gates run only when you read all of it. Do not summarize it from memory. On
 these routes, write nothing to a PR before Phase 0 and the live-state gate in
 that reference have run. A write is a reply, a thread resolution, an
 auto-merge arm, a merge, or a push.
+
+The responder's live-thread write gate also applies to every folded
+`pr-autofix` route, before any helper call that writes a thread. Keep the
+auto-merge guard in the reference. If that path cannot honor both gates,
+leave the thread open and report the blocker.
 
 | Request | Route |
 |---------|-------|

@@ -97,6 +97,9 @@ The merge path depends on state:
 
 ### Watcher choices
 
+The commands below are for GitHub. For another provider, use its authorized
+watcher when requested and available; otherwise return a snapshot.
+
 - In T3 Code, call `watch_pull_request` with the full PR URL and end your turn. Only the thread that owns the PR watches it. Call `unwatch_pull_request` before you hand off. The tool reports conflicts, not BEHIND, so check BEHIND yourself.
 - On other hosts, run `pr_wait.py` under the host's background-run tool. In Claude Code that is `Monitor` with `timeout_ms: 1800000`. On a host that cannot stream lines, use `--until any-change` so each event ends the run.
 - Never write your own `sleep` loop. Never run two watchers on one PR.

@@ -36,7 +36,8 @@ The skill reads the PR number from your prompt. It accepts `PR 1234`, `PR #1234`
 ## What you get
 
 - A comment map at `.project-toolkit/pr-comments/PR-[N]/comments.md` and a task list, `tasks.md`, beside it.
-- An in-thread reply to every comment, plus an eyes reaction first.
+- An in-thread reply or an explicit skip for each comment. React only when
+  the operation is supported and authorized.
 - A terminal status on every comment:
 
 | Status | Meaning |
