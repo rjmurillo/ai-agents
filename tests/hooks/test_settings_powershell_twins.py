@@ -213,7 +213,7 @@ def _require_python() -> None:
         pytest.skip("the powershell twins invoke `python`, which is not on PATH")
 
 
-def _copilot_env() -> dict[str, str]:
+def _copilot_env(scratch: Path) -> dict[str, str]:
     """Mirror the hook environment Copilot documents: repo root project dirs.
 
     Returns:
@@ -221,6 +221,10 @@ def _copilot_env() -> dict[str, str]:
         directory variables pointed at this checkout.
     """
     env = {key: value for key, value in os.environ.items() if key not in _CLOUD_VARS}
+    # Point git at a path that never exists, so hooks that fetch (checkout
+    # freshness) fail closed locally instead of hitting the network or
+    # moving the real tracking ref in the developer checkout.
+    env["GIT_DIR"] = str(scratch / "no-git-here")
     virtual_env = env.pop("VIRTUAL_ENV", "")
     if virtual_env and "PATH" in env:
         venv_bin = {str(Path(virtual_env) / "bin"), str(Path(virtual_env) / "Scripts")}
@@ -257,7 +261,7 @@ def _run_shell(exe: str, script: str, payload: dict, cwd: Path) -> CommandResult
         [exe, "-NoProfile", "-NonInteractive", "-Command", script],
         stdin_text=json.dumps(payload),
         cwd=cwd,
-        env=_copilot_env(),
+        env=_copilot_env(cwd),
         timeout=180,
     )
 
@@ -341,3 +345,13 @@ def test_empty_cd_lands_in_home(tmp_path):
         pytest.fail(result.stderr)
     if result.stdout.strip().lower() != str(Path.home()).lower():
         pytest.fail(f"empty cd did not land home: {result.stdout!r}")
+
+
+@pytest.mark.unit
+def test_hook_env_points_git_at_a_missing_dir(tmp_path):
+    """Hooks under test must not fetch from or move the real tracking ref."""
+    env = _copilot_env(tmp_path)
+    if "GIT_DIR" not in env:
+        pytest.fail("hook env leaves git pointed at the real checkout")
+    if Path(env["GIT_DIR"]).exists():
+        pytest.fail(f"hook env git dir exists: {env['GIT_DIR']}")
