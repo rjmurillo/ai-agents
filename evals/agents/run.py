@@ -228,21 +228,6 @@ def owner_read_refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     return str(guard.refusal(repo, agent, trust=trust))
 
 
-def _abbreviated(rest: list[str]) -> list[str]:
-    """Option names in *rest* that are a strict prefix of an option in `_PEEKED`.
-
-    The runner parser accepts a unique prefix of an option name. `main` reads the `_PEEKED`
-    options by full name, so a prefix would reach the runner unread. Tokens after `--` go to the
-    host, and neither parser reads them as options.
-
-    Returns:
-        The prefix names, in argument order.
-    """
-    before = rest[: rest.index("--")] if "--" in rest else rest
-    names = [token.split("=", 1)[0] for token in before if token.startswith("--")]
-    return [n for n in names if any(full != n and full.startswith(n) for full in _PEEKED)]
-
-
 def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> str:
     """The reason to refuse the runner arguments, or an empty string.
 
@@ -254,7 +239,10 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
     Returns:
         The reason, without the `config error:` prefix.
     """
-    short = _abbreviated(rest)
+    # Reject abbreviations of peeked options before the host argument separator.
+    before = rest[: rest.index("--")] if "--" in rest else rest
+    names = [token.split("=", 1)[0] for token in before if token.startswith("--")]
+    short = [n for n in names if any(full != n and full.startswith(n) for full in _PEEKED)]
     if short:
         return f"write {' '.join(short)} in full; this wrapper reads {' '.join(_PEEKED)} by name"
     if seen.skill is not None:
