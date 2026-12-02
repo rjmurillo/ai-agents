@@ -89,6 +89,22 @@ def _skills_run() -> _SkillsRunner:
     return cast("_SkillsRunner", module)
 
 
+def _require_regular_inputs(root: Path) -> None:
+    """Refuse file types that a copy would resolve rather than preserve.
+
+    Raises:
+        ValueError: The root or an input is non-regular.
+    """
+    nonregular = (
+        [root]
+        if root.is_symlink()
+        else [p for p in root.rglob("*") if p.is_symlink() or not (p.is_file() or p.is_dir())]
+    )
+    if nonregular:
+        msg = f"{root} has non-regular inputs: {nonregular[:5]}"
+        raise ValueError(msg)
+
+
 def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str] | None) -> Path:
     """Build the scratch root from *cases* with the skills builder, then select *agent*.
 
@@ -100,11 +116,7 @@ def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str]
     Raises:
         ValueError: The scratch root already exists or the plugin contains a non-regular input.
     """
-    plugin = repo / "src" / "claude"
-    nonregular = [p for p in plugin.rglob("*") if p.is_symlink() or not (p.is_file() or p.is_dir())]
-    if nonregular:
-        msg = f"agent plugin has non-regular inputs: {nonregular[:5]}"
-        raise ValueError(msg)
+    _require_regular_inputs(repo / "src" / "claude")
     # The shared builder raises `SkillOptError` here, which the runner does not report as a
     # config error. This check gives the documented exit code 2.
     if (work / "root").exists():
@@ -127,8 +139,7 @@ def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None 
         The scratch root.
 
     Raises:
-        ValueError: The name is not a plain file name, or the agent file or the agent's case
-            directory is missing.
+        ValueError: Bad name, missing agent or case directory, or non-regular input.
     """
     if not _AGENT_NAME.fullmatch(agent):
         msg = f"bad agent name {agent!r}"
@@ -140,6 +151,7 @@ def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None 
     if not source.is_dir():
         msg = f"no case directory evals/agents/{agent}"
         raise ValueError(msg)
+    _require_regular_inputs(source)
     with tempfile.TemporaryDirectory() as holder:
         cases = Path(holder) / "cases"
         shutil.copytree(source, cases / agent)
@@ -151,8 +163,11 @@ def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> P
 
     Returns:
         The scratch root.
+    Raises:
+        ValueError: Non-regular input or invalid scratch root.
     """
     trust = repo / "evals" / "agents" / "_trust"
+    _require_regular_inputs(trust)
     root = _stage_root(repo, work, trust / "cases", TRUST_AGENT, only)
     (root / "agents").mkdir(exist_ok=True)
     shutil.copy2(trust / "agents" / f"{TRUST_AGENT}.md", root / "agents" / f"{TRUST_AGENT}.md")

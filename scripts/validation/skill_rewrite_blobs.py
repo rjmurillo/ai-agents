@@ -15,7 +15,7 @@ _BATCH_HEADER_FIELDS = 3
 
 
 def regular_files(git: Git, ref: str, prefix: str) -> list[str]:
-    """Paths at *ref* under *prefix*, refusing non-regular agent plugin inputs.
+    """Paths at *ref* under *prefix*, refusing non-regular agent inputs.
 
     Returns:
         The regular file paths, in ``git ls-tree`` order.
@@ -27,7 +27,7 @@ def regular_files(git: Git, ref: str, prefix: str) -> list[str]:
     rows = [e.partition("\t") for e in entries]
     nonregular = [path for meta, _, path in rows if not meta.split()[0].startswith("100")]
     if nonregular:
-        msg = f"agent plugin has non-regular tracked inputs: {nonregular[:5]}"
+        msg = f"{prefix} has non-regular tracked inputs: {nonregular[:5]}"
         raise GitError(msg)
     return [path for _, _, path in rows]
 

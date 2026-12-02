@@ -178,13 +178,33 @@ def test_a_tracked_nonregular_plugin_input_is_refused(repo: Path) -> None:
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
 @pytest.mark.parametrize("trust", [False, True])
-def test_stager_refuses_nonregular_plugin_inputs(repo: Path, tmp_path: Path, trust: bool) -> None:
-    (repo / "src/claude/link.md").symlink_to(repo / "src/claude/agents/qa.md")
+@pytest.mark.parametrize("inputs", ["plugin", "cases"])
+def test_stager_refuses_nonregular_inputs(
+    repo: Path, tmp_path: Path, inputs: str, *, trust: bool
+) -> None:
+    case_prefix = "evals/agents/_trust/cases/oracle" if trust else CASE
+    prefix = "src/claude" if inputs == "plugin" else case_prefix
+    (repo / prefix / "link.md").symlink_to(repo / "src/claude/agents/qa.md")
     work = tmp_path / "work"
     builder = run.build_trust_root if trust else run.build_agent_root
     args = (repo, work) if trust else (repo, work, "qa")
     with pytest.raises(ValueError, match="non-regular inputs"):
         builder(*args)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
+@pytest.mark.parametrize("trust", [False, True])
+def test_a_nonregular_case_input_is_refused_even_with_a_matching_read(
+    repo: Path, *, trust: bool
+) -> None:
+    prefix = "evals/agents/_trust/cases/oracle" if trust else f"{CASE}/graders"
+    path = f"{prefix}/link.md"
+    (repo / path).symlink_to(repo / "src/claude/agents/qa.md")
+    commit(repo, "case link")
+    _record(repo, trust=trust)
+    _expect_refused(
+        _refusal(repo, None if trust else "qa", trust=trust), path, "non-regular tracked inputs"
+    )
 
 
 def test_a_changed_case_since_the_read_is_refused_with_both_hashes(repo: Path) -> None:

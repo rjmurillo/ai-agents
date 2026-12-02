@@ -133,7 +133,8 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
         One entry per check; an empty entry is a check that passed.
     """
     dirty = _dirty(repo)
-    regular_files(Git(repo), "HEAD", "src/claude/")
+    git = Git(repo)
+    regular_files(git, "HEAD", "src/claude/")
     reasons = [f"uncommitted or untracked changes: {', '.join(sorted(dirty)[:5])}" if dirty else ""]
     reasons.append(_owner_read_problem(repo, trust=False))
     if trust:
@@ -156,7 +157,9 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
     tree = "_trust" if trust else agent
     if tree is None:
         return reasons
-    ignored = _ignored(repo, f"evals/agents/{tree}/")
+    prefix = f"evals/agents/{tree}/"
+    regular_files(git, "HEAD", prefix)
+    ignored = _ignored(repo, prefix)
     if ignored:
         reasons.append(
             f"evals/agents/{tree}/ holds gitignored files the stager copies: {ignored[:5]}"
@@ -169,10 +172,10 @@ def refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
 
     A paid pass is any pass that is not a dry run. It needs: no uncommitted or untracked change
     under `evals/agents/`, `src/claude/`, or `.claude/skills/`; the bound-path hash at HEAD equal
-    to the one in `owner-read.json`; only regular tracked plugin inputs and no gitignored
-    plugin files that staging copies; and, for an agent pass, no tracked file outside the bound
-    paths and no gitignored case file. A `--trust` pass also needs a matching `trust` hash for
-    `evals/agents/_trust/`.
+    to the one in `owner-read.json`; only regular tracked plugin and selected case inputs;
+    no gitignored plugin files that staging copies; and, for an agent pass, no tracked file outside
+    the bound paths and no gitignored case file. A `--trust` pass also needs a matching `trust`
+    hash for `evals/agents/_trust/`.
 
     Args:
         repo: Repository root.
