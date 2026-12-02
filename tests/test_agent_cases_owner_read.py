@@ -239,13 +239,18 @@ def test_split_json_is_the_one_tracked_file_that_is_allowed(repo: Path) -> None:
         pytest.fail(f"split.json refused the pass: {_refusal(repo)}")
 
 
-def test_a_gitignored_file_under_the_agent_directory_is_refused(repo: Path) -> None:
+@pytest.mark.parametrize("trust", [False, True])
+def test_a_gitignored_file_under_the_selected_directory_is_refused(repo: Path, trust: bool) -> None:
     write(repo, ".gitignore", ".DS_Store\n")
     commit(repo, "ignore")
-    write(repo, "evals/agents/qa/.DS_Store", "junk")
-    if git(repo, "check-ignore", "evals/agents/qa/.DS_Store") != "evals/agents/qa/.DS_Store":
+    if trust:
+        _record(repo, trust=True)
+    tree = "_trust" if trust else "qa"
+    path = f"evals/agents/{tree}/.DS_Store"
+    write(repo, path, "junk")
+    if git(repo, "check-ignore", path) != path:
         pytest.fail("the fixture file is not ignored")
-    _expect_refused(_refusal(repo), "evals/agents/qa/.DS_Store", "gitignored")
+    _expect_refused(_refusal(repo, None if trust else "qa", trust=trust), path, "gitignored")
 
 
 def test_a_gitignored_file_of_another_agent_does_not_refuse_this_agent(repo: Path) -> None:
