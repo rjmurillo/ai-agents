@@ -37,12 +37,18 @@ def mock_stdin(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
 # log tail APIs, so the summary hook re-emits the verdict where it stays
 # readable. Gated on WINDOWS_TEST_FILES: only the Windows lane sets it.
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    _ = config
     if os.environ.get("WINDOWS_TEST_FILES") is None:
         return
     failed = []
     for category in ("failed", "error"):
-        failed.extend(terminalreporter.stats.get(category, []))
+        if category in terminalreporter.stats:
+            failed.extend(terminalreporter.stats[category])
     if failed:
         names = " | ".join(report.nodeid.replace("::", "#") for report in failed[:30])
         print(f"::error::windows-lane failures: {names[:2000]}")
+        detail = str(failed[0].longreprtext)
+        flat = " // ".join(line.strip() for line in detail.splitlines() if line.strip())
+        flat = flat.replace("%", "%25").replace("::", "#")
+        print(f"::error::windows-lane first failure: {flat[:1500]}")
     print(f"::warning::windows-lane exit={exitstatus}")
