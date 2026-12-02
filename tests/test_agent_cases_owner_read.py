@@ -176,6 +176,17 @@ def test_a_tracked_nonregular_plugin_input_is_refused(repo: Path) -> None:
     _expect_refused(_refusal(repo), "non-regular tracked inputs", "src/claude/link.md")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs Developer Mode on Windows")
+@pytest.mark.parametrize("trust", [False, True])
+def test_stager_refuses_nonregular_plugin_inputs(repo: Path, tmp_path: Path, trust: bool) -> None:
+    (repo / "src/claude/link.md").symlink_to(repo / "src/claude/agents/qa.md")
+    work = tmp_path / "work"
+    builder = run.build_trust_root if trust else run.build_agent_root
+    args = (repo, work) if trust else (repo, work, "qa")
+    with pytest.raises(ValueError, match="non-regular inputs"):
+        builder(*args)
+
+
 def test_a_changed_case_since_the_read_is_refused_with_both_hashes(repo: Path) -> None:
     recorded = guard.read_hash(repo)[0]
     write(repo, f"{CASE}/prompt.md", "changed")

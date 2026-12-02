@@ -67,7 +67,7 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def _agg(stamp: int = 0, runs: int = 3, *, extra: Json = None) -> dict[str, Json]:
+def _agg(stamp: int = 0, runs: int = 3, *, extra: Json | None = None) -> dict[str, Json]:
     run: Json = {
         "graders": [
             {"name": "rx", "passed": True, "weight": 1, "scored": True},
