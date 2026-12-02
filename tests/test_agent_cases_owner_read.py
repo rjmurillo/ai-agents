@@ -279,6 +279,23 @@ def test_a_gitignored_file_of_another_agent_does_not_refuse_this_agent(repo: Pat
         pytest.fail(f"another agent's ignored file refused qa: {_refusal(repo)}")
 
 
+def test_plugin_exclusions_match_the_stager() -> None:
+    adapter = importlib.import_module("_skillopt_plugin_eval")
+    if guard.PLUGIN_COPY_IGNORES != frozenset(adapter.SCRATCH_IGNORE):
+        pytest.fail("owner-read plugin exclusions differ from the stager")
+
+
+@pytest.mark.parametrize("trust", [False, True])
+def test_an_ignored_plugin_file_that_staging_copies_is_refused(repo: Path, trust: bool) -> None:
+    write(repo, ".gitignore", ".DS_Store\n")
+    commit(repo, "ignore")
+    if trust:
+        _record(repo, trust=True)
+    path = "src/claude/agents/.DS_Store"
+    write(repo, path, "junk")
+    _expect_refused(_refusal(repo, None if trust else "qa", trust=trust), path, "gitignored")
+
+
 def test_an_ignored_file_outside_the_agent_directory_does_not_refuse(repo: Path) -> None:
     write(repo, ".gitignore", "__pycache__/\n")
     commit(repo, "ignore")

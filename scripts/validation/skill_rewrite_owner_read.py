@@ -23,6 +23,8 @@ OWNER_READ_FILE = "owner-read.json"
 _BOUND = re.compile(r"evals/agents/[^_/][^/]*/verdict-[^/]+/(?:prompt\.md|graders/[^/]+\.md)")
 _TRUST_PREFIX = "evals/agents/_trust/"
 _GUARDED = ("evals/agents", "src/claude", ".claude/skills")
+# test_plugin_exclusions_match_the_stager pins this to SCRATCH_IGNORE in the adapter.
+PLUGIN_COPY_IGNORES = frozenset({".git", ".in_use", "evals", "__pycache__"})
 # The runner appends to this file on every pass, so it cannot count as an uncommitted change.
 _LEDGER_PATH = "evals/agents/ledger.jsonl"
 
@@ -112,26 +114,16 @@ def _unbound(repo: Path, agent: str) -> list[str]:
     return [p for p in tracked if not _BOUND.fullmatch(p) and p != f"{prefix}split.json"]
 
 
-def _ignored(repo: Path, agent: str) -> list[str]:
-    """Gitignored files under `evals/agents/<agent>/`.
+def _ignored(repo: Path, prefix: str) -> list[str]:
+    """Gitignored files under the supplied repository path.
 
-    `_dirty` and `_unbound` do not list ignored files, and `shutil.copytree` copies them. The
-    scope is the agent directory only: ignored `__pycache__` under `src/claude/` and
-    `.claude/skills/` is normal, and the stager leaves it out.
+    `_dirty` and `_unbound` do not list ignored files, but the stager can copy them.
 
     Returns:
         The repository paths of those files.
     """
-    out = _git(
-        repo,
-        "ls-files",
-        "--others",
-        "--ignored",
-        "--exclude-standard",
-        "--",
-        f"evals/agents/{agent}/",
-    )
-    return out.splitlines()
+    out = _git(repo, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", prefix)
+    return [p for p in out.split("\0") if p]
 
 
 def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]:
@@ -146,6 +138,15 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
     reasons.append(_owner_read_problem(repo, trust=False))
     if trust:
         reasons.append(_owner_read_problem(repo, trust=True))
+    plugin_ignored = [
+        p
+        for p in _ignored(repo, "src/claude/")
+        if not PLUGIN_COPY_IGNORES.intersection(p.split("/")[2:])
+    ]
+    if plugin_ignored:
+        reasons.append(
+            f"src/claude/ holds gitignored files the stager copies: {plugin_ignored[:5]}"
+        )
     if agent is not None:
         stray = _unbound(repo, agent)
         if stray:
@@ -155,7 +156,7 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
     tree = "_trust" if trust else agent
     if tree is None:
         return reasons
-    ignored = _ignored(repo, tree)
+    ignored = _ignored(repo, f"evals/agents/{tree}/")
     if ignored:
         reasons.append(
             f"evals/agents/{tree}/ holds gitignored files the stager copies: {ignored[:5]}"
@@ -168,8 +169,9 @@ def refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
 
     A paid pass is any pass that is not a dry run. It needs: no uncommitted or untracked change
     under `evals/agents/`, `src/claude/`, or `.claude/skills/`; the bound-path hash at HEAD equal
-    to the one in `owner-read.json`; and, for an agent pass, no tracked file outside the bound
-    paths and no gitignored file. A `--trust` pass also needs a matching `trust` hash for
+    to the one in `owner-read.json`; only regular tracked plugin inputs and no gitignored
+    plugin files that staging copies; and, for an agent pass, no tracked file outside the bound
+    paths and no gitignored case file. A `--trust` pass also needs a matching `trust` hash for
     `evals/agents/_trust/`.
 
     Args:
