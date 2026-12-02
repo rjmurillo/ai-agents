@@ -58,6 +58,16 @@ _BARE_PS_VARIABLE = re.compile(r"\$(?:\{(?!env:)[^}]*\}|(?!env:)[A-Za-z_])")
 _RECALL_PROMPT = "how does claude hook group dispatch work"
 _SHELL_ENV_VAR = "HOOK_POWERSHELL_UNDER_TEST"
 _CLOUD_VARS = ("COPILOT_AGENT_PROMPT", "GITHUB_COPILOT_API_TOKEN")
+# Ambient session state that would change hook behavior under test: the recall
+# opt-out silences the recall twin, the remote pair arms the session-start
+# installer, and an outer plugin root leaks into checkpoint and dispatcher.
+_SCRUB_VARS = (
+    "AI_AGENTS_MEMORY_RECALL",
+    "CLAUDE_CODE_REMOTE",
+    "CLAUDE_ENV_FILE",
+    "CLAUDE_PLUGIN_ROOT",
+)
+_DROPPED_VARS = _CLOUD_VARS + _SCRUB_VARS
 
 
 def _entries() -> list[tuple[str, str, dict]]:
@@ -217,10 +227,11 @@ def _copilot_env(scratch: Path) -> dict[str, str]:
     """Mirror the hook environment Copilot documents: repo root project dirs.
 
     Returns:
-        The child environment with cloud flags dropped and both project
-        directory variables pointed at this checkout.
+        The child environment with cloud flags and ambient session state
+        dropped and both project directory variables pointed at this
+        checkout.
     """
-    env = {key: value for key, value in os.environ.items() if key not in _CLOUD_VARS}
+    env = {key: value for key, value in os.environ.items() if key not in _DROPPED_VARS}
     # Point git at a path that never exists, so hooks that fetch (checkout
     # freshness) fail closed locally instead of hitting the network or
     # moving the real tracking ref in the developer checkout.
@@ -382,3 +393,14 @@ def test_hook_env_points_git_at_a_missing_dir(tmp_path):
         pytest.fail("hook env leaves git pointed at the real checkout")
     if Path(env["GIT_DIR"]).exists():
         pytest.fail(f"hook env git dir exists: {env['GIT_DIR']}")
+
+
+@pytest.mark.unit
+def test_hook_env_scrubs_ambient_session_state(tmp_path, monkeypatch):
+    """Outer session exports must not change hook behavior under test."""
+    for name in _DROPPED_VARS:
+        monkeypatch.setenv(name, "1")
+    env = _copilot_env(tmp_path)
+    leaked = [name for name in _DROPPED_VARS if name in env]
+    if leaked:
+        pytest.fail(f"hook env leaked ambient state: {leaked}")
