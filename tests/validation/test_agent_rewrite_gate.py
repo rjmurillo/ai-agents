@@ -233,26 +233,41 @@ def test_an_agent_edit_with_matching_evidence_passes(
         pytest.fail(f"exit {code}\n{out}")
 
 
-@pytest.mark.parametrize("side", ["", "baseline", "candidate"])
+@pytest.mark.parametrize(
+    ("side", "unscored"),
+    [
+        ("", False),
+        ("baseline", False),
+        ("candidate", False),
+        ("baseline", True),
+        ("candidate", True),
+    ],
+)
 def test_security_agent_requires_genuine_runs(
-    repo: Path, capsys: pytest.CaptureFixture[str], side: str
+    repo: Path, capsys: pytest.CaptureFixture[str], side: str, *, unscored: bool
 ) -> None:
     ids = [f"verdict-S{i}" for i in range(1, 9)]
     write(repo, f"{CASES}/split.json", json.dumps({"tier": "security", "splits": {"all": ids}}))
     commit(repo, "security tier")
     _edit_agent(repo, EDITED)
+    extra: Json = {"aborted": True}
+    if unscored:
+        extra = {"graders": [{"name": "rx", "passed": True, "weight": 1}]}
     for name, kind, surface in (
         ("b", "baseline", _surface_of("qa agent\n")),
         ("c", "candidate", _surface_of(EDITED)),
     ):
-        agg = _agg(
-            0 if kind == "baseline" else 1, 5, extra={"aborted": True} if side == kind else None
-        )
+        agg = _agg(0 if kind == "baseline" else 1, 5, extra=extra if side == kind else None)
         _write_pass(repo, name, agg, _receipt(repo, agg, kind, surface))
     commit(repo, "synthetic security evidence")
     code, out = _run(repo, capsys)
     if side:
-        if code != 1 or f"security tier has non-genuine runs in {side}" not in out:
+        finding = (
+            "lacks explicit deterministic scoring evidence"
+            if unscored
+            else f"security tier has non-genuine runs in {side}"
+        )
+        if code != 1 or finding not in out:
             pytest.fail(f"exit {code}\n{out}")
     elif code != 0:
         pytest.fail(f"exit {code}\n{out}")

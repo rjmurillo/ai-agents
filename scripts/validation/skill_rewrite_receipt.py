@@ -142,9 +142,12 @@ def _expected(tree: CaseTree, cid: str, runs: list[Any]) -> set[str]:
 
 
 def aggregate_stats(
-    agg: object, skill: str, tree: CaseTree
+    agg: object, skill: str, tree: CaseTree, *, strict_scoring: bool = False
 ) -> tuple[dict[str, CaseStats], list[str]]:
-    """Per gated case stats from one stored aggregate, and its structural findings."""
+    """Per gated case stats from one stored aggregate, and its structural findings.
+
+    Security-agent passes need an explicit scored flag for each deterministic grader.
+    """
     if not isinstance(agg, dict) or not isinstance(agg.get("cases"), list):
         return {}, ["aggregate is not a host result with a cases list"]
     problems = []
@@ -170,7 +173,19 @@ def aggregate_stats(
     stats = {}
     for c in tree.gated:
         runs, timeout = by_id.get(c, ([], None))
-        stats[c] = case_stats(runs, _expected(tree, c, runs), timeout)
+        expected = set(tree.expected_graders(c)) if strict_scoring else _expected(tree, c, runs)
+        if strict_scoring and any(
+            not isinstance(run, dict)
+            or not expected
+            <= {
+                g.get("name")
+                for g in (run.get("graders") or [])
+                if isinstance(g, dict) and g.get("scored") is True and not g.get("withOnly")
+            }
+            for run in runs
+        ):
+            problems.append(f"case {c} lacks explicit deterministic scoring evidence")
+        stats[c] = case_stats(runs, expected, timeout)
     return stats, problems
 
 
@@ -431,13 +446,14 @@ def verify_passes(
         problems.append(f"pass {d.name}: prompt_surface_sha256 does not match the head surface")
     problems += _trust_findings(d.receipt, f"pass {d.name}")
     problems += _comparable(b.receipt, d.receipt)
-    before, issues_b = aggregate_stats(b.aggregate, skill, tree)
-    after, issues_d = aggregate_stats(d.aggregate, skill, tree)
+    security = tree.tier == "security"
+    strict_scoring = expected.agent and security
+    before, issues_b = aggregate_stats(b.aggregate, skill, tree, strict_scoring=strict_scoring)
+    after, issues_d = aggregate_stats(d.aggregate, skill, tree, strict_scoring=strict_scoring)
     problems += [f"pass {b.name}: {i}" for i in issues_b] + [
         f"pass {d.name}: {i}" for i in issues_d
     ]
-    security = tree.tier == "security"
-    if expected.agent and security:
+    if strict_scoring:
         problems += [
             f"security tier has non-genuine runs in {side}: {c}"
             for side, stats in (("baseline", before), ("candidate", after))
