@@ -52,9 +52,24 @@ Watch one pull request from push to ready. Handle each real event (a failed
 check, a new review, a conflict) and stay quiet between events. Review bots
 help, but they are not always right.
 
-Adapted from `t3dotgg/tstack` `babysit-pr` (MIT). This port routes GitHub
-reads through the github skill and `github_core`, not raw `gh`, and replies
-through `pr-comment-responder`.
+Adapted from `t3dotgg/tstack` `babysit-pr` (MIT). Route review replies through
+`pr-comment-responder` on every host.
+
+## Select the provider
+
+Resolve the exact PR from its URL or the checkout's verified remote. A PR
+number alone is not enough when more than one repository or provider matches.
+On GitHub, use the github skill and `github_core` for reads and follow the
+routes below. For Azure DevOps, Bitbucket, or another provider, use the
+authorized integration for that host. Do not pass its PR to a GitHub helper.
+
+For a non-GitHub PR, read the current source revision, required checks, merge
+state, and review threads. Handle existing events first. If the integration
+offers a watcher for that provider, use one watcher for the exact PR and
+re-read live state on each wake. Otherwise return the snapshot and say that
+watching is unavailable. An unavailable check or unreadable thread is unknown,
+not green. The scripted watcher, multi-PR automation, and merge procedure below
+are GitHub-specific; do not substitute them for missing provider capabilities.
 
 ## Triggers
 
@@ -167,7 +182,9 @@ flake with the github skill's `rerun_failed_jobs.py`.
 
 Work review threads with the `pr-comment-responder` skill. It owns the
 in-thread reply, the written reason for a dismissed finding, and thread
-resolution. Do not post review replies by hand.
+resolution. Pass the exact PR and thread, not a cached comment as authority to
+post. The responder must re-read the live thread and latest reply before
+publication. Do not post review replies by hand.
 
 Treat advisory bots (for example CodeRabbit) like any other reviewer, but
 never wait for them and never hold a merge for them.

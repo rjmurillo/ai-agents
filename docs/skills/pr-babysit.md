@@ -1,6 +1,6 @@
 # pr-babysit
 
-Watches one pull request from push to ready, or triages many open pull requests by tier (`pr-autofix`). It handles each real event (a failed check, a new review, a conflict) and stays quiet between events. For one PR it uses one event-driven watcher and no polling loop. For many PRs it follows the `pr-autofix` procedure, which sorts PRs into tiers and fixes CI and review threads before it merges.
+Watches one pull request from push to ready when its provider has an authorized watcher. Otherwise it reports current checks, merge state, and review threads as a snapshot. On GitHub, it can also triage open PRs by tier (`pr-autofix`) and fix CI and review threads before merging.
 
 ## When to use it
 

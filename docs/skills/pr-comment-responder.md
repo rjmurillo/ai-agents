@@ -1,8 +1,8 @@
 # pr-comment-responder
 
-Works every review thread on one pull request. It reads each comment, reacts, checks the claim, fixes the code or replies in the thread, and records a final status for each thread.
+Works every review thread on one pull request through an authorized provider integration. Before a thread write, it checks the live thread and latest reply, skips duplicates, and updates its own reply in place when new evidence warrants it and the provider permits it. It verifies writes and reports unavailable operations without substituting a different write.
 
-It also runs across several pull requests and ends with a completion gate that tells you whether each PR can merge. That second mode was the `pr-review` skill. See [Several PRs and the merge verdict](#several-prs-and-the-merge-verdict).
+On GitHub, it also runs across several pull requests and ends with a completion gate that tells you whether each PR can merge. That second mode was the `pr-review` skill. See [Several PRs and the merge verdict](#several-prs-and-the-merge-verdict).
 
 ## When to use it
 
