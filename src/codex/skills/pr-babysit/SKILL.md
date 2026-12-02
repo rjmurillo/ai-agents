@@ -59,13 +59,14 @@ Adapted from `t3dotgg/tstack` `babysit-pr` (MIT). Route review replies through
 
 Resolve the exact PR from its URL or the checkout's verified remote. A PR
 number alone is not enough when more than one repository or provider matches.
+For an explicit read-only or dry-run request, return a live snapshot without
+starting a watcher or entering any action route.
 On GitHub, use the github skill and `github_core` for reads and follow the
 routes below. For Azure DevOps, Bitbucket, or another provider, use the
 authorized integration for that host. Do not pass its PR to a GitHub helper.
 
 For a non-GitHub PR, read the current source revision, required checks, merge
-state, and review threads. In read-only mode, return the snapshot without
-acting. Otherwise handle only authorized events. Start one watcher only if
+state, and review threads. Handle only authorized events. Start one watcher if
 requested and supported for the exact PR; re-read live state on each wake.
 If watching is unavailable, return the snapshot and say so. An unavailable
 check or unreadable thread is unknown, not green. The scripted watcher,

@@ -85,7 +85,7 @@ Phase 4.5 covers Copilot follow-up PRs. Read [`references/bots.md`](../../src/cl
 
 ### Rules the skill enforces
 
-- Every thread gets its own analysis, reply, and status. Never merge comments on the same file.
+- Every thread gets its own analysis, status, and a reply or explicit skip. Never merge comments on the same file.
 - Reply in-thread, never through the issue-comments endpoint.
 - Resolve only bot-authored or explicitly approved threads. Never bulk-resolve while a human thread is open. A question stays open until the reviewer answers.
 - A refuted premise gets a reply that names the file, line, and commit checked. It gets no code change.

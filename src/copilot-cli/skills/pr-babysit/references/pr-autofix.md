@@ -855,17 +855,29 @@ returns `ESCALATE`, stop and hand off instead of requesting another review.
 
 - **Stale merge-state cache**: `test_pr_merge_ready.py` sets `StaleDirtySuspected=true` when GitHub reports `mergeable == "CONFLICTING"` or `mergeStateStatus == "DIRTY"`. This is advisory, not authoritative. A PR can merge or close during the review-fix cycle; acting on an earlier ACT result triggers a conflict merge into a deleted branch. In a worktree, use `run_pr_mutation_if_live git fetch origin "$BASE"`, then `git merge-base --is-ancestor "origin/$BASE" HEAD` (exit 0 = ancestor) and a guarded `run_pr_mutation_if_live git merge --no-commit --no-ff "origin/$BASE"` trial merge. Both clean means the conflict is stale. Disable existing auto-merge through the wrapper and verify `autoMergeRequest` is null before the final guarded merge and push. A failing trial merge means the conflict is real: resolve via merge-resolver agent. Evidence required: both live-state verdicts, the ancestry exit code, and the trial-merge result. See doc Stale merge-state cache section.
 - **Stale CI check**: Push a fresh commit to re-trigger. Never pass `--no-verify`; the harness denies it (ADR-112).
-- **Bot review threads**: Read, triage per Thread Severity, reply with disposition, resolve through the live-state wrapper. The script re-checks the head SHA, base ref, and base SHA itself, so pass the identity the current readiness cycle captured:
+- **Bot review threads**: Triage per Thread Severity, then use the responder's
+  live-thread gate. Re-read the thread and latest reply before publication.
+  Use the wrapper for a first reply; skip duplicates and edit an existing
+  reply only when the responder's ownership and evidence checks pass.
 
   ```bash
   run_pr_mutation_if_live python3 "$SCRIPTS_DIR/add_pr_review_thread_reply.py" \
-      --pull-request "$PR" --thread-id "$THREAD_ID" --body-file "$REPLY_FILE" --resolve \
+      --pull-request "$PR" --thread-id "$THREAD_ID" --body-file "$REPLY_FILE" \
       --expected-head-sha "$EXPECTED_HEAD_SHA" \
       --expected-base-ref "$EXPECTED_BASE_REF" \
       --expected-base-sha "$EXPECTED_BASE_SHA"
   ```
 
-- **Armed auto-merge + final thread**: `add_pr_review_thread_reply.py --resolve` requires at least one of `--expected-head-sha`, `--expected-base-ref`, `--expected-base-sha` (exit 2 before any API call otherwise), posts the reply, disables armed auto-merge when that thread is the final unresolved one, then resolves the thread. If the guard cannot prove the unresolved count, the script exits 3 after posting the reply and leaves the thread unresolved so GitHub cannot merge before the completion gate. If the PR is no longer open or its head SHA, base ref, or base SHA differs from the expected identity, the script makes no mutation (exit 1 before the reply) or leaves the thread unresolved and auto-merge untouched (exit 1 or 3 after the reply), so a stale session cannot disarm auto-merge. Every envelope after the reply carries `reply_posted` (true) and `thread_resolved` (false) as separate fields. When `reply_posted` is true, do not run the script again for that thread: a retry posts a second reply. Never resolve that thread outside this script: `resolve_pr_review_thread.py` has no auto-merge guard or identity check. On any non-zero exit after the reply, report the exit code and `reply_posted`, leave the thread unresolved, and hand off to a human.
+- **Thread resolution**: Verify the reply with a fresh read. Resolve only
+  under separate authority, after checking the live thread and latest reply
+  again. The resolution path must keep the PR identity guard and prevent
+  resolution from triggering armed auto-merge before the completion gate.
+  `add_pr_review_thread_reply.py --resolve` combines writes; do not use it
+  when it cannot check the latest reply before resolution. The standalone
+  resolver does not supply the auto-merge guard. If no path satisfies both
+  gates, leave the thread open and report the blocker. Verify any resolution.
+  When an error reports `reply_posted=true`, do not retry publication.
+- **Armed auto-merge + final thread**: `add_pr_review_thread_reply.py --resolve` holds the guard; the standalone resolver has no auto-merge guard. Never resolve that thread outside this script. If the combined helper cannot meet the live-thread gate, leave the thread open and hand off without retrying the reply.
 - **Session validation failure**: Hand-edit the log to satisfy the session-log schema, then re-validate it.
 
 ## Force-Push Safety
