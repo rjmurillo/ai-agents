@@ -222,7 +222,7 @@ def owner_read_refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
     if str(VALIDATION) not in sys.path:
         sys.path.insert(0, str(VALIDATION))
     try:
-        import skill_rewrite_owner_read as guard
+        guard = importlib.import_module("skill_rewrite_owner_read")
     except ImportError as exc:
         return f"the rewrite gate cannot load ({exc}); run the runner with `uv run python`"
     return str(guard.refusal(repo, agent, trust=trust))

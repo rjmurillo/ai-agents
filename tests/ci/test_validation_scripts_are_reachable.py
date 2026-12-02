@@ -203,6 +203,12 @@ def _imported_modules(tree: ast.AST, caller: str) -> set[str]:
             for alias in node.names:
                 if alias.name != "*":
                     modules.add(".".join(part for part in (base, alias.name) if part))
+        elif isinstance(node, ast.Call) and ast.unparse(node.func) == "importlib.import_module":
+            modules.update(
+                arg.value
+                for arg in node.args[:1]
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+            )
     return modules
 
 
@@ -738,6 +744,10 @@ class TestTheReachabilityProbeWorks:
     def test_an_import_is_resolved(self) -> None:
         tree = ast.parse("from scripts.validation import pre_pr")
         assert "scripts.validation.pre_pr" in _imported_modules(tree, "entry.py")
+
+    def test_literal_dynamic_import_is_resolved(self) -> None:
+        tree = ast.parse('importlib.import_module("actual_guard")\nimportlib.import_module(name)')
+        assert _imported_modules(tree, "entry.py") == {"actual_guard"}
 
     def test_a_relative_import_is_resolved_from_the_caller(self) -> None:
         tree = ast.parse("from . import models")
