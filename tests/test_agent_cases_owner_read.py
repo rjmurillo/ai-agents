@@ -281,12 +281,12 @@ def test_a_gitignored_file_of_another_agent_does_not_refuse_this_agent(repo: Pat
 
 def test_plugin_exclusions_match_the_stager() -> None:
     adapter = importlib.import_module("_skillopt_plugin_eval")
-    if guard.PLUGIN_COPY_IGNORES != frozenset(adapter.SCRATCH_IGNORE):
+    if frozenset(adapter.SCRATCH_IGNORE) != guard.PLUGIN_COPY_IGNORES:
         pytest.fail("owner-read plugin exclusions differ from the stager")
 
 
 @pytest.mark.parametrize("trust", [False, True])
-def test_an_ignored_plugin_file_that_staging_copies_is_refused(repo: Path, trust: bool) -> None:
+def test_an_ignored_plugin_file_that_staging_copies_is_refused(repo: Path, *, trust: bool) -> None:
     write(repo, ".gitignore", ".DS_Store\n")
     commit(repo, "ignore")
     if trust:
