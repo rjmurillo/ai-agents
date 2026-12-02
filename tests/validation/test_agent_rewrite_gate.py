@@ -234,25 +234,31 @@ def test_an_agent_edit_with_matching_evidence_passes(
 
 
 @pytest.mark.parametrize(
-    ("side", "unscored"),
+    ("side", "extra_kind"),
     [
-        ("", False),
-        ("baseline", False),
-        ("candidate", False),
-        ("baseline", True),
-        ("candidate", True),
+        ("", "aborted"),
+        ("baseline", "aborted"),
+        ("candidate", "aborted"),
+        ("baseline", "unscored"),
+        ("candidate", "unscored"),
+        ("baseline", "duplicate"),
+        ("candidate", "duplicate"),
     ],
 )
 def test_security_agent_requires_genuine_runs(
-    repo: Path, capsys: pytest.CaptureFixture[str], side: str, *, unscored: bool
+    repo: Path, capsys: pytest.CaptureFixture[str], side: str, extra_kind: str
 ) -> None:
     ids = [f"verdict-S{i}" for i in range(1, 9)]
     write(repo, f"{CASES}/split.json", json.dumps({"tier": "security", "splits": {"all": ids}}))
     commit(repo, "security tier")
     _edit_agent(repo, EDITED)
-    extra: Json = {"aborted": True}
-    if unscored:
-        extra = {"graders": [{"name": "rx", "passed": True, "weight": 1}]}
+    grade: Json = {"name": "rx", "passed": True, "weight": 1, "scored": True}
+    extras: dict[str, Json] = {
+        "aborted": {"aborted": True, "graders": [grade]},
+        "unscored": {"graders": [{"name": "rx", "passed": True, "weight": 1}]},
+        "duplicate": {"graders": [grade, grade]},
+    }
+    extra = extras[extra_kind]
     for name, kind, surface in (
         ("b", "baseline", _surface_of("qa agent\n")),
         ("c", "candidate", _surface_of(EDITED)),
@@ -263,9 +269,9 @@ def test_security_agent_requires_genuine_runs(
     code, out = _run(repo, capsys)
     if side:
         finding = (
-            "lacks explicit deterministic scoring evidence"
-            if unscored
-            else f"security tier has non-genuine runs in {side}"
+            f"security tier has non-genuine runs in {side}"
+            if extra_kind == "aborted"
+            else "lacks explicit deterministic scoring evidence"
         )
         if code != 1 or finding not in out:
             pytest.fail(f"exit {code}\n{out}")
