@@ -870,9 +870,11 @@ returns `ESCALATE`, stop and hand off instead of requesting another review.
 
 - **Thread resolution**: Verify the reply with a fresh read. Resolve only
   under separate authority, after checking the live thread and latest reply
-  again. Use the verified latest reply's `node_id` and `updated_at` from
-  `get_thread_by_id.py`. This second
-  invocation posts no reply and retains the auto-merge guard.
+  again. Read the full thread with `get_thread_conversation_history.py`
+  using `--include-minimized`. Confirm `ReturnedComments` matches
+  `TotalComments`, then use the verified latest reply's `NodeId` and
+  `UpdatedAt`. This second invocation posts no reply and retains the
+  auto-merge guard.
 
   ```bash
   run_pr_mutation_if_live python3 "$SCRIPTS_DIR/add_pr_review_thread_reply.py" \

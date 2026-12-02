@@ -42,7 +42,7 @@ steps and does not restate the full mapping.
 | 1.4 | `check_pr_live_state.py` | No single call. Read `get` for state, merged flag, and head SHA, derive the verdict, and record it as derived. |
 | 2.1 | `add_comment_reaction.py` | `add_issue_comment` with `reaction` and `comment_id`, one call per comment. Confirm each comment belongs to this PR and its thread is unresolved from the read you just made. |
 | 5, 6, 8.2 | `add_pr_review_thread_reply.py` | For a reply, use `add_reply_to_pull_request_comment` with the thread's root review-comment ID after the live-thread write gate. For guarded resolution, leave the thread open if the transport cannot enforce the PR identity and auto-merge guards. |
-| 8.2 | `get_thread_by_id.py` | Use `get_review_comments` for the live thread and its latest reply. If pagination, thread identity, or reply metadata cannot be verified, skip the write. |
+| 8.2 | `get_thread_conversation_history.py` | Use `get_review_comments` for the live thread and its latest reply. If pagination, thread identity, or reply metadata cannot be verified, skip the write. |
 | 5 | `post_pr_comment_reply.py` | `add_reply_to_pull_request_comment` for a review comment, `add_issue_comment` for a PR-level reply. |
 | 6, 8.2 | `resolve_pr_review_thread.py` | Do not use an unguarded `resolve_review_thread` as a fallback. Resolve one verified thread only when the transport can satisfy the live-thread write gate and auto-merge guard. |
 | SKILL.md Phase 0 | `cluster_threads.py` | Fetch with `get_review_comments`, write one object per unresolved thread (`thread_id`, `path`, `first_comment_body`) to a repository-relative JSON file, and run the script with `--threads-file`. The clustering stays scripted; only the fetch changes. |

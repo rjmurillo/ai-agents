@@ -575,7 +575,9 @@ fi
 
 The responder's live-thread write gate still applies. Read the thread and
 latest reply for each resolution. On GitHub, after you verify that the latest
-reply suffices, pass its `node_id` and `updated_at` from `get_thread_by_id.py`
+reply suffices, read the full thread with `get_thread_conversation_history.py`
+using `--include-minimized`. Confirm `ReturnedComments` matches
+`TotalComments`. Pass the latest reply's verified `NodeId` and `UpdatedAt`
 and the captured PR identity to the single-thread resolver. Use the same
 path for a reply just posted, edited, or reused. The resolver posts no reply.
 Its final read must confirm the same latest reply and that auto-merge is off.
