@@ -16,12 +16,13 @@ trusts.
 This asks the question the failure mode actually poses. #3329 was two guards
 that shipped with green tests and no caller anywhere. So: is this script
 reachable from anything that runs? Reachability follows imports and executable
-script-path literals, ignoring comments and docstrings, transitively from three
+script-path literals, ignoring comments and docstrings, transitively from four
 entry surfaces:
 
 - a live ``run:`` body in a workflow or composite action
 - a git hook, via ``lefthook.yml`` or ``.githooks/``
 - a skill, via helper scripts named by its ``SKILL.md``
+- an eval runner, via the command paths under ``evals/`` in ``evals/README.md``
 
 Workflow, hook, and skill documentation can name an entry point. Once a
 ``SKILL.md`` names a helper script, the graph follows that helper's imports and
@@ -74,6 +75,7 @@ _NUMBER_WORDS = {
 _CALLER_ROOTS = (
     "scripts",
     "build",
+    "evals",
     ".claude/hooks",
     ".claude/skills",
     "src/copilot-cli/skills",
@@ -531,7 +533,7 @@ def _text_of(patterns: tuple[str, ...]) -> str:
 
 @functools.lru_cache(maxsize=1)
 def _entry_points() -> frozenset[str]:
-    """Scripts named directly by a workflow step, a git hook, or a skill.
+    """Scripts named directly by a workflow step, a git hook, a skill, or an eval runner.
 
     Three spellings count, because all three appear in this repository:
     the repo-relative path, the bare file name, and the dotted module form
@@ -565,6 +567,8 @@ def _entry_points() -> frozenset[str]:
     named = {
         rel for rel in _source_paths() if rel in script_tokens or _module_path(rel) in module_tokens
     }
+    eval_tokens = set(_SCRIPT_TOKEN_RE.findall(_text_of(("evals/README.md",))))
+    named.update(rel for rel in _source_paths() if rel.startswith("evals/") and rel in eval_tokens)
     for skill_md, text in skill_documents:
         skill_dir = skill_md.parent
         local_tokens = set(_SCRIPT_TOKEN_RE.findall(text))
@@ -602,7 +606,7 @@ def test_validation_script_is_reachable_from_something_that_runs(script: Path) -
     if rel in _NO_CALLER:
         pytest.skip(_NO_CALLER[rel])
     assert rel in _reachable(), (
-        f"{rel} is not reachable from any workflow step, git hook, or skill, "
+        f"{rel} is not reachable from any workflow step, git hook, skill, or eval runner, "
         f"directly or through anything they call. A script nothing runs is not "
         f"a guard, and its own tests stay green while it protects nothing "
         f"(issue #3329). Wire it, delete it, or add it to _NO_CALLER with a "
