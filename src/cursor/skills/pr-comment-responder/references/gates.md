@@ -203,12 +203,11 @@ loaded handoff.
 
 ## Gate 1: Acknowledgment Verification
 
-**After Phase 2**: Verify the acknowledgment outcome count equals the total
-comment count. `reaction eyes` records include successful reactions and
-intentional skips recorded by Step 2.1. A failed call does not count.
+**After Phase 2**: Verify one acknowledgment outcome per comment ID.
+`reaction eyes` records include successful reactions and intentional skips
+recorded by Step 2.1. A failed call does not count.
 
 ```bash
-REACTIONS_ADDED=$(cat .project-toolkit/pr-comments/PR-[number]/session.log | grep -c "reaction.*eyes")
 # Phase 1 recorded the API count in this artifact. Shell variables do not
 # survive between fenced blocks: each one runs in its own shell, so a gate that
 # read $TOTAL_COMMENTS directly saw an empty string, `[ -ne ]` raised `integer
@@ -225,8 +224,23 @@ case "$TOTAL_COMMENTS" in
 esac
 COMMENT_COUNT=$TOTAL_COMMENTS
 
-if [ "$REACTIONS_ADDED" -ne "$COMMENT_COUNT" ]; then
-  echo "[BLOCKED] Acknowledgment outcomes: $REACTIONS_ADDED != Comments: $COMMENT_COUNT"
+IDS_FILE=".project-toolkit/pr-comments/PR-[number]/comment_ids.txt"
+PR_COMMENT_LOG=".project-toolkit/pr-comments/PR-[number]/session.log"
+ACK_IDS=$(awk '
+  $1 != "reaction" || $2 != "eyes" { next }
+  $3 == "issue" && NF == 4 { print $4; next }
+  $3 == "review" && (($5 == "applied" && NF == 5) || ($5 == "skipped" && NF >= 6)) {
+    print $4; next
+  }
+  { exit 1 }
+' "$PR_COMMENT_LOG") || { echo "[BLOCKED] Cannot read valid acknowledgment outcomes"; exit 1; }
+ACK_COUNT=$(printf '%s\n' "$ACK_IDS" | awk 'NF { n++ } END { print n+0 }')
+if [ "$ACK_COUNT" -ne "$COMMENT_COUNT" ]; then
+  echo "[BLOCKED] Acknowledgment outcomes: $ACK_COUNT != Comments: $COMMENT_COUNT"
+  exit 1
+fi
+if ! diff -u "$IDS_FILE" <(printf '%s\n' "$ACK_IDS" | awk 'NF' | LC_ALL=C sort); then
+  echo "[BLOCKED] Acknowledgment IDs differ from recorded comment IDs"
   exit 1
 fi
 ```
@@ -573,6 +587,9 @@ Its final read must confirm the same latest reply and that auto-merge is off.
 Check `Data.thread_resolved` and read the live state to verify the result.
 If the resolver skips and the thread remains open, record the blocker. Do
 not retry a safe skip with a lower-level mutation.
+If auto-merge is armed and several threads remain, the guard leaves it
+armed. Hand off to a PR owner to disarm auto-merge before resuming the
+standalone responder. Read the PR and confirm auto-merge is off first.
 
 ### Phase 8.3: Re-check for New Comments
 

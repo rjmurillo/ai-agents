@@ -734,7 +734,7 @@ def _step_two_one_kinds(workflow_text: str) -> set[str]:
 def _gate_one_reads_log(gates_text: str) -> bool:
     start = gates_text.index("## Gate 1:")
     section = gates_text[start : gates_text.index("## Gate 2:", start)]
-    return REACTION_LOG_PATH in section and 'grep -c "reaction.*eyes"' in section
+    return f'PR_COMMENT_LOG="{REACTION_LOG_PATH}"' in section and '"$PR_COMMENT_LOG"' in section
 
 
 @pytest.mark.parametrize("path", WORKFLOW_CARRIERS, ids=_carrier_id)
@@ -747,6 +747,33 @@ def test_step_two_one_records_both_comment_kinds_in_the_log_gate_one_reads(path:
     assert "`reaction eyes review <id> skipped <reason>`" in workflow_text
     assert _gate_zero_creates_log(gates_text), f"{_carrier_id(path)} Gate 0 never creates the log"
     assert _gate_one_reads_log(gates_text), f"{_carrier_id(path)} Gate 1 reads a different log"
+
+
+@requires_bash
+@pytest.mark.parametrize("path", WORKFLOW_CARRIERS, ids=_carrier_id)
+@pytest.mark.parametrize(
+    ("outcomes", "expected"),
+    [
+        ("reaction eyes review 2 skipped latest reply unavailable\n", 0),
+        ("reaction eyes review 1 skipped already resolved\n", 1),
+        ("reaction eyes review 2 failed\n", 1),
+        ("", 1),
+    ],
+)
+def test_gate_one_reconciles_acknowledgment_ids(path, tmp_path, outcomes, expected):
+    _record_api_count(tmp_path, 3, ids=[1, 2, 3])
+    log = tmp_path / REACTION_LOG_PATH
+    log.write_text(
+        "reaction eyes review 1 applied\n" + outcomes + "reaction eyes issue 3\n",
+        encoding="utf-8",
+    )
+    (fence,) = [
+        body
+        for heading, body in _bash_fences((path.parent / "gates.md").read_text(encoding="utf-8"))
+        if heading.startswith("Gate 1:")
+    ]
+    result = _run_derivation(fence, cwd=tmp_path)
+    assert result.returncode == expected, result.stdout + result.stderr
 
 
 def test_reaction_log_detectors_reject_a_skill_that_never_writes_the_log() -> None:

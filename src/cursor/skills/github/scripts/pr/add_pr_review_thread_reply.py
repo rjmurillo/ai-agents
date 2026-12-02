@@ -7,9 +7,8 @@ comment ID. Required for proper thread management with branch protection rules.
 
 Optionally resolves after posting, or resolves an existing reply without reposting.
 
-With --dry-run, it reads the thread and applies the same guards, then reports
-the reply (and the resolve, with --resolve) it would make. It posts, resolves,
-and disarms auto-merge nothing.
+With --dry-run, it reads the thread and previews the selected operation.
+It does not post, resolve, or disarm auto-merge.
 
 Exit codes follow ADR-035:
     0 - Success (including a --dry-run preview)
@@ -107,8 +106,9 @@ examples:
 --dry-run reads the thread, runs the same pull request and identity guards as a
 real run, and posts nothing. The result carries dryRun true and action
 would_post (or would_skip where a real run skips the thread). With --resolve it
-also reports resolve_action would_resolve. It does not call the auto-merge
-guard, which changes the pull request.
+also reports resolve_action would_resolve. With --resolve-existing-reply it
+reports would_resolve or SKIP, without posting. Dry runs never call the
+auto-merge guard, which can change the pull request.
 
 exit codes:
   0  success (replied, previewed with --dry-run, or skipped)
