@@ -138,15 +138,18 @@ def test_malformed_c901_entries_flags_other_codes_and_globs() -> None:
 def test_count_c901_violations_counts_each_c901_function_and_skips_other_records() -> None:
     # One C901 record per over-limit function counts. A record with another
     # code, a null code (a ruff syntax error), or no code at all does not.
-    records = [
-        {"code": "C901", "filename": "/repo/a.py", "location": {"row": 10, "column": 5}},
-        {"code": "C901", "filename": "/repo/a.py", "location": {"row": 90, "column": 5}},
-        {"code": "E999", "filename": "/repo/b.py", "location": {"row": 1, "column": 1}},
-        {"code": None, "filename": "/repo/c.py", "location": {"row": 1, "column": 1}},
-        {"filename": "/repo/d.py", "location": {"row": 1, "column": 1}},
-    ]
-
-    assert count_c901_violations(records) == 2
+    assert (
+        count_c901_violations(
+            [
+                {"code": "C901", "filename": "/repo/a.py", "location": {"row": 10, "column": 5}},
+                {"code": "C901", "filename": "/repo/a.py", "location": {"row": 90, "column": 5}},
+                {"code": "E999", "filename": "/repo/b.py", "location": {"row": 1, "column": 1}},
+                {"code": None, "filename": "/repo/c.py", "location": {"row": 1, "column": 1}},
+                {"filename": "/repo/d.py", "location": {"row": 1, "column": 1}},
+            ]
+        )
+        == 2
+    )
 
 
 def test_count_c901_violations_empty_input_is_zero() -> None:
