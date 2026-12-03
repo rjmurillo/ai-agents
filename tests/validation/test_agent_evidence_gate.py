@@ -103,6 +103,7 @@ def test_aggregate_without_recorded_classes_cannot_certify(
     ("cls", "finding"),
     [
         ("refusal", "1 refused and 0 unknown of 4 runs"),
+        ("unknown", "0 refused and 1 unknown of 4 runs"),
         ("timeout", "0 refused and 1 unknown of 4 runs"),
         ("grader_error", "0 refused and 1 unknown of 4 runs"),
     ],

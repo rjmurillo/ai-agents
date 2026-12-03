@@ -256,6 +256,8 @@ def annotate_classes(result: dict[str, Any]) -> dict[str, Any]:
     """Store the class of each with-arm run under CLASS_KEY, read from the local trace.
 
     Call it before the aggregate is normalized and hashed. The traces stay out of git.
+    A run that looks genuine but has no readable trace is stored as unknown, because
+    a refusal cannot be ruled out without the trace.
     """
     for case in result.get("cases") or []:
         runs = (case.get("arms") or {}).get("with") or []
@@ -265,7 +267,8 @@ def annotate_classes(result: dict[str, Any]) -> dict[str, Any]:
         for run in runs:
             if isinstance(run, dict):
                 trace = read_trace(run.get("tracePath"))
-                run[CLASS_KEY] = agent_structural_class(run, expected, limit, trace)
+                cls = agent_structural_class(run, expected, limit, trace)
+                run[CLASS_KEY] = UNKNOWN if cls == GENUINE and not trace.available else cls
     return result
 
 

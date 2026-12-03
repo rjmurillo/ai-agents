@@ -479,10 +479,12 @@ def test_paid_passes_append_to_the_agent_ledger_and_the_second_is_not_refused(
 ) -> None:
     runner = _load("skills_run_owner_read_stub", "evals/skills/run.py")
     monkeypatch.setattr(runner, "LEDGER", tmp_path / "skills-ledger.jsonl")
-    host = SimpleNamespace(
-        run=lambda *_a, **_k: SimpleNamespace(returncode=0, stdout="", stderr="")
-    )
-    monkeypatch.setattr(runner, "subprocess", host)
+
+    def fake_run(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
+        Path(cmd[cmd.index("--json") + 1]).write_text('{"cases": []}', encoding="utf-8")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     monkeypatch.setattr(run, "REPO", repo)
     for n in (1, 2):

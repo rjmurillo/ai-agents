@@ -205,8 +205,11 @@ def test_a_pass_appends_one_labeled_line_to_the_agent_ledger(
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     argv = [a for a in _argv(tmp_path, "--agent", "qa") if a != "--dry-run"]
     code = run.main(argv)
-    if code != 0:
-        pytest.fail(f"exit {code}, expected 0")
+    # No result file means no agent evidence: the pass exits 3 after the ledger line.
+    if code != run.EXIT_EXTERNAL:
+        pytest.fail(f"exit {code}, expected {run.EXIT_EXTERNAL}")
+    if (tmp_path / "work" / run.AGGREGATE_FILE).exists():
+        pytest.fail("an aggregate was written without a host result")
     if len(host_calls) != 1:
         pytest.fail(f"{len(host_calls)} host calls, expected 1")
     if host_calls[0][:3] != ["claude", "plugin", "eval"]:

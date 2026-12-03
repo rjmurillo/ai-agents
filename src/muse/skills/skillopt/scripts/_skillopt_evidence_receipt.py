@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from _skillopt_patching import SkillOptError
-from _skillopt_taxonomy import CLASS_KEY, CLASSES
+from _skillopt_taxonomy import CLASS_KEY, CLASSES, UNKNOWN
 
 RECEIPT_SCHEMA = 2
 MAX_FIRST_PASSES = 3
@@ -193,14 +193,18 @@ def agent_model_findings(receipt: dict[str, Any], aggregate: dict[str, Any]) -> 
 
 
 def agent_class_findings(aggregate: dict[str, Any]) -> list[str]:
-    """Every with-arm run of agent evidence records its class (ADR-057 Amendment 2026-12-02)."""
+    """Every with-arm run of agent evidence records its class (ADR-057 Amendment 2026-12-02).
+
+    A recorded `unknown` is a class: the gate then reports the case as inconclusive.
+    """
+    recorded = (*CLASSES, UNKNOWN)
     runs = [
         run
         for case in aggregate.get("cases") or []
         if isinstance(case, dict)
         for run in (case.get("arms") or {}).get("with") or []
     ]
-    missing = sum(1 for r in runs if not isinstance(r, dict) or r.get(CLASS_KEY) not in CLASSES)
+    missing = sum(1 for r in runs if not isinstance(r, dict) or r.get(CLASS_KEY) not in recorded)
     if missing:
         return [f"{missing} of {len(runs)} agent runs lack a recorded {CLASS_KEY}"]
     return []

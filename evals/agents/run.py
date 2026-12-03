@@ -12,13 +12,19 @@ keeps the cost ceiling, `--no-publish`, and the ledger logic in one place.
 The cost line goes to `evals/agents/ledger.jsonl`, labeled `agent:<name>`. A paid pass (no
 `--dry-run`) needs an owner read (`owner_read_refusal`). Host flags go after `--`.
 
+A paid `--agent` pass also writes `<out>/aggregate-result.json`: the host result with each
+with-arm run class stored under `skilloptClass` (ADR-057 Amendment 2026-12-02), read from the
+local traces, and with trace paths relative to `--out`. Only this file can carry agent evidence:
+`receipt-write --agent-file` refuses an aggregate without the classes. A run with no readable
+trace is stored as `unknown`. The pass exits 3 when the file cannot be written.
+
 A healthy `--trust` pass makes the host exit 1, because the known-bad case must fail. So the
 `--trust` exit code comes from `<out>/result.json`: 0 when the oracle scores 1 and the known-bad
 case scores 0, 1 for other scores, 3 when the file is missing or partial. The runner reads the
 file first for the cost, so a file that is not JSON stops the runner with a traceback before
-this check. A `--trust` pass refuses an `--out` that already holds `result.json`, because the
-check must read the file of this pass. An `--agent` pass has no such check: its exit code is the
-host result, and it does not prove the host selected the agent. A host timeout exits 3 on both
+this check. A paid pass refuses an `--out` that already holds `result.json` or
+`aggregate-result.json`, because the checks must read the files of this pass. An `--agent` pass
+exit code is the host result, and it does not prove the host selected the agent. A host timeout exits 3 on both
 passes and reads no result file; the runner logs the ceiling, as the spend is unknown.
 
 Write `--out` and `--dry-run` in full. The runner accepts a unique prefix of an option name, but
@@ -204,6 +210,38 @@ def trust_exit(result_path: Path) -> int:
 
 
 LEDGER_FILE = "ledger.jsonl"
+AGGREGATE_FILE = "aggregate-result.json"
+
+
+def write_agent_aggregate(out: Path) -> int:
+    """Store the agent evidence aggregate from `<out>/result.json` while the traces are local.
+
+    Returns:
+        0 when written, 3 when the result is missing, unreadable, not an object, or the write
+        fails.
+    """
+    source = out / "result.json"
+    try:
+        result = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"aggregate: cannot read {source}: {exc}", file=sys.stderr)
+        return EXIT_EXTERNAL
+    if not isinstance(result, dict):
+        print(f"aggregate: {source} is not an object", file=sys.stderr)
+        return EXIT_EXTERNAL
+    if str(SKILLOPT_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(SKILLOPT_SCRIPTS))
+    taxonomy = importlib.import_module("_skillopt_taxonomy")
+    receipt = importlib.import_module("_skillopt_evidence_receipt")
+    document = receipt.normalize_aggregate(taxonomy.annotate_classes(result), out)
+    target = out / AGGREGATE_FILE
+    try:
+        target.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8", newline="\n")
+    except OSError as exc:
+        print(f"FAILED: cannot write {target}: {exc}", file=sys.stderr)
+        return EXIT_EXTERNAL
+    print(f"aggregate: {target} stores the class of each run")
+    return EXIT_OK
 
 
 def owner_read_refusal(repo: Path, agent: str | None, *, trust: bool) -> str:
@@ -234,7 +272,8 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
     Args:
         rest: Arguments that go to the runner.
         seen: The `_PEEKED` options that `main` read from *rest*.
-        result: Result file that a `--trust` pass reads for its exit code, else None.
+        result: Result file of a paid pass, read for the trust exit code or the agent
+            aggregate, else None.
 
     Returns:
         The reason, without the `config error:` prefix.
@@ -247,8 +286,9 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
         return f"write {' '.join(short)} in full; this wrapper reads {' '.join(_PEEKED)} by name"
     if seen.skill is not None:
         return "this wrapper sets the --skill ledger label; remove it"
-    if result is not None and result.exists():
-        return f"{result} exists and can be from an earlier pass; pass a new --out"
+    for path in (result, result.parent / AGGREGATE_FILE) if result is not None else ():
+        if path.exists():
+            return f"{path} exists and can be from an earlier pass; pass a new --out"
     return ""
 
 
@@ -266,10 +306,10 @@ def main(argv: list[str] | None = None) -> int:
     peek.add_argument("--dry-run", action="store_true")
     peek.add_argument("--skill")
     seen, _ = peek.parse_known_args(rest)
-    # A `--trust` pass that is not a dry run has a result file to check. The runner parser exits
-    # with code 2 when `--out` is absent, so `trust_exit` is skipped only for an argument error.
+    # A pass that is not a dry run has a result file to check or store. The runner parser exits
+    # with code 2 when `--out` is absent, so the check is skipped only for an argument error.
     result = None
-    if args.trust and not seen.dry_run and seen.out is not None:
+    if not seen.dry_run and seen.out is not None:
         result = seen.out.expanduser().resolve() / "result.json"
     problem = _refusal(rest, seen, result)
     if problem:
@@ -291,7 +331,10 @@ def main(argv: list[str] | None = None) -> int:
     # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
     if result is None or code == EXIT_CONFIG or timed_out:
         return code
-    return trust_exit(result)
+    if args.trust:
+        return trust_exit(result)
+    stored = write_agent_aggregate(result.parent)
+    return code if stored == EXIT_OK else stored
 
 
 if __name__ == "__main__":

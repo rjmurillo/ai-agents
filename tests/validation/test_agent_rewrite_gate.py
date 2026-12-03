@@ -540,6 +540,10 @@ def test_agent_model_verification_comparability(verified: bool) -> None:
         "baseline and deciding pass differ in served_model_verified"
     ]
     assert passes_mod.comparable_findings(base, candidate, agent=False) == []
+    candidate.receipt.update(served_model="model-b", served_model_verified=verified)
+    assert passes_mod.comparable_findings(base, candidate, agent=True) == [
+        "baseline and deciding pass differ in served_model: 'model-a' vs 'model-b'"
+    ]
 
 
 @pytest.mark.parametrize(

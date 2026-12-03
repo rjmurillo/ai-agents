@@ -6,6 +6,7 @@ unknown, and either makes the case inconclusive. The skill path keeps its old ru
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -86,6 +87,36 @@ def test_annotate_reads_the_local_trace(tmp_path: Path) -> None:
     tx.annotate_classes(res)
     stored = [r[KEY] for r in res["cases"][0]["arms"]["with"]]
     assert stored == [tx.REFUSAL, tx.GENUINE]
+
+
+@pytest.mark.parametrize("trace", [None, "missing.jsonl"])
+def test_annotate_stores_unknown_without_a_trace(tmp_path: Path, trace: str | None) -> None:
+    path = None if trace is None else str(tmp_path / trace)
+    worked = run({"g1": True}, trace=path)
+    aborted = run({"g1": True}, trace=path, aborted=True)
+    res = result([case("c", [worked, aborted])])
+    tx.annotate_classes(res)
+    stored = [r[KEY] for r in res["cases"][0]["arms"]["with"]]
+    assert stored == [tx.UNKNOWN, tx.TIMEOUT]
+    stats = tx.agent_arm_stats(res["cases"][0]["arms"]["with"], {"g1"})
+    assert stats["unknown"] == 1 and stats["inconclusive"] is True
+
+
+@pytest.mark.parametrize(
+    ("classes", "findings"),
+    [
+        (["genuine", "refusal", "unknown", "timeout"], 0),
+        (["genuine", None], 1),
+        (["genuine", "bogus", 3], 2),
+    ],
+)
+def test_agent_class_findings_alone(classes: list[object], findings: int) -> None:
+    receipt = importlib.import_module("_skillopt_evidence_receipt")
+    res = result([case("c", [_stored(c) for c in classes])])
+    got = receipt.agent_class_findings(res)
+    assert len(got) == (1 if findings else 0)
+    if findings:
+        assert got[0].startswith(f"{findings} of {len(classes)} agent runs lack")
 
 
 def test_the_skill_path_ignores_stored_classes(tmp_path: Path) -> None:
