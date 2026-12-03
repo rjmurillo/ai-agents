@@ -115,6 +115,11 @@ def _communicate_windows(proc: subprocess.Popen[str], timeout: float | None) -> 
                 continue
 
     for reader in readers.values():
+        # A reader published before its thread started (``Thread.start`` raised
+        # on an earlier call) has no ident, and ``join`` raises on it. It reads
+        # nothing, so there is nothing to wait for.
+        if reader.thread.ident is None:
+            continue
         remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
         reader.thread.join(remaining)
     if any(reader.thread.is_alive() for reader in readers.values()):
