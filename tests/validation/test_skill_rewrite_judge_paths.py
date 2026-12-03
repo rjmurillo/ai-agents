@@ -82,8 +82,8 @@ def _resolve(repo: Path, importer: str, module: str) -> str | None:
         candidate
         for base in dirs
         for candidate in (
-            Path(base).joinpath(*parts).with_suffix(".py"),
             Path(base).joinpath(*parts) / "__init__.py",
+            Path(base).joinpath(*parts).with_suffix(".py"),
         )
     )
     return next((c.as_posix() for c in candidates if module and (repo / c).is_file()), None)
@@ -332,6 +332,16 @@ def test_entry_for_the_new_import_clears_the_report(tmp_path: Path) -> None:
         "scripts/validation/new_mod.py",
     )
     _expect(uncovered(closure, judge), [])
+
+
+def test_package_wins_over_a_module_of_the_same_name(tmp_path: Path) -> None:
+    # Python loads the regular package before a same-named module in the same directory.
+    root = _judged(tmp_path, "import scripts.example\n")
+    (root / "scripts/example.py").write_text("X = 1\n", encoding="utf-8")
+    (root / "scripts/example").mkdir()
+    (root / "scripts/example/__init__.py").write_text("X = 2\n", encoding="utf-8")
+    closure = import_closure(root, _JUDGED)
+    _expect(sorted(closure), ["scripts/example/__init__.py", _JUDGED])
 
 
 def test_listed_sys_path_statement_is_followed(tmp_path: Path) -> None:
