@@ -260,6 +260,11 @@ def main(argv: list[str] | None = None) -> int:
     label = f"agent:{TRUST_AGENT if args.trust else args.agent}"
     build = build_trust_root if args.trust else partial(build_agent_root, agent=args.agent)
     ledger = REPO / "evals" / "agents" / LEDGER_FILE
+    # The aggregate reads each run trace (`tracePath`) under the host scaffold directory, which
+    # the host keeps only with `--keep-temp`, so an agent pass always sends it.
+    host = rest[rest.index("--") + 1 :] if "--" in rest else None
+    if args.agent and (host is None or "--keep-temp" not in host):
+        rest = [*rest, "--keep-temp"] if host is not None else [*rest, "--", "--keep-temp"]
     code, timed_out = runner.run_pass(["--skill", label, *rest], build=build, ledger=ledger)
     # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
     if result is None or code == EXIT_CONFIG or timed_out:
