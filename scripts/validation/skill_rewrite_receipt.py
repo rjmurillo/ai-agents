@@ -7,10 +7,10 @@ and 6, and ADR-087 amendment item 2.
 
 The skillopt adapter (``src/claude/skills/skillopt/scripts/``) writes one receipt per pass,
 beside the ``aggregate-result.json`` it binds with ``aggregate_sha256``. The gate imports the
-adapter's ``case_arm_stats`` and ``verdict_pass`` (``skill_rewrite_agent_stats`` adds the agent
-ones), so writer and gate share one implementation. Pass order comes from the aggregate ``startedAt``,
-which ``aggregate_sha256`` binds (``order_findings`` in ``skill_rewrite_passes.py``), then from
-the pass directory name. A missing or equal ``startedAt`` among candidate passes is a finding.
+adapter's ``case_arm_stats`` and ``verdict_pass`` (``skill_rewrite_agent_stats`` adds the
+agent ones), so writer and gate share one implementation. Pass order comes from the aggregate
+``startedAt`` (bound by ``aggregate_sha256``; ``order_findings`` in ``skill_rewrite_passes.py``),
+then the pass directory name. A missing or equal ``startedAt`` among candidates is a finding.
 
 Stored aggregates are the host ``claude plugin eval --json`` result (schema "1",
 CLI 2.1.332). Formulas the gate fixes, because the host leaves them open:
