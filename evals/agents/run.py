@@ -43,7 +43,7 @@ import sys
 import tempfile
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -61,7 +61,7 @@ class _SkillsRunner(Protocol):
     """The part of `evals/skills/run.py` this wrapper uses."""
 
     REPO: Path
-    read_result: Callable[[Path], dict[str, object] | None]
+    read_result: Callable[[Path], dict[str, Any] | None]
     run_pass: Callable[..., tuple[int, str | None]]
 
     def build_root(
@@ -172,23 +172,23 @@ def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> P
     return root
 
 
-def trust_exit(result_path: Path) -> int:
+def trust_exit(result_path: Path, *, read_result: Callable[[Path], dict[str, Any] | None]) -> int:
     """Turn the result file of a `--trust` pass into an exit code.
 
     The check is `oracle_check` from the skillopt skill: the oracle case must score 1 and the
     known-bad case 0 on the grader pass flags. A pass that ran one of the two cases is not healthy.
+    *read_result* is `read_result` of `evals/skills/run.py`, the reader `run_pass` logs the pass
+    with, so a result the ledger records as unusable exits 3 here too.
 
     Returns:
-        0 for a healthy pass, 1 for other scores, 3 when the file is missing, unreadable, partial,
-        or holds a case that is not an object.
+        0 for a healthy pass, 1 for other scores, 3 when *read_result* refuses the file, or the
+        file is partial or holds a case that is not an object.
     """
-    try:
-        result = json.loads(result_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        print(f"trust: cannot read {result_path}: {exc}", file=sys.stderr)
+    result = read_result(result_path)
+    if result is None:
         return EXIT_EXTERNAL
-    if not isinstance(result, dict) or result.get("partial"):
-        print(f"trust: {result_path} is partial or not an object", file=sys.stderr)
+    if result.get("partial"):
+        print(f"trust: {result_path} is partial", file=sys.stderr)
         return EXIT_EXTERNAL
     cases = result.get("cases") or []
     if not isinstance(cases, list) or not all(isinstance(c, dict) for c in cases):
@@ -265,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     if result is None or code == EXIT_CONFIG or timed_out:
         return code
     if args.trust:
-        return trust_exit(result)
+        return trust_exit(result, read_result=runner.read_result)
     model = aggregate.host_model(rest)
     stored = aggregate.write_agent_aggregate(result.parent, model, read_result=runner.read_result)
     return code if stored == EXIT_OK else stored

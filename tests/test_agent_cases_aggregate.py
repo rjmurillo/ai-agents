@@ -10,18 +10,36 @@ import importlib
 import importlib.util
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
+if TYPE_CHECKING:
+    from types import ModuleType
+
 REPO = Path(__file__).resolve().parents[1]
-_RUNNER = REPO / "evals/agents/run.py"
-_SPEC = importlib.util.spec_from_file_location("agent_cases_aggregate", _RUNNER)
-if not (_SPEC and _SPEC.loader):
-    _MESSAGE = "cannot load evals/agents/run.py"
-    raise ImportError(_MESSAGE)
-run = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(run)
-_READ_RESULT = run._skills_run().read_result
+
+
+def _load(name: str, relative: str) -> ModuleType:
+    """Load one runner file under the repo root as a module.
+
+    Returns:
+        The loaded module.
+
+    Raises:
+        ImportError: The file has no import spec.
+    """
+    spec = importlib.util.spec_from_file_location(name, REPO / relative)
+    if not (spec and spec.loader):
+        msg = f"cannot load {relative}"
+        raise ImportError(msg)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+run = _load("agent_cases_aggregate", "evals/agents/run.py")
+_READ_RESULT = _load("agent_cases_aggregate_reader", "evals/skills/run.py").read_result
 
 
 def _write(out: Path, model: str | None = None) -> int:

@@ -42,6 +42,7 @@ def _load(name: str, relative: str) -> ModuleType:
 
 
 run = _load("agent_cases_run", "evals/agents/run.py")
+_READ_RESULT = _load("agent_cases_run_reader", "evals/skills/run.py").read_result
 
 
 @pytest.fixture(autouse=True)
@@ -261,21 +262,26 @@ def _trust_result(*, swap: bool = False, drop: str = "", partial: bool = False) 
         (_trust_result(partial=True), 3),
         ("not json", 3),
         ("[]", 3),
+        (json.dumps({**json.loads(_trust_result()), "suite": 5}), 3),
+        (json.dumps({**json.loads(_trust_result()), "costUsd": "x"}), 3),
     ],
 )
 def test_trust_exit_reads_the_scores_from_the_result_file(
     tmp_path: Path, text: str, expected: int
 ) -> None:
-    """Exit 0 needs oracle 1 and known-bad 0; the first row is the recorded healthy pass."""
+    """Exit 0 needs oracle 1 and known-bad 0; the first row is the recorded healthy pass.
+
+    The last two rows are results the runner ledger records as unusable.
+    """
     path = tmp_path / "result.json"
     path.write_text(text, encoding="utf-8")
-    code = run.trust_exit(path)
+    code = run.trust_exit(path, read_result=_READ_RESULT)
     if code != expected:
         pytest.fail(f"exit {code}, expected {expected}")
 
 
 def test_trust_exit_without_a_result_file_is_a_host_failure(tmp_path: Path) -> None:
-    code = run.trust_exit(tmp_path / "result.json")
+    code = run.trust_exit(tmp_path / "result.json", read_result=_READ_RESULT)
     if code != HOST_FAILURE:
         pytest.fail(f"exit {code}, expected {HOST_FAILURE}")
 
