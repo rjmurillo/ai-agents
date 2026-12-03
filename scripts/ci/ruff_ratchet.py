@@ -30,7 +30,8 @@ the import probe in ``_module_available_outside_checkout``. It runs one
 interpreter start and one ``find_spec`` and starts no child of its own, so
 the runner's process-group cleanup has nothing to clean up. A probe timeout or
 OSError is not exit 3. It counts as "not installed" and selects the native
-ruff binary, and exit 3 follows only if that binary is absent too.
+ruff binary. That binary then gets the normal external-error handling: an
+absent binary, a timeout, or unparseable output gives exit 3.
 
 Exit codes (AGENTS.md contract):
     0 - ok (no findings, or only findings outside the change)
