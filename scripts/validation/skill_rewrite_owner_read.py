@@ -135,7 +135,7 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
     """
     dirty = _dirty(repo)
     git = Git(repo)
-    regular_files(git, "HEAD", "src/claude/")
+    regular_files(git, "HEAD", "src/claude/")  # called for its GitError on a non-regular input
     reasons = [f"uncommitted or untracked changes: {', '.join(sorted(dirty)[:5])}" if dirty else ""]
     reasons.append(_owner_read_problem(repo, trust=False))
     if trust:
@@ -159,7 +159,7 @@ def _refusal_reasons(repo: Path, agent: str | None, *, trust: bool) -> list[str]
     if tree is None:
         return reasons
     prefix = f"evals/agents/{tree}/"
-    regular_files(git, "HEAD", prefix)
+    regular_files(git, "HEAD", prefix)  # called for its GitError on a non-regular input
     ignored = _ignored(repo, prefix)
     if ignored:
         reasons.append(

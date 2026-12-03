@@ -39,3 +39,24 @@ def test_an_unusable_host_result_exits_3_and_logs_the_ceiling_once(
     entry = json.loads(lines[0])
     if entry["cost_usd"] != pytest.approx(1.0) or not entry["partial"]:
         pytest.fail(f"the ledger line did not log the ceiling as partial: {entry}")
+    if entry["partial_reason"] != "unusable result file":
+        pytest.fail(f"the ledger line does not say why the pass failed: {entry}")
+
+
+def test_a_null_suite_is_a_usable_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`"suite": null` passes the reader, so the ledger write must not read a field of it."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    monkeypatch.setattr(run, "owner_read_refusal", lambda *_args, **_kwargs: "")
+    runner = _load("skills_run_null_suite", "evals/skills/run.py")
+
+    def fake_host(_cmd: list[str], out: Path, _label: str) -> tuple[SimpleNamespace, None]:
+        (out / "result.json").write_text('{"suite": null, "cases": []}', encoding="utf-8")
+        return SimpleNamespace(returncode=0, stdout="", stderr=""), None
+
+    monkeypatch.setattr(runner, "_run_host", fake_host)
+    monkeypatch.setattr(run, "_skills_run", lambda: runner)
+    run.main([a for a in _argv(tmp_path, "--agent", "qa") if a != "--dry-run"])
+    lines = (tmp_path / "repo/evals/agents/ledger.jsonl").read_text(encoding="utf-8").splitlines()
+    entry = json.loads(lines[0]) if len(lines) == 1 else {}
+    if len(lines) != 1 or entry["ablation"] is not None or entry["partial_reason"] is not None:
+        pytest.fail(f"a null suite did not give one ledger line with no ablation: {lines}")

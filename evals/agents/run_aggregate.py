@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from types import ModuleType
 
 SKILLOPT_SCRIPTS = (
@@ -44,32 +45,22 @@ def host_model(rest: list[str]) -> str | None:
     return model.strip() or None if model is not None else None
 
 
-def _read_result(source: Path) -> JsonDict | None:
-    """The host result object, or None after a printed reason."""
-    try:
-        result = json.loads(source.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        print(f"aggregate: cannot read {source}: {exc}", file=sys.stderr)
-        return None
-    if not isinstance(result, dict):
-        print(f"aggregate: {source} is not an object", file=sys.stderr)
-        return None
-    return result
-
-
-def write_agent_aggregate(out: Path, pinned_model: str | None = None) -> int:
+def write_agent_aggregate(
+    out: Path, pinned_model: str | None = None, *, read_result: Callable[[Path], JsonDict | None]
+) -> int:
     """Store the agent evidence aggregate from `<out>/result.json` while the traces are local.
 
     *pinned_model* is the host `--model` of the pass. It is stored as `pinned_model` before
     the aggregate is hashed, so an unverified served model can match it. Without it the field
-    is absent, and a receipt with an unverified served model is refused.
+    is absent, and a receipt with an unverified served model is refused. *read_result* is
+    `read_result` of `evals/skills/run.py`, so a result the runner cannot use gets no aggregate.
 
     Returns:
-        0 when written, 3 when the result is missing, unreadable, not an object, holds a case
-        or run of the wrong shape, or the write fails.
+        0 when written, 3 when *read_result* refuses the result, a case or run has the wrong
+        shape, or the write fails.
     """
     source = out / "result.json"
-    result = _read_result(source)
+    result = read_result(source)
     if result is None:
         return EXIT_EXTERNAL
     taxonomy = skillopt_module("_skillopt_taxonomy")

@@ -21,6 +21,12 @@ if not (_SPEC and _SPEC.loader):
     raise ImportError(_MESSAGE)
 run = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(run)
+_READ_RESULT = run._skills_run().read_result
+
+
+def _write(out: Path, model: str | None = None) -> int:
+    """Write the aggregate with the reader `run.py` passes, from `evals/skills/run.py`."""
+    return run.aggregate.write_agent_aggregate(out, model, read_result=_READ_RESULT)
 
 
 def _host_result(out: Path, trace: str | None) -> None:
@@ -51,7 +57,7 @@ def test_the_agent_aggregate_stores_classes_from_local_traces(
         trace_file.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
         trace = str(trace_file)
     _host_result(tmp_path, trace)
-    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_OK:
+    if _write(tmp_path) != run.EXIT_OK:
         pytest.fail("the aggregate was not written")
     stored = json.loads((tmp_path / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
     arms = stored["cases"][0]["arms"]
@@ -68,10 +74,10 @@ def test_the_agent_aggregate_needs_a_result_object(
 ) -> None:
     if content is not None:
         (tmp_path / "result.json").write_text(content, encoding="utf-8")
-    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
+    if _write(tmp_path) != run.EXIT_EXTERNAL:
         pytest.fail("a missing or bad result produced an aggregate")
     written = (tmp_path / run.aggregate.AGGREGATE_FILE).exists()
-    if written or "aggregate:" not in capsys.readouterr().err:
+    if written or "cannot use" not in capsys.readouterr().err:
         pytest.fail("an aggregate file was written or no reason was printed")
 
 
@@ -88,25 +94,40 @@ def test_a_malformed_host_result_exits_3_with_a_reason(
     tmp_path: Path, document: dict, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "result.json").write_text(json.dumps(document), encoding="utf-8")
-    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
+    if _write(tmp_path) != run.EXIT_EXTERNAL:
         pytest.fail("a malformed host result did not exit 3")
     err = capsys.readouterr().err
-    if (tmp_path / run.aggregate.AGGREGATE_FILE).exists() or "wrong shape" not in err:
+    reason = "wrong shape" in err or "cannot use" in err
+    if (tmp_path / run.aggregate.AGGREGATE_FILE).exists() or not reason:
         pytest.fail(f"an aggregate file was written or no reason was printed: {err!r}")
+
+
+@pytest.mark.parametrize("document", [{"suite": 5, "cases": []}, {"cases": [{"arms": None}]}])
+def test_a_result_the_skills_runner_refuses_gets_no_aggregate(
+    tmp_path: Path, document: dict, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The aggregate and the runner read the result with one reader, so they cannot disagree."""
+    (tmp_path / "result.json").write_text(json.dumps(document), encoding="utf-8")
+    if _READ_RESULT(tmp_path / "result.json") is not None:
+        pytest.fail(f"the skills runner reader accepted {document}")
+    if _write(tmp_path) != run.EXIT_EXTERNAL:
+        pytest.fail("a result the runner refuses did not exit 3")
+    if (tmp_path / run.aggregate.AGGREGATE_FILE).exists():
+        pytest.fail(f"an aggregate was written from {document}: {capsys.readouterr().err!r}")
 
 
 def test_a_non_utf8_host_result_exits_3(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / "result.json").write_bytes(b'{"cases": "\xff"}')
-    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
+    if _write(tmp_path) != run.EXIT_EXTERNAL:
         pytest.fail("a non-UTF-8 result did not exit 3")
-    if "cannot read" not in capsys.readouterr().err:
+    if "cannot use" not in capsys.readouterr().err:
         pytest.fail("no reason was printed")
 
 
 def test_a_failed_write_exits_3(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _host_result(tmp_path, None)
     (tmp_path / run.aggregate.AGGREGATE_FILE).mkdir()
-    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
+    if _write(tmp_path) != run.EXIT_EXTERNAL:
         pytest.fail("a failed write did not exit 3")
     if "FAILED: cannot write" not in capsys.readouterr().err:
         pytest.fail("no reason was printed")
@@ -133,7 +154,7 @@ def test_the_aggregate_records_the_pinned_model_only_when_given(
     tmp_path: Path, model: str | None
 ) -> None:
     _host_result(tmp_path, None)
-    if run.aggregate.write_agent_aggregate(tmp_path, model) != run.EXIT_OK:
+    if _write(tmp_path, model) != run.EXIT_OK:
         pytest.fail("the aggregate was not written")
     stored = json.loads((tmp_path / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
     if model is None and "pinned_model" in stored:
@@ -149,7 +170,7 @@ def test_the_aggregate_records_the_pinned_model_only_when_given(
 
 def test_unknown_runs_print_a_warning(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _host_result(tmp_path, None)
-    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_OK:
+    if _write(tmp_path) != run.EXIT_OK:
         pytest.fail("the aggregate was not written")
     captured = capsys.readouterr()
     if "unknown=1" not in captured.out or "WARNING 1 run(s) are unknown" not in captured.err:
@@ -162,7 +183,7 @@ def test_genuine_runs_print_no_warning(tmp_path: Path, capsys: pytest.CaptureFix
     trace = tmp_path / "t.jsonl"
     trace.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
     _host_result(tmp_path, str(trace))
-    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_OK:
+    if _write(tmp_path) != run.EXIT_OK:
         pytest.fail("the aggregate was not written")
     captured = capsys.readouterr()
     if "genuine=1" not in captured.out or "WARNING" in captured.err:

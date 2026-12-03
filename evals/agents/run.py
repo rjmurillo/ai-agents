@@ -61,7 +61,7 @@ class _SkillsRunner(Protocol):
     """The part of `evals/skills/run.py` this wrapper uses."""
 
     REPO: Path
-
+    read_result: Callable[[Path], dict[str, object] | None]
     run_pass: Callable[..., tuple[int, str | None]]
 
     def build_root(
@@ -266,7 +266,8 @@ def main(argv: list[str] | None = None) -> int:
         return code
     if args.trust:
         return trust_exit(result)
-    stored = aggregate.write_agent_aggregate(result.parent, aggregate.host_model(rest))
+    model = aggregate.host_model(rest)
+    stored = aggregate.write_agent_aggregate(result.parent, model, read_result=runner.read_result)
     return code if stored == EXIT_OK else stored
 
 

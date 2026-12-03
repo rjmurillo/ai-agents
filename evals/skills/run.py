@@ -129,8 +129,8 @@ def sum_costs(result: dict[str, Any]) -> tuple[float, float]:
     return round(total, 6), float(result.get("costUsd") or 0)
 
 
-def _read_result(path: Path) -> dict[str, Any] | None:
-    """The host result object, or None after a printed reason.
+def read_result(path: Path) -> dict[str, Any] | None:
+    """The host result object, or None after a printed reason. The agent aggregate uses it too.
 
     A file that cannot be read or decoded, is not JSON, or has the wrong shape is None, so the
     caller logs the ceiling cost. `sum_costs` and the `suite` read check the fields `run_pass` uses.
@@ -285,7 +285,7 @@ def run_pass(
     _keep_output(out, proc)
     result: dict[str, Any] | None = {}
     if (out / "result.json").exists() and not timed_out:
-        result = _read_result(out / "result.json")
+        result = read_result(out / "result.json")
     usable = result is not None
     result = result or {}
     per_run, top = sum_costs(result)
@@ -305,11 +305,13 @@ def run_pass(
             "runs": sum(
                 len(r) for c in result.get("cases", []) for r in c.get("arms", {}).values()
             ),
-            "ablation": result.get("suite", {}).get("ablation"),
+            "ablation": (result.get("suite") or {}).get("ablation"),
             "cost_usd": cost,
             "reported_cost_usd": top,
             "partial": bool(result.get("partial", not result)),
-            "partial_reason": result.get("partialReason") or timed_out,
+            "partial_reason": result.get("partialReason")
+            or timed_out
+            or (None if usable else "unusable result file"),
             "exit_code": None if timed_out else proc.returncode,
             "served_model": None,
             "note": args.note,
