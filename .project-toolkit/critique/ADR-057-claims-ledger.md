@@ -123,7 +123,7 @@ Checked against the working tree on 2026-12-01, branch `t3/agent-corpus-plugin-e
 | 5 | The 14 source files moved to `evals/_archive/agent-scenarios-v1/`, none left in `tests/evals/`. | count | `git ls-tree` of both directories at 53e65aae06 | 14 archived, 0 left. VERIFIED |
 | 6 | `tests/agent_cases.py` exists. | path | `git cat-file -t 53e65aae06:tests/agent_cases.py` | blob. VERIFIED |
 | 7 | `convert_agent_scenarios.py --check` reads the archive and passes. | behavior | `uv run python scripts/eval/convert_agent_scenarios.py --check` | exit 0, "119 cases match". VERIFIED |
-| 8 | `MIN_GATED = 8` and `MIN_CARRIED = 6` at `skill_rewrite_receipt.py:62-63`. | quote | `sed -n 62,63p scripts/validation/skill_rewrite_receipt.py` | Both present at lines 62-63 on 2026-12-03. VERIFIED |
+| 8 | `MIN_GATED = 8` and `MIN_CARRIED = 6` at `skill_rewrite_receipt.py:61-62`. | quote | `sed -n 61,62p scripts/validation/skill_rewrite_receipt.py` | Both present at lines 61-62 on 2026-12-03. VERIFIED |
 | 9 | The receipt has `skill_tree_sha256`, `prompt_surface_sha256`, and `skill` fields. | path | `grep -n` in `_skillopt_evidence_receipt.py` | Lines 7, 8, 33. VERIFIED |
 | 10 | The PR A1 trust passes are in `evals/skills/ledger.jsonl`. | count | `grep -c '"skill": "agent:' evals/skills/ledger.jsonl` | 4 lines. VERIFIED |
 | 11 | An `--agent` pass does not prove the host selected the agent. | quote | `sed -n 20,21p evals/agents/run.py` | Docstring states it. VERIFIED |
