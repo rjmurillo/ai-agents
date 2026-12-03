@@ -68,6 +68,7 @@ from sol_git import (  # noqa: E402
 from sol_ledger import (  # noqa: E402
     OUTCOMES,
     STARTED,
+    _round_of,
     latest_open_started,
     prior_rounds,
     replace_run_log,
@@ -215,7 +216,11 @@ def _start(
         run.record["critic_error"] = critic_error
     if complete_open and (open_run := latest_open_started(log_dir, run.record["key"])):
         path, started = open_run
-        run.record.update(round=started["round"], completes=path.name)
+        run.record["completes"] = path.name
+        # The started file is ledger data. Take its round only when it is an int of
+        # at least 1: the round goes into the log file name. Else keep the count.
+        if (started_round := _round_of(started)) >= 1:
+            run.record["round"] = started_round
     return run, ""
 
 
@@ -258,7 +263,14 @@ def cmd_gate(args: argparse.Namespace) -> int:
         else "",
     }
     # Log the round now: a round whose reply is never recorded still uses one of the rounds.
-    return run.finish(STARTED, payload, EXIT_OK)
+    # Fail closed: without the started log the round would run uncounted, so print no PROCEED.
+    run.record["status"] = STARTED
+    log = write_run_log(run.record, run.log_dir)
+    if log is None:
+        print("sol_loop: round not logged, so no PROCEED was given", file=sys.stderr)
+        return EXIT_CONFIG
+    _emit({**payload, "log": str(log)})
+    return EXIT_OK
 
 
 def _unavailable(run: Run, failure_class: str, detail: str) -> int:
