@@ -90,6 +90,8 @@ Six PR review findings, each checked against the cited source at `d7cb0515ea` (2
 
 Panel re-run: not run. These edits align the record with its cited sources and add no gate.
 
+Format edit: the move-to-pack rule and the Decision 7 rename bullet are split into separate lines, so the pre-PR Citation Freshness check reads each citation with its own anchors. No content change.
+
 ## Strategic Review
 
 - Chesterton's Fence: PASS. Decision 5 records that #7628 moved both retired skills into a Hermes pack on 2026-11-26 and that the retire reverses it by owner choice. Usage evidence is stated as absent.
