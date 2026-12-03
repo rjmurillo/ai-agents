@@ -63,7 +63,7 @@ def _record(tmp_path, critic, reply, *extra, **kw):
     return mod.main(_argv("record", tmp_path, critic, "--reply", str(reply), *extra, **kw))
 
 
-def check_equal(actual: object, expected: object) -> None:
+def check_equal(actual, expected):
     """Fail the test when the values differ. Raises no ``assert``, so the S101 count stays flat."""
     if actual != expected:
         pytest.fail(f"expected {expected!r}, got {actual!r}")
