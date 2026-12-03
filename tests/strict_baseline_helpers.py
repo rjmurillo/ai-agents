@@ -98,10 +98,10 @@ KNOWN_NON_BASELINE_OVERRIDES: tuple[Mapping[str, object], ...] = (
 # The generated mirrors may waive the whole C90 family: each repeats a tree
 # whose canonical sources carry the C901 baseline entries (ADR-115 comments in
 # pyproject.toml). C901, the one rule the baseline waives per file, never is.
-# Known gap: neither the entry pin nor the function pin counts violations in
-# these glob trees, because both read only extend-per-file-ignores paths. A
-# hand edit that pushes a function over max-complexity inside a glob tree is
-# not caught here. Count the glob trees if this set grows.
+# Neither the entry pin nor the function pin counts violations in these glob
+# trees, because both read only extend-per-file-ignores paths. The canonical
+# sources are counted here. A hand edit to a generated mirror fails the drift
+# check (build/scripts/build_all.py --check), so the mirrors need no count.
 GENERATED_MIRROR_C90_GLOBS = frozenset(
     {
         "src/claude/lib/*hook_dispatch*.py",
