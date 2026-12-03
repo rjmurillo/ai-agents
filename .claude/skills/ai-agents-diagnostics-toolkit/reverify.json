@@ -59,18 +59,18 @@
   },
   {
    "kind": "path_exists",
-   "path": "src/claude/skills/golden-principles/scripts/scan_principles.py",
+   "path": "src/claude/skills/review/scripts/scan_principles.py",
    "id": "R11"
   },
   {
    "kind": "contains",
-   "path": "src/claude/skills/golden-principles/scripts/scan_principles_core.py",
+   "path": "src/claude/skills/review/scripts/scan_principles_core.py",
    "text": "EXIT_VIOLATIONS = 10",
    "id": "R12"
   },
   {
    "kind": "contains",
-   "path": "src/claude/skills/golden-principles/scripts/scan_principles.py",
+   "path": "src/claude/skills/review/scripts/scan_principles.py",
    "text": "--diff-scope",
    "id": "R13"
   },

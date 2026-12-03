@@ -76,8 +76,8 @@ Decomposes specs into milestones with dependencies and risk mitigations.
 
 1. Reads the spec or issue
 2. Maps sub-problems to existing code
-3. Invokes milestone-planner to break work into independently shippable milestones
-4. Invokes task-decomposer to create atomic tasks with done definitions (sized S/M/L)
+3. Breaks work into independently shippable milestones
+4. Creates atomic tasks with done definitions (sized S/M/L)
 5. Persists the plan as a versioned artifact via execution-plans skill
 6. Runs analyst pre-mortem and critic validation
 

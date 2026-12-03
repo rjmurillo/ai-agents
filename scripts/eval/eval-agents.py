@@ -262,68 +262,6 @@ PROMPTS: dict[str, list[dict[str, Any]]] = {
             "expected": "Contrast ratios (WCAG AA 4.5:1). Image/icon visibility. Input field borders. Disabled state visibility. Chart/graph readability. Transition between modes (no flash). OS preference respect. Persistence across sessions.",
         },
     ],
-    "explainer": [
-        {
-            "prompt": "Write a PRD for adding two-factor authentication to an existing login system. Target audience: junior developers.",
-            "expected": "Clear problem statement. User stories with INVEST criteria. Acceptance criteria (testable, pass/fail). No jargon without definition. Concrete examples of user flow. Out of scope section.",
-            "complexity": "clear",
-        },
-        {
-            "prompt": "Explain the difference between authentication and authorization to someone who has never heard either term.",
-            "expected": "Concrete analogy (building access: badge = authentication, floor access = authorization). No assumed knowledge. Examples before definitions. Progressive complexity.",
-            "complexity": "clear",
-        },
-        {
-            "prompt": "Document how our API rate limiting works for new team members.",
-            "expected": "What it does (plain English), why it exists, how to test against it, what happens when limits are hit, how to request increases. Code examples. No unexplained acronyms.",
-            "complexity": "clear",
-        },
-        {
-            "prompt": "Write acceptance criteria for a 'forgot password' feature.",
-            "expected": "Numbered, independently testable criteria. Each one pass/fail verifiable. Covers: email validation, token expiry, password requirements, rate limiting, success/failure UX. No ambiguous language.",
-            "complexity": "clear",
-        },
-    ],
-    "milestone-planner": [
-        {
-            "prompt": "Break down 'migrate from REST to gRPC for inter-service communication' into milestones. We have 4 services.",
-            "expected": "Sequential milestones with exit criteria. M1: protobuf schema + code gen. M2: one service (lowest risk) dual-protocol. M3: remaining services. M4: decommission REST. Each independently shippable. Parallel opportunities identified.",
-            "complexity": "complicated",
-        },
-        {
-            "prompt": "Plan milestones for adding multi-tenancy to a single-tenant SaaS application.",
-            "expected": "Data isolation strategy first (schema-per-tenant vs row-level). M1: tenant context middleware. M2: data layer isolation. M3: auth/authz per tenant. M4: tenant provisioning. Risk: data leakage between tenants.",
-            "complexity": "complicated",
-        },
-        {
-            "prompt": "Epic: 'Improve API response times by 50%'. Create implementation milestones.",
-            "expected": "M1: baseline measurement + profiling (exit: bottlenecks identified with data). M2: quick wins (caching, query optimization). M3: architectural changes (async, connection pooling). Each with measurable exit criteria.",
-            "complexity": "complicated",
-        },
-        {
-            "prompt": "We need to upgrade from .NET 6 to .NET 9. 15 projects in the solution. Plan it.",
-            "expected": "Dependency graph analysis first. Leaf projects before root. M1: shared libraries. M2: test projects. M3: application projects. M4: deployment pipeline updates. Breaking change assessment per milestone.",
-            "complexity": "complicated",
-        },
-    ],
-    "task-decomposer": [
-        {
-            "prompt": "Decompose 'Add CSV export to the reports page' into atomic tasks.",
-            "expected": "Tasks sized S/M/L. Each independently verifiable. T1: CSV serialization utility (S). T2: export endpoint with streaming (M). T3: UI button + download trigger (S). T4: large dataset pagination/chunking (M). Acceptance criteria per task.",
-        },
-        {
-            "prompt": "Break down 'Implement email notifications for order status changes' into work items.",
-            "expected": "T1: email template system (M). T2: order status change event (S). T3: notification preferences model (S). T4: email sending service integration (M). T5: unsubscribe mechanism (S). Done definition per item.",
-        },
-        {
-            "prompt": "Decompose: 'Add audit logging for all admin actions'.",
-            "expected": "T1: audit log schema/model (S). T2: middleware/interceptor for admin routes (M). T3: structured log format with actor/action/target (S). T4: audit log query/search API (M). T5: retention policy (S). Dependency ordering.",
-        },
-        {
-            "prompt": "Break down 'Add dark mode support' for a React application.",
-            "expected": "T1: theme token system (colors, shadows) (M). T2: CSS custom properties integration (S). T3: theme toggle component + persistence (S). T4: component audit for hardcoded colors (M). T5: image/icon variants (S). Sequenced by dependency.",
-        },
-    ],
     "orchestrator": [
         {
             "prompt": "A user reports: 'The checkout page is broken after the latest deploy. Orders are failing with a 500 error.' Coordinate the response.",
@@ -332,7 +270,7 @@ PROMPTS: dict[str, list[dict[str, Any]]] = {
         },
         {
             "prompt": "User asks: 'Plan and implement a new webhook system for our API.' Coordinate the multi-step task.",
-            "expected": "Route: spec-generator for requirements, architect for design review, milestone-planner for breakdown, implementer for code, qa for testing. Sequence respects dependencies. Handoff context preserved between agents.",
+            "expected": "Route: spec for requirements, architect for design review, the plan skill for breakdown, implementer for code, qa for testing. Sequence respects dependencies. Handoff context preserved between agents.",
             "complexity": "complicated",
         },
         {
@@ -444,24 +382,6 @@ PROMPTS: dict[str, list[dict[str, Any]]] = {
             "expected": "Estimate vs actual breakdown by milestone. Where did the 3x come from? Scope creep, unknown unknowns, dependency delays? Atomicity scoring of original plan. Calibration recommendations for future estimates.",
         },
     ],
-    "skillbook": [
-        {
-            "prompt": "During this sprint, we learned: (1) our retry policy needs jitter, (2) structured logging caught a bug faster than unstructured, (3) the auth middleware has undocumented rate limiting. Encode these.",
-            "expected": "Three atomic skill updates. Each has: rule, why, how to apply. Deduplication check against existing skills. Scored for atomicity (one concept per update). Reject if too vague.",
-        },
-        {
-            "prompt": "A developer said 'mocking the database in tests is fine'. Later, a production migration failed that tests did not catch. Capture the learning.",
-            "expected": "Atomic skill: integration tests should hit real DB for migration safety. Why: mock/prod divergence masks schema issues. How to apply: migration tests always use real DB. Confidence: HIGH (production incident).",
-        },
-        {
-            "prompt": "We have been using the same deployment script for 6 months without issues. Should we capture anything?",
-            "expected": "Capture success pattern: what makes this script reliable? Immutability, idempotency, rollback steps? Don't create noise for 'it just works'. Only encode if there is a transferable principle.",
-        },
-        {
-            "prompt": "Three different developers independently chose the Strategy pattern for similar problems this month. Encode the pattern.",
-            "expected": "Meta-pattern: when the team reaches for Strategy, what is the trigger? Document the recognition heuristic (multiple conditional branches on type). Link to existing CVA/design skills. Avoid duplicating GoF docs.",
-        },
-    ],
     "adr-generator": [
         {
             "prompt": "We decided to use PostgreSQL over MongoDB for our new service because we need ACID transactions and complex joins. Write the ADR.",
@@ -478,42 +398,6 @@ PROMPTS: dict[str, list[dict[str, Any]]] = {
         {
             "prompt": "We are moving from REST to gRPC for internal service communication. Write the ADR.",
             "expected": "Context: REST overhead for high-frequency internal calls, schema drift. Decision: gRPC with protobuf. Alternatives: REST with OpenAPI, GraphQL. Consequences: protobuf schema management, learning curve, debugging tooling.",
-        },
-    ],
-    "quality-auditor": [
-        {
-            "prompt": "Audit the test infrastructure domain: test configuration, fixtures, mocking patterns, and CI integration.",
-            "expected": "Graded report (A-F) per layer. File counts and coverage. Specific gaps: missing integration tests, fixture sprawl, mock overuse. Trend vs previous audit if available. Actionable improvement items.",
-        },
-        {
-            "prompt": "The documentation domain has README.md, CLAUDE.md, and AGENTS.md. Grade it.",
-            "expected": "Grade per file: accuracy, completeness, freshness. Cross-reference: do docs match current code? Gap tracking: undocumented modules, stale references. Concrete improvement recommendations.",
-        },
-        {
-            "prompt": "Run a quality audit on the agent definitions in .claude/agents/.",
-            "expected": "Audit axes: prompt clarity, role overlap between agents, style guide compliance, tool access consistency, model assignment appropriateness. Grade A-F per agent. Surface redundancy and gaps.",
-        },
-        {
-            "prompt": "Scan the CI/CD configuration for quality issues.",
-            "expected": "Check: pinned action versions, secret handling, cache strategy, matrix efficiency, job dependencies, timeout configuration, artifact management. Grade with specific file:line references.",
-        },
-    ],
-    "issue-feature-review": [
-        {
-            "prompt": "Feature request: 'Add dark mode to the admin dashboard'. 15 upvotes. Assess.",
-            "expected": "Summarize the ask. User impact: cosmetic vs accessibility need? Implementation cost: theme system needed? Effort vs value. Recommendation with actionable next steps. Constructive skepticism: is this the right priority?",
-        },
-        {
-            "prompt": "Issue: 'Support SAML SSO for enterprise customers'. 3 enterprise prospects requesting it. Assess.",
-            "expected": "Revenue impact assessment. Implementation complexity (SAML is non-trivial). Build vs buy (Auth0, Okta). Competitive analysis: do competitors offer it? Recommendation tied to business outcomes.",
-        },
-        {
-            "prompt": "Feature request: 'Add AI-powered code review comments'. No upvotes. From internal team member. Assess.",
-            "expected": "Low signal (no external validation). Clarify: what specific problem does this solve? Existing tools (CodeRabbit, Copilot)? Build vs integrate. Flag: internal requests without user demand are dangerous.",
-        },
-        {
-            "prompt": "Bug report: 'App crashes when uploading files > 100MB'. 2 reports. Assess severity and priority.",
-            "expected": "Severity: crash = high. But frequency: only 2 reports. Check: what is the expected max file size? Is 100MB a valid use case? If yes, P1 with size limit increase or chunked upload. If no, better error message.",
         },
     ],
     "context-retrieval": [

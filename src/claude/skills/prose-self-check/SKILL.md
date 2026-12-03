@@ -6,8 +6,8 @@ license: Apache-2.0
 metadata:
   routing:
     role: conditional-adjunct
-    invoker: spec-generator
-    trigger: spec-generator runs prose-self-check before emitting any prose artifact
+    invoker: spec
+    trigger: spec Step 6 runs prose-self-check before emitting any prose artifact
     user-facing: false
 ---
 
@@ -29,7 +29,7 @@ metadata:
 
 Run this on prose you are about to emit. It catches AI-vernacular tells before
 the artifact lands. It audits your OWN output, not human-authored text. It does
-not touch code style (that is `style-enforcement`).
+not touch code style (that is `test`, `references/style-enforcement.md`).
 
 The layers are ordered by reader-trust, not by ease of detection. The cheap
 keyword signal (Layer 1) and the real reader-cited signal (Layers 2-4) point in
@@ -52,7 +52,7 @@ Reddit posts about what makes writing sound like AI (Part 2)," r/ClaudeCode,
 Run before emitting any prose artifact: session-log narrative, ADR context
 section, retrospective, PR body, issue body, design doc, agent-authored comment.
 
-Skip for: code (use `style-enforcement`), pure data/config files, human-authored
+Skip for: code (use `test`, `references/style-enforcement.md`), pure data/config files, human-authored
 text you were asked to preserve, and one-line acknowledgements with no prose.
 
 ## Process
@@ -288,7 +288,7 @@ patterns above.
 
 | Skill | Relationship |
 |-------|--------------|
-| [style-enforcement](../style-enforcement/SKILL.md) | Code style; this skill is prose only |
+| `test` skill, `references/style-enforcement.md` | Code style; this skill is prose only |
 | [prompt-engineer](../prompt-engineer/SKILL.md) | Authors prompts; does not audit emitted prose |
 | [doc-accuracy](../doc-accuracy/SKILL.md) | Doc factual accuracy; orthogonal to vernacular |
 

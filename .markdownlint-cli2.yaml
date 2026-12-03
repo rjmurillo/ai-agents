@@ -180,16 +180,16 @@ ignores:
   # documents: they use heading levels (####, ###) relative to the original document's nesting,
   # not standalone files, so MD041 and MD001 are not applicable. They carry no H1 and their
   # heading hierarchy is intentionally non-monotonic (sub-steps within numbered list items).
-  - ".claude/skills/spec-generator/references/spec-step0-gates.md"
-  - ".claude/skills/spec-generator/references/spec-prior-art-schema.md"
-  - "src/claude/skills/spec-generator/references/spec-step0-gates.md"
-  - "src/codex/skills/spec-generator/references/spec-step0-gates.md"
-  - "src/claude/skills/spec-generator/references/spec-prior-art-schema.md"
-  - "src/codex/skills/spec-generator/references/spec-prior-art-schema.md"
-  - "src/copilot-cli/skills/spec-generator/references/spec-step0-gates.md"
-  - "src/copilot-cli/skills/spec-generator/references/spec-prior-art-schema.md"
-  - "src/cursor/skills/spec-generator/references/spec-step0-gates.md"
-  - "src/cursor/skills/spec-generator/references/spec-prior-art-schema.md"
+  - ".claude/skills/spec/references/spec-step0-gates.md"
+  - ".claude/skills/spec/references/spec-prior-art-schema.md"
+  - "src/claude/skills/spec/references/spec-step0-gates.md"
+  - "src/codex/skills/spec/references/spec-step0-gates.md"
+  - "src/claude/skills/spec/references/spec-prior-art-schema.md"
+  - "src/codex/skills/spec/references/spec-prior-art-schema.md"
+  - "src/copilot-cli/skills/spec/references/spec-step0-gates.md"
+  - "src/copilot-cli/skills/spec/references/spec-prior-art-schema.md"
+  - "src/cursor/skills/spec/references/spec-step0-gates.md"
+  - "src/cursor/skills/spec/references/spec-prior-art-schema.md"
 
   # Hermes packs (ADR-115) are byte copies of src/claude/skills content, so the
   # lint findings in them are the source files' own. Linting the copy would
@@ -219,8 +219,8 @@ ignores:
   # Converted skill cases (plugin eval migration, PR C1): same harness file names,
   # and the prompt body is the old scenario `input`, sent verbatim.
   - "evals/skills/**"
-  # Converted hook cases: same harness file names, same verbatim prompt body.
-  - "evals/hooks/*/*/**"
+  # Converted agent cases (same harness file names; the prompt body is the old scenario input).
+  - "evals/agents/**"
 
 # Per-glob rule overrides for skill trees.
 #

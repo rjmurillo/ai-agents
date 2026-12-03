@@ -40,7 +40,7 @@ and an optional check is failing or pending. `UNSTABLE` is mergeable.
 | Review bot, has not posted | Copilot, CodeRabbit, Cursor, Devin, and others | No | Never wait for it |
 | Review bot, posted threads or `CHANGES_REQUESTED` | Same | Threads count like any reviewer's | Work them with `pr-comment-responder` |
 
-The advisory list is `advisory_agent_workflows` in the pr-review skill's
+The advisory list is `advisory_agent_workflows` in the pr-comment-responder skill's
 `pr-review-config.yaml`. `test_pr_merge_ready.py` reads it from the trusted
 ref, never from the PR branch, so a PR cannot exempt its own check.
 

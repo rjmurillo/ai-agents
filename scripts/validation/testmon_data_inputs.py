@@ -43,21 +43,16 @@ from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 DATA_ROOT = "tests/evals/"
-CASE_ROOT = "evals/skills/"
-# The hook case tree, and the archived source its guard reads.
-HOOK_CASE_ROOT = "evals/hooks/"
-HOOK_ARCHIVE_ROOT = "evals/_archive/hook-scenarios-v1/"
-DATA_ROOTS = (DATA_ROOT, CASE_ROOT, HOOK_CASE_ROOT, HOOK_ARCHIVE_ROOT)
-# A reader of the converted case tree goes through one of these, or names the skill's directory.
+CASE_ROOTS = ("evals/skills/", "evals/agents/")
+DATA_ROOTS = (DATA_ROOT, *CASE_ROOTS)
+# A reader of a converted case tree goes through one of these, or names the case directory.
 CASE_READERS = (
     "evals/skills",
+    "evals/agents",
     "skill_cases",
     "_skill_case_tree_test_support",
     "skill_case_tree_helpers",
 )
-# A hook case file has the same uninformative names, so its reader names the tree.
-HOOK_CASE_READERS = ("evals/hooks",)
-CASE_READERS_BY_ROOT = {CASE_ROOT: CASE_READERS, HOOK_CASE_ROOT: HOOK_CASE_READERS}
 TEST_ROOT = "tests"
 BASE_REFS = ("origin/main", "main")
 GIT_TIMEOUT_SECONDS = 10
@@ -140,11 +135,11 @@ def _needles(changed: Iterable[str]) -> tuple[set[str], set[str]]:
     names: set[str] = set()
     dirs: set[str] = set()
     for path in changed:
-        case_root = next((root for root in CASE_READERS_BY_ROOT if path.startswith(root)), None)
+        case_root = next((r for r in CASE_ROOTS if path.startswith(r)), None)
         if case_root:
             # Every case file is named `prompt.md` or `<grader>.md`, so the name says nothing.
-            # A reader names the tree, a loader module, or the skill directory it reads.
-            names.update(CASE_READERS_BY_ROOT[case_root])
+            # A reader names the tree, a loader module, or the skill or agent directory it reads.
+            names.update(CASE_READERS)
             parts = PurePosixPath(path[len(case_root) :]).parts
             if len(parts) > 1:
                 names.add(f'"{parts[0]}"')

@@ -7,7 +7,7 @@ module beside it owns all of that, plus the atomic write and the exit codes.
 
 The seam earns its keep twice. It keeps the reconciliation rules testable
 without a temporary tree, and it keeps both files under the 500-line cohesion
-limit that `.claude/skills/taste-lints/` enforces, with no size-lint escape in
+limit that `.claude/skills/review/scripts/taste_lints.py` enforces, with no size-lint escape in
 either. The literal escape comment is spelled out nowhere in this file on
 purpose: the checker scans the first ten lines for it, so quoting it in a
 docstring near the top would suppress the rule it describes.

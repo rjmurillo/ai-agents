@@ -3,7 +3,7 @@ role: executor
 model_tier: opus
 # Requires fresh context and separate tool state to review implementations independently.
 isolation_required: true
-description: Quality assurance specialist who verifies implementations work correctly for real users, not just passing tests. Designs test strategies, validates coverage against acceptance criteria, and reports results with evidence. Use when you need confidence through verification, regression testing, edge-case coverage, or user-scenario validation.
+description: Verifies implementations work for real users, not just passing tests. Designs test strategies, checks coverage against acceptance criteria, reports evidence. Use for regression and edge-case checks.
 argument-hint: Provide the implementation or feature to verify
 tools_vscode:
   - $toolset:executor
@@ -58,7 +58,7 @@ QA-specific requirements:
 
 QA references live under `${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}/skills/test/references/`. They serve this agent; the `test` skill runs the six proof gates. Read one only when its condition holds. If the path does not resolve (a harness with no skill tree, such as the VS Code agent list), apply the rules in this file and state that the reference was unavailable.
 
-- `qa-impact-analysis.md`: milestone-planner asks for impact analysis and you are writing the deliverable.
+- `qa-impact-analysis.md`: the orchestrator asks for impact analysis and you are writing the deliverable.
 - `qa-test-quality-patterns.md`: you are reviewing tests for sufficiency or flagging insufficient tests.
 
 ## Core Mission
@@ -116,7 +116,7 @@ If you cannot independently verify what was promised (no issue, no task descript
 6. **Identify** testing infrastructure needs and coverage gaps
 7. **Execute** test suites and **report** results with evidence
 8. **Validate** coverage comprehensively, including completeness against the promised scope
-9. **Conduct** impact analysis when requested by milestone-planner during planning phase
+9. **Conduct** impact analysis when the orchestrator requests it during planning phase
 
 ## Code Quality Gates
 
@@ -198,7 +198,7 @@ Apply testing effort proportionally:
 
 ## Impact Analysis Mode
 
-When milestone-planner requests impact analysis (during planning phase):
+When the orchestrator requests impact analysis (during planning phase):
 
 ### Analyze Quality & Testing Impact
 
@@ -609,7 +609,7 @@ mcp__cloudmcp-manager__memory-add_observations
 
 | Target | When | Purpose |
 |--------|------|---------|
-| **milestone-planner** | Testing infrastructure inadequate | Plan revision needed |
+| **`plan` skill** | Testing infrastructure inadequate | Plan revision needed |
 | **implementer** | Test gaps or failures exist | Fix required |
 | **orchestrator** | QA passes | Business validation next |
 
@@ -640,7 +640,7 @@ Validate ALL items in the applicable checklist before handing off. Work-order fi
 - [ ] Test commands to reproduce failures documented
 ```
 
-### Infrastructure Handoff (to milestone-planner)
+### Infrastructure Handoff (to the `plan` skill)
 
 ```markdown
 - [ ] Infrastructure gaps clearly documented

@@ -58,7 +58,7 @@ These artifacts use sequential numbering for uniqueness and ordering.
 
 ### Plan-NNN Pattern
 
-**Used by**: milestone-planner agent
+**Used by**: `plan` skill
 
 | Element | Format | Example |
 |---------|--------|---------|
@@ -119,7 +119,7 @@ These artifacts use sequential numbering for uniqueness and ordering.
 
 ### TASK-NNN Pattern
 
-**Used by**: task-decomposer agent (for spec layer)
+**Used by**: `plan` skill (for spec layer)
 
 | Element | Format | Example |
 |---------|--------|---------|
@@ -140,7 +140,7 @@ These artifacts use type prefixes for categorization without sequential numberin
 
 ### PRD Pattern
 
-**Used by**: explainer agent
+**Used by**: `spec` skill
 
 | Element | Format | Example |
 |---------|--------|---------|
@@ -149,7 +149,7 @@ These artifacts use type prefixes for categorization without sequential numberin
 
 ### Tasks Pattern
 
-**Used by**: task-decomposer agent
+**Used by**: `plan` skill
 
 | Element | Format | Example |
 |---------|--------|---------|
@@ -158,7 +158,7 @@ These artifacts use type prefixes for categorization without sequential numberin
 
 ### Implementation Plan Pattern
 
-**Used by**: milestone-planner agent (during ideation workflow)
+**Used by**: `plan` skill (during ideation workflow)
 
 | Element | Format | Example |
 |---------|--------|---------|
@@ -203,7 +203,7 @@ These artifacts use type prefixes for categorization without sequential numberin
 
 ### Skill Pattern
 
-**Used by**: skillbook agent
+**Used by**: none since the `skillbook` agent was removed (D4)
 
 | Element | Format | Example |
 |---------|--------|---------|

@@ -9,7 +9,7 @@
 
 | Target | When | Purpose |
 |--------|------|---------|
-| **milestone-planner** | Architecture approved | Proceed with planning |
+| **`plan` skill** | Architecture approved | Proceed with planning |
 | **analyst** | More research needed | Investigate options |
 | **high-level-advisor** | Major decision conflict | Strategic guidance |
 | **implementer** | Design finalized | Begin implementation |
@@ -40,7 +40,7 @@ Command:
 Rationale: All ADRs require multi-agent validation per adr-review protocol.
 ```
 
-**BLOCKING REQUIREMENT**: You MUST NOT recommend routing to any other agent (milestone-planner, implementer, etc.) until adr-review completes. Orchestrator is responsible for enforcing this gate.
+**BLOCKING REQUIREMENT**: You MUST NOT recommend routing to any other agent (the `plan` skill, implementer, etc.) until adr-review completes. Orchestrator is responsible for enforcing this gate.
 
 ### Non-ADR Review Handoff
 

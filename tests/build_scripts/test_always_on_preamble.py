@@ -50,7 +50,6 @@ DEFERRED = frozenset(
         "doc-accuracy",
         "orphan-ref-validator",
         "pr-comment-responder",
-        "pr-review",
         "push-pr",
         "review",
         "security-review",

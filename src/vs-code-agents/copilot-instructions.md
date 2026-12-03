@@ -22,8 +22,10 @@ Implement the login form per the plan in .project-toolkit/planning/
 | Path | Agents | When |
 |------|--------|------|
 | Quick Fix | implementer → qa | One-sentence fix, single file |
-| Standard | analyst → milestone-planner → implementer → qa | Investigation needed, 2-5 files |
-| Strategic | independent-thinker → high-level-advisor → task-decomposer | WHETHER questions, scope/priority |
+| Standard | analyst → orchestrator → implementer → qa | Investigation needed, 2-5 files |
+| Strategic | independent-thinker → high-level-advisor → orchestrator | WHETHER questions, scope/priority |
+
+This install ships agents and no skills. Agent files in this tree name skills, for example `/spec`, `/plan`, `/sol-loop`, `/review`, or the `plan` skill. Skip each of those steps and do the work in the agent. The `critic` plan gate still applies. Where a path shows `orchestrator` after the analysis, the orchestrator writes the plan itself: ordered tasks, each with acceptance criteria. It saves the plan in `.project-toolkit/planning/`, because this install has no `plan` skill to save under `.project-toolkit/plans/active/`. On a Strategic path it turns the verdict into that task list. When `critic` rejects a plan, it returns the plan to the orchestrator, not to `/plan`. A repository that also installs the toolkit `plan` skill can use it for this step instead.
 
 ### Handoff Protocol
 

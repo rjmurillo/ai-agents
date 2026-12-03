@@ -1,6 +1,6 @@
 """The responder workflow must carry an MCP branch for every gh-backed step.
 
-Issue #5518: `/pr-review` decides the transport once, but the responder skill
+Issue #5518: the pr-review procedure decides the transport once, but the responder skill
 called the `gh`-backed scripts unconditionally, so a `gh_unusable` session hit
 the HTTP 403 the preflight exists to avoid, one step after it passed.
 
@@ -28,12 +28,24 @@ SKILL = SKILL_DIR / "SKILL.md"
 GITHUB_SCRIPTS = REPO_ROOT / ".claude" / "skills" / "github" / "scripts"
 ROUTING = REPO_ROOT / ".claude" / "skills" / "github" / "references" / "transport-routing.md"
 CLUSTER_SCRIPT = SKILL_DIR / "scripts" / "cluster_threads.py"
-CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-review" / "pr-review-config.yaml"
+CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
 
 REVIEW_SURFACES = [
-    REPO_ROOT / ".claude" / "skills" / "pr-review" / "SKILL.md",
-    REPO_ROOT / "src" / "claude" / "skills" / "pr-review" / "SKILL.md",
-    REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-review" / "SKILL.md",
+    SKILL_DIR / "references" / "pr-review.md",
+    REPO_ROOT
+    / "src"
+    / "claude"
+    / "skills"
+    / "pr-comment-responder"
+    / "references"
+    / "pr-review.md",
+    REPO_ROOT
+    / "src"
+    / "copilot-cli"
+    / "skills"
+    / "pr-comment-responder"
+    / "references"
+    / "pr-review.md",
 ]
 RESPONDER_SURFACES = [
     SKILL,

@@ -110,7 +110,7 @@ merge after it.
   `fa0b0258eea37deb19d5cf5c50a386a01031fca1`, state `MERGED`); `gh issue
   view 5404` state `OPEN` (the issue tracks the design, the contract it
   requested has already shipped). Live guard, not provenance alone:
-  `tests/test_completion_terminal_contracts.py:140-142`, function
+  `tests/test_completion_terminal_contracts.py:132-135`, function
   `test_core_carries_the_terminal_contract`, asserts
   `TERMINAL_CONTRACT_PHRASES` are present in every `core.md`
   path; `tests/evals/completion-terminal-runtime-fixtures.json` exists on
@@ -320,11 +320,11 @@ different owners and states.
 - Owner: `scripts/validation/pre_pr_sequence.py`
 - Consumers: `lefthook.yml` pre-push hook, `pre_pr.py` (direct invocation),
   CI
-- Evidence: `scripts/validation/pre_pr_sequence.py:899-910` reads `fast_stage_ran` and skips with `continue`.
+- Evidence: `scripts/validation/pre_pr_sequence.py:901-912` reads `fast_stage_ran` and skips with `continue`.
   `lefthook.yml:703` sets `AI_AGENTS_PRE_PR_FAST_STAGE_RAN: "1"`.
-  `tests/validation/test_pre_pr_sequence_registry.py:202-209` defines `FAST_STAGE_DUPLICATES`.
+  `tests/validation/test_pre_pr_sequence_registry.py:203-210` defines `FAST_STAGE_DUPLICATES`.
   The set names Unreachable Code Detection, Path Normalization, Planning Artifacts, and Em/en-dash Prohibition; Count Ratchets moved to `CI_OWNED_GATES` on 2026-11-27 (ADR-104), and CI owns it.
-  `tests/validation/test_pre_pr_sequence_registry.py:304-331` defines `TestFastStageDeferral`.
+  `tests/validation/test_pre_pr_sequence_registry.py:305-331` defines `TestFastStageDeferral`.
 - **Current outcome protected**: the four fast-stage lefthook jobs
   (`unreachable-code-detection`, `path-normalization`,
   `planning-artifacts`, `em/en-dash-prohibition`) do not re-run a second

@@ -197,7 +197,10 @@ def test_generated_copies_carry_the_composition(name: str) -> None:
 
 def _scenarios(name: str) -> dict:
     """The D2 cases of *name* in the legacy shape, read from `evals/skills/<name>/`."""
-    return support.legacy_file(name)
+    data = support.legacy_file(name)
+    # Folded children (for example review/pr-quality-all-S1) carry their own case shape.
+    data["scenarios"] = [s for s in data["scenarios"] if re.fullmatch(r"S\d+", s["id"])]
+    return data
 
 
 def test_build_scenarios_cover_the_doc_impact_record_and_its_skip() -> None:

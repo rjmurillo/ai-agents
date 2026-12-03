@@ -1,7 +1,7 @@
 ---
 name: windows-image-updater
 version: 1.0.0
-description: "Migrate Windows container images for OneBranch pipelines: bump AdoPipelineGeneration, regenerate configs via ConfigGen, verify the old image is gone. Use for LTSC2019 to LTSC2022 migration or OneBranch image upgrades. Do NOT use to validate an Azure DevOps pipeline (use pipeline-validator)."
+description: "Migrate Windows container images for OneBranch pipelines, regenerate ConfigGen output, and verify removal. Use for LTSC2019 to LTSC2022 migration. Not pipeline validation (use pipeline-validator)."
 license: Apache-2.0
 ---
 

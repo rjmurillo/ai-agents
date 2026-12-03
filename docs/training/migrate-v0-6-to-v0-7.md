@@ -68,21 +68,21 @@ If `Version` is an older SHA, `main` has moved since your update. Run the two up
 
 `.claude/commands/` is gone ([ADR-064](../../.project-toolkit/architecture/ADR-064-commands-to-skills-migration.md), PR #5640). Every command became a skill with `user-invocable: true`, so the slash names you type still work. Only the `pr-quality/` group changed: it is now one skill that takes `--axis`.
 
-| v0.6.0 command | v0.7 skill |
+| v0.6.0 command | v0.7 skill (`pr-quality` has since folded into `review`: say `run the pre-push quality gate`) |
 |---|---|
-| `pr-quality/security` | `pr-quality --axis security` |
-| `pr-quality/all` | `pr-quality` |
-| `pr-quality/analyst` | `pr-quality --axis analyst` |
-| `pr-quality/architect` | `pr-quality --axis architect` |
-| `pr-quality/devops` | `pr-quality --axis devops` |
-| `pr-quality/qa` | `pr-quality --axis qa` |
-| `pr-quality/roadmap` | `pr-quality --axis roadmap` |
+| `pr-quality/security` | `run the pre-push quality gate, security axis only` |
+| `pr-quality/all` | `run the pre-push quality gate` |
+| `pr-quality/analyst` | `run the pre-push quality gate, analyst axis only` |
+| `pr-quality/architect` | `run the pre-push quality gate, architect axis only` |
+| `pr-quality/devops` | `run the pre-push quality gate, devops axis only` |
+| `pr-quality/qa` | `run the pre-push quality gate, qa axis only` |
+| `pr-quality/roadmap` | `run the pre-push quality gate, roadmap axis only` |
 | `build` | `build` (unchanged) |
 | `checkpoint` | `checkpoint` (unchanged) |
 | `context-hub-setup` | `context-hub-setup` (unchanged) |
 | `plan` | `plan` (unchanged) |
-| `pr-autofix` | `pr-autofix` (unchanged) |
-| `pr-review` | `pr-review` (unchanged) |
+| `pr-autofix` | `pr-babysit` (`pr-autofix` has since folded into it: a prompt that says `pr-autofix` or `monitor open prs` matches this skill by its description). The `/project-toolkit:pr-autofix` slash form is gone: call `/project-toolkit:pr-babysit pr-autofix`. `pr-babysit` declares no tool grant, so session permissions decide each tool |
+| `pr-review` | `pr-comment-responder` (`pr-review` has since folded into it, and the `/pr-review` slash command is gone: a prompt that says `/pr-review 1234` matches this skill by its description) |
 | `push-pr` | `push-pr` (unchanged) |
 | `research` | `research` (unchanged) |
 | `retro` | `retro` (unchanged) |
@@ -100,7 +100,7 @@ To prove a skill is visible in your installed host, not only in the source tree,
 claude plugin details project-toolkit@ai-agents
 ```
 
-Look for `pr-quality` under `Skills`.
+Look for `review` under `Skills`.
 
 ### 3. Know which hooks stopped running
 
@@ -187,7 +187,7 @@ sync hooks: (pre-merge-commit, pre-push, commit-msg, pre-commit)
 
 ### 8. Use the skill, not the agent, for review comments
 
-The `pr-comment-responder` agent is retired (PR #7169). The skill of the same name is now the only owner. Replace calls like `Task(subagent_type="pr-comment-responder")` with `/pr-comment-responder`. For several PRs at once, or a merge verdict, use `/pr-review`.
+The `pr-comment-responder` agent is retired (PR #7169). The skill of the same name is now the only owner. Replace calls like `Task(subagent_type="pr-comment-responder")` with `/pr-comment-responder`. The same skill takes several PRs at once and gives a merge verdict.
 
 One default changed. The skill now sorts review threads by domain first, then by reviewer. A security comment from a bot runs before a human style comment.
 
@@ -205,7 +205,7 @@ claude plugin list
 claude plugin details project-toolkit@ai-agents
 ```
 
-`Skills` includes `pr-quality` and `pr-comment-responder`. `Agents` does not include `pr-comment-responder`. `Hooks (1)` shows `Stop`. At commit `b959011e3f60` the counts were 105 skills, 29 agents, and 1 hook.
+`Skills` includes `review` and `pr-comment-responder`. `Agents` does not include `pr-comment-responder`. `Hooks (1)` shows `Stop`. At commit `b959011e3f60` the counts were 105 skills, 29 agents, and 1 hook.
 
 Contributors also run these in a clone:
 
@@ -231,7 +231,7 @@ If a check fails, start here:
 - **`claude-agents` shows `failed to load`.** Run `claude plugin uninstall claude-agents@ai-agents`.
 - **`Version` still reads `0.6.0`.** Run `claude plugin marketplace update ai-agents`, then update again. Restart Claude Code.
 - **`/plugin` is not recognized.** Update Claude Code to a build that supports plugin marketplaces. See [Troubleshooting](../installation.md#troubleshooting).
-- **A `/pr-quality/...` command is not found.** Use `/pr-quality --axis <name>` from the table in step 2.
+- **A `/pr-quality/...` command is not found.** Say `run the pre-push quality gate` and name the axis, as the table in step 2 shows.
 - **`lefthook check-install` fails.** Rerun `uv run --frozen lefthook install --reset-hooks-path`. In a linked worktree, check the shared hooks instead. [CONTRIBUTING.md](../../CONTRIBUTING.md#pre-commit-hooks) explains why.
 - **A script still writes to `.agents/`.** Change its path to `.project-toolkit/`, using step 6.
 

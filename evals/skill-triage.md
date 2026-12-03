@@ -26,9 +26,9 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 | Category | Count | Action |
 |---|---|---|
 | Already covered | 10 | No new artifact. Cross-referenced below. |
-| Eval-worthy (deferred) | 35 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| Utility-skip | 18 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **63** | |
+| Eval-worthy (deferred) | 33 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
+| Utility-skip | 17 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
+| **Total** | **60** | |
 
 ### Decision rule
 
@@ -55,7 +55,7 @@ These skills appear in `tests/evals/skills/triage-prompts.json` with six prompts
 
 Note: prior triage also covered `doc-coverage`, `doc-sync`, `workflow`. Those skill directories were pruned. The `tests/evals/skills/triage-prompts.json` entries remain as deprecation trackers and are not in scope here.
 
-## Eval-worthy (35, scaffold)
+## Eval-worthy (33, scaffold)
 
 Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtures/.gitkeep`. Fixture authoring is left to the operator who owns the skill.
 
@@ -78,7 +78,6 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | golden-principles | Scans for principle violations with remediation. Remediation quality is judgment. |
 | incoherence | Detects contradictions between docs and code. Recall and precision are agent-driven. |
 | merge-resolver | Resolves conflicts by analyzing intent. Resolution quality varies with reasoning. |
-| negotiation | Offer analysis, counter-proposal drafting. Pure judgment. |
 | orphan-ref-validator | Detects orphaned references. Triage of false-positives is judgment. |
 | panning-for-gold | Triage of unstructured input into thread inventories. Extraction quality is judgment. |
 | planner | Decomposes tasks into milestones. Decomposition quality is judgment. |
@@ -93,11 +92,10 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | slo-designer | Designs SLOs, SLIs, alerting thresholds. Design quality is judgment. |
 | threat-modeling | OWASP STRIDE matrix generation. Risk-rating accuracy is judgment. |
 | using-serena-symbols | Guidance for symbol analysis. Output adherence is the eval target. |
-| validation-authority | Treat upstream validators as authoritative. Behavior under conflict is judgment. |
 | work-operating-model | Five-layer interview eliciting team operating model. Elicitation depth is judgment. |
 | world-model-diagnostic | Twenty-minute paradigm diagnostic. Diagnostic accuracy is judgment. |
 
-## Utility-skip (18, no scaffold)
+## Utility-skip (17, no scaffold)
 
 Mechanical or deterministic skills. Agent-vs-baseline does not measure their correctness. Unit tests under `.claude/skills/<name>/tests/` are the right verification surface.
 
@@ -118,7 +116,6 @@ Mechanical or deterministic skills. Agent-vs-baseline does not measure their cor
 | session-init | Creates JSON logs from auto-derived state. |
 | steering-matcher | Glob-pattern matcher. |
 | stuck-detection | Topic-signature similarity check. |
-| style-enforcement | Validates code against `.editorconfig`/StyleCop. |
 | taste-lints | Lints with remediation. |
 | windows-image-updater | Automated Windows-container image bump. |
 

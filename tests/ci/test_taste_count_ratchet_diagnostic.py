@@ -255,7 +255,7 @@ def test_every_batch_contributes_violations(tmp_path, monkeypatch):
 # AttributeError, straight out of the pre-push hook.
 #
 # Canonical shape, from ``format_json`` in
-# ``.claude/skills/taste-lints/scripts/taste_lints.py``:
+# ``.claude/skills/review/scripts/taste_lints.py``:
 #
 #     data = {"files_scanned": ..., "files_by_category": ..., "error_count": ...,
 #             "warning_count": ..., "violations": [ ... for v in ... ]}

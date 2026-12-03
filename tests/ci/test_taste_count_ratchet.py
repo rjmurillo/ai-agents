@@ -6,6 +6,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from scripts.ci import count_ratchet
 from scripts.ci import taste_count_ratchet as ratchet
 
@@ -132,6 +134,35 @@ def test_counts_are_summed_across_batches(tmp_path, monkeypatch):
     assert batches > 1, "fixture must span more than one batch to test summing"
     monkeypatch.setattr(subprocess, "run", _fake_scan(10, 1, tracked=tracked))
     assert ratchet.current_count(tmp_path) == batches
+
+
+@pytest.mark.parametrize(
+    ("current_exists", "expected"),
+    [
+        (False, ".claude/skills/taste-lints/scripts/taste_lints.py"),
+        (True, ".claude/skills/review/scripts/taste_lints.py"),
+    ],
+)
+def test_the_linter_path_follows_the_merge_base_layout(
+    tmp_path, monkeypatch, current_exists, expected
+):
+    present = [".claude/skills/taste-lints/scripts/taste_lints.py"]
+    if current_exists:
+        present.append(".claude/skills/review/scripts/taste_lints.py")
+    for rel in present:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("", encoding="utf-8")
+    seen: list[list[str]] = []
+
+    def _run(cmd, **kwargs):
+        seen.append(list(cmd))
+        if cmd[0] == "git":
+            return subprocess.CompletedProcess(cmd, 0, stdout="a.py\0", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout=_report(0), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _run)
+    ratchet.current_count(tmp_path)
+    assert seen[1][1] == str(Path(expected))
 
 
 def test_an_empty_tracked_set_counts_zero(tmp_path, monkeypatch):

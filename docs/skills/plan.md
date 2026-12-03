@@ -49,8 +49,8 @@ Hand-off (ADR-123): Writes `execution-plan` under `plans/active/` through `execu
 
 1. Read the spec or issue.
 2. Map sub-problems to existing code with Grep and Glob. If three tool calls surface nothing useful, it stops searching, reasons from first principles, and documents what it tried.
-3. The `milestone-planner` agent breaks the spec into independently shippable milestones, sequenced by dependency, with parallel opportunities flagged.
-4. The `task-decomposer` agent splits each milestone into atomic, verifiable tasks with done definitions.
+3. The skill breaks the spec into independently shippable milestones, sequenced by dependency, with parallel opportunities flagged.
+4. The skill splits each milestone into atomic, verifiable tasks with done definitions.
 5. [`execution-plans`](execution-plans.md) persists the plan.
 6. The `analyst` agent runs a pre-mortem: what fails first, which dependencies are fragile, which assumptions are untested.
 7. The `critic` agent validates the plan.
@@ -75,6 +75,5 @@ Hand-off (ADR-123): Writes `execution-plan` under `plans/active/` through `execu
 
 - [`spec`](spec.md): produces the input.
 - [`build`](build.md): implements the tasks.
-- [`milestone-planner`](../agents/milestone-planner.md) and [`task-decomposer`](../agents/task-decomposer.md): the agents that do the decomposition.
 - Source: [`SKILL.md`](../../src/claude/skills/plan/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

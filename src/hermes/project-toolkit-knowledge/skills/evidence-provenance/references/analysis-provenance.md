@@ -132,7 +132,7 @@ After running provenance check:
 
 | Skill | Relationship |
 |-------|--------------|
-| [style-enforcement](../../style-enforcement/SKILL.md) | Configure vs modify validators |
+| `test` skill, `references/style-enforcement.md` | Configure vs modify validators |
 | [programming-advisor](../../programming-advisor/SKILL.md) | Evaluate external solutions |
 | [analyze](../../analyze/SKILL.md) | Broad codebase investigation |
 

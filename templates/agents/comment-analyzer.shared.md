@@ -1,7 +1,7 @@
 ---
 role: support
 model_tier: sonnet
-description: Use this agent when you need to analyze code comments for accuracy, completeness, and long-term maintainability. Use cases include large documentation comments or docstrings, pull requests that add or modify comments, technical debt or comment rot review, and checks that comments match the code they describe.
+description: Checks code comments and docstrings for accuracy, completeness, and comment rot against the code they describe. Use on PRs that add or change comments.
 argument-hint: Point to the comments or PR to review for accuracy
 tools_vscode:
   - vscode
@@ -119,4 +119,4 @@ Failure modes and handoff:
 - **[BLOCKED]**: intent cannot be determined without the original author. Flag and route to author; do not guess at intent. Do not silently mark the comment as Preserve.
 - **[NEEDS_DECOMPOSITION]**: more than 10 findings apply. Return the top 10 by impact, ranked by the Precedence order (Update first, then Remove, then Preserve), and propose splitting the rest into a follow-up session.
 
-Recommended next step at the end of a [COMPLETE] response (only when an orchestrator delegated this task; when you report to the user directly, omit this item and end on the result): "Recommended next: pr-review agent to confirm the final diff after edits are applied."
+Recommended next step at the end of a [COMPLETE] response (only when an orchestrator delegated this task; when you report to the user directly, omit this item and end on the result): "Recommended next: pr-comment-responder skill to confirm the final diff after edits are applied."

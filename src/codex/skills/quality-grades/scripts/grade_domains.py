@@ -451,7 +451,7 @@ def format_markdown(grades: list[DomainGrade], trends: dict[str, str]) -> str:
         "# Quality Grades",
         "",
         f"Last updated: {datetime.now(timezone.utc).strftime('%Y-%m-%d')}",
-        "Grading agent: quality-auditor",
+        "Grading agent: quality-grades",
         "",
     ]
 
@@ -492,7 +492,7 @@ def format_json(grades: list[DomainGrade], trends: dict[str, str]) -> str:
     """Format grades as JSON report."""
     data = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "grading_agent": "quality-auditor",
+        "grading_agent": "quality-grades",
         "domains": [
             {
                 "domain": dg.domain,

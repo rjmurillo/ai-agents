@@ -1,7 +1,7 @@
 ---
 name: technical-writing
 version: 1.0.0
-description: Write, edit, or audit docs pages in the site's conventions and one stylebook. Use for fact-preserving Hemingway passes. Do NOT use for endpoint API guides (use api-doc-authoring) or claim checks (use doc-accuracy).
+description: "Write, edit, or audit docs pages in site conventions and one stylebook. Use for docs edits or fact-preserving Hemingway passes. Not endpoint API guides (use api-doc-authoring)."
 license: MIT
 metadata:
   capability:
@@ -55,7 +55,7 @@ own these:
 | Behavioral and cross-document claim checks | `doc-accuracy` | Run it when a page makes behavioral claims about code. |
 | Endpoint-driven API guides | `api-doc-authoring` | Hand off. This skill covers the surrounding guides and concepts. |
 | AI-vernacular scan of prose | `prose-self-check` | Its lint is the automated first pass in step 4. |
-| PRDs and specifications | `explainer` agent | Hand off. |
+| PRDs and specifications | `spec` | Hand off. |
 | Architecture decision records | `adr-generator` | Hand off. |
 | New repository README and architecture doc scaffolds | `codebase-documenter` | Hand off. Edits to an existing README are a docs page edit this skill owns. |
 

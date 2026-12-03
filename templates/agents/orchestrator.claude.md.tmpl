@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Enterprise task orchestrator who autonomously coordinates specialized agents end-to-end, routing work, sequencing handoffs, and synthesizing results. Classifies complexity, triages delegation, and sequences workflows. Use for multi-step tasks requiring coordination, integration, or when the problem needs complete end-to-end resolution.
+description: Coordinates specialized agents end-to-end, routing work, sequencing handoffs, and synthesizing results. Use for multi-step tasks needing coordination or complete end-to-end resolution.
 success_criterion:
   kind: human-judgment
   rationale: Routed work spans many agents, so success is each worker's own criterion plus the user's acceptance of the synthesis.
@@ -45,8 +45,8 @@ If classification is ambiguous at any step, route to analyst first. One addition
 **CRITICAL**: Terminate when ALL TODO items are checked off AND the SESSION END GATE passes. **Exception**: If the delegation count reaches the budget limit (see Orchestration Budget), stop immediately regardless of TODO status: summarize progress, document remaining gaps, and return control to the user.
 
 {{> orchestrator-core-behavior}}
-   YES → sequential routing: /spec → milestone-planner → critic (plan gate) → implementer → qa → critic (readiness) → /sol-loop (skipped when a GPT model wrote the change)
-        Plan gate: APPROVED or APPROVED_WITH_CONCERNS → implementer; NEEDS_REVISION → milestone-planner; BLOCKED → resolve the conflict first
+   YES → sequential routing: /spec → /plan → critic (plan gate) → implementer → qa → critic (readiness) → /sol-loop (skipped when a GPT model wrote the change)
+        Plan gate: APPROVED or APPROVED_WITH_CONCERNS → implementer; NEEDS_REVISION → /plan; BLOCKED → resolve the conflict first
 {{> orchestrator-routing-algorithm}}
 3. Stop once the verifier passes and the orchestrator accepts. Do not continue delegating.
 4. **Write per-issue handoff** to `.project-toolkit/sessions/handoffs/{YYYY-MM-DD}-{ISSUE_NUMBER}-handoff.md` from `.agents/templates/HANDOFF.md` when the issue stays open this session.

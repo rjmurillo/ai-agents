@@ -132,9 +132,9 @@ The blast-radius halt threshold differs by mode:
 | Human (proposer adjudicates each entity) | 2 or more |
 | Auto (whole-token equality only) | 3 or more |
 
-The halt itself, the metrics tally, and the supplemental traversal hook are defined in the `spec-generator` skill's `references/spec-prior-art-schema.md`.
+The halt itself, the metrics tally, and the supplemental traversal hook are defined in `references/spec-prior-art-schema.md`.
 
-The PriorArtBlock output schema, halt criteria, halt block format, supplemental traversal hook, metrics tally, and process steps 1 through 9 are in the `spec-generator` skill's `references/spec-prior-art-schema.md`.
+The PriorArtBlock output schema, halt criteria, halt block format, supplemental traversal hook, metrics tally, and process steps 1 through 9 are in `references/spec-prior-art-schema.md`.
 
 - **Check 9e, Operating-model drift (Tier 5 only)**:
   - Applies only when the spec is Tier 5 and Step 1 invoked `work-operating-model` (the "Operating Model Context" section is present in the PRD). For Tier 1-4, this check is N/A and does not gate.

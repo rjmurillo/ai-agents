@@ -28,10 +28,8 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `modernize`
 - `orphan-ref-validator`
 - `plan`
-- `pr-autofix`
 - `pr-babysit`
 - `pr-comment-responder`
-- `pr-review`
 - `push-pr`
 - `quality-grades`
 - `research`
@@ -39,10 +37,8 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `steering-matcher`
 - `sync`
 - `takeover`
-- `taste-lints`
 - `test`
 - `validate-pr-description`
-- `validation-authority`
 
 ## project-toolkit-quality
 
@@ -52,14 +48,12 @@ Project Toolkit skills for security and reliability engineering, code and docume
 - `codeql-scan`
 - `destructive-change-safety`
 - `fix-markdown-fences`
-- `golden-principles`
 - `llm-council`
 - `metrics`
 - `observability`
 - `security-review`
 - `slo-designer`
 - `sol-loop`
-- `style-enforcement`
 - `technical-writing`
 - `threat-modeling`
 
@@ -83,7 +77,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `domain-design`
 - `evidence-provenance`
 - `memory`
-- `negotiation`
 - `panning-for-gold`
 - `pre-mortem`
 - `programming-advisor`
@@ -126,13 +119,10 @@ These skills ship in no pack.
 - `memory-reflexion`: Refers to excluded skill(s): memory-maintenance and memory-search.
 - `memory-search`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `planner`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `pr-quality`: Refers to excluded skill(s): review.
 - `review`: Refers to excluded skill(s): security-scan.
-- `security-detection`: Refers to excluded skill(s): review.
 - `security-scan`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `ship`: Refers to excluded skill(s): review.
 - `skill-doctor`: The bundled renderer asset exceeds Hermes' 1 MiB per-file limit.
-- `spec-generator`: Refers to excluded skill(s): review.
 - `stuck-detection`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 
 ## Excluded files

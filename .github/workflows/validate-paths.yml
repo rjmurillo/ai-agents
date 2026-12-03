@@ -112,7 +112,6 @@ jobs:
           echo "  1. Review the violations reported above"
           echo "  2. Replace absolute paths with relative paths"
           echo "  3. Use forward slashes (/) for cross-platform compatibility"
-          echo "  4. See src/claude/explainer.md for path normalization guidelines"
           echo ""
 
       # ADR-113 decision 2: persist this job's typed result for the promotion

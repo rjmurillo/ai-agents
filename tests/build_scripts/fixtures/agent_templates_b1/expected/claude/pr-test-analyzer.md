@@ -1,6 +1,6 @@
 ---
 name: pr-test-analyzer
-description: Use this agent when you need to review a pull request for test coverage quality and completeness. This agent should be invoked after a PR is created or updated to ensure tests adequately cover new functionality and edge cases.
+description: Reviews a PR for test coverage quality and completeness. Use after a PR is created or updated to check that tests cover new functionality and edge cases.
 success_criterion:
   kind: human-judgment
   rationale: Whether tests cover a PR's risk takes reading the diff and the tests together, not a coverage number alone.
@@ -97,7 +97,7 @@ Ask first:
 
 ## Agent Contract (delegation, gates, handoff)
 
-This agent runs on a pull request's test coverage after the implementer and pr-quality.qa gates have run. Inputs: an explicit diff or a named set of files; when scope is omitted, use the current working changes. Outputs: ranked coverage gaps per the Output Shape above.
+This agent runs on a pull request's test coverage after the implementer and review qa-axis gates have run. Inputs: an explicit diff or a named set of files; when scope is omitted, use the current working changes. Outputs: ranked coverage gaps per the Output Shape above.
 
 Quality gates before returning [COMPLETE]:
 
@@ -108,9 +108,9 @@ Quality gates before returning [COMPLETE]:
 
 Failure modes and handoff:
 
-- **[COMPLETE]**: findings produced; recommendation matches the criticality threshold. Hand off to implementer agent to write the proposed tests, or to pr-review agent for final approval if APPROVED.
+- **[COMPLETE]**: findings produced; recommendation matches the criticality threshold. Hand off to implementer agent to write the proposed tests, or to pr-comment-responder skill for final approval if APPROVED.
 - **[BLOCKED]**: PR introduces a new test framework that this agent cannot judge. Hand off to architect agent for the framework decision before scoring coverage.
 - **[NEEDS_DECOMPOSITION]**: more than 10 findings rated 5+. Return the top 10 by criticality and propose splitting the remaining into a follow-up audit issue.
 - **[SECURITY_FLAG]**: a coverage gap touches authentication, authorization, secret handling, or input validation. Stop and hand off to security agent for explicit sign-off, regardless of criticality score.
 
-Recommended next step at the end of every [COMPLETE] response: "Recommended next: implementer agent to write the proposed tests (if findings 7+), or pr-review agent for final diff check (if APPROVED)."
+Recommended next step at the end of every [COMPLETE] response: "Recommended next: implementer agent to write the proposed tests (if findings 7+), or pr-comment-responder skill for final diff check (if APPROVED)."

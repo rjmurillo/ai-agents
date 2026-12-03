@@ -41,7 +41,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`push-pr`](push-pr.md) | `/push-pr` | Commit, push, and open a pull request from the real diff |
 | [`review`](review.md) | `/review` | Review a branch before merge, across risk-selected axes |
 | [`ship`](ship.md) | `/ship` | Run four pre-flight checks, then open the pull request |
-| [`spec`](spec.md) | `/spec` | Turn a problem into testable requirements |
+| [`spec`](spec.md) | `/spec` | Turn a problem into testable requirements and EARS spec files |
 | [`test`](test.md) | `/test` | Prove a change works across six gates |
 
 ## Pull requests and GitHub
@@ -54,19 +54,11 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`maintainer-review`](maintainer-review.md) | by name | Decide to merge, request changes, supersede, or close |
 | [`merge-resolver`](merge-resolver.md) | by name | Resolve merge conflicts from history and commit intent |
 | [`modernize`](modernize.md) | `/modernize` | Check an old PR still belongs, then rebase, rework, or close it |
-| [`pr-autofix`](pr-autofix.md) | `/pr-autofix` | Fix open PRs: review threads, CI failures, and auto-merge |
-| [`pr-babysit`](pr-babysit.md) | `/pr-babysit` | Watch one PR through CI and review until it is ready |
+| [`pr-babysit`](pr-babysit.md) | `/pr-babysit` | Watch one PR until it is ready, or fix many open PRs by tier (`pr-autofix`) |
 | [`pr-comment-responder`](pr-comment-responder.md) | `/pr-comment-responder` | Work every review thread on one PR to a final status |
-| [`pr-review`](pr-review.md) | `/pr-review` | Respond to comments on one or more PRs, then run the completion gate |
 | [`reviewer-findings`](reviewer-findings.md) | match | Verify a review finding before you act on it |
 | [`takeover`](takeover.md) | `/takeover` | Finish someone else's PR or branch and keep their credit |
 | [`validate-pr-description`](validate-pr-description.md) | `/validate-pr-description` | Check a PR title and body against repository rules |
-
-## PR quality axes
-
-| Skill | Slash command | Use it to |
-| --- | --- | --- |
-| [`pr-quality`](pr-quality.md) | `/pr-quality` | Judge your working diff on six axes (security, QA, analyst, architect, DevOps, roadmap), or one with `--axis` |
 
 ## Memory and context
 
@@ -89,7 +81,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
 | [`codeql-scan`](codeql-scan.md) | match | Run CodeQL scans and get SARIF output |
-| [`security-detection`](security-detection.md) | match | Spot changed files that need a security review |
 | [`security-review`](security-review.md) | match | Bring security review knowledge into the current session |
 | [`security-scan`](security-scan.md) | match | Scan for command injection patterns before a PR |
 | [`threat-modeling`](threat-modeling.md) | match | Threat-model a system with STRIDE and the OWASP four questions |
@@ -106,7 +97,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`evidence-provenance`](evidence-provenance.md) | `/evidence-provenance` | Check whether evidence is independent, a check really ran, and who owns a file |
 | [`prose-self-check`](prose-self-check.md) | match | Catch AI-sounding phrasing in the agent's own writing |
 | [`stuck-detection`](stuck-detection.md) | match | Detect agent loops and nudge a change of approach |
-| [`validation-authority`](validation-authority.md) | match | Treat the upstream validator as the authority and align to it |
 
 ## Code quality
 
@@ -115,11 +105,8 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`analyze`](analyze.md) | `/analyze` | Analyze a codebase and get ranked findings with file and line |
 | [`code-qualities-assessment`](code-qualities-assessment.md) | match | Score maintainability on cohesion, coupling, and three more qualities |
 | [`cva-analysis`](cva-analysis.md) | match | Find the right abstraction with commonality and variability analysis |
-| [`golden-principles`](golden-principles.md) | match | Scan for golden principle violations with fixes an agent can apply |
 | [`quality-grades`](quality-grades.md) | match | Grade each domain and layer from A to F |
 | [`sol-loop`](sol-loop.md) | `/sol-loop` | Get a GPT Sol second review after the critic, in at most 2 rounds |
-| [`style-enforcement`](style-enforcement.md) | match | Check code against `.editorconfig` and StyleCop rules |
-| [`taste-lints`](taste-lints.md) | match | Run taste lints such as file size limits |
 
 ## Architecture and design
 
@@ -144,12 +131,10 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`decision-critic`](decision-critic.md) | match | Stress-test the reasoning behind one decision |
 | [`execution-plans`](execution-plans.md) | match | Keep a versioned plan with progress and a decision log |
 | [`llm-council`](llm-council.md) | `/llm-council` | Ask several models one hard question and get a ranked verdict |
-| [`negotiation`](negotiation.md) | match | Analyze an offer and draft a counter-proposal |
 | [`panning-for-gold`](panning-for-gold.md) | match | Sort a transcript or brain dump into threads worth keeping |
 | [`planner`](planner.md) | match | Draft and run a plan one numbered step at a time |
 | [`pre-mortem`](pre-mortem.md) | match | Imagine the project failed and list the risks that caused it |
 | [`requirements-interview`](requirements-interview.md) | `/requirements-interview` | Get grilled on a design until the requirements are testable |
-| [`spec-generator`](spec-generator.md) | `/spec-generator` | Write requirements, design, and task specs with EARS syntax |
 | [`sync`](sync.md) | `/sync` | Find specs that point at code that changed or no longer exists |
 | [`work-operating-model`](work-operating-model.md) | match | Interview a team about how it really works |
 | [`world-model-diagnostic`](world-model-diagnostic.md) | match | Map a team's knowledge to the right world-model approach |

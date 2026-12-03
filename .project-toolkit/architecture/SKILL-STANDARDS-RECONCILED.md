@@ -599,8 +599,8 @@ model-rationale: cost. The 'haiku' rolling alias resolves via the platform model
 ```
 
 **Determinism is no longer a reason to pin.** The ADR-040-era exception for
-security-critical skills is superseded: `.claude/skills/security-detection/SKILL.md`
-ships `model: haiku` with a cost rationale, `.claude/skills/reflect/SKILL.md`
+security-critical skills is superseded: the former `security-detection` skill
+shipped `model: haiku` with a cost rationale, `.claude/skills/reflect/SKILL.md`
 carries no `model:` line at all, and a versioned pin on either would fail the gate.
 
 ### 7.3 Comma-Separated to Space-Delimited (allowed-tools)

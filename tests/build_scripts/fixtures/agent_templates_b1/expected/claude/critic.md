@@ -1,6 +1,6 @@
 ---
 name: critic
-description: Constructive reviewer who stress-tests plans before implementation, validates completeness, identifies gaps, catches ambiguity. Challenges assumptions, checks alignment, and blocks approval when risks aren't mitigated. Use when you say "review this plan", "stress-test this plan", "is this plan ready", "poke holes in this", or hand it a plan file or planning artifact and need a clear ready-or-revise verdict. Do NOT use to stress-test a single decision's reasoning (use decision-critic).
+description: Stress-tests a plan before implementation and returns a ready-or-revise verdict. Use for a plan file or planning artifact. Do NOT use for a single decision's reasoning (use decision-critic).
 success_criterion:
   kind: regex
   value: '(?m)^(APPROVED|APPROVED_WITH_CONCERNS|NEEDS_REVISION|BLOCKED) - Confidence: (HIGH|MEDIUM|LOW)\s*$'
@@ -253,7 +253,7 @@ You cannot delegate. Return to orchestrator with (fields per the orchestrator Ha
 3. Critical findings count
 4. Recommended next step (only when an orchestrator delegated this task; when you report to the user directly, omit this item and end on the result):
    - APPROVED or APPROVED_WITH_CONCERNS → implementer (concerns travel with the handoff)
-   - NEEDS_REVISION → return to milestone-planner (or task-decomposer, whichever produced the plan) with findings
+   - NEEDS_REVISION → return to /plan with findings
    - BLOCKED → escalate to orchestrator for conflict resolution
 
 **Think**: What breaks first? What is missing? **Act**: Produce findings directly. No collaboration theater.

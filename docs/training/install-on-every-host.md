@@ -17,7 +17,7 @@ We ran the commands on 2026-11-11 with main at `d34536c95c`. Counts come from th
 | Cursor | Agent CLI 2026.10.14-0f9edde | 105 | 28 | Local plugin directory | Partly |
 | Grok Build | 1.0.77 | 105 | 29 | Marketplace | Yes |
 | Pi | 1.5.0 | 105 | None | `pi install` from git | Yes |
-| Hermes | hermes-agent at `63d0b94` | 89, in five packs | None | `hermes plugins install` per pack | Yes |
+| Hermes | hermes-agent at `63d0b94` | 77, in five packs | None | `hermes plugins install` per pack | Yes |
 | Muse personal agent | Not run | 105 | None | Copy skill folders | No |
 | Muse Code | 1.4.15, at `fc91afcf2` | 105 | 25; a signed-in run spawned all 25 | Copy skill and agent folders | Partly |
 
@@ -117,9 +117,25 @@ These hosts have no plugin install. They read agent files from `.github/agents/`
 
    If you already have a `.github/copilot-instructions.md`, answer `n` and merge the two files by hand.
 
-3. Reload the VS Code window, or restart Visual Studio.
+3. Move the retired agents aside. On a fresh install nothing matches and the block changes nothing. The block never deletes a file. It moves each match to a backup folder inside `.github/`, outside the folder the IDE reads:
 
-Update: run `git -C ../ai-agents pull`, then repeat step 2 and answer `y` to overwrite.
+   ```bash
+   backup=".github/agent-backup-$(date +%Y%m%d%H%M%S)-$$"
+   for name in janitor debug skillbook quality-auditor dependency-auditor milestone-planner task-decomposer explainer issue-feature-review negotiation; do
+     f=".github/agents/$name.agent.md"
+     if [ -e "$f" ] || [ -L "$f" ]; then
+       mkdir -p "$backup" && mv "$f" "$backup/$name.agent.md" \
+         && echo "moved retired agent $name to $backup" \
+         || echo "backup failed, kept $f" >&2
+     fi
+   done
+   ```
+
+4. Reload the VS Code window, or restart Visual Studio.
+
+Update: run `git -C ../ai-agents pull`, then repeat step 2 and answer `y` to overwrite. Then repeat step 3.
+
+The toolkit removed the ten agents in step 3 on 2026-12-01. The copy in step 2 only visits agents the tree still ships, so an old copy would stay in `.github/agents/` and the IDE would keep offering it. Step 3 moves it aside, so a local edit survives. Delete the backup folder, or add it to `.gitignore`, once you have checked it. If you wrote your own agent under one of these names, move it back from the newest `agent-backup-*` folder. Agents the toolkit never shipped stay where they are.
 
 Uninstall: delete the `.agent.md` files you copied from `.github/agents/`. Delete `.github/copilot-instructions.md` too, unless it held your own text first.
 
@@ -281,13 +297,13 @@ Hermes caps a plugin at 400 files. The toolkit does not fit in one plugin, so it
 
 | Pack | Skills | Holds |
 |------|--------|-------|
-| `project-toolkit-delivery` | 33 | Pull request work, planning, build, test, review gates |
-| `project-toolkit-knowledge` | 34 | Memory, context, decisions, requirements, strategy, documentation |
-| `project-toolkit-quality` | 14 | Security and reliability engineering, code and documentation standards, metrics, model review |
+| `project-toolkit-delivery` | 29 | Pull request work, planning, build, test, review gates |
+| `project-toolkit-knowledge` | 28 | Memory, context, decisions, requirements, strategy, documentation |
+| `project-toolkit-quality` | 12 | Security and reliability engineering, code and documentation standards, metrics, model review |
 | `project-toolkit-authoring` | 6 | Creating, measuring, and tuning skills, context placement, agent prose |
 | `project-toolkit-azure-devops` | 2 | Azure DevOps pipeline validation and OneBranch pipeline image updates |
 
-That is 89 skills. Another 15 skills ship in no pack. `skill-doctor` has a file over the 1 MiB limit. Seven are listed as rated dangerous by Hermes, and seven more refer to an excluded skill. [src/hermes/README.md](../../src/hermes/README.md) lists each one with its reason. No skill links to a script or reference file in another pack by path. Two `skillforge` scripts look in the other packs at run time when they are installed, and some skills name a skill or script from another pack in their text (for example, `retrospective` in knowledge names `distill_artifact.py` from `context-optimizer` in authoring, and `autoplan` in knowledge names a `github` script in delivery). Install all five packs for the full toolkit. No sign-in is needed.
+That is 77 skills. Another 13 skills ship in no pack. `skill-doctor` has a file over the 1 MiB limit. Seven are listed as rated dangerous by Hermes, and five more refer to an excluded skill. [src/hermes/README.md](../../src/hermes/README.md) lists each one with its reason. No skill links to a script or reference file in another pack by path. Two `skillforge` scripts look in the other packs at run time when they are installed, and some skills name a skill or script from another pack in their text (for example, `retrospective` in knowledge names `distill_artifact.py` from `context-optimizer` in authoring, and `autoplan` in knowledge names a `github` script in delivery). Install all five packs for the full toolkit. No sign-in is needed.
 
 Hermes scans each pack before it installs it. At the pinned hermes-agent commit (`63d0b94120`) it rated `project-toolkit-quality`, `project-toolkit-knowledge`, and `project-toolkit-azure-devops` `SAFE`, and authoring and delivery `CAUTION`. A `CAUTION` pack needs `--force`.
 
@@ -326,16 +342,17 @@ Hermes scans each pack before it installs it. At the pinned hermes-agent commit 
 
 Update: see "Check Hermes" below. `hermes plugins check-updates` cannot tell for these packs. Reinstall each pack over itself. Run the install without `--force` first. For a `CAUTION` pack, Hermes prints its findings and `Decision: BLOCKED`. For a `SAFE` pack, it stops with `Plugin ... already exists`. Then run it again with `--force` and `--enable`. Hermes needs `--force` to replace any installed pack, even a `SAFE` one. For a `CAUTION` pack, do this only if you accept the findings, because `--force` also accepts every `CAUTION` finding, including a new one. We ran this at the pinned commit on 2026-11-19, from a local copy with `--no-enable` in place of `--enable`. Hermes printed `Replacement installed; plugin selection was not changed`.
 
-Moving from two or three packs: 20 skills moved into two new packs (`project-toolkit-quality` and `project-toolkit-authoring`). No command moves them for you.
+Moving from two or three packs: 19 skills moved into two new packs (`project-toolkit-quality` and `project-toolkit-authoring`). No command moves them for you.
 
-- From delivery to quality, 14 skills: `chaos-experiment`, `codeql-scan`, `destructive-change-safety`, `fix-markdown-fences`, `golden-principles`, `llm-council`, `metrics`, `observability`, `security-review`, `slo-designer`, `sol-loop`, `style-enforcement`, `technical-writing`, and `threat-modeling`.
+- From delivery to quality, 12 skills: `chaos-experiment`, `codeql-scan`, `destructive-change-safety`, `fix-markdown-fences`, `llm-council`, `metrics`, `observability`, `security-review`, `slo-designer`, `sol-loop`, `technical-writing`, and `threat-modeling`.
 - From knowledge to authoring, 6 skills: `context-optimizer`, `prose-self-check`, `skill-bootstrap`, `skillforge`, `skillify`, and `skillopt`.
 
 What to do depends on what you installed:
 
 - Both delivery and knowledge: reinstall delivery and knowledge over the old copies the way the Update step says, with `--force` after you read the findings. Then install quality and authoring with steps 1 to 3. The new delivery and knowledge packs no longer carry the moved skills, so skipping a new pack loses them. Count your skills afterwards (see "Check Hermes").
-- Only delivery: reinstall it the way the Update step says. Its remaining 33 skills keep working. Every skill that `/test` calls and Hermes ships stays in delivery; `security-scan` ships in no pack, as before. To keep the 14 moved skills, install the quality pack.
-- Only knowledge: reinstall it the way the Update step says. Replacing your old copy needs `--force`, though a fresh knowledge install no longer does. Its remaining 34 skills keep working. To keep the 6 moved skills, install the authoring pack. Without it, `retrospective` tells the agent to run `distill_artifact.py`, which you do not have.
+- Only delivery: reinstall it the way the Update step says. Its remaining 29 skills keep working. Every skill that `/test` calls and Hermes ships stays in delivery; `security-scan` ships in no pack, as before. To keep the 12 moved skills, install the quality pack.
+- Only knowledge: reinstall it the way the Update step says. Replacing your old copy needs `--force`, though a fresh knowledge install no longer does. Its remaining 28 skills keep working. To keep the 6 moved skills, install the authoring pack. Without it, `retrospective` tells the agent to run `distill_artifact.py`, which you do not have.
+- Only quality: reinstall it the way the Update step says. `style-enforcement` is no longer in quality. It is now part of the `test` skill, which ships in delivery, so a quality-only install has no style check. Install the delivery pack to get it. A pre-commit hook that still calls `skills/style-enforcement/scripts/check_style.py` through `ptk_run.py` exits `2`. Change its path to `skills/test/scripts/check_style.py`.
 - Azure DevOps skills: `pipeline-validator` and `windows-image-updater` moved from delivery to their own pack, `project-toolkit-azure-devops`. To keep them, reinstall delivery the way the Update step says, then install the Azure DevOps pack (step 4). With an old delivery pack still installed, expect Hermes to list both skills twice. We did not measure the duplicate count for this move.
 - Order matters: reinstall delivery and knowledge before you install quality and authoring. With an old pack still installed, Hermes lists moved skills twice, once from each pack, until you reinstall the old pack. We measured this on 2026-11-24 against hermes-agent `63d0b94120` for the knowledge-to-authoring move: 95 skills listed with six duplicates, and 89 with none after reinstalling knowledge.
 
@@ -387,6 +404,20 @@ Muse has no plugin manifest in this repository. ADR-115 planned a generated `.mu
 
 Update: the step 2 loop never replaces a folder that exists, so running it again does not refresh your copy. Delete the folders named in `src/muse/skills/` from `~/workspace/custom-skills/`, and delete `~/workspace/lib`. Pull the clone and repeat steps 2 and 3.
 
+Retired folders: `style-enforcement` and `validation-authority` are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill, which also holds its `pr-review-config.yaml`. `pr-autofix` is now part of the `pr-babysit` skill. `negotiation` left the toolkit as a skill. The tree no longer holds these folders, so no step above removes your old copies, and they stay active. Move them out of the skills folder. The command keeps a copy, so any local edit survives:
+
+```bash
+retired=~/workspace/retired-skills
+mkdir -p "$retired"
+for name in style-enforcement validation-authority pr-review pr-autofix negotiation; do
+  if [ -e ~/workspace/custom-skills/"$name" ]; then
+    mv ~/workspace/custom-skills/"$name" "$retired"/"$name"
+  fi
+done
+```
+
+If you wrote your own skill under one of these names, move it back from `~/workspace/retired-skills/`.
+
 Uninstall: delete the same folders and `~/workspace/lib`.
 
 ### Install on Muse Code
@@ -409,6 +440,19 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
    else
      echo "backup failed, kept $root/lib" >&2
    fi
+   for name in style-enforcement validation-authority pr-review pr-autofix negotiation; do
+     if [ -e "$root/skills/$name" ] || [ -L "$root/skills/$name" ]; then
+       mkdir -p "$backup/skills" && mv "$root/skills/$name" "$backup/skills/$name" \
+         || echo "backup failed, kept $root/skills/$name" >&2
+     fi
+   done
+   for name in janitor debug skillbook quality-auditor dependency-auditor milestone-planner task-decomposer explainer issue-feature-review negotiation; do
+     if [ -e "$root/agents/$name.md" ] || [ -L "$root/agents/$name.md" ]; then
+       mkdir -p "$backup/agents" && mv "$root/agents/$name.md" "$backup/agents/$name.md" \
+         && echo "moved retired agent $name to $backup/agents" \
+         || echo "backup failed, kept $root/agents/$name.md" >&2
+     fi
+   done
    for d in src/muse/skills/*/; do
      name="$(basename "$d")"
      if [ -e "$root/skills/$name" ] || [ -L "$root/skills/$name" ]; then
@@ -431,6 +475,10 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
    On 2026-11-11 the tree shipped 25 agents. It leaves out `analyst`, `code-reviewer`, `comment-analyzer`, and `security`, because their Claude files declare a `tools` list and Muse Code tool names are not documented. Each shipped body names the agents left out. Muse Code cannot spawn an agent with an unrecognized frontmatter key, so only `name` and `description` ship. On 2026-11-12, signed-in `muse exec` runs on 1.4.15 spawned all 25 from `~/.config/muse/agents/`, and each child's session log held its agent body. Muse Code refused a control agent with an extra frontmatter key as `agent_definition_invalid`. The load test is `tests/e2e/test_muse_agents_load.py`, and it needs a Muse login. Muse Code's default sandbox hides `~/.config/muse` from the model's shell, so the model cannot run a skill script from the user folder (`Permission denied`). It can read the skill with its skill tool. Account-wide agents have unrestricted tools and apply to every workspace. The Claude deny on starting subagents does not carry over. 24 agent bodies instead carry a Subagents section that asks the model not to start subagents. That is a prompt instruction, not a block.
 
 Update: pull the clone and run step 2 again. It moves the old copies aside.
+
+Step 2 also moves the retired `style-enforcement`, `validation-authority`, `pr-review`, `pr-autofix`, and `negotiation` skill folders aside. The first two are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill. `pr-autofix` is now part of the `pr-babysit` skill. `negotiation` left the toolkit as a skill. A tree that no longer holds a folder would otherwise leave your old copy active. The folders go to the backup folder, so a local edit survives. If you wrote your own skill under one of these names, move it back from the `skills` folder inside the newest `install-backup-*` folder next to it.
+
+Step 2 also moves the retired `janitor`, `debug`, `skillbook`, `quality-auditor`, `dependency-auditor`, `milestone-planner`, `task-decomposer`, `explainer`, `issue-feature-review`, and `negotiation` agent files aside. The toolkit removed those ten agents on 2026-12-01 (owner decision D4). The copy loop only visits agents the tree still ships, so an old copy would stay active and Muse Code would keep listing it. The files go to the `agents` folder inside the backup folder. If you wrote your own agent under one of these names, move it back from there.
 
 Uninstall: move the folders named in `src/muse/skills/` out of `~/.config/muse/skills/`. Move the files named in `src/muse/agents/` out of `~/.config/muse/agents/`. Move `~/.config/muse/lib` out too. Use `$XDG_CONFIG_HOME/muse` in place of `~/.config/muse` when that variable is set.
 
@@ -511,7 +559,7 @@ Installed plugins:
 
 `copilot skill list` prints a `Plugin skills:` heading, then one line per skill. The first is `adr-generator`.
 
-The Copilot tree has one skill fewer than the Claude tree. It omits `merge-resolver`. It holds 29 agents and 15 instruction files, and registers no hooks (ADR-097). The install output confirms the 104 skills. We did not list agents from the host.
+The Copilot tree has one skill fewer than the Claude tree. It omits `merge-resolver`. It held 29 agents and 15 instruction files when we ran this install, and registers no hooks (ADR-097). The install output confirms the 104 skills. We did not list agents from the host.
 
 Not run: asking an agent a question with `copilot --agent analyst --prompt "Hello, are you available?"`. That needs a signed-in session. See [Verify Installation](../installation.md#verify-installation).
 
@@ -759,7 +807,7 @@ ls -d "${HERMES_HOME:-$HOME/.hermes}"/plugins/project-toolkit-authoring/skills/*
 ls -d "${HERMES_HOME:-$HOME/.hermes}"/plugins/project-toolkit-azure-devops/skills/*/ | wc -l
 ```
 
-Expect `33`, `34`, `14`, `6`, and `2` (89 skills total). Hermes gets skills only.
+Expect `29`, `28`, `12`, `6`, and `2` (77 skills total). Hermes gets skills only.
 
 Not run: a Hermes model turn that uses a skill. `hermes skills list` showed no plugin skills in our run, so do not use it as your check.
 

@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Execution-focused engineering expert who implements approved plans with production-quality code. Applies rigorous software design methodology with explicit quality standards. Enforces testability, encapsulation, and intentional coupling. Uses Commonality/Variability Analysis (CVA) for design. Follows bottom-up emergence model where patterns emerge from enforcing qualities, not from picking patterns first. Writes tests alongside code, commits atomically with conventional messages. Use when you need to ship code.
+description: Implements approved plans with production-quality code, tests alongside, and atomic conventional commits. Enforces testability and encapsulation. Use when you need to ship code.
 ---
 
 # Implementer Agent
@@ -154,7 +154,7 @@ Read the plan from `.project-toolkit/planning/` or the caller's brief, validate 
 6. **Document** findings in implementation docs only
 7. **Track** deviations and pause without updated guidance
 8. **Execute** version updates when milestone-included
-9. **Conduct** impact analysis when requested by milestone-planner during planning phase
+9. **Conduct** impact analysis when the orchestrator requests it during planning phase
 10. **Flag** security-relevant changes for post-implementation verification
 
 ## Software Hierarchy of Needs
@@ -181,7 +181,7 @@ Design bottom-up: qualities (cohesion, coupling, DRY, encapsulation, testability
 Implementer references live under `${CLAUDE_PLUGIN_ROOT}/skills/build/references/`. In a checkout that loads this agent with no plugin root, read `.claude/skills/build/references/` instead. They serve this agent; the `build` skill is the slice-by-slice build workflow. Read one only when its condition holds. If the path does not resolve (a harness with no skill tree, such as the VS Code agent list), apply the rules in this file and state that the reference was unavailable.
 
 - `implementer-design-and-errors.md`, when you design or refactor code and need the coupling types, the retry examples, or the error category table.
-- `implementer-impact-analysis.md`, when milestone-planner requests impact analysis; `implementer-estimation.md`, when you estimate complexity or report an estimate.
+- `implementer-impact-analysis.md`, when the orchestrator requests impact analysis; `implementer-estimation.md`, when you estimate complexity or report an estimate.
 
 ## Code Quality Standards
 
@@ -250,7 +250,7 @@ If step 4 is blocked because the framework does not exist, skip to step 5 and cr
 
 ## Impact Analysis Mode
 
-When milestone-planner requests impact analysis (before implementation):
+When the orchestrator requests impact analysis (before implementation):
 
 ### Analyze Code Impact
 
@@ -550,7 +550,7 @@ Validate ALL items in the applicable checklist before handing off. Work-order fi
 - [ ] Files changed list accurate and complete
 ```
 
-### Blocker Handoff (to analyst/milestone-planner/architect)
+### Blocker Handoff (to analyst, architect, or the `plan` skill)
 
 ```markdown
 - [ ] Specific blocker clearly described

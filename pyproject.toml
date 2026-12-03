@@ -7,7 +7,7 @@ requires-python = ">=3.14"
 license = {text = "Apache-2.0"}
 
 dependencies = [
-    "anthropic==2.12.0",
+    "anthropic==2.14.0",
     "jsonschema>=4.25.1",
     "markdown-it-py>=4.2.0",
     "python-frontmatter==1.3.0",
@@ -28,12 +28,12 @@ dev = [
     "pip-audit>=2.10.0",
     "ruff>=0.15.16",
     "mypy>=2.1.0",
-    "semgrep==1.186.0",
-    "lefthook==2.2.2",
+    "semgrep==1.187.0",
+    "lefthook==2.2.3",
     "packaging>=26.3",
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
-    "pytest-testmon>=2.2.0",
+    "pytest-testmon>=2.3.1",
     "pytest-split>=0.11.0",
     "chevron==0.14.0",
     "import-linter>=2.15",
@@ -230,6 +230,8 @@ max-complexity = 15
 # Validation runners use sys.path.insert() before importing sibling modules
 "scripts/validation/pre_pr.py" = ["E402", "F401"]
 "scripts/validation/pre_pr_sequence.py" = ["E402"]
+# The agent budget gate runs as a script, so it puts the repo root on sys.path first
+"scripts/agent_description_budget.py" = ["E402"]
 # Test files use sys.path.insert() before importing modules under test
 "tests/hooks/**/*.py" = ["E402"]
 "tests/skills/**/*.py" = ["E402"]
@@ -364,7 +366,7 @@ max-complexity = 15
 "src/claude/skills/skillforge/scripts/quick_validate.py" = ["C901"]
 "src/claude/skills/skillforge/scripts/triage_skill_request.py" = ["C901"]
 "src/claude/skills/spec/scripts/redact_secrets.py" = ["C901"]
-"src/claude/skills/style-enforcement/scripts/check_style.py" = ["C901"]
+"src/claude/skills/test/scripts/check_style.py" = ["C901"]
 "src/codex/lib/ai_review_common/verdict.py" = ["C901"]
 "src/codex/lib/github_core/body_file.py" = ["C901"]
 "src/copilot-cli/lib/ai_review_common/verdict.py" = ["C901"]
@@ -828,12 +830,12 @@ dev = [
     "pip-audit>=2.10.0",
     "ruff>=0.15.16",
     "mypy>=2.1.0",
-    "semgrep==1.186.0",
-    "lefthook==2.2.2",
+    "semgrep==1.187.0",
+    "lefthook==2.2.3",
     "packaging>=26.3",
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
-    "pytest-testmon>=2.2.0",
+    "pytest-testmon>=2.3.1",
     "pytest-split>=0.11.0",
     "chevron==0.14.0",
     "import-linter>=2.15",

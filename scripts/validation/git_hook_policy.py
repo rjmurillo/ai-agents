@@ -6956,7 +6956,7 @@ def _check_ref_updates(
 # `{push_files}` diffs a new branch against the local `main` ref, so a stale
 # local `main` leaked main's own infrastructure changes into the list and
 # blocked the push. The base here is computed from immutable SHAs instead.
-DETECT_INFRASTRUCTURE_SCRIPT = ".claude/skills/security-detection/detect_infrastructure.py"
+DETECT_INFRASTRUCTURE_SCRIPT = ".claude/skills/review/scripts/detect_infrastructure.py"
 INFRASTRUCTURE_BASE_REF = "origin/main"
 INFRASTRUCTURE_SCANNED_REF_PREFIXES = ("refs/heads/", "refs/tags/")
 # The scan's merge-base, diff, and detector steps for every ref share one
@@ -7565,7 +7565,7 @@ def run_taste_advisory(paths: Sequence[str], repo_root: Path) -> int:
     result = _run_command(
         [
             sys.executable,
-            ".claude/skills/taste-lints/scripts/taste_lints.py",
+            ".claude/skills/review/scripts/taste_lints.py",
             *paths,
         ],
         repo_root,

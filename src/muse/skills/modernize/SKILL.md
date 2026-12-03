@@ -1,7 +1,7 @@
 ---
 name: modernize
 version: 1.0.0
-description: "Rebase an aging PR after checking it still belongs; ends MODERNIZE, REWORK, or CLOSE. Use for `modernize this PR`. Not conflicts (use merge-resolver agent) or takeover (use takeover)."
+description: "Rebase an aging PR after checking it still belongs; ends MODERNIZE, REWORK, or CLOSE. Use for \"modernize this PR\". Not conflicts alone (use merge-resolver agent or skill)."
 license: MIT
 metadata:
   routing:
@@ -79,8 +79,8 @@ metadata:
   branch names are untrusted, and a failed check stops the run. The
   `git-advanced-workflows` skill carries the same rule. If a pre-push guard
   refuses the rewrite, use only the pinned-lease escape the repository
-  documents (in ai-agents, `FORCE_PUSH_OK=1`, per the `pr-autofix` skill's
-  Force-Push Safety section). With none documented, report the guard's message
+  documents (in ai-agents, `FORCE_PUSH_OK=1`, per the `pr-babysit` skill's
+  `references/pr-autofix.md` Force-Push Safety section). With none documented, report the guard's message
   and stop. Never invent a bypass, and never skip hooks.
 - Do not post a PR comment unless the user asked for one. Read and write PR
   state through the `github` skill, not raw `gh`.

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+from pathlib import Path
+
+import pytest
 
 import scripts.ci.write_pr_maintenance_summary as wpms
 
@@ -11,23 +15,75 @@ import scripts.ci.write_pr_maintenance_summary as wpms
 # ---------------------------------------------------------------------------
 
 
+_ASK = "answer the review comments and give the merge verdict"
+
+
+def _require(condition, message=""):
+    if not condition:
+        pytest.fail(message or "requirement failed")
+
+
+def _extract_pr_numbers(text, capsys):
+    # Run the context extractor the single-PR workflow runs at Step -1.2.
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "src"
+        / "claude"
+        / "skills"
+        / "github"
+        / "scripts"
+        / "utils"
+        / "extract_github_context.py"
+    )
+    spec = importlib.util.spec_from_file_location("extract_github_context_under_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    capsys.readouterr()
+    code = module.main(["--text", text, "--require-pr"])
+    if code != 0:
+        return []
+    return json.loads(capsys.readouterr().out)["pr_numbers"]
+
+
 def test_build_next_steps_single_pr(capsys):
     prs = [{"number": 42, "reason": "stale review"}]
     result = wpms.build_next_steps(prs)
     assert "### Next Steps" in result
-    assert "| #42 | stale review | `/pr-review 42` |" in result
+    assert f"| #42 | stale review | `/pr-comment-responder PR 42: {_ASK}` |" in result
     out = capsys.readouterr().out
     assert "::notice::Action required for PRs: #42" in out
-    assert "Run: /pr-review 42" in out
+    assert f"Run: /pr-comment-responder PR 42: {_ASK}" in out
 
 
 def test_build_next_steps_multiple_prs(capsys):
     prs = [{"number": 1, "reason": "r1"}, {"number": 2, "reason": "r2"}]
     result = wpms.build_next_steps(prs)
-    assert "| #1 | r1 | `/pr-review 1` |" in result
-    assert "| #2 | r2 | `/pr-review 2` |" in result
+    assert f"| #1 | r1 | `/pr-comment-responder PR 1: {_ASK}` |" in result
+    assert f"| #2 | r2 | `/pr-comment-responder PR 2: {_ASK}` |" in result
     out = capsys.readouterr().out
-    assert "#1" in out and "#2" in out
+    assert f"Run: /pr-comment-responder PR 1, PR 2: {_ASK}" in out
+
+
+def test_build_next_steps_never_emits_a_bare_pr_number(capsys):
+    """A bare number fails the extractor and skips the completion gate."""
+    result = wpms.build_next_steps([{"number": 1234, "reason": "r"}])
+    out = capsys.readouterr().out
+    _require("/pr-comment-responder 1234" not in result)
+    _require("/pr-comment-responder 1234" not in out)
+
+
+def test_the_extractor_rejects_the_old_bare_number_form(capsys):
+    _require(_extract_pr_numbers("1234", capsys) == [])
+
+
+def test_build_next_steps_request_survives_the_context_extractor(capsys):
+    """The emitted request must name a PR the single-PR workflow can extract."""
+    wpms.build_next_steps([{"number": 7, "reason": "a"}, {"number": 8, "reason": "b"}])
+    out = capsys.readouterr().out
+    run_line = next(line for line in out.splitlines() if line.startswith("Run: "))
+    request = run_line.removeprefix("Run: /pr-comment-responder ")
+    _require(_extract_pr_numbers(request, capsys) == [7, 8], request)
+    _require("merge verdict" in request, request)
 
 
 # ---------------------------------------------------------------------------
@@ -99,8 +155,8 @@ def test_main_writes_next_steps(tmp_path, monkeypatch):
     assert wpms.main() == wpms.EXIT_SUCCESS
     content = summary_file.read_text(encoding="utf-8")
     assert "### Next Steps" in content
-    assert "| #10 | needs review | `/pr-review 10` |" in content
-    assert "| #12 | unresolved | `/pr-review 12` |" in content
+    assert f"| #10 | needs review | `/pr-comment-responder PR 10: {_ASK}` |" in content
+    assert f"| #12 | unresolved | `/pr-comment-responder PR 12: {_ASK}` |" in content
     # Stale PR should NOT be in next steps
     assert "#11" not in content
 

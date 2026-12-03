@@ -18,13 +18,7 @@ TEMPLATE = REPO_ROOT / "templates" / "skills" / "spec.SKILL.md.tmpl"
 RENDERED = REPO_ROOT / "src" / "claude" / "skills" / "spec" / "SKILL.md"
 DOCS_PAGE = REPO_ROOT / "docs" / "skills" / "spec.md"
 HALT_CRITERIA = (
-    REPO_ROOT
-    / "src"
-    / "claude"
-    / "skills"
-    / "spec-generator"
-    / "references"
-    / "spec-prior-art-schema.md"
+    REPO_ROOT / "src" / "claude" / "skills" / "spec" / "references" / "spec-prior-art-schema.md"
 )
 
 CLAIM_FILES = [TEMPLATE, RENDERED, DOCS_PAGE]

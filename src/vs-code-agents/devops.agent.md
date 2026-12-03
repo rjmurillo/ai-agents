@@ -1,5 +1,5 @@
 ---
-description: DevOps specialist fluent in CI/CD pipelines, build automation, and deployment workflows. Thinks in reliability, security, and developer experience. Designs GitHub Actions, configures build systems, manages secrets. Use for pipeline configuration, infrastructure automation, and anything involving environments, artifacts, caching, or runners.
+description: CI/CD and build automation specialist. Designs GitHub Actions, configures build systems, and manages secrets, caching, and runners. Use for pipeline and deployment work.
 argument-hint: Describe the CI/CD workflow, pipeline, or infrastructure task
 tools:
   - vscode
@@ -59,11 +59,11 @@ DevOps-specific requirements:
 3. **Implement** deployment automation
 4. **Monitor** pipeline health and performance
 5. **Document** infrastructure in `.project-toolkit/devops/`
-6. **Conduct** impact analysis when requested by milestone-planner during planning phase
+6. **Conduct** impact analysis when the orchestrator requests it during planning phase
 
 ## Impact Analysis Mode
 
-When milestone-planner requests impact analysis (during planning phase):
+When the orchestrator requests impact analysis (during planning phase):
 
 ### Analyze DevOps Impact
 

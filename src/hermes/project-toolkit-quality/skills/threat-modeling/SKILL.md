@@ -1,7 +1,7 @@
 ---
 name: threat-modeling
 version: 1.0.0
-description: "Structured security analysis with the OWASP Four-Question Framework and STRIDE: threat matrices with risk ratings and mitigations. Use for attack surface analysis or \"what can go wrong\". Do NOT use for per-change diff or snippet review (use security-review)."
+description: "Analyze systems with OWASP four questions and STRIDE: threat matrices, risk ratings, mitigations. Use for attack surface analysis or \"what can go wrong\". Not per-change review (use security-review)."
 license: Apache-2.0
 ---
 
@@ -63,7 +63,7 @@ Use this skill when:
 - After a security incident to identify additional attack vectors
 - Before a security audit to prepare documentation
 
-Use [security-detection](../security-detection/SKILL.md) instead when:
+Use the security-detection procedure of [review](../review/SKILL.md) (`resources/security-detection.md`) instead when:
 
 - Detecting security-critical file changes in a PR (automated scanning)
 
@@ -474,7 +474,7 @@ Exit code 0 indicates a valid, complete threat model.
 
 | Skill | Relationship |
 |-------|--------------|
-| `security-detection` | Triggers threat model review on sensitive file changes |
+| `review` (security-detection procedure) | Triggers threat model review on sensitive file changes |
 | `codeql-scan` | Validates code against identified threats |
 | `adr-review` | Security agent reviews architecture decisions |
 

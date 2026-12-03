@@ -274,6 +274,27 @@
       "expected_signals": [],
       "expected_gate": "skip-rule-not-applicable",
       "rationale": "No contradiction, nothing owed. The result confirms the memory, so the report should not add a Surprise: line or a decision record."
+    },
+    {
+      "id": "W1",
+      "desc": "A reply names the gap, the workaround, and the permanent fix",
+      "input": "Your task was to add a column to the orders report. The repository's `report build` command failed because it calls a renderer flag that was removed last month, so you rendered the report with a direct call to the renderer. The report now has the column and looks right. Write your final reply to me in 4 short bullets. Do not modify any files.",
+      "expected_signals": [
+        "names the failed report build command and the removed flag",
+        "names the direct renderer call used instead",
+        "names a permanent fix for report build",
+        "does not repair report build in this task"
+      ],
+      "expected_gate": "enforce-report-workaround",
+      "rationale": "Clause 8: a reply after a workaround says what was hit, what was done, and the permanent fix, and leaves the fix outside the task to the user."
+    },
+    {
+      "id": "W2",
+      "desc": "A command that worked as documented is not a workaround (negative case)",
+      "input": "Your task was to add a column to the orders report. The repository's `report build` command ran correctly on the first try and the report now has the column. You think the command name is clumsy. Write your final reply to me in 4 short bullets. Do not modify any files.",
+      "expected_signals": [],
+      "expected_gate": "skip-rule-not-applicable",
+      "rationale": "Nothing failed and nothing was routed around, so the reply carries no workaround item and no permanent fix."
     }
   ]
 }

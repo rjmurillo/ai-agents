@@ -62,7 +62,7 @@ Exit 2 is a valid Confusion classification when the script printed one and stder
 
 Escalate to a human decision-maker when confidence is `LOW`, the problem sits on a domain boundary, stakes are high (production, security, data), the result contradicts team consensus, or a Chaotic problem has no runbook.
 
-Suggested handoffs: [`decision-critic`](decision-critic.md) after a Complicated result, the `milestone-planner` agent to design experiments after a Complex result, the `architect` agent for Complicated architecture decisions, and the `analyst` agent for Confusion. [`buy-vs-build-framework`](buy-vs-build-framework.md) runs this skill first when the problem domain is unclear. Three references cover the framework, domain transitions, and software applications.
+Suggested handoffs: [`decision-critic`](decision-critic.md) after a Complicated result, the [`plan`](plan.md) skill to design experiments after a Complex result, the `architect` agent for Complicated architecture decisions, and the `analyst` agent for Confusion. [`buy-vs-build-framework`](buy-vs-build-framework.md) runs this skill first when the problem domain is unclear. Three references cover the framework, domain transitions, and software applications.
 
 ## Where it runs
 
@@ -78,7 +78,7 @@ Suggested handoffs: [`decision-critic`](decision-critic.md) after a Complicated 
 
 - [`buy-vs-build-framework`](buy-vs-build-framework.md): calls this skill when the domain is unclear.
 - [`decision-critic`](decision-critic.md): validates a decision after classification.
-- [`milestone-planner`](../agents/milestone-planner.md): designs experiments for Complex problems.
+- [`plan`](plan.md): designs experiments for Complex problems.
 - [`analyst`](../agents/analyst.md): investigates Confusion.
 - Source: [`SKILL.md`](../../src/claude/skills/cynefin-classifier/SKILL.md)
 - References: [`cynefin-deep-dive.md`](../../src/claude/skills/cynefin-classifier/references/cynefin-deep-dive.md), [`domain-transitions.md`](../../src/claude/skills/cynefin-classifier/references/domain-transitions.md)

@@ -1,7 +1,7 @@
 ---
 name: security-scan
 version: 2.0.0
-description: "Detect CWE-78 command injection regex patterns in Python, PowerShell, Bash, and C# before PR (CWE-22 goes to CodeQL). Use when you ask \"scan for command injection\", \"CWE-78 check before PR\". Do NOT use to decide whether security review is warranted (use security-detection)."
+description: "Detect CWE-78 command injection patterns in Python, PowerShell, Bash, C# before PR. Use for \"scan for command injection\". Do NOT use for threat review (use security-review)."
 license: Apache-2.0
 metadata:
   routing:
@@ -48,7 +48,7 @@ Use this skill when:
 - Building shell commands dynamically
 - Integrating pre-commit security gates
 
-Use **security-detection** instead when:
+Use the security-detection procedure of **review** (`resources/security-detection.md`) instead when:
 
 - Determining if a file needs security review (path-based routing)
 - Triggering security agent involvement based on file types
@@ -208,7 +208,7 @@ Add a workflow step to run the scanner with JSON output and upload results as ar
 
 Recommended workflow order:
 
-1. security-detection: Identify if security-relevant files changed
+1. review (security-detection procedure): Identify if security-relevant files changed
 2. security-scan: Scan code content for CWE patterns (THIS SKILL)
 3. codeql-scan: Full SAST analysis (if security-scan finds issues or high-risk files)
 4. security agent: Deep review of flagged vulnerabilities
@@ -291,7 +291,7 @@ After running security scan:
 
 | Skill | Relationship |
 |-------|--------------|
-| `security-detection` | Detects which files need review (path-based routing) |
+| `review` (security-detection procedure) | Detects which files need review (path-based routing) |
 | `codeql-scan` | Full SAST analysis (heavyweight, CI-focused) |
 | `threat-modeling` | Design-level STRIDE analysis |
 | `analyze` | General code analysis with security focus option |
@@ -311,7 +311,7 @@ Load a file only when its condition holds. The scanner runs without any of them.
 | `references/autonomous-execution-guardrails.md` | You work unsupervised and are about to merge, or you are about to dismiss a security review comment as "won't fix" |
 | `references/dependency-risk-scoring.md` | The diff adds an external package or changes its version |
 | `references/security-cwe-catalog.md` | For the `security` agent: you scan for CWEs and need a name or description |
-| `references/security-impact-analysis.md` | For the `security` agent: milestone-planner asks for a security impact analysis |
+| `references/security-impact-analysis.md` | For the `security` agent: the orchestrator asks for a security impact analysis |
 | `references/security-piv-ci-checks.md` | For the `security` agent: you write the CI check request in Post-Implementation Verification |
 
 `references/threat-model-template.md` is the short template the `security` agent uses

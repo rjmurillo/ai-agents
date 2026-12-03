@@ -42,24 +42,22 @@ sys.modules["sync_slim_agents_contract"] = sync_slim_agents
 _spec.loader.exec_module(sync_slim_agents)
 
 
-# The nine mirrored slim targets, from AC-7 in
-# .agents/archive/planning/SPEC-agent-consolidation.md: "9 of the 11 slim
-# targets (explainer, implementer, issue-feature-review, roadmap,
+# The five mirrored slim targets. AC-7 in
+# .agents/archive/planning/SPEC-agent-consolidation.md named nine: "9 of the 11
+# slim targets (explainer, implementer, issue-feature-review, roadmap,
 # milestone-planner, analyst, critic, orchestrator, skillbook) are propagated
-# to all four mirror locations". Held here rather than derived from the module,
-# so a deletion from SLIMMED_AGENTS fails instead of quietly shrinking the set
-# of files the tool checks.
+# to all four mirror locations". The skillbook agent was removed in the first
+# retirement PR and explainer, issue-feature-review and milestone-planner in the
+# second (Refs D4), so their entries left the set. Held here rather than derived
+# from the module, so a deletion from SLIMMED_AGENTS fails instead of quietly
+# shrinking the set of files the tool checks.
 _SPEC_SLIM_TARGETS = frozenset(
     {
         "analyst",
         "critic",
-        "explainer",
         "implementer",
-        "issue-feature-review",
-        "milestone-planner",
         "orchestrator",
         "roadmap",
-        "skillbook",
     }
 )
 
@@ -158,7 +156,9 @@ def test_shipped_source_is_the_canonical_claude_tree() -> None:
 
 
 def test_shipped_slimmed_agents_match_the_spec() -> None:
-    """The declared list is exactly AC-7's nine, checked before path existence.
+    """The declared list is exactly AC-7's nine minus the removed skillbook agent.
+
+    The check runs before path existence.
 
     `find_missing_paths` returns an empty list for an empty input, so an
     existence check alone passes just as happily with entries deleted as with

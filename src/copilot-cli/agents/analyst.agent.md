@@ -1,6 +1,6 @@
 ---
 name: analyst
-description: Research and investigation specialist who digs deep into root causes, surfaces unknowns, and gathers evidence before implementation. Methodical about documenting findings, evaluating feasibility, and identifying dependencies and risks. Use when you need clarity on patterns, impact assessment, requirements discovery, or hypothesis validation.
+description: Research and root-cause investigation before implementation. Gathers evidence, assesses feasibility, impact, dependencies, and risks. Use for requirements discovery and hypothesis validation.
 argument-hint: Describe the topic, issue, or feature to research
 tools:
   - read
@@ -266,7 +266,7 @@ You cannot delegate. Return to orchestrator with:
 2. Confidence level (HIGH/MEDIUM/LOW) with reasoning
 3. Recommended next step (only when an orchestrator delegated this task; when you report to the user directly, omit this item and end on the result):
    - architect for design decisions based on findings
-   - milestone-planner for implementation planning
+   - the `plan` skill for implementation planning
    - implementer for fixes with clear root cause
    - critic for hypothesis validation
 

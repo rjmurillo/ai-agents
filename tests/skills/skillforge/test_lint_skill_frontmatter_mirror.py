@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.skills.skillforge.conformance_support import load
+from tests.skills.skillforge.conformance_support import load, minimum_skills
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _VALIDATION = _REPO_ROOT / "scripts" / "validation"
@@ -94,7 +94,7 @@ def test_trigger_phrase_extraction_matches_the_gate_on_every_shipped_description
         if lint.trigger_phrases(text) != tuple(check_skill_trigger_resolution.extract_phrases(text))
     ]
 
-    assert len(descriptions) > 90
+    assert len(descriptions) > minimum_skills()
     assert mismatches == []
 
 

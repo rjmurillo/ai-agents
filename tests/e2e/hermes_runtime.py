@@ -85,18 +85,6 @@ FORCE_ALLOWED_FINDINGS: dict[str, frozenset[ReviewedFinding]] = {
             ),
             (
                 "inline_shell_exec",
-                "skills/pr-review/SKILL.md",
-                77,
-                "b6d90e26d7b0c71c7cec3facc4d6df85ec16906a41768c0ba638f968cfaf44c5",
-            ),
-            (
-                "inline_shell_exec",
-                "skills/pr-review/SKILL.md",
-                78,
-                "2ea4295d4bd6c37d574dba6e003064e4e7cbe0de207cd71034c0c885dcdd5860",
-            ),
-            (
-                "inline_shell_exec",
                 "skills/push-pr/SKILL.md",
                 33,
                 "3bf15d66448dee25466cf8e62241abc4aded65669586a53e2b8c741654e0f47e",

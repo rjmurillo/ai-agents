@@ -37,7 +37,7 @@ argument-hint: Describe what input the agent expects
 
 | Field | Purpose | Example |
 |-------|---------|---------|
-| `name` | Agent identifier, lowercase, hyphenated | `milestone-planner` |
+| `name` | Agent identifier, lowercase, hyphenated | `architect` |
 | `description` | Role summary for agent catalog display | `Technical authority on system design...` |
 | `model` | LLM tier selection | `opus` for coordination, `sonnet` for execution, `haiku` for lightweight |
 | `argument-hint` | Guides callers on what context to provide | `Specify the plan file path and task to implement` |
@@ -192,7 +192,7 @@ Define where work goes after this agent finishes.
 
 | Target | When | Purpose |
 |--------|------|---------|
-| **milestone-planner** | Architecture approved | Proceed with planning |
+| **`plan` skill** | Architecture approved | Proceed with planning |
 | **analyst** | More research needed | Investigate options |
 | **implementer** | Design finalized | Begin implementation |
 ```
@@ -326,7 +326,7 @@ Use three to four verbs. Each verb maps to a core behavior.
 |--------------|---------|-----|
 | Mixed terms for same concept | "task" vs "work item" vs "ticket" | Pick one term per concept |
 | Different status labels | "done" vs "complete" vs "finished" | Use standard indicators: [COMPLETE] |
-| Inconsistent agent names | "planner" vs "milestone-planner" | Use the exact `name` from front matter |
+| Inconsistent agent names | "qa-agent" vs "qa" | Use the exact `name` from front matter |
 
 ## Examples
 

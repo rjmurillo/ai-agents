@@ -18,7 +18,7 @@ _OWNER_LINK = "(references/review-conversation.md)"
 # owning skill and its file, which the harness resolves under the installed root.
 _ANCHORED = "the `pr-comment-responder` skill's `references/review-conversation.md`"
 _CONSUMERS = [
-    ".claude/skills/pr-review/SKILL.md",
+    ".claude/skills/pr-comment-responder/references/pr-review.md",
     ".claude/skills/review/resources/technical-review.md",
 ]
 

@@ -2,19 +2,19 @@
   "_comment": "Local engineering ratchets on shipped skill roots (issues #5762, PR #7871). max_total_chars caps aggregate description characters, set just above the measured corpus; it is a local ratchet, not a measured limit of any model host. max_listing_chars caps ListingChars (the sum of 93 + len(name) + len(description) per skill, where 93 is the Copilot CLI per-entry markup cost for project entries); it is set at exactly the measured value and tied to that measured host entry cost. description_cap is the per-skill hard cap: a description over max_chars passes only while its fingerprint matches its grandfathered entry, so a new or edited description must land within the cap. max_over_cap_descriptions is the per-root ceiling on over-cap descriptions. Nothing adds a grandfather entry or raises that ceiling; after cuts, run the script with --tighten to drop spent entries and lower the ceilings. claude_code_listing is the measured Claude Code budget for one root at its own entry cost (entry_overhead_chars + len(name) + len(description)); the root may use listing_cap_chars minus other_listing_chars minus margin_chars. With enforce false it reports and does not fail. Ratchet rule: lower a value in the same PR as each cut; raise one only with a reviewed reason. host_budgets records each published or observed host listing budget with its state and source; they feed the fit report and do not gate. Enforced by .github/workflows/skill-passive-compliance.yml and the pre-PR gate Skill Description Budget.",
   "roots": {
     ".claude/skills": {
-      "max_total_chars": 28012,
-      "max_listing_chars": 40665,
-      "max_over_cap_descriptions": 47
+      "max_total_chars": 20954,
+      "max_listing_chars": 32540,
+      "max_over_cap_descriptions": 14
     },
     "src/claude/skills": {
-      "max_total_chars": 22570,
-      "max_listing_chars": 33177,
-      "max_over_cap_descriptions": 33
+      "max_total_chars": 15512,
+      "max_listing_chars": 25052,
+      "max_over_cap_descriptions": 0
     },
     "src/copilot-cli/skills": {
-      "max_total_chars": 22386,
-      "max_listing_chars": 32886,
-      "max_over_cap_descriptions": 33
+      "max_total_chars": 15319,
+      "max_listing_chars": 24752,
+      "max_over_cap_descriptions": 0
     }
   },
   "description_cap": {
@@ -33,40 +33,7 @@
       "ai-agents-portability-campaign": "65bc8f195fdbf779",
       "ai-agents-research-frontier": "851c807259d0f0a7",
       "ai-agents-research-methodology": "9679dcf68919e5fc",
-      "ai-agents-validation-and-qa": "42e3a9ad497aa3f5",
-      "build": "5e8808dcc92c443b",
-      "context-optimizer": "6066325149fc91ab",
-      "pr-review": "d2c4f712134c39a7",
-      "requirements-interview": "8feab96538979b3b",
-      "research": "83b40a7d3b4c9e36",
-      "retrospective": "eeb6e488ce291fd0",
-      "review": "e73a7d0a34800000",
-      "reviewer-findings": "a0abcb44bc4ca8c9",
-      "security-detection": "bb6c0540b279d87a",
-      "security-review": "f77305507d6e3762",
-      "security-scan": "c99a9cf8047bb877",
-      "ship": "d83e9e8eb9617b5a",
-      "skill-bootstrap": "cd842ccb820d0d6e",
-      "skill-doctor": "daef390c304d977b",
-      "skillforge": "7dcef1444d6ba04b",
-      "skillopt": "6a83acfb57b313c3",
-      "software-engineering-library": "9a617b067cd90438",
-      "spec": "f101ce956a6ae48b",
-      "spec-generator": "9d28a6f2f4715599",
-      "steering-matcher": "cab18640a14ed31a",
-      "stuck-detection": "9311662d1d0eebbf",
-      "style-enforcement": "e314fcbf41f62406",
-      "sync": "976d03d6b8918dca",
-      "takeover": "aaa806ad1c85cbf5",
-      "taste-lints": "e254f80bd060fdde",
-      "technical-writing": "3acb2e854ef0edac",
-      "test": "21925387fd9bf4f7",
-      "threat-modeling": "978cb9f591a8d1b7",
-      "using-serena-symbols": "a42bb9b3bdbe6435",
-      "validate-pr-description": "c1880cf70870b2c8",
-      "windows-image-updater": "7761de7eeac90bdd",
-      "work-operating-model": "9fe23cd1bc7ee886",
-      "world-model-diagnostic": "9aaae0f79474d7f3"
+      "ai-agents-validation-and-qa": "42e3a9ad497aa3f5"
     }
   },
   "claude_code_listing": {
@@ -79,7 +46,7 @@
     "other_listing_chars": 6137,
     "entry_overhead_chars": 21,
     "margin_chars": 3000,
-    "enforce": false
+    "enforce": true
   },
   "host_budgets": [
     {

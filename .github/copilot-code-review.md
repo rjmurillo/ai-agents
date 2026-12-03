@@ -116,7 +116,7 @@ The skill citation format must match:
 
 ### 9. Atomicity Scoring
 
-Scoring thresholds and penalties must be identical for skillbook/retrospective agents.
+Scoring thresholds and penalties must be identical across the retrospective agent and the retrospective skill.
 
 ## Review Checklist
 
@@ -140,18 +140,14 @@ All agents now have 1:1 parity across all three platforms:
 | `architect.agent.md` | `architect.agent.md` | `architect.md` |
 | `critic.agent.md` | `critic.agent.md` | `critic.md` |
 | `devops.agent.md` | `devops.agent.md` | `devops.md` |
-| `explainer.agent.md` | `explainer.agent.md` | `explainer.md` |
 | `high-level-advisor.agent.md` | `high-level-advisor.agent.md` | `high-level-advisor.md` |
 | `implementer.agent.md` | `implementer.agent.md` | `implementer.md` |
 | `independent-thinker.agent.md` | `independent-thinker.agent.md` | `independent-thinker.md` |
 | `orchestrator.agent.md` | `orchestrator.agent.md` | `orchestrator.md` |
-| `milestone-planner.agent.md` | `milestone-planner.agent.md` | `milestone-planner.md` |
 | `qa.agent.md` | `qa.agent.md` | `qa.md` |
 | `retrospective.agent.md` | `retrospective.agent.md` | `retrospective.md` |
 | `roadmap.agent.md` | `roadmap.agent.md` | `roadmap.md` |
 | `security.agent.md` | `security.agent.md` | `security.md` |
-| `skillbook.agent.md` | `skillbook.agent.md` | `skillbook.md` |
-| `task-decomposer.agent.md` | `task-decomposer.agent.md` | `task-decomposer.md` |
 
 ## Flagging Drift
 

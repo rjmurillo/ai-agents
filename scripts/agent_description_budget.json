@@ -1,0 +1,8 @@
+{
+  "_comment": "Local engineering ratchet on the shipped Claude Code agent descriptions (scripts/agent_description_budget.py). Each description is resident in the agent listing on every model request. description_cap.max_chars caps one description; nothing is grandfathered, so a new or edited description must land within it. max_total_chars caps the summed description chars. Ratchet rule: lower max_total_chars in the same PR as each cut with `--tighten`; raise it only with a reviewed reason. The gate measures src/claude/agents; the Copilot CLI and VS Code trees come from the same templates and tests/test_agent_description_budget.py holds them to the same per-agent cap. The agent files are generated from templates/agents; edit the three sources there and rebuild. Enforced by the pre-PR gate Agent Description Budget and tests/test_agent_description_budget.py.",
+  "root": "src/claude/agents",
+  "description_cap": {
+    "max_chars": 200
+  },
+  "max_total_chars": 3596
+}

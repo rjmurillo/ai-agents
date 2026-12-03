@@ -1,7 +1,7 @@
 ---
 name: retrospective
 version: 0.1.0
-description: "Extract learnings from a session or task: gather evidence, Five Whys, atomicity score, retrospective artifact. Use when you say \"run a retrospective\", \"retro fill\", \"list pending retros\", or \"extract learnings from this session\", when editing a docs/retros file, or when a retro is owed after a red main, revert, or user correction. Do NOT use for in-conversation correction capture (use reflect)."
+description: "Extract session learnings into a retrospective: gather evidence, find root causes, score atomicity. Use for \"run a retrospective\" or pending retros. Not one-off corrections (use reflect)."
 license: Apache-2.0
 metadata:
   domains: [retrospective, learning-extraction, root-cause-analysis, continuous-improvement]
@@ -129,6 +129,17 @@ you observe.
 ### Phase 0: Data Gathering
 
 Gather facts before interpretation. Observation precedes diagnosis.
+
+First, run the workaround finder on the session transcript. It prints one `Hit:` /
+`Did instead:` block per failed call that a later call got past. Keep the real ones as
+evidence and write each `Permanent fix:` line yourself. Exit `0` covers no candidates;
+exit `2` means no transcript (a host other than Claude Code): gather this by hand.
+It reads the newest transcript for the working directory. For an earlier Claude Code session, add
+`--transcript PATH` for that session. For a date range or any other host, gather this by hand.
+
+```bash
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/avoiding-manufactured-work/scripts/friction_report.py candidates; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
+```
 
 - Run the **4-Step Debrief** (Observe, Respond, Analyze, Apply): see
   [frameworks.md, 4-Step Debrief](references/frameworks.md#activity-4-step-debrief).

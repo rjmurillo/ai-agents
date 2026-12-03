@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Generation eval for issue #2001: does the spec-generator skill emit
+"""Generation eval for issue #2001: does the spec skill's generator reference emit
 schema-valid frontmatter where the agent drifted?
 
 Directly measures the reported bug. For each adversarial feature description it
 asks the before prompt (the removed agent) and the after prompt (the new skill)
 to emit only the YAML frontmatter, then runs the real validator
-(.claude/skills/spec-generator/scripts/validate_spec_frontmatter.py) on the
+(.claude/skills/spec/scripts/validate_spec_frontmatter.py) on the
 output. Reports valid-frontmatter counts per prompt.
 
 Run from the worktree root:
@@ -33,7 +33,7 @@ from _eval_common import MalformedProviderMetadataError  # noqa: E402
 
 from scripts.hook_utilities.frontmatter_block import FM_BOUNDARY, split_frontmatter  # noqa: E402
 
-VALIDATOR = REPO / ".claude/skills/spec-generator/scripts/validate_spec_frontmatter.py"
+VALIDATOR = REPO / ".claude/skills/spec/scripts/validate_spec_frontmatter.py"
 MODEL = "claude-sonnet-4-20250514"
 
 # Adversarial features: each tempts a documented drift (priority=medium,
@@ -163,7 +163,7 @@ def main() -> int:
         text=True,
         check=True,
     ).stdout
-    after = (REPO / ".claude/skills/spec-generator/SKILL.md").read_text(encoding="utf-8")
+    after = (REPO / ".claude/skills/spec/references/spec-generator.md").read_text(encoding="utf-8")
 
     results = {"model": MODEL, "runs_per_feature": args.runs, "features": []}
     b_valid = a_valid = total = 0

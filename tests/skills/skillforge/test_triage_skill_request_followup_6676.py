@@ -158,7 +158,7 @@ def test_which_skill_handles_pull_requests_reaches_use_existing(
     data = run_triage("which skill handles pull requests?")
 
     assert data["action"] == triage.Action.USE_EXISTING
-    assert data["top_matches"][0]["name"] == "pr-review"
+    assert data["top_matches"][0]["name"] == "pr-comment-responder"
     assert data["top_matches"][0]["score"] >= 60
 
 

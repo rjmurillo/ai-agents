@@ -191,7 +191,7 @@ class TestRepositoryTemplates:
             "templates/agents/qa.shared.md",
             "templates/agents/security.shared.md",
             "templates/skills/research.SKILL.md.tmpl",
-            "templates/agents/task-decomposer.claude.md.tmpl",
+            "templates/agents/orchestrator.claude.md.tmpl",
         ):
             assert expected in scanned
 

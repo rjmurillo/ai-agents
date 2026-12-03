@@ -34,7 +34,7 @@ Nor does this regenerate the derived trees. After a `--write` run, run
 `src/vs-code-agents/`. Both follow-ups are printed after a write.
 
 Default mode is `--check`: report drift and exit non-zero, mutating nothing.
-`--write` performs the copy. The asymmetry is deliberate. Four of the nine
+`--write` performs the copy. The asymmetry is deliberate. Some of the five
 agents currently differ between `src/claude/` and `templates/agents/`, so a
 tool that wrote by default would turn an inspection into a large content change.
 
@@ -160,19 +160,15 @@ DESTINATIONS: tuple[Destination, ...] = (
 # Agents whose bodies are kept in lockstep by this script.
 #
 # `spec-generator` was carried here by an earlier draft and removed: it is a
-# skill at `.claude/skills/spec-generator/`, not an agent, and exists in none of
+# skill (since folded into the `spec` skill), not an agent, and exists in none of
 # the agent trees. The stale entry produced a SKIP line and exit 0, which is
 # indistinguishable from a clean run.
 SLIMMED_AGENTS: tuple[str, ...] = (
     "analyst",
     "critic",
-    "explainer",
     "implementer",
-    "issue-feature-review",
-    "milestone-planner",
     "orchestrator",
     "roadmap",
-    "skillbook",
 )
 
 

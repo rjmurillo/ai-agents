@@ -12,7 +12,7 @@ Runs CodeQL security scans on your Python and GitHub Actions code. It detects la
 ## When not to use it
 
 - You want a fast pattern check for command injection before a PR: use [`security-scan`](security-scan.md).
-- You want to know whether a change needs security review: use [`security-detection`](security-detection.md).
+- You want to know whether a change needs security review: use [`review`](review.md#security-critical-file-detection).
 
 ## Quick start
 
@@ -77,7 +77,7 @@ Before you finish a scan task, confirm the CLI is installed, the config validate
 ## Related
 
 - [`security-scan`](security-scan.md): escalates to this skill for full SAST analysis.
-- [`security-detection`](security-detection.md): identifies high-risk changes before a CodeQL scan.
+- [`review`](review.md#security-critical-file-detection): identifies high-risk changes before a CodeQL scan.
 - [`github`](github.md): reports CodeQL findings to PR reviews.
 - Source: [`SKILL.md`](../../src/claude/skills/codeql-scan/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

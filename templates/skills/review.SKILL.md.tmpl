@@ -1,7 +1,7 @@
 ---
 name: review
 version: 1.0.0
-description: "Pre-merge review: Stage-1 spec-compliance gate, then risk-selected Stage-2 axes (analyst always; deep review runs all). Run after /test. Do NOT invoke code-qualities-assessment, doc-accuracy, golden-principles, or taste-lints directly for a full review. Do NOT use for PR review comments (use pr-review) or the pre-push gate (use pr-quality)."
+description: "Pre-merge gate after /test: spec compliance, then risk axes. Use for merge-readiness, pre-push quality, taste lints, golden principles, security-file checks. Not PR comments (pr-comment-responder)."
 argument-hint: branch-or-pr-number
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(*)
 user-invocable: true
@@ -23,21 +23,28 @@ metadata:
     invoker: autoplan
     trigger: lifecycle review request
     user-facing: true
+    intents:
+      - run all the quality gates
+      - full pre-push review
+      - pre-push quality gate
+      - gate before push
 ---
 
 # Review
 
 Review: $ARGUMENTS
 
-If no argument, review the current branch diff against the base branch. Detect the base branch from `gh pr view --json baseRefName` or fall back to `main`.
+If no argument, review the current branch diff against the base branch (`gh pr view --json baseRefName`, else `main`).
 
 ## Triggers
 
 | Trigger Phrase | Operation |
 |----------------|-----------|
-| `/review` | Run the Stage-1 spec-compliance gate, then the Stage-2 review against the current branch diff |
-| `/review BRANCH_OR_PR` | Run the Stage-1 gate, then the Stage-2 review against the named branch or PR |
-| `review before merge` | Same as `/review` |
+| `/review`, or "review before merge" | Run the Stage-1 spec-compliance gate, then Stage 2, on the current branch diff or the named branch or PR |
+| `run the pre-push quality gate`, or "full pre-push review" | Follow resources/pr-quality.md |
+| `run taste lints` | Follow resources/taste-lints.md |
+| `scan golden principles` | Follow resources/golden-principles.md |
+| `did I touch security-critical files` | Follow resources/security-detection.md |
 
 ## Convergence contract (REQ-008-04)
 
@@ -71,7 +78,7 @@ This skill runs in two layouts: the source Claude Code project (where `.claude/`
 - **Complexity tiers reference** (`engineering-complexity-tiers.md`): try each candidate in order, use the first that exists:
   1. `.claude/skills/analyze/references/engineering-complexity-tiers.md` (Claude Code project layout)
   2. `skills/analyze/references/engineering-complexity-tiers.md` (vendored install, plugin-root relative)
-- **Chained-skill scripts** (`assess.py`, `doc_accuracy.py`, `scan_principles.py`, `taste_lints.py` for local axes 1-4): these are sibling skills, not under this skill's `references/`, so `CLAUDE_SKILL_DIR` does not locate them. For each, use the first candidate that exists:
+- **Chained-skill scripts** (`assess.py`, `doc_accuracy.py`, `scan_principles.py`, `taste_lints.py` for local axes 1-4; `{skill}` is `review` for the last two): `CLAUDE_SKILL_DIR` locates only the last two. For each, use the first candidate that exists:
   1. `.claude/skills/{skill}/scripts/{script}` (Claude Code project layout)
   2. `skills/{skill}/scripts/{script}` (vendored install, plugin-root relative)
 
@@ -83,6 +90,8 @@ The skill body MUST NOT hard-fail when the `.claude/` path is missing; it MUST a
 |--------|---------|------------|
 | `scripts/validate_review_marker.py` | Validates the SHA-bound `Reviewed-By: /review@...` marker `/ship` requires and the review report its `Review-Artifact` digest covers. `--digest REPORT_FILE` prints that digest. | `0` valid, `1` missing, stale, bad axis list, or no valid review report, `2` config error |
 | `review_depth_tier.py` (same directory) | Review depth tier from the diff on stdin, as JSON. | `0` emitted, `2` no diff header |
+| `detect_infrastructure.py` (same directory) | Lists security-critical changed files. | `0` detection finished, `1` blocked under `--require-security-review`, `3` git unreadable under that flag |
+| `taste_lints.py`, `scan_principles.py`, `scan_principles_core.py` (same directory) | Local axes 4 and 3. Procedures: `resources/{taste-lints,golden-principles}.md`. | see them |
 | `select_axes.py` (same directory) | Selects the Stage-2 canonical axes and the local-only skill axes from verified changed paths and diff effects. Emits the selection, per-axis reasons, and skips as JSON. | `0` selection emitted, `2` config error (unknown pinned axis, or references directory missing or empty) |
 
 ## Process
@@ -108,7 +117,7 @@ Run axes sequentially. Each axis emits a verdict token (`PASS`, `WARN`, `CRITICA
    For each selected axis (`security`: after step 4d) load `references/{role}.md`, then delegate to the `{role}` agent with that prompt as the system instruction, the same CONTEXT_MODE-prefixed diff as input, and that file's Output Schema as the response contract. A `When This Axis Applies` section, where an axis has one, calibrates depth; it never overrules the selection. If the host installs no `{role}` agent (Copilot CLI today, and any axis with no matching agent such as `reliability` or `decision-rigor`), fall back to `general-purpose`; the prompt drives the review, not the subagent identity.
 
 4a. **Validate scope of each axis output against the PR diff.** After each axis (steps 2, 3, 4) returns, run `scripts/validate_findings_scope.py` (resolved via the "Path resolution" section) to find `location:` fields naming files outside the three-dot diff of step 1: `python3 <validate_findings_scope.py> --worktree <WORKTREE_PATH> --base-branch <BASE_BRANCH> --text <AXIS_TEXT> --emit-adjusted-text`. On exit 1 (out-of-scope locations found), replace the axis output with the script's stdout before extracting the verdict; the adjusted text marks each flagged location `[pre-existing - not in this PR diff]`. If every cited location is out of scope, the script downgrades a blocking verdict to `WARN`, so an unrelated finding cannot block the PR. Keep the finding with its label. On exit 0 (all in scope, or diff empty or unavailable), record stdout when present, otherwise the axis output unmodified. Exit 2 (no input, unresolved base): scope check NOT RUN; keep the axis output, report stderr.
-4b. **Keep the local-only skill axes in their own selected set.** The 4 local axes (`code-qualities-assessment`, `doc-accuracy`, `golden-principles`, `taste-lints`) are sibling skills invoked with `Skill(skill="{name}")`. None has a `references/{name}.md` file, so a local axis in the canonical set resolves to a prompt path that does not exist. `select_axes.py` reports them in `local_selected`, never in `canonical_selected`, including when `--pin` names one; keep the two lists separate for the rest of the run.
+4b. **Keep the local-only skill axes in their own selected set.** The 4 local axes (`code-qualities-assessment`, `doc-accuracy`, `golden-principles`, `taste-lints`) run as `Skill(skill="{name}")` for the first two; the last two follow `resources/{name}.md`. None has a `references/{name}.md` file, so a local axis in the canonical set resolves to a prompt path that does not exist. `select_axes.py` reports them in `local_selected`, never in `canonical_selected`, including when `--pin` names one; keep the two lists separate for the rest of the run.
 4c. **Always-on correctness pass.** Load `resources/technical-review.md`, resolved like the axis prompts with `resources/` in place of `references/`. Compute the depth tier: `git diff "origin/$BASE_BRANCH"...HEAD | python3 <review_depth_tier.py> [--exclude GLOB ...]`, `--exclude` per generated path. Delegate to the `code-reviewer` agent, falling back to `general-purpose`, with that contract as the response contract and the same CONTEXT_MODE-prefixed diff as input, with the tier `header` as the first line after the CONTEXT_MODE block. Scope-check its output as in 4a, then `extract_verdict`; any failure is `UNKNOWN`.
 4d. **CodeQL pre-step, only when `security` is selected. Run it before step 4 calls that axis.** Follow `resources/codeql-prestep.md` (ADR-041): attach `alerts` to the security input as untrusted candidates; print `status_line`. STALE, NOT ANALYZED, SKIPPED are never clean.
 
@@ -116,8 +125,8 @@ Run axes sequentially. Each axis emits a verdict token (`PASS`, `WARN`, `CRITICA
 
 - local axis 1: Invoke `python3 <assess.py> --target . --changed-only --base "origin/$BASE_BRANCH" --format json` through `Skill(skill="code-qualities-assessment")`. Review generated files through their sources. For rules, skills, agents, or abstractions, see `references/executable-nl-artifacts.md` in that skill.
 - local axis 2: Skill(skill="doc-accuracy"), invoking `python3 <doc_accuracy.py> --target . --diff-base "origin/$BASE_BRANCH" --same-pr --format gate`. Also run it when the `test` skill's `doc_accuracy_trigger.py` says `activate`; see `resources/documentation-findings.md`.
-- local axis 3: Skill(skill="golden-principles"), invoking `python3 <scan_principles.py> --diff-scope "origin/$BASE_BRANCH" --format json`. Scope: toolkit-artifact governance for GP-001, GP-003, GP-004, GP-005, GP-006 (script language, skill frontmatter, agent definitions, YAML logic, pinned Actions); GP-002 is hooks and review practice, GP-007 and GP-008 are taste-lints. A clean result on a non-toolkit repo means no rule applied, not that design was reviewed.
-- local axis 4: Skill(skill="taste-lints"), invoking `python3 <taste_lints.py> --diff-scope "origin/$BASE_BRANCH" --format json`.
+- local axis 3: follow `resources/golden-principles.md`, invoking `python3 <scan_principles.py> --diff-scope "origin/$BASE_BRANCH" --format json`. Scope: toolkit-artifact governance for GP-001, GP-003, GP-004, GP-005, GP-006 (script language, skill frontmatter, agent definitions, YAML logic, pinned Actions); GP-002 is hooks and review practice, GP-007 and GP-008 are taste-lints. A clean result on a non-toolkit repo means no rule applied, not that design was reviewed.
+- local axis 4: follow `resources/taste-lints.md`, invoking `python3 <taste_lints.py> --diff-scope "origin/$BASE_BRANCH" --format json`.
 
 6. **Extract verdict per axis**. Canonical axes end with a line matching `(?m)^\s*(?i:(?:Final\s+)?Verdict):\s*\[?(PASS|WARN|CRITICAL_FAIL|REJECTED|FAIL|NEEDS_REVIEW|NON_COMPLIANT|COMPLIANT|PARTIAL|UNKNOWN)(?![|A-Z_])\]?` (label case-insensitive; tokens case-sensitive uppercase; trailing lookahead rejects template-form lines like `VERDICT: [PASS|WARN|CRITICAL_FAIL]` and token-prefix collisions). Parse them with `extract_verdict` from the verdict library. Normalize local outputs with `adapt_local_axis_verdict`. Record UNKNOWN on missing or unclassified evidence.
 
@@ -211,6 +220,6 @@ A re-run after PASS writes another marker, which is safe.
 
 ## Refs
 
-- Skill chain: the 4 local axes at `.claude/skills/{code-qualities-assessment,doc-accuracy,golden-principles,taste-lints}/`. Plus the 11 Stage-2 canonical axes and the Stage-1 gate: 16 rows.
+- Skill chain: axes 1-2 at `.claude/skills/{code-qualities-assessment,doc-accuracy}/`, axes 3-4 at `resources/{golden-principles,taste-lints}.md`. Plus the 11 Stage-2 canonical axes and the Stage-1 gate: 16 rows.
 
 <!-- vendor-portability: declared. This skill body cites .claude/lib/ai_review_common/verdict.py (ships in the vendor install; the skill names the plugin-root-relative lib/ai_review_common/verdict.py fallback for the vendored layout) and mentions .agents/ only to assert that /review needs no .agents/ access. Also cites .claude/skills/github/scripts/pr/check_pr_round_cap.py as canonical-source-mirror evidence: a sibling in-plugin script cited for its contract, not resolved or run by /review. -->

@@ -80,29 +80,34 @@ def test_a_case_tree_loader_is_a_reader_of_an_edited_case() -> None:
     assert inputs.reader_modules([CASE], sources) == {"tests/test_loader.py", "tests/test_names.py"}
 
 
-def test_a_test_not_touching_the_case_tree_is_not_a_reader_of_a_case() -> None:
-    assert inputs.reader_modules([CASE], {"tests/test_other.py": 'x = "prompt.md"\n'}) == set()
+AGENT_CASE = "evals/agents/qa/verdict-S1/prompt.md"
 
 
-HOOK_CASE = "evals/hooks/hook-feedback/verdict-HF1/prompt.md"
-HOOK_ARCHIVE = "evals/_archive/hook-scenarios-v1/hook-feedback-scenarios.json"
-
-
-def test_a_test_that_names_the_hook_tree_is_a_reader_of_an_edited_hook_case() -> None:
+def test_an_edited_agent_case_selects_its_loader_and_its_directory_readers() -> None:
     sources = {
-        "tests/test_hooks.py": 'CASES = ROOT / "evals/hooks/hook-feedback"\n',
-        "tests/test_names.py": 'x = "prompt.md"\n',
-        "tests/test_skills.py": "from skill_cases import load_cases\n",
-    }
-    assert inputs.reader_modules([HOOK_CASE], sources) == {"tests/test_hooks.py"}
-
-
-def test_a_test_that_names_the_archived_hook_source_is_its_reader() -> None:
-    sources = {
-        "tests/test_hooks.py": 'ARCHIVE = ROOT / "hook-feedback-scenarios.json"\n',
+        "tests/test_agents.py": 'ROOT = "evals/agents"\n',
+        "tests/test_names.py": 'x = "qa"\n',
         "tests/test_other.py": "def test_x(): pass\n",
     }
-    assert inputs.reader_modules([HOOK_ARCHIVE], sources) == {"tests/test_hooks.py"}
+    expected = {"tests/test_agents.py", "tests/test_names.py"}
+    actual = inputs.reader_modules([AGENT_CASE], sources)
+    if actual != expected:
+        pytest.fail(f"readers {actual}, expected {expected}")
+
+
+def test_agent_case_files_are_data_inputs(tmp_path: Path) -> None:
+    root = make_repo(tmp_path, {AGENT_CASE: "a\n", "tests/test_x.py": "pass\n"})
+    write(root, AGENT_CASE, "b\n")
+    changed = inputs.changed_data_inputs(root)
+    if changed != [AGENT_CASE]:
+        pytest.fail(f"changed {changed}, expected {[AGENT_CASE]}")
+    everything = inputs.all_data_inputs(root)
+    if everything != [AGENT_CASE]:
+        pytest.fail(f"all {everything}, expected {[AGENT_CASE]}")
+
+
+def test_a_test_not_touching_the_case_tree_is_not_a_reader_of_a_case() -> None:
+    assert inputs.reader_modules([CASE], {"tests/test_other.py": 'x = "prompt.md"\n'}) == set()
 
 
 def test_nothing_changed_means_no_readers() -> None:
@@ -116,14 +121,6 @@ def test_an_edited_corpus_is_reported(tmp_path: Path) -> None:
     root = make_repo(tmp_path, {CORPUS: "{}\n", "tests/test_x.py": "pass\n"})
     write(root, CORPUS, '{"a": 1}\n')
     assert inputs.changed_data_inputs(root) == [CORPUS]
-
-
-def test_an_edited_hook_case_and_its_archived_source_are_reported(tmp_path: Path) -> None:
-    root = make_repo(tmp_path, {HOOK_CASE: "a\n", HOOK_ARCHIVE: "{}\n"})
-    write(root, HOOK_CASE, "b\n")
-    write(root, HOOK_ARCHIVE, '{"a": 1}\n')
-    both = [HOOK_ARCHIVE, HOOK_CASE]
-    assert (inputs.changed_data_inputs(root), inputs.all_data_inputs(root)) == (both, both)
 
 
 def test_a_committed_edit_on_the_branch_is_reported(tmp_path: Path) -> None:

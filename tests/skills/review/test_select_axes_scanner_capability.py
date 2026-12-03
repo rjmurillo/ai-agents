@@ -38,7 +38,7 @@ assess = import_skill_script(
     module_name="capability_assess",
 )
 taste = import_skill_script(
-    ".claude/skills/taste-lints/scripts/taste_lints.py",
+    ".claude/skills/review/scripts/taste_lints.py",
     module_name="capability_taste_lints",
 )
 doc_accuracy = import_skill_script(
@@ -46,7 +46,7 @@ doc_accuracy = import_skill_script(
     module_name="capability_doc_accuracy",
 )
 scan_principles = import_skill_script(
-    ".claude/skills/golden-principles/scripts/scan_principles.py",
+    ".claude/skills/review/scripts/scan_principles.py",
     module_name="capability_scan_principles",
 )
 

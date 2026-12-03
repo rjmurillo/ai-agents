@@ -121,7 +121,7 @@ The skill states that Haiku agents are too shallow for Phase 4 and requires Sonn
 - [`fix-markdown-fences`](fix-markdown-fences.md): repairs malformed code fences it finds.
 - [`analyze`](analyze.md): broader codebase analysis.
 - [`api-doc-authoring`](api-doc-authoring.md): authors API docs and defers claim checking here.
-- [`style-enforcement`](style-enforcement.md): code style checks.
+- [`test`](test.md#check-style-compliance): code style checks.
 - Source: [`SKILL.md`](../../src/claude/skills/doc-accuracy/SKILL.md)
 - Diff scoping: [`diff-scoping.md`](../../src/claude/skills/doc-accuracy/references/diff-scoping.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

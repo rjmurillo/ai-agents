@@ -84,8 +84,6 @@ uv run python .claude/skills/quality-grades/scripts/check_grade_changes.py --gra
 
 Run the grader from the repository root so layout detection works. The docs layer scans `docs/`, `.agents/`, and `.project-toolkit/`. If your repository has no `.agents/` directory, the docs layer is graded on whatever documentation exists instead of failing. Address `critical` gaps first, then rerun to track movement.
 
-The [`quality-auditor`](../agents/quality-auditor.md) agent covers the same repo-wide A to F grading as an agent.
-
 ## Where it runs
 
 | Host | Available |
@@ -100,7 +98,6 @@ The [`quality-auditor`](../agents/quality-auditor.md) agent covers the same repo
 
 - [`code-qualities-assessment`](code-qualities-assessment.md): file-level maintainability scoring.
 - [`review`](review.md): pre-merge review.
-- [`quality-auditor`](../agents/quality-auditor.md): the agent form of repo-wide grading and trend tracking.
 - Source: [`SKILL.md`](../../src/claude/skills/quality-grades/SKILL.md)
 - Reference: [`solid-principles.md`](../../src/claude/skills/quality-grades/references/solid-principles.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

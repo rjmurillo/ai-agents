@@ -17,8 +17,6 @@ _REF = " ".join((_ROOT / _REF_REL).read_text(encoding="utf-8").split())
 _CONSUMERS = (
     "templates/skills/review.SKILL.md.tmpl",
     "templates/skills/doc-accuracy.SKILL.md.tmpl",
-    "templates/agents/quality-auditor.shared.md",
-    "templates/agents/partials/quality-auditor-intro.mustache",
 )
 _COPIED_HEADINGS = (
     "## Minimal-implementation ladder",
