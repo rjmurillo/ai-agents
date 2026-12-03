@@ -744,7 +744,8 @@ def test_step_two_one_records_both_comment_kinds_in_the_log_gate_one_reads(path:
     gates_text = (path.parent / "gates.md").read_text(encoding="utf-8")
 
     assert _step_two_one_kinds(workflow_text) == {"review", "issue"}, _carrier_id(path)
-    assert "`reaction eyes review <id> skipped <reason>`" in workflow_text
+    if "`reaction eyes review <id> skipped <reason>`" not in workflow_text:
+        pytest.fail(f"{_carrier_id(path)} omits the skipped acknowledgment record")
     assert _gate_zero_creates_log(gates_text), f"{_carrier_id(path)} Gate 0 never creates the log"
     assert _gate_one_reads_log(gates_text), f"{_carrier_id(path)} Gate 1 reads a different log"
 
@@ -773,7 +774,9 @@ def test_gate_one_reconciles_acknowledgment_ids(path, tmp_path, outcomes, expect
         if heading.startswith("Gate 1:")
     ]
     result = _run_derivation(fence, cwd=tmp_path)
-    assert result.returncode == expected, result.stdout + result.stderr
+    if result.returncode != expected:
+        output = result.stdout + result.stderr
+        pytest.fail(f"expected rc {expected}, got {result.returncode}: {output}")
 
 
 def test_reaction_log_detectors_reject_a_skill_that_never_writes_the_log() -> None:

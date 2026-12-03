@@ -203,6 +203,32 @@ def _expected_identity(args: argparse.Namespace) -> dict[str, str] | None:
     return identity if any(identity.values()) else None
 
 
+def _expected_reply_decision(
+    thread: dict,
+    thread_id: str,
+    pull_request: dict | None,
+    expected_reply: list[str],
+    *,
+    require_unarmed: bool,
+) -> tuple[str, str]:
+    is_resolved = thread.get("isResolved")
+    if thread.get("id") != thread_id or is_resolved is None or is_resolved:
+        return "SKIP", "thread_state_unavailable"
+    if not isinstance(pull_request, dict) or pull_request.get("state") != "OPEN":
+        return "SKIP", "pull_request_not_open"
+    if require_unarmed and (
+        "autoMergeRequest" not in pull_request or pull_request["autoMergeRequest"] is not None
+    ):
+        return "SKIP", "auto_merge_armed_or_unavailable"
+    comments = thread.get("comments")
+    reply_id, updated_at = expected_reply
+    if not isinstance(comments, dict) or comments.get("nodes") != [
+        {"id": reply_id, "updatedAt": updated_at}
+    ]:
+        return "SKIP", "latest_reply_changed_or_unavailable"
+    return "ACT", "thread_unresolved"
+
+
 def _thread_decision(
     thread_id: str,
     expected_pull_request: int | None,
@@ -227,20 +253,13 @@ def _thread_decision(
     if mismatches:
         return "STALE", f"pull_request_identity_changed: {', '.join(mismatches)}"
     if expected_reply is not None:
-        if thread.get("id") != thread_id or thread.get("isResolved") is not False:
-            return "SKIP", "thread_state_unavailable"
-        if not isinstance(pull_request, dict) or pull_request.get("state") != "OPEN":
-            return "SKIP", "pull_request_not_open"
-        if require_unarmed and (
-            "autoMergeRequest" not in pull_request or pull_request["autoMergeRequest"] is not None
-        ):
-            return "SKIP", "auto_merge_armed_or_unavailable"
-        comments = thread.get("comments")
-        reply_id, updated_at = expected_reply
-        if not isinstance(comments, dict) or comments.get("nodes") != [
-            {"id": reply_id, "updatedAt": updated_at}
-        ]:
-            return "SKIP", "latest_reply_changed_or_unavailable"
+        return _expected_reply_decision(
+            thread,
+            thread_id,
+            pull_request,
+            expected_reply,
+            require_unarmed=require_unarmed,
+        )
     return "ACT", "thread_unresolved"
 
 
