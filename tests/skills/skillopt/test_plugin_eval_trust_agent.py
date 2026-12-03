@@ -116,6 +116,20 @@ def test_annotate_stores_unknown_without_a_trace(tmp_path: Path, trace: str | No
 
 
 @pytest.mark.parametrize(
+    "content", [b"", b"not json\n", b'[1, 2]\n"text"\n'], ids=["empty", "not-json", "no-object"]
+)
+def test_annotate_stores_unknown_for_a_trace_with_nothing_in_it(
+    tmp_path: Path, content: bytes
+) -> None:
+    """A trace that names no model, tool call, or message cannot rule out a refusal."""
+    path = tmp_path / "t.jsonl"
+    path.write_bytes(content)
+    res = result([case("c", [run({"g1": True}, trace=str(path))])])
+    ac.annotate_classes(res)
+    _same([r[KEY] for r in _with_runs(res)], [tx.UNKNOWN])
+
+
+@pytest.mark.parametrize(
     ("classes", "findings"),
     [
         (["genuine", "refusal", "unknown", "timeout"], 0),
