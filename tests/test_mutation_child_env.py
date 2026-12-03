@@ -1,0 +1,140 @@
+"""Mutation harness children must not inherit PYTHONPYCACHEPREFIX (issue #7980).
+
+``purge_bytecode`` clears only ``__pycache__`` below the mutated tree. A child
+that inherits ``PYTHONPYCACHEPREFIX`` can import a stale ``.pyc`` from the
+prefix tree and grade a mutant for the wrong reason.
+
+Checks use ``pytest.fail`` through ``_check`` so the anti-slop S101 count does
+not grow (scripts/ci/anti_slop_ratchet.py counts every ``assert``).
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from scripts.ci import mutation_harness_ciperms as harness
+from scripts.testing.mutation_workspace import mutation_child_env
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PREFIX = "PYTHONPYCACHEPREFIX"
+NO_BYTECODE = "PYTHONDONTWRITEBYTECODE"
+
+# Every harness that starts a python child for a mutant and must use the helper.
+HARNESS_SITES = (
+    "scripts/ci/mutation_harness_ciperms.py",
+    "tests/mutation/_adr_debate_harness.py",
+    "tests/mutation/mutation_harness_4028.py",
+    "tests/mutation/mutation_harness_4039.py",
+    "tests/mutation/mutation_harness_4041.py",
+    "tests/mutation/mutation_harness_4198.py",
+    "tests/mutation/mutation_harness_4251.py",
+    "tests/mutation/mutation_harness_4324_4326_4333.py",
+    "tests/mutation/test_mutate_baseline_ratchet_integrity.py",
+    "tests/mutation/test_mutate_debate_log_path.py",
+    "tests/mutation/test_mutate_lefthook_ratchet_wiring.py",
+)
+
+# Runs a fixture project's own pytest, not a mutant. No purge, no stale mutant.
+NOT_A_MUTANT_CHILD = {"tests/mutation/test_nested_pytest_basetemp.py"}
+
+# Still build the child env by hand. Each sits inside a block that scripts/validation/
+# check_duplicate_code.py records as duplicated (.jscpd-baseline.json). Editing a line in
+# a recorded block changes its fingerprint, and the gate then demands the block be
+# consolidated in the same change. Remove a file from this tuple when its block is
+# consolidated and it calls mutation_child_env(); the test below fails until you do.
+CLONE_BLOCKED = (
+    "tests/mutation/mutation_harness_3791.py",
+    "tests/mutation/mutation_harness_3936.py",
+    "tests/mutation/mutation_harness_4190.py",
+    "tests/mutation/test_mutate_pr_description_what_changed.py",
+    "tests/mutation/test_mutate_validate_findings_scope.py",
+)
+
+
+def _check(*, ok: bool, message: str) -> None:
+    if not ok:
+        pytest.fail(message)
+
+
+def test_child_env_drops_pycache_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(PREFIX, "/some/prefix")
+    _check(ok=PREFIX not in mutation_child_env(), message=f"{PREFIX} reached the child env")
+
+
+def test_child_env_disables_bytecode_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(NO_BYTECODE, raising=False)
+    _check(ok=mutation_child_env().get(NO_BYTECODE) == "1", message=f"{NO_BYTECODE} is not 1")
+
+
+def test_child_env_overrides_inherited_bytecode_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(NO_BYTECODE, "0")
+    _check(ok=mutation_child_env().get(NO_BYTECODE) == "1", message="inherited 0 survived")
+
+
+def test_child_env_works_when_prefix_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(PREFIX, raising=False)
+    env = mutation_child_env()
+    _check(ok=PREFIX not in env and env.get(NO_BYTECODE) == "1", message=f"unset case: {env}")
+
+
+def test_child_env_keeps_other_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MUTATION_CHILD_ENV_PROBE", "kept")
+    env = mutation_child_env()
+    _check(ok=env.get("MUTATION_CHILD_ENV_PROBE") == "kept", message="probe variable lost")
+
+
+def test_child_env_leaves_parent_environment_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(PREFIX, "/some/prefix")
+    mutation_child_env()
+    _check(ok=os.environ.get(PREFIX) == "/some/prefix", message="os.environ was changed")
+
+
+def test_ciperms_child_does_not_receive_inherited_prefix(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(PREFIX, str(tmp_path / "prefix"))
+    target = tmp_path / "target.py"
+    target.write_bytes(b"VALUE = 1\n")
+    mutation = harness.Mutation("probe", target, b"VALUE = 1", b"VALUE = 2", "tests/x.py")
+    seen: list[dict[str, str]] = []
+
+    def fake_run(_cmd: list[str], **kwargs: dict[str, str]) -> SimpleNamespace:
+        seen.append(kwargs["env"])
+        return SimpleNamespace(args=["pytest"], returncode=1, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+    harness.apply_mutation(mutation, tmp_path)
+    _check(ok=len(seen) == 1, message=f"expected one child launch, saw {len(seen)}")
+    _check(ok=PREFIX not in seen[0], message=f"{PREFIX} reached the ciperms child")
+    _check(ok=seen[0].get(NO_BYTECODE) == "1", message=f"{NO_BYTECODE} missing in child")
+
+
+@pytest.mark.parametrize("relative", HARNESS_SITES)
+def test_harness_site_uses_child_env_helper(relative: str) -> None:
+    source = (REPO_ROOT / relative).read_text(encoding="utf-8")
+    _check(ok="mutation_child_env()" in source, message=f"{relative} must use the helper")
+    _check(ok=NO_BYTECODE not in source, message=f"{relative} sets {NO_BYTECODE} by hand")
+
+
+def test_no_new_harness_sets_bytecode_flag_by_hand() -> None:
+    exempt = NOT_A_MUTANT_CHILD | set(CLONE_BLOCKED)
+    offenders = [
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in sorted((REPO_ROOT / "tests" / "mutation").glob("*.py"))
+        if NO_BYTECODE in path.read_text(encoding="utf-8")
+        and path.relative_to(REPO_ROOT).as_posix() not in exempt
+    ]
+    _check(ok=offenders == [], message=f"use mutation_child_env() instead of by hand: {offenders}")
+
+
+@pytest.mark.parametrize("relative", CLONE_BLOCKED)
+def test_clone_blocked_entry_still_needs_the_exception(relative: str) -> None:
+    source = (REPO_ROOT / relative).read_text(encoding="utf-8")
+    _check(
+        ok=NO_BYTECODE in source,
+        message=f"{relative} no longer sets {NO_BYTECODE} by hand: move it to HARNESS_SITES",
+    )

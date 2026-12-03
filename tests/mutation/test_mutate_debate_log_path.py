@@ -42,7 +42,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.testing.mutation_workspace import isolated_mutation_worktree
+from scripts.testing.mutation_workspace import isolated_mutation_worktree, mutation_child_env
 from tests.mutation._nested_pytest import private_basetemp
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -115,10 +115,7 @@ def _run_tests_in(wt_path: Path) -> subprocess.CompletedProcess[str]:
             text=True,
             encoding="utf-8",
             errors="replace",
-            env={
-                **__import__("os").environ,
-                "PYTHONDONTWRITEBYTECODE": "1",
-            },
+            env=mutation_child_env(),
             timeout=_INNER_SUBPROCESS_TIMEOUT_SECONDS,
         )
 

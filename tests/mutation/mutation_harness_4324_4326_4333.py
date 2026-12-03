@@ -20,6 +20,7 @@ from pathlib import Path
 
 from scripts.testing.mutation_workspace import (
     isolated_mutation_worktree,
+    mutation_child_env,
     purge_bytecode,
 )
 
@@ -50,6 +51,7 @@ def _run_tests(repo_root: Path, test_paths: list[str]) -> int:
     result = subprocess.run(
         [sys.executable, "-m", "pytest", *test_paths, "-x", "-q"],
         cwd=repo_root,
+        env=mutation_child_env(),
         capture_output=True,
     )
     return result.returncode
