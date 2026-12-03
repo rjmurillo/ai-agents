@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import contextlib
+import io
+import itertools
 import subprocess
 import sys
+import threading
 import time
+import types
 from pathlib import Path
 from typing import cast
 
@@ -56,6 +60,45 @@ def test_decode_pipe_bytes_uses_text_mode_universal_newlines() -> None:
     from scripts.validation.windows_pipes import _decode_pipe_bytes
 
     assert _decode_pipe_bytes(b"a\r\nb\rc\n") == "a\nb\nc\n"
+
+
+@pytest.mark.parametrize("failing_start", [0, 1])
+def test_retry_after_failed_reader_start_returns_all_output(
+    monkeypatch: pytest.MonkeyPatch, failing_start: int
+) -> None:
+    """A retry after a failed ``Thread.start`` must still return every stream.
+
+    ``failing_start`` 0 leaves stdout unstarted and stderr absent. ``failing_start`` 1
+    leaves stdout running and stderr unstarted.
+    """
+    real_start = threading.Thread.start
+    start_calls = itertools.count()
+    start_error = RuntimeError("thread start failed")
+
+    def start_with_one_failure(thread: threading.Thread) -> None:
+        if next(start_calls) == failing_start:
+            raise start_error
+        real_start(thread)
+
+    proc = cast(
+        "subprocess.Popen[str]",
+        types.SimpleNamespace(
+            args=["child"],
+            stdout=io.BytesIO(b"OUT"),
+            stderr=io.BytesIO(b"ERR"),
+            wait=lambda **_: 0,
+        ),
+    )
+    monkeypatch.setattr(threading.Thread, "start", start_with_one_failure)
+
+    with pytest.raises(RuntimeError) as caught:
+        _communicate_windows(proc, timeout=5.0)
+    if caught.value is not start_error:
+        pytest.fail(f"expected the injected start error, got {caught.value!r}")
+
+    output = _communicate_windows(proc, timeout=5.0)
+    if output != ("OUT", "ERR"):
+        pytest.fail(f"retry lost output: {output!r}")
 
 
 def test_windows_wait_uses_bounded_slices(monkeypatch) -> None:
