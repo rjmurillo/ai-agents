@@ -104,7 +104,7 @@ The WARN path prints reason `review-model-unavailable` and the message "Review m
 
 ### Run log
 
-Each `record`, `unavailable`, escalation, and logged skip writes one JSON file to `metrics/sol-loop/<timestamp>-<branch>-r<round>-<status>.json` under the artifact root. The root is the plugin's default artifact directory in the checkout, or `AI_AGENTS_ARTIFACT_ROOT` when set. Commit each file with the branch it reviewed, because a removed worktree takes uncommitted files with it.
+Each `gate` `PROCEED`, `record`, `unavailable`, escalation, and logged skip writes one JSON file to `metrics/sol-loop/<timestamp>-<branch>-r<round>-<status>.json` under the artifact root. The root is the plugin's default artifact directory in the checkout, or `AI_AGENTS_ARTIFACT_ROOT` when set. Commit each file with the branch it reviewed, because a removed worktree takes uncommitted files with it.
 
 A finding is `sol_only` unless the critic cited the same file within 3 lines of it, or inside a cited range. A critic citation with no `path:line` or `#L` anchor is not matched, so read the count as an estimate. `summarize` totals runs by status, kept and dropped findings, and the outcome of each Sol-only finding.
 
