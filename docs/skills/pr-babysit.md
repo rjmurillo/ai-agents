@@ -1,6 +1,6 @@
 # pr-babysit
 
-Watches one pull request from push to ready, or triages many open pull requests by tier (`pr-autofix`). It handles each real event (a failed check, a new review, a conflict) and stays quiet between events. For one PR it uses one event-driven watcher and no polling loop. For many PRs it follows the `pr-autofix` procedure, which sorts PRs into tiers and fixes CI and review threads before it merges.
+Watches one pull request from push to ready when its provider has an authorized watcher. Otherwise it reports current checks, merge state, and review threads as a snapshot. On GitHub, it can also triage open PRs by tier (`pr-autofix`) and fix CI and review threads before merging.
 
 ## When to use it
 
@@ -96,6 +96,11 @@ The merge path depends on state:
 3. Act on each event with a fix, a written reason, or no action. Then wait again.
 
 ### Watcher choices
+
+The commands below are for GitHub. For another provider, use its authorized
+watcher when requested and available; otherwise return a snapshot. An
+explicit dry run or read-only request returns a snapshot on any provider,
+without starting a watcher or writing.
 
 - In T3 Code, call `watch_pull_request` with the full PR URL and end your turn. Only the thread that owns the PR watches it. Call `unwatch_pull_request` before you hand off. The tool reports conflicts, not BEHIND, so check BEHIND yourself.
 - On other hosts, run `pr_wait.py` under the host's background-run tool. In Claude Code that is `Monitor` with `timeout_ms: 1800000`. On a host that cannot stream lines, use `--until any-change` so each event ends the run.

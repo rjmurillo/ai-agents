@@ -215,7 +215,11 @@ Wording, pushback, deferral, and escalation of review comments follow the review
 
 ## Thread Resolution
 
-Replying does NOT resolve threads. Use `add_thread_reply_resolve` (`{head_sha}` is `head_sha` from `get_pr_context`; `--resolve` exits 2 without it) or separate `resolve_thread` calls. For batch resolution, use the GraphQL template in config.
+Replying does NOT resolve threads. Apply the responder's live-thread write
+gate to each resolution, including on the MCP route. Do not use a combined
+or bulk command that cannot check the latest reply before each write. Leave
+the thread open if the required PR identity or auto-merge guard is unavailable.
+For the guarded GitHub command, see Phase 8.2 in [gates.md](gates.md).
 
 ## Completion Gate
 
@@ -312,7 +316,7 @@ A verdict-only run checks only the Step 0, transport, gate, and `--approve-untru
 | Avoid | Why | Instead |
 |-------|-----|---------|
 | Re-running the gate after a FAIL | The verifier is deterministic, so the loop produces the same wrong answer and burns the reviewer's attention; this is the iteration paradox | Read the failing criterion, fix the underlying cause, then run the gate once more |
-| Replying to a thread and calling it resolved | A reply leaves the thread open, so the count never reaches zero and the next reviewer re-reads what was already answered | Use `add_thread_reply_resolve`, or a `resolve_thread` call after the reply |
+| Replying to a thread and calling it resolved | A reply leaves the thread open | Use the separate Thread Resolution gate and verify the resulting state |
 | Trusting one zero-unresolved reading | A bot scan lands 30 to 120 seconds after your push and reopens the count, which produces a false "0 unresolved" reading | Run `wait_for_settled_zero` and let it confirm three consecutive readings |
 | Turning a 403 into a PR verdict | The transport is refused for the whole session, so every script fails for a reason that has nothing to do with the diff under review | Branch on the Step 0 verdict and say the transport is why |
 | Passing `--approve-untrusted-config` to get past a halt | The halt means PR content rewrote the config or a file it names, which is the CWE-829 case the boundary exists for | Surface the diff to a human and stop |
