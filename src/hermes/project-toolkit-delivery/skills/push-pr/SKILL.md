@@ -23,6 +23,8 @@ single user-invocable surface. The scoped `allowed-tools` grant, the
 identity-hardened `python3 -I` form, and both vendor-portability declarations
 carry over unchanged: they are the security contract, not formatting.
 
+**Boil the Lake.** A brief ends shipped (the complete change, merged at the reviewed head when asked) or killed (false premise or already done: record the evidence, close the item). Inside the brief, act without asking: pick a safe option, fix findings and red checks, commit, push, open the PR. A round cap or warning marker is not a stop: fix, review afresh, go on. Ask only for a destructive or irreversible step, work outside the brief, a credential, a required human approval, or a decision the user reserved.
+
 ## Triggers
 
 `push and open a PR`, `open a pull request`, `push this branch`,
