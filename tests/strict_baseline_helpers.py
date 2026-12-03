@@ -98,6 +98,10 @@ KNOWN_NON_BASELINE_OVERRIDES: tuple[Mapping[str, object], ...] = (
 # The generated mirrors may waive the whole C90 family: each repeats a tree
 # whose canonical sources carry the C901 baseline entries (ADR-115 comments in
 # pyproject.toml). C901, the one rule the baseline waives per file, never is.
+# Known gap: neither the entry pin nor the function pin counts violations in
+# these glob trees, because both read only extend-per-file-ignores paths. A
+# hand edit that pushes a function over max-complexity inside a glob tree is
+# not caught here. Count the glob trees if this set grows.
 GENERATED_MIRROR_C90_GLOBS = frozenset(
     {
         "src/claude/lib/*hook_dispatch*.py",
@@ -161,8 +165,13 @@ def stale_c901_entries(
 
 
 def count_c901_violations(records: Sequence[Mapping[str, Any]]) -> int:
-    """Count C901 violations: ruff emits one record per over-limit function."""
-    return len(records)
+    """Count C901 violations: ruff emits one record per over-limit function.
+
+    Only records whose ``code`` is ``C901`` count. A record with another code
+    or no code (ruff reports a syntax error with ``code`` null) is not an
+    over-limit function and must not move the pin.
+    """
+    return sum(1 for record in records if record.get("code") == "C901")
 
 
 def _c901_violation_records(paths: Sequence[str], max_complexity: int) -> list[Mapping[str, Any]]:

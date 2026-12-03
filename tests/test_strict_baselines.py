@@ -10,6 +10,9 @@ constant move. The mypy half lives in ``tests/test_mypy_strict_baseline.py``.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from tests.strict_baseline_helpers import (
     _GLOB_CHARS,
     EXPECTED_C901_BASELINE_ENTRIES,
@@ -142,6 +145,17 @@ def test_count_c901_violations_counts_each_function_in_one_file() -> None:
     ]
 
     assert count_c901_violations(records) == 2
+
+
+def test_count_c901_violations_ignores_records_with_another_code_or_none() -> None:
+    records: list[Mapping[str, Any]] = [
+        {"code": "C901", "filename": "/repo/a.py", "location": {"row": 10, "column": 5}},
+        {"code": "E999", "filename": "/repo/b.py", "location": {"row": 1, "column": 1}},
+        {"code": None, "filename": "/repo/c.py", "location": {"row": 1, "column": 1}},
+        {"filename": "/repo/d.py", "location": {"row": 1, "column": 1}},
+    ]
+
+    assert count_c901_violations(records) == 1
 
 
 def test_count_c901_violations_empty_input_is_zero() -> None:
