@@ -146,7 +146,7 @@ of letters, digits, `.`, `_`, `/`, and `-`; otherwise stop and ask the user.
      install, cannot run this step. Say it was not run, and compare every
      path under the change heading (inline code, bold, list item, or link) to
      `git diff --name-only origin/<target>...HEAD` by hand.
-6. Push the branch to origin.
+6. Push the branch to origin. In a fresh worktree with no `node_modules`, run `npm ci --ignore-scripts` first when the pre-push hook needs the locked jscpd runner. Without it, the hook fails with `no locked jscpd runner` only after the pre-push suite has run for minutes.
 7. Create the pull request. `host=ado` skips the rest of this step and follows
    Azure DevOps PR Creation. `host=github` uses the new_pr skill script:
 
