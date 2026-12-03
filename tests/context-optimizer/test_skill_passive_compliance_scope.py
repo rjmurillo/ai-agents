@@ -118,17 +118,6 @@ description: Small workflow
     assert audit_size_exception(skill_dir) is None
 
 
-def test_repository_pr_autofix_exception_has_auditable_safeguards():
-    """The shipped exception exposes its rationale and safety review trigger."""
-    result = audit_size_exception(repo_root / "src" / "copilot-cli" / "skills" / "pr-autofix")
-
-    assert result is not None
-    assert result.passed
-    assert "live-state revalidation" in result.details["preservedInvariant"]
-    assert "late_live_state" in result.details["behavioralTests"]
-    assert "measured split" in result.details["reviewTrigger"]
-
-
 def test_repository_removes_false_vendor_attribution_from_both_skill_trees():
     """Canonical and generated docs distinguish vendor guidance from local policy."""
     files = [

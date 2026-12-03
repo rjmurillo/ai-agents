@@ -1143,6 +1143,22 @@ class TestMainCli:
         assert "Trees scanned:" in out
 
 
+def _agent_corpus_floor() -> int:
+    """Return the number of agent files the scanned trees must hold.
+
+    Every scanned tree carries one file per ``templates/agents/*.shared.md``
+    source, so the floor moves with the template count instead of a literal
+    that each agent removal must edit by hand.
+
+    Returns:
+        The shared-template count times the number of scanned trees.
+    """
+    templates = len(list((REPO_ROOT / "templates" / "agents").glob("*.shared.md")))
+    if not templates:
+        pytest.fail("no templates/agents/*.shared.md found, so the corpus floor would be 0")
+    return templates * len(vamr.AGENT_TREES)
+
+
 class TestRealRepository:
     """Filesystem-anchored checks. These do not read the module's constants."""
 
@@ -1170,7 +1186,8 @@ class TestRealRepository:
                 if _ALIAS_IN_FRONTMATTER.search(block):
                     offenders.append(str(path))
         assert offenders == []
-        assert examined >= 174, f"only {examined} frontmatter blocks examined"
+        floor = _agent_corpus_floor()
+        assert examined >= floor, f"only {examined} frontmatter blocks examined, expected {floor}"
 
     def test_every_configured_tree_exists_and_is_scanned(self):
         """Guard against a tree being dropped, from the constant or from ``scan``.
@@ -1241,7 +1258,8 @@ class TestRealRepository:
                 if (name in roster) != _has_agent_frontmatter(path):
                     disagreements.append(str(path.relative_to(REPO_ROOT)))
         assert not disagreements, f"roster disagrees with the oracle on: {disagreements}"
-        assert checked >= 174, f"oracle only examined {checked} files"
+        floor = _agent_corpus_floor()
+        assert checked >= floor, f"oracle only examined {checked} files, expected {floor}"
 
     def test_every_configured_tree_yields_agents(self):
         """Guard against a suffix that stops matching what a tree ships.

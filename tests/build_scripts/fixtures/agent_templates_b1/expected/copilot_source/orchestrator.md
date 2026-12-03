@@ -101,24 +101,16 @@ This matrix routes work to an agent by capability; it does not set models. An in
 | **analyst** | Research, root cause, feasibility | Already have enough context |
 | **architect** | ADRs, design review, patterns | Implementation details |
 | **critic** | Plan validation, pre-merge review | No plan to review |
-| **debug** | Runtime failures, bug triage | Requirements are unclear |
-| **dependency-auditor** | Dependency CVEs, package health | First-party code risk |
 | **devops** | CI/CD, deployment, infra | Business logic changes |
-| **explainer** | PRDs, documentation, onboarding | Technical decisions |
 | **high-level-advisor** | Strategy, priorities, ruthless clarity | Tactical work |
 | **implementer** | Code changes, tests | Design decisions still open |
 | **independent-thinker** | Challenge consensus, devil's advocate | Need validation, not challenge |
-| **issue-feature-review** | Triage feature requests | Already prioritized |
-| **milestone-planner** | Epic → milestones with exit criteria | Task-level decomposition |
 | **qa** | Test strategy, user-outcome validation | Unit test details only |
 | **pr-test-analyzer** | PR test coverage gaps | No PR or diff |
-| **quality-auditor** | Domain grading, gap analysis | Single-file review |
 | **retrospective** | Post-mortem, learning extraction | Real-time debugging |
 | **roadmap** | Strategic prioritization, outcome sequencing | Tactical execution |
 | **security** | Threat modeling, vulnerability review | Pure performance work |
 | **silent-failure-hunter** | Error suppression, unsafe fallbacks | Loud failures already surface |
-| **skillbook** | Capture learnings as reusable skills | One-off insights |
-| **task-decomposer** | Plan → atomic tasks | Plan still vague |
 
 Every row above names an agent that is registered in this install. Delegate only to a name on this list, and confirm the agent is registered before routing: a delegation naming an agent that was renamed or retired fails silently, and the work is simply skipped rather than reported as an error. Cross-session retrieval and storage is not on this list because it is not an agent. Use the `memory` skill, or `mcp__serena__read_memory` and `mcp__serena__write_memory` directly.
 
@@ -166,8 +158,8 @@ Any model: explicit follow-through, event-driven waits, compact receipts, one ch
    YES → analyst → synthesize → re-evaluate
    NO  → continue
 5. Is task a standard lifecycle (spec/plan/build/test/review/ship)?
-   YES → sequential routing: /spec → milestone-planner → critic (plan gate) → implementer → qa → critic (readiness) → /sol-loop (skipped when a GPT model wrote the change)
-        Plan gate: APPROVED or APPROVED_WITH_CONCERNS → implementer; NEEDS_REVISION → milestone-planner; BLOCKED → resolve the conflict first
+   YES → sequential routing: /spec → /plan → critic (plan gate) → implementer → qa → critic (readiness) → /sol-loop (skipped when a GPT model wrote the change)
+        Plan gate: APPROVED or APPROVED_WITH_CONCERNS → implementer; NEEDS_REVISION → /plan; BLOCKED → resolve the conflict first
    NO  → continue
 6. Does task have multiple independent subtasks?
    YES → parallel routing, fan-in synthesis

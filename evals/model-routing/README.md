@@ -107,10 +107,10 @@ experiment bill, not evidence of lower cost per accepted production result.
 
 ## Does a model follow the guidance?
 
-`tests/evals/model-routing-scenarios.json` holds 10 dispatch scenarios. The
+`tests/evals/model-routing-scenarios.json` holds 9 dispatch scenarios. The
 answer to each is a Claude tier. They cover bounded leaves with a real
 verifier, an ambiguous architecture call, a review where only an eval fixture
-"verifies", the skillbook and security-review measured floors, long-horizon
+"verifies", the security-review measured floor, long-horizon
 coding, one-rung escalation after failed acceptance, and the escalation-only top
 tier after the judgment tier fails. Each answer maps to a tier through the
 orchestrator's advisory aliases (`haiku`, `sonnet`, `opus`, `fable`).

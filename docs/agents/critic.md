@@ -46,7 +46,7 @@ A critique document saved to `.project-toolkit/critique/[NNN]-[plan-name]-critiq
 | `NEEDS_REVISION` | A critical gap exists in one or more axes. A specific revision is required. |
 | `BLOCKED` | The plan cannot proceed: a missing dependency, misalignment, or a feasibility concern. |
 
-The agent returns to the orchestrator with the verdict and confidence, the path to the critique, the count of critical findings, and a next step. Approved plans go to `implementer`. `NEEDS_REVISION` goes back to `milestone-planner` or `task-decomposer`. `BLOCKED` escalates to the orchestrator.
+The agent returns to the orchestrator with the verdict and confidence, the path to the critique, the count of critical findings, and a next step. Approved plans go to `implementer`. `NEEDS_REVISION` goes back to `/plan`. `BLOCKED` escalates to the orchestrator.
 
 ## Advanced use
 
@@ -88,8 +88,7 @@ critic: review the plan at .project-toolkit/planning/PLAN-merge-queue.md, cite a
 
 ## Related
 
-- [`milestone-planner`](milestone-planner.md): revises plans the critic sends back.
-- [`task-decomposer`](task-decomposer.md): revises task breakdowns.
+- [`plan`](../skills/plan.md): the skill that revises plans the critic sends back.
 - [`implementer`](implementer.md): builds approved plans.
 - [`decision-critic`](../skills/decision-critic.md): tests a single decision.
 - [`independent-thinker`](independent-thinker.md): challenges assumptions with sources.

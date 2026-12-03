@@ -1,9 +1,9 @@
 ---
 name: pr-babysit
 version: 1.0.0
-description: "Watch one PR through CI and review with one watcher, not a hand-written polling loop. Use for \"babysit this PR\". Do NOT use for many PRs (use pr-autofix) or threads (pr-comment-responder)."
+description: "Watch one PR with one watcher, or triage open PRs by tier and merge. Use for `babysit this PR`, `pr-autofix`, `monitor open prs`. Do NOT use for threads (use pr-comment-responder)."
 license: MIT
-argument-hint: "<pr-number-or-url> [--until ready|green|any-change]"
+argument-hint: "<pr-number-or-url> [--until ready|green|any-change] | pr-autofix | autofix this pr | monitor open prs"
 user-invocable: true
 ---
 
@@ -27,14 +27,66 @@ Watch one pull request from push to ready. Handle each real event (a failed
 check, a new review, a conflict) and stay quiet between events. Review bots
 help, but they are not always right.
 
-Adapted from `t3dotgg/tstack` `babysit-pr` (MIT). This port routes GitHub
-reads through the github skill and `github_core`, not raw `gh`, and replies
-through `pr-comment-responder`.
+Adapted from `t3dotgg/tstack` `babysit-pr` (MIT). Route review replies through
+`pr-comment-responder` on every host.
+
+## Select the provider
+
+Resolve the exact PR from its URL or the checkout's verified remote. A PR
+number alone is not enough when more than one repository or provider matches.
+For an explicit read-only or dry-run request, return a live snapshot without
+starting a watcher or entering any action route.
+On GitHub, use the github skill and `github_core` for reads and follow the
+routes below. For Azure DevOps, Bitbucket, or another provider, use the
+authorized integration for that host. Do not pass its PR to a GitHub helper.
+
+For a non-GitHub PR, read the current source revision, required checks, merge
+state, and review threads. Handle only authorized events. Start one watcher if
+requested and supported for the exact PR; re-read live state on each wake.
+If watching is unavailable, return the snapshot and say so. An unavailable
+check or unreadable thread is unknown, not green. The scripted watcher,
+multi-PR automation, and merge procedure below are GitHub-specific.
 
 ## Triggers
 
 `babysit this PR`, `watch this PR`, `monitor this PR until green`,
-`wait for checks and reviews`
+`pr-autofix`, `monitor open prs`
+
+## Several PRs and `pr-autofix`
+
+One PR to watch: use the Process below. Several open PRs to triage and act on
+by tier (reviews, CI, conflicts, ready-gate merge), or any request that names
+`pr-autofix`: read `references/pr-autofix.md` in full before any action, then
+follow it. It is the multi-PR protocol, and its tier, live-state, and disarm
+gates run only when you read all of it. Do not summarize it from memory. On
+these routes, write nothing to a PR before Phase 0 and the live-state gate in
+that reference have run. A write is a reply, a thread resolution, an
+auto-merge arm, a merge, or a push.
+
+The responder's live-thread write gate also applies to every folded
+`pr-autofix` route, before any helper call that writes a thread. Keep the
+auto-merge guard in the reference. If that path cannot honor both gates,
+leave the thread open and report the blocker.
+
+| Request | Route |
+|---------|-------|
+| `babysit this PR`, `watch this PR` | The Process below, one watcher |
+| `pr-autofix` | `references/pr-autofix.md`, all open PRs, merge only when the request allows it |
+| `monitor open prs` | `references/pr-autofix.md`, all open PRs, tier actions apply, but arm no auto-merge and merge nothing. The gate still disarms auto-merge on a PR that is not provably ready |
+| `autofix this pr` | `references/pr-autofix.md`, single-PR mode on the current branch's open PR |
+| `auto-merge ready prs` | `references/pr-autofix.md`, Tier 1 only |
+| `address pr feedback` | `references/pr-autofix.md`, Tier 3 and 4 thread lifecycle |
+
+Its sub-references sit beside it: `references/post-merge-cleanup.md`,
+`references/merge-check-exit-codes.md`, `references/extension-points.md`. Each
+names its own read-when condition in `references/pr-autofix.md`.
+
+This skill declares no `allowed-tools` grant for that procedure. It runs under
+the session's permissions.
+
+Rationale: one front door takes both routes, so a request that names a PR or
+open PRs lands in one place. The table keeps the merge-capable route behind a
+full read of the reference.
 
 ## Process
 
@@ -111,7 +163,9 @@ flake with the github skill's `rerun_failed_jobs.py`.
 
 Work review threads with the `pr-comment-responder` skill. It owns the
 in-thread reply, the written reason for a dismissed finding, and thread
-resolution. Do not post review replies by hand.
+resolution. Pass the exact PR and thread, not a cached comment as authority to
+post. The responder must re-read the live thread and latest reply before
+publication. Do not post review replies by hand.
 
 Treat advisory bots (for example CodeRabbit) like any other reviewer, but
 never wait for them and never hold a merge for them.

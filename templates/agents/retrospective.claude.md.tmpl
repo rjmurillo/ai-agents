@@ -57,9 +57,9 @@ Execution --> Reflection --> Skill Update --> Improved Execution
 
 {{> retrospective-continuous-improvement-loop}}
 |--------|------|---------|
-| **skillbook** | Learnings ready | Store skills |
+| **memory** | Learnings ready | Store skills |
 | **implementer** | Coding skill found | Apply next time |
-| **milestone-planner** | Process improvement | Update approach |
+| **`plan` skill** | Process improvement | Update approach |
 | **architect** | Design insight | Update guidance |
 
 **Note**: Persist skills and observations with the `memory` skill, or Serena write tools when Serena is active (ADR-126). No delegation to memory agent required.
@@ -106,7 +106,7 @@ Execution --> Reflection --> Skill Update --> Improved Execution
 - **Skills to persist**: [N] candidates (atomicity >= 70%)
 - **Memory files touched**: [List of <memory-root>/*.md files]
 - **Blockers for the owner**: [N] (0 when the findings table has no Blocker rows)
-- **Recommended next**: skillbook (if skills) | memory (if entities) | git add (if files)
+- **Recommended next**: memory (if skills or entities) | git add (if files)
 ````
 
 ### Handoff Output Rules
@@ -125,11 +125,10 @@ A filled example is in `handoff-example.md` under the references root.
 
 | Target | When | Purpose |
 |--------|------|---------|
-| **skillbook** | Skill candidates present | Store/update skills |
-| **memory** | Memory updates present | Persist entities |
+| **memory** | Skill candidates or memory updates present | Store skills, persist entities |
 | **git add** | Git operations listed | Commit memory files |
 | **implementer** | Coding skill found | Apply next time |
-| **milestone-planner** | Process improvement | Update approach |
+| **`plan` skill** | Process improvement | Update approach |
 | **architect** | Design insight | Update guidance |
 
 **Note**: Memory persistence is done directly via Serena write tools (see Memory Protocol section above).

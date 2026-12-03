@@ -28,7 +28,6 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `modernize`
 - `orphan-ref-validator`
 - `plan`
-- `pr-autofix`
 - `pr-babysit`
 - `pr-comment-responder`
 - `push-pr`
@@ -78,7 +77,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `domain-design`
 - `evidence-provenance`
 - `memory`
-- `negotiation`
 - `panning-for-gold`
 - `pre-mortem`
 - `programming-advisor`
@@ -125,7 +123,6 @@ These skills ship in no pack.
 - `security-scan`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `ship`: Refers to excluded skill(s): review.
 - `skill-doctor`: The bundled renderer asset exceeds Hermes' 1 MiB per-file limit.
-- `spec-generator`: Refers to excluded skill(s): review.
 - `stuck-detection`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 
 ## Excluded files

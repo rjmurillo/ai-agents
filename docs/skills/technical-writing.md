@@ -13,7 +13,7 @@ Writes, edits, and audits documentation pages: tutorials, how-to guides, concept
 
 - You are documenting endpoints for developers to call: use [`api-doc-authoring`](api-doc-authoring.md) instead.
 - You only want to check whether existing docs still match the code: use [`doc-accuracy`](doc-accuracy.md) instead.
-- You need a PRD or a specification: use the [`explainer`](../agents/explainer.md) agent instead.
+- You need a PRD or a specification: use the [`spec`](spec.md) skill instead.
 - You are recording an architecture decision: use [`adr-generator`](adr-generator.md) instead.
 - You want a README or architecture doc scaffolded for a codebase: use [`codebase-documenter`](codebase-documenter.md) instead.
 

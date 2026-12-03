@@ -18,7 +18,7 @@ Skip it for pure data or config files and one-line acknowledgements.
 
 ## Quick start
 
-This skill has no short slash command, so the agent usually loads it for you. In Claude Code you can still type `/project-toolkit:prose-self-check`. The agent loads it when your request matches, and [`spec-generator`](spec-generator.md) runs it before it emits a prose artifact. To ask for it by name, say:
+This skill has no short slash command, so the agent usually loads it for you. In Claude Code you can still type `/project-toolkit:prose-self-check`. The agent loads it when your request matches, and [`spec`](spec.md) runs it before it emits a prose artifact. To ask for it by name, say:
 
 ```text
 Use the prose-self-check skill on docs/adr/ADR-120-retry-policy.md before I open the PR.
@@ -76,7 +76,7 @@ uv run python .claude/skills/prose-self-check/scripts/burstiness.py draft.md
 
 ## Related
 
-- [`spec-generator`](spec-generator.md): runs this skill before it emits any prose artifact.
+- [`spec`](spec.md): runs this skill (Step 6) before it emits any prose artifact.
 - [`test`](test.md#check-style-compliance): code style, which this skill leaves alone.
 - [`prompt-engineer`](prompt-engineer.md): authors prompts but does not audit emitted prose.
 - [`doc-accuracy`](doc-accuracy.md): factual accuracy of docs, separate from vernacular.

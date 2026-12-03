@@ -18,12 +18,12 @@
   {
    "id": "R4",
    "kind": "path_exists",
-   "path": "tests/evals/analyst-scenarios.json"
+   "path": "evals/_archive/agent-scenarios-v1/analyst-scenarios.json"
   },
   {
    "id": "R5",
    "kind": "path_exists",
-   "path": "tests/evals/security-scenarios.json"
+   "path": "evals/_archive/agent-scenarios-v1/security-scenarios.json"
   },
   {
    "id": "R6",

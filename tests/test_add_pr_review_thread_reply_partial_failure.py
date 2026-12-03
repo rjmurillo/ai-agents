@@ -60,6 +60,24 @@ _NOOP_GUARD: dict = {"action": "NOOP", "reason": "auto_merge_not_armed"}
 _REPLY_ARGS = ["--thread-id", "PRRT_abc", "--pull-request", "42", "--body", "Fixed."]
 # --resolve needs an identity binding (exit 2 otherwise); aaa111 matches _UNRESOLVED.
 _ARGS = [*_REPLY_ARGS, "--resolve", "--expected-head-sha", "aaa111"]
+_REPLY_UPDATED_AT = "2025-01-01T00:00:00Z"
+_RESOLVE_EXISTING_ARGS = [
+    *_REPLY_ARGS[:-2],
+    "--expected-head-sha",
+    "aaa111",
+    "--expected-base-ref",
+    "main",
+    "--expected-base-sha",
+    "bbb222",
+    "--resolve-existing-reply",
+    "node123",
+    _REPLY_UPDATED_AT,
+]
+_WITH_REPLY = {
+    **_UNRESOLVED,
+    "pullRequest": {**_UNRESOLVED["pullRequest"], "autoMergeRequest": None},
+    "comments": {"nodes": [{"id": "node123", "updatedAt": _REPLY_UPDATED_AT}]},
+}
 
 
 def _run(states, resolve_result=None, guard=None, args=None):
@@ -99,6 +117,11 @@ def _data(capsys) -> dict:
     return json.loads(capsys.readouterr().out)["Data"]
 
 
+def _expect_equal(actual, expected) -> None:
+    if actual != expected:
+        pytest.fail(f"expected {expected!r}, got {actual!r}")
+
+
 def _assert_posted_not_resolved(data: dict) -> None:
     assert data["reply_posted"] is True
     assert data["thread_resolved"] is False
@@ -106,6 +129,78 @@ def _assert_posted_not_resolved(data: dict) -> None:
     assert data["comment_node_id"] == "node123"
     assert data["html_url"] == "https://example.com/c/456"
     assert data["thread_id"] == "PRRT_abc"
+
+
+def test_resolves_without_reposting_under_auto_merge_guard(capsys):
+    guard = {"action": "DISABLED"}
+    initial = {
+        **_WITH_REPLY,
+        "pullRequest": {**_WITH_REPLY["pullRequest"], "autoMergeRequest": {"enabledAt": "now"}},
+    }
+    rc, calls = _run(
+        [initial, _WITH_REPLY, _WITH_REPLY],
+        {"resolveReviewThread": {"thread": {"isResolved": True}}},
+        guard=guard,
+        args=_RESOLVE_EXISTING_ARGS,
+    )
+    _expect_equal((rc, calls), (0, ["resolve"]))
+    data = _data(capsys)
+    _expect_equal(data["thread_resolved"], expected=True)
+    _expect_equal(data["reply_posted"], expected=False)
+    _expect_equal(data["auto_merge_guard"], guard)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {**_WITH_REPLY, "comments": None},
+        {
+            **_WITH_REPLY,
+            "comments": {"nodes": [{"id": "new_reply", "updatedAt": _REPLY_UPDATED_AT}]},
+        },
+        {
+            **_WITH_REPLY,
+            "comments": {"nodes": [{"id": "node123", "updatedAt": "2025-01-01T00:01:00Z"}]},
+        },
+    ],
+)
+def test_skips_when_final_read_cannot_confirm_reply(state, capsys):
+    rc, calls = _run([_WITH_REPLY, _WITH_REPLY, state], args=_RESOLVE_EXISTING_ARGS)
+    _expect_equal((rc, calls), (0, []))
+    _expect_equal(_data(capsys)["resolve_reason"], "latest_reply_changed_or_unavailable")
+
+
+@pytest.mark.parametrize("auto_merge", [{}, {"autoMergeRequest": {"enabledAt": "now"}}])
+def test_final_read_must_confirm_auto_merge_is_unarmed(auto_merge, capsys):
+    state = {**_WITH_REPLY, "pullRequest": {**_UNRESOLVED["pullRequest"], **auto_merge}}
+    rc, calls = _run([_WITH_REPLY, _WITH_REPLY, state], args=_RESOLVE_EXISTING_ARGS)
+    _expect_equal((rc, calls), (0, []))
+    _expect_equal(_data(capsys)["resolve_reason"], "auto_merge_armed_or_unavailable")
+
+
+def test_guard_failure_cannot_resolve_or_report_reply(capsys):
+    rc, calls = _run(
+        [_WITH_REPLY],
+        guard=RuntimeError("guard failed"),
+        args=_RESOLVE_EXISTING_ARGS,
+    )
+    _expect_equal((rc, calls), (3, []))
+    _expect_equal(_data(capsys)["reply_posted"], expected=False)
+
+
+def test_dry_run_never_calls_guard_or_writes(capsys):
+    rc, calls = _run(
+        [_WITH_REPLY],
+        guard=RuntimeError("must not call guard"),
+        args=[*_RESOLVE_EXISTING_ARGS, "--dry-run"],
+    )
+    _expect_equal((rc, calls), (0, []))
+    _expect_equal(_data(capsys)["action"], "would_resolve")
+
+
+def test_missing_base_sha_stops_before_reading_thread():
+    args = _RESOLVE_EXISTING_ARGS[:-5] + _RESOLVE_EXISTING_ARGS[-3:]
+    _expect_equal(_run([], args=args), (2, []))
 
 
 class TestReplyPostedReportedOnPartialFailure:
@@ -207,11 +302,10 @@ class TestSuccessReportsBothFields:
 
 
 _SKILL_COPIES = (
-    "templates/skills/pr-autofix.SKILL.md.tmpl",
-    ".claude/skills/pr-autofix/SKILL.md",
-    "src/claude/skills/pr-autofix/SKILL.md",
-    "src/codex/skills/pr-autofix/SKILL.md",
-    "src/copilot-cli/skills/pr-autofix/SKILL.md",
+    "src/claude/skills/pr-babysit/references/pr-autofix.md",
+    ".claude/skills/pr-babysit/references/pr-autofix.md",
+    "src/codex/skills/pr-babysit/references/pr-autofix.md",
+    "src/copilot-cli/skills/pr-babysit/references/pr-autofix.md",
 )
 
 

@@ -96,7 +96,7 @@ Pick the recipe from the selector table. Each recipe states when to use it, the 
    ```bash
    uv run python scripts/eval/eval-prompt-change.py \
      --prompt templates/agents/analyst.shared.md \
-     --scenarios tests/evals/analyst-scenarios.json \
+     --scenarios evals/_archive/agent-scenarios-v1/analyst-scenarios.json \
      --base-ref main --dry-run
    ```
 

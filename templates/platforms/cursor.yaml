@@ -41,8 +41,6 @@ artifacts:
         "then hand off to the security agent for sign-off.": "then report it to the user and flag it for security review."
       code-simplifier.md:
         "Stop and hand off to security agent.": "Stop, report it to the user, and flag it for security review."
-      debug.md:
-        "| **security** | Security vulnerability found | Security assessment |\n": ""
       devops.md:
         "| **security** | Security review needed | Compliance check |\n": ""
       implementer.md:

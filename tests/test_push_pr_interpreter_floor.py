@@ -74,8 +74,9 @@ FLOOR_MODULES = (
 #
 # `test_pr_merge_ready.py` is invoked with a bare `python3` by both
 # `.claude/skills/pr-comment-responder/pr-review-config.yaml` and
-# `.claude/skills/pr-autofix/SKILL.md`, so it runs on the host interpreter exactly as
-# `new_pr.py` does, and a draft of PR #5481 shipped `from datetime import UTC` into it.
+# `.claude/skills/pr-babysit/references/pr-autofix.md`, so it runs on the host interpreter
+# exactly as `new_pr.py` does, and a draft of PR #5481 shipped `from datetime import UTC`
+# into it.
 # The syntax gate
 # parsed that clean, because the name is 3.11+ stdlib rather than 3.11+ syntax,
 # which is the gap this module exists to close, so the static guard below is

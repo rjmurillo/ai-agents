@@ -95,7 +95,7 @@ cp PHASE-PROMPTS.md .agents/
 cp prompts/GENERATE-AGENT-SYSTEM-PROMPT.md .project-toolkit/prompts/
 
 # Generate AGENT-SYSTEM.md using the prompt
-# (delegate to explainer or architect agent)
+# (delegate to the architect agent or use the technical-writing skill)
 ```
 
 ---

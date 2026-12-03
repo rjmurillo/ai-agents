@@ -23,16 +23,26 @@ The record keeps the first skill the model invoked. Each run gets one outcome:
 
 ## Queries
 
-`queries.json` holds 340 queries over 121 skills. Each query names its target skill and a kind.
+`queries.json` holds 340 queries over 106 skills. Each query names its target skill and a kind.
 
 | Kind | Count | Source |
 |---|---|---|
 | `verbatim` | 98 | The first trigger phrase quoted in the `before` description, extracted by script |
-| `close` | 121 | Written by a separate agent that saw only `before` descriptions |
-| `paraphrase` | 121 | Written by the same agent as a reworded request |
+| `close` | 120 | Written by a separate agent that saw only `before` descriptions |
+| `paraphrase` | 120 | Written by the same agent as a reworded request |
+| `boundary` | 2 | Added for issue #7943. Each probes one routing boundary that the other kinds do not test |
+
+The 2026-11-26 report scored 340 queries. The two `negotiation` queries (`close`, `paraphrase`) were removed when the skill left the toolkit. `score.py` reads `queries.json`, so rescoring the committed results against it (2026-12-03, `c81c7c340` plus the two `boundary` rows) scores 329 pairs per model and reports 11 rows as `missing`. Later skill folds renamed 9 query ids, and the 2 `boundary` rows postdate the results.
 
 The query author never saw the candidate text. That keeps the queries from favoring the `after` arm.
+The `boundary` rows are the exception: their author also wrote the description change they test, so they can favor the `after` arm.
+
 The `verbatim` kind favors the `before` arm by design, since it quotes that arm.
+
+| Boundary row | Expected skill | What it checks |
+|---|---|---|
+| `github:verdict-only` | `github` | A merge verdict with no thread work stays out of `pr-comment-responder`, which works threads and can push fixes |
+| `retrospective:systemic-correction` | `retrospective` | A correction that shows a repeated, systemic failure goes to a retro, not to `reflect` |
 
 ## Files
 
@@ -90,7 +100,7 @@ Run seconds sum the whole of each run: the sandbox setup and the CLI process.
 
 Claude Code caps the skill listing it sends to the model. Past the cap it drops descriptions and keeps names.
 `--char-budget` sets `SLASH_COMMAND_TOOL_CHAR_BUDGET` for the run.
-A value of 80000 shows all 121 descriptions in both arms.
+In the 2026-11-26 run, a value of 80000 showed all 121 descriptions in both arms.
 
 Without it, the arms show different numbers of descriptions. A score then mixes three groups of skills.
 Some show in both arms, some only in `after`, and some in neither.

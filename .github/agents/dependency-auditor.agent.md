@@ -1,1 +1,0 @@
-../../src/copilot-cli/agents/dependency-auditor.agent.md

@@ -184,7 +184,6 @@ Reports saved to: `.project-toolkit/analysis/[topic]-documentary-[date].md`
 |-------|--------------|
 | memory | Operations (search, update) |
 | retrospective | Learning extraction |
-| skillbook | Pattern → skill conversion |
 
 ---
 

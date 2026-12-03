@@ -12,7 +12,6 @@ The `security` agent reviews changes with a defense-first mindset. It threat-mod
 
 ## When not to use it
 
-- You want a dependency scan for vulnerable or outdated packages: use [`dependency-auditor`](dependency-auditor.md) instead.
 - You want fixes applied: use [`implementer`](implementer.md) instead.
 - You want a pattern scan for command injection: use the [`security-scan`](../skills/security-scan.md) skill instead.
 - You want to decide whether a security review is warranted: use the [`review`](../skills/review.md#security-critical-file-detection) skill instead.
@@ -113,7 +112,6 @@ Codex and Muse cannot limit an agent's tools, so the build leaves this agent out
 
 - [`implementer`](implementer.md): applies the remediation.
 - [`devops`](devops.md): hardens pipelines.
-- [`dependency-auditor`](dependency-auditor.md): scans package risk.
 - [`critic`](critic.md): validates a threat model.
 - [`security-scan`](../skills/security-scan.md): scans for CWE-78 patterns and holds the reference files.
 - [`threat-modeling`](../skills/threat-modeling.md): the skill for threat models.

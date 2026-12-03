@@ -153,4 +153,4 @@ The problem and why it matters now.
 
 - Architecture decision records: use the `adr-generator` skill.
 - API guides built around endpoints: use the `api-doc-authoring` skill.
-- PRDs and specifications: delegate to the `explainer` agent.
+- PRDs and specifications: use the `spec` skill.

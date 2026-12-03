@@ -1,8 +1,8 @@
 # pr-comment-responder
 
-Works every review thread on one pull request. It reads each comment, reacts, checks the claim, fixes the code or replies in the thread, and records a final status for each thread.
+Works every review thread on one pull request through an authorized provider integration. Before a thread write, it checks the live thread and latest reply, skips duplicates, and updates its own reply in place when new evidence warrants it and the provider permits it. It verifies writes and reports unavailable operations without substituting a different write.
 
-It also runs across several pull requests and ends with a completion gate that tells you whether each PR can merge. That second mode was the `pr-review` skill. See [Several PRs and the merge verdict](#several-prs-and-the-merge-verdict).
+On GitHub, it also runs across several pull requests and ends with a completion gate that tells you whether each PR can merge. That second mode was the `pr-review` skill. See [Several PRs and the merge verdict](#several-prs-and-the-merge-verdict).
 
 ## When to use it
 
@@ -13,7 +13,7 @@ It also runs across several pull requests and ends with a completion gate that t
 
 ## When not to use it
 
-- A check is red and there are no review comments: use [`pr-autofix`](pr-autofix.md).
+- A check is red and there are no review comments: use [`pr-babysit`](pr-babysit.md) (its `pr-autofix` procedure).
 - You want to watch a PR until CI and review settle: use [`pr-babysit`](pr-babysit.md).
 - You have one known reply to post: run `post_pr_comment_reply.py` directly.
 - You want a full pre-merge review of the diff: use [`review`](review.md).
@@ -36,7 +36,8 @@ The skill reads the PR number from your prompt. It accepts `PR 1234`, `PR #1234`
 ## What you get
 
 - A comment map at `.project-toolkit/pr-comments/PR-[N]/comments.md` and a task list, `tasks.md`, beside it.
-- An in-thread reply to every comment, plus an eyes reaction first.
+- An in-thread reply or an explicit skip for each comment. React only after
+  checking the live thread, and only when supported and authorized.
 - A terminal status on every comment:
 
 | Status | Meaning |
@@ -48,7 +49,9 @@ The skill reads the PR number from your prompt. It accepts `PR 1234`, `PR #1234`
 
 The table in [`references/gates.md`](../../src/claude/skills/pr-comment-responder/references/gates.md) is the only definition of these statuses.
 
-The run ends only when every comment has a status, CI checks pass, all threads are resolved, commits are pushed, and no new comments arrived after a 45-second wait.
+A response report can leave threads open and name the blocked operations.
+That report is not a merge-ready verdict. The GitHub completion gate also
+requires green CI, resolved threads, pushed commits, and a quiet recheck.
 
 With several PRs or a merge verdict, you also get a summary table with one row per PR, in the format set by `pr-review-config.yaml`, and one completion-gate verdict per PR.
 
@@ -84,7 +87,7 @@ Phase 4.5 covers Copilot follow-up PRs. Read [`references/bots.md`](../../src/cl
 
 ### Rules the skill enforces
 
-- Every thread gets its own analysis, reply, and status. Never merge comments on the same file.
+- Every thread gets its own analysis, status, and a reply or explicit skip. Never merge comments on the same file.
 - Reply in-thread, never through the issue-comments endpoint.
 - Resolve only bot-authored or explicitly approved threads. Never bulk-resolve while a human thread is open. A question stays open until the reviewer answers.
 - A refuted premise gets a reply that names the file, line, and commit checked. It gets no code change.
@@ -198,7 +201,7 @@ Load a reference only when its condition holds: `workflow.md` (phase steps and t
 
 ## Related
 
-- [`pr-autofix`](pr-autofix.md): fixes red checks across PRs.
+- [`pr-babysit`](pr-babysit.md): its `pr-autofix` procedure fixes red checks across PRs.
 - [`github`](github.md): owns the scripts the completion gate calls.
 - [`reviewer-findings`](reviewer-findings.md): verifies each finding before you act.
 - [`pr-babysit`](pr-babysit.md): watches the PR and hands thread work to this skill.

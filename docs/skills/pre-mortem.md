@@ -91,7 +91,7 @@ uv run python .claude/skills/pre-mortem/scripts/pre-mortem.py --inventory-path i
 
 ### Chaining
 
-[`buy-vs-build-framework`](buy-vs-build-framework.md) always runs this skill in its Phase 3 for risk identification. The skill's own related-skill notes say [`decision-critic`](decision-critic.md) is post-decision validation while the pre-mortem is pre-decision. The [`milestone-planner`](../agents/milestone-planner.md) agent can use the output to inform planning, and the [`architect`](../agents/architect.md) agent can take technical risks into ADR considerations.
+[`buy-vs-build-framework`](buy-vs-build-framework.md) always runs this skill in its Phase 3 for risk identification. The skill's own related-skill notes say [`decision-critic`](decision-critic.md) is post-decision validation while the pre-mortem is pre-decision. The [`plan`](plan.md) skill can use the output to inform planning, and the [`architect`](../agents/architect.md) agent can take technical risks into ADR considerations.
 
 ## Where it runs
 
@@ -108,7 +108,7 @@ uv run python .claude/skills/pre-mortem/scripts/pre-mortem.py --inventory-path i
 - [`decision-critic`](decision-critic.md): stress-tests a single decision after it is made.
 - [`threat-modeling`](threat-modeling.md): security-specific threat analysis.
 - [`buy-vs-build-framework`](buy-vs-build-framework.md): runs this skill in Phase 3.
-- [`milestone-planner`](../agents/milestone-planner.md): uses the output to inform planning.
+- [`plan`](plan.md): uses the output to inform planning.
 - Source: [`SKILL.md`](../../src/claude/skills/pre-mortem/SKILL.md)
 - Reference: [Gall's Law](../../src/claude/skills/pre-mortem/references/mental-models-galls-law.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

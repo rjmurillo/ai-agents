@@ -6,8 +6,8 @@ license: Apache-2.0
 metadata:
   routing:
     role: conditional-adjunct
-    invoker: spec-generator
-    trigger: spec-generator runs prose-self-check before emitting any prose artifact
+    invoker: spec
+    trigger: spec Step 6 runs prose-self-check before emitting any prose artifact
     user-facing: false
 ---
 

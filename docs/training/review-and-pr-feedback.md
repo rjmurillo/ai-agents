@@ -214,7 +214,7 @@ Failure signs and what to do:
 Three more skills finish the loop. Read each skill file before you use it.
 
 - `pr-comment-responder` answers the review comments on a PR, one thread at a time, and records a terminal status for each. For several PRs or a merge verdict, it also runs the completion gate. Exit 3 with `verdict: unknown` means the session was refused, not the PR. See [ADR-120](../../.project-toolkit/architecture/ADR-120-completion-gate-unknown-verdict.md).
-- `pr-autofix` triages open PRs by tier. It stops with `ESCALATE` after 5 rounds or 4 hours.
+- `pr-babysit` runs its `pr-autofix` procedure to triage open PRs by tier. It stops with `ESCALATE` after 5 rounds or 4 hours.
 - `maintainer-review` writes a decision for a maintainer. It never writes PR content into memory.
 
 Then read [Clear a blocked commit with Lefthook local gates](local-gates-and-hooks.md).
@@ -224,5 +224,5 @@ Reference sources:
 - [review skill](../../.claude/skills/review/SKILL.md), with [axis selection](../../.claude/skills/review/resources/axis-selection.md), [marker format](../../.claude/skills/review/resources/marker-and-no-task.md), and the [CodeQL pre-step](../../.claude/skills/review/resources/codeql-prestep.md)
 - [pr-comment-responder skill](../skills/pr-comment-responder.md) and [ADR-059](../../.project-toolkit/architecture/ADR-059-pr-review-completion-gate-dispatcher.md)
 - [pr-comment-responder skill](../../.claude/skills/pr-comment-responder/SKILL.md)
-- [pr-autofix skill](../../.claude/skills/pr-autofix/SKILL.md), [merge guards](../merge-guards.md), and [ADR-112](../../.project-toolkit/architecture/ADR-112-risk-tiered-action-boundaries.md)
+- [pr-babysit skill](../../.claude/skills/pr-babysit/references/pr-autofix.md), [merge guards](../merge-guards.md), and [ADR-112](../../.project-toolkit/architecture/ADR-112-risk-tiered-action-boundaries.md)
 - [maintainer-review skill](../../.claude/skills/maintainer-review/SKILL.md)

@@ -98,7 +98,7 @@ def test_the_parent_keeps_both_triggers_and_both_exclusions() -> None:
     _require("Respond to PR review comments" in description)
     _require("/pr-review 1234" in description)
     _require("tell me if it can merge" in description)
-    _require("(use pr-autofix)" in description)
+    _require("(use pr-babysit)" in description)
     _require("(use review)" in description)
     _require("use pr-review" not in description, "the description still names the retired skill")
 

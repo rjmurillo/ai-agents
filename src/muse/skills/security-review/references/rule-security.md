@@ -53,15 +53,15 @@ byte-identical. ADR-110 names both.
 
 ### Approved residue
 
-Four agent shared bodies carry the canonical wording verbatim rather than an
-include: `code-reviewer`, `high-level-advisor`, `security`, and `skillbook`.
+Three agent shared bodies carry the canonical wording verbatim rather than an
+include: `code-reviewer`, `high-level-advisor`, and `security`.
 Their generator runs no mustache expansion, so an include would ship the
 literal token to the VS Code agent tree. The copies are byte-identical to the
 partial; drift fails the generated-file checks.
 
 This waiver retires when ADR-109 B1 moves that tree onto the per-harness
-templates. Until then, those four files are the whole approved set: a fifth
-copy, or an edited one of these four, is a new violation rather than residue.
+templates. Until then, those three files are the whole approved set: a fourth
+copy, or an edited one of these three, is a new violation rather than residue.
 
 ## References
 

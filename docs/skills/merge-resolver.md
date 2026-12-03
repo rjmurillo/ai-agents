@@ -97,7 +97,7 @@ To add an auto-resolvable pattern, edit `AUTO_RESOLVABLE_PATTERNS` in `resolve_p
 
 ### Chaining
 
-[`pr-autofix`](pr-autofix.md) sends `DIRTY` PRs here. The `merge-resolver` agent runs the same workflow. [`modernize`](modernize.md) does not hand its rebase conflicts to this skill, because this skill merges, commits, and pushes without modernize's consent and pinned-lease steps.
+[`pr-babysit`](pr-babysit.md), through its `pr-autofix` procedure, sends `DIRTY` PRs here. The `merge-resolver` agent runs the same workflow. [`modernize`](modernize.md) does not hand its rebase conflicts to this skill, because this skill merges, commits, and pushes without modernize's consent and pinned-lease steps.
 
 ## Where it runs
 
@@ -114,7 +114,7 @@ To add an auto-resolvable pattern, edit `AUTO_RESOLVABLE_PATTERNS` in `resolve_p
 - [`merge-resolver` agent](../agents/merge-resolver.md): the agent form of this workflow.
 - [`git-advanced-workflows`](git-advanced-workflows.md): rebases, cherry-picks, and history rewrites.
 - [`modernize`](modernize.md): decide whether an aging PR should be updated at all.
-- [`pr-autofix`](pr-autofix.md): triages PRs and routes `DIRTY` ones here.
+- [`pr-babysit`](pr-babysit.md): its `pr-autofix` procedure triages PRs and routes `DIRTY` ones here.
 - Source: [`SKILL.md`](../../src/claude/skills/merge-resolver/SKILL.md)
 - Reference: [`strategies.md`](../../src/claude/skills/merge-resolver/references/strategies.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

@@ -67,6 +67,11 @@ if [ -e ~/workspace/lib ]; then
   mv ~/workspace/lib "$backup"/lib
 fi
 cp -R src/muse/lib ~/workspace/lib
+# `negotiation` left the toolkit as a skill. The loop below never visits it.
+if [ -e ~/workspace/custom-skills/negotiation ]; then
+  mkdir -p "$backup"/custom-skills
+  mv ~/workspace/custom-skills/negotiation "$backup"/custom-skills/negotiation
+fi
 for d in src/muse/skills/*/; do
   name="$(basename "$d")"
   if [ -e ~/workspace/custom-skills/"$name" ]; then

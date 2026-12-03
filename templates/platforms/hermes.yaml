@@ -51,7 +51,7 @@ artifacts:
            doc-accuracy, dx-review, execution-plans, git-advanced-workflows,
            github, github-url-intercept, maintainer-review, merge-resolver,
            modernize, orphan-ref-validator, plan,
-           pr-autofix, pr-babysit, pr-comment-responder,
+           pr-babysit, pr-comment-responder,
            push-pr, quality-grades, research, reviewer-findings,
            steering-matcher, sync, takeover, test,
            validate-pr-description]
@@ -68,7 +68,7 @@ artifacts:
            business-strategy, buy-vs-build-framework, checkpoint, chestertons-fence,
            codebase-documenter, context-gather, context-hub-setup,
            cynefin-classifier, decision-critic, decision-question, domain-design,
-           evidence-provenance, memory, negotiation,
+           evidence-provenance, memory,
            panning-for-gold, pre-mortem, programming-advisor, prompt-engineer,
            reflect, requirements-interview, retrospective,
            software-engineering-library, spec, using-serena-symbols, work-operating-model,
@@ -95,7 +95,6 @@ artifacts:
       memory-gate: "Refers to excluded skill(s): memory-search."
       memory-reflexion: "Refers to excluded skill(s): memory-maintenance and memory-search."
       review: "Refers to excluded skill(s): security-scan."
-      spec-generator: "Refers to excluded skill(s): review."
       ship: "Refers to excluded skill(s): review."
     # A file of a packed skill that no pack carries. The key is
     # `<skill>/<path inside the skill>`. A key that matches no file fails the build.

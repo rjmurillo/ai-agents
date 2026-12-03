@@ -26,9 +26,9 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 | Category | Count | Action |
 |---|---|---|
 | Already covered | 10 | No new artifact. Cross-referenced below. |
-| Eval-worthy (deferred) | 34 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
+| Eval-worthy (deferred) | 33 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
 | Utility-skip | 17 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **61** | |
+| **Total** | **60** | |
 
 ### Decision rule
 
@@ -55,7 +55,7 @@ These skills appear in `tests/evals/skills/triage-prompts.json` with six prompts
 
 Note: prior triage also covered `doc-coverage`, `doc-sync`, `workflow`. Those skill directories were pruned. The `tests/evals/skills/triage-prompts.json` entries remain as deprecation trackers and are not in scope here.
 
-## Eval-worthy (34, scaffold)
+## Eval-worthy (33, scaffold)
 
 Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtures/.gitkeep`. Fixture authoring is left to the operator who owns the skill.
 
@@ -78,7 +78,6 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | golden-principles | Scans for principle violations with remediation. Remediation quality is judgment. |
 | incoherence | Detects contradictions between docs and code. Recall and precision are agent-driven. |
 | merge-resolver | Resolves conflicts by analyzing intent. Resolution quality varies with reasoning. |
-| negotiation | Offer analysis, counter-proposal drafting. Pure judgment. |
 | orphan-ref-validator | Detects orphaned references. Triage of false-positives is judgment. |
 | panning-for-gold | Triage of unstructured input into thread inventories. Extraction quality is judgment. |
 | planner | Decomposes tasks into milestones. Decomposition quality is judgment. |

@@ -427,3 +427,60 @@ Consequences:
 Re-run on each Copilot CLI upgrade: a changed result for the scoped cases above
 is a contract change, and the mirror must then be excluded or respelled before
 it ships.
+
+## 11. Shell key selection and the PowerShell home jump
+
+Date: 2026-12-02.
+
+Versions: Copilot CLI 1.0.118 and Claude Code 2.1.333 on Linux, both
+non-interactive `-p` mode; PowerShell 7.6.10 for the shell mechanism. No
+Windows host was available, so the Windows leg rests on vendor help text
+plus the Linux selection probe below.
+
+Background: on a Windows checkout, Copilot printed one `can't open file`
+per repo hook entry, all under `%USERPROFILE%\.claude\hooks\`. Copilot
+reads a repo `.claude/settings.json` for hooks and runs each `command` in
+PowerShell on Windows. Those commands carry `cd "$CLAUDE_PROJECT_DIR"`.
+
+Probe A, Copilot key selection. Scratch repo, one `UserPromptSubmit` entry
+with `command`, `bash`, and `windows` keys appending distinct markers to
+one file. Run from the repo dir with `COPILOT_ALLOW_ALL=true`:
+`copilot --no-auto-update -p "Reply with exactly the word: ok"
+--allow-all-tools --allow-all-paths`. Cost: 0.27 AI credits.
+Observed: the marker file holds `bash-key` only.
+
+Probe B, Claude twin tolerance. Scratch repo, one `SessionStart` entry:
+`command` appending a marker, plus a `powershell` key holding sh-inert
+`Write-Output ... | Out-File`. Run `claude -p` from the repo dir.
+Observed: the `command` marker exists, the PowerShell marker does not.
+The model call then hit the account weekly limit, after the hook fired.
+
+Probe C, shell mechanism, no model call. Under `pwsh`, outside the repo,
+with both project dir variables exported and pointing at the repo:
+`cd "$e" && python3 -u .claude/hooks/...` with `$e` unset prints
+`can't open file '<home>/.claude/hooks/...'`, the reported error shape.
+`cd ""` lands in `$HOME` with success, so `&&` continues. The variable
+is empty in PowerShell without the `env:` prefix even when exported.
+
+Conclusion: a shell specific key wins over `command` in compat entries
+(probed for `bash` on Linux; `powershell` follows the same documented
+platform switch), and extra keys do not stop loading. Claude Code runs
+`command` and ignores `powershell`. Grade: EMPIRICAL, `VERIFIED` for the
+Linux paths from side effects. Windows selection stays vendor documented.
+
+Consequences:
+
+- `.claude/settings.json` entries carry a `powershell` twin that anchors
+  with `if ($env:COPILOT_PROJECT_DIR) { Set-Location ... }` and runs
+  `python`. Pinned by `tests/hooks/test_settings_powershell_twins.py`.
+- Twin strings stay inside Windows PowerShell 5.1 syntax (no `&&`, `||`,
+  `??`), since 5.1 cannot parse the POSIX anchor at all.
+
+```external-contract
+source: https://docs.github.com/en/copilot/reference/hooks-configuration
+version: GitHub Copilot CLI 1.0.118 help text, live probes 2026-12-02
+evidence: empirical
+verified: 2026-12-02
+purpose: Copilot shell key selection plus hook cwd and env for twins
+reverify: tests/hooks/test_settings_powershell_twins.py
+```
