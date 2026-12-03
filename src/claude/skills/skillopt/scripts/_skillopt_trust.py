@@ -234,8 +234,13 @@ def probe_subset(result: JsonDict, gated: list[str]) -> list[str]:
     return keep
 
 
-def subset_fractions(result: JsonDict, subset: list[str]) -> dict[str, JsonDict]:
-    """Like `case_fractions`, but over the non-route deterministic graders only."""
+def subset_fractions(
+    result: JsonDict, subset: list[str], *, agent: bool = False
+) -> dict[str, JsonDict]:
+    """Like `case_fractions`, but over the non-route deterministic graders only.
+
+    With `agent`, the stats come from `taxonomy.agent_arm_stats`, as in `case_fractions`.
+    """
     out: dict[str, JsonDict] = {}
     for case in result.get("cases") or []:
         name = str(case.get("name"))
@@ -244,8 +249,14 @@ def subset_fractions(result: JsonDict, subset: list[str]) -> dict[str, JsonDict]
         graders = [g for g in case.get("graders") or [] if isinstance(g, dict)]
         graders = [g for g in graders if not route_only(g)]
         runs = (case.get("arms") or {}).get("with") or []
-        expected = taxonomy.expected_deterministic(graders, runs)
-        stats = taxonomy.case_arm_stats(runs, expected)
+        if agent:
+            limit = case.get("timeoutSeconds")
+            timeout = float(limit) if isinstance(limit, (int, float)) else None
+            expected = taxonomy.declared_deterministic(graders)
+            stats = taxonomy.agent_arm_stats(runs, expected, timeout)
+        else:
+            expected = taxonomy.expected_deterministic(graders, runs)
+            stats = taxonomy.case_arm_stats(runs, expected)
         stats["fraction"] = stats["passes"] / stats["scored"] if stats["scored"] else None
         out[name] = stats
     return out
@@ -256,21 +267,27 @@ def mechanism_probe(
     baseline_b: JsonDict,
     probe: JsonDict,
     gated: list[str],
+    *,
+    agent: bool = False,
 ) -> JsonDict:
     """With-skill must beat the no-skill scratch copy by more than a subset floor.
 
     `baseline_a` and `baseline_b` are two unchanged-baseline results; `probe` is
     the result against the scratch plugin without the skill. All three score the
     same frozen subset, which excludes route and forbidden-route graders. An empty
-    subset or fewer than two valid pairs refuses the probe.
+    subset or fewer than two valid pairs refuses the probe. With `agent`, the agent
+    scoring rules apply, and a refusal or unknown run in any of the three refuses it.
     """
     subset = probe_subset(baseline_a, gated)
     if not subset:
         return {"passed": False, "refused": True, "reason": "empty non-route subset"}
-    a, b, p = (subset_fractions(r, subset) for r in (baseline_a, baseline_b, probe))
+    a, b, p = (subset_fractions(r, subset, agent=agent) for r in (baseline_a, baseline_b, probe))
     both = [c for c in subset if a.get(c, {}).get("fraction") is not None
             and p.get(c, {}).get("fraction") is not None]  # fmt: skip
-    floor = noise_floor(a, b, subset, subset)
+    floor = agent_floor(a, b, subset, subset) if agent else noise_floor(a, b, subset, subset)
+    held = sorted(c for c in subset if c in p and p[c].get("inconclusive"))
+    if held:
+        floor = {**floor, "valid": False, "reason": f"{len(held)} probe case(s) are inconclusive"}
     if not floor["valid"] or not both:
         return {
             "passed": False,

@@ -419,6 +419,37 @@ def test_agent_floor_refuses_an_inconclusive_case() -> None:
     _same(ok["valid"], want=True)
 
 
+def _agent_probe_sample(cls: str, passed: bool) -> dict[str, Any]:
+    route = {"name": "route", "type": "tool_used", "tool": "Skill"}
+    cases = [
+        case(name, [_stored(cls, {"det": passed})] * 3, types={"det": "regex"})
+        for name in ("c1", "c2", "c3", "c4")
+    ]
+    return result([{**c, "graders": [*c["graders"], route]} for c in cases])
+
+
+def test_agent_probe_never_scores_a_refusal_as_a_drop() -> None:
+    gated = ["c1", "c2", "c3", "c4"]
+    base = _agent_probe_sample("genuine", passed=True)
+    refused = _agent_probe_sample("refusal", passed=False)
+    skill = tr.mechanism_probe(base, base, refused, gated)
+    _same((skill["passed"], skill["drop"]), (True, 1.0))
+    agent = tr.mechanism_probe(base, base, refused, gated, agent=True)
+    _same((agent["passed"], agent["refused"]), (False, True))
+    _same("inconclusive" in agent["reason"], want=True)
+
+
+def test_agent_probe_scores_genuine_failures() -> None:
+    gated = ["c1", "c2", "c3", "c4"]
+    base = _agent_probe_sample("genuine", passed=True)
+    failed = _agent_probe_sample("genuine", passed=False)
+    report = tr.mechanism_probe(base, base, failed, gated, agent=True)
+    _same((report["passed"], report["drop"]), (True, 1.0))
+    held = _agent_probe_sample("unknown", passed=True)
+    blocked = tr.mechanism_probe(base, held, failed, gated, agent=True)
+    _same((blocked["passed"], blocked["refused"]), (False, True))
+
+
 def _write(path: Path, value: Json) -> str:
     path.write_text(json.dumps(value), encoding="utf-8")
     return str(path)
@@ -450,14 +481,18 @@ def test_cli_floor_and_taxonomy_agent_flags(
     _same(report["classes"]["unknown"], 3)
 
 
-@pytest.mark.parametrize("record", [True, False])
-def test_store_records_classes_only_on_request(tmp_path: Path, *, record: bool) -> None:
+def test_the_skill_run_stores_no_class(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Only the agent runner, behind the owner-read guard, records classes."""
     trace = write_trace(tmp_path / "t.jsonl", model=None, tools=1, text="Done.")
     outcome = SimpleNamespace(
         result=result([case("c", [run({"g1": True}, trace=trace)])]), partial=False
     )
-    args = SimpleNamespace(work_dir=str(tmp_path), record_classes=record)
-    stored = store_aggregate(args, outcome, tmp_path, None)
+    stored = store_aggregate(SimpleNamespace(work_dir=str(tmp_path)), outcome, tmp_path, None)
     runs = _with_runs(json.loads(stored.read_text(encoding="utf-8")))
-    _same(runs[0].get(KEY), tx.GENUINE if record else None)
+    _same(runs[0].get(KEY), None)
     _same(runs[0]["tracePath"], "t.jsonl")
+    with pytest.raises(SystemExit):
+        skillopt.main(["run", "--record-classes"])
+    err = capsys.readouterr().err
+    if "unrecognized arguments: --record-classes" not in err:
+        pytest.fail(f"the removed flag was not refused: {err!r}")

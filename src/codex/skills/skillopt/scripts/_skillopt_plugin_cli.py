@@ -150,10 +150,6 @@ def _store_aggregate(
 ) -> Path:
     """Write the normalized aggregate with the abort flag and the verified corpus identity."""
     stored = Path(args.work_dir) / "aggregate-result.json"
-    if args.record_classes:
-        taxonomy.annotate_classes(
-            outcome.result
-        )  # traces are local now; the stored class outlives them
     document = normalize_aggregate(outcome.result, root)
     document[PARTIAL_KEY] = bool(outcome.partial)
     if manifest is not None:
@@ -227,9 +223,7 @@ def cmd_run_plugin(args: argparse.Namespace) -> int:
         "cost": outcome.cost,
         "headline_ok": headline["ok"],
         "headline_mismatches": headline["mismatches"],
-        "classes": taxonomy.summarize(
-            trust.case_fractions(outcome.result, agent=args.record_classes)
-        ),
+        "classes": taxonomy.summarize(trust.case_fractions(outcome.result)),
     }
     _emit(summary)
     if outcome.partial:
@@ -258,11 +252,6 @@ def add_plugin_run_args(parser: argparse.ArgumentParser) -> None:
     g.add_argument("--projected-usd", type=float)
     g.add_argument("--planned-runs", type=int, help="runs to project from the ledger mean")
     g.add_argument("--expect-claude-version")
-    g.add_argument(
-        "--record-classes",
-        action="store_true",
-        help="store each run class in the aggregate (agent evidence)",
-    )
 
 
 # --------------------------------------------------------------------------- #
@@ -315,6 +304,7 @@ def _cmd_trust(args: argparse.Namespace) -> int:
             _load_aggregate(args.sample_b),
             _load_aggregate(args.probe),
             _gated(args, manifest),
+            agent=args.agent,
         )
         _emit(report)
         return 0 if report["passed"] else EXIT_LOGIC
@@ -414,7 +404,9 @@ def add_plugin_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     p.add_argument("--gated")
     p.add_argument("--pinned-model")
     p.add_argument("--regression-only", action="store_true", help="floor uses all gated cases")
-    p.add_argument("--agent", action="store_true", help="floor uses the agent scoring rules")
+    p.add_argument(
+        "--agent", action="store_true", help="floor and probe use the agent scoring rules"
+    )
     p.set_defaults(func=_cmd_trust)
 
     p = sub.add_parser("taxonomy", help="count runs by failure class")

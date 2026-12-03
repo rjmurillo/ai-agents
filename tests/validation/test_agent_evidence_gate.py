@@ -124,6 +124,18 @@ def test_a_refusal_or_unknown_is_inconclusive_despite_a_full_eligible_score(
     _expect_fail(*_run(repo, capsys), finding)
 
 
+def test_a_near_miss_candidate_reports_agent_findings(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _edit_agent(repo, EDITED)
+    cand: Any = _agg(1, extra=_extra("refusal"))
+    cand["cases"] = cand["cases"][1:]
+    _evidence(repo, cand)
+    code, out = _run(repo, capsys)
+    _expect_fail(code, out, "no whole-corpus candidate pass holds the head agent file")
+    _expect_fail(code, out, "pass c: case verdict-S2 is inconclusive")
+
+
 def test_gate_stats_treat_a_missing_class_as_unknown(repo: Path) -> None:
     tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
     stats, problems = receipt_mod.aggregate_stats(_legacy(_agg(1)), AGENT, tree, agent=True)
@@ -180,3 +192,9 @@ def test_trust_and_gate_agree(repo: Path) -> None:
         pytest.fail(f"fixture did not vary: {gate}")
     if len([p for p in problems if "inconclusive" in p]) != INCONCLUSIVE_FINDINGS:
         pytest.fail(f"expected 8 inconclusive findings: {problems}")
+
+
+def test_the_gate_and_the_adapter_name_the_same_deterministic_types() -> None:
+    taxonomy = importlib.import_module("_skillopt_taxonomy")
+    if cases_mod.DETERMINISTIC != taxonomy.DETERMINISTIC_TYPES:
+        pytest.fail(f"{sorted(cases_mod.DETERMINISTIC)} != {sorted(taxonomy.DETERMINISTIC_TYPES)}")

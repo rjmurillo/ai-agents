@@ -5,14 +5,11 @@ Pure: reads parsed JSON and returns findings; it calls neither git nor a model.
 :func:`verify_passes`. The contract is ADR-057 Amendment 2026-11-28 items 3, 5
 and 6, and ADR-087 amendment item 2.
 
-The skillopt adapter (PR B, ``src/claude/skills/skillopt/scripts/``) writes one
-receipt per pass, beside the raw ``aggregate-result.json`` it binds with
-``aggregate_sha256``. This module imports that adapter's own functions, so the
-writer and the gate share one implementation: ``check_receipt`` (shape and
-aggregate binding), ``case_arm_stats`` (run classes, scored runs, passes) and
-``verdict_pass`` (the first-whole-corpus-pass rule). The receipt carries no
-pass order; the repository takes it from the commit that first added each
-receipt, then from the pass directory name.
+The skillopt adapter (``src/claude/skills/skillopt/scripts/``) writes one receipt per pass,
+beside the ``aggregate-result.json`` it binds with ``aggregate_sha256``. The gate imports the
+adapter's ``check_receipt``, ``case_arm_stats``, ``agent_arm_stats`` and ``verdict_pass``, so
+writer and gate share one implementation. Pass order comes from the commit that first added
+each receipt, then from the pass directory name.
 
 Stored aggregates are the host ``claude plugin eval --json`` result (schema "1",
 CLI 2.1.332). Formulas the gate fixes, because the host leaves them open:
@@ -376,6 +373,11 @@ def _trust_findings(receipt: dict[str, Any], where: str) -> list[str]:
     return problems
 
 
+def _scoring(expected: Expected) -> dict[str, bool]:
+    security = expected.agent and expected.tree.tier == "security"
+    return {"strict_scoring": security, "agent": expected.agent}
+
+
 def _near_miss_findings(
     history: list[Record], expected: Expected, baseline: Record | None, deciding: Record | None
 ) -> list[str]:
@@ -385,6 +387,7 @@ def _near_miss_findings(
         Structural findings, prefixed by the pass name.
     """
     problems: list[str] = []
+    options = _scoring(expected)
     for kind, tree_hash, found in (
         ("baseline", expected.base_tree_key, baseline),
         ("candidate", expected.tree_key, deciding),
@@ -398,7 +401,7 @@ def _near_miss_findings(
             None,
         )
         if near is not None:
-            issues = aggregate_stats(near.aggregate, expected.skill, expected.tree)[1]
+            issues = aggregate_stats(near.aggregate, expected.skill, expected.tree, **options)[1]
             problems += [f"pass {near.name}: {i}" for i in issues]
     return problems
 
@@ -475,14 +478,13 @@ def verify_passes(
     problems += _trust_findings(d.receipt, f"pass {d.name}")
     problems += comparable_findings(b, d, agent=expected.agent)
     security = tree.tier == "security"
-    strict_scoring = expected.agent and security
-    options = {"strict_scoring": strict_scoring, "agent": expected.agent}
+    options = _scoring(expected)
     before, issues_b = aggregate_stats(b.aggregate, skill, tree, **options)
     after, issues_d = aggregate_stats(d.aggregate, skill, tree, **options)
     problems += [f"pass {b.name}: {i}" for i in issues_b] + [
         f"pass {d.name}: {i}" for i in issues_d
     ]
-    if strict_scoring:
+    if options["strict_scoring"]:
         problems += [
             f"security tier has non-genuine runs in {side}: {c}"
             for side, stats in (("baseline", before), ("candidate", after))

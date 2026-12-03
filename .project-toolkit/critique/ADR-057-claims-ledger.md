@@ -117,7 +117,7 @@ Checked against the working tree on 2026-12-01, branch `t3/agent-corpus-plugin-e
 | # | Claim | Kind | Check | Result |
 |---|---|---|---|---|
 | 1 | The spec defers agent corpora with the trigger "after C2 shows the noise floor on skills". | quote | `sed -n 352p .project-toolkit/specs/SPEC-plugin-eval-migration.md` | Line 352 holds the Deferred item with that trigger. VERIFIED |
-| 2 | `JUDGE_PATHS` starts at `check_skill_rewrite_evidence.py:266`. | path | `sed -n 266p scripts/validation/check_skill_rewrite_evidence.py` | `JUDGE_PATHS = (`. VERIFIED |
+| 2 | `JUDGE_PATHS` starts at `check_skill_rewrite_evidence.py:268`. | path | `sed -n 268p scripts/validation/check_skill_rewrite_evidence.py` | `JUDGE_PATHS = (`. VERIFIED (line 266 on 2026-12-02; re-read at line 268 on 2026-12-03) |
 | 3 | 119 cases for 11 agents at 53e65aae06. | count | `git ls-tree -r --name-only 53e65aae06 evals/agents`, count `verdict-*/prompt.md` and distinct agents | 119 cases, 11 agents. VERIFIED |
 | 4 | 5 agents are under 8 cases: code-simplifier 2, pr-test-analyzer 2, silent-failure-hunter 3, analyst 4, architect 5. | count | same listing, per agent | 2, 2, 3, 4, 5. VERIFIED |
 | 5 | The 14 source files moved to `evals/_archive/agent-scenarios-v1/`, none left in `tests/evals/`. | count | `git ls-tree` of both directories at 53e65aae06 | 14 archived, 0 left. VERIFIED |
@@ -147,7 +147,7 @@ Round 2 revision, 2026-12-01 (after round 2 of `.project-toolkit/critique/ADR-05
 
 | # | Claim | Kind | Check | Result |
 |---|---|---|---|---|
-| 20 | The runner copies the whole agent tree into the staged root (`evals/agents/run.py:157`), and no tracked file under an agent tree is outside the 464 bound paths at 53e65aae06. | behavior, count | read `evals/agents/run.py:153-158`; `git ls-files evals/agents` filtered to agent trees, minus the 464-path pattern, counted | `shutil.copytree(source, cases / agent)` at line 157 (139 at 53e65aae06); 0 extra files. VERIFIED |
+| 20 | The runner copies the whole agent tree into the staged root (`evals/agents/run.py:163`), and no tracked file under an agent tree is outside the 464 bound paths at 53e65aae06. | behavior, count | read `evals/agents/run.py:159-164`; `git ls-files evals/agents` filtered to agent trees, minus the 464-path pattern, counted | `shutil.copytree(source, cases / agent)` at line 163 on 2026-12-03 (157 on 2026-12-02, 139 at 53e65aae06); 0 extra files. VERIFIED |
 
 ## Amendment 2026-12-02 (agent evidence safety and provenance)
 
