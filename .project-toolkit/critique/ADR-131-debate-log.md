@@ -77,7 +77,7 @@ The orchestrator applied each round 2 fix after it checked the facts:
 
 ## Post-Debate Edits (2026-12-03, PR #7961 review)
 
-Six PR review findings, each checked against the cited source at `d7cb0515ea` (2026-12-01). All six held. The edits do not change a Decision, a CutList row, or the status.
+Six PR review findings, each checked against the cited source at `d7cb0515ea` (2026-12-01). All six held. The edits change no CutList row and no status. They amend rules in Decisions 2, 4, and 7 as listed below.
 
 | Finding | Evidence | Edit |
 |---|---|---|
@@ -88,7 +88,7 @@ Six PR review findings, each checked against the cited source at `d7cb0515ea` (2
 | CutList cited an internal session locator | AGENTS.md Never list: internal refs | Decision 5: locator removed |
 | Security review skipped shorten | Spec Security section: every Disposition other than keep | Decision 2 item 5 applies to every non-keep Disposition |
 
-Panel re-run: not run. These edits align the record with its cited sources and add no gate.
+Review of these edits: one critic pass on 2026-12-03 (verdict NEEDS_REVISION, four issues). All four applied: the move-to-pack table row now matches the move-to-pack rule; the debt before arm names the shorten-batch confound; the `pr` predecessor baseline states that `check_skill_rewrite_evidence.py` has no shape for it and the fold PR owns the gap; this entry lists the amended Decisions. No architect pass ran on these edits. They add no gate and change no executable file.
 
 Format edit: the move-to-pack rule and the Decision 7 rename bullet are split into separate lines, so the pre-PR Citation Freshness check reads each citation with its own anchors. No content change.
 
