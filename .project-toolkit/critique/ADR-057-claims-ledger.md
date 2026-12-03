@@ -148,3 +148,14 @@ Round 2 revision, 2026-12-01 (after round 2 of `.project-toolkit/critique/ADR-05
 | # | Claim | Kind | Check | Result |
 |---|---|---|---|---|
 | 20 | The runner copies the whole agent tree into the staged root (`evals/agents/run.py:157`), and no tracked file under an agent tree is outside the 464 bound paths at 53e65aae06. | behavior, count | read `evals/agents/run.py:153-158`; `git ls-files evals/agents` filtered to agent trees, minus the 464-path pattern, counted | `shutil.copytree(source, cases / agent)` at line 157 (139 at 53e65aae06); 0 extra files. VERIFIED |
+
+## Amendment 2026-12-02 (agent evidence safety and provenance)
+
+| Claim | Kind | Check | Result |
+|---|---|---|---|
+| The existing amendment retains schema 2 and the hand-built aggregate limit. | behavior | Read item 3 of the 2026-12-01 amendment and the 2026-11-28 item 6 in ADR-057. | VERIFIED. Both provisions are explicit. |
+| The November 28 amendment counts refusals as failures. | quote | Read the run-classes paragraph in the 2026-11-28 amendment, item 3. | VERIFIED. The text says a refusal counts as failed on both sides. |
+| A2 review at `8d1fe7ab92` (2026-12-02) reports model identity, stored classification, and trust/gate scoring gaps. | behavior | Read the independent specification review result in the A2 session. | VERIFIED, review findings, not a claim that any change has passed. |
+| The owner approved the expanded scope and revised refusal policy on 2026-12-02. | behavior | Owner answers to decisions D1 and D2 in the A2 session. | VERIFIED, user-stated decision. |
+
+The new Decision items specify intended behavior, not current implementation claims.
