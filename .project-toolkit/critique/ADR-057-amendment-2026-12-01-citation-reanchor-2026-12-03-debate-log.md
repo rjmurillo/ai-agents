@@ -34,7 +34,7 @@ Both seats read the cited lines at branch head `7a5f4861a7` and at `origin/main`
 ### P2 items (documented, not changed)
 
 - `.project-toolkit/critique/ADR-057-claims-ledger.md:104`, in the section read on 2026-11-28, names `_JUDGE_PATHS`. That section is a dated reading, so it stays as written.
-- Amendment item 4 (line 12) names three judge paths PR A2 adds. The branch also adds `evals/agents/run_aggregate.py` and `evals/agents/run_guards.py`. The sentence does not claim a full list, and the comment above `JUDGE_PATHS` sets the rule ("any module the check or runner imports"). A change to that text is a decision edit, outside a citation-only debate.
+- Amendment item 4 (line 12) names three judge paths PR A2 adds. The branch also makes the two other agent runner modules judge paths. The sentence does not claim a full list, and the comment above the judge path tuple sets the rule ("any module the check or runner imports"). A change to that text is a decision edit, outside a citation-only debate.
 - `ADR-057-debate-log-6.md` cites `run.py:140`. A closed debate log records its own date, so it stays as written.
 
 ### Agent Positions
