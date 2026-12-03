@@ -15,6 +15,13 @@ from those fields and the trace, per ADR-057 Amendment 2026-11-28 item 3:
 `harness_or_serving`, and `grader_error` are unscored: they reduce n and never
 count as a pass or a fail.
 
+Agent evidence (ADR-057 Amendment 2026-12-02 items 3 to 5) differs. The class is
+stored in the aggregate under `skilloptClass` while the traces are local. A
+reader without traces trusts a stored `genuine` or `refusal` only when the run
+fields also classify as genuine; any other stored value, or none, is `unknown`.
+Only genuine runs are scored. A refusal is neither a pass nor a fail, and a
+refusal or an unknown makes the case inconclusive.
+
 Trace shape is UNCONFIRMED on host 2.1.332: the reader below accepts JSON lines,
 looks for a `model` field and `tool_use` blocks, and degrades to "unknown" on
 anything else. It never raises on a malformed trace.
@@ -35,6 +42,8 @@ HARNESS = "harness_or_serving"
 REFUSAL = "refusal"
 GRADER_ERROR = "grader_error"
 CLASSES = (GENUINE, TIMEOUT, HARNESS, REFUSAL, GRADER_ERROR)
+UNKNOWN = "unknown"
+CLASS_KEY = "skilloptClass"
 
 # Classes that carry no pass or fail verdict.
 UNSCORED = frozenset({TIMEOUT, HARNESS, GRADER_ERROR})
@@ -213,4 +222,100 @@ def summarize(stats_by_case: dict[str, dict[str, Any]]) -> dict[str, int]:
     total: Counter[str] = Counter({c: 0 for c in CLASSES})
     for stats in stats_by_case.values():
         total.update(stats["classes"])
-    return {c: total[c] for c in CLASSES}
+    return {c: total[c] for c in (*CLASSES, UNKNOWN) if c in CLASSES or total[c]}
+
+
+def declared_deterministic(case_graders: list[dict[str, Any]]) -> set[str]:
+    """Names of the case's declared deterministic graders outside the with-only arm."""
+    return {
+        g["name"]
+        for g in case_graders
+        if isinstance(g, dict)
+        and g.get("type") in DETERMINISTIC_TYPES
+        and isinstance(g.get("name"), str)
+        and g["name"]
+        and g.get("arm") != "with"
+    }
+
+
+def explicit_scoring(graders: Any, expected: set[str]) -> bool:
+    """True when every grader has a unique name and each expected one is scored with a boolean."""
+    if not isinstance(graders, list):
+        return False
+    named = [g for g in graders if isinstance(g, dict) and isinstance(g.get("name"), str)]
+    names = [g["name"] for g in named if g["name"]]
+    explicit = {
+        g["name"]
+        for g in named
+        if g.get("scored") is True and not g.get("withOnly") and isinstance(g.get("passed"), bool)
+    }
+    return len(names) == len(graders) == len(set(names)) and expected <= explicit
+
+
+def annotate_classes(result: dict[str, Any]) -> dict[str, Any]:
+    """Store the class of each with-arm run under CLASS_KEY, read from the local trace.
+
+    Call it before the aggregate is normalized and hashed. The traces stay out of git.
+    """
+    for case in result.get("cases") or []:
+        runs = (case.get("arms") or {}).get("with") or []
+        expected = declared_deterministic(case.get("graders") or [])
+        timeout = case.get("timeoutSeconds")
+        limit = float(timeout) if isinstance(timeout, (int, float)) else None
+        for run in runs:
+            if isinstance(run, dict):
+                trace = read_trace(run.get("tracePath"))
+                run[CLASS_KEY] = agent_structural_class(run, expected, limit, trace)
+    return result
+
+
+def agent_structural_class(
+    run: Any, expected: set[str], timeout_seconds: float | None, trace: TraceInfo = NO_TRACE
+) -> str:
+    """Class from the run fields with explicit scoring; invalid scoring is a grader error."""
+    if not isinstance(run, dict):
+        return GRADER_ERROR
+    if not explicit_scoring(run.get("graders"), expected):
+        run = dict(run, graders=[])
+    return classify_run(run, expected, timeout_seconds, trace)
+
+
+def agent_run_class(run: Any, expected: set[str], timeout_seconds: float | None = None) -> str:
+    """Class of one stored agent run without its trace. See the module docstring."""
+    structural = agent_structural_class(run, expected, timeout_seconds)
+    if structural != GENUINE:
+        return structural
+    stored = run.get(CLASS_KEY)
+    return stored if stored in (GENUINE, REFUSAL) else UNKNOWN
+
+
+def agent_arm_stats(
+    runs: list[Any], expected: set[str], timeout_seconds: float | None = None
+) -> dict[str, Any]:
+    """Counts of one agent case arm: attempted, eligible, refused, unknown, other unscored.
+
+    `scored` equals `eligible`: the genuine runs. `inconclusive` is true when any run is a
+    refusal or unknown. `explicit` is true when every run carries explicit scoring.
+    """
+    classes: Counter[str] = Counter()
+    passes = 0
+    for run in runs:
+        cls = agent_run_class(run, expected, timeout_seconds)
+        classes[cls] += 1
+        if cls == GENUINE:
+            passes += 1 if run_passed(run, expected) else 0
+    eligible, refused, unknown = classes[GENUINE], classes[REFUSAL], classes[UNKNOWN]
+    return {
+        "classes": dict(classes),
+        "scored": eligible,
+        "passes": passes,
+        "attempted": len(runs),
+        "eligible": eligible,
+        "refused": refused,
+        "unknown": unknown,
+        "unscored": len(runs) - eligible - refused - unknown,
+        "inconclusive": bool(refused or unknown),
+        "explicit": all(
+            isinstance(r, dict) and explicit_scoring(r.get("graders"), expected) for r in runs
+        ),
+    }

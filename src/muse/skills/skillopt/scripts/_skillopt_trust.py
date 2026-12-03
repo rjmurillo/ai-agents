@@ -27,8 +27,10 @@ from _skillopt_taxonomy import (
     DETERMINISTIC_TYPES,
     NO_TRACE,
     UNSCORED,
+    agent_arm_stats,
     case_arm_stats,
     classify_run,
+    declared_deterministic,
     expected_deterministic,
     read_trace,
     run_passed,
@@ -108,20 +110,32 @@ def headline_check(result: dict[str, Any]) -> dict[str, Any]:
 # Per-case fractions and noise floor
 # --------------------------------------------------------------------------- #
 def case_fractions(
-    result: dict[str, Any], timeout_by_case: dict[str, float] | None = None
+    result: dict[str, Any],
+    timeout_by_case: dict[str, float] | None = None,
+    *,
+    agent: bool = False,
 ) -> dict[str, dict[str, Any]]:
     """Per case in the with-skill arm: deterministic pass fraction, scored n, class counts.
 
     `fraction` is None when no run was scored: the case has no valid sample.
     A refusal counts as a failed scored run. Unscored classes reduce n.
+
+    With `agent`, the stats come from `agent_arm_stats`, the rules the repository gate
+    applies: declared graders, stored classes, the case `timeoutSeconds`, genuine runs only.
     """
     out: dict[str, dict[str, Any]] = {}
     for case in result.get("cases") or []:
         name = str(case.get("name"))
         runs = (case.get("arms") or {}).get("with") or []
-        expected = expected_deterministic(case.get("graders") or [], runs)
-        timeout = (timeout_by_case or {}).get(name)
-        stats = case_arm_stats(runs, expected, timeout)
+        if agent:
+            expected = declared_deterministic(case.get("graders") or [])
+            limit = case.get("timeoutSeconds")
+            timeout = float(limit) if isinstance(limit, (int, float)) else None
+            stats = agent_arm_stats(runs, expected, timeout)
+        else:
+            expected = expected_deterministic(case.get("graders") or [], runs)
+            timeout = (timeout_by_case or {}).get(name)
+            stats = case_arm_stats(runs, expected, timeout)
         stats["expected"] = sorted(expected)
         stats["fraction"] = stats["passes"] / stats["scored"] if stats["scored"] else None
         out[name] = stats
@@ -165,6 +179,25 @@ def noise_floor(
     t = t_critical(df)
     floor = max(t * s / math.sqrt(m), 1 / m)
     return {"valid": True, "floor": floor, "s": s, "m": m, "df": df, "t": t, "pairs": len(diffs)}
+
+
+def agent_floor(
+    sample_a: dict[str, dict[str, Any]],
+    sample_b: dict[str, dict[str, Any]],
+    gated: list[str],
+    sel: list[str],
+) -> dict[str, Any]:
+    """`noise_floor` over agent stats; a refusal or unknown in a gated case refuses the floor."""
+    report = noise_floor(sample_a, sample_b, gated, sel)
+    held = sorted(
+        {c for s in (sample_a, sample_b) for c in gated if s.get(c, {}).get("inconclusive")}
+    )
+    if held:
+        reason = (
+            f"{len(held)} gated case(s) hold a refusal or unknown run; the floor is inconclusive"
+        )
+        report = {**report, "valid": False, "reason": reason, "inconclusive": held}
+    return report
 
 
 def mean_fraction(sample: dict[str, dict[str, Any]], cases: list[str]) -> float | None:

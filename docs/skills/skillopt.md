@@ -76,7 +76,9 @@ Subcommands: `budget`, `apply`, `run`, `gate`, `pair-gate`, `efficiency-gate`, `
 
 For regression-only agent evidence, `trust floor --regression-only` uses every gated case for the noise-floor denominator. Without this flag, the check still needs gated `sel` cases.
 
-Agent receipt provenance checks require a nonempty served model. An unverified model must match the recorded `pinned_model` in the bound aggregate. `receipt-write --agent-file` and `receipt-check --agent` check this evidence. A matching fallback is an attestation, not proof of the served model.
+Agent receipt provenance checks require a nonempty served model. An unverified model must match the recorded `pinned_model` in the bound aggregate. `receipt-write --agent-file` and `receipt-check --agent` check this evidence, and also refuse an aggregate in which a with-arm run has no recorded class. A matching fallback is an attestation, not proof of the served model.
+
+Agent evidence stores each run class. Pass `run --record-classes` for an agent pass: it reads each local trace and writes the class to the run's `skilloptClass` field before the aggregate is normalized and hashed. The traces stay out of git. For an agent, only genuine runs are scored. A refusal counts as neither a pass nor a fail. A stored class that is missing, invalid, or that disagrees with the run fields is `unknown`. A refusal or an unknown run makes the case inconclusive, and the repository gate then refuses the pass, whatever the eligible score. `taxonomy --agent` reports the attempted, eligible, refused, unknown, and other unscored counts for each case. `trust floor --agent` scores by the same rules as the gate, and refuses the floor when a gated case is inconclusive. Skill evidence keeps the old rules: a refusal found in a trace counts as a failed run.
 
 **Nondeterministic scorer.** Set `"scorer": "nondeterministic"` in the manifest and rerun the byte-identical incumbent into `null_results.json`. Pass `--null-results`, `--incumbent-sha256`, and `--null-sha256` to `pair-gate`. A gain the no-op also produced is noise.
 

@@ -35,8 +35,9 @@ from _skillopt_plugin_eval import (
 )
 from _skillopt_plugin_eval import _read_lines as read_ledger
 from _skillopt_plugin_gate import CORPUS_KEY, PARTIAL_KEY
-from _skillopt_taxonomy import summarize
+from _skillopt_taxonomy import annotate_classes, summarize
 from _skillopt_trust import (
+    agent_floor,
     case_fractions,
     headline_check,
     mechanism_probe,
@@ -159,6 +160,8 @@ def _store_aggregate(
 ) -> Path:
     """Write the normalized aggregate with the abort flag and the verified corpus identity."""
     stored = Path(args.work_dir) / "aggregate-result.json"
+    if args.record_classes:
+        annotate_classes(outcome.result)  # traces are local now; the stored class outlives them
     document = normalize_aggregate(outcome.result, root)
     document[PARTIAL_KEY] = bool(outcome.partial)
     if manifest is not None:
@@ -232,7 +235,7 @@ def cmd_run_plugin(args: argparse.Namespace) -> int:
         "cost": outcome.cost,
         "headline_ok": headline["ok"],
         "headline_mismatches": headline["mismatches"],
-        "classes": summarize(case_fractions(outcome.result)),
+        "classes": summarize(case_fractions(outcome.result, agent=args.record_classes)),
     }
     _emit(summary)
     if outcome.partial:
@@ -261,6 +264,11 @@ def add_plugin_run_args(parser: argparse.ArgumentParser) -> None:
     g.add_argument("--projected-usd", type=float)
     g.add_argument("--planned-runs", type=int, help="runs to project from the ledger mean")
     g.add_argument("--expect-claude-version")
+    g.add_argument(
+        "--record-classes",
+        action="store_true",
+        help="store each run class in the aggregate (agent evidence)",
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -301,9 +309,9 @@ def _cmd_trust(args: argparse.Namespace) -> int:
         manifest = _manifest(args.manifest)
         gated = _gated(args, manifest)
         sel = gated if args.regression_only else (manifest.get("splits") or {}).get("sel") or []
-        a = case_fractions(_load_aggregate(args.sample_a))
-        b = case_fractions(_load_aggregate(args.sample_b))
-        report = noise_floor(a, b, gated, sel)
+        a = case_fractions(_load_aggregate(args.sample_a), agent=args.agent)
+        b = case_fractions(_load_aggregate(args.sample_b), agent=args.agent)
+        report = (agent_floor if args.agent else noise_floor)(a, b, gated, sel)
         _emit(report)
         return 0 if report["valid"] else EXIT_LOGIC
     if check == "probe":
@@ -333,8 +341,15 @@ def _cmd_trust(args: argparse.Namespace) -> int:
 
 
 def _cmd_taxonomy(args: argparse.Namespace) -> int:
-    stats = case_fractions(_load_aggregate(args.result))
-    _emit({"classes": summarize(stats), "cases": {k: v["classes"] for k, v in stats.items()}})
+    stats = case_fractions(_load_aggregate(args.result), agent=args.agent)
+    keys = ("attempted", "eligible", "refused", "unknown", "unscored", "inconclusive")
+    cases = {
+        k: {"classes": v["classes"], **{key: v[key] for key in keys}}
+        if args.agent
+        else v["classes"]
+        for k, v in stats.items()
+    }
+    _emit({"classes": summarize(stats), "cases": cases})
     return 0
 
 
@@ -405,10 +420,12 @@ def add_plugin_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     p.add_argument("--gated")
     p.add_argument("--pinned-model")
     p.add_argument("--regression-only", action="store_true", help="floor uses all gated cases")
+    p.add_argument("--agent", action="store_true", help="floor uses the agent scoring rules")
     p.set_defaults(func=_cmd_trust)
 
     p = sub.add_parser("taxonomy", help="count runs by failure class")
     p.add_argument("--result", required=True)
+    p.add_argument("--agent", action="store_true", help="agent classes and coverage counts")
     p.set_defaults(func=_cmd_taxonomy)
 
     p = sub.add_parser("traces", help="list trace paths for one split (sel refuses a proposer)")

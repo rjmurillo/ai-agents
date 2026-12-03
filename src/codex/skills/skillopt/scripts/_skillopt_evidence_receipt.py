@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from _skillopt_patching import SkillOptError
+from _skillopt_taxonomy import CLASS_KEY, CLASSES
 
 RECEIPT_SCHEMA = 2
 MAX_FIRST_PASSES = 3
@@ -191,6 +192,20 @@ def agent_model_findings(receipt: dict[str, Any], aggregate: dict[str, Any]) -> 
     return []
 
 
+def agent_class_findings(aggregate: dict[str, Any]) -> list[str]:
+    """Every with-arm run of agent evidence records its class (ADR-057 Amendment 2026-12-02)."""
+    runs = [
+        run
+        for case in aggregate.get("cases") or []
+        if isinstance(case, dict)
+        for run in (case.get("arms") or {}).get("with") or []
+    ]
+    missing = sum(1 for r in runs if not isinstance(r, dict) or r.get(CLASS_KEY) not in CLASSES)
+    if missing:
+        return [f"{missing} of {len(runs)} agent runs lack a recorded {CLASS_KEY}"]
+    return []
+
+
 def check_receipt(receipt: Any, aggregate: dict[str, Any], *, agent: bool = False) -> list[str]:
     """Shape check plus binding to the stored aggregate. Returns refusal reasons."""
     check_receipt_shape(receipt)
@@ -202,7 +217,7 @@ def check_receipt(receipt: Any, aggregate: dict[str, Any], *, agent: bool = Fals
     if receipt["served_model_verified"] is False and receipt["trust"].get("served_model_verified"):
         reasons.append("served_model_verified is false but the trust block claims verified")
     if agent:
-        reasons += agent_model_findings(receipt, aggregate)
+        reasons += agent_model_findings(receipt, aggregate) + agent_class_findings(aggregate)
     return reasons
 
 

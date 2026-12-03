@@ -56,7 +56,7 @@ if str(_SKILLOPT_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SKILLOPT_SCRIPTS))
 from _skillopt_evidence_receipt import check_receipt, verdict_pass  # noqa: E402
 from _skillopt_patching import SkillOptError  # noqa: E402
-from _skillopt_taxonomy import case_arm_stats  # noqa: E402
+from _skillopt_taxonomy import agent_arm_stats, case_arm_stats  # noqa: E402
 
 SCHEMA = 2
 MIN_GATED = 8
@@ -68,6 +68,7 @@ EPSILON = 1e-9
 TRUST_PASS_KEYS = (("floor", "valid"), ("probe", "passed"), ("oracle", "ok"))
 _SHA1 = re.compile(r"^[0-9a-f]{40}$")
 _IDENTITY_KEYS = ("cases_sha256", "split_fingerprint")
+_COUNTED = ("genuine", "refusal", "unknown")
 
 
 def required_passes(scored: int) -> int:
@@ -153,39 +154,13 @@ def _expected(tree: CaseTree, cid: str, runs: list[Any]) -> set[str]:
     return set(tree.expected_graders(cid)) - with_only
 
 
-def _explicit_scoring(graders: list[Record], expected: set[str]) -> bool:
-    names = [
-        g["name"]
-        for g in graders
-        if isinstance(g, dict) and isinstance(g.get("name"), str) and g["name"]
-    ]
-    return len(names) == len(graders) == len(set(names)) and expected <= {
-        g["name"]
-        for g in _scored_graders(graders)
-        if not g.get("withOnly") and _boolean_fields(g, ("passed",))
-    }
-
-
-def _agent_runs(runs: list[Any], expected: set[str]) -> tuple[list[Any], bool]:
-    valid = [
-        isinstance(run, dict)
-        and isinstance(run.get("graders"), list)
-        and _explicit_scoring(run["graders"], expected)
-        for run in runs
-    ]
-    normalized = [
-        run if ok else dict(run, graders=[]) if isinstance(run, dict) else {}
-        for run, ok in zip(runs, valid, strict=True)
-    ]
-    return normalized, all(valid)
-
-
 def aggregate_stats(
     agg: object, skill: str, tree: CaseTree, *, strict_scoring: bool = False, agent: bool = False
 ) -> tuple[dict[str, CaseStats], list[str]]:
     """Per gated case stats from one stored aggregate, and its structural findings.
 
-    Agent stats use declared graders. Invalid scoring is unscored, or a security-tier finding.
+    Agent stats come from the adapter's ``agent_arm_stats`` (ADR-057 Amendment 2026-12-02):
+    declared graders and stored classes. A refusal or unknown run is an inconclusive finding.
     """
     if not isinstance(agg, dict) or not isinstance(agg.get("cases"), list):
         return {}, ["aggregate is not a host result with a cases list"]
@@ -212,15 +187,19 @@ def aggregate_stats(
     stats = {}
     for c in tree.gated:
         runs, timeout = by_id.get(c, ([], None))
-        expected = (
-            set(tree.expected_graders(c)) if agent or strict_scoring else _expected(tree, c, runs)
-        )
-        if agent or strict_scoring:
-            runs, valid = _agent_runs(runs, expected)
-            if strict_scoring and not valid:
-                problems.append(f"case {c} lacks explicit deterministic scoring evidence")
-                runs = []
-        stats[c] = case_stats(runs, expected, timeout)
+        if not (agent or strict_scoring):
+            stats[c] = case_stats(runs, _expected(tree, c, runs), timeout)
+            continue
+        arm = agent_arm_stats(runs, set(tree.expected_graders(c)), timeout)
+        if strict_scoring and not arm["explicit"]:
+            problems.append(f"case {c} lacks explicit deterministic scoring evidence")
+        if arm["inconclusive"]:
+            problems.append(
+                f"case {c} is inconclusive: {arm['refused']} refused and {arm['unknown']} "
+                f"unknown of {arm['attempted']} runs; agent evidence cannot certify a pass"
+            )
+        classes = tuple(sorted(arm["classes"].items()))
+        stats[c] = CaseStats(arm["passes"], arm["eligible"], classes)
     return stats, problems
 
 
@@ -388,6 +367,26 @@ def _trust_findings(receipt: dict[str, Any], where: str) -> list[str]:
     return problems
 
 
+def _coverage(
+    report: Callable[[str], None],
+    skill: str,
+    sides: tuple[dict[str, CaseStats], dict[str, CaseStats]],
+    *,
+    fallback: bool,
+) -> None:
+    """Log attempted, eligible, refused, unknown, and other unscored runs per agent pass side."""
+    for side, stats in zip(("baseline", "candidate"), sides, strict=True):
+        n = {k: sum(dict(st.classes).get(k, 0) for st in stats.values()) for k in _COUNTED}
+        attempted = sum(sum(dict(st.classes).values()) for st in stats.values())
+        report(
+            f"agent {skill} {side}: {attempted} attempted, {n['genuine']} eligible, "
+            f"{n['refusal']} refused, {n['unknown']} unknown, "
+            f"{attempted - sum(n.values())} other unscored"
+        )
+    if fallback:
+        report(f"agent {skill}: unverified pinned-model fallback comparison")
+
+
 def verify_passes(
     passes: list[Pass],
     expected: Expected,
@@ -494,6 +493,7 @@ def verify_passes(
     required = SECURITY_RUNS if security else DEFAULT_RUNS
     problems += floor_findings(before, required)
     problems += compare(before, after, required, security)["reasons"]
-    if not problems and expected.agent and b.receipt["served_model_verified"] is False and report:
-        report(f"agent {skill}: unverified pinned-model fallback comparison")
+    if expected.agent and report:
+        fallback = not problems and b.receipt["served_model_verified"] is False
+        _coverage(report, skill, (before, after), fallback=fallback)
     return problems

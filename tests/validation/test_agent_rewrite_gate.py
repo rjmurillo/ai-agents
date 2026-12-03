@@ -53,6 +53,11 @@ def _write_cases(root: Path, n: int = 8) -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
+    return make_repo(tmp_path)
+
+
+def make_repo(tmp_path: Path) -> Path:
+    """A git repository on branch ``feature`` with two agents, a skill, and the qa cases."""
     root = tmp_path / "repo"
     root.mkdir()
     git(root, "init", "-q", "-b", "main")
@@ -73,7 +78,8 @@ def _agg(stamp: int = 0, runs: int = 3, *, extra: Json | None = None) -> dict[st
         "graders": [
             {"name": "rx", "passed": True, "weight": 1, "scored": True},
             {"name": "judge", "passed": True, "weight": 1, "scored": True},
-        ]
+        ],
+        "skilloptClass": "genuine",
     }
     cases: list[Json] = [
         {
@@ -255,9 +261,12 @@ def test_security_agent_requires_genuine_runs(
     _edit_agent(repo, EDITED)
     grade: Json = {"name": "rx", "passed": True, "weight": 1, "scored": True}
     extras: dict[str, Json] = {
-        "aborted": {"aborted": True, "graders": [grade]},
-        "unscored": {"graders": [{"name": "rx", "passed": True, "weight": 1}]},
-        "duplicate": {"graders": [grade, grade]},
+        "aborted": {"aborted": True, "graders": [grade], "skilloptClass": "timeout"},
+        "unscored": {
+            "graders": [{"name": "rx", "passed": True, "weight": 1}],
+            "skilloptClass": "grader_error",
+        },
+        "duplicate": {"graders": [grade, grade], "skilloptClass": "grader_error"},
     }
     extra = extras[extra_kind]
     for name, kind, surface in (

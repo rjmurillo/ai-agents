@@ -1,0 +1,170 @@
+"""The repository gate on agent evidence safety (ADR-057 Amendment 2026-12-02 item 6).
+
+Synthetic, offline negative controls never certify a pass: an aggregate without recorded
+classes, a refusal, a stored class the run fields contradict, too few eligible runs, a
+receipt that claims a review, and a security-tier refusal. Trust and the gate agree.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+from pathlib import Path
+
+import pytest
+
+from tests.validation.skill_rewrite_helpers import cases_mod, commit, skills_mod, write
+from tests.validation.test_agent_rewrite_gate import (
+    AGENT,
+    CASES,
+    EDITED,
+    Json,
+    _agg,
+    _edit_agent,
+    _receipt,
+    _run,
+    _surface_of,
+    _write_pass,
+    make_repo,
+)
+
+receipt_mod = importlib.import_module("skill_rewrite_receipt")
+trust = importlib.import_module("_skillopt_trust")
+GRADE: Json = {"name": "rx", "passed": True, "weight": 1, "scored": True}
+JUDGE_GRADE: Json = {"name": "judge", "passed": True, "weight": 1, "scored": True}
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    return make_repo(tmp_path)
+
+
+def _extra(cls: Json | None, **fields: Json) -> Json:
+    run: dict[str, Json] = {"graders": [GRADE, JUDGE_GRADE], **fields}
+    if cls is not None:
+        run["skilloptClass"] = cls
+    return run
+
+
+def _legacy(agg: dict[str, Json]) -> dict[str, Json]:
+    text = json.dumps(agg).replace(', "skilloptClass": "genuine"', "")
+    return json.loads(text)
+
+
+def _evidence(
+    root: Path, cand: dict[str, Json], *, base: dict[str, Json] | None = None, **over: Json
+) -> None:
+    base = base or _agg(0)
+    _write_pass(root, "b", base, _receipt(root, base, "baseline", _surface_of("qa agent\n")))
+    receipt = _receipt(root, cand, "candidate", _surface_of(EDITED))
+    receipt.update(over)
+    _write_pass(root, "c", cand, receipt)
+    commit(root, "synthetic evidence")
+
+
+def _expect_fail(code: int, out: str, finding: str) -> None:
+    if code != 1 or finding not in out:
+        pytest.fail(f"exit {code}, wanted {finding!r}\n{out}")
+
+
+def test_genuine_evidence_passes_and_reports_coverage(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _edit_agent(repo, EDITED)
+    _evidence(repo, _agg(1))
+    code, out = _run(repo, capsys)
+    if (
+        code != 0
+        or "candidate: 24 attempted, 24 eligible, 0 refused, 0 unknown, 0 other" not in out
+    ):
+        pytest.fail(f"exit {code}\n{out}")
+
+
+@pytest.mark.parametrize(
+    ("side", "cls"),
+    [("baseline", None), ("candidate", None), ("candidate", "bogus")],
+)
+def test_aggregate_without_recorded_classes_cannot_certify(
+    repo: Path, capsys: pytest.CaptureFixture[str], side: str, cls: Json | None
+) -> None:
+    _edit_agent(repo, EDITED)
+    base, cand = _agg(0), _agg(1)
+    if cls is not None:
+        cand = _agg(1, extra=_extra(cls))
+    elif side == "baseline":
+        base = _legacy(base)
+    else:
+        cand = _legacy(cand)
+    _evidence(repo, cand, base=base)
+    _expect_fail(*_run(repo, capsys), "agent runs lack a recorded skilloptClass")
+
+
+@pytest.mark.parametrize(
+    ("cls", "finding"),
+    [
+        ("refusal", "1 refused and 0 unknown of 4 runs"),
+        ("timeout", "0 refused and 1 unknown of 4 runs"),
+        ("grader_error", "0 refused and 1 unknown of 4 runs"),
+    ],
+)
+def test_a_refusal_or_unknown_is_inconclusive_despite_a_full_eligible_score(
+    repo: Path, capsys: pytest.CaptureFixture[str], cls: Json, finding: str
+) -> None:
+    _edit_agent(repo, EDITED)
+    _evidence(repo, _agg(1, extra=_extra(cls)))
+    _expect_fail(*_run(repo, capsys), finding)
+
+
+def test_gate_stats_treat_a_missing_class_as_unknown(repo: Path) -> None:
+    tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
+    stats, problems = receipt_mod.aggregate_stats(_legacy(_agg(1)), AGENT, tree, agent=True)
+    if any(s.runs for s in stats.values()) or len(problems) != 8:
+        pytest.fail(f"a missing class was scored: {stats} {problems}")
+
+
+def test_a_review_claim_in_the_receipt_cannot_override_inconclusive(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _edit_agent(repo, EDITED)
+    claim: Json = {"verdict": "PASS", "review": "disputed classification accepted"}
+    _evidence(repo, _agg(1, extra=_extra("refusal")), gate=claim)
+    _expect_fail(*_run(repo, capsys), "agent evidence cannot certify a pass")
+
+
+def test_too_few_eligible_runs_fail(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _edit_agent(repo, EDITED)
+    cand = _agg(1, runs=2, extra=_extra("harness_or_serving", error="503"))
+    _evidence(repo, cand)
+    _expect_fail(*_run(repo, capsys), "scored fewer than 3 after runs")
+
+
+def test_a_security_tier_refusal_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    ids = [f"verdict-S{i}" for i in range(1, 9)]
+    write(repo, f"{CASES}/split.json", json.dumps({"tier": "security", "splits": {"all": ids}}))
+    commit(repo, "security tier")
+    _edit_agent(repo, EDITED)
+    _evidence(repo, _agg(1, 5, extra=_extra("refusal")), base=_agg(0, 5))
+    _expect_fail(*_run(repo, capsys), "security tier has non-genuine runs in candidate")
+
+
+def test_trust_and_gate_agree(repo: Path) -> None:
+    agg = _agg(1, extra=_extra("refusal"))
+    for c in agg["cases"]:
+        c["graders"] = [{"name": "rx", "type": "regex"}, {"name": "judge", "type": "llm"}]
+    agg["cases"][0]["arms"]["with"][0] = _extra("genuine") | {
+        "graders": [{**GRADE, "passed": False}, JUDGE_GRADE]
+    }
+    agg["cases"][1]["arms"]["with"].append(_extra("timeout", aborted=True))
+    tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
+    gate, problems = receipt_mod.aggregate_stats(agg, AGENT, tree, agent=True)
+    fractions = trust.case_fractions(agg, agent=True)
+    for cid, stats in gate.items():
+        mine = fractions[f"{AGENT}.{cid}"]
+        if (stats.passes, stats.runs) != (mine["passes"], mine["scored"]):
+            pytest.fail(f"{cid}: gate {stats} differs from trust {mine}")
+        if dict(stats.classes) != mine["classes"]:
+            pytest.fail(f"{cid}: classes differ: {stats.classes} and {mine['classes']}")
+    if gate["verdict-S1"].passes != 2 or gate["verdict-S2"].runs != 3:
+        pytest.fail(f"fixture did not vary: {gate}")
+    if len([p for p in problems if "inconclusive" in p]) != 8:
+        pytest.fail(f"expected 8 inconclusive findings: {problems}")
