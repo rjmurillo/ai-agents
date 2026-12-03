@@ -63,7 +63,7 @@ orchestrator (primary)"). The sharper instance is
 `templates/agents/pr-comment-responder.shared.md:216`, which instructs it to <!-- citation-freshness: ignore -- historical: templates/agents/pr-comment-responder.shared.md was removed in #7169 (2026-11-09); the record cites it as written on 2026-08-20, and the quoted text now lives at src/claude/skills/pr-comment-responder/references/coordinator-detail.md:23 -->
 "delegate directly to `implementer` (bypassing orchestrator) for efficiency".
 That contradicts the surviving prose this record relies on at
-`.agents/AGENT-SYSTEM.md:692`, `:876`, and `:1142`, which describe delegation
+`.agents/AGENT-SYSTEM.md:692`, `:876`, and `:1126`, which describe delegation
 as one-level-deep through the orchestrator. The retired section was the only
 document carrying that delegation-topology fact, which is why it is cited here
 rather than left to the Negative section alone.

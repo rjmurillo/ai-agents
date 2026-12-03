@@ -1043,31 +1043,15 @@ Do not create new ones; see `.claude/rules/session-logs.md`.
 
 ### 5.2 Memory Protocol
 
-All agents access memory via cloudmcp-manager tools:
+Agents access memory through the `memory` skill and the Serena memory tools.
+See section 2.6 and `.claude/skills/memory/SKILL.md`.
 
 ```text
 # Search for context (before work)
-mcp__cloudmcp-manager__memory-search_nodes
-Query: "[topic] [keywords]"
+memory-search skill, or mcp__serena__read_memory for a known memory name
 
 # Store learnings (after work)
-mcp__cloudmcp-manager__memory-add_observations
-{
-  "observations": [{
-    "entityName": "[Entity-Name]",
-    "contents": ["[Observation with source]"]
-  }]
-}
-
-# Create new entities
-mcp__cloudmcp-manager__memory-create_entities
-{
-  "entities": [{
-    "name": "[Entity-Name]",
-    "entityType": "[Type]",
-    "observations": ["[Initial observations]"]
-  }]
-}
+memory skill, or mcp__serena__write_memory for a direct write
 ```
 
 ### 5.3 Skill Persistence
