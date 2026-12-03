@@ -67,17 +67,36 @@ def _check(*, ok: bool, message: str) -> None:
         pytest.fail(message)
 
 
+def _subprocess_names(tree: ast.AST) -> tuple[set[str], set[str]]:
+    """Return the names bound to the subprocess module and to its launcher functions."""
+    modules: set[str] = set()
+    functions: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules |= {a.asname or a.name for a in node.names if a.name == "subprocess"}
+        elif isinstance(node, ast.ImportFrom) and node.module == "subprocess":
+            functions |= {a.asname or a.name for a in node.names if a.name in LAUNCHER_CALLS}
+    return modules, functions
+
+
 def _starts_subprocess(path: Path) -> bool:
-    """Return True when the file calls ``subprocess.run``, ``Popen``, or a sibling."""
+    """Return True when the file calls a subprocess launcher, however it imported it."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    return any(
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in LAUNCHER_CALLS
-        and isinstance(node.func.value, ast.Name)
-        and node.func.value.id == "subprocess"
-        for node in ast.walk(tree)
-    )
+    modules, functions = _subprocess_names(tree)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name) and func.id in functions:
+            return True
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr in LAUNCHER_CALLS
+            and isinstance(func.value, ast.Name)
+            and func.value.id in modules
+        ):
+            return True
+    return False
 
 
 def find_unlisted_launchers(root: Path) -> list[str]:
@@ -185,6 +204,25 @@ def test_scratch_launcher_without_env_is_reported(tmp_path: Path) -> None:
     _check(
         ok=found == ["tests/mutation/scratch_launcher.py"],
         message=f"expected only the scratch launcher, got {found}",
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from subprocess import run\n\nrun(['pytest'])\n",
+        "from subprocess import Popen as launch\n\nlaunch(['pytest'])\n",
+        "import subprocess as sp\n\nsp.check_output(['pytest'])\n",
+    ],
+)
+def test_scratch_launcher_with_aliased_import_is_reported(tmp_path: Path, source: str) -> None:
+    mutation_dir = tmp_path / "tests" / "mutation"
+    mutation_dir.mkdir(parents=True)
+    (mutation_dir / "aliased_launcher.py").write_text(source, encoding="utf-8")
+    found = find_unlisted_launchers(tmp_path)
+    _check(
+        ok=found == ["tests/mutation/aliased_launcher.py"],
+        message=f"aliased launcher not reported: {found}",
     )
 
 
