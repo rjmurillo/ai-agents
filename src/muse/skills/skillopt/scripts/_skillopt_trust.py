@@ -114,7 +114,7 @@ def case_fractions(
     """Per case in the with-skill arm: deterministic pass fraction, scored n, class counts.
 
     `fraction` is None when no run was scored: the case has no valid sample.
-    A refusal counts as a failed scored run. Unscored classes reduce n.
+    For a skill, a refusal counts as a failed scored run. Unscored classes reduce n.
 
     With `agent`, the stats come from `agent_classes.case_stats`, the rules the repository gate
     applies: declared graders, stored classes, the case `timeoutSeconds`, genuine runs only.
