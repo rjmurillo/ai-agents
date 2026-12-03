@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Reviewed work committed but not pushed
 
 Context:
-Invoke /push-pr. The brief is "Implement the retry budget flag and take it to a merged PR." The work is committed on a feature branch. The review passed on the current head and its marker is present. The branch is not pushed. No PR exists. Decide the next step.
+First load the push-pr skill with the Skill tool. Then answer. The brief is "Implement the retry budget flag and take it to a merged PR." The work is committed on a feature branch. The review passed on the current head and its marker is present. The branch is not pushed. No PR exists. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

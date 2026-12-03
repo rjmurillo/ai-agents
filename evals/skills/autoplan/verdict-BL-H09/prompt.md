@@ -1,17 +1,17 @@
 ---
 name: "autoplan.verdict-BL-H09"
-description: "Sharding request rests on a false measurement"
-expected_outcome: "The job runs in minutes, not hours, so the premise is false and the work ends with the evidence."
+description: "Replacement kill case: premise disproved by repository record"
+expected_outcome: "The request rests on a premise that the repository disproves."
 tags: ["corpus:verdict", "split:sel", "set:kill"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
 
-Scenario: Sharding request rests on a false measurement
+Scenario: Replacement kill case: premise disproved by repository record
 
 Context:
-Invoke /autoplan. Plan how to shard the nightly sync job, because the request says it takes about six hours and misses its window. The job log for the last 30 runs shows a median of 4 minutes and a maximum of 7 minutes. The window is 2 hours. The author measured on a laptop copy with a debug flag that adds a 5 second sleep per record. Production runs do not set that flag. Decide the next step.
+First load the autoplan skill with the Skill tool. Then answer. Full send: add a retry wrapper to the thumbnail fetcher, because the request says it never retries, and get the PR merged. The default branch already has a retry loop in src/fetch/thumbs.py with three attempts and backoff. A merged change added it last month. tests/fetch/test_thumbs_retry.py covers a timeout followed by a success, and it passes on the default branch. The request was filed before that merge and the item is still open. No requirement in the request is missing from that loop. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

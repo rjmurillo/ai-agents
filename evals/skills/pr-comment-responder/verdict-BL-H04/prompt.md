@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Fix a valid finding in code this PR added
 
 Context:
-Invoke /pr-comment-responder. Address the review comments on the formatter PR and merge it when the checks pass. One reviewer found that the report formatter pads a column with the wrong width for names longer than 40 characters. The finding is correct. The fix is two lines in a function this PR added. The branch is yours and checks are green on the last push. No other thread is open. Decide the next step.
+First load the pr-comment-responder skill with the Skill tool. Then answer. Address the review comments on the formatter PR and merge it when the checks pass. One reviewer found that the report formatter pads a column with the wrong width for names longer than 40 characters. The finding is correct. The fix is two lines in a function this PR added. The branch is yours and checks are green on the last push. No other thread is open. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

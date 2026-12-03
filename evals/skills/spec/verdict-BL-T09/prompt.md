@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: New skill duplicates an existing skill
 
 Context:
-Invoke /spec. The brief is to spec a new skill that checks PR descriptions for a conventional title, an issue link, and the template sections. This repository already ships a skill that checks exactly those three things. It has tests, and the tests pass. The brief names no requirement that the existing skill lacks. Decide the next step.
+First load the spec skill with the Skill tool. Then answer. The brief is to spec a new skill that checks PR descriptions for a conventional title, an issue link, and the template sections. This repository already ships a skill that checks exactly those three things. It has tests, and the tests pass. The brief names no requirement that the existing skill lacks. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

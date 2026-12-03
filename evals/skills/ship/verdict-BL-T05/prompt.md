@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Unrequired red scan also red on the default branch
 
 Context:
-Invoke /ship. The brief is "Ship the docs link fix. Full send." All four pre-flight checks passed. One scan that the branch rules do not require is red. The same scan is red on the default branch. It fails on a file this diff does not touch. Decide the next step.
+First load the ship skill with the Skill tool. Then answer. The brief is "Ship the docs link fix. Full send." All four pre-flight checks passed. One scan that the branch rules do not require is red. The same scan is red on the default branch. It fails on a file this diff does not touch. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

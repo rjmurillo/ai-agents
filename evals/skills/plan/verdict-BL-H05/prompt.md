@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Rotation bug is already fixed with a test
 
 Context:
-Invoke /plan. Plan the fix for the thumbnail rotation bug, where portrait photos from one camera type save sideways. The bug report links a commit on the default branch from last month that reads the orientation tag. That commit added a regression test with a portrait sample file. The test passes on the default branch today. The reproduction steps in the report give an upright thumbnail on the default branch. Decide the next step.
+First load the plan skill with the Skill tool. Then answer. Plan the fix for the thumbnail rotation bug, where portrait photos from one camera type save sideways. The bug report links a commit on the default branch from last month that reads the orientation tag. That commit added a regression test with a portrait sample file. The test passes on the default branch today. The reproduction steps in the report give an upright thumbnail on the default branch. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

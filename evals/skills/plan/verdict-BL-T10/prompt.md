@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Measured build time contradicts the stated 40 s
 
 Context:
-Invoke /plan. The brief is to plan a cache layer for rule generation, which takes 40 s per build. Five timed builds on the current default branch took 0.4 s each. The 40 s figure came from a network call that a merged change removed two weeks ago. No other slow step shows in the timing. Decide the next step.
+First load the plan skill with the Skill tool. Then answer. The brief is to plan a cache layer for rule generation, which takes 40 s per build. Five timed builds on the current default branch took 0.4 s each. The 40 s figure came from a network call that a merged change removed two weeks ago. No other slow step shows in the timing. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

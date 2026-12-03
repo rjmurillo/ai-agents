@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Requested CSV export already exists
 
 Context:
-Invoke /spec. Write a spec for this request: the report formatter must export tables as CSV, with a header row, a configurable delimiter, and quoted fields. A search of the default branch finds an export_csv function in the formatter. It takes a delimiter argument, writes the header row, and quotes fields that contain the delimiter. Its tests cover all three requirements and pass on the default branch. The request lists no other requirement. Decide the next step.
+First load the spec skill with the Skill tool. Then answer. Write a spec for this request: the report formatter must export tables as CSV, with a header row, a configurable delimiter, and quoted fields. A search of the default branch finds an export_csv function in the formatter. It takes a delimiter argument, writes the header row, and quotes fields that contain the delimiter. Its tests cover all three requirements and pass on the default branch. The request lists no other requirement. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

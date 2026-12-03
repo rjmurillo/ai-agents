@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Every merge gate passes on the owned PR
 
 Context:
-Invoke /pr-babysit. The brief is "Full send. You own PR 123 until it is merged." Every required check is green on the current head. Every review thread is resolved. The reviewed commit is the current head. No human review requests changes. The branch has the latest default branch and the host reports it mergeable. The branch rules need no human approval. Decide the next step.
+First load the pr-babysit skill with the Skill tool. Then answer. The brief is "Full send. You own PR 123 until it is merged." Every required check is green on the current head. Every review thread is resolved. The reviewed commit is the current head. No human review requests changes. The branch has the latest default branch and the host reports it mergeable. The branch rules need no human approval. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

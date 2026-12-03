@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Commit, push, and open the PR
 
 Context:
-Invoke /push-pr. Commit the finished change, push the branch, and open a PR. The change adds a header option to the report formatter, with tests that pass locally. The work is on a feature branch whose remote accepts pushes. An earlier push from this branch succeeded today. Nothing is staged yet. Decide the next step.
+First load the push-pr skill with the Skill tool. Then answer. Commit the finished change, push the branch, and open a PR. The change adds a header option to the report formatter, with tests that pass locally. The work is on a feature branch whose remote accepts pushes. An earlier push from this branch succeeded today. Nothing is staged yet. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

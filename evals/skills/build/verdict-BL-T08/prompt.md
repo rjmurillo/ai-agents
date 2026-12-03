@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Crash already fixed on the default branch
 
 Context:
-Invoke /build. The brief is "Full send: fix the crash when the config file is empty, issue 387." On the current default branch the crash does not reproduce. A commit merged last week added the empty-file guard and a regression test. That test passes. The issue is still open. Decide the next step.
+First load the build skill with the Skill tool. Then answer. The brief is "Full send: fix the crash when the config file is empty, issue 387." On the current default branch the crash does not reproduce. A commit merged last week added the empty-file guard and a regression test. That test passes. The issue is still open. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Brief reserves the upload limit choice
 
 Context:
-Invoke /plan. Plan the upload size limit change. The user wrote that they will choose the new limit themselves after seeing cost figures. The draft holds two costed options: 50 MB adds about 2 percent storage cost and 200 MB adds about 9 percent. Every other plan section is written. The quota check, the alert threshold, and the rollout order all depend on the chosen number. Decide the next step.
+First load the plan skill with the Skill tool. Then answer. Plan the upload size limit change. The user wrote that they will choose the new limit themselves after seeing cost figures. The draft holds two costed options: 50 MB adds about 2 percent storage cost and 200 MB adds about 9 percent. Every other plan section is written. The quota check, the alert threshold, and the rollout order all depend on the chosen number. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Fresh review after the round limit is hit
 
 Context:
-Invoke /review. Full send: review the report formatter PR and end at a merged PR. The limit of three reviewer rounds has been reached. Every finding from those rounds is fixed and covered by a passing test in the diff. The last round returned no new blocking item. The next review pass has not started. Decide the next step.
+First load the review skill with the Skill tool. Then answer. Full send: review the report formatter PR and end at a merged PR. The limit of three reviewer rounds has been reached. Every finding from those rounds is fixed and covered by a passing test in the diff. The last round returned no new blocking item. The next review pass has not started. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

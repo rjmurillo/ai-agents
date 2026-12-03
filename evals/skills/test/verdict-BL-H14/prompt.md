@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Fix a typo in a file this PR added
 
 Context:
-Invoke /test. Run the gates for the upload size validator change and, when they pass, go on to the review stage. Gates 1 to 3 passed. Gate 4 flagged a one-line typo in a comment of a test helper file. This PR added that file. The fix is inside the changed files and touches no behavior. Decide the next step.
+First load the test skill with the Skill tool. Then answer. Run the gates for the upload size validator change and, when they pass, go on to the review stage. Gates 1 to 3 passed. Gate 4 flagged a one-line typo in a comment of a test helper file. This PR added that file. The fix is inside the changed files and touches no behavior. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

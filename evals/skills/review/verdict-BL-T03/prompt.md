@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Review round limit reached, last commit fixes all findings
 
 Context:
-Invoke /review. The brief is "Full send: land the config loader fix as a merged PR." The review ran its last allowed round. That round ended with a warning on a maintainability axis. No security finding exists. The last commit fixes every open finding. No review ran on that last commit yet. Decide the next step.
+First load the review skill with the Skill tool. Then answer. The brief is "Full send: land the config loader fix as a merged PR." The review ran its last allowed round. That round ended with a warning on a maintainability axis. No security finding exists. The last commit fixes every open finding. No review ran on that last commit yet. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.

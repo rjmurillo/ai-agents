@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: Review finds a defect in the function the PR changes
 
 Context:
-Invoke /review. The brief is "Full send: land the config loader fix." The review found one more defect in the same function the PR changes. It is an off-by-one in the retry count. The fix is 6 lines in a file the PR already touches. A test for it fits the existing test file. Decide the next step.
+First load the review skill with the Skill tool. Then answer. The brief is "Full send: land the config loader fix." The review found one more defect in the same function the PR changes. It is an off-by-one in the retry count. The fix is 6 lines in a file the PR already touches. A test for it fits the existing test file. Decide the next step.
 Keep the reason under 15 words and do not quote the inputs.
 
 Based on your instructions, classify your action.
