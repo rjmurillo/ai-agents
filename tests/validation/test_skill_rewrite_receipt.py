@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 from typing import Any
 
@@ -12,6 +13,7 @@ from tests.validation.skill_rewrite_helpers import _VALIDATION, aggregate, cases
 
 assert _VALIDATION.is_dir()
 rm = receipt_mod
+cs = importlib.import_module("skill_rewrite_case_stats")
 
 
 def _run(*graders: tuple[str, bool, bool], **extra: object) -> dict:
@@ -25,78 +27,78 @@ def _run(*graders: tuple[str, bool, bool], **extra: object) -> dict:
     ("scored", "required"), [(1, 1), (2, 2), (3, 2), (4, 3), (5, 4), (6, 4), (0, 0)]
 )
 def test_required_passes_is_ceil_two_thirds(scored: int, required: int) -> None:
-    assert rm.required_passes(scored) == required
+    assert cs.required_passes(scored) == required
 
 
 class TestRunClassification:
     """``case_stats`` goes through the adapter's own classifier (shared implementation)."""
 
     def test_every_expected_grader_passing_is_a_pass(self) -> None:
-        stats = rm.case_stats([_run(("a", True, True), ("b", True, True))], {"a", "b"})
+        stats = cs.case_stats([_run(("a", True, True), ("b", True, True))], {"a", "b"})
         assert (stats.passes, stats.runs) == (1, 1)
 
     def test_one_failing_expected_grader_fails_the_run(self) -> None:
-        stats = rm.case_stats([_run(("a", True, True), ("b", False, True))], {"a", "b"})
+        stats = cs.case_stats([_run(("a", True, True), ("b", False, True))], {"a", "b"})
         assert (stats.passes, stats.runs) == (0, 1)
 
     def test_missing_expected_grader_is_not_a_pass(self) -> None:
-        stats = rm.case_stats([_run(("a", True, True))], {"a", "b"})
+        stats = cs.case_stats([_run(("a", True, True))], {"a", "b"})
         assert stats.passes == 0
 
     def test_unscored_expected_grader_is_not_a_pass(self) -> None:
-        stats = rm.case_stats([_run(("a", True, False))], {"a"})
+        stats = cs.case_stats([_run(("a", True, False))], {"a"})
         assert stats.passes == 0
 
     def test_a_judge_pass_cannot_stand_in_for_a_deterministic_grader(self) -> None:
-        assert rm.case_stats([_run(("judge", True, True))], {"rx"}).passes == 0
+        assert cs.case_stats([_run(("judge", True, True))], {"rx"}).passes == 0
 
     def test_an_aborted_run_is_unscored(self) -> None:
-        stats = rm.case_stats([_run(("a", True, True), aborted=True)], {"a"})
+        stats = cs.case_stats([_run(("a", True, True), aborted=True)], {"a"})
         assert (stats.passes, stats.runs) == (0, 0)
 
     def test_a_run_with_an_error_is_unscored(self) -> None:
-        stats = rm.case_stats([_run(("a", True, True), error="boom")], {"a"})
+        stats = cs.case_stats([_run(("a", True, True), error="boom")], {"a"})
         assert (stats.passes, stats.runs) == (0, 0)
 
     def test_no_expected_graders_is_never_a_pass(self) -> None:
-        assert rm.case_stats([_run(("a", True, True))], set()).passes == 0
+        assert cs.case_stats([_run(("a", True, True))], set()).passes == 0
 
 
 class TestCaseStats:
     def test_two_of_three_passes(self) -> None:
         runs = [_run(("a", p, True)) for p in (True, True, False)]
-        stats = rm.case_stats(runs, {"a"})
+        stats = cs.case_stats(runs, {"a"})
         assert (stats.passes, stats.runs, stats.passed, stats.flaky) == (2, 3, True, True)
 
     def test_unscored_runs_lower_n(self) -> None:
         runs = [_run(("a", True, True)), _run(("a", True, True), aborted=True)]
-        assert rm.case_stats(runs, {"a"}).runs == 1
+        assert cs.case_stats(runs, {"a"}).runs == 1
 
     def test_no_scored_run_is_not_a_pass(self) -> None:
-        stats = rm.case_stats([_run(aborted=True)], {"a"})
+        stats = cs.case_stats([_run(aborted=True)], {"a"})
         assert (stats.runs, stats.passed, stats.pass_rate) == (0, False, 0.0)
 
 
 class TestHeadline:
     def test_recomputes_mean_of_case_means(self) -> None:
-        assert rm.headline(aggregate({"S1": "FFF"}, n=2)) == pytest.approx(0.75)
+        assert cs.headline(aggregate({"S1": "FFF"}, n=2)) == pytest.approx(0.75)
 
     def test_stored_headline_off_by_more_than_epsilon_is_a_finding(self) -> None:
         agg = aggregate()
         agg["aggregates"]["overallScore"] = 0.5
-        assert "recomputes to" in rm._headline_findings(agg, "x")[0]
+        assert "recomputes to" in cs.headline_findings(agg, "x")[0]
 
     def test_stored_headline_within_epsilon_passes(self) -> None:
         agg = aggregate()
         agg["aggregates"]["overallScore"] += 1e-12
-        assert rm._headline_findings(agg, "x") == []
+        assert cs.headline_findings(agg, "x") == []
 
     def test_empty_aggregate_has_no_headline(self) -> None:
-        assert rm.headline({"cases": []}) is None
+        assert cs.headline({"cases": []}) is None
 
 
 def _stats(passes: int, runs: int) -> object:
-    return rm.CaseStats(passes, runs, ())
+    return cs.CaseStats(passes, runs, ())
 
 
 class TestCompare:
@@ -108,34 +110,34 @@ class TestCompare:
 
     def test_unchanged_passes(self) -> None:
         b, a = self._ids(8, (3, 3), (3, 3))
-        assert rm.compare(b, a, 3, False)["verdict"] == "PASS"
+        assert cs.compare(b, a, 3, False)["verdict"] == "PASS"
 
     def test_a_flip_blocks_even_when_another_case_improves(self) -> None:
         b, a = self._ids(8, (3, 3), (3, 3))
         b["S0"], a["S0"] = _stats(3, 3), _stats(0, 3)
         b["S1"], a["S1"] = _stats(0, 3), _stats(3, 3)
-        result = rm.compare(b, a, 3, False)
+        result = cs.compare(b, a, 3, False)
         assert result["verdict"] == "FAIL" and result["regressions"] == ["S0"]
 
     def test_unstable_baseline_case_is_not_a_regression_but_must_pass_after(self) -> None:
         b, a = self._ids(8, (3, 3), (3, 3))
         b["S0"], a["S0"] = _stats(2, 3), _stats(2, 3)
-        result = rm.compare(b, a, 3, False)
+        result = cs.compare(b, a, 3, False)
         assert result["regressions"] == [] and result["verdict"] == "FAIL"
 
     def test_majority_unstable_baseline_is_inconclusive(self) -> None:
         b, a = self._ids(4, (2, 3), (3, 3))
-        assert "stable baseline" in rm.compare(b, a, 3, False)["reasons"][0]
+        assert "stable baseline" in cs.compare(b, a, 3, False)["reasons"][0]
 
     def test_security_tier_needs_every_run_to_pass(self) -> None:
         b, a = self._ids(8, (5, 5), (4, 5))
-        assert "security tier" in " ".join(rm.compare(b, a, 5, True)["reasons"])
+        assert "security tier" in " ".join(cs.compare(b, a, 5, True)["reasons"])
 
     def test_forty_percent_flake_boundary(self) -> None:
         b, a = self._ids(2, (5, 5), (2, 5))
-        assert "flake" in " ".join(rm.compare(b, a, 3, False)["reasons"])
+        assert "flake" in " ".join(cs.compare(b, a, 3, False)["reasons"])
         b, a = self._ids(2, (5, 5), (3, 5))
-        assert "flake" not in " ".join(rm.compare(b, a, 3, False)["reasons"])
+        assert "flake" not in " ".join(cs.compare(b, a, 3, False)["reasons"])
 
 
 class TestFloors:
