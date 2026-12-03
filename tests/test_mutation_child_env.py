@@ -10,6 +10,7 @@ not grow (scripts/ci/anti_slop_ratchet.py counts every ``assert``).
 
 from __future__ import annotations
 
+import ast
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,6 +37,7 @@ HARNESS_SITES = (
     "tests/mutation/test_mutate_baseline_ratchet_integrity.py",
     "tests/mutation/test_mutate_debate_log_path.py",
     "tests/mutation/test_mutate_lefthook_ratchet_wiring.py",
+    "tests/mutation/test_worktree_path_mutations.py",
 )
 
 # Runs a fixture project's own pytest, not a mutant. No purge, no stale mutant.
@@ -45,7 +47,8 @@ NOT_A_MUTANT_CHILD = {"tests/mutation/test_nested_pytest_basetemp.py"}
 # check_duplicate_code.py records as duplicated (.jscpd-baseline.json). Editing a line in
 # a recorded block changes its fingerprint, and the gate then demands the block be
 # consolidated in the same change. Remove a file from this tuple when its block is
-# consolidated and it calls mutation_child_env(); the test below fails until you do.
+# consolidated and it calls mutation_child_env(). Once a file is fixed, the test below
+# fails until you remove its entry. No test stops someone from adding an entry.
 CLONE_BLOCKED = (
     "tests/mutation/mutation_harness_3791.py",
     "tests/mutation/mutation_harness_3936.py",
@@ -55,9 +58,38 @@ CLONE_BLOCKED = (
 )
 
 
+LAUNCHER_CALLS = {"run", "Popen", "call", "check_call", "check_output"}
+LAUNCHER_GLOBS = ("tests/mutation/*.py", "scripts/ci/mutation_harness*.py")
+
+
 def _check(*, ok: bool, message: str) -> None:
     if not ok:
         pytest.fail(message)
+
+
+def _starts_subprocess(path: Path) -> bool:
+    """Return True when the file calls ``subprocess.run``, ``Popen``, or a sibling."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in LAUNCHER_CALLS
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "subprocess"
+        for node in ast.walk(tree)
+    )
+
+
+def find_unlisted_launchers(root: Path) -> list[str]:
+    """List mutation harness files below ``root`` that start a subprocess and are on no list."""
+    listed = set(HARNESS_SITES) | set(CLONE_BLOCKED) | NOT_A_MUTANT_CHILD
+    found = {
+        path.relative_to(root).as_posix()
+        for pattern in LAUNCHER_GLOBS
+        for path in root.glob(pattern)
+        if _starts_subprocess(path)
+    }
+    return sorted(found - listed)
 
 
 def test_child_env_drops_pycache_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -129,6 +161,31 @@ def test_no_new_harness_sets_bytecode_flag_by_hand() -> None:
         and path.relative_to(REPO_ROOT).as_posix() not in exempt
     ]
     _check(ok=offenders == [], message=f"use mutation_child_env() instead of by hand: {offenders}")
+
+
+def test_every_child_launcher_on_disk_is_listed() -> None:
+    unlisted = find_unlisted_launchers(REPO_ROOT)
+    _check(
+        ok=unlisted == [],
+        message=f"launcher on no list, pass env=mutation_child_env() and list it: {unlisted}",
+    )
+
+
+def test_scratch_launcher_without_env_is_reported(tmp_path: Path) -> None:
+    mutation_dir = tmp_path / "tests" / "mutation"
+    mutation_dir.mkdir(parents=True)
+    (mutation_dir / "scratch_launcher.py").write_text(
+        "import subprocess\n\n\ndef run() -> None:\n    subprocess.run(['pytest'])\n",
+        encoding="utf-8",
+    )
+    (mutation_dir / "no_launch.py").write_text(
+        "import subprocess\n\nX = subprocess.PIPE\n", encoding="utf-8"
+    )
+    found = find_unlisted_launchers(tmp_path)
+    _check(
+        ok=found == ["tests/mutation/scratch_launcher.py"],
+        message=f"expected only the scratch launcher, got {found}",
+    )
 
 
 @pytest.mark.parametrize("relative", CLONE_BLOCKED)
