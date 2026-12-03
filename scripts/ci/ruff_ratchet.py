@@ -25,6 +25,13 @@ an explicit warning. The partial output the child wrote before the deadline
 is printed. A timed-out git call does not retry against the fallback ref: the
 second call would only double the wait.
 
+One child stays on a bare ``subprocess.run`` with ``_PROBE_TIMEOUT_SECONDS``:
+the import probe in ``_module_available_outside_checkout``. It runs one
+interpreter start and one ``find_spec`` and starts no child of its own, so
+the runner's process-group cleanup has nothing to clean up. A probe timeout or
+OSError is not exit 3. It counts as "not installed" and selects the native
+ruff binary, and exit 3 follows only if that binary is absent too.
+
 Exit codes (AGENTS.md contract):
     0 - ok (no findings, or only findings outside the change)
     1 - a finding intersects an added or modified line
