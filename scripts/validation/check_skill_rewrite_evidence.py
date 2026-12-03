@@ -145,7 +145,7 @@ def gate_reasons(
 def _tree_digest(git: Git, ref: str, skill_dir: str, keep: Callable[[str], bool]) -> str:
     """SHA-256 of canonical JSON over sorted ``[relative path, file sha256]`` rows.
 
-    The encoding is the one ``_skillopt_evidence_receipt._digest`` writes (PR B,
+    The encoding is the one ``_skillopt_evidence_receipt.digest_files`` writes (PR B,
     ``src/claude/skills/skillopt/scripts/``), so a receipt the adapter writes
     recomputes here: sorted rows, ``,`` and ``:`` separators, ``ensure_ascii`` off,
     over the tracked files of the skill directory.
@@ -288,7 +288,7 @@ JUDGE_PATHS = (
     "evals/skills/_trust/",
     "evals/skills/run.py",
     "evals/agents/_trust/",
-    "evals/agents/run.py",
+    "evals/agents/run",
 )
 
 
@@ -338,16 +338,16 @@ def _examine(
     """
     base, side = sides
     subject = ctx.subject
-    findings: list[str] = []
     errors = [e for e in (base.error, side.error, side.tools_error) if e and side.skill_md_path]
     if errors:
-        return findings + [f"{name}: {e}" for e in errors], False
+        return [f"{name}: {e}" for e in errors], False
     renamed = deleted
     if base.skill_md_path is not None:
         renamed = []
     if subject.kind == "agent" and lacks_case_tree(ctx, name, renamed_from=renamed):
         _log(f"agent {name} is not gated: {subject.cases_root}/{name}/ holds no case tree")
-        return findings, False
+        return [], False
+    findings: list[str] = []
     if side.shape == "reference":
         findings += [f"{name}: {f}" for f in reference_grant_findings(name, side.allowed_tools)]
     reasons = _gate_or_skip(name, sides, paths, subject, deleted=deleted)

@@ -163,7 +163,12 @@ class TestWriterConformance:
     """The gate and the skillopt writer share one canonical hash and one receipt shape."""
 
     def test_the_writers_own_receipt_passes_the_shared_check(self) -> None:
-        from _skillopt_evidence_receipt import REQUIRED_FIELDS, build_receipt, canonical_sha256
+        from _skillopt_evidence_receipt import (
+            REQUIRED_FIELDS,
+            build_receipt,
+            canonical_sha256,
+            check_receipt,
+        )
 
         agg = aggregate()
         fields: dict[str, Any] = dict.fromkeys(REQUIRED_FIELDS, "x")
@@ -183,7 +188,7 @@ class TestWriterConformance:
             claude_version=agg["claudeVersion"],
         )
         receipt = build_receipt(fields)
-        assert rm.check_receipt(receipt, agg) == []
+        assert check_receipt(receipt, agg) == []
 
     def test_an_edited_aggregate_breaks_the_binding(self) -> None:
         from _skillopt_evidence_receipt import canonical_sha256

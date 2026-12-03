@@ -51,9 +51,9 @@ def test_the_agent_aggregate_stores_classes_from_local_traces(
         trace_file.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
         trace = str(trace_file)
     _host_result(tmp_path, trace)
-    if run.write_agent_aggregate(tmp_path) != run.EXIT_OK:
+    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_OK:
         pytest.fail("the aggregate was not written")
-    stored = json.loads((tmp_path / run.AGGREGATE_FILE).read_text(encoding="utf-8"))
+    stored = json.loads((tmp_path / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
     arms = stored["cases"][0]["arms"]
     record = arms["with"][0]
     if record.get("skilloptClass") != expected:
@@ -68,9 +68,10 @@ def test_the_agent_aggregate_needs_a_result_object(
 ) -> None:
     if content is not None:
         (tmp_path / "result.json").write_text(content, encoding="utf-8")
-    if run.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
+    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
         pytest.fail("a missing or bad result produced an aggregate")
-    if (tmp_path / run.AGGREGATE_FILE).exists() or "aggregate:" not in capsys.readouterr().err:
+    written = (tmp_path / run.aggregate.AGGREGATE_FILE).exists()
+    if written or "aggregate:" not in capsys.readouterr().err:
         pytest.fail("an aggregate file was written or no reason was printed")
 
 
@@ -87,16 +88,16 @@ def test_a_malformed_host_result_exits_3_with_a_reason(
     tmp_path: Path, document: dict, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "result.json").write_text(json.dumps(document), encoding="utf-8")
-    if run.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
+    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
         pytest.fail("a malformed host result did not exit 3")
     err = capsys.readouterr().err
-    if (tmp_path / run.AGGREGATE_FILE).exists() or "wrong shape" not in err:
+    if (tmp_path / run.aggregate.AGGREGATE_FILE).exists() or "wrong shape" not in err:
         pytest.fail(f"an aggregate file was written or no reason was printed: {err!r}")
 
 
 def test_a_non_utf8_host_result_exits_3(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / "result.json").write_bytes(b'{"cases": "\xff"}')
-    if run.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
+    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
         pytest.fail("a non-UTF-8 result did not exit 3")
     if "cannot read" not in capsys.readouterr().err:
         pytest.fail("no reason was printed")
@@ -104,8 +105,8 @@ def test_a_non_utf8_host_result_exits_3(tmp_path: Path, capsys: pytest.CaptureFi
 
 def test_a_failed_write_exits_3(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _host_result(tmp_path, None)
-    (tmp_path / run.AGGREGATE_FILE).mkdir()
-    if run.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
+    (tmp_path / run.aggregate.AGGREGATE_FILE).mkdir()
+    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_EXTERNAL:
         pytest.fail("a failed write did not exit 3")
     if "FAILED: cannot write" not in capsys.readouterr().err:
         pytest.fail("no reason was printed")
@@ -123,8 +124,8 @@ def test_a_failed_write_exits_3(tmp_path: Path, capsys: pytest.CaptureFixture[st
     ],
 )
 def test_host_model_reads_only_the_host_flags(rest: list[str], expected: str | None) -> None:
-    if run.host_model(rest) != expected:
-        pytest.fail(f"{rest}: got {run.host_model(rest)!r}, expected {expected!r}")
+    if run.aggregate.host_model(rest) != expected:
+        pytest.fail(f"{rest}: got {run.aggregate.host_model(rest)!r}, expected {expected!r}")
 
 
 @pytest.mark.parametrize("model", ["claude-opus-5-5", None])
@@ -132,23 +133,23 @@ def test_the_aggregate_records_the_pinned_model_only_when_given(
     tmp_path: Path, model: str | None
 ) -> None:
     _host_result(tmp_path, None)
-    if run.write_agent_aggregate(tmp_path, model) != run.EXIT_OK:
+    if run.aggregate.write_agent_aggregate(tmp_path, model) != run.EXIT_OK:
         pytest.fail("the aggregate was not written")
-    stored = json.loads((tmp_path / run.AGGREGATE_FILE).read_text(encoding="utf-8"))
+    stored = json.loads((tmp_path / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
     if model is None and "pinned_model" in stored:
         pytest.fail(f"pinned_model was stored without a host --model: {stored['pinned_model']!r}")
     if model is not None and stored.get("pinned_model") != model:
         pytest.fail(f"stored pinned_model {stored.get('pinned_model')!r}, expected {model!r}")
-    receipt = importlib.import_module("_skillopt_evidence_receipt")
+    agent_receipt = importlib.import_module("_skillopt_agent_receipt")
     attested = {"served_model": "claude-opus-5-5", "served_model_verified": False}
-    findings = receipt.agent_model_findings(attested, stored)
+    findings = agent_receipt.model_findings(attested, stored)
     if bool(findings) != (model is None):
         pytest.fail(f"pinned_model {model!r} gave findings {findings}")
 
 
 def test_unknown_runs_print_a_warning(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _host_result(tmp_path, None)
-    if run.write_agent_aggregate(tmp_path) != run.EXIT_OK:
+    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_OK:
         pytest.fail("the aggregate was not written")
     captured = capsys.readouterr()
     if "unknown=1" not in captured.out or "WARNING 1 run(s) are unknown" not in captured.err:
@@ -161,7 +162,7 @@ def test_genuine_runs_print_no_warning(tmp_path: Path, capsys: pytest.CaptureFix
     trace = tmp_path / "t.jsonl"
     trace.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
     _host_result(tmp_path, str(trace))
-    if run.write_agent_aggregate(tmp_path) != run.EXIT_OK:
+    if run.aggregate.write_agent_aggregate(tmp_path) != run.EXIT_OK:
         pytest.fail("the aggregate was not written")
     captured = capsys.readouterr()
     if "genuine=1" not in captured.out or "WARNING" in captured.err:
@@ -173,7 +174,7 @@ def test_a_paid_agent_pass_refuses_an_out_that_holds_an_aggregate(
 ) -> None:
     out = tmp_path / "work"
     out.mkdir()
-    (out / run.AGGREGATE_FILE).write_text("{}", encoding="utf-8")
+    (out / run.aggregate.AGGREGATE_FILE).write_text("{}", encoding="utf-8")
     code = run.main(["--agent", "qa", "--out", str(out)])
     stderr = capsys.readouterr().err
     if code != run.EXIT_CONFIG or "aggregate-result.json exists" not in stderr:

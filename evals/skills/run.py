@@ -129,6 +129,24 @@ def sum_costs(result: dict[str, Any]) -> tuple[float, float]:
     return round(total, 6), float(result.get("costUsd") or 0)
 
 
+def _read_result(path: Path) -> dict[str, Any] | None:
+    """The host result object, or None after a printed reason.
+
+    A file that cannot be read or decoded, is not JSON, or has the wrong shape is None, so the
+    caller logs the ceiling cost. `sum_costs` and the `suite` read check the fields `run_pass` uses.
+    """
+    try:
+        result: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        sum_costs(result)
+    except (OSError, ValueError, AttributeError, TypeError) as exc:
+        print(f"FAILED: cannot use {path}: {exc}", file=sys.stderr)
+        return None
+    if not isinstance(result.get("suite"), dict | None):
+        print(f"FAILED: cannot use {path}: suite is not an object", file=sys.stderr)
+        return None
+    return result
+
+
 def cumulative(ledger: Path) -> float:
     if not ledger.exists():
         return 0.0
@@ -224,8 +242,9 @@ def run_pass(
     *ledger* defaults to `LEDGER`, read at call time. The agent wrapper passes its own path.
 
     Returns:
-        The exit code (0 ok, 2 config error, 3 host failure) and the timeout reason, or None.
-        A caller that reads the result file must skip it when the reason is set.
+        The exit code (0 ok, 2 config error, 3 host failure or an unusable result file) and the
+        timeout reason, or None. A caller that reads the result file must skip it when the
+        reason is set. An unusable result file logs the ceiling cost, as a missing one does.
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="scratch directory, outside git")
@@ -265,9 +284,11 @@ def run_pass(
     proc, timed_out = _run_host(cmd, out, args.skill)
     _keep_output(out, proc)
     result_path = out / "result.json"
-    result: dict[str, Any] = {}
+    result: dict[str, Any] | None = {}
     if result_path.exists() and not timed_out:
-        result = json.loads(result_path.read_text(encoding="utf-8"))
+        result = _read_result(result_path)
+    usable = result is not None
+    result = result or {}
     per_run, top = sum_costs(result)
     # No result JSON means the spend is unknown. Log the ceiling so the total never undercounts.
     cost = per_run if result else args.max_cost_usd
@@ -297,7 +318,7 @@ def run_pass(
     )
     status = "timeout" if timed_out else proc.returncode
     print(f"exit={status} cost={cost} reported={top} cumulative={entry['cumulative_usd']}")
-    return (EXIT_OK if proc.returncode == 0 else EXIT_EXTERNAL), timed_out
+    return (EXIT_OK if proc.returncode == 0 and usable else EXIT_EXTERNAL), timed_out
 
 
 if __name__ == "__main__":

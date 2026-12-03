@@ -79,7 +79,7 @@ def repo(tmp_path: Path) -> Path:
 
 
 def _refusal(root: Path, agent: str | None = "qa", *, trust: bool = False) -> str:
-    return str(run.owner_read_refusal(root, agent, trust=trust))
+    return str(run.guards.owner_read_refusal(root, agent, trust=trust))
 
 
 def _expect_refused(reason: str, *needles: str) -> None:

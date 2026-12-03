@@ -22,6 +22,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+import _skillopt_agent_classes as agent_classes
 import _skillopt_taxonomy as taxonomy
 from _skillopt_patching import SkillOptError
 
@@ -115,7 +116,7 @@ def case_fractions(
     `fraction` is None when no run was scored: the case has no valid sample.
     A refusal counts as a failed scored run. Unscored classes reduce n.
 
-    With `agent`, the stats come from `taxonomy.agent_arm_stats`, the rules the repository gate
+    With `agent`, the stats come from `agent_classes.case_stats`, the rules the repository gate
     applies: declared graders, stored classes, the case `timeoutSeconds`, genuine runs only.
     """
     out: dict[str, JsonDict] = {}
@@ -123,10 +124,7 @@ def case_fractions(
         name = str(case.get("name"))
         runs = (case.get("arms") or {}).get("with") or []
         if agent:
-            expected = taxonomy.declared_deterministic(case.get("graders") or [])
-            limit = case.get("timeoutSeconds")
-            timeout = float(limit) if isinstance(limit, (int, float)) else None
-            stats = taxonomy.agent_arm_stats(runs, expected, timeout)
+            expected, stats = agent_classes.case_stats(case, case.get("graders") or [])
         else:
             expected = taxonomy.expected_deterministic(case.get("graders") or [], runs)
             timeout = (timeout_by_case or {}).get(name)
@@ -188,15 +186,7 @@ def agent_floor(
         The `noise_floor` report, invalid and listing the held cases when any case is inconclusive.
     """
     report = noise_floor(sample_a, sample_b, gated, sel)
-    held = sorted(
-        {c for s in (sample_a, sample_b) for c in gated if c in s and s[c].get("inconclusive")}
-    )
-    if held:
-        reason = (
-            f"{len(held)} gated case(s) hold a refusal or unknown run; the floor is inconclusive"
-        )
-        report = {**report, "valid": False, "reason": reason, "inconclusive": held}
-    return report
+    return agent_classes.hold_inconclusive(report, (sample_a, sample_b), gated)
 
 
 def mean_fraction(sample: dict[str, JsonDict], cases: list[str]) -> float | None:
@@ -239,7 +229,7 @@ def subset_fractions(
 ) -> dict[str, JsonDict]:
     """Like `case_fractions`, but over the non-route deterministic graders only.
 
-    With `agent`, the stats come from `taxonomy.agent_arm_stats`, as in `case_fractions`.
+    With `agent`, the stats come from `agent_classes.case_stats`, as in `case_fractions`.
     """
     out: dict[str, JsonDict] = {}
     for case in result.get("cases") or []:
@@ -250,10 +240,7 @@ def subset_fractions(
         graders = [g for g in graders if not route_only(g)]
         runs = (case.get("arms") or {}).get("with") or []
         if agent:
-            limit = case.get("timeoutSeconds")
-            timeout = float(limit) if isinstance(limit, (int, float)) else None
-            expected = taxonomy.declared_deterministic(graders)
-            stats = taxonomy.agent_arm_stats(runs, expected, timeout)
+            expected, stats = agent_classes.case_stats(case, graders)
         else:
             expected = taxonomy.expected_deterministic(graders, runs)
             stats = taxonomy.case_arm_stats(runs, expected)

@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
 # The helpers put the skillopt scripts on sys.path when they import the gate modules.
 rc = importlib.import_module("_skillopt_evidence_receipt")
+agent_rc = importlib.import_module("_skillopt_agent_receipt")
 skillopt = importlib.import_module("skillopt")
 SkillOptError = skillopt.SkillOptError
 
@@ -55,7 +56,7 @@ def _agent_file(plugin: Path, name: str = AGENT) -> Path:
 
 
 def _hashes(agent: Path, name: str = AGENT) -> tuple[str, str]:
-    return rc.surface_hashes(name, None, str(agent))
+    return agent_rc.surface_hashes(name, None, str(agent))
 
 
 def _tree(plugin: Path, name: str = AGENT) -> str:
@@ -144,7 +145,7 @@ def test_the_tree_is_the_digest_of_every_tracked_file_but_the_agent(plugin: Path
 def test_relative_and_absolute_agent_paths_hash_the_same_plugin(plugin: Path) -> None:
     agent = _agent_file(plugin)
     relative = os.path.relpath(agent)
-    if rc.surface_hashes(AGENT, None, relative) != _hashes(agent):
+    if agent_rc.surface_hashes(AGENT, None, relative) != _hashes(agent):
         pytest.fail("the relative path did not hash the same plugin directory")
 
 

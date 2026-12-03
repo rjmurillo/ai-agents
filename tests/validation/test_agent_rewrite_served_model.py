@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 repo = agent_repo
-writer = importlib.import_module("_skillopt_evidence_receipt")
+agent_receipt = importlib.import_module("_skillopt_agent_receipt")
 passes_mod = importlib.import_module("skill_rewrite_passes")
 
 
@@ -55,7 +55,7 @@ def test_agent_model_provenance(
     model: Json, aggregate: dict, *, verified: bool, valid: bool
 ) -> None:
     receipt = {"served_model": model, "served_model_verified": verified}
-    findings = writer.agent_model_findings(receipt, aggregate)
+    findings = agent_receipt.model_findings(receipt, aggregate)
     if (not findings) is not valid:
         pytest.fail(f"findings {findings} for a receipt expected valid={valid}")
 
@@ -116,3 +116,20 @@ def test_agent_fallback_receipt_gate(
         pytest.fail(f"exit {code}, expected {expected_code}\n{out}")
     if message not in out:
         pytest.fail(f"{message!r} missing from\n{out}")
+
+
+def test_the_fallback_label_prints_when_the_gate_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _edit_agent(repo, EDITED)
+    for stamp, kind, text in [(0, "baseline", "qa agent\n"), (1, "candidate", EDITED)]:
+        agg = _agg(stamp, runs=1 if stamp else 3)
+        agg["pinned_model"] = "model-a"
+        receipt = _receipt(repo, agg, kind, _surface_of(text))
+        receipt.update(served_model="model-a", served_model_verified=False)
+        _write_pass(repo, f"pass-{stamp}", agg, receipt)
+    commit(repo, "synthetic failing provenance evidence")
+    code, out = _run(repo, capsys)
+    label = "unverified pinned-model fallback comparison"
+    if code == 0 or label not in out:
+        pytest.fail(f"exit {code}; the label must print on a failing run:\n{out}")

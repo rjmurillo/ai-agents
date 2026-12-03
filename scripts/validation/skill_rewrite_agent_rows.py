@@ -1,6 +1,6 @@
 """Hash the plugin tree and one agent file at one git ref, for the agent evidence check.
 
-The rows and digests here are the ones ``_skillopt_evidence_receipt.surface_hashes`` writes
+The rows and digests here are the ones ``_skillopt_agent_receipt.surface_hashes`` writes
 (ADR-057 Amendment 2026-12-01 item 3). ``test_the_surface_hash_matches_the_writer`` and
 ``test_the_tree_hash_matches_the_writer`` in ``tests/validation/test_agent_rewrite_gate.py``
 fail when they differ.
@@ -22,7 +22,7 @@ def plugin_rows(git: Git, ref: str, plugin_dir: str = PLUGIN_DIR) -> list[list[s
     """Sorted ``[path relative to plugin_dir, file sha256]`` rows of the regular files at *ref*.
 
     The plugin tree the runner stages is ``src/claude``. The writer
-    ``_skillopt_evidence_receipt.surface_hashes`` uses these rows except the named agent.
+    ``_skillopt_agent_receipt.surface_hashes`` uses these rows except the named agent.
 
     Returns:
         The rows, sorted by path.

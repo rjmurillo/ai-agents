@@ -235,3 +235,25 @@ def test_without_a_ledger_argument_the_module_default_is_read_at_call_time(
 def test_the_shipped_default_ledger_is_still_the_skills_ledger() -> None:
     if run.LEDGER != REPO / "evals/skills/ledger.jsonl":
         pytest.fail(f"default ledger {run.LEDGER}, expected evals/skills/ledger.jsonl")
+
+
+@pytest.mark.parametrize(
+    "payload", [b"not json", b'{"cases": "\xff"}', b'{"cases": ["x"]}', b"[]"], ids=str
+)
+def test_an_unusable_result_file_exits_3_and_logs_the_ceiling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: bytes
+) -> None:
+    """A result that is not UTF-8, not JSON, or of the wrong shape is a host failure."""
+
+    def fake_host(_cmd: list[str], out: Path, _label: str) -> tuple[SimpleNamespace, None]:
+        (out / "result.json").write_bytes(payload)
+        return SimpleNamespace(returncode=0, stdout="", stderr=""), None
+
+    ledger = tmp_path / "unusable.jsonl"
+    monkeypatch.setattr(run, "_run_host", fake_host)
+    outcome = run.run_pass(_argv(tmp_path), build=_build, ledger=ledger)
+    entries = [json.loads(x) for x in ledger.read_text(encoding="utf-8").splitlines()]
+    if outcome != (3, None) or [e["cost_usd"] for e in entries] != [pytest.approx(1.0)]:
+        pytest.fail(
+            f"outcome {outcome}, ledger {entries}; expected exit 3 and one 1.0 ceiling line"
+        )

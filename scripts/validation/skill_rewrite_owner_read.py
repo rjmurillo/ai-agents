@@ -49,13 +49,14 @@ def read_hash(repo: Path, ref: str = "HEAD", *, trust: bool = False) -> tuple[st
 
     The rows are the bound paths of every agent (`_BOUND`), or every path under
     `evals/agents/_trust/` for the trust read. The hash is `git hash-object --stdin` over those
-    rows, one per line, as `ls-tree` prints them.
+    rows, one per line, as `ls-tree` prints them for an ASCII path.
 
     Returns:
         The hash and the number of rows.
     """
     rows = []
-    for row in _git(repo, "ls-tree", "-r", ref, "--", "evals/agents").splitlines():
+    # `-z` keeps a non-ASCII path unquoted, so it stays in the filter and the hash.
+    for row in _git(repo, "ls-tree", "-r", "-z", ref, "--", "evals/agents").split("\0"):
         path = row.partition("\t")[2]
         if path.startswith(_TRUST_PREFIX) if trust else _BOUND.fullmatch(path):
             rows.append(row + "\n")

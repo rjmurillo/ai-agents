@@ -8,10 +8,6 @@ repository gate can recompute the headline and the flips from the stored files.
 references/. The tree covers all tracked files, including scripts that run in a
 plugin eval session. `cases_sha256` binds the manifest `corpus_sha256`.
 
-An agent receipt (ADR-057 Amendment 2026-12-01 item 3) keeps these fields. Its `skill` holds the
-agent name, `prompt_surface_sha256` hashes the one row `[["<agent>.md", sha256]]`, and
-`skill_tree_sha256` hashes the tracked files of the plugin directory without that agent file.
-
 First-pass rule (ADR-127 decision 9, carried over): the first whole-corpus candidate
 pass after the frozen baseline for one skill tree sets the verdict. A later pass of
 the same tree is diagnostic. A skill edit starts a new first pass with every
@@ -22,12 +18,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import subprocess
 from pathlib import Path
 from typing import Any
 
-import _skillopt_taxonomy as taxonomy
 from _skillopt_patching import SkillOptError
 
 Json = Any
@@ -79,7 +73,7 @@ def normalize_aggregate(
     return out
 
 
-def _files(directory: Path, *, tracked_only: bool = False) -> list[Path]:
+def tracked_files(directory: Path, *, tracked_only: bool = False) -> list[Path]:
     try:
         listed = subprocess.run(
             ["git", "ls-files", "-z", "--", "."],
@@ -93,7 +87,7 @@ def _files(directory: Path, *, tracked_only: bool = False) -> list[Path]:
     return sorted(p for p in directory.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
 
 
-def _digest(directory: Path, files: list[Path]) -> str:
+def digest_files(directory: Path, files: list[Path]) -> str:
     pairs = [
         [p.relative_to(directory).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest()]
         for p in files
@@ -104,46 +98,14 @@ def _digest(directory: Path, files: list[Path]) -> str:
 
 def skill_tree_sha256(skill_dir: Path) -> str:
     """Hash every tracked file of the skill directory, scripts included."""
-    return _digest(skill_dir, _files(skill_dir))
+    return digest_files(skill_dir, tracked_files(skill_dir))
 
 
 def prompt_surface_sha256(skill_dir: Path) -> str:
     """Hash SKILL.md and references/ only: the prose a model reads."""
     root, refs = skill_dir / "SKILL.md", skill_dir / "references"
-    files = [p for p in _files(skill_dir) if p == root or p.is_relative_to(refs)]
-    return _digest(skill_dir, files)
-
-
-def surface_hashes(skill: str, skill_dir: str | None, agent_file: str | None) -> tuple[str, str]:
-    """Hash exactly one skill directory or a regular agent file at src/claude/agents/<name>.md.
-
-    Returns:
-        The prompt surface and tree hashes.
-    Raises:
-        SkillOptError: Invalid source selection, agent name, or agent path.
-    """
-    if bool(skill_dir) == bool(agent_file):
-        problem = "pass exactly one of --skill-dir or --agent-file"
-        raise SkillOptError(problem)
-    if skill_dir:
-        directory = Path(skill_dir)
-        return prompt_surface_sha256(directory), skill_tree_sha256(directory)
-    path = Path(os.path.normpath(Path(str(agent_file)).absolute()))
-    if not skill or Path(skill).name != skill:
-        problem = f"agent name {skill!r} is not a plain file name"
-        raise SkillOptError(problem)
-    if path.parts[-4:] != ("src", "claude", "agents", f"{skill}.md"):
-        problem = f"--agent-file must be src/claude/agents/{skill}.md, got {agent_file}"
-        raise SkillOptError(problem)
-    plugin, repo = path.parents[1], path.parents[3]
-    files = _files(plugin, tracked_only=True)
-    if path not in files or any(
-        not p.is_file() or any(q.is_symlink() for q in (p, *p.parents) if q.is_relative_to(repo))
-        for p in files
-    ):
-        problem = "agent receipt needs regular tracked inputs: regular files only"
-        raise SkillOptError(problem)
-    return _digest(path.parent, [path]), _digest(plugin, [p for p in files if p != path])
+    files = [p for p in tracked_files(skill_dir) if p == root or p.is_relative_to(refs)]
+    return digest_files(skill_dir, files)
 
 
 def build_receipt(fields: JsonDict) -> JsonDict:
@@ -185,44 +147,7 @@ def _check_receipt_values(receipt: JsonDict) -> None:
             raise SkillOptError(f"receipt {key} must be an object")
 
 
-def agent_model_findings(receipt: JsonDict, aggregate: JsonDict) -> list[str]:
-    """Check attested agent provenance, without claiming host authentication.
-
-    Returns:
-        Findings for a missing served model or an unverified one that is not pinned.
-    """
-    model = receipt["served_model"]
-    if not isinstance(model, str) or not model.strip():
-        return ["served_model must be a nonempty string for agent evidence"]
-    if not receipt["served_model_verified"] and aggregate.get("pinned_model") != model:
-        return ["unverified served_model must equal aggregate pinned_model"]
-    return []
-
-
-def agent_class_findings(aggregate: JsonDict) -> list[str]:
-    """Every with-arm run of agent evidence records its class (ADR-057 Amendment 2026-12-02).
-
-    A recorded `unknown` is a class: the gate then reports the case as inconclusive.
-
-    Returns:
-        One finding when any with-arm run lacks a recorded class, else none.
-    """
-    recorded = (*taxonomy.CLASSES, taxonomy.UNKNOWN)
-    runs = [
-        run
-        for case in aggregate.get("cases") or []
-        if isinstance(case, dict)
-        for run in (case.get("arms") or {}).get("with") or []
-    ]
-    missing = sum(
-        1 for r in runs if not isinstance(r, dict) or r.get(taxonomy.CLASS_KEY) not in recorded
-    )
-    if missing:
-        return [f"{missing} of {len(runs)} agent runs lack a recorded {taxonomy.CLASS_KEY}"]
-    return []
-
-
-def check_receipt(receipt: Json, aggregate: JsonDict, *, agent: bool = False) -> list[str]:
+def check_receipt(receipt: Json, aggregate: JsonDict) -> list[str]:
     """Shape check plus binding to the stored aggregate. Returns refusal reasons."""
     check_receipt_shape(receipt)
     reasons = []
@@ -232,8 +157,6 @@ def check_receipt(receipt: Json, aggregate: JsonDict, *, agent: bool = False) ->
         reasons.append("claude_version differs from the aggregate claudeVersion")
     if receipt["served_model_verified"] is False and receipt["trust"].get("served_model_verified"):
         reasons.append("served_model_verified is false but the trust block claims verified")
-    if agent:
-        reasons += agent_model_findings(receipt, aggregate) + agent_class_findings(aggregate)
     return reasons
 
 

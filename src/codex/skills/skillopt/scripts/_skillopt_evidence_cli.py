@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from _skillopt_agent_receipt import check_agent_receipt, surface_hashes
 from _skillopt_bundle import overlaps
 from _skillopt_evidence import (
     TIER_HINT,
@@ -25,7 +26,6 @@ from _skillopt_evidence_receipt import (
     build_receipt,
     canonical_sha256,
     check_receipt,
-    surface_hashes,
 )
 from _skillopt_patching import SkillOptError
 
@@ -180,7 +180,7 @@ def _cmd_receipt_write(args: argparse.Namespace) -> int:
         }
     )
     if args.agent_file:
-        reasons = check_receipt(receipt, aggregate, agent=True)
+        reasons = check_agent_receipt(receipt, aggregate)
         if reasons:
             raise SkillOptError("; ".join(reasons))
     _write_atomic(Path(args.out), json.dumps(receipt, indent=2, sort_keys=True) + "\n")
@@ -189,9 +189,8 @@ def _cmd_receipt_write(args: argparse.Namespace) -> int:
 
 def _cmd_receipt_check(args: argparse.Namespace) -> int:
     receipt = _load_object(args.receipt, "receipt")
-    reasons = check_receipt(
-        receipt, _load_object(args.aggregate, "receipt aggregate"), agent=args.agent
-    )
+    check = check_agent_receipt if args.agent else check_receipt
+    reasons = check(receipt, _load_object(args.aggregate, "receipt aggregate"))
     for reason in reasons:
         sys.stderr.write(f"REFUSED: {reason}\n")
     print("REFUSED" if reasons else "OK")

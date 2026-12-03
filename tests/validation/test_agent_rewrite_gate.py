@@ -31,6 +31,7 @@ from tests.validation.skill_rewrite_helpers import (
 
 # The helpers put the skillopt scripts on sys.path when they import the gate modules.
 writer = importlib.import_module("_skillopt_evidence_receipt")
+agent_writer = importlib.import_module("_skillopt_agent_receipt")
 rows_mod = importlib.import_module("skill_rewrite_agent_rows")
 passes_mod = importlib.import_module("skill_rewrite_passes")
 
@@ -116,7 +117,7 @@ def _receipt(
     Returns:
         The receipt fields.
     """
-    tree = writer.surface_hashes(AGENT, None, str(root / AGENT_FILE))[1]
+    tree = agent_writer.surface_hashes(AGENT, None, str(root / AGENT_FILE))[1]
     case_tree = cases_mod.read_tree(skills_mod.Git(root), "HEAD", AGENT, "evals/agents")
     receipt: dict[str, Json] = {
         "schema": 2,
@@ -179,14 +180,14 @@ def _tree(root: Path) -> str:
 
 def test_the_surface_hash_matches_the_writer(repo: Path) -> None:
     mine = rows_mod.agent_prompt_surface_sha256(skills_mod.Git(repo), "HEAD", AGENT)
-    theirs = writer.surface_hashes(AGENT, None, str(repo / AGENT_FILE))[0]
+    theirs = agent_writer.surface_hashes(AGENT, None, str(repo / AGENT_FILE))[0]
     if mine != theirs:
         pytest.fail(f"gate {mine} differs from writer {theirs}")
 
 
 def test_the_tree_hash_matches_the_writer(repo: Path) -> None:
     mine = _tree(repo)
-    theirs = writer.surface_hashes(AGENT, None, str(repo / AGENT_FILE))[1]
+    theirs = agent_writer.surface_hashes(AGENT, None, str(repo / AGENT_FILE))[1]
     if mine != theirs:
         pytest.fail(f"gate {mine} differs from writer {theirs}")
 
@@ -446,7 +447,7 @@ def test_every_module_the_gate_and_both_runners_load_is_a_judge_path() -> None:
         "skills = load('evals/skills/run.py', 'probe_skills_run')\n"
         "agents = load('evals/agents/run.py', 'probe_agents_run')\n"
         "skills._skillopt()\n"
-        "sys.path.insert(0, str(agents.SKILLOPT_SCRIPTS))\n"
+        "sys.path.insert(0, str(agents.aggregate.SKILLOPT_SCRIPTS))\n"
         "importlib.import_module('_skillopt_trust')\n"
         "agents.owner_read_refusal(root, None, trust=False)\n"
         "for m in list(sys.modules.values()):\n"
@@ -467,7 +468,13 @@ def test_every_module_the_gate_and_both_runners_load_is_a_judge_path() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    ["evals/skills/run.py", "evals/agents/run.py", "evals/agents/_trust/agents/zz-probe.md"],
+    [
+        "evals/skills/run.py",
+        "evals/agents/run.py",
+        "evals/agents/run_aggregate.py",
+        "evals/agents/run_guards.py",
+        "evals/agents/_trust/agents/zz-probe.md",
+    ],
 )
 def test_the_runners_and_the_agent_trust_inputs_are_judge_paths(path: str) -> None:
     if not path.startswith(checker.JUDGE_PATHS):

@@ -7,9 +7,10 @@ and 6, and ADR-087 amendment item 2.
 
 The skillopt adapter (``src/claude/skills/skillopt/scripts/``) writes one receipt per pass,
 beside the ``aggregate-result.json`` it binds with ``aggregate_sha256``. The gate imports the
-adapter's ``check_receipt``, ``case_arm_stats``, ``agent_arm_stats`` and ``verdict_pass``, so
-writer and gate share one implementation. Pass order comes from the commit that first added
-each receipt, then from the pass directory name.
+adapter's ``case_arm_stats`` and ``verdict_pass`` (``skill_rewrite_agent_stats`` adds the agent
+ones), so writer and gate share one implementation. Pass order comes from the aggregate ``startedAt``,
+which ``aggregate_sha256`` binds (``order_findings`` in ``skill_rewrite_passes.py``), then from
+the pass directory name. A missing or equal ``startedAt`` among candidate passes is a finding.
 
 Stored aggregates are the host ``claude plugin eval --json`` result (schema "1",
 CLI 2.1.332). Formulas the gate fixes, because the host leaves them open:
@@ -44,6 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from skill_rewrite_agent_stats import agent_counts, receipt_findings
 from skill_rewrite_cases import CaseTree
 from skill_rewrite_history import Pass, order_findings, pass_key
 from skill_rewrite_passes import comparable_findings, log_coverage
@@ -51,9 +53,9 @@ from skill_rewrite_passes import comparable_findings, log_coverage
 _SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"
 if str(_SKILLOPT_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SKILLOPT_SCRIPTS))
-from _skillopt_evidence_receipt import check_receipt, verdict_pass  # noqa: E402
+from _skillopt_evidence_receipt import verdict_pass  # noqa: E402
 from _skillopt_patching import SkillOptError  # noqa: E402
-from _skillopt_taxonomy import agent_arm_stats, case_arm_stats  # noqa: E402
+from _skillopt_taxonomy import case_arm_stats  # noqa: E402
 
 SCHEMA = 2
 MIN_GATED = 8
@@ -150,29 +152,12 @@ def _expected(tree: CaseTree, cid: str, runs: list[Any]) -> set[str]:
     return set(tree.expected_graders(cid)) - with_only
 
 
-def _arm_findings(case_id: str, arm: Record, *, strict_scoring: bool) -> list[str]:
-    """Findings for the agent arm stats of one case.
-
-    Returns:
-        Missing explicit scoring under strict scoring, and an inconclusive arm.
-    """
-    found = []
-    if strict_scoring and not arm["explicit"]:
-        found.append(f"case {case_id} lacks explicit deterministic scoring evidence")
-    if arm["inconclusive"]:
-        found.append(
-            f"case {case_id} is inconclusive: {arm['refused']} refused and {arm['unknown']} "
-            f"unknown of {arm['attempted']} runs; agent evidence cannot certify a pass"
-        )
-    return found
-
-
 def aggregate_stats(
     agg: object, skill: str, tree: CaseTree, *, strict_scoring: bool = False, agent: bool = False
 ) -> tuple[dict[str, CaseStats], list[str]]:
     """Per gated case stats from one stored aggregate, and its structural findings.
 
-    Agent stats come from the adapter's ``agent_arm_stats`` (ADR-057 Amendment 2026-12-02):
+    Agent stats come from ``skill_rewrite_agent_stats`` (ADR-057 Amendment 2026-12-02):
     declared graders and stored classes. A refusal or unknown run is an inconclusive finding.
     """
     if not isinstance(agg, dict) or not isinstance(agg.get("cases"), list):
@@ -203,9 +188,11 @@ def aggregate_stats(
         if not (agent or strict_scoring):
             stats[c] = case_stats(runs, _expected(tree, c, runs), timeout)
             continue
-        arm = agent_arm_stats(runs, set(tree.expected_graders(c)), timeout)
-        problems += _arm_findings(c, arm, strict_scoring=strict_scoring)
-        stats[c] = CaseStats(arm["passes"], arm["eligible"], tuple(sorted(arm["classes"].items())))
+        counts, found = agent_counts(
+            c, runs, set(tree.expected_graders(c)), timeout, strict_scoring=strict_scoring
+        )
+        problems += found
+        stats[c] = CaseStats(*counts)
     return stats, problems
 
 
@@ -329,7 +316,7 @@ def _pass_findings(
         return [f"{where}: receipt or aggregate is not a JSON object"]
     try:
         problems = [
-            f"{where}: {r}" for r in check_receipt(p.receipt, p.aggregate, agent=expected.agent)
+            f"{where}: {r}" for r in receipt_findings(p.receipt, p.aggregate, agent=expected.agent)
         ]
     except SkillOptError as exc:
         return [f"{where}: {exc}"]
@@ -495,6 +482,7 @@ def verify_passes(
     problems += floor_findings(before, required)
     problems += compare(before, after, required, security)["reasons"]
     if expected.agent and report:
-        fallback = not problems and not b.receipt["served_model_verified"]
-        log_coverage(report, skill, (before, after), fallback=fallback)
+        log_coverage(
+            report, skill, (before, after), fallback=not b.receipt["served_model_verified"]
+        )
     return problems
