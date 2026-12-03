@@ -6,7 +6,6 @@ readable trace is `unknown`, and a paid pass refuses an `--out` that holds an ea
 
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 from pathlib import Path
@@ -17,7 +16,8 @@ REPO = Path(__file__).resolve().parents[1]
 _RUNNER = REPO / "evals/agents/run.py"
 _SPEC = importlib.util.spec_from_file_location("agent_cases_aggregate", _RUNNER)
 if not (_SPEC and _SPEC.loader):
-    raise ImportError("cannot load evals/agents/run.py")
+    _MESSAGE = "cannot load evals/agents/run.py"
+    raise ImportError(_MESSAGE)
 run = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(run)
 
@@ -53,7 +53,8 @@ def test_the_agent_aggregate_stores_classes_from_local_traces(
     if run.write_agent_aggregate(tmp_path) != run.EXIT_OK:
         pytest.fail("the aggregate was not written")
     stored = json.loads((tmp_path / run.AGGREGATE_FILE).read_text(encoding="utf-8"))
-    record = stored["cases"][0]["arms"]["with"][0]
+    arms = stored["cases"][0]["arms"]
+    record = arms["with"][0]
     if record.get("skilloptClass") != expected:
         pytest.fail(f"stored class {record.get('skilloptClass')!r}, expected {expected!r}")
     if trace is not None and record["tracePath"] != "traces/t.jsonl":
@@ -72,11 +73,13 @@ def test_the_agent_aggregate_needs_a_result_object(
         pytest.fail("an aggregate file was written or no reason was printed")
 
 
-def test_a_paid_agent_pass_refuses_an_out_that_holds_an_aggregate(tmp_path: Path) -> None:
+def test_a_paid_agent_pass_refuses_an_out_that_holds_an_aggregate(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     out = tmp_path / "work"
     out.mkdir()
     (out / run.AGGREGATE_FILE).write_text("{}", encoding="utf-8")
-    seen = argparse.Namespace(out=out, dry_run=False, skill=None)
-    reason = run._refusal(["--out", str(out)], seen, out / "result.json")
-    if "aggregate-result.json exists" not in reason:
-        pytest.fail(f"no refusal: {reason!r}")
+    code = run.main(["--agent", "qa", "--out", str(out)])
+    stderr = capsys.readouterr().err
+    if code != run.EXIT_CONFIG or "aggregate-result.json exists" not in stderr:
+        pytest.fail(f"no refusal: exit {code}, stderr {stderr!r}")

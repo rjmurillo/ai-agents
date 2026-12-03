@@ -8,6 +8,7 @@ the throwaway repository of ``test_agent_rewrite_gate.py``.
 from __future__ import annotations
 
 import importlib
+import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -26,6 +27,7 @@ from tests.validation.test_agent_rewrite_gate import (
     CASES,
     EDITED,
     EVID,
+    ROOT,
     Json,
     _agg,
     _edit_agent,
@@ -189,3 +191,32 @@ def test_a_branch_forked_before_the_case_tree_landed_is_gated(
     out = captured.out + captured.err
     if code != 1 or f"agent {AGENT} is gated" not in out:
         pytest.fail(f"exit {code}\n{out}")
+
+
+def test_the_security_agent_holds_every_case_in_one_split_with_the_tier() -> None:
+    directory = ROOT / "evals/agents/security"
+    data = json.loads((directory / "split.json").read_text(encoding="utf-8"))
+    ids = sorted(p.name for p in directory.iterdir() if p.is_dir())
+    if data != {"tier": "security", "splits": {"all": ids}}:
+        pytest.fail(f"split.json does not hold every case in one split: {data}")
+
+
+def test_the_tier_reaches_the_case_tree(repo: Path) -> None:
+    ids = [f"verdict-S{i}" for i in range(1, 9)]
+    write(repo, f"{CASES}/split.json", json.dumps({"tier": "security", "splits": {"all": ids}}))
+    commit(repo, "split")
+    tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
+    if tree.tier != "security" or tree.problems:
+        pytest.fail(f"tier {tree.tier}, problems {tree.problems}")
+
+
+def test_a_split_that_misses_a_case_is_a_problem(repo: Path) -> None:
+    write(
+        repo,
+        f"{CASES}/split.json",
+        json.dumps({"tier": "security", "splits": {"all": ["verdict-S1"]}}),
+    )
+    commit(repo, "split")
+    tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
+    if not tree.problems:
+        pytest.fail("an incomplete split passed")

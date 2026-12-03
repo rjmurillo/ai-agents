@@ -49,7 +49,7 @@ from typing import Any
 
 from skill_rewrite_cases import CaseTree
 from skill_rewrite_history import Pass, order_findings, pass_key
-from skill_rewrite_passes import comparable_findings
+from skill_rewrite_passes import comparable_findings, log_coverage
 
 _SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"
 if str(_SKILLOPT_SCRIPTS) not in sys.path:
@@ -68,7 +68,6 @@ EPSILON = 1e-9
 TRUST_PASS_KEYS = (("floor", "valid"), ("probe", "passed"), ("oracle", "ok"))
 _SHA1 = re.compile(r"^[0-9a-f]{40}$")
 _IDENTITY_KEYS = ("cases_sha256", "split_fingerprint")
-_COUNTED = ("genuine", "refusal", "unknown")
 
 
 def required_passes(scored: int) -> int:
@@ -154,6 +153,23 @@ def _expected(tree: CaseTree, cid: str, runs: list[Any]) -> set[str]:
     return set(tree.expected_graders(cid)) - with_only
 
 
+def _arm_findings(case_id: str, arm: Record, *, strict_scoring: bool) -> list[str]:
+    """Findings for the agent arm stats of one case.
+
+    Returns:
+        Missing explicit scoring under strict scoring, and an inconclusive arm.
+    """
+    found = []
+    if strict_scoring and not arm["explicit"]:
+        found.append(f"case {case_id} lacks explicit deterministic scoring evidence")
+    if arm["inconclusive"]:
+        found.append(
+            f"case {case_id} is inconclusive: {arm['refused']} refused and {arm['unknown']} "
+            f"unknown of {arm['attempted']} runs; agent evidence cannot certify a pass"
+        )
+    return found
+
+
 def aggregate_stats(
     agg: object, skill: str, tree: CaseTree, *, strict_scoring: bool = False, agent: bool = False
 ) -> tuple[dict[str, CaseStats], list[str]]:
@@ -191,15 +207,8 @@ def aggregate_stats(
             stats[c] = case_stats(runs, _expected(tree, c, runs), timeout)
             continue
         arm = agent_arm_stats(runs, set(tree.expected_graders(c)), timeout)
-        if strict_scoring and not arm["explicit"]:
-            problems.append(f"case {c} lacks explicit deterministic scoring evidence")
-        if arm["inconclusive"]:
-            problems.append(
-                f"case {c} is inconclusive: {arm['refused']} refused and {arm['unknown']} "
-                f"unknown of {arm['attempted']} runs; agent evidence cannot certify a pass"
-            )
-        classes = tuple(sorted(arm["classes"].items()))
-        stats[c] = CaseStats(arm["passes"], arm["eligible"], classes)
+        problems += _arm_findings(c, arm, strict_scoring=strict_scoring)
+        stats[c] = CaseStats(arm["passes"], arm["eligible"], tuple(sorted(arm["classes"].items())))
     return stats, problems
 
 
@@ -367,24 +376,31 @@ def _trust_findings(receipt: dict[str, Any], where: str) -> list[str]:
     return problems
 
 
-def _coverage(
-    report: Callable[[str], None],
-    skill: str,
-    sides: tuple[dict[str, CaseStats], dict[str, CaseStats]],
-    *,
-    fallback: bool,
-) -> None:
-    """Log attempted, eligible, refused, unknown, and other unscored runs per agent pass side."""
-    for side, stats in zip(("baseline", "candidate"), sides, strict=True):
-        n = {k: sum(dict(st.classes).get(k, 0) for st in stats.values()) for k in _COUNTED}
-        attempted = sum(sum(dict(st.classes).values()) for st in stats.values())
-        report(
-            f"agent {skill} {side}: {attempted} attempted, {n['genuine']} eligible, "
-            f"{n['refusal']} refused, {n['unknown']} unknown, "
-            f"{attempted - sum(n.values())} other unscored"
+def _near_miss_findings(
+    history: list[Record], expected: Expected, baseline: Record | None, deciding: Record | None
+) -> list[str]:
+    """Findings of the pass nearest to each side without a whole-corpus pass.
+
+    Returns:
+        Structural findings, prefixed by the pass name.
+    """
+    problems: list[str] = []
+    for kind, tree_hash, found in (
+        ("baseline", expected.base_tree_key, baseline),
+        ("candidate", expected.tree_key, deciding),
+    ):
+        near = next(
+            (
+                e["pass"]
+                for e in history
+                if found is None and e["pass_kind"] == kind and e["skill_tree_sha256"] == tree_hash
+            ),
+            None,
         )
-    if fallback:
-        report(f"agent {skill}: unverified pinned-model fallback comparison")
+        if near is not None:
+            issues = aggregate_stats(near.aggregate, expected.skill, expected.tree)[1]
+            problems += [f"pass {near.name}: {i}" for i in issues]
+    return problems
 
 
 def verify_passes(
@@ -452,24 +468,7 @@ def verify_passes(
         problems.append(f"no whole-corpus candidate pass holds the head {held}")
     if baseline is None or deciding is None:
         # Say why the pass does not cover the corpus: the structural findings name the cases.
-        for kind, tree_hash, found in (
-            ("baseline", expected.base_tree_key, baseline),
-            ("candidate", expected.tree_key, deciding),
-        ):
-            near = next(
-                (
-                    e["pass"]
-                    for e in history
-                    if found is None
-                    and e["pass_kind"] == kind
-                    and e["skill_tree_sha256"] == tree_hash
-                ),
-                None,
-            )
-            if near is not None:
-                issues = aggregate_stats(near.aggregate, skill, tree)[1]
-                problems += [f"pass {near.name}: {i}" for i in issues]
-        return problems
+        return problems + _near_miss_findings(history, expected, baseline, deciding)
     b, d = baseline["pass"], deciding["pass"]
     if d.receipt["prompt_surface_sha256"] != expected.prompt_surface_sha256:
         problems.append(f"pass {d.name}: prompt_surface_sha256 does not match the head surface")
@@ -494,6 +493,6 @@ def verify_passes(
     problems += floor_findings(before, required)
     problems += compare(before, after, required, security)["reasons"]
     if expected.agent and report:
-        fallback = not problems and b.receipt["served_model_verified"] is False
-        _coverage(report, skill, (before, after), fallback=fallback)
+        fallback = not problems and not b.receipt["served_model_verified"]
+        log_coverage(report, skill, (before, after), fallback=fallback)
     return problems

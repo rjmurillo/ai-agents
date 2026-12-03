@@ -223,10 +223,9 @@ def test_a_pass_appends_one_labeled_line_to_the_agent_ledger(
     if entry["skill"] != "agent:qa":
         pytest.fail(f"ledger label {entry['skill']!r}, expected 'agent:qa'")
     # The fake host writes no result JSON, so the wrapper logs the ceiling as the cost.
-    if entry["cost_usd"] != pytest.approx(1.0):
-        pytest.fail(f"cost_usd {entry['cost_usd']}, expected 1.0")
-    if entry["cumulative_usd"] != pytest.approx(1.0):
-        pytest.fail(f"cumulative_usd {entry['cumulative_usd']}, expected 1.0")
+    costs = (entry["cost_usd"], entry["cumulative_usd"])
+    if costs != (pytest.approx(1.0), pytest.approx(1.0)):
+        pytest.fail(f"cost_usd and cumulative_usd {costs}, expected 1.0 each")
 
 
 TRUST_RESULT = REPO / "tests/fixtures/agent_trust/agents-trust-1.result.json"

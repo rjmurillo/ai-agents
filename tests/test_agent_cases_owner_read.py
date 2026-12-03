@@ -24,8 +24,7 @@ if TYPE_CHECKING:
 
 REPO = Path(__file__).resolve().parents[1]
 CASE = "evals/agents/qa/verdict-S1"
-# The fixture binds two agents with a prompt and a grader each, and two trust files.
-BOUND_FILES = 4
+BOUND_FILES = 4  # two agents with a prompt and a grader each
 TRUST_FILES = 2
 
 
@@ -158,10 +157,9 @@ def test_the_committed_owner_read_matches_the_committed_tree() -> None:
     got, count = guard.read_hash(REPO)
     if (got, count) != (recorded["hash"], recorded["files"]):
         pytest.fail(f"HEAD reads {(got, count)}, owner-read.json records {recorded}")
-    if not re.fullmatch(r"[0-9a-f]{7,40}", str(recorded["commit"])):
-        pytest.fail(f"owner-read.json commit is not a 7 to 40 hex string: {recorded}")
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(recorded["date"])):
-        pytest.fail(f"owner-read.json date is not an ISO date: {recorded}")
+    for key, pattern in (("commit", r"[0-9a-f]{7,40}"), ("date", r"\d{4}-\d{2}-\d{2}")):
+        if not re.fullmatch(pattern, str(recorded[key])):
+            pytest.fail(f"owner-read.json {key} is malformed: {recorded}")
 
 
 def test_a_clean_tree_with_a_matching_read_is_not_refused(repo: Path) -> None:
@@ -299,7 +297,7 @@ def test_split_json_is_the_one_tracked_file_that_is_allowed(repo: Path) -> None:
 
 
 @pytest.mark.parametrize("trust", [False, True])
-def test_a_gitignored_file_under_the_selected_directory_is_refused(repo: Path, trust: bool) -> None:
+def test_a_gitignored_file_in_the_selected_directory_is_refused(repo: Path, *, trust: bool) -> None:
     write(repo, ".gitignore", ".DS_Store\n")
     commit(repo, "ignore")
     if trust:
@@ -480,7 +478,7 @@ def test_paid_passes_append_to_the_agent_ledger_and_the_second_is_not_refused(
     runner = _load("skills_run_owner_read_stub", "evals/skills/run.py")
     monkeypatch.setattr(runner, "LEDGER", tmp_path / "skills-ledger.jsonl")
 
-    def fake_run(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
+    def fake_run(cmd: list[str], **_kwargs: bool | float | str) -> SimpleNamespace:
         Path(cmd[cmd.index("--json") + 1]).write_text('{"cases": []}', encoding="utf-8")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 

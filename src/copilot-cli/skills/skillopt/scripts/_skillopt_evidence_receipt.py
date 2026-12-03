@@ -27,8 +27,11 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import _skillopt_taxonomy as taxonomy
 from _skillopt_patching import SkillOptError
-from _skillopt_taxonomy import CLASS_KEY, CLASSES, UNKNOWN
+
+Json = Any
+JsonDict = dict[str, Any]
 
 RECEIPT_SCHEMA = 2
 MAX_FIRST_PASSES = 3
@@ -47,8 +50,8 @@ def canonical_sha256(value: Any) -> str:
 
 
 def normalize_aggregate(
-    result: dict[str, Any], trace_root: Path | None = None, redact: Any = None
-) -> dict[str, Any]:
+    result: JsonDict, trace_root: Path | None = None, redact: Any = None
+) -> JsonDict:
     """Copy a host result with repository-relative `tracePath`s and redacted free text.
 
     `redact` is a callable str -> str that the repository passes (its secret
@@ -143,7 +146,7 @@ def surface_hashes(skill: str, skill_dir: str | None, agent_file: str | None) ->
     return _digest(path.parent, [path]), _digest(plugin, [p for p in files if p != path])
 
 
-def build_receipt(fields: dict[str, Any]) -> dict[str, Any]:
+def build_receipt(fields: JsonDict) -> JsonDict:
     """Validate and return a receipt. Missing or mistyped fields raise SkillOptError."""
     check_receipt_shape(fields)
     return {key: fields[key] for key in REQUIRED_FIELDS}
@@ -170,7 +173,7 @@ def check_receipt_shape(receipt: Any) -> None:
     _check_receipt_values(receipt)
 
 
-def _check_receipt_values(receipt: dict[str, Any]) -> None:
+def _check_receipt_values(receipt: JsonDict) -> None:
     if not isinstance(receipt["served_model_verified"], bool):
         raise SkillOptError("receipt served_model_verified must be a boolean")
     if receipt["pass_kind"] not in ("baseline", "trust", "candidate"):
@@ -182,35 +185,44 @@ def _check_receipt_values(receipt: dict[str, Any]) -> None:
             raise SkillOptError(f"receipt {key} must be an object")
 
 
-def agent_model_findings(receipt: dict[str, Any], aggregate: dict[str, Any]) -> list[str]:
-    """Check attested agent provenance, without claiming host authentication."""
+def agent_model_findings(receipt: JsonDict, aggregate: JsonDict) -> list[str]:
+    """Check attested agent provenance, without claiming host authentication.
+
+    Returns:
+        Findings for a missing served model or an unverified one that is not pinned.
+    """
     model = receipt["served_model"]
     if not isinstance(model, str) or not model.strip():
         return ["served_model must be a nonempty string for agent evidence"]
-    if receipt["served_model_verified"] is False and aggregate.get("pinned_model") != model:
+    if not receipt["served_model_verified"] and aggregate.get("pinned_model") != model:
         return ["unverified served_model must equal aggregate pinned_model"]
     return []
 
 
-def agent_class_findings(aggregate: dict[str, Any]) -> list[str]:
+def agent_class_findings(aggregate: JsonDict) -> list[str]:
     """Every with-arm run of agent evidence records its class (ADR-057 Amendment 2026-12-02).
 
     A recorded `unknown` is a class: the gate then reports the case as inconclusive.
+
+    Returns:
+        One finding when any with-arm run lacks a recorded class, else none.
     """
-    recorded = (*CLASSES, UNKNOWN)
+    recorded = (*taxonomy.CLASSES, taxonomy.UNKNOWN)
     runs = [
         run
         for case in aggregate.get("cases") or []
         if isinstance(case, dict)
         for run in (case.get("arms") or {}).get("with") or []
     ]
-    missing = sum(1 for r in runs if not isinstance(r, dict) or r.get(CLASS_KEY) not in recorded)
+    missing = sum(
+        1 for r in runs if not isinstance(r, dict) or r.get(taxonomy.CLASS_KEY) not in recorded
+    )
     if missing:
-        return [f"{missing} of {len(runs)} agent runs lack a recorded {CLASS_KEY}"]
+        return [f"{missing} of {len(runs)} agent runs lack a recorded {taxonomy.CLASS_KEY}"]
     return []
 
 
-def check_receipt(receipt: Any, aggregate: dict[str, Any], *, agent: bool = False) -> list[str]:
+def check_receipt(receipt: Json, aggregate: JsonDict, *, agent: bool = False) -> list[str]:
     """Shape check plus binding to the stored aggregate. Returns refusal reasons."""
     check_receipt_shape(receipt)
     reasons = []
@@ -225,7 +237,7 @@ def check_receipt(receipt: Any, aggregate: dict[str, Any], *, agent: bool = Fals
     return reasons
 
 
-def verdict_pass(history: list[dict[str, Any]]) -> dict[str, Any]:
+def verdict_pass(history: list[JsonDict]) -> JsonDict:
     """Pick the verdict pass for each skill tree from receipt summaries.
 
     `history` is ordered, oldest first. Each entry carries `skill_tree_sha256`,
@@ -233,8 +245,8 @@ def verdict_pass(history: list[dict[str, Any]]) -> dict[str, Any]:
     candidate passes count. The first per tree is the verdict; later ones are
     diagnostic. Three distinct trees with first passes means the owner decides.
     """
-    first: dict[str, dict[str, Any]] = {}
-    diagnostic: list[dict[str, Any]] = []
+    first: dict[str, JsonDict] = {}
+    diagnostic: list[JsonDict] = []
     for entry in history:
         if entry.get("pass_kind") != "candidate" or not entry.get("whole_corpus"):
             continue

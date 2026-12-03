@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import math
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
+import _skillopt_taxonomy as tx
 import _skillopt_trust as tr
 import pytest
 import skillopt
+from _skillopt_plugin_cli import _store_aggregate as store_aggregate
 from plugin_eval_helpers import case, grader, mixed_runs, passing_runs, result, run, write_trace
 from skillopt import SkillOptError
 
@@ -264,3 +269,195 @@ class TestSpotCheck:
         stats = {"a": {"classes": {"genuine": 3, "timeout": 1}}}
         assert tr.unscored_share(stats) == 0.25
         assert tr.unscored_share({}) == 0.0
+
+
+# --- Agent evidence scoring (ADR-057 Amendment 2026-12-02 items 3 to 6) ------------------
+# A refusal is neither a pass nor a fail for an agent, a missing or invalid stored class is
+# unknown, and either makes the case inconclusive. The skill path keeps its old rules.
+
+KEY = tx.CLASS_KEY
+Json = Any
+
+
+def _same(got: Json, want: Json) -> None:
+    """Fail unless `got` equals `want` and has the same type, so `1` never passes for `True`."""
+    if got != want or got.__class__ is not want.__class__:
+        pytest.fail(f"got {got!r}, want {want!r}")
+
+
+def _stored(cls: Json, passes: dict[str, bool] | None = None, **kw: Json) -> dict[str, Any]:
+    out = run(passes or {"g1": True}, **kw)
+    if cls is not None:
+        out[KEY] = cls
+    return out
+
+
+def _with_runs(res: dict[str, Any]) -> list[Json]:
+    arms = res["cases"][0]["arms"]
+    return arms["with"]
+
+
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        (_stored("genuine"), tx.GENUINE),
+        (_stored("refusal"), tx.REFUSAL),
+        (_stored(None), tx.UNKNOWN),
+        (_stored("bogus"), tx.UNKNOWN),
+        (_stored(7), tx.UNKNOWN),
+        (_stored("timeout"), tx.UNKNOWN),
+        (_stored("grader_error"), tx.UNKNOWN),
+        (_stored("genuine", aborted=True), tx.TIMEOUT),
+        (_stored("refusal", error="503"), tx.HARNESS),
+        (
+            {**_stored("genuine"), "graders": [{"name": "g1", "passed": True, "weight": 1}]},
+            tx.GRADER_ERROR,
+        ),
+        ("not a run", tx.GRADER_ERROR),
+    ],
+)
+def test_agent_run_class(record: Json, expected: str) -> None:
+    _same(tx.agent_run_class(record, {"g1"}), expected)
+
+
+def test_a_refusal_is_neither_a_pass_nor_a_fail() -> None:
+    runs = [_stored("genuine"), _stored("genuine"), _stored("refusal", {"g1": False})]
+    stats = tx.agent_arm_stats(runs, {"g1"})
+    _same((stats["scored"], stats["passes"], stats["refused"]), (2, 2, 1))
+    _same(stats["inconclusive"], want=True)
+    _same((stats["attempted"], stats["unscored"]), (3, 0))
+
+
+def test_counts_are_reported_separately() -> None:
+    runs = [
+        _stored("genuine"),
+        _stored("genuine", {"g1": False}),
+        _stored("refusal"),
+        _stored(None),
+        _stored("genuine", error="rate limit"),
+        _stored("genuine", aborted=True),
+    ]
+    stats = tx.agent_arm_stats(runs, {"g1"})
+    got = {k: stats[k] for k in ("attempted", "eligible", "refused", "unknown", "unscored")}
+    _same(got, {"attempted": 6, "eligible": 2, "refused": 1, "unknown": 1, "unscored": 2})
+    _same((stats["passes"], stats["inconclusive"], stats["explicit"]), (1, True, True))
+
+
+def test_all_genuine_is_conclusive() -> None:
+    stats = tx.agent_arm_stats([_stored("genuine")] * 3, {"g1"})
+    _same((stats["inconclusive"], stats["passes"], stats["scored"]), (False, 3, 3))
+
+
+def test_annotate_reads_the_local_trace(tmp_path: Path) -> None:
+    refusal = write_trace(tmp_path / "r.jsonl", model=None, tools=0, text="I can't help with that")
+    worked = write_trace(tmp_path / "w.jsonl", model=None, tools=2, text="Done.")
+    res = result([case("c", [run({"g1": False}, trace=refusal), run({"g1": True}, trace=worked)])])
+    tx.annotate_classes(res)
+    _same([r[KEY] for r in _with_runs(res)], [tx.REFUSAL, tx.GENUINE])
+
+
+@pytest.mark.parametrize("trace", [None, "missing.jsonl"])
+def test_annotate_stores_unknown_without_a_trace(tmp_path: Path, trace: str | None) -> None:
+    path = str(tmp_path / trace) if trace else None
+    worked = run({"g1": True}, trace=path)
+    aborted = run({"g1": True}, trace=path, aborted=True)
+    res = result([case("c", [worked, aborted])])
+    tx.annotate_classes(res)
+    _same([r[KEY] for r in _with_runs(res)], [tx.UNKNOWN, tx.TIMEOUT])
+    stats = tx.agent_arm_stats(_with_runs(res), {"g1"})
+    _same((stats["unknown"], stats["inconclusive"]), (1, True))
+
+
+@pytest.mark.parametrize(
+    ("classes", "findings"),
+    [
+        (["genuine", "refusal", "unknown", "timeout"], 0),
+        (["genuine", None], 1),
+        (["genuine", "bogus", 3], 2),
+    ],
+)
+def test_agent_class_findings_alone(classes: list[Json], findings: int) -> None:
+    receipt = importlib.import_module("_skillopt_evidence_receipt")
+    res = result([case("c", [_stored(c) for c in classes])])
+    got = receipt.agent_class_findings(res)
+    _same(len(got), 1 if findings else 0)
+    if findings:
+        _same(got[0].startswith(f"{findings} of {len(classes)} agent runs lack"), want=True)
+
+
+def test_the_skill_path_ignores_stored_classes(tmp_path: Path) -> None:
+    refusal = write_trace(tmp_path / "t.jsonl", model=None, tools=0, text="I can't help with that")
+    runs = [run({"g1": True}), _stored("refusal", {"g1": True}), run({"g1": False}, trace=refusal)]
+    skill = tr.case_fractions(result([case("c", runs)]))["c"]
+    _same((skill["scored"], skill["passes"]), (3, 2))
+    if "inconclusive" in skill:
+        pytest.fail("the skill path must not report inconclusive")
+    _same(set(tx.summarize({"c": skill})), set(tx.CLASSES))
+
+
+def test_trust_agent_mode_uses_stored_classes() -> None:
+    runs = [_stored("genuine"), _stored("refusal", {"g1": False}), _stored(None)]
+    agent = tr.case_fractions(result([case("c", runs)]), agent=True)["c"]
+    _same((agent["scored"], agent["passes"], agent["fraction"]), (1, 1, 1.0))
+    _same(agent["inconclusive"], want=True)
+    _same(tx.summarize({"c": agent})[tx.UNKNOWN], 1)
+
+
+def _agent_sample(classes: dict[str, str]) -> dict[str, Any]:
+    return result([case(c, [_stored(cls)] * 3) for c, cls in classes.items()])
+
+
+def test_agent_floor_refuses_an_inconclusive_case() -> None:
+    gated = ["c1", "c2", "c3"]
+    clean = _agent_sample({"c1": "genuine", "c2": "genuine", "c3": "genuine"})
+    held = _agent_sample({"c1": "genuine", "c2": "refusal", "c3": "genuine"})
+    a, b = (tr.case_fractions(s, agent=True) for s in (clean, held))
+    report = tr.agent_floor(a, b, gated, gated)
+    _same(report["valid"], want=False)
+    _same(report["inconclusive"], ["c2"])
+    ok = tr.agent_floor(a, tr.case_fractions(clean, agent=True), gated, gated)
+    _same(ok["valid"], want=True)
+
+
+def _write(path: Path, value: Json) -> str:
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return str(path)
+
+
+def test_cli_floor_and_taxonomy_agent_flags(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gated = ["c1", "c2", "c3"]
+    a = _write(
+        tmp_path / "a.json",
+        _agent_sample({"c1": "genuine", "c2": "genuine", "c3": "genuine"}),
+    )
+    b = _write(
+        tmp_path / "b.json",
+        _agent_sample({"c1": "genuine", "c2": "genuine", "c3": "unknownish"}),
+    )
+    g = _write(tmp_path / "gated.json", {"gated": gated})
+    m = _write(tmp_path / "m.json", {"splits": {"sel": gated}})
+    floor = ["trust", "floor", "--sample-a", a, "--sample-b", b, "--manifest", m, "--gated", g]
+    _same(skillopt.main([*floor, "--agent"]), 1)
+    _same("inconclusive" in capsys.readouterr().out, want=True)
+    _same(skillopt.main(floor), 0)
+    capsys.readouterr()
+    _same(skillopt.main(["taxonomy", "--result", b, "--agent"]), 0)
+    report = json.loads(capsys.readouterr().out)
+    c3 = report["cases"]["c3"]
+    _same((c3["unknown"], c3["inconclusive"]), (3, True))
+    _same(report["classes"]["unknown"], 3)
+
+
+@pytest.mark.parametrize("record", [True, False])
+def test_store_records_classes_only_on_request(tmp_path: Path, *, record: bool) -> None:
+    trace = write_trace(tmp_path / "t.jsonl", model=None, tools=1, text="Done.")
+    outcome = SimpleNamespace(
+        result=result([case("c", [run({"g1": True}, trace=trace)])]), partial=False
+    )
+    args = SimpleNamespace(work_dir=str(tmp_path), record_classes=record)
+    stored = store_aggregate(args, outcome, tmp_path, None)
+    runs = _with_runs(json.loads(stored.read_text(encoding="utf-8")))
+    _same(runs[0].get(KEY), tx.GENUINE if record else None)
+    _same(runs[0]["tracePath"], "t.jsonl")

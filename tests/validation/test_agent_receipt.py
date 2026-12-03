@@ -196,10 +196,14 @@ def test_a_dotclaude_link_to_the_agent_is_refused(plugin: Path) -> None:
         _hashes(link)
 
 
+MODEL = "claude-opus-5-5"  # an unverified served model must equal the aggregate pinned_model
+
+
 def _aggregate(tmp_path: Path) -> str:
     path = tmp_path / "agg.json"
     path.write_text(
-        json.dumps({"claudeVersion": "2.1.332", "cases": [], "suite": {}}), encoding="utf-8"
+        json.dumps({"claudeVersion": "2.1.332", "cases": [], "suite": {}, "pinned_model": MODEL}),
+        encoding="utf-8",
     )
     return str(path)
 
@@ -213,6 +217,7 @@ def _write_args(tmp_path: Path, *surface: str, skill: str = AGENT) -> list[str]:
         "--gate", str(gate), "--trust", str(trust), "--cases-sha256", "c" * 64,
         "--split-fingerprint", "d" * 64, "--base-commit", "abc", "--judge-model", "haiku",
         "--cost-usd", "1.0", "--pass-kind", "baseline", "--out", str(tmp_path / "receipt.json"),
+        "--served-model", MODEL,
     ]  # fmt: skip
 
 

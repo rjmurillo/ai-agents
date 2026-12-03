@@ -57,7 +57,11 @@ def repo(tmp_path: Path) -> Path:
 
 
 def make_repo(tmp_path: Path) -> Path:
-    """A git repository on branch ``feature`` with two agents, a skill, and the qa cases."""
+    """A git repository on branch ``feature`` with two agents, a skill, and the qa cases.
+
+    Returns:
+        The repository root.
+    """
     root = tmp_path / "repo"
     root.mkdir()
     git(root, "init", "-q", "-b", "main")
@@ -473,105 +477,3 @@ def test_the_runners_and_the_agent_trust_inputs_are_judge_paths(path: str) -> No
 def test_a_case_path_is_not_a_judge_path() -> None:
     if f"{CASES}/verdict-S1/prompt.md".startswith(checker.JUDGE_PATHS):
         pytest.fail("a case file is a judge path, so no case could change with its agent")
-
-
-def test_the_security_agent_holds_every_case_in_one_split_with_the_tier() -> None:
-    directory = ROOT / "evals/agents/security"
-    data = json.loads((directory / "split.json").read_text(encoding="utf-8"))
-    ids = sorted(p.name for p in directory.iterdir() if p.is_dir())
-    if data != {"tier": "security", "splits": {"all": ids}}:
-        pytest.fail(f"split.json does not hold every case in one split: {data}")
-
-
-def test_the_tier_reaches_the_case_tree(repo: Path) -> None:
-    ids = [f"verdict-S{i}" for i in range(1, 9)]
-    write(repo, f"{CASES}/split.json", json.dumps({"tier": "security", "splits": {"all": ids}}))
-    commit(repo, "split")
-    tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
-    if tree.tier != "security" or tree.problems:
-        pytest.fail(f"tier {tree.tier}, problems {tree.problems}")
-
-
-def test_a_split_that_misses_a_case_is_a_problem(repo: Path) -> None:
-    write(
-        repo,
-        f"{CASES}/split.json",
-        json.dumps({"tier": "security", "splits": {"all": ["verdict-S1"]}}),
-    )
-    commit(repo, "split")
-    tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
-    if not tree.problems:
-        pytest.fail("an incomplete split passed")
-
-
-@pytest.mark.parametrize(
-    ("model", "verified", "aggregate", "valid"),
-    [
-        ("model-a", True, {}, True),
-        ("model-a", False, {"pinned_model": "model-a"}, True),
-        ("model-a", False, {"pinned_model": "model-b"}, False),
-        ("model-a", False, {}, False),
-        ("model-a", False, {"pinned_model": None}, False),
-        (None, True, {}, False),
-        ("", True, {}, False),
-        ("  ", True, {}, False),
-        (42, True, {}, False),
-    ],
-)
-def test_agent_model_provenance(model: Json, verified: bool, aggregate: dict, valid: bool) -> None:
-    receipt = {"served_model": model, "served_model_verified": verified}
-    assert (not writer.agent_model_findings(receipt, aggregate)) is valid
-
-
-@pytest.mark.parametrize("verified", [True, False])
-def test_agent_model_verification_comparability(verified: bool) -> None:
-    receipt = {
-        "served_model": "model-a",
-        "served_model_verified": verified,
-        "judge_model": "judge-a",
-        "claude_version": "1",
-        "ablation": "none",
-    }
-    base = passes_mod.Pass("baseline", receipt, {"startedAt": "2026-01-01T00:00:00Z"})
-    candidate = passes_mod.Pass("candidate", dict(receipt), {"startedAt": "2026-01-01T00:01:00Z"})
-    assert passes_mod.comparable_findings(base, candidate, agent=True) == []
-    candidate.receipt["served_model_verified"] = not verified
-    assert passes_mod.comparable_findings(base, candidate, agent=True) == [
-        "baseline and deciding pass differ in served_model_verified"
-    ]
-    assert passes_mod.comparable_findings(base, candidate, agent=False) == []
-    candidate.receipt.update(served_model="model-b", served_model_verified=verified)
-    assert passes_mod.comparable_findings(base, candidate, agent=True) == [
-        "baseline and deciding pass differ in served_model: 'model-a' vs 'model-b'"
-    ]
-
-
-@pytest.mark.parametrize(
-    ("pin", "verified", "expected_code", "message"),
-    [
-        ("model-a", False, 0, "unverified pinned-model fallback comparison"),
-        (None, False, 1, "unverified served_model must equal aggregate pinned_model"),
-        ("model-b", False, 1, "unverified served_model must equal aggregate pinned_model"),
-        ("model-a", "false", 1, "served_model_verified must be a boolean"),
-    ],
-)
-def test_agent_fallback_receipt_gate(
-    repo: Path,
-    capsys: pytest.CaptureFixture[str],
-    pin: Json,
-    verified: Json,
-    expected_code: int,
-    message: str,
-) -> None:
-    _edit_agent(repo, EDITED)
-    for stamp, kind, text in [(0, "baseline", "qa agent\n"), (1, "candidate", EDITED)]:
-        agg = _agg(stamp)
-        if pin is not None:
-            agg["pinned_model"] = pin
-        receipt = _receipt(repo, agg, kind, _surface_of(text))
-        receipt.update(served_model="model-a", served_model_verified=verified)
-        _write_pass(repo, f"pass-{stamp}", agg, receipt)
-    commit(repo, "synthetic provenance evidence")
-    code, out = _run(repo, capsys)
-    assert code == expected_code, out
-    assert message in out

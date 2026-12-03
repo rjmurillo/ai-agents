@@ -292,6 +292,19 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
     return ""
 
 
+def _peek(rest: list[str]) -> argparse.Namespace:
+    """Read the `_PEEKED` options. Flags after `--` go to the host and are not read here.
+
+    Returns:
+        The namespace with `out`, `dry_run`, and `skill`.
+    """
+    peek = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    peek.add_argument("--out", type=Path)
+    peek.add_argument("--dry-run", action="store_true")
+    peek.add_argument("--skill")
+    return peek.parse_known_args(rest)[0]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     parser.add_argument("--agent", help="agent name under evals/agents/")
@@ -300,12 +313,7 @@ def main(argv: list[str] | None = None) -> int:
     if bool(args.agent) == args.trust:
         print("config error: pass exactly one of --agent NAME or --trust", file=sys.stderr)
         return EXIT_CONFIG
-    # The `_PEEKED` options. Flags after `--` go to the host and are not read here.
-    peek = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    peek.add_argument("--out", type=Path)
-    peek.add_argument("--dry-run", action="store_true")
-    peek.add_argument("--skill")
-    seen, _ = peek.parse_known_args(rest)
+    seen = _peek(rest)
     # A pass that is not a dry run has a result file to check or store. The runner parser exits
     # with code 2 when `--out` is absent, so the check is skipped only for an argument error.
     result = None

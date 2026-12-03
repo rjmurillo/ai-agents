@@ -13,6 +13,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import _skillopt_taxonomy as taxonomy
+import _skillopt_trust as trust
 from _skillopt_evidence_receipt import normalize_aggregate
 from _skillopt_gates import GATE_MODES, check_manifest, corpus_sha256, plugin_gate
 from _skillopt_patching import SkillOptError
@@ -35,18 +37,6 @@ from _skillopt_plugin_eval import (
 )
 from _skillopt_plugin_eval import _read_lines as read_ledger
 from _skillopt_plugin_gate import CORPUS_KEY, PARTIAL_KEY
-from _skillopt_taxonomy import annotate_classes, summarize
-from _skillopt_trust import (
-    agent_floor,
-    case_fractions,
-    headline_check,
-    mechanism_probe,
-    noise_floor,
-    oracle_check,
-    read_json_file,
-    served_model,
-    spot_check,
-)
 
 ROLE_ENV = "SKILLOPT_ROLE"
 PROPOSER = "proposer"
@@ -58,12 +48,12 @@ def _emit(value: Any) -> None:
 
 
 def _manifest(path: str) -> dict[str, Any]:
-    return read_json_file(path)
+    return trust.read_json_file(path)
 
 
 def _load_aggregate(path: str) -> dict[str, Any]:
     """Read a stored aggregate and anchor its relative trace paths to the run directory."""
-    result = parse_aggregate(read_json_file(path))
+    result = parse_aggregate(trust.read_json_file(path))
     base = Path(path).resolve().parent
     for case in result.get("cases") or []:
         for arm in (case.get("arms") or {}).values():
@@ -79,7 +69,7 @@ def _load_aggregate(path: str) -> dict[str, Any]:
 
 def _gated(args: argparse.Namespace, manifest: dict[str, Any] | None = None) -> list[str]:
     if getattr(args, "gated", None):
-        return list(read_json_file(args.gated).get("gated") or [])
+        return list(trust.read_json_file(args.gated).get("gated") or [])
     tasks = (manifest or {}).get("tasks") or {}
     return [c for c, entry in tasks.items() if isinstance(entry, dict) and entry.get("gated")]
 
@@ -161,7 +151,9 @@ def _store_aggregate(
     """Write the normalized aggregate with the abort flag and the verified corpus identity."""
     stored = Path(args.work_dir) / "aggregate-result.json"
     if args.record_classes:
-        annotate_classes(outcome.result)  # traces are local now; the stored class outlives them
+        taxonomy.annotate_classes(
+            outcome.result
+        )  # traces are local now; the stored class outlives them
     document = normalize_aggregate(outcome.result, root)
     document[PARTIAL_KEY] = bool(outcome.partial)
     if manifest is not None:
@@ -224,7 +216,7 @@ def cmd_run_plugin(args: argparse.Namespace) -> int:
         expected_claude_version=args.expect_claude_version,
     )
     stored = _store_aggregate(args, outcome, root, manifest)
-    headline = headline_check(outcome.result)
+    headline = trust.headline_check(outcome.result)
     summary = {
         "pass_id": pass_id,
         "aggregate": str(stored),
@@ -235,7 +227,9 @@ def cmd_run_plugin(args: argparse.Namespace) -> int:
         "cost": outcome.cost,
         "headline_ok": headline["ok"],
         "headline_mismatches": headline["mismatches"],
-        "classes": summarize(case_fractions(outcome.result, agent=args.record_classes)),
+        "classes": taxonomy.summarize(
+            trust.case_fractions(outcome.result, agent=args.record_classes)
+        ),
     }
     _emit(summary)
     if outcome.partial:
@@ -302,21 +296,21 @@ def _cmd_ledger_status(args: argparse.Namespace) -> int:
 def _cmd_trust(args: argparse.Namespace) -> int:
     check = args.check
     if check == "headline":
-        report = headline_check(_load_aggregate(args.result))
+        report = trust.headline_check(_load_aggregate(args.result))
         _emit(report)
         return 0 if report["ok"] else EXIT_LOGIC
     if check == "floor":
         manifest = _manifest(args.manifest)
         gated = _gated(args, manifest)
         sel = gated if args.regression_only else (manifest.get("splits") or {}).get("sel") or []
-        a = case_fractions(_load_aggregate(args.sample_a), agent=args.agent)
-        b = case_fractions(_load_aggregate(args.sample_b), agent=args.agent)
-        report = (agent_floor if args.agent else noise_floor)(a, b, gated, sel)
+        a = trust.case_fractions(_load_aggregate(args.sample_a), agent=args.agent)
+        b = trust.case_fractions(_load_aggregate(args.sample_b), agent=args.agent)
+        report = (trust.agent_floor if args.agent else trust.noise_floor)(a, b, gated, sel)
         _emit(report)
         return 0 if report["valid"] else EXIT_LOGIC
     if check == "probe":
         manifest = _manifest(args.manifest)
-        report = mechanism_probe(
+        report = trust.mechanism_probe(
             _load_aggregate(args.sample_a),
             _load_aggregate(args.sample_b),
             _load_aggregate(args.probe),
@@ -325,23 +319,23 @@ def _cmd_trust(args: argparse.Namespace) -> int:
         _emit(report)
         return 0 if report["passed"] else EXIT_LOGIC
     if check == "oracle":
-        report = oracle_check(
+        report = trust.oracle_check(
             _load_aggregate(args.oracle),
             _load_aggregate(args.known_bad),
         )
         _emit(report)
         return 0 if report["ok"] else EXIT_LOGIC
     if check == "served-model":
-        _emit(served_model(_load_aggregate(args.result), args.pinned_model))
+        _emit(trust.served_model(_load_aggregate(args.result), args.pinned_model))
         return 0
     manifest = _manifest(args.manifest)
     train = (manifest.get("splits") or {}).get("train") or []
-    _emit(spot_check(_load_aggregate(args.result), train))
+    _emit(trust.spot_check(_load_aggregate(args.result), train))
     return 0
 
 
 def _cmd_taxonomy(args: argparse.Namespace) -> int:
-    stats = case_fractions(_load_aggregate(args.result), agent=args.agent)
+    stats = trust.case_fractions(_load_aggregate(args.result), agent=args.agent)
     keys = ("attempted", "eligible", "refused", "unknown", "unscored", "inconclusive")
     cases = {
         k: {"classes": v["classes"], **{key: v[key] for key in keys}}
@@ -349,7 +343,7 @@ def _cmd_taxonomy(args: argparse.Namespace) -> int:
         else v["classes"]
         for k, v in stats.items()
     }
-    _emit({"classes": summarize(stats), "cases": cases})
+    _emit({"classes": taxonomy.summarize(stats), "cases": cases})
     return 0
 
 
@@ -375,7 +369,7 @@ def _cmd_traces(args: argparse.Namespace) -> int:
 def _cmd_plugin_gate(args: argparse.Namespace) -> int:
     manifest = _manifest(args.manifest)
     gated = _gated(args, manifest)
-    floor = read_json_file(args.floor) if args.floor else None
+    floor = trust.read_json_file(args.floor) if args.floor else None
     report = plugin_gate(
         manifest,
         _load_aggregate(args.baseline),

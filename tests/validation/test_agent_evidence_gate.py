@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -28,10 +28,18 @@ from tests.validation.test_agent_rewrite_gate import (
     make_repo,
 )
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
+LEGACY_PROBLEMS = 8  # one per case arm: a missing class is unknown, so the case is inconclusive
+FIXTURE_PASSES = 2
+FIXTURE_RUNS = 3
+INCONCLUSIVE_FINDINGS = 8
+
 receipt_mod = importlib.import_module("skill_rewrite_receipt")
 trust = importlib.import_module("_skillopt_trust")
-GRADE: Json = {"name": "rx", "passed": True, "weight": 1, "scored": True}
-JUDGE_GRADE: Json = {"name": "judge", "passed": True, "weight": 1, "scored": True}
+GRADE: dict[str, Json] = {"name": "rx", "passed": True, "weight": 1, "scored": True}
+JUDGE_GRADE: dict[str, Json] = {"name": "judge", "passed": True, "weight": 1, "scored": True}
 
 
 @pytest.fixture
@@ -39,7 +47,7 @@ def repo(tmp_path: Path) -> Path:
     return make_repo(tmp_path)
 
 
-def _extra(cls: Json | None, **fields: Json) -> Json:
+def _extra(cls: Json | None, **fields: Json) -> dict[str, Json]:
     run: dict[str, Json] = {"graders": [GRADE, JUDGE_GRADE], **fields}
     if cls is not None:
         run["skilloptClass"] = cls
@@ -119,7 +127,7 @@ def test_a_refusal_or_unknown_is_inconclusive_despite_a_full_eligible_score(
 def test_gate_stats_treat_a_missing_class_as_unknown(repo: Path) -> None:
     tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
     stats, problems = receipt_mod.aggregate_stats(_legacy(_agg(1)), AGENT, tree, agent=True)
-    if any(s.runs for s in stats.values()) or len(problems) != 8:
+    if any(s.runs for s in stats.values()) or len(problems) != LEGACY_PROBLEMS:
         pytest.fail(f"a missing class was scored: {stats} {problems}")
 
 
@@ -149,13 +157,16 @@ def test_a_security_tier_refusal_fails(repo: Path, capsys: pytest.CaptureFixture
 
 
 def test_trust_and_gate_agree(repo: Path) -> None:
-    agg = _agg(1, extra=_extra("refusal"))
-    for c in agg["cases"]:
-        c["graders"] = [{"name": "rx", "type": "regex"}, {"name": "judge", "type": "llm"}]
-    agg["cases"][0]["arms"]["with"][0] = _extra("genuine") | {
+    agg: Any = _agg(1, extra=_extra("refusal"))
+    cases = agg["cases"]
+    for c in cases:
+        c.update(graders=[{"name": "rx", "type": "regex"}, {"name": "judge", "type": "llm"}])
+    first_arms = cases[0]["arms"]
+    first_arms["with"][0] = _extra("genuine") | {
         "graders": [{**GRADE, "passed": False}, JUDGE_GRADE]
     }
-    agg["cases"][1]["arms"]["with"].append(_extra("timeout", aborted=True))
+    second_arms = cases[1]["arms"]
+    second_arms["with"].append(_extra("timeout", aborted=True))
     tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
     gate, problems = receipt_mod.aggregate_stats(agg, AGENT, tree, agent=True)
     fractions = trust.case_fractions(agg, agent=True)
@@ -165,7 +176,7 @@ def test_trust_and_gate_agree(repo: Path) -> None:
             pytest.fail(f"{cid}: gate {stats} differs from trust {mine}")
         if dict(stats.classes) != mine["classes"]:
             pytest.fail(f"{cid}: classes differ: {stats.classes} and {mine['classes']}")
-    if gate["verdict-S1"].passes != 2 or gate["verdict-S2"].runs != 3:
+    if gate["verdict-S1"].passes != FIXTURE_PASSES or gate["verdict-S2"].runs != FIXTURE_RUNS:
         pytest.fail(f"fixture did not vary: {gate}")
-    if len([p for p in problems if "inconclusive" in p]) != 8:
+    if len([p for p in problems if "inconclusive" in p]) != INCONCLUSIVE_FINDINGS:
         pytest.fail(f"expected 8 inconclusive findings: {problems}")

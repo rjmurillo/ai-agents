@@ -285,10 +285,9 @@ class TestCli:
         assert skillopt.main(args) == 0
         capsys.readouterr()
         assert skillopt.main(["receipt-check", "--receipt", str(out), "--aggregate", agg]) == 0
-        assert (
-            skillopt.main(["receipt-check", "--receipt", str(out), "--aggregate", agg, "--agent"])
-            == 1
-        )
+        agent_check = ["receipt-check", "--receipt", str(out), "--aggregate", agg, "--agent"]
+        if skillopt.main(agent_check) != 1:
+            pytest.fail("an agent receipt check must refuse a skill receipt")
         tampered = _write(tmp_path / "t.json", {**_all_pass(), "costUsd": 99})
         assert skillopt.main(["receipt-check", "--receipt", str(out), "--aggregate", tampered]) == 1
 

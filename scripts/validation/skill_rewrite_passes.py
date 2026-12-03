@@ -6,9 +6,16 @@ an ambiguous order among the candidate passes of one tree (:func:`pass_key`).
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+Json = Any
+_COUNTED = ("genuine", "refusal", "unknown")
 
 
 def pass_key(tree_sha256: str, surface_sha256: str, *, agent: bool) -> str:
@@ -105,3 +112,26 @@ def order_findings(passes: list[Pass], *, agent: bool = False) -> tuple[list[Pas
     missing = datetime.max.replace(tzinfo=timezone.utc)
     ordered = sorted(passes, key=lambda p: (started_at(p.aggregate) or missing, p.name))
     return ordered, problems
+
+
+def log_coverage(
+    report: Callable[[str], None],
+    skill: str,
+    sides: tuple[dict[str, Json], dict[str, Json]],
+    *,
+    fallback: bool,
+) -> None:
+    """Log attempted, eligible, refused, unknown, and other unscored runs per agent pass side."""
+    for side, stats in zip(("baseline", "candidate"), sides, strict=True):
+        total: Counter[str] = Counter()
+        for st in stats.values():
+            total.update(dict(st.classes))
+        n = {k: total[k] for k in _COUNTED}
+        attempted = sum(total.values())
+        report(
+            f"agent {skill} {side}: {attempted} attempted, {n['genuine']} eligible, "
+            f"{n['refusal']} refused, {n['unknown']} unknown, "
+            f"{attempted - sum(n.values())} other unscored"
+        )
+    if fallback:
+        report(f"agent {skill}: unverified pinned-model fallback comparison")
