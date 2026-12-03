@@ -217,8 +217,7 @@ def _start(
     if complete_open and (open_run := latest_open_started(log_dir, run.record["key"])):
         path, started = open_run
         run.record["completes"] = path.name
-        # The started file is ledger data. Take its round only when it is an int of
-        # at least 1: the round goes into the log file name. Else keep the count.
+        # Ledger data names the log file: take its round only as an int of 1 or more.
         if (started_round := _round_of(started)) >= 1:
             run.record["round"] = started_round
     return run, ""
@@ -262,8 +261,7 @@ def cmd_gate(args: argparse.Namespace) -> int:
         if args.author_family == "unknown"
         else "",
     }
-    # Log the round now: a round whose reply is never recorded still uses one of the rounds.
-    # Fail closed: without the started log the round would run uncounted, so print no PROCEED.
+    # Log the round now so an unrecorded round still counts. Fail closed: no log, no PROCEED.
     run.record["status"] = STARTED
     log = write_run_log(run.record, run.log_dir)
     if log is None:
