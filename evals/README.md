@@ -21,7 +21,7 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | Directory | Purpose | Driven by |
 |---|---|---|
 | `tests/evals/*-scenarios.json` | Prompt-change before/after (ADR-057) | `scripts/eval/eval-prompt-change.py` |
-| `evals/agents/<agent>/verdict-<id>/` | Agent verdict cases for `claude plugin eval` (11 agents, 119 cases). Source JSON is archived in `evals/_archive/agent-scenarios-v1/`; contract tests read the cases through `tests/agent_cases.py` | `evals/agents/run.py`, `scripts/eval/convert_agent_scenarios.py --check` |
+| `evals/agents/<agent>/verdict-<id>/` | Agent verdict cases for `claude plugin eval` (11 agents, 121 cases on 2026-12-03). Source JSON is archived in `evals/_archive/agent-scenarios-v1/`; contract tests read the cases through `tests/agent_cases.py` | `evals/agents/run.py`, `scripts/eval/convert_agent_scenarios.py --check` |
 | `evals/security-spike/fixtures/` | Held-out agent-vs-baseline corpus | `scripts/eval/eval-agent-vs-baseline.py` |
 | `evals/adr-review-catch-rate/` | Seeded-defect corpus and results for the adr-review per-role catch rate (#5248) | `scripts/eval/eval_adr_review_catch_rate.py` |
 | `evals/code-review-catch-rate/` | Historical-bug corpus and results for the `code-reviewer` top-5 catch rate (#7149) | `scripts/eval/eval_code_review_catch_rate.py` |
