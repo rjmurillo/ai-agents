@@ -101,9 +101,7 @@ def round_of(record: dict) -> int:
         The round when it is an int (a bool is not), else 0.
     """
     value = record.get("round")
-    if isinstance(value, bool):
-        return 0
-    return value if isinstance(value, int) else 0
+    return value if isinstance(value, int) and value.__class__ is not bool else 0
 
 
 def prior_rounds(log_dir: Path, key: str) -> int:
