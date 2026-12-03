@@ -81,7 +81,7 @@ Six PR review findings, each checked against the cited source at `d7cb0515ea` (2
 
 | Finding | Evidence | Edit |
 |---|---|---|
-| move-to-pack required deleting the source the pack build reads | `templates/platforms/hermes.yaml:10` (`sourceDir`), `build/scripts/hermes_pack_checks.py:146-149` | Decision 2: items 3 and 4 split by Disposition; new move-to-pack rule keeps the source |
+| move-to-pack required deleting the source the pack build reads | `templates/platforms/hermes.yaml:10` (`sourceDir`), `build/scripts/hermes_pack_checks.py:132-152` (`check_assignment`) | Decision 2: items 3 and 4 split by Disposition; new move-to-pack rule keeps the source |
 | Fold eval named the superseded `--renamed-from` | ADR-057 line 340 and line 427; Decision 7 already says the amendment is in effect | Decision 7: states the receipt contract and the predecessor baseline for `pr` |
 | RoutingEval checklist omitted REQ-5 split and REQ-7 Copilot arm | Spec REQ-5, REQ-7 | Decision 2 item 2: two lines added |
 | Debt RoutingEval had no pre-fold base | Retire PR base holds all 12 folds | Decision 4: before arm at `7e52b8e54d^` (`fa2695d6d2`); pass condition named |
