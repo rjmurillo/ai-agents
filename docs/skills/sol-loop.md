@@ -34,7 +34,7 @@ The skill checks the scope, runs the `gate` step, starts Sol on the first route 
 
 - A `PROCEED`, `SKIPPED`, or `ESCALATE` verdict from `gate` before each round.
 - Sol's findings, kept only when each has a file, a line, and a repro. Nits are dropped.
-- A run log per round, with each finding marked `sol_only` when the critic did not cite the same spot.
+- A run log per round (`gate` writes it as `started`, `record` completes it), with each finding marked `sol_only` when the critic did not cite the same spot.
 - A final report: rounds, model, what Sol changed, diff size before and after, fixed and declined findings with reasons, and the Sol-only count.
 
 Sol must reply with `VERDICT: APPROVE` or `VERDICT: CHANGES`, then one line per finding:
@@ -69,7 +69,7 @@ With `--route cli`, `gate` also skips quietly when neither `codex` nor `droid` i
 ### Rules the skill enforces
 
 - Sol only. `sol_loop.py` refuses any model id that does not match `gpt-<version>-sol`, such as `gpt-6.1-sol`.
-- At most 2 rounds (`MAX_ROUNDS = 2`). Round 1 is full. Round 2 checks open findings and code changed since round 1. A third `gate` returns `ESCALATE`: hand what is open to a human.
+- At most 2 rounds (`MAX_ROUNDS = 2`). Round 1 is full. Round 2 checks open findings and code changed since round 1. A third `gate` returns `ESCALATE`: hand what is open to a human. `gate` logs each `PROCEED` round as `started`, so a round you never `record` still counts. `record` and `unavailable` complete the latest started round; `unavailable` frees it.
 - One reviewer. Sol must not start subagents.
 - A timeout, error, or empty reply is not approval. Run `unavailable` and stop. Never fall back to a Claude, Gemini, or Grok reviewer.
 - Do not edit scoped files while Sol runs. Do not push during the loop.
