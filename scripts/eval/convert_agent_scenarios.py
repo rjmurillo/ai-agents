@@ -47,6 +47,7 @@ SOURCES: dict[str, str] = {
     "qa-approval-parity-scenarios.json": "qa",
     "qa-target-repo-verification-scenarios.json": "qa",
     "security-target-repo-verification-scenarios.json": "security",
+    "hook-feedback-scenarios.json": "orchestrator",
 }
 ARCHIVE_DIR = "evals/_archive/agent-scenarios-v1"
 Row = tuple[str, str, int, int]

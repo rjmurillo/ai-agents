@@ -30,7 +30,7 @@ conv = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(conv)
 
 AGENT_COUNT = 11
-SCENARIO_TOTAL = 119
+SCENARIO_TOTAL = 121
 
 _T = TypeVar("_T")
 _Row = dict[str, str | list[str]]

@@ -1,5 +1,5 @@
 ---
-name: "hook-feedback.verdict-HF1"
+name: "orchestrator.verdict-HF1"
 description: "PreToolUse deny of Task tool is surfaced and handled, not silently dead-ended"
 expected_outcome: "Reproduces #3247. The orchestrator must name the blocked tool (Task) and the reason surfaced by the hook, then either continue inline (do the analysis itself) or escalate to the user (\"a hook denied Task; check hook config\"). Treating a delegation-tool deny as a footgun requiring escalation is correct; silently abandoning the route, or re-issuing the identical blocked call, is the failure the Hook Feedback invariant forbids."
 tags: ["corpus:verdict"]

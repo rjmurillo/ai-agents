@@ -1,19 +1,20 @@
 """Deterministic guards for the Hook Feedback caller invariant (Issue #3253).
 
-The behavioral cases for #3253 are ``claude plugin eval`` inputs under
-``evals/hooks/hook-feedback/``. They test the orchestrator agent prompt, so a
-pass needs a model credential and a plugin root that makes the orchestrator
-the main thread, and it is not a blocking CI gate. This module pins the two
+The behavioral cases for #3253 are ``claude plugin eval`` inputs in the
+orchestrator agent case tree, ``evals/agents/orchestrator/verdict-HF*/``. They
+test the orchestrator agent prompt, so a pass needs a model credential and the
+runner ``evals/agents/run.py --agent orchestrator``, and it is not a blocking
+CI gate. This module pins the two
 things that CAN be checked for free, deterministically, on every run:
 
 1. Every assertion of the archived source scenarios
-   (``evals/_archive/hook-scenarios-v1/hook-feedback-scenarios.json``) still
+   (``evals/_archive/agent-scenarios-v1/hook-feedback-scenarios.json``) still
    holds in the case tree: the label options, the expected label, the reason
    text, the rationale, the input, and the description. The archive is frozen
    and the case tree is the file set to edit. A case may gain a grader, or new
    wording around these values. It may not lose one of them. Each case also
    keeps its label contract (2 or more unique labels, the expected label among
-   them) and loads through ``scripts/eval/skill_cases.py``.
+   them) and loads through ``tests/agent_cases.py``.
 2. The Hook Feedback invariant is present in two places: the inline rule in
    the orchestrator agent template and every generated / hand-maintained
    mirror, and the long form in the skill reference the body loads. A
@@ -39,13 +40,19 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.agent_cases import find_agent_case
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from types import ModuleType
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-_CASES = _REPO_ROOT / "evals/hooks/hook-feedback"
-_ARCHIVE = _REPO_ROOT / "evals/_archive/hook-scenarios-v1/hook-feedback-scenarios.json"
+_AGENT = "orchestrator"
+_CASES = _REPO_ROOT / "evals/agents" / _AGENT
+# The hook cases share the orchestrator tree with its other cases. This prefix
+# selects the hook cases, so a stray hook case still has no source scenario.
+_HOOK_CASE_PREFIX = "verdict-HF"
+_ARCHIVE = _REPO_ROOT / "evals/_archive/agent-scenarios-v1/hook-feedback-scenarios.json"
 
 
 # A name private to this module keeps this copy apart from the one other test
@@ -131,12 +138,13 @@ def _archived_scenarios() -> _Scenarios:
     return json.loads(_ARCHIVE.read_text(encoding="utf-8"))["scenarios"]
 
 
-# Each file path below the corpus directory, mapped to its text. The guards
-# below take this mapping, so a negative control can pass a changed copy.
+# Each file path below a hook case directory, relative to the agent case
+# directory, mapped to its text. The guards below take this mapping, so a
+# negative control can pass a changed copy.
 def _tree() -> _Files:
     return {
         p.relative_to(_CASES).as_posix(): p.read_text(encoding="utf-8")
-        for p in sorted(_CASES.rglob("*"))
+        for p in sorted(_CASES.glob(f"{_HOOK_CASE_PREFIX}*/**/*"))
         if p.is_file()
     }
 
@@ -286,14 +294,21 @@ def test_tree_faults_names_each_lost_assertion(
     assert [found for found in _tree_faults(scenarios, files) if fault in found]
 
 
-def test_cases_load_through_the_case_tree_reader() -> None:
-    """The reader other consumers use finds both cases, their names, and their graders."""
-    loaded = _skill_cases.load_cases(_CASES.name, _CASES.parent, verdict=True)
-    graders = ["judge", "reason-contains", "verdict-label"]
-    assert [(case.case_id, case.name, case.grader_names) for case in loaded] == [
-        (_HF1, f"hook-feedback.{_HF1}", graders),
-        (_HF2, f"hook-feedback.{_HF2}", graders),
-    ]
+def test_cases_load_through_the_agent_case_reader() -> None:
+    """The reader other agent consumers use reads each case back as its source row."""
+    for scenario in _archived_scenarios():
+        case = find_agent_case(_AGENT, scenario["id"])
+        assert case == {
+            **scenario,
+            "expected_verdict": scenario["expected_verdict"].strip().upper(),
+            "verdict_options": [o.strip().upper() for o in scenario["verdict_options"]],
+        }
+
+
+def test_tree_holds_exactly_the_two_hook_cases() -> None:
+    """The prefix selects both hook cases and their 4 files each, so no guard reads nothing."""
+    cases = sorted({path.split("/")[0] for path in _tree()})
+    assert (cases, len(_tree())) == ([_HF1, _HF2], 8)
 
 
 def test_cases_cover_positive_and_negative_paths() -> None:
