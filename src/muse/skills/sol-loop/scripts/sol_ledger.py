@@ -1,7 +1,12 @@
 """Run log (ledger) files for sol-loop: read, count rounds, write, and total.
 
 One JSON file per run. The round count for a branch is the number of runs
-with status ``ok`` and that branch's key.
+with status ``ok`` plus the number of open ``started`` runs, all with that
+branch's key. ``gate`` writes a ``started`` run when it prints PROCEED, so a
+round whose reply is never recorded still uses one of the rounds. A later run
+for the same round (``record``, ``review``, ``unavailable``) names the started
+file in its ``completes`` field. A completed ``started`` run no longer counts:
+the ``ok`` run takes its place, and a failed round (``unavailable``) frees it.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ import tempfile
 from pathlib import Path
 
 OUTCOMES = ("fixed", "disagree", "declined")
+STARTED = "started"
 
 
 def _counts_valid(counts: object) -> bool:
@@ -54,10 +60,60 @@ def load_runs(log_dir: Path) -> tuple[list[tuple[Path, dict]], int]:
     return records, unreadable
 
 
-def prior_rounds(log_dir: Path, key: str) -> int:
-    """Count completed Sol rounds already logged for this branch."""
+def _completed_names(records: list[tuple[Path, dict]]) -> set[str]:
+    """File names of the ``started`` runs that a later run completed.
+
+    Returns:
+        The ``completes`` value of every record that has a string one.
+    """
+    return {r["completes"] for _, r in records if isinstance(r.get("completes"), str)}
+
+
+def open_started(log_dir: Path, key: str) -> list[tuple[Path, dict]]:
+    """Find the ``started`` runs for this branch that no later run completed.
+
+    Returns:
+        (path, record) pairs, possibly empty.
+    """
     records, _ = load_runs(log_dir)
-    return sum(1 for _, r in records if r.get("key") == key and r.get("status") == "ok")
+    completed = _completed_names(records)
+    return [
+        (p, r)
+        for p, r in records
+        if r.get("key") == key and r.get("status") == STARTED and p.name not in completed
+    ]
+
+
+def latest_open_started(log_dir: Path, key: str) -> tuple[Path, dict] | None:
+    """Find the open ``started`` run with the highest round.
+
+    Returns:
+        The (path, record) pair, or None when no run is open.
+    """
+    runs = open_started(log_dir, key)
+    return max(runs, key=lambda pr: (round_of(pr[1]), pr[0].name), default=None)
+
+
+def round_of(record: dict) -> int:
+    """Read the round of a ledger record, which is untrusted data.
+
+    Returns:
+        The round when it is an int (a bool is not), else 0.
+    """
+    value = record.get("round")
+    return value if isinstance(value, int) and value.__class__ is not bool else 0
+
+
+def prior_rounds(log_dir: Path, key: str) -> int:
+    """Count Sol rounds already used for this branch: recorded ok runs and open started runs."""
+    records, _ = load_runs(log_dir)
+    completed = _completed_names(records)
+    return sum(
+        1
+        for p, r in records
+        if r.get("key") == key
+        and (r.get("status") == "ok" or (r.get("status") == STARTED and p.name not in completed))
+    )
 
 
 def write_run_log(record: dict, log_dir: Path) -> Path | None:
@@ -109,9 +165,11 @@ def replace_run_log(path: Path, record: dict) -> str:
 def summarize(log_dir: Path) -> dict:
     """Total every run file in ``log_dir``."""
     records, unreadable = load_runs(log_dir)
-    runs = [r for _, r in records]
+    completed = _completed_names(records)
+    # A completed started run is the same round as the run that completed it.
+    runs = [r for p, r in records if p.name not in completed]
     totals: dict = {"runs": len(runs), "unreadable": unreadable}
-    for status in ("ok", "skipped", "unavailable", "escalated"):
+    for status in ("ok", "skipped", "unavailable", "escalated", STARTED):
         totals[status] = sum(1 for r in runs if r.get("status") == status)
     for key in ("kept", "dropped", "sol_only", "overlap"):
         totals[key] = sum(int((r.get("counts") or {}).get(key) or 0) for r in runs)
