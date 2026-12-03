@@ -1,7 +1,7 @@
 ---
 name: retrospective
 version: 0.1.0
-description: "Extract session learnings into a retrospective: gather evidence, find root causes, score atomicity. Use for \"run a retrospective\" or listing pending retros. Not corrections (use reflect)."
+description: "Extract session learnings into a retrospective: gather evidence, find root causes, score atomicity. Use for \"run a retrospective\" or pending retros. Not one-off corrections (use reflect)."
 license: Apache-2.0
 metadata:
   domains: [retrospective, learning-extraction, root-cause-analysis, continuous-improvement]

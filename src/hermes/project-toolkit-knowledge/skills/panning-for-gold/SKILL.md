@@ -1,7 +1,7 @@
 ---
 name: panning-for-gold
 version: 1.0.0
-description: "Triage transcripts or brain dumps into thread inventories and a gold-found file. Use for \"pan for gold\" or \"triage transcript\". Not structured specs or ADRs (use spec-generator)."
+description: "Triage transcripts or brain dumps into thread inventories and a gold-found file. Use for \"pan for gold\" or \"triage transcript\". Not structured specs or ADRs (use spec)."
 license: Apache-2.0
 ---
 
@@ -40,11 +40,11 @@ Use this skill when:
 
 - You have a voice transcript, stream-of-consciousness note, or brain dump that contains many ideas mixed with noise.
 - You need a deterministic procedure to triage which ideas merit deeper analysis.
-- You want a permanent, structured artifact that the analyst agent or the spec-generator skill can consume.
+- You want a permanent, structured artifact that the analyst agent or the spec skill can consume.
 
 Use a different skill when:
 
-- The input is already structured (specs, ADRs, code). Use the analyst agent or the spec-generator skill instead.
+- The input is already structured (specs, ADRs, code). Use the analyst agent or the spec skill instead.
 - You only need a one-off summary. Use a generic summarizer.
 
 ## Session Corpus Mode

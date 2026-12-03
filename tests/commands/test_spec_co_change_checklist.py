@@ -22,7 +22,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPEC_PATH = REPO_ROOT / ".claude" / "commands" / "spec.md"
 SPEC_PRIOR_ART_PATH = (
-    REPO_ROOT / ".claude" / "skills" / "spec-generator" / "references" / "spec-prior-art-schema.md"
+    REPO_ROOT / ".claude" / "skills" / "spec" / "references" / "spec-prior-art-schema.md"
 )
 
 

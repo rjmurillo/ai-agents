@@ -289,11 +289,14 @@ def test_mutation_examples_use_the_late_guard(relative_path: str) -> None:
 def test_thread_resolve_example_binds_the_readiness_identity(relative_path: str) -> None:
     """Issue #5435: the resolve example passes the captured identity to the script."""
     text = (REPO_ROOT / relative_path).read_text(encoding="utf-8")
-    start = text.index(
-        'run_pr_mutation_if_live python3 "$SCRIPTS_DIR/add_pr_review_thread_reply.py"'
+    marker = "--resolve-existing-reply"
+    start = text.rindex(
+        'run_pr_mutation_if_live python3 "$SCRIPTS_DIR/add_pr_review_thread_reply.py"',
+        0,
+        text.index(marker),
     )
     command = text[start : text.index("```", start)]
-    assert "--resolve" in command
+    assert marker in command
     assert '--expected-head-sha "$EXPECTED_HEAD_SHA"' in command
     assert '--expected-base-ref "$EXPECTED_BASE_REF"' in command
     assert '--expected-base-sha "$EXPECTED_BASE_SHA"' in command

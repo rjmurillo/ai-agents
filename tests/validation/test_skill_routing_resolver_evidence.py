@@ -90,7 +90,7 @@ def test_intent_reachable_is_false_when_the_route_goes_to_another_skill() -> Non
 
 
 def test_intent_reachable_matches_whole_names_not_suffixes() -> None:
-    resolver = _fake_resolver({"do the thing": _specialist("project-toolkit:spec-generator")})
+    resolver = _fake_resolver({"do the thing": _specialist("project-toolkit:doc-generator")})
 
     assert evidence.intent_reachable(resolver, _door("generator")) is False
 
