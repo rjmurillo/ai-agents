@@ -68,7 +68,11 @@ def _check(*, ok: bool, message: str) -> None:
 
 
 def _subprocess_names(tree: ast.AST) -> tuple[set[str], set[str]]:
-    """Return the names bound to the subprocess module and to its launcher functions."""
+    """Find the names a module binds to ``subprocess`` and to its launcher functions.
+
+    Returns:
+        The names bound to the module, then the names bound to a launcher function.
+    """
     modules: set[str] = set()
     functions: set[str] = set()
     for node in ast.walk(tree):
@@ -79,28 +83,41 @@ def _subprocess_names(tree: ast.AST) -> tuple[set[str], set[str]]:
     return modules, functions
 
 
+def _is_launcher_call(node: ast.AST, modules: set[str], functions: set[str]) -> bool:
+    """Tell whether ``node`` calls a subprocess launcher through a known name.
+
+    Returns:
+        True for ``run(...)`` after a from-import, or ``sp.run(...)`` after ``import subprocess as sp``.
+    """
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    through_module = (
+        isinstance(func, ast.Attribute)
+        and func.attr in LAUNCHER_CALLS
+        and isinstance(func.value, ast.Name)
+        and func.value.id in modules
+    )
+    return through_module or (isinstance(func, ast.Name) and func.id in functions)
+
+
 def _starts_subprocess(path: Path) -> bool:
-    """Return True when the file calls a subprocess launcher, however it imported it."""
+    """Tell whether a file calls a subprocess launcher, however it imported it.
+
+    Returns:
+        True when the file holds at least one launcher call.
+    """
     tree = ast.parse(path.read_text(encoding="utf-8"))
     modules, functions = _subprocess_names(tree)
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        func = node.func
-        if isinstance(func, ast.Name) and func.id in functions:
-            return True
-        if (
-            isinstance(func, ast.Attribute)
-            and func.attr in LAUNCHER_CALLS
-            and isinstance(func.value, ast.Name)
-            and func.value.id in modules
-        ):
-            return True
-    return False
+    return any(_is_launcher_call(node, modules, functions) for node in ast.walk(tree))
 
 
 def find_unlisted_launchers(root: Path) -> list[str]:
-    """List mutation harness files below ``root`` that start a subprocess and are on no list."""
+    """List mutation harness files below ``root`` that start a subprocess and are on no list.
+
+    Returns:
+        Sorted repo-relative paths, empty when every launcher is listed.
+    """
     listed = set(HARNESS_SITES) | set(CLONE_BLOCKED) | NOT_A_MUTANT_CHILD
     found = {
         path.relative_to(root).as_posix()
