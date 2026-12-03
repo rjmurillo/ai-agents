@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import importlib
 import sys
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.validation.skill_rewrite_helpers import _VALIDATION, commit, git, write
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 sys.path.insert(0, str(_VALIDATION))
 guard = importlib.import_module("skill_rewrite_owner_read")

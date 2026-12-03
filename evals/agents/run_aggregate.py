@@ -11,8 +11,10 @@ import json
 import sys
 from collections import Counter
 from pathlib import Path
-from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 SKILLOPT_SCRIPTS = (
     Path(__file__).resolve().parents[2] / "src" / "claude" / "skills" / "skillopt" / "scripts"

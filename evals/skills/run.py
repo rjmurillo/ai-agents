@@ -283,10 +283,9 @@ def run_pass(
     started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     proc, timed_out = _run_host(cmd, out, args.skill)
     _keep_output(out, proc)
-    result_path = out / "result.json"
     result: dict[str, Any] | None = {}
-    if result_path.exists() and not timed_out:
-        result = _read_result(result_path)
+    if (out / "result.json").exists() and not timed_out:
+        result = _read_result(out / "result.json")
     usable = result is not None
     result = result or {}
     per_run, top = sum_costs(result)

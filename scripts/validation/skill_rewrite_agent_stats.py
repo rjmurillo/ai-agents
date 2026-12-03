@@ -55,7 +55,7 @@ def agent_counts(
     return counts, arm_findings(case_id, arm, strict_scoring=strict_scoring)
 
 
-def receipt_findings(receipt: object, aggregate: Record, *, agent: bool) -> list[str]:
+def receipt_findings(receipt: Record, aggregate: Record, *, agent: bool) -> list[str]:
     """The refusal reasons of one receipt, with the agent provenance checks for an agent.
 
     Returns:

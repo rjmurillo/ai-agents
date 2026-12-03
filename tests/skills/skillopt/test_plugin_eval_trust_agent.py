@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import importlib
 import json
-from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import _skillopt_agent_classes as ac
 import _skillopt_taxonomy as tx
@@ -19,6 +18,9 @@ import pytest
 import skillopt
 from _skillopt_plugin_cli import _store_aggregate as store_aggregate
 from plugin_eval_helpers import case, result, run, write_trace
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 KEY = tx.CLASS_KEY
 Json = Any
