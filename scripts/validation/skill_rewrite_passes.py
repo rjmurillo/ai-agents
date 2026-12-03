@@ -62,6 +62,8 @@ def comparable_findings(b: Pass, d: Pass, *, agent: bool) -> list[str]:
         for key in ("judge_model", "claude_version", "served_model", "ablation")
         if base[key] != deciding[key]
     ]
+    if agent and base["served_model_verified"] != deciding["served_model_verified"]:
+        problems.append("baseline and deciding pass differ in served_model_verified")
     before = started_at(b.aggregate) or datetime.max.replace(tzinfo=UTC)
     after = started_at(d.aggregate) or datetime.min.replace(tzinfo=UTC)
     if agent and before >= after:

@@ -181,7 +181,17 @@ def _check_receipt_values(receipt: dict[str, Any]) -> None:
             raise SkillOptError(f"receipt {key} must be an object")
 
 
-def check_receipt(receipt: Any, aggregate: dict[str, Any]) -> list[str]:
+def agent_model_findings(receipt: dict[str, Any], aggregate: dict[str, Any]) -> list[str]:
+    """Check attested agent provenance, without claiming host authentication."""
+    model = receipt["served_model"]
+    if not isinstance(model, str) or not model.strip():
+        return ["served_model must be a nonempty string for agent evidence"]
+    if receipt["served_model_verified"] is False and aggregate.get("pinned_model") != model:
+        return ["unverified served_model must equal aggregate pinned_model"]
+    return []
+
+
+def check_receipt(receipt: Any, aggregate: dict[str, Any], *, agent: bool = False) -> list[str]:
     """Shape check plus binding to the stored aggregate. Returns refusal reasons."""
     check_receipt_shape(receipt)
     reasons = []
@@ -191,6 +201,8 @@ def check_receipt(receipt: Any, aggregate: dict[str, Any]) -> list[str]:
         reasons.append("claude_version differs from the aggregate claudeVersion")
     if receipt["served_model_verified"] is False and receipt["trust"].get("served_model_verified"):
         reasons.append("served_model_verified is false but the trust block claims verified")
+    if agent:
+        reasons += agent_model_findings(receipt, aggregate)
     return reasons
 
 

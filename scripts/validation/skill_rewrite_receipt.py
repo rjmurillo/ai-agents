@@ -343,7 +343,9 @@ def _pass_findings(
     if not isinstance(p.receipt, dict) or not isinstance(p.aggregate, dict):
         return [f"{where}: receipt or aggregate is not a JSON object"]
     try:
-        problems = [f"{where}: {r}" for r in check_receipt(p.receipt, p.aggregate)]
+        problems = [
+            f"{where}: {r}" for r in check_receipt(p.receipt, p.aggregate, agent=expected.agent)
+        ]
     except SkillOptError as exc:
         return [f"{where}: {exc}"]
     r = p.receipt
@@ -387,16 +389,17 @@ def _trust_findings(receipt: dict[str, Any], where: str) -> list[str]:
 
 
 def verify_passes(
-    passes: list[Pass], expected: Expected, ancestor: Callable[[str], bool | None]
+    passes: list[Pass],
+    expected: Expected,
+    ancestor: Callable[[str], bool | None],
+    *,
+    report: Callable[[str], None] | None = None,
 ) -> list[str]:
-    """Findings for one gated skill.
+    """Findings for new passes; merge-base passes are append-only history.
 
-    Only passes this change adds are verified and counted (ADR-127 decision 9 sets
-    the three-first-pass limit per change); a pass already at the merge base is
-    history. Order comes from the ``startedAt`` the host wrote into each stored
-    aggregate, which ``aggregate_sha256`` binds. The deciding pass is the first
-    whole-corpus candidate pass for the head tree, through the adapter's
-    ``verdict_pass``.
+    ADR-127 decision 9 limits first passes to three. The aggregate hash binds
+    the recorded start time. The first whole-corpus candidate for the head tree
+    decides, through the adapter's ``verdict_pass``.
     """
     passes = [p for p in passes if p.new]
     if not passes:
@@ -491,4 +494,6 @@ def verify_passes(
     required = SECURITY_RUNS if security else DEFAULT_RUNS
     problems += floor_findings(before, required)
     problems += compare(before, after, required, security)["reasons"]
+    if not problems and expected.agent and b.receipt["served_model_verified"] is False and report:
+        report(f"agent {skill}: unverified pinned-model fallback comparison")
     return problems

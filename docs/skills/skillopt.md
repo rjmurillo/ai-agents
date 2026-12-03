@@ -76,6 +76,8 @@ Subcommands: `budget`, `apply`, `run`, `gate`, `pair-gate`, `efficiency-gate`, `
 
 For regression-only agent evidence, `trust floor --regression-only` uses every gated case for the noise-floor denominator. Without this flag, the check still needs gated `sel` cases.
 
+Agent receipt provenance checks require a nonempty served model. An unverified model must match the recorded `pinned_model` in the bound aggregate. `receipt-write --agent-file` and `receipt-check --agent` check this evidence. A matching fallback is an attestation, not proof of the served model.
+
 **Nondeterministic scorer.** Set `"scorer": "nondeterministic"` in the manifest and rerun the byte-identical incumbent into `null_results.json`. Pass `--null-results`, `--incumbent-sha256`, and `--null-sha256` to `pair-gate`. A gain the no-op also produced is noise.
 
 **Before promotion.** Run `pair-gate --split train` and review lost training passes. Promote to the canonical source, hash it against the accepted candidate, regenerate mirrors, run the owner's tests, and confirm the live copy hashes to the canonical file.

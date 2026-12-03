@@ -256,7 +256,9 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
     if not agent:
         problems += history.aggregate_history(ctx, results_dir)
     expected = agent_expected(ctx, name, tree) if agent else _skill_expected(ctx, name, head, tree)
-    problems += verify_passes(passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref))
+    problems += verify_passes(
+        passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref), report=_log
+    )
     return problems
 
 

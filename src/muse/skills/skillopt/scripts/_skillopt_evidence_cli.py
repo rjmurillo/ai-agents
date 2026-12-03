@@ -179,13 +179,19 @@ def _cmd_receipt_write(args: argparse.Namespace) -> int:
             "pass_kind": args.pass_kind,
         }
     )
+    if args.agent_file:
+        reasons = check_receipt(receipt, aggregate, agent=True)
+        if reasons:
+            raise SkillOptError("; ".join(reasons))
     _write_atomic(Path(args.out), json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     return 0
 
 
 def _cmd_receipt_check(args: argparse.Namespace) -> int:
     receipt = _load_object(args.receipt, "receipt")
-    reasons = check_receipt(receipt, _load_object(args.aggregate, "receipt aggregate"))
+    reasons = check_receipt(
+        receipt, _load_object(args.aggregate, "receipt aggregate"), agent=args.agent
+    )
     for reason in reasons:
         sys.stderr.write(f"REFUSED: {reason}\n")
     print("REFUSED" if reasons else "OK")
@@ -258,6 +264,7 @@ def add_evidence_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser
     p = sub.add_parser("receipt-check", help="check a receipt against its stored aggregate")
     p.add_argument("--receipt", required=True)
     p.add_argument("--aggregate", required=True)
+    p.add_argument("--agent", action="store_true", help="check agent evidence provenance")
     p.set_defaults(func=_cmd_receipt_check)
 
     p = sub.add_parser("proposer-check", help="warn on a lightweight-tier proposer model")

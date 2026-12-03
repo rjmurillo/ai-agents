@@ -32,6 +32,7 @@ from tests.validation.skill_rewrite_helpers import (
 # The helpers put the skillopt scripts on sys.path when they import the gate modules.
 writer = importlib.import_module("_skillopt_evidence_receipt")
 rows_mod = importlib.import_module("skill_rewrite_agent_rows")
+passes_mod = importlib.import_module("skill_rewrite_passes")
 
 Json: TypeAlias = "str | int | float | bool | list[Json] | dict[str, Json]"
 AGENT = "qa"
@@ -492,3 +493,72 @@ def test_a_split_that_misses_a_case_is_a_problem(repo: Path) -> None:
     tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", AGENT, "evals/agents")
     if not tree.problems:
         pytest.fail("an incomplete split passed")
+
+
+@pytest.mark.parametrize(
+    ("model", "verified", "aggregate", "valid"),
+    [
+        ("model-a", True, {}, True),
+        ("model-a", False, {"pinned_model": "model-a"}, True),
+        ("model-a", False, {"pinned_model": "model-b"}, False),
+        ("model-a", False, {}, False),
+        ("model-a", False, {"pinned_model": None}, False),
+        (None, True, {}, False),
+        ("", True, {}, False),
+        ("  ", True, {}, False),
+        (42, True, {}, False),
+    ],
+)
+def test_agent_model_provenance(model: Json, verified: bool, aggregate: dict, valid: bool) -> None:
+    receipt = {"served_model": model, "served_model_verified": verified}
+    assert (not writer.agent_model_findings(receipt, aggregate)) is valid
+
+
+@pytest.mark.parametrize("verified", [True, False])
+def test_agent_model_verification_comparability(verified: bool) -> None:
+    receipt = {
+        "served_model": "model-a",
+        "served_model_verified": verified,
+        "judge_model": "judge-a",
+        "claude_version": "1",
+        "ablation": "none",
+    }
+    base = passes_mod.Pass("baseline", receipt, {"startedAt": "2026-01-01T00:00:00Z"})
+    candidate = passes_mod.Pass("candidate", dict(receipt), {"startedAt": "2026-01-01T00:01:00Z"})
+    assert passes_mod.comparable_findings(base, candidate, agent=True) == []
+    candidate.receipt["served_model_verified"] = not verified
+    assert passes_mod.comparable_findings(base, candidate, agent=True) == [
+        "baseline and deciding pass differ in served_model_verified"
+    ]
+    assert passes_mod.comparable_findings(base, candidate, agent=False) == []
+
+
+@pytest.mark.parametrize(
+    ("pin", "verified", "expected_code", "message"),
+    [
+        ("model-a", False, 0, "unverified pinned-model fallback comparison"),
+        (None, False, 1, "unverified served_model must equal aggregate pinned_model"),
+        ("model-b", False, 1, "unverified served_model must equal aggregate pinned_model"),
+        ("model-a", "false", 1, "served_model_verified must be a boolean"),
+    ],
+)
+def test_agent_fallback_receipt_gate(
+    repo: Path,
+    capsys: pytest.CaptureFixture[str],
+    pin: Json,
+    verified: Json,
+    expected_code: int,
+    message: str,
+) -> None:
+    _edit_agent(repo, EDITED)
+    for stamp, kind, text in [(0, "baseline", "qa agent\n"), (1, "candidate", EDITED)]:
+        agg = _agg(stamp)
+        if pin is not None:
+            agg["pinned_model"] = pin
+        receipt = _receipt(repo, agg, kind, _surface_of(text))
+        receipt.update(served_model="model-a", served_model_verified=verified)
+        _write_pass(repo, f"pass-{stamp}", agg, receipt)
+    commit(repo, "synthetic provenance evidence")
+    code, out = _run(repo, capsys)
+    assert code == expected_code, out
+    assert message in out

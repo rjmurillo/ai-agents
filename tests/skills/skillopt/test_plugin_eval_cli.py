@@ -285,6 +285,10 @@ class TestCli:
         assert skillopt.main(args) == 0
         capsys.readouterr()
         assert skillopt.main(["receipt-check", "--receipt", str(out), "--aggregate", agg]) == 0
+        assert (
+            skillopt.main(["receipt-check", "--receipt", str(out), "--aggregate", agg, "--agent"])
+            == 1
+        )
         tampered = _write(tmp_path / "t.json", {**_all_pass(), "costUsd": 99})
         assert skillopt.main(["receipt-check", "--receipt", str(out), "--aggregate", tampered]) == 1
 
