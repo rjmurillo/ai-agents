@@ -288,9 +288,7 @@ JUDGE_PATHS = (
     "evals/skills/_trust/",
     "evals/skills/run.py",
     "evals/agents/_trust/",
-    "evals/agents/run.py",
-    "evals/agents/run_aggregate.py",
-    "evals/agents/run_guards.py",
+    *(f"evals/agents/{name}.py" for name in ("run", "run_aggregate", "run_guards")),
 )
 
 
