@@ -61,12 +61,20 @@ def load_runs(log_dir: Path) -> tuple[list[tuple[Path, dict]], int]:
 
 
 def _completed_names(records: list[tuple[Path, dict]]) -> set[str]:
-    """File names of the ``started`` runs that a later run completed."""
+    """File names of the ``started`` runs that a later run completed.
+
+    Returns:
+        The ``completes`` value of every record that has a string one.
+    """
     return {r["completes"] for _, r in records if isinstance(r.get("completes"), str)}
 
 
 def open_started(log_dir: Path, key: str) -> list[tuple[Path, dict]]:
-    """Return the ``started`` runs for this branch that no later run completed."""
+    """Find the ``started`` runs for this branch that no later run completed.
+
+    Returns:
+        (path, record) pairs, possibly empty.
+    """
     records, _ = load_runs(log_dir)
     completed = _completed_names(records)
     return [
@@ -77,15 +85,23 @@ def open_started(log_dir: Path, key: str) -> list[tuple[Path, dict]]:
 
 
 def latest_open_started(log_dir: Path, key: str) -> tuple[Path, dict] | None:
-    """Return the open ``started`` run with the highest round, or None."""
+    """Find the open ``started`` run with the highest round.
+
+    Returns:
+        The (path, record) pair, or None when no run is open.
+    """
     runs = open_started(log_dir, key)
-    return max(runs, key=lambda pr: (_round_of(pr[1]), pr[0].name), default=None)
+    return max(runs, key=lambda pr: (round_of(pr[1]), pr[0].name), default=None)
 
 
-def _round_of(record: dict) -> int:
-    """The record's round as an int, 0 when it is missing or not an int."""
+def round_of(record: dict) -> int:
+    """Read the round of a ledger record, which is untrusted data.
+
+    Returns:
+        The round when it is an int (a bool is not), else 0.
+    """
     value = record.get("round")
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+    return value if type(value) is int else 0
 
 
 def prior_rounds(log_dir: Path, key: str) -> int:

@@ -68,10 +68,10 @@ from sol_git import (  # noqa: E402
 from sol_ledger import (  # noqa: E402
     OUTCOMES,
     STARTED,
-    _round_of,
     latest_open_started,
     prior_rounds,
     replace_run_log,
+    round_of,
     summarize,
     write_run_log,
 )
@@ -218,7 +218,7 @@ def _start(
         path, started = open_run
         run.record["completes"] = path.name
         # Ledger data names the log file: take its round only as an int of 1 or more.
-        if (started_round := _round_of(started)) >= 1:
+        if (started_round := round_of(started)) >= 1:
             run.record["round"] = started_round
     return run, ""
 

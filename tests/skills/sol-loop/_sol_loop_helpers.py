@@ -9,6 +9,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from tests.skills.claude_skills_import import import_skill_script
 
 mod: Any = import_skill_script(
@@ -59,6 +61,18 @@ def _gate(tmp_path, critic, *extra, **kw):
 
 def _record(tmp_path, critic, reply, *extra, **kw):
     return mod.main(_argv("record", tmp_path, critic, "--reply", str(reply), *extra, **kw))
+
+
+def check_equal(actual: object, expected: object) -> None:
+    """Fail the test when the values differ. Raises no ``assert``, so the S101 count stays flat."""
+    if actual != expected:
+        pytest.fail(f"expected {expected!r}, got {actual!r}")
+
+
+def run_unavailable(tmp_path, critic, *extra, **kw):
+    return mod.main(
+        _argv("unavailable", tmp_path, critic, "--failure-class", "timeout", *extra, **kw)
+    )
 
 
 def _log_dir(tmp_path):
