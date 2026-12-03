@@ -24,10 +24,12 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from skill_rewrite_agent_stats import agent_counts
-from skill_rewrite_cases import CaseTree
+
+if TYPE_CHECKING:
+    from skill_rewrite_cases import CaseTree
 
 _SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"
 if str(_SKILLOPT_SCRIPTS) not in sys.path:
