@@ -4,21 +4,18 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import subprocess
 import sys
 import threading
 import time
+import types
 from pathlib import Path
 from typing import cast
 
 import pytest
 
-from scripts.validation.windows_pipes import (
-    _PIPE_STATE_ATTR,
-    _communicate_windows,
-    _read_pipe_chunks,
-    _windows_pipe_readers,
-)
+from scripts.validation.windows_pipes import _communicate_windows
 from tests.validation.subprocess_runner_helpers import POSIX_ONLY, kill_if_alive, read_pid
 
 
@@ -65,42 +62,43 @@ def test_decode_pipe_bytes_uses_text_mode_universal_newlines() -> None:
     assert _decode_pipe_bytes(b"a\r\nb\rc\n") == "a\nb\nc\n"
 
 
-def test_retry_after_failed_reader_start_returns_output_without_join_error(
-    monkeypatch,
+@pytest.mark.parametrize("failing_start", [0, 1])
+def test_retry_after_failed_reader_start_returns_all_output(
+    monkeypatch: pytest.MonkeyPatch, failing_start: int
 ) -> None:
-    """A reader published but never started must not make ``join`` raise."""
+    """A retry after a failed ``Thread.start`` must still return every stream.
+
+    ``failing_start`` 0 leaves stdout unstarted and stderr absent. ``failing_start`` 1
+    leaves stdout running and stderr unstarted.
+    """
     real_start = threading.Thread.start
-    reader_starts = 0
+    start_calls = itertools.count()
+    start_error = RuntimeError("thread start failed")
 
-    def start_failing_second_reader(self: threading.Thread) -> None:
-        nonlocal reader_starts
-        if getattr(self, "_target", None) is _read_pipe_chunks:
-            reader_starts += 1
-            if reader_starts == 2:
-                raise RuntimeError("can't start new thread")
-        real_start(self)
+    def start_with_one_failure(thread: threading.Thread) -> None:
+        if next(start_calls) == failing_start:
+            raise start_error
+        real_start(thread)
 
-    class _Proc:
-        args = ["child"]
+    proc = cast(
+        "subprocess.Popen[str]",
+        types.SimpleNamespace(
+            args=["child"],
+            stdout=io.BytesIO(b"OUT"),
+            stderr=io.BytesIO(b"ERR"),
+            wait=lambda **_: 0,
+        ),
+    )
+    monkeypatch.setattr(threading.Thread, "start", start_with_one_failure)
 
-        def __init__(self) -> None:
-            self.stdout = io.BytesIO(b"OUT")
-            self.stderr = io.BytesIO(b"ERR")
+    with pytest.raises(RuntimeError) as caught:
+        _communicate_windows(proc, timeout=5.0)
+    if caught.value is not start_error:
+        pytest.fail(f"expected the injected start error, got {caught.value!r}")
 
-        def wait(self, timeout: float = 0.0) -> int:
-            return 0
-
-    monkeypatch.setattr(threading.Thread, "start", start_failing_second_reader)
-    proc = cast(subprocess.Popen[str], _Proc())
-
-    with pytest.raises(RuntimeError, match="can't start new thread"):
-        _windows_pipe_readers(proc)
-    readers = getattr(proc, _PIPE_STATE_ATTR)
-    assert readers["stderr"].thread.ident is None
-
-    stdout, stderr = _communicate_windows(proc, timeout=5.0)
-
-    assert (stdout, stderr) == ("OUT", "")
+    output = _communicate_windows(proc, timeout=5.0)
+    if output != ("OUT", "ERR"):
+        pytest.fail(f"retry lost output: {output!r}")
 
 
 def test_windows_wait_uses_bounded_slices(monkeypatch) -> None:
