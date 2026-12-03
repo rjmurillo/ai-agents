@@ -10,13 +10,13 @@ Rules:
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 from scripts.testing.mutation_workspace import (
     isolated_mutation_worktree,
+    mutation_child_env,
     purge_bytecode,
 )
 
@@ -43,7 +43,7 @@ def _run_tests(repo_root: Path) -> tuple[int, str]:
         capture_output=True,
         encoding="utf-8",
         errors="replace",
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        env=mutation_child_env(),
     )
     return result.returncode, result.stdout + result.stderr
 

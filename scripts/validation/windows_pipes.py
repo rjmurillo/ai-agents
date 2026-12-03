@@ -54,29 +54,40 @@ def _read_pipe_chunks(stream: object, chunks: list[bytes]) -> None:
             chunks.append(chunk)
 
 
-def _windows_pipe_readers(proc: subprocess.Popen[str]) -> dict[str, _PipeReader]:
-    """Start or return the pipe readers owned by ``proc``."""
-    existing = getattr(proc, _PIPE_STATE_ATTR, None)
-    if isinstance(existing, dict):
-        return existing
-
-    readers: dict[str, _PipeReader] = {}
-    # Publish before any thread starts: an interrupt during startup must still
+def _start_pipe_reader(
+    proc: subprocess.Popen[str], readers: dict[str, _PipeReader], stream_name: str
+) -> None:
+    """Publish a new reader for ``proc``'s ``stream_name`` pipe, then start its thread."""
+    stream = getattr(proc, stream_name)
+    byte_stream = getattr(stream, "buffer", stream)
+    chunks: list[bytes] = []
+    thread = threading.Thread(
+        target=_read_pipe_chunks,
+        args=(byte_stream, chunks),
+        daemon=True,
+    )
+    # Publish before the thread starts: an interrupt during startup must still
     # let ``_abandon_live_pipe_streams`` see every reader already started.
+    readers[stream_name] = _PipeReader(chunks, thread)
+    thread.start()
+
+
+def _windows_pipe_readers(proc: subprocess.Popen[str]) -> dict[str, _PipeReader]:
+    """Start the missing pipe readers owned by ``proc`` and return them all.
+
+    A retry after ``Thread.start`` failed finds a reader whose thread never
+    started (no ident). That reader consumed no bytes, so a fresh one takes its
+    place and the retry returns the whole stream. A thread cannot start twice.
+    """
+    existing = getattr(proc, _PIPE_STATE_ATTR, None)
+    readers: dict[str, _PipeReader] = existing if isinstance(existing, dict) else {}
     setattr(proc, _PIPE_STATE_ATTR, readers)
     for stream_name in ("stdout", "stderr"):
-        stream = getattr(proc, stream_name, None)
-        if stream is None:
-            continue
-        byte_stream = getattr(stream, "buffer", stream)
-        chunks: list[bytes] = []
-        thread = threading.Thread(
-            target=_read_pipe_chunks,
-            args=(byte_stream, chunks),
-            daemon=True,
-        )
-        readers[stream_name] = _PipeReader(chunks, thread)
-        thread.start()
+        reader = readers.get(stream_name)
+        if getattr(proc, stream_name, None) is not None and (
+            reader is None or reader.thread.ident is None
+        ):
+            _start_pipe_reader(proc, readers, stream_name)
     return readers
 
 
