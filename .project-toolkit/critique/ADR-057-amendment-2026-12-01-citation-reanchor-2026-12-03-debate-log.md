@@ -7,7 +7,7 @@
 - **Final Status**: unchanged (accepted)
 - **Scope**: two citations in `.project-toolkit/analysis/ADR-057-amendment-2026-12-01-agent-corpus-migration.md`, lines 7 and 14.
 - **Panel**: reduced panel, architect and critic. The edit changes no executable enforcement and no rule another gate reads. No script, workflow, or test reads the amendment file.
-- **Prior debate log**: `.project-toolkit/critique/ADR-057-debate-log-6.md`, closed, which accepted Amendment 2026-12-01. This log is a new debate for a post-acceptance citation edit.
+- **Prior debate logs**: `.project-toolkit/critique/ADR-057-debate-log-5.md`, closed, which accepted Amendment 2026-12-01 (5 Accept, 1 Disagree-and-Commit), and `.project-toolkit/critique/ADR-057-debate-log-6.md`, closed, which accepted the move of the amendment text to its analysis file. This log is a new debate for a post-acceptance citation edit.
 - **Precedent**: `.project-toolkit/critique/ADR-131-receipt-gate-citation-reanchor-2026-12-03-debate-log.md`.
 
 Branch `t3/agent-corpus-gate-receipts` (PR A2) makes these two edits and no other edit to the amendment. `git diff origin/main...HEAD --word-diff=plain` shows only these spans:
