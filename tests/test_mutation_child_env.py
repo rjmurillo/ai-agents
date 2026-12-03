@@ -145,7 +145,10 @@ def test_child_env_overrides_inherited_bytecode_flag(monkeypatch: pytest.MonkeyP
 def test_child_env_works_when_prefix_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(PREFIX, raising=False)
     env = mutation_child_env()
-    _check(ok=PREFIX not in env and env.get(NO_BYTECODE) == "1", message=f"unset case: {env}")
+    _check(
+        ok=PREFIX not in env and env.get(NO_BYTECODE) == "1",
+        message=f"unset case: {PREFIX}={env.get(PREFIX)!r} {NO_BYTECODE}={env.get(NO_BYTECODE)!r}",
+    )
 
 
 def test_child_env_keeps_other_variables(monkeypatch: pytest.MonkeyPatch) -> None:
