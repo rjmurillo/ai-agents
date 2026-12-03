@@ -83,15 +83,13 @@ def _subprocess_names(tree: ast.AST) -> tuple[set[str], set[str]]:
     return modules, functions
 
 
-def _is_launcher_call(node: ast.AST, modules: set[str], functions: set[str]) -> bool:
-    """Tell whether ``node`` calls a subprocess launcher through a known name.
+def _is_launcher_call(call: ast.Call, modules: set[str], functions: set[str]) -> bool:
+    """Tell whether ``call`` starts a subprocess through a known name.
 
     Returns:
-        True for ``run(...)`` after a from-import, or ``sp.run(...)`` after ``import subprocess as sp``.
+        True for ``run(...)`` after a from-import, or ``sp.run(...)`` after an aliased import.
     """
-    if not isinstance(node, ast.Call):
-        return False
-    func = node.func
+    func = call.func
     through_module = (
         isinstance(func, ast.Attribute)
         and func.attr in LAUNCHER_CALLS
@@ -109,7 +107,8 @@ def _starts_subprocess(path: Path) -> bool:
     """
     tree = ast.parse(path.read_text(encoding="utf-8"))
     modules, functions = _subprocess_names(tree)
-    return any(_is_launcher_call(node, modules, functions) for node in ast.walk(tree))
+    calls = (node for node in ast.walk(tree) if isinstance(node, ast.Call))
+    return any(_is_launcher_call(call, modules, functions) for call in calls)
 
 
 def find_unlisted_launchers(root: Path) -> list[str]:
