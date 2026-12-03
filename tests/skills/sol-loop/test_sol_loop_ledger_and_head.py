@@ -217,3 +217,74 @@ def test_record_refuses_a_reviewed_head_that_is_not_a_commit(tmp_path, critic_fi
     assert code == mod.EXIT_CONFIG
     assert "is not a commit" in capsys.readouterr().err
     assert _logs(tmp_path) == []
+
+
+def _break_started_round(tmp_path, value):
+    # Set the started file's round to ``value``; ``...`` removes the field.
+    (path,) = _log_dir(tmp_path).glob("*-started*.json")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if value is ...:
+        del record["round"]
+    else:
+        record["round"] = value
+    path.write_text(json.dumps(record), encoding="utf-8")
+    return path
+
+
+_BAD_ROUNDS = pytest.mark.parametrize(
+    "bad_round",
+    [..., "1", "../../evil", True, 0, -3],
+    ids=["missing", "string", "path-like", "bool", "zero", "negative"],
+)
+
+
+def _check_fallback_round(check_equal, tmp_path, started, outcome):
+    # Review finding on #7983: the round of a ledger file is untrusted data.
+    code, expected_code = outcome
+    (new,) = [p for p in _log_dir(tmp_path).glob("*.json") if p != started]
+    record = json.loads(new.read_text(encoding="utf-8"))
+    check_equal(code, expected_code)
+    # The fallback is the count of rounds used so far plus one: the open started run counts.
+    check_equal(record["round"], 2)
+    check_equal(new.parent, _log_dir(tmp_path))
+    check_equal(new.name.count(f"-r{record['round']}-"), 1)
+    check_equal((new.name.count("/"), new.name.count("..")), (0, 0))
+    check_equal(record["completes"], started.name)
+
+
+@_BAD_ROUNDS
+def test_record_with_a_bad_started_round_never_reaches_the_log_name(
+    tmp_path, critic_file, check_equal, bad_round
+):
+    _gate(tmp_path, critic_file)
+    started = _break_started_round(tmp_path, bad_round)
+
+    code = _record(tmp_path, critic_file, _reply(tmp_path))
+
+    _check_fallback_round(check_equal, tmp_path, started, (code, mod.EXIT_OK))
+
+
+@_BAD_ROUNDS
+def test_unavailable_with_a_bad_started_round_never_reaches_the_log_name(
+    tmp_path, critic_file, check_equal, run_unavailable, bad_round
+):
+    _gate(tmp_path, critic_file)
+    started = _break_started_round(tmp_path, bad_round)
+
+    code = run_unavailable(tmp_path, critic_file)
+
+    _check_fallback_round(check_equal, tmp_path, started, (code, mod.EXIT_UNAVAILABLE))
+
+
+def test_gate_prints_no_proceed_when_the_started_log_cannot_be_written(
+    tmp_path, critic_file, capsys, check_equal
+):
+    # The started log is what counts the round, so PROCEED without it lets a round run uncounted.
+    _log_dir(tmp_path).parent.parent.write_text("not a directory", encoding="utf-8")
+
+    code = _gate(tmp_path, critic_file)
+    captured = capsys.readouterr()
+
+    check_equal(code, mod.EXIT_CONFIG)
+    check_equal(captured.out.count("PROCEED"), 0)
+    check_equal(captured.err.count("run log not written"), 1)

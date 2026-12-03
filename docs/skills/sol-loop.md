@@ -34,7 +34,7 @@ The skill checks the scope, runs the `gate` step, starts Sol on the first route 
 
 - A `PROCEED`, `SKIPPED`, or `ESCALATE` verdict from `gate` before each round.
 - Sol's findings, kept only when each has a file, a line, and a repro. Nits are dropped.
-- A run log per round, with each finding marked `sol_only` when the critic did not cite the same spot.
+- A run log per round (`gate` writes it as `started`, `record` completes it), with each finding marked `sol_only` when the critic did not cite the same spot.
 - A final report: rounds, model, what Sol changed, diff size before and after, fixed and declined findings with reasons, and the Sol-only count.
 
 Sol must reply with `VERDICT: APPROVE` or `VERDICT: CHANGES`, then one line per finding:
@@ -69,7 +69,7 @@ With `--route cli`, `gate` also skips quietly when neither `codex` nor `droid` i
 ### Rules the skill enforces
 
 - Sol only. `sol_loop.py` refuses any model id that does not match `gpt-<version>-sol`, such as `gpt-6.1-sol`.
-- At most 2 rounds (`MAX_ROUNDS = 2`). Round 1 is full. Round 2 checks open findings and code changed since round 1. A third `gate` returns `ESCALATE`: hand what is open to a human.
+- At most 2 rounds (`MAX_ROUNDS = 2`). Round 1 is full. Round 2 checks open findings and code changed since round 1. A third `gate` returns `ESCALATE`: hand what is open to a human. `gate` logs each `PROCEED` round as `started`, so a round you never `record` still counts. `record` and `unavailable` complete the latest started round; `unavailable` frees it.
 - One reviewer. Sol must not start subagents.
 - A timeout, error, or empty reply is not approval. Run `unavailable` and stop. Never fall back to a Claude, Gemini, or Grok reviewer.
 - Do not edit scoped files while Sol runs. Do not push during the loop.
@@ -85,7 +85,7 @@ uv run python .claude/skills/sol-loop/scripts/sol_loop.py gate --route cli --cri
 
 | Step | When | Flags beyond the shared set | Exit codes |
 | --- | --- | --- | --- |
-| `gate` | Before each round | `--route t3\|native\|cli\|none` (required) | `0` proceed or skip (read `verdict`), `1` round cap hit, `2` config error |
+| `gate` | Before each round | `--route t3\|native\|cli\|none` (required) | `0` proceed or skip (read `verdict`), `1` round cap hit, `2` config error or started log not written (no `PROCEED` printed) |
 | `record` | After Sol replies | `--reply` (required), `--reviewed-head` | `0` logged, `1` round cap hit, `2` config error or log not written, `3` WARN: no verdict, `CHANGES` with no finding lines, or an unreadable reply file |
 | `review` | CLI route: runs Sol, then records | `--brief-file` (required), `--timeout` (default 900 seconds) | As `record`, plus `3` when the CLI call fails (WARN) and `2` when no CLI is installed |
 | `unavailable` | Sol started and failed | `--failure-class` (required), `--detail` | `3` WARN logged, `2` refused model id |
@@ -104,7 +104,7 @@ The WARN path prints reason `review-model-unavailable` and the message "Review m
 
 ### Run log
 
-Each `record`, `unavailable`, escalation, and logged skip writes one JSON file to `metrics/sol-loop/<timestamp>-<branch>-r<round>-<status>.json` under the artifact root. The root is the plugin's default artifact directory in the checkout, or `AI_AGENTS_ARTIFACT_ROOT` when set. Commit each file with the branch it reviewed, because a removed worktree takes uncommitted files with it.
+Each `gate` `PROCEED`, `record`, `unavailable`, escalation, and logged skip writes one JSON file to `metrics/sol-loop/<timestamp>-<branch>-r<round>-<status>.json` under the artifact root. The root is the plugin's default artifact directory in the checkout, or `AI_AGENTS_ARTIFACT_ROOT` when set. Commit each file with the branch it reviewed, because a removed worktree takes uncommitted files with it.
 
 A finding is `sol_only` unless the critic cited the same file within 3 lines of it, or inside a cited range. A critic citation with no `path:line` or `#L` anchor is not matched, so read the count as an estimate. `summarize` totals runs by status, kept and dropped findings, and the outcome of each Sol-only finding.
 
