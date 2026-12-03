@@ -8,7 +8,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.test_agent_cases_run import _argv, _load, _repo, run
+from tests.test_agent_cases_run import (
+    _READ_RESULT,
+    HOST_FAILURE,
+    _argv,
+    _load,
+    _repo,
+    _trust_result,
+    run,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -60,3 +68,21 @@ def test_a_null_suite_is_a_usable_result(tmp_path: Path, monkeypatch: pytest.Mon
     entry = json.loads(lines[0]) if len(lines) == 1 else {}
     if len(lines) != 1 or entry["ablation"] is not None or entry["partial_reason"] is not None:
         pytest.fail(f"a null suite did not give one ledger line with no ablation: {lines}")
+
+
+def test_trust_exit_without_a_result_file_is_a_host_failure(tmp_path: Path) -> None:
+    code = run.trust_exit(tmp_path / "result.json", read_result=_READ_RESULT)
+    if code != HOST_FAILURE:
+        pytest.fail(f"exit {code}, expected {HOST_FAILURE}")
+
+
+@pytest.mark.parametrize("change", [{"suite": 5}, {"costUsd": "x"}], ids=str)
+def test_trust_exit_refuses_a_result_the_ledger_records_as_unusable(
+    tmp_path: Path, change: dict[str, int | str]
+) -> None:
+    """The healthy trust result with one field the runner reader refuses exits 3, not 0."""
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps({**json.loads(_trust_result()), **change}), encoding="utf-8")
+    code = run.trust_exit(path, read_result=_READ_RESULT)
+    if code != HOST_FAILURE:
+        pytest.fail(f"exit {code}, expected {HOST_FAILURE}")
