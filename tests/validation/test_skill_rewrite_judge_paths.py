@@ -418,6 +418,7 @@ def test_changed_definition_of_a_listed_path_name_fails_the_test(
         "class _SCRIPT_DIR:\n    pass\n",
         "def f(_SCRIPT_DIR):\n    pass\n",
         "def f():\n    global _SCRIPT_DIR\n",
+        "def f():\n    def g():\n        nonlocal _SCRIPT_DIR\n",
         "for _SCRIPT_DIR in p:\n    pass\n",
         "_X = [1 for _SCRIPT_DIR in p]\n",
         "(_SCRIPT_DIR := 1)\n",
