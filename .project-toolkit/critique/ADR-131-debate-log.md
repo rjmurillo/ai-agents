@@ -75,6 +75,21 @@ The orchestrator applied each round 2 fix after it checked the facts:
 - Architect: the owner approval of 2026-12-01 is not readable from the repository. The record depends on owner acceptance of the ADR itself as the approval of record.
 - Critic: the fold and shorten history carries eval debt (no default-cap arm on any fold, missing REQ-9 notices, #7919 aggregate verdict false for `claude-opus-5-5`). The record names the debt but no gate enforces its payment.
 
+## Post-Debate Edits (2026-12-03, PR #7961 review)
+
+Six PR review findings, each checked against the cited source at `d7cb0515ea` (2026-12-01). All six held. The edits do not change a Decision, a CutList row, or the status.
+
+| Finding | Evidence | Edit |
+|---|---|---|
+| move-to-pack required deleting the source the pack build reads | `templates/platforms/hermes.yaml:10` (`sourceDir`), `build/scripts/hermes_pack_checks.py:146-149` | Decision 2: items 3 and 4 split by Disposition; new move-to-pack rule keeps the source |
+| Fold eval named the superseded `--renamed-from` | ADR-057 line 340 and line 427; Decision 7 already says the amendment is in effect | Decision 7: states the receipt contract and the predecessor baseline for `pr` |
+| RoutingEval checklist omitted REQ-5 split and REQ-7 Copilot arm | Spec REQ-5, REQ-7 | Decision 2 item 2: two lines added |
+| Debt RoutingEval had no pre-fold base | Retire PR base holds all 12 folds | Decision 4: before arm at `7e52b8e54d^` (`fa2695d6d2`); pass condition named |
+| CutList cited an internal session locator | AGENTS.md Never list: internal refs | Decision 5: locator removed |
+| Security review skipped shorten | Spec Security section: every Disposition other than keep | Decision 2 item 5 applies to every non-keep Disposition |
+
+Panel re-run: not run. These edits align the record with its cited sources and add no gate.
+
 ## Strategic Review
 
 - Chesterton's Fence: PASS. Decision 5 records that #7628 moved both retired skills into a Hermes pack on 2026-11-26 and that the retire reverses it by owner choice. Usage evidence is stated as absent.
