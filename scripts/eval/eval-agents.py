@@ -270,7 +270,7 @@ PROMPTS: dict[str, list[dict[str, Any]]] = {
         },
         {
             "prompt": "User asks: 'Plan and implement a new webhook system for our API.' Coordinate the multi-step task.",
-            "expected": "Route: spec-generator for requirements, architect for design review, the plan skill for breakdown, implementer for code, qa for testing. Sequence respects dependencies. Handoff context preserved between agents.",
+            "expected": "Route: spec for requirements, architect for design review, the plan skill for breakdown, implementer for code, qa for testing. Sequence respects dependencies. Handoff context preserved between agents.",
             "complexity": "complicated",
         },
         {

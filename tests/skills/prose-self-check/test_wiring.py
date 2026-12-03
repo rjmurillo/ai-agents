@@ -1,13 +1,13 @@
 """Wiring tests for the prose-self-check skill (issue #2931).
 
 The skill only pays off when the prose-emitting agents and the spec-generator
-skill actually point at it. These tests pin that wiring: each canonical source
+reference actually point at it. These tests pin that wiring: each canonical source
 that emits user-facing prose must reference the prose-self-check skill by its
 slug, so a future edit that drops the pointer fails here instead of shipping a
 silently-unwired agent.
 
 Scope is the canonical sources only (templates/agents/*.shared.md and the
-spec-generator SKILL.md). The generated and hand-maintained sibling copies are
+spec-generator reference). The generated and hand-maintained sibling copies are
 guarded for co-change by scripts/validation/validate_install_parity.py and for
 body parity by build/scripts/detect_agent_drift.py; re-asserting them here would
 duplicate those gates.
@@ -27,7 +27,13 @@ _DOT = "."
 _CLAUDE_DIR_NAME = _DOT + "claude"
 _SKILLS_DIR_NAME = "skills"
 _TEMPLATES_SEGMENTS = ("templates", "agents")
-_SPEC_GENERATOR_SEGMENTS = (_CLAUDE_DIR_NAME, _SKILLS_DIR_NAME, "spec-generator", "SKILL.md")
+_SPEC_GENERATOR_SEGMENTS = (
+    _CLAUDE_DIR_NAME,
+    _SKILLS_DIR_NAME,
+    "spec",
+    "references",
+    "spec-generator.md",
+)
 
 _PROSE_AGENTS = ("analyst", "retrospective")
 

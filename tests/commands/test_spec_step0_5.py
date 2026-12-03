@@ -77,19 +77,14 @@ def _spec_surface(skill_md: Path) -> str:
 
 
 SPEC_PRIOR_ART_SCHEMA = (
-    PROJECT_ROOT
-    / ".claude"
-    / "skills"
-    / "spec-generator"
-    / "references"
-    / "spec-prior-art-schema.md"
+    PROJECT_ROOT / ".claude" / "skills" / "spec" / "references" / "spec-prior-art-schema.md"
 )
 SKILL_PRIOR_ART_SCHEMA = (
     PROJECT_ROOT
     / "src"
     / "copilot-cli"
     / "skills"
-    / "spec-generator"
+    / "spec"
     / "references"
     / "spec-prior-art-schema.md"
 )
@@ -1074,7 +1069,7 @@ def test_s12_prior_art_heading_contract_present_in_skill_mirror(skill_prior_art_
     """The contract sentence is mirrored verbatim in the Copilot reference file.
 
     After issue #3632, the verbatim mirror lives in
-    src/copilot-cli/skills/spec-generator/references/spec-prior-art-schema.md.
+    src/copilot-cli/skills/spec/references/spec-prior-art-schema.md.
     """
     assert "The h2 heading MUST be exactly `## Prior Art / Constraints`" in (skill_prior_art_text)
 

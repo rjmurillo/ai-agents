@@ -6,13 +6,13 @@ Turns a raw voice transcript or brain dump into a ranked inventory of threads an
 
 - You have a voice transcript, stream-of-consciousness note, or brain dump with many ideas mixed with noise.
 - You need a repeatable procedure to decide which ideas merit deeper analysis.
-- You want a permanent, structured file that the [`analyst`](../agents/analyst.md) agent or the [`spec-generator`](spec-generator.md) skill can use.
+- You want a permanent, structured file that the [`analyst`](../agents/analyst.md) agent or the [`spec`](spec.md) skill can use.
 - You want to mine agent session history for measured results that contradicted a memory, ADR, skill, or doc.
 - You say `pan for gold`, `triage transcript`, `synthesize gold-found`, or `mine eureka moments`.
 
 ## When not to use it
 
-- The input is already structured, such as a spec, ADR, or code: use the [`analyst`](../agents/analyst.md) agent or the [`spec-generator`](spec-generator.md) skill instead.
+- The input is already structured, such as a spec, ADR, or code: use the [`analyst`](../agents/analyst.md) agent or the [`spec`](spec.md) skill instead.
 - You only need a one-off summary: use a generic summarizer.
 
 ## Quick start
@@ -112,7 +112,7 @@ uv run python .claude/skills/panning-for-gold/scripts/pan.py synth --inventory i
 
 ### Chaining
 
-The [`research`](research.md) skill checks the Phase 0 front-gate before it triages raw unstructured input. The `gold-found` file feeds the [`analyst`](../agents/analyst.md) agent and the [`spec-generator`](spec-generator.md) skill.
+The [`research`](research.md) skill checks the Phase 0 front-gate before it triages raw unstructured input. The `gold-found` file feeds the [`analyst`](../agents/analyst.md) agent and the [`spec`](spec.md) skill.
 
 ## Where it runs
 
@@ -127,7 +127,7 @@ The [`research`](research.md) skill checks the Phase 0 front-gate before it tria
 ## Related
 
 - [`research`](research.md): checks the Phase 0 front-gate before it triages raw input.
-- [`spec-generator`](spec-generator.md): consumes the `gold-found` file for structured specs.
+- [`spec`](spec.md): consumes the `gold-found` file for structured specs.
 - [`analyst`](../agents/analyst.md): consumes the `gold-found` file for deeper analysis.
 - Source: [`SKILL.md`](../../src/claude/skills/panning-for-gold/SKILL.md)
 - Corpus contract: [`corpus-format.md`](../../src/claude/skills/panning-for-gold/references/corpus-format.md)
