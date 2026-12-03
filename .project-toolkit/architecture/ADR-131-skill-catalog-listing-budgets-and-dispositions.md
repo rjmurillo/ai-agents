@@ -1,7 +1,7 @@
 ---
 id: ADR-131
 status: proposed
-date: 2026-12-01
+date: 2026-12-03
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null

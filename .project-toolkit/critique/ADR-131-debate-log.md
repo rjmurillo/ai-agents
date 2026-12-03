@@ -90,6 +90,8 @@ Six PR review findings, each checked against the cited source at `d7cb0515ea` (2
 
 Review of these edits: one critic pass on 2026-12-03 (verdict NEEDS_REVISION, four issues). All four applied: the move-to-pack table row now matches the move-to-pack rule; the debt before arm names the shorten-batch confound; the `pr` predecessor baseline states that `check_skill_rewrite_evidence.py` has no shape for it and the fold PR owns the gap; this entry lists the amended Decisions. No architect pass ran on these edits. They add no gate and change no executable file.
 
+Frontmatter `date` moves to 2026-12-03, because ADR-073 defines it as the last-updated date.
+
 Format edit: the move-to-pack rule and the Decision 7 rename bullet are split into separate lines, so the pre-PR Citation Freshness check reads each citation with its own anchors. No content change.
 
 ## Strategic Review
