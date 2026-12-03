@@ -7,9 +7,11 @@ from the runner ``eval-prompt-change.py``, and fail on any module the list does 
 
 The walk fails closed. A relative import, an ``importlib`` or ``runpy`` import, an
 ``__import__`` or ``exec`` name, a ``sys`` alias (``from sys import path``, ``import sys
-as s``), a ``sys.path`` change that is not listed, or a changed definition of a name that a
-listed change uses stops the test. Known gaps: ``eval``, ``compile``, and ``getattr`` or
-``sys.modules`` access to ``sys.path`` are not followed.
+as s``), a ``sys.path`` change that is not listed, a binding of a pinned path name other than
+its pinned definition, or a missing pinned definition stops the test. Known gaps include:
+``eval``, ``compile``, and ``getattr`` or ``sys.modules`` access to ``sys.path``; a ``sys.path``
+alias by assignment (``p = sys.path``); ``site.addsitedir``; ``setattr(sys, "path", ...)``;
+``os.sys.path``; and ``sys.path.__setitem__``. The walk does not follow these.
 """
 
 from __future__ import annotations
@@ -28,8 +30,9 @@ _CHECK = "scripts/validation/check_skill_rewrite_evidence.py"
 _RUNNER = "scripts/eval/eval-prompt-change.py"
 _JUDGED = "scripts/validation/judged.py"
 # The only ``sys.path`` changes the closure files make, by importer, as ``ast.unparse`` text.
-# Any other change, in any file, fails the walk. They add three directories, and a bare import
-# resolves in the importer's directory first, then in these, in this order.
+# Any other change, in any file, fails the walk. They add three directories. The resolver tries
+# the importer's directory, then each directory of _EXTRA_DIRS. It does not model the real
+# ``sys.path`` order.
 _PATH_STATEMENTS = {
     "scripts/validation/check_skill_rewrite_evidence.py": (
         "sys.path[:0] = [p for p in (str(_REPO_ROOT), str(_SCRIPT_DIR)) if p not in sys.path]"
@@ -57,6 +60,7 @@ _PATH_DEFS = {
         "_REPO_ROOT": "Path(__file__).resolve().parents[2]",
     },
 }
+_SCRIPT_DIR_DEF = "_SCRIPT_DIR = Path(__file__).resolve().parent\n"
 _EXTRA_DIRS = ("scripts/validation", "src/claude/skills/skillopt/scripts", ".")
 _PATH_CALLS = {"sys.path.insert", "sys.path.append", "sys.path.extend"}
 
@@ -101,21 +105,66 @@ def _bad_path_change(importer: str, node: ast.AST) -> bool:
     return changes and ast.unparse(node) != _PATH_STATEMENTS.get(importer)
 
 
-def _bad_path_def(importer: str, node: ast.AST) -> bool:
-    """Tell whether *node* binds a name of ``_PATH_DEFS`` to anything but its listed value.
+def _bound_names(node: ast.AST) -> set[str]:
+    """List the names that the AST *node* binds, in any binding form.
+
+    Covers assignment, walrus, ``for`` and comprehension targets, ``with`` and ``except`` names,
+    imports, ``match`` captures, ``def`` and ``class`` names, parameters, ``global``,
+    ``nonlocal``, and ``del``.
 
     Returns:
-        True when *importer* rebinds a pinned name, or defines it with other text.
+        The bound names, or an empty set when *node* binds nothing.
+    """
+    match node:
+        case ast.Name(id=name, ctx=ast.Store() | ast.Del()):
+            return {name}
+        case ast.alias(name=name, asname=asname):
+            return {asname or name.split(".")[0]}
+        case (
+            ast.ExceptHandler(name=str() as name)
+            | ast.MatchAs(name=str() as name)
+            | ast.MatchStar(name=str() as name)
+            | ast.MatchMapping(rest=str() as name)
+            | ast.FunctionDef(name=name)
+            | ast.AsyncFunctionDef(name=name)
+            | ast.ClassDef(name=name)
+            | ast.arg(arg=name)
+            | ast.TypeVar(name=name)
+            | ast.ParamSpec(name=name)
+            | ast.TypeVarTuple(name=name)
+        ):
+            return {name}
+        case ast.Global(names=names) | ast.Nonlocal(names=names):
+            return set(names)
+        case _:
+            return set()
+
+
+def _path_def_problems(importer: str, tree: ast.Module) -> list[str]:
+    """List the ways that *tree* departs from the pinned definitions of ``_PATH_DEFS``.
+
+    A pinned name may be bound once, by its exact module-level assignment. Any other binding
+    fails, and so does a missing pinned definition.
+
+    Returns:
+        One message per departure, or an empty list when *importer* matches its pins.
     """
     pinned = _PATH_DEFS.get(importer) or {}
-    if isinstance(node, ast.Assign):
-        targets: list[ast.AST] = list(node.targets)
-    elif isinstance(node, ast.AugAssign | ast.AnnAssign | ast.NamedExpr | ast.For):
-        targets = [node.target]
-    else:
-        return False
-    stored = {n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name)} & pinned.keys()
-    return bool(stored) and ast.unparse(node) not in {f"{k} = {v}" for k, v in pinned.items()}
+    listed = {f"{name} = {value}": name for name, value in pinned.items()}
+    exempt: dict[str, ast.expr] = {}
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign) and (name := listed.get(ast.unparse(stmt))):
+            exempt.setdefault(name, stmt.targets[0])
+    exempt_ids = {id(target) for target in exempt.values()}
+    problems = [
+        f"{importer}:{getattr(node, 'lineno', 0)}: path name definition outside _PATH_DEFS"
+        for node in ast.walk(tree)
+        if _bound_names(node) & pinned.keys() and id(node) not in exempt_ids
+    ]
+    problems += [
+        f"{importer}: path name definition missing: {name}" for name in pinned if name not in exempt
+    ]
+    return problems
 
 
 def _import_reason(node: ast.AST) -> str:
@@ -152,8 +201,6 @@ def _reason(importer: str, node: ast.AST) -> str:
         return reason
     if isinstance(node, ast.Name) and node.id in {"__import__", "exec"}:
         return f"{node.id} call"
-    if _bad_path_def(importer, node):
-        return "path name definition outside _PATH_DEFS"
     return "sys.path change outside _PATH_STATEMENTS" if _bad_path_change(importer, node) else ""
 
 
@@ -200,6 +247,7 @@ def _imports(repo: Path, importer: str) -> set[str]:
         for node in ast.walk(tree)
         if (reason := _reason(importer, node))
     ]
+    problems += _path_def_problems(importer, tree)
     if problems:
         pytest.fail("the import walk cannot follow: " + "; ".join(problems))
     found: set[str] = set()
@@ -287,7 +335,7 @@ def test_entry_for_the_new_import_clears_the_report(tmp_path: Path) -> None:
 
 
 def test_listed_sys_path_statement_is_followed(tmp_path: Path) -> None:
-    source = "import sys\nsys.path.insert(0, str(_SCRIPT_DIR))\nimport new_mod\n"
+    source = f"import sys\n{_SCRIPT_DIR_DEF}sys.path.insert(0, str(_SCRIPT_DIR))\nimport new_mod\n"
     root = _judged(tmp_path, source, "checks_common.py")
     closure = import_closure(root, "scripts/validation/checks_common.py")
     _expect(
@@ -338,9 +386,12 @@ def test_import_form_the_walk_cannot_follow_fails_the_test(
         # A changed definition moves the directory that the listed insert adds.
         "_SCRIPT_DIR = Path(__file__).resolve().parents[1] / 'other'\n",
         # An extra rebinding after the listed definition.
-        "_SCRIPT_DIR = Path(__file__).resolve().parent\n_SCRIPT_DIR = Path('other')\n",
-        "_SCRIPT_DIR = Path(__file__).resolve().parent\n_SCRIPT_DIR /= 'other'\n",
+        _SCRIPT_DIR_DEF + "_SCRIPT_DIR = Path('other')\n",
+        _SCRIPT_DIR_DEF + "_SCRIPT_DIR /= 'other'\n",
+        _SCRIPT_DIR_DEF + _SCRIPT_DIR_DEF,
         "_SCRIPT_DIR, _X = Path('other'), 1\n",
+        # The definition is removed and the name comes from another module.
+        "from pre_pr_console import _SCRIPT_DIR\n",
     ],
 )
 def test_changed_definition_of_a_listed_path_name_fails_the_test(
@@ -349,3 +400,48 @@ def test_changed_definition_of_a_listed_path_name_fails_the_test(
     root = _judged(tmp_path, source, "checks_common.py")
     with pytest.raises(pytest.fail.Exception, match="path name definition"):
         import_closure(root, "scripts/validation/checks_common.py")
+
+
+@pytest.mark.parametrize(
+    "binding",
+    [
+        "from pre_pr_console import _SCRIPT_DIR\n",
+        "from pre_pr_console import x as _SCRIPT_DIR\n",
+        "import x as _SCRIPT_DIR\n",
+        "import _SCRIPT_DIR.sub\n",
+        "with open(p) as _SCRIPT_DIR:\n    pass\n",
+        "try:\n    pass\nexcept Exception as _SCRIPT_DIR:\n    pass\n",
+        "match p:\n    case _SCRIPT_DIR:\n        pass\n",
+        "match p:\n    case [*_SCRIPT_DIR]:\n        pass\n",
+        "match p:\n    case {**_SCRIPT_DIR}:\n        pass\n",
+        "def _SCRIPT_DIR():\n    pass\n",
+        "class _SCRIPT_DIR:\n    pass\n",
+        "def f(_SCRIPT_DIR):\n    pass\n",
+        "def f():\n    global _SCRIPT_DIR\n",
+        "for _SCRIPT_DIR in p:\n    pass\n",
+        "_X = [1 for _SCRIPT_DIR in p]\n",
+        "(_SCRIPT_DIR := 1)\n",
+        "_SCRIPT_DIR: int = 1\n",
+        "del _SCRIPT_DIR\n",
+    ],
+)
+def test_any_binding_of_a_listed_path_name_fails_the_test(tmp_path: Path, binding: str) -> None:
+    root = _judged(tmp_path, _SCRIPT_DIR_DEF + binding, "checks_common.py")
+    with pytest.raises(pytest.fail.Exception, match="outside _PATH_DEFS"):
+        import_closure(root, "scripts/validation/checks_common.py")
+
+
+@pytest.mark.parametrize(
+    ("name", "source"),
+    [
+        ("checks_common.py", "X = 1\n"),
+        ("skill_rewrite_skills.py", "X = 1\n"),
+        ("skill_rewrite_receipt.py", "import sys\n"),
+    ],
+)
+def test_missing_definition_of_a_listed_path_name_fails_the_test(
+    tmp_path: Path, name: str, source: str
+) -> None:
+    root = _judged(tmp_path, source, name)
+    with pytest.raises(pytest.fail.Exception, match="definition missing"):
+        import_closure(root, f"scripts/validation/{name}")
