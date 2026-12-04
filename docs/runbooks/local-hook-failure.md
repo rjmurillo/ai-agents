@@ -15,6 +15,10 @@ push that a hook blocks.
 - Local `pytest` runs (or on-demand `git_hook_policy.py pytest`) fail PowerShell
   tests with `You must install or update .NET to run this application`, or with
   `PowerShell parser exited 150`. The same tests fail on a clean `main`.
+- The pre-push `workflow-local-run` job fails with `failed to connect to the
+  docker API at unix:///var/run/docker.sock` and `dial unix
+  /var/run/docker.sock: connect: no such file or directory`, while
+  `docker info` exits 0.
 
 ## Confirm
 
@@ -200,6 +204,37 @@ point `BASH_ENV` at a file that exports it. Neither bash fix was tested.
 The test helper `tests/pwsh_launcher_probe.py` skips PowerShell tests when
 `pwsh` cannot start (issue #7215). Its fault list does not include the .NET
 host message, so on 2026-11-24 it returned `None` and the tests ran and failed.
+
+**`gh act` cannot reach the Docker API on a rootless Podman host.** On Ubuntu
+with `podman-docker`, `/usr/bin/docker` is a shell shim that runs rootless
+`podman`, so `docker info` passes. `gh act` does not use that shim. It opens the
+Docker API socket at `/var/run/docker.sock`, which the package links to the
+rootful socket `/run/podman/podman.sock`. That socket exists only when the
+system `podman.socket` unit runs. On a rootless setup it does not, so the
+`gh act -n` stage of `scripts/validation/run_workflow_local_test.py` fails.
+
+Confirm. These commands only read state:
+
+```bash
+ls -l /var/run/docker.sock /run/podman/podman.sock "$XDG_RUNTIME_DIR/podman/podman.sock"
+systemctl --user is-active podman.socket
+echo "DOCKER_HOST=${DOCKER_HOST:-unset}"
+```
+
+The case applies when `/run/podman/podman.sock` is missing, the user socket
+exists, and `DOCKER_HOST` is unset. Point Docker API clients at the user
+socket, then push again:
+
+```bash
+systemctl --user enable --now podman.socket
+export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
+curl --silent --unix-socket "${DOCKER_HOST#unix://}" http://d/_ping; echo
+```
+
+The `curl` line prints `OK`. Set `DOCKER_HOST` in your shell profile and in
+`~/.config/environment.d/` so that agent hosts that start `bash -c` without a
+login shell get it too. This is an environment fix, not a hook bypass: every
+hook still runs. Measured on 2026-12-04 with the job above.
 
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).

@@ -858,6 +858,7 @@ on CI feedback.
 |---------|-------|----------|
 | `act: command not found` | act not installed | Install via brew or the gh extension |
 | `Cannot connect to Docker daemon` | Docker not running | Start Docker |
+| `failed to connect to the docker API at unix:///var/run/docker.sock` while `docker info` passes | Rootless Podman: the socket links to the stopped rootful Podman socket | Set `DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock`; see [the hook failure runbook](../../docs/runbooks/local-hook-failure.md) |
 | `Error: image not found` | Missing image | `docker pull catthehacker/ubuntu:act-latest` |
 | `Permission denied` | Docker socket permissions | Add the user to the docker group |
 | `Workflow validation failed` | Workflow syntax error | Run actionlint first |
