@@ -303,7 +303,7 @@
     ".claude/skills/ai-agents-portability-campaign/SKILL.md": 3,
     ".claude/skills/ai-agents-research-frontier/SKILL.md": 12,
     ".claude/skills/ai-agents-validation-and-qa/SKILL.md": 1,
-    ".github/agents/implementer.agent.md": 10,
+    ".github/agents/implementer.agent.md": 11,
     "src/claude/skills/adr-review/SKILL.md": 7,
     "src/claude/skills/adr-review/references/artifacts.md": 2,
     "src/claude/skills/adr-review/references/deletion-workflow.md": 2,
@@ -353,7 +353,7 @@
     "src/claude/skills/steering-matcher/SKILL.md": 3,
     "src/claude/skills/test/references/style-enforcement.md": 2,
     "src/claude/skills/threat-modeling/SKILL.md": 6,
-    "src/copilot-cli/agents/implementer.agent.md": 10,
+    "src/copilot-cli/agents/implementer.agent.md": 11,
     "src/copilot-cli/skills/adr-review/SKILL.md": 7,
     "src/copilot-cli/skills/adr-review/references/artifacts.md": 2,
     "src/copilot-cli/skills/adr-review/references/deletion-workflow.md": 2,
@@ -401,6 +401,6 @@
     "src/copilot-cli/skills/steering-matcher/SKILL.md": 3,
     "src/copilot-cli/skills/test/references/style-enforcement.md": 2,
     "src/copilot-cli/skills/threat-modeling/SKILL.md": 6,
-    "templates/agents/implementer.shared.md": 10
+    "templates/agents/implementer.shared.md": 11
   }
 }

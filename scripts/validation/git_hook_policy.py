@@ -143,7 +143,7 @@ PROHIBITED_DASHES = ("\N{EN DASH}", "\N{EM DASH}")
 ROOT_SCRATCH_ALLOWLIST = frozenset(
     {
         "AGENTS.md",
-        "CLAUDE.md",
+        # No root CLAUDE.md: tests/validation/test_no_tracked_claude_md.py.
         "CONTRIBUTING.md",
         "LICENSE",
         "NOTICE",
@@ -200,7 +200,7 @@ ALLOWED_REPO_ROOT_ENTRIES = frozenset(
         ".worktreeinclude",
         ".yamllint.yml",
         "AGENTS.md",
-        "CLAUDE.md",
+        # No root CLAUDE.md: tests/validation/test_no_tracked_claude_md.py.
         "CONTRIBUTING.md",
         "LICENSE",
         "NOTICE",

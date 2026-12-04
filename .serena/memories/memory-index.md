@@ -1,7 +1,7 @@
 # Memory Index
 
 [Session and Protocol]
-|session start init handoff protocol serena blocking: [skills-session-init-index](skills-session-init-index.md) (178), [project/project-overview](project/project-overview.md) (347), [project/codebase-structure](project/codebase-structure.md) (783)
+|session start init handoff protocol serena blocking: [skills-session-init-index](skills-session-init-index.md) (178), [project/project-overview](project/project-overview.md) (347), [project/codebase-structure](project/codebase-structure.md) (788)
 |protocol blocking gate RFC MUST verification template legacy: [skills-protocol-index](skills-protocol-index.md) (243)
 
 [Index Catalog]
@@ -44,6 +44,7 @@
 |disposition registry base ref waiver self-approve finding eureka: [decision-a-disposition-registry-is-trusted-only-from-the-base-ref](decision-a-disposition-registry-is-trusted-only-from-the-base-ref.md) (416)
 |signing signature attestation sigstore publisher app check run forged test result conftest ADR-101 eureka: [decision-signing-proves-who-reported-a-result-not-that-it-is-true](decision-signing-proves-who-reported-a-result-not-that-it-is-true.md) (472)
 |vercel tested knowledge model lacked so result justify loading behavioral rules every eureka: [decisions/decision-a-borrowed-passive-context-threshold-was-exceeded-12x-with-no-gate](decisions/decision-a-borrowed-passive-context-threshold-was-exceeded-12x-with-no-gate.md) (591)
+|agents-md claude-md loader instructionFiles ancestor default mode skip eureka: [decisions/decision-any-ancestor-claude-md-makes-claude-code-skip-every-agents-md](decisions/decision-any-ancestor-claude-md-makes-claude-code-skip-every-agents-md.md) (1057)
 |capability eval whose cases grep can answer measures case design skill value eureka: [decisions/decision-a-capability-eval-of-grep-answerable-cases-measures-case-design](decisions/decision-a-capability-eval-of-grep-answerable-cases-measures-case-design.md) (472)
 |rerunning original repros main overturned six issue closures eureka: [decisions/decision-a-closed-issue-needs-its-repro-rerun-on-main-before-it-counts-as-fixed](decisions/decision-a-closed-issue-needs-its-repro-rerun-on-main-before-it-counts-as-fixed.md) (570)
 |copilot cli ran tool after hook timed out eureka: [decisions/decision-a-copilot-hook-timeout-fails-open-so-no-dispatch-budget-can-rely-on-the-host](decisions/decision-a-copilot-hook-timeout-fails-open-so-no-dispatch-budget-can-rely-on-the-host.md) (745)

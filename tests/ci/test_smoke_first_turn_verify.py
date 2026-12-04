@@ -46,7 +46,7 @@ class TestRun:
         with patch.dict(os.environ, {"DEMO": str(demo)}):
             assert run() == 0
 
-    @pytest.mark.parametrize("name", ["CLAUDE.md", "AGENTS.md"])
+    @pytest.mark.parametrize("name", ["CLAUDE.md", "AGENTS.md", "README.md"])
     def test_maintainer_instructions_present_returns_1(
         self, tmp_path: Path, name: str, capsys: pytest.CaptureFixture[str]
     ) -> None:

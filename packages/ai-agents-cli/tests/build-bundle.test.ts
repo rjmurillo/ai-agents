@@ -70,18 +70,22 @@ describe("copyTree link handling", () => {
 });
 
 describe("copyTree maintainer files and lib", () => {
-  test("omits the root CLAUDE.md and AGENTS.md but keeps the same names inside a skill", async () => {
+  test("omits the root CLAUDE.md, AGENTS.md, and README.md but keeps the same names inside a skill", async () => {
     await writeFile(join(src, "CLAUDE.md"), "maintainer\n");
     await writeFile(join(src, "AGENTS.md"), "maintainer\n");
+    await writeFile(join(src, "README.md"), "maintainer\n");
     await mkdir(join(src, "skills", "alpha"), { recursive: true });
     await writeFile(join(src, "skills", "alpha", "CLAUDE.md"), "skill-level\n");
+    await writeFile(join(src, "skills", "alpha", "README.md"), "skill-readme\n");
     await writeFile(join(src, "keep.md"), "k");
 
     await run();
 
     expect(existsSync(join(dest, "CLAUDE.md"))).toBe(false);
     expect(existsSync(join(dest, "AGENTS.md"))).toBe(false);
+    expect(existsSync(join(dest, "README.md"))).toBe(false);
     expect(await readFile(join(dest, "keep.md"), "utf8")).toBe("k");
+    expect(await readFile(join(dest, "skills", "alpha", "README.md"), "utf8")).toBe("skill-readme\n");
     expect(await readFile(join(dest, "skills", "alpha", "CLAUDE.md"), "utf8")).toBe("skill-level\n");
   });
 
@@ -159,6 +163,7 @@ describe("bundle of the real .claude tree", () => {
     }
     expect(existsSync(join(out, "CLAUDE.md"))).toBe(false);
     expect(existsSync(join(out, "AGENTS.md"))).toBe(false);
+    expect(existsSync(join(out, "README.md"))).toBe(false);
     expect(existsSync(join(out, "hooks"))).toBe(false);
   });
 
