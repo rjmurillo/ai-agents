@@ -363,7 +363,7 @@ uv run python build/generate_agents.py --validate
 Add the new agent to:
 
 - `README.md` (Agents table)
-- `docs/agent-catalog.md` (Agent Catalog table, regenerated from `templates/agents/*.shared.md`)
+- `docs/agent-catalog.md`: run `uv run python build/generate_agent_catalog.py` (generated from `templates/agents/*.shared.md`; do not hand-edit)
 - `USING-AGENTS.md` (if it exists)
 
 ## Writing a New Hook
@@ -1181,7 +1181,7 @@ Or add to `.env` file.
 
 **Routing Enforcement:**
 
-The router enforcement rules are already configured in this project's root `AGENTS.md` (Routing section). When Claude receives a routing directive, it will automatically spawn the appropriate executor subagent.
+This repository does not configure claude-router enforcement rules. Root `AGENTS.md` (Routing section) covers skill routing only. Add a directive rule to your own instructions if you want routing directives to spawn an executor subagent.
 
 ### Usage
 

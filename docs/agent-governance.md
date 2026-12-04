@@ -91,7 +91,8 @@ PROPOSED -> APPROVED -> ACTIVE -> DEPRECATED -> RETIRED
 
 ## Related Documentation
 
-- [AGENTS.md](../AGENTS.md) - Agent catalog and workflows
+- [Agent catalog](./agent-catalog.md) - Every agent, its role, and description
+- [AGENTS.md](../AGENTS.md) - Routing and standards
 - [Orchestrator Routing Algorithm](./orchestrator-routing-algorithm.md)
 - [Task Classification Guide](./task-classification-guide.md)
 
