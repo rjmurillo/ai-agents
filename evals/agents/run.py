@@ -249,6 +249,19 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
     return ""
 
 
+def _mode_refusal(args: argparse.Namespace) -> str:
+    """The reason to refuse the `--agent`, `--trust`, and `--mechanism-probe` mix, or "".
+
+    Returns:
+        The reason, without the `config error:` prefix.
+    """
+    if args.mechanism_probe and not args.agent:
+        return "--mechanism-probe needs --agent NAME"
+    if bool(args.agent) == args.trust:
+        return "pass exactly one of --agent NAME or --trust"
+    return ""
+
+
 def _pass_plan(args: argparse.Namespace) -> tuple[str, Callable[..., Path]]:
     """The ledger label and the root builder of the pass that *args* name.
 
@@ -287,11 +300,9 @@ def main(argv: list[str] | None = None) -> int:
         help="with --agent: stage the root without the agent key (ADR-057 2026-12-01 item 5)",
     )
     args, rest = parser.parse_known_args(argv)
-    if args.mechanism_probe and not args.agent:
-        print("config error: --mechanism-probe needs --agent NAME", file=sys.stderr)
-        return EXIT_CONFIG
-    if bool(args.agent) == args.trust:
-        print("config error: pass exactly one of --agent NAME or --trust", file=sys.stderr)
+    mode = _mode_refusal(args)
+    if mode:
+        print(f"config error: {mode}", file=sys.stderr)
         return EXIT_CONFIG
     seen = guards.peek(rest)
     # A pass that is not a dry run has a result file to check or store. The runner parser exits
