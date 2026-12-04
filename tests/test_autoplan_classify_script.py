@@ -1,4 +1,4 @@
-"""Tests for cynefin-classifier skill script.
+"""Tests for the autoplan classify.py Cynefin classifier script.
 
 These tests verify the Cynefin Framework problem classifier functionality.
 Exit codes:
@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 # Import the module under test
-_scripts = Path(__file__).parents[1] / ".claude" / "skills" / "cynefin-classifier" / "scripts"
+_scripts = Path(__file__).parents[1] / ".claude" / "skills" / "autoplan" / "scripts"
 sys.path.insert(0, str(_scripts))
 
 from classify import (  # noqa: E402
@@ -388,9 +388,7 @@ class TestMainFunction:
     @pytest.fixture
     def script_path(self, project_root: Path) -> Path:
         """Return path to the classify.py script."""
-        return (
-            project_root / ".claude" / "skills" / "cynefin-classifier" / "scripts" / "classify.py"
-        )
+        return project_root / ".claude" / "skills" / "autoplan" / "scripts" / "classify.py"
 
     def test_requires_problem_argument(self, script_path: Path) -> None:
         """Exit code 1 when --problem argument missing."""
@@ -751,9 +749,7 @@ class TestJsonOutputFormat:
     @pytest.fixture
     def script_path(self, project_root: Path) -> Path:
         """Return path to the classify.py script."""
-        return (
-            project_root / ".claude" / "skills" / "cynefin-classifier" / "scripts" / "classify.py"
-        )
+        return project_root / ".claude" / "skills" / "autoplan" / "scripts" / "classify.py"
 
     def test_json_has_required_fields(self, script_path: Path) -> None:
         """JSON output contains all required fields."""
@@ -836,9 +832,7 @@ class TestMarkdownOutputFormat:
     @pytest.fixture
     def script_path(self, project_root: Path) -> Path:
         """Return path to the classify.py script."""
-        return (
-            project_root / ".claude" / "skills" / "cynefin-classifier" / "scripts" / "classify.py"
-        )
+        return project_root / ".claude" / "skills" / "autoplan" / "scripts" / "classify.py"
 
     def test_markdown_has_valid_headers(self, script_path: Path) -> None:
         """Markdown output has valid header structure."""

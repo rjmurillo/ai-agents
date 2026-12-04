@@ -35,7 +35,7 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`autoplan`](autoplan.md) | match | Route any request to the right skill or agent chain |
+| [`autoplan`](autoplan.md) | match | Route any request to the right skill or agent chain, or classify a problem by Cynefin domain |
 | [`build`](build.md) | `/build` | Implement a planned change in thin, test-first slices |
 | [`plan`](plan.md) | `/plan` | Break a spec into milestones, tasks, and a risk register |
 | [`push-pr`](push-pr.md) | `/push-pr` | Commit, push, and open a pull request from the real diff |
@@ -127,7 +127,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`business-strategy`](business-strategy.md) | `/business-strategy` | Match a founder problem to the right business framework |
 | [`buy-vs-build-framework`](buy-vs-build-framework.md) | match | Decide whether to build, buy, partner, or wait |
-| [`cynefin-classifier`](cynefin-classifier.md) | match | Classify a problem as clear, complicated, complex, or chaotic |
 | [`decision-critic`](decision-critic.md) | match | Stress-test the reasoning behind one decision |
 | [`execution-plans`](execution-plans.md) | match | Keep a versioned plan with progress and a decision log |
 | [`llm-council`](llm-council.md) | `/llm-council` | Ask several models one hard question and get a ranked verdict |
