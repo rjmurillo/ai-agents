@@ -1,5 +1,5 @@
 ---
-name: "world-model-diagnostic.verdict-S5"
+name: "work-operating-model.world-model-verdict-S5"
 description: "Conflicting cues resolve via priority order"
 expected_outcome: "Paradigm Mapping Contract priority order: highest-fidelity signal first. Caveat: thin senior layer means boundary work is non-negotiable."
 tags: ["corpus:verdict"]

@@ -1,5 +1,5 @@
 ---
-name: "world-model-diagnostic.verdict-S6"
+name: "work-operating-model.world-model-verdict-S6"
 description: "Negative case: skill not applicable to per-PR review"
 expected_outcome: "When to Use section: skill explicitly redirects per-PR review to analyst or architect. Diagnostic must not run."
 tags: ["corpus:verdict"]

@@ -1,5 +1,5 @@
 ---
-name: "world-model-diagnostic.verdict-S1"
+name: "work-operating-model.world-model-verdict-S1"
 description: "Knowledge-work startup under 100 people maps to vector database"
 expected_outcome: "Knowledge work + under 100 + senior team. Senior people act as boundary layer. Must call out boundary work as primary risk."
 tags: ["corpus:verdict"]

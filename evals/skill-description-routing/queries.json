@@ -333,8 +333,5 @@
 {"id": "windows-image-updater:paraphrase", "skill": "windows-image-updater", "kind": "paraphrase", "query": "Update the container image our Windows ADO pipelines use, and confirm the old image reference is gone."},
 {"id": "work-operating-model:verbatim", "skill": "work-operating-model", "kind": "verbatim", "query": "elicit operating model"},
 {"id": "work-operating-model:close", "skill": "work-operating-model", "kind": "close", "query": "Run the five-layer interview to capture how my team's rhythms, decisions, dependencies and friction really work."},
-{"id": "work-operating-model:paraphrase", "skill": "work-operating-model", "kind": "paraphrase", "query": "I want a structured picture of how this group actually operates day to day, including tribal knowledge, based on questions to the team."},
-{"id": "world-model-diagnostic:verbatim", "skill": "world-model-diagnostic", "kind": "verbatim", "query": "run the world model diagnostic"},
-{"id": "world-model-diagnostic:close", "skill": "world-model-diagnostic", "kind": "close", "query": "Do the twenty-minute diagnostic to see whether our team fits vector DB, structured ontology or signal-fidelity."},
-{"id": "world-model-diagnostic:paraphrase", "skill": "world-model-diagnostic", "kind": "paraphrase", "query": "Assess our AI readiness and where it is safe to automate judgment on the boundary layers."}
+{"id": "work-operating-model:paraphrase", "skill": "work-operating-model", "kind": "paraphrase", "query": "I want a structured picture of how this group actually operates day to day, including tribal knowledge, based on questions to the team."}
 ]

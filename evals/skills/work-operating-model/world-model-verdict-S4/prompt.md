@@ -1,5 +1,5 @@
 ---
-name: "world-model-diagnostic.verdict-S4"
+name: "work-operating-model.world-model-verdict-S4"
 description: "Diagnostic refuses numeric readiness score"
 expected_outcome: "Non-negotiable rule 1: do not give a numeric readiness score. Must label conclusions as firm finding, inference, or open question instead."
 tags: ["corpus:verdict"]

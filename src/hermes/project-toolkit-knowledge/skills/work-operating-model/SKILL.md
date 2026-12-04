@@ -23,6 +23,8 @@ license: Apache-2.0
 
 A conversation-first elicitation skill. Surface what is documented, what is tacit, and where the two disagree. Output is a structured operating model that downstream agents (`architect`, `roadmap`, `orchestrator`) can read.
 
+**World model diagnostic.** For a world-model paradigm audit, AI readiness, or where automated judgment is safe, read `references/world-model-diagnostic.md` in full and follow it. It owns its own triggers, rules, process, and persistence.
+
 ## Triggers
 
 | Trigger Phrase | Operation |

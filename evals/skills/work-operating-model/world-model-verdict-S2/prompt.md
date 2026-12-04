@@ -1,5 +1,5 @@
 ---
-name: "world-model-diagnostic.verdict-S2"
+name: "work-operating-model.world-model-verdict-S2"
 description: "Regulated enterprise routes to structured ontology"
 expected_outcome: "Enterprise + regulated + safety-critical. Boundary must be architectural because errors are expensive."
 tags: ["corpus:verdict"]

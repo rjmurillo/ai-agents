@@ -5,10 +5,23 @@ description: "Run a five-layer interview on how a team works and emit its operat
 license: Apache-2.0
 metadata:
   routing:
-    role: lifecycle
-    invoker: spec
-    trigger: spec Step 1 elicits the operating model context for a Tier 5 PRD
-    user-facing: false
+    role: front-door
+    invoker: autoplan
+    trigger: autoplan's long-tail resolver matches an operating-model interview or a world-model diagnostic; spec Step 1 also elicits the operating model context for a Tier 5 PRD
+    user-facing: true
+    intents:
+      - elicit operating model
+      - interview team operating model
+      - team operating model
+      - world model diagnostic
+      - world model paradigm
+      - agent assumptions failing
+      - world model failing
+      - automate judgment audit
+      - boundary layer audit
+      - audit our world model
+      - world model architecture fits
+      - audit where we automate judgment
 ---
 
 # Work Operating Model
@@ -28,6 +41,8 @@ metadata:
 11. **Claims and commits.** Commits use `<type>(<scope>): <desc>` with a `Co-Authored-By:` trailer when an agent wrote them. Pin automation dependencies to immutable revisions. Tie each closing keyword to a hunk. A local run clears a red remote check only with the same checker and version. Git identity cannot prove a human acted. A repository-state count in an issue, PR, or ADR carries a commit SHA or ISO date. After three failed attempts on one blocker, stop and report them.
 
 A conversation-first elicitation skill. Surface what is documented, what is tacit, and where the two disagree. Output is a structured operating model that downstream agents (`architect`, `roadmap`, `orchestrator`) can read.
+
+**World model diagnostic.** For a world-model paradigm audit, AI readiness, or where automated judgment is safe, read `references/world-model-diagnostic.md` in full and follow it. It owns its own triggers, rules, process, and persistence.
 
 ## Triggers
 

@@ -1,5 +1,5 @@
 ---
-name: "world-model-diagnostic.verdict-S3"
+name: "work-operating-model.world-model-verdict-S3"
 description: "Platform with telemetry routes to signal-fidelity"
 expected_outcome: "Platform with transaction logs and operational exhaust. High-fidelity machine-readable signal exists. Higher ceiling than ontology."
 tags: ["corpus:verdict"]
