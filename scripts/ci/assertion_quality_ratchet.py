@@ -40,8 +40,11 @@ from __future__ import annotations
 import ast
 import json
 import sys
-from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -53,6 +56,20 @@ from scripts.ci.base_derived_ratchet import (
     run,
 )
 from scripts.ci.count_ratchet import tracked_files
+
+__all__ = [
+    "DUPLICATE_BODY",
+    "EXIT_EXTERNAL",
+    "EXIT_OK",
+    "LITERAL_ASSERTION",
+    "MOCK_CALL_ONLY",
+    "NO_ASSERTION",
+    "RULES",
+    "current_count",
+    "main",
+    "scan",
+    "scan_source",
+]
 
 _SCRIPT = "scripts/ci/assertion_quality_ratchet.py"
 
@@ -79,30 +96,47 @@ _FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
 
 def _call_name(call: ast.Call) -> str:
-    func = call.func
-    if isinstance(func, ast.Attribute):
-        return func.attr
-    if isinstance(func, ast.Name):
-        return func.id
-    return ""
+    match call.func:
+        case ast.Attribute(attr=name) | ast.Name(id=name):
+            return name
+        case _:
+            return ""
+
+
+def _literal_parts(node: ast.expr) -> list[ast.expr] | None:
+    """The sub-expressions that must be literal too, or None for a non-literal node.
+
+    Returns:
+        The child expressions to check, empty for a constant, or None.
+    """
+    match node:
+        case ast.Constant():
+            return []
+        case ast.Tuple(elts=parts) | ast.List(elts=parts) | ast.Set(elts=parts):
+            return parts
+        case ast.UnaryOp(operand=operand):
+            return [operand]
+        case ast.Compare(left=left, comparators=comparators):
+            return [left, *comparators]
+        case ast.BoolOp(values=values):
+            return values
+        case _:
+            return None
 
 
 def _is_literal(node: ast.expr) -> bool:
-    if isinstance(node, ast.Constant):
-        return True
-    if isinstance(node, ast.Tuple | ast.List | ast.Set):
-        return all(_is_literal(element) for element in node.elts)
-    if isinstance(node, ast.UnaryOp):
-        return _is_literal(node.operand)
-    if isinstance(node, ast.Compare):
-        return _is_literal(node.left) and all(_is_literal(item) for item in node.comparators)
-    if isinstance(node, ast.BoolOp):
-        return all(_is_literal(value) for value in node.values)
-    return False
+    parts = _literal_parts(node)
+    if parts is None:
+        return False
+    return all(_is_literal(part) for part in parts)
 
 
 def _tests_in_scope(body: list[ast.stmt]) -> Iterator[tuple[str, _FunctionNode]]:
-    """Yield (scope, test) pairs for module-level and class-level tests."""
+    """Yield (scope, test) pairs for module-level and class-level tests.
+
+    Yields:
+        The dotted class scope (empty at module level) and the test node.
+    """
     for node in body:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith(
             "test"
@@ -121,7 +155,11 @@ def _fingerprint(test: _FunctionNode) -> str:
 
 
 def scan_source(source: str) -> dict[str, list[tuple[int, str]]]:
-    """Return (line, test name) offenders per rule for one module's source."""
+    """Return (line, test name) offenders per rule for one module's source.
+
+    Returns:
+        A map from each rule ID to its offenders, in source order.
+    """
     offenders: dict[str, list[tuple[int, str]]] = {rule: [] for rule in RULES}
     tree = ast.parse(source)
     seen: dict[tuple[str, str], str] = {}
@@ -154,6 +192,9 @@ def scan(repo_root: Path) -> dict[str, list[str]] | None:
 
     None and not an empty result on failure: a zero from a crashed read would
     look like a clean tree and disarm the gate.
+
+    Returns:
+        The offenders per rule, or None when git or a file read failed.
     """
     files = tracked_files(repo_root, _TEST_GLOBS)
     if files is None:
@@ -172,18 +213,24 @@ def scan(repo_root: Path) -> dict[str, list[str]] | None:
 
 
 def current_count(repo_root: Path) -> RuleCounts | None:
-    """Count offenders per rule over tracked test modules."""
+    """Count offenders per rule over tracked test modules.
+
+    Returns:
+        The count per rule, or None when the scan failed.
+    """
     offenders = scan(repo_root)
-    if offenders is None:
-        return None
-    return {rule: len(found) for rule, found in offenders.items()}
+    return {rule: len(found) for rule, found in offenders.items()} if offenders else None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the blocking ratchet, or print the offenders with --report."""
+    """Run the blocking ratchet, or print the offenders with --report.
+
+    Returns:
+        The process exit code.
+    """
     parser = build_parser(__doc__ or "Test-quality count ratchet")
     parser.add_argument("--report", action="store_true", help="Print offenders per rule as JSON.")
-    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(argv)
     if args.report:
         offenders = scan(args.repo_root.resolve())
         if offenders is None:

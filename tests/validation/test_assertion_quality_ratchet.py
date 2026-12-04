@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 import textwrap
 from pathlib import Path
 
@@ -109,19 +108,27 @@ def test_a_test_with_other_inputs_is_not_a_duplicate(second: str) -> None:
     assert _offenders(source)[ratchet.DUPLICATE_BODY] == []
 
 
-def _git_repo(tmp_path: Path, files: dict[str, str]) -> Path:
+def _tracked_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: dict[str, str]) -> Path:
+    """Write ``files`` and report the ones under tests/ as the tracked test modules.
+
+    Returns:
+        The repository root to scan.
+    """
     for rel, text in files.items():
         target = tmp_path / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    tracked = [rel for rel in files if rel.startswith("tests/")]
+    monkeypatch.setattr(ratchet, "tracked_files", lambda _root, _globs: tracked)
     return tmp_path
 
 
-def test_current_count_covers_only_tracked_test_modules(tmp_path: Path) -> None:
-    repo = _git_repo(
+def test_current_count_sums_each_rule_over_the_tracked_modules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _tracked_repo(
         tmp_path,
+        monkeypatch,
         {
             "tests/test_x.py": "def test_a():\n    run()\n",
             "tests/sub/test_y.py": "def test_b():\n    assert True\n",
@@ -136,8 +143,10 @@ def test_current_count_covers_only_tracked_test_modules(tmp_path: Path) -> None:
     }
 
 
-def test_an_unparsable_module_returns_none_not_zero(tmp_path: Path) -> None:
-    repo = _git_repo(tmp_path, {"tests/test_bad.py": "def test_a(:\n"})
+def test_an_unparsable_module_returns_none_not_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _tracked_repo(tmp_path, monkeypatch, {"tests/test_bad.py": "def test_a(:\n"})
     assert ratchet.current_count(repo) is None
 
 
@@ -145,7 +154,15 @@ def test_the_ratchet_passes_on_the_real_repository() -> None:
     assert ratchet.main(["--base-ref", "HEAD", "--repo-root", str(REPO_ROOT)]) == ratchet.EXIT_OK
 
 
-def test_main_exits_external_when_a_test_module_cannot_be_parsed(tmp_path: Path) -> None:
-    repo = _git_repo(tmp_path, {"tests/test_bad.py": "def test_a(:\n"})
+def test_a_failed_git_listing_returns_none_not_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ratchet, "tracked_files", lambda _root, _globs: None)
+
+    assert ratchet.current_count(REPO_ROOT) is None
+
+
+def test_main_exits_external_when_a_test_module_cannot_be_parsed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _tracked_repo(tmp_path, monkeypatch, {"tests/test_bad.py": "def test_a(:\n"})
 
     assert ratchet.main(["--report", "--repo-root", str(repo)]) == ratchet.EXIT_EXTERNAL
