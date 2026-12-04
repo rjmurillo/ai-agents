@@ -26,7 +26,8 @@ the same root as the `--agent` pass, with the agent file kept and the `agent` ke
 `<out>/aggregate-result.json`, which is the `--probe` input of `skillopt trust probe --agent`.
 That command, given the baseline and noise-floor aggregates, writes the report that the receipt
 stores as `trust.probe`. The runner does not compute the report. A probe result that is partial,
-or does not say, gets no aggregate and exits 3, because the probe would score fewer cases.
+or does not say, or that holds fewer cases than the agent has (an `--only` prune), gets no
+aggregate and exits 3, because the probe would score fewer cases.
 
 A healthy `--trust` pass makes the host exit 1, because the known-bad case must fail. So the
 `--trust` exit code comes from `<out>/result.json`: 0 when the oracle scores 1 and the known-bad
@@ -291,32 +292,65 @@ def _keep_temp(rest: list[str]) -> list[str]:
     return rest if "--keep-temp" in rest[rest.index("--") + 1 :] else [*rest, "--keep-temp"]
 
 
-def _store_aggregate(
+def store_agent_aggregate(
     result: Path,
     rest: list[str],
     code: int,
     read_result: Callable[[Path], dict[str, Any] | None],
     *,
-    probe: bool,
+    probe_agent: str | None,
 ) -> int:
     """Write the agent aggregate of a finished pass and return the pass exit code.
 
-    A probe result that is partial, or does not say, gets no aggregate: `mechanism_probe` scores
-    only the cases present, so a partial probe could pass on fewer cases. The evidence gate
-    refuses a partial baseline or candidate (`aggregate_stats` in
-    `scripts/validation/skill_rewrite_case_stats.py`, which also reads `skilloptPartial`, a field
-    the host result does not carry); it does not re-read the probe.
+    *probe_agent* is the agent of a `--mechanism-probe` pass, else None. A probe result reaches
+    the aggregate only when `_probe_refusal` finds nothing, and the writer gets the object that
+    check read, so the file is read once.
 
     Returns:
         The host exit code when the aggregate is written, else 3.
     """
-    data = read_result(result) if probe else None
-    if data is not None and data.get("partial") is not False:
-        print(f"probe: {result} is partial or does not say; no aggregate", file=sys.stderr)
-        return EXIT_EXTERNAL
+    if probe_agent is not None:
+        data = read_result(result)
+        problem = _probe_refusal(data, probe_agent) if data is not None else ""
+        if problem:
+            print(f"probe: {result} {problem}; no aggregate", file=sys.stderr)
+            return EXIT_EXTERNAL
+        read_result = partial(_same, data)
     model = aggregate.host_model(rest)
     stored = aggregate.write_agent_aggregate(result.parent, model, read_result=read_result)
     return code if stored == EXIT_OK else stored
+
+
+def _same(data: dict[str, Any] | None, _path: Path) -> dict[str, Any] | None:
+    """*data*, ignoring *_path*: the reader that hands the writer an object read once.
+
+    Returns:
+        *data*.
+    """
+    return data
+
+
+def _probe_refusal(data: dict[str, Any], agent: str) -> str:
+    """Why a probe result must not become an aggregate, or "".
+
+    `mechanism_probe` scores only the cases present in the probe, so a probe that ran fewer cases
+    could pass on them. The result must say `partial: false` and hold one case per case directory
+    of the agent (an `--only` prune runs fewer). The evidence gate refuses a partial baseline or
+    candidate (`aggregate_stats` in `scripts/validation/skill_rewrite_case_stats.py`, which also
+    reads `skilloptPartial`, a field the host result does not carry); it does not re-read the
+    probe.
+
+    Returns:
+        The reason, or an empty string.
+    """
+    if data.get("partial") is not False:
+        return "is partial or does not say"
+    expected = sum(1 for d in (REPO / "evals" / "agents" / agent).iterdir() if d.is_dir())
+    cases = data.get("cases")
+    names = {c.get("name") for c in cases if isinstance(c, dict)} if isinstance(cases, list) else ()
+    if len(names) != expected:
+        return f"holds {len(names)} distinct case(s), not the {expected} of {agent}"
+    return ""
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -363,7 +397,8 @@ def main(argv: list[str] | None = None) -> int:
         return code
     if args.trust:
         return trust_exit(result, read_result=runner.read_result)
-    return _store_aggregate(result, rest, code, runner.read_result, probe=args.mechanism_probe)
+    probe_agent = args.agent if args.mechanism_probe else None
+    return store_agent_aggregate(result, rest, code, runner.read_result, probe_agent=probe_agent)
 
 
 if __name__ == "__main__":

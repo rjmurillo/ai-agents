@@ -359,6 +359,44 @@ def test_a_partial_probe_result_gets_no_aggregate(
 
 
 @pytest.mark.usefixtures("owner_reads")
+def test_a_probe_that_ran_fewer_cases_gets_no_aggregate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An `--only` prune says `partial: false` but scores fewer cases, so it is refused too."""
+    out = tmp_path / "work"
+    out.mkdir()
+    result = _host_result(out, [False, False])
+    result["cases"] = result["cases"][:1]
+    code, _calls = _paid_probe(tmp_path, monkeypatch, result)
+    if code != run.EXIT_EXTERNAL or (out / run.aggregate.AGGREGATE_FILE).exists():
+        pytest.fail(f"exit {code}; a one-case probe of a three-case agent must store nothing")
+    if "holds 1 distinct case(s), not the 3 of qa" not in capsys.readouterr().err:
+        pytest.fail("the refusal does not name the case count")
+
+
+def test_the_probe_aggregate_is_written_from_the_object_the_check_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file is read once: a result that turns partial after the check cannot be stored."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    first = _host_result(tmp_path, [False, False])
+    reads: list[Path] = []
+
+    def changing(path: Path) -> dict:
+        reads.append(path)
+        return first if len(reads) == 1 else {**first, "partial": True}
+
+    code = run.store_agent_aggregate(tmp_path / "result.json", [], 0, changing, probe_agent="qa")
+    if code != run.EXIT_OK or len(reads) != 1:
+        pytest.fail(f"exit {code} after {len(reads)} read(s); expected one read and exit 0")
+    stored = json.loads((tmp_path / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
+    if stored.get("partial") is not False:
+        pytest.fail(
+            f"the stored aggregate is not the checked object: partial={stored.get('partial')}"
+        )
+
+
+@pytest.mark.usefixtures("owner_reads")
 def test_a_partial_agent_pass_still_stores_its_aggregate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
