@@ -18,7 +18,7 @@ Everything else is a **flagged note**: a pre-existing defect the diff neither ch
 
 ## Caps
 
-The caps stay as the backstop: 5 rounds for this skill, and the default 5 for `check_pr_round_cap.py`. For `/review`, round 5 follows the loop bound in SKILL.md: `PASS` ships. Any other verdict means: fix the open counted findings in the brief, then start one fresh invocation, which resets the round count. Escalate with every open counted finding, and the flagged notes as their own list, only when a fix needs a step outside the brief or the fresh invocation also ends short of `PASS`. A human checkpoint also resets the count.
+The caps stay as the backstop: 5 rounds for this skill, and the default 5 for `check_pr_round_cap.py`. For `/review`, round 5 follows the loop bound in SKILL.md: `PASS` ships. Any other verdict means: fix the open counted findings in the brief, then start one fresh invocation, which resets the round count but not the freeze: pass `--frozen`, and a note flagged by round 5 stays a flagged note. Escalate with every open counted finding, and the flagged notes as their own list, only when a fix needs a step outside the brief or the fresh invocation also ends short of `PASS`. A human checkpoint also resets the count.
 
 `check_pr_round_cap.py` keeps its own rule: when a cap is exceeded it returns ESCALATE (exit `1`), and the loop that calls it escalates.
 
