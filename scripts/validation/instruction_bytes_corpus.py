@@ -16,7 +16,7 @@ the files that may carry a capability block (skill templates, shared agent
 bodies, rules). This report counts every authored instruction source, so it also
 counts the per-harness agent templates (``*.claude.md.tmpl``, ``*.copilot.md.tmpl``)
 and the skill and agent ``partials/``. It adds governance Markdown
-(``.agents/governance``) and the root ``AGENTS.md`` and ``CLAUDE.md``. It leaves
+(``.agents/governance``) and the root ``AGENTS.md`` and ``.claude/AGENTS.md``. It leaves
 out ``templates/hooks``, ``templates/platforms``, and ``toolsets.yaml``, which
 configure the build and are not instruction text. Projection counts cover the
 instruction entrypoints the globs name, not every file under ``src/copilot-cli/``.
@@ -48,7 +48,7 @@ _CANONICAL_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     ("agents", (("templates/agents", "**/*"),)),
     ("rules", (("templates/rules", "*.md"),)),
     ("governance", ((".agents/governance", "*.md"),)),
-    ("root", ((".", "AGENTS.md"), (".", "CLAUDE.md"))),
+    ("root", ((".", "AGENTS.md"), (".claude", "AGENTS.md"))),
 )
 
 

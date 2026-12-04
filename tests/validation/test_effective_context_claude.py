@@ -37,24 +37,22 @@ class TestReq1ClaudeResolution:
         result = ecr.resolve_effective_context(tmp_path, "a/b/target.py", "claude")
         by_path = {f.path: f for f in result.files}
 
-        assert by_path["CLAUDE.md"].layer == "root"
-        assert by_path["CLAUDE.md"].size_bytes == sizes["CLAUDE.md"]
         assert by_path["AGENTS.md"].layer == "root"
-        assert by_path[".claude/CLAUDE.md"].layer == "root"
-        assert by_path["a/CLAUDE.md"].layer == "nested"
+        assert by_path["AGENTS.md"].size_bytes == sizes["AGENTS.md"]
+        assert by_path[".claude/AGENTS.md"].layer == "root"
         assert by_path["a/AGENTS.md"].layer == "nested"
+        assert "CLAUDE.md" not in by_path
+        assert "a/CLAUDE.md" not in by_path
         assert by_path[".claude/rules/always.md"].layer == "scoped"
         assert by_path[".claude/rules/scoped.md"].layer == "scoped"
         assert ".claude/rules/other.md" not in by_path
 
-        assert result.path_local_bytes == sizes["a/CLAUDE.md"] + sizes["a/AGENTS.md"]
+        assert result.path_local_bytes == sizes["a/AGENTS.md"]
         assert result.repo_total_bytes == sum(
             sizes[p]
             for p in (
-                "CLAUDE.md",
                 "AGENTS.md",
-                ".claude/CLAUDE.md",
-                "a/CLAUDE.md",
+                ".claude/AGENTS.md",
                 "a/AGENTS.md",
                 ".claude/rules/always.md",
                 ".claude/rules/scoped.md",
@@ -81,47 +79,47 @@ class TestReq4ImportProblems:
 
     def test_missing_import_is_reported_and_not_followed(self, tmp_path: Path) -> None:
         """REQ-4: an import naming a nonexistent file is a 'missing' problem."""
-        _write(tmp_path, "CLAUDE.md", "@nonexistent.md\n")
+        _write(tmp_path, "AGENTS.md", "@nonexistent.md\n")
         _write(tmp_path, "target.py", "x = 1\n")
         result = ecr.resolve_effective_context(tmp_path, "target.py", "claude")
-        assert result.problems == (ecr.ImportProblem("missing", "CLAUDE.md", "@nonexistent.md"),)
+        assert result.problems == (ecr.ImportProblem("missing", "AGENTS.md", "@nonexistent.md"),)
         assert not any(f.path == "nonexistent.md" for f in result.files)
 
     def test_import_cycle_is_reported_and_not_followed(self, tmp_path: Path) -> None:
         """REQ-4: A imports B, B imports A back; the second hop is a cycle."""
-        _write(tmp_path, "CLAUDE.md", "@a.md\n")
-        _write(tmp_path, "a.md", "@CLAUDE.md\n")
+        _write(tmp_path, "AGENTS.md", "@a.md\n")
+        _write(tmp_path, "a.md", "@AGENTS.md\n")
         _write(tmp_path, "target.py", "x = 1\n")
         result = ecr.resolve_effective_context(tmp_path, "target.py", "claude")
-        assert ecr.ImportProblem("cycle", "a.md", "@CLAUDE.md") in result.problems
+        assert ecr.ImportProblem("cycle", "a.md", "@AGENTS.md") in result.problems
         # a.md is still recorded once: a cycle stops recursion, it does not
         # discard the file that revealed it.
         assert sum(1 for f in result.files if f.path == "a.md") == 1
 
     def test_import_outside_repo_is_reported_and_not_followed(self, tmp_path: Path) -> None:
         """REQ-4: an import that normalizes outside the repo root is refused."""
-        _write(tmp_path, "CLAUDE.md", "@../outside.md\n")
+        _write(tmp_path, "AGENTS.md", "@../outside.md\n")
         _write(tmp_path, "target.py", "x = 1\n")
         (tmp_path.parent / "outside.md").write_text("should never be read\n", encoding="utf-8")
         result = ecr.resolve_effective_context(tmp_path, "target.py", "claude")
         assert result.problems == (
-            ecr.ImportProblem("outside_repo", "CLAUDE.md", "@../outside.md"),
+            ecr.ImportProblem("outside_repo", "AGENTS.md", "@../outside.md"),
         )
-        # CLAUDE.md itself still loads; only the bad import is refused.
-        assert [f.path for f in result.files] == ["CLAUDE.md"]
+        # AGENTS.md itself still loads; only the bad import is refused.
+        assert [f.path for f in result.files] == ["AGENTS.md"]
 
     def test_reused_import_is_deduplicated_not_reported_as_a_cycle(self, tmp_path: Path) -> None:
         """REQ-4 (boundary): a file imported from two places is billed once.
 
-        Root ``CLAUDE.md`` imports ``@shared.md`` (resolves to ``shared.md``,
-        relative to its own directory, the repo root). Nested ``a/CLAUDE.md``
+        Root ``AGENTS.md`` imports ``@shared.md`` (resolves to ``shared.md``,
+        relative to its own directory, the repo root). Nested ``a/AGENTS.md``
         imports ``@../shared.md`` (resolves relative to ``a/``, also
         ``shared.md``): the same file, reached through two different
         directories, not a cycle.
         """
-        _write(tmp_path, "CLAUDE.md", "@shared.md\n")
+        _write(tmp_path, "AGENTS.md", "@shared.md\n")
         _write(tmp_path, "shared.md", "shared body\n")
-        _write(tmp_path, "a/CLAUDE.md", "@../shared.md\n")
+        _write(tmp_path, "a/AGENTS.md", "@../shared.md\n")
         (tmp_path / "a" / "b").mkdir(parents=True)
         (tmp_path / "a" / "b" / "target.py").write_text("x = 1\n", encoding="utf-8")
 
@@ -131,7 +129,7 @@ class TestReq4ImportProblems:
 
     def test_import_depth_beyond_five_stops_silently(self, tmp_path: Path) -> None:
         """REQ-4 (boundary): the "max depth 5" cap bounds recursion, no crash."""
-        _write(tmp_path, "CLAUDE.md", "@d1.md\n")
+        _write(tmp_path, "AGENTS.md", "@d1.md\n")
         for depth in range(1, 8):
             nxt = depth + 1
             _write(tmp_path, f"d{depth}.md", f"@d{nxt}.md\n")
@@ -139,7 +137,7 @@ class TestReq4ImportProblems:
         _write(tmp_path, "target.py", "x = 1\n")
         result = ecr.resolve_effective_context(tmp_path, "target.py", "claude")
         paths = {f.path for f in result.files}
-        # depth 0 = CLAUDE.md, depths 1..5 followed = d1..d5. d6 (depth 6)
+        # depth 0 = AGENTS.md, depths 1..5 followed = d1..d5. d6 (depth 6)
         # would only be reached by processing d5's imports at depth 6, over
         # the cap, so it is never read.
         assert "d5.md" in paths
@@ -175,7 +173,7 @@ class TestReq5UserLayer:
 
         repo = tmp_path / "repo"
         repo.mkdir()
-        _write(repo, "CLAUDE.md", "root\n")
+        _write(repo, "AGENTS.md", "root\n")
         _write(repo, "target.py", "x = 1\n")
 
         without_user = ecr.resolve_effective_context(repo, "target.py", "claude")
@@ -205,7 +203,7 @@ class TestReq5UserLayer:
 
         repo = tmp_path / "repo"
         repo.mkdir()
-        _write(repo, "CLAUDE.md", "root\n")
+        _write(repo, "AGENTS.md", "root\n")
         _write(repo, "target.py", "x = 1\n")
 
         result = ecr.resolve_effective_context(repo, "target.py", "claude", include_user=True)
@@ -223,7 +221,7 @@ class TestReq5UserLayer:
             raise AssertionError("Path.home() must not be called without include_user")
 
         monkeypatch.setattr(ecr.Path, "home", classmethod(_boom))
-        _write(tmp_path, "CLAUDE.md", "root\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
         _write(tmp_path, "target.py", "x = 1\n")
         result = ecr.resolve_effective_context(tmp_path, "target.py", "claude")
         assert not any(f.layer == "user" for f in result.files)
@@ -239,22 +237,22 @@ class TestReq5UserLayer:
 
         repo = tmp_path / "repo"
         repo.mkdir()
-        _write(repo, "CLAUDE.md", "@~/extra.md\n")
+        _write(repo, "AGENTS.md", "@~/extra.md\n")
         _write(repo, "target.py", "x = 1\n")
 
         result = ecr.resolve_effective_context(repo, "target.py", "claude", include_user=True)
         user_files = [f for f in result.files if f.layer == "user"]
         assert user_files == [
-            ecr.LoadedFile("user", "~/extra.md", user_bytes, "import via CLAUDE.md")
+            ecr.LoadedFile("user", "~/extra.md", user_bytes, "import via AGENTS.md")
         ]
 
     def test_project_tilde_import_ignored_without_include_user(self, tmp_path: Path) -> None:
         """REQ-5: without --include-user, a `@~/...` import is skipped, not a problem."""
-        _write(tmp_path, "CLAUDE.md", "@~/extra.md\n")
+        _write(tmp_path, "AGENTS.md", "@~/extra.md\n")
         _write(tmp_path, "target.py", "x = 1\n")
         result = ecr.resolve_effective_context(tmp_path, "target.py", "claude")
         assert result.files == (
-            ecr.LoadedFile("root", "CLAUDE.md", len(b"@~/extra.md\n"), "root file"),
+            ecr.LoadedFile("root", "AGENTS.md", len(b"@~/extra.md\n"), "root file"),
         )
         assert result.problems == ()
 
@@ -269,8 +267,8 @@ class TestReq5UserLayer:
 
         repo = tmp_path / "repo"
         repo.mkdir()
-        _write(repo, "CLAUDE.md", "@~/shared.md\n")
-        _write(repo, "a/CLAUDE.md", "@~/shared.md\n")
+        _write(repo, "AGENTS.md", "@~/shared.md\n")
+        _write(repo, "a/AGENTS.md", "@~/shared.md\n")
         (repo / "a" / "b").mkdir(parents=True)
         (repo / "a" / "b" / "target.py").write_text("x\n", encoding="utf-8")
 
@@ -286,10 +284,10 @@ class TestReq5UserLayer:
         home = tmp_path / "home"
         home.mkdir()
         monkeypatch.setattr(ecr.Path, "home", classmethod(lambda cls: home))
-        _write(tmp_path, "CLAUDE.md", "@~/missing.md\n")
+        _write(tmp_path, "AGENTS.md", "@~/missing.md\n")
         _write(tmp_path, "target.py", "x\n")
         result = ecr.resolve_effective_context(tmp_path, "target.py", "claude", include_user=True)
-        assert ecr.ImportProblem("missing", "CLAUDE.md", "@~/missing.md") in result.problems
+        assert ecr.ImportProblem("missing", "AGENTS.md", "@~/missing.md") in result.problems
 
     def test_self_referencing_tilde_import_is_recorded_as_a_cycle(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -306,7 +304,7 @@ class TestReq5UserLayer:
         home.mkdir()
         _write(home, "loop.md", "@~/loop.md\n")
         monkeypatch.setattr(ecr.Path, "home", classmethod(lambda cls: home))
-        _write(tmp_path, "CLAUDE.md", "@~/loop.md\n")
+        _write(tmp_path, "AGENTS.md", "@~/loop.md\n")
         _write(tmp_path, "target.py", "x\n")
 
         result = ecr.resolve_effective_context(tmp_path, "target.py", "claude", include_user=True)
@@ -331,8 +329,8 @@ class TestReq5UserLayer:
         monkeypatch.setattr(ecr.Path, "home", classmethod(lambda cls: home))
         repo = tmp_path / "repo"
         repo.mkdir()
-        _write(repo, "CLAUDE.md", "@~/shared.md\n")
-        _write(repo, "a/CLAUDE.md", "@~/shared.md\n")
+        _write(repo, "AGENTS.md", "@~/shared.md\n")
+        _write(repo, "a/AGENTS.md", "@~/shared.md\n")
         (repo / "a" / "b").mkdir(parents=True)
         (repo / "a" / "b" / "target.py").write_text("x\n", encoding="utf-8")
 
@@ -388,7 +386,7 @@ class TestClaudeBoundaryBranches:
 
     def test_scoped_rules_ignore_a_non_markdown_file_in_the_rules_dir(self, tmp_path: Path) -> None:
         """A non-``.md`` file under ``.claude/rules/`` is not read as a rule."""
-        _write(tmp_path, "CLAUDE.md", "root\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
         _write(tmp_path, ".claude/rules/real.md", '---\npaths: ["**"]\n---\nbody\n')
         _write(tmp_path, ".claude/rules/README", "not a rule\n")
         _write(tmp_path, "target.py", "x = 1\n")
@@ -398,15 +396,15 @@ class TestClaudeBoundaryBranches:
 
     def test_add_and_walk_is_a_no_op_when_rel_path_already_seen(self, tmp_path: Path) -> None:
         """`_add_and_walk`'s own dedup guard: a second call for the same path is inert."""
-        _write(tmp_path, "CLAUDE.md", "root\n")
-        sink = ecr._ImportSink(seen={"CLAUDE.md"})
+        _write(tmp_path, "AGENTS.md", "root\n")
+        sink = ecr._ImportSink(seen={"AGENTS.md"})
         repo = ecr.Repo(tmp_path, None)
-        ecr._add_and_walk(repo.read_bytes, "CLAUDE.md", "root", sink)
+        ecr._add_and_walk(repo.read_bytes, "AGENTS.md", "root", sink)
         assert sink.files == []
 
     def test_malformed_yaml_syntax_fails_closed(self, tmp_path: Path) -> None:
         """Genuinely invalid YAML (not just a duplicate key) raises, not silently 0."""
-        _write(tmp_path, "CLAUDE.md", "root\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
         _write(tmp_path, ".claude/rules/bad.md", "---\npaths: [unclosed\n---\nbody\n")
         _write(tmp_path, "target.py", "x = 1\n")
         with pytest.raises(UnsupportedApplyToError):
@@ -414,7 +412,7 @@ class TestClaudeBoundaryBranches:
 
     def test_duplicate_paths_key_fails_closed(self, tmp_path: Path) -> None:
         """A malformed rule (duplicate top-level key) raises, not silently 0."""
-        _write(tmp_path, "CLAUDE.md", "root\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
         _write(
             tmp_path,
             ".claude/rules/bad.md",
@@ -426,7 +424,7 @@ class TestClaudeBoundaryBranches:
 
     def test_rule_frontmatter_without_a_paths_key_is_always_loaded(self, tmp_path: Path) -> None:
         """Frontmatter present, but no `paths:` key, is treated as always-on."""
-        _write(tmp_path, "CLAUDE.md", "root\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
         _write(tmp_path, ".claude/rules/no_paths.md", "---\npriority: high\n---\nbody\n")
         _write(tmp_path, "target.py", "x = 1\n")
         result = ecr.resolve_effective_context(tmp_path, "target.py", "claude")
@@ -437,7 +435,7 @@ class TestClaudeBoundaryBranches:
         self, tmp_path: Path
     ) -> None:
         """A rules-dir race (listed, then unreadable) is skipped, not a crash."""
-        _write(tmp_path, "CLAUDE.md", "root\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
         _write(tmp_path, ".claude/rules/flaky.md", '---\npaths: ["**"]\n---\nbody\n')
         real_repo = ecr.Repo(tmp_path, None)
 

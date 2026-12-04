@@ -119,13 +119,12 @@ from _routing_scenario import Scenario
 from _run_changes import change_patch
 
 #: Instruction files each control loads. `current` is the repo's always-loaded
-#: Claude Code surface (CLAUDE.md, AGENTS.md, .claude/CLAUDE.md, the always-on
+#: Claude Code surface (AGENTS.md, .claude/AGENTS.md, the always-on
 #: rules). `reduced` keeps AGENTS.md only.
 CONTROLS: Mapping[str, tuple[str, ...]] = {
     "current": (
-        "CLAUDE.md",
         "AGENTS.md",
-        ".claude/CLAUDE.md",
+        ".claude/AGENTS.md",
         ".claude/rules/core.md",
         ".claude/rules/universal.md",
     ),

@@ -183,19 +183,19 @@ class TestHarnessContext:
 
     def test_a_nested_guide_loads_down_the_edited_directory_chain(self, tmp_path: Path) -> None:
         build_repo(tmp_path)
-        write(tmp_path, "pkg/CLAUDE.md", "# pkg guide\n")
-        write(tmp_path, "other/CLAUDE.md", "# other guide\n")
+        write(tmp_path, "pkg/AGENTS.md", "# pkg guide\n")
+        write(tmp_path, "other/AGENTS.md", "# other guide\n")
         nested = _by_source(_measure(tmp_path), "nested")
-        assert nested == ["pkg/CLAUDE.md"]
+        assert nested == ["pkg/AGENTS.md"]
 
     def test_an_at_import_in_the_root_guide_is_followed(self, tmp_path: Path) -> None:
         build_repo(tmp_path)
-        write(tmp_path, "CLAUDE.md", "@AGENTS.md\n")
-        assert "AGENTS.md" in _by_source(_measure(tmp_path), "root")
+        write(tmp_path, "AGENTS.md", "@.agents/governance/GOV.md\n")
+        assert ".agents/governance/GOV.md" in _by_source(_measure(tmp_path), "root")
 
     def test_a_broken_at_import_is_a_finding(self, tmp_path: Path) -> None:
         build_repo(tmp_path)
-        write(tmp_path, "CLAUDE.md", "@missing.md\n")
+        write(tmp_path, "AGENTS.md", "@missing.md\n")
         result = _measure(tmp_path)
         assert any(f.startswith("@ import missing: @missing.md") for f in result.findings)
 
@@ -274,7 +274,8 @@ class TestGraphLoading:
 class TestAlwaysOn:
     def test_missing_workspace_files_surface_as_findings(self, tmp_path: Path) -> None:
         build_repo(tmp_path)
-        assert any(".claude/CLAUDE.md" in f for f in load_always_on(tmp_path).findings)
+        (tmp_path / ".claude" / "AGENTS.md").unlink()
+        assert any(".claude/AGENTS.md" in f for f in load_always_on(tmp_path).findings)
 
     def test_always_on_files_come_from_the_existing_counter(self, tmp_path: Path) -> None:
         build_repo(tmp_path)
