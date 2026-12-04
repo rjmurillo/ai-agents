@@ -319,14 +319,44 @@ def test_check_fails_on_changed_line_endings(
     _expect_in(f"changed: qa/{target.parent.name}/prompt.md", capsys.readouterr().out, "stdout")
 
 
+def _is_gate_input(path: str) -> bool:
+    """Check whether the gate and the runner read *path*.
+
+    Returns:
+        True for `<agent>/split.json` and the top-level `owner-read.json`.
+    """
+    agent, _, rest = path.partition("/")
+    return path == "owner-read.json" or (bool(agent) and rest == "split.json")
+
+
+def test_check_ignores_the_split_file_directly_under_an_agent(
+    committed_copy: Path,
+) -> None:
+    (committed_copy / "qa/split.json").write_text("{}", encoding="utf-8")
+    _expect(check(committed_copy), conv.EXIT_OK, "check exit")
+
+
+def test_check_fails_on_a_split_file_inside_a_case_directory(
+    committed_copy: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    case = next(committed_copy.glob("qa/verdict-*"))
+    (case / "split.json").write_text("{}", encoding="utf-8")
+    _expect(check(committed_copy), conv.EXIT_FAILURE, "check exit")
+    _expect_in(f"extra: qa/{case.name}/split.json", capsys.readouterr().out, "stdout")
+
+
 def test_committed_tree_equals_converter_output() -> None:
     cases, _, _ = conv.convert_all(_REPO)
     expected = conv.expected_files(cases)
     _expect(conv.drift(expected, conv.disk_files(_REPO / "evals/agents")), [], "drift")
     _expect(len({p.split("/")[0] for p in expected}), AGENT_COUNT, "agent directories")
     on_disk = tree(_REPO / "evals/agents")
-    stray = [p for p in on_disk if p.endswith(".json") and not p.startswith("_trust")]
-    _expect(stray, [], "json files outside _trust")
+    stray = [
+        p
+        for p in on_disk
+        if p.endswith(".json") and not p.startswith("_trust") and not _is_gate_input(p)
+    ]
+    _expect(stray, [], "json files outside _trust, other than the gate inputs")
 
 
 def archive_sources(repo: Path, names: list[str]) -> None:

@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size -- mutation_child_env sits beside purge_bytecode (issue #7980).
 """Isolate mutation harness edits in disposable git worktrees.
 
 The active worktree is never mutated. A marker in the worktree-specific git
@@ -86,6 +87,22 @@ def purge_bytecode(root: Path) -> None:
     for pycache in sorted(root.rglob("__pycache__"), reverse=True):
         if pycache.is_dir():
             shutil.rmtree(pycache)
+
+
+def mutation_child_env() -> dict[str, str]:
+    """Build the environment for a child process a mutation harness starts.
+
+    ``purge_bytecode`` clears only ``__pycache__`` below the mutated tree. A child that
+    inherits ``PYTHONPYCACHEPREFIX`` can import a stale ``.pyc`` from the prefix tree and
+    grade a mutant for the wrong reason (issues #7791, #7980).
+
+    Returns:
+        A copy of ``os.environ`` without ``PYTHONPYCACHEPREFIX`` and with
+        ``PYTHONDONTWRITEBYTECODE=1``.
+    """
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPYCACHEPREFIX"}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
 
 
 def apply_mutant(original: bytes, old: bytes, new: bytes) -> bytes:

@@ -79,16 +79,30 @@ CLAUDE_VERSION = "2.1.332"
 JUDGE = "haiku"
 
 
-def git(root: Path, *args: str) -> str:
+def _stdout(cmd: list[str], cwd: Path | None = None) -> str:
     return subprocess.run(
-        ["git", "-C", str(root), "-c", "commit.gpgsign=false", *args],
+        cmd,
+        cwd=cwd,
         check=True,
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
         timeout=120,
-    ).stdout.strip()
+    ).stdout
+
+
+def git(root: Path, *args: str) -> str:
+    return _stdout(["git", "-C", str(root), "-c", "commit.gpgsign=false", *args]).strip()
+
+
+def run_python(code: str, cwd: Path) -> str:
+    """Run *code* in a fresh interpreter, so its imports start from an empty module table.
+
+    Returns:
+        The standard output of the run.
+    """
+    return _stdout([sys.executable, "-c", code], cwd)
 
 
 def skill_md(shape: str | None = None, body: str = "Body.", tools: str = "Read") -> str:

@@ -15,6 +15,8 @@ agent burns on a dimension the diff cannot touch.
 Migrated from `.claude/commands/test.md` under ADR-064, which makes skills the
 single user-invocable surface.
 
+**Boil the Lake.** A brief ends shipped (the full change, merged at the reviewed head when asked) or killed (false premise or already done: record why, close the item). In the brief, act without asking: pick a safe option, fix findings and red checks, commit, push, open the PR. A round cap or warning marker stops only where this skill says so; else fix, review afresh, go on. Ask only for a destructive or irreversible step, work outside the brief, a credential, a required approval, a fact only the user has, or a decision the user or this skill reserves.
+
 ## Triggers
 
 `prove this works`, `run the test gates`, `check style compliance`,
@@ -75,7 +77,7 @@ extension, decides whether `dx-review` runs.
 
 Print: `PR TYPE: [type]. Running gates: [list].`
 
-Skip non-applicable gates. Do not waste agent invocations on irrelevant dimensions.
+Skip gates that do not apply.
 
 **Delegation on each host.** "Delegate to the `X` agent" means the host's subagent tool: Claude Code `Task` with `subagent_type="X"`; Copilot CLI `task` with `agent_type="project-toolkit:X"`; Codex `spawn_agent` with `agent_type="X"`, plus `fork_turns="none"` when the agent reviews or judges work (the default hands it your whole history); Muse Code `subagent_spawn` with `role="X"` and an `objective`, plus `worktree_isolation: true` for an agent that writes files. If the host has no subagent tool, or no `X` agent is installed, run the step yourself in this session.
 
@@ -83,7 +85,7 @@ Skip non-applicable gates. Do not waste agent invocations on irrelevant dimensio
 
 Invoke Skill(skill="code-qualities-assessment") for quality baseline.
 
-Delegate to the `qa` agent: You are a senior QA engineer. Your job is to catch issues that will cause production incidents. Be skeptical. Cite specific file:line evidence for every finding. Evaluate:
+Delegate to the `qa` agent: You are a senior QA engineer. Find what will cause production incidents. Be skeptical. Cite specific file:line evidence for every finding. Evaluate:
 
 1. **Unit coverage** - 100% test coverage. Each method in isolation, dependencies injected.
 2. **Integration coverage** - Contracts between components verified. Cross-module boundaries exercised.
@@ -95,7 +97,7 @@ Output: `VERDICT: PASS|WARN|CRITICAL_FAIL` with findings array.
 
 ## Gate 2: Non-Functional Testing
 
-Delegate to the `analyst` agent: You are a performance and reliability engineer. Focus on failure modes, not the happy path. Use measurable criteria, not subjective judgments. Evaluate:
+Delegate to the `analyst` agent: You are a performance and reliability engineer. Focus on failure modes. Use measurable criteria. Evaluate:
 
 1. **Performance** - No N+1 queries, no O(n*m) in hot paths, no blocking calls in async context.
 2. **Scalability** - Will this bottleneck under load? Connection pooling, caching strategy, pagination.
@@ -138,9 +140,8 @@ Output: `VERDICT: PASS|WARN|CRITICAL_FAIL` with findings array.
 
 Invoke Skill(skill="orphan-ref-validator"), the same check as the `build` skill's Mandatory Exit Gate 4. Reject the gate on `VERDICT: CRITICAL_FAIL` or `VERDICT: ERROR`; `VERDICT: WARN` surfaces in the test summary. Re-run with `--output human` to diagnose. Fix drift that blocks the gate in the same PR.
 
-Then compose `dx-review`. This gate keeps no DX checklist of its own:
-`dx-review` owns the eight-dimension scorecard and the Time-to-Hello-World
-(TTHW) contract, and a second checklist here would drift from it.
+Then compose `dx-review`, which owns the DX scorecard and the
+Time-to-Hello-World (TTHW) contract. Keep no DX checklist here.
 
 1. **Decide.** Run the trigger with every changed path from Step 0, each as its
    own argument, plus each DX effect you verified in the diff body. Never

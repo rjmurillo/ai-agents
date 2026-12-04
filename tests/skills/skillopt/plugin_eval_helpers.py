@@ -8,6 +8,28 @@ from typing import Any
 
 DET = "regex"
 ADV = "llm"
+Json = Any
+
+
+def same(got: Json, want: Json) -> None:
+    """Fail unless `got` equals `want` and has the same type, so `1` never passes for `True`.
+
+    Raises:
+        AssertionError: the values or their types differ.
+    """
+    if got != want or got.__class__ is not want.__class__:
+        msg = f"got {got!r}, want {want!r}"
+        raise AssertionError(msg)
+
+
+def write_json(path: Path, value: Json) -> str:
+    """Write *value* as JSON and return the path as a string.
+
+    Returns:
+        The path, for a CLI argument.
+    """
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return str(path)
 
 
 def grader(

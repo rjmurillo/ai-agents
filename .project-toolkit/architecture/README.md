@@ -119,7 +119,7 @@ These bind today.
 | [ADR-053](ADR-053-adr-exception-criteria.md) | ADR Exception Criteria (Chesterton's Fence) | 2026-03-07 | ADR exceptions MUST include a Chesterton's Fence analysis before approval. |
 | [ADR-054](ADR-054-local-security-scanning.md) | Local Security Scanning | 2026-07-20 | Add a Lefthook pre-push job that scans changed code files. |
 | [ADR-055](ADR-055-github-actions-runner-selection.md) | GitHub Actions Runner Selection | 2026-08-25 | Default to ARM64 runners for all Linux workflows unless documented architectural constraints exist. |
-| [ADR-057](ADR-057-prompt-behavioral-evaluation.md) | Prompt Behavioral Evaluation Methodology | 2026-12-01 | Adopt scenario-based LLM evaluation as the standard method for validating behavioral correctness of prompt changes. |
+| [ADR-057](ADR-057-prompt-behavioral-evaluation.md) | Prompt Behavioral Evaluation Methodology | 2026-12-02 | Adopt scenario-based LLM evaluation as the standard method for validating behavioral correctness of prompt changes. |
 | [ADR-058](ADR-058-agent-eval-discipline.md) | Agent Eval Discipline (Agent-vs-Baseline Efficacy) | 2026-05-03 | Adopt the agent-vs-baseline efficacy methodology defined below as the standard for empirical validation of agent specialization. |
 | [ADR-059](ADR-059-pr-review-completion-gate-dispatcher.md) | /pr-review Completion Gate Dispatcher and pass_when DSL | 2026-11-25 | Replace the narrative completion gate with a dispatcher. |
 | [ADR-060](ADR-060-rework-warning-session-log-persistence.md) | Rework Warning Evidence Persistence in Session Log JSON | 2026-07-27 | Add an optional `reworkWarning` object under `protocolCompliance.sessionEnd` in the session log JSON. |
@@ -193,6 +193,7 @@ Recorded, not yet binding. The last column is what each record says is holding i
 | [ADR-124](ADR-124-verify-documentation-sdk-symbols.md) | Verify Documentation SDK Symbols | 2026-11-20 | Prove framework symbols from pinned declarations bound to each occurrence. | Round 1 blocked, and the owner then narrowed the scope. Panel round 2 and owner acceptance are required before implementation. The debate appears in `.project-toolkit/critique/ADR-124-debate-log.md`.... |
 | [ADR-128](ADR-128-receipts-copilot-block-once.md) | The Receipts Stop Hook Blocks Once on Copilot CLI and Advises on Claude Code | 2026-11-25 | Claude Code stays advisory. | review by 2027-02-25; The Copilot hook stays unregistered until the Decision 7 gate passes and the owner accepts ADR-084 rule 2b. The debate record is... |
 | [ADR-130](ADR-130-plugin-skills-carry-always-on-preamble.md) | Plugin Skills Carry a Condensed Always-On Preamble | 2026-11-28 | `templates/skills/partials/always-on-preamble.mustache` holds a condensed statement of the `core` and `universal` MUSTs. | review by 2027-02-28 |
+| [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) | Skill catalog listing budgets and disposition rules | 2026-12-03 | The catalog MUST fit the measured and gated Claude Code listing budget on `src/claude/skills`. | review by 2027-01-15; The decision must be made by 2027-01-15 (`review-by`). The record states the Disposition rules, records five merged folds and their evidence gaps, and states its effect on the... |
 
 ## Retired
 

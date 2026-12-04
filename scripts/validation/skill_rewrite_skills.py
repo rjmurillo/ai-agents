@@ -1,4 +1,4 @@
-"""Read one skill at one git ref, for the ADR-127 evidence check.
+"""Read one skill or one agent at one git ref, for the ADR-127 evidence check.
 
 ``check_skill_rewrite_evidence.py`` owns the gate. This module owns the
 read-only git access, the prompt surface, the ``metadata.shape`` and
@@ -23,7 +23,7 @@ sys.path[:0] = [p for p in (str(_REPO_ROOT),) if p not in sys.path]
 from scripts.hook_utilities.frontmatter_block import split_frontmatter  # noqa: E402
 
 SHAPES = frozenset({"driver", "reference"})
-_SKILL_DIRS = ("src/claude/skills/{n}", ".claude/skills/{n}")
+SKILL_DIRS = ("src/claude/skills/{n}", ".claude/skills/{n}")
 
 
 # Trigger 4: at least this many SKILL.md lines of at least this length must
@@ -84,12 +84,16 @@ class Git:
     def __init__(self, root: Path) -> None:
         self.root = root
 
-    def _run(
-        self, *args: str, ok_codes: tuple[int, ...] = (0,)
+    def run(
+        self, *args: str, ok_codes: tuple[int, ...] = (0,), stdin: bytes | None = None
     ) -> subprocess.CompletedProcess[bytes]:
         try:
             proc = subprocess.run(
-                ["git", "-C", str(self.root), *args], capture_output=True, check=False, timeout=60
+                ["git", "-C", str(self.root), *args],
+                capture_output=True,
+                check=False,
+                timeout=60,
+                input=stdin,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise GitError(f"git {' '.join(args)}: {exc}") from exc
@@ -98,16 +102,16 @@ class Git:
             raise GitError(f"git {' '.join(args)} exited {proc.returncode}: {err}")
         return proc
 
-    def text(self, *args: str) -> str:
-        return self._run(*args).stdout.decode("utf-8", "replace")
+    def text(self, *args: str, stdin: bytes | None = None) -> str:
+        return self.run(*args, stdin=stdin).stdout.decode("utf-8", "replace")
 
     def files(self, ref: str, prefix: str) -> list[str]:
-        out = self._run("ls-tree", "-r", "-z", "--name-only", ref, "--", prefix).stdout
+        out = self.run("ls-tree", "-r", "-z", "--name-only", ref, "--", prefix).stdout
         return [p for p in out.decode("utf-8", "replace").split("\0") if p]
 
     def tree_blobs(self, ref: str, prefix: str) -> dict[str, str]:
         """Path to blob id for each file at *ref* under *prefix* (a file or a directory)."""
-        out = self._run("ls-tree", "-r", "-z", ref, "--", prefix).stdout
+        out = self.run("ls-tree", "-r", "-z", ref, "--", prefix).stdout
         entries = filter(None, out.decode("utf-8", "replace").split("\0"))
         return {path: meta.split()[2] for meta, _, path in (e.partition("\t") for e in entries)}
 
@@ -136,11 +140,11 @@ class Git:
         return shas[0] if shas else None
 
     def blob(self, ref: str, path: str) -> bytes:
-        return self._run("cat-file", "blob", f"{ref}:{path}").stdout
+        return self.run("cat-file", "blob", f"{ref}:{path}").stdout
 
     def is_ancestor(self, ancestor: str, descendant: str) -> bool | None:
         """True or False, or None when git cannot find *ancestor* (exit 128)."""
-        proc = self._run("merge-base", "--is-ancestor", ancestor, descendant, ok_codes=(0, 1, 128))
+        proc = self.run("merge-base", "--is-ancestor", ancestor, descendant, ok_codes=(0, 1, 128))
         return None if proc.returncode == 128 else proc.returncode == 0
 
 
@@ -170,7 +174,7 @@ def _decode(data: bytes) -> str:
 def read_skill(git: Git, ref: str, name: str) -> SkillSide:
     """Load a skill's rendered prompt surface and frontmatter at *ref*."""
     side = SkillSide()
-    for template in _SKILL_DIRS:
+    for template in SKILL_DIRS:
         base = template.format(n=name)
         listing = git.files(ref, f"{base}/")
         if f"{base}/SKILL.md" not in listing:

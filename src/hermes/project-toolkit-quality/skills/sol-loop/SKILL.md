@@ -78,7 +78,7 @@ Swap `gate` and its flags for the other steps:
 
 | Step | When | Extra flags | Exit codes |
 |------|------|-------------|------------|
-| `gate` | Before each round | `--route t3\|native\|cli\|none` | `0` proceed or skip (read `verdict`), `1` round cap hit, `2` config error |
+| `gate` | Before each round | `--route t3\|native\|cli\|none` | `0` proceed or skip (read `verdict`), `1` round cap hit, `2` config error or started log not written (no `PROCEED` printed) |
 | `record` | After Sol replies | `--reply REPLY_FILE --reviewed-head SHA` | `0` logged, `1` round cap hit, `2` config error or log not written, `3` reply had no verdict (WARN) |
 | `review` | CLI route: runs Sol, then records | `--brief-file BRIEF` | as `record`, plus `3` when the CLI call fails (WARN) and `2` when no CLI is installed |
 | `unavailable` | Sol was started and failed | `--failure-class CLASS --detail TEXT` | `3` WARN logged (even if the critic file is unreadable), `2` refused model id |
@@ -156,7 +156,8 @@ Use the first route the harness supports, then run `gate` with it:
 
 `gate` prints `PROCEED` with the round number, `SKIPPED` with a reason, or
 `ESCALATE` when 2 rounds are already logged for the branch. Run the round only
-on `PROCEED`.
+on `PROCEED`. `PROCEED` logs the round as `started`, so a round you never
+record still counts toward the 2.
 
 Do not edit scoped files while Sol runs. Wait for the notice. Do not poll or
 start a second reviewer. A timeout, an error, or no reply is not approval: run
@@ -234,7 +235,7 @@ and whether you pushed.
 
 ## Run log
 
-Each `record`, `unavailable`, escalation, and logged skip writes one JSON file
+Each `gate` `PROCEED`, `record`, `unavailable`, escalation, and logged skip writes one JSON file
 to `<artifact root>/metrics/sol-loop/<timestamp>-<branch>-r<round>-<status>.json`.
 The artifact root is this plugin's default artifact directory in the checkout,
 or `AI_AGENTS_ARTIFACT_ROOT` when set. Commit each run file with the branch it

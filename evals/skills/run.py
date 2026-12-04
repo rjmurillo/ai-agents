@@ -98,8 +98,8 @@ def build_command(
         raise ValueError("--max-cost-usd must be above 0")
     if not judge_model:
         raise ValueError("--judge-model is required")
-    if "--publish-report" in extra:
-        raise ValueError("--publish-report is not allowed")
+    if any(arg.startswith("--publish") for arg in extra):
+        raise ValueError("a host argument that starts with --publish is not allowed")
     return [
         "claude",
         "plugin",
@@ -127,6 +127,24 @@ def sum_costs(result: dict[str, Any]) -> tuple[float, float]:
             for run in runs:
                 total += float(run.get("costUsd") or 0) + float(run.get("judgeCostUsd") or 0)
     return round(total, 6), float(result.get("costUsd") or 0)
+
+
+def read_result(path: Path) -> dict[str, Any] | None:
+    """The host result object, or None after a printed reason. The agent aggregate uses it too.
+
+    A file that cannot be read or decoded, is not JSON, or has the wrong shape is None, so the
+    caller logs the ceiling cost. `sum_costs` and the `suite` read check the fields `run_pass` uses.
+    """
+    try:
+        result: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        sum_costs(result)
+    except (OSError, ValueError, AttributeError, TypeError) as exc:
+        print(f"FAILED: cannot use {path}: {exc}", file=sys.stderr)
+        return None
+    if not isinstance(result.get("suite"), dict | None):
+        print(f"FAILED: cannot use {path}: suite is not an object", file=sys.stderr)
+        return None
+    return result
 
 
 def cumulative(ledger: Path) -> float:
@@ -214,13 +232,19 @@ def main(argv: list[str] | None = None, *, build: Callable[..., Path] = build_ro
 
 
 def run_pass(
-    argv: list[str] | None = None, *, build: Callable[..., Path] = build_root
+    argv: list[str] | None = None,
+    *,
+    build: Callable[..., Path] = build_root,
+    ledger: Path | None = None,
 ) -> tuple[int, str | None]:
-    """Run one pass. *build* makes the scratch root; the cost line goes to `LEDGER`.
+    """Run one pass. *build* makes the scratch root; the cost line goes to *ledger*.
+
+    *ledger* defaults to `LEDGER`, read at call time. The agent wrapper passes its own path.
 
     Returns:
-        The exit code (0 ok, 2 config error, 3 host failure) and the timeout reason, or None.
-        A caller that reads the result file must skip it when the reason is set.
+        The exit code (0 ok, 2 config error, 3 host failure or an unusable result file) and the
+        timeout reason, or None. A caller that reads the result file must skip it when the
+        reason is set. An unusable result file logs the ceiling cost, as a missing one does.
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="scratch directory, outside git")
@@ -259,15 +283,16 @@ def run_pass(
     started = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     proc, timed_out = _run_host(cmd, out, args.skill)
     _keep_output(out, proc)
-    result_path = out / "result.json"
-    result: dict[str, Any] = {}
-    if result_path.exists() and not timed_out:
-        result = json.loads(result_path.read_text(encoding="utf-8"))
+    result: dict[str, Any] | None = {}
+    if (out / "result.json").exists() and not timed_out:
+        result = read_result(out / "result.json")
+    usable = result is not None
+    result = result or {}
     per_run, top = sum_costs(result)
     # No result JSON means the spend is unknown. Log the ceiling so the total never undercounts.
     cost = per_run if result else args.max_cost_usd
     entry = append_ledger(
-        LEDGER,
+        ledger or LEDGER,
         {
             "pass_id": out.name,
             "utc": started,
@@ -280,11 +305,13 @@ def run_pass(
             "runs": sum(
                 len(r) for c in result.get("cases", []) for r in c.get("arms", {}).values()
             ),
-            "ablation": result.get("suite", {}).get("ablation"),
+            "ablation": (result.get("suite") or {}).get("ablation"),
             "cost_usd": cost,
             "reported_cost_usd": top,
             "partial": bool(result.get("partial", not result)),
-            "partial_reason": result.get("partialReason") or timed_out,
+            "partial_reason": result.get("partialReason")
+            or timed_out
+            or (None if usable else "unusable result file"),
             "exit_code": None if timed_out else proc.returncode,
             "served_model": None,
             "note": args.note,
@@ -292,7 +319,7 @@ def run_pass(
     )
     status = "timeout" if timed_out else proc.returncode
     print(f"exit={status} cost={cost} reported={top} cumulative={entry['cumulative_usd']}")
-    return (EXIT_OK if proc.returncode == 0 else EXIT_EXTERNAL), timed_out
+    return (EXIT_OK if proc.returncode == 0 and usable else EXIT_EXTERNAL), timed_out
 
 
 if __name__ == "__main__":
