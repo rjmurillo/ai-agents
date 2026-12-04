@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -41,6 +43,7 @@ def _load(name: str, relative: str) -> ModuleType:
 
 run = _load("agent_cases_probe", "evals/agents/run.py")
 CASES = ("verdict-S1", "verdict-S2", "verdict-S3")
+HOST_FIXTURE = REPO / "tests/fixtures/agent_trust/agents-trust-1.result.json"
 
 
 @pytest.fixture
@@ -161,20 +164,13 @@ def test_a_prefix_of_the_probe_flag_is_not_read_as_the_flag(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`allow_abbrev=False`: `--mech` goes to the runner, which refuses it, not to the wrapper."""
-    staged: list[object] = []
-    runner = _load("skills_run_probe_prefix", "evals/skills/run.py")
-    real = runner.run_pass
-
-    def spy(argv: list[str], **kwargs: object) -> tuple[int, str | None]:
-        staged.append(kwargs["build"])
-        return real(argv, **kwargs)
-
-    monkeypatch.setattr(runner, "run_pass", spy)
-    monkeypatch.setattr(run, "_skills_run", lambda: runner)
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
     with pytest.raises(SystemExit) as exc:
         run.main(_argv(tmp_path, "--agent", "qa", "--mech", dry_run=True))
     if exc.value.code != run.EXIT_CONFIG:
         pytest.fail(f"exit {exc.value.code}, expected the runner to refuse the unknown flag")
+    if (tmp_path / "work/root").exists():
+        pytest.fail("the runner staged a root for an unknown flag")
 
 
 def test_a_probe_dry_run_stages_no_agent_key(
@@ -224,7 +220,10 @@ def _host_result(out: Path, passed: dict[str, list[bool]], *, traces: bool = Tru
                 "arms": {"with": runs},
             }
         )
-    return {"cases": cases}
+    # The identity fields of the recorded host result, which `parse_aggregate` checks.
+    head = json.loads(HOST_FIXTURE.read_text(encoding="utf-8"))
+    keys = ("schemaVersion", "claudeVersion", "startedAt", "partial")
+    return {**{k: head[k] for k in keys}, "cases": cases}
 
 
 def _paid_probe(
@@ -353,22 +352,40 @@ def test_a_probe_host_timeout_exits_3(tmp_path: Path, monkeypatch: pytest.Monkey
 # --------------------------------------------------------------------------- #
 # The aggregate is the input `trust probe --agent` scores
 # --------------------------------------------------------------------------- #
-def _baseline(directory: Path, passed: dict[str, list[bool]]) -> dict:
+SKILLOPT = REPO / "src/claude/skills/skillopt/scripts/skillopt.py"
+
+
+def _baseline(directory: Path, passed: dict[str, list[bool]]) -> Path:
+    """Store a baseline aggregate the same way an `--agent` pass does.
+
+    Returns:
+        The stored aggregate path.
+    """
     directory.mkdir(parents=True)
     host = _host_result(directory, passed)
     (directory / "result.json").write_text(json.dumps(host), encoding="utf-8")
     reader = _load("skills_run_probe_reader", "evals/skills/run.py").read_result
     if run.aggregate.write_agent_aggregate(directory, read_result=reader) != run.EXIT_OK:
         pytest.fail(f"baseline aggregate in {directory} was not written")
-    return _stored(directory)
+    return directory / run.aggregate.AGGREGATE_FILE
 
 
-def _stored(directory: Path) -> dict:
-    """The stored aggregate with the `qa.` prefix removed, as `trust --case-prefix qa` reads it."""
-    data = json.loads((directory / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
-    for case in data["cases"]:
-        case["name"] = case["name"].removeprefix("qa.")
-    return data
+def _trust_probe(tmp_path: Path, a: Path, b: Path, probe: Path) -> tuple[int, dict]:
+    """Run `skillopt trust probe --agent --case-prefix qa` on the stored files, as the README says.
+
+    Returns:
+        The command exit code and the report it prints.
+    """
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"tasks": {c: {"gated": True} for c in CASES}}), "utf-8")
+    files = ["--sample-a", str(a), "--sample-b", str(b), "--probe", str(probe)]
+    command = [sys.executable, str(SKILLOPT), "trust", "probe", "--agent"]
+    command += ["--case-prefix", "qa", "--manifest", str(manifest), *files]
+    done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=60)
+    try:
+        return done.returncode, json.loads(done.stdout)
+    except json.JSONDecodeError:
+        pytest.fail(f"trust probe printed no report: {done.stdout!r} {done.stderr!r}")
 
 
 @pytest.mark.usefixtures("owner_reads")
@@ -390,7 +407,7 @@ def test_mechanism_probe_scores_the_stored_probe_aggregate(
     passed: bool,
     refused: bool,
 ) -> None:
-    """The report the receipt stores as `trust.probe` comes from the skillopt function."""
+    """The report the receipt stores as `trust.probe` comes from the skillopt CLI."""
     baseline = {c: [True, True] for c in CASES}
     a = _baseline(tmp_path / "base-a", baseline)
     b = _baseline(tmp_path / "base-b", baseline)
@@ -400,7 +417,8 @@ def test_mechanism_probe_scores_the_stored_probe_aggregate(
     code, _calls = _paid_probe(tmp_path, monkeypatch, result)
     if code != run.EXIT_OK:
         pytest.fail(f"probe pass exit {code}, expected 0")
-    trust = run.aggregate.skillopt_module("_skillopt_trust")
-    report = trust.mechanism_probe(a, b, _stored(out), list(CASES), agent=True)
+    code, report = _trust_probe(tmp_path, a, b, out / run.aggregate.AGGREGATE_FILE)
     if (report["passed"], report["refused"]) != (passed, refused):
         pytest.fail(f"report {report}, expected passed={passed} refused={refused}")
+    if code != (0 if passed else 1):
+        pytest.fail(f"trust probe exit {code} disagrees with passed={passed}")

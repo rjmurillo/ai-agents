@@ -115,7 +115,7 @@ owner_read_refusal = guards.owner_read_refusal
 def _stage_root(
     repo: Path, work: Path, cases: Path, agent: str | None, only: list[str] | None
 ) -> Path:
-    """Build the scratch root from *cases* with the skills builder, then select *agent*.
+    """Build the scratch root from *cases* with the skills builder, then set the agent key.
 
     `build_root` in `evals/skills/run.py` owns the out-path guard and the `only` prune. With
     *agent* None, `settings.json` loses any `agent` key and keeps its other keys: the probe root.
@@ -146,7 +146,7 @@ def _stage_root(
 def build_agent_root(
     repo: Path, work: Path, agent: str, only: list[str] | None = None, *, select: bool = True
 ) -> Path:
-    """Scratch root with the plugin, only *agent*'s cases, and `agent` set in `settings.json`.
+    """Scratch root with the plugin and only *agent*'s cases; `settings.json` selects *agent*.
 
     Cases land at `<root>/evals/<agent>/<case-id>/`; `only` entries use that `<agent>/<case-id>`.
     With *select* False the root is the mechanism-probe root: the same plugin and cases, the
