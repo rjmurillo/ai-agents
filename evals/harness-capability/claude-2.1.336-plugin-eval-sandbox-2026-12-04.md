@@ -38,6 +38,13 @@ the shebang. The e2e-PT scaffolds are Python files whose second line,
 `"exec" "python3" "$0" "$@"`, makes bash hand the file to `python3`. Python
 reads that line as a string expression and runs the rest.
 
+Each scaffold holds only its case data and calls `build` from the shared
+file `evals/skills/_e2e/git_scaffold`, which it finds by its own path. A
+one-run probe of `test/e2e-PT-06` on 2026-12-04 checked that the shared
+file resolves in the eval host. The 60 runs below used the earlier
+scaffolds, which built the same repositories with a copy of that code in
+each case.
+
 ## `evals/skills/run.py` drops `*.py` case files
 
 `run.py` copies cases with `ignore_patterns("*.jsonl", "*.py", "*.json",
