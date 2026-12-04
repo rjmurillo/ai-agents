@@ -15,6 +15,9 @@ push that a hook blocks.
 - Local `pytest` runs (or on-demand `git_hook_policy.py pytest`) fail PowerShell
   tests with `You must install or update .NET to run this application`, or with
   `PowerShell parser exited 150`. The same tests fail on a clean `main`.
+- The pre-push `workflow-local-run` job fails with this error, while
+  `docker info` exits 0:
+  `failed to connect to the docker API at unix:///var/run/docker.sock`
 
 ## Confirm
 
@@ -200,6 +203,53 @@ point `BASH_ENV` at a file that exports it. Neither bash fix was tested.
 The test helper `tests/pwsh_launcher_probe.py` skips PowerShell tests when
 `pwsh` cannot start (issue #7215). Its fault list does not include the .NET
 host message, so on 2026-11-24 it returned `None` and the tests ran and failed.
+
+**`gh act` cannot reach the Docker API on a rootless Podman host.** On Ubuntu
+with `podman-docker`, `/usr/bin/docker` is a shell shim that runs rootless
+`podman`, so `docker info` passes. `gh act` does not use that shim. It opens the
+Docker API socket at `/var/run/docker.sock`, which the package links to the
+rootful socket `/run/podman/podman.sock`. That socket exists only when the
+system `podman.socket` unit runs. On a rootless setup it does not, so the
+`gh act -n` stage of `scripts/validation/run_workflow_local_test.py` fails.
+
+Check the state. These commands only read state:
+
+```bash
+ls -l /var/run/docker.sock /run/podman/podman.sock "$XDG_RUNTIME_DIR/podman/podman.sock"
+systemctl --user is-active podman.socket
+echo "DOCKER_HOST=${DOCKER_HOST:-unset}"
+```
+
+The case applies when `/run/podman/podman.sock` is missing, the user socket
+exists, and `DOCKER_HOST` is unset. Point Docker API clients at the user
+socket, then push again:
+
+```bash
+systemctl --user enable --now podman.socket
+export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
+curl --silent --unix-socket "${DOCKER_HOST#unix://}" http://d/_ping; echo
+```
+
+The `curl` line prints `OK`. To keep the fix, put the `export` line in your
+shell profile. A process that the systemd user manager starts, such as a
+desktop app or an agent host that runs `bash -c` without a login shell, reads
+`~/.config/environment.d/*.conf` instead. That file takes `KEY=value` lines,
+not `export`. Use the literal path, with your `id -u` value in place of 1000:
+
+```text
+DOCKER_HOST=unix:///run/user/1000/podman/podman.sock
+```
+
+An interactive SSH login reads your shell profile, so the `export` line
+covers it. Cron and a non-interactive `ssh host cmd` can read neither file.
+For cron, add the same `KEY=value` line at the top of your crontab
+(`crontab -e`). For `ssh host cmd`, put the variable in the command:
+`ssh host 'DOCKER_HOST=unix:///run/user/1000/podman/podman.sock cmd'`.
+
+This is an environment fix, not a hook bypass: every hook still runs.
+Measured on 2026-12-04: without `DOCKER_HOST`,
+`gh act -n -W .github/workflows/cli-smoke.yml` failed with the `gh act` error
+in Symptom. With it, the same command exited 0.
 
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).
