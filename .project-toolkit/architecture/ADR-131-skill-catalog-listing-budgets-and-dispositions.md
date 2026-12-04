@@ -1,19 +1,19 @@
 ---
 id: ADR-131
-status: proposed
+status: accepted
 date: 2026-12-03
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
 explainer: null
 implemented: false
-review-by: 2027-01-15
+review-by: 2027-03-01
 ---
 # ADR-131: Skill catalog listing budgets and disposition rules
 
 ## Status
 
-Proposed. The decision must be made by 2027-01-15 (`review-by`). The record states the Disposition rules, records five merged folds and their evidence gaps, and states its effect on the proposed ADR-115 amendment (issue #7591). It needs `adr-review` consensus and owner acceptance. Owner acceptance of this record is the durable approval record for the CutList in Decision 5.
+Accepted by the owner (rjmurillo) on 2026-12-01, after `adr-review` consensus (architect and critic, 2 rounds). Owner acceptance of this record is the durable approval record for the CutList in Decision 5.
 
 ## Context
 
