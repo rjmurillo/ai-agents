@@ -38,6 +38,8 @@ HARNESS_SITES = (
     "tests/mutation/test_mutate_debate_log_path.py",
     "tests/mutation/test_mutate_lefthook_ratchet_wiring.py",
     "tests/mutation/test_worktree_path_mutations.py",
+    "tests/skills/memory/mutate_migrate_causal_version.py",
+    "tests/test_push_policy_mutations.py",
 )
 
 # Runs a fixture project's own pytest, not a mutant. No purge, no stale mutant.
