@@ -334,8 +334,9 @@ def _probe_refusal(data: dict[str, Any], agent: str) -> str:
     """Why a probe result must not become an aggregate, or "".
 
     `mechanism_probe` scores only the cases present in the probe, so a probe that ran fewer cases
-    could pass on them. The result must say `partial: false` and hold one case per case directory
-    of the agent (an `--only` prune runs fewer). The evidence gate refuses a partial baseline or
+    could pass on them. The result must say `partial: false` and name exactly the agent's cases:
+    `<agent>.<case-dir>` for each directory with a `prompt.md`, the name every case file carries
+    (an `--only` prune runs fewer). The evidence gate refuses a partial baseline or
     candidate (`aggregate_stats` in `scripts/validation/skill_rewrite_case_stats.py`, which also
     reads `skilloptPartial`, a field the host result does not carry); it does not re-read the
     probe.
@@ -345,11 +346,14 @@ def _probe_refusal(data: dict[str, Any], agent: str) -> str:
     """
     if data.get("partial") is not False:
         return "is partial or does not say"
-    expected = sum(1 for d in (REPO / "evals" / "agents" / agent).iterdir() if d.is_dir())
+    source = REPO / "evals" / "agents" / agent
+    expected = {f"{agent}.{p.parent.name}" for p in source.glob("*/prompt.md")}
     cases = data.get("cases")
-    names = {c.get("name") for c in cases if isinstance(c, dict)} if isinstance(cases, list) else ()
-    if len(names) != expected:
-        return f"holds {len(names)} distinct case(s), not the {expected} of {agent}"
+    names = (
+        {c.get("name") for c in cases if isinstance(c, dict)} if isinstance(cases, list) else set()
+    )
+    if names != expected:
+        return f"names {len(names & expected)} of the {len(expected)} cases of {agent}"
     return ""
 
 
