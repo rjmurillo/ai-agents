@@ -58,11 +58,16 @@ uv sync --frozen --extra dev && uv sync --frozen --project scripts/ci/anti_slop_
 
 It covers steps 4, 5, 7, and 8 below. Step 6 (Git configuration) stays manual.
 
-**Claude Code instructions.** If your `CLAUDE_CONFIG_DIR` is not `~/.claude` and
-`~/.claude/CLAUDE.md` exists, set `pluginConfigs` > `cc-plugin-agents-md@builtin` >
-`options.instructionFiles` to `claude-md-and-agents-md` in your user settings.
-Without it, Claude Code loads no repository instructions. Project settings cannot
-set this.
+**Claude Code instructions.** This repository keeps its instructions in
+`AGENTS.md` only (measured on Claude Code 2.1.336). In the default
+`instructionFiles` mode, Claude Code skips every `AGENTS.md` when a `CLAUDE.md`,
+`.claude/CLAUDE.md`, or `CLAUDE.local.md` exists in the working directory or
+any ancestor. That includes `~/.claude/CLAUDE.md` when `CLAUDE_CONFIG_DIR` is not
+`~/.claude`, and a `CLAUDE.md` in a parent such as `~/src/`. The mode
+`claude-md` never loads `AGENTS.md`. If any of these applies to you, set
+`pluginConfigs` > `cc-plugin-agents-md@builtin` > `options.instructionFiles` to
+`claude-md-and-agents-md` in your user settings. Project settings cannot set
+this. The always-on `.claude/rules/` files load in every mode.
 
 1. Fork the repository
 2. Clone your fork locally

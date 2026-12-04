@@ -8,9 +8,6 @@ token waste and context truncation.
 Limits:
   - Total across all workspace files: 6600 bytes
   - Per-file maximum: 3000 bytes
-  - No git-tracked file named CLAUDE.md or CLAUDE.local.md: under Claude
-    Code's default ``claude-md-or-agents-md`` mode, one such file in cwd or
-    an ancestor makes Claude Code skip every AGENTS.md.
 
 EXIT CODES:
   0  - Success: All workspace files within budget
@@ -26,10 +23,6 @@ import argparse
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from scripts.validation.adr_cited_paths import tracked_paths
 
 # Budget constants (bytes)
 TOTAL_BUDGET_BYTES = 6600
@@ -135,43 +128,6 @@ def validate_budget(
     return result
 
 
-CLAUDE_MD_NAMES = frozenset({"CLAUDE.md", "CLAUDE.local.md"})
-
-
-def find_tracked_claude_md(repo_root: Path) -> list[str] | None:
-    """List git-tracked ``CLAUDE.md`` and ``CLAUDE.local.md`` files under ``repo_root``.
-
-    Matches at any depth.
-
-    Returns:
-        The sorted repo-relative paths, or None when git did not answer for
-        ``repo_root``: git is missing, or ``repo_root`` is not the top level of
-        a checkout. The check then fails open and the caller reports a warning.
-    """
-    names: list[str] | None = None
-    tracked = tracked_paths(repo_root)
-    if tracked is not None:
-        names = sorted(path for path in tracked if Path(path).name in CLAUDE_MD_NAMES)
-    return names
-
-
-def check_no_tracked_claude_md(repo_root: Path, result: BudgetResult) -> None:
-    """Record an error per tracked ``CLAUDE.md``/``CLAUDE.local.md``; warn if git is unusable."""
-    paths = find_tracked_claude_md(repo_root)
-    if paths is None:
-        result.warnings.append(
-            "CLAUDE.md guard skipped: git did not list tracked files for this path"
-        )
-        return
-    result.errors.extend(
-        f"{path}: git tracks a file named {Path(path).name}. Under Claude Code's default "
-        "claude-md-or-agents-md mode, any CLAUDE.md or CLAUDE.local.md in cwd or an "
-        "ancestor makes Claude Code skip every AGENTS.md. Remove it; put instructions "
-        "in AGENTS.md."
-        for path in paths
-    )
-
-
 def main(argv: list[str] | None = None) -> int:
     """Entry point for workspace budget validation."""
     parser = argparse.ArgumentParser(
@@ -202,7 +158,6 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     metrics = measure_workspace_files(repo_root)
     result = validate_budget(metrics, args.total_budget, args.per_file_budget)
-    check_no_tracked_claude_md(repo_root, result)
 
     # Print file summary using the same effective ceilings as validate_budget()
     pool_total = 0

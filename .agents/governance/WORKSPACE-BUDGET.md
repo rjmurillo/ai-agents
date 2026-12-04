@@ -27,13 +27,13 @@ a ceiling without recording the reason in the same change.
 only. Adding a ratchet file to that sum would yield a meaningless constraint
 because the ratchet file already has its own ceiling.
 
-## A tracked CLAUDE.md fails the gate
+## A tracked CLAUDE.md fails the tests
 
-`scripts/validate_workspace_budget.py` runs `git ls-files` and fails when git
-tracks any file named `CLAUDE.md`, at any depth. Under Claude Code's default
-`claude-md-or-agents-md` mode, one `CLAUDE.md` in cwd or an ancestor makes
-Claude Code skip every `AGENTS.md`. The check fails open with a warning when
-git is missing or the path is not a git tree.
+`tests/validation/test_no_tracked_claude_md.py` fails when git tracks a file
+named `CLAUDE.md` or `CLAUDE.local.md`, at any depth. Under Claude Code's
+default `claude-md-or-agents-md` mode, one such file in cwd or an ancestor
+makes Claude Code skip every `AGENTS.md`. The test fails closed: it also fails
+when git cannot list tracked files.
 
 ## An empty WORKSPACE_FILES disables the gate silently
 
