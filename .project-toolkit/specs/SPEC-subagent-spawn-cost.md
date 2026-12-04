@@ -5,7 +5,7 @@ Status: parts 1 and 3 approved by the owner on 2026-12-04 and built. Part 2, the
 ## Owner decisions, 2026-12-04
 
 - D1, option A: build the size check and the install guide section. The size check holds each agent file under its own ceiling inside the existing `Instruction Bytes (per-fixture)` pre-PR step. It reports the spawn total (agent file plus always-on context) and does not gate it, because the always-on files already have their own ceilings.
-- D2, option A: `.claude/CLAUDE.md` tells sessions in this repository to set `model` on every `Agent` call. The text replaced the existing sentence, because fixture F2 had 18 bytes of headroom on 2026-12-04 and an added line did not fit.
+- D2, option A: `.claude/AGENTS.md` tells sessions in this repository to set `model` on every `Agent` call. The text replaced the existing sentence, because fixture F2 had 18 bytes of headroom on 2026-12-04 and an added line did not fit. The line first went into `.claude/CLAUDE.md`. Main deleted that file on 2026-12-04 (`913f39f147`) and moved its text to `.claude/AGENTS.md`, so the line moved with it.
 
 
 ## Bottom line
