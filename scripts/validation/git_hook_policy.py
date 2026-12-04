@@ -4665,14 +4665,6 @@ def _read_commit_blob(head: str, path: str, repo_root: Path) -> str | None:
     return result.stdout
 
 
-def _suppression_violations_in_text(head: str, path: str, text: str) -> list[str]:
-    return [
-        f"{head[:12]}:{path}:{line_number}"
-        for line_number, line in enumerate(text.splitlines(), start=1)
-        if SECURITY_SUPPRESSION_RE.search(line)
-    ]
-
-
 def scan_pushed_heads(stream: TextIO, repo_root: Path) -> int:
     """Semgrep every pushed head, under one deadline for the whole job.
 
@@ -5253,9 +5245,11 @@ def _run_semgrep_tree(
 
 # Issue #6609: what semgrep prints when its core engine dies before it lists or
 # scans any target. Seen under concurrent pushes on a loaded host.
+# Issue #7805: the second text stops at `with` to match `exited with code 1` and
+# `exited with -11!`. Only a scan exit other than 0 or 1 reaches this check.
 _SEMGREP_CORE_FAILURE_TEXTS = (
     "Failed to obtain target files from semgrep-core",
-    "semgrep-core exited with code",
+    "semgrep-core exited with",
 )
 
 
