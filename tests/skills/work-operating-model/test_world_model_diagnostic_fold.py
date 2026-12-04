@@ -3,7 +3,7 @@
 The `world-model-diagnostic` skill folded into `work-operating-model`. The
 diagnostic procedure now lives in `references/world-model-diagnostic.md`. These
 tests pin what a later edit can break without another gate noticing: the moved
-procedure, the body pointer, the byte-identical description, the resolver
+procedure, the body pointer, the description trigger, the resolver
 intents the child owned, the retired skill trees, and the repointed callers.
 """
 
@@ -22,8 +22,9 @@ _PARENT = _ROOT / "src" / "claude" / "skills" / "work-operating-model"
 _PROCEDURE = _PARENT / "references" / "world-model-diagnostic.md"
 _TEMPLATE = _ROOT / "templates" / "skills" / "work-operating-model.SKILL.md.tmpl"
 _DESCRIPTION = (
-    "Run a five-layer interview on how a team works and emit its operating model. "
-    'Use for "elicit operating model". Not retrospectives (use retrospective).'
+    "Team operating-model interview, or the world model diagnostic (AI readiness). "
+    'Use for "elicit operating model", "run the world model diagnostic". '
+    "Not retrospectives (use retrospective)."
 )
 _RENDERED_ROOTS = [
     _ROOT / ".claude" / "skills",
@@ -75,7 +76,7 @@ def test_each_mirror_carries_the_moved_procedure(root: Path) -> None:
     require(moved.is_file(), f"{moved} is missing")
 
 
-def test_the_description_is_byte_identical_to_main() -> None:
+def test_the_description_names_the_diagnostic_trigger() -> None:
     require(frontmatter_description(read_text(_TEMPLATE)) == _DESCRIPTION)
 
 

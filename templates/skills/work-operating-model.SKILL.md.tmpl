@@ -1,7 +1,7 @@
 ---
 name: work-operating-model
 version: 1.0.0
-description: "Run a five-layer interview on how a team works and emit its operating model. Use for \"elicit operating model\". Not retrospectives (use retrospective)."
+description: "Team operating-model interview, or the world model diagnostic (AI readiness). Use for \"elicit operating model\", \"run the world model diagnostic\". Not retrospectives (use retrospective)."
 license: Apache-2.0
 metadata:
   routing:
