@@ -200,7 +200,7 @@ ALLOWED_REPO_ROOT_ENTRIES = frozenset(
         ".worktreeinclude",
         ".yamllint.yml",
         "AGENTS.md",
-        "CLAUDE.md",
+        # No root CLAUDE.md: validate_workspace_budget.py blocks one.
         "CONTRIBUTING.md",
         "LICENSE",
         "NOTICE",
