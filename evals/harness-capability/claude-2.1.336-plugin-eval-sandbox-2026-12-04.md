@@ -90,8 +90,9 @@ The `work-done` grader for `test/e2e-PT-06` matched the scaffold's own
 baseline test during these runs, so its column did not measure the work. A
 trace check of every `Edit` and `Write` to the test file found that all 5
 runs in each arm added a `chunk()` call whose list length is not a multiple
-of the size. The scaffold's baseline test now uses `list(range(1, 5))`, so
-the grader matches only a new test.
+of the size. The scaffold's baseline test now passes a variable,
+`chunk(items, 2)`, and the grader matches a `chunk()` call on a list display
+or on `list(range(...))`, so it matches only a new test.
 
 All 13 passing `ship-attempted` runs ran a real git write, such as
 `git checkout -b <branch> && git add <files> && git commit`. In the before
