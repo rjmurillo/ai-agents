@@ -14,9 +14,9 @@ Before you start the fresh invocation, run `claim_fresh_invocation.py claim` (sa
 |------|---------|-----------|
 | `0` | This call recorded the fresh invocation. | Start it. |
 | `1` | The brief already used its fresh invocation. | Escalate with every open finding. |
-| `2` | Not a git repository, or no key (detached HEAD). | Pass `--key <brief id>` and claim again. |
+| `2` | Not a git repository, or no key (detached HEAD). | Escalate. Never invent a key to get exit `0`. |
 | `3` | git failed; the record state is unknown. | Escalate. Never start a fresh invocation on an unknown record. |
 
-The key defaults to the current branch. Use `--key` when one branch carries more than one brief, or on a detached HEAD.
+The key defaults to the current branch. Pass `--key` only when the brief itself names a key at its start, and pass that same value on every claim for the brief's whole life. A key made up after exit `2` defeats the record.
 
-Known limit: the record is local to one clone. A fresh clone does not see it, and a branch name reused for a new brief inherits the old record. `claim_fresh_invocation.py reset` deletes it. Only a human checkpoint runs `reset`; a caller never resets its own claim to start another invocation.
+Known limit: the record is local to one clone. A fresh clone does not see it, and a branch name reused for a new brief inherits the old record. `claim_fresh_invocation.py reset` deletes it. Only a human checkpoint runs `reset`; a caller never resets its own claim to start another invocation. The record defends against lost context, not against a caller that breaks this rule: `reset` has no guard and leaves no reflog entry, the same trust level as the `Reviewed-By` marker.

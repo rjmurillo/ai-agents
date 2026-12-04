@@ -194,6 +194,14 @@ class TestReset:
         assert result.returncode == 0
         assert json.loads(result.stdout)["result"] == "absent"
 
+    def test_reset_on_detached_head_without_key_exits_two(self, repo: Path) -> None:
+        assert _run(repo, "claim").returncode == 0
+        _git(repo, "checkout", "-q", "--detach")
+        result = _run(repo, "reset")
+        assert result.returncode == 2
+        assert "no brief key" in result.stderr
+        assert _run(repo, "claim", "--key", "feat/brief-a").returncode == 1
+
     def test_reset_touches_only_its_key(self, repo: Path) -> None:
         assert _run(repo, "claim", "--key", "a").returncode == 0
         assert _run(repo, "claim", "--key", "b").returncode == 0
@@ -253,7 +261,7 @@ class TestSkillContract:
     def test_rendered_skill_routes_round_five_through_the_claim(self) -> None:
         text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
         assert "`claim_fresh_invocation.py claim`: exit 0 starts the one fresh invocation" in text
-        assert "or the claim exits 1." in text
+        assert "or the claim does not exit 0." in text
         assert "that fresh invocation also ends its round 5" not in text
 
     def test_round_cap_resource_lists_every_exit_code(self) -> None:
@@ -262,3 +270,14 @@ class TestSkillContract:
             assert f"| {code} |" in text
         assert "in-invocation tracking, no PR-comment marker" not in text
         assert "Only a human checkpoint runs `reset`" in text
+        assert "Never invent a key" in text
+
+    def test_contract_and_docs_page_escalate_on_any_nonzero_claim(self) -> None:
+        contract = (SKILL_DIR / "resources" / "frozen-finding-contract.md").read_text(
+            encoding="utf-8"
+        )
+        page = (PROJECT_ROOT / "docs" / "skills" / "review.md").read_text(encoding="utf-8")
+        for text in (contract, page):
+            assert "or the claim does not exit 0" in text
+            assert "that fresh invocation also ends its round 5" not in text
+        assert "| `claim_fresh_invocation.py` |" in page
