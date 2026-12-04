@@ -30,9 +30,9 @@ Source: JUnit artifacts of main run 47361665732, commit `a8f2b1bbc`, 2026-12-04.
 
 ### Root cause 1: every split leg collected the whole pool
 
-On run 47361665732 (2026-12-04), split-5 printed its partition line at 15:10:25 and started its first test at 15:13:10. Its pytest session took 525 s, so 162 s (31%) went to collection. Each of the 4 xdist workers on each of the 6 legs imported and collected the whole pool, then `scripts/ci/pytest_module_split.py` deselected five sixths of it. (A local `--collect-only` of the pool at `49eef33d6` lists 84,993 tests; the 84,963 above are the tests that ran at `a8f2b1bbc`.)
+On run 47361665732 (2026-12-04), split-5 printed its partition line at 15:10:25 and started its first test at 15:13:10. Its pytest session took 525 s, so 165 s (31%) went to collection. Each of the 4 xdist workers on each of the 6 legs imported and collected the whole pool, then `scripts/ci/pytest_module_split.py` deselected five sixths of it. (A local `--collect-only` of the pool at `49eef33d6` lists 84,993 tests; the 84,963 above are the tests that ran at `a8f2b1bbc`.)
 
-Surgical fix: skip another leg's test files in `pytest_ignore_collect`, before import. It is on branch `perf/pytest-split-collect-own-modules`, in review. A local `--collect-only` of group 5 with the merged CI durations map took 23.9 s before and 12.2 s after (2026-12-04). If CI scales the same way, collection falls from 162 s to about 83 s per leg; the pull request run gives the measured figure.
+Surgical fix: skip another leg's test files in `pytest_ignore_collect`, before import. It is on branch `perf/pytest-split-collect-own-modules`, in review. A local `--collect-only` of group 5 with the merged CI durations map took 23.9 s before and 12.2 s after (2026-12-04). If CI scales the same way, collection falls from 165 s to about 84 s per leg; the pull request run gives the measured figure.
 
 ### Root cause 2: no check on what a test proves
 
@@ -50,7 +50,7 @@ Surgical fix: `scripts/ci/assertion_quality_ratchet.py` counts each shape and bl
 ## What 100x can mean here
 
 - **Required CI, hosted runners.** Queue, checkout, and setup cost 45 to 105 s per job before any work. The floor for `Python Tests` is about 2 min against 11.0 min now, so about 5x is the ceiling without self-hosted runners or a warm cache of the environment.
-- **Local feedback loop.** `.project-toolkit/analysis/testmon-prepush-measurements.md` records a cold lefthook pre-push run of 575 s and a warm one of 7.78 s with nothing changed: 74x. That is the ceiling for an unchanged tree, not a typical push. Test selection already gives the 100x class on a workstation.
+- **Local feedback loop.** `.project-toolkit/analysis/testmon-prepush-measurements.md` records a cold lefthook pre-push run of 575 s and a warm one of 7.78 s with nothing changed: 74x. That is the ceiling for an unchanged tree, not a typical push: a push that changes code also runs the tests that depend on it, and no measurement here gives that typical figure.
 - **CI selection.** ADR-101 removed CI test selection on 2026-10-08 (PR #6241): a selector that the pull request can edit can let it skip the tests that would catch it. The owner chose to keep full partitions as the merge gate and add selection only as advisory PR feedback (decision D2, 2026-12-04).
 
 ## Plan of action

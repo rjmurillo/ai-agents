@@ -140,7 +140,7 @@ def _tracked_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: dict[s
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
     tracked = [rel for rel in files if rel.startswith("tests/")]
-    monkeypatch.setattr(ratchet, "tracked_files", lambda _root, _globs: tracked)
+    monkeypatch.setattr(ratchet, "tracked_files", lambda _root, _globs, **_options: tracked)
     return tmp_path
 
 
@@ -172,7 +172,7 @@ def test_an_unparsable_module_returns_none_not_zero(
 
 
 def test_a_failed_git_listing_returns_none_not_zero(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(ratchet, "tracked_files", lambda _root, _globs: None)
+    monkeypatch.setattr(ratchet, "tracked_files", lambda _root, _globs, **_options: None)
 
     assert ratchet.current_count(REPO_ROOT) is None
 
@@ -186,7 +186,7 @@ def test_main_exits_external_when_a_test_module_cannot_be_parsed(
 
 
 def test_an_empty_listing_returns_none_not_zero(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(ratchet, "tracked_files", lambda _root, _globs: [])
+    monkeypatch.setattr(ratchet, "tracked_files", lambda _root, _globs, **_options: [])
 
     assert ratchet.current_count(REPO_ROOT) is None
 

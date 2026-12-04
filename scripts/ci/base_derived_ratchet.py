@@ -405,7 +405,12 @@ def run(
         return EXIT_EXTERNAL
     if isinstance(count, dict) and isinstance(ceiling, dict):
         code, message = compare_rule_counts(label, count, ceiling, "the merge base")
-        print(message, file=sys.stdout if code == EXIT_OK else sys.stderr)
+        regressed = code != EXIT_OK
+        print(message, file=sys.stderr if regressed else sys.stdout)
+        if regressed:
+            print(regression_advice, file=sys.stderr)
+        if regressed and lister is not None:
+            _print_violations(lister, root, args.base_ref, identity)
         return code
     if not isinstance(count, int) or not isinstance(ceiling, int):
         print(f"{label}: counter result type changed between trees", file=sys.stderr)

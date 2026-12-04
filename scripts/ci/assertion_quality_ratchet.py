@@ -79,6 +79,7 @@ __all__ = [
     "RULES",
     "current_count",
     "list_violations",
+    "violation_identity",
     "main",
     "scan",
     "scan_source",
@@ -218,16 +219,18 @@ def scan_source(source: str) -> dict[str, list[tuple[int, str]]]:
     return offenders
 
 
-def scan(repo_root: Path) -> dict[str, list[str]] | None:
+def scan(repo_root: Path, *, announce_unmerged: bool = True) -> dict[str, list[str]] | None:
     """Return ``path:line:test`` offenders per rule, or None on a read failure.
 
     None and not an empty result on failure: a zero from a crashed read would
-    look like a clean tree and disarm the gate.
+    look like a clean tree and disarm the gate. ``announce_unmerged`` is passed
+    to ``tracked_files``: the lister re-reads the index after the count, so it
+    passes False and the mid-merge note prints once per run.
 
     Returns:
         The offenders per rule, or None when git or a file read failed.
     """
-    files = tracked_files(repo_root, _TEST_GLOBS)
+    files = tracked_files(repo_root, _TEST_GLOBS, announce_unmerged=announce_unmerged)
     if not files:
         # None, or an empty listing: a pathspec that matches nothing must not
         # read as a clean tree.
@@ -261,7 +264,7 @@ def list_violations(repo_root: Path, priority_paths: frozenset[str]) -> list[str
     Returns:
         The offender lines, or None when the scan failed.
     """
-    offenders = scan(repo_root)
+    offenders = scan(repo_root, announce_unmerged=False)
     if not offenders:
         return None
     lines = [f"{rule} {where}" for rule, found in offenders.items() for where in found]
