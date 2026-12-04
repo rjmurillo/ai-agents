@@ -345,8 +345,8 @@ def _probe_refusal(data: Result, agent: str) -> str:
     Returns:
         The reason, or an empty string.
     """
-    flag = data.get("partial")
-    if not isinstance(flag, bool) or flag:
+    # Only the JSON value `false` is complete: not a missing field, `0`, or `"false"`.
+    if json.dumps(data.get("partial")) != "false":
         return "is partial or does not say"
     source = REPO / "evals" / "agents" / agent
     expected = {f"{agent}.{p.parent.name}" for p in source.glob("*/prompt.md")}
