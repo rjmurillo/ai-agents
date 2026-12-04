@@ -18,6 +18,6 @@ Everything else is a **flagged note**: a pre-existing defect the diff neither ch
 
 ## Caps
 
-The caps stay as the backstop: 5 rounds for this skill, and the default 5 for `check_pr_round_cap.py`. Round 5 still escalates with every open counted finding, and the flagged notes ride along as their own list. A new invocation or human checkpoint resets the round count, as it resets the cap.
+The caps stay as the backstop: 5 rounds for this skill, and the default 5 for `check_pr_round_cap.py`. At round 5, `PASS` ships. Any other verdict means: fix the open counted findings in the brief, then start one fresh invocation, which resets the round count. Escalate with every open counted finding, and the flagged notes as their own list, only when a fix needs a step outside the brief or the fresh invocation also ends short of `PASS`. A human checkpoint also resets the count.
 
 PR-comment loops (`pr-comment-responder`, with its several-PR procedure) apply the same contract through the review-conversation protocol's "Bounded loops and handoff" section.
