@@ -351,9 +351,9 @@ def _probe_refusal(data: Result, agent: str) -> str:
     source = REPO / "evals" / "agents" / agent
     expected = {f"{agent}.{p.parent.name}" for p in source.glob("*/prompt.md")}
     cases = data.get("cases")
-    names = (
-        {c.get("name") for c in cases if isinstance(c, dict)} if isinstance(cases, list) else set()
-    )
+    rows = cases if isinstance(cases, list) else []
+    # Keep only string names: a list or dict name is unhashable and names no case.
+    names = {c["name"] for c in rows if isinstance(c, dict) and isinstance(c.get("name"), str)}
     if names != expected:
         return f"names {len(names & expected)} of the {len(expected)} cases of {agent}"
     return ""

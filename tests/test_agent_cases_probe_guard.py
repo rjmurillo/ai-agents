@@ -75,9 +75,11 @@ def test_a_probe_that_ran_fewer_cases_gets_no_aggregate(
 
 
 @pytest.mark.usefixtures("owner_reads")
-@pytest.mark.parametrize("rename", ["critic.verdict-S1", None], ids=["other-agent", "no-name"])
+@pytest.mark.parametrize(
+    "rename", ["critic.verdict-S1", None, ["x"]], ids=["other-agent", "no-name", "unhashable"]
+)
 def test_a_probe_with_a_case_name_the_agent_lacks_gets_no_aggregate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rename: str | None
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rename: str | list[str] | None
 ) -> None:
     out = tmp_path / "work"
     out.mkdir()
