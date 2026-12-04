@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from _skillopt_agent_receipt import check_agent_receipt, surface_hashes
 from _skillopt_bundle import overlaps
 from _skillopt_evidence import (
     TIER_HINT,
@@ -25,8 +26,6 @@ from _skillopt_evidence_receipt import (
     build_receipt,
     canonical_sha256,
     check_receipt,
-    prompt_surface_sha256,
-    skill_tree_sha256,
 )
 from _skillopt_patching import SkillOptError
 
@@ -153,12 +152,13 @@ def _cmd_proposer_check(args: argparse.Namespace) -> int:
 
 def _cmd_receipt_write(args: argparse.Namespace) -> int:
     aggregate = _load_object(args.aggregate, "receipt aggregate")
+    surface_sha256, tree_sha256 = surface_hashes(args.skill, args.skill_dir, args.agent_file)
     receipt = build_receipt(
         {
             "schema": RECEIPT_SCHEMA,
             "skill": args.skill,
-            "prompt_surface_sha256": prompt_surface_sha256(Path(args.skill_dir)),
-            "skill_tree_sha256": skill_tree_sha256(Path(args.skill_dir)),
+            "prompt_surface_sha256": surface_sha256,
+            "skill_tree_sha256": tree_sha256,
             "cases_sha256": args.cases_sha256,
             "split_fingerprint": args.split_fingerprint,
             "base_commit": args.base_commit,
@@ -179,13 +179,18 @@ def _cmd_receipt_write(args: argparse.Namespace) -> int:
             "pass_kind": args.pass_kind,
         }
     )
+    if args.agent_file:
+        reasons = check_agent_receipt(receipt, aggregate)
+        if reasons:
+            raise SkillOptError("; ".join(reasons))
     _write_atomic(Path(args.out), json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     return 0
 
 
 def _cmd_receipt_check(args: argparse.Namespace) -> int:
     receipt = _load_object(args.receipt, "receipt")
-    reasons = check_receipt(receipt, _load_object(args.aggregate, "receipt aggregate"))
+    check = check_agent_receipt if args.agent else check_receipt
+    reasons = check(receipt, _load_object(args.aggregate, "receipt aggregate"))
     for reason in reasons:
         sys.stderr.write(f"REFUSED: {reason}\n")
     print("REFUSED" if reasons else "OK")
@@ -233,7 +238,14 @@ def add_evidence_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser
 
     p = sub.add_parser("receipt-write", help="write a schema 2 evidence receipt")
     p.add_argument("--skill", required=True)
-    p.add_argument("--skill-dir", required=True, help="skill directory to hash")
+    p.add_argument("--skill-dir", help="skill directory to hash")
+    p.add_argument(
+        "--agent-file",
+        help=(
+            "agent receipt: src/claude/agents/<name>.md in the rjmurillo/ai-agents repository "
+            "for the agent named by --skill (agent receipts are for its contributors)"
+        ),
+    )
     p.add_argument("--aggregate", required=True, help="stored aggregate-result.json")
     p.add_argument("--gate", required=True, help="JSON from plugin-gate")
     p.add_argument("--trust", required=True, help="JSON of the trust block")
@@ -251,6 +263,7 @@ def add_evidence_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser
     p = sub.add_parser("receipt-check", help="check a receipt against its stored aggregate")
     p.add_argument("--receipt", required=True)
     p.add_argument("--aggregate", required=True)
+    p.add_argument("--agent", action="store_true", help="check agent evidence provenance")
     p.set_defaults(func=_cmd_receipt_check)
 
     p = sub.add_parser("proposer-check", help="warn on a lightweight-tier proposer model")

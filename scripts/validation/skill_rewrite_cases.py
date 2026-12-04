@@ -23,11 +23,13 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from skill_rewrite_collection import PYTEST_FILE_GLOB, defines_test, is_collected_file
-from skill_rewrite_context import EVIDENCE_ROOT, RETIRED_FILE, Context
-from skill_rewrite_skills import _SKILL_DIRS, Git
+from skill_rewrite_context import RETIRED_FILE, Context
+
+if TYPE_CHECKING:
+    from skill_rewrite_skills import Git
 
 CASES_ROOT = "evals/skills"
 SPLIT_FILE = "split.json"
@@ -83,9 +85,9 @@ def _front(text: str) -> dict[str, Any]:
     return out
 
 
-def case_inputs(git: Git, ref: str, name: str) -> dict[str, str]:
+def case_inputs(git: Git, ref: str, name: str, root: str = CASES_ROOT) -> dict[str, str]:
     """Path to blob id for each case file and the split file of *name* at *ref*."""
-    prefix = f"{CASES_ROOT}/{name}/"
+    prefix = f"{root}/{name}/"
     found = {}
     for path, blob in git.tree_blobs(ref, prefix).items():
         rest = path[len(prefix) :]
@@ -94,8 +96,8 @@ def case_inputs(git: Git, ref: str, name: str) -> dict[str, str]:
     return found
 
 
-def _read_splits(git: Git, ref: str, name: str, ids: list[str], tree: CaseTree) -> None:
-    path = f"{CASES_ROOT}/{name}/{SPLIT_FILE}"
+def _read_splits(git: Git, ref: str, case_dir: str, ids: list[str], tree: CaseTree) -> None:
+    path = f"{case_dir}/{SPLIT_FILE}"
     if path not in git.files(ref, path):
         tree.splits = {ALL_SPLIT: sorted(ids)}
         return
@@ -115,11 +117,11 @@ def _read_splits(git: Git, ref: str, name: str, ids: list[str], tree: CaseTree) 
     tree.splits = {k: sorted(v) for k, v in splits.items()}
 
 
-def read_tree(git: Git, ref: str, name: str) -> CaseTree:
+def read_tree(git: Git, ref: str, name: str, root: str = CASES_ROOT) -> CaseTree:
     """Hash every case file of *name* at *ref* and read its graders and splits."""
     tree = CaseTree()
-    prefix = f"{CASES_ROOT}/{name}/"
-    for path in sorted(case_inputs(git, ref, name)):
+    prefix = f"{root}/{name}/"
+    for path in sorted(case_inputs(git, ref, name, root)):
         rest = path[len(prefix) :]
         match = _CASE_FILE.match(rest)
         if not match:
@@ -134,7 +136,7 @@ def read_tree(git: Git, ref: str, name: str) -> CaseTree:
             stem = rest.rsplit("/", 1)[1].removesuffix(".md")
             arm = fm.get("arm") if isinstance(fm.get("arm"), str) else None
             tree.graders.setdefault(case_id, []).append(Grader(stem, str(fm.get("type")), arm))
-    _read_splits(git, ref, name, list(tree.files), tree)
+    _read_splits(git, ref, f"{root}/{name}", list(tree.files), tree)
     return tree
 
 
@@ -173,16 +175,10 @@ def split_fingerprint(tree: CaseTree) -> str:
     return hashlib.sha256(_canonical(doc)).hexdigest()
 
 
-def _is_case_input(path: str, name: str) -> bool:
-    prefix = f"{CASES_ROOT}/{name}/"
+def _is_case_input(path: str, name: str, root: str) -> bool:
+    prefix = f"{root}/{name}/"
     rest = path[len(prefix) :]
     return path.startswith(prefix) and bool(_CASE_FILE.match(rest) or rest == SPLIT_FILE)
-
-
-def _touches_surface(files: dict[str, str], name: str) -> bool:
-    template = f"templates/skills/{name}.SKILL.md.tmpl"
-    dirs = tuple(f"{d.format(n=name)}/" for d in _SKILL_DIRS)
-    return any(f == template or f.startswith(dirs) for f in files)
 
 
 def freeze_findings(ctx: Context, name: str) -> list[str]:
@@ -192,14 +188,15 @@ def freeze_findings(ctx: Context, name: str) -> list[str]:
     skill surface together; every commit that touches the surface holds the
     case inputs head holds; no commit after a surface commit changes them.
     """
-    head_inputs = case_inputs(ctx.git, ctx.head, name)
-    surface = [c for c in ctx.commits if _touches_surface(ctx.changes(c), name)]
+    root = ctx.subject.cases_root
+    head_inputs = case_inputs(ctx.git, ctx.head, name, root)
+    surface = [c for c in ctx.commits if ctx.subject.touches_surface(ctx.changes(c), name)]
     problems = []
-    where = f"{CASES_ROOT}/{name}/"
+    where = f"{root}/{name}/"
     for commit in ctx.commits:
         files = ctx.changes(commit)
-        edits_cases = any(_is_case_input(f, name) for f in files)
-        differs = case_inputs(ctx.git, commit, name) != head_inputs
+        edits_cases = any(_is_case_input(f, name, root) for f in files)
+        differs = case_inputs(ctx.git, commit, name, root) != head_inputs
         if commit not in surface:
             after_surface = any(ctx.git.is_ancestor(s, commit) is True for s in surface)
             if after_surface and (edits_cases or differs):
@@ -262,7 +259,7 @@ def retired_findings(ctx: Context, name: str, changed: list[str]) -> list[str]:
     """Each dropped or edited case needs a row in ``retired.json`` with a collected test."""
     if not changed:
         return []
-    path = f"{EVIDENCE_ROOT}/{name}/{RETIRED_FILE}"
+    path = f"{ctx.subject.evidence_root}/{name}/{RETIRED_FILE}"
     tests, problems = _retired_rows(ctx, path)
     if not tests and problems:
         return [f"cases {changed} were dropped or edited and {problems[0]}"]
@@ -279,10 +276,12 @@ def retired_findings(ctx: Context, name: str, changed: list[str]) -> list[str]:
 
 def load_cases(ctx: Context, name: str) -> tuple[CaseTree | None, list[str]]:
     """The head case tree plus findings against the merge base."""
-    head = read_tree(ctx.git, ctx.head, name)
+    root = ctx.subject.cases_root
+    head = read_tree(ctx.git, ctx.head, name, root)
     if not head.files:
-        return None, [f"{CASES_ROOT}/{name}/ holds no cases; a gated skill needs a case tree"]
+        kind = ctx.subject.kind
+        return None, [f"{root}/{name}/ holds no cases; a gated {kind} needs a case tree"]
     problems = list(head.problems) + freeze_findings(ctx, name)
-    base = read_tree(ctx.git, ctx.merge_base, name)
+    base = read_tree(ctx.git, ctx.merge_base, name, root)
     problems += retired_findings(ctx, name, changed_case_ids(base, head))
     return head, problems
