@@ -35,7 +35,7 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`autoplan`](autoplan.md) | match | Route any request to the right skill or agent chain, or classify a problem by Cynefin domain |
+| [`autoplan`](autoplan.md) | match | Route any request to the right skill or agent chain |
 | [`build`](build.md) | `/build` | Implement a planned change in thin, test-first slices |
 | [`plan`](plan.md) | `/plan` | Break a spec into milestones, tasks, and a risk register |
 | [`push-pr`](push-pr.md) | `/push-pr` | Commit, push, and open a pull request from the real diff |
