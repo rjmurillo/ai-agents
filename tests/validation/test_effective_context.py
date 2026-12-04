@@ -45,7 +45,7 @@ class TestCliInjectedRepoRoot:
     def test_malformed_rule_frontmatter_exits_two_via_main(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        _write(tmp_path, "CLAUDE.md", "root\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
         _write(tmp_path, ".claude/rules/bad.md", "---\npaths: [unclosed\n---\nbody\n")
         _write(tmp_path, "target.py", "x = 1\n")
         code = ec.main(["--target", "target.py", "--harness", "claude"], repo_root=tmp_path)
@@ -55,7 +55,7 @@ class TestCliInjectedRepoRoot:
     def test_ci_reports_a_malformed_rule_as_exit_two(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        _write(tmp_path, "CLAUDE.md", "root\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
         _write(tmp_path, ".claude/rules/bad.md", "---\npaths: [unclosed\n---\nbody\n")
         _write(tmp_path, "target.py", "x = 1\n")
         monkeypatch.setattr(ec, "CEILINGS_BYTES", {("target.py", "claude"): 10})
@@ -67,8 +67,8 @@ class TestCliInjectedRepoRoot:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         _init_git_repo(tmp_path)
-        _write(tmp_path, "CLAUDE.md", "root\n")
-        _write(tmp_path, "a/CLAUDE.md", "a" * 100 + "\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
+        _write(tmp_path, "a/AGENTS.md", "a" * 100 + "\n")
         (tmp_path / "a" / "b").mkdir(parents=True)
         (tmp_path / "a" / "b" / "target.py").write_text("x\n", encoding="utf-8")
         _commit_all(tmp_path, "v1")
@@ -82,7 +82,7 @@ class TestCliInjectedRepoRoot:
     def test_problems_are_printed_in_the_table(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        _write(tmp_path, "CLAUDE.md", "@nonexistent.md\n")
+        _write(tmp_path, "AGENTS.md", "@nonexistent.md\n")
         _write(tmp_path, "target.py", "x = 1\n")
         code = ec.main(["--target", "target.py", "--harness", "claude"], repo_root=tmp_path)
         assert code == 0

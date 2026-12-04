@@ -299,17 +299,31 @@ def _semgrep_returns(
     monkeypatch.setattr(policy, "_run_command", lambda *_a, **_k: result)
 
 
+# Issue #7805: a segfault prints the signal number and a bang, with no word `code`.
+# Both lines are quoted from the hook output block in issue #7792.
+_CORE_SIGNAL_CRASH = (
+    "semgrep-core exited with -11!\nError: semgrep-core exited with unexpected output\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("stdout", "stderr"),
+    [
+        pytest.param(
+            _CORE_FAILURE_STDOUT,
+            "RPC subprocess failed: semgrep-core exited with code 1.\n",
+            id="exit-code-form",
+        ),
+        pytest.param("", _CORE_SIGNAL_CRASH, id="signal-form-on-stderr"),
+        pytest.param(_CORE_SIGNAL_CRASH, "", id="signal-form-on-stdout"),
+    ],
+)
 def test_semgrep_core_target_failure_is_infrastructure(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stdout: str, stderr: str
 ) -> None:
     _semgrep_returns(
         monkeypatch,
-        subprocess.CompletedProcess(
-            ["semgrep"],
-            2,
-            _CORE_FAILURE_STDOUT,
-            "RPC subprocess failed: semgrep-core exited with code 1.\n",
-        ),
+        subprocess.CompletedProcess(["semgrep"], 2, stdout, stderr),
     )
     monkeypatch.setattr(policy.host_headroom, "load_average", lambda: 11.0)
     monkeypatch.setenv(host_headroom.MAX_LOAD_ENV, "8")
@@ -319,12 +333,20 @@ def test_semgrep_core_target_failure_is_infrastructure(
     assert "NOTE: semgrep: host load average is 11.0" in result.stderr
 
 
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        pytest.param("invalid configuration file\n", id="config-error"),
+        # The match stays anchored to the crash phrase, not to the engine name.
+        pytest.param("semgrep-core version 1.186.0 loaded\n", id="engine-name-only"),
+    ],
+)
 def test_an_ordinary_semgrep_error_keeps_its_exit_code(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stderr: str
 ) -> None:
     _semgrep_returns(
         monkeypatch,
-        subprocess.CompletedProcess(["semgrep"], 2, "", "invalid configuration file\n"),
+        subprocess.CompletedProcess(["semgrep"], 2, "", stderr),
     )
     result = policy._run_semgrep_tree(tmp_path, ["source.py"], tmp_path)
     assert result.returncode == 2

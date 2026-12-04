@@ -24,9 +24,8 @@ class TestConstants:
         assert PER_FILE_BUDGET_BYTES == 3000
 
     def test_workspace_files_includes_expected(self) -> None:
-        assert "CLAUDE.md" in WORKSPACE_FILES
         assert "AGENTS.md" in WORKSPACE_FILES
-        assert ".claude/CLAUDE.md" in WORKSPACE_FILES
+        assert ".claude/AGENTS.md" in WORKSPACE_FILES
 
 
 class TestMeasureWorkspaceFiles:
@@ -37,16 +36,16 @@ class TestMeasureWorkspaceFiles:
             assert not m.exists
 
     def test_existing_file_reports_size(self, tmp_path: Path) -> None:
-        (tmp_path / "CLAUDE.md").write_text("hello", encoding="utf-8")
-        metrics = measure_workspace_files(tmp_path, ["CLAUDE.md"])
+        (tmp_path / "AGENTS.md").write_text("hello", encoding="utf-8")
+        metrics = measure_workspace_files(tmp_path, ["AGENTS.md"])
         assert len(metrics) == 1
         assert metrics[0].exists is True
         assert metrics[0].size_bytes == 5
 
     def test_nested_file_path(self, tmp_path: Path) -> None:
         (tmp_path / ".claude").mkdir()
-        (tmp_path / ".claude" / "CLAUDE.md").write_text("x" * 100, encoding="utf-8")
-        metrics = measure_workspace_files(tmp_path, [".claude/CLAUDE.md"])
+        (tmp_path / ".claude" / "AGENTS.md").write_text("x" * 100, encoding="utf-8")
+        metrics = measure_workspace_files(tmp_path, [".claude/AGENTS.md"])
         assert metrics[0].exists is True
         assert metrics[0].size_bytes == 100
 
@@ -108,18 +107,17 @@ class TestMain:
         assert main(["--path", "/nonexistent/dir"]) == 2
 
     def test_under_budget_returns_0(self, tmp_path: Path) -> None:
-        (tmp_path / "CLAUDE.md").write_text("small", encoding="utf-8")
         (tmp_path / "AGENTS.md").write_text("small", encoding="utf-8")
         (tmp_path / ".claude").mkdir()
-        (tmp_path / ".claude" / "CLAUDE.md").write_text("small", encoding="utf-8")
+        (tmp_path / ".claude" / "AGENTS.md").write_text("small", encoding="utf-8")
         assert main(["--path", str(tmp_path)]) == 0
 
     def test_over_budget_returns_1(self, tmp_path: Path) -> None:
-        (tmp_path / "CLAUDE.md").write_text("x" * 4000, encoding="utf-8")
+        (tmp_path / "AGENTS.md").write_text("x" * 4000, encoding="utf-8")
         assert main(["--path", str(tmp_path)]) == 1
 
     def test_custom_budgets(self, tmp_path: Path) -> None:
-        (tmp_path / "CLAUDE.md").write_text("x" * 500, encoding="utf-8")
+        (tmp_path / "AGENTS.md").write_text("x" * 500, encoding="utf-8")
         assert main(["--path", str(tmp_path), "--per-file-budget", "100"]) == 1
         assert main(["--path", str(tmp_path), "--per-file-budget", "1000"]) == 0
 
@@ -192,10 +190,9 @@ class TestMainDisplayOutput:
 
     def test_no_over_with_successful_validation(self, tmp_path: Path, capsys) -> None:
         """AC: cannot produce [OVER] followed by pass unless it names advisory threshold."""
-        (tmp_path / "CLAUDE.md").write_text("x" * 100, encoding="utf-8")
         (tmp_path / "AGENTS.md").write_text("x" * 100, encoding="utf-8")
         (tmp_path / ".claude").mkdir()
-        (tmp_path / ".claude" / "CLAUDE.md").write_text("x" * 100, encoding="utf-8")
+        (tmp_path / ".claude" / "AGENTS.md").write_text("x" * 100, encoding="utf-8")
         (tmp_path / ".github").mkdir()
         (tmp_path / ".github" / "copilot-instructions.md").write_text("x" * 4000, encoding="utf-8")
         rc = main(["--path", str(tmp_path)])
@@ -216,14 +213,13 @@ class TestMainDisplayOutput:
 
     def test_pool_total_excludes_custom_ceiling_files(self, tmp_path: Path, capsys) -> None:
         """AC: displayed aggregate uses same membership as pass/fail."""
-        (tmp_path / "CLAUDE.md").write_text("x" * 2000, encoding="utf-8")
         (tmp_path / "AGENTS.md").write_text("x" * 2000, encoding="utf-8")
         (tmp_path / ".claude").mkdir()
-        (tmp_path / ".claude" / "CLAUDE.md").write_text("x" * 100, encoding="utf-8")
+        (tmp_path / ".claude" / "AGENTS.md").write_text("x" * 2100, encoding="utf-8")
         (tmp_path / ".github").mkdir()
         (tmp_path / ".github" / "copilot-instructions.md").write_text("x" * 5000, encoding="utf-8")
         rc = main(["--path", str(tmp_path)])
         out = capsys.readouterr().out
         assert rc == 0
-        # Pool total should be 2000+2000+100 = 4100, not include the 5000
+        # Pool total should be 2000+2100 = 4100, not include the 5000
         assert "Pool total: 4,100 / 6,600 bytes" in out

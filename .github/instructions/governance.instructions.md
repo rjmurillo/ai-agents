@@ -17,7 +17,7 @@ Files under `.agents/governance/` define the rules that bind every other agent r
 ## SHOULD
 
 1. **Update canonical sources first**. `PROJECT-CONSTRAINTS.md` is the index of record. New constraints SHOULD land there, with details in a dedicated governance file.
-2. **Cross-link**. SHOULD link new governance content from `AGENTS.md` and `CLAUDE.md` when it affects agent defaults.
+2. **Cross-link**. SHOULD link new governance content from `AGENTS.md` when it affects agent defaults.
 3. **RFC 2119**. Rules SHOULD use MUST / SHOULD / MAY to state requirement strength explicitly.
 
 ## MUST NOT

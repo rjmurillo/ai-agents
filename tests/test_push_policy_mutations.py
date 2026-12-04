@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.testing.mutation_workspace import isolated_mutation_worktree
+from scripts.testing.mutation_workspace import isolated_mutation_worktree, mutation_child_env
 
 _REPO = Path(__file__).parent.parent
 _POLICY_REL = Path("scripts") / "validation" / "git_hook_policy.py"
@@ -65,6 +65,7 @@ def _run_targeted(test_filter: str) -> subprocess.CompletedProcess[str]:
         text=True,
         encoding="utf-8",
         cwd=_REPO,
+        env=mutation_child_env(),
     )
 
 

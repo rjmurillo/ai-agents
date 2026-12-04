@@ -2,7 +2,7 @@
 name: ai-agents-diagnostics-toolkit
 version: 1.0.0
 license: Apache-2.0
-description: "Catalog of measurement instruments with command, baseline, and interpretation. Use when you say `measure this`, `read the drift signal`, `check skill budgets`. Do NOT use to fix what you measure (use `ai-agents-debugging-playbook`) or for evidence standards (use `ai-agents-validation-and-qa`)."
+description: "Instruments: command, baseline, reading. Use for `measure this`, drift, or skill budgets. Do NOT use to fix (use ai-agents-debugging-playbook) or for evidence rules (use ai-agents-validation-and-qa)."
 metadata:
   distribution: repo-local
   routing:

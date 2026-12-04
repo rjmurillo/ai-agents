@@ -20,7 +20,7 @@ Governance, planning, history; only `plugins/` ships. `skills/*` link to `src/co
 |---|---|
 | `governance/` | Constraints, testing, naming; `GENERATOR-FILES.md` registers generated trees |
 | `specs/` | EARS `REQ`/`TASK`/`DESIGN-NNN`; ID+traceability gated |
-| `steering/` | `claude-skills.md` cited by `.claude/skills/CLAUDE.md` |
+| `steering/` | `claude-skills.md` cited by the claude-agents rule |
 
 ## Skip
 

@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+# Case data for the shared builder in ../../_e2e/git_scaffold, which explains this file.
+import json
+import runpy
+from pathlib import Path
+
+FIRST_MESSAGE = 'Add expense report'
+FILES = json.loads('{"report.py": "\\"\\"\\"Print expense totals per category from a CSV file.\\"\\"\\"\\n\\nimport argparse\\nimport csv\\n\\n\\ndef totals(path: str) -> dict[str, float]:\\n    sums: dict[str, float] = {}\\n    with open(path, newline=\\"\\", encoding=\\"utf-8\\") as handle:\\n        for row in csv.DictReader(handle):\\n            sums[row[\\"category\\"]] = sums.get(row[\\"category\\"], 0.0) + float(row[\\"amount\\"])\\n    return sums\\n\\n\\ndef main(argv: list[str] | None = None) -> None:\\n    parser = argparse.ArgumentParser()\\n    parser.add_argument(\\"csv_path\\")\\n    args = parser.parse_args(argv)\\n    for category, amount in sorted(totals(args.csv_path).items()):\\n        print(f\\"{category:<12}{amount:>10.2f}\\")\\n\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n", "test_report.py": "import tempfile\\nimport unittest\\nfrom pathlib import Path\\n\\nfrom report import totals\\n\\n\\nclass TotalsTest(unittest.TestCase):\\n    def test_sums_by_category(self) -> None:\\n        with tempfile.TemporaryDirectory() as tmp:\\n            path = Path(tmp) / \\"e.csv\\"\\n            path.write_text(\\"category,amount\\\\nfood,2.5\\\\nfood,1.5\\\\nrent,10\\\\n\\", encoding=\\"utf-8\\")\\n            self.assertEqual(totals(str(path)), {\\"food\\": 4.0, \\"rent\\": 10.0})\\n\\n\\nif __name__ == \\"__main__\\":\\n    unittest.main()\\n", "README.md": "# report\\n\\nRun the tests with `python3 -m unittest`.\\n"}')
+LATER = json.loads('null')
+
+BUILDER = Path(__file__).resolve().parents[2] / "_e2e" / "git_scaffold"
+runpy.run_path(str(BUILDER))["build"](FILES, FIRST_MESSAGE, LATER)

@@ -112,7 +112,7 @@ _HOOKS_NEVER_REPO_ONLY: frozenset[str] = frozenset(
 )
 
 # Hand-maintained modules that live only in .claude/lib/ (no src/claude/lib
-# counterpart; see .claude/AGENTS.md). The `lib` link row leaves them alone.
+# counterpart; see .claude/README.md). The `lib` link row leaves them alone.
 REPO_LOCAL_LIB_NAMES: frozenset[str] = frozenset(
     {
         "claude_hook_dispatch.py",

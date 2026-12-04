@@ -42,7 +42,7 @@ Root map: what to edit, what is generated, what to skip. `AGENTS.md` owns protoc
 
 ## Dangerous assumptions
 
-- "`.claude/` is hand-authored" is false for `.claude/{agents,rules,hooks}/`, `.claude/skills/*/SKILL.md`, `.claude/settings.json` and the `.claude/lib/` packages (split in `.claude/AGENTS.md`); exceptions in the Skip row above.
+- "`.claude/` is hand-authored" is false for `.claude/{agents,rules,hooks}/`, `.claude/skills/*/SKILL.md`, `.claude/settings.json` and the `.claude/lib/` packages (split in `.claude/README.md`); exceptions in the Skip row above.
 
 ## Dependencies
 
