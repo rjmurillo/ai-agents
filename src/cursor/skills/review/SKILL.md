@@ -55,8 +55,6 @@ Where `/review` covers more or less than CI: `resources/axis-selection.md`.
 
 **Self-audit round cap (loop bound).** `/review` runs each axis once per invocation. The cap binds the caller: any skill, command, or agent chaining "fix, re-invoke `/review`, repeat" MUST NOT exceed 5 rounds per invocation, even across a diff, branch, or PR. Round 5: `PASS` ships; any other verdict is not a stop: fix the open findings in the brief, then run `claim_fresh_invocation.py claim`: exit 0 starts the one fresh invocation per brief. Never self-acknowledge a `WARN` to ship. Escalate to the operator with every open finding only when a fix needs a step outside the brief, any round has no counted finding and only an unrecoverable `UNKNOWN` axis, or the claim does not exit 0.
 
-Claim record, canonical source, divergence: `resources/round-cap.md`.
-
 ## Frozen finding contract (rounds after the first)
 
 The caller supplies `ROUND: N` context. After round 1 only a defect the diff introduced (fix commits included) and an unmet acceptance criterion the PR claims count. The rest are flagged notes: listed in Output, never merged, never a reason for another round. Append `--frozen` to the step 4a arguments. Read `resources/frozen-finding-contract.md`. The caps stay.
@@ -89,6 +87,7 @@ The skill body MUST NOT hard-fail when the `.claude/` path is missing; it MUST a
 | `review_depth_tier.py` (same directory) | Review depth tier from the diff on stdin, as JSON. | `0` emitted, `2` no diff header |
 | `detect_infrastructure.py` (same directory) | Lists security-critical changed files. | `0` detection finished, `1` blocked under `--require-security-review`, `3` git unreadable under that flag |
 | `taste_lints.py`, `scan_principles.py`, `scan_principles_core.py` (same directory) | Local axes 4 and 3. Procedures: `resources/{taste-lints,golden-principles}.md`. | see them |
+| `claim_fresh_invocation.py` (same directory) | Round-5 claim; never `reset` it or invent `--key`. | `resources/round-cap.md` |
 | `select_axes.py` (same directory) | Selects the Stage-2 canonical axes and the local-only skill axes from verified changed paths and diff effects. Emits the selection, per-axis reasons, and skips as JSON. | `0` selection emitted, `2` config error (unknown pinned axis, or references directory missing or empty) |
 
 ## Process

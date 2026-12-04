@@ -63,7 +63,7 @@ The canonical axes are `analyst`, `architect`, `qa`, `security`, `devops`, `road
 
 ### Rounds
 
-`review` runs each axis once per invocation. If you chain "fix, then re-review", end that loop at 5 rounds. In round 5, `PASS` ships. Any other verdict is not a stop: fix the open findings inside the brief, run `claim_fresh_invocation.py claim`, and start one fresh invocation per brief on exit 0. The claim is a git ref per brief, so a caller that loses its context cannot start a second fresh invocation. A human gets every open finding only when a fix needs a step outside the brief, any round has no counted finding and only an unrecoverable `UNKNOWN` axis, or the claim does not exit 0. The record is local to one clone; after a human checkpoint, `claim_fresh_invocation.py reset` clears it. Exit codes: `resources/round-cap.md`. Never acknowledge your own `WARN` to ship. After round 1, only defects the diff introduced and unmet acceptance criteria count. The rest become flagged notes.
+`review` runs each axis once per invocation. If you chain "fix, then re-review", end that loop at 5 rounds. In round 5, `PASS` ships. Any other verdict is not a stop: fix the open findings inside the brief, run `claim_fresh_invocation.py claim`, and start one fresh invocation per brief on exit 0. The claim is a file per brief in the clone's git directory, so a caller that loses its context cannot start a second fresh invocation. A human gets every open finding only when a fix needs a step outside the brief, any round has no counted finding and only an unrecoverable `UNKNOWN` axis, or the claim does not exit 0. The record is local to one clone; after a human checkpoint, `claim_fresh_invocation.py reset` clears it. Exit codes: `resources/round-cap.md`. Never acknowledge your own `WARN` to ship. After round 1, only defects the diff introduced and unmet acceptance criteria count. The rest become flagged notes.
 
 ### The marker
 
@@ -92,7 +92,7 @@ uv run python .claude/skills/review/scripts/claim_fresh_invocation.py --help
 | `validate_findings_scope.py` | Marks findings outside the PR diff. Flags: `--worktree`, `--base-branch` (`main` or `origin/main`), `--text`, `--emit-adjusted-text`, `--frozen`. | `0` all in scope, or diff empty or unavailable, `1` some out of scope, `2` no input, or `--base-branch` names no commit (scope check did not run) |
 | `detect_infrastructure.py` | Lists security-critical and high-risk changed files. See [Security-critical file detection](#security-critical-file-detection). | `0` finished, `1` blocked under `--require-security-review`, `3` git unreadable under that flag |
 | `taste_lints.py` | Taste lints with remediation text. See [Taste lints](#taste-lints). | see that section |
-| `claim_fresh_invocation.py` | Records the one fresh invocation per brief as a git ref. Actions: `claim`, `reset` (human checkpoint only). Flags: `--key`, `--repo`. | `0` claimed or reset, `1` already used, `2` not a repository or no key, `3` git failed |
+| `claim_fresh_invocation.py` | Records the one fresh invocation per brief as a file in the git common directory. Actions: `claim`, `reset` (human checkpoint only). Flags: `--key`, `--repo`. | `0` claimed or reset, `1` already used, `2` not a repository or no key, `3` record unreadable or unwritable |
 | `scan_principles.py` | Golden principle scan. See [Golden principles](#golden-principles). | `0` clean, `1` script error, `10` violations |
 
 The skill also ships `codeql_local_scan.py`, `codeql_prestep.py`, and `codeql_scanner_guard.py` for the CodeQL pre-step of the `security` axis.

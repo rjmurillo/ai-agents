@@ -7,18 +7,20 @@ own context knew whether it had used that invocation. A caller that lost its
 context (a compaction, a resumed session, an overlapping agent) could start a
 second one, and the loop had no bound.
 
-This script stores the claim in git, the same durable carrier the
-``Reviewed-By`` marker uses: it needs no ``.agents/`` directory and no PR,
-because ``/review`` can run before a PR exists. Each brief has one ref,
-``refs/review-fresh/<sha256 of the key>``, that points to a blob holding the
-key and the HEAD commit at claim time. ``git update-ref`` creates the ref with
-a must-not-exist precondition, so of two callers that claim at the same time,
-exactly one gets exit ``0``. Linked worktrees share ``refs/`` outside
-``refs/worktree/``, so a second worktree of the same clone sees the claim.
+The claim is a file, ``review-fresh/<sha256 of the key>``, in the git common
+directory: the ``.git`` directory of the main worktree, which every linked
+worktree of the clone shares. It needs no PR, because ``/review`` can run
+before a PR exists, and no ``.agents/`` directory. The script opens the file
+with exclusive create, so of two callers that claim at the same time, exactly
+one gets exit ``0``. It starts no child process: it finds the common directory
+by reading ``.git``, its ``gitdir:`` line, and ``commondir``, the layout that
+git documents in gitrepository-layout(5). It honors ``GIT_DIR`` and
+``GIT_CEILING_DIRECTORIES``.
 
-The key names the brief. It defaults to the current branch. On a detached
-HEAD, pass ``--key``; the script never guesses. Hashing the key keeps any key
-a valid ref name and stops ``fix`` and ``fix/foo`` from colliding.
+The key names the brief. It defaults to the current branch, read from
+``HEAD``. On a detached HEAD, or in a reftable repository whose ``HEAD`` file
+is a stub, there is no default key: pass ``--key`` only when the brief named a
+key at its start. Hashing the key keeps any key a valid file name.
 
 The record is local to one clone. A fresh clone, or a branch name reused for
 a new brief, needs ``reset``, and only a human checkpoint may run it. A forged
@@ -33,10 +35,10 @@ EXIT CODES (ADR-035):
     0 - claim: this call recorded the fresh invocation; start it.
         reset: the record is gone (removed, or absent).
     1 - claim: the brief already used its fresh invocation; escalate.
-    2 - Config error: not a git repository, or no key (detached HEAD
-        without ``--key``, or an empty key).
-    3 - External error: git is missing or a git command failed. The record
-        state is unknown.
+    2 - Config error: not inside a git repository, or no key (detached
+        HEAD or reftable without ``--key``, or an empty key).
+    3 - External error: the record could not be read or written. Its state
+        is unknown.
 """
 
 from __future__ import annotations
@@ -44,91 +46,134 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import subprocess
+import os
 import sys
-from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-REF_PREFIX = "refs/review-fresh/"
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+EXIT_OK = 0
+EXIT_USED = 1
+EXIT_CONFIG = 2
+EXIT_EXTERNAL = 3
+RECORD_DIR = "review-fresh"
+_BRANCH_PREFIX = "ref: refs/heads/"
+_REFTABLE_STUB = ".invalid"
+_GITDIR_PREFIX = "gitdir:"
 
 
-class GitError(Exception):
-    """A git command failed for a reason other than the checked condition."""
+def _ceilings() -> set[Path]:
+    raw = os.environ.get("GIT_CEILING_DIRECTORIES", "")
+    return {Path(entry).resolve() for entry in raw.split(os.pathsep) if entry}
 
 
-def _git(repo: str, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+def find_git_dir(start: Path) -> Path | None:
+    """Find the git directory for ``start`` the way git discovers it.
+
+    Returns:
+        The git directory of the worktree that holds ``start``, or ``None``
+        when ``start`` is not inside a git worktree.
+    """
+    explicit = os.environ.get("GIT_DIR")
+    if explicit:
+        return Path(explicit).resolve()
+    ceilings = _ceilings()
+    current = start.resolve()
+    while True:
+        dot_git = current / ".git"
+        if dot_git.is_dir():
+            return dot_git
+        if dot_git.is_file():
+            first = dot_git.read_text(encoding="utf-8").strip()
+            if first.startswith(_GITDIR_PREFIX):
+                return (current / first.removeprefix(_GITDIR_PREFIX).strip()).resolve()
+            return None
+        parent = current.parent
+        if parent == current or parent in ceilings:
+            return None
+        current = parent
+
+
+def common_dir(git_dir: Path) -> Path:
+    """Return the common directory that all worktrees of the clone share.
+
+    Returns:
+        The directory that ``commondir`` names, or ``git_dir`` itself.
+    """
+    pointer = git_dir / "commondir"
+    if pointer.is_file():
+        return (git_dir / pointer.read_text(encoding="utf-8").strip()).resolve()
+    return git_dir
+
+
+def branch_key(git_dir: Path) -> str | None:
+    """Read the current branch from ``HEAD``.
+
+    Returns:
+        The branch name, or ``None`` on a detached HEAD or a reftable stub.
+    """
+    head = git_dir / "HEAD"
+    if not head.is_file():
+        return None
+    content = head.read_text(encoding="utf-8").strip()
+    if not content.startswith(_BRANCH_PREFIX):
+        return None
+    name = content.removeprefix(_BRANCH_PREFIX)
+    return None if name == _REFTABLE_STUB else name
+
+
+def record_path(common: Path, key: str) -> Path:
+    """Return the record file for ``key``.
+
+    Returns:
+        ``<common>/review-fresh/<sha256 of key>``.
+    """
+    return common / RECORD_DIR / hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def claim(common: Path, key: str) -> tuple[int, dict[str, str]]:
+    """Create the record for ``key`` unless it exists.
+
+    Returns:
+        ``EXIT_OK`` with the new record, or ``EXIT_USED`` with the old one.
+    """
+    path = record_path(common, key)
+    path.parent.mkdir(exist_ok=True)
+    stamp = datetime.now(UTC).isoformat(timespec="seconds")
+    content = f"key: {key}\nat: {stamp}\n"
     try:
-        return subprocess.run(
-            ["git", "-C", repo, *args],
-            input=stdin,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
-    except OSError as exc:
-        raise GitError(f"cannot run git: {exc}") from exc
+        with path.open("x", encoding="utf-8") as handle:
+            handle.write(content)
+    except FileExistsError:
+        record = path.read_text(encoding="utf-8")
+        return EXIT_USED, {"result": "used", "key": key, "path": str(path), "record": record}
+    return EXIT_OK, {"result": "claimed", "key": key, "path": str(path), "at": stamp}
 
 
-def ref_for_key(key: str) -> str:
-    """Return the ref that holds the record for ``key``."""
-    return REF_PREFIX + hashlib.sha256(key.encode("utf-8")).hexdigest()
+def reset(common: Path, key: str) -> tuple[int, dict[str, str]]:
+    """Delete the record for ``key``. A missing record is not an error.
 
-
-def resolve_key(repo: str, key: str | None) -> str | None:
-    """Return the explicit key, else the current branch, else ``None``."""
-    if key is not None:
-        return key.strip() or None
-    result = _git(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
-    branch = result.stdout.strip()
-    return branch if result.returncode == 0 and branch else None
-
-
-def _read_record(repo: str, ref: str) -> str | None:
-    result = _git(repo, "cat-file", "-p", ref)
-    return result.stdout if result.returncode == 0 else None
-
-
-def _ref_exists(repo: str, ref: str) -> bool:
-    result = _git(repo, "rev-parse", "--verify", "--quiet", ref)
-    return result.returncode == 0
-
-
-def claim(repo: str, key: str) -> tuple[int, dict[str, str]]:
-    """Create the record for ``key`` if it does not exist."""
-    ref = ref_for_key(key)
-    head = _git(repo, "rev-parse", "--verify", "--quiet", "HEAD")
-    head_sha = head.stdout.strip() if head.returncode == 0 else "none"
-    content = f"key: {key}\nhead: {head_sha}\n"
-    blob = _git(repo, "hash-object", "-w", "--stdin", stdin=content)
-    if blob.returncode != 0:
-        raise GitError(f"git hash-object failed: {blob.stderr.strip()}")
-    created = _git(
-        repo, "update-ref", "-m", "review: fresh invocation", ref, blob.stdout.strip(), ""
-    )
-    if created.returncode == 0:
-        return 0, {"result": "claimed", "key": key, "ref": ref, "head": head_sha}
-    record = _read_record(repo, ref)
-    if record is not None:
-        return 1, {"result": "used", "key": key, "ref": ref, "record": record}
-    raise GitError(f"git update-ref failed: {created.stderr.strip()}")
-
-
-def reset(repo: str, key: str) -> tuple[int, dict[str, str]]:
-    """Delete the record for ``key``. A missing record is not an error."""
-    ref = ref_for_key(key)
-    if not _ref_exists(repo, ref):
-        return 0, {"result": "absent", "key": key, "ref": ref}
-    deleted = _git(repo, "update-ref", "-d", ref)
-    if deleted.returncode != 0:
-        raise GitError(f"git update-ref -d failed: {deleted.stderr.strip()}")
-    return 0, {"result": "removed", "key": key, "ref": ref}
+    Returns:
+        ``EXIT_OK`` with ``removed`` or ``absent``.
+    """
+    path = record_path(common, key)
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        return EXIT_OK, {"result": "absent", "key": key, "path": str(path)}
+    return EXIT_OK, {"result": "removed", "key": key, "path": str(path)}
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    doc = __doc__ or ""
+    summary, _, rest = doc.partition("\n\n")
+    _, marker, codes = rest.partition("EXIT CODES")
     parser = argparse.ArgumentParser(
-        description=__doc__.split("\n\n", 1)[0],
-        epilog=__doc__.split("EXIT CODES", 1)[1].join(["EXIT CODES", ""]),
+        description=summary,
+        epilog=marker + codes,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("action", choices=("claim", "reset"))
@@ -137,24 +182,33 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _run(args: argparse.Namespace) -> int:
+    git_dir = find_git_dir(Path(args.repo))
+    if git_dir is None:
+        sys.stderr.write(f"error: not inside a git repository: {args.repo}\n")
+        return EXIT_CONFIG
+    key = args.key.strip() if args.key is not None else branch_key(git_dir)
+    if not key:
+        sys.stderr.write("error: no brief key: detached HEAD, reftable, or empty --key\n")
+        return EXIT_CONFIG
+    action = claim if args.action == "claim" else reset
+    code, payload = action(common_dir(git_dir), key)
+    sys.stdout.write(json.dumps(payload) + "\n")
+    return code
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run the CLI.
+
+    Returns:
+        The exit code from the module docstring.
+    """
     args = _build_parser().parse_args(argv)
     try:
-        inside = _git(args.repo, "rev-parse", "--git-dir")
-        if inside.returncode != 0:
-            print(f"error: not a git repository: {args.repo}", file=sys.stderr)
-            return 2
-        key = resolve_key(args.repo, args.key)
-        if key is None:
-            print("error: no brief key: detached HEAD or empty --key", file=sys.stderr)
-            return 2
-        action = claim if args.action == "claim" else reset
-        code, payload = action(args.repo, key)
-    except GitError as exc:
-        print(f"error: {exc}; record state unknown", file=sys.stderr)
-        return 3
-    print(json.dumps(payload))
-    return code
+        return _run(args)
+    except OSError as exc:
+        sys.stderr.write(f"error: {exc}; record state unknown\n")
+        return EXIT_EXTERNAL
 
 
 if __name__ == "__main__":
