@@ -8,6 +8,9 @@ token waste and context truncation.
 Limits:
   - Total across all workspace files: 6600 bytes
   - Per-file maximum: 3000 bytes
+  - No git-tracked file named CLAUDE.md: under Claude Code's default
+    ``claude-md-or-agents-md`` mode, one CLAUDE.md in cwd or an ancestor
+    makes Claude Code skip every AGENTS.md.
 
 EXIT CODES:
   0  - Success: All workspace files within budget
@@ -20,6 +23,7 @@ See: ADR-035 Exit Code Standardization
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -128,6 +132,47 @@ def validate_budget(
     return result
 
 
+CLAUDE_MD_NAME = "CLAUDE.md"
+GIT_LS_FILES_TIMEOUT_SECONDS = 30
+
+
+def find_tracked_claude_md(repo_root: Path) -> tuple[list[str], str | None]:
+    """List git-tracked files named ``CLAUDE.md`` at any depth under ``repo_root``.
+
+    Returns ``(paths, note)``. ``note`` is None when git answered. It carries
+    a reason when git is missing, times out, or ``repo_root`` is not a git
+    tree. The check then fails open: ``paths`` is empty and the caller reports
+    the note as a warning.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_root), "ls-files", "-z"],
+            capture_output=True,
+            check=False,
+            timeout=GIT_LS_FILES_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return [], f"CLAUDE.md guard skipped: git is not available ({exc})"
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()
+        return [], f"CLAUDE.md guard skipped: not a git tree ({detail})"
+    tracked = proc.stdout.decode("utf-8", errors="replace").split("\0")
+    return sorted(p for p in tracked if p and Path(p).name == CLAUDE_MD_NAME), None
+
+
+def check_no_tracked_claude_md(repo_root: Path, result: BudgetResult) -> None:
+    """Record an error for each tracked ``CLAUDE.md``; record a warning if git is unusable."""
+    paths, note = find_tracked_claude_md(repo_root)
+    if note:
+        result.warnings.append(note)
+    for path in paths:
+        result.errors.append(
+            f"{path}: git tracks a file named {CLAUDE_MD_NAME}. Under Claude Code's default "
+            "claude-md-or-agents-md mode, any CLAUDE.md in cwd or an ancestor makes Claude "
+            "Code skip every AGENTS.md. Remove it; put instructions in AGENTS.md."
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point for workspace budget validation."""
     parser = argparse.ArgumentParser(
@@ -158,6 +203,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     metrics = measure_workspace_files(repo_root)
     result = validate_budget(metrics, args.total_budget, args.per_file_budget)
+    check_no_tracked_claude_md(repo_root, result)
 
     # Print file summary using the same effective ceilings as validate_budget()
     pool_total = 0
