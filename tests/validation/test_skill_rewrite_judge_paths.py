@@ -314,6 +314,15 @@ def test_judge_paths_cover_every_imported_module(root: str) -> None:
     _expect(uncovered(closure, checker.JUDGE_PATHS), [])
 
 
+def test_a_module_added_to_the_skillopt_import_directory_is_frozen() -> None:
+    """The stats modules put that directory on sys.path ahead of this one (CWE-427).
+
+    A same-named file there would replace a gate module, so the whole directory is a judge path.
+    """
+    shadow = {"src/claude/skills/skillopt/scripts/skill_rewrite_case_stats.py"}
+    _expect(uncovered(shadow, checker.JUDGE_PATHS), [])
+
+
 def test_closure_reaches_the_known_deep_imports() -> None:
     check = import_closure(_REPO_ROOT, _CHECK)
     runner = import_closure(_REPO_ROOT, _RUNNER)

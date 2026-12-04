@@ -269,8 +269,8 @@ JUDGE_PATHS = (
     "scripts/__init__.py",
     "scripts/cli_exec.py",
     "scripts/eval/_",
-    # The shared writer functions the receipt module imports (check_receipt, verdict_pass).
-    "src/claude/skills/skillopt/scripts/_skillopt_",
+    # On sys.path ahead of this directory: a new module there could shadow an imported one.
+    "src/claude/skills/skillopt/scripts/",
     # The whole package: a new module or subpackage could shadow an imported one.
     "scripts/hook_utilities/",
     "scripts/validation/__init__.py",
