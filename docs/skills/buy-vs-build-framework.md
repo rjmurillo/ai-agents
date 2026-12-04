@@ -15,7 +15,7 @@ Guides a strategic sourcing decision: build, buy, partner, or defer. It runs a f
 - You ask "is there a library for this": use [`programming-advisor`](programming-advisor.md) instead.
 - The decision is made and you need to challenge it: use [`decision-critic`](decision-critic.md) instead.
 - The decision is made and you need milestones and tasks: use [`plan`](plan.md) instead.
-- You cannot tell whether the problem needs analysis or experiments: run [`cynefin-classifier`](cynefin-classifier.md) first.
+- You cannot tell whether the problem needs analysis or experiments: run the Cynefin classification in [`autoplan`](autoplan.md) first.
 
 ## Quick start
 
@@ -92,7 +92,7 @@ The skill chains to other skills: [`pre-mortem`](pre-mortem.md) in Phase 3, [`de
 
 ## Related
 
-- [`cynefin-classifier`](cynefin-classifier.md): decides whether the problem needs analysis or experiments first.
+- [`autoplan`](autoplan.md) (Cynefin classification): decides whether the problem needs analysis or experiments first.
 - [`pre-mortem`](pre-mortem.md): finds risks in the leading option.
 - [`decision-critic`](decision-critic.md): validates the final rationale.
 - [`adr-review`](adr-review.md): reaches multi-agent consensus on the ADR.

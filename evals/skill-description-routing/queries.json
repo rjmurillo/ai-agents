@@ -102,8 +102,6 @@
 {"id": "context-optimizer:paraphrase", "skill": "context-optimizer", "kind": "paraphrase", "query": "Decide where this content belongs between on-demand and always-on, and shrink the doc to a compact delimited format to save tokens."},
 {"id": "cva-analysis:close", "skill": "cva-analysis", "kind": "close", "query": "We have five payment providers with similar requirements; build a commonality and variability matrix so the abstractions emerge."},
 {"id": "cva-analysis:paraphrase", "skill": "cva-analysis", "kind": "paraphrase", "query": "Find what is the same and what differs across these notification channels before picking any design pattern."},
-{"id": "cynefin-classifier:close", "skill": "cynefin-classifier", "kind": "close", "query": "Is this migration problem Clear, Complicated or Complex? Tell me whether to analyze with experts or run experiments."},
-{"id": "cynefin-classifier:paraphrase", "skill": "cynefin-classifier", "kind": "paraphrase", "query": "I am stuck in analysis paralysis on our flaky rollout; categorize the situation and tell me the right way to respond."},
 {"id": "decision-critic:close", "skill": "decision-critic", "kind": "close", "query": "I am about to commit to Kafka over SQS; stress-test my reasoning, surface hidden assumptions and argue against it."},
 {"id": "decision-critic:paraphrase", "skill": "decision-critic", "kind": "paraphrase", "query": "Poke at this choice of monorepo before I announce it: check my claims and generate adversarial counterpoints."},
 {"id": "decision-question:verbatim", "skill": "decision-question", "kind": "verbatim", "query": "ask the user to choose"},

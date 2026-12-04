@@ -1,20 +1,4 @@
----
-name: cynefin-classifier
-version: 1.0.0
-description: "Classify a problem into a Cynefin domain (Clear, Complicated, Complex, Chaotic, Confusion) and recommend a response. Use when unsure how to approach a problem."
-license: Apache-2.0
-metadata:
-  framework: Cynefin (Dave Snowden)
-  routing:
-    role: conditional-adjunct
-    invoker: buy-vs-build-framework
-    trigger: buy-vs-build-framework runs cynefin-classifier first when the problem domain is unclear
-    user-facing: false
----
-
 # Cynefin Classifier
-
-{{> always-on-preamble}}
 
 Classify problems into the correct Cynefin domain and recommend the appropriate response strategy. This prevents applying the wrong cognitive approach to problems.
 
@@ -37,7 +21,7 @@ Use this skill when:
 - Team disagrees on whether to research more or start building
 - Need to justify an experimental approach to stakeholders
 
-Use [decision-critic](../decision-critic/SKILL.md) instead when:
+Use [decision-critic](../../decision-critic/SKILL.md) instead when:
 
 - Problem is already classified as Complicated and you need to validate a specific decision
 - You have a concrete proposal to challenge, not a general problem to classify
@@ -262,9 +246,7 @@ When a problem spans multiple domains:
 
 Structured classification with validation.
 
-```bash
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/cynefin-classifier/scripts/classify.py --problem "Description of the problem" --context "Additional context about constraints, environment"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
-```
+Run classify.py through the Phase 2b launcher command in the `autoplan` SKILL.md. Replace the script path with `skills/autoplan/scripts/classify.py` and the arguments with `--problem "Description of the problem" --context "Additional context about constraints, environment"`. The launcher lives in `SKILL.md` because Claude Code expands the plugin-root token there and not in this file.
 
 **Exit Codes**:
 
@@ -367,18 +349,15 @@ Escalate to human or senior decision-maker when:
 
 ## References
 
-- [Cynefin Framework](references/cynefin-deep-dive.md) - Dave Snowden's original framework
-- [Domain Transitions](references/domain-transitions.md) - How problems move between domains
-- [Software Engineering Applications](references/software-applications.md) - Domain patterns in software
+- [Cynefin Framework](cynefin-deep-dive.md) - Dave Snowden's original framework
+- [Domain Transitions](domain-transitions.md) - How problems move between domains
+- [Software Engineering Applications](software-applications.md) - Domain patterns in software
 
 ## Verification
 
 After classification, run the bundled validator:
 
-```bash
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/cynefin-classifier/scripts/classify.py --problem "Description of the problem" --context "Additional context about constraints, environment"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
-echo "exit=$?"   # 0 = classification complete, 1 = invalid arguments, 2 = Confusion domain (valid classification) or a launcher failure
-```
+Run classify.py through the Phase 2b launcher command in the `autoplan` SKILL.md. Replace the script path with `skills/autoplan/scripts/classify.py` and the arguments with `--problem "Description of the problem" --context "Additional context about constraints, environment"`. The launcher lives in `SKILL.md` because Claude Code expands the plugin-root token there and not in this file.
 
 - [ ] `classify.py` exited 0 or 2 (exit 1 = invalid arguments; exit 2 = valid Confusion domain classification only when it printed a classification and stderr has no `ptk_run:` line; a `ptk_run:` line means the launcher failed and nothing was classified)
 - [ ] Domain identified with confidence level (HIGH/MEDIUM/LOW)

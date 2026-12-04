@@ -17,7 +17,7 @@
   <description>
     <short>Strategic framework for evaluating build, buy, partner, or defer decisions with four-phase process, tiered TCO analysis, and integration with decision quality tools.</short>
     <detailed>
-      Guide Principal+ leaders through systematic evaluation of strategic sourcing decisions. Four-phase process (Classify → Analyze → Evaluate → Decide) ensures thorough analysis without over-engineering. Integrates with cynefin-classifier for problem domain assessment, pre-mortem for risk identification, decision-critic for assumption validation, and ADR review for consensus. Includes tiered depth (quick/standard/deep) based on decision magnitude, TCO calculator scripts, and reassessment triggers for decision maintenance.
+      Guide Principal+ leaders through systematic evaluation of strategic sourcing decisions. Four-phase process (Classify → Analyze → Evaluate → Decide) ensures thorough analysis without over-engineering. Integrates with the autoplan Cynefin classification for problem domain assessment, pre-mortem for risk identification, decision-critic for assumption validation, and ADR review for consensus. Includes tiered depth (quick/standard/deep) based on decision magnitude, TCO calculator scripts, and reassessment triggers for decision maintenance.
     </detailed>
   </description>
 
@@ -38,7 +38,7 @@
   </when-to-use>
 
   <when-not-to-use>
-    <alternative skill="cynefin-classifier">Use first if unsure whether problem is analyzable or requires experimentation</alternative>
+    <alternative skill="autoplan">Use first if unsure whether problem is analyzable or requires experimentation</alternative>
     <alternative skill="decision-critic">Use instead if decision already made and need validation</alternative>
     <alternative skill="planner">Use instead for execution planning after sourcing decision made</alternative>
     <alternative>Trivial decisions (&lt;$10K, reversible, no strategic impact) - use judgment</alternative>
@@ -77,7 +77,7 @@
 
     <phase number="1" name="Classify">
       <purpose>Determine if capability is Core or Context to strategic position</purpose>
-      <integration skill="cynefin-classifier">Optional pre-step if problem domain unclear</integration>
+      <integration skill="autoplan">Optional pre-step if problem domain unclear</integration>
       <framework>
         <dimension name="Core vs Context">
           <core>
