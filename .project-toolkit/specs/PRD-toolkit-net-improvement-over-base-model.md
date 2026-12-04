@@ -59,7 +59,7 @@ Repository records that already decide part of this:
 
 - `.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md:118` ("I see a description for every shipped skill") and `:144` (REQ-6, measure the Claude Code listing budget): the availability workstream. Cited, not restated.
 - `.project-toolkit/architecture/ADR-064-commands-to-skills-migration.md:320` ("does not need to reopen this ADR"): a per-skill change of model invocation needs no ADR reopen. No shipped skill sets `disable-model-invocation: true`.
-- `.project-toolkit/architecture/ADR-078-autoplan-orchestrator-router-boundary.md:46` ("implicitly on any concrete request"): `autoplan` is meant to fire on a plain request. `:266` sets "End-to-end delivery quality" as its metric, measured by fixtures that score a plan, not delivered code.
+- `.project-toolkit/architecture/ADR-078-autoplan-orchestrator-router-boundary.md:46` ("implicitly on any concrete request"): `autoplan` is meant to fire on a plain request. `:268` sets "End-to-end delivery quality" as its metric, measured by fixtures that score a plan, not delivered code.
 - `.project-toolkit/architecture/ADR-129-always-on-core-rule-admitted-by-eval.md:189` ("It does not shorten skill descriptions"): a description change is a separate change with its own eval.
 - `.project-toolkit/architecture/ADR-130-plugin-skills-carry-always-on-preamble.md:30` ("All plugin context must arrive through a skill"): constrains every activation channel. `:49` ("skills, not hooks") bears on a hook channel.
 - `.project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md:426` ("unscored and reduces n"), the noise-floor and monthly spend decisions in the same ADR: the nearest eval rules. They do not govern this gate on their own (section "Success metrics").
