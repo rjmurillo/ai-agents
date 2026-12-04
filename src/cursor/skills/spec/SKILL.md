@@ -157,7 +157,7 @@ Structured requirements document. Mirror the PRD schema produced in step 2; do n
 - **Observability** (logs, metrics, traces, alerts; populated from the Step 6 `slo-designer` skill: SLIs, SLOs, error budgets, alert thresholds; or a lightweight "what metric proves this works" line at Tier 1-2); **Acceptance criteria** (numbered, EARS syntax, each independently testable as pass/fail)
 - **Out of scope** (explicit exclusions to prevent creep); **Deferred** (decisions punted with owners); **Open questions** (unresolved unknowns with owners); **CVA summary** (what is common, what varies, what relationships exist)
 - **Buy-vs-build decision** (core-vs-context classification, alternatives evaluated, recommendation: build/buy/partner/defer, rationale; required for any spec that introduces a new capability, or `N/A (bug fix / doc / refactor)` otherwise)
-- **Complexity classification** (engineering tier 1-5 from Step 3, plus problem domain Clear/Complicated/Complex/Chaotic from the Step 3 `cynefin-classifier` skill, plus derived methodology)
+- **Complexity classification** (engineering tier 1-5 from Step 3, plus problem domain Clear/Complicated/Complex/Chaotic from the Step 3 Cynefin classification (`autoplan` `references/cynefin-classifier.md`), plus derived methodology)
 - **Operating Model Context** (Tier 5 only; the 5-layer model elicited by the Step 1 `work-operating-model` skill: decision rights, communication patterns, work intake, conflict resolution, retrospection; omit at Tier 1-4)
 - **ADR cross-reference** (Tier 4-5 only; the `ADR-NNN-{slug}.md` produced by the Step 6 `adr-generator` skill and its `adr-review` verdict, with the bidirectional ADR<->REQ link; omit at Tier 1-3)
 

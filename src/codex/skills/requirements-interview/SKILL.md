@@ -197,7 +197,7 @@ Every PRD section reaches Step 6 unchanged so it does not re-ask questions the i
 - Upstream: <https://github.com/mattpocock/skills>
 - [Ambiguity audit reference](references/ambiguity-audit.md) - Ledger schema, question rules, batching, and rebuild verification for existing specs
 - [Circle of Competence](references/mental-models-circle-of-competence.md) - Calibrate confidence in a recommended answer by whether the decision sits inside the team's tested knowledge
-- Related skills: `decision-critic`, `pre-mortem`, `cynefin-classifier`
+- Related skills: `decision-critic`, `pre-mortem`, `autoplan` (Cynefin classification)
 - Related references: `software-engineering-library` clean-architecture and domain-driven-design references, plus the `security-review` skill's `references/rule-security.md`
 
 <!-- vendor-portability: declared. This skill writes interview transcripts and the REQ/DESIGN/TASK spec tier under .project-toolkit/specs/ and cites .agents/governance/SECURITY-REVIEW-PROTOCOL.md. The specs paths are write targets created on demand; the governance file is a citation with a the `security-review` skill's `references/rule-security.md` fallback named inline. -->
