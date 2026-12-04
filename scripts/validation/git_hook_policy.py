@@ -199,7 +199,6 @@ ALLOWED_REPO_ROOT_ENTRIES = frozenset(
         ".worktreeinclude",
         ".yamllint.yml",
         "AGENTS.md",
-        "CLAUDE.md",
         "CONTRIBUTING.md",
         "LICENSE",
         "NOTICE",
