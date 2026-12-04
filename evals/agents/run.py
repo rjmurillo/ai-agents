@@ -8,8 +8,10 @@ keeps the cost ceiling, `--no-publish`, and the ledger logic in one place.
     python3 evals/agents/run.py --agent qa --out ~/src/scratch/plugin-eval/a1 \
         --max-cost-usd 1.00 --judge-model haiku --stage 0 --kind trust --dry-run
     python3 evals/agents/run.py --trust --out ~/src/scratch/plugin-eval/a2 ...
+    python3 evals/agents/run.py --agent qa --mechanism-probe --out ~/src/scratch/plugin-eval/a3 ...
 
-The cost line goes to `evals/agents/ledger.jsonl`, labeled `agent:<name>`. A paid pass (no
+The cost line goes to `evals/agents/ledger.jsonl`, labeled `agent:<name>`, or
+`agent:<name>:probe` for a `--mechanism-probe` pass. A paid pass (no
 `--dry-run`) needs an owner read (`owner_read_refusal`). Host flags go after `--`.
 
 A paid `--agent` pass also writes `<out>/aggregate-result.json`: the host result with each
@@ -17,6 +19,13 @@ with-arm run class stored under `skilloptClass` (ADR-057 Amendment 2026-12-02), 
 local traces, and with trace paths relative to `--out`. Only this file can carry agent evidence:
 `receipt-write --agent-file` refuses an aggregate without the classes. A run with no readable
 trace is stored as `unknown`. The pass exits 3 when the file cannot be written.
+
+`--agent NAME --mechanism-probe` stages the probe root of ADR-057 Amendment 2026-12-01 item 5:
+the same root as the `--agent` pass, with the agent file kept and the `agent` key removed from
+`settings.json`, so the pass measures the effect of selecting the agent. It writes the same
+`<out>/aggregate-result.json`, which is the `--probe` input of `skillopt trust probe --agent`.
+That command, given the baseline and noise-floor aggregates, writes the report that the receipt
+stores as `trust.probe`. The runner does not compute the report.
 
 A healthy `--trust` pass makes the host exit 1, because the known-bad case must fail. So the
 `--trust` exit code comes from `<out>/result.json`: 0 when the oracle scores 1 and the known-bad
@@ -103,10 +112,13 @@ EXIT_EXTERNAL: int = aggregate.EXIT_EXTERNAL
 owner_read_refusal = guards.owner_read_refusal
 
 
-def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str] | None) -> Path:
+def _stage_root(
+    repo: Path, work: Path, cases: Path, agent: str | None, only: list[str] | None
+) -> Path:
     """Build the scratch root from *cases* with the skills builder, then select *agent*.
 
-    `build_root` in `evals/skills/run.py` owns the out-path guard and the `only` prune.
+    `build_root` in `evals/skills/run.py` owns the out-path guard and the `only` prune. With
+    *agent* None, `settings.json` loses any `agent` key and keeps its other keys: the probe root.
 
     Returns:
         The scratch root.
@@ -123,15 +135,22 @@ def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str]
     root: Path = _skills_run().build_root(repo, work, cases=cases, only=only)
     settings = root / "settings.json"
     data = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
-    data["agent"] = agent
+    if agent is None:
+        data.pop("agent", None)
+    else:
+        data["agent"] = agent
     settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
     return root
 
 
-def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None = None) -> Path:
+def build_agent_root(
+    repo: Path, work: Path, agent: str, only: list[str] | None = None, *, select: bool = True
+) -> Path:
     """Scratch root with the plugin, only *agent*'s cases, and `agent` set in `settings.json`.
 
     Cases land at `<root>/evals/<agent>/<case-id>/`; `only` entries use that `<agent>/<case-id>`.
+    With *select* False the root is the mechanism-probe root: the same plugin and cases, the
+    agent file kept, and no `agent` key in `settings.json` (ADR-057 Amendment 2026-12-01 item 5).
 
     Returns:
         The scratch root.
@@ -153,7 +172,7 @@ def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None 
     with tempfile.TemporaryDirectory() as holder:
         cases = Path(holder) / "cases"
         shutil.copytree(source, cases / agent)
-        return _stage_root(repo, work, cases, agent, only)
+        return _stage_root(repo, work, cases, agent if select else None, only)
 
 
 def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> Path:
@@ -234,7 +253,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     parser.add_argument("--agent", help="agent name under evals/agents/")
     parser.add_argument("--trust", action="store_true", help="run the probe trust cases")
+    parser.add_argument(
+        "--mechanism-probe",
+        action="store_true",
+        help="with --agent: stage the root without the agent key (ADR-057 2026-12-01 item 5)",
+    )
     args, rest = parser.parse_known_args(argv)
+    if args.mechanism_probe and not args.agent:
+        print("config error: --mechanism-probe needs --agent NAME", file=sys.stderr)
+        return EXIT_CONFIG
     if bool(args.agent) == args.trust:
         print("config error: pass exactly one of --agent NAME or --trust", file=sys.stderr)
         return EXIT_CONFIG
@@ -258,7 +285,13 @@ def main(argv: list[str] | None = None) -> int:
     # module's root, which the tests replace.
     runner.REPO = REPO
     label = f"agent:{TRUST_AGENT if args.trust else args.agent}"
-    build = build_trust_root if args.trust else partial(build_agent_root, agent=args.agent)
+    if args.mechanism_probe:
+        label += ":probe"
+    build = (
+        build_trust_root
+        if args.trust
+        else partial(build_agent_root, agent=args.agent, select=not args.mechanism_probe)
+    )
     ledger = REPO / "evals" / "agents" / LEDGER_FILE
     # The aggregate reads each run trace (`tracePath`) under the host scaffold directory, which
     # the host keeps only with `--keep-temp`, so an agent pass always sends it.

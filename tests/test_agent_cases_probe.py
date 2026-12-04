@@ -1,0 +1,406 @@
+"""`evals/agents/run.py --mechanism-probe` stages and runs the agent probe root.
+
+ADR-057 Amendment 2026-12-01 item 5: the probe root is the staged agent root with the agent file
+kept and the `agent` key removed from `settings.json`. The pass stores the same classed aggregate
+as an `--agent` pass, so `skillopt trust probe --agent` can score it. No test calls the host.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
+
+import pytest
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _load(name: str, relative: str) -> ModuleType:
+    """Load one runner file under the repo root as a module.
+
+    Returns:
+        The loaded module.
+
+    Raises:
+        ImportError: The file has no import spec.
+    """
+    spec = importlib.util.spec_from_file_location(name, REPO / relative)
+    if not (spec and spec.loader):
+        msg = f"cannot load {relative}"
+        raise ImportError(msg)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+run = _load("agent_cases_probe", "evals/agents/run.py")
+CASES = ("verdict-S1", "verdict-S2", "verdict-S3")
+
+
+@pytest.fixture
+def owner_reads(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None, bool]]:
+    """Record each owner-read check and give the read. Refusals are tested on their own."""
+    calls: list[tuple[str | None, bool]] = []
+
+    def given(_repo: Path, agent: str | None, *, trust: bool) -> str:
+        calls.append((agent, trust))
+        return ""
+
+    monkeypatch.setattr(run, "owner_read_refusal", given)
+    return calls
+
+
+def _repo(tmp_path: Path, settings: str | None = None) -> Path:
+    repo = tmp_path / "repo"
+    manifest = repo / "src/claude/.claude-plugin/plugin.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("{}", encoding="utf-8")
+    if settings is not None:
+        (repo / "src/claude/settings.json").write_text(settings, encoding="utf-8")
+    for agent in ("qa", "critic"):
+        (repo / f"src/claude/agents/{agent}.md").parent.mkdir(parents=True, exist_ok=True)
+        (repo / f"src/claude/agents/{agent}.md").write_text(f"{agent} agent", encoding="utf-8")
+    for case in CASES:
+        case_dir = repo / "evals/agents/qa" / case
+        (case_dir / "graders").mkdir(parents=True)
+        (case_dir / "prompt.md").write_text("p", encoding="utf-8")
+        (case_dir / "graders/g.md").write_text("g", encoding="utf-8")
+    return repo
+
+
+def _settings(root: Path) -> dict[str, object]:
+    return json.loads((root / "settings.json").read_text(encoding="utf-8"))
+
+
+def _argv(tmp_path: Path, *head: str, dry_run: bool = False) -> list[str]:
+    cost = ["--max-cost-usd", "1.00", "--judge-model", "haiku", "--stage", "0", "--kind", "trust"]
+    return [*head, "--out", str(tmp_path / "work"), *cost, *(["--dry-run"] if dry_run else [])]
+
+
+# --------------------------------------------------------------------------- #
+# Staging
+# --------------------------------------------------------------------------- #
+def test_the_probe_root_drops_the_agent_key_and_keeps_the_agent_file_and_cases(
+    tmp_path: Path,
+) -> None:
+    root = run.build_agent_root(_repo(tmp_path), tmp_path / "work", "qa", select=False)
+    if "agent" in _settings(root):
+        pytest.fail(f"probe root settings {_settings(root)} still select an agent")
+    if (root / "agents/qa.md").read_text(encoding="utf-8") != "qa agent":
+        pytest.fail("the probe root lost the agent file")
+    staged = sorted(p.name for p in (root / "evals/qa").iterdir())
+    if staged != list(CASES):
+        pytest.fail(f"staged cases {staged}, expected {list(CASES)}")
+    if (root / "evals/critic").exists():
+        pytest.fail("the probe root staged another agent's cases")
+
+
+def test_the_probe_root_and_the_agent_root_differ_only_in_the_agent_key(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, settings='{"keep": 1}')
+    agent_root = run.build_agent_root(repo, tmp_path / "a", "qa")
+    probe_root = run.build_agent_root(repo, tmp_path / "p", "qa", select=False)
+    if _settings(agent_root) != {"keep": 1, "agent": "qa"}:
+        pytest.fail(f"agent root settings {_settings(agent_root)}")
+    if _settings(probe_root) != {"keep": 1}:
+        pytest.fail(f"probe root settings {_settings(probe_root)}, expected only keep=1")
+
+    def files(root: Path) -> dict[str, bytes]:
+        return {
+            str(p.relative_to(root)): p.read_bytes()
+            for p in sorted(root.rglob("*"))
+            if p.is_file() and p.name != "settings.json"
+        }
+
+    if files(agent_root) != files(probe_root):
+        pytest.fail("the probe root and the agent root differ outside settings.json")
+
+
+def test_the_probe_root_removes_an_agent_key_the_plugin_settings_already_hold(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path, settings='{"keep": 1, "agent": "critic"}')
+    root = run.build_agent_root(repo, tmp_path / "work", "qa", select=False)
+    if _settings(root) != {"keep": 1}:
+        pytest.fail(f"settings {_settings(root)}, expected the agent key removed and keep=1 kept")
+
+
+def test_the_probe_root_keeps_the_agent_name_and_case_checks(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    for agent in ("nope", "../qa"):
+        with pytest.raises(ValueError, match="agent"):
+            run.build_agent_root(repo, tmp_path / agent.replace("/", "_"), agent, select=False)
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "head",
+    [("--mechanism-probe",), ("--trust", "--mechanism-probe")],
+    ids=["alone", "with-trust"],
+)
+def test_the_probe_flag_needs_an_agent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    head: tuple[str, ...],
+) -> None:
+    monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("a refused command ran"))
+    code = run.main(_argv(tmp_path, *head, dry_run=True))
+    if code != run.EXIT_CONFIG or "--mechanism-probe needs --agent" not in capsys.readouterr().err:
+        pytest.fail(f"exit {code}, expected a config error that names the flag")
+
+
+def test_a_prefix_of_the_probe_flag_is_not_read_as_the_flag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`allow_abbrev=False`: `--mech` goes to the runner, which refuses it, not to the wrapper."""
+    staged: list[object] = []
+    runner = _load("skills_run_probe_prefix", "evals/skills/run.py")
+    real = runner.run_pass
+
+    def spy(argv: list[str], **kwargs: object) -> tuple[int, str | None]:
+        staged.append(kwargs["build"])
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(runner, "run_pass", spy)
+    monkeypatch.setattr(run, "_skills_run", lambda: runner)
+    with pytest.raises(SystemExit) as exc:
+        run.main(_argv(tmp_path, "--agent", "qa", "--mech", dry_run=True))
+    if exc.value.code != run.EXIT_CONFIG:
+        pytest.fail(f"exit {exc.value.code}, expected the runner to refuse the unknown flag")
+
+
+def test_a_probe_dry_run_stages_no_agent_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    code = run.main(_argv(tmp_path, "--agent", "qa", "--mechanism-probe", dry_run=True))
+    if code != run.EXIT_OK:
+        pytest.fail(f"exit {code}, expected 0")
+    if "agent" in _settings(tmp_path / "work/root"):
+        pytest.fail("the dry run staged a root that selects the agent")
+    if not (tmp_path / "work/root/agents/qa.md").is_file():
+        pytest.fail("the dry run staged a root without the agent file")
+    if "--keep-temp" not in capsys.readouterr().out:
+        pytest.fail("the probe pass does not keep the traces the aggregate reads")
+    if (tmp_path / "repo/evals/agents/ledger.jsonl").exists():
+        pytest.fail("a dry run wrote a ledger line")
+
+
+# --------------------------------------------------------------------------- #
+# Paid pass, host replaced
+# --------------------------------------------------------------------------- #
+def _trace(directory: Path, name: str) -> str:
+    directory.mkdir(parents=True, exist_ok=True)
+    lines = [
+        {"message": {"role": "assistant", "content": [{"type": "tool_use"}]}},
+        {"message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]}},
+    ]
+    path = directory / f"{name}.jsonl"
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    return str(path)
+
+
+def _host_result(out: Path, passed: dict[str, list[bool]], *, traces: bool = True) -> dict:
+    """A host result for the qa cases: each case gets one with-arm run per pass flag."""
+    cases = []
+    for case, flags in passed.items():
+        runs = []
+        for i, flag in enumerate(flags):
+            grader = {"name": "rx", "passed": flag, "weight": 1, "scored": True}
+            trace = _trace(out / "traces", f"{case}-{i}") if traces else None
+            runs.append({"graders": [grader], "score": float(flag), "tracePath": trace})
+        cases.append(
+            {
+                "name": f"qa.{case}",
+                "graders": [{"name": "rx", "type": "regex"}],
+                "arms": {"with": runs},
+            }
+        )
+    return {"cases": cases}
+
+
+def _paid_probe(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    result: dict | None,
+    *,
+    code: int = 0,
+) -> tuple[int, list[list[str]]]:
+    """Run a paid `--mechanism-probe` pass with the host replaced by a stub.
+
+    Returns:
+        The wrapper exit code and the host commands.
+    """
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
+        calls.append(list(cmd))
+        if result is not None:
+            out = Path(cmd[cmd.index("--output-dir") + 1])
+            (out / "result.json").write_text(json.dumps(result), encoding="utf-8")
+        return SimpleNamespace(returncode=code, stdout="", stderr="")
+
+    runner = _load("skills_run_probe_stub", "evals/skills/run.py")
+    monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
+    monkeypatch.setattr(run, "_skills_run", lambda: runner)
+    exit_code = run.main(_argv(tmp_path, "--agent", "qa", "--mechanism-probe"))
+    return exit_code, calls
+
+
+def _ledger(tmp_path: Path) -> list[dict]:
+    text = (tmp_path / "repo/evals/agents/ledger.jsonl").read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.splitlines()]
+
+
+def test_a_paid_probe_stores_a_classed_aggregate_under_its_own_label(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, owner_reads: list[tuple[str | None, bool]]
+) -> None:
+    out = tmp_path / "work"
+    out.mkdir()
+    result = _host_result(out, {c: [False, False] for c in CASES})
+    code, calls = _paid_probe(tmp_path, monkeypatch, result)
+    if code != run.EXIT_OK:
+        pytest.fail(f"exit {code}, expected 0")
+    if owner_reads != [("qa", False)]:
+        pytest.fail(f"owner-read checks {owner_reads}, expected one agent check for qa")
+    if len(calls) != 1 or "--keep-temp" not in calls[0]:
+        pytest.fail(f"host commands {calls}, expected one with --keep-temp")
+    if "agent" in _settings(out / "root"):
+        pytest.fail("the paid probe ran a root that selects the agent")
+    entries = _ledger(tmp_path)
+    if [e["skill"] for e in entries] != ["agent:qa:probe"]:
+        pytest.fail(f"ledger labels {[e['skill'] for e in entries]}, expected agent:qa:probe")
+    stored = json.loads((out / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
+    classes = {r.get("skilloptClass") for c in stored["cases"] for r in c["arms"]["with"]}
+    if classes != {"genuine"}:
+        pytest.fail(f"stored classes {classes}, expected every run genuine")
+
+
+def test_a_paid_probe_is_refused_without_an_owner_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    seen: list[tuple[str | None, bool]] = []
+
+    def refused(_repo: Path, agent: str | None, *, trust: bool) -> str:
+        seen.append((agent, trust))
+        return "bound-path hash differs"
+
+    monkeypatch.setattr(run, "owner_read_refusal", refused)
+    monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("a refused pass ran"))
+    code = run.main(_argv(tmp_path, "--agent", "qa", "--mechanism-probe"))
+    err = capsys.readouterr().err
+    if code != run.EXIT_CONFIG or "bound-path hash differs" not in err:
+        pytest.fail(f"exit {code}, stderr {err!r}; expected the owner-read refusal")
+    if seen != [("qa", False)]:
+        pytest.fail(f"owner-read checks {seen}, expected the agent check for qa")
+
+
+@pytest.mark.usefixtures("owner_reads")
+@pytest.mark.parametrize("name", ["result.json", "aggregate-result.json"])
+def test_a_paid_probe_refuses_an_out_that_holds_an_earlier_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    out = tmp_path / "work"
+    out.mkdir()
+    (out / name).write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(run, "_skills_run", lambda: pytest.fail("a refused pass ran"))
+    if run.main(_argv(tmp_path, "--agent", "qa", "--mechanism-probe")) != run.EXIT_CONFIG:
+        pytest.fail(f"an --out holding {name} was not refused")
+
+
+@pytest.mark.usefixtures("owner_reads")
+def test_a_paid_probe_with_no_result_exits_3_and_writes_no_aggregate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, _calls = _paid_probe(tmp_path, monkeypatch, None)
+    if code != run.EXIT_EXTERNAL:
+        pytest.fail(f"exit {code}, expected 3")
+    if (tmp_path / "work" / run.aggregate.AGGREGATE_FILE).exists():
+        pytest.fail("an aggregate was written without a host result")
+    if _ledger(tmp_path)[0]["skill"] != "agent:qa:probe":
+        pytest.fail("the ledger line of a failed probe has the wrong label")
+
+
+@pytest.mark.usefixtures("owner_reads")
+def test_a_probe_host_timeout_exits_3(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    runner = _load("skills_run_probe_timeout", "evals/skills/run.py")
+    real = runner.subprocess
+
+    def fake_run(cmd: list[str], **kwargs: float) -> SimpleNamespace:
+        raise real.TimeoutExpired(cmd, float(kwargs["timeout"]), output=b"")
+
+    monkeypatch.setattr(runner, "subprocess", SimpleNamespace(**{**vars(real), "run": fake_run}))
+    monkeypatch.setattr(run, "_skills_run", lambda: runner)
+    code = run.main(_argv(tmp_path, "--agent", "qa", "--mechanism-probe"))
+    if code != run.EXIT_EXTERNAL:
+        pytest.fail(f"exit {code}, expected 3")
+    if (tmp_path / "work" / run.aggregate.AGGREGATE_FILE).exists():
+        pytest.fail("a timed out probe wrote an aggregate")
+
+
+# --------------------------------------------------------------------------- #
+# The aggregate is the input `trust probe --agent` scores
+# --------------------------------------------------------------------------- #
+def _baseline(directory: Path, passed: dict[str, list[bool]]) -> dict:
+    directory.mkdir(parents=True)
+    host = _host_result(directory, passed)
+    (directory / "result.json").write_text(json.dumps(host), encoding="utf-8")
+    reader = _load("skills_run_probe_reader", "evals/skills/run.py").read_result
+    if run.aggregate.write_agent_aggregate(directory, read_result=reader) != run.EXIT_OK:
+        pytest.fail(f"baseline aggregate in {directory} was not written")
+    return _stored(directory)
+
+
+def _stored(directory: Path) -> dict:
+    """The stored aggregate with the `qa.` prefix removed, as `trust --case-prefix qa` reads it."""
+    data = json.loads((directory / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
+    for case in data["cases"]:
+        case["name"] = case["name"].removeprefix("qa.")
+    return data
+
+
+@pytest.mark.usefixtures("owner_reads")
+@pytest.mark.parametrize(
+    ("probe_flags", "traces", "passed", "refused"),
+    [
+        ([False, False], True, True, False),
+        ([True, True], True, False, False),
+        ([False, False], False, False, True),
+    ],
+    ids=["agent-key-matters", "agent-key-no-effect", "unknown-runs-refuse"],
+)
+def test_mechanism_probe_scores_the_stored_probe_aggregate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    probe_flags: list[bool],
+    *,
+    traces: bool,
+    passed: bool,
+    refused: bool,
+) -> None:
+    """The report the receipt stores as `trust.probe` comes from the skillopt function."""
+    baseline = {c: [True, True] for c in CASES}
+    a = _baseline(tmp_path / "base-a", baseline)
+    b = _baseline(tmp_path / "base-b", baseline)
+    out = tmp_path / "work"
+    out.mkdir()
+    result = _host_result(out, {c: probe_flags for c in CASES}, traces=traces)
+    code, _calls = _paid_probe(tmp_path, monkeypatch, result)
+    if code != run.EXIT_OK:
+        pytest.fail(f"probe pass exit {code}, expected 0")
+    trust = run.aggregate.skillopt_module("_skillopt_trust")
+    report = trust.mechanism_probe(a, b, _stored(out), list(CASES), agent=True)
+    if (report["passed"], report["refused"]) != (passed, refused):
+        pytest.fail(f"report {report}, expected passed={passed} refused={refused}")
