@@ -13,7 +13,7 @@ review-by: 2027-03-01
 
 ## Status
 
-Accepted by the owner (rjmurillo) on 2026-12-01, after `adr-review` consensus (architect and critic, 2 rounds). Owner acceptance of this record is the durable approval record for the CutList in Decision 5.
+Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01, after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5.
 
 ## Context
 
