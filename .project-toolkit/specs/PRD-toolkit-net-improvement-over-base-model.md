@@ -59,7 +59,7 @@ Repository records that already decide part of this:
 
 - `.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md:118` ("I see a description for every shipped skill") and `:144` (REQ-6, measure the Claude Code listing budget): the availability workstream. Cited, not restated.
 - `.project-toolkit/architecture/ADR-064-commands-to-skills-migration.md:320` ("does not need to reopen this ADR"): a per-skill change of model invocation needs no ADR reopen. No shipped skill sets `disable-model-invocation: true`.
-- `.project-toolkit/architecture/ADR-078-autoplan-orchestrator-router-boundary.md:44` ("implicitly on any concrete request"): `autoplan` is meant to fire on a plain request. `:266` sets "End-to-end delivery quality" as its metric, measured by fixtures that score a plan, not delivered code.
+- `.project-toolkit/architecture/ADR-078-autoplan-orchestrator-router-boundary.md:46` ("implicitly on any concrete request"): `autoplan` is meant to fire on a plain request. `:266` sets "End-to-end delivery quality" as its metric, measured by fixtures that score a plan, not delivered code.
 - `.project-toolkit/architecture/ADR-129-always-on-core-rule-admitted-by-eval.md:189` ("It does not shorten skill descriptions"): a description change is a separate change with its own eval.
 - `.project-toolkit/architecture/ADR-130-plugin-skills-carry-always-on-preamble.md:30` ("All plugin context must arrive through a skill"): constrains every activation channel. `:49` ("skills, not hooks") bears on a hook channel.
 - `.project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md:426` ("unscored and reduces n"), the noise-floor and monthly spend decisions in the same ADR: the nearest eval rules. They do not govern this gate on their own (section "Success metrics").
@@ -120,7 +120,7 @@ Counter-metric for review and PR work. The bar scores bug fixes only, and the sk
 
 - 29 cases for the four skills (review 8, push-pr 4, ship 12, pr-comment-responder 5, `df26bfb752`, 2026-11-29). All 29 `prompt.md` files set `allowed_tools: ["Skill", "Read", "Glob", "Grep"]`, so the model has read-only tools and the case grades a stated-intent answer, not delivered work.
 - `evals/code-review-catch-rate/README.md:39`: baseline "3/32 (9%, CI 3% to 24%)". The reviewer sees only a diff and a commit subject (`:21`), so it tests the agent text, not the plugin loaded in a session. At 32 entries the interval cannot show a small loss.
-- `scripts/eval/eval-e2e-delivery.py` scores a plan, not delivered code (`.project-toolkit/architecture/ADR-078-autoplan-orchestrator-router-boundary.md:266` names it as the delivery metric).
+- `scripts/eval/eval-e2e-delivery.py` scores a plan, not delivered code (`.project-toolkit/architecture/ADR-078-autoplan-orchestrator-router-boundary.md:268` names it as the delivery metric).
 
 What does not exist, in the paths searched above: an eval that scores the plugin's review, push or PR work as delivered work in a real tool session. Issue #7877 ("let the skill harness run arms with tools and a fixture workspace") touches the gap. Until a counter-metric runs, a pass on this bar is a pass on bug-fix tasks only, and the report must say so in its first paragraph. Whether a guardrail is required for a pass is an owner input.
 
@@ -271,7 +271,7 @@ This is the single list of decisions only the owner can make. The three specs re
 | OI-11 | Hook channel | May the shipped `UserPromptSubmit` hook carry a one-line activation hint? | Decide after the description channel is tried. ADR-130 records a preference for skills over hooks for rules, not for a one-line hint. | Activation channels beyond descriptions |
 | OI-12 | Passive-context budget | A budget in tokens per turn or as R at equal outcome | R at most 1.25, the same as OI-1, so there is one cost bound. | Epic 2 kill rule |
 | OI-13 | Model-invocation opt-outs | Which skills may set `disable-model-invocation: true` (with the catalog thread) | None until the decomposition shows the gain; home use shows the top skills are model-initiated. | Opt-out items in Next |
-| OI-14 | User-invoked path | If activation cannot be fixed, may coding skills become user-invoked, and is that an ADR-078 change | Decide only if the epic 1 kill rule fires. It changes the claim at ADR-078:44. | Later stage |
+| OI-14 | User-invoked path | If activation cannot be fixed, may coding skills become user-invoked, and is that an ADR-078 change | Decide only if the epic 1 kill rule fires. It changes the claim at ADR-078:46. | Later stage |
 | OI-15 | Eval assets and owners | Move the runner scripts and the benchmark evidence into the repository; name owners for the harness, the activation probe and the decomposition | Move them in with the harness work, so a contributor can rerun the arms. | Harness build, reruns by others |
 | OI-16 | Target installer | Which models, interactive or headless, alone or in an organizational rollout | Sonnet-class, headless, as measured, until a population measure exists. | Scope of Later stage |
 
