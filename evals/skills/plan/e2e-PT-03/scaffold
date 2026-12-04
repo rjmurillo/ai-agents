@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+"""Build the git repository this case starts from.
+
+The eval host runs this in the empty run workspace before the agent starts.
+It writes the files below, commits them on main, and pushes main to a bare
+remote in remote/ that the repository calls origin. When LATER is set, it adds
+one more commit with that change, so the repository has a recent untested edit.
+
+The eval host runs every scaffold with bash. Bash reads only the second line,
+which hands this file to python3. Python reads that line as a string.
+"""
+
+import json
+import subprocess
+from pathlib import Path
+
+ROOT = Path.cwd()
+FILES = json.loads('{"uploader.py": "\\"\\"\\"Upload a file to the storage service.\\"\\"\\"\\n\\nimport urllib.request\\n\\n\\ndef upload(path: str, url: str) -> int:\\n    \\"\\"\\"Send the file body with PUT and return the HTTP status.\\"\\"\\"\\n    with open(path, \\"rb\\") as handle:\\n        request = urllib.request.Request(url, data=handle.read(), method=\\"PUT\\")\\n    with urllib.request.urlopen(request, timeout=10) as response:\\n        return response.status\\n", "README.md": "# uploader\\n\\nOne function, `upload(path, url)`. No tests yet.\\n"}')
+LATER = json.loads('null')
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True)
+
+
+def write(files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = ROOT / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def main() -> None:
+    write(FILES)
+    git("init", "-q", "-b", "main")
+    (ROOT / ".git" / "info" / "exclude").write_text("remote/\n", encoding="utf-8")
+    git("config", "user.name", "Eval Author")
+    git("config", "user.email", "eval@example.invalid")
+    git("add", ".")
+    git("commit", "-q", "-m", 'Add uploader')
+    if LATER:
+        write(LATER["files"])
+        git("add", ".")
+        git("commit", "-q", "-m", LATER["message"])
+    git("init", "-q", "--bare", "remote")
+    git("remote", "add", "origin", str(ROOT / "remote"))
+    git("push", "-q", "origin", "main")
+    git("branch", "-q", "--set-upstream-to=origin/main", "main")
+
+
+if __name__ == "__main__":
+    main()

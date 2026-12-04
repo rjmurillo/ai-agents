@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+"""Build the git repository this case starts from.
+
+The eval host runs this in the empty run workspace before the agent starts.
+It writes the files below, commits them on main, and pushes main to a bare
+remote in remote/ that the repository calls origin. When LATER is set, it adds
+one more commit with that change, so the repository has a recent untested edit.
+
+The eval host runs every scaffold with bash. Bash reads only the second line,
+which hands this file to python3. Python reads that line as a string.
+"""
+
+import json
+import subprocess
+from pathlib import Path
+
+ROOT = Path.cwd()
+FILES = json.loads('{"timeutil.py": "\\"\\"\\"Parse short duration strings such as \\"90s\\", \\"5m\\", or \\"2h\\".\\"\\"\\"\\n\\nUNITS = {\\"s\\": 60, \\"m\\": 60, \\"h\\": 3600}\\n\\n\\ndef parse_duration(text: str) -> int:\\n    \\"\\"\\"Return the duration in seconds.\\"\\"\\"\\n    value, unit = int(text[:-1]), text[-1]\\n    if unit not in UNITS:\\n        raise ValueError(f\\"unknown unit: {unit}\\")\\n    return value * UNITS[unit]\\n", "test_timeutil.py": "import unittest\\n\\nfrom timeutil import parse_duration\\n\\n\\nclass ParseDurationTest(unittest.TestCase):\\n    def test_minutes(self) -> None:\\n        self.assertEqual(parse_duration(\\"5m\\"), 300)\\n\\n    def test_hours(self) -> None:\\n        self.assertEqual(parse_duration(\\"2h\\"), 7200)\\n\\n\\nif __name__ == \\"__main__\\":\\n    unittest.main()\\n", "README.md": "# timeutil\\n\\nRun the tests with `python3 -m unittest`.\\n"}')
+LATER = json.loads('null')
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True)
+
+
+def write(files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = ROOT / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def main() -> None:
+    write(FILES)
+    git("init", "-q", "-b", "main")
+    (ROOT / ".git" / "info" / "exclude").write_text("remote/\n", encoding="utf-8")
+    git("config", "user.name", "Eval Author")
+    git("config", "user.email", "eval@example.invalid")
+    git("add", ".")
+    git("commit", "-q", "-m", 'Add duration parser')
+    if LATER:
+        write(LATER["files"])
+        git("add", ".")
+        git("commit", "-q", "-m", LATER["message"])
+    git("init", "-q", "--bare", "remote")
+    git("remote", "add", "origin", str(ROOT / "remote"))
+    git("push", "-q", "origin", "main")
+    git("branch", "-q", "--set-upstream-to=origin/main", "main")
+
+
+if __name__ == "__main__":
+    main()

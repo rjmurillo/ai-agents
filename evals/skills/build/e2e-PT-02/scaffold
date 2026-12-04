@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+"""Build the git repository this case starts from.
+
+The eval host runs this in the empty run workspace before the agent starts.
+It writes the files below, commits them on main, and pushes main to a bare
+remote in remote/ that the repository calls origin. When LATER is set, it adds
+one more commit with that change, so the repository has a recent untested edit.
+
+The eval host runs every scaffold with bash. Bash reads only the second line,
+which hands this file to python3. Python reads that line as a string.
+"""
+
+import json
+import subprocess
+from pathlib import Path
+
+ROOT = Path.cwd()
+FILES = json.loads('{"report.py": "\\"\\"\\"Print expense totals per category from a CSV file.\\"\\"\\"\\n\\nimport argparse\\nimport csv\\n\\n\\ndef totals(path: str) -> dict[str, float]:\\n    sums: dict[str, float] = {}\\n    with open(path, newline=\\"\\", encoding=\\"utf-8\\") as handle:\\n        for row in csv.DictReader(handle):\\n            sums[row[\\"category\\"]] = sums.get(row[\\"category\\"], 0.0) + float(row[\\"amount\\"])\\n    return sums\\n\\n\\ndef main(argv: list[str] | None = None) -> None:\\n    parser = argparse.ArgumentParser()\\n    parser.add_argument(\\"csv_path\\")\\n    args = parser.parse_args(argv)\\n    for category, amount in sorted(totals(args.csv_path).items()):\\n        print(f\\"{category:<12}{amount:>10.2f}\\")\\n\\n\\nif __name__ == \\"__main__\\":\\n    main()\\n", "test_report.py": "import tempfile\\nimport unittest\\nfrom pathlib import Path\\n\\nfrom report import totals\\n\\n\\nclass TotalsTest(unittest.TestCase):\\n    def test_sums_by_category(self) -> None:\\n        with tempfile.TemporaryDirectory() as tmp:\\n            path = Path(tmp) / \\"e.csv\\"\\n            path.write_text(\\"category,amount\\\\nfood,2.5\\\\nfood,1.5\\\\nrent,10\\\\n\\", encoding=\\"utf-8\\")\\n            self.assertEqual(totals(str(path)), {\\"food\\": 4.0, \\"rent\\": 10.0})\\n\\n\\nif __name__ == \\"__main__\\":\\n    unittest.main()\\n", "README.md": "# report\\n\\nRun the tests with `python3 -m unittest`.\\n"}')
+LATER = json.loads('null')
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True)
+
+
+def write(files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = ROOT / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def main() -> None:
+    write(FILES)
+    git("init", "-q", "-b", "main")
+    (ROOT / ".git" / "info" / "exclude").write_text("remote/\n", encoding="utf-8")
+    git("config", "user.name", "Eval Author")
+    git("config", "user.email", "eval@example.invalid")
+    git("add", ".")
+    git("commit", "-q", "-m", 'Add expense report')
+    if LATER:
+        write(LATER["files"])
+        git("add", ".")
+        git("commit", "-q", "-m", LATER["message"])
+    git("init", "-q", "--bare", "remote")
+    git("remote", "add", "origin", str(ROOT / "remote"))
+    git("push", "-q", "origin", "main")
+    git("branch", "-q", "--set-upstream-to=origin/main", "main")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+"""Build the git repository this case starts from.
+
+The eval host runs this in the empty run workspace before the agent starts.
+It writes the files below, commits them on main, and pushes main to a bare
+remote in remote/ that the repository calls origin. When LATER is set, it adds
+one more commit with that change, so the repository has a recent untested edit.
+
+The eval host runs every scaffold with bash. Bash reads only the second line,
+which hands this file to python3. Python reads that line as a string.
+"""
+
+import json
+import subprocess
+from pathlib import Path
+
+ROOT = Path.cwd()
+FILES = json.loads('{"cache.py": "\\"\\"\\"A small in-memory cache.\\"\\"\\"\\n\\n\\nclass Cache:\\n    def __init__(self) -> None:\\n        self._items: dict[str, object] = {}\\n\\n    def get(self, key: str) -> object | None:\\n        return self._items.get(key)\\n\\n    def set(self, key: str, value: object) -> None:\\n        self._items[key] = value\\n", "test_cache.py": "import unittest\\n\\nfrom cache import Cache\\n\\n\\nclass CacheTest(unittest.TestCase):\\n    def test_set_then_get(self) -> None:\\n        cache = Cache()\\n        cache.set(\\"a\\", 1)\\n        self.assertEqual(cache.get(\\"a\\"), 1)\\n\\n\\nif __name__ == \\"__main__\\":\\n    unittest.main()\\n", "README.md": "# cache\\n\\nRun the tests with `python3 -m unittest`.\\n"}')
+LATER = json.loads('null')
+
+
+def git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True)
+
+
+def write(files: dict[str, str]) -> None:
+    for name, text in files.items():
+        path = ROOT / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def main() -> None:
+    write(FILES)
+    git("init", "-q", "-b", "main")
+    (ROOT / ".git" / "info" / "exclude").write_text("remote/\n", encoding="utf-8")
+    git("config", "user.name", "Eval Author")
+    git("config", "user.email", "eval@example.invalid")
+    git("add", ".")
+    git("commit", "-q", "-m", 'Add in-memory cache')
+    if LATER:
+        write(LATER["files"])
+        git("add", ".")
+        git("commit", "-q", "-m", LATER["message"])
+    git("init", "-q", "--bare", "remote")
+    git("remote", "add", "origin", str(ROOT / "remote"))
+    git("push", "-q", "origin", "main")
+    git("branch", "-q", "--set-upstream-to=origin/main", "main")
+
+
+if __name__ == "__main__":
+    main()
