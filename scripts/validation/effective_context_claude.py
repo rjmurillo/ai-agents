@@ -313,8 +313,8 @@ def resolve_claude(
 ) -> tuple[list[LoadedFile], list[ImportProblem]]:
     """Return the files Claude Code loads for ``target``, and any problems.
 
-    Root: ``CLAUDE.md`` and ``.claude/CLAUDE.md`` at the repo root, plus their
-    ``@`` imports. Nested: ``CLAUDE.md`` in each directory strictly below the
+    Root: ``AGENTS.md`` and ``.claude/AGENTS.md`` at the repo root, plus their
+    ``@`` imports. Nested: ``AGENTS.md`` in each directory strictly below the
     repo root down to ``base_dir``, plus imports. Scoped:
     ``.claude/rules/*.md`` whose frontmatter ``paths:`` matches ``target``, or
     that carries no ``paths:`` key at all (always loaded). User (only with
@@ -324,11 +324,11 @@ def resolve_claude(
     tilde_read = (lambda rel: _home_read(Path.home(), rel)) if include_user else None
     sink = _ImportSink(tilde_read=tilde_read)
 
-    for root_path in ("CLAUDE.md", ".claude/CLAUDE.md"):
+    for root_path in ("AGENTS.md", ".claude/AGENTS.md"):
         _add_and_walk(repo.read_bytes, root_path, "root", sink)
 
     for directory in directory_chain(base_dir):
-        _add_and_walk(repo.read_bytes, f"{directory}/CLAUDE.md", "nested", sink)
+        _add_and_walk(repo.read_bytes, f"{directory}/AGENTS.md", "nested", sink)
 
     sink.files.extend(_resolve_claude_scoped(repo, target))
 

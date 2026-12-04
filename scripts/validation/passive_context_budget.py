@@ -3,7 +3,7 @@
 """Validate passive context file token budgets.
 
 Measures and enforces token budgets for files that are always loaded into
-agent context (AGENTS.md, CLAUDE.md, memory-index). Implements the Vercel
+agent context (AGENTS.md, .claude/AGENTS.md, memory-index). Implements the Vercel
 research recommendation of <8KB compressed passive context per file.
 
 Each file has a configurable token budget. The validator estimates token
@@ -33,8 +33,7 @@ from scripts.validation.token_budget import estimate_token_count
 
 DEFAULT_BUDGETS: dict[str, int] = {
     "AGENTS.md": 2000,
-    "CLAUDE.md": 2000,
-    ".claude/CLAUDE.md": 4000,
+    ".claude/AGENTS.md": 4000,
 }
 
 

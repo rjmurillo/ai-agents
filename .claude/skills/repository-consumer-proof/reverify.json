@@ -12,7 +12,7 @@
     },
     {
       "kind": "path_exists",
-      "path": ".claude/AGENTS.md",
+      "path": ".claude/README.md",
       "id": "R3"
     },
     {

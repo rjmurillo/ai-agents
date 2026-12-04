@@ -23,4 +23,4 @@ AGENTS.md reached 3228 B (156 B over cap) as content accumulated without trackin
 
 - `AGENTS.md` -- injected per-turn; 2791 B post-fix
 - `tests/test_workspace_limits.py` -- hard cap enforcement
-- `scripts/validate_workspace_budget.py` -- second validator (also checks `.claude/CLAUDE.md`)
+- `scripts/validate_workspace_budget.py` -- second validator (also checks `.claude/AGENTS.md`)

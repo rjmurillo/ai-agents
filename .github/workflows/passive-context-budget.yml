@@ -1,6 +1,6 @@
 # Passive Context Token Budget Validation
 #
-# Validates that passive context files (AGENTS.md, CLAUDE.md) stay within
+# Validates that passive context files (AGENTS.md, .claude/AGENTS.md) stay within
 # their token budgets. Implements the Vercel research recommendation of
 # <8KB compressed passive context per file.
 #
@@ -45,8 +45,7 @@ jobs:
           filters: |
             context:
               - 'AGENTS.md'
-              - 'CLAUDE.md'
-              - '.claude/CLAUDE.md'
+              - '.claude/AGENTS.md'
             validator:
               - 'scripts/validation/passive_context_budget.py'
               - 'tests/test_validation_passive_context_budget.py'

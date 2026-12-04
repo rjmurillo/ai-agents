@@ -45,8 +45,7 @@ MODEL = "claude-sonnet-5"
 JUDGE_MODEL = "claude-opus-5-5"
 CORPUS = (
     "AGENTS.md",
-    "CLAUDE.md",
-    ".claude/CLAUDE.md",
+    ".claude/AGENTS.md",
     ".claude/rules/universal.md",
     ".claude/rules/builder-ethos.md",
     ".claude/rules/voice.md",

@@ -833,7 +833,7 @@ def main() -> int:
     parser.add_argument(
         "--claude-md-path",
         type=Path,
-        default=Path("CLAUDE.md"),
+        default=Path("AGENTS.md"),
         help="Path to CLAUDE.md (default: CLAUDE.md)",
     )
     parser.add_argument(

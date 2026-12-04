@@ -1,7 +1,7 @@
 # Skill/Passive Context Compliance
 #
 # Validates that content placement follows the skill vs passive context decision
-# framework. Runs the compliance checker script against skills and CLAUDE.md.
+# framework. Runs the compliance checker script against skills and AGENTS.md.
 #
 # Exit codes: 0 = pass, 1 = violations detected
 #
@@ -47,7 +47,7 @@ jobs:
               - 'src/claude/skills/**/SKILL.md'
               - 'src/copilot-cli/skills/**/SKILL.md'
             context:
-              - 'CLAUDE.md'
+              - '.claude/AGENTS.md'
               - 'AGENTS.md'
             validator:
               - '.claude/skills/context-optimizer/scripts/test_skill_passive_compliance.py'
@@ -90,7 +90,7 @@ jobs:
         run: |
           python3 .claude/skills/context-optimizer/scripts/test_skill_passive_compliance.py \
             --path .claude/skills \
-            --claude-md-path CLAUDE.md \
+            --claude-md-path AGENTS.md \
             --format table
 
       - name: Install skill budget dependencies

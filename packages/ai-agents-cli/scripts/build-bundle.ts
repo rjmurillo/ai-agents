@@ -5,10 +5,11 @@ import { fileURLToPath } from "node:url";
 // lib/ ships: skill scripts resolve their helpers from <root>/lib (ADR-047).
 const EXCLUDED_DIRS = new Set(["hooks", "worktrees"]);
 const EXCLUDED_FILES = new Set(["settings.json", "settings.local.json", "scheduled_tasks.lock"]);
-// Maintainer instructions for this repository. Claude Code loads .claude/CLAUDE.md
-// in every session, so shipping it would hand consumers another team's operator
-// rules. Root only: a skill's own CLAUDE.md is skill content and ships.
-const ROOT_EXCLUDED_FILES = new Set(["CLAUDE.md", "AGENTS.md"]);
+// Maintainer instructions for this repository. Claude Code loads .claude/AGENTS.md
+// in every session, and .claude/README.md is the on-demand maintainer guide, so
+// shipping either would hand consumers another team's operator rules. Root only:
+// a skill's own CLAUDE.md, AGENTS.md, or README.md is skill content and ships.
+const ROOT_EXCLUDED_FILES = new Set(["CLAUDE.md", "AGENTS.md", "README.md"]);
 const EXCLUDED_SKILLS = new Set(["github"]);
 const EXCLUDED_PATTERNS = [/__pycache__/, /\.pyc$/, /\.lock$/, /\.local\.json$/, /\.skill_pattern_cache\.json$/];
 

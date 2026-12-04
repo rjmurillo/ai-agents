@@ -7,7 +7,7 @@ Claude Code lifecycle hooks: generated output, run by the harness, mirrored in p
 ## Matters
 
 - Generated from `templates/hooks/`; edit the template, not this tree. Render map: `templates/AGENTS.md`. The `hooks` row's `repo_only` entries render here directly.
-- Hand-maintained exceptions: `AGENTS.md`, five `CLAUDE.md`, `PostToolUse/README.md`.
+- Hand-maintained exceptions: `AGENTS.md`, `PostToolUse/README.md`.
 - `.claude/settings.json` groups only `SessionStart`; `UserPromptSubmit`, `Stop`, `SessionEnd`, `PreCompact` register directly.
 - `hooks.json` links to `src/claude/hooks/hooks.json`: advisory Stop group, `UserPromptSubmit` recall group. Live: `.claude/settings.json`.
 - `PreToolUse`/`PostToolUse` ship no Python hook, only a bootstrap helper.
@@ -28,7 +28,6 @@ Claude Code lifecycle hooks: generated output, run by the harness, mirrored in p
 ## Skip
 
 - `PostToolUse/README.md`: authoring template for a class with zero scripts; its hook is ADR-097-retired.
-- Four `CLAUDE.md`: claude-mem stubs, no real content; only `PreCompact/CLAUDE.md` has content (stale, see below).
 
 ## Constraints
 
@@ -43,13 +42,13 @@ Claude Code lifecycle hooks: generated output, run by the harness, mirrored in p
 ## Dangerous assumptions
 
 - `PreToolUse/_bootstrap.py` looks dead. The Copilot dispatcher generator copies this exact path into every generated event directory and reads its bytes as the clean-safe signature; deleting it fails two test modules.
-- `PreCompact/CLAUDE.md` reads as a claude-mem stub. Hand-authored and stale: it describes an on-disk checkpoint write `invoke_compact_checkpoint.py` no longer makes (ADR-082, issue #3217). Sole output is a resume-context string on stdout.
+- `PreCompact/invoke_compact_checkpoint.py` makes no on-disk checkpoint write (ADR-082, issue #3217). Sole output is a resume-context string on stdout.
 - "Fail-open means uninstrumented": false for 2 of 6 invokers. `invoke_context_loader.py`/`invoke_checkout_freshness_check.py` append a best-effort audit line under `.project-toolkit/.hook-state/` even when degraded. The 4 importing `hook_utilities` call `skip_if_consumer_repo()` first, which reads the git origin remote, not `.agents/` presence.
 
 ## Dependencies
 
 - Copilot mirror `src/copilot-cli/hooks/` renders from `src/claude/hooks/hooks.json` + `src/claude/hooks/`, not from settings, then binplaces to `.github/hooks/`, of which only `*.json` reaches Copilot CLI cloud. Both hold only an empty `hooks.json`; a settings-template registration reaches neither. `build/AGENTS.md` owns generator order (lib renders before hooks).
-- `.claude/lib/` sibling: `hook_utilities/` there is a link into `src/claude/lib/`, never edited through it (`.claude/AGENTS.md` owns that split). Only `invoke_dispatch_claude.py` imports `claude_hook_dispatch.py`, which pulls `claude_hook_protocol.py`. `hook_utilities`: 4 of 6 invokers; `UserPromptSubmit`/`SessionEnd` import neither.
+- `.claude/lib/` sibling: `hook_utilities/` there is a link into `src/claude/lib/`, never edited through it (`.claude/README.md` owns that split). Only `invoke_dispatch_claude.py` imports `claude_hook_dispatch.py`, which pulls `claude_hook_protocol.py`. `hook_utilities`: 4 of 6 invokers; `UserPromptSubmit`/`SessionEnd` import neither.
 - Gates upstream: a PR-only hook-contract check on `dispatch_groups.json` and exit codes; an installed-plugin hook guard, CI-only and never local, materializing the Copilot mirror, not this tree; pre-push, only lefthook's `hook-anchoring-e2e` globs here. `python-type-check` excludes this tree; the unglobbed pre-PR job still type-checks every changed `.py`.
 
 ## Architecture

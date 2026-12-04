@@ -54,8 +54,8 @@ def _load_generated_ceilings(path: Path) -> types.ModuleType:
 
 def _build_small_tree(tmp_path: Path) -> None:
     _init_git_repo(tmp_path)
-    _write(tmp_path, "CLAUDE.md", "root\n")
-    _write(tmp_path, "a/CLAUDE.md", "nested\n")
+    _write(tmp_path, "AGENTS.md", "root\n")
+    _write(tmp_path, "a/AGENTS.md", "nested\n")
     (tmp_path / "a" / "b").mkdir(parents=True)
     (tmp_path / "a" / "b" / "target.py").write_text("x = 1\n", encoding="utf-8")
     _commit_all(tmp_path, "v1")

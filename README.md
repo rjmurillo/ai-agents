@@ -466,8 +466,7 @@ ai-agents/
 ├── .claude-plugin/          # Claude Code marketplace manifest
 ├── .github/plugin/          # GitHub Copilot CLI marketplace manifest
 ├── .github/copilot-instructions.md  # GitHub Copilot instructions
-├── CLAUDE.md                        # Claude Code instructions
-└── AGENTS.md                        # Detailed usage guide
+└── AGENTS.md                        # Agent instructions (Claude Code reads it)
 ```
 
 ---
@@ -567,7 +566,6 @@ This project uses a **template-based generation system**. To modify agents:
 | [docs/project-structure.md](docs/project-structure.md) | Annotated repo layout (what to edit vs generated) |
 | [AGENTS.md](AGENTS.md) | Comprehensive usage guide |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Contribution guidelines and agent development |
-| [CLAUDE.md](CLAUDE.md) | Claude Code integration |
 | [copilot-instructions.md](.github/copilot-instructions.md) | GitHub Copilot integration |
 | [docs/workflow-commands.md](docs/workflow-commands.md) | Lifecycle commands (/spec, /plan, /build, /test, /review, /ship) |
 | [docs/when-to-use.md](docs/when-to-use.md) | Fitness guide: which lifecycle phases fit which task shapes, and when the full lifecycle is overkill |

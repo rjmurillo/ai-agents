@@ -1,6 +1,6 @@
 ---
 name: ai-agents-portability-campaign
-description: "Execute cross-harness hook changes for Claude Code and Copilot CLI with the official contract, probes, and runtime tests. Use for `run the portability campaign`, `port hooks to a new harness`, or `new copilot cli release, recheck the contract`. Do NOT use for fact lookup (use `agent-harness-reference`) or release generation (use `ai-agents-generation-and-release`)."
+description: "Port hooks across Claude Code and Copilot CLI. Use for `run the portability campaign`. Do NOT use for facts (use agent-harness-reference) or npm releases (use ai-agents-generation-and-release)."
 version: 1.1.0
 license: Apache-2.0
 metadata:
