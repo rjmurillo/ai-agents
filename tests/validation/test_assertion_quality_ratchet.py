@@ -27,11 +27,15 @@ def _offenders(source: str) -> dict[str, list[str]]:
             ratchet.NO_ASSERTION,
             [],
         ),
-        ("def test_a():\n    check_output(run())\n", ratchet.NO_ASSERTION, []),
+        ("def test_a():\n    check_state(run())\n", ratchet.NO_ASSERTION, []),
+        ("def test_a():\n    subprocess.check_output(['x'])\n", ratchet.NO_ASSERTION, ["test_a"]),
+        ("def test_a():\n    pytest.fail('x')\n", ratchet.NO_ASSERTION, []),
         ("def helper():\n    run()\n", ratchet.NO_ASSERTION, []),
         ("def test_a():\n    assert True\n", ratchet.LITERAL_ASSERTION, ["test_a"]),
         ("def test_a():\n    assert 'x' in ('x', 'y')\n", ratchet.LITERAL_ASSERTION, ["test_a"]),
         ("def test_a():\n    assert not None\n", ratchet.LITERAL_ASSERTION, ["test_a"]),
+        ("def test_a():\n    assert 1 + 1 == 2\n", ratchet.LITERAL_ASSERTION, ["test_a"]),
+        ("class Helper:\n    def test_a(self):\n        run()\n", ratchet.NO_ASSERTION, []),
         ("def test_a():\n    assert run() == 'x'\n", ratchet.LITERAL_ASSERTION, []),
         (
             "def test_a(m):\n    run(m)\n    m.assert_called_once_with(1)\n",
@@ -54,10 +58,14 @@ def _offenders(source: str) -> dict[str, list[str]]:
         "assert-statement",
         "raises-context",
         "assertion-helper",
+        "subprocess-check-output-is-not-an-assertion",
+        "pytest-fail",
         "non-test-function",
         "assert-true",
         "literal-membership",
         "literal-unary",
+        "literal-arithmetic",
+        "helper-class-is-not-walked",
         "real-comparison",
         "only-mock-call",
         "mock-call-and-assert",
@@ -75,6 +83,19 @@ def test_a_copy_in_the_same_scope_is_a_duplicate() -> None:
 
     def test_b():
         assert run() == 1
+    """
+    assert _offenders(source)[ratchet.DUPLICATE_BODY] == ["test_b (copy of test_a)"]
+
+
+def test_a_copy_that_differs_only_in_its_docstring_is_a_duplicate() -> None:
+    source = """
+    def test_a():
+        \"\"\"The empty case.\"\"\"
+        assert run("") == 1
+
+    def test_b():
+        \"\"\"The None case.\"\"\"
+        assert run("") == 1
     """
     assert _offenders(source)[ratchet.DUPLICATE_BODY] == ["test_b (copy of test_a)"]
 
@@ -150,10 +171,6 @@ def test_an_unparsable_module_returns_none_not_zero(
     assert ratchet.current_count(repo) is None
 
 
-def test_the_ratchet_passes_on_the_real_repository() -> None:
-    assert ratchet.main(["--base-ref", "HEAD", "--repo-root", str(REPO_ROOT)]) == ratchet.EXIT_OK
-
-
 def test_a_failed_git_listing_returns_none_not_zero(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ratchet, "tracked_files", lambda _root, _globs: None)
 
@@ -166,3 +183,36 @@ def test_main_exits_external_when_a_test_module_cannot_be_parsed(
     repo = _tracked_repo(tmp_path, monkeypatch, {"tests/test_bad.py": "def test_a(:\n"})
 
     assert ratchet.main(["--report", "--repo-root", str(repo)]) == ratchet.EXIT_EXTERNAL
+
+
+def test_an_empty_listing_returns_none_not_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ratchet, "tracked_files", lambda _root, _globs: [])
+
+    assert ratchet.current_count(REPO_ROOT) is None
+
+
+def test_the_lister_puts_changed_files_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _tracked_repo(
+        tmp_path,
+        monkeypatch,
+        {
+            "tests/test_a.py": "def test_x():\n    run()\n",
+            "tests/test_b.py": "def test_y():\n    run()\n",
+        },
+    )
+
+    lines = ratchet.list_violations(repo, frozenset({"tests/test_b.py"}))
+
+    assert lines == [
+        "test-no-assertion tests/test_b.py:1:test_y",
+        "test-no-assertion tests/test_a.py:1:test_x",
+    ]
+
+
+def test_a_moved_offender_keeps_its_identity() -> None:
+    before = ratchet.violation_identity("test-no-assertion tests/test_a.py:10:TestA.test_x")
+    after = ratchet.violation_identity("test-no-assertion tests/test_a.py:42:TestA.test_x")
+
+    assert before == after == "test-no-assertion tests/test_a.py:TestA.test_x"

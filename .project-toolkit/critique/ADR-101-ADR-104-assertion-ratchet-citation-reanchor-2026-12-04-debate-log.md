@@ -8,7 +8,7 @@
 - **Scope**: line-number citations into `.github/workflows/pytest.yml` in `ADR-101-enforcement-planes.md` and `ADR-104-gate-tier-placement-and-budgets.md`, plus one in `tests/validation/test_check_push_lock_before_commit.py`.
 - **Panel**: reduced panel, architect and critic. The edit changes no executable enforcement. Each seat ran as a separate agent with a read-only brief.
 
-The branch adds one five-line step, `Run assertion quality ratchet (whole tree)`, to the `count-ratchet-guard` job at `pytest.yml:262-266`. Every later line moves down by five. The edit adds five to each citation that was correct on `origin/main` and points below line 261. It changes no decision, status, requirement, or enforcement rule.
+The branch adds one five-line step, `Run assertion quality ratchet (whole tree)`, to the `count-ratchet-guard` job: a blank line, two comment lines, `name`, and `run` at `pytest.yml:261-265`. Every later line moves down by five. The edit adds five to each citation that was correct on `origin/main` and points below line 260. It changes no decision, status, requirement, or enforcement rule.
 
 ## Round 1
 
@@ -37,6 +37,10 @@ Each critic finding was checked against `origin/main` (`git show origin/main:.gi
 - ADR-101:427-428 `718-731`: already stale on main (718 is `env:`). Not changed, same reason.
 
 Both seats accept the round 2 tree: every citation that was correct on `origin/main` is still correct, and the stale ones are no worse.
+
+## Note on citation form
+
+Line-number citations into a workflow move on every insertion above them, and three of the citations in ADR-101 had already drifted on `origin/main`. A symbol anchor (job or step name) would not drift. This edit keeps the line-number form that both ADRs use and does not change the citation convention; the three stale citations are listed in the pull request body for a separate fix.
 
 ## Decision
 

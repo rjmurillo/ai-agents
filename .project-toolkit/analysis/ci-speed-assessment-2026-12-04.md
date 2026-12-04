@@ -30,27 +30,27 @@ Source: JUnit artifacts of main run 47361665732, commit `a8f2b1bbc`, 2026-12-04.
 
 ### Root cause 1: every split leg collected the whole pool
 
-On run 47361665732 (2026-12-04), split-5 printed its partition line at 15:10:25 and started its first test at 15:13:10. Its pytest session took 525 s, so 162 s (31%) went to collection. Each of the 4 xdist workers on each of the 6 legs imported and collected all 84,993 pool tests, then `scripts/ci/pytest_module_split.py` deselected five sixths of them.
+On run 47361665732 (2026-12-04), split-5 printed its partition line at 15:10:25 and started its first test at 15:13:10. Its pytest session took 525 s, so 162 s (31%) went to collection. Each of the 4 xdist workers on each of the 6 legs imported and collected the whole pool, then `scripts/ci/pytest_module_split.py` deselected five sixths of it. (A local `--collect-only` of the pool at `49eef33d6` lists 84,993 tests; the 84,963 above are the tests that ran at `a8f2b1bbc`.)
 
-Surgical fix: skip another leg's test files in `pytest_ignore_collect`, before import. Shipped on branch `perf/pytest-split-collect-own-modules`.
+Surgical fix: skip another leg's test files in `pytest_ignore_collect`, before import. It is on branch `perf/pytest-split-collect-own-modules`, in review. A local `--collect-only` of group 5 with the merged CI durations map took 23.9 s before and 12.2 s after (2026-12-04). If CI scales the same way, collection falls from 162 s to about 83 s per leg; the pull request run gives the measured figure.
 
 ### Root cause 2: no check on what a test proves
 
-Source: AST scan of `tests/` at commit `49eef33d6`, 2026-12-04, 53,585 test functions in 2,825 modules.
+Source: `uv run python scripts/ci/assertion_quality_ratchet.py --report` over `tests/` at commit `49eef33d6`, 2026-12-04, 53,585 test functions in 2,825 modules.
 
-| Shape | Count |
-|---|---|
-| No assertion and no assertion helper | 437 |
-| Assert on literals only | 0 |
-| Only `Mock.assert_called*` checks | 16 |
-| Same body, decorators, and arguments as a test in the same scope | 14 |
+| Shape | Count at `49eef33d6` | After this change |
+|---|---|---|
+| No assertion and no assertion call | 451 | 451 |
+| Assert on literals only | 0 | 0 |
+| Only `Mock.assert_called*` checks | 16 | 16 |
+| Same body (docstring excluded), decorators, and arguments as a test in the same scope | 23 | 9 |
 
-Surgical fix: `scripts/ci/assertion_quality_ratchet.py` counts each shape and blocks growth in the required `Check whole-tree count ratchets (blocking)` job. The 14 duplicate copies are deleted. Serial branch coverage of the 12 changed files was identical before and after: 45,650 arcs, 0 lost.
+Surgical fix: `scripts/ci/assertion_quality_ratchet.py` counts each shape and blocks growth in the required `Check whole-tree count ratchets (blocking)` job. The 14 copies whose body and docstring both matched are deleted. Proof: the 12 changed test files ran serially, at `49eef33d6` and on this branch, with `pytest -p no:randomly -p no:xdist --cov --cov-branch`, and the two coverage databases have identical arc sets over the measured source (`.claude`, `src/claude`, `scripts`): 45,650 arcs, 0 lost, 0 gained. The 9 copies that differ only in their docstring stay counted: several carry a name that claims a case their body does not test, and one may depend on test order.
 
 ## What 100x can mean here
 
 - **Required CI, hosted runners.** Queue, checkout, and setup cost 45 to 105 s per job before any work. The floor for `Python Tests` is about 2 min against 11.0 min now, so about 5x is the ceiling without self-hosted runners or a warm cache of the environment.
-- **Local feedback loop.** `.project-toolkit/analysis/testmon-prepush-measurements.md` records a cold pre-push run of 575 s and a warm testmon run of 7.3 s: 79x. Test selection already gives the 100x class on a workstation.
+- **Local feedback loop.** `.project-toolkit/analysis/testmon-prepush-measurements.md` records a cold lefthook pre-push run of 575 s and a warm one of 7.78 s with nothing changed: 74x. That is the ceiling for an unchanged tree, not a typical push. Test selection already gives the 100x class on a workstation.
 - **CI selection.** ADR-101 removed CI test selection on 2026-10-08 (PR #6241): a selector that the pull request can edit can let it skip the tests that would catch it. The owner chose to keep full partitions as the merge gate and add selection only as advisory PR feedback (decision D2, 2026-12-04).
 
 ## Plan of action
@@ -58,11 +58,11 @@ Surgical fix: `scripts/ci/assertion_quality_ratchet.py` counts each shape and bl
 Do now:
 
 1. Assertion quality ratchet and duplicate deletion. This PR.
-2. Collect only each leg's modules (root cause 1). Expected: about 130 s less per split leg.
+2. Collect only each leg's modules (root cause 1). Estimate from the local measurement above: about 80 s less per split leg.
 3. Advisory testmon job on pull requests. It restores the main testmon database and runs only affected tests, as a fast signal. It is not a required check (D2).
 
 Later:
 
 4. Slow-test surgery. The five tests above cost 471 s. Each repeats a whole-tree scan that a count ratchet or a CI step already runs. Replace each with a small fixture tree, or move it to the push-to-main run.
 5. Workflow consolidation. 35 workflows per PR each pay queue, checkout, and setup. Merge the path-filtered validators that only run Python scripts into one job: 91 runner-minutes per PR is mostly fixed cost.
-6. Work down the 437 no-assertion tests. Each one either gets an assertion on behavior or is deleted with a coverage diff that shows no lost arc.
+6. Work down the 451 no-assertion tests and the 9 docstring-only duplicates. Each one either gets an assertion on behavior or is deleted with a coverage diff that shows no lost arc.

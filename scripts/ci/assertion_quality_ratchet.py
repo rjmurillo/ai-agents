@@ -5,10 +5,12 @@ Static AST scan of tracked test modules under ``tests/``. It counts four
 shapes of test that cost CI time and prove nothing new:
 
 ``test-no-assertion``
-    A test function with no ``assert`` statement and no call whose name
-    contains an assertion word (``assert``, ``raises``, ``warns``, ``fail``,
-    ``expect``, ``check``, ``verify``). Some are deliberate "does not raise"
-    tests, so this count only blocks growth.
+    A test function with no ``assert`` statement and no assertion call. An
+    assertion call is one whose name, leading underscores dropped, starts with
+    ``assert``, ``check``, ``verify``, or ``expect`` (but is not the
+    ``subprocess`` helper ``check_output`` or ``check_call``), or is ``raises``,
+    ``warns``, ``fail``, ``approx``, or ``deprecated_call``. Some are deliberate
+    "does not raise" tests, so this count only blocks growth.
 ``test-literal-assertion``
     An ``assert`` whose expression uses literals only, such as
     ``assert True`` or ``assert "a" in "abc"``. It cannot fail for a reason
@@ -19,14 +21,24 @@ shapes of test that cost CI time and prove nothing new:
     and not what the code returns or changes, so it mirrors the
     implementation.
 ``test-duplicate-body``
-    A test with the same body, decorators, and arguments as an earlier test
-    in the same scope (same module, same class). Both bind the same names,
-    so the copy runs the same code with the same inputs. Tests in different
+    A test with the same body (docstring excluded), decorators, and arguments
+    as an earlier test in the same scope (same module, same class). Both bind
+    the same names, so the copy runs the same code with the same inputs. Tests in different
     modules or classes are not compared, because the same text can bind
     different imports or class attributes there.
 
 Each rule is a separate count, and no count can grow past its value at the
-merge base. Stdlib only: this runs by path in CI.
+merge base. A change that fixes one offender may add one under the same rule;
+it cannot trade one rule's offender for another's. On a regression the run
+lists the offenders, the branch's changed files first. Stdlib only: this runs by path in CI.
+
+Failure modes. The scan is static, so it can miss and it can over-count. A
+helper named like an assertion (``check_state``) counts as one, so a test that
+calls it and asserts nothing is not flagged: the no-assertion count is a lower
+bound. Tests in ``*_test.py`` files, outside ``tests/``, or defined inside an
+``if`` or ``try`` block are not scanned. Two tests with the same body can still
+differ through a fixture that reads the test name. The ratchet only blocks
+growth, so a miss lets a weak test in and never blocks a good one.
 
 Exit codes (AGENTS.md contract):
     0 - ok (no count grew, or bootstrap)
@@ -66,6 +78,7 @@ __all__ = [
     "NO_ASSERTION",
     "RULES",
     "current_count",
+    "list_violations",
     "main",
     "scan",
     "scan_source",
@@ -80,7 +93,9 @@ DUPLICATE_BODY = "test-duplicate-body"
 RULES = (NO_ASSERTION, LITERAL_ASSERTION, MOCK_CALL_ONLY, DUPLICATE_BODY)
 
 _TEST_GLOBS = ("tests/**/test_*.py", "tests/test_*.py")
-_ASSERTION_WORDS = ("assert", "raises", "warns", "fail", "expect", "check", "verify")
+_ASSERTION_PREFIXES = ("assert", "check", "verify", "expect")
+_ASSERTION_NAMES = frozenset({"raises", "warns", "fail", "approx", "deprecated_call"})
+_NOT_ASSERTIONS = frozenset({"check_output", "check_call"})
 _MOCK_ASSERT_PREFIXES = (
     "assert_called",
     "assert_not_called",
@@ -116,6 +131,8 @@ def _literal_parts(node: ast.expr) -> list[ast.expr] | None:
             return parts
         case ast.UnaryOp(operand=operand):
             return [operand]
+        case ast.BinOp(left=left, right=right):
+            return [left, right]
         case ast.Compare(left=left, comparators=comparators):
             return [left, *comparators]
         case ast.BoolOp(values=values):
@@ -132,7 +149,10 @@ def _is_literal(node: ast.expr) -> bool:
 
 
 def _tests_in_scope(body: list[ast.stmt]) -> Iterator[tuple[str, _FunctionNode]]:
-    """Yield (scope, test) pairs for module-level and class-level tests.
+    """Yield (scope, test) pairs for module-level tests and tests in ``Test*`` classes.
+
+    Only ``Test*`` classes are walked, as ``python_classes`` in pyproject.toml
+    collects; a helper class with ``test_*`` methods is not a test.
 
     Yields:
         The dotted class scope (empty at module level) and the test node.
@@ -142,13 +162,23 @@ def _tests_in_scope(body: list[ast.stmt]) -> Iterator[tuple[str, _FunctionNode]]
             "test"
         ):
             yield "", node
-        elif isinstance(node, ast.ClassDef):
+        elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
             for scope, test in _tests_in_scope(node.body):
                 yield f"{node.name}.{scope}", test
 
 
+def _is_assertion_call(name: str) -> bool:
+    bare = name.lstrip("_").lower()
+    if bare in _NOT_ASSERTIONS:
+        return False
+    return bare.startswith(_ASSERTION_PREFIXES) or bare in _ASSERTION_NAMES
+
+
 def _fingerprint(test: _FunctionNode) -> str:
-    parts = [ast.dump(statement) for statement in test.body]
+    body = test.body
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]
+    parts = [ast.dump(statement) for statement in body]
     parts += [ast.dump(decorator) for decorator in test.decorator_list]
     parts.append(ast.dump(test.args))
     return "\n".join(parts)
@@ -167,9 +197,7 @@ def scan_source(source: str) -> dict[str, list[tuple[int, str]]]:
         nodes = list(ast.walk(test))
         asserts = [node for node in nodes if isinstance(node, ast.Assert)]
         call_names = [_call_name(node) for node in nodes if isinstance(node, ast.Call)]
-        assertion_calls = [
-            name for name in call_names if any(word in name.lower() for word in _ASSERTION_WORDS)
-        ]
+        assertion_calls = [name for name in call_names if _is_assertion_call(name)]
         mock_calls = [name for name in assertion_calls if name.startswith(_MOCK_ASSERT_PREFIXES)]
         label = f"{scope}{test.name}"
         if not asserts and not assertion_calls:
@@ -197,7 +225,9 @@ def scan(repo_root: Path) -> dict[str, list[str]] | None:
         The offenders per rule, or None when git or a file read failed.
     """
     files = tracked_files(repo_root, _TEST_GLOBS)
-    if files is None:
+    if not files:
+        # None, or an empty listing: a pathspec that matches nothing must not
+        # read as a clean tree.
         return None
     result: dict[str, list[str]] = {rule: [] for rule in RULES}
     for path_str in sorted(set(files)):
@@ -220,6 +250,32 @@ def current_count(repo_root: Path) -> RuleCounts | None:
     """
     offenders = scan(repo_root)
     return {rule: len(found) for rule, found in offenders.items()} if offenders else None
+
+
+def list_violations(repo_root: Path, priority_paths: frozenset[str]) -> list[str] | None:
+    """One ``rule path:line:test`` line per offender, the branch's changed files first.
+
+    Returns:
+        The offender lines, or None when the scan failed.
+    """
+    offenders = scan(repo_root)
+    if not offenders:
+        return None
+    lines = [f"{rule} {where}" for rule, found in offenders.items() for where in found]
+    return sorted(
+        lines, key=lambda line: line.split(" ", 1)[1].split(":", 1)[0] not in priority_paths
+    )
+
+
+def violation_identity(line: str) -> str:
+    """The line without its line number, so a test that only moved is not new.
+
+    Returns:
+        ``rule path:test`` for a ``rule path:line:test`` line.
+    """
+    rule, _, where = line.partition(" ")
+    path, _, rest = where.partition(":")
+    return f"{rule} {path}:{rest.partition(':')[2]}"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -248,6 +304,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "Run with --report to list offenders."
         ),
         introduced_by=_SCRIPT,
+        lister=list_violations,
+        identity=violation_identity,
     )
 
 
