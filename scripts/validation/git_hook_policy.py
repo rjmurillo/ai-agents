@@ -2981,6 +2981,7 @@ _PTK_RUN_COPIES = (
     "src/copilot-cli/lib/ptk_run.py",
     "src/cursor/lib/ptk_run.py",
     "src/hermes/project-toolkit-authoring/lib/ptk_run.py",
+    "src/hermes/project-toolkit-azure-devops/lib/ptk_run.py",
     "src/hermes/project-toolkit-delivery/lib/ptk_run.py",
     "src/hermes/project-toolkit-knowledge/lib/ptk_run.py",
     "src/hermes/project-toolkit-quality/lib/ptk_run.py",
