@@ -79,10 +79,10 @@ __all__ = [
     "RULES",
     "current_count",
     "list_violations",
-    "violation_identity",
     "main",
     "scan",
     "scan_source",
+    "violation_identity",
 ]
 
 _SCRIPT = "scripts/ci/assertion_quality_ratchet.py"

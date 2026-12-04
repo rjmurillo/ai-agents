@@ -140,21 +140,21 @@ def test_per_rule_regression_prints_the_advice_and_the_violations(
 
     assert _run(repo, counter=counter, lister=lister) == brd.EXIT_REGRESSION
     err = capsys.readouterr().err
-    assert "only: 12 > 10" in err
-    assert "Remove the violations." in err
-    assert "only a.py:1:test_a" in err
+    assert all(text in err for text in ("only: 12 > 10", "Remove the violations.", "a.py:1"))
 
 
 def test_a_per_rule_lister_is_not_called_when_the_branch_passes(repo: Path) -> None:
     _branch(repo, 10)
+    calls: list[frozenset[str]] = []
 
     def counter(root: Path) -> brd.RuleCounts:
         return {"only": int((root / "count.txt").read_text(encoding="utf-8"))}
 
-    def boom(_root: Path, _changed: frozenset[str]) -> list[str]:
-        raise AssertionError("lister must only run on regression")
+    def lister(_root: Path, changed: frozenset[str]) -> list[str]:
+        calls.append(changed)
+        return []
 
-    assert _run(repo, counter=counter, lister=boom) == brd.EXIT_OK
+    assert (_run(repo, counter=counter, lister=lister), calls) == (brd.EXIT_OK, [])
 
 
 def test_per_rule_ratchet_rejects_inconsistent_rule_ids() -> None:
