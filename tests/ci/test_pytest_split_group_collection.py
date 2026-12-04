@@ -21,6 +21,8 @@ from scripts.ci import pytest_module_split as module_split
 from scripts.ci import run_pytest_partition as runner
 from tests.ci import pytest_split_group_collection as group_collection
 
+_FAILURE = "collection failed"
+
 
 def _pool(modules: int, tests_per_module: int) -> list[str]:
     return [
@@ -87,8 +89,8 @@ def test_collects_the_pool_once_then_each_group_once(
         for call in fake_collect.calls
         if "--module-group" in call
     )
-    assert pool_calls == [group_collection.pool_args()]
-    assert groups == Counter(str(group) for group in range(1, runner.SPLIT_COUNT + 1))
+    every_group = Counter(str(group) for group in range(1, runner.SPLIT_COUNT + 1))
+    assert (pool_calls, groups) == ([group_collection.pool_args()], every_group)
 
 
 def test_every_split_group_is_returned_beside_the_pool(
@@ -167,10 +169,10 @@ def test_a_collection_failure_propagates_instead_of_yielding_empty_groups(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     def failing(args: list[str]) -> list[str]:
-        raise AssertionError("collection failed")
+        raise AssertionError(_FAILURE)
 
     monkeypatch.setattr(group_collection, "collect", failing)
-    with pytest.raises(AssertionError, match="collection failed"):
+    with pytest.raises(AssertionError, match=_FAILURE):
         group_collection.collect_groups(tmp_path / "durations.json")
 
 
@@ -181,9 +183,9 @@ def test_a_group_collection_failure_propagates(
 
     def failing_group(args: list[str]) -> list[str]:
         if "--module-group" in args:
-            raise AssertionError("group collection failed")
+            raise AssertionError(_FAILURE)
         return pool
 
     monkeypatch.setattr(group_collection, "collect", failing_group)
-    with pytest.raises(AssertionError, match="group collection failed"):
+    with pytest.raises(AssertionError, match=_FAILURE):
         group_collection.collect_groups(tmp_path / "durations.json")
