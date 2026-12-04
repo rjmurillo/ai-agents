@@ -15,10 +15,9 @@ push that a hook blocks.
 - Local `pytest` runs (or on-demand `git_hook_policy.py pytest`) fail PowerShell
   tests with `You must install or update .NET to run this application`, or with
   `PowerShell parser exited 150`. The same tests fail on a clean `main`.
-- The pre-push `workflow-local-run` job fails with `failed to connect to the
-  docker API at unix:///var/run/docker.sock` and `dial unix
-  /var/run/docker.sock: connect: no such file or directory`, while
-  `docker info` exits 0.
+- The pre-push `workflow-local-run` job fails with this error, while
+  `docker info` exits 0:
+  `failed to connect to the docker API at unix:///var/run/docker.sock`
 
 ## Confirm
 
@@ -241,11 +240,16 @@ not `export`. Use the literal path, with your `id -u` value in place of 1000:
 DOCKER_HOST=unix:///run/user/1000/podman/podman.sock
 ```
 
-A cron job or an SSH session reads neither file, so set `DOCKER_HOST` there
-too. This is an environment fix, not a hook bypass: every hook still runs.
+An interactive SSH login reads your shell profile, so the `export` line
+covers it. Cron and a non-interactive `ssh host cmd` can read neither file.
+For cron, add the same `KEY=value` line at the top of your crontab
+(`crontab -e`). For `ssh host cmd`, put the variable in the command:
+`ssh host 'DOCKER_HOST=unix:///run/user/1000/podman/podman.sock cmd'`.
+
+This is an environment fix, not a hook bypass: every hook still runs.
 Measured on 2026-12-04: without `DOCKER_HOST`,
-`gh act -n -W .github/workflows/cli-smoke.yml` failed with the error above.
-With it, the same command exited 0.
+`gh act -n -W .github/workflows/cli-smoke.yml` failed with the `gh act` error
+in Symptom. With it, the same command exited 0.
 
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).
