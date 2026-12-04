@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.test_agent_cases_run import _argv, _load, _repo, _settings, run
+from tests.test_agent_cases_keep_temp import capture_host_commands
+from tests.test_agent_cases_run import _argv, _repo, _settings, run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -106,18 +106,7 @@ def test_a_paid_probe_pass_is_refused_when_the_owner_read_guard_refuses(
 def test_a_paid_probe_pass_keeps_temp_and_stages_the_unselected_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
-    monkeypatch.setattr(run, "owner_read_refusal", lambda *_a, **_k: "")
-    runner = _load("skills_run_probe", "evals/skills/run.py")
-    commands: list[list[str]] = []
-
-    def fake_host(cmd: list[str], out: Path, _label: str) -> tuple[SimpleNamespace, None]:
-        commands.append(cmd)
-        (out / "result.json").write_text('{"cases": []}', encoding="utf-8")
-        return SimpleNamespace(returncode=0, stdout="", stderr=""), None
-
-    monkeypatch.setattr(runner, "_run_host", fake_host)
-    monkeypatch.setattr(run, "_skills_run", lambda: runner)
+    commands = capture_host_commands(tmp_path, monkeypatch, "skills_run_probe")
     argv = [a for a in _argv(tmp_path, "--agent", "qa", "--probe") if a != "--dry-run"]
     run.main(argv)
     if len(commands) != 1 or commands[0].count("--keep-temp") != 1:

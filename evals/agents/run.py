@@ -256,7 +256,7 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
     for path in (result, result.parent / aggregate.AGGREGATE_FILE) if result is not None else ():
         if path.exists():
             return f"{path} exists and can be from an earlier pass; pass a new --out"
-    return guards.host_flag_problem(rest)
+    return str(guards.host_flag_problem(rest))
 
 
 def _mode_problem(args: argparse.Namespace) -> str:
