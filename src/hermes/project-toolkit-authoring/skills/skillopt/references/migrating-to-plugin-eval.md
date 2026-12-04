@@ -85,7 +85,8 @@ and carries one advisory `llm` grader for the verdict.
    The host names each case `<name>.<id>` from its `prompt.md` frontmatter,
    while the manifest lists the case directory ids. Pass `--case-prefix <name>`
    to `trust`, `taxonomy`, `traces`, and `plugin-gate` so the two match; without
-   it no case pairs, the floor refuses, and the command prints a hint to stderr.
+   it no case pairs and the floor refuses. `trust floor`, `trust probe`, and
+   `plugin-gate` print a hint to stderr; `taxonomy` and `traces` print none.
 5. Run candidates with `--kind candidate`, gate with `plugin-gate`, and write
    the result with `receipt-write` then `receipt-check`.
 

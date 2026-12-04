@@ -52,13 +52,16 @@ def _manifest(path: str) -> dict[str, Any]:
     return trust.read_json_file(path)
 
 
-def _load_aggregate(path: str, prefix: str | None = None) -> dict[str, Any]:
+def _load_aggregate(
+    path: str, prefix: str | None = None, gated: list[str] | None = None
+) -> dict[str, Any]:
     """Read a stored aggregate and anchor its relative trace paths to the run directory.
 
     With *prefix*, each case name loses a leading `<prefix>.`, so the host name
     `qa.verdict-S1` becomes the case directory id `verdict-S1` that the manifest uses.
     The repository evidence gate strips the same prefix (`_case_id` in
     `skill_rewrite_case_stats.py`); `test_plugin_eval_case_prefix.py` pins the two.
+    With *gated*, a hint goes to stderr when no case name is a gated id.
     """
     result = parse_aggregate(trust.read_json_file(path))
     if prefix:
@@ -68,6 +71,13 @@ def _load_aggregate(path: str, prefix: str | None = None) -> dict[str, Any]:
             else case
             for case in result.get("cases") or []
         ]
+    names = {c["name"] for c in result.get("cases") or [] if isinstance(c.get("name"), str)}
+    if gated and names and names.isdisjoint(gated):
+        print(
+            f"skillopt: no case name in {path} matches a gated id. The host names each case "
+            "<name>.<id>; pass --case-prefix <name>.",
+            file=sys.stderr,
+        )
     base = Path(path).resolve().parent
     for case in result.get("cases") or []:
         for arm in (case.get("arms") or {}).values():
@@ -78,23 +88,6 @@ def _load_aggregate(path: str, prefix: str | None = None) -> dict[str, Any]:
                         if (anchor / trace).is_file():
                             run["tracePath"] = str(anchor / trace)
                             break
-    return result
-
-
-def _load_keyed(path: str, prefix: str | None, gated: list[str]) -> dict[str, Any]:
-    """Load an aggregate for a gated check and warn when no case name is a gated id.
-
-    Returns:
-        The aggregate `_load_aggregate` returns.
-    """
-    result = _load_aggregate(path, prefix)
-    names = {case.get("name") for case in result.get("cases") or []}
-    if gated and names and names.isdisjoint(gated):
-        print(
-            f"skillopt: no case name in {path} matches a gated id. The host names each case "
-            "<name>.<id>; pass --case-prefix <name>.",
-            file=sys.stderr,
-        )
     return result
 
 
@@ -323,11 +316,9 @@ def _cmd_trust(args: argparse.Namespace) -> int:
         manifest = _manifest(args.manifest)
         gated = _gated(args, manifest)
         sel = gated if args.regression_only else (manifest.get("splits") or {}).get("sel") or []
-        a = trust.case_fractions(
-            _load_keyed(args.sample_a, args.case_prefix, gated), agent=args.agent
-        )
-        b = trust.case_fractions(
-            _load_keyed(args.sample_b, args.case_prefix, gated), agent=args.agent
+        a, b = (
+            trust.case_fractions(_load_aggregate(s, args.case_prefix, gated), agent=args.agent)
+            for s in (args.sample_a, args.sample_b)
         )
         report = (trust.agent_floor if args.agent else trust.noise_floor)(a, b, gated, sel)
         _emit(report)
@@ -335,9 +326,10 @@ def _cmd_trust(args: argparse.Namespace) -> int:
     if check == "probe":
         gated = _gated(args, _manifest(args.manifest))
         report = trust.mechanism_probe(
-            _load_keyed(args.sample_a, args.case_prefix, gated),
-            _load_keyed(args.sample_b, args.case_prefix, gated),
-            _load_keyed(args.probe, args.case_prefix, gated),
+            *(
+                _load_aggregate(s, args.case_prefix, gated)
+                for s in (args.sample_a, args.sample_b, args.probe)
+            ),
             gated,
             agent=args.agent,
         )
@@ -397,8 +389,8 @@ def _cmd_plugin_gate(args: argparse.Namespace) -> int:
     floor = trust.read_json_file(args.floor) if args.floor else None
     report = plugin_gate(
         manifest,
-        _load_keyed(args.baseline, args.case_prefix, gated),
-        _load_keyed(args.candidate, args.case_prefix, gated),
+        _load_aggregate(args.baseline, args.case_prefix, gated),
+        _load_aggregate(args.candidate, args.case_prefix, gated),
         gated=gated,
         floor=floor,
         mode=args.mode,
@@ -409,15 +401,11 @@ def _cmd_plugin_gate(args: argparse.Namespace) -> int:
     return 0 if report["accepted"] else EXIT_LOGIC
 
 
-def _add_case_prefix(p: argparse.ArgumentParser) -> None:
-    p.add_argument(
-        "--case-prefix",
-        metavar="NAME",
-        help="strip NAME. from host case names so they match the manifest ids",
-    )
-
-
 def add_plugin_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    keyed = argparse.ArgumentParser(add_help=False)
+    keyed.add_argument(
+        "--case-prefix", metavar="NAME", help="strip NAME. from host case names (manifest ids)"
+    )
     p = sub.add_parser("ledger-init", help="write the ledger header: ceiling and stage caps")
     p.add_argument("--ledger", required=True)
     p.add_argument("--ceiling-usd", type=float, required=True)
@@ -433,7 +421,7 @@ def add_plugin_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     p.add_argument("--ledger", required=True)
     p.set_defaults(func=_cmd_ledger_status)
 
-    p = sub.add_parser("trust", help="trust checks over plugin eval results")
+    p = sub.add_parser("trust", parents=[keyed], help="trust checks over plugin eval results")
     p.add_argument(
         "check", choices=("headline", "floor", "probe", "oracle", "served-model", "spot-check")
     )
@@ -450,26 +438,27 @@ def add_plugin_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     p.add_argument(
         "--agent", action="store_true", help="floor and probe use the agent scoring rules"
     )
-    _add_case_prefix(p)
     p.set_defaults(func=_cmd_trust)
 
-    p = sub.add_parser("taxonomy", help="count runs by failure class")
+    p = sub.add_parser("taxonomy", parents=[keyed], help="count runs by failure class")
     p.add_argument("--result", required=True)
     p.add_argument("--agent", action="store_true", help="agent classes and coverage counts")
-    _add_case_prefix(p)
     p.set_defaults(func=_cmd_taxonomy)
 
-    p = sub.add_parser("traces", help="list trace paths for one split (sel refuses a proposer)")
+    p = sub.add_parser(
+        "traces", parents=[keyed], help="list trace paths for one split (sel refuses a proposer)"
+    )
     p.add_argument("--result", required=True)
     p.add_argument("--manifest", required=True)
     p.add_argument("--split", choices=("train", "sel"), required=True)
     p.add_argument(
         "--role", choices=(PROPOSER, EVALUATOR), help=f"default: ${ROLE_ENV} or proposer"
     )
-    _add_case_prefix(p)
     p.set_defaults(func=_cmd_traces)
 
-    p = sub.add_parser("plugin-gate", help="gate a candidate on recomputed deterministic scores")
+    p = sub.add_parser(
+        "plugin-gate", parents=[keyed], help="gate a candidate on recomputed deterministic scores"
+    )
     p.add_argument("--manifest", required=True)
     p.add_argument("--baseline", required=True)
     p.add_argument("--candidate", required=True)
@@ -478,7 +467,6 @@ def add_plugin_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     p.add_argument("--mode", choices=GATE_MODES, default="hillclimb")
     p.add_argument("--probe-ok", action="store_true", help="cost mode: the probe still passes")
     p.add_argument("--cost-margin", type=float, default=0.10)
-    _add_case_prefix(p)
     p.set_defaults(func=_cmd_plugin_gate)
 
 

@@ -18,18 +18,14 @@ import pytest
 import skillopt
 from _skillopt_plugin_cli import _store_aggregate as store_aggregate
 from plugin_eval_helpers import case, result, run, write_trace
+from plugin_eval_helpers import same as _same
+from plugin_eval_helpers import write_json as _write
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 KEY = tx.CLASS_KEY
 Json = Any
-
-
-def _same(got: Json, want: Json) -> None:
-    """Fail unless `got` equals `want` and has the same type, so `1` never passes for `True`."""
-    if got != want or got.__class__ is not want.__class__:
-        pytest.fail(f"got {got!r}, want {want!r}")
 
 
 def _stored(cls: Json, passes: dict[str, bool] | None = None, **kw: Json) -> dict[str, Any]:
@@ -220,11 +216,6 @@ def test_agent_probe_scores_genuine_failures() -> None:
     held = _agent_probe_sample("unknown", passed=True)
     blocked = tr.mechanism_probe(base, held, failed, gated, agent=True)
     _same((blocked["passed"], blocked["refused"]), (False, True))
-
-
-def _write(path: Path, value: Json) -> str:
-    path.write_text(json.dumps(value), encoding="utf-8")
-    return str(path)
 
 
 def test_cli_floor_and_taxonomy_agent_flags(

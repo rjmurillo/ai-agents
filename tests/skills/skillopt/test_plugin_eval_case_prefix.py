@@ -15,7 +15,10 @@ import _skillopt_taxonomy as tx
 import _skillopt_trust as tr
 import pytest
 import skillopt
+from _skillopt_plugin_cli import _load_aggregate as load_aggregate
 from plugin_eval_helpers import case, mixed_runs, passing_runs, result, run
+from plugin_eval_helpers import same as _same
+from plugin_eval_helpers import write_json as _write
 
 from tests.validation.skill_rewrite_helpers import cases_mod
 
@@ -24,20 +27,7 @@ if TYPE_CHECKING:
 
 Json = Any
 GATED = ["c1", "c2", "c3"]
-# The module loader, read the way the removed in-function test read it.
-load_aggregate = importlib.import_module("_skillopt_plugin_cli")._load_aggregate
 HINT = "pass --case-prefix <name>"
-
-
-def _same(got: Json, want: Json) -> None:
-    """Fail unless `got` equals `want` and has the same type."""
-    if got != want or got.__class__ is not want.__class__:
-        pytest.fail(f"got {got!r}, want {want!r}")
-
-
-def _write(path: Path, value: Json) -> str:
-    path.write_text(json.dumps(value), encoding="utf-8")
-    return str(path)
 
 
 def _stored(cls: str) -> dict[str, Any]:
@@ -150,9 +140,13 @@ def test_traces_and_taxonomy_use_the_manifest_id(
 def test_prefix_strips_only_a_leading_name_and_dot(tmp_path: Path) -> None:
     agg = result(
         [case(n, passing_runs(1)) for n in ("qa.c1", "qa-c2", "c3", "xqa.c4")]
-        + [{**case("c5", passing_runs(1)), "name": 5}]
+        + [
+            {**case("c5", passing_runs(1)), "name": 5},
+            {**case("c6", passing_runs(1)), "name": ["x"]},
+        ]
     )
-    names = [c["name"] for c in load_aggregate(_write(tmp_path / "a.json", agg), "qa")["cases"]]
-    _same(names, ["c1", "qa-c2", "c3", "xqa.c4", 5])
+    # A gated load reads the names for the hint; a non-string name must not raise.
+    loaded = load_aggregate(_write(tmp_path / "a.json", agg), "qa", GATED)
+    _same([c["name"] for c in loaded["cases"]], ["c1", "qa-c2", "c3", "xqa.c4", 5, ["x"]])
     unprefixed = load_aggregate(_write(tmp_path / "b.json", agg))["cases"]
     _same(unprefixed[0]["name"], "qa.c1")
