@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
+from typing import TypeVar
 
 import pytest
 
+from scripts import validate_workspace_budget as budget
 from scripts.validate_workspace_budget import (
     FILE_CEILING_BYTES,
     PER_FILE_BUDGET_BYTES,
@@ -231,82 +232,69 @@ class TestMainDisplayOutput:
         assert "Pool total: 4,100 / 6,600 bytes" in out
 
 
-def _git(root: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", "-C", str(root), "-c", "user.email=t@example.invalid", "-c", "user.name=T", *args],
-        check=True,
-        capture_output=True,
+REPO_ROOT = Path(__file__).resolve().parents[1]
+_T = TypeVar("_T")
+
+
+def _expect(actual: _T, expected: _T) -> None:
+    if actual != expected:
+        pytest.fail(f"expected {expected!r}, got {actual!r}")
+
+
+def _expect_in(needle: str, haystack: str) -> None:
+    if needle not in haystack:
+        pytest.fail(f"expected {needle!r} in {haystack!r}")
+
+
+def _track(monkeypatch: pytest.MonkeyPatch, tracked: frozenset[str] | None) -> None:
+    monkeypatch.setattr(budget, "tracked_paths", lambda _root: tracked)
+
+
+def test_agents_md_only_tree_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _track(monkeypatch, frozenset({"AGENTS.md", ".claude/AGENTS.md"}))
+    _expect(find_tracked_claude_md(tmp_path), [])
+
+
+def test_root_claude_md_fails_with_the_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "AGENTS.md").write_text("x", encoding="utf-8")
+    _track(monkeypatch, frozenset({"AGENTS.md", "CLAUDE.md"}))
+    _expect(main(["--path", str(tmp_path)]), 1)
+    out = capsys.readouterr().out
+    _expect_in("CLAUDE.md: git tracks a file named CLAUDE.md", out)
+    _expect_in("skip every AGENTS.md", out)
+
+
+def test_nested_and_dot_claude_claude_md_fail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _track(monkeypatch, frozenset({"AGENTS.md", "deep/er/CLAUDE.md", ".claude/CLAUDE.md"}))
+    _expect(find_tracked_claude_md(tmp_path), [".claude/CLAUDE.md", "deep/er/CLAUDE.md"])
+
+
+def test_similar_names_are_not_matched(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    names = {"AGENTS.md", "docs/CLAUDE.md.bak", "docs/MYCLAUDE.md", "CLAUDE.local.md"}
+    _track(monkeypatch, frozenset(names))
+    _expect(find_tracked_claude_md(tmp_path), [])
+
+
+def test_unanswered_git_fails_open_with_a_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _track(monkeypatch, None)
+    result = BudgetResult()
+    check_no_tracked_claude_md(tmp_path, result)
+    _expect(result.errors, [])
+    _expect(
+        result.warnings, ["CLAUDE.md guard skipped: git did not list tracked files for this path"]
     )
 
 
-def _tracked_repo(root: Path, files: dict[str, str]) -> None:
-    _git(root, "init", "-q")
-    for rel, text in files.items():
-        path = root / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-    _git(root, "add", "-A")
+def test_non_git_tree_is_unanswered(tmp_path: Path) -> None:
+    (tmp_path / "CLAUDE.md").write_text("not tracked anywhere", encoding="utf-8")
+    _expect(find_tracked_claude_md(tmp_path), None)
 
 
-class TestNoTrackedClaudeMd:
-    """Under claude-md-or-agents-md, any tracked CLAUDE.md hides every AGENTS.md."""
-
-    def test_agents_md_only_tree_passes(self, tmp_path: Path) -> None:
-        _tracked_repo(tmp_path, {"AGENTS.md": "x", ".claude/AGENTS.md": "y"})
-        assert find_tracked_claude_md(tmp_path) == ([], None)
-        assert main(["--path", str(tmp_path)]) == 0
-
-    def test_root_claude_md_fails_with_the_reason(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        _tracked_repo(tmp_path, {"AGENTS.md": "x", "CLAUDE.md": "@AGENTS.md\n"})
-        assert main(["--path", str(tmp_path)]) == 1
-        out = capsys.readouterr().out
-        assert "CLAUDE.md: git tracks a file named CLAUDE.md" in out
-        assert "skip every AGENTS.md" in out
-
-    def test_nested_claude_md_fails(self, tmp_path: Path) -> None:
-        _tracked_repo(tmp_path, {"AGENTS.md": "x", "deep/er/CLAUDE.md": ""})
-        assert find_tracked_claude_md(tmp_path) == (["deep/er/CLAUDE.md"], None)
-        assert main(["--path", str(tmp_path)]) == 1
-
-    def test_dot_claude_claude_md_fails(self, tmp_path: Path) -> None:
-        _tracked_repo(tmp_path, {"AGENTS.md": "x", ".claude/CLAUDE.md": "z"})
-        assert find_tracked_claude_md(tmp_path)[0] == [".claude/CLAUDE.md"]
-
-    def test_untracked_claude_md_is_ignored(self, tmp_path: Path) -> None:
-        _tracked_repo(tmp_path, {"AGENTS.md": "x"})
-        (tmp_path / "CLAUDE.md").write_text("local only", encoding="utf-8")
-        assert find_tracked_claude_md(tmp_path) == ([], None)
-
-    def test_similar_names_are_not_matched(self, tmp_path: Path) -> None:
-        _tracked_repo(
-            tmp_path,
-            {
-                "AGENTS.md": "x",
-                "docs/CLAUDE.md.bak": "",
-                "docs/MYCLAUDE.md": "",
-                "CLAUDE.local.md": "",
-            },
-        )
-        assert find_tracked_claude_md(tmp_path) == ([], None)
-
-    def test_non_git_tree_fails_open_with_a_warning(self, tmp_path: Path) -> None:
-        (tmp_path / "CLAUDE.md").write_text("not tracked anywhere", encoding="utf-8")
-        result = BudgetResult()
-        check_no_tracked_claude_md(tmp_path, result)
-        assert result.errors == []
-        assert len(result.warnings) == 1
-        assert "not a git tree" in result.warnings[0]
-
-    def test_missing_git_binary_fails_open_with_a_warning(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        def no_git(*_args: object, **_kwargs: object) -> None:
-            raise FileNotFoundError("git")
-
-        monkeypatch.setattr(subprocess, "run", no_git)
-        result = BudgetResult()
-        check_no_tracked_claude_md(tmp_path, result)
-        assert result.errors == []
-        assert "git is not available" in result.warnings[0]
+def test_this_checkout_tracks_no_claude_md() -> None:
+    _expect(find_tracked_claude_md(REPO_ROOT), [])

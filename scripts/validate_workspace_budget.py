@@ -23,10 +23,13 @@ See: ADR-035 Exit Code Standardization
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.validation.adr_cited_paths import tracked_paths
 
 # Budget constants (bytes)
 TOTAL_BUDGET_BYTES = 6600
@@ -133,44 +136,37 @@ def validate_budget(
 
 
 CLAUDE_MD_NAME = "CLAUDE.md"
-GIT_LS_FILES_TIMEOUT_SECONDS = 30
 
 
-def find_tracked_claude_md(repo_root: Path) -> tuple[list[str], str | None]:
+def find_tracked_claude_md(repo_root: Path) -> list[str] | None:
     """List git-tracked files named ``CLAUDE.md`` at any depth under ``repo_root``.
 
-    Returns ``(paths, note)``. ``note`` is None when git answered. It carries
-    a reason when git is missing, times out, or ``repo_root`` is not a git
-    tree. The check then fails open: ``paths`` is empty and the caller reports
-    the note as a warning.
+    Returns:
+        The sorted repo-relative paths, or None when git did not answer for
+        ``repo_root``: git is missing, or ``repo_root`` is not the top level of
+        a checkout. The check then fails open and the caller reports a warning.
     """
-    try:
-        proc = subprocess.run(
-            ["git", "-C", str(repo_root), "ls-files", "-z"],
-            capture_output=True,
-            check=False,
-            timeout=GIT_LS_FILES_TIMEOUT_SECONDS,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return [], f"CLAUDE.md guard skipped: git is not available ({exc})"
-    if proc.returncode != 0:
-        detail = proc.stderr.decode("utf-8", errors="replace").strip()
-        return [], f"CLAUDE.md guard skipped: not a git tree ({detail})"
-    tracked = proc.stdout.decode("utf-8", errors="replace").split("\0")
-    return sorted(p for p in tracked if p and Path(p).name == CLAUDE_MD_NAME), None
+    names: list[str] | None = None
+    tracked = tracked_paths(repo_root)
+    if tracked is not None:
+        names = sorted(path for path in tracked if Path(path).name == CLAUDE_MD_NAME)
+    return names
 
 
 def check_no_tracked_claude_md(repo_root: Path, result: BudgetResult) -> None:
     """Record an error for each tracked ``CLAUDE.md``; record a warning if git is unusable."""
-    paths, note = find_tracked_claude_md(repo_root)
-    if note:
-        result.warnings.append(note)
-    for path in paths:
-        result.errors.append(
-            f"{path}: git tracks a file named {CLAUDE_MD_NAME}. Under Claude Code's default "
-            "claude-md-or-agents-md mode, any CLAUDE.md in cwd or an ancestor makes Claude "
-            "Code skip every AGENTS.md. Remove it; put instructions in AGENTS.md."
+    paths = find_tracked_claude_md(repo_root)
+    if paths is None:
+        result.warnings.append(
+            "CLAUDE.md guard skipped: git did not list tracked files for this path"
         )
+        return
+    result.errors.extend(
+        f"{path}: git tracks a file named {CLAUDE_MD_NAME}. Under Claude Code's default "
+        "claude-md-or-agents-md mode, any CLAUDE.md in cwd or an ancestor makes Claude "
+        "Code skip every AGENTS.md. Remove it; put instructions in AGENTS.md."
+        for path in paths
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
