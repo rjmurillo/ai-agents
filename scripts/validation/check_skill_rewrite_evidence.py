@@ -244,13 +244,15 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
 
 
 # A gated change may not change the code that judges it: any module the check or runner imports.
-# ``test_judge_paths_cover_every_imported_module`` recomputes that closure.
+# ``test_judge_paths_cover_every_imported_module`` in
+# ``tests/validation/test_skill_rewrite_judge_paths.py`` recomputes that closure.
 _JUDGE_PATHS = (
     "scripts/__init__.py",
     "scripts/cli_exec.py",
     "scripts/eval/_",
     # The shared writer functions the receipt module imports (check_receipt, verdict_pass).
     "src/claude/skills/skillopt/scripts/_skillopt_",
+    # The whole package: a new module or subpackage could shadow an imported one.
     "scripts/hook_utilities/",
     "scripts/validation/__init__.py",
     "scripts/validation/check_skill_rewrite_evidence.py",
