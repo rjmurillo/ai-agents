@@ -8,9 +8,12 @@ goes through the real `skillopt trust probe --agent` CLI. No test calls the host
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 from tests.agent_probe_support import (
     CASES,
@@ -36,7 +39,7 @@ def owner_reads(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None, bool]
 @pytest.mark.usefixtures("owner_reads")
 @pytest.mark.parametrize("partial", [True, None], ids=["partial", "does-not-say"])
 def test_a_partial_probe_result_gets_no_aggregate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, partial: bool | None
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, partial: bool | None
 ) -> None:
     """A partial probe would score only the cases it ran, so it must not reach `trust probe`."""
     out = tmp_path / "work"
@@ -114,7 +117,8 @@ def test_the_probe_aggregate_is_written_from_the_object_the_check_read(
     if code != run.EXIT_OK or len(reads) != 1:
         pytest.fail(f"exit {code} after {len(reads)} read(s); expected one read and exit 0")
     stored = json.loads((tmp_path / run.aggregate.AGGREGATE_FILE).read_text(encoding="utf-8"))
-    if stored.get("partial") is not False:
+    flag = stored.get("partial")
+    if not isinstance(flag, bool) or flag:
         pytest.fail(
             f"the stored aggregate is not the checked object: partial={stored.get('partial')}"
         )

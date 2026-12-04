@@ -9,10 +9,13 @@ No test calls the host.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 from tests.agent_probe_support import (
     CASES,
@@ -175,7 +178,7 @@ def test_a_paid_probe_is_refused_without_an_owner_read(
     monkeypatch.setattr(run, "REPO", make_repo(tmp_path))
     seen: list[tuple[str | None, bool]] = []
 
-    def refused(make_repo: Path, agent: str | None, *, trust: bool) -> str:
+    def refused(_root: Path, agent: str | None, *, trust: bool) -> str:
         seen.append((agent, trust))
         return "bound-path hash differs"
 

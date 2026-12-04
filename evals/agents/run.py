@@ -66,13 +66,14 @@ TRUST_AGENT = "zz-probe"
 TRUST_ORACLE = "trust.oracle"
 TRUST_KNOWN_BAD = "trust.known-bad"
 LEDGER_FILE = "ledger.jsonl"
+Result = dict[str, Any]
 
 
 class _SkillsRunner(Protocol):
     """The part of `evals/skills/run.py` this wrapper uses."""
 
     REPO: Path
-    read_result: Callable[[Path], dict[str, Any] | None]
+    read_result: Callable[[Path], Result | None]
     run_pass: Callable[..., tuple[int, str | None]]
 
     def build_root(
@@ -193,7 +194,7 @@ def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> P
     return root
 
 
-def trust_exit(result_path: Path, *, read_result: Callable[[Path], dict[str, Any] | None]) -> int:
+def trust_exit(result_path: Path, *, read_result: Callable[[Path], Result | None]) -> int:
     """Turn the result file of a `--trust` pass into an exit code.
 
     The check is `oracle_check` from the skillopt skill: the oracle case must score 1 and the
@@ -296,7 +297,7 @@ def store_agent_aggregate(
     result: Path,
     rest: list[str],
     code: int,
-    read_result: Callable[[Path], dict[str, Any] | None],
+    read_result: Callable[[Path], Result | None],
     *,
     probe_agent: str | None,
 ) -> int:
@@ -321,7 +322,7 @@ def store_agent_aggregate(
     return code if stored == EXIT_OK else stored
 
 
-def _same(data: dict[str, Any] | None, _path: Path) -> dict[str, Any] | None:
+def _same(data: Result | None, _path: Path) -> Result | None:
     """*data*, ignoring *_path*: the reader that hands the writer an object read once.
 
     Returns:
@@ -330,7 +331,7 @@ def _same(data: dict[str, Any] | None, _path: Path) -> dict[str, Any] | None:
     return data
 
 
-def _probe_refusal(data: dict[str, Any], agent: str) -> str:
+def _probe_refusal(data: Result, agent: str) -> str:
     """Why a probe result must not become an aggregate, or "".
 
     `mechanism_probe` scores only the cases present in the probe, so a probe that ran fewer cases
@@ -344,7 +345,8 @@ def _probe_refusal(data: dict[str, Any], agent: str) -> str:
     Returns:
         The reason, or an empty string.
     """
-    if data.get("partial") is not False:
+    flag = data.get("partial")
+    if not isinstance(flag, bool) or flag:
         return "is partial or does not say"
     source = REPO / "evals" / "agents" / agent
     expected = {f"{agent}.{p.parent.name}" for p in source.glob("*/prompt.md")}

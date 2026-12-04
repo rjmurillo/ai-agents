@@ -13,10 +13,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-import pytest
-
 if TYPE_CHECKING:
     from types import ModuleType
+
+    import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -51,7 +51,7 @@ def record_owner_reads(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None
     """
     calls: list[tuple[str | None, bool]] = []
 
-    def given(make_repo: Path, agent: str | None, *, trust: bool) -> str:
+    def given(_root: Path, agent: str | None, *, trust: bool) -> str:
         calls.append((agent, trust))
         return ""
 
