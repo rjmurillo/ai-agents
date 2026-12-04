@@ -33,3 +33,7 @@ Ledger rows 5 to 8 (probe commits) were run by the author, not re-run by a revie
 ## Round 3: /review axes on head 36bf04df3
 
 The `/review` Stage-2 axes (analyst, architect, qa, security, devops, roadmap, reliability, observability, agent-safety, decision-rigor, code-quality) and the correctness pass ran on that head. All returned PASS except decision-rigor, which returned WARN. Applied after the review: the D3 and D4 labels now match the owner decisions; the Context scopes the usage survey to the owner and records the retrospective retirement as owner preference; the Failure Path duty has a named owner; alternative H (deprecate first) is recorded; reversibility and the receipt cost are stated; the ADR-065 banner now says the rejection takes effect when the amendment merges. Not applied: a survey export in the repository (the survey is a local owner file) and a dated revisit trigger (a date is an owner decision).
+
+## Round 4: review thread on the removal scope
+
+A PR review thread on the Implementation section said the removal scope omitted `AGENTS.md`. Verified: `AGENTS.md` lines 15, 20, 24, and 27 name the orchestrator. The Implementation section now lists those four lines in the removal scope. `AGENTS.md` itself is not edited in this PR.
