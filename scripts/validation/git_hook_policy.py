@@ -5253,9 +5253,11 @@ def _run_semgrep_tree(
 
 # Issue #6609: what semgrep prints when its core engine dies before it lists or
 # scans any target. Seen under concurrent pushes on a loaded host.
+# Issue #7805: the second text stops at `with` to match `exited with code 1` and
+# `exited with -11!`. Only a scan exit other than 0 or 1 reaches this check.
 _SEMGREP_CORE_FAILURE_TEXTS = (
     "Failed to obtain target files from semgrep-core",
-    "semgrep-core exited with code",
+    "semgrep-core exited with",
 )
 
 
