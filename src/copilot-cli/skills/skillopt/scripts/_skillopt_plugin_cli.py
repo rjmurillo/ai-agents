@@ -51,11 +51,18 @@ def _manifest(path: str) -> dict[str, Any]:
     return trust.read_json_file(path)
 
 
-def _load_aggregate(path: str) -> dict[str, Any]:
-    """Read a stored aggregate and anchor its relative trace paths to the run directory."""
+def _load_aggregate(path: str, prefix: str | None = None) -> dict[str, Any]:
+    """Read a stored aggregate and anchor its relative trace paths to the run directory.
+
+    With *prefix*, each case name loses a leading `<prefix>.`, so the host name
+    `qa.verdict-S1` becomes the case directory id `verdict-S1` that the manifest uses.
+    The repository evidence gate strips the same prefix; a conformance test pins the two.
+    """
     result = parse_aggregate(trust.read_json_file(path))
     base = Path(path).resolve().parent
     for case in result.get("cases") or []:
+        if prefix and isinstance(case.get("name"), str):
+            case["name"] = case["name"].removeprefix(f"{prefix}.")
         for arm in (case.get("arms") or {}).values():
             for run in arm or []:
                 trace = run.get("tracePath")
@@ -285,24 +292,24 @@ def _cmd_ledger_status(args: argparse.Namespace) -> int:
 def _cmd_trust(args: argparse.Namespace) -> int:
     check = args.check
     if check == "headline":
-        report = trust.headline_check(_load_aggregate(args.result))
+        report = trust.headline_check(_load_aggregate(args.result, args.case_prefix))
         _emit(report)
         return 0 if report["ok"] else EXIT_LOGIC
     if check == "floor":
         manifest = _manifest(args.manifest)
         gated = _gated(args, manifest)
         sel = gated if args.regression_only else (manifest.get("splits") or {}).get("sel") or []
-        a = trust.case_fractions(_load_aggregate(args.sample_a), agent=args.agent)
-        b = trust.case_fractions(_load_aggregate(args.sample_b), agent=args.agent)
+        a = trust.case_fractions(_load_aggregate(args.sample_a, args.case_prefix), agent=args.agent)
+        b = trust.case_fractions(_load_aggregate(args.sample_b, args.case_prefix), agent=args.agent)
         report = (trust.agent_floor if args.agent else trust.noise_floor)(a, b, gated, sel)
         _emit(report)
         return 0 if report["valid"] else EXIT_LOGIC
     if check == "probe":
         manifest = _manifest(args.manifest)
         report = trust.mechanism_probe(
-            _load_aggregate(args.sample_a),
-            _load_aggregate(args.sample_b),
-            _load_aggregate(args.probe),
+            _load_aggregate(args.sample_a, args.case_prefix),
+            _load_aggregate(args.sample_b, args.case_prefix),
+            _load_aggregate(args.probe, args.case_prefix),
             _gated(args, manifest),
             agent=args.agent,
         )
@@ -310,17 +317,17 @@ def _cmd_trust(args: argparse.Namespace) -> int:
         return 0 if report["passed"] else EXIT_LOGIC
     if check == "oracle":
         report = trust.oracle_check(
-            _load_aggregate(args.oracle),
-            _load_aggregate(args.known_bad),
+            _load_aggregate(args.oracle, args.case_prefix),
+            _load_aggregate(args.known_bad, args.case_prefix),
         )
         _emit(report)
         return 0 if report["ok"] else EXIT_LOGIC
     if check == "served-model":
-        _emit(trust.served_model(_load_aggregate(args.result), args.pinned_model))
+        _emit(trust.served_model(_load_aggregate(args.result, args.case_prefix), args.pinned_model))
         return 0
     manifest = _manifest(args.manifest)
     train = (manifest.get("splits") or {}).get("train") or []
-    _emit(trust.spot_check(_load_aggregate(args.result), train))
+    _emit(trust.spot_check(_load_aggregate(args.result, args.case_prefix), train))
     return 0
 
 
@@ -362,8 +369,8 @@ def _cmd_plugin_gate(args: argparse.Namespace) -> int:
     floor = trust.read_json_file(args.floor) if args.floor else None
     report = plugin_gate(
         manifest,
-        _load_aggregate(args.baseline),
-        _load_aggregate(args.candidate),
+        _load_aggregate(args.baseline, args.case_prefix),
+        _load_aggregate(args.candidate, args.case_prefix),
         gated=gated,
         floor=floor,
         mode=args.mode,
@@ -407,6 +414,11 @@ def add_plugin_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     p.add_argument(
         "--agent", action="store_true", help="floor and probe use the agent scoring rules"
     )
+    p.add_argument(
+        "--case-prefix",
+        metavar="NAME",
+        help="strip NAME. from host case names so they match the manifest ids",
+    )
     p.set_defaults(func=_cmd_trust)
 
     p = sub.add_parser("taxonomy", help="count runs by failure class")
@@ -432,6 +444,11 @@ def add_plugin_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
     p.add_argument("--mode", choices=GATE_MODES, default="hillclimb")
     p.add_argument("--probe-ok", action="store_true", help="cost mode: the probe still passes")
     p.add_argument("--cost-margin", type=float, default=0.10)
+    p.add_argument(
+        "--case-prefix",
+        metavar="NAME",
+        help="strip NAME. from host case names so they match the manifest ids",
+    )
     p.set_defaults(func=_cmd_plugin_gate)
 
 

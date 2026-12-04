@@ -268,3 +268,45 @@ def test_the_skill_run_stores_no_class(tmp_path: Path, capsys: pytest.CaptureFix
     err = capsys.readouterr().err
     if "unrecognized arguments: --record-classes" not in err:
         pytest.fail(f"the removed flag was not refused: {err!r}")
+
+
+def _host_named(classes: dict[str, str], agent: str) -> dict[str, Any]:
+    """An agent aggregate whose case names carry the host `<agent>.` prefix, as a real run does."""
+    return result(
+        [case(f"{agent}.{c}", [_stored(cls)] * 3) for c, cls in classes.items()], partial=False
+    )
+
+
+def test_trust_and_gate_key_agent_cases_by_the_same_tree_id(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Conformance: `--case-prefix` gives trust the case ids and counts the evidence gate uses."""
+    from tests.validation.skill_rewrite_helpers import cases_mod
+
+    case_stats = importlib.import_module("skill_rewrite_case_stats")
+    plugin_cli = importlib.import_module("_skillopt_plugin_cli")
+    gated = ["c1", "c2", "c3"]
+    tree = cases_mod.CaseTree(
+        files={c: {"prompt.md": "x"} for c in gated},
+        graders={c: [cases_mod.Grader("g1", "regex", None)] for c in gated},
+    )
+    held = _host_named({"c1": "genuine", "c2": "refusal", "c3": "genuine"}, "qa")
+    path = _write(tmp_path / "held.json", held)
+    gate, problems = case_stats.aggregate_stats(held, "qa", tree, agent=True)
+    mine = tr.case_fractions(plugin_cli._load_aggregate(path, "qa"), agent=True)
+    _same(sorted(mine), sorted(gate))
+    for c in gated:
+        _same((mine[c]["passes"], mine[c]["eligible"]), (gate[c].passes, gate[c].runs))
+    _same(any("c2" in p for p in problems), want=True)
+    _same([c for c in gated if mine[c]["inconclusive"]], ["c2"])
+
+    clean = _write(tmp_path / "clean.json", _host_named(dict.fromkeys(gated, "genuine"), "qa"))
+    g = _write(tmp_path / "gated.json", {"gated": gated})
+    m = _write(tmp_path / "m.json", {"splits": {"sel": gated}})
+    floor = ["trust", "floor", "--sample-a", clean, "--manifest", m, "--gated", g, "--agent"]
+    _same(skillopt.main([*floor, "--sample-b", clean, "--case-prefix", "qa"]), 0)
+    _same(json.loads(capsys.readouterr().out)["pairs"], 3)
+    _same(skillopt.main([*floor, "--sample-b", path, "--case-prefix", "qa"]), 1)
+    _same(json.loads(capsys.readouterr().out)["inconclusive"], ["c2"])
+    _same(skillopt.main([*floor, "--sample-b", clean]), 1)
+    _same(json.loads(capsys.readouterr().out)["pairs"], 0)
