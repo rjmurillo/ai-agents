@@ -91,7 +91,7 @@ PROPOSED -> APPROVED -> ACTIVE -> DEPRECATED -> RETIRED
 
 ## Related Documentation
 
-- [CLAUDE.md](../CLAUDE.md) - Agent catalog and workflows
+- [AGENTS.md](../AGENTS.md) - Agent catalog and workflows
 - [Orchestrator Routing Algorithm](./orchestrator-routing-algorithm.md)
 - [Task Classification Guide](./task-classification-guide.md)
 

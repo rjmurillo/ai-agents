@@ -14,7 +14,7 @@
       "detail_ref": ".project-toolkit/context/claude-mem-memories/details"
     },
     {
-      "source": ".claude/AGENTS.md",
+      "source": ".claude/README.md",
       "index": ".project-toolkit/context/claude/index.md",
       "detail_dir": ".project-toolkit/context/claude/details",
       "detail_ref": ".project-toolkit/context/claude/details"
