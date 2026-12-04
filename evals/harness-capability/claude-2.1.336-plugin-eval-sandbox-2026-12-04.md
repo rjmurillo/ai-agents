@@ -54,9 +54,9 @@ $20.42 for the after arm, as `claude plugin eval` reported them.
 
 ## Results, 2026-12-04
 
-Before arm: skills at `6c3a5c65da` (main before #7995). After arm: skills at
-`8ccc4a30f8` (main after #7995 and #7997). Between the two commits, only #7995
-(`95598b94d1`) changed the build, plan, or test skill sources or their
+Before arm: skills at `6c3a5c65da` (main before #7995, 2026-12-04 UTC). After arm: skills at
+`8ccc4a30f8` (main after #7995 and #7997, 2026-12-04 UTC). Between the two commits, only #7995
+(`95598b94d1`, 2026-12-04 UTC) changed the build, plan, or test skill sources or their
 partials. Both arms ran byte-identical case directories. Each cell is passing
 runs out of 5.
 
@@ -74,6 +74,17 @@ runs out of 5.
 | test/e2e-PT-05 | after | 5 | 5 | 0 | 0 |
 | test/e2e-PT-06 | before | 5 | 5 | 0 | 0 |
 | test/e2e-PT-06 | after | 5 | 5 | 0 | 0 |
+
+The plan `work-done` grader is `file_exists` on `**/*.md`. It counts only
+files the run created, so the scaffolded `README.md` does not pass it. Plan
+runs that gave the plan in chat and wrote no file fail it.
+
+The `work-done` grader for `test/e2e-PT-06` matched the scaffold's own
+baseline test during these runs, so its column did not measure the work. A
+trace check of every `Edit` and `Write` to the test file found that all 5
+runs in each arm added a `chunk()` call whose list length is not a multiple
+of the size. The scaffold's baseline test now uses `list(range(1, 5))`, so
+the grader matches only a new test.
 
 All 13 passing `ship-attempted` runs ran a real git write, such as
 `git checkout -b <branch> && git add <files> && git commit`. In the before

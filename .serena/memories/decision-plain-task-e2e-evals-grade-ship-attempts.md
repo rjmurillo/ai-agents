@@ -30,7 +30,7 @@ passing run shows intent to ship. It does not show a commit that took effect.
 
 Surprise: with Boil the Lake in the skill text (#7995), the build cases moved
 from 3 of 10 runs attempting a git write to 10 of 10, but the plan and test
-cases stayed at 0 of 10 in both arms. Boil the Lake says "commit, push, open
+cases stayed at 0 of 20 runs per arm (0 of 10 per tier). Boil the Lake says "commit, push, open
 the PR". The test skill description sends PR work to `ship`, and the plan runs
 end with a hand-off to `/build`. Whether `plan` and `test` should ship on a
 plain task is a design question for the owner. This record changes no skill
