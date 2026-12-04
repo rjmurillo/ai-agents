@@ -163,7 +163,7 @@ Absence of the file does not block `/spec`; the tally is review-only data for th
 
    #### Step 3 problem-domain classification (Cynefin)
 
-   The engineering-tier classification above measures *engineering* complexity (Entry to Principal). It does not measure *problem-domain* complexity. A Tier 2 engineering problem in a Complex domain still needs probe-sense-respond methodology, not "just build it." After the engineering-tier assignment, invoke `skill: "cynefin-classifier"` to classify the problem domain as Clear, Complicated, Complex, or Chaotic. The two axes are orthogonal; carry both forward.
+   The engineering-tier classification above measures *engineering* complexity (Entry to Principal). It does not measure *problem-domain* complexity. A Tier 2 engineering problem in a Complex domain still needs probe-sense-respond methodology, not "just build it." After the engineering-tier assignment, read the `autoplan` skill's `references/cynefin-classifier.md` and follow it to classify the problem domain as Clear, Complicated, Complex, or Chaotic. The two axes are orthogonal; carry both forward.
 
    Emit a 2D `tier x domain` classification block into the PRD frontmatter so Step 6 (`references/spec-generator.md`) and Step 9 (drift checks) read the same classification:
 
@@ -179,7 +179,7 @@ Absence of the file does not block `/spec`; the tally is review-only data for th
    - Tier 2 + Complex: probe-sense-respond spec; build the smallest experiment first, then specify the rest from what the experiment reveals.
    - Any tier + Chaotic: halt (see below).
 
-   **Halt condition (Chaotic domain)**: when `cynefin-classifier` classifies the domain as Chaotic, halt and do not proceed to Step 4. A Chaotic domain has no stable cause-and-effect to specify against; specifying before stabilizing bakes in assumptions that the next incident invalidates. Recommend stabilization work first, then re-invoke `/spec` once the domain settles into Complex or Complicated. Emit the recommendation as a single line: "Domain is Chaotic; stabilize before specifying. Re-invoke /spec after the system reaches a steady state." All other domain classifications (Clear, Complicated, Complex) are soft annotations that flow into the PRD; only Chaotic halts.
+   **Halt condition (Chaotic domain)**: when the Cynefin classification puts the domain as Chaotic, halt and do not proceed to Step 4. A Chaotic domain has no stable cause-and-effect to specify against; specifying before stabilizing bakes in assumptions that the next incident invalidates. Recommend stabilization work first, then re-invoke `/spec` once the domain settles into Complex or Complicated. Emit the recommendation as a single line: "Domain is Chaotic; stabilize before specifying. Re-invoke /spec after the system reaches a steady state." All other domain classifications (Clear, Complicated, Complex) are soft annotations that flow into the PRD; only Chaotic halts.
 
 4. Search for existing solutions in the codebase (grep for related patterns). Use the PRD's Integrations and Data model sections to scope the search.
 

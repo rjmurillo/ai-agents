@@ -73,7 +73,7 @@ Use this skill when:
 - Decision has long-term strategic implications (2+ year horizon)
 - Team split on approach and need objective framework
 
-Use [cynefin-classifier](../cynefin-classifier/SKILL.md) first if:
+Use [Cynefin classification](../autoplan/references/cynefin-classifier.md) (autoplan) first if:
 
 - Unsure whether problem is analyzable (Complicated) or requires experimentation (Complex)
 
@@ -130,7 +130,7 @@ Default: BUILD                          Default: BUY
 (unless constraints prevent)            (unless no viable vendors)
 ```
 
-**Integration:** Run [cynefin-classifier](../cynefin-classifier/SKILL.md) first if problem domain unclear. Complex domains favor Buy/Partner to reduce risk.
+**Integration:** Run the [Cynefin classification](../autoplan/references/cynefin-classifier.md) procedure in `autoplan` first if problem domain unclear. Complex domains favor Buy/Partner to reduce risk.
 
 **Outputs:**
 
@@ -346,7 +346,7 @@ This skill ships no separate template files. Each phase worksheet lives in this 
 
 | Skill | Relationship |
 |-------|--------------|
-| [cynefin-classifier](../cynefin-classifier/SKILL.md) | Pre-step to determine problem domain |
+| [Cynefin classification](../autoplan/references/cynefin-classifier.md) (autoplan) | Pre-step to determine problem domain |
 | [pre-mortem](../pre-mortem/SKILL.md) | Phase 3 risk identification |
 | [decision-critic](../decision-critic/SKILL.md) | Phase 4 validation |
 | [adr-review](../adr-review/SKILL.md) | Phase 4 multi-agent consensus |
