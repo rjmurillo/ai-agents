@@ -14,11 +14,10 @@ before a PR exists, and no ``.agents/`` directory. The script opens the file
 with exclusive create, so of two callers that claim at the same time, exactly
 one gets exit ``0``. It starts no child process: it finds the common directory
 by reading ``.git``, its ``gitdir:`` line, and ``commondir``, the layout that
-git documents in gitrepository-layout(5). It skips a ``.git`` directory
-that lacks ``HEAD``, or lacks both ``commondir`` and the pair ``objects``
-and ``refs``. That is git's structural test only: it does not check what
-``HEAD`` holds, so a decoy that passes it gives exit ``2`` or ``3``, never
-a false claim. It honors ``GIT_DIR``, ``GIT_COMMON_DIR`` and
+git documents in gitrepository-layout(5). Like git, it skips a ``.git``
+directory whose ``HEAD`` is missing or holds neither ``ref: refs/`` nor an
+object id, or that lacks both ``commondir`` and the pair ``objects`` and
+``refs``. It honors ``GIT_DIR``, ``GIT_COMMON_DIR`` and
 ``GIT_CEILING_DIRECTORIES``.
 
 The key names the brief. It defaults to the current branch, read from
@@ -54,6 +53,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -70,6 +70,8 @@ RECORD_DIR = "review-fresh"
 _BRANCH_PREFIX = "ref: refs/heads/"
 _REFTABLE_STUB = ".invalid"
 _GITDIR_PREFIX = "gitdir:"
+_REF_PREFIX = "ref: refs/"
+_OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 def _ceilings() -> set[Path]:
@@ -77,15 +79,20 @@ def _ceilings() -> set[Path]:
     return {Path(entry).resolve() for entry in raw.split(os.pathsep) if entry}
 
 
+def _valid_head(head: Path) -> bool:
+    content = head.read_text(encoding="utf-8").strip() if head.is_file() else ""
+    return content.startswith(_REF_PREFIX) or _OBJECT_ID.fullmatch(content) is not None
+
+
 def is_git_dir(path: Path) -> bool:
-    """Apply git's structural test for a git directory (not ``HEAD`` content).
+    """Apply git's own test for a git directory.
 
     Returns:
-        True when ``path`` holds ``HEAD``, and ``commondir`` or both
-        ``objects`` and ``refs``.
+        True when ``path`` holds a ``HEAD`` that is a ``ref: refs/`` line or
+        an object id, and ``commondir`` or both ``objects`` and ``refs``.
     """
     shared = (path / "objects").is_dir() and (path / "refs").is_dir()
-    return (path / "HEAD").is_file() and ((path / "commondir").is_file() or shared)
+    return ((path / "commondir").is_file() or shared) and _valid_head(path / "HEAD")
 
 
 def find_git_dir(start: Path) -> Path | None:

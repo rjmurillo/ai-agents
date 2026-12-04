@@ -140,6 +140,19 @@ def test_decoy_dot_git_directory_is_skipped(repo: Path) -> None:
     expect(mod.find_git_dir(decoy), (repo / ".git").resolve())
 
 
+def test_decoy_with_objects_refs_and_a_bad_head_is_skipped(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    decoy = repo / "vendor" / "pkg"
+    for sub in ("objects", "refs"):
+        (decoy / ".git" / sub).mkdir(parents=True)
+    (decoy / ".git" / "HEAD").write_text("garbage\n", encoding="utf-8")
+    expect(mod.find_git_dir(decoy), (repo / ".git").resolve())
+    code, payload, _ = run_cli(mod, capsys, "claim", "--key", "brief-1", "--repo", str(decoy))
+    expect(code, mod.EXIT_OK)
+    expect(Path(payload["path"]).parent, (repo / ".git" / mod.RECORD_DIR).resolve())
+
+
 def test_dot_git_file_without_gitdir_line_is_not_a_repository(tmp_path: Path) -> None:
     broken = tmp_path / "broken"
     broken.mkdir()
