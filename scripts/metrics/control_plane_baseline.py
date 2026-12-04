@@ -433,7 +433,7 @@ def activation(repo: Path, exclusions: Exclusions) -> dict[str, Any] | None:
     skill_names = sorted(p.parent.name for p in skills_dir.glob("*/SKILL.md"))
     sources = [
         repo / "AGENTS.md",
-        repo / "CLAUDE.md",
+        repo / ".claude" / "AGENTS.md",
         repo / ".claude" / "skills" / "autoplan" / "SKILL.md",
     ]
     text = "".join(p.read_text(encoding="utf-8", errors="replace") for p in sources if p.is_file())

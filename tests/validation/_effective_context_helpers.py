@@ -34,10 +34,12 @@ def _build_claude_copilot_tree(root: Path) -> dict[str, int]:
     sizes: dict[str, int] = {}
     sizes["CLAUDE.md"] = _write(root, "CLAUDE.md", "# root\n\n@AGENTS.md\n")
     sizes["AGENTS.md"] = _write(root, "AGENTS.md", "root agents body\n")
-    sizes[".claude/CLAUDE.md"] = _write(root, ".claude/CLAUDE.md", "dot-claude root\n")
+    sizes[".claude/AGENTS.md"] = _write(root, ".claude/AGENTS.md", "dot-claude root\n")
     sizes["a/CLAUDE.md"] = _write(root, "a/CLAUDE.md", "@AGENTS.md\n")
     sizes["a/AGENTS.md"] = _write(root, "a/AGENTS.md", "a-level agents\n")
-    # a/b has no CLAUDE.md: nested layer for Claude stops growing there.
+    # a/b has no AGENTS.md: nested layer for Claude stops growing there.
+    # CLAUDE.md files here are loaded by Copilot only; Claude Code skips them
+    # because the repo layout is AGENTS.md-only.
     sizes[".claude/rules/always.md"] = _write(
         root, ".claude/rules/always.md", "no frontmatter\nalways loaded\n"
     )

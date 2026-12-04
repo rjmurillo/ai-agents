@@ -6,6 +6,7 @@ Routes a request that names no skill to the right skill, lifecycle command, or a
 
 - You have a concrete request and do not want to pick from the full skill catalog, such as "why is CI failing", "investigate the flaky test", or "redo the login fix properly".
 - You say `/autoplan`, `do it`, `handle it`, `figure this out`, or `your call`.
+- You are unsure how to approach a problem: see [Cynefin classification](#cynefin-classification).
 - You want the route reported before it runs: `figure this out` and `your call` classify first, then report the route.
 
 ## When not to use it
@@ -88,6 +89,44 @@ The JSON `kind` field tells autoplan what to do:
 
 **References.** The skill ships `decision-procedure.md` (the six-step walk from scope to terminal), `golden-age.md` (task-compression table), and `writing-style-and-confusion-protocol.md`. Five `orchestrator-*.md` files serve the orchestrator agent, not this router.
 
+## Cynefin classification
+
+Autoplan also classifies a problem into a Cynefin domain (Clear, Complicated, Complex, Chaotic, or Confusion) and recommends the response that fits. It stops you from analyzing a problem that needs experiments, or experimenting on one that needs a procedure. Ask autoplan to classify a problem (for example `classify this problem` or `is this complex or complicated`), or read the procedure directly. The skill description does not advertise this, so the request works only once autoplan is selected. Use it when you are unsure whether to analyze, experiment, or act, face analysis paralysis, or your team disagrees on researching more versus building. The procedure lives in `references/cynefin-classifier.md`.
+
+If you have a concrete proposal to challenge, or a Complicated problem with a decision to validate, use [`decision-critic`](decision-critic.md) instead.
+
+| Domain | Cause and effect | Response |
+| --- | --- | --- |
+| Clear | Obvious to everyone | Sense, categorize, respond. Apply best practice. |
+| Complicated | Experts can find it | Sense, analyze, respond. Get expert analysis, then act. |
+| Complex | Known only in hindsight | Probe, sense, respond. Run safe-to-fail experiments. |
+| Chaotic | No time to analyze | Act, sense, respond. Stabilize first. |
+| Confusion | Not enough information | Gather information and reclassify. |
+
+The output has these parts: the restated problem, the domain, confidence (`HIGH`, `MEDIUM`, or `LOW`), a rationale, a response strategy, recommended actions, a pitfall warning, and related considerations (temporal, boundary, compound). For a compound problem, split it into sub-problems, classify each, and order the work: Chaotic first, then Clear, then Complicated, then Complex.
+
+Run the classifier from the root of a checkout of this repository:
+
+```bash
+uv run python .claude/skills/autoplan/scripts/classify.py --problem "Choose a queue for the new service" --context "Team of 4, Azure" --json
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--problem` | Required. Description of the problem. |
+| `--context` | Extra context about constraints and environment. |
+| `--json` | Output JSON instead of markdown. |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Classification complete |
+| 1 | Invalid arguments |
+| 2 | Insufficient information (Confusion domain) |
+
+Exit 2 is a valid Confusion classification when the script printed one and stderr has no `ptk_run:` line. A `ptk_run:` line means the launcher failed and nothing was classified.
+
+Escalate to a human decision-maker when confidence is `LOW`, the problem sits on a domain boundary, stakes are high (production, security, data), the result contradicts team consensus, or a Chaotic problem has no runbook. Suggested handoffs: [`decision-critic`](decision-critic.md) after a Complicated result, the [`plan`](plan.md) skill to design experiments after a Complex result, the `architect` agent for Complicated architecture decisions, and the `analyst` agent for Confusion.
+
 ## Where it runs
 
 | Host | Available |
@@ -102,6 +141,9 @@ The JSON `kind` field tells autoplan what to do:
 
 - [`spec`](spec.md), [`plan`](plan.md), [`build`](build.md), [`ship`](ship.md): the lifecycle chain autoplan routes feature work through.
 - [`orchestrator`](../agents/orchestrator.md): the destination for multi-domain work.
+- [`buy-vs-build-framework`](buy-vs-build-framework.md): runs the Cynefin classification when the domain is unclear.
+- [`decision-critic`](decision-critic.md): validates a decision after classification.
+- [`analyst`](../agents/analyst.md): investigates Confusion.
 - Source: [`SKILL.md`](../../src/claude/skills/autoplan/SKILL.md)
-- References: [`decision-procedure.md`](../../src/claude/skills/autoplan/references/decision-procedure.md)
+- References: [`decision-procedure.md`](../../src/claude/skills/autoplan/references/decision-procedure.md), [`cynefin-classifier.md`](../../src/claude/skills/autoplan/references/cynefin-classifier.md), [`cynefin-deep-dive.md`](../../src/claude/skills/autoplan/references/cynefin-deep-dive.md), [`domain-transitions.md`](../../src/claude/skills/autoplan/references/domain-transitions.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

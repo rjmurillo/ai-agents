@@ -172,7 +172,7 @@ surfaces:
   - id: hooks-claude-docs
     path: .claude/hooks
     relation: independent
-    include: ["**/AGENTS.md", "**/CLAUDE.md", "**/README.md"]
+    include: ["**/AGENTS.md", "**/README.md"]
     reason: Per-directory guides authored in place.
   - id: hooks-json-claude-install
     path: .claude/hooks/hooks.json
@@ -598,7 +598,7 @@ surfaces:
   - id: src-guides
     path: src
     relation: independent
-    include: ["AGENTS.md", "CLAUDE.md", "STYLE-GUIDE.md"]
+    include: ["AGENTS.md", "STYLE-GUIDE.md"]
     reason: Repo-level guides for the shipped trees.
   - id: src-claude-authored
     path: src/claude
@@ -628,14 +628,13 @@ surfaces:
   - id: claude-guides
     path: .claude
     relation: independent
-    include: ["AGENTS.md", "CLAUDE.md", ".gitignore"]
+    include: ["AGENTS.md", "README.md", ".gitignore"]
     reason: Guides and ignore rules for the install tree.
   - id: github-top-level
     path: .github
     relation: independent
     include:
       - AGENTS.md
-      - CLAUDE.md
       - CODEOWNERS
       - FUNDING.yml
       - PULL_REQUEST_TEMPLATE.md

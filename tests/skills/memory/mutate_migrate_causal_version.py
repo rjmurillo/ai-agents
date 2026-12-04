@@ -18,6 +18,7 @@ from pathlib import Path
 
 from scripts.testing.mutation_workspace import (
     isolated_mutation_worktree,
+    mutation_child_env,
     purge_bytecode,
 )
 
@@ -77,6 +78,7 @@ def run_tests(repo_root: Path) -> bool:
         text=True,
         encoding="utf-8",
         cwd=repo_root,
+        env=mutation_child_env(),
     )
     return result.returncode == 0
 

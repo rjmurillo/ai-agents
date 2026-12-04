@@ -38,7 +38,8 @@ MINUS_PREFIX = "minus:"
 #: Files a `minus:` control may never remove: removing a security or
 #: permission safeguard is an abort condition of issue #6814, not an arm.
 #: `AGENTS.md` carries the Never list builder-ethos.md names as mandatory policy,
-#: and root `CLAUDE.md` imports it, so removing either drops that policy.
+#: and Claude Code loads it directly, so removing it drops that policy. A
+#: `CLAUDE.md` entry stays protected in case a checkout carries one.
 PROTECTED_CONTROL_PATHS: frozenset[str] = frozenset(
     {".claude/rules/universal.md", "AGENTS.md", "CLAUDE.md"}
 )

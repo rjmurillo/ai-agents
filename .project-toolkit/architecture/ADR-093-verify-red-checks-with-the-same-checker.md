@@ -1,7 +1,7 @@
 ---
 id: ADR-093
 status: accepted
-date: 2026-08-07
+date: 2026-12-04
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -62,8 +62,14 @@ The repository-specific semgrep facts go to `.agents/governance/GOTCHAS.md`
 rather than into the rule: which rule set CI actually runs, that findings
 arrive as pull request review comments while the check run itself carries no
 annotations or output text, that `p/security-audit` gets closer than `auto` but
-remains a guess, and that the `security-suppressions-staged` hook forbids the
-obvious escape.
+remains a guess, and what the `security-suppressions-staged` hook does with the
+obvious escape, a suppression comment. When this record was written, the hook
+blocked every net-new suppression comment in the files it scans. Since PR #7869
+(2026-11-28) it allows one form: a whole-line Semgrep ignore comment that names
+one rule id, with an optional line-length waiver after it, on a path listed with
+that rule id in `ALLOWED_SEMGREP_SUPPRESSIONS`, as `is_blocked_suppression_line`
+checks. It still blocks every other net-new security suppression comment in those
+files.
 
 ## Alternatives Considered
 

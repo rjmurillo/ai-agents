@@ -1,3 +1,0 @@
-# build
-
-@AGENTS.md

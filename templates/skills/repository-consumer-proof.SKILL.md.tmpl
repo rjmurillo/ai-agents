@@ -54,7 +54,7 @@ Select the lowest layer that lacks evidence:
 | Structural tests pass but agent behavior is wrong | Select a runtime parity fixture and negative control. | Valid live samples meet the maintained behavioral thresholds. |
 
 For generated artifacts, inspect current owners before loading older generation instructions.
-The [.claude ownership guide](../../../.claude/AGENTS.md) lists the generated outputs.
+The [.claude ownership guide](../../../.claude/README.md) lists the generated outputs.
 See also [build ownership](../../../build/AGENTS.md).
 Ask the manifest which layer owns a path:
 

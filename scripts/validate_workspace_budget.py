@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate workspace file token budget per issue #1334.
 
-Workspace files (CLAUDE.md, AGENTS.md, .claude/CLAUDE.md) are injected into
+Workspace files (AGENTS.md, .claude/AGENTS.md) are injected into
 every agent session context. This script enforces size limits to prevent
 token waste and context truncation.
 
@@ -29,13 +29,12 @@ TOTAL_BUDGET_BYTES = 6600
 PER_FILE_BUDGET_BYTES = 3000
 
 # Workspace files injected into agent context (relative to repo root).
-# Claude-side files: CLAUDE.md, AGENTS.md, .claude/CLAUDE.md.
+# Claude-side files: AGENTS.md, .claude/AGENTS.md.
 # Copilot-side file: .github/copilot-instructions.md (injected into every
 # Copilot session; added to this list by issue #3991).
 WORKSPACE_FILES = [
-    "CLAUDE.md",
     "AGENTS.md",
-    ".claude/CLAUDE.md",
+    ".claude/AGENTS.md",
     ".github/copilot-instructions.md",
 ]
 
@@ -43,7 +42,7 @@ WORKSPACE_FILES = [
 # yet meet PER_FILE_BUDGET_BYTES. Lower when content is trimmed; never raise
 # without recording the reason in the same change.
 # Files listed here are measured individually; they are excluded from the
-# TOTAL_BUDGET_BYTES shared pool (which applies to the Claude-side trio only).
+# TOTAL_BUDGET_BYTES shared pool (which applies to the Claude-side files only).
 FILE_CEILING_BYTES: dict[str, int] = {
     # Copilot always-on entry point. Ratchet seeded at 6351 bytes (measured
     # 2025-07-30 on origin/main). Target: reduce to 3000 after moving the

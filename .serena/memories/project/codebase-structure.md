@@ -88,6 +88,6 @@ Validation and utility scripts (PowerShell):
 | File | Purpose |
 |------|---------|
 | `.markdownlint-cli2.yaml` | Markdown linting rules |
-| `CLAUDE.md` | Claude Code instructions |
+| `AGENTS.md` | Agent instructions for every harness, Claude Code included |
 | `copilot-instructions.md` | GitHub Copilot instructions |
 | `.githooks/pre-commit` | Auto-fix markdown on commit |

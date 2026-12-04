@@ -13,7 +13,7 @@
 3. TCO Framework with three tiers (quick, standard, deep)
 4. Strategic alignment check
 5. Decision matrix outputs: Build, Buy, Partner, Defer
-6. Integration with: cynefin-classifier, pre-mortem, decision-critic, ADR review
+6. Integration with: autoplan (Cynefin classification), pre-mortem, decision-critic, ADR review
 7. Reassessment triggers (decisions aren't permanent)
 8. Tiered depth to prevent over-engineering
 
@@ -176,7 +176,7 @@
 
 ## Integration Points
 
-### 1. cynefin-classifier
+### 1. autoplan (Cynefin classification)
 
 - **When**: Before starting buy-vs-build (Phase 0)
 - **Why**: Determines if problem is complicated (analyze) vs complex (experiment)
