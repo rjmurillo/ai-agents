@@ -40,7 +40,7 @@ Both marketplace plugin sources: `claude/` for Claude Code, `copilot-cli/` for C
 
 ## Dependencies
 
-- `build_all.py` renders lib packages and bootstrap from `scripts/`. See `.claude/AGENTS.md` for lib edit locations.
+- `build_all.py` renders lib packages and bootstrap from `scripts/`. See `.claude/README.md` for lib edit locations.
 
 ## Architecture
 

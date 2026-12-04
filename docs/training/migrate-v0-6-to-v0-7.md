@@ -183,7 +183,7 @@ local core.hooksPath has been unset.
 sync hooks: (pre-merge-commit, pre-push, commit-msg, pre-commit)
 ```
 
-`.claude/` in this repo is now a generated copy of `src/claude/`. Edit `src/claude/` and `templates/`, then build. [.claude/AGENTS.md](../../.claude/AGENTS.md) has the rules.
+`.claude/` in this repo is now a generated copy of `src/claude/`. Edit `src/claude/` and `templates/`, then build. [.claude/README.md](../../.claude/README.md) has the rules.
 
 ### 8. Use the skill, not the agent, for review comments
 
