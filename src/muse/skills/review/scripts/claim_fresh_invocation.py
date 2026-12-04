@@ -62,6 +62,8 @@ def _git(repo: str, *args: str, stdin: str | None = None) -> subprocess.Complete
             input=stdin,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
     except OSError as exc:

@@ -57,6 +57,8 @@ def _git(repo: Path, *args: str) -> str:
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         env=_env(),
     ).stdout.strip()
 
@@ -66,6 +68,8 @@ def _run(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
         [sys.executable, str(SCRIPT), *args, "--repo", str(repo)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         env=_env(),
         check=False,
     )
@@ -133,6 +137,8 @@ class TestClaim:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 env=_env(),
             )
             for _ in range(8)

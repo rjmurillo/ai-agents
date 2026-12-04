@@ -8,7 +8,7 @@ Modeled on `check_pr_round_cap.py` in the github skill (exit `0` = ACT, `1` = ES
 
 ## Claim record
 
-Before you start the fresh invocation, run `claim_fresh_invocation.py claim` (same `scripts/` directory as the other review scripts). It creates `refs/review-fresh/<sha256 of the key>` only when that ref does not exist, so exactly one caller per brief gets exit `0`. Linked worktrees of one clone share the record.
+Before you start the fresh invocation, run `claim_fresh_invocation.py claim`, which ships beside this skill's other scripts. It creates `refs/review-fresh/<sha256 of the key>` only when that ref does not exist, so exactly one caller per brief gets exit `0`. Linked worktrees of one clone share the record.
 
 | Exit | Meaning | Next step |
 |------|---------|-----------|
