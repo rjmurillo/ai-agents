@@ -1,6 +1,6 @@
 ---
 name: ai-agents-research-frontier
-description: "Three ranked open research programs, each with evidence, first steps, and a falsifiable milestone. Use when you say `research frontier`, `open problems`, `what should we research next`. Do NOT use for how to run an experiment (use `ai-agents-research-methodology`)."
+description: "Ranked open research programs with evidence, first steps, falsifiable milestones. Use for `research frontier` or what to study next. Do NOT use to run experiments (use ai-agents-research-methodology)."
 version: 1.0.0
 license: Apache-2.0
 metadata:

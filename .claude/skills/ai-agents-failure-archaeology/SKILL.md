@@ -1,6 +1,6 @@
 ---
 name: ai-agents-failure-archaeology
-description: "Chronicle of this repo's settled incidents: symptom, root cause, fixing artifact. Use when you say `has this failed before`, `why does this rule exist`, or `failure archaeology`. Do NOT use for triaging a live failure (use `ai-agents-debugging-playbook`) or extracting session learnings (use `retrospective`)."
+description: "Settled incidents: symptom, root cause, fix. Use for `has this failed before` or why a rule exists. Do NOT use for a live failure (use ai-agents-debugging-playbook) or learnings (use retrospective)."
 version: 1.0.0
 license: Apache-2.0
 metadata:
