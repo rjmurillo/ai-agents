@@ -8,9 +8,9 @@ token waste and context truncation.
 Limits:
   - Total across all workspace files: 6600 bytes
   - Per-file maximum: 3000 bytes
-  - No git-tracked file named CLAUDE.md: under Claude Code's default
-    ``claude-md-or-agents-md`` mode, one CLAUDE.md in cwd or an ancestor
-    makes Claude Code skip every AGENTS.md.
+  - No git-tracked file named CLAUDE.md or CLAUDE.local.md: under Claude
+    Code's default ``claude-md-or-agents-md`` mode, one such file in cwd or
+    an ancestor makes Claude Code skip every AGENTS.md.
 
 EXIT CODES:
   0  - Success: All workspace files within budget
@@ -135,11 +135,11 @@ def validate_budget(
     return result
 
 
-CLAUDE_MD_NAME = "CLAUDE.md"
+CLAUDE_MD_NAMES = frozenset({"CLAUDE.md", "CLAUDE.local.md"})
 
 
 def find_tracked_claude_md(repo_root: Path) -> list[str] | None:
-    """List git-tracked files named ``CLAUDE.md`` at any depth under ``repo_root``.
+    """List git-tracked ``CLAUDE.md`` and ``CLAUDE.local.md`` files at any depth under ``repo_root``.
 
     Returns:
         The sorted repo-relative paths, or None when git did not answer for
@@ -149,12 +149,12 @@ def find_tracked_claude_md(repo_root: Path) -> list[str] | None:
     names: list[str] | None = None
     tracked = tracked_paths(repo_root)
     if tracked is not None:
-        names = sorted(path for path in tracked if Path(path).name == CLAUDE_MD_NAME)
+        names = sorted(path for path in tracked if Path(path).name in CLAUDE_MD_NAMES)
     return names
 
 
 def check_no_tracked_claude_md(repo_root: Path, result: BudgetResult) -> None:
-    """Record an error for each tracked ``CLAUDE.md``; record a warning if git is unusable."""
+    """Record an error for each tracked ``CLAUDE.md`` or ``CLAUDE.local.md``; record a warning if git is unusable."""
     paths = find_tracked_claude_md(repo_root)
     if paths is None:
         result.warnings.append(
@@ -162,9 +162,10 @@ def check_no_tracked_claude_md(repo_root: Path, result: BudgetResult) -> None:
         )
         return
     result.errors.extend(
-        f"{path}: git tracks a file named {CLAUDE_MD_NAME}. Under Claude Code's default "
-        "claude-md-or-agents-md mode, any CLAUDE.md in cwd or an ancestor makes Claude "
-        "Code skip every AGENTS.md. Remove it; put instructions in AGENTS.md."
+        f"{path}: git tracks a file named {Path(path).name}. Under Claude Code's default "
+        "claude-md-or-agents-md mode, any CLAUDE.md or CLAUDE.local.md in cwd or an "
+        "ancestor makes Claude Code skip every AGENTS.md. Remove it; put instructions "
+        "in AGENTS.md."
         for path in paths
     )
 

@@ -266,6 +266,15 @@ def test_root_claude_md_fails_with_the_reason(
     _expect_in("skip every AGENTS.md", out)
 
 
+def test_claude_local_md_fails_with_its_own_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "AGENTS.md").write_text("x", encoding="utf-8")
+    _track(monkeypatch, frozenset({"AGENTS.md", "CLAUDE.local.md"}))
+    _expect(main(["--path", str(tmp_path)]), 1)
+    _expect_in("CLAUDE.local.md: git tracks a file named CLAUDE.local.md", capsys.readouterr().out)
+
+
 def test_nested_and_dot_claude_claude_md_fail(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -274,7 +283,7 @@ def test_nested_and_dot_claude_claude_md_fail(
 
 
 def test_similar_names_are_not_matched(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    names = {"AGENTS.md", "docs/CLAUDE.md.bak", "docs/MYCLAUDE.md", "CLAUDE.local.md"}
+    names = {"AGENTS.md", "docs/CLAUDE.md.bak", "docs/MYCLAUDE.md", "CLAUDE.local.md.bak"}
     _track(monkeypatch, frozenset(names))
     _expect(find_tracked_claude_md(tmp_path), [])
 

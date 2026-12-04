@@ -143,7 +143,6 @@ PROHIBITED_DASHES = ("\N{EN DASH}", "\N{EM DASH}")
 ROOT_SCRATCH_ALLOWLIST = frozenset(
     {
         "AGENTS.md",
-        "CLAUDE.md",
         "CONTRIBUTING.md",
         "LICENSE",
         "NOTICE",
