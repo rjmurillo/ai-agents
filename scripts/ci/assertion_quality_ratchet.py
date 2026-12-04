@@ -127,7 +127,12 @@ def _literal_parts(node: ast.expr) -> list[ast.expr] | None:
     match node:
         case ast.Constant():
             return []
-        case ast.Tuple(elts=parts) | ast.List(elts=parts) | ast.Set(elts=parts):
+        case (
+            ast.Tuple(elts=parts)
+            | ast.List(elts=parts)
+            | ast.Set(elts=parts)
+            | ast.BoolOp(values=parts)
+        ):
             return parts
         case ast.UnaryOp(operand=operand):
             return [operand]
@@ -135,8 +140,6 @@ def _literal_parts(node: ast.expr) -> list[ast.expr] | None:
             return [left, right]
         case ast.Compare(left=left, comparators=comparators):
             return [left, *comparators]
-        case ast.BoolOp(values=values):
-            return values
         case _:
             return None
 
