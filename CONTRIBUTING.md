@@ -58,6 +58,12 @@ uv sync --frozen --extra dev && uv sync --frozen --project scripts/ci/anti_slop_
 
 It covers steps 4, 5, 7, and 8 below. Step 6 (Git configuration) stays manual.
 
+**Claude Code instructions.** If your `CLAUDE_CONFIG_DIR` is not `~/.claude` and
+`~/.claude/CLAUDE.md` exists, set `pluginConfigs` > `cc-plugin-agents-md@builtin` >
+`options.instructionFiles` to `claude-md-and-agents-md` in your user settings.
+Without it, Claude Code loads no repository instructions. Project settings cannot
+set this.
+
 1. Fork the repository
 2. Clone your fork locally
 3. **Install Python 3.14.x, UV, and Node.js LTS with npm** (see Prerequisites above)
@@ -352,7 +358,7 @@ uv run python build/generate_agents.py --validate
 Add the new agent to:
 
 - `README.md` (Agents table)
-- `CLAUDE.md` (Agent Catalog table)
+- `docs/agent-catalog.md` (Agent Catalog table, regenerated from `templates/agents/*.shared.md`)
 - `USING-AGENTS.md` (if it exists)
 
 ## Writing a New Hook
@@ -1170,7 +1176,7 @@ Or add to `.env` file.
 
 **Routing Enforcement:**
 
-The router enforcement rules are already configured in this project's `CLAUDE.md`. When Claude receives a routing directive, it will automatically spawn the appropriate executor subagent.
+The router enforcement rules are already configured in this project's root `AGENTS.md` (Routing section). When Claude receives a routing directive, it will automatically spawn the appropriate executor subagent.
 
 ### Usage
 

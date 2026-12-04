@@ -466,8 +466,7 @@ ai-agents/
 ├── .claude-plugin/          # Claude Code marketplace manifest
 ├── .github/plugin/          # GitHub Copilot CLI marketplace manifest
 ├── .github/copilot-instructions.md  # GitHub Copilot instructions
-├── CLAUDE.md                        # Claude Code instructions
-└── AGENTS.md                        # Detailed usage guide
+└── AGENTS.md                        # Agent instructions (Claude Code reads it)
 ```
 
 ---
