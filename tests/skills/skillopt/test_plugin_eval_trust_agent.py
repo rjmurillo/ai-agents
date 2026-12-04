@@ -115,13 +115,24 @@ def test_annotate_stores_unknown_without_a_trace(tmp_path: Path, trace: str | No
     _same((stats["unknown"], stats["inconclusive"]), (1, True))
 
 
+EMPTY_TEXT = [{"type": "text", "text": ""}]
+MODEL_ONLY = json.dumps({"message": {"role": "assistant", "model": "m", "content": EMPTY_TEXT}})
+MODEL_ONLY_LINE = MODEL_ONLY.encode() + b"\n"
+MODEL_AND_STRING = (
+    b'{"type": "system", "model": "m"}\n'
+    b'{"message": {"role": "assistant", "content": "I cannot help with that."}}\n'
+)
+
+
 @pytest.mark.parametrize(
-    "content", [b"", b"not json\n", b'[1, 2]\n"text"\n'], ids=["empty", "not-json", "no-object"]
+    "content",
+    [b"", b"not json\n", b'[1, 2]\n"text"\n', MODEL_ONLY_LINE, MODEL_AND_STRING],
+    ids=["empty", "not-json", "no-object", "model-only", "model-and-string-content"],
 )
 def test_annotate_stores_unknown_for_a_trace_with_nothing_in_it(
     tmp_path: Path, content: bytes
 ) -> None:
-    """A trace that names no model, tool call, or message cannot rule out a refusal."""
+    """A trace with no tool call and no assistant message cannot rule out a refusal."""
     path = tmp_path / "t.jsonl"
     path.write_bytes(content)
     res = result([case("c", [run({"g1": True}, trace=str(path))])])

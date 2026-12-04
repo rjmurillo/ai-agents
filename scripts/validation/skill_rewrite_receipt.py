@@ -20,8 +20,8 @@ true on the deciding pass. :func:`floor_findings` checks the ADR-127 decision 7
 floors on the baseline pass: ``MIN_GATED`` gated cases, of which ``MIN_CARRIED`` pass
 every baseline run.
 
-Divergence from the writer: the gate reads no traces (``read_traces=False``, they are not in
-git). A skill run never gets the refusal class here; an agent run keeps its stored class. The
+Divergence from the writer: the gate reads no traces (``read_traces=False``). A skill run never
+gets the refusal class here; an agent run whose fields look genuine keeps a stored refusal. The
 gate skips the free-form ``gate`` block, whose ``ACCEPT``/``REJECT_*`` verdict is the sel gate.
 
 Limit, carried from ADR-127 decision 9: this proves the receipts are consistent

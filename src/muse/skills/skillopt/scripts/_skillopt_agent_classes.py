@@ -67,8 +67,9 @@ def annotate_classes(result: JsonDict) -> JsonDict:
 
     Call it before the aggregate is normalized and hashed. The traces stay out of git.
     A run that looks genuine but has no readable trace is stored as unknown, because
-    a refusal cannot be ruled out without the trace. A trace that names no model, no
-    tool call, and no message (empty, not JSON, or no JSON objects) counts as unreadable.
+    a refusal cannot be ruled out without the trace. A trace with no tool call and no
+    assistant message counts as unreadable, even when it names a model, because the
+    refusal check reads only the assistant message.
 
     Returns:
         The same `result`, with tx.CLASS_KEY set on each with-arm run.
@@ -82,9 +83,7 @@ def annotate_classes(result: JsonDict) -> JsonDict:
             if isinstance(run, dict):
                 trace = tx.read_trace(run.get("tracePath"))
                 cls = agent_structural_class(run, expected, limit, trace)
-                readable = trace.available and bool(
-                    trace.model or trace.tool_calls or trace.last_message
-                )
+                readable = trace.available and bool(trace.tool_calls or trace.last_message)
                 run[tx.CLASS_KEY] = tx.UNKNOWN if cls == tx.GENUINE and not readable else cls
     return result
 
