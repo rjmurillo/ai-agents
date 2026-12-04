@@ -10,9 +10,9 @@ Status: parts 1 and 3 approved by the owner on 2026-12-04 and built. Part 2, the
 
 ## Bottom line
 
-Every subagent we start pays to load its instructions from scratch. Those instructions are large, and no check limits their size. This spec proposes three small changes:
+Every subagent we start pays to load its instructions from scratch. Those instructions are large. Before part 1, no check limited the size of an agent file. This spec proposes three small changes:
 
-1. **Measure.** Add a check that reports how many bytes each agent loads at start. The check fails when an agent grows.
+1. **Measure.** Add a check that reports how many bytes each agent loads at start. Each agent file gets a ceiling a little above its size on 2026-12-04. The check fails when a file passes its ceiling (criterion 2). Growth below the ceiling passes.
 2. **Trim one agent as a trial.** Move reference material out of one agent's instructions into files it opens when needed. Merge the change only if a before-and-after test shows the agent still does its job.
 3. **Tell plugin users about two settings.** Two settings on the user's machine cut cost, and the plugin cannot set them. The install guide should name them.
 
