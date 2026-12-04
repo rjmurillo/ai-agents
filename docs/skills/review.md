@@ -63,7 +63,7 @@ The canonical axes are `analyst`, `architect`, `qa`, `security`, `devops`, `road
 
 ### Rounds
 
-`review` runs each axis once per invocation. If you chain "fix, then re-review", end that loop at 5 rounds. In round 5, `PASS` ships. Any other verdict is not a stop: fix the open findings inside the brief and start one fresh invocation, once per brief. A human gets every open finding only when a fix needs a step outside the brief, any round has no counted finding and only an unrecoverable `UNKNOWN` axis, or that fresh invocation also ends its round 5 short of `PASS`. Never acknowledge your own `WARN` to ship. After round 1, only defects the diff introduced and unmet acceptance criteria count. The rest become flagged notes.
+`review` runs each axis once per invocation. If you chain "fix, then re-review", end that loop at 5 rounds. In round 5, `PASS` ships. Any other verdict is not a stop: fix the open findings inside the brief, run `claim_fresh_invocation.py claim`, and start one fresh invocation per brief on exit 0. The claim is a git ref per brief, so a caller that loses its context cannot start a second fresh invocation. A human gets every open finding only when a fix needs a step outside the brief, any round has no counted finding and only an unrecoverable `UNKNOWN` axis, or the claim exits 1. The record is local to one clone; after a human checkpoint, `claim_fresh_invocation.py reset` clears it. Exit codes: `resources/round-cap.md`. Never acknowledge your own `WARN` to ship. After round 1, only defects the diff introduced and unmet acceptance criteria count. The rest become flagged notes.
 
 ### The marker
 
@@ -81,6 +81,7 @@ uv run python .claude/skills/review/scripts/validate_findings_scope.py --help
 uv run python .claude/skills/review/scripts/detect_infrastructure.py --help
 uv run python .claude/skills/review/scripts/taste_lints.py --help
 uv run python .claude/skills/review/scripts/scan_principles.py --help
+uv run python .claude/skills/review/scripts/claim_fresh_invocation.py --help
 ```
 
 | Script | Purpose | Exit codes |
