@@ -14,18 +14,21 @@ before a PR exists, and no ``.agents/`` directory. The script opens the file
 with exclusive create, so of two callers that claim at the same time, exactly
 one gets exit ``0``. It starts no child process: it finds the common directory
 by reading ``.git``, its ``gitdir:`` line, and ``commondir``, the layout that
-git documents in gitrepository-layout(5). It honors ``GIT_DIR`` and
-``GIT_CEILING_DIRECTORIES``.
+git documents in gitrepository-layout(5). Like git, it skips a ``.git``
+directory that lacks ``HEAD``, or lacks both ``commondir`` and the pair
+``objects`` and ``refs``. It honors
+``GIT_DIR``, ``GIT_COMMON_DIR`` and ``GIT_CEILING_DIRECTORIES``.
 
 The key names the brief. It defaults to the current branch, read from
 ``HEAD``. On a detached HEAD, or in a reftable repository whose ``HEAD`` file
 is a stub, there is no default key: pass ``--key`` only when the brief named a
 key at its start. Hashing the key keeps any key a valid file name.
 
-The record is local to one clone. A fresh clone, or a branch name reused for
-a new brief, needs ``reset``, and only a human checkpoint may run it. A forged
-or stale record at worst escalates early (fail-safe); it never lets a third
-invocation start.
+The record is local to one clone. A fresh clone, or a deleted common
+directory, has no record, so a claim there exits ``0`` again: that limit fails
+open. A branch name reused for a new brief inherits the old record and
+escalates early: that limit fails closed, and only ``reset`` clears it. Only a
+human checkpoint may run ``reset``.
 
 Usage:
     claim_fresh_invocation.py claim [--key KEY] [--repo PATH]
@@ -37,8 +40,8 @@ EXIT CODES (ADR-035):
     1 - claim: the brief already used its fresh invocation; escalate.
     2 - Config error: not inside a git repository, or no key (detached
         HEAD or reftable without ``--key``, or an empty key).
-    3 - External error: the record could not be read or written. Its state
-        is unknown.
+    3 - External error: the record or the git metadata could not be read or
+        written (an OS error or bytes that are not UTF-8). Its state is unknown.
 """
 
 from __future__ import annotations
@@ -70,6 +73,17 @@ def _ceilings() -> set[Path]:
     return {Path(entry).resolve() for entry in raw.split(os.pathsep) if entry}
 
 
+def is_git_dir(path: Path) -> bool:
+    """Apply git's own test for a git directory.
+
+    Returns:
+        True when ``path`` holds ``HEAD``, and ``commondir`` or both
+        ``objects`` and ``refs``.
+    """
+    shared = (path / "objects").is_dir() and (path / "refs").is_dir()
+    return (path / "HEAD").is_file() and ((path / "commondir").is_file() or shared)
+
+
 def find_git_dir(start: Path) -> Path | None:
     """Find the git directory for ``start`` the way git discovers it.
 
@@ -79,18 +93,20 @@ def find_git_dir(start: Path) -> Path | None:
     """
     explicit = os.environ.get("GIT_DIR")
     if explicit:
-        return Path(explicit).resolve()
+        named = Path(explicit).resolve()
+        return named if is_git_dir(named) else None
     ceilings = _ceilings()
     current = start.resolve()
     while True:
         dot_git = current / ".git"
-        if dot_git.is_dir():
+        if dot_git.is_dir() and is_git_dir(dot_git):
             return dot_git
         if dot_git.is_file():
-            first = dot_git.read_text(encoding="utf-8").strip()
-            if first.startswith(_GITDIR_PREFIX):
-                return (current / first.removeprefix(_GITDIR_PREFIX).strip()).resolve()
-            return None
+            content = dot_git.read_text(encoding="utf-8").strip()
+            if not content.startswith(_GITDIR_PREFIX):
+                return None
+            target = (current / content.removeprefix(_GITDIR_PREFIX).strip()).resolve()
+            return target if is_git_dir(target) else None
         parent = current.parent
         if parent == current or parent in ceilings:
             return None
@@ -101,8 +117,12 @@ def common_dir(git_dir: Path) -> Path:
     """Return the common directory that all worktrees of the clone share.
 
     Returns:
-        The directory that ``commondir`` names, or ``git_dir`` itself.
+        ``GIT_COMMON_DIR`` when set, else the directory that ``commondir``
+        names, else ``git_dir`` itself.
     """
+    explicit = os.environ.get("GIT_COMMON_DIR")
+    if explicit:
+        return Path(explicit).resolve()
     pointer = git_dir / "commondir"
     if pointer.is_file():
         return (git_dir / pointer.read_text(encoding="utf-8").strip()).resolve()
@@ -147,6 +167,8 @@ def claim(common: Path, key: str) -> tuple[int, dict[str, str]]:
     try:
         with path.open("x", encoding="utf-8") as handle:
             handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
     except FileExistsError:
         record = path.read_text(encoding="utf-8")
         return EXIT_USED, {"result": "used", "key": key, "path": str(path), "record": record}
@@ -206,7 +228,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
         return _run(args)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         sys.stderr.write(f"error: {exc}; record state unknown\n")
         return EXIT_EXTERNAL
 
