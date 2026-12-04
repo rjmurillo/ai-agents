@@ -155,7 +155,6 @@ evidence (failing tests, widening diff), not on speculation.
 | Bug, error, "why is this broken" | Skill: analyze, then /build for the fix |
 | PR, issue, label, milestone ops | Skill: github |
 | Respond to PR review threads | Skill: pr-comment-responder |
-| Unsure how to approach a problem (analyze, experiment, or act), `classify this problem`, `cynefin analysis`, `is this complex or complicated` | Procedure: `references/cynefin-classifier.md` (see Cynefin classification below) |
 | Merge conflicts | Agent: merge-resolver |
 | Push, ship, "open a PR" | /ship (or /push-pr for push-only) |
 | "what do we know about X", "recall prior context" | Skill: memory-search when installed, otherwise the `memory` skill's recall procedure |
@@ -186,6 +185,9 @@ on a failed acceptance check.
 to one destination. `orchestrator` (last row) is one destination, not a peer:
 it coordinates multi-agent work and never routes back to autoplan.
 
+**Cynefin.** To classify a problem, read `references/cynefin-classifier.md`
+in full; it names the `classify.py` launcher.
+
 ### Phase 2b: Single-domain miss -> long-tail resolver
 
 When the request names no skill or command, matches no row above, and is not
@@ -207,9 +209,10 @@ Read `kind` from the JSON result and act:
 | `ambiguous` | Ask the user to pick from `candidates` (Sovereignty; do not guess). |
 | `none` | No specialist matched. Fall through to the lifecycle chain by size tier, or delegate to the `orchestrator` agent when nothing else fits. |
 
-A missing PyYAML module or a missing skills root exits 2 with a named
-reason on stderr; when that happens, read skill descriptions directly
-instead of retrying the resolver. The resolver never returns this router
+Exit `0` covers any resolution, including `kind: "none"`. A missing PyYAML
+module, a missing skills root, or a bad argument exits 2 with a named reason
+on stderr; when that happens, read skill descriptions directly instead of
+retrying the resolver. The resolver never returns this router
 itself (Precedence step 6): a request naming `/autoplan` drops that
 self-reference and resolves the rest of the request instead.
 
@@ -272,23 +275,6 @@ Every /autoplan run ends with one summary block, not a narration stream:
 3. **Open Sovereignty questions**, if any, with options.
 4. **Evidence**: tests run and their counts, gates passed, artifacts produced.
 
-## Cynefin classification
-
-A request that asks how to approach a problem (analyze, experiment, or act),
-or a caller that needs a problem domain (`buy-vs-build-framework`, `spec`
-Step 3), reads `references/cynefin-classifier.md` in full and follows it. The
-procedure classifies the problem as Clear, Complicated, Complex, Chaotic, or
-Confusion and recommends a response. Validate the classification with
-`classify.py`:
-
-```bash
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/autoplan/scripts/classify.py --problem "Description of the problem" --context "Additional context about constraints, environment"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
-echo "exit=$?"   # 0 = classification complete, 1 = invalid arguments, 2 = Confusion domain (valid classification) or a launcher failure
-```
-
-Exit `0` classification complete, `1` invalid arguments, `2` Confusion domain
-(a valid classification when it printed one and stderr has no `ptk_run:` line).
-
 ## Scripts
 
 `resolve_route.py` is the deterministic long-tail resolver Phase 2b runs on
@@ -296,13 +282,6 @@ a single-domain table miss (DESIGN-037). It reads local `SKILL.md`
 frontmatter and prints one JSON line to stdout; it opens no network
 connection and runs no subprocess. Run it with the Phase 2b command, never
 as a bare relative invocation.
-
-Exit codes: `0` on any resolution, including `kind: "none"`. `2` for a
-missing skills root, a missing PyYAML module (named on stderr), or a bad
-argument. See Phase 2b above for the `kind` values and how to act on each.
-
-`classify.py` is the structured Cynefin classifier. It is separate from the
-resolver and runs only from the Cynefin classification section above.
 
 ## Verification
 

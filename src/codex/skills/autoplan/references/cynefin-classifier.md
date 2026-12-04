@@ -247,7 +247,7 @@ When a problem spans multiple domains:
 
 Structured classification with validation.
 
-Run the classify.py command in the `Cynefin classification` section of the `autoplan` SKILL.md. The command lives in `SKILL.md` because Claude Code expands the plugin-root token there and not in this file.
+Run classify.py through the Phase 2b launcher command in the `autoplan` SKILL.md. Replace the script path with `skills/autoplan/scripts/classify.py` and the arguments with `--problem "Description of the problem" --context "Additional context about constraints, environment"`. The launcher lives in `SKILL.md` because Claude Code expands the plugin-root token there and not in this file.
 
 **Exit Codes**:
 
@@ -358,7 +358,7 @@ Escalate to human or senior decision-maker when:
 
 After classification, run the bundled validator:
 
-Run the classify.py command in the `Cynefin classification` section of the `autoplan` SKILL.md. The command lives in `SKILL.md` because Claude Code expands the plugin-root token there and not in this file.
+Run classify.py through the Phase 2b launcher command in the `autoplan` SKILL.md. Replace the script path with `skills/autoplan/scripts/classify.py` and the arguments with `--problem "Description of the problem" --context "Additional context about constraints, environment"`. The launcher lives in `SKILL.md` because Claude Code expands the plugin-root token there and not in this file.
 
 - [ ] `classify.py` exited 0 or 2 (exit 1 = invalid arguments; exit 2 = valid Confusion domain classification only when it printed a classification and stderr has no `ptk_run:` line; a `ptk_run:` line means the launcher failed and nothing was classified)
 - [ ] Domain identified with confidence level (HIGH/MEDIUM/LOW)
