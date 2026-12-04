@@ -143,3 +143,9 @@ def test_an_unparsable_module_returns_none_not_zero(tmp_path: Path) -> None:
 
 def test_the_ratchet_passes_on_the_real_repository() -> None:
     assert ratchet.main(["--base-ref", "HEAD", "--repo-root", str(REPO_ROOT)]) == ratchet.EXIT_OK
+
+
+def test_main_exits_external_when_a_test_module_cannot_be_parsed(tmp_path: Path) -> None:
+    repo = _git_repo(tmp_path, {"tests/test_bad.py": "def test_a(:\n"})
+
+    assert ratchet.main(["--report", "--repo-root", str(repo)]) == ratchet.EXIT_EXTERNAL
