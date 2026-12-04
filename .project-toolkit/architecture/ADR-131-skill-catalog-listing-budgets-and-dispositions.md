@@ -1,7 +1,7 @@
 ---
 id: ADR-131
 status: proposed
-date: 2026-12-03
+date: 2026-12-04
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -155,14 +155,15 @@ The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4
 | `windows-image-updater` | retire | none | None | Approved, not admitted. |
 | `pipeline-validator` | retire | none | None | Approved, not admitted. |
 | `pr-comment-responder`, `pr-babysit`, `maintainer-review`, `reviewer-findings`, `takeover`, `modernize` | merge-into(`pr`, a new target) | `pr` | None | Approved in direction, not admitted. No removal in this family merges until a RoutingEval passes. |
-| `pr-autofix` | keep, as the many-PR skill | not applicable | not applicable | Approved in direction. |
-| `negotiation`, `business-strategy`, `work-operating-model`, `world-model-diagnostic`, `slo-designer`, `chaos-experiment` | keep | not applicable | not applicable | Approved. The owner chose to keep these six niche skills. |
+| `pr-autofix` | merge-into(`pr-babysit`) | `pr-babysit` | None | Merged in #7963 (`a17f747a87`, 2026-12-01), before this record merged in #7961. Amended 2026-12-04, see the amendment section. |
+| `negotiation`, `business-strategy`, `work-operating-model`, `slo-designer`, `chaos-experiment` | keep | not applicable | not applicable | Approved. The owner chose to keep these five niche skills. Amended 2026-12-04: `world-model-diagnostic` left this row. |
+| `world-model-diagnostic` | merge-into(`work-operating-model`) | `work-operating-model` | `evals/reports/world-model-diagnostic-fold-routing-2026-12-04.md`: 3 of 3 diagnostic queries reach `work-operating-model` against a 3 of 3 baseline, 2 models, 2 caps. Not run: Copilot CLI arm, shown-versus-name-only split. | Owner direction for PR #8012. Not admitted until the PR merges with those two gaps stated. Amended 2026-12-04, see the amendment section. |
 
 Details:
 
 1. **Retire `windows-image-updater` and `pipeline-validator`.** PR #7628 (`08c7906db2`, 2026-11-26) moved both into the Hermes pack `azure-devops`. Their only Hermes pack is `src/hermes/project-toolkit-azure-devops/`, which holds exactly these two skills at `5523943d45` (2026-12-01) (`templates/platforms/hermes.yaml:80-82`). The pack goes away with them. The release-notes line says "none" for the replacement. Usage evidence for the two skills is not recorded in this record. The spec failure-mode list prefers move-to-pack before retire when usage exists. The move-to-pack already happened on Hermes, and the owner chose retire.
-2. **PR workflow family.** The family becomes two skills. `pr` handles one PR. `pr-autofix` handles many PRs. `pr-review` already folded into `pr-comment-responder` in #7959. The skill `pr` does not exist in `src/claude/skills` at `5523943d45` (2026-12-01), so the fold creates it. `pr-autofix` exists there.
-3. **Six niche skills.** The owner chose keep. Each stays in the catalog at its current listing cost.
+2. **PR workflow family.** The family becomes two skills. `pr` handles one PR. A second skill handles many PRs. `pr-review` already folded into `pr-comment-responder` in #7959. The skill `pr` does not exist in `src/claude/skills` at `5523943d45` (2026-12-01), so the fold creates it. `pr-autofix` existed there. Amended 2026-12-04: `pr-autofix` folded into `pr-babysit` in #7963, so the many-PR skill is `pr-babysit` until the `pr` fold decides otherwise.
+3. **Five niche skills.** The owner chose keep. Each stays in the catalog at its current listing cost. Amended 2026-12-04: the original list held six. `world-model-diagnostic` left it (see the amendment section).
 
 ### 6. Effect on the proposed ADR-115 amendment (issue #7591)
 
@@ -206,7 +207,7 @@ Epic #1944 (Skill Catalog Triage, closed) deleted skills through design document
 
 ### Why Change Now
 
-Five folds merged without this record. On 2026-12-01, 8 more skills are on the CutList of Decision 5 (2 retire, 6 merge-into). Each further removal changes plugin consumers. The spec requires this ADR before the first removal merges.
+Five folds merged without this record. On 2026-12-01, 8 more skills are on the CutList of Decision 5 (2 retire, 6 merge-into). The 2026-12-04 amendment adds one merge-into row and corrects another. Each further removal changes plugin consumers. The spec requires this ADR before the first removal merges.
 
 ## Rationale
 
@@ -222,6 +223,15 @@ Five folds merged without this record. On 2026-12-01, 8 more skills are on the C
 ### Trade-offs
 
 Each cut removes a skill name that a consumer may type. The eval gate lowers the risk of a routing loss but does not remove it. The owner accepts that trade for a catalog that fits the hosts.
+
+## Amendment 2026-12-04
+
+Two CutList rows changed. The amendment edits the record in place and leaves `status` at `proposed`. Owner acceptance of the whole record is still pending.
+
+1. **`world-model-diagnostic` moves from keep to merge-into(`work-operating-model`).** Owner direction for PR #8012, given in a later decision brief than D1 to D4 of 2026-12-01 and not readable from the repository: fold the skill and amend this record in the same PR, with a RoutingEval. The decision replaces the 2026-12-01 choice to keep six niche skills. Five niche skills stay at keep: `negotiation`, `business-strategy`, `work-operating-model`, `slo-designer`, `chaos-experiment`. The fold PR is #8012. The PR body carries the RoutingEval result for the three `work-operating-model:diagnostic-*` rows, which retarget the three removed `world-model-diagnostic:*` rows at the surviving owner. This is the merge-into condition of Decision 2 item 2, run for one fold. Result at `d536ad6c4` (2026-12-04) as the before ref: 3 of 3 diagnostic queries reach `work-operating-model` in the after arm, against 3 of 3 to `world-model-diagnostic` in the before arm, for `claude-sonnet-5-5` and `claude-opus-5-5` at the host default cap and at 80000 (`evals/reports/world-model-diagnostic-fold-routing-2026-12-04.md`). The first run with the description unchanged scored 1 of 3, 0 of 3, 1 of 3, and 1 of 3, so the fold PR adds the diagnostic trigger to the `work-operating-model` description (185 characters, no budget change). The first-run order is sonnet default, sonnet 80000, opus default, opus 80000, and its rows are not committed. Two Decision 2 report parts did not run: the Copilot CLI arm (the harness drives Claude Code only, REQ-7) and the split of the correct rate by skills shown with a description and skills shown by name only (REQ-5). Each query set has 3 queries per skill, a small sample. The fold PR adds its notice lines to `docs/training/install-on-every-host.md` (item 4) and runs the removal checklist (item 3).
+2. **`pr-autofix` leaves the keep row.** The 2026-12-01 row kept `pr-autofix` as the many-PR skill. PR #7963 (`a17f747a87`, 2026-12-01) folded it into `pr-babysit` before this record merged in #7961. The row now states that fact and leaves the `pr` family row unchanged. This amendment does not decide where the many-PR capability lives after the `pr` fold.
+
+Decision 4 counts five folds at `5523943d45` (2026-12-01) and stays as written. Folds after commit `5523943d45` (including #7963, #7966, #8000, and #8012) are outside that table, and the Decision 4 debt names 12 folded skills that exclude them. This amendment does not extend or waive the debt.
 
 ## Consequences
 
