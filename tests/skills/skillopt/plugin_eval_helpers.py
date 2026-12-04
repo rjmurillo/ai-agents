@@ -6,17 +6,20 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 DET = "regex"
 ADV = "llm"
 Json = Any
 
 
 def same(got: Json, want: Json) -> None:
-    """Fail unless `got` equals `want` and has the same type, so `1` never passes for `True`."""
+    """Fail unless `got` equals `want` and has the same type, so `1` never passes for `True`.
+
+    Raises:
+        AssertionError: the values or their types differ.
+    """
     if got != want or got.__class__ is not want.__class__:
-        pytest.fail(f"got {got!r}, want {want!r}")
+        msg = f"got {got!r}, want {want!r}"
+        raise AssertionError(msg)
 
 
 def write_json(path: Path, value: Json) -> str:

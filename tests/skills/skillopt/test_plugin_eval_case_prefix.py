@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any
 import _skillopt_gates as g
 import _skillopt_taxonomy as tx
 import _skillopt_trust as tr
-import pytest
 import skillopt
 from _skillopt_plugin_cli import _load_aggregate as load_aggregate
 from plugin_eval_helpers import case, mixed_runs, passing_runs, result, run
@@ -24,6 +23,8 @@ from tests.validation.skill_rewrite_helpers import cases_mod
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 Json = Any
 GATED = ["c1", "c2", "c3"]
