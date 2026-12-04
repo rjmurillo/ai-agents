@@ -93,9 +93,8 @@ def repo(tmp_path: Path) -> Path:
     git(root, "config", "user.email", "test@example.com")
     git(root, "config", "user.name", "Test")
 
-    _write(root, "CLAUDE.md", "claude root file\n")
     _write(root, "AGENTS.md", "See `skill-one` for routing details.\n")
-    _write(root, ".claude/CLAUDE.md", "claude nested file\n")
+    _write(root, ".claude/AGENTS.md", "claude nested file\n")
     _write(root, ".github/copilot-instructions.md", "copilot root file\n")
     _write(root, ".claude/agents/a1.md", "agent one\n")
     _write(root, ".claude/agents/a2.md", "agent two\n")
@@ -169,10 +168,9 @@ def test_positive_all_dimensions_present_with_known_counts(repo: Path) -> None:
 
     loaded = dims["always_loaded"]  # _measure_harness_load already sorts files_listed
     assert loaded["claude_code"]["files"] == [
-        ".claude/CLAUDE.md",
+        ".claude/AGENTS.md",
         ".claude/rules/always.md",
         "AGENTS.md",
-        "CLAUDE.md",
     ]
     assert loaded["copilot"]["files"] == [
         ".github/copilot-instructions.md",

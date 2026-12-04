@@ -143,13 +143,12 @@ class TestValidatePassiveContext:
 
     def test_all_files_present(self, tmp_path: Path) -> None:
         (tmp_path / "AGENTS.md").write_text("# Agents\nSmall content.", encoding="utf-8")
-        (tmp_path / "CLAUDE.md").write_text("# Claude\nSmall content.", encoding="utf-8")
         claude_dir = tmp_path / ".claude"
         claude_dir.mkdir()
-        (claude_dir / "CLAUDE.md").write_text("# Project\nSmall.", encoding="utf-8")
+        (claude_dir / "AGENTS.md").write_text("# Project\nSmall.", encoding="utf-8")
 
         results = validate_passive_context(tmp_path, DEFAULT_BUDGETS)
-        assert len(results) == 3
+        assert len(results) == 2
         assert all(r.exists for r in results)
         assert all(not r.over_budget for r in results)
 

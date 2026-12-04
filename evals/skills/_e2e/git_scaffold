@@ -1,0 +1,51 @@
+"""Shared builder for the e2e-PT case scaffolds.
+
+Each case has a `scaffold` file that the eval host runs with bash, in the
+empty run workspace, before the agent starts. Bash reads only its second
+line, which hands the file to python3; python reads that line as a string.
+The scaffold holds the case data and calls `build` from this file.
+
+`build` writes the files, commits them on main, and pushes main to a bare
+remote in remote/ that the repository calls origin. When `later` is set, it
+adds one more commit with that change, so the repository has a recent
+untested edit.
+
+This file has no `.py` extension because `evals/skills/run.py` drops `*.py`
+files when it copies the cases.
+"""
+
+import subprocess
+from pathlib import Path
+
+
+def build(files: dict[str, str], first_message: str, later: dict | None) -> None:
+    root = Path.cwd()
+
+    def git(*args: str) -> None:
+        result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise SystemExit(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+
+    def write(batch: dict[str, str]) -> None:
+        for name, text in batch.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+    write(files)
+    git("init", "-q", "-b", "main")
+    info = root / ".git" / "info"
+    info.mkdir(parents=True, exist_ok=True)
+    (info / "exclude").write_text("remote/\n", encoding="utf-8")
+    git("config", "user.name", "Eval Author")
+    git("config", "user.email", "eval@example.invalid")
+    git("add", ".")
+    git("commit", "-q", "-m", first_message)
+    if later:
+        write(later["files"])
+        git("add", ".")
+        git("commit", "-q", "-m", later["message"])
+    git("init", "-q", "--bare", "remote")
+    git("remote", "add", "origin", str(root / "remote"))
+    git("push", "-q", "origin", "main")
+    git("branch", "-q", "--set-upstream-to=origin/main", "main")

@@ -402,7 +402,7 @@ def test_byte_corpus_authored_sources_are_scanned(repo: Path) -> None:
         "templates/agents/x.copilot.md.tmpl",
         ".agents/governance/g.md",
         "AGENTS.md",
-        "CLAUDE.md",
+        ".claude/AGENTS.md",
     ):
         _write(repo, rel, "Authored.\n" + _POLICY)
     _write(repo, ".claude/rules/projection.md", "Projection.\n" + _POLICY)
@@ -412,7 +412,7 @@ def test_byte_corpus_authored_sources_are_scanned(repo: Path) -> None:
         "templates/agents/x.copilot.md.tmpl",
         ".agents/governance/g.md",
         "AGENTS.md",
-        "CLAUDE.md",
+        ".claude/AGENTS.md",
     } <= paths
     assert ".claude/rules/projection.md" not in paths
 

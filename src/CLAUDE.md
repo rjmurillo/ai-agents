@@ -1,3 +1,0 @@
-# src
-
-@AGENTS.md

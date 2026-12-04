@@ -66,7 +66,7 @@ class TestCanonicalFiles:
         build_repo(tmp_path)
         groups = canonical_files(tmp_path)
         assert set(groups) == {"skills", "agents", "rules", "governance", "root"}
-        assert [f.path for f in groups["root"]] == ["AGENTS.md", "CLAUDE.md"]
+        assert [f.path for f in groups["root"]] == ["AGENTS.md", ".claude/AGENTS.md"]
         assert len(groups["skills"]) == 4
         assert len(groups["agents"]) == 1
 
@@ -133,7 +133,7 @@ class TestCanonicalFiles:
     def test_a_missing_root_guide_fails_closed(self, tmp_path: Path) -> None:
         build_repo(tmp_path)
         (tmp_path / "AGENTS.md").unlink()
-        (tmp_path / "CLAUDE.md").unlink()
+        (tmp_path / ".claude" / "AGENTS.md").unlink()
         with pytest.raises(CorpusError, match="`root`"):
             canonical_files(tmp_path)
 

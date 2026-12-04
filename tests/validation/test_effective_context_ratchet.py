@@ -219,8 +219,8 @@ class TestReq6Ratchet:
 
     def test_synthetic_growth_fixture_fails_the_ratchet(self, tmp_path: Path) -> None:
         """REQ-6: a nested file grown past its ceiling fails, naming the fix."""
-        _write(tmp_path, "CLAUDE.md", "root\n")
-        _write(tmp_path, "a/CLAUDE.md", "a" * 500 + "\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
+        _write(tmp_path, "a/AGENTS.md", "a" * 500 + "\n")
         (tmp_path / "a" / "b").mkdir(parents=True)
         (tmp_path / "a" / "b" / "target.py").write_text("x = 1\n", encoding="utf-8")
 
@@ -235,8 +235,8 @@ class TestReq6Ratchet:
 
     def test_ratchet_passes_when_nested_bytes_are_at_the_ceiling(self, tmp_path: Path) -> None:
         """REQ-6: the ceiling is a not-to-exceed bound, so equality passes."""
-        _write(tmp_path, "CLAUDE.md", "root\n")
-        nested_bytes = _write(tmp_path, "a/CLAUDE.md", "12345\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
+        nested_bytes = _write(tmp_path, "a/AGENTS.md", "12345\n")
         (tmp_path / "a" / "b").mkdir(parents=True)
         (tmp_path / "a" / "b" / "target.py").write_text("x = 1\n", encoding="utf-8")
 
@@ -287,9 +287,9 @@ class TestDiscoverNestedDirectories:
 
     def test_finds_nested_directories_and_excludes_the_repo_root(self, tmp_path: Path) -> None:
         _init_git_repo(tmp_path)
-        _write(tmp_path, "CLAUDE.md", "root\n")
         _write(tmp_path, "AGENTS.md", "root\n")
-        _write(tmp_path, "a/CLAUDE.md", "x\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
+        _write(tmp_path, "a/AGENTS.md", "x\n")
         _write(tmp_path, "b/c/AGENTS.md", "x\n")
         _commit_all(tmp_path, "v1")
 
@@ -299,9 +299,9 @@ class TestDiscoverNestedDirectories:
 
     def test_excludes_fixture_tree_paths_and_reports_them(self, tmp_path: Path) -> None:
         _init_git_repo(tmp_path)
-        _write(tmp_path, "CLAUDE.md", "root\n")
-        _write(tmp_path, "a/CLAUDE.md", "x\n")
-        _write(tmp_path, "tests/fixtures/CLAUDE.md", "should be excluded\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
+        _write(tmp_path, "a/AGENTS.md", "x\n")
+        _write(tmp_path, "tests/fixtures/AGENTS.md", "should be excluded\n")
         _write(tmp_path, "tests/Fixtures/nested/AGENTS.md", "also excluded, case-insensitive\n")
         _commit_all(tmp_path, "v1")
 
@@ -309,15 +309,15 @@ class TestDiscoverNestedDirectories:
         assert directories == ["a"]
         assert excluded == [
             "tests/Fixtures/nested/AGENTS.md",
-            "tests/fixtures/CLAUDE.md",
+            "tests/fixtures/AGENTS.md",
         ]
 
     def test_untracked_files_are_not_discovered(self, tmp_path: Path) -> None:
         """Only git-tracked files count: an untracked nested file is invisible."""
         _init_git_repo(tmp_path)
-        _write(tmp_path, "CLAUDE.md", "root\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
         _commit_all(tmp_path, "v1")
-        _write(tmp_path, "untracked/CLAUDE.md", "never committed\n")
+        _write(tmp_path, "untracked/AGENTS.md", "never committed\n")
 
         directories, _excluded = ecr.discover_nested_directories(tmp_path)
         assert directories == []
@@ -329,7 +329,7 @@ class TestDiscoverNestedDirectories:
         zero directories checked, reporting green when the check never ran
         at all.
         """
-        _write(tmp_path, "a/CLAUDE.md", "x\n")
+        _write(tmp_path, "a/AGENTS.md", "x\n")
         with pytest.raises(ecr.GitUnavailableError):
             ecr.discover_nested_directories(tmp_path)
 
@@ -343,8 +343,8 @@ class TestDirectoryCeiling:
 
     def test_synthetic_directory_growth_fails_and_names_everything(self, tmp_path: Path) -> None:
         _init_git_repo(tmp_path)
-        _write(tmp_path, "CLAUDE.md", "root\n")
-        _write(tmp_path, "grown/CLAUDE.md", "x" * 500 + "\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
+        _write(tmp_path, "grown/AGENTS.md", "x" * 500 + "\n")
         _commit_all(tmp_path, "v1")
 
         ceilings = {("grown", "claude"): 10, ("grown", "copilot"): 10}
@@ -363,8 +363,8 @@ class TestDirectoryCeiling:
     ) -> None:
         """A newly discovered directory with no ceiling entry fails, not passes silently."""
         _init_git_repo(tmp_path)
-        _write(tmp_path, "CLAUDE.md", "root\n")
-        _write(tmp_path, "new_dir/CLAUDE.md", "x\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
+        _write(tmp_path, "new_dir/AGENTS.md", "x\n")
         _commit_all(tmp_path, "v1")
 
         ok, _report, failures, _excluded = ec.check_directory_ceiling(tmp_path, {})
@@ -376,8 +376,8 @@ class TestDirectoryCeiling:
 
     def test_directory_ceiling_pass_at_exact_boundary(self, tmp_path: Path) -> None:
         _init_git_repo(tmp_path)
-        _write(tmp_path, "CLAUDE.md", "root\n")
-        nested_bytes = _write(tmp_path, "a/CLAUDE.md", "12345\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
+        nested_bytes = _write(tmp_path, "a/AGENTS.md", "12345\n")
         _commit_all(tmp_path, "v1")
 
         ceilings = {("a", "claude"): nested_bytes, ("a", "copilot"): nested_bytes}
@@ -416,8 +416,8 @@ class TestCiIncludesDirectoryRatchet:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         _init_git_repo(tmp_path)
-        _write(tmp_path, "CLAUDE.md", "root\n")
-        _write(tmp_path, "grown/CLAUDE.md", "x" * 500 + "\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
+        _write(tmp_path, "grown/AGENTS.md", "x" * 500 + "\n")
         _commit_all(tmp_path, "v1")
         monkeypatch.setattr(ec, "CEILINGS_BYTES", {})
         monkeypatch.setattr(
@@ -436,12 +436,12 @@ class TestCiIncludesDirectoryRatchet:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         _init_git_repo(tmp_path)
-        _write(tmp_path, "CLAUDE.md", "root\n")
-        _write(tmp_path, "tests/fixtures/CLAUDE.md", "excluded\n")
+        _write(tmp_path, "AGENTS.md", "root\n")
+        _write(tmp_path, "tests/fixtures/AGENTS.md", "excluded\n")
         _commit_all(tmp_path, "v1")
         monkeypatch.setattr(ec, "CEILINGS_BYTES", {})
 
         code = ec.main(["--ci"], repo_root=tmp_path)
         assert code == 0
         out = capsys.readouterr().out
-        assert "tests/fixtures/CLAUDE.md" in out
+        assert "tests/fixtures/AGENTS.md" in out

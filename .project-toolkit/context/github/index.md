@@ -7,7 +7,7 @@
 [Where to look]
 || Path | Why | (see: .project-toolkit/context/github/details/where-to-look.md)
 [Skip]
-|`ISSUE_TEMPLATE/`: unread. `FUNDING.yml`: read only by `labeler.yml`. `CLAUDE... (see: .project-toolkit/context/github/details/skip.md)
+|`ISSUE_TEMPLATE/`: unread. `FUNDING.yml`: read only by `labeler.yml`. (see: .project-toolkit/context/github/details/skip.md)
 [Constraints]
 |Job bodies live in `scripts/ci/` or `.github/scripts/`, tested in `tests/`. (see: .project-toolkit/context/github/details/constraints.md)
 [Dangerous assumptions]

@@ -7,8 +7,8 @@ declared here, never inferred from text.
 What one fixture loads, on the Claude Code path:
 
 * **Harness context** for the edited path, from ``effective_context_claude.resolve_claude``
-  (the #4880 model): root ``CLAUDE.md`` files and their ``@`` imports, nested
-  ``CLAUDE.md`` down the edited file's directory chain, and every
+  (the #4880 model): root ``AGENTS.md`` files and their ``@`` imports, nested
+  ``AGENTS.md`` down the edited file's directory chain, and every
   ``.claude/rules`` file whose ``paths`` match the path or that has none. A
   fixture with no edited path resolves against the repository root.
 * **Always-on skills**: a skill whose frontmatter ``description`` declares

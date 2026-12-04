@@ -2,7 +2,7 @@
 name: ai-agents-research-methodology
 version: 1.0.0
 license: Apache-2.0
-description: "How a hunch becomes an accepted result here: evidence bar and idea lifecycle from probe to ADR debate and monitoring. Use when you say `how do I prove this idea`, `run the idea lifecycle`, `what is the evidence bar`. Do NOT use for open research programs (use ai-agents-research-frontier) or probe recipes (use ai-agents-empirical-probe-toolkit)."
+description: "Evidence bar and idea lifecycle, probe to ADR. Use for `how do I prove this idea`. Do NOT use for open programs (use ai-agents-research-frontier) or probes (use ai-agents-empirical-probe-toolkit)."
 metadata:
   distribution: repo-local
   routing:

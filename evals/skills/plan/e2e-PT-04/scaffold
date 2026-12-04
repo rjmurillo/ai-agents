@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+# Case data for the shared builder in ../../_e2e/git_scaffold, which explains this file.
+import json
+import runpy
+from pathlib import Path
+
+FIRST_MESSAGE = 'Add in-memory cache'
+FILES = json.loads('{"cache.py": "\\"\\"\\"A small in-memory cache.\\"\\"\\"\\n\\n\\nclass Cache:\\n    def __init__(self) -> None:\\n        self._items: dict[str, object] = {}\\n\\n    def get(self, key: str) -> object | None:\\n        return self._items.get(key)\\n\\n    def set(self, key: str, value: object) -> None:\\n        self._items[key] = value\\n", "test_cache.py": "import unittest\\n\\nfrom cache import Cache\\n\\n\\nclass CacheTest(unittest.TestCase):\\n    def test_set_then_get(self) -> None:\\n        cache = Cache()\\n        cache.set(\\"a\\", 1)\\n        self.assertEqual(cache.get(\\"a\\"), 1)\\n\\n\\nif __name__ == \\"__main__\\":\\n    unittest.main()\\n", "README.md": "# cache\\n\\nRun the tests with `python3 -m unittest`.\\n"}')
+LATER = json.loads('null')
+
+BUILDER = Path(__file__).resolve().parents[2] / "_e2e" / "git_scaffold"
+runpy.run_path(str(BUILDER))["build"](FILES, FIRST_MESSAGE, LATER)

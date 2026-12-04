@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+# Case data for the shared builder in ../../_e2e/git_scaffold, which explains this file.
+import json
+import runpy
+from pathlib import Path
+
+FIRST_MESSAGE = 'Add duration parser'
+FILES = json.loads('{"timeutil.py": "\\"\\"\\"Parse short duration strings such as \\"90s\\", \\"5m\\", or \\"2h\\".\\"\\"\\"\\n\\nUNITS = {\\"s\\": 60, \\"m\\": 60, \\"h\\": 3600}\\n\\n\\ndef parse_duration(text: str) -> int:\\n    \\"\\"\\"Return the duration in seconds.\\"\\"\\"\\n    value, unit = int(text[:-1]), text[-1]\\n    if unit not in UNITS:\\n        raise ValueError(f\\"unknown unit: {unit}\\")\\n    return value * UNITS[unit]\\n", "test_timeutil.py": "import unittest\\n\\nfrom timeutil import parse_duration\\n\\n\\nclass ParseDurationTest(unittest.TestCase):\\n    def test_minutes(self) -> None:\\n        self.assertEqual(parse_duration(\\"5m\\"), 300)\\n\\n    def test_hours(self) -> None:\\n        self.assertEqual(parse_duration(\\"2h\\"), 7200)\\n\\n\\nif __name__ == \\"__main__\\":\\n    unittest.main()\\n", "README.md": "# timeutil\\n\\nRun the tests with `python3 -m unittest`.\\n"}')
+LATER = json.loads('null')
+
+BUILDER = Path(__file__).resolve().parents[2] / "_e2e" / "git_scaffold"
+runpy.run_path(str(BUILDER))["build"](FILES, FIRST_MESSAGE, LATER)

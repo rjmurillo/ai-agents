@@ -72,7 +72,7 @@ def build_repo(root: Path) -> dict[str, int]:
         "always": add_rule(root, "always", ["**"]),
     }
     sizes["agents-md"] = write(root, "AGENTS.md", "# agents\n")
-    sizes["claude-md"] = write(root, "CLAUDE.md", "# claude\n")
+    sizes["claude-agents-md"] = write(root, ".claude/AGENTS.md", "# claude\n")
     write(root, ".agents/governance/GOV.md", "# governance\n")
     write(root, "src/copilot-cli/skills/alpha/SKILL.md", "generated copy\n")
     write(root, ".github/instructions/py.instructions.md", "---\napplyTo: '**'\n---\nx\n")
