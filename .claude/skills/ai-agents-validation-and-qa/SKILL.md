@@ -1,6 +1,6 @@
 ---
 name: ai-agents-validation-and-qa
-description: "Evidence rules here: pos/neg/edge tests, coverage, QA skips, CI script rules. Use for `what counts as evidence` or writing tests, Python, or CI files. Not CI triage (use ai-agents-debugging-playbook)."
+description: "Evidence rules: pos/neg/edge tests, coverage, QA skips, CI script rules. Use for `what counts as evidence` or writing tests or CI files. Do NOT use for CI triage (use ai-agents-debugging-playbook)."
 version: 1.0.0
 license: Apache-2.0
 metadata:

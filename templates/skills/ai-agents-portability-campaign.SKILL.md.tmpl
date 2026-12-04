@@ -1,6 +1,6 @@
 ---
 name: ai-agents-portability-campaign
-description: "Port hooks across Claude Code and Copilot CLI with the official contract, probes, tests. Use for `run the portability campaign` or a new CLI release. Not fact lookup (use agent-harness-reference)."
+description: "Port hooks across Claude Code and Copilot CLI with the contract, probes, tests. Use for `run the portability campaign`. Do NOT use for release generation (use ai-agents-generation-and-release)."
 version: 1.1.0
 license: Apache-2.0
 metadata:

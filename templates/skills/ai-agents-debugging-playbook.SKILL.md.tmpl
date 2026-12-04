@@ -2,7 +2,7 @@
 name: ai-agents-debugging-playbook
 version: 1.0.0
 license: Apache-2.0
-description: "Triage recurring failures: blocked pushes, drift reds, hook exit 143. Use for `triage this failure` or CI reds. Not history (ai-agents-failure-archaeology) or metrics (ai-agents-diagnostics-toolkit)."
+description: "Triage recurring failures: blocked pushes, drift reds. Use for `triage this failure`. Do NOT use for history (use ai-agents-failure-archaeology) or metrics (use ai-agents-diagnostics-toolkit)."
 metadata:
   distribution: repo-local
   routing:
