@@ -59,10 +59,23 @@ The description change must also pass this eval's own gates G1 to G4 (`evals/ski
 
 Every scored row was served by the requested model. `listed` is constant per arm: fold 139 before and 123 after, shorten 123. Wall seconds per invocation: fold 80000 cap 275 (Sonnet) and 453 (Opus); fold default 102 and 92; shorten 451 (Sonnet) and 148 (Opus). An Opus provider failure errored 68 after-arm rows in an earlier round; those rows reran, and no error row is scored.
 
+Token totals over the scored rows (input, cache read, cache creation, output):
+
+| Run | Input | Cache read | Cache creation | Output |
+|---|---|---|---|---|
+| Fold, 80000 cap, Sonnet x3 | 1102 | 3638735 | 3110397 | 56431 |
+| Fold, 80000 cap, Opus x3 | 1044 | 3359551 | 3124335 | 57716 |
+| Fold, default cap, Sonnet | 364 | 1002538 | 866349 | 19735 |
+| Fold, default cap, Opus | 356 | 966083 | 860380 | 20029 |
+| Shorten, Sonnet x3 | 1612 | 5334056 | 3525295 | 115463 |
+| Shorten, Opus | 442 | 1345306 | 1174898 | 40745 |
+
 ## Limits
 
 - The query author saw only the `fa2695d6d2` descriptions. The description author saw the queries, so the after text can favor these queries.
 - The default-cap rows ran once per query.
+- Description visibility is not measured per run. At the 80000 cap, the 2026-11-26 run showed every description in both arms (`evals/skill-description-routing/README.md`, The listing cap); this run assumes the same. At the default cap, which skills keep a description is not recorded.
+- In the Opus shorten run, the 26 queries aimed at unchanged neighbor skills score G1 false on their own (-0.038): one query, `security-review:paraphrase`, went from `security-review` to no skill. The per-model gate over all 47 queries passes, and no query moved to `review` or `test`.
 - No Copilot CLI arm: `route_cli.py` drives only the Claude Code CLI.
 
 ## Files
