@@ -913,6 +913,24 @@ That flag keeps approval prompts. It also lets the file tools write anywhere on 
 
 We did not change where the skills install. A folder outside `~/.config/muse` that the sandbox can read, such as `~/.agents`, might work. We did not test that.
 
+## Removed skills
+
+These skills no longer ship on any host. Each line names the skill that now does its job, or "none". The per-host steps above tell you how to move the old folders aside.
+
+| Removed skill | Replacement | Change |
+|---------------|-------------|--------|
+| `analysis-provenance` | `evidence-provenance` | #7913 |
+| `curating-memories`, `memory-consolidate`, `memory-documentary`, `memory-enhancement` | `memory` | #7919 |
+| `golden-principles`, `pr-quality`, `security-detection`, `taste-lints` | `review` | #7953 |
+| `style-enforcement`, `validation-authority` | `test` | #7954 |
+| `pr-review` | `pr-comment-responder` | #7959 |
+| `negotiation` | none in this toolkit | #7960 |
+| `pr-autofix` | `pr-babysit` | #7963 |
+| `spec-generator` | `spec` | #7966 |
+| `pipeline-validator`, `windows-image-updater` | none | ADR-131 Decision 5 |
+
+`pipeline-validator` and `windows-image-updater` served Azure DevOps and OneBranch pipelines only. Hermes no longer ships the `project-toolkit-azure-devops` pack that held them.
+
 ## Next
 
 Go to [Getting started](../getting-started.md) to use the agents you installed. The [installation guide](../installation.md) covers component installs, the GitHub MCP prerequisite, and troubleshooting.
