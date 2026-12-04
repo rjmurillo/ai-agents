@@ -1,7 +1,7 @@
 ---
 name: review
 version: 1.0.0
-description: "Pre-merge gate after /test: spec compliance, then risk axes. Use for merge-readiness, pre-push quality, taste lints, golden principles, security-file checks. Not PR comments (pr-comment-responder)."
+description: "Pre-merge gate after /test: spec, risk axes. For merge-readiness, pre-push quality, taste lints (size, complexity), golden principles, security-critical files. Not PR comments (pr-comment-responder)."
 argument-hint: branch-or-pr-number
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(*)
 user-invocable: true

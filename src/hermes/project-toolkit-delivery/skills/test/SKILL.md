@@ -1,7 +1,7 @@
 ---
 name: test
 version: 1.0.0
-description: "Prove a change works in six gates, check style, or judge a failed validator. Use after build. Not implementation or first tests (use build) or a PR (use ship)."
+description: "Prove a change works in six gates, check style (.editorconfig, naming), or obey a failing linter. After build. Not first tests (use build) or a PR (use ship)."
 license: Apache-2.0
 argument-hint: component-or-failure-description
 user-invocable: true
