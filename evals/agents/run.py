@@ -324,10 +324,11 @@ def main(argv: list[str] | None = None) -> int:
     # module's root, which the tests replace.
     runner.REPO = REPO
     label, build = _pass_plan(args)
-    ledger = REPO / "evals" / "agents" / LEDGER_FILE
     if args.agent:
         rest = _keep_temp(rest)
-    code, timed_out = runner.run_pass(["--skill", label, *rest], build=build, ledger=ledger)
+    code, timed_out = runner.run_pass(
+        ["--skill", label, *rest], build=build, ledger=REPO / "evals" / "agents" / LEDGER_FILE
+    )
     # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
     if result is None or code == EXIT_CONFIG or timed_out:
         return code

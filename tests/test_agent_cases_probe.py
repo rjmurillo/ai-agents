@@ -19,19 +19,23 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 REPO = Path(__file__).resolve().parents[1]
-_SPEC = importlib.util.spec_from_file_location("agent_cases_probe", REPO / "evals/agents/run.py")
-if not (_SPEC and _SPEC.loader):
-    msg = "cannot load evals/agents/run.py"
-    raise ImportError(msg)
-run = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(run)
 
 
 def _load(name: str, relative: str) -> ModuleType:
-    """Load a file under the repo root with the runner's own loader."""
-    return run._load(REPO / relative, name)
+    """A fresh module object for *relative*, so each test can patch its own copy.
+
+    Returns:
+        The executed module.
+    """
+    found = importlib.util.spec_from_file_location(name, REPO / relative)
+    if not (found and found.loader):
+        raise ImportError(relative)
+    module = importlib.util.module_from_spec(found)
+    found.loader.exec_module(module)
+    return module
 
 
+run = _load("agent_cases_probe", "evals/agents/run.py")
 CASES = ("verdict-S1", "verdict-S2", "verdict-S3")
 HOST_FIXTURE = REPO / "tests/fixtures/agent_trust/agents-trust-1.result.json"
 
@@ -198,14 +202,14 @@ def _trace(directory: Path, name: str) -> str:
     return str(path)
 
 
-def _host_result(out: Path, passed: dict[str, list[bool]], *, traces: bool = True) -> dict:
-    """A host result for the qa cases: each case gets one with-arm run per pass flag.
+def _host_result(out: Path, flags: list[bool], *, traces: bool = True) -> dict:
+    """A host result for the qa cases: every case gets one with-arm run per pass flag.
 
     Returns:
         The host result object.
     """
     cases = []
-    for case, flags in passed.items():
+    for case in CASES:
         runs = []
         for i, flag in enumerate(flags):
             grader = {"name": "rx", "passed": flag, "weight": 1, "scored": True}
@@ -263,7 +267,7 @@ def test_a_paid_probe_stores_a_classed_aggregate_under_its_own_label(
 ) -> None:
     out = tmp_path / "work"
     out.mkdir()
-    result = _host_result(out, {c: [False, False] for c in CASES})
+    result = _host_result(out, [False, False])
     code, calls = _paid_probe(tmp_path, monkeypatch, result)
     if code != run.EXIT_OK:
         pytest.fail(f"exit {code}, expected 0")
@@ -350,14 +354,14 @@ def test_a_probe_host_timeout_exits_3(tmp_path: Path, monkeypatch: pytest.Monkey
 # --------------------------------------------------------------------------- #
 # The aggregate is the input `trust probe --agent` scores
 # --------------------------------------------------------------------------- #
-def _baseline(directory: Path, passed: dict[str, list[bool]]) -> Path:
+def _baseline(directory: Path) -> Path:
     """Store a baseline aggregate the same way an `--agent` pass does.
 
     Returns:
         The stored aggregate path.
     """
     directory.mkdir(parents=True)
-    host = _host_result(directory, passed)
+    host = _host_result(directory, [True, True])
     (directory / "result.json").write_text(json.dumps(host), encoding="utf-8")
     reader = _load("skills_run_probe_reader", "evals/skills/run.py").read_result
     if run.aggregate.write_agent_aggregate(directory, read_result=reader) != run.EXIT_OK:
@@ -374,7 +378,10 @@ def _trust_probe(
         The command exit code and the report it prints.
     """
     manifest = tmp_path / "manifest.json"
-    manifest.write_text(json.dumps({"tasks": dict.fromkeys(CASES, {"gated": True})}), "utf-8")
+    tasks = {}
+    for case in CASES:
+        tasks[case] = {"gated": True}
+    manifest.write_text(json.dumps({"tasks": tasks}), "utf-8")
     a, b, probe = (str(f) for f in files)
     argv = ["trust", "probe", "--agent", "--case-prefix", "qa", "--manifest", str(manifest)]
     argv += ["--sample-a", a, "--sample-b", b, "--probe", probe]
@@ -389,11 +396,11 @@ def _trust_probe(
 
 @pytest.mark.usefixtures("owner_reads")
 @pytest.mark.parametrize(
-    ("probe_flags", "traces", "expected"),
+    ("probe", "expected"),
     [
-        ([False, False], True, (True, False)),
-        ([True, True], True, (False, False)),
-        ([False, False], False, (False, True)),
+        (([False, False], True), (True, False)),
+        (([True, True], True), (False, False)),
+        (([False, False], False), (False, True)),
     ],
     ids=["agent-key-matters", "agent-key-no-effect", "unknown-runs-refuse"],
 )
@@ -401,22 +408,21 @@ def test_mechanism_probe_scores_the_stored_probe_aggregate(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    probe_flags: list[bool],
-    *,
-    traces: bool,
+    probe: tuple[list[bool], bool],
     expected: tuple[bool, bool],
 ) -> None:
-    """The report the receipt stores as `trust.probe` comes from the skillopt CLI."""
-    baseline = {c: [True, True] for c in CASES}
-    a = _baseline(tmp_path / "base-a", baseline)
-    b = _baseline(tmp_path / "base-b", baseline)
+    """The report the receipt stores as `trust.probe` comes from the skillopt CLI.
+
+    *probe* is the pass flags of each probe run and whether the runs have traces.
+    """
     out = tmp_path / "work"
     out.mkdir()
-    result = _host_result(out, {c: probe_flags for c in CASES}, traces=traces)
+    result = _host_result(out, probe[0], traces=probe[1])
     code, _calls = _paid_probe(tmp_path, monkeypatch, result)
     if code != run.EXIT_OK:
         pytest.fail(f"probe pass exit {code}, expected 0")
-    code, report = _trust_probe(tmp_path, (a, b, out / run.aggregate.AGGREGATE_FILE), capsys)
+    files = (_baseline(tmp_path / "base-a"), _baseline(tmp_path / "base-b"))
+    code, report = _trust_probe(tmp_path, (*files, out / run.aggregate.AGGREGATE_FILE), capsys)
     if (report["passed"], report["refused"]) != expected:
         pytest.fail(f"report {report}, expected (passed, refused) {expected}")
     if code != (0 if expected[0] else 1):
