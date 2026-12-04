@@ -113,15 +113,13 @@ def _stage_root(
     repo: Path,
     work: Path,
     cases: Path,
-    agent: str,
+    agent: str | None,
     only: list[str] | None,
-    *,
-    select: bool = True,
 ) -> Path:
     """Build the scratch root from *cases* with the skills builder, then select *agent*.
 
     `build_root` in `evals/skills/run.py` owns the out-path guard and the `only` prune. With
-    `select` False the `agent` key is removed from `settings.json` instead of set.
+    *agent* None the `agent` key is removed from `settings.json` instead of set.
 
     Returns:
         The scratch root.
@@ -138,10 +136,10 @@ def _stage_root(
     root: Path = _skills_run().build_root(repo, work, cases=cases, only=only)
     settings = root / "settings.json"
     data = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
-    if select:
-        data["agent"] = agent
-    else:
+    if agent is None:
         data.pop("agent", None)
+    else:
+        data["agent"] = agent
     settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
     return root
 
@@ -180,7 +178,7 @@ def build_agent_root(
     with tempfile.TemporaryDirectory() as holder:
         cases = Path(holder) / "cases"
         shutil.copytree(source, cases / agent)
-        return _stage_root(repo, work, cases, agent, only, select=not probe)
+        return _stage_root(repo, work, cases, None if probe else agent, only)
 
 
 def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> Path:
@@ -258,7 +256,11 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
 
 
 def _mode_problem(args: argparse.Namespace) -> str:
-    """The reason the `--agent`, `--trust`, and `--probe` mix is invalid, or an empty string."""
+    """Check the `--agent`, `--trust`, and `--probe` mix.
+
+    Returns:
+        The reason the mix is invalid, or an empty string.
+    """
     if bool(args.agent) == args.trust:
         return "pass exactly one of --agent NAME or --trust"
     if args.probe and args.trust:
@@ -267,7 +269,11 @@ def _mode_problem(args: argparse.Namespace) -> str:
 
 
 def _with_keep_temp(rest: list[str]) -> list[str]:
-    """*rest* with `--keep-temp` after the host argument separator, once."""
+    """Add `--keep-temp` after the host argument separator, once.
+
+    Returns:
+        *rest* with the separator and one `--keep-temp` after it.
+    """
     rest = rest if "--" in rest else [*rest, "--"]
     if "--keep-temp" not in rest[rest.index("--") + 1 :]:
         rest.append("--keep-temp")
@@ -282,9 +288,9 @@ def main(argv: list[str] | None = None) -> int:
         "--probe", action="store_true", help="with --agent: stage the root without selecting it"
     )
     args, rest = parser.parse_known_args(argv)
-    mode_problem = _mode_problem(args)
-    if mode_problem:
-        print(f"config error: {mode_problem}", file=sys.stderr)
+    problem = _mode_problem(args)
+    if problem:
+        print(f"config error: {problem}", file=sys.stderr)
         return EXIT_CONFIG
     seen = guards.peek(rest)
     # A pass that is not a dry run has a result file to check or store. The runner parser exits
