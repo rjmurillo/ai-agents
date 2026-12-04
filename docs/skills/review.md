@@ -63,7 +63,7 @@ The canonical axes are `analyst`, `architect`, `qa`, `security`, `devops`, `road
 
 ### Rounds
 
-`review` runs each axis once per invocation. If you chain "fix, then re-review", stop after 5 rounds. In round 5, `PASS` ships. Any other verdict goes to a human with every open finding. After round 1, only defects the diff introduced and unmet acceptance criteria count. The rest become flagged notes.
+`review` runs each axis once per invocation. If you chain "fix, then re-review", end that loop at 5 rounds. In round 5, `PASS` ships. Any other verdict is not a stop: fix the open findings inside the brief and start one fresh invocation, once per brief. A human gets every open finding only when a fix needs a step outside the brief, any round has no counted finding and only an unrecoverable `UNKNOWN` axis, or that fresh invocation also ends its round 5 short of `PASS`. Never acknowledge your own `WARN` to ship. After round 1, only defects the diff introduced and unmet acceptance criteria count. The rest become flagged notes.
 
 ### The marker
 

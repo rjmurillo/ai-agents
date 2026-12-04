@@ -56,13 +56,13 @@ FORCE_ALLOWED_FINDINGS: dict[str, frozenset[ReviewedFinding]] = {
             (
                 "context_exfil",
                 "skills/build/SKILL.md",
-                26,
+                28,
                 "044b7a3d3ee253b9b88f48fae33d24cf00de3ec6aef3582e05d6b7a096354b81",
             ),
             (
                 "context_exfil",
                 "skills/plan/SKILL.md",
-                52,
+                54,
                 "f9568df509fac0462cd7e194a57a4dd984e89bf27f500cf35d4ab0d98533f89e",
             ),
             (
@@ -86,19 +86,19 @@ FORCE_ALLOWED_FINDINGS: dict[str, frozenset[ReviewedFinding]] = {
             (
                 "inline_shell_exec",
                 "skills/push-pr/SKILL.md",
-                33,
+                35,
                 "3bf15d66448dee25466cf8e62241abc4aded65669586a53e2b8c741654e0f47e",
             ),
             (
                 "inline_shell_exec",
                 "skills/push-pr/SKILL.md",
-                34,
+                36,
                 "bb91750fc659d56fc8c4ca22cb1cf2e484ddce69f3ba3cbea3f2e24f0a8953ac",
             ),
             (
                 "inline_shell_exec",
                 "skills/push-pr/SKILL.md",
-                35,
+                37,
                 "b6d90e26d7b0c71c7cec3facc4d6df85ec16906a41768c0ba638f968cfaf44c5",
             ),
         }

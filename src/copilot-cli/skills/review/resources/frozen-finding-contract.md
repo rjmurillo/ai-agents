@@ -5,7 +5,7 @@ Round caps bound cost. They do not bound what a later round may count, so an ope
 1. A defect the diff introduced. That covers lines the PR added or changed, the caller's own fix commits since round 1, and a regression the diff causes in code it did not touch.
 2. An acceptance criterion the PR claims (PR body or linked issue) that is still unmet.
 
-Everything else is a **flagged note**: a pre-existing defect the diff neither changed nor broke, a nice-to-have, or new scope no acceptance criterion asks for. A flagged note is listed, never counted. It does not block, does not enter `merge_verdicts`, and does not trigger another round. Only a counted finding can. The loop ends when a round counts nothing (`PASS`), or at the cap.
+Everything else is a **flagged note**: a pre-existing defect the diff neither changed nor broke, a nice-to-have, or new scope no acceptance criterion asks for. A flagged note is listed, never counted. It does not block, does not enter `merge_verdicts`, and does not trigger another round. Only a counted finding can. The loop ends when a round counts nothing and has no `UNKNOWN` axis (`PASS`), or at the cap as the Caps section below states for each loop. A round that counts nothing but has an `UNKNOWN` axis is not `PASS`: rerun that axis, and escalate only when its evidence cannot be recovered.
 
 ## Running a later round
 
@@ -18,6 +18,8 @@ Everything else is a **flagged note**: a pre-existing defect the diff neither ch
 
 ## Caps
 
-The caps stay as the backstop: 5 rounds for this skill, and the default 5 for `check_pr_round_cap.py`. Round 5 still escalates with every open counted finding, and the flagged notes ride along as their own list. A new invocation or human checkpoint resets the round count, as it resets the cap.
+The caps stay as the backstop: 5 rounds for this skill, and the default 5 for `check_pr_round_cap.py`. For `/review`, round 5 follows the loop bound in SKILL.md: `PASS` ships. Any other verdict means: fix the open counted findings in the brief, then start one fresh invocation, once per brief, which resets the round count but not the freeze: pass `--frozen`, and a note flagged by round 5 stays a flagged note. Escalate with every open counted finding, and the flagged notes as their own list, only when a fix needs a step outside the brief, any round has no counted finding and only an unrecoverable `UNKNOWN` axis, or that fresh invocation also ends its round 5 short of `PASS`. A human checkpoint also resets the count.
 
-PR-comment loops (`pr-comment-responder`, with its several-PR procedure) apply the same contract through the review-conversation protocol's "Bounded loops and handoff" section.
+`check_pr_round_cap.py` keeps its own rule: when a cap is exceeded it returns ESCALATE (exit `1`), and the loop that calls it escalates.
+
+PR-comment loops (`pr-comment-responder`, with its several-PR procedure) apply the same frozen-finding rules, under the `check_pr_round_cap.py` cap, through the review-conversation protocol's "Bounded loops and handoff" section.
