@@ -1,0 +1,25 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/probe-root-run",
+  "counts": {
+    "dropped": 0,
+    "kept": 0,
+    "overlap": 0,
+    "raw": 0,
+    "sol_only": 0
+  },
+  "critic_sha256": "6a44ff956d9b7e7168912a475d251b48323ba7effde8e6c408f7e10f09c7988f",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [],
+  "head_sha": "a13fb87b1ebf90b35b2d9cfa6ae6f6c900eb2e62",
+  "key": "feat/probe-root-run",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "8007",
+  "round": 2,
+  "schema_version": 2,
+  "status": "started",
+  "timestamp": "2026-12-04T15:59:58Z",
+  "verdict": ""
+}

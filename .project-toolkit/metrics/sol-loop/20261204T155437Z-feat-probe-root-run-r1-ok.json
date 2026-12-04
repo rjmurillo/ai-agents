@@ -1,0 +1,65 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/probe-root-run",
+  "completes": "20261204T155412Z-feat-probe-root-run-r1-started.json",
+  "counts": {
+    "dropped": 2,
+    "kept": 1,
+    "overlap": 0,
+    "raw": 3,
+    "sol_only": 1
+  },
+  "critic_sha256": "1a3481ce1bcdedaf2539df7c00af3e4f675b00abbea2aeb19b77f69a8da09947",
+  "dropped": [
+    {
+      "finding": {
+        "claim": "Extracting `_keep_temp` adds churn to behavior the probe already inherits",
+        "file": "evals/agents/run.py",
+        "fix": "Keep the existing inline logic.",
+        "id": "S2",
+        "line": 280,
+        "repro": "Compare the helper with the base version\u2019s inline block",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    },
+    {
+      "finding": {
+        "claim": "The timeout test supplies no result, so it would still pass if the wrapper tried to aggregate after a timeout",
+        "file": "tests/test_agent_cases_probe.py",
+        "fix": "Drop the duplicate test and add probe mode to the existing timeout test that leaves a result file behind.",
+        "id": "S3",
+        "line": 340,
+        "repro": "Remove `or timed_out` from the early return in `main`. The missing result still yields exit 3 and no aggregate",
+        "severity": "nit"
+      },
+      "reason": "nit"
+    }
+  ],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "The documented agent probe workflow can certify a partial run",
+      "evidence": "Runner side fixed in 7272c5641e: evals/agents/run.py _store_aggregate writes no probe aggregate for a partial or unflagged result (exit 3); tests test_a_partial_probe_result_gets_no_aggregate fail without it. The mechanism_probe change in _skillopt_trust.py is outside this runner-only brief; recorded as a follow-up in the PR body.",
+      "file": "src/claude/skills/skillopt/scripts/_skillopt_trust.py",
+      "fix": "Refuse partial agent inputs and require every case in the frozen probe subset to have a scored pair before reporting a pass.",
+      "id": "S1",
+      "line": 271,
+      "outcome": "fixed",
+      "repro": "Run `skillopt trust probe --agent` with eight gated cases passing in both baselines and a probe aggregate marked `partial: true` with one genuine failing case. The CLI exits 0 and reports `passed: true` for the eight-case subset",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "000d9a6d9784ad56e9b992a63f736a957f30efa6",
+  "key": "feat/probe-root-run",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "8007",
+  "round": 1,
+  "runner": "codex",
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-04T15:54:37Z",
+  "verdict": "CHANGES"
+}
