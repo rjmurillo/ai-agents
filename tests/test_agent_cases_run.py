@@ -42,6 +42,13 @@ def _load(name: str, relative: str) -> ModuleType:
 
 
 run = _load("agent_cases_run", "evals/agents/run.py")
+_READ_RESULT = _load("agent_cases_run_reader", "evals/skills/run.py").read_result
+
+
+@pytest.fixture(autouse=True)
+def _owner_read_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the runner. `test_agent_cases_owner_read.py` covers the refusals."""
+    monkeypatch.setattr(run, "owner_read_refusal", lambda *_args, **_kwargs: "")
 
 
 def _repo(tmp_path: Path) -> Path:
@@ -175,23 +182,19 @@ def test_a_second_run_on_the_same_out_is_a_config_error(
         pytest.fail(f"'pass a new --out' missing from {err!r}")
 
 
-def test_the_skills_runner_ledger_is_the_migration_ledger() -> None:
-    """The wrapper selects no ledger, so the runner default is the path every agent pass uses."""
+def test_the_skills_runner_default_ledger_stays_the_skills_ledger() -> None:
+    """The wrapper passes its own ledger path in, so the runner default is not moved."""
     runner = _load("skills_run_ledger_path", "evals/skills/run.py")
     if runner.LEDGER != REPO / "evals/skills/ledger.jsonl":
         pytest.fail(f"runner ledger {runner.LEDGER}, expected evals/skills/ledger.jsonl")
 
 
-def test_a_pass_appends_one_labeled_line_to_the_migration_ledger(
+def test_a_pass_appends_one_labeled_line_to_the_agent_ledger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Not a dry run: the host call is replaced, so the ledger write is the thing under test.
-
-    ADR-057 (Amendment 2026-11-28, item 7) names one ledger for every migration pass, so the
-    wrapper must write where the skills runner writes and must not select a ledger of its own.
-    """
+    """Not a dry run: the host call is replaced; the line goes to evals/agents/ledger.jsonl."""
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
-    ledger = tmp_path / "ledger.jsonl"
+    ledger = tmp_path / "repo/evals/agents/ledger.jsonl"
     host_calls: list[list[str]] = []
 
     def fake_run(cmd: list[str], **_kwargs: bool | float | str) -> SimpleNamespace:
@@ -199,14 +202,15 @@ def test_a_pass_appends_one_labeled_line_to_the_migration_ledger(
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     runner = _load("skills_run_stub", "evals/skills/run.py")
-    # This copy of the runner writes to a temporary file, so the test leaves the repo ledger alone.
-    monkeypatch.setattr(runner, "LEDGER", ledger)
     monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     argv = [a for a in _argv(tmp_path, "--agent", "qa") if a != "--dry-run"]
     code = run.main(argv)
-    if code != 0:
-        pytest.fail(f"exit {code}, expected 0")
+    # No result file means no agent evidence: the pass exits 3 after the ledger line.
+    if code != run.EXIT_EXTERNAL:
+        pytest.fail(f"exit {code}, expected {run.EXIT_EXTERNAL}")
+    if (tmp_path / "work" / run.aggregate.AGGREGATE_FILE).exists():
+        pytest.fail("an aggregate was written without a host result")
     if len(host_calls) != 1:
         pytest.fail(f"{len(host_calls)} host calls, expected 1")
     if host_calls[0][:3] != ["claude", "plugin", "eval"]:
@@ -220,10 +224,9 @@ def test_a_pass_appends_one_labeled_line_to_the_migration_ledger(
     if entry["skill"] != "agent:qa":
         pytest.fail(f"ledger label {entry['skill']!r}, expected 'agent:qa'")
     # The fake host writes no result JSON, so the wrapper logs the ceiling as the cost.
-    if entry["cost_usd"] != pytest.approx(1.0):
-        pytest.fail(f"cost_usd {entry['cost_usd']}, expected 1.0")
-    if entry["cumulative_usd"] != pytest.approx(1.0):
-        pytest.fail(f"cumulative_usd {entry['cumulative_usd']}, expected 1.0")
+    costs = (entry["cost_usd"], entry["cumulative_usd"])
+    if costs != (pytest.approx(1.0), pytest.approx(1.0)):
+        pytest.fail(f"cost_usd and cumulative_usd {costs}, expected 1.0 each")
 
 
 TRUST_RESULT = REPO / "tests/fixtures/agent_trust/agents-trust-1.result.json"
@@ -267,15 +270,9 @@ def test_trust_exit_reads_the_scores_from_the_result_file(
     """Exit 0 needs oracle 1 and known-bad 0; the first row is the recorded healthy pass."""
     path = tmp_path / "result.json"
     path.write_text(text, encoding="utf-8")
-    code = run.trust_exit(path)
+    code = run.trust_exit(path, read_result=_READ_RESULT)
     if code != expected:
         pytest.fail(f"exit {code}, expected {expected}")
-
-
-def test_trust_exit_without_a_result_file_is_a_host_failure(tmp_path: Path) -> None:
-    code = run.trust_exit(tmp_path / "result.json")
-    if code != HOST_FAILURE:
-        pytest.fail(f"exit {code}, expected {HOST_FAILURE}")
 
 
 def test_the_trust_case_names_match_the_case_files() -> None:
@@ -300,7 +297,6 @@ def test_a_trust_pass_exit_code_follows_the_scores_not_the_host(
         return SimpleNamespace(returncode=1, stdout="", stderr="")
 
     runner = _load("skills_run_trust_stub", "evals/skills/run.py")
-    monkeypatch.setattr(runner, "LEDGER", tmp_path / "ledger.jsonl")
     monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     code = run.main([a for a in _argv(tmp_path, "--trust") if a != "--dry-run"])
@@ -326,11 +322,10 @@ def test_a_host_timeout_exits_3_and_logs_the_ceiling(
         raise real.TimeoutExpired(cmd, float(kwargs["timeout"]), output=b"partial")
 
     fake = SimpleNamespace(**{**vars(real), "run": fake_run})
-    monkeypatch.setattr(runner, "LEDGER", tmp_path / "ledger.jsonl")
     monkeypatch.setattr(runner, "subprocess", fake)
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
     code = run.main([a for a in _argv(tmp_path, *head) if a != "--dry-run"])
-    e = json.loads((tmp_path / "ledger.jsonl").read_text(encoding="utf-8"))
+    e = json.loads((tmp_path / "repo/evals/agents/ledger.jsonl").read_text(encoding="utf-8"))
     reason, stuck = str(e["partial_reason"]), state == "stuck-result"
     timed_out = code == run.EXIT_EXTERNAL and e["partial"] and reason.startswith("host timeout")
     if e["cost_usd"] != pytest.approx(1.0) or e["exit_code"] is not None or not timed_out:

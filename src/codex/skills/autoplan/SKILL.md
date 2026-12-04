@@ -20,6 +20,8 @@ metadata:
 One lazy entry point for the whole catalog. Classify the request, route it,
 apply defaults, and only stop for decisions that are genuinely the user's.
 
+**Boil the Lake.** A brief ends shipped (the full change, merged at the reviewed head when asked) or killed (false premise or already done: record why, close the item). In the brief, act without asking: pick a safe option, fix findings and red checks, commit, push, open the PR. A round cap or warning marker stops only where this skill says so; else fix, review afresh, go on. Ask only for a destructive or irreversible step, work outside the brief, a credential, a required approval, a fact only the user has, or a decision the user or this skill reserves.
+
 ## Identity
 
 This router's stable identity is `project-toolkit:autoplan`. `/autoplan`
@@ -179,14 +181,9 @@ whose output a real downstream verifier checks. A passing eval fixture is not
 that verifier. Judgment and end-to-end work keep task-shape routing. Escalate
 on a failed acceptance check.
 
-**Router boundary (ADR-078).** Autoplan is the outer front-door router at the
-skill layer. It classifies any request that names no skill and routes it to one
-destination: a skill, a lifecycle command, or an agent chain. When a request is
-multi-domain or multi-agent execution, autoplan hands off to `orchestrator`
-(last row above). Orchestrator is one of the destinations autoplan routes to,
-not a peer: it owns multi-agent coordination, handoff management, and synthesis,
-and it never routes back to autoplan. Rule: autoplan routes; orchestrator
-coordinates specialists.
+**Router boundary (ADR-078).** Autoplan routes a request that names no skill
+to one destination. `orchestrator` (last row) is one destination, not a peer:
+it coordinates multi-agent work and never routes back to autoplan.
 
 ### Phase 2b: Single-domain miss -> long-tail resolver
 
@@ -215,18 +212,16 @@ instead of retrying the resolver. The resolver never returns this router
 itself (Precedence step 6): a request naming `/autoplan` drops that
 self-reference and resolves the rest of the request instead.
 
-Example specialists this step reaches that carry no table row above:
-`business-strategy` (a founder problem, a business model, or a competitive
-strategy question), `world-model-diagnostic` (why an agent's assumptions or
-model are failing), and `dx-review` (audit a CLI, API, or onboarding workflow
-for developer friction).
+Specialists this step reaches with no table row: `business-strategy` (a
+business model or competitive strategy), `world-model-diagnostic` (an agent's
+failing assumptions), and `dx-review` (developer friction in a CLI, API, or
+onboarding flow).
 
 ### Phase 2c: Resolver ambiguity from a home-repo run
 
-When you cannot invoke a subprocess (a constrained sandbox, no `python3`),
-fall back to reading each candidate skill's `description` frontmatter field
-directly and picking the closest match. Report which path you took
-(resolver output vs. description fallback) in the Phase 4 final gate.
+With no subprocess (a constrained sandbox, no `python3`), read each candidate
+skill's `description` and pick the closest match. Name the path you took
+(resolver or descriptions) at the Phase 4 final gate.
 
 ### Phase 3: Execute with defaults
 

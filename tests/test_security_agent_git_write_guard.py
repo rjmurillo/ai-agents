@@ -149,7 +149,7 @@ NEIGHBOURING_COMMANDS = (
 #
 # Denying these session-wide would stop every other agent and this repository's
 # own automation. `git commit` and `git push` are the `AGENTS.md` End gate.
-# `git checkout` is emitted verbatim by `scripts/ci/mutation_harness_ciperms.py:113`
+# `git checkout` is emitted verbatim by `scripts/ci/mutation_harness_ciperms.py:114`
 # and reached through the `_git` helper in `scripts/ci/prepare_conflict_context.py`
 # and `scripts/ci/apply_ai_conflict_resolution.py`. That is the #5013 shape a wrong
 # deny on `Bash` produces: 127 unrelated commands denied over 21 minutes, per

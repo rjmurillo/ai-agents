@@ -49,6 +49,7 @@ SOURCES: dict[str, str] = {
     "security-target-repo-verification-scenarios.json": "security",
 }
 ARCHIVE_DIR = "evals/_archive/agent-scenarios-v1"
+SPLIT_FILE = "split.json"
 Row = tuple[str, str, int, int]
 
 
@@ -194,9 +195,10 @@ def expected_files(cases: list[Case]) -> dict[str, str]:
 def disk_files(out: Path) -> dict[str, str]:
     """Every file under a directory of *out* that the run wrapper can stage as an agent.
 
-    Skipped: loose files in *out* (`run.py`) and directories that start with an
-    underscore (`_trust`, `__pycache__`). Bytes are decoded without newline translation, because
-    the host sends the prompt body to the model as written.
+    Skipped: loose files in *out* (`run.py`), directories that start with an
+    underscore (`_trust`, `__pycache__`), and one `split.json` directly under an agent directory
+    (the gate reads it as a case-tree input; the converter never writes it). Bytes are decoded
+    without newline translation, because the host sends the prompt body to the model as written.
 
     Returns:
         Relative path to file text; empty when *out* is not a directory.
@@ -208,7 +210,9 @@ def disk_files(out: Path) -> dict[str, str]:
         path.relative_to(out).as_posix(): path.read_bytes().decode("utf-8")
         for agent_dir in agent_dirs
         for path in sorted(agent_dir.rglob("*"))
-        if path.is_file() and "__pycache__" not in path.parts
+        if path.is_file()
+        and "__pycache__" not in path.parts
+        and not (path.parent == agent_dir and path.name == SPLIT_FILE)
     }
 
 

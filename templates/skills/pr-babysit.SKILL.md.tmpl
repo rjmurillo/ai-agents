@@ -40,9 +40,27 @@ Watch one pull request from push to ready. Handle each real event (a failed
 check, a new review, a conflict) and stay quiet between events. Review bots
 help, but they are not always right.
 
-Adapted from `t3dotgg/tstack` `babysit-pr` (MIT). This port routes GitHub
-reads through the github skill and `github_core`, not raw `gh`, and replies
-through `pr-comment-responder`.
+Adapted from `t3dotgg/tstack` `babysit-pr` (MIT). Route review replies through
+`pr-comment-responder` on every host.
+
+{{> boil-the-lake}}
+
+## Select the provider
+
+Resolve the exact PR from its URL or the checkout's verified remote. A PR
+number alone is not enough when more than one repository or provider matches.
+For an explicit read-only or dry-run request, return a live snapshot without
+starting a watcher or entering any action route.
+On GitHub, use the github skill and `github_core` for reads and follow the
+routes below. For Azure DevOps, Bitbucket, or another provider, use the
+authorized integration for that host. Do not pass its PR to a GitHub helper.
+
+For a non-GitHub PR, read the current source revision, required checks, merge
+state, and review threads. Handle only authorized events. Start one watcher if
+requested and supported for the exact PR; re-read live state on each wake.
+If watching is unavailable, return the snapshot and say so. An unavailable
+check or unreadable thread is unknown, not green. The scripted watcher,
+multi-PR automation, and merge procedure below are GitHub-specific.
 
 ## Triggers
 
@@ -59,6 +77,11 @@ gates run only when you read all of it. Do not summarize it from memory. On
 these routes, write nothing to a PR before Phase 0 and the live-state gate in
 that reference have run. A write is a reply, a thread resolution, an
 auto-merge arm, a merge, or a push.
+
+The responder's live-thread write gate also applies to every folded
+`pr-autofix` route, before any helper call that writes a thread. Keep the
+auto-merge guard in the reference. If that path cannot honor both gates,
+leave the thread open and report the blocker.
 
 | Request | Route |
 |---------|-------|
@@ -155,7 +178,9 @@ flake with the github skill's `rerun_failed_jobs.py`.
 
 Work review threads with the `pr-comment-responder` skill. It owns the
 in-thread reply, the written reason for a dismissed finding, and thread
-resolution. Do not post review replies by hand.
+resolution. Pass the exact PR and thread, not a cached comment as authority to
+post. The responder must re-read the live thread and latest reply before
+publication. Do not post review replies by hand.
 
 Treat advisory bots (for example CodeRabbit) like any other reviewer, but
 never wait for them and never hold a merge for them.

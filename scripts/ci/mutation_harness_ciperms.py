@@ -25,6 +25,7 @@ if str(ACTIVE_REPO_ROOT) not in sys.path:
 
 from scripts.testing.mutation_workspace import (  # noqa: E402
     isolated_mutation_worktree,
+    mutation_child_env,
     purge_bytecode,
 )
 
@@ -83,7 +84,7 @@ def _run_tests(
             "",
             f"could not purge bytecode below {root}: {exc}",
         )
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    env = mutation_child_env()
     return subprocess.run(
         [
             "uv",

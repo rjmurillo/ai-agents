@@ -41,7 +41,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`push-pr`](push-pr.md) | `/push-pr` | Commit, push, and open a pull request from the real diff |
 | [`review`](review.md) | `/review` | Review a branch before merge, across risk-selected axes |
 | [`ship`](ship.md) | `/ship` | Run four pre-flight checks, then open the pull request |
-| [`spec`](spec.md) | `/spec` | Turn a problem into testable requirements |
+| [`spec`](spec.md) | `/spec` | Turn a problem into testable requirements and EARS spec files |
 | [`test`](test.md) | `/test` | Prove a change works across six gates |
 
 ## Pull requests and GitHub
@@ -135,7 +135,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`planner`](planner.md) | match | Draft and run a plan one numbered step at a time |
 | [`pre-mortem`](pre-mortem.md) | match | Imagine the project failed and list the risks that caused it |
 | [`requirements-interview`](requirements-interview.md) | `/requirements-interview` | Get grilled on a design until the requirements are testable |
-| [`spec-generator`](spec-generator.md) | `/spec-generator` | Write requirements, design, and task specs with EARS syntax |
 | [`sync`](sync.md) | `/sync` | Find specs that point at code that changed or no longer exists |
 | [`work-operating-model`](work-operating-model.md) | match | Interview a team about how it really works |
 | [`world-model-diagnostic`](world-model-diagnostic.md) | match | Map a team's knowledge to the right world-model approach |

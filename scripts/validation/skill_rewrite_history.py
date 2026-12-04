@@ -4,11 +4,24 @@ Pass files (``<pass>/aggregate-result.json`` and ``<pass>/receipt.json``) keep t
 run on record (ADR-057 Amendment 2026-11-28 item 6): a later pass is a new directory, so
 an edit or delete of an existing file fails. ``retired.json`` and files outside a pass
 directory may change.
+
+``skill_rewrite_passes.py`` orders the passes. :class:`Pass`, :func:`order_findings`, and
+:func:`pass_key` stay importable from here, where ``skill_rewrite_receipt.py`` reads them.
 """
 
 from __future__ import annotations
 
 from skill_rewrite_context import Context
+from skill_rewrite_passes import Pass, order_findings, pass_key
+
+__all__ = [
+    "AGGREGATE_FILE",
+    "RECEIPT_FILE",
+    "Pass",
+    "aggregate_history",
+    "order_findings",
+    "pass_key",
+]
 
 RECEIPT_FILE = "receipt.json"
 AGGREGATE_FILE = "aggregate-result.json"
@@ -77,3 +90,15 @@ def aggregate_history(ctx: Context, results_dir: str) -> list[str]:
             what = "added again" if is_add else "edited or deleted"
             problems.append(f"{path} is {what} in {commit[:10]}; aggregates are append-only")
     return problems + _head_blob_findings(ctx, results_dir, added, flagged)
+
+
+def agent_history(ctx: Context, paths: dict[str, str]) -> list[str]:
+    """Check agent records independently of rewrite eligibility and subject lifecycle."""
+    root = ctx.subject.evidence_root
+    touched = set(paths).union(*(ctx.changes(commit) for commit in ctx.commits))
+    names = ctx.subject.names({p for p in touched if p.startswith(f"{root}/")})
+    return [
+        f"{name}: {finding}"
+        for name in sorted(names)
+        for finding in aggregate_history(ctx, f"{root}/{name}/")
+    ]

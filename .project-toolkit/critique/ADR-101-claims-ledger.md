@@ -24,3 +24,14 @@ Rows for the reworded clause at ADR-101 line 478, which now points to ADR-057. C
 |---|---|---|---|
 | ADR-057 carries the amendment the pointer names | path | `grep -n '^## Amendment 2026-11-25' .project-toolkit/architecture/ADR-057-prompt-behavioral-evaluation.md` | VERIFIED: 310:## Amendment 2026-11-25: the /spec CI leg is deleted |
 | ADR-101 stays at 500 lines | count | `wc -l < .project-toolkit/architecture/ADR-101-enforcement-planes.md` | VERIFIED: 500 |
+
+## Owner amendment, 2026-12-02
+
+Source revision: `8429ed29af` (2026-12-02).
+
+| Claim | Kind | Check | Result |
+|---|---|---|---|
+| Full Python suite runs on PRs targeting main and pushes to main | behavior | Read `.github/workflows/pytest.yml:28-35,318-323, matrix at 355-379, run step at 509-519, dedicated pins at 585-608` | VERIFIED: no path filter on either event; test job has no condition or dependency; eight partitions run the partition runner; the four excluded files in `run_pytest_partition.py:94-105` run through the dedicated pin steps |
+| Partition runner has no change-aware selection | behavior | Read `scripts/ci/run_pytest_partition.py:146-224`; search workflows for `run_pytest_selected`, `pytest.*testmon`, `run_pytest_partition` | VERIFIED: partition runner uses fixed partition arguments; no alternate PR selector found in workflow search |
+| Local pre-push no longer defines the retired pytest jobs | absence | Search `lefthook.yml` for `python-tests` and `zero-collection-tests` | VERIFIED: only comments about removal match |
+| ADR remains 500 lines | count | `wc -l .project-toolkit/architecture/ADR-101-enforcement-planes.md` | VERIFIED: 500 |

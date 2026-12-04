@@ -52,7 +52,7 @@ def test_no_skill_template_restates_the_policy_it_includes() -> None:
         "research",
         "security-review",
         "pipeline-validator",
-        "spec-generator",
+        "spec",
         "pr-comment-responder",
     )
     for name in consumers:

@@ -14,11 +14,11 @@ Issue #5205.
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from pathlib import Path
 
+from scripts.testing.mutation_workspace import mutation_child_env
 from tests.mutation._nested_pytest import private_basetemp
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -74,7 +74,7 @@ def _run_tests_in(wt_path: Path) -> subprocess.CompletedProcess[str]:
             text=True,
             encoding="utf-8",
             errors="replace",
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            env=mutation_child_env(),
             timeout=_INNER_SUBPROCESS_TIMEOUT_SECONDS,
         )
 

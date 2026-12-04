@@ -29,12 +29,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+# Parsed JSON of a shape the reader checks at run time, not at type-check time.
+Json = Any
+JsonDict = dict[str, Json]
+
 GENUINE = "genuine"
 TIMEOUT = "timeout"
 HARNESS = "harness_or_serving"
 REFUSAL = "refusal"
 GRADER_ERROR = "grader_error"
 CLASSES = (GENUINE, TIMEOUT, HARNESS, REFUSAL, GRADER_ERROR)
+UNKNOWN = "unknown"
+CLASS_KEY = "skilloptClass"
 
 # Classes that carry no pass or fail verdict.
 UNSCORED = frozenset({TIMEOUT, HARNESS, GRADER_ERROR})
@@ -65,13 +71,13 @@ class TraceInfo:
 NO_TRACE = TraceInfo(False, None, 0, "")
 
 
-def _blocks(obj: dict[str, Any]) -> list[Any]:
+def _blocks(obj: JsonDict) -> list[Json]:
     message = obj.get("message")
     content = message.get("content") if isinstance(message, dict) else obj.get("content")
     return content if isinstance(content, list) else []
 
 
-def _read_trace_line(obj: dict[str, Any]) -> tuple[str | None, int, str]:
+def _read_trace_line(obj: JsonDict) -> tuple[str | None, int, str]:
     """Model name, tool-call count, and assistant text of one trace line."""
     message = obj.get("message")
     candidate = message.get("model") if isinstance(message, dict) else None
@@ -119,9 +125,7 @@ def is_refusal_text(text: str) -> bool:
     return bool(_REFUSAL_RE.search(text))
 
 
-def expected_deterministic(
-    case_graders: list[dict[str, Any]], runs: list[dict[str, Any]]
-) -> set[str]:
+def expected_deterministic(case_graders: list[JsonDict], runs: list[JsonDict]) -> set[str]:
     """Names of the deterministic graders a gate-arm run must carry and score.
 
     A grader that a run reports `withOnly` (such as `tool_used: Skill` under the
@@ -144,7 +148,7 @@ def expected_deterministic(
 
 
 def classify_run(
-    run: dict[str, Any],
+    run: JsonDict,
     expected: set[str],
     timeout_seconds: float | None = None,
     trace: TraceInfo | None = None,
@@ -171,8 +175,12 @@ def classify_run(
     return GENUINE
 
 
-def run_passed(run: dict[str, Any], expected: set[str]) -> bool:
-    """True when every expected deterministic grader scored and passed."""
+def run_passed(run: JsonDict, expected: set[str]) -> bool:
+    """True when every expected deterministic grader scored and passed.
+
+    Returns:
+        False when `expected` is empty or a grader is missing, unscored, or not `True`.
+    """
     by_name = {g.get("name"): g for g in run.get("graders") or [] if isinstance(g, dict)}
     return bool(expected) and all(
         name in by_name
@@ -183,11 +191,11 @@ def run_passed(run: dict[str, Any], expected: set[str]) -> bool:
 
 
 def case_arm_stats(
-    runs: list[dict[str, Any]],
+    runs: list[JsonDict],
     expected: set[str],
     timeout_seconds: float | None = None,
     read_traces: bool = True,
-) -> dict[str, Any]:
+) -> JsonDict:
     """Counts of one case arm: classes, scored runs n, passes.
 
     A `genuine` run is a pass or a fail by `run_passed`. A `refusal` is a fail.
@@ -208,9 +216,9 @@ def case_arm_stats(
     return {"classes": dict(classes), "scored": scored, "passes": passes}
 
 
-def summarize(stats_by_case: dict[str, dict[str, Any]]) -> dict[str, int]:
+def summarize(stats_by_case: dict[str, JsonDict]) -> dict[str, int]:
     """Counts of every class over all cases. Every class prints, zero or not."""
     total: Counter[str] = Counter({c: 0 for c in CLASSES})
     for stats in stats_by_case.values():
         total.update(stats["classes"])
-    return {c: total[c] for c in CLASSES}
+    return {c: total[c] for c in (*CLASSES, UNKNOWN) if c in CLASSES or total[c]}

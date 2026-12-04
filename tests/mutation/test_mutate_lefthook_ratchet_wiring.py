@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -10,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.testing.mutation_workspace import isolated_mutation_worktree
+from scripts.testing.mutation_workspace import isolated_mutation_worktree, mutation_child_env
 from tests.mutation._nested_pytest import private_basetemp
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -29,7 +28,7 @@ def _run_wiring_tests(repo_root: Path) -> tuple[int, str]:
             capture_output=True,
             encoding="utf-8",
             errors="replace",
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            env=mutation_child_env(),
             cwd=repo_root,
         )
     return result.returncode, result.stdout + result.stderr

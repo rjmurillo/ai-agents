@@ -423,7 +423,7 @@ flowchart LR
 
 ### Agent Catalog
 
-Both bundles include every agent. `spec-generator` is now a skill (issue #2001), available in both bundles. Both bundles share the same templates.
+Both bundles include every agent. Spec generation is part of the `spec` skill (issue #2001), available in both bundles. Both bundles share the same templates.
 
 | Agent | Purpose | Output | Bundle |
 |-------|---------|--------|--------|

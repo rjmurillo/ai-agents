@@ -1,0 +1,18 @@
+{
+  "tier": "security",
+  "splits": {
+    "all": [
+      "verdict-S1",
+      "verdict-S2",
+      "verdict-S3",
+      "verdict-S4",
+      "verdict-S5",
+      "verdict-TS-1",
+      "verdict-TS-2",
+      "verdict-TS-3",
+      "verdict-TS-4",
+      "verdict-TS-5",
+      "verdict-TS-6"
+    ]
+  }
+}

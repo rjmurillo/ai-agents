@@ -49,7 +49,7 @@ For a gated skill the check requires, and fails closed without:
 - the headline, the 8 gated and 6 carried floors, and every flip recomputed
   from the stored aggregates, never from the receipt's own claim. The first
   whole-corpus candidate pass for the head prompt surface sets the verdict;
-- no change in the same branch to a module this check imports (``_JUDGE_PATHS``).
+- no change in the same branch to a module this check imports (``JUDGE_PATHS``).
 
 ``retired.json`` is ``{"retired": [{"scenario": "<id>", "test":
 "<path>::[<Class>::]<name>"}]}``. Pytest must collect it, per pyproject.toml:
@@ -79,21 +79,22 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-_SCRIPT_DIR = Path(__file__).resolve().parent
-_REPO_ROOT = _SCRIPT_DIR.parent.parent
-sys.path[:0] = [p for p in (str(_REPO_ROOT), str(_SCRIPT_DIR)) if p not in sys.path]
+# Sibling modules import by name, so the repo root and this directory go on sys.path first.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from skill_rewrite_cases import corpus_sha256, load_cases, split_fingerprint  # noqa: E402
-from skill_rewrite_context import EVIDENCE_ROOT, Context  # noqa: E402
-from skill_rewrite_history import AGGREGATE_FILE, RECEIPT_FILE, aggregate_history  # noqa: E402
-from skill_rewrite_receipt import Expected, Pass, verify_passes  # noqa: E402
-from skill_rewrite_skills import (  # noqa: E402
+import skill_rewrite_history as history
+from skill_rewrite_agent_rows import read_agent, rows_digest
+from skill_rewrite_cases import CaseTree, corpus_sha256, load_cases, split_fingerprint
+from skill_rewrite_context import Context
+from skill_rewrite_expected import agent_expected, lacks_case_tree, run_subject, surface_reasons
+from skill_rewrite_receipt import MIN_GATED, Expected, verify_passes
+from skill_rewrite_skills import (
     MOVE_MIN_LINES,
     Git,
     GitError,
@@ -102,16 +103,9 @@ from skill_rewrite_skills import (  # noqa: E402
     read_skill,
     reference_grant_findings,
 )
+from skill_rewrite_subject import AGENT, SKILL, Subject
 
 EXIT_OK, EXIT_FINDINGS, EXIT_CONFIG = 0, 1, 2
-_SKILL_PATH_PATTERNS = (
-    re.compile(r"^templates/skills/(?P<n>[^/]+)\.SKILL\.md\.tmpl$"),
-    re.compile(r"^src/claude/skills/(?P<n>[^/]+)/"),
-    re.compile(r"^\.claude/skills/(?P<n>[^/]+)/"),
-    re.compile(r"^evals/skills/(?P<n>[^/_][^/]*)/[^/]+/(?:prompt\.md|graders/[^/]+\.md)$"),
-    re.compile(r"^evals/skills/(?P<n>[^/_][^/]*)/split\.json$"),
-    re.compile(rf"^{EVIDENCE_ROOT}/(?P<n>[^/]+)/"),
-)
 
 
 def changed_paths(git: Git, merge_base: str, head: str) -> dict[str, str]:
@@ -121,27 +115,29 @@ def changed_paths(git: Git, merge_base: str, head: str) -> dict[str, str]:
     return {parts[i + 1]: parts[i][0] for i in range(0, len(parts) - 1, 2)}
 
 
-def skill_names(paths: dict[str, str]) -> set[str]:
-    names = set()
-    for path in paths:
-        for pattern in _SKILL_PATH_PATTERNS:
-            match = pattern.match(path)
-            if match:
-                names.add(match.group("n"))
-    return names
+def skill_names(paths: dict[str, str], subject: Subject = SKILL) -> set[str]:
+    """Find the names of the *subject* kind that the changed *paths* belong to.
+
+    Returns:
+        The subject names.
+    """
+    return subject.names(paths)
 
 
-def gate_reasons(name: str, base: SkillSide, head: SkillSide, paths: dict[str, str]) -> list[str]:
-    """The ADR-127 decision 7 triggers this branch fires for *name*."""
-    reasons = []
-    if base.shape != head.shape and not (base.shape is None and head.shape == "reference"):
-        reasons.append(f"metadata.shape changes from {base.shape} to {head.shape}")
-    if "driver" in (base.shape, head.shape) and base.surface != head.surface:
-        reasons.append("the prompt surface of a driver skill changes")
-    if any(p.startswith(f"{EVIDENCE_ROOT}/{name}/") for p in paths):
-        reasons.append(f"the branch changes {EVIDENCE_ROOT}/{name}/")
+def gate_reasons(
+    name: str, base: SkillSide, head: SkillSide, paths: dict[str, str], subject: Subject = SKILL
+) -> list[str]:
+    """Find the ADR-127 decision 7 triggers this branch fires for *name* (a skill or an agent).
+
+    Returns:
+        One reason per trigger that fires.
+    """
+    reasons: list[str] = surface_reasons(name, base, head, paths, subject)
+    root = subject.evidence_root
+    if any(p.startswith(f"{root}/{name}/") for p in paths):
+        reasons.append(f"the branch changes {root}/{name}/")
     moved = moved_lines(base, head)
-    if base.skill_md_path and moved >= MOVE_MIN_LINES:
+    if subject.kind == "skill" and base.skill_md_path and moved >= MOVE_MIN_LINES:
         reasons.append(f"{moved} lines move from SKILL.md into references/")
     return reasons
 
@@ -149,7 +145,7 @@ def gate_reasons(name: str, base: SkillSide, head: SkillSide, paths: dict[str, s
 def _tree_digest(git: Git, ref: str, skill_dir: str, keep: Callable[[str], bool]) -> str:
     """SHA-256 of canonical JSON over sorted ``[relative path, file sha256]`` rows.
 
-    The encoding is the one ``_skillopt_evidence_receipt._digest`` writes (PR B,
+    The encoding is the one ``_skillopt_evidence_receipt.digest_files`` writes (PR B,
     ``src/claude/skills/skillopt/scripts/``), so a receipt the adapter writes
     recomputes here: sorted rows, ``,`` and ``:`` separators, ``ensure_ascii`` off,
     over the tracked files of the skill directory.
@@ -159,8 +155,7 @@ def _tree_digest(git: Git, ref: str, skill_dir: str, keep: Callable[[str], bool]
         for path in git.files(ref, f"{skill_dir}/")
         if keep(rel := path[len(skill_dir) + 1 :])
     )
-    text = json.dumps(rows, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return rows_digest(rows)
 
 
 def skill_tree_sha256(git: Git, ref: str, skill_dir: str) -> str:
@@ -184,7 +179,7 @@ def _load_json(ctx: Context, path: str) -> tuple[Any, str | None]:
         return None, f"{path} is not readable JSON: {exc}"
 
 
-def _load_passes(ctx: Context, results_dir: str) -> tuple[list[Pass], list[str]]:
+def _load_passes(ctx: Context, results_dir: str) -> tuple[list[history.Pass], list[str]]:
     """Pass directories at head, sorted by name, each flagged new when absent at the merge base.
 
     Order of decision is not decided here: ``verify_passes`` orders by the aggregate
@@ -193,44 +188,36 @@ def _load_passes(ctx: Context, results_dir: str) -> tuple[list[Pass], list[str]]
     Files directly under the skill directory belong to the legacy layout and are not passes.
     """
     problems: list[str] = []
-    found: list[Pass] = []
+    found: list[history.Pass] = []
     receipts = [
         f
         for f in ctx.git.files(ctx.head, results_dir)
-        if f.endswith(f"/{RECEIPT_FILE}") and f[len(results_dir) :].count("/") == 1
+        if f.endswith(f"/{history.RECEIPT_FILE}") and f[len(results_dir) :].count("/") == 1
     ]
     for lone in ctx.git.files(ctx.head, results_dir):
         directory = lone.rsplit("/", 1)[0]
         if (
-            lone.endswith(f"/{AGGREGATE_FILE}")
+            lone.endswith(f"/{history.AGGREGATE_FILE}")
             and lone[len(results_dir) :].count("/") == 1
-            and f"{directory}/{RECEIPT_FILE}" not in receipts
+            and f"{directory}/{history.RECEIPT_FILE}" not in receipts
         ):
-            problems.append(f"{lone} has no {RECEIPT_FILE} beside it")
+            problems.append(f"{lone} has no {history.RECEIPT_FILE} beside it")
     for receipt_path in receipts:
         directory = receipt_path.rsplit("/", 1)[0]
         name = directory[len(results_dir) :]
         receipt, error = _load_json(ctx, receipt_path)
-        aggregate, agg_error = _load_json(ctx, f"{directory}/{AGGREGATE_FILE}")
+        aggregate, agg_error = _load_json(ctx, f"{directory}/{history.AGGREGATE_FILE}")
         if error or agg_error:
             problems += [e for e in (error, agg_error) if e]
             continue
         is_new = receipt_path not in ctx.git.files(ctx.merge_base, receipt_path)
-        found.append(Pass(name, receipt, aggregate, is_new))
+        found.append(history.Pass(name, receipt, aggregate, is_new))
     return sorted(found, key=lambda p: p.name), problems
 
 
-def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
-    """Findings for one gated skill's evidence."""
-    tree, loaded = load_cases(ctx, name)
-    problems: list[str] = list(loaded)
-    if tree is None:
-        return problems
-    results_dir = f"{EVIDENCE_ROOT}/{name}/"
-    passes, load_problems = _load_passes(ctx, results_dir)
-    problems += load_problems + aggregate_history(ctx, results_dir)
+def _skill_expected(ctx: Context, name: str, head: SkillSide, tree: CaseTree) -> Expected:
     skill_dir = str(head.skill_md_path).rsplit("/", 1)[0]
-    expected = Expected(
+    return Expected(
         skill=name,
         prompt_surface_sha256=prompt_surface_sha256(ctx.git, ctx.head, skill_dir),
         skill_tree_sha256=skill_tree_sha256(ctx.git, ctx.head, skill_dir),
@@ -239,18 +226,52 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
         split_fingerprint=split_fingerprint(tree),
         tree=tree,
     )
-    problems += verify_passes(passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref))
+
+
+def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
+    """Check the evidence of one gated skill or agent.
+
+    Returns:
+        The findings.
+    """
+    tree, loaded = load_cases(ctx, name)
+    problems: list[str] = list(loaded)
+    if tree is None:
+        return problems
+    agent = ctx.subject.kind == "agent"
+    if agent and tree.tier == "security":
+        problems += [
+            f"security tier needs deterministic graders: {c}"
+            for c in sorted(set(tree.files) - set(tree.gated))
+        ]
+    if agent and len(tree.gated) < MIN_GATED:
+        problems.append(
+            f"{ctx.subject.cases_root}/{name}/ holds {len(tree.gated)} gated cases, "
+            f"at least {MIN_GATED} needed: an agent under the floor cannot be gated"
+        )
+        return problems
+    results_dir = f"{ctx.subject.evidence_root}/{name}/"
+    passes, load_problems = _load_passes(ctx, results_dir)
+    problems += load_problems
+    if not agent:
+        problems += history.aggregate_history(ctx, results_dir)
+    expected = agent_expected(ctx, name, tree) if agent else _skill_expected(ctx, name, head, tree)
+    problems += verify_passes(
+        passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref), report=_log
+    )
     return problems
 
 
 # A gated change may not change the code that judges it: any module the check or runner imports.
-# ``test_judge_paths_cover_every_imported_module`` recomputes that closure.
-_JUDGE_PATHS = (
+# Tests: ``test_skill_rewrite_judge_paths.py`` walks the imports of this check and the eval runner;
+# ``test_agent_rewrite_gate.py`` loads the gate and both ``run.py`` runners (``tests/validation/``).
+JUDGE_PATHS = (
     "scripts/__init__.py",
     "scripts/cli_exec.py",
     "scripts/eval/_",
-    # The shared writer functions the receipt module imports (check_receipt, verdict_pass).
-    "src/claude/skills/skillopt/scripts/_skillopt_",
+    # On sys.path ahead of this directory: a new module there could shadow an imported one.
+    "src/claude/skills/skillopt/scripts/",
+    # The whole package: a new module or subpackage could shadow an imported one.
     "scripts/hook_utilities/",
     "scripts/validation/__init__.py",
     "scripts/validation/check_skill_rewrite_evidence.py",
@@ -258,12 +279,7 @@ _JUDGE_PATHS = (
     "scripts/validation/evidence.py",
     "scripts/validation/models.py",
     "scripts/validation/pre_pr_console.py",
-    "scripts/validation/skill_rewrite_cases.py",
-    "scripts/validation/skill_rewrite_collection.py",
-    "scripts/validation/skill_rewrite_context.py",
-    "scripts/validation/skill_rewrite_history.py",
-    "scripts/validation/skill_rewrite_receipt.py",
-    "scripts/validation/skill_rewrite_skills.py",
+    "scripts/validation/skill_rewrite_",
     "scripts/validation/subprocess_runner.py",
     "scripts/validation/windows_pipes.py",
     "scripts/validation/checks_ci_parity.py",
@@ -271,6 +287,9 @@ _JUDGE_PATHS = (
     ".github/workflows/pr-validation.yml",
     # The trust-check inputs live outside the case trees, so the freeze rule does not cover them.
     "evals/skills/_trust/",
+    "evals/skills/run.py",
+    "evals/agents/_trust/",
+    *(f"evals/agents/{name}.py" for name in ("run", "run_aggregate", "run_guards")),
 )
 
 
@@ -279,18 +298,29 @@ def _log(message: str) -> None:
 
 
 def _gate_or_skip(
-    name: str, base: SkillSide, side: SkillSide, paths: dict[str, str], deleted: bool
+    name: str,
+    sides: tuple[SkillSide, SkillSide],
+    paths: dict[str, str],
+    subject: Subject = SKILL,
+    *,
+    deleted: list[str],
 ) -> list[str]:
-    """The gate reasons for one readable skill; empty when it is not gated."""
+    """Find the gate reasons for one readable skill or agent.
+
+    Returns:
+        The reasons, empty when it is not gated.
+    """
+    base, side = sides
+    kind = subject.kind
     if side.skill_md_path is None:
-        _log(f"{name} is deleted; nothing to evaluate")
+        _log(f"{kind} {name} is deleted; nothing to evaluate")
         return []
-    if base.skill_md_path is None and not deleted:
-        _log(f"{name} is new; it has no base to hold against")
+    if base.skill_md_path is None and not deleted and kind == "skill":
+        _log(f"{kind} {name} is new; it has no base to hold against")
         return []
-    reasons = gate_reasons(name, base, side, paths)
-    if base.skill_md_path is None:
-        reasons.append("a new skill lands beside a deleted one, so it may be a rename")
+    reasons = gate_reasons(name, base, side, paths, subject)
+    if base.skill_md_path is None and deleted:
+        reasons.append(f"a new {kind} lands beside a deleted one, so it may be a rename")
     return reasons
 
 
@@ -299,22 +329,34 @@ def _examine(
     name: str,
     sides: tuple[SkillSide, SkillSide],
     paths: dict[str, str],
-    deleted: bool,
+    *,
+    deleted: list[str],
 ) -> tuple[list[str], bool]:
-    """Findings for one changed skill, and whether it is gated."""
+    """Check one changed skill or agent.
+
+    Returns:
+        The findings, and whether it is gated.
+    """
     base, side = sides
+    subject = ctx.subject
     errors = [e for e in (base.error, side.error, side.tools_error) if e and side.skill_md_path]
     if errors:
         return [f"{name}: {e}" for e in errors], False
-    findings = []
+    renamed = deleted
+    if base.skill_md_path is not None:
+        renamed = []
+    if subject.kind == "agent" and lacks_case_tree(ctx, name, renamed_from=renamed):
+        _log(f"agent {name} is not gated: {subject.cases_root}/{name}/ holds no case tree")
+        return [], False
+    findings: list[str] = []
     if side.shape == "reference":
-        findings = [f"{name}: {f}" for f in reference_grant_findings(name, side.allowed_tools)]
-    reasons = _gate_or_skip(name, base, side, paths, deleted)
+        findings += [f"{name}: {f}" for f in reference_grant_findings(name, side.allowed_tools)]
+    reasons = _gate_or_skip(name, sides, paths, subject, deleted=deleted)
     if not reasons:
-        _log(f"{name} is not gated: no ADR-127 decision 7 trigger fired")
+        _log(f"{subject.kind} {name} is not gated: no ADR-127 decision 7 trigger fired")
         return findings, False
-    _log(f"{name} is gated: {'; '.join(reasons)}")
-    judge = sorted(p for p in paths if p.startswith(_JUDGE_PATHS))
+    _log(f"{subject.kind} {name} is gated: {'; '.join(reasons)}")
+    judge = sorted(p for p in paths if p.startswith(JUDGE_PATHS))
     if judge:
         findings.append(f"{name}: a gated change may not also change {judge}")
     findings += [f"{name}: {f}" for f in verify_skill(ctx, name, side)]
@@ -322,36 +364,37 @@ def _examine(
 
 
 def run_check(git: Git, base_ref: str, head: str = "HEAD") -> tuple[list[str], int, int]:
-    """Return (findings, skills examined, gated skills)."""
+    """Check the skills, then the agents, that the branch changes.
+
+    Returns:
+        The findings, the count of subjects examined, and the count gated.
+    """
     # Pin both symbolic refs once, so the diff and every later read see the same commits.
     head = git.text("rev-parse", "--verify", f"{head}^{{commit}}").strip()
     base_ref = git.text("rev-parse", "--verify", f"{base_ref}^{{commit}}").strip()
     merge_base = git.text("merge-base", base_ref, head).strip()
     paths = changed_paths(git, merge_base, head)
     commits = git.text("rev-list", "--reverse", "--topo-order", f"{merge_base}..{head}").split()
-    ctx = Context(git, base_ref, head, merge_base, commits)
-    sides = {
-        n: (read_skill(git, merge_base, n), read_skill(git, head, n))
-        for n in sorted(skill_names(paths))
-    }
-    deleted = any(b.skill_md_path and not h.skill_md_path for b, h in sides.values())
     findings: list[str] = []
     examined = gated = 0
-    for name, pair in sides.items():
-        if pair[0].skill_md_path is None and pair[1].skill_md_path is None:
-            if any(p.startswith(f"{EVIDENCE_ROOT}/{name}/") for p in paths):
-                findings.append(f"{EVIDENCE_ROOT}/{name}/ names no skill")
-            continue
-        examined += 1
-        found, is_gated = _examine(ctx, name, pair, paths, deleted)
+    for subject, read in ((SKILL, read_skill), (AGENT, read_agent)):
+        ctx = Context(git, base_ref, head, merge_base, commits, subject)
+        if subject.kind == "agent":
+            findings += history.agent_history(ctx, paths)
+        found, seen, was_gated = run_subject(ctx, paths, read, _examine)
         findings += found
-        gated += is_gated
+        examined += seen
+        gated += was_gated
     return findings, examined, gated
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
-    parser.add_argument("--repo-root", default=str(_REPO_ROOT), help="Repository root path.")
+    parser.add_argument(
+        "--repo-root",
+        default=str(Path(__file__).resolve().parents[2]),
+        help="Repository root path.",
+    )
     parser.add_argument("--base-ref", default=None, help="Base ref (default: resolved PR base).")
     parser.add_argument(
         "--head-ref",

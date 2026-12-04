@@ -22,17 +22,15 @@ import math
 from pathlib import Path
 from typing import Any
 
+import _skillopt_agent_classes as agent_classes
+import _skillopt_taxonomy as taxonomy
 from _skillopt_patching import SkillOptError
-from _skillopt_taxonomy import (
-    DETERMINISTIC_TYPES,
-    NO_TRACE,
-    UNSCORED,
-    case_arm_stats,
-    classify_run,
-    expected_deterministic,
-    read_trace,
-    run_passed,
-)
+
+JsonDict = dict[str, Any]
+
+# Re-exported for callers that read these from this module.
+classify_run = taxonomy.classify_run
+run_passed = taxonomy.run_passed
 
 HEADLINE_TOLERANCE = 1e-9
 
@@ -64,7 +62,7 @@ def t_critical(df: int) -> float:
 # --------------------------------------------------------------------------- #
 # Headline
 # --------------------------------------------------------------------------- #
-def _run_score(run: dict[str, Any]) -> float | None:
+def _run_score(run: JsonDict) -> float | None:
     scored = [
         g
         for g in run.get("graders") or []
@@ -76,7 +74,7 @@ def _run_score(run: dict[str, Any]) -> float | None:
     return sum(float(g.get("weight", 1)) for g in scored if g.get("passed") is True) / weight
 
 
-def headline_check(result: dict[str, Any]) -> dict[str, Any]:
+def headline_check(result: JsonDict) -> JsonDict:
     """Recompute case and overall scores from `graders[]`; list every mismatch.
 
     Covers the with-skill arm over all scored graders by weight (the host headline).
@@ -108,20 +106,29 @@ def headline_check(result: dict[str, Any]) -> dict[str, Any]:
 # Per-case fractions and noise floor
 # --------------------------------------------------------------------------- #
 def case_fractions(
-    result: dict[str, Any], timeout_by_case: dict[str, float] | None = None
-) -> dict[str, dict[str, Any]]:
+    result: JsonDict,
+    timeout_by_case: dict[str, float] | None = None,
+    *,
+    agent: bool = False,
+) -> dict[str, JsonDict]:
     """Per case in the with-skill arm: deterministic pass fraction, scored n, class counts.
 
     `fraction` is None when no run was scored: the case has no valid sample.
-    A refusal counts as a failed scored run. Unscored classes reduce n.
+    For a skill, a refusal counts as a failed scored run. Unscored classes reduce n.
+
+    With `agent`, the stats come from `agent_classes.case_stats`, the rules the repository gate
+    applies: declared graders, stored classes, the case `timeoutSeconds`, genuine runs only.
     """
-    out: dict[str, dict[str, Any]] = {}
+    out: dict[str, JsonDict] = {}
     for case in result.get("cases") or []:
         name = str(case.get("name"))
         runs = (case.get("arms") or {}).get("with") or []
-        expected = expected_deterministic(case.get("graders") or [], runs)
-        timeout = (timeout_by_case or {}).get(name)
-        stats = case_arm_stats(runs, expected, timeout)
+        if agent:
+            expected, stats = agent_classes.case_stats(case, case.get("graders") or [])
+        else:
+            expected = taxonomy.expected_deterministic(case.get("graders") or [], runs)
+            timeout = (timeout_by_case or {}).get(name)
+            stats = taxonomy.case_arm_stats(runs, expected, timeout)
         stats["expected"] = sorted(expected)
         stats["fraction"] = stats["passes"] / stats["scored"] if stats["scored"] else None
         out[name] = stats
@@ -133,11 +140,11 @@ def _mean(values: list[float]) -> float:
 
 
 def noise_floor(
-    sample_a: dict[str, dict[str, Any]],
-    sample_b: dict[str, dict[str, Any]],
+    sample_a: dict[str, JsonDict],
+    sample_b: dict[str, JsonDict],
     gated: list[str],
     sel: list[str],
-) -> dict[str, Any]:
+) -> JsonDict:
     """Noise floor from two unchanged-baseline samples (ADR-057 item 5).
 
     `d` is the per-case paired difference over gated train and sel cases with a
@@ -167,12 +174,27 @@ def noise_floor(
     return {"valid": True, "floor": floor, "s": s, "m": m, "df": df, "t": t, "pairs": len(diffs)}
 
 
-def mean_fraction(sample: dict[str, dict[str, Any]], cases: list[str]) -> float | None:
+def agent_floor(
+    sample_a: dict[str, JsonDict],
+    sample_b: dict[str, JsonDict],
+    gated: list[str],
+    sel: list[str],
+) -> JsonDict:
+    """`noise_floor` over agent stats; a refusal or unknown in a gated case refuses the floor.
+
+    Returns:
+        The `noise_floor` report, invalid and listing the held cases when any case is inconclusive.
+    """
+    report = noise_floor(sample_a, sample_b, gated, sel)
+    return agent_classes.hold_inconclusive(report, (sample_a, sample_b), gated)
+
+
+def mean_fraction(sample: dict[str, JsonDict], cases: list[str]) -> float | None:
     values = [sample[c]["fraction"] for c in cases if sample.get(c, {}).get("fraction") is not None]
     return _mean(values) if values else None
 
 
-def improvement_kept(gain: float, floor: dict[str, Any]) -> bool:
+def improvement_kept(gain: float, floor: JsonDict) -> bool:
     """A gain counts only when strictly above a valid floor. Ordinary regression checks skip this."""
     return bool(floor.get("valid")) and gain > float(floor["floor"])
 
@@ -180,21 +202,21 @@ def improvement_kept(gain: float, floor: dict[str, Any]) -> bool:
 # --------------------------------------------------------------------------- #
 # Mechanism probe, oracle, served model, spot-check
 # --------------------------------------------------------------------------- #
-def route_only(grader: dict[str, Any]) -> bool:
+def route_only(grader: JsonDict) -> bool:
     name = str(grader.get("name") or "")
     return (grader.get("type") == "tool_used" and grader.get("tool") == "Skill") or name.startswith(
         ("route", "forbidden")
     )
 
 
-def probe_subset(result: dict[str, Any], gated: list[str]) -> list[str]:
+def probe_subset(result: JsonDict, gated: list[str]) -> list[str]:
     """Gated cases that keep at least one non-route deterministic grader."""
     keep = []
     for case in result.get("cases") or []:
         if str(case.get("name")) not in gated:
             continue
         if any(
-            g.get("type") in DETERMINISTIC_TYPES and not route_only(g)
+            g.get("type") in taxonomy.DETERMINISTIC_TYPES and not route_only(g)
             for g in case.get("graders") or []
             if isinstance(g, dict)
         ):
@@ -202,9 +224,14 @@ def probe_subset(result: dict[str, Any], gated: list[str]) -> list[str]:
     return keep
 
 
-def subset_fractions(result: dict[str, Any], subset: list[str]) -> dict[str, dict[str, Any]]:
-    """Like `case_fractions`, but over the non-route deterministic graders only."""
-    out: dict[str, dict[str, Any]] = {}
+def subset_fractions(
+    result: JsonDict, subset: list[str], *, agent: bool = False
+) -> dict[str, JsonDict]:
+    """Like `case_fractions`, but over the non-route deterministic graders only.
+
+    With `agent`, the stats come from `agent_classes.case_stats`, as in `case_fractions`.
+    """
+    out: dict[str, JsonDict] = {}
     for case in result.get("cases") or []:
         name = str(case.get("name"))
         if name not in subset:
@@ -212,33 +239,42 @@ def subset_fractions(result: dict[str, Any], subset: list[str]) -> dict[str, dic
         graders = [g for g in case.get("graders") or [] if isinstance(g, dict)]
         graders = [g for g in graders if not route_only(g)]
         runs = (case.get("arms") or {}).get("with") or []
-        expected = expected_deterministic(graders, runs)
-        stats = case_arm_stats(runs, expected)
+        if agent:
+            expected, stats = agent_classes.case_stats(case, graders)
+        else:
+            expected = taxonomy.expected_deterministic(graders, runs)
+            stats = taxonomy.case_arm_stats(runs, expected)
         stats["fraction"] = stats["passes"] / stats["scored"] if stats["scored"] else None
         out[name] = stats
     return out
 
 
 def mechanism_probe(
-    baseline_a: dict[str, Any],
-    baseline_b: dict[str, Any],
-    probe: dict[str, Any],
+    baseline_a: JsonDict,
+    baseline_b: JsonDict,
+    probe: JsonDict,
     gated: list[str],
-) -> dict[str, Any]:
+    *,
+    agent: bool = False,
+) -> JsonDict:
     """With-skill must beat the no-skill scratch copy by more than a subset floor.
 
     `baseline_a` and `baseline_b` are two unchanged-baseline results; `probe` is
     the result against the scratch plugin without the skill. All three score the
     same frozen subset, which excludes route and forbidden-route graders. An empty
-    subset or fewer than two valid pairs refuses the probe.
+    subset or fewer than two valid pairs refuses the probe. With `agent`, the agent
+    scoring rules apply, and a refusal or unknown run in any of the three refuses it.
     """
     subset = probe_subset(baseline_a, gated)
     if not subset:
         return {"passed": False, "refused": True, "reason": "empty non-route subset"}
-    a, b, p = (subset_fractions(r, subset) for r in (baseline_a, baseline_b, probe))
+    a, b, p = (subset_fractions(r, subset, agent=agent) for r in (baseline_a, baseline_b, probe))
     both = [c for c in subset if a.get(c, {}).get("fraction") is not None
             and p.get(c, {}).get("fraction") is not None]  # fmt: skip
-    floor = noise_floor(a, b, subset, subset)
+    floor = agent_floor(a, b, subset, subset) if agent else noise_floor(a, b, subset, subset)
+    held = sorted(c for c in subset if c in p and p[c].get("inconclusive"))
+    if held:
+        floor = {**floor, "valid": False, "reason": f"{len(held)} probe case(s) are inconclusive"}
     if not floor["valid"] or not both:
         return {
             "passed": False,
@@ -255,10 +291,10 @@ def mechanism_probe(
     }
 
 
-def oracle_check(oracle_result: dict[str, Any], known_bad_result: dict[str, Any]) -> dict[str, Any]:
+def oracle_check(oracle_result: JsonDict, known_bad_result: JsonDict) -> JsonDict:
     """Oracle must score 1.0 and its inverted copy 0.0 on the recomputed with-arm score."""
 
-    def score(result: dict[str, Any]) -> float | None:
+    def score(result: JsonDict) -> float | None:
         values = [
             s
             for case in result.get("cases") or []
@@ -272,7 +308,7 @@ def oracle_check(oracle_result: dict[str, Any], known_bad_result: dict[str, Any]
     return {"ok": ok, "oracle": oracle, "known_bad": bad}
 
 
-def served_model(result: dict[str, Any], pinned_model: str | None) -> dict[str, Any]:
+def served_model(result: JsonDict, pinned_model: str | None) -> JsonDict:
     """Read the model from traces; otherwise fall back to the pin, unverified.
 
     A trace with no model field is the expected case on host 2.1.332. The pass is
@@ -281,7 +317,7 @@ def served_model(result: dict[str, Any], pinned_model: str | None) -> dict[str, 
     seen: set[str] = set()
     for case in result.get("cases") or []:
         for run in (case.get("arms") or {}).get("with") or []:
-            info = read_trace(run.get("tracePath"))
+            info = taxonomy.read_trace(run.get("tracePath"))
             if info.model:
                 seen.add(info.model)
     if len(seen) == 1:
@@ -296,7 +332,7 @@ def served_model(result: dict[str, Any], pinned_model: str | None) -> dict[str, 
 
 
 def spot_check(
-    result: dict[str, Any], train: list[str], limit: int = 5, excerpt: int = 400
+    result: JsonDict, train: list[str], limit: int = 5, excerpt: int = 400
 ) -> list[dict[str, str]]:
     """Up to `limit` train failures with the judge explanation beside a trace excerpt.
 
@@ -316,22 +352,24 @@ def spot_check(
             ]
             if not failed or len(rows) >= limit:
                 continue
-            info = read_trace(run.get("tracePath"))
+            info = taxonomy.read_trace(run.get("tracePath"))
             rows.append(
                 {
                     "case": name,
                     "grader": str(failed[0].get("name")),
                     "explanation": str(failed[0].get("explanation") or ""),
-                    "trace_excerpt": info.last_message[:excerpt] if info is not NO_TRACE else "",
+                    "trace_excerpt": info.last_message[:excerpt]
+                    if info is not taxonomy.NO_TRACE
+                    else "",
                 }
             )
     return rows
 
 
-def unscored_share(stats: dict[str, dict[str, Any]]) -> float:
+def unscored_share(stats: dict[str, JsonDict]) -> float:
     """Share of runs in an unscored class. A high share means the pass proves little."""
     total = sum(sum(s["classes"].values()) for s in stats.values())
-    bad = sum(n for s in stats.values() for c, n in s["classes"].items() if c in UNSCORED)
+    bad = sum(n for s in stats.values() for c, n in s["classes"].items() if c in taxonomy.UNSCORED)
     return bad / total if total else 0.0
 
 
@@ -352,7 +390,7 @@ __all__ = [
 ]
 
 
-def read_json_file(path: str | Path) -> dict[str, Any]:
+def read_json_file(path: str | Path) -> JsonDict:
     import json
 
     value = json.loads(Path(path).read_bytes().decode("utf-8"))

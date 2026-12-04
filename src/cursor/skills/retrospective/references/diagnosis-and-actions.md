@@ -67,7 +67,7 @@ python3 scripts/traceability/show_traceability_graph.py --show-orphans
 
 | Issue | Fix | Owner |
 |-------|-----|-------|
-| [Issue] | [Action] | [spec-generator/plan] |
+| [Issue] | [Action] | [spec/plan] |
 ````
 
 **Integration with Learning Extraction:**

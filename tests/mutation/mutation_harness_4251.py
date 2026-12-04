@@ -17,6 +17,7 @@ from pathlib import Path
 
 from scripts.testing.mutation_workspace import (
     isolated_mutation_worktree,
+    mutation_child_env,
     purge_bytecode,
 )
 
@@ -45,6 +46,7 @@ def run_tests(repo_root: Path, node: str) -> tuple[int, str]:
         capture_output=True,
         encoding="utf-8",
         cwd=repo_root,
+        env=mutation_child_env(),
         timeout=300,
     )
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")

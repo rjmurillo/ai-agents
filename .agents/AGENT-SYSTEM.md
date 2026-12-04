@@ -80,7 +80,7 @@ Include security review and test coverage.
 
 #### spec-generator
 
-**File**: `.claude/skills/spec-generator/SKILL.md`
+**File**: `.claude/skills/spec/references/spec-generator.md` (folded into the `spec` skill: invoke `/spec`, whose Step 6 reads it)
 
 **Role**: Transforms vibe-level feature descriptions into structured 3-tier specifications
 
@@ -108,7 +108,7 @@ Include security review and test coverage.
 
 **Example Invocation**:
 ```text
-@spec-generator Create specifications for a session state persistence feature.
+/spec Create specifications for a session state persistence feature.
 I need requirements in EARS format, a design doc, and atomic tasks.
 ```
 
@@ -873,7 +873,7 @@ For structured requirements management with 3-tier traceability.
 ```mermaid
 flowchart TD
     A[Feature Request] --> B[orchestrator]
-    B --> C[spec-generator]
+    B --> C[spec]
     C -->|EARS Requirements: REQ-NNN| D[architect]
     D -->|Design Documents: DESIGN-NNN| E["/plan skill"]
     E -->|Atomic tasks in the plan| F[critic]
@@ -882,7 +882,7 @@ flowchart TD
     H -->|Validate| I([Complete])
 ```
 
-**Agents**: `orchestrator → spec-generator → architect → /plan → critic → implementer → qa`
+**Agents**: `orchestrator → spec → architect → /plan → critic → implementer → qa`
 
 **Use When**: Formal requirements needed, regulatory compliance, complex features requiring traceability
 
@@ -896,19 +896,19 @@ flowchart TD
 
 ```text
 User: "We need a new authentication system with audit logging"
-Orchestrator: Detects complexity + traceability need → routes to spec-generator
-spec-generator: Produces REQ-010-authentication-system.md, DESIGN-010-auth-design.md, TASK-010-*.md
+Orchestrator: Detects complexity + traceability need → routes to spec
+spec: Produces REQ-010-authentication-system.md, DESIGN-010-auth-design.md, TASK-010-*.md
 Orchestrator: Routes to critic for EARS compliance validation
 Orchestrator: Routes to architect for design review
 After approval: Routes to implementer for TASK execution
 ```
 
-**Example 2: Invoke spec-generator directly for a known feature**
+**Example 2: Invoke spec directly for a known feature**
 
 ```text
-User: "@spec-generator Create EARS requirements for rate limiting on the GraphQL API"
-spec-generator: Asks clarifying questions about scope
-spec-generator: Produces REQ-NNN, DESIGN-NNN, TASK-NNN documents
+User: "/spec Create EARS requirements for rate limiting on the GraphQL API"
+spec: Asks clarifying questions about scope
+spec: Produces REQ-NNN, DESIGN-NNN, TASK-NNN documents
 User or orchestrator: Validates traceability chain manually or via critic
 ```
 
@@ -925,10 +925,10 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 
 | Symptom | Cause | Resolution |
 |---------|-------|------------|
-| Duplicate REQ/DESIGN/TASK IDs | Manual spec creation bypassing spec-generator | Rename file; update YAML `id` field; fix cross-references in `related:` arrays |
-| Orphan requirement (REQ with no DESIGN) | spec-generator interrupted before completing full 3-tier output | Re-invoke spec-generator with existing REQ as input using `--continue` mode |
+| Duplicate REQ/DESIGN/TASK IDs | Manual spec creation bypassing spec Step 6 | Rename file; update YAML `id` field; fix cross-references in `related:` arrays |
+| Orphan requirement (REQ with no DESIGN) | spec interrupted before completing full 3-tier output | Re-invoke spec with existing REQ as input using `--continue` mode |
 | Status inconsistency (TASK `done`, REQ `draft`) | Out-of-order status updates | Update parent status to `approved` before marking child `done` |
-| Non-EARS requirement body | Spec created without spec-generator | Rewrite body using WHEN/THE SYSTEM SHALL/SO THAT pattern per `.agents/governance/ears-format.md` |
+| Non-EARS requirement body | Spec created without spec Step 6 | Rewrite body using WHEN/THE SYSTEM SHALL/SO THAT pattern per `.agents/governance/ears-format.md` |
 
 ---
 
@@ -947,7 +947,7 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 | "security", "vulnerability", "threat" | security | analyst | Security review |
 | "document", "explain" | `/technical-writing` skill | analyst | Documentation |
 | "plan", "break down", "milestone", "task", "atomic", "estimate" | `/plan` skill | orchestrator | Work decomposition |
-| "spec", "requirements", "EARS", "specification", "PRD" | spec-generator | `/spec` skill | Formal specifications |
+| "spec", "requirements", "EARS", "specification", "PRD" | spec | analyst | Formal specifications |
 | "prioritize", "roadmap", "epic" | roadmap | high-level-advisor | Product strategy |
 | "decide", "verdict", "stuck" | high-level-advisor | independent-thinker | Strategic decisions |
 | "learn", "retro", "what went wrong" | `/retrospective` skill | caller | Learning extraction |
@@ -957,7 +957,7 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 
 | Task Type | Primary | Secondary | Validator |
 |-----------|---------|-----------|-----------|
-| Formal specification | spec-generator | architect | critic |
+| Formal specification | spec | architect | critic |
 | New feature | architect | `/plan` skill | critic |
 | Bug fix | analyst | implementer | qa |
 | Refactor | architect | implementer | critic |
@@ -1007,31 +1007,15 @@ Do not create new ones; see `.claude/rules/session-logs.md`.
 
 ### 5.2 Memory Protocol
 
-All agents access memory via cloudmcp-manager tools:
+Agents access memory through the `memory` skill and the Serena memory tools.
+See section 2.6 and `.claude/skills/memory/SKILL.md`.
 
 ```text
 # Search for context (before work)
-mcp__cloudmcp-manager__memory-search_nodes
-Query: "[topic] [keywords]"
+memory-search skill, or mcp__serena__read_memory for a known memory name
 
 # Store learnings (after work)
-mcp__cloudmcp-manager__memory-add_observations
-{
-  "observations": [{
-    "entityName": "[Entity-Name]",
-    "contents": ["[Observation with source]"]
-  }]
-}
-
-# Create new entities
-mcp__cloudmcp-manager__memory-create_entities
-{
-  "entities": [{
-    "name": "[Entity-Name]",
-    "entityType": "[Type]",
-    "observations": ["[Initial observations]"]
-  }]
-}
+memory skill, or mcp__serena__write_memory for a direct write
 ```
 
 ### 5.3 Skill Persistence
@@ -1063,9 +1047,9 @@ Skills extracted from retrospectives are stored with:
 | `.project-toolkit/sessions/*.json` | Historical session context (creation discontinued) | memory |
 | `.project-toolkit/sessions/handoffs/` | Active per-issue continuity records | all agents |
 | `.project-toolkit/skills/` | Skill files (legacy, no active writer) | none |
-| `.project-toolkit/specs/requirements/` | EARS requirements (Phase 1+) | spec-generator |
+| `.project-toolkit/specs/requirements/` | EARS requirements (Phase 1+) | spec |
 | `.project-toolkit/specs/design/` | Design documents (Phase 1+) | architect |
-| `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | spec-generator |
+| `.project-toolkit/specs/tasks/` | Atomic tasks (Phase 1+) | spec |
 | `.agents/steering/` | Context-aware guidance (Phase 4+) | orchestrator |
 | `.agents/governance/` | Naming, consistency protocols | all agents |
 

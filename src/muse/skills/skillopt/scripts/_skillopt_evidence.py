@@ -397,20 +397,15 @@ def verify_manifesto(
         )
         risks = _train_ids(entry.get("at_risk"), "at_risk", where, train_set, sel, allow_empty=True)
         at_risk_all.update(risks)
+        outcomes = {
+            t: (_outcome(incumbent_results, t), _outcome(candidate_results, t)) for t in fixes
+        }
         report_entries.append(
             {
                 "patch": patch,
-                "confirmed_fixes": [
-                    t
-                    for t in fixes
-                    if incumbent_results.get(t) is False and candidate_results.get(t) is True
-                ],
+                "confirmed_fixes": [t for t in fixes if outcomes[t] == (False, True)],
                 "missed_fixes": [
-                    t
-                    for t in fixes
-                    if isinstance(incumbent_results.get(t), bool)
-                    and isinstance(candidate_results.get(t), bool)
-                    and not (incumbent_results[t] is False and candidate_results[t] is True)
+                    t for t in fixes if None not in outcomes[t] and outcomes[t] != (False, True)
                 ],
                 "at_risk_regressed": [
                     t
