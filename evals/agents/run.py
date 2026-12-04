@@ -34,6 +34,10 @@ read the files of this pass. An `--agent` pass exit code is the host result, and
 prove the host selected the agent. A host timeout exits 3 on both passes and reads no result
 file; the runner logs the ceiling, as the spend is unknown.
 
+Every `--agent` and `--trust` pass, dry runs included, refuses host flags after `--` outside an
+allowlist (`--runs`, `--ablation`, `--case`, `--model`, `--concurrency`/`-j`, `--keep-temp`)
+with exit 2, so a pass cannot widen the host tools, scaffold, or permissions.
+
 Write `--out` and `--dry-run` in full. The runner accepts a unique prefix of an option name, but
 this wrapper reads `--out`, `--dry-run`, and `--skill` by full name, so it refuses a prefix of
 these three (exit 2). It also refuses `--skill`, because it sets that ledger label.
@@ -252,7 +256,7 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
     for path in (result, result.parent / aggregate.AGGREGATE_FILE) if result is not None else ():
         if path.exists():
             return f"{path} exists and can be from an earlier pass; pass a new --out"
-    return ""
+    return guards.host_flag_problem(rest)
 
 
 def _mode_problem(args: argparse.Namespace) -> str:
