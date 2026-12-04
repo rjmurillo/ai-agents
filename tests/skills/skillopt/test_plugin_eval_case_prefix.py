@@ -11,7 +11,6 @@ import json
 from typing import TYPE_CHECKING, Any
 
 import _skillopt_gates as g
-import _skillopt_plugin_cli as pcli
 import _skillopt_taxonomy as tx
 import _skillopt_trust as tr
 import pytest
@@ -23,17 +22,20 @@ from tests.validation.skill_rewrite_helpers import cases_mod
 if TYPE_CHECKING:
     from pathlib import Path
 
+Json = Any
 GATED = ["c1", "c2", "c3"]
+# The module loader, read the way the removed in-function test read it.
+load_aggregate = importlib.import_module("_skillopt_plugin_cli")._load_aggregate
 HINT = "pass --case-prefix <name>"
 
 
-def _same(got: Any, want: Any) -> None:
+def _same(got: Json, want: Json) -> None:
     """Fail unless `got` equals `want` and has the same type."""
     if got != want or got.__class__ is not want.__class__:
         pytest.fail(f"got {got!r}, want {want!r}")
 
 
-def _write(path: Path, value: Any) -> str:
+def _write(path: Path, value: Json) -> str:
     path.write_text(json.dumps(value), encoding="utf-8")
     return str(path)
 
@@ -45,14 +47,18 @@ def _stored(cls: str) -> dict[str, Any]:
 
 
 def _host_named(classes: dict[str, str], agent: str = "qa") -> dict[str, Any]:
-    """An agent aggregate whose case names carry the host `<agent>.` prefix, as a real run does."""
+    """Build an aggregate whose case names carry the host `<agent>.` prefix, as a real run does.
+
+    Returns:
+        The aggregate, three stored runs per case.
+    """
     return result(
         [case(f"{agent}.{c}", [_stored(cls)] * 3) for c, cls in classes.items()], partial=False
     )
 
 
 def _clean() -> dict[str, Any]:
-    return _host_named({c: "genuine" for c in GATED})
+    return _host_named({"c1": "genuine", "c2": "genuine", "c3": "genuine"})
 
 
 def test_trust_and_gate_key_agent_cases_by_the_same_tree_id(tmp_path: Path) -> None:
@@ -64,9 +70,7 @@ def test_trust_and_gate_key_agent_cases_by_the_same_tree_id(tmp_path: Path) -> N
     )
     held = _host_named({"c1": "genuine", "c2": "refusal", "c3": "genuine"})
     gate, problems = case_stats.aggregate_stats(held, "qa", tree, agent=True)
-    mine = tr.case_fractions(
-        pcli._load_aggregate(_write(tmp_path / "h.json", held), "qa"), agent=True
-    )
+    mine = tr.case_fractions(load_aggregate(_write(tmp_path / "h.json", held), "qa"), agent=True)
     _same(sorted(mine), sorted(gate))
     for c in GATED:
         _same((mine[c]["passes"], mine[c]["eligible"]), (gate[c].passes, gate[c].runs))
@@ -148,9 +152,7 @@ def test_prefix_strips_only_a_leading_name_and_dot(tmp_path: Path) -> None:
         [case(n, passing_runs(1)) for n in ("qa.c1", "qa-c2", "c3", "xqa.c4")]
         + [{**case("c5", passing_runs(1)), "name": 5}]
     )
-    names = [
-        c["name"] for c in pcli._load_aggregate(_write(tmp_path / "a.json", agg), "qa")["cases"]
-    ]
+    names = [c["name"] for c in load_aggregate(_write(tmp_path / "a.json", agg), "qa")["cases"]]
     _same(names, ["c1", "qa-c2", "c3", "xqa.c4", 5])
-    unprefixed = pcli._load_aggregate(_write(tmp_path / "b.json", agg))["cases"]
+    unprefixed = load_aggregate(_write(tmp_path / "b.json", agg))["cases"]
     _same(unprefixed[0]["name"], "qa.c1")

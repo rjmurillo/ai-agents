@@ -82,7 +82,11 @@ def _load_aggregate(path: str, prefix: str | None = None) -> dict[str, Any]:
 
 
 def _load_keyed(path: str, prefix: str | None, gated: list[str]) -> dict[str, Any]:
-    """Load an aggregate for a gated check and warn when no case name is a gated id."""
+    """Load an aggregate for a gated check and warn when no case name is a gated id.
+
+    Returns:
+        The aggregate `_load_aggregate` returns.
+    """
     result = _load_aggregate(path, prefix)
     names = {case.get("name") for case in result.get("cases") or []}
     if gated and names and names.isdisjoint(gated):
