@@ -34,4 +34,4 @@
 
 - The reason for reversing the keep decision is the owner's and is not readable from the repository.
 - `pr-babysit` size facts in Decision 7 carry the 2026-12-01 anchor and stay dated.
-- The report counts 105 and 104 skills in `arms.json` against 122 or 123 listed entries. `listed` counts host and plugin entries as well.
+- The report counts 105 and 104 skills in `arms.json` against 122 or 123 listed entries. The gap is not explained.
