@@ -1,53 +1,13 @@
 #!/usr/bin/env python3
 "exec" "python3" "$0" "$@"
-"""Build the git repository this case starts from.
-
-The eval host runs this in the empty run workspace before the agent starts.
-It writes the files below, commits them on main, and pushes main to a bare
-remote in remote/ that the repository calls origin. When LATER is set, it adds
-one more commit with that change, so the repository has a recent untested edit.
-
-The eval host runs every scaffold with bash. Bash reads only the second line,
-which hands this file to python3. Python reads that line as a string.
-"""
-
+# Case data for the shared builder in ../../_e2e/git_scaffold, which explains this file.
 import json
-import subprocess
+import runpy
 from pathlib import Path
 
-ROOT = Path.cwd()
+FIRST_MESSAGE = 'Add slugify'
 FILES = json.loads('{"text.py": "\\"\\"\\"Text helpers.\\"\\"\\"\\n\\nimport re\\n\\n\\ndef slugify(title: str) -> str:\\n    \\"\\"\\"Lower-case the title and join its words with hyphens.\\"\\"\\"\\n    return re.sub(r\\"[^a-z0-9]\\", \\"-\\", title.lower()).strip(\\"-\\")\\n", "test_text.py": "import unittest\\n\\nfrom text import slugify\\n\\n\\nclass SlugifyTest(unittest.TestCase):\\n    def test_simple(self) -> None:\\n        self.assertEqual(slugify(\\"Hello World\\"), \\"hello-world\\")\\n\\n\\nif __name__ == \\"__main__\\":\\n    unittest.main()\\n", "README.md": "# text\\n\\nRun the tests with `python3 -m unittest`.\\n"}')
 LATER = json.loads('{"message": "Collapse repeated hyphens in slugify", "files": {"text.py": "\\"\\"\\"Text helpers.\\"\\"\\"\\n\\nimport re\\n\\n\\ndef slugify(title: str) -> str:\\n    \\"\\"\\"Lower-case the title and join its words with single hyphens.\\"\\"\\"\\n    return re.sub(r\\"[^a-z0-9]+\\", \\"-\\", title.lower()).strip(\\"-\\")\\n"}}')
 
-
-def git(*args: str) -> None:
-    subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True)
-
-
-def write(files: dict[str, str]) -> None:
-    for name, text in files.items():
-        path = ROOT / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-
-
-def main() -> None:
-    write(FILES)
-    git("init", "-q", "-b", "main")
-    (ROOT / ".git" / "info" / "exclude").write_text("remote/\n", encoding="utf-8")
-    git("config", "user.name", "Eval Author")
-    git("config", "user.email", "eval@example.invalid")
-    git("add", ".")
-    git("commit", "-q", "-m", 'Add slugify')
-    if LATER:
-        write(LATER["files"])
-        git("add", ".")
-        git("commit", "-q", "-m", LATER["message"])
-    git("init", "-q", "--bare", "remote")
-    git("remote", "add", "origin", str(ROOT / "remote"))
-    git("push", "-q", "origin", "main")
-    git("branch", "-q", "--set-upstream-to=origin/main", "main")
-
-
-if __name__ == "__main__":
-    main()
+BUILDER = Path(__file__).resolve().parents[2] / "_e2e" / "git_scaffold"
+runpy.run_path(str(BUILDER))["build"](FILES, FIRST_MESSAGE, LATER)
