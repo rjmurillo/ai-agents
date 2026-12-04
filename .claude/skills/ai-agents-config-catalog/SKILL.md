@@ -1,6 +1,6 @@
 ---
 name: ai-agents-config-catalog
-description: "Config axes and escape hatches: env vars, markers, QA skips. Use for `what does a skip flag do`. Do NOT use for hooks (use agent-harness-reference) or gate mapping (use ai-agents-change-control)."
+description: "Config axes and escape hatches: env vars, markers, QA skips. Use for `what does a skip flag do`. Do NOT use for hook runtime (use agent-harness-reference) or gate maps (use ai-agents-change-control)."
 version: 1.0.0
 license: Apache-2.0
 metadata:
