@@ -91,7 +91,7 @@ def test_the_body_points_at_the_procedure_in_full() -> None:
     body = read_text(_TEMPLATE)
     require("references/cynefin-classifier.md" in body)
     require("in full" in body[body.index("**Cynefin.**") :][:200])
-    require("`classify.py` launcher" in body)
+    require("adapts the Phase 2b launcher for `classify.py`" in body)
 
 
 def test_the_procedure_names_the_launcher_and_no_retired_tree() -> None:

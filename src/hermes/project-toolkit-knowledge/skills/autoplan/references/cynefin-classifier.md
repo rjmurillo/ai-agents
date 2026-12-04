@@ -1,4 +1,3 @@
-
 # Cynefin Classifier
 
 Classify problems into the correct Cynefin domain and recommend the appropriate response strategy. This prevents applying the wrong cognitive approach to problems.

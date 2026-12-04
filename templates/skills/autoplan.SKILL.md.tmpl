@@ -186,7 +186,7 @@ to one destination. `orchestrator` (last row) is one destination, not a peer:
 it coordinates multi-agent work and never routes back to autoplan.
 
 **Cynefin.** To classify a problem, read `references/cynefin-classifier.md`
-in full; it names the `classify.py` launcher.
+in full; it adapts the Phase 2b launcher for `classify.py`.
 
 ### Phase 2b: Single-domain miss -> long-tail resolver
 
