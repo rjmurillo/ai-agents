@@ -17,7 +17,9 @@ from typing import Any
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+sys.path.insert(0, str(_HERE.parents[2] / ".claude" / "skills" / "test" / "scripts"))
 import relocation_evidence as reloc
 from relocation_cli_fixtures import (
     PROJECT_ROOT,
