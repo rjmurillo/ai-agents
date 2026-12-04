@@ -4665,14 +4665,6 @@ def _read_commit_blob(head: str, path: str, repo_root: Path) -> str | None:
     return result.stdout
 
 
-def _suppression_violations_in_text(head: str, path: str, text: str) -> list[str]:
-    return [
-        f"{head[:12]}:{path}:{line_number}"
-        for line_number, line in enumerate(text.splitlines(), start=1)
-        if SECURITY_SUPPRESSION_RE.search(line)
-    ]
-
-
 def scan_pushed_heads(stream: TextIO, repo_root: Path) -> int:
     """Semgrep every pushed head, under one deadline for the whole job.
 
