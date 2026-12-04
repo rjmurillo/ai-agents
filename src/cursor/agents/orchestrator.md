@@ -92,6 +92,7 @@ This matrix routes work to an agent by capability; it does not set models. An in
 | **independent-thinker** | Challenge consensus, devil's advocate | Need validation, not challenge |
 | **qa** | Test strategy, user-outcome validation | Unit test details only |
 | **pr-test-analyzer** | PR test coverage gaps | No PR or diff |
+| **retrospective** | Post-mortem, learning extraction | Real-time debugging |
 | **roadmap** | Strategic prioritization, outcome sequencing | Tactical execution |
 | **silent-failure-hunter** | Error suppression, unsafe fallbacks | Loud failures already surface |
 
