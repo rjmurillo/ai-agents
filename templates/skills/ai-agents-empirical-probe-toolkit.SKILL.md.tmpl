@@ -1,6 +1,6 @@
 ---
 name: ai-agents-empirical-probe-toolkit
-description: "Prove-it recipes: contract probes, guard calibration, eval A/B, docs-vs-reality audits. Use for `probe the runtime contract`. Do NOT use for the evidence bar (use ai-agents-validation-and-qa)."
+description: "Recipes: contract probes, guard calibration, negative controls, reproduce-on-main, eval A/B. Use for `probe the runtime contract`. Do NOT use for evidence rules (use ai-agents-validation-and-qa)."
 version: 1.0.0
 license: Apache-2.0
 metadata:

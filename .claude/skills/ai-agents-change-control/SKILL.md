@@ -1,6 +1,6 @@
 ---
 name: ai-agents-change-control
-description: "Classify a change (code, docs, hook, workflow, ADR). Use for `classify this change`. Do NOT use for evidence (use ai-agents-validation-and-qa) or incidents (use ai-agents-failure-archaeology)."
+description: "Classify a change, map its gates, hold the non-negotiables. Use for `classify this change`. Do NOT use for evidence (use ai-agents-validation-and-qa) or history (use ai-agents-failure-archaeology)."
 version: 1.0.0
 license: Apache-2.0
 metadata:
