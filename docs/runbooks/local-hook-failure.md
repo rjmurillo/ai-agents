@@ -213,7 +213,7 @@ rootful socket `/run/podman/podman.sock`. That socket exists only when the
 system `podman.socket` unit runs. On a rootless setup it does not, so the
 `gh act -n` stage of `scripts/validation/run_workflow_local_test.py` fails.
 
-Confirm. These commands only read state:
+Check the state. These commands only read state:
 
 ```bash
 ls -l /var/run/docker.sock /run/podman/podman.sock "$XDG_RUNTIME_DIR/podman/podman.sock"
@@ -231,10 +231,21 @@ export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
 curl --silent --unix-socket "${DOCKER_HOST#unix://}" http://d/_ping; echo
 ```
 
-The `curl` line prints `OK`. Set `DOCKER_HOST` in your shell profile and in
-`~/.config/environment.d/` so that agent hosts that start `bash -c` without a
-login shell get it too. This is an environment fix, not a hook bypass: every
-hook still runs. Measured on 2026-12-04 with the job above.
+The `curl` line prints `OK`. To keep the fix, put the `export` line in your
+shell profile. A process that the systemd user manager starts, such as a
+desktop app or an agent host that runs `bash -c` without a login shell, reads
+`~/.config/environment.d/*.conf` instead. That file takes `KEY=value` lines,
+not `export`. Use the literal path, with your `id -u` value in place of 1000:
+
+```text
+DOCKER_HOST=unix:///run/user/1000/podman/podman.sock
+```
+
+A cron job or an SSH session reads neither file, so set `DOCKER_HOST` there
+too. This is an environment fix, not a hook bypass: every hook still runs.
+Measured on 2026-12-04: without `DOCKER_HOST`,
+`gh act -n -W .github/workflows/cli-smoke.yml` failed with the error above.
+With it, the same command exited 0.
 
 **The pre-push gate asks for a review marker.** Follow
 [the review marker guide](../../.claude/skills/review/resources/marker-and-no-task.md).
