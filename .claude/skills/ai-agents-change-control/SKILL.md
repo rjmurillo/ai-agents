@@ -1,6 +1,6 @@
 ---
 name: ai-agents-change-control
-description: "Classify a change (docs-only, code, plugin content, hook, workflow, ADR governance), map it to triggered gates, and hold the non-negotiables. Use when you say `classify this change`, `what gates does this change trigger`, or `which rules are non-negotiable`. Do NOT use for test evidence (use `ai-agents-validation-and-qa`) or incident history (use `ai-agents-failure-archaeology`)."
+description: "Classify a change (code, docs, plugin, hook, workflow, ADR), map its gates. Use for `classify this change`. Not evidence (ai-agents-validation-and-qa) or incidents (ai-agents-failure-archaeology)."
 version: 1.0.0
 license: Apache-2.0
 metadata:

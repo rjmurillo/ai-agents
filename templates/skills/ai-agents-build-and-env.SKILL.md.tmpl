@@ -1,7 +1,7 @@
 ---
 name: ai-agents-build-and-env
 version: 1.0.0
-description: "Recreate the ai-agents dev environment: uv-pinned Python, git hooks, MCP setup, PEP 668. Use when you say `set up this repo`, `bootstrap the environment`, `fresh clone setup`, or you hit `ModuleNotFoundError yaml`. Do NOT use for the generation pipeline (use `ai-agents-generation-and-release`) or CI gate evidence (use `ai-agents-validation-and-qa`)."
+description: "Recreate the dev environment: uv Python, git hooks, MCP, PEP 668. Use for `set up this repo`, fresh clone setup, or `ModuleNotFoundError yaml`. Not generators (use ai-agents-generation-and-release)."
 license: Apache-2.0
 metadata:
   distribution: repo-local

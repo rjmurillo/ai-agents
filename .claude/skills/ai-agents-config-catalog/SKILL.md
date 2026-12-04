@@ -1,6 +1,6 @@
 ---
 name: ai-agents-config-catalog
-description: "Catalog of config axes with enforcement points: env vars, commit markers, frontmatter keys, QA skips. Use when you say `what does a skip flag do`, `list escape hatches`, `can I skip this gate`, `add a config flag`. Do NOT use for hook runtime behavior (use `agent-harness-reference`) or change gating (use `ai-agents-change-control`)."
+description: "Config axes and where they are enforced: env vars, commit markers, frontmatter keys, QA skips. Use for `what does a skip flag do` or escape hatches. Not hook runtime (use agent-harness-reference)."
 version: 1.0.0
 license: Apache-2.0
 metadata:

@@ -2,7 +2,7 @@
 name: ai-agents-docs-of-record
 version: 1.0.0
 license: Apache-2.0
-description: "Runbook for documents of record: session logs, ADRs, retrospectives, Serena memories, handoffs. Use when you say `write the session log`, `fill the retro`, or `save this to memory`. Do NOT use to write an ADR (use `adr-generator`), author skills (use `SkillForge`), or write research (use `ai-agents-research-methodology`)."
+description: "Runbook for session logs, ADRs, retros, Serena memories, handoffs. Use for `write the session log` or `save this to memory`. Not ADR drafting (use adr-generator) or skill authoring (use skillforge)."
 metadata:
   distribution: repo-local
   routing:

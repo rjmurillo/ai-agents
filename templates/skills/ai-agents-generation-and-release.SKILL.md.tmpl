@@ -1,6 +1,6 @@
 ---
 name: ai-agents-generation-and-release
-description: "Operate ai-agents generators, drift gates, plugin manifests, and npm release. Use when you say `regenerate the mirrors`, `run the drift checks`, or `why is the plugin version gate red`, or before changing a generator. Do NOT use for environment setup (use `ai-agents-build-and-env`) or architecture rationale (use `ai-agents-architecture-contract`)."
+description: "Run generators, drift gates, plugin manifests, npm release. Use for `regenerate the mirrors`, drift checks, or before a generator change. Not environment setup (use ai-agents-build-and-env)."
 version: 1.0.0
 license: Apache-2.0
 metadata:

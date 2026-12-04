@@ -1,6 +1,6 @@
 ---
 name: ai-agents-architecture-contract
-description: "Design contract to check before changing anything. Use when you say `which tree is canonical`, `architecture contract`, `why is this designed this way`. Do NOT use for the build pipeline (use `ai-agents-generation-and-release`) or CI triage (use `ai-agents-debugging-playbook`)."
+description: "Design contract to check before a change. Use for `which tree is canonical` or why this is designed so. Not builds (use ai-agents-generation-and-release) or CI reds (use ai-agents-debugging-playbook)."
 version: 1.0.0
 license: Apache-2.0
 metadata:
