@@ -26,6 +26,9 @@ def _load(name: str, relative: str) -> ModuleType:
 
     Returns:
         The executed module.
+
+    Raises:
+        ImportError: The file has no import spec.
     """
     found = importlib.util.spec_from_file_location(name, REPO / relative)
     if not (found and found.loader):
@@ -378,9 +381,10 @@ def _trust_probe(
         The command exit code and the report it prints.
     """
     manifest = tmp_path / "manifest.json"
-    tasks = {}
-    for case in CASES:
-        tasks[case] = {"gated": True}
+    gated = {"gated": True}
+    tasks = {"verdict-S1": gated, "verdict-S2": gated, "verdict-S3": gated}
+    if tuple(tasks) != CASES:
+        pytest.fail(f"manifest tasks {tuple(tasks)} differ from the staged cases {CASES}")
     manifest.write_text(json.dumps({"tasks": tasks}), "utf-8")
     a, b, probe = (str(f) for f in files)
     argv = ["trust", "probe", "--agent", "--case-prefix", "qa", "--manifest", str(manifest)]
