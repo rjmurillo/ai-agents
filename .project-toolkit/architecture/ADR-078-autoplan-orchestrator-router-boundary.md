@@ -353,11 +353,11 @@ prevent.
 
 ## Amendment 2026-12-04: the orchestrator agent is retired
 
-Decision-maker: rjmurillo, decision D3 of the D4 agent consolidation, 2026-12-04. The owner also decided to retire the retrospective agent in the same change.
+Decision-maker: rjmurillo. Owner decision D4 (before 2026-12-04): remove unused agents, and the orchestrator is one. Owner decision D3 (2026-12-04): the retrospective agent removal folds into the same change.
 
 ### Context
 
-The Decision above names two layers: `autoplan` routes, `orchestrator` coordinates specialists. The owner usage survey of 2026-12-01 (a local analysis, not in the repository, so owner-reported) found 4 orchestrator invocations in 2 sessions through 2026-11-20, and that the owner calls `critic` and `independent-thinker` more often than the orchestrator. The orchestrator is one of 19 rendered agent files in `src/claude/agents/` on `origin/main` 49eef33d6 (2026-12-04). Each agent costs listing bytes in every session, and 14 other rendered agent files name the orchestrator in their body, so it also adds drift surface. Thirteen of those 14 survive the retirement, since the retrospective agent leaves with it.
+The Decision above names two layers: `autoplan` routes, `orchestrator` coordinates specialists. The owner usage survey of 2026-12-01 (a local analysis, not in the repository, so owner-reported) found 4 orchestrator invocations in 2 sessions through 2026-11-20, and that the owner calls `critic` and `independent-thinker` more often than the orchestrator. The orchestrator is one of 19 rendered agent files in `src/claude/agents/` on `origin/main` 49eef33d6 (2026-12-04). Each agent costs listing bytes in every session, and 14 other rendered agent files name the orchestrator in their body, so it also adds drift surface. Thirteen of those 14 survive the retirement, since the retrospective agent leaves with it. The survey covers the owner's own sessions only. It says nothing about consumers of the shipped plugin, and the owner accepts that scope: the decision is an owner decision, not a measured consumer result. The retrospective agent has no usage figure of its own, so its retirement rests on owner preference (D3) and on the skill already owning the rubrics.
 
 ### Decision
 
@@ -376,7 +376,7 @@ The Decision above names two layers: `autoplan` routes, `orchestrator` coordinat
 | Resume Check, Context Maintenance, Anti-Drift | The durable handoff surface named in `universal.md` (Session continuity) and `references/orchestrator-resume-and-drift.md`, relocated or deleted by the removal change. |
 | Completion Gate (Blocking), Pre-Close Sequence | The Task Completion Contract in `core.md`, the `review` and `ship` skills, and `pre_pr.py`. |
 | Reference Loading, Reasoning Protocol, Core Behavior | Dropped with the agent. `autoplan` Phase 1 and Phase 2 own classification, and the main session owns synthesis. |
-| Orchestration Budget (15 delegations per task, 4 concurrent per wave, no repository-wide git operation inside a wave), Reliability Principles, Output Bounds, Context Budget Management, Failure Path, Constraints, Tools, When to Produce vs When to Route | The cap and wave sizes are dropped: they bind an agent that delegates, and the main session follows the `core.md` terminal predicate. The wave rule against repository-wide git operations and same-file writers moves into `autoplan` Phase 3 (Execute with defaults) in the removal change. |
+| Orchestration Budget (15 delegations per task, 4 concurrent per wave, no repository-wide git operation inside a wave), Reliability Principles, Output Bounds, Context Budget Management, Failure Path, Constraints, Tools, When to Produce vs When to Route | The cap and wave sizes are dropped: they bind an agent that delegates, and the main session follows the `core.md` terminal predicate. The wave rule against repository-wide git operations and same-file writers moves into `autoplan` Phase 3 (Execute with defaults) in the removal change. Failure Path is dropped: the main session handles a failed specialist under `core.md` Failures (bounded retry, then `FAILED` with the error). |
 | Hook Feedback, Anti-Patterns, routing evidence | Deleted with the five `skills/autoplan/references/orchestrator-*.md` files, or folded into `autoplan` references by the removal change. |
 
 4. **The retrospective agent is retired with it.** The `retrospective` skill stays and owns the phases (data gathering, insights, diagnosis, decision, learning extraction, persist). The skill already states that it owns the long-form rubrics the agent loads (`templates/skills/retrospective.SKILL.md.tmpl:40-42`). The removal change edits the template lines that name the agent (`:42`, `:265`). The retrospective agent has no case tree, so deleting it is not gated.
@@ -389,15 +389,16 @@ The Decision above names two layers: `autoplan` routes, `orchestrator` coordinat
 
 | Alternative | Pros | Cons | Why not chosen |
 |---|---|---|---|
-| E. Retire the orchestrator, keep autoplan (chosen) | Removes one router and 13 stale cross-references in surviving agent bodies; matches how the owner works | The blocking session-start and completion gates lose an agent-level carrier | Gate duties already live in `AGENTS.md`, `core.md`, and `pre_pr.py` |
-| F. Keep the orchestrator, shrink its prompt | No gate-eligible edits to other agents | Keeps a surface the owner reports using 4 times in 2 sessions; keeps the two-router ambiguity of #2867 | Owner decision D3 |
+| E. Retire the orchestrator, keep autoplan (chosen) | Removes one router, and removes the stale cross-references in each surviving agent body the removal change edits (up to 13; the seven gated bodies need receipts, see below); matches how the owner works | The blocking session-start and completion gates lose an agent-level carrier | Gate duties already live in `AGENTS.md`, `core.md`, and `pre_pr.py` |
+| F. Keep the orchestrator, shrink its prompt | No gate-eligible edits to other agents | Keeps a surface the owner reports using 4 times in 2 sessions; keeps the two-router ambiguity of #2867 | Owner decision D4 |
+| H. Deprecate first, then remove | Consumers of the shipped agent get a warning window | Adds a release cycle for an agent the owner reports using 4 times in 2 sessions; the agent files stay in git history, so removal is reversible | Owner decision D4 chose removal; reversal needs only a revert of the removal change |
 | G. Move orchestrator into the autoplan skill as a reference | One coordinator surface | Option C's objection stands: a skill that fires on `do it` would own blocking handoff and synthesis | Rejected in the original record, and no new evidence reopens it |
 
 ### Consequences
 
-Positive: one fewer router; 13 surviving agent bodies lose a dangling handoff target after the removal change; listing bytes drop by 236 B for the orchestrator (survey figure, 2026-12-01) before the retrospective agent is counted.
+Positive: one fewer router; each surviving agent body that the removal change edits loses a dangling handoff target (up to 13; the seven gated bodies depend on receipts); listing bytes drop by 236 B for the orchestrator (survey figure, 2026-12-01) before the retrospective agent is counted.
 
-Negative: the orchestrator's blocking session-start and completion gates no longer exist as agent text, so a session that skips `AGENTS.md` loses them. Multi-agent runs lose a documented synthesis owner other than the main session.
+Negative: the orchestrator's blocking session-start and completion gates no longer exist as agent text, so a session that skips `AGENTS.md` loses them. Multi-agent runs lose a documented synthesis owner other than the main session. The retirement is reversible: the templates and rendered files stay in git history. The cost of the paid receipts for seven agents is not estimated here; the owner chooses between carrying them and leaving the dangling words.
 
 **ADR-127 and ADR-057 consequence (measured at `origin/main` 49eef33d6, 2026-12-04, probe in a throwaway checkout):**
 

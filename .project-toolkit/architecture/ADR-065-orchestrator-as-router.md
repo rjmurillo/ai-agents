@@ -9,7 +9,7 @@ explainer: null
 implemented: false
 ---
 
-> Rejected 2026-12-04: the ADR-078 Amendment 2026-12-04 retires the orchestrator agent, effective when its removal change merges. This record was never accepted and its subject is retired by that amendment. It is closed as moot, not superseded.
+> Rejected 2026-12-04: the ADR-078 Amendment 2026-12-04 retires the orchestrator agent. This rejection takes effect when the amendment merges, by design. The agent files leave in a later removal change, which also retargets the gates that still cite this record. This record was never accepted and its subject is retired by that amendment. It is closed as moot, not superseded.
 
 # ADR-065: Orchestrator Is a Deterministic Router and Retry Policy, Not a Supervisor
 

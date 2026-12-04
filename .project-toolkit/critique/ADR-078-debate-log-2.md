@@ -29,3 +29,7 @@ All findings were applied: a duty-table row for the eight sections, a row for th
 ## What this log does not establish
 
 Ledger rows 5 to 8 (probe commits) were run by the author, not re-run by a reviewer. The usage figures in ledger row 13 come from an owner survey outside the repository.
+
+## Round 3: /review axes on head 36bf04df3
+
+The `/review` Stage-2 axes (analyst, architect, qa, security, devops, roadmap, reliability, observability, agent-safety, decision-rigor, code-quality) and the correctness pass ran on that head. All returned PASS except decision-rigor, which returned WARN. Applied after the review: the D3 and D4 labels now match the owner decisions; the Context scopes the usage survey to the owner and records the retrospective retirement as owner preference; the Failure Path duty has a named owner; alternative H (deprecate first) is recorded; reversibility and the receipt cost are stated; the ADR-065 banner now says the rejection takes effect when the amendment merges. Not applied: a survey export in the repository (the survey is a local owner file) and a dated revisit trigger (a date is an owner decision).
