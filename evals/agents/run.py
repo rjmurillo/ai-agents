@@ -25,7 +25,8 @@ the same root as the `--agent` pass, with the agent file kept and the `agent` ke
 `settings.json`, so the pass measures the effect of selecting the agent. It writes the same
 `<out>/aggregate-result.json`, which is the `--probe` input of `skillopt trust probe --agent`.
 That command, given the baseline and noise-floor aggregates, writes the report that the receipt
-stores as `trust.probe`. The runner does not compute the report.
+stores as `trust.probe`. The runner does not compute the report. A probe result that is partial,
+or does not say, gets no aggregate and exits 3, because the probe would score fewer cases.
 
 A healthy `--trust` pass makes the host exit 1, because the known-bad case must fail. So the
 `--trust` exit code comes from `<out>/result.json`: 0 when the oracle scores 1 and the known-bad
@@ -290,6 +291,33 @@ def _keep_temp(rest: list[str]) -> list[str]:
     return rest if "--keep-temp" in rest[rest.index("--") + 1 :] else [*rest, "--keep-temp"]
 
 
+def _store_aggregate(
+    result: Path,
+    rest: list[str],
+    code: int,
+    read_result: Callable[[Path], dict[str, Any] | None],
+    *,
+    probe: bool,
+) -> int:
+    """Write the agent aggregate of a finished pass and return the pass exit code.
+
+    A probe result that is partial, or does not say, gets no aggregate: `mechanism_probe` scores
+    only the cases present, so a partial probe could pass on fewer cases. The evidence gate
+    refuses a partial baseline or candidate the same way (`aggregate_stats` in
+    `scripts/validation/skill_rewrite_case_stats.py`); it does not re-read the probe.
+
+    Returns:
+        The host exit code when the aggregate is written, else 3.
+    """
+    data = read_result(result) if probe else None
+    if data is not None and data.get("partial") is not False:
+        print(f"probe: {result} is partial or does not say; no aggregate", file=sys.stderr)
+        return EXIT_EXTERNAL
+    model = aggregate.host_model(rest)
+    stored = aggregate.write_agent_aggregate(result.parent, model, read_result=read_result)
+    return code if stored == EXIT_OK else stored
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     parser.add_argument("--agent", help="agent name under evals/agents/")
@@ -334,9 +362,7 @@ def main(argv: list[str] | None = None) -> int:
         return code
     if args.trust:
         return trust_exit(result, read_result=runner.read_result)
-    model = aggregate.host_model(rest)
-    stored = aggregate.write_agent_aggregate(result.parent, model, read_result=runner.read_result)
-    return code if stored == EXIT_OK else stored
+    return _store_aggregate(result, rest, code, runner.read_result, probe=args.mechanism_probe)
 
 
 if __name__ == "__main__":

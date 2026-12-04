@@ -337,6 +337,26 @@ def test_a_paid_probe_with_no_result_exits_3_and_writes_no_aggregate(
 
 
 @pytest.mark.usefixtures("owner_reads")
+@pytest.mark.parametrize("partial", [True, None], ids=["partial", "does-not-say"])
+def test_a_partial_probe_result_gets_no_aggregate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, partial: bool | None
+) -> None:
+    """A partial probe would score only the cases it ran, so it must not reach `trust probe`."""
+    out = tmp_path / "work"
+    out.mkdir()
+    result = _host_result(out, [False, False])
+    if partial is None:
+        del result["partial"]
+    else:
+        result["partial"] = partial
+    code, _calls = _paid_probe(tmp_path, monkeypatch, result)
+    if code != run.EXIT_EXTERNAL:
+        pytest.fail(f"exit {code}, expected 3 for a partial probe result")
+    if (out / run.aggregate.AGGREGATE_FILE).exists():
+        pytest.fail("a partial probe result was stored as an aggregate")
+
+
+@pytest.mark.usefixtures("owner_reads")
 def test_a_probe_host_timeout_exits_3(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
     runner = _load("skills_run_probe_timeout", "evals/skills/run.py")
