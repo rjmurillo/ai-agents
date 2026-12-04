@@ -2771,11 +2771,16 @@ uv run python evals/agents/run.py --agent qa --out ~/src/scratch/plugin-eval/a1 
 uv run python evals/agents/run.py --trust --out ~/src/scratch/plugin-eval/a2 \
   --max-cost-usd 0.50 --judge-model haiku --stage 0 --kind trust --dry-run \
   -- --ablation none --runs 1
+uv run python evals/agents/run.py --agent qa --mechanism-probe --out ~/src/scratch/plugin-eval/a3 \
+  --max-cost-usd 0.50 --judge-model haiku --stage 0 --kind trust --dry-run \
+  -- --ablation none --runs 1
 ```
 
 Remove `--dry-run` to start a paid pass. Without `--ablation none` the host runs two arms for each case.
 
 `--trust` runs the probe agent on an oracle case and a known-bad case. Its exit code comes from `result.json`: 0 when the oracle scores 1 and the known-bad case scores 0, 1 for other scores, 3 when the result is missing or partial. A `--trust` pass refuses an `--out` that already holds `result.json` (exit code 2), so the check reads the file of this pass. An `--agent` pass returns the host result and does not prove that the host selected the agent.
+
+`--agent NAME --mechanism-probe` runs the mechanism probe of [ADR-057 Amendment 2026-12-01](../../.project-toolkit/analysis/ADR-057-amendment-2026-12-01-agent-corpus-migration.md), item 5. It stages the same root as the `--agent` pass, keeps the agent file, and removes the `agent` key from `settings.json`. It writes `aggregate-result.json` with the run classes, like an `--agent` pass, and labels its ledger line `agent:<name>:probe`. A probe result that is partial, does not say, or does not name every case of the agent (an `--only` prune) gets no aggregate, and the pass exits 3: `trust probe` scores only the cases present, so a smaller probe could pass on fewer cases. Pass that file as `--probe` to `skillopt trust probe --agent --case-prefix <name>`, with the baseline and noise-floor aggregates as `--sample-a` and `--sample-b` and the pass manifest as `--manifest`. That command writes the report that the receipt stores as `trust.probe`. No agent pass writes a manifest, so write one as `{"tasks": {"<case-id>": {"gated": true}}}` with one entry per gated case: a case with a deterministic grader in the gate arm (`CaseTree.gated` in `scripts/validation/skill_rewrite_cases.py`).
 
 Write `--out` and `--dry-run` in full. The shared runner accepts a unique prefix of an option name, but the wrapper reads `--out`, `--dry-run`, and `--skill` by full name. It refuses a prefix of these three with exit code 2. It also refuses `--skill`, because it sets the `agent:<name>` ledger label.
 

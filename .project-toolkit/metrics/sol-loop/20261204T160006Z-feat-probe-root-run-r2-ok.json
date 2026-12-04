@@ -1,0 +1,52 @@
+{
+  "author_family": "anthropic",
+  "branch": "feat/probe-root-run",
+  "completes": "20261204T155958Z-feat-probe-root-run-r2-started.json",
+  "counts": {
+    "dropped": 0,
+    "kept": 2,
+    "overlap": 1,
+    "raw": 2,
+    "sol_only": 1
+  },
+  "critic_sha256": "6a44ff956d9b7e7168912a475d251b48323ba7effde8e6c408f7e10f09c7988f",
+  "dropped": [],
+  "failure_class": "",
+  "findings": [
+    {
+      "claim": "Still open. The guard rejects host results marked partial, but a probe narrowed by `--only` can report `partial: false` and pass on one case",
+      "evidence": "Fixed in 68f5cd6538: _probe_refusal in evals/agents/run.py requires one case per agent case directory; test_a_probe_that_ran_fewer_cases_gets_no_aggregate fails without it.",
+      "file": "evals/agents/run.py",
+      "fix": "Before writing the probe aggregate, verify that the result contains every case in the agent corpus.",
+      "id": "S1",
+      "line": 314,
+      "outcome": "fixed",
+      "repro": "Give `_store_aggregate` a result with `partial: false` and one genuine failing case. Score it against two passing baselines with eight gated cases. The runner returns 0 and `mechanism_probe` reports `passed: true`",
+      "severity": "should",
+      "sol_only": false
+    },
+    {
+      "claim": "The writer reads `result.json` again after the guard checks it, so a replacement between reads can publish a partial aggregate",
+      "evidence": "Fixed in 68f5cd6538: store_agent_aggregate hands the writer the checked object via _same; test_the_probe_aggregate_is_written_from_the_object_the_check_read fails without it.",
+      "file": "evals/agents/run.py",
+      "fix": "Pass the checked result to the writer and return 3 if the first read fails.",
+      "id": "S2",
+      "line": 318,
+      "outcome": "fixed",
+      "repro": "Stub `read_result` to return `partial: false` on the first call and `partial: true` on the second. The partial result reaches the writer",
+      "severity": "should",
+      "sol_only": true
+    }
+  ],
+  "head_sha": "a13fb87b1ebf90b35b2d9cfa6ae6f6c900eb2e62",
+  "key": "feat/probe-root-run",
+  "model": "gpt-6.2-sol",
+  "overlap_rule": "same file and line within 3 of a critic path:line or range",
+  "pr": "8007",
+  "round": 2,
+  "runner": "codex",
+  "schema_version": 2,
+  "status": "ok",
+  "timestamp": "2026-12-04T16:00:06Z",
+  "verdict": "CHANGES"
+}

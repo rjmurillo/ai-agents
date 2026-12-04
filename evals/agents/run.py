@@ -8,8 +8,10 @@ keeps the cost ceiling, `--no-publish`, and the ledger logic in one place.
     python3 evals/agents/run.py --agent qa --out ~/src/scratch/plugin-eval/a1 \
         --max-cost-usd 1.00 --judge-model haiku --stage 0 --kind trust --dry-run
     python3 evals/agents/run.py --trust --out ~/src/scratch/plugin-eval/a2 ...
+    python3 evals/agents/run.py --agent qa --mechanism-probe --out ~/src/scratch/plugin-eval/a3 ...
 
-The cost line goes to `evals/agents/ledger.jsonl`, labeled `agent:<name>`. A paid pass (no
+The cost line goes to `evals/agents/ledger.jsonl`, labeled `agent:<name>`, or
+`agent:<name>:probe` for a `--mechanism-probe` pass. A paid pass (no
 `--dry-run`) needs an owner read (`owner_read_refusal`). Host flags go after `--`.
 
 A paid `--agent` pass also writes `<out>/aggregate-result.json`: the host result with each
@@ -17,6 +19,15 @@ with-arm run class stored under `skilloptClass` (ADR-057 Amendment 2026-12-02), 
 local traces, and with trace paths relative to `--out`. Only this file can carry agent evidence:
 `receipt-write --agent-file` refuses an aggregate without the classes. A run with no readable
 trace is stored as `unknown`. The pass exits 3 when the file cannot be written.
+
+`--agent NAME --mechanism-probe` stages the probe root of ADR-057 Amendment 2026-12-01 item 5:
+the same root as the `--agent` pass, with the agent file kept and the `agent` key removed from
+`settings.json`, so the pass measures the effect of selecting the agent. It writes the same
+`<out>/aggregate-result.json`, which is the `--probe` input of `skillopt trust probe --agent`.
+That command, given the baseline and noise-floor aggregates, writes the report that the receipt
+stores as `trust.probe`. The runner does not compute the report. A probe result that is partial,
+or does not say, or that holds fewer cases than the agent has (an `--only` prune), gets no
+aggregate and exits 3, because the probe would score fewer cases.
 
 A healthy `--trust` pass makes the host exit 1, because the known-bad case must fail. So the
 `--trust` exit code comes from `<out>/result.json`: 0 when the oracle scores 1 and the known-bad
@@ -55,13 +66,14 @@ TRUST_AGENT = "zz-probe"
 TRUST_ORACLE = "trust.oracle"
 TRUST_KNOWN_BAD = "trust.known-bad"
 LEDGER_FILE = "ledger.jsonl"
+Result = dict[str, Any]
 
 
 class _SkillsRunner(Protocol):
     """The part of `evals/skills/run.py` this wrapper uses."""
 
     REPO: Path
-    read_result: Callable[[Path], dict[str, Any] | None]
+    read_result: Callable[[Path], Result | None]
     run_pass: Callable[..., tuple[int, str | None]]
 
     def build_root(
@@ -103,10 +115,13 @@ EXIT_EXTERNAL: int = aggregate.EXIT_EXTERNAL
 owner_read_refusal = guards.owner_read_refusal
 
 
-def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str] | None) -> Path:
-    """Build the scratch root from *cases* with the skills builder, then select *agent*.
+def _stage_root(
+    repo: Path, work: Path, cases: Path, agent: str | None, only: list[str] | None
+) -> Path:
+    """Build the scratch root from *cases* with the skills builder, then set the agent key.
 
-    `build_root` in `evals/skills/run.py` owns the out-path guard and the `only` prune.
+    `build_root` in `evals/skills/run.py` owns the out-path guard and the `only` prune. With
+    *agent* None, `settings.json` loses any `agent` key and keeps its other keys: the probe root.
 
     Returns:
         The scratch root.
@@ -123,15 +138,22 @@ def _stage_root(repo: Path, work: Path, cases: Path, agent: str, only: list[str]
     root: Path = _skills_run().build_root(repo, work, cases=cases, only=only)
     settings = root / "settings.json"
     data = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
-    data["agent"] = agent
+    if agent is None:
+        data.pop("agent", None)
+    else:
+        data["agent"] = agent
     settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
     return root
 
 
-def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None = None) -> Path:
-    """Scratch root with the plugin, only *agent*'s cases, and `agent` set in `settings.json`.
+def build_agent_root(
+    repo: Path, work: Path, agent: str, only: list[str] | None = None, *, select: bool = True
+) -> Path:
+    """Scratch root with the plugin and only *agent*'s cases; `settings.json` selects *agent*.
 
     Cases land at `<root>/evals/<agent>/<case-id>/`; `only` entries use that `<agent>/<case-id>`.
+    With *select* False the root is the mechanism-probe root: the same plugin and cases, the
+    agent file kept, and no `agent` key in `settings.json` (ADR-057 Amendment 2026-12-01 item 5).
 
     Returns:
         The scratch root.
@@ -153,7 +175,7 @@ def build_agent_root(repo: Path, work: Path, agent: str, only: list[str] | None 
     with tempfile.TemporaryDirectory() as holder:
         cases = Path(holder) / "cases"
         shutil.copytree(source, cases / agent)
-        return _stage_root(repo, work, cases, agent, only)
+        return _stage_root(repo, work, cases, agent if select else None, only)
 
 
 def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> Path:
@@ -172,7 +194,7 @@ def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> P
     return root
 
 
-def trust_exit(result_path: Path, *, read_result: Callable[[Path], dict[str, Any] | None]) -> int:
+def trust_exit(result_path: Path, *, read_result: Callable[[Path], Result | None]) -> int:
     """Turn the result file of a `--trust` pass into an exit code.
 
     The check is `oracle_check` from the skillopt skill: the oracle case must score 1 and the
@@ -230,13 +252,126 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
     return ""
 
 
+def _mode_refusal(args: argparse.Namespace) -> str:
+    """The reason to refuse the `--agent`, `--trust`, and `--mechanism-probe` mix, or "".
+
+    Returns:
+        The reason, without the `config error:` prefix.
+    """
+    if args.mechanism_probe and not args.agent:
+        return "--mechanism-probe needs --agent NAME"
+    if bool(args.agent) == args.trust:
+        return "pass exactly one of --agent NAME or --trust"
+    return ""
+
+
+def _pass_plan(args: argparse.Namespace) -> tuple[str, Callable[..., Path]]:
+    """The ledger label and the root builder of the pass that *args* name.
+
+    Returns:
+        `agent:<name>` (`agent:<name>:probe` for a mechanism probe) and the builder.
+    """
+    if args.trust:
+        return f"agent:{TRUST_AGENT}", build_trust_root
+    if args.mechanism_probe:
+        return f"agent:{args.agent}:probe", partial(
+            build_agent_root, agent=args.agent, select=False
+        )
+    return f"agent:{args.agent}", partial(build_agent_root, agent=args.agent)
+
+
+def _keep_temp(rest: list[str]) -> list[str]:
+    """*rest* with `--keep-temp` among the host flags after `--`.
+
+    The aggregate reads each run trace (`tracePath`) under the host scaffold directory, which
+    the host keeps only with `--keep-temp`, so an agent pass always sends it.
+
+    Returns:
+        The runner arguments.
+    """
+    rest = rest if "--" in rest else [*rest, "--"]
+    return rest if "--keep-temp" in rest[rest.index("--") + 1 :] else [*rest, "--keep-temp"]
+
+
+def store_agent_aggregate(
+    result: Path,
+    rest: list[str],
+    code: int,
+    read_result: Callable[[Path], Result | None],
+    *,
+    probe_agent: str | None,
+) -> int:
+    """Write the agent aggregate of a finished pass and return the pass exit code.
+
+    *probe_agent* is the agent of a `--mechanism-probe` pass, else None. A probe result reaches
+    the aggregate only when `_probe_refusal` finds nothing, and the writer gets the object that
+    check read, so the file is read once.
+
+    Returns:
+        The host exit code when the aggregate is written, else 3.
+    """
+    if probe_agent is not None:
+        data = read_result(result)
+        problem = _probe_refusal(data, probe_agent) if data is not None else ""
+        if problem:
+            print(f"probe: {result} {problem}; no aggregate", file=sys.stderr)
+            return EXIT_EXTERNAL
+        read_result = partial(_same, data)
+    model = aggregate.host_model(rest)
+    stored = aggregate.write_agent_aggregate(result.parent, model, read_result=read_result)
+    return code if stored == EXIT_OK else stored
+
+
+def _same(data: Result | None, _path: Path) -> Result | None:
+    """*data*, ignoring *_path*: the reader that hands the writer an object read once.
+
+    Returns:
+        *data*.
+    """
+    return data
+
+
+def _probe_refusal(data: Result, agent: str) -> str:
+    """Why a probe result must not become an aggregate, or "".
+
+    `mechanism_probe` scores only the cases present in the probe, so a probe that ran fewer cases
+    could pass on them. The result must say `partial: false` and name exactly the agent's cases:
+    `<agent>.<case-dir>` for each directory with a `prompt.md`, the name every case file carries
+    (an `--only` prune runs fewer). The evidence gate refuses a partial baseline or
+    candidate (`aggregate_stats` in `scripts/validation/skill_rewrite_case_stats.py`, which also
+    reads `skilloptPartial`, a field the host result does not carry); it does not re-read the
+    probe.
+
+    Returns:
+        The reason, or an empty string.
+    """
+    # Only the JSON value `false` is complete: not a missing field, `0`, or `"false"`.
+    if json.dumps(data.get("partial")) != "false":
+        return "is partial or does not say"
+    source = REPO / "evals" / "agents" / agent
+    expected = {f"{agent}.{p.parent.name}" for p in source.glob("*/prompt.md")}
+    cases = data.get("cases")
+    rows = cases if isinstance(cases, list) else []
+    # Keep only string names: a list or dict name is unhashable and names no case.
+    names = {c["name"] for c in rows if isinstance(c, dict) and isinstance(c.get("name"), str)}
+    if names != expected:
+        return f"names {len(names & expected)} of the {len(expected)} cases of {agent}"
+    return ""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     parser.add_argument("--agent", help="agent name under evals/agents/")
     parser.add_argument("--trust", action="store_true", help="run the probe trust cases")
+    parser.add_argument(
+        "--mechanism-probe",
+        action="store_true",
+        help="with --agent: stage the root without the agent key (ADR-057 2026-12-01 item 5)",
+    )
     args, rest = parser.parse_known_args(argv)
-    if bool(args.agent) == args.trust:
-        print("config error: pass exactly one of --agent NAME or --trust", file=sys.stderr)
+    mode = _mode_refusal(args)
+    if mode:
+        print(f"config error: {mode}", file=sys.stderr)
         return EXIT_CONFIG
     seen = guards.peek(rest)
     # A pass that is not a dry run has a result file to check or store. The runner parser exits
@@ -257,24 +392,19 @@ def main(argv: list[str] | None = None) -> int:
     # `run_pass` in the runner passes its module `REPO` to *build*; this line points it at this
     # module's root, which the tests replace.
     runner.REPO = REPO
-    label = f"agent:{TRUST_AGENT if args.trust else args.agent}"
-    build = build_trust_root if args.trust else partial(build_agent_root, agent=args.agent)
-    ledger = REPO / "evals" / "agents" / LEDGER_FILE
-    # The aggregate reads each run trace (`tracePath`) under the host scaffold directory, which
-    # the host keeps only with `--keep-temp`, so an agent pass always sends it.
+    label, build = _pass_plan(args)
     if args.agent:
-        rest = rest if "--" in rest else [*rest, "--"]
-        if "--keep-temp" not in rest[rest.index("--") + 1 :]:
-            rest.append("--keep-temp")
-    code, timed_out = runner.run_pass(["--skill", label, *rest], build=build, ledger=ledger)
+        rest = _keep_temp(rest)
+    code, timed_out = runner.run_pass(
+        ["--skill", label, *rest], build=build, ledger=REPO / "evals" / "agents" / LEDGER_FILE
+    )
     # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
     if result is None or code == EXIT_CONFIG or timed_out:
         return code
     if args.trust:
         return trust_exit(result, read_result=runner.read_result)
-    model = aggregate.host_model(rest)
-    stored = aggregate.write_agent_aggregate(result.parent, model, read_result=runner.read_result)
-    return code if stored == EXIT_OK else stored
+    probe_agent = args.agent if args.mechanism_probe else None
+    return store_agent_aggregate(result, rest, code, runner.read_result, probe_agent=probe_agent)
 
 
 if __name__ == "__main__":
