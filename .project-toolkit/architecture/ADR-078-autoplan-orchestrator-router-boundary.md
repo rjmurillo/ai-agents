@@ -1,8 +1,8 @@
 ---
 id: ADR-078
 status: accepted
-date: 2026-08-20
-decision-makers: []
+date: 2026-12-04
+decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
 explainer: null
@@ -14,6 +14,8 @@ implemented: true
 ## Status
 
 Accepted 2026-11-25 by owner direction (issue #7636).
+
+**Amended 2026-12-04: the orchestrator agent is retired. See the last Amendment section; the Decision below describes the layering until the removal change merges.**
 
 **Clarified 2026-08-20 (issue #5130): the agent tier vocabulary this record used
 was deleted repository-wide.** Seven phrases across six hunks moved off
@@ -28,7 +30,7 @@ for why their disagreement is kept rather than reconciled.
 
 ## Date
 
-2026-08-20 (last updated; originally decided 2026-07-04)
+2026-12-04 (last updated; originally decided 2026-07-04)
 
 ## Context
 
@@ -348,3 +350,64 @@ This note exists because the first debate's architect pass required the
 withdrawal in item 2 to be auditable rather than silent: a rewritten rationale
 with no record of what was retired is the failure mode the ADR log exists to
 prevent.
+
+## Amendment 2026-12-04: the orchestrator agent is retired
+
+Decision-maker: rjmurillo, decision D3 of the D4 agent consolidation, 2026-12-04. The owner also decided to retire the retrospective agent in the same change.
+
+### Context
+
+The Decision above names two layers: `autoplan` routes, `orchestrator` coordinates specialists. The owner usage survey of 2026-12-01 (a local analysis, not in the repository, so owner-reported) found 4 orchestrator invocations in 2 sessions through 2026-11-20, and that the owner calls `critic` and `independent-thinker` more often than the orchestrator. The orchestrator is one of 19 rendered agent files in `src/claude/agents/` on `origin/main` 49eef33d6 (2026-12-04). Each agent costs listing bytes in every session, and 14 other rendered agent files name the orchestrator in their body, so it also adds drift surface. Thirteen of those 14 survive the retirement, since the retrospective agent leaves with it.
+
+### Decision
+
+1. **The orchestrator agent is retired.** `templates/agents/orchestrator.shared.md`, its partial, and the rendered and platform copies leave the tree. The record "autoplan routes; orchestrator coordinates specialists" is replaced by: **autoplan routes; the session invokes specialists directly.** The sentence "Orchestrator never invokes autoplan" no longer applies, because no orchestrator exists.
+2. **autoplan and direct specialist invocation replace the orchestrator.** `autoplan` keeps the lifecycle chain (spec, plan, build, test, review, ship) and its single-destination routing. A request that the orchestrator would have taken (multi-domain, cross-cutting) routes to the lifecycle chain by size tier. The main session calls the named specialist agents itself and synthesizes their results.
+3. **Each retained orchestrator duty has a named owner after retirement. Dropped duties are listed.**
+
+| Orchestrator duty (section of `orchestrator.shared.md`) | Owner after retirement |
+|---|---|
+| Session Start (Blocking) checklist: Serena active, read `.agents/AGENT-INSTRUCTIONS.md` | The session-start gates in `AGENTS.md` (Gates, S column). `AGENTS.md` states that `.mcp.json --project` activates Serena at start. The explicit read of `.agents/AGENT-INSTRUCTIONS.md` is dropped, because `AGENTS.md` loads in every session. |
+| Target Recon (Before Triage) | `autoplan` Phase 0 (Recon the target), which already exists. |
+| Complexity classification, Routing Algorithm, Agent Capability Matrix | `autoplan` Phase 1 and Phase 2 and its route table, plus `skills/autoplan/references/cynefin-classifier.md`. |
+| Model, Effort, and Cost Routing | `AGENTS.md` Cost and Effort lines. `autoplan` stops pointing at the orchestrator section for model tier. |
+| Handoff Contract and Analyst evidence handoff | The caller briefs a specialist directly. `references/orchestrator-analyst-handoff.md` moves into the analyst surface or is deleted by the removal change. |
+| Synthesis Protocol | The main session. |
+| Resume Check, Context Maintenance, Anti-Drift | The durable handoff surface named in `universal.md` (Session continuity) and `references/orchestrator-resume-and-drift.md`, relocated or deleted by the removal change. |
+| Completion Gate (Blocking), Pre-Close Sequence | The Task Completion Contract in `core.md`, the `review` and `ship` skills, and `pre_pr.py`. |
+| Reference Loading, Reasoning Protocol, Core Behavior | Dropped with the agent. `autoplan` Phase 1 and Phase 2 own classification, and the main session owns synthesis. |
+| Orchestration Budget (15 delegations per task, 4 concurrent per wave, no repository-wide git operation inside a wave), Reliability Principles, Output Bounds, Context Budget Management, Failure Path, Constraints, Tools, When to Produce vs When to Route | The cap and wave sizes are dropped: they bind an agent that delegates, and the main session follows the `core.md` terminal predicate. The wave rule against repository-wide git operations and same-file writers moves into `autoplan` Phase 3 (Execute with defaults) in the removal change. |
+| Hook Feedback, Anti-Patterns, routing evidence | Deleted with the five `skills/autoplan/references/orchestrator-*.md` files, or folded into `autoplan` references by the removal change. |
+
+4. **The retrospective agent is retired with it.** The `retrospective` skill stays and owns the phases (data gathering, insights, diagnosis, decision, learning extraction, persist). The skill already states that it owns the long-form rubrics the agent loads (`templates/skills/retrospective.SKILL.md.tmpl:40-42`). The removal change edits the template lines that name the agent (`:42`, `:265`). The retrospective agent has no case tree, so deleting it is not gated.
+5. **ADR-065 is closed as moot.** ADR-065 (`status: proposed`, 2026-05-29) governs the orchestrator as a deterministic router and retry policy. It was never accepted and its subject is retired by this decision. This amendment sets ADR-065 to `status: rejected` with a pointer here. It is not superseded, because nothing replaces its retry-policy design. Any future retry policy needs a new ADR. Its Prior Art and debate material stay in the file as history.
+6. **Rejected alternatives in the original record stay as written.** Option B (fold autoplan into orchestrator) and option C (fold orchestrator into autoplan) are not revived. This amendment is a fifth option: keep autoplan, drop the orchestrator.
+
+7. **Effective date.** The retirement takes effect when the removal change merges. Until then the orchestrator stays shipped, the Decision above describes the layering, and `implemented` stays `true` for that layering. The removal change also retargets or retires the gates and rules that cite ADR-065 as authority: `scripts/validation/check_orchestrator_vocabulary.py`, `scripts/validation/check_agent_delegation.py:64` (`DELEGATORS`), `scripts/validation/check_agent_success_criterion.py`, `scripts/validation/pre_pr_sequence.py:740`, and `templates/rules/claude-agents.md:133`. Non-binding citations in `scripts/validation/success_criterion.py` and `docs/agents/orchestrator.md:86` move or go with it. It deletes the `.claude/agents/orchestrator.md` and `.claude/agents/retrospective.md` symlinks with their targets.
+
+### Alternatives considered for the amendment
+
+| Alternative | Pros | Cons | Why not chosen |
+|---|---|---|---|
+| E. Retire the orchestrator, keep autoplan (chosen) | Removes one router and 13 stale cross-references in surviving agent bodies; matches how the owner works | The blocking session-start and completion gates lose an agent-level carrier | Gate duties already live in `AGENTS.md`, `core.md`, and `pre_pr.py` |
+| F. Keep the orchestrator, shrink its prompt | No gate-eligible edits to other agents | Keeps a surface the owner reports using 4 times in 2 sessions; keeps the two-router ambiguity of #2867 | Owner decision D3 |
+| G. Move orchestrator into the autoplan skill as a reference | One coordinator surface | Option C's objection stands: a skill that fires on `do it` would own blocking handoff and synthesis | Rejected in the original record, and no new evidence reopens it |
+
+### Consequences
+
+Positive: one fewer router; 13 surviving agent bodies lose a dangling handoff target after the removal change; listing bytes drop by 236 B for the orchestrator (survey figure, 2026-12-01) before the retrospective agent is counted.
+
+Negative: the orchestrator's blocking session-start and completion gates no longer exist as agent text, so a session that skips `AGENTS.md` loses them. Multi-agent runs lose a documented synthesis owner other than the main session.
+
+**ADR-127 and ADR-057 consequence (measured at `origin/main` 49eef33d6, 2026-12-04, probe in a throwaway checkout):**
+
+- Deleting `src/claude/agents/orchestrator.md`, `src/claude/agents/retrospective.md`, and `evals/agents/orchestrator/` does not fire the ADR-127 agent-rewrite gate. `check_skill_rewrite_evidence.py` returned 0 findings, 0 gated, because a deleted agent has nothing to evaluate. The retrospective agent has no `evals/agents/` tree.
+- Removing the orchestrator references from analyst, architect, code-simplifier, critic, implementer, qa, and security rendered bodies changes a rendered agent file that has an `evals/agents/<agent>/` case tree. That is gated: seven agents need paid eval receipts and an owner read. A probe edit of `qa.md` failed with "no pass directory added by this change holds a receipt.json and aggregate-result.json".
+- Deleting `evals/agents/orchestrator/` changes the hash bound in `evals/agents/owner-read.json`, so the owner must re-read before any paid pass.
+- No exemption, retirement receipt, or ADR-057 amendment item for retiring an agent exists. This amendment does not create one. The removal change either carries those receipts, or leaves the seven bodies unedited and accepts dangling `orchestrator` words in them until the owner supplies the receipts.
+- The `autoplan` and `retrospective` skill templates declare no `driver` shape (ledger row 17), so their edits fire no skill trigger.
+- Agents that have no case tree (comment-analyzer, devops, high-level-advisor, independent-thinker, merge-resolver, roadmap) are not gated when edited.
+
+### Implementation
+
+This amendment lands as a documentation change. The removal of templates, rendered files, platform copies, docs, tests, the `autoplan` orchestrator rows, and the matrix and fixture entries is a separate change, gated as above. The matrix check (`build/scripts/validate_agent_matrix_refs.py`) must pass on that change in every scanned tree.

@@ -1,7 +1,7 @@
 ---
 id: ADR-065
-status: proposed
-date: 2026-05-29
+status: rejected
+date: 2026-12-04
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -9,11 +9,13 @@ explainer: null
 implemented: false
 ---
 
+> Rejected 2026-12-04: the ADR-078 Amendment 2026-12-04 retires the orchestrator agent, effective when its removal change merges. This record was never accepted and its subject is retired by that amendment. It is closed as moot, not superseded.
+
 # ADR-065: Orchestrator Is a Deterministic Router and Retry Policy, Not a Supervisor
 
 ## Date
 
-2026-05-29
+2026-05-29 (proposed); 2026-12-04 (rejected as moot)
 
 ## Context
 
