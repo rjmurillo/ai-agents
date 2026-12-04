@@ -5,7 +5,7 @@ split leg. The plugin picks each leg's modules from the durations map before
 collection, and `pytest_ignore_collect` skips every other leg's test file, so a
 leg imports and collects only its own share. The earlier version collected the
 whole pool on every worker and deselected five sixths of it: on run 47361665732
-(2026-12-04) split-5 spent 162s of its 525s session in collection before the
+(2026-12-04) split-5 spent 165s of its 525s session in collection before the
 first test ran.
 
 A module with recorded durations takes part in the longest-first balance below.
@@ -172,7 +172,13 @@ def pytest_configure(config: Config) -> None:
     if not 1 <= group <= splits:
         raise pytest.UsageError(f"{GROUP_OPTION} must be from 1 to {splits}, got {group}")
     durations = load_durations(Path(config.getoption("durations_path")))
-    costs = recorded_module_costs(durations)
+    # A deleted or renamed module is still in the map, but no leg collects it, so
+    # it must not take a leg's share of the balance.
+    costs = {
+        module: cost
+        for module, cost in recorded_module_costs(durations).items()
+        if (config.rootpath / module).is_file()
+    }
     config.stash[_COSTS_KEY] = costs
     config.stash[_HOMES_KEY] = assign_modules(costs, splits)
 
@@ -204,14 +210,27 @@ def pytest_ignore_collect(collection_path: Path, config: Config) -> bool | None:
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: Config, items: list[pytest.Item]) -> None:
-    """Run the leg's longest module first; collection already kept only its modules."""
+    """Drop another leg's items, then run the leg's longest module first.
+
+    pytest does not call ``pytest_ignore_collect`` for a path given on the command
+    line, so such a module can reach this hook from another leg. Deselecting it
+    here keeps a leg from running a module the balance gave elsewhere.
+    """
     if _HOMES_KEY not in config.stash:
         return
     homes = config.stash[_HOMES_KEY]
     costs = config.stash[_COSTS_KEY]
-    items.sort(key=lambda item: -costs.get(module_of(item.nodeid), 0.0))
     group = config.getoption("module_group")
     splits = config.getoption("module_splits")
+    kept: list[pytest.Item] = []
+    deselected: list[pytest.Item] = []
+    for item in items:
+        own = leg_of(module_of(item.nodeid), homes, splits) == group - 1
+        (kept if own else deselected).append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = kept
+    items.sort(key=lambda item: -costs.get(module_of(item.nodeid), 0.0))
     estimate = sum(cost for module, cost in costs.items() if homes[module] == group - 1)
     reporter = config.pluginmanager.get_plugin("terminalreporter")
     if reporter is not None:

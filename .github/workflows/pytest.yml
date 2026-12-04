@@ -494,9 +494,9 @@ jobs:
       # pytest-split timings. Nobody maintains a durations file: the test-durations
       # job saves a fresh map to the Actions cache after every push to main, and
       # every split leg restores the newest one here. restore-keys is a prefix, so
-      # the newest key wins. When nothing restores, pytest-split splits evenly by
-      # test count, every test still runs, and run_pytest_partition.py emits a
-      # ::warning. The runner copies this file to a per-leg path before pytest
+      # the newest key wins. When nothing restores, modules go to the leg their
+      # path hash picks, every test still runs, and run_pytest_partition.py emits
+      # a ::warning. The runner copies this file to a per-leg path before pytest
       # starts, so nothing writes to the restored file.
       - name: Restore pytest-split durations
         if: startsWith(matrix.partition, 'split-')

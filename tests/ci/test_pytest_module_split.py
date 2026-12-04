@@ -35,6 +35,16 @@ class _PluginManager:
         return None
 
 
+class _Hook:
+    """Records what the plugin reports through ``config.hook.pytest_deselected``."""
+
+    def __init__(self) -> None:
+        self.deselected: list[str] = []
+
+    def pytest_deselected(self, items: list[_Item]) -> None:
+        self.deselected.extend(item.nodeid for item in items)
+
+
 class _Config:
     """The lookups the plugin hooks make on a pytest config."""
 
@@ -53,6 +63,7 @@ class _Config:
         self.stash: dict[pytest.StashKey[Any], Any] = {}
         self.rootpath = rootpath or Path("/repo")
         self.pluginmanager = _PluginManager()
+        self.hook = _Hook()
 
     def getoption(self, name: str) -> int | str | None:
         return self._options[name]
@@ -143,30 +154,92 @@ def test_assign_modules_rejects_fewer_than_one_leg() -> None:
         split.assign_modules({"tests/a.py": 1.0}, 0)
 
 
+def _touch(root: Path, *modules: str) -> None:
+    for module in modules:
+        path = root / module
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+
 def _configured(tmp_path: Path, splits: int, group: int, durations: dict[str, float]) -> _Config:
+    """A configured leg; every module in ``durations`` exists under the root."""
     path = tmp_path / "durations.json"
     path.write_text(json.dumps(durations), encoding="utf-8")
+    _touch(tmp_path, *split.recorded_module_costs(durations))
     config = _Config(splits, group, path, rootpath=tmp_path)
     split.pytest_configure(cast("Config", config))
     return config
 
 
+def _kept_by(configs: list[_Config], path: Path) -> list[int]:
+    return [
+        group
+        for group, config in enumerate(configs, start=1)
+        if not split.pytest_ignore_collect(path, cast("Config", config))
+    ]
+
+
 def test_each_test_file_is_collected_by_exactly_one_leg(tmp_path: Path) -> None:
-    durations = {"tests/a.py::1": 10.0, "tests/b.py::1": 6.0, "tests/gone.py::1": 3.0}
-    files = [tmp_path / "tests" / f"test_{name}.py" for name in "abcdefgh"]
-    files += [tmp_path / "tests" / "a.py", tmp_path / "tests" / "b.py"]
+    durations = {"tests/test_a.py::1": 10.0, "tests/test_b.py::1": 6.0}
+    configs = [_configured(tmp_path, 3, group, durations) for group in (1, 2, 3)]
+    modules = [f"tests/test_{name}.py" for name in "abcdefgh"]
+    helper = tmp_path / "tests" / "helper.py"
+
+    kept = {module: _kept_by(configs, tmp_path / module) for module in modules}
+
+    assert {module: len(legs) for module, legs in kept.items()} == dict.fromkeys(modules, 1)
+    assert _kept_by(configs, helper) == [1, 2, 3], (
+        "a file that is not a test module is never skipped"
+    )
+
+
+def test_a_recorded_module_is_placed_by_the_balance_not_the_hash(tmp_path: Path) -> None:
+    """test_a and test_b hash to legs 2 and 3, but the balance gives them legs 1 and 2."""
+    durations = {"tests/test_a.py::1": 10.0, "tests/test_b.py::1": 6.0}
     configs = [_configured(tmp_path, 3, group, durations) for group in (1, 2, 3)]
 
-    for path in files:
-        kept = [
-            group
-            for group, config in enumerate(configs, start=1)
-            if not split.pytest_ignore_collect(path, cast("Config", config))
-        ]
-        if path.name.startswith("test_"):
-            assert len(kept) == 1, (path.name, kept)
-        else:
-            assert kept == [1, 2, 3], "a file that is not a test module is never skipped"
+    assert split.hashed_leg("tests/test_a.py", 3) != 0
+    assert split.hashed_leg("tests/test_b.py", 3) != 1
+    assert _kept_by(configs, tmp_path / "tests/test_a.py") == [1]
+    assert _kept_by(configs, tmp_path / "tests/test_b.py") == [2]
+
+
+def test_a_recorded_module_whose_file_is_gone_takes_no_share(tmp_path: Path) -> None:
+    path = tmp_path / "durations.json"
+    path.write_text(
+        json.dumps({"tests/test_a.py::1": 10.0, "tests/test_gone.py::1": 99.0}), encoding="utf-8"
+    )
+    _touch(tmp_path, "tests/test_a.py")
+    config = _Config(2, 1, path, rootpath=tmp_path)
+
+    split.pytest_configure(cast("Config", config))
+
+    assert config.stash[split._HOMES_KEY] == {"tests/test_a.py": 0}
+
+
+def test_another_legs_items_are_deselected_and_reported(tmp_path: Path) -> None:
+    """pytest skips pytest_ignore_collect for a path named on the command line."""
+    durations = {"tests/test_a.py::1": 10.0, "tests/test_b.py::1": 6.0}
+    config = _configured(tmp_path, 3, 1, durations)
+    new_leg = split.hashed_leg("tests/test_new.py", 3)
+    items = _items("tests/test_a.py::1", "tests/test_b.py::1", "tests/test_new.py::1")
+
+    split.pytest_collection_modifyitems(cast("Config", config), cast("list[pytest.Item]", items))
+
+    expected_kept = ["tests/test_a.py::1"] + (["tests/test_new.py::1"] if new_leg == 0 else [])
+    expected_out = ["tests/test_b.py::1"] + ([] if new_leg == 0 else ["tests/test_new.py::1"])
+    assert [item.nodeid for item in items] == expected_kept
+    assert config.hook.deselected == expected_out
+
+
+def test_a_leg_that_owns_every_item_reports_nothing_deselected(tmp_path: Path) -> None:
+    config = _configured(tmp_path, 1, 1, {"tests/test_a.py::1": 1.0})
+    items = _items("tests/test_a.py::1", "tests/test_new.py::1")
+
+    split.pytest_collection_modifyitems(cast("Config", config), cast("list[pytest.Item]", items))
+
+    assert len(items) == 2
+    assert config.hook.deselected == []
 
 
 def test_a_directory_outside_the_root_is_left_to_pytest(tmp_path: Path) -> None:
