@@ -1,6 +1,6 @@
-"""``_JUDGE_PATHS`` covers the first-party import closure of the evidence check and runner.
+"""``JUDGE_PATHS`` covers the first-party import closure of the evidence check and runner.
 
-A gated change may not edit the code that judges it. ``_JUDGE_PATHS`` lists that code
+A gated change may not edit the code that judges it. ``JUDGE_PATHS`` lists that code
 by hand, so a new import in a judged module could fall outside the list unseen. These
 tests recompute the closure with ``ast`` from ``check_skill_rewrite_evidence.py`` and
 from the runner ``eval-prompt-change.py``, and fail on any module the list does not cover.
@@ -35,22 +35,35 @@ _JUDGED = "scripts/validation/judged.py"
 # ``sys.path`` order.
 _PATH_STATEMENTS = {
     "scripts/validation/check_skill_rewrite_evidence.py": (
-        "sys.path[:0] = [p for p in (str(_REPO_ROOT), str(_SCRIPT_DIR)) if p not in sys.path]"
+        "sys.path.insert(0, str(Path(__file__).resolve().parent))",
+        "sys.path.insert(0, str(Path(__file__).resolve().parents[2]))",
     ),
-    "scripts/validation/checks_common.py": "sys.path.insert(0, str(_SCRIPT_DIR))",
-    "scripts/validation/skill_rewrite_receipt.py": "sys.path.insert(0, str(_SKILLOPT_SCRIPTS))",
+    "scripts/validation/checks_common.py": ("sys.path.insert(0, str(_SCRIPT_DIR))",),
+    "scripts/validation/skill_rewrite_agent_stats.py": (
+        "sys.path.insert(0, str(_SKILLOPT_SCRIPTS))",
+    ),
+    "scripts/validation/skill_rewrite_case_stats.py": (
+        "sys.path.insert(0, str(_SKILLOPT_SCRIPTS))",
+    ),
+    "scripts/validation/skill_rewrite_receipt.py": ("sys.path.insert(0, str(_SKILLOPT_SCRIPTS))",),
     "scripts/validation/skill_rewrite_skills.py": (
-        "sys.path[:0] = [p for p in (str(_REPO_ROOT),) if p not in sys.path]"
+        "sys.path[:0] = [p for p in (str(_REPO_ROOT),) if p not in sys.path]",
     ),
 }
 # The definitions of the names those statements use, by importer, as ``ast.unparse`` text.
 # A changed definition moves the directory that a listed statement adds to ``sys.path``.
 _PATH_DEFS = {
-    "scripts/validation/check_skill_rewrite_evidence.py": {
-        "_SCRIPT_DIR": "Path(__file__).resolve().parent",
-        "_REPO_ROOT": "_SCRIPT_DIR.parent.parent",
-    },
     "scripts/validation/checks_common.py": {"_SCRIPT_DIR": "Path(__file__).resolve().parent"},
+    "scripts/validation/skill_rewrite_agent_stats.py": {
+        "_SKILLOPT_SCRIPTS": (
+            "Path(__file__).resolve().parents[2] / 'src/claude/skills/skillopt/scripts'"
+        ),
+    },
+    "scripts/validation/skill_rewrite_case_stats.py": {
+        "_SKILLOPT_SCRIPTS": (
+            "Path(__file__).resolve().parents[2] / 'src/claude/skills/skillopt/scripts'"
+        ),
+    },
     "scripts/validation/skill_rewrite_receipt.py": {
         "_SKILLOPT_SCRIPTS": (
             "Path(__file__).resolve().parents[2] / 'src/claude/skills/skillopt/scripts'"
@@ -93,7 +106,7 @@ def _bad_path_change(importer: str, node: ast.AST) -> bool:
     """Tell whether *node* is a ``sys.path`` change that ``_PATH_STATEMENTS`` does not list.
 
     Returns:
-        True when the change is not the listed statement of *importer*.
+        True when the change is not a listed statement of *importer*.
     """
     if isinstance(node, ast.Call):
         changes = ast.unparse(node.func) in _PATH_CALLS
@@ -102,7 +115,7 @@ def _bad_path_change(importer: str, node: ast.AST) -> bool:
         changes = any(ast.unparse(t).startswith("sys.path") for t in targets)
     else:
         changes = False
-    return changes and ast.unparse(node) != _PATH_STATEMENTS.get(importer)
+    return changes and ast.unparse(node) not in _PATH_STATEMENTS.get(importer, ())
 
 
 def _bound_names(node: ast.AST) -> set[str]:
@@ -274,7 +287,7 @@ def import_closure(repo: Path, root: str) -> set[str]:
 
 
 def uncovered(closure: set[str], judge_paths: tuple[str, ...]) -> list[str]:
-    """Find the closure files that no ``_JUDGE_PATHS`` entry matches, by the check's prefix rule.
+    """Find the closure files that no ``JUDGE_PATHS`` entry matches, by the check's prefix rule.
 
     Returns:
         The sorted paths that no entry covers.
@@ -296,10 +309,18 @@ def _judged(tmp_path: Path, source: str, name: str = "judged.py") -> Path:
 
 @pytest.mark.parametrize("root", [_CHECK, _RUNNER])
 def test_judge_paths_cover_every_imported_module(root: str) -> None:
-    # The runner is excluded: it is not in _JUDGE_PATHS. The check script stays covered.
+    # The runner is excluded: it is not in JUDGE_PATHS. The check script stays covered.
     closure = import_closure(_REPO_ROOT, root) - {_RUNNER}
-    # vars() reads the private tuple on purpose: it avoids SLF001 and a public alias in the check.
-    _expect(uncovered(closure, vars(checker)["_JUDGE_PATHS"]), [])
+    _expect(uncovered(closure, checker.JUDGE_PATHS), [])
+
+
+def test_a_module_added_to_the_skillopt_import_directory_is_frozen() -> None:
+    """The stats modules put that directory on sys.path ahead of this one (CWE-427).
+
+    A same-named file there would replace a gate module, so the whole directory is a judge path.
+    """
+    shadow = {"src/claude/skills/skillopt/scripts/skill_rewrite_case_stats.py"}
+    _expect(uncovered(shadow, checker.JUDGE_PATHS), [])
 
 
 def test_closure_reaches_the_known_deep_imports() -> None:

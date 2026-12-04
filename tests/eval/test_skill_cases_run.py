@@ -1,4 +1,8 @@
-"""`evals/skills/run.py` builds its scratch root through the skillopt adapter."""
+"""`evals/skills/run.py`: the scratch root, the `--publish*` refusal, and the ledger path.
+
+The runner builds its scratch root through the skillopt adapter, refuses any host argument
+that starts with `--publish`, and writes the cost line to the ledger path it is given.
+"""
 
 from __future__ import annotations
 
@@ -149,3 +153,107 @@ def test_a_timeout_logs_the_ceiling_when_the_result_file_cannot_move(
     reported = all(s in captured.err for s in ("cannot set aside", "cannot write"))
     if not reported or "exit=timeout" not in captured.out:
         pytest.fail(f"stderr {captured.err!r}, stdout {captured.out!r}")
+
+
+# `--publish*` host flags and the ledger path.
+def _command(extra: list[str]) -> list[str]:
+    return run.build_command(
+        Path("root"), Path("out"), max_cost=1.0, judge_model="haiku", extra=extra
+    )
+
+
+@pytest.mark.parametrize(
+    "flag",
+    ["--publish", "--publish-report", "--publish=true", "--publish-report=x", "--publishing"],
+)
+def test_a_host_argument_that_starts_with_publish_is_refused(flag: str) -> None:
+    with pytest.raises(ValueError, match="--publish"):
+        _command(["--runs", "1", flag])
+
+
+@pytest.mark.parametrize("extra", [[], ["--runs", "1"], ["--no-publish"], ["--case", "publish"]])
+def test_other_host_arguments_pass_and_the_command_keeps_no_publish(extra: list[str]) -> None:
+    command = _command(extra)
+    if "--no-publish" not in command:
+        pytest.fail(f"--no-publish missing from {command}")
+    if command[-len(extra) :] != extra and extra:
+        pytest.fail(f"extra arguments {extra} were not forwarded in {command}")
+
+
+def _stub_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_run(_cmd: list[str], **_kwargs: bool | float | str) -> SimpleNamespace:
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    real = run.subprocess
+    fake = SimpleNamespace(
+        run=fake_run, TimeoutExpired=real.TimeoutExpired, CompletedProcess=real.CompletedProcess
+    )
+    monkeypatch.setattr(run, "subprocess", fake)
+
+
+def _argv(tmp_path: Path) -> list[str]:
+    cost = ["--max-cost-usd", "1.00", "--judge-model", "haiku"]
+    return ["--out", str(tmp_path / "work"), *cost, "--stage", "0", "--kind", "trust"]
+
+
+def _build(_repo: Path, out: Path, only: list[str] | None = None) -> Path:
+    if only is not None:
+        pytest.fail(f"the runner passed --only {only} although the argv names none")
+    root = out / "root"
+    root.mkdir(parents=True)
+    return root
+
+
+def test_a_ledger_argument_receives_the_cost_line_and_the_default_stays_unwritten(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    default = tmp_path / "default.jsonl"
+    given = tmp_path / "given.jsonl"
+    monkeypatch.setattr(run, "LEDGER", default)
+    _stub_host(monkeypatch)
+    code, reason = run.run_pass(_argv(tmp_path), build=_build, ledger=given)
+    if (code, reason) != (0, None):
+        pytest.fail(f"exit {code}, reason {reason!r}, expected 0 and None")
+    if default.exists():
+        pytest.fail("the default ledger was written although a ledger path was passed")
+    lines = given.read_text(encoding="utf-8").splitlines()
+    if len(lines) != 1 or json.loads(lines[0])["cumulative_usd"] != pytest.approx(1.0):
+        pytest.fail(f"ledger lines {lines}, expected one line with cumulative_usd 1.0")
+
+
+def test_without_a_ledger_argument_the_module_default_is_read_at_call_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    default = tmp_path / "default.jsonl"
+    monkeypatch.setattr(run, "LEDGER", default)
+    _stub_host(monkeypatch)
+    code, _ = run.run_pass(_argv(tmp_path), build=_build)
+    if code != 0 or len(default.read_text(encoding="utf-8").splitlines()) != 1:
+        pytest.fail(f"exit {code}; expected one line in the patched default ledger")
+
+
+def test_the_shipped_default_ledger_is_still_the_skills_ledger() -> None:
+    if run.LEDGER != REPO / "evals/skills/ledger.jsonl":
+        pytest.fail(f"default ledger {run.LEDGER}, expected evals/skills/ledger.jsonl")
+
+
+@pytest.mark.parametrize(
+    "payload", [b"not json", b'{"cases": "\xff"}', b'{"cases": ["x"]}', b"[]"], ids=str
+)
+def test_an_unusable_result_file_exits_3_and_logs_the_ceiling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: bytes
+) -> None:
+    """A result that is not UTF-8, not JSON, or of the wrong shape is a host failure."""
+
+    def fake_host(_cmd: list[str], out: Path, _label: str) -> tuple[SimpleNamespace, None]:
+        (out / "result.json").write_bytes(payload)
+        return SimpleNamespace(returncode=0, stdout="", stderr=""), None
+
+    ledger = tmp_path / "unusable.jsonl"
+    monkeypatch.setattr(run, "_run_host", fake_host)
+    outcome = run.run_pass(_argv(tmp_path), build=_build, ledger=ledger)
+    entries = [json.loads(x) for x in ledger.read_text(encoding="utf-8").splitlines()]
+    if outcome != (3, None) or [e["cost_usd"] for e in entries] != [pytest.approx(1.0)]:
+        pytest.fail(
+            f"outcome {outcome}, ledger {entries}; expected exit 3 and one 1.0 ceiling line"
+        )

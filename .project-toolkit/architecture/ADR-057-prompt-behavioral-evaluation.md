@@ -1,7 +1,7 @@
 ---
 id: ADR-057
 status: accepted
-date: 2026-12-01
+date: 2026-12-02
 decision-makers: [architect, user]
 supersedes: []
 superseded-by: null
@@ -493,6 +493,7 @@ Residual limits, stated so no reader assumes more: the trust checks bound noise 
 - [Issue #1686](https://github.com/rjmurillo/ai-agents/issues/1686): Stop-condition fix that proved behavioral evals catch regressions structural tests miss
 - [Issue #1688](https://github.com/rjmurillo/ai-agents/issues/1688): Source issue requesting this methodology formalization
 - [Amendment 2026-12-01 (agent corpus migration)](../analysis/ADR-057-amendment-2026-12-01-agent-corpus-migration.md): `claude plugin eval` runs agent cases; the owner decisions of 2026-12-01 and the PR A1, A2, and A3 contract. Its text moved out of this record to keep it under the 500-line cap.
+- [Amendment 2026-12-02 (agent evidence safety and provenance)](../analysis/ADR-057-amendment-2026-12-02-agent-evidence-safety.md): revised agent-only refusal scoring and evidence requirements for PR A2.
 - [`.project-toolkit/testing/prompt-eval-methodology.md`](/.project-toolkit/testing/prompt-eval-methodology.md): Detailed methodology document (source material for this ADR)
 - [`.project-toolkit/security/benchmarks/test_agent_review_quality.py`](/.project-toolkit/security/benchmarks/test_agent_review_quality.py): Scenario-based test template
 - [`.agents/steering/testing-approach.md`](/.agents/steering/testing-approach.md): Pester testing conventions with cross-reference to behavioral evals

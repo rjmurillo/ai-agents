@@ -117,16 +117,16 @@ Checked against the working tree on 2026-12-01, branch `t3/agent-corpus-plugin-e
 | # | Claim | Kind | Check | Result |
 |---|---|---|---|---|
 | 1 | The spec defers agent corpora with the trigger "after C2 shows the noise floor on skills". | quote | `sed -n 352p .project-toolkit/specs/SPEC-plugin-eval-migration.md` | Line 352 holds the Deferred item with that trigger. VERIFIED |
-| 2 | `_JUDGE_PATHS` starts at `check_skill_rewrite_evidence.py:248`. | path | `sed -n 248p scripts/validation/check_skill_rewrite_evidence.py` | `_JUDGE_PATHS = (`. VERIFIED |
+| 2 | `JUDGE_PATHS` starts at `check_skill_rewrite_evidence.py:268`. | path | `sed -n 268p scripts/validation/check_skill_rewrite_evidence.py` | `JUDGE_PATHS = (`. VERIFIED (line 266 on 2026-12-02; re-read at line 268 on 2026-12-03) |
 | 3 | 119 cases for 11 agents at 53e65aae06. | count | `git ls-tree -r --name-only 53e65aae06 evals/agents`, count `verdict-*/prompt.md` and distinct agents | 119 cases, 11 agents. VERIFIED |
 | 4 | 5 agents are under 8 cases: code-simplifier 2, pr-test-analyzer 2, silent-failure-hunter 3, analyst 4, architect 5. | count | same listing, per agent | 2, 2, 3, 4, 5. VERIFIED |
 | 5 | The 14 source files moved to `evals/_archive/agent-scenarios-v1/`, none left in `tests/evals/`. | count | `git ls-tree` of both directories at 53e65aae06 | 14 archived, 0 left. VERIFIED |
 | 6 | `tests/agent_cases.py` exists. | path | `git cat-file -t 53e65aae06:tests/agent_cases.py` | blob. VERIFIED |
 | 7 | `convert_agent_scenarios.py --check` reads the archive and passes. | behavior | `uv run python scripts/eval/convert_agent_scenarios.py --check` | exit 0, "119 cases match". VERIFIED |
-| 8 | `MIN_GATED = 8` and `MIN_CARRIED = 6` at `skill_rewrite_receipt.py:61-62`. | quote | `sed -n 61,62p scripts/validation/skill_rewrite_receipt.py` | Both present. VERIFIED |
+| 8 | `MIN_GATED = 8` and `MIN_CARRIED = 6` at `skill_rewrite_receipt.py:61-62`. | quote | `sed -n 61,62p scripts/validation/skill_rewrite_receipt.py` | Both present at lines 61-62 on 2026-12-03. VERIFIED |
 | 9 | The receipt has `skill_tree_sha256`, `prompt_surface_sha256`, and `skill` fields. | path | `grep -n` in `_skillopt_evidence_receipt.py` | Lines 7, 8, 33. VERIFIED |
 | 10 | The PR A1 trust passes are in `evals/skills/ledger.jsonl`. | count | `grep -c '"skill": "agent:' evals/skills/ledger.jsonl` | 4 lines. VERIFIED |
-| 11 | An `--agent` pass does not prove the host selected the agent. | quote | `sed -n 20,21p evals/agents/run.py` | Docstring states it. VERIFIED |
+| 11 | An `--agent` pass does not prove the host selected the agent. | quote | `sed -n 27,28p evals/agents/run.py` | Docstring states it at lines 27-28 on 2026-12-03. VERIFIED |
 | 12 | The read covers the case tree whose `git ls-files -s` listing hashes to f6e77b271c, unchanged since 01684fd8cf. | behavior | `git ls-files -s evals/agents \| grep -v /_trust/ \| git hash-object --stdin`; `git diff --stat 01684fd8cf HEAD -- evals/agents` | f6e77b271cc3858ba104f4e968618897e7a5e3b5, empty diff. VERIFIED |
 | 13 | PR A2 and PR A3 code (`--agent-file`, agent gate, no-agent staging, `evals/agents/ledger.jsonl`). | behavior | none | Not written. NOT RUN, stated as a decision with its PR |
 | 14 | Only the 14 verdict source files in `SOURCES` (`scripts/eval/convert_agent_scenarios.py:35`) are the agent corpus. | absence | `git grep -l neutral-editor` | `tests/evals/agents/neutral-editor.md` is a recurrence-ablation fixture read by `tests/test_recurrence_ablation_contract.py`, not a verdict source. VERIFIED |
@@ -147,4 +147,15 @@ Round 2 revision, 2026-12-01 (after round 2 of `.project-toolkit/critique/ADR-05
 
 | # | Claim | Kind | Check | Result |
 |---|---|---|---|---|
-| 20 | The runner copies the whole agent tree into the staged root (`evals/agents/run.py:140`), and no tracked file under an agent tree is outside the 464 bound paths at 53e65aae06. | behavior, count | read `evals/agents/run.py:133-143`; `git ls-files evals/agents` filtered to agent trees, minus the 464-path pattern, counted | `shutil.copytree(source, cases / agent)` at line 140 (139 at 53e65aae06); 0 extra files. VERIFIED |
+| 20 | The runner copies the whole agent tree into the staged root (`evals/agents/run.py:155`), and no tracked file under an agent tree is outside the 464 bound paths at 53e65aae06. | behavior, count | read `evals/agents/run.py:151-156`; `git ls-files evals/agents` filtered to agent trees, minus the 464-path pattern, counted | `shutil.copytree(source, cases / agent)` at line 155 on 2026-12-03 (163 earlier that day, 157 on 2026-12-02, 139 at 53e65aae06); 0 extra files. VERIFIED |
+
+## Amendment 2026-12-02 (agent evidence safety and provenance)
+
+| Claim | Kind | Check | Result |
+|---|---|---|---|
+| The existing amendment retains schema 2 and the hand-built aggregate limit. | behavior | Read item 3 of the 2026-12-01 amendment and the 2026-11-28 item 6 in ADR-057. | VERIFIED. Both provisions are explicit. |
+| The November 28 amendment counts refusals as failures. | quote | Read the run-classes paragraph in the 2026-11-28 amendment, item 3. | VERIFIED. The text says a refusal counts as failed on both sides. |
+| A2 review at `8d1fe7ab92` (2026-12-02) reports model identity, stored classification, and trust/gate scoring gaps. | behavior | Read the independent specification review result in the A2 session. | VERIFIED, review findings, not a claim that any change has passed. |
+| The owner approved the expanded scope and revised refusal policy on 2026-12-02. | behavior | Owner answers to decisions D1 and D2 in the A2 session. | VERIFIED, user-stated decision. |
+
+The new Decision items specify intended behavior, not current implementation claims.

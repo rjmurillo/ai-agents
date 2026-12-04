@@ -4,12 +4,9 @@ The receipt holds hashes, scores, and trust results. It never holds trace text.
 `aggregate_sha256` binds the raw `aggregate-result.json` stored beside it, so the
 repository gate can recompute the headline and the flips from the stored files.
 
-Fields (all required): `schema` (2), `skill`, `prompt_surface_sha256` (SKILL.md and
-references/), `skill_tree_sha256` (every tracked file in the skill directory, scripts
-included: a plugin eval session runs them), `cases_sha256` (the manifest
-`corpus_sha256`), `split_fingerprint`, `base_commit`, `claude_version`,
-`served_model`, `served_model_verified`, `ablation`, `runs`, `aggregate_sha256`,
-`gate`, `trust`, `cost_usd`, `judge_model`, `pass_kind`.
+`REQUIRED_FIELDS` defines the schema. The skill surface covers SKILL.md and
+references/. The tree covers all tracked files, including scripts that run in a
+plugin eval session. `cases_sha256` binds the manifest `corpus_sha256`.
 
 First-pass rule (ADR-127 decision 9, carried over): the first whole-corpus candidate
 pass after the frozen baseline for one skill tree sets the verdict. A later pass of
@@ -26,6 +23,9 @@ from pathlib import Path
 from typing import Any
 
 from _skillopt_patching import SkillOptError
+
+Json = Any
+JsonDict = dict[str, Any]
 
 RECEIPT_SCHEMA = 2
 MAX_FIRST_PASSES = 3
@@ -44,8 +44,8 @@ def canonical_sha256(value: Any) -> str:
 
 
 def normalize_aggregate(
-    result: dict[str, Any], trace_root: Path | None = None, redact: Any = None
-) -> dict[str, Any]:
+    result: JsonDict, trace_root: Path | None = None, redact: Any = None
+) -> JsonDict:
     """Copy a host result with repository-relative `tracePath`s and redacted free text.
 
     `redact` is a callable str -> str that the repository passes (its secret
@@ -73,21 +73,21 @@ def normalize_aggregate(
     return out
 
 
-def _files(directory: Path) -> list[Path]:
+def tracked_files(directory: Path, *, tracked_only: bool = False) -> list[Path]:
     try:
         listed = subprocess.run(
             ["git", "ls-files", "-z", "--", "."],
             cwd=directory, capture_output=True, check=True, timeout=30,
         ).stdout.decode("utf-8")  # fmt: skip
-        names = [n for n in listed.split("\0") if n]
-        if names:
-            return sorted(directory / n for n in names)
+        if listed or tracked_only:
+            return sorted(directory / n for n in listed.split("\0") if n)
     except (OSError, subprocess.SubprocessError):
-        pass
+        if tracked_only:
+            return []  # The caller rejects an agent absent from the tracked list.
     return sorted(p for p in directory.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
 
 
-def _digest(directory: Path, files: list[Path]) -> str:
+def digest_files(directory: Path, files: list[Path]) -> str:
     pairs = [
         [p.relative_to(directory).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest()]
         for p in files
@@ -98,20 +98,17 @@ def _digest(directory: Path, files: list[Path]) -> str:
 
 def skill_tree_sha256(skill_dir: Path) -> str:
     """Hash every tracked file of the skill directory, scripts included."""
-    return _digest(skill_dir, _files(skill_dir))
+    return digest_files(skill_dir, tracked_files(skill_dir))
 
 
 def prompt_surface_sha256(skill_dir: Path) -> str:
     """Hash SKILL.md and references/ only: the prose a model reads."""
-    files = []
-    for path in _files(skill_dir):
-        parts = path.relative_to(skill_dir).parts
-        if parts == ("SKILL.md",) or parts[0] == "references":
-            files.append(path)
-    return _digest(skill_dir, files)
+    root, refs = skill_dir / "SKILL.md", skill_dir / "references"
+    files = [p for p in tracked_files(skill_dir) if p == root or p.is_relative_to(refs)]
+    return digest_files(skill_dir, files)
 
 
-def build_receipt(fields: dict[str, Any]) -> dict[str, Any]:
+def build_receipt(fields: JsonDict) -> JsonDict:
     """Validate and return a receipt. Missing or mistyped fields raise SkillOptError."""
     check_receipt_shape(fields)
     return {key: fields[key] for key in REQUIRED_FIELDS}
@@ -138,7 +135,7 @@ def check_receipt_shape(receipt: Any) -> None:
     _check_receipt_values(receipt)
 
 
-def _check_receipt_values(receipt: dict[str, Any]) -> None:
+def _check_receipt_values(receipt: JsonDict) -> None:
     if not isinstance(receipt["served_model_verified"], bool):
         raise SkillOptError("receipt served_model_verified must be a boolean")
     if receipt["pass_kind"] not in ("baseline", "trust", "candidate"):
@@ -150,7 +147,7 @@ def _check_receipt_values(receipt: dict[str, Any]) -> None:
             raise SkillOptError(f"receipt {key} must be an object")
 
 
-def check_receipt(receipt: Any, aggregate: dict[str, Any]) -> list[str]:
+def check_receipt(receipt: Json, aggregate: JsonDict) -> list[str]:
     """Shape check plus binding to the stored aggregate. Returns refusal reasons."""
     check_receipt_shape(receipt)
     reasons = []
@@ -163,7 +160,7 @@ def check_receipt(receipt: Any, aggregate: dict[str, Any]) -> list[str]:
     return reasons
 
 
-def verdict_pass(history: list[dict[str, Any]]) -> dict[str, Any]:
+def verdict_pass(history: list[JsonDict]) -> JsonDict:
     """Pick the verdict pass for each skill tree from receipt summaries.
 
     `history` is ordered, oldest first. Each entry carries `skill_tree_sha256`,
@@ -171,8 +168,8 @@ def verdict_pass(history: list[dict[str, Any]]) -> dict[str, Any]:
     candidate passes count. The first per tree is the verdict; later ones are
     diagnostic. Three distinct trees with first passes means the owner decides.
     """
-    first: dict[str, dict[str, Any]] = {}
-    diagnostic: list[dict[str, Any]] = []
+    first: dict[str, JsonDict] = {}
+    diagnostic: list[JsonDict] = []
     for entry in history:
         if entry.get("pass_kind") != "candidate" or not entry.get("whole_corpus"):
             continue

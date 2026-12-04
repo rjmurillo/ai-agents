@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
 import _skillopt_trust as tr
 import pytest
+import skillopt
 from plugin_eval_helpers import case, grader, mixed_runs, passing_runs, result, run, write_trace
 from skillopt import SkillOptError
 
@@ -71,6 +73,35 @@ class TestHeadline:
         res = result([case("a", passing_runs(1))])
         res["aggregates"] = {}
         assert not tr.headline_check(res)["ok"]
+
+
+def test_regression_floor_cli_counts_the_whole_gated_corpus(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sample, manifest = tmp_path / "sample.json", tmp_path / "manifest.json"
+    fractions = {"c1": (3, 0), "c2": (3, 0), "advisory": (3, 0)}
+    gated = ["c1", "c2"]
+    sample.write_text(json.dumps(_sample(fractions)), encoding="utf-8")
+    manifest.write_text(
+        json.dumps({"tasks": {c: {"gated": c in gated} for c in fractions}}), encoding="utf-8"
+    )
+    args = [
+        "trust",
+        "floor",
+        "--manifest",
+        str(manifest),
+        "--sample-a",
+        str(sample),
+        "--sample-b",
+        str(sample),
+    ]
+    if skillopt.main(args) != 1:
+        pytest.fail("hillclimb needs a selection split")
+    capsys.readouterr()
+    code = skillopt.main([*args, "--regression-only"])
+    report = json.loads(capsys.readouterr().out)
+    if code != 0 or report["m"] != len(gated) or report["floor"] != 1 / len(gated):
+        pytest.fail(f"unexpected regression floor: {report}")
 
 
 class TestNoiseFloor:
