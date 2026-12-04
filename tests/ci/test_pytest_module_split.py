@@ -207,16 +207,17 @@ def test_a_recorded_module_is_placed_by_the_balance_not_the_hash(tmp_path: Path)
 
 
 def test_a_recorded_module_whose_file_is_gone_takes_no_share(tmp_path: Path) -> None:
+    """Counted, the 99s ghost would take leg 1 and push test_a to leg 2."""
     path = tmp_path / "durations.json"
     path.write_text(
         json.dumps({"tests/test_a.py::1": 10.0, "tests/test_gone.py::1": 99.0}), encoding="utf-8"
     )
     _touch(tmp_path, "tests/test_a.py")
-    config = _Config(2, 1, path, rootpath=tmp_path)
+    configs = [_Config(2, group, path, rootpath=tmp_path) for group in (1, 2)]
+    for config in configs:
+        split.pytest_configure(cast("Config", config))
 
-    split.pytest_configure(cast("Config", config))
-
-    assert config.stash[split._HOMES_KEY] == {"tests/test_a.py": 0}
+    assert _kept_by(configs, tmp_path / "tests/test_a.py") == [1]
 
 
 def test_another_legs_items_are_deselected_and_reported(tmp_path: Path) -> None:
