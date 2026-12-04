@@ -13,7 +13,7 @@ review-by: 2027-03-01
 
 ## Status
 
-Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01, after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5.
+Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01, after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. The next review is due by 2027-03-01 (`review-by`). Owner acceptance of this record is the durable approval record for the CutList in Decision 5.
 
 ## Context
 
@@ -134,7 +134,7 @@ The #7953 body states a security line: a `/review` `security` axis PASS from an 
 
 #7954 changed Hermes pack contents. Its body states that "the ADR-115 Decision 6 owner decision is not recorded in this PR".
 
-#7919 flags that its fold partly reverses ADR-063, which `memory/SKILL.md` cites. This record does not amend ADR-063. The owner decides whether an amendment is needed.
+#7919 flags that its fold partly reverses ADR-063, which `src/claude/skills/memory/SKILL.md` cites. This record does not amend ADR-063. The owner decides whether an amendment is needed.
 
 Shorten batches (Disposition shorten, owner direction of 2026-11-29 in each body: "Shorten in eval-gated batches"):
 
@@ -160,13 +160,13 @@ The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4
 
 Details:
 
-1. **Retire `windows-image-updater` and `pipeline-validator`.** PR #7628 (`08c7906db2`, 2026-11-26) moved both into the Hermes pack `azure-devops`. Their only Hermes pack is `src/hermes/project-toolkit-azure-devops/`, which holds exactly these two skills at `5523943d45` (2026-12-01) (`templates/platforms/hermes.yaml:80-82`). The pack goes away with them. The release-notes line says "none" for the replacement. Usage evidence for the two skills is not recorded in this record. The spec failure-mode list prefers move-to-pack before retire when usage exists. The move-to-pack already happened on Hermes, and the owner chose retire.
+1. **Retire `windows-image-updater` and `pipeline-validator`.** PR #7628 (`08c7906db2`, 2026-11-26) moved both into the Hermes pack `azure-devops`. Their only Hermes pack is `src/hermes/project-toolkit-azure-devops/`, which holds exactly these two skills at `5523943d45` (2026-12-01) (`templates/platforms/hermes.yaml:80-82` at `a7964b6809` <!-- citation-freshness: ignore -- the retire PR removes these lines; the citation pins the merge commit -->). The pack goes away with them. The release-notes line says "none" for the replacement. Usage evidence for the two skills is not recorded in this record. The spec failure-mode list prefers move-to-pack before retire when usage exists. The move-to-pack already happened on Hermes, and the owner chose retire.
 2. **PR workflow family.** The family becomes two skills. `pr` handles one PR. `pr-autofix` handles many PRs. `pr-review` already folded into `pr-comment-responder` in #7959. The skill `pr` does not exist in `src/claude/skills` at `5523943d45` (2026-12-01), so the fold creates it. `pr-autofix` exists there.
 3. **Six niche skills.** The owner chose keep. Each stays in the catalog at its current listing cost.
 
 ### 6. Effect on the proposed ADR-115 amendment (issue #7591)
 
-ADR-115 line 31 states a proposed amendment of 2026-11-25 for issue #7591, "not in force". Issue #7591 is open at 2026-12-01 ("task(hermes): decide delivery pack capacity and Azure DevOps migration"). The proposed layout names an `azure-devops` pack at ADR-115 line 128. Lines 137, 138, 140, 207, and 209 also name it. The pack is not an accepted part of ADR-115. It ships in `templates/platforms/hermes.yaml:80-82` since #7628. #7628 added the `azure-devops` pack before the owner ruled on #7591; ADR-115 line 31 still states the four-pack table.
+ADR-115 line 31 states a proposed amendment of 2026-11-25 for issue #7591, "not in force". Issue #7591 is open at 2026-12-01 ("task(hermes): decide delivery pack capacity and Azure DevOps migration"). The proposed layout names an `azure-devops` pack at ADR-115 line 128. Lines 137, 138, 140, 207, and 209 also name it. The pack is not an accepted part of ADR-115. It ships in `templates/platforms/hermes.yaml:80-82` at `a7964b6809` <!-- citation-freshness: ignore -- the retire PR removes these lines; the citation pins the merge commit --> since #7628. #7628 added the `azure-devops` pack before the owner ruled on #7591; ADR-115 line 31 still states the four-pack table.
 
 The retire in Decision 5 removes that pack from `templates/platforms/hermes.yaml`. It also withdraws that one pack from the #7591 proposal. The owner rules on the rest of #7591. This record does not amend accepted ADR-115, and it does not edit ADR-115.
 
@@ -265,7 +265,7 @@ Each cut removes a skill name that a consumer may type. The eval gate lowers the
 - ADR-110: capability ownership DAG (Decision 7).
 - ADR-115: native plugin support per host. Decision 6 of this record states its effect on the proposed amendment for issue #7591. Accepted ADR-115 is unchanged.
 - ADR-127: workflow skills are script drivers (Decision 7).
-- ADR-063: cited by `memory/SKILL.md`, flagged by PR #7919 as partly reversed. Not amended here.
+- ADR-063: cited by `src/claude/skills/memory/SKILL.md`, flagged by PR #7919 as partly reversed. Not amended here.
 
 ## References
 
