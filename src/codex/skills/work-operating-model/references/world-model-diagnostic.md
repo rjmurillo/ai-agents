@@ -26,7 +26,7 @@ This diagnostic answers five questions:
 
 ## When to Use
 
-**Use this skill when:**
+**Use the diagnostic when:**
 
 - A team is choosing knowledge infrastructure (vector DB, ontology, telemetry pipeline) and needs to validate paradigm fit before investing.
 - An organization is adopting agent-driven workflows and needs to know where automated judgment is safe.
@@ -284,7 +284,7 @@ If the user prefers files on disk for working notes, use a repo-relative path un
 
 Companion skills (when present in this repo):
 
-- The five-layer interview in this skill's `SKILL.md`. Use it after the diagnostic to map the internal operating model.
+- The five-layer interview in this skill's parent `SKILL.md`. Use it after the diagnostic to map the internal operating model.
 - `panning-for-gold`. If the diagnostic surfaces unstructured brain dumps, extract threads before retrieval design.
 - `codebase-documenter`. For an engineering-org variant, follow the diagnostic with a documentation pass.
 

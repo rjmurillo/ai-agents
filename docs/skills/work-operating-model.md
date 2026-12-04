@@ -145,7 +145,7 @@ When cues conflict, the skill weighs highest-fidelity signal first, then the cos
 
 #### Persistence
 
-Unless you decline, the diagnostic saves three entries to repository memory, keyed by company slug: `diagnostic-{company-slug}-intake`, `diagnostic-{company-slug}-boundary`, and `diagnostic-{company-slug}-assessment`. If you prefer files, it writes date-prefixed notes under `.project-toolkit/analysis/diagnostics/{company-slug}/`.
+Unless you decline, the diagnostic saves three entries to repository memory, keyed by company slug: `diagnostic-{company-slug}-intake`, `diagnostic-{company-slug}-boundary`, and `diagnostic-{company-slug}-assessment`. If you prefer files, it writes date-prefixed notes under the project's `analysis/diagnostics/{company-slug}/` folder.
 
 > [!NOTE]
 > Serena memory writes go to the checkout where the Serena server started. From a linked worktree, the skill does not write memory. It returns the content to the parent session instead.

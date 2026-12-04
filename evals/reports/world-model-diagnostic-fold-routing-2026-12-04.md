@@ -5,7 +5,7 @@ PR #8012 folds `world-model-diagnostic` into `work-operating-model`. ADR-131 Dec
 ## Method
 
 - Harness: `evals/skill-description-routing/route_cli.py`, one `claude --print` run per query and arm, `Skill` the only tool.
-- Before arm: every skill frontmatter at `origin/main` `d536ad6c4` (105 skills, includes `world-model-diagnostic`). After arm: PR head tree (104 skills, `work-operating-model` description names the diagnostic).
+- Before arm: every skill frontmatter at `origin/main` `d536ad6c4` (105 skills, includes `world-model-diagnostic`). After arm: PR head tree at `3f0a80b68` (104 skills, `work-operating-model` description names the diagnostic).
 - Queries: the 3 `work-operating-model:diagnostic-*` rows (the three removed `world-model-diagnostic:*` queries, retargeted), the 3 original `work-operating-model` rows, and the 6 `autoplan` and `analyze` rows as neighbor controls. 12 queries, 2 arms, 4 runs (2 models x 2 caps), 96 rows.
 - Models: `claude-sonnet-5-5`, `claude-opus-5-5`. Every row's `served` equals the requested model. Error rows: 0.
 - Caps: host default, and `--char-budget 80000`.
@@ -24,7 +24,11 @@ The one missed control in each run is `autoplan:verbatim`, which picked no skill
 
 Pass condition: after rate is no worse than baseline minus the margin. Baseline 3 of 3, after 3 of 3, at both caps and both models. The registered margin is not set (ADR-131 Decision 2 item 2), and the result needs none.
 
-An earlier run with the description unchanged scored 1 of 3, 0 of 3, 1 of 3, 1 of 3 on the after arm. Picks went to `autoplan`, `analyze`, and `ai-agents-diagnostics-toolkit`. The description now names the diagnostic and its AI readiness use, 185 characters, under the 200 cap. `scripts/skill_description_budget.json` is unchanged.
+An earlier run with the description unchanged scored 1 of 3, 0 of 3, 1 of 3, 1 of 3 on the after arm. The rows are in `first-run/`, in the order sonnet default, sonnet 80000, opus default, opus 80000, from the same harness with the PR description unchanged. Picks went to `autoplan` (opus), `analyze` (sonnet), and `ai-agents-diagnostics-toolkit`. The description now names the diagnostic and its AI readiness use, 185 characters, under the 200 cap. `scripts/skill_description_budget.json` is unchanged.
+
+## Held-out queries
+
+The description was edited after the first run, then scored on the same 3 diagnostic queries. Those 3 can therefore favor the after arm. Three more queries (`held-out/queries.json`) were written after the description froze. Baseline: 3 of 3 to `world-model-diagnostic` in all 4 runs. After arm: 3 of 3, 3 of 3, 3 of 3, and 2 of 3 to `work-operating-model`. The one miss is `diagnostic-heldout-2` in the sonnet 80000 run, picked `analyze`. Held-out total 11 of 12 against a baseline of 12 of 12. The description was not tuned further. ADR-131 sets no margin, so the owner decides whether one miss in 12 is within it.
 
 ## Cost
 
@@ -32,6 +36,6 @@ Run seconds (sum of rows): sonnet default 72, sonnet 80000 70, opus default 93, 
 
 ## Limits
 
-- Not run: Copilot CLI arm (ADR-131 REQ-7). The harness drives Claude Code only.
-- The skills-shown-with-description versus name-only split is not computed. Every row reports `listed` of 122 or 123 entries.
+- Not run: Copilot CLI arm (ADR-131 REQ-7). `route_cli.py` starts `claude --print`, and the repository holds no Copilot CLI routing harness.
+- The skills-shown-with-description versus name-only split (REQ-5) is not computed. `route_cli.py` records only `listed`, the entry count (122 or 123 in every row), not which skills show a description. The 105 and 104 skill counts in the arms and the `listed` counts are not reconciled.
 - 3 queries per skill is a small sample.

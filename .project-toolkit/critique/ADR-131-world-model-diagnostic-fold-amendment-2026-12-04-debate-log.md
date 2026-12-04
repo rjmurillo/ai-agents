@@ -25,6 +25,10 @@
 - Context stated a fixed count of CutList entries. It now points to the amendment.
 - The amendment gave the first-run order and the scope of the sample size, and states that the fold PR adds the notice lines.
 
+### Post-review changes (same invocation, 2026-12-04)
+
+A later `/review` pass (14 axes) raised held-out-query bias, missing first-run rows, a rollback note, and the circular "admitted at merge" wording. The ADR row and amendment now carry the held-out result, the first-run rows are committed, and the rollback path is stated. These edits changed no decision and no status.
+
 ### Agent Positions
 
 - **Architect**: accept with P1 fixes (contradiction in detail 2, missing REQ-5 and REQ-7 disclosure, "after that date" wording).
