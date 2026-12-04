@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from itertools import starmap
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from scripts.validation.instruction_bytes_agents import AgentEntry
 
 __all__ = ["format_table"]
 
@@ -33,6 +37,24 @@ def _fixture_lines(fixtures: dict[str, Any]) -> list[str]:
             f"{data['tokens']:>9} {shown:>9} {status:>7}"
         )
     return lines
+
+
+def _agent_row(name: str, entry: AgentEntry) -> str:
+    ceiling = entry["ceiling_bytes"]
+    shown, status = "-", "FAIL"
+    if ceiling is not None:
+        shown = str(ceiling)
+        if entry["bytes"] <= ceiling:
+            status = "PASS"
+    return f"  {name:<22} {entry['bytes']:>9} {shown:>9} {entry['spawn_bytes']:>9} {status:>7}"
+
+
+def _agent_lines(agents: dict[str, AgentEntry]) -> list[str]:
+    return [
+        "Agents (one subagent spawn; spawn = agent file + always-on Claude Code context)",
+        f"  {'agent':<22} {'bytes':>9} {'ceiling':>9} {'spawn':>9} {'status':>7}",
+        *starmap(_agent_row, sorted(agents.items())),
+    ]
 
 
 def _contributor_lines(title: str, rows: list[dict[str, Any]]) -> list[str]:
@@ -90,6 +112,8 @@ def format_table(report: dict[str, Any]) -> str:
         _fixture_lines(report["fixtures"]),
         _contributor_lines("Top canonical contributors", canonical["top_contributors"]),
     ]
+    if "agents" in report:
+        sections.insert(-1, _agent_lines(report["agents"]))
     findings = _findings_lines(report)
     if findings:
         sections.append(findings)
@@ -105,6 +129,10 @@ def format_table(report: dict[str, Any]) -> str:
                 "FAIL: fixture headroom floor breached",
                 *(f"  {b}" for b in report["floor_breaches"]),
             ]
+        )
+    if report.get("agent_breaches"):
+        sections.append(
+            ["FAIL: agent ceiling exceeded", *(f"  {b}" for b in report["agent_breaches"])]
         )
     sections.append([f"Estimator: {report['estimator']}"])
     return "\n\n".join("\n".join(lines) for lines in sections)

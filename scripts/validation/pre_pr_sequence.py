@@ -811,7 +811,8 @@ _SEQUENCE: tuple[_Gate, ...] = (
     _Gate("Instruction Budget (always-on)", _root_only(validate_instruction_budget)),
     # Per-fixture activated-bytes ratchet (issue #5400): the bytes each of six
     # scripted routing scenarios loads, including skill and agent capability
-    # dependencies. The gate above sees only always-on bytes per language.
+    # dependencies. The gate above sees only always-on bytes per language. The
+    # same run also holds each agent file under AGENT_CEILINGS_BYTES (spawn cost).
     _Gate("Instruction Bytes (per-fixture)", _root_only(validate_instruction_bytes)),
     # Pins the numeric claims in model-context-doctrine.md to live measurements.
     # The budget gate above checks a ceiling; this gate checks the exact figures

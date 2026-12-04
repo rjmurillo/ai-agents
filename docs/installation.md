@@ -208,6 +208,31 @@ the server, the `github` skill scripts under `.claude/skills/github/scripts/`
 [MCP](https://code.claude.com/docs/en/mcp) and
 [subagents](https://code.claude.com/docs/en/sub-agents).
 
+## Token cost settings (Claude Code)
+
+Two Claude Code settings change how many tokens a session uses. The plugin
+does not set them for you: the plugin manifest has no settings field. Put them
+in your own `~/.claude/settings.json`, or in a project `.claude/settings.json`.
+
+| Setting | What it does | Default | Example |
+|---------|--------------|---------|---------|
+| `bashOutputMaxChars` | Caps the characters of command output that go into the conversation. Longer output goes to a file, and Claude gets a preview and the path. Claude Code clamps the value to 4,000 to 128,000. Needs v2.1.261 or later. | 30,000 | 4,000 |
+| `autoCompactWindow` | Sets the context size, in tokens, at which Claude Code compacts the conversation. The value must be 100,000 or more. | A window tuned for each model | 300,000 |
+
+```json
+{
+  "bashOutputMaxChars": 4000,
+  "autoCompactWindow": 300000
+}
+```
+
+This repository's `.claude/settings.json` sets `bashOutputMaxChars` to 4,000.
+The 300,000 window is an example only. Pick values that fit your work. A low output cap saves tokens on every command, and Claude opens the
+file when it needs the full output. Claude Code sources:
+[`bashOutputMaxChars`](https://code.claude.com/docs/en/settings-reference#bashoutputmaxchars)
+and
+[`autoCompactWindow`](https://code.claude.com/docs/en/settings-reference#autocompactwindow).
+
 ## Uninstallation
 
 Use your tool's native uninstall support.

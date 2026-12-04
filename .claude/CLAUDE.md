@@ -1,6 +1,6 @@
 ## Delegate To Cheaper Models
 
-Push non-trivial implementation and research to subagents (`Agent`) or `Workflow`, on Sonnet or Haiku (`model: "sonnet"`/`"haiku"`), rather than working inline. Reserve Opus for reviewing finished work, not the first pass.
+Push non-trivial work to subagents (`Agent`) or `Workflow`, not inline. Set `model` on every `Agent` call (`sonnet`/`haiku`); unset inherits the session's. Reserve Opus for review. Prefer `SendMessage` to a new spawn.
 
 Editing `.claude/rules`, `.claude/lib`, `.claude/agents`, or `.claude/settings.json`: read `.claude/AGENTS.md` first.
 

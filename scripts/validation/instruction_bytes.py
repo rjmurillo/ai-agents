@@ -4,8 +4,10 @@
 
 Issue #5400. One deterministic command answers: how many bytes of authored
 instruction context exist, how many are generated mirrors, what loads on every
-task, and what each of six routing fixtures (F1 to F6) loads. It reads the tree
-on demand; nothing in this output is meant to be copied into durable prose.
+task, what each of six routing fixtures (F1 to F6) loads, and the bytes of each
+shipped agent file, the part of a subagent spawn that the fixtures do not all
+see (``instruction_bytes_agents``). It reads the tree on demand; nothing in this
+output is meant to be copied into durable prose.
 
 Reused rather than rebuilt:
     * always-on bytes: ``control_plane_baseline.always_loaded`` (the existing counter);
@@ -42,9 +44,11 @@ if _VALIDATION_PACKAGE_SENTINEL.is_file() and str(_PROJECT_ROOT) not in sys.path
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from scripts.validation.instruction_budget_constants import (
+    AGENT_CEILINGS_BYTES,
     FIXTURE_CEILINGS_BYTES,
     FIXTURE_HEADROOM_FLOOR_BYTES,
 )
+from scripts.validation.instruction_bytes_agents import AGENTS_DIR, agent_breaches, measure_agents
 from scripts.validation.instruction_bytes_corpus import CorpusError, group_summary, measure_corpus
 from scripts.validation.instruction_bytes_delta import (
     DEFAULT_GROWTH_THRESHOLD_BYTES,
@@ -113,6 +117,10 @@ def build_report(repo_root: Path, top: int = 10, tolerate_missing: bool = False)
             fixtures[fixture.fixture_id] = {"name": fixture.name, "error": str(exc)}
             continue
         fixtures[fixture.fixture_id] = _fixture_entry(result, top)
+    agents = measure_agents(
+        repo_root, AGENT_CEILINGS_BYTES, always_on.harnesses["claude_code"]["bytes"]
+    )
+    agent_findings = [] if agents else [f"no agent files under {AGENTS_DIR}; no agent measured"]
     generated_summary = group_summary(generated)
     every_canonical = [f for files in canonical.values() for f in files]
     return {
@@ -132,7 +140,8 @@ def build_report(repo_root: Path, top: int = 10, tolerate_missing: bool = False)
             for harness, data in always_on.harnesses.items()
         },
         "fixtures": fixtures,
-        "findings": sorted([*always_on.findings, *graph.defects]),
+        "agents": agents,
+        "findings": sorted([*always_on.findings, *graph.defects, *agent_findings]),
     }
 
 
@@ -240,7 +249,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--ci",
         action="store_true",
         default=os.environ.get("CI", "").lower() in ("true", "1"),
-        help="Exit 1 on a ceiling breach or a floor breach (env: CI)",
+        help="Exit 1 on a fixture or agent ceiling breach or a floor breach (env: CI)",
     )
     return parser
 
@@ -266,10 +275,12 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     breaches = fixture_breaches(report)
     floor_breaches = fixture_floor_breaches(report, args.reserve)
+    agent_fails = agent_breaches(report["agents"], AGENT_CEILINGS_BYTES)
     report["ceiling_breaches"] = breaches
     report["floor_breaches"] = floor_breaches
+    report["agent_breaches"] = agent_fails
     print(json.dumps(report, indent=2) if args.output_format == "json" else format_table(report))
-    return 1 if (breaches or floor_breaches) and args.ci else 0
+    return 1 if (breaches or floor_breaches or agent_fails) and args.ci else 0
 
 
 if __name__ == "__main__":
