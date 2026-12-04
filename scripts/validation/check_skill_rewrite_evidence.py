@@ -263,10 +263,8 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
 
 
 # A gated change may not change the code that judges it: any module the check or runner imports.
-# Two tests recompute that closure. ``tests/validation/test_skill_rewrite_judge_paths.py``
-# walks the imports of the check and ``eval-prompt-change.py`` with ``ast``.
-# ``test_every_module_the_gate_and_both_runners_load_is_a_judge_path`` in
-# ``tests/validation/test_agent_rewrite_gate.py`` loads the gate and both ``run.py`` runners.
+# Tests: ``test_skill_rewrite_judge_paths.py`` walks the imports of this check and the eval runner;
+# ``test_agent_rewrite_gate.py`` loads the gate and both ``run.py`` runners (``tests/validation/``).
 JUDGE_PATHS = (
     "scripts/__init__.py",
     "scripts/cli_exec.py",
