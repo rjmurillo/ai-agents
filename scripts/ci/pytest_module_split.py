@@ -1,8 +1,17 @@
 """Split the CI pytest pool into legs that keep each test module whole (issue #6846).
 
 `scripts/ci/run_pytest_partition.py` loads this as a pytest plugin on every
-split leg. Each leg collects the whole pool, and this plugin keeps only the
-modules that belong to the leg's group.
+split leg. The plugin picks each leg's modules from the durations map before
+collection, and `pytest_ignore_collect` skips every other leg's test file, so a
+leg imports and collects only its own share. The earlier version collected the
+whole pool on every worker and deselected five sixths of it: on run 47361665732
+(2026-12-04) split-5 spent 162s of its 525s session in collection before the
+first test ran.
+
+A module with recorded durations takes part in the longest-first balance below.
+A module with no recorded duration (a new file) goes to the leg its path hash
+picks. Every leg reads the same map and hashes the same path, so each test file
+lands on exactly one leg whatever the map holds.
 
 pytest-split's `least_duration` places single tests, so it spread the tests of
 1835 of 1984 modules across the five legs (run 39886538175, 2026-10-23). Tests
@@ -13,8 +22,7 @@ breached its slow-test budget.
 This plugin balances whole modules instead. It takes the longest module first
 and gives it to the least loaded leg, so the slowest modules still land on
 different legs, the property issue #6828 needed. A module's cost is the sum of
-its tests' recorded durations. A test with no recorded duration costs the mean
-of the recorded ones, or one second when none are recorded.
+its tests' recorded durations.
 
 Each leg then runs its longest module first. xdist hands each worker a run of
 the leg's items in order, so a long test placed late sets the leg's tail: on
@@ -26,12 +34,13 @@ and `--durations-path`, and this plugin reads the same `--durations-path`.
 
 from __future__ import annotations
 
+import fnmatch
+import hashlib
 import heapq
 import json
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -42,26 +51,8 @@ if TYPE_CHECKING:
 SPLITS_OPTION = "--module-splits"
 GROUP_OPTION = "--module-group"
 
-_UNRECORDED_DEFAULT_SECONDS = 1.0
-
-
-class HasNodeId(Protocol):
-    """All the split reads from a collected item."""
-
-    @property
-    def nodeid(self) -> str: ...
-
-
-ItemT = TypeVar("ItemT", bound=HasNodeId)
-
-
-@dataclass(frozen=True)
-class Leg(Generic[ItemT]):
-    """One leg's share: the items it runs and deselects, and its estimated seconds."""
-
-    selected: list[ItemT]
-    deselected: list[ItemT]
-    duration: float
+_HOMES_KEY = pytest.StashKey[dict[str, int]]()
+_COSTS_KEY = pytest.StashKey[dict[str, float]]()
 
 
 def module_of(nodeid: str) -> str:
@@ -69,21 +60,19 @@ def module_of(nodeid: str) -> str:
     return nodeid.split("::", 1)[0]
 
 
-def module_costs(nodeids: Sequence[str], durations: Mapping[str, float]) -> dict[str, float]:
-    """Estimated seconds per module, keyed in first-collected order."""
-    recorded = [durations[nodeid] for nodeid in nodeids if nodeid in durations]
-    default = sum(recorded) / len(recorded) if recorded else _UNRECORDED_DEFAULT_SECONDS
+def recorded_module_costs(durations: Mapping[str, float]) -> dict[str, float]:
+    """Recorded seconds per module, keyed in sorted module order."""
     costs: dict[str, float] = {}
-    for nodeid in nodeids:
+    for nodeid in sorted(durations):
         module = module_of(nodeid)
-        costs[module] = costs.get(module, 0.0) + durations.get(nodeid, default)
+        costs[module] = costs.get(module, 0.0) + durations[nodeid]
     return costs
 
 
 def assign_modules(costs: Mapping[str, float], splits: int) -> dict[str, int]:
     """Each module's zero-based leg: longest first, onto the least loaded leg.
 
-    Ties on cost keep collection order. Ties on load go to the leg holding
+    Ties on cost keep the key order of ``costs``. Ties on load go to the leg holding
     fewer modules, then to the lower leg, so modules recorded at zero seconds
     still spread out, and every leg computes the same assignment.
     """
@@ -99,25 +88,16 @@ def assign_modules(costs: Mapping[str, float], splits: int) -> dict[str, int]:
     return homes
 
 
-def split_by_module(
-    splits: int, items: Sequence[ItemT], durations: Mapping[str, float]
-) -> list[Leg[ItemT]]:
-    """Every leg's share of ``items``, each module whole, the longest module first.
+def hashed_leg(module: str, splits: int) -> int:
+    """The zero-based leg of a module with no recorded duration, from its path alone."""
+    digest = hashlib.sha256(module.encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big") % splits
 
-    The sort is stable, so tests keep collection order inside a module, and
-    modules of equal cost keep collection order between them.
-    """
-    nodeids = [item.nodeid for item in items]
-    costs = module_costs(nodeids, durations)
-    homes = assign_modules(costs, splits)
-    legs: list[Leg[ItemT]] = []
-    for leg in range(splits):
-        selected = [item for item in items if homes[module_of(item.nodeid)] == leg]
-        selected.sort(key=lambda item: -costs[module_of(item.nodeid)])
-        deselected = [item for item in items if homes[module_of(item.nodeid)] != leg]
-        cost = sum(costs[module] for module, home in homes.items() if home == leg)
-        legs.append(Leg(selected, deselected, cost))
-    return legs
+
+def leg_of(module: str, homes: Mapping[str, int], splits: int) -> int:
+    """The zero-based leg that collects ``module``."""
+    home = homes.get(module)
+    return hashed_leg(module, splits) if home is None else home
 
 
 def load_durations(path: Path) -> dict[str, float]:
@@ -179,21 +159,53 @@ def pytest_configure(config: Config) -> None:
         raise pytest.UsageError(f"{SPLITS_OPTION} must be at least 1, got {splits}")
     if not 1 <= group <= splits:
         raise pytest.UsageError(f"{GROUP_OPTION} must be from 1 to {splits}, got {group}")
+    durations = load_durations(Path(config.getoption("durations_path")))
+    costs = recorded_module_costs(durations)
+    config.stash[_COSTS_KEY] = costs
+    config.stash[_HOMES_KEY] = assign_modules(costs, splits)
+
+
+def _relative_module(config: Config, path: Path) -> str | None:
+    try:
+        return path.relative_to(config.rootpath).as_posix()
+    except ValueError:
+        return None
+
+
+def _is_test_file(config: Config, path: Path) -> bool:
+    patterns = config.getini("python_files")
+    return path.suffix == ".py" and any(fnmatch.fnmatch(path.name, pattern) for pattern in patterns)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_ignore_collect(collection_path: Path, config: Config) -> bool | None:
+    """Skip a test file that belongs to another leg, before pytest imports it."""
+    homes = config.stash.get(_HOMES_KEY, None)
+    if homes is None or not _is_test_file(config, collection_path):
+        return None
+    module = _relative_module(config, collection_path)
+    if module is None:
+        return None
+    group = config.getoption("module_group")
+    if leg_of(module, homes, config.getoption("module_splits")) != group - 1:
+        return True
+    return None
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: Config, items: list[pytest.Item]) -> None:
-    splits = config.getoption("module_splits")
-    group = config.getoption("module_group")
-    if splits is None or group is None:
+    """Run the leg's longest module first; collection already kept only its modules."""
+    homes = config.stash.get(_HOMES_KEY, None)
+    if homes is None:
         return
-    durations = load_durations(Path(config.getoption("durations_path")))
-    leg = split_by_module(splits, items, durations)[group - 1]
-    items[:] = leg.selected
-    config.hook.pytest_deselected(items=leg.deselected)
+    costs = config.stash[_COSTS_KEY]
+    items.sort(key=lambda item: -costs.get(module_of(item.nodeid), 0.0))
+    group = config.getoption("module_group")
+    splits = config.getoption("module_splits")
+    estimate = sum(cost for module, cost in costs.items() if homes[module] == group - 1)
     reporter = config.pluginmanager.get_plugin("terminalreporter")
     if reporter is not None:
         reporter.write_line(
-            f"[module-split] leg {group}/{splits}: {len(leg.selected)} tests, "
-            f"estimated {leg.duration:.1f}s"
+            f"[module-split] leg {group}/{splits}: {len(items)} tests, "
+            f"estimated {estimate:.1f}s from recorded modules"
         )

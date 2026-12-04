@@ -29,18 +29,42 @@ class _Item:
         return self.nodeid
 
 
+class _PluginManager:
+    def get_plugin(self, name: str) -> None:
+        return None
+
+
 class _Config:
-    """The option lookups ``pytest_configure`` makes."""
+    """The lookups the plugin hooks make on a pytest config."""
 
-    def __init__(self, splits: int | None, group: int | None) -> None:
-        self._options = {"module_splits": splits, "module_group": group}
+    def __init__(
+        self,
+        splits: int | None,
+        group: int | None,
+        durations: Path | None = None,
+        rootpath: Path | None = None,
+    ) -> None:
+        self._options = {
+            "module_splits": splits,
+            "module_group": group,
+            "durations_path": str(durations or Path("/nonexistent/durations.json")),
+        }
+        self.stash: dict[object, object] = {}
+        self.rootpath = rootpath or Path("/repo")
+        self.pluginmanager = _PluginManager()
 
-    def getoption(self, name: str) -> int | None:
+    def getoption(self, name: str) -> int | str | None:
         return self._options[name]
 
+    def getini(self, name: str) -> list[str]:
+        assert name == "python_files"
+        return ["test_*.py"]
 
-def _configure(splits: int | None, group: int | None) -> None:
-    split.pytest_configure(cast("Config", _Config(splits, group)))
+
+def _configure(splits: int | None, group: int | None) -> _Config:
+    config = _Config(splits, group)
+    split.pytest_configure(cast("Config", config))
+    return config
 
 
 def _items(*nodeids: str) -> list[_Item]:
@@ -59,32 +83,29 @@ def test_module_of_takes_the_file_part_of_a_node_id(nodeid: str, module: str) ->
     assert split.module_of(nodeid) == module
 
 
-def test_module_costs_sum_each_modules_recorded_durations() -> None:
-    nodeids = ["tests/a.py::x", "tests/a.py::y", "tests/b.py::z"]
-    durations = {"tests/a.py::x": 3.0, "tests/a.py::y": 4.0, "tests/b.py::z": 2.0}
+def test_recorded_module_costs_sum_each_modules_durations_in_sorted_order() -> None:
+    durations = {"tests/z.py::x": 3.0, "tests/a.py::y": 4.0, "tests/z.py::w": 2.0}
 
-    assert split.module_costs(nodeids, durations) == {"tests/a.py": 7.0, "tests/b.py": 2.0}
+    costs = split.recorded_module_costs(durations)
 
-
-def test_module_costs_charge_an_unrecorded_test_the_recorded_mean() -> None:
-    nodeids = ["tests/a.py::x", "tests/b.py::y", "tests/b.py::new"]
-    durations = {"tests/a.py::x": 2.0, "tests/b.py::y": 4.0, "tests/gone.py::z": 100.0}
-
-    costs = split.module_costs(nodeids, durations)
-
-    assert costs == {"tests/a.py": 2.0, "tests/b.py": 7.0}, "the mean ignores tests not collected"
+    assert costs == {"tests/a.py": 4.0, "tests/z.py": 5.0}
+    assert list(costs) == ["tests/a.py", "tests/z.py"]
 
 
-def test_module_costs_count_tests_when_nothing_is_recorded() -> None:
-    nodeids = ["tests/a.py::x", "tests/a.py::y", "tests/b.py::z"]
+def test_a_module_with_no_recorded_duration_takes_its_hashed_leg() -> None:
+    homes = {"tests/a.py": 2}
 
-    assert split.module_costs(nodeids, {}) == {"tests/a.py": 2.0, "tests/b.py": 1.0}
+    assert split.leg_of("tests/a.py", homes, 3) == 2
+    assert split.leg_of("tests/new.py", homes, 3) == split.hashed_leg("tests/new.py", 3)
 
 
-def test_module_costs_keep_first_collected_order() -> None:
-    nodeids = ["tests/z.py::a", "tests/a.py::b", "tests/z.py::c"]
+def test_hashed_legs_are_stable_and_reach_every_leg() -> None:
+    modules = [f"tests/m{i}.py" for i in range(600)]
 
-    assert list(split.module_costs(nodeids, {})) == ["tests/z.py", "tests/a.py"]
+    legs = [split.hashed_leg(module, 6) for module in modules]
+
+    assert legs == [split.hashed_leg(module, 6) for module in modules]
+    assert set(legs) == set(range(6))
 
 
 def test_assign_modules_puts_the_longest_modules_on_different_legs() -> None:
@@ -96,7 +117,7 @@ def test_assign_modules_puts_the_longest_modules_on_different_legs() -> None:
     assert homes["tests/d.py"] == homes["tests/c.py"], "the small module joins the lightest leg"
 
 
-def test_assign_modules_breaks_ties_by_collection_order_and_lower_leg() -> None:
+def test_assign_modules_breaks_ties_by_key_order_and_lower_leg() -> None:
     costs = {"tests/a.py": 1.0, "tests/b.py": 1.0, "tests/c.py": 1.0}
 
     assert split.assign_modules(costs, 2) == {"tests/a.py": 0, "tests/b.py": 1, "tests/c.py": 0}
@@ -121,73 +142,64 @@ def test_assign_modules_rejects_fewer_than_one_leg() -> None:
         split.assign_modules({"tests/a.py": 1.0}, 0)
 
 
-def test_split_by_module_covers_every_item_once_and_keeps_modules_whole() -> None:
-    items = _items(
-        "tests/a.py::1",
-        "tests/b.py::1",
-        "tests/a.py::2",
-        "tests/c.py::1",
-        "tests/b.py::2",
-        "tests/d.py::1",
-    )
-    durations = {"tests/a.py::1": 10.0, "tests/a.py::2": 10.0, "tests/b.py::1": 6.0}
-
-    legs = split.split_by_module(3, items, durations)
-
-    selected = [item for leg in legs for item in leg.selected]
-    assert sorted(map(repr, selected)) == sorted(map(repr, items))
-    assert len(selected) == len(items)
-    for leg in legs:
-        modules = {split.module_of(item.nodeid) for item in leg.selected}
-        for other in legs:
-            if other is not leg:
-                assert not modules & {split.module_of(i.nodeid) for i in other.selected}
-        assert sorted(map(repr, leg.selected + leg.deselected)) == sorted(map(repr, items))
+def _configured(tmp_path: Path, splits: int, group: int, durations: dict[str, float]) -> _Config:
+    path = tmp_path / "durations.json"
+    path.write_text(json.dumps(durations), encoding="utf-8")
+    config = _Config(splits, group, path, rootpath=tmp_path)
+    split.pytest_configure(cast("Config", config))
+    return config
 
 
-def test_split_by_module_keeps_collection_order_between_equal_modules() -> None:
-    items = _items("tests/a.py::1", "tests/b.py::1", "tests/a.py::2", "tests/b.py::2")
+def test_each_test_file_is_collected_by_exactly_one_leg(tmp_path: Path) -> None:
+    durations = {"tests/a.py::1": 10.0, "tests/b.py::1": 6.0, "tests/gone.py::1": 3.0}
+    files = [tmp_path / "tests" / f"test_{name}.py" for name in "abcdefgh"]
+    files += [tmp_path / "tests" / "a.py", tmp_path / "tests" / "b.py"]
+    configs = [_configured(tmp_path, 3, group, durations) for group in (1, 2, 3)]
 
-    (only,) = split.split_by_module(1, items, {})
+    for path in files:
+        kept = [
+            group
+            for group, config in enumerate(configs, start=1)
+            if not split.pytest_ignore_collect(path, cast("Config", config))
+        ]
+        if path.name.startswith("test_"):
+            assert len(kept) == 1, (path.name, kept)
+        else:
+            assert kept == [1, 2, 3], "a file that is not a test module is never skipped"
 
-    assert only.selected == items
-    assert only.deselected == []
+
+def test_a_directory_outside_the_root_is_left_to_pytest(tmp_path: Path) -> None:
+    config = _configured(tmp_path, 3, 1, {})
+
+    outside = Path("/elsewhere/tests/test_x.py")
+
+    assert split.pytest_ignore_collect(outside, cast("Config", config)) is None
 
 
-def test_split_by_module_runs_the_longest_module_first() -> None:
+def test_without_split_options_the_plugin_skips_nothing(tmp_path: Path) -> None:
+    config = _Config(None, None, rootpath=tmp_path)
+    split.pytest_configure(cast("Config", config))
+
+    assert split.pytest_ignore_collect(tmp_path / "test_a.py", cast("Config", config)) is None
+
+
+def test_the_leg_runs_its_longest_module_first(tmp_path: Path) -> None:
     """Issue #6846: a 209s test collected late started 270s in and set the leg's tail."""
+    durations = {"tests/long.py::1": 200.0, "tests/long.py::2": 9.0, "tests/b.py::1": 5.0}
+    durations |= {"tests/a.py::1": 1.0, "tests/a.py::2": 1.0}
+    config = _configured(tmp_path, 1, 1, durations)
     items = _items(
         "tests/a.py::1", "tests/a.py::2", "tests/b.py::1", "tests/long.py::1", "tests/long.py::2"
     )
-    durations = {"tests/long.py::1": 200.0, "tests/long.py::2": 9.0, "tests/b.py::1": 5.0}
-    durations |= {"tests/a.py::1": 1.0, "tests/a.py::2": 1.0}
 
-    (only,) = split.split_by_module(1, items, durations)
+    split.pytest_collection_modifyitems(cast("Config", config), cast("list[pytest.Item]", items))
 
-    assert [item.nodeid for item in only.selected] == [
+    assert [item.nodeid for item in items] == [
         "tests/long.py::1",
         "tests/long.py::2",
         "tests/b.py::1",
         "tests/a.py::1",
         "tests/a.py::2",
-    ]
-
-
-def test_split_by_module_reports_each_legs_estimated_seconds() -> None:
-    items = _items("tests/a.py::1", "tests/b.py::1")
-    durations = {"tests/a.py::1": 5.0, "tests/b.py::1": 3.0}
-
-    legs = split.split_by_module(2, items, durations)
-
-    assert [leg.duration for leg in legs] == [5.0, 3.0]
-
-
-def test_split_by_module_of_no_items_gives_empty_legs() -> None:
-    legs = split.split_by_module(2, list[_Item](), {})
-
-    assert [(leg.selected, leg.deselected, leg.duration) for leg in legs] == [
-        ([], [], 0.0),
-        ([], [], 0.0),
     ]
 
 
@@ -244,12 +256,12 @@ def test_load_durations_refuses_a_path_it_cannot_read(tmp_path: Path) -> None:
         split.load_durations(tmp_path)
 
 
-def test_configure_accepts_no_split_options() -> None:
-    _configure(None, None)
+def test_configure_without_split_options_plans_no_split() -> None:
+    assert _configure(None, None).stash == {}
 
 
-def test_configure_accepts_a_group_within_the_splits() -> None:
-    _configure(5, 5)
+def test_configure_plans_a_split_for_a_group_within_the_splits() -> None:
+    assert _configure(5, 5).stash != {}
 
 
 @pytest.mark.parametrize(
