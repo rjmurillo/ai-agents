@@ -143,6 +143,7 @@ PROHIBITED_DASHES = ("\N{EN DASH}", "\N{EM DASH}")
 ROOT_SCRATCH_ALLOWLIST = frozenset(
     {
         "AGENTS.md",
+        "CLAUDE.md",
         "CONTRIBUTING.md",
         "LICENSE",
         "NOTICE",
@@ -199,6 +200,7 @@ ALLOWED_REPO_ROOT_ENTRIES = frozenset(
         ".worktreeinclude",
         ".yamllint.yml",
         "AGENTS.md",
+        "CLAUDE.md",
         "CONTRIBUTING.md",
         "LICENSE",
         "NOTICE",

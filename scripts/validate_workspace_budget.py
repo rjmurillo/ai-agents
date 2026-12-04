@@ -139,7 +139,9 @@ CLAUDE_MD_NAMES = frozenset({"CLAUDE.md", "CLAUDE.local.md"})
 
 
 def find_tracked_claude_md(repo_root: Path) -> list[str] | None:
-    """List git-tracked ``CLAUDE.md`` and ``CLAUDE.local.md`` files at any depth under ``repo_root``.
+    """List git-tracked ``CLAUDE.md`` and ``CLAUDE.local.md`` files under ``repo_root``.
+
+    Matches at any depth.
 
     Returns:
         The sorted repo-relative paths, or None when git did not answer for
@@ -154,7 +156,7 @@ def find_tracked_claude_md(repo_root: Path) -> list[str] | None:
 
 
 def check_no_tracked_claude_md(repo_root: Path, result: BudgetResult) -> None:
-    """Record an error for each tracked ``CLAUDE.md`` or ``CLAUDE.local.md``; record a warning if git is unusable."""
+    """Record an error per tracked ``CLAUDE.md``/``CLAUDE.local.md``; warn if git is unusable."""
     paths = find_tracked_claude_md(repo_root)
     if paths is None:
         result.warnings.append(
