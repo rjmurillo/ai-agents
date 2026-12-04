@@ -56,7 +56,7 @@ The canonical set is `spec-compliance` as the Stage-1 gate plus 11 Stage-2 canon
 
 Where `/review` covers more or less than CI: `resources/axis-selection.md`.
 
-**Self-audit round cap (loop bound).** `/review` runs each axis once per invocation; no internal fix-and-re-review loop. The cap binds the caller: any skill, command, or agent chaining "fix, re-invoke `/review`, repeat" MUST NOT exceed 5 rounds per invocation, even across a diff, branch, or PR. Round 5: `PASS` ships; any other verdict is not a stop: fix the open findings in the brief, then start one fresh invocation, once per brief. Never self-acknowledge a `WARN` to ship. Escalate to the operator with every open finding (axis, verdict, location, recommendation) only when a fix needs a step outside the brief, or that fresh invocation also ends short of `PASS` at its round 5 or with nothing left to fix (an `UNKNOWN` axis).
+**Self-audit round cap (loop bound).** `/review` runs each axis once per invocation. The cap binds the caller: any skill, command, or agent chaining "fix, re-invoke `/review`, repeat" MUST NOT exceed 5 rounds per invocation, even across a diff, branch, or PR. Round 5: `PASS` ships; any other verdict is not a stop: fix the open findings in the brief, then start one fresh invocation, once per brief. Never self-acknowledge a `WARN` to ship. Escalate to the operator with every open finding only when a fix needs a step outside the brief, or that fresh invocation also ends short of `PASS` at its round 5 or with no counted finding and only an unrecoverable `UNKNOWN` axis.
 
 Canonical source and divergence: `resources/round-cap.md`.
 
