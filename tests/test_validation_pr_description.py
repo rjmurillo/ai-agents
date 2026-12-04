@@ -244,9 +244,6 @@ class TestExtractMentionedFiles:
     def test_empty_description(self) -> None:
         assert extract_mentioned_files("") == []
 
-    def test_none_description(self) -> None:
-        assert extract_mentioned_files("") == []
-
     def test_no_files_mentioned(self) -> None:
         desc = "This PR fixes a bug in the login flow."
         result = extract_mentioned_files(desc)

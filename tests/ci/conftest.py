@@ -86,6 +86,7 @@ def _zero_non_target_aggregate_counts() -> Iterator[None]:
         patch("scripts.ci.memory_index_count_ratchet.current_count", return_value=0),
         patch("scripts.ci.cli_exit_contract_ratchet.current_count", return_value=0),
         patch("scripts.ci.anti_slop_ratchet.current_count", return_value={"example": 0}),
+        patch("scripts.ci.assertion_quality_ratchet.current_count", return_value={"example": 0}),
     ):
         yield
 

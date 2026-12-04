@@ -259,6 +259,11 @@ jobs:
       - name: Run subprocess encoding count ratchet (whole tree)
         run: uv run --frozen python scripts/ci/subprocess_encoding_count_ratchet.py --base-ref FETCH_HEAD
 
+      # Counts tests that assert nothing, assert a literal, check only mock
+      # calls, or copy a test in the same scope. No count may grow.
+      - name: Run assertion quality ratchet (whole tree)
+        run: uv run --frozen python scripts/ci/assertion_quality_ratchet.py --base-ref FETCH_HEAD
+
       # Blocking. ruff ARG findings must equal the baseline in
       # scripts/validation/unused_arguments_baseline.txt, and the baseline may
       # not gain a line the merge base lacks. --base-ref FETCH_HEAD names the
