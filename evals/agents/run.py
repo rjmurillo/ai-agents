@@ -249,6 +249,34 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
     return ""
 
 
+def _pass_plan(args: argparse.Namespace) -> tuple[str, Callable[..., Path]]:
+    """The ledger label and the root builder of the pass that *args* name.
+
+    Returns:
+        `agent:<name>` (`agent:<name>:probe` for a mechanism probe) and the builder.
+    """
+    if args.trust:
+        return f"agent:{TRUST_AGENT}", build_trust_root
+    if args.mechanism_probe:
+        return f"agent:{args.agent}:probe", partial(
+            build_agent_root, agent=args.agent, select=False
+        )
+    return f"agent:{args.agent}", partial(build_agent_root, agent=args.agent)
+
+
+def _keep_temp(rest: list[str]) -> list[str]:
+    """*rest* with `--keep-temp` among the host flags after `--`.
+
+    The aggregate reads each run trace (`tracePath`) under the host scaffold directory, which
+    the host keeps only with `--keep-temp`, so an agent pass always sends it.
+
+    Returns:
+        The runner arguments.
+    """
+    rest = rest if "--" in rest else [*rest, "--"]
+    return rest if "--keep-temp" in rest[rest.index("--") + 1 :] else [*rest, "--keep-temp"]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     parser.add_argument("--agent", help="agent name under evals/agents/")
@@ -284,21 +312,10 @@ def main(argv: list[str] | None = None) -> int:
     # `run_pass` in the runner passes its module `REPO` to *build*; this line points it at this
     # module's root, which the tests replace.
     runner.REPO = REPO
-    label = f"agent:{TRUST_AGENT if args.trust else args.agent}"
-    if args.mechanism_probe:
-        label += ":probe"
-    build = (
-        build_trust_root
-        if args.trust
-        else partial(build_agent_root, agent=args.agent, select=not args.mechanism_probe)
-    )
+    label, build = _pass_plan(args)
     ledger = REPO / "evals" / "agents" / LEDGER_FILE
-    # The aggregate reads each run trace (`tracePath`) under the host scaffold directory, which
-    # the host keeps only with `--keep-temp`, so an agent pass always sends it.
     if args.agent:
-        rest = rest if "--" in rest else [*rest, "--"]
-        if "--keep-temp" not in rest[rest.index("--") + 1 :]:
-            rest.append("--keep-temp")
+        rest = _keep_temp(rest)
     code, timed_out = runner.run_pass(["--skill", label, *rest], build=build, ledger=ledger)
     # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
     if result is None or code == EXIT_CONFIG or timed_out:
