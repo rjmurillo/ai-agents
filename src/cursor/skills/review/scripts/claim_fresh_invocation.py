@@ -14,10 +14,12 @@ before a PR exists, and no ``.agents/`` directory. The script opens the file
 with exclusive create, so of two callers that claim at the same time, exactly
 one gets exit ``0``. It starts no child process: it finds the common directory
 by reading ``.git``, its ``gitdir:`` line, and ``commondir``, the layout that
-git documents in gitrepository-layout(5). Like git, it skips a ``.git``
-directory that lacks ``HEAD``, or lacks both ``commondir`` and the pair
-``objects`` and ``refs``. It honors
-``GIT_DIR``, ``GIT_COMMON_DIR`` and ``GIT_CEILING_DIRECTORIES``.
+git documents in gitrepository-layout(5). It skips a ``.git`` directory
+that lacks ``HEAD``, or lacks both ``commondir`` and the pair ``objects``
+and ``refs``. That is git's structural test only: it does not check what
+``HEAD`` holds, so a decoy that passes it gives exit ``2`` or ``3``, never
+a false claim. It honors ``GIT_DIR``, ``GIT_COMMON_DIR`` and
+``GIT_CEILING_DIRECTORIES``.
 
 The key names the brief. It defaults to the current branch, read from
 ``HEAD``. On a detached HEAD, or in a reftable repository whose ``HEAD`` file
@@ -26,7 +28,9 @@ key at its start. Hashing the key keeps any key a valid file name.
 
 The record is local to one clone. A fresh clone, or a deleted common
 directory, has no record, so a claim there exits ``0`` again: that limit fails
-open. A branch name reused for a new brief inherits the old record and
+open. A brief that moves to another branch gets a new default key, which
+also fails open; such a brief names a ``--key`` at its start. A branch name
+reused for a new brief inherits the old record and
 escalates early: that limit fails closed, and only ``reset`` clears it. Only a
 human checkpoint may run ``reset``.
 
@@ -74,7 +78,7 @@ def _ceilings() -> set[Path]:
 
 
 def is_git_dir(path: Path) -> bool:
-    """Apply git's own test for a git directory.
+    """Apply git's structural test for a git directory (not ``HEAD`` content).
 
     Returns:
         True when ``path`` holds ``HEAD``, and ``commondir`` or both

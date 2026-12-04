@@ -48,6 +48,7 @@ def test_round_cap_resource_lists_every_exit_code() -> None:
     expect_not_in("in-invocation tracking, no PR-comment marker", text)
     expect_in("Only a human checkpoint runs `reset`", text)
     expect_in("Never invent a key", text)
+    expect_in("a brief that may change branch names a `--key` at its start", text)
 
 
 def test_contract_and_docs_page_escalate_on_any_nonzero_claim() -> None:

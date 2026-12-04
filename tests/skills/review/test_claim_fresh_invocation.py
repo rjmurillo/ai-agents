@@ -103,6 +103,16 @@ def test_linked_worktree_shares_the_record(
     expect(payload["result"], "used")
 
 
+def test_branch_change_gets_a_new_default_key_but_a_named_key_holds(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _cli(capsys, "claim", "--key", "brief-7", "--repo", str(repo))
+    _cli(capsys, "claim", "--repo", str(repo))
+    git(repo, "branch", "-m", BRANCH, "feat/renamed")
+    expect(_cli(capsys, "claim", "--repo", str(repo))[0], mod.EXIT_OK)
+    expect(_cli(capsys, "claim", "--key", "brief-7", "--repo", str(repo))[0], mod.EXIT_USED)
+
+
 def test_parallel_claimers_get_exactly_one_zero(repo: Path) -> None:
     common = mod.common_dir(repo / ".git")
     with ThreadPoolExecutor(max_workers=PARALLEL_CLAIMERS) as pool:
