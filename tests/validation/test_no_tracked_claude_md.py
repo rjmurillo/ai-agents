@@ -22,9 +22,12 @@ SUPPRESSING_NAMES = frozenset({"CLAUDE.md", "CLAUDE.local.md"})
 
 
 def claude_md_failure(tracked: frozenset[str] | None) -> str | None:
-    """Return the failure message for a tracked-file listing, or None when it is clean.
+    """Check one tracked-file listing for a file Claude Code reads as CLAUDE.md.
 
     A None listing means git could not list files, so the check fails closed.
+
+    Returns:
+        The failure message, or None when the listing holds no such file.
     """
     if tracked is None:
         return f"git did not list tracked files for {REPO_ROOT}"
