@@ -91,7 +91,7 @@ The JSON `kind` field tells autoplan what to do:
 
 ## Cynefin classification
 
-Autoplan also classifies a problem into a Cynefin domain (Clear, Complicated, Complex, Chaotic, or Confusion) and recommends the response that fits. It stops you from analyzing a problem that needs experiments, or experimenting on one that needs a procedure. Say `classify this problem`, `cynefin analysis`, `what approach should we take`, `should we analyze or experiment`, or `is this complex or complicated`. Use it when you are unsure whether to analyze, experiment, or act, face analysis paralysis, or your team disagrees on researching more versus building. The procedure lives in `references/cynefin-classifier.md`.
+Autoplan also classifies a problem into a Cynefin domain (Clear, Complicated, Complex, Chaotic, or Confusion) and recommends the response that fits. It stops you from analyzing a problem that needs experiments, or experimenting on one that needs a procedure. Ask autoplan to classify a problem (for example `classify this problem` or `is this complex or complicated`), or read the procedure directly. The skill description does not advertise this, so the request works only once autoplan is selected. Use it when you are unsure whether to analyze, experiment, or act, face analysis paralysis, or your team disagrees on researching more versus building. The procedure lives in `references/cynefin-classifier.md`.
 
 If you have a concrete proposal to challenge, or a Complicated problem with a decision to validate, use [`decision-critic`](decision-critic.md) instead.
 

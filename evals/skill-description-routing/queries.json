@@ -62,8 +62,6 @@
 {"id": "autoplan:verbatim", "skill": "autoplan", "kind": "verbatim", "query": "/autoplan"},
 {"id": "autoplan:close", "skill": "autoplan", "kind": "close", "query": "I have a vague request and do not know which workflow or agent chain to use; pick the route and go."},
 {"id": "autoplan:paraphrase", "skill": "autoplan", "kind": "paraphrase", "query": "Add retry logic to the uploader, and you choose which process fits; I do not want to pick from the catalog."},
-{"id": "autoplan:classify-close", "skill": "autoplan", "kind": "close", "query": "Is this migration problem Clear, Complicated or Complex? Tell me whether to analyze with experts or run experiments."},
-{"id": "autoplan:classify-paraphrase", "skill": "autoplan", "kind": "paraphrase", "query": "I am stuck in analysis paralysis on our flaky rollout; categorize the situation and tell me the right way to respond."},
 {"id": "avoiding-manufactured-work:close", "skill": "avoiding-manufactured-work", "kind": "close", "query": "The PR is done, but the agent keeps spawning follow-up issues nobody asked for; check whether each one was actually demanded by a user."},
 {"id": "avoiding-manufactured-work:paraphrase", "skill": "avoiding-manufactured-work", "kind": "paraphrase", "query": "After finishing the feature, a worker filed a backlog item and a write-up on its own; classify this late finding as a blocker or an optional extra."},
 {"id": "benchmark-models:verbatim", "skill": "benchmark-models", "kind": "verbatim", "query": "benchmark models"},
