@@ -19,7 +19,7 @@ every turn. `AGENTS.md` points at this file from its Retrieval section, and
 
 `.github/copilot-instructions.md` is injected into every Copilot session too,
 at roughly twice that per-file budget, and **no gate measures it**: the
-workspace budget covers only `CLAUDE.md`, `AGENTS.md`, and `.claude/CLAUDE.md`,
+workspace budget covers only `AGENTS.md` and `.claude/AGENTS.md`,
 and `instruction_budget.py` covers only `.github/instructions/*.instructions.md`.
 New always-on guidance therefore belongs here, not there (Refs #3991).
 

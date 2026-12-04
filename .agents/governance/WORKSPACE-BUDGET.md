@@ -11,8 +11,7 @@ run. Each file has a ceiling. Exceeding it blocks the push.
 | File | Ceiling | Ratchet? | Notes |
 |---|---|---|---|
 | `AGENTS.md` | 3000 bytes | no | Standard; 2999 bytes as of 2025-07-30 (one byte of headroom) |
-| `CLAUDE.md` | 3000 bytes | no | Standard |
-| `.claude/CLAUDE.md` | 3000 bytes | no | Standard |
+| `.claude/AGENTS.md` | 3000 bytes | no | Standard |
 | `.github/copilot-instructions.md` | 6351 bytes | yes | Non-regression ratchet seeded at 6351 bytes (2025-07-30, issue #3991). Target: reduce to 3000 after moving the Gotchas section to `.agents/governance/` (issue #3952). |
 
 **Standard files** (no ratchet) also share a combined pool: `TOTAL_BUDGET_BYTES = 6600`.
@@ -24,9 +23,17 @@ a ceiling without recording the reason in the same change.
 
 ## The shared total only covers standard files
 
-`TOTAL_BUDGET_BYTES = 6600` applies to `AGENTS.md + CLAUDE.md + .claude/CLAUDE.md`
+`TOTAL_BUDGET_BYTES = 6600` applies to `AGENTS.md + .claude/AGENTS.md`
 only. Adding a ratchet file to that sum would yield a meaningless constraint
 because the ratchet file already has its own ceiling.
+
+## A tracked CLAUDE.md fails the gate
+
+`scripts/validate_workspace_budget.py` runs `git ls-files` and fails when git
+tracks any file named `CLAUDE.md`, at any depth. Under Claude Code's default
+`claude-md-or-agents-md` mode, one `CLAUDE.md` in cwd or an ancestor makes
+Claude Code skip every `AGENTS.md`. The check fails open with a warning when
+git is missing or the path is not a git tree.
 
 ## An empty WORKSPACE_FILES disables the gate silently
 
