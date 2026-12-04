@@ -71,6 +71,11 @@ Every scored row was served by the requested model. `listed` is constant per arm
 |---|---|
 | `fold-debt-routing-2026-12-04/fold-lifted-x3-*.jsonl` | Fold eval, 80000 cap, 3 runs per query |
 | `fold-debt-routing-2026-12-04/fold-default-*.jsonl` | Fold eval, default cap |
-| `fold-debt-routing-2026-12-04/fold-queries*.json` | Fold queries, single and 3-run ids |
 | `fold-debt-routing-2026-12-04/shorten-*.jsonl` | Shorten gate runs |
-| `fold-debt-routing-2026-12-04/shorten-queries*.json`, `changed.json` | Shorten gate inputs for `score.py` |
+| `fold-debt-routing-2026-12-04/changed.json` | Shorten gate input for `score.py` |
+
+The query files are not committed; rebuild them from tracked sources:
+
+- Fold queries: the rows of `evals/skill-description-routing/queries.json` at `fa2695d6d2` whose `skill` is one of the 12 folded skills (33 rows).
+- Shorten queries: the rows of `evals/skill-description-routing/queries.json` at `e213c9cdfc` whose `skill` is `review`, `test`, or one of the 8 neighbor skills above (47 rows).
+- 3-run sets: each row three times, with `#r1`, `#r2` and `#r3` appended to its `id`.
