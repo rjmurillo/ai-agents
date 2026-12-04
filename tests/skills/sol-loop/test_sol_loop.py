@@ -88,6 +88,77 @@ def test_third_round_escalates(tmp_path, critic_file, capsys):
     assert (statuses.count("ok"), statuses.count("escalated")) == (2, 2)
 
 
+def test_gate_twice_without_record_counts_the_unrecorded_round(
+    tmp_path, critic_file, capsys, check_equal
+):
+    # Issue #7983: a round that ran but was never recorded must still use a round.
+    _gate(tmp_path, critic_file)
+    first = _out(capsys)
+    _gate(tmp_path, critic_file)
+    second = _out(capsys)
+
+    check_equal((first["round"], first["frozen"]), (1, False))
+    check_equal((second["round"], second["frozen"]), (2, True))
+    check_equal([log["status"] for log in _logs(tmp_path)], ["started", "started"])
+
+
+def test_third_gate_escalates_when_no_round_was_recorded(
+    tmp_path, critic_file, capsys, check_equal
+):
+    for _ in range(2):
+        check_equal(_gate(tmp_path, critic_file), mod.EXIT_OK)
+    capsys.readouterr()
+
+    code = _gate(tmp_path, critic_file)
+
+    check_equal((code, _out(capsys)["verdict"]), (mod.EXIT_ESCALATE, "ESCALATE"))
+
+
+def test_record_completes_the_round_that_gate_started(tmp_path, critic_file, capsys, check_equal):
+    _gate(tmp_path, critic_file)
+    capsys.readouterr()
+
+    check_equal(_record(tmp_path, critic_file, _reply(tmp_path)), mod.EXIT_OK)
+    capsys.readouterr()
+
+    by_status = {log["status"]: log for log in _logs(tmp_path)}
+    ok = by_status["ok"]
+    check_equal(
+        (sorted(by_status), ok["round"], by_status["started"]["round"]),
+        (["ok", "started"], 1, 1),
+    )
+    check_equal(ok["completes"], next(_log_dir(tmp_path).glob("*-started*.json")).name)
+    # The recorded round counts once, so round 2 is open and round 3 is refused.
+    check_equal(_gate(tmp_path, critic_file), mod.EXIT_OK)
+    check_equal(_out(capsys)["round"], 2)
+    check_equal(_gate(tmp_path, critic_file), mod.EXIT_ESCALATE)
+
+
+def test_unavailable_frees_the_round_that_gate_started(tmp_path, critic_file, capsys, check_equal):
+    _gate(tmp_path, critic_file)
+    capsys.readouterr()
+
+    code = mod.main(_argv("unavailable", tmp_path, critic_file, "--failure-class", "timeout"))
+    capsys.readouterr()
+    _gate(tmp_path, critic_file)
+
+    check_equal(code, mod.EXIT_UNAVAILABLE)
+    check_equal(_out(capsys)["round"], 1)
+
+
+def test_summarize_counts_a_completed_round_once_and_reports_open_ones(
+    tmp_path, critic_file, capsys, check_equal
+):
+    _gate(tmp_path, critic_file)
+    _record(tmp_path, critic_file, _reply(tmp_path))
+    _gate(tmp_path, critic_file)
+    capsys.readouterr()
+
+    totals = mod.summarize(_log_dir(tmp_path))
+
+    check_equal((totals["runs"], totals["ok"], totals["started"]), (2, 1, 1))
+
+
 def test_unavailable_and_skipped_runs_do_not_use_a_round(
     tmp_path, critic_file, monkeypatch, capsys
 ):

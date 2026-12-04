@@ -11,7 +11,6 @@ Rules:
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +18,7 @@ from pathlib import Path
 from scripts.testing.mutation_workspace import (
     apply_mutant,
     isolated_mutation_worktree,
+    mutation_child_env,
     purge_bytecode,
 )
 
@@ -43,7 +43,7 @@ def _run_tests(repo_root: Path) -> int:
         ],
         cwd=repo_root,
         capture_output=True,
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        env=mutation_child_env(),
     )
     return result.returncode
 

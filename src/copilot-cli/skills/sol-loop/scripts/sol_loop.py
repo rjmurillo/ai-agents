@@ -67,8 +67,11 @@ from sol_git import (  # noqa: E402
 )
 from sol_ledger import (  # noqa: E402
     OUTCOMES,
+    STARTED,
+    latest_open_started,
     prior_rounds,
     replace_run_log,
+    round_of,
     summarize,
     write_run_log,
 )
@@ -178,6 +181,7 @@ def _start(
     check_fresh: bool,
     require_critic: bool = True,
     skip_paths: tuple[Path, ...] = (),
+    complete_open: bool = False,
 ) -> tuple[Run | None, str]:
     """Validate shared inputs and build the run record. Returns (run, error).
 
@@ -185,6 +189,8 @@ def _start(
     the step that enforces "after the critic". ``record`` and ``unavailable``
     run after Sol answered or failed, when edits in the checkout are expected.
     ``skip_paths`` are loop-owned files (the review brief) that never count as changes.
+    ``complete_open`` makes the run finish the latest round that ``gate`` started
+    and nothing recorded: it takes that round number and names the started file.
     """
     repo = Path(args.repo).resolve()
     critic = Path(args.critic_findings)
@@ -208,6 +214,12 @@ def _start(
     )
     if critic_error:
         run.record["critic_error"] = critic_error
+    if complete_open and (open_run := latest_open_started(log_dir, run.record["key"])):
+        path, started = open_run
+        run.record["completes"] = path.name
+        # Ledger data names the log file: take its round only as an int of 1 or more.
+        if (started_round := round_of(started)) >= 1:
+            run.record["round"] = started_round
     return run, ""
 
 
@@ -249,7 +261,13 @@ def cmd_gate(args: argparse.Namespace) -> int:
         if args.author_family == "unknown"
         else "",
     }
-    _emit(payload)
+    # Log the round now so an unrecorded round still counts. Fail closed: no log, no PROCEED.
+    run.record["status"] = STARTED
+    log = write_run_log(run.record, run.log_dir)
+    if log is None:
+        print("sol_loop: round not logged, so no PROCEED was given", file=sys.stderr)
+        return EXIT_CONFIG
+    _emit({**payload, "log": str(log)})
     return EXIT_OK
 
 
@@ -269,7 +287,7 @@ def cmd_unavailable(args: argparse.Namespace) -> int:
 
     An unreadable critic file does not block the WARN; it is noted in the log.
     """
-    run, error = _start(args, check_fresh=False, require_critic=False)
+    run, error = _start(args, check_fresh=False, require_critic=False, complete_open=True)
     if run is None:
         print(f"sol_loop: {error}", file=sys.stderr)
         return EXIT_CONFIG
@@ -280,7 +298,7 @@ def _started(
     args: argparse.Namespace, *, check_fresh: bool, skip_paths: tuple[Path, ...] = ()
 ) -> tuple[Run | None, int]:
     """Start a round that will produce a reply. Returns (run, exit code if it must stop)."""
-    run, error = _start(args, check_fresh=check_fresh, skip_paths=skip_paths)
+    run, error = _start(args, check_fresh=check_fresh, skip_paths=skip_paths, complete_open=True)
     if run is None:
         print(f"sol_loop: {error}", file=sys.stderr)
         return None, EXIT_CONFIG

@@ -46,3 +46,14 @@ def critic_file(tmp_path):
     path = tmp_path / "critic.md"
     path.write_text(CRITIC_TEXT, encoding="utf-8")
     return path
+
+
+@pytest.fixture
+def check_equal():
+    # A fixture, not an import: a name imported from the private helpers module counts as PLC2701.
+    return _load_helpers().check_equal
+
+
+@pytest.fixture
+def run_unavailable():
+    return _load_helpers().run_unavailable

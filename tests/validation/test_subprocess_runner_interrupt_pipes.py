@@ -178,12 +178,14 @@ class _FakeThread:
 
     def __init__(self, *, target: object, args: tuple[object, ...], daemon: bool) -> None:
         self.alive = False
+        self.ident: int | None = None
 
     def start(self) -> None:
         if len(_FakeThread.started) + 1 == _FakeThread.interrupt_on_start:
             raise KeyboardInterrupt
         _FakeThread.started.append(self)
         self.alive = True
+        self.ident = id(self)
 
     def is_alive(self) -> bool:
         return self.alive

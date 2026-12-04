@@ -21,6 +21,7 @@ from pathlib import Path
 
 from scripts.testing.mutation_workspace import (
     isolated_mutation_worktree,
+    mutation_child_env,
     purge_bytecode,
 )
 
@@ -103,6 +104,7 @@ def _run_tests(repo_root: Path) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
         [sys.executable, "-m", "pytest", *_TESTS, "-x", "-q"],
         cwd=repo_root,
+        env=mutation_child_env(),
         capture_output=True,
     )
 
