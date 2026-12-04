@@ -28,7 +28,7 @@ Pre-flight validation and CI check, branching on VCS host and on whether the
 branch is yours. `/push-pr` creates the PR on both hosts; `/ship` only decides
 whether to call it and checks the result.
 
-**Boil the Lake.** A brief ends shipped (the full change, merged at the reviewed head when asked) or killed (false premise or already done: record the evidence, close the item). In the brief, act without asking: pick a safe option, fix findings and red checks, commit, push, open the PR. A round cap or warning marker is not a stop: fix, review afresh, go on. Ask only for a destructive or irreversible step, work outside the brief, a credential, a required approval, or a decision the user or this skill reserves.
+**Boil the Lake.** A brief ends shipped (the full change, merged at the reviewed head when asked) or killed (false premise or already done: record why, close the item). In the brief, act without asking: pick a safe option, fix findings and red checks, commit, push, open the PR. A round cap or warning marker stops only where this skill says so; else fix, review afresh, go on. Ask only for a destructive or irreversible step, work outside the brief, a credential, a required approval, a fact only the user has, or a decision the user or this skill reserves.
 
 ## Triggers
 
