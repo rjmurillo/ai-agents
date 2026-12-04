@@ -73,8 +73,8 @@ The numbers are examples. Each user picks their own.
 ## How we know each part works
 
 1. When the size check runs on the main branch, it exits with success and prints bytes and limit for every agent.
-2. When an agent file or an always-loaded rule file passes its limit, the check fails. It names the file and how many bytes over.
-3. The standard pre-pull-request script (`scripts/validation/pre_pr.py`) runs the size check as a named step.
+2. When an agent file passes its ceiling in `AGENT_CEILINGS_BYTES`, when an agent has no ceiling, or when a ceiling names no agent file, `instruction_bytes --ci` fails. It names the agent and, for an oversize file, how many bytes over. The always-on rule bytes keep their own per-language ceiling in `scripts/validation/instruction_budget.py`. This check only adds them to the reported spawn total.
+3. The standard pre-pull-request script (`scripts/validation/pre_pr.py`) runs the size check inside the existing `Instruction Bytes (per-fixture)` step.
 4. The trial pull request carries a test report with at least 8 scenarios and a passing result.
 5. After the trial merges, the trimmed agent loads at least 30 percent fewer bytes than before.
 6. If the test fails, the trial does not merge. The pull request records the failed result.
@@ -96,7 +96,7 @@ One architecture decision covers who may pin an agent to a model (ADR-111). It a
 | A hook that blocks spawns with no model | An earlier decision removed every hook that runs on each tool call (ADR-097). A hook like this one existed before that decision. |
 | Settings on the owner's own machines | The plugin cannot reach them. |
 | Fixing citations of a replaced architecture decision | Another thread owns that work. |
-| Trimming the other 28 agents | Wait for the trial result. |
+| Trimming the other 18 agents (19 on main at `3deec4cffb`, 2026-12-03) | Wait for the trial result. |
 | Restarting long pull-request watcher threads | Design and measurements are both missing. |
 | Start cost of scripted reviewers | They make up 357 of 7,249 starts in the log. Too small to chase now. |
 
