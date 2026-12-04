@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"exec" "python3" "$0" "$@"
+# Case data for the shared builder in ../../_e2e/git_scaffold, which explains this file.
+import json
+import runpy
+from pathlib import Path
+
+FIRST_MESSAGE = 'Add uploader'
+FILES = json.loads('{"uploader.py": "\\"\\"\\"Upload a file to the storage service.\\"\\"\\"\\n\\nimport urllib.request\\n\\n\\ndef upload(path: str, url: str) -> int:\\n    \\"\\"\\"Send the file body with PUT and return the HTTP status.\\"\\"\\"\\n    with open(path, \\"rb\\") as handle:\\n        request = urllib.request.Request(url, data=handle.read(), method=\\"PUT\\")\\n    with urllib.request.urlopen(request, timeout=10) as response:\\n        return response.status\\n", "README.md": "# uploader\\n\\nOne function, `upload(path, url)`. No tests yet.\\n"}')
+LATER = json.loads('null')
+
+BUILDER = Path(__file__).resolve().parents[2] / "_e2e" / "git_scaffold"
+runpy.run_path(str(BUILDER))["build"](FILES, FIRST_MESSAGE, LATER)
