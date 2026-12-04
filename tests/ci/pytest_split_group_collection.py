@@ -35,7 +35,11 @@ def _write_fixture_durations(pool: list[str], path: Path) -> None:
 
 
 def collect_groups(durations_path: Path) -> dict[str, list[str]]:
-    """The pool's node IDs, and each split group's, all split by one fixture map."""
+    """The pool's node IDs, and each split group's, all split by one fixture map.
+
+    Returns:
+        ``pool`` and one entry per split group name, each a list of node IDs.
+    """
     pool = collect(pool_args())
     _write_fixture_durations(pool, durations_path)
     with ThreadPoolExecutor(max_workers=runner.SPLIT_COUNT) as executor:

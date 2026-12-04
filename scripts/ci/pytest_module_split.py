@@ -61,7 +61,11 @@ def module_of(nodeid: str) -> str:
 
 
 def recorded_module_costs(durations: Mapping[str, float]) -> dict[str, float]:
-    """Recorded seconds per module, keyed in sorted module order."""
+    """Recorded seconds per module, keyed in sorted module order.
+
+    Returns:
+        The summed recorded seconds of each module's tests.
+    """
     costs: dict[str, float] = {}
     for nodeid in sorted(durations):
         module = module_of(nodeid)
@@ -89,15 +93,23 @@ def assign_modules(costs: Mapping[str, float], splits: int) -> dict[str, int]:
 
 
 def hashed_leg(module: str, splits: int) -> int:
-    """The zero-based leg of a module with no recorded duration, from its path alone."""
+    """The zero-based leg of a module with no recorded duration, from its path alone.
+
+    Returns:
+        A leg index from 0 to ``splits - 1``.
+    """
     digest = hashlib.sha256(module.encode("utf-8")).digest()
     return int.from_bytes(digest[:8], "big") % splits
 
 
 def leg_of(module: str, homes: Mapping[str, int], splits: int) -> int:
-    """The zero-based leg that collects ``module``."""
+    """The zero-based leg that collects ``module``.
+
+    Returns:
+        The module's balanced home, or its hashed leg when it has none.
+    """
     home = homes.get(module)
-    return hashed_leg(module, splits) if home is None else home
+    return home if home is not None else hashed_leg(module, splits)
 
 
 def load_durations(path: Path) -> dict[str, float]:
@@ -165,13 +177,6 @@ def pytest_configure(config: Config) -> None:
     config.stash[_HOMES_KEY] = assign_modules(costs, splits)
 
 
-def _relative_module(config: Config, path: Path) -> str | None:
-    try:
-        return path.relative_to(config.rootpath).as_posix()
-    except ValueError:
-        return None
-
-
 def _is_test_file(config: Config, path: Path) -> bool:
     patterns = config.getini("python_files")
     return path.suffix == ".py" and any(fnmatch.fnmatch(path.name, pattern) for pattern in patterns)
@@ -179,25 +184,30 @@ def _is_test_file(config: Config, path: Path) -> bool:
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_ignore_collect(collection_path: Path, config: Config) -> bool | None:
-    """Skip a test file that belongs to another leg, before pytest imports it."""
-    homes = config.stash.get(_HOMES_KEY, None)
-    if homes is None or not _is_test_file(config, collection_path):
+    """Skip a test file that belongs to another leg, before pytest imports it.
+
+    Returns:
+        True for another leg's test module, None to leave the decision to pytest.
+    """
+    if (
+        _HOMES_KEY not in config.stash
+        or not _is_test_file(config, collection_path)
+        or not collection_path.is_relative_to(config.rootpath)
+    ):
         return None
-    module = _relative_module(config, collection_path)
-    if module is None:
-        return None
-    group = config.getoption("module_group")
-    if leg_of(module, homes, config.getoption("module_splits")) != group - 1:
-        return True
-    return None
+    module = collection_path.relative_to(config.rootpath).as_posix()
+    splits = config.getoption("module_splits")
+    homes: dict[str, int] = config.stash[_HOMES_KEY]
+    other_leg = leg_of(module, homes, splits) != config.getoption("module_group") - 1
+    return True if other_leg else None
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: Config, items: list[pytest.Item]) -> None:
     """Run the leg's longest module first; collection already kept only its modules."""
-    homes = config.stash.get(_HOMES_KEY, None)
-    if homes is None:
+    if _HOMES_KEY not in config.stash:
         return
+    homes = config.stash[_HOMES_KEY]
     costs = config.stash[_COSTS_KEY]
     items.sort(key=lambda item: -costs.get(module_of(item.nodeid), 0.0))
     group = config.getoption("module_group")

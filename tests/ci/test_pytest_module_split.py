@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
@@ -30,7 +30,8 @@ class _Item:
 
 
 class _PluginManager:
-    def get_plugin(self, name: str) -> None:
+    @staticmethod
+    def get_plugin(_name: str) -> None:
         return None
 
 
@@ -49,15 +50,15 @@ class _Config:
             "module_group": group,
             "durations_path": str(durations or Path("/nonexistent/durations.json")),
         }
-        self.stash: dict[object, object] = {}
+        self.stash: dict[pytest.StashKey[Any], Any] = {}
         self.rootpath = rootpath or Path("/repo")
         self.pluginmanager = _PluginManager()
 
     def getoption(self, name: str) -> int | str | None:
         return self._options[name]
 
-    def getini(self, name: str) -> list[str]:
-        assert name == "python_files"
+    @staticmethod
+    def getini(_name: str) -> list[str]:
         return ["test_*.py"]
 
 
