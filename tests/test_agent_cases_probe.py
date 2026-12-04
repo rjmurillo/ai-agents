@@ -237,6 +237,7 @@ def _paid_probe(
     result: dict | None,
     *,
     code: int = 0,
+    probe: bool = True,
 ) -> tuple[int, list[list[str]]]:
     """Run a paid `--mechanism-probe` pass with the host replaced by a stub.
 
@@ -256,7 +257,8 @@ def _paid_probe(
     runner = _load("skills_run_probe_stub", "evals/skills/run.py")
     monkeypatch.setattr(runner, "subprocess", SimpleNamespace(run=fake_run))
     monkeypatch.setattr(run, "_skills_run", lambda: runner)
-    exit_code = run.main(_argv(tmp_path, "--agent", "qa", "--mechanism-probe"))
+    head = ("--agent", "qa", "--mechanism-probe") if probe else ("--agent", "qa")
+    exit_code = run.main(_argv(tmp_path, *head))
     return exit_code, calls
 
 
@@ -354,6 +356,19 @@ def test_a_partial_probe_result_gets_no_aggregate(
         pytest.fail(f"exit {code}, expected 3 for a partial probe result")
     if (out / run.aggregate.AGGREGATE_FILE).exists():
         pytest.fail("a partial probe result was stored as an aggregate")
+
+
+@pytest.mark.usefixtures("owner_reads")
+def test_a_partial_agent_pass_still_stores_its_aggregate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The partial refusal is probe-only: the evidence gate refuses a partial agent aggregate."""
+    out = tmp_path / "work"
+    out.mkdir()
+    result = {**_host_result(out, [True, True]), "partial": True}
+    code, _calls = _paid_probe(tmp_path, monkeypatch, result, probe=False)
+    if code != run.EXIT_OK or not (out / run.aggregate.AGGREGATE_FILE).is_file():
+        pytest.fail(f"exit {code}; a partial --agent pass must keep its aggregate and host code")
 
 
 @pytest.mark.usefixtures("owner_reads")

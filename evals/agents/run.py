@@ -303,8 +303,9 @@ def _store_aggregate(
 
     A probe result that is partial, or does not say, gets no aggregate: `mechanism_probe` scores
     only the cases present, so a partial probe could pass on fewer cases. The evidence gate
-    refuses a partial baseline or candidate the same way (`aggregate_stats` in
-    `scripts/validation/skill_rewrite_case_stats.py`); it does not re-read the probe.
+    refuses a partial baseline or candidate (`aggregate_stats` in
+    `scripts/validation/skill_rewrite_case_stats.py`, which also reads `skilloptPartial`, a field
+    the host result does not carry); it does not re-read the probe.
 
     Returns:
         The host exit code when the aggregate is written, else 3.
