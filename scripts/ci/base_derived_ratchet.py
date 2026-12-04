@@ -413,10 +413,9 @@ def run(
         return EXIT_EXTERNAL
     if isinstance(count, dict) and isinstance(ceiling, dict):
         code, message = compare_rule_counts(label, count, ceiling, "the merge base")
-        if code == EXIT_OK:
-            print(message)
-        else:
-            print(f"{message}\n{regression_advice}", file=sys.stderr)
+        print(message, file=sys.stdout if code == EXIT_OK else sys.stderr)
+        if code == EXIT_REGRESSION:
+            print(regression_advice, file=sys.stderr)
             _maybe_print_violations(lister, root, args.base_ref, identity)
         return code
     if not isinstance(count, int) or not isinstance(ceiling, int):
