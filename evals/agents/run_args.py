@@ -48,8 +48,9 @@ def forwarded(rest: list[str]) -> tuple[list[str], list[str], list[str]]:
     """Parse *rest* as the skills runner does.
 
     The parser has the runner options, so it takes their values. The runner's `host_args`
-    positional gets every other bare token. The runner also sends the `--judge-model` value to
-    the host as its own argument.
+    positional gets the first run of other bare tokens, and a later run lands with the arguments
+    the parser does not know. The runner also sends the `--judge-model` value to the host as its
+    own argument.
 
     Returns:
         The host arguments in order without the first `--`, every `--judge-model` value, and
