@@ -1112,15 +1112,6 @@ class TestAcceptanceGate:
         assert gate["criteria"]["security_all_runs_pass"] is False
 
     def test_security_critical_all_runs_pass(self):
-        before = [self._r("S1", True, pass_rate=1.0, runs=5)]
-        after = [self._r("S1", True, pass_rate=1.0, runs=5)]
-        comp = self._comparison(before, after, before_score=1.0, after_score=1.0)
-        comp["delta"] = 0.0
-        gate = eval_mod.acceptance_gate(comp, security_critical=True)
-        assert gate["passed"] is True
-        assert gate["criteria"]["security_all_runs_pass"] is True
-
-    def test_security_critical_no_improvement_full_pass_passes(self):
         # Issue #2197: the relaxation does not weaken the security tier. A
         # security-critical change with zero improvements still PASSES when it
         # does not regress and every run passes (100% pass rate preserved).

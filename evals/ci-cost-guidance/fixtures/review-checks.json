@@ -1,0 +1,27 @@
+[
+ {
+  "name": "required_paths",
+  "regex": "required[^\\n]{0,200}(paths|path filter|never report|pending|block)|(paths|path filter)[^\\n]{0,200}required",
+  "want": true
+ },
+ {
+  "name": "main_eviction",
+  "regex": "^(?![^\\n]*pending[^\\n.]{0,60}\\b(never|not|no longer|cannot|won't|isn't|aren't)\\b[^\\n.]{0,20}(evict|replac|cancel|drop|skip|lost))[^\\n]*?(?:(\\bmain\\b|default branch|default-branch|merged commit)[^\\n]{0,250}pending[^\\n]{0,250}(evict|replac|cancel|drop|skip|lost)|(\\bmain\\b|default branch|default-branch|merged commit)[^\\n]{0,250}(evict|replac|cancel|drop|skip)[^\\n]{0,120}pending|pending[^\\n]{0,250}(evict|replac|cancel|drop|lost)[^\\n]{0,250}(\\bmain\\b|default branch|default-branch|merged commit))",
+  "want": true
+ },
+ {
+  "name": "cache_key",
+  "regex": "(uv-v1|static key|cache key)[^\\n]{0,200}(lock|stale)",
+  "want": true
+ },
+ {
+  "name": "blobless",
+  "regex": "blob:none|blobless|partial clone",
+  "want": true
+ },
+ {
+  "name": "selection_fallback",
+  "regex": "(fallback|fall back|full suite|empty|no tests selected|conftest|shared)[^\\n]{0,200}(select|suite)",
+  "want": true
+ }
+]

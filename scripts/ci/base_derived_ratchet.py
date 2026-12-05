@@ -363,6 +363,14 @@ def _ceiling_commit(
     return fork, EXIT_OK
 
 
+def _maybe_print_violations(
+    lister: Lister | None, root: Path, base_ref: str, identity: Identity
+) -> None:
+    """Print the lister's violations after a regression, when the ratchet has a lister."""
+    if lister is not None:
+        _print_violations(lister, root, base_ref, identity)
+
+
 def run(
     args: argparse.Namespace,
     *,
@@ -406,6 +414,9 @@ def run(
     if isinstance(count, dict) and isinstance(ceiling, dict):
         code, message = compare_rule_counts(label, count, ceiling, "the merge base")
         print(message, file=sys.stdout if code == EXIT_OK else sys.stderr)
+        if code == EXIT_REGRESSION:
+            print(regression_advice, file=sys.stderr)
+            _maybe_print_violations(lister, root, args.base_ref, identity)
         return code
     if not isinstance(count, int) or not isinstance(ceiling, int):
         print(f"{label}: counter result type changed between trees", file=sys.stderr)
@@ -416,8 +427,7 @@ def run(
             f"base (+{count - ceiling}). {regression_advice}",
             file=sys.stderr,
         )
-        if lister is not None:
-            _print_violations(lister, root, args.base_ref, identity)
+        _maybe_print_violations(lister, root, args.base_ref, identity)
         return EXIT_REGRESSION
     if count < ceiling:
         print(

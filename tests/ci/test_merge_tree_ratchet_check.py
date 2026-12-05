@@ -129,6 +129,7 @@ def _make_repo_with_baselines(
         "type_ignore_count_ratchet",
         "memory_index_count_ratchet",
         "anti_slop_ratchet",
+        "assertion_quality_ratchet",
     ):
         (ci / f"{script}.py").write_text("# marker\n", encoding="utf-8")
     _write_count(repo, "ruff", ruff)

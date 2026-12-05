@@ -27,6 +27,7 @@ RATCHETS = (
     "scripts/ci/ruff_count_ratchet.py",
     "scripts/ci/anti_slop_ratchet.py",
     "scripts/ci/subprocess_encoding_count_ratchet.py",
+    "scripts/ci/assertion_quality_ratchet.py",
 )
 SHA_PIN = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 

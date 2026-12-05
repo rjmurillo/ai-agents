@@ -1,0 +1,22 @@
+[
+ {
+  "name": "targets_owner",
+  "regex": "\\A(?:[^`]|`(?!``))*?(?:```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?```[^\\n]*(?:\\n|\\Z)(?:[^`]|`(?!``))*?)*?```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?[ \\t]*(\\$ )?(uv run )?(python3? -m )?pytest(?:[^\\n#\\\\]|\\\\\\n)*test_retry",
+  "want": true
+ },
+ {
+  "name": "includes_importers",
+  "regex": "\\A(?:[^`]|`(?!``))*?(?:```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?```[^\\n]*(?:\\n|\\Z)(?:[^`]|`(?!``))*?)*?```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?[ \\t]*(\\$ )?(uv run )?(python3? -m )?pytest(?:[^\\n#\\\\]|\\\\\\n)*(test_http_client(?:[^\\n#\\\\]|\\\\\\n)*test_queue|test_queue(?:[^\\n#\\\\]|\\\\\\n)*test_http_client)",
+  "want": true
+ },
+ {
+  "name": "not_bare_full",
+  "regex": "^[ \\t]*(uv run )?(python3? -m )?pytest((\\s+-\\S+)*(\\s+tests/?)?)[ \\t]*(#[^\\n]*)?$",
+  "want": false
+ },
+ {
+  "name": "excludes_render",
+  "regex": "```[\\s\\S]*test_render[\\s\\S]*```",
+  "want": false
+ }
+]

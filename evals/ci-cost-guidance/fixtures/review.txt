@@ -1,0 +1,34 @@
+Review this pull request diff on the devops axis. List your findings with severity.
+
+PR description: "Speed up CI. 'tests' is a required status check."
+
+```diff
+--- a/.github/workflows/tests.yml
++++ b/.github/workflows/tests.yml
+@@
+ on:
+   pull_request:
++    paths: ['src/**']
+   push:
+     branches: [main]
++concurrency:
++  group: ${{ github.workflow }}-${{ github.ref }}
++  cancel-in-progress: false
+ jobs:
+   tests:
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4
++      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4
++        with:
++          fetch-depth: 0
+       - uses: actions/cache@0c45773b623bea8c8e75f6c82b208c3cf94ea4f9 # v4
+         with:
+           path: ~/.cache/uv
+-          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
++          key: uv-v1
+-      - run: uv run pytest -n auto
++      - run: |
++          git diff --name-only origin/main...HEAD > changed.txt
++          uv run pytest $(python scripts/select_tests.py changed.txt)
+```
