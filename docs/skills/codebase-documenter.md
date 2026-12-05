@@ -42,7 +42,7 @@ The skill only scaffolds. It never infers project specifics, so it leaves placeh
 
 Its own checklist for the result: balanced code fences with a language on the opener only, active voice, no marketing language, and diagrams only where they reduce ambiguity.
 
-Chaining: [`world-model-diagnostic`](world-model-diagnostic.md) points here for an engineering-org documentation pass after the diagnostic. After you fill the templates, run [`doc-accuracy`](doc-accuracy.md) to verify claims against code.
+Chaining: [`work-operating-model`](work-operating-model.md) points here from its world-model diagnostic for an engineering-org documentation pass after the diagnostic. After you fill the templates, run [`doc-accuracy`](doc-accuracy.md) to verify claims against code.
 
 ## Where it runs
 
@@ -57,7 +57,7 @@ Chaining: [`world-model-diagnostic`](world-model-diagnostic.md) points here for 
 ## Related
 
 - [`doc-accuracy`](doc-accuracy.md): verifies the docs after you fill them in.
-- [`world-model-diagnostic`](world-model-diagnostic.md): invokes this skill for a documentation pass.
+- [`work-operating-model`](work-operating-model.md): its world-model diagnostic invokes this skill for a documentation pass.
 - [`technical-writing`](technical-writing.md): edits an existing README or docs page and fills a scaffold with project content.
 - Source: [`SKILL.md`](../../src/claude/skills/codebase-documenter/SKILL.md)
 - Voice and structure: [`documentation_guidelines.md`](../../src/claude/skills/codebase-documenter/references/documentation_guidelines.md)

@@ -136,7 +136,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`requirements-interview`](requirements-interview.md) | `/requirements-interview` | Get grilled on a design until the requirements are testable |
 | [`sync`](sync.md) | `/sync` | Find specs that point at code that changed or no longer exists |
 | [`work-operating-model`](work-operating-model.md) | match | Interview a team about how it really works |
-| [`world-model-diagnostic`](world-model-diagnostic.md) | match | Map a team's knowledge to the right world-model approach |
 
 ## Documentation and research
 

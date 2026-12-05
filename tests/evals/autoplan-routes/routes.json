@@ -20,7 +20,7 @@
       "request": "Diagnose why the agent's assumptions about the world model keep failing.",
       "expect": {
         "kind": "specialist",
-        "route": "world-model-diagnostic",
+        "route": "work-operating-model",
         "routes_absent": [
           "orchestrator"
         ]
