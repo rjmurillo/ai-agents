@@ -78,3 +78,7 @@ miss was a grader false positive, read by hand:
 - The platform fact (one pending run per group, `queue: max`) was checked
   against GitHub's "Control the concurrency of workflows and jobs" page on
   2026-12-04.
+- The guidance lives in the devops partial, which renders every shipped devops
+  agent. `templates/agents/devops.shared.md` and the `docs/agent-catalog.md` it
+  feeds do not carry it, because the NL structural debt ratchet refuses a
+  second copy of the block.

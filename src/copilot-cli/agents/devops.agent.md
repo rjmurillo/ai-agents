@@ -219,26 +219,6 @@ See `universal.md` MUST NOT 11.
 # Use job outputs for cross-job communication
 ```
 
-### Concurrency
-
-A concurrency group holds one running run and one pending run. With the
-default `queue: single`, a new run cancels the pending run even when
-`cancel-in-progress` is false. Key the group on what a later run makes
-redundant:
-
-- PR pushes: one group per PR, and cancel. The newest push supersedes the rest.
-- Default-branch pushes that verify a merge: one group per commit
-  (`github.sha`). A group keyed on the branch silently skips some merged
-  commits during a merge burst. Each merge now costs one run.
-- Runs that must all finish in order, such as deploys: `queue: max`. It cannot
-  be combined with `cancel-in-progress: true`.
-
-```yaml
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-```
-
 ### Build Configuration
 
 ```yaml
