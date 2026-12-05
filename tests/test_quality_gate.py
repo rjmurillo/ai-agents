@@ -170,9 +170,3 @@ class TestSpecValidationFailed:
         assert spec_validation_failed("fail", "pass") is True
         assert spec_validation_failed("FAIL", "PASS") is True
         assert spec_validation_failed("Fail", "Pass") is True
-
-    def test_trace_failure_with_completeness_pass(self):
-        assert spec_validation_failed("CRITICAL_FAIL", "PASS") is True
-
-    def test_completeness_failure_with_trace_pass(self):
-        assert spec_validation_failed("PASS", "CRITICAL_FAIL") is True

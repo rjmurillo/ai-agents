@@ -68,9 +68,6 @@ class TestGetVerdict:
     def test_empty_output(self):
         assert get_verdict("") == "CRITICAL_FAIL"
 
-    def test_none_output(self):
-        assert get_verdict("") == "CRITICAL_FAIL"
-
     def test_whitespace_only(self):
         assert get_verdict("   ") == "CRITICAL_FAIL"
 

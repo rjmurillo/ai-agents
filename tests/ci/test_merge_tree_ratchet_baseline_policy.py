@@ -18,6 +18,8 @@ from tests.ci.test_merge_tree_ratchet_check import (
     _write_count,
 )
 
+pytestmark = pytest.mark.usefixtures("_stub_assertion_quality_count")
+
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 def test_memory_index_counter_reads_synthetic_merged_tree_not_worktree(

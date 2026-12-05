@@ -22,7 +22,7 @@ from tests.ci.test_merge_tree_ratchet_check import (
     _tree_counters,
 )
 
-pytestmark = pytest.mark.windows_path
+pytestmark = [pytest.mark.windows_path, pytest.mark.usefixtures("_stub_assertion_quality_count")]
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
