@@ -1,12 +1,13 @@
-"""An agent or trust pass sends only allowlisted host flags after `--`."""
+"""An agent or trust pass sends only allowlisted host flags, before or after `--`."""
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.test_agent_cases_run import _argv, _repo, run
+from tests.test_agent_cases_run import REPO, _argv, _repo, run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,6 +38,18 @@ REFUSED = [
     (["--runs", "--scaffold"], "--runs"),
     (["-j"], "-j"),
     (["--", "--scaffold"], "'--'"),
+    (["--model=--allow-tools"], "--model=--allow-tools"),
+]
+# Arguments before `--` or with no `--`: the runner's `host_args` positional takes the bare
+# ones, and the host gets them, so the check reads them too.
+BEFORE_SEPARATOR = [
+    (("stray", "--", "--runs", "1"), "stray"),
+    (("stray",), "stray"),
+    (("--allow-tools=Write Edit",), "--allow-tools=Write Edit"),
+    (("--scaffold x", "--", "--keep-temp"), "--scaffold x"),
+    (("-5",), "-5"),
+    (("--allow-tools", "Write"), "--allow-tools"),
+    (("--judge-model=--allow-tools=Bash",), "--allow-tools=Bash"),
 ]
 MODES = [["--agent", "qa"], ["--agent", "qa", "--probe"], ["--trust"]]
 
@@ -48,25 +61,32 @@ def _no_runner() -> None:
 @pytest.mark.parametrize("head", MODES)
 @pytest.mark.parametrize("host", ALLOWED)
 def test_an_allowed_host_flag_passes_a_dry_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, head: list[str], host: list[str]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    head: list[str],
+    host: list[str],
 ) -> None:
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
     code = run.main(_argv(tmp_path, *head, tail=("--", *host)))
     if code != 0:
         pytest.fail(f"exit {code}, expected 0 for {host}")
+    printed = capsys.readouterr().out
+    if " ".join(host) not in printed:
+        pytest.fail(f"{host} missing from the host command {printed!r}")
 
 
 def _refused(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     head: list[str],
-    host: list[str],
+    tail: tuple[str, ...],
     *,
     dry: bool,
 ) -> int:
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
     monkeypatch.setattr(run, "_skills_run", _no_runner)
-    argv = _argv(tmp_path, *head, tail=("--", *host))
+    argv = _argv(tmp_path, *head, tail=tail)
     if not dry:
         argv.remove("--dry-run")
     return int(run.main(argv))
@@ -91,7 +111,7 @@ def test_a_refused_host_flag_is_a_config_error_on_a_dry_run(
     head: list[str],
     refused: tuple[list[str], str],
 ) -> None:
-    code = _refused(tmp_path, monkeypatch, head, refused[0], dry=True)
+    code = _refused(tmp_path, monkeypatch, head, ("--", *refused[0]), dry=True)
     _expect_refusal(code, capsys, tmp_path, refused[1])
 
 
@@ -104,7 +124,7 @@ def test_a_refused_host_flag_is_a_config_error_on_a_paid_pass(
     head: list[str],
     refused: tuple[list[str], str],
 ) -> None:
-    code = _refused(tmp_path, monkeypatch, head, refused[0], dry=False)
+    code = _refused(tmp_path, monkeypatch, head, ("--", *refused[0]), dry=False)
     _expect_refusal(code, capsys, tmp_path, refused[1])
 
 
@@ -114,3 +134,28 @@ def test_runner_options_before_the_separator_are_not_host_flags(
     monkeypatch.setattr(run, "REPO", _repo(tmp_path))
     if run.main(_argv(tmp_path, "--agent", "qa")) != 0:
         pytest.fail("a command with no host flags was refused")
+
+
+@pytest.mark.parametrize("dry", [True, False])
+@pytest.mark.parametrize("head", MODES)
+@pytest.mark.parametrize("refused", BEFORE_SEPARATOR)
+def test_a_host_argument_before_the_separator_is_a_config_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    head: list[str],
+    refused: tuple[tuple[str, ...], str],
+    *,
+    dry: bool,
+) -> None:
+    code = _refused(tmp_path, monkeypatch, head, refused[0], dry=dry)
+    _expect_refusal(code, capsys, tmp_path, refused[1])
+
+
+def test_the_runner_option_list_matches_the_skills_runner() -> None:
+    """A runner option missing here would pass its value to the check as a host argument."""
+    source = (REPO / "evals/skills/run.py").read_text(encoding="utf-8")
+    names = set(re.findall(r'add_argument\(\s*"(--[a-z-]+)"', source))
+    listed = set(run.run_args.RUNNER_VALUE_OPTIONS) | set(run.run_args.RUNNER_BARE_OPTIONS)
+    if names != listed:
+        pytest.fail(f"runner options {sorted(names)} differ from the list {sorted(listed)}")

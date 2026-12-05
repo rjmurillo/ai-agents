@@ -34,9 +34,11 @@ read the files of this pass. An `--agent` pass exit code is the host result, and
 prove the host selected the agent. A host timeout exits 3 on both passes and reads no result
 file; the runner logs the ceiling, as the spend is unknown.
 
-Every `--agent` and `--trust` pass, dry runs included, refuses host flags after `--` outside an
-allowlist (`--runs`, `--ablation`, `--case`, `--model`, `--concurrency`/`-j`, `--keep-temp`)
-with exit 2, so a pass cannot widen the host tools, scaffold, or permissions.
+Every `--agent` and `--trust` pass, dry runs included, refuses with exit 2 any argument the
+runner would send to the host, before or after `--`, outside an allowlist (`--runs`,
+`--ablation`, `--case`, `--model`, `--concurrency`/`-j`, `--keep-temp`), and a `--judge-model`
+value that starts with `-` (`evals/agents/run_args.py`). So a pass cannot widen the host tools,
+scaffold, or permissions.
 
 Write `--out` and `--dry-run` in full. The runner accepts a unique prefix of an option name, but
 this wrapper reads `--out`, `--dry-run`, and `--skill` by full name, so it refuses a prefix of
@@ -106,6 +108,7 @@ def _skills_run() -> _SkillsRunner:
 # Sibling files of this runner, loaded by path like `evals/skills/run.py`.
 aggregate = _load(CASES / "run_aggregate.py", "agents_run_aggregate")
 guards = _load(CASES / "run_guards.py", "agents_run_guards")
+run_args = _load(CASES / "run_args.py", "agents_run_args")
 EXIT_OK: int = aggregate.EXIT_OK
 EXIT_FAILURE = 1
 EXIT_CONFIG = 2
@@ -256,32 +259,7 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
     for path in (result, result.parent / aggregate.AGGREGATE_FILE) if result is not None else ():
         if path.exists():
             return f"{path} exists and can be from an earlier pass; pass a new --out"
-    return str(guards.host_flag_problem(rest))
-
-
-def _mode_problem(args: argparse.Namespace) -> str:
-    """Check the `--agent`, `--trust`, and `--probe` mix.
-
-    Returns:
-        The reason the mix is invalid, or an empty string.
-    """
-    if bool(args.agent) == args.trust:
-        return "pass exactly one of --agent NAME or --trust"
-    if args.probe and args.trust:
-        return "--probe does not combine with --trust"
-    return ""
-
-
-def _with_keep_temp(rest: list[str]) -> list[str]:
-    """Add `--keep-temp` after the host argument separator, once.
-
-    Returns:
-        *rest* with the separator and one `--keep-temp` after it.
-    """
-    rest = rest if "--" in rest else [*rest, "--"]
-    if "--keep-temp" not in rest[rest.index("--") + 1 :]:
-        rest.append("--keep-temp")
-    return rest
+    return str(run_args.host_flag_problem(rest))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -292,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
         "--probe", action="store_true", help="with --agent: stage the root without selecting it"
     )
     args, rest = parser.parse_known_args(argv)
-    problem = _mode_problem(args)
+    problem = str(run_args.mode_problem(args.agent, trust=args.trust, probe=args.probe))
     if problem:
         print(f"config error: {problem}", file=sys.stderr)
         return EXIT_CONFIG
@@ -325,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     # The aggregate reads each run trace (`tracePath`) under the host scaffold directory, which
     # the host keeps only with `--keep-temp`, so an agent pass always sends it.
     if args.agent:
-        rest = _with_keep_temp(rest)
+        rest = list(run_args.with_keep_temp(rest))
     code, timed_out = runner.run_pass(["--skill", label, *rest], build=build, ledger=ledger)
     # A healthy trust pass also returns 3, so only the reason tells a timeout apart.
     if result is None or code == EXIT_CONFIG or timed_out:

@@ -15,9 +15,6 @@ VALIDATION = Path(__file__).resolve().parents[2] / "scripts" / "validation"
 AGENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 # The runner options that `main` reads before it calls the runner.
 PEEKED = ("--out", "--dry-run", "--skill")
-# Host flags an agent or trust pass may send after `--`. A value-taking option needs a value.
-HOST_VALUE_FLAGS = frozenset({"--runs", "--ablation", "--case", "--model", "--concurrency", "-j"})
-HOST_BARE_FLAGS = frozenset({"--keep-temp"})
 
 
 def require_regular_inputs(repo: Path, root: Path) -> None:
@@ -69,45 +66,3 @@ def peek(rest: list[str]) -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--skill")
     return parser.parse_known_args(rest)[0]
-
-
-def host_flag_problem(rest: list[str]) -> str:
-    """The reason to refuse the host flags (the arguments after `--`), or an empty string.
-
-    Only `HOST_VALUE_FLAGS` (with a value, as the next argument or as `--name=value`) and
-    `HOST_BARE_FLAGS` pass. Any other flag, and any value that follows no allowed option, is
-    refused by name, so a pass cannot widen the host tools, scaffold, or permissions.
-
-    Returns:
-        The reason, without the `config error:` prefix.
-    """
-    host = rest[rest.index("--") + 1 :] if "--" in rest else []
-    index = 0
-    while index < len(host):
-        token = host[index]
-        if token in HOST_BARE_FLAGS or _has_inline_value(token):
-            index += 1
-        elif token in HOST_VALUE_FLAGS:
-            nxt = host[index + 1] if index + 1 < len(host) else "-"
-            if nxt.startswith("-"):
-                return f"host flag {token} needs a value"
-            index += 2
-        else:
-            return f"host flag {token!r} is not allowed; allowed: {_allowed()}"
-    return ""
-
-
-def _has_inline_value(token: str) -> bool:
-    """Tell whether *token* is `--name=value` of an allowed long option.
-
-    The `-j` short form takes no `=`.
-
-    Returns:
-        True for an allowed long option with a nonempty inline value.
-    """
-    name, _, value = token.partition("=")
-    return bool(value) and name in HOST_VALUE_FLAGS and name != "-j"
-
-
-def _allowed() -> str:
-    return " ".join(sorted(HOST_VALUE_FLAGS | HOST_BARE_FLAGS))

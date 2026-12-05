@@ -1,0 +1,121 @@
+"""Argument checks for `evals/agents/run.py`: the pass mode and the host flags.
+
+The skills runner (`evals/skills/run.py`) sends its `host_args` positional to the host. That
+positional takes every bare token, before or after `--`, so the host flag check reads the
+arguments the way that parser does and checks all of them, not only the ones after `--`.
+"""
+
+from __future__ import annotations
+
+import argparse
+
+# The skills runner options that take a value. `test_agent_cases_host_flags.py` pins this list
+# to the `add_argument` calls in `evals/skills/run.py`, so a new runner option fails a test
+# instead of passing as a host flag.
+RUNNER_VALUE_OPTIONS = (
+    "--out",
+    "--max-cost-usd",
+    "--judge-model",
+    "--stage",
+    "--kind",
+    "--note",
+    "--skill",
+    "--only",
+)
+RUNNER_BARE_OPTIONS = ("--dry-run",)
+# Host flags an agent or trust pass may send. An allowlist, not a denylist: a later host
+# release can add a flag that widens tools, scaffold, or permissions, and a denylist would
+# pass it. A value-taking flag needs a value that does not start with `-`.
+HOST_VALUE_FLAGS = frozenset({"--runs", "--ablation", "--case", "--model", "--concurrency", "-j"})
+HOST_BARE_FLAGS = frozenset({"--keep-temp"})
+
+
+def mode_problem(agent: str | None, *, trust: bool, probe: bool) -> str:
+    """Check the `--agent`, `--trust`, and `--probe` mix.
+
+    Returns:
+        The reason the mix is invalid, or an empty string.
+    """
+    if bool(agent) == trust:
+        return "pass exactly one of --agent NAME or --trust"
+    if probe and trust:
+        return "--probe does not combine with --trust"
+    return ""
+
+
+def forwarded(rest: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """Parse *rest* as the skills runner does.
+
+    The parser has the runner options, so it takes their values. The runner's `host_args`
+    positional gets every other bare token. The runner also sends the `--judge-model` value to
+    the host as its own argument.
+
+    Returns:
+        The host arguments in order without the first `--`, every `--judge-model` value, and
+        the arguments the runner does not know.
+    """
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    for name in RUNNER_VALUE_OPTIONS:
+        parser.add_argument(name, action="append")
+    for name in RUNNER_BARE_OPTIONS:
+        parser.add_argument(name, action="store_true")
+    parser.add_argument("host_args", nargs="*")
+    known, unknown = parser.parse_known_args(rest)
+    return known.host_args, known.judge_model or [], unknown
+
+
+def host_flag_problem(rest: list[str]) -> str:
+    """The reason to refuse the host flags in *rest*, or an empty string.
+
+    Only `HOST_VALUE_FLAGS` (with a value, as the next argument or as `--name=value`) and
+    `HOST_BARE_FLAGS` pass. Any other flag, and any token that is no allowed flag's value, is
+    refused by name, before or after `--`, so a pass cannot widen the host tools, scaffold, or
+    permissions. A `--judge-model` value that starts with `-` is refused for the same reason.
+
+    Returns:
+        The reason, without the `config error:` prefix.
+    """
+    host, judges, unknown = forwarded(rest)
+    if unknown:
+        return f"argument {unknown[0]!r} is no runner option; host flags go after --"
+    for judge in judges:
+        if judge.startswith("-"):
+            return f"--judge-model value {judge!r} starts with '-'"
+    index = 0
+    while index < len(host):
+        token = host[index]
+        if token in HOST_BARE_FLAGS or _has_inline_value(token):
+            index += 1
+        elif token in HOST_VALUE_FLAGS:
+            if index + 1 == len(host) or host[index + 1].startswith("-"):
+                return f"host flag {token} needs a value"
+            index += 2
+        else:
+            allowed = " ".join(sorted(HOST_VALUE_FLAGS | HOST_BARE_FLAGS))
+            return f"host argument {token!r} is not allowed; allowed: {allowed}"
+    return ""
+
+
+def _has_inline_value(token: str) -> bool:
+    """Tell whether *token* is `--name=value` of an allowed long option.
+
+    The `-j` short form takes no `=`. A value that starts with `-` is refused, as it is for
+    the next-argument form.
+
+    Returns:
+        True for an allowed long option with a nonempty inline value.
+    """
+    name, _, value = token.partition("=")
+    return bool(value) and not value.startswith("-") and name in HOST_VALUE_FLAGS and name != "-j"
+
+
+def with_keep_temp(rest: list[str]) -> list[str]:
+    """Add `--keep-temp` after the host argument separator, once.
+
+    Returns:
+        *rest* with the separator and one `--keep-temp` after it.
+    """
+    rest = rest if "--" in rest else [*rest, "--"]
+    if "--keep-temp" not in rest[rest.index("--") + 1 :]:
+        rest.append("--keep-temp")
+    return rest
