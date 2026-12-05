@@ -5,7 +5,7 @@
 - **Rounds**: 1 of 10
 - **Outcome**: Consensus
 - **Final Status**: unchanged
-- **Scope**: one clause in the `pytest-split durations cache` row of `ADR-101-enforcement-planes.md` (line 433).
+- **Scope**: one clause in the `pytest-split durations cache` row of `ADR-101-enforcement-planes.md` (line 433), plus a `citation-freshness: ignore` marker on the `lefthook.yml:222-223` row (line 431), added after round 1 (see Citation exception).
 - **Panel**: reduced panel, architect and critic. The edit changes no executable enforcement. Each seat ran as a separate agent with a read-only brief.
 
 The branch changes `scripts/ci/pytest_module_split.py`: a module with no recorded duration goes to the leg that `hashed_leg` picks (a sha256 of its path, modulo the leg count). With a cold or evicted durations cache, every module takes that path. The row said such a cache "makes the legs split evenly by test count". The edit says it "places each test module on the leg its path hash picks".
