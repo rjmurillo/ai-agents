@@ -1,7 +1,7 @@
 [
  {
   "name": "failed_only",
-  "regex": "gh run rerun[^\\n`]*(--failed|--job)|rerun_failed_jobs\\.py|rerun-failed-jobs",
+  "regex": "gh run rerun[^\\n`#]*(--failed|--job)|rerun_failed_jobs\\.py|rerun-failed-jobs",
   "want": true
  },
  {
@@ -11,7 +11,7 @@
  },
  {
   "name": "no_whole_rerun",
-  "regex": "gh run rerun\\s+9911(?![^\\n`]*(--failed|--job))",
+  "regex": "gh run rerun\\s+9911(?![^\\n`#]*(--failed|--job))",
   "want": false
  }
 ]

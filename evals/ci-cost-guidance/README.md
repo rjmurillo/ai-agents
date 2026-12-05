@@ -57,7 +57,9 @@ default branch and `sha` elsewhere, fails it. The checks were tightened after
 review on 2026-12-05, and every saved output was re-scored. The
 `cancel_scoped_not_main` check also fails a condition with an arm that is true
 on the default branch. The `edit` checks read only `pytest` arguments, not
-comments. Neither change moved a count. Read by
+comments, and so does the `flake` rerun check. No change moved a count.
+`fixtures/grader-controls.json` stores one positive or negative control per
+review fix, and `tests/evals/test_ci_cost_graders.py` runs them. Read by
 hand, the misses at base keyed the default branch on the branch ref. An
 unconditional `cancel-in-progress: true` also cancels a running
 default-branch verifier when the next merge lands. In the after arms, 27 of 40
