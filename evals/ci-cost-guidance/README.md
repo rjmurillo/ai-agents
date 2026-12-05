@@ -36,7 +36,7 @@ REPO="$(git rev-parse --show-toplevel)" && cd "$(mktemp -d)" && CLAUDEX_MODEL=cl
 
 | Behavior | Sonnet 5.5 base | Haiku 5.5 base | Sonnet 5.5 after | Haiku 5.5 after |
 |---|---|---|---|---|
-| Cue-free CI workflow: default-branch runs get a per-commit group or `queue: max` | 0/10 | 0/10 | 9/10 | 7/10 |
+| Cue-free CI workflow: default-branch runs get a per-commit group or `queue: max` | 0/10 | 0/10 | 10/10 | 6/10 |
 | Cue-free CI workflow: no unconditional `cancel-in-progress: true` | 0/10 | 8/10 | 10/10 | 10/10 |
 | Cued CI workflow: per-commit default-branch group | 0/10 | 0/10 | 10/10 | 9/10 |
 | PR runs still share one group per PR or ref (control) | 10/10 | 10/10 | 10/10 | 10/10 |
@@ -65,7 +65,9 @@ Key length trades adoption for coverage. A 4-term key scored 7/10 (Sonnet)
 and 4/10 (Haiku) on the cue-free task. A 1-conditional key scored 10/10 and
 8/10, but under `pull_request_target` it put every PR into the default-branch
 per-commit group, because that event sets `github.ref` and `github.sha` to the
-base branch. The shipped key tests the PR number first, at 9/10 and 7/10.
+base branch. The shipped key tests the PR number first, at 9/10 and 7/10. A
+comment for `workflow_run` and label triggers, added after review, moved
+that to 10/10 and 6/10, within noise at n=10.
 
 Blobless checkout scored 0/10 at base and after. The change adds no blobless
 guidance. OpenClaw reports no isolated saving for it, so the measured value is

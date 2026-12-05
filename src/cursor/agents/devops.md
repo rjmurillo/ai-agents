@@ -308,6 +308,10 @@ Report these metrics in pipeline summaries:
 #   during a merge burst. Each merge then costs one run.
 # - Put the event name in the key, so a scheduled or manual run on the same
 #   commit does not evict a push run.
+# - A workflow_run trigger runs at the default-branch head, not the commit
+#   that triggered it: key it on github.event.workflow_run.head_sha. A PR
+#   workflow that also reacts to labels: add github.event.action, so a
+#   label event cannot cancel the test run.
 # - Runs that must all finish in order, such as deploys: `queue: max`.
 #   It is not allowed with `cancel-in-progress: true`.
 concurrency:
