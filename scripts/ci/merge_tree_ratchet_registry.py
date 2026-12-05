@@ -10,6 +10,7 @@ from typing import cast
 
 from scripts.ci import (
     anti_slop_ratchet,
+    assertion_quality_ratchet,
     cli_exit_contract_ratchet,
     memory_index_count_ratchet,
     ruff_count_ratchet,
@@ -56,6 +57,7 @@ RATCHETS: tuple[MergeTreeRatchet, ...] = (
     _base_derived("type-ignore count ratchet", type_ignore_count_ratchet),
     _base_derived("memory-index count ratchet", memory_index_count_ratchet),
     _base_derived("anti-slop count ratchet", anti_slop_ratchet),
+    _base_derived("assertion quality ratchet", assertion_quality_ratchet),
     MergeTreeRatchet(
         "cli exit contract ratchet",
         "scripts/ci/cli_exit_contract_baseline.txt",

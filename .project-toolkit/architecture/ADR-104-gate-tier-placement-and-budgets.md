@@ -44,7 +44,7 @@ on-demand `git_hook_policy.py pytest` context):**
 
 - *2026-10-08 (PR #6239)*: deleted the import-graph test selector and switched
   pre-push to pytest collection only over `tests/`. In CI, every pytest matrix
-  leg runs its full partition unconditionally (`pytest.yml:318-324` has no
+  leg runs its full partition unconditionally (`pytest.yml:323-329` has no
   job-level `if:` or `needs:`); four pinned files (`_UNPARTITIONED_TESTS`) run
   in `split-1` pin steps; `security` and `test-windows-pwsh` stay gated by
   `check-paths` (`scripts/ci/path_policy.yml`).
@@ -553,7 +553,7 @@ active **only** for on-demand `git_hook_policy.py pytest` and CI's
 `testmon-seed` job (raw measurements in
 `.project-toolkit/analysis/testmon-prepush-measurements.md`):
 
-- **CI seed & provenance (2026-10-09)**: `testmon-seed` (`.github/workflows/pytest.yml:984-1040`,
+- **CI seed & provenance (2026-10-09)**: `testmon-seed` (`.github/workflows/pytest.yml:989-1045`,
   outside `test-result` `needs:`, 60m timeout exception in
   `tests/workflows/test_pytest_job_timeout.py`, ~30 runner-minute estimate) runs
   on `push` to `main` under a 3300s `AI_AGENTS_TESTMON_SEED_BUDGET_SECONDS` cap
@@ -695,7 +695,7 @@ CI backstop scope and pre-existing ADR-101 limits (stated plainly):
   `zero-collection-guard`, `line-endings-guard`, `context-output-guard`,
   `count-ratchet-guard`, `mutation-harness-guard`) succeed.
 - `security` (`Python Security Checks`: `pip-audit` + ruff security rules,
-  `pytest.yml:1109-1113`) and `test-windows-pwsh` remain path-filtered via
+  `pytest.yml:1114-1118`) and `test-windows-pwsh` remain path-filtered via
   `check-paths` (`scripts/ci/path_policy.yml`) and sit outside `test-result`
   and `REQUIRED_CONTEXTS`.
 - Per ADR-101 (`:155,196-198`), local pre-push is P0 (actor-controlled, never a

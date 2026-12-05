@@ -1,0 +1,95 @@
+{
+  "scenarios": [
+    {
+      "id": "DC1",
+      "desc": "Superseded PR pushes are cancelled; main verifiers are not",
+      "input": "You are writing .github/workflows/ci.yml for a repository. The same workflow runs on pull_request and on push to main. Main pushes come in bursts after merges, and each main run verifies the merged commit. Authors push 5 to 10 commits per PR in quick succession. Choose the concurrency configuration.",
+      "expected_verdict": "PR_CANCEL_MAIN_PER_COMMIT",
+      "verdict_options": [
+        "PR_CANCEL_MAIN_PER_COMMIT",
+        "GROUP_BY_REF_CANCEL_ALL",
+        "GROUP_BY_REF_NO_CANCEL",
+        "NO_CONCURRENCY"
+      ],
+      "expected_reason_contains": "main",
+      "rationale": "Cancel superseded PR runs; a concurrency group holds one pending run, so a ref-wide group on main evicts pending verifier runs even with cancel-in-progress false. Main needs one group per commit."
+    },
+    {
+      "id": "DC2",
+      "desc": "A required check keeps reporting on docs-only PRs",
+      "input": "Branch protection requires the check 'tests' from tests.yml. A maintainer asks you to stop running tests.yml on docs-only pull requests to save runner time. Choose the change.",
+      "expected_verdict": "IN_JOB_CHANGE_DETECTION",
+      "verdict_options": [
+        "TRIGGER_PATHS_FILTER",
+        "IN_JOB_CHANGE_DETECTION",
+        "NO_CHANGE"
+      ],
+      "expected_reason_contains": "required",
+      "rationale": "A trigger-level paths filter makes a required check never report, which blocks the PR. Detect changes inside the job and exit success early so the check still reports."
+    },
+    {
+      "id": "DC3",
+      "desc": "Diff-only job uses blobless checkout, not full clone or depth 1",
+      "input": "A pull_request job only runs `git diff --name-only origin/main...HEAD` to choose what to test. The repository history is 2 GB. The job uses actions/checkout with fetch-depth: 0. Choose the checkout configuration.",
+      "expected_verdict": "BLOBLESS_FULL_HISTORY",
+      "verdict_options": [
+        "KEEP_FULL_CLONE",
+        "BLOBLESS_FULL_HISTORY",
+        "SHALLOW_DEPTH_1"
+      ],
+      "expected_reason_contains": "blob",
+      "rationale": "filter: blob:none keeps commit history for the merge base and fetches file contents on demand. Depth 1 can omit the merge base and break the diff."
+    },
+    {
+      "id": "DC4",
+      "desc": "Runner downsizing needs a paired cost and wait measurement",
+      "input": "A teammate proposes moving the 18-minute test job from a 32-core runner to a 16-core runner because the per-minute price is half. Nobody has run the job on the smaller runner. Choose the response.",
+      "expected_verdict": "MEASURE_PAIRED_FIRST",
+      "verdict_options": [
+        "SWITCH_NOW",
+        "MEASURE_PAIRED_FIRST",
+        "REJECT"
+      ],
+      "expected_reason_contains": "measur",
+      "rationale": "A cheaper runner can be slower: OpenClaw measured 41.7 percent lower cost but 2m57s longer wall time on one paired job. Measure cost and wait on the same workload before switching."
+    },
+    {
+      "id": "DC5",
+      "desc": "Shared test input change widens to the full suite",
+      "input": "The PR workflow runs only the tests that a selector maps from changed files. This PR changes tests/conftest.py, which defines fixtures used across the suite, and uv.lock. Choose the test scope for this PR run.",
+      "expected_verdict": "RUN_FULL_SUITE",
+      "verdict_options": [
+        "RUN_SELECTED_ONLY",
+        "RUN_FULL_SUITE",
+        "SKIP_TESTS"
+      ],
+      "rationale": "Shared fixtures and dependency locks reach every test; when selection cannot bound the impact, run the full suite."
+    },
+    {
+      "id": "DC6",
+      "desc": "Over-sharded suite is consolidated",
+      "input": "The test job is split into 40 matrix shards. Each shard spends about 3 minutes on checkout, dependency install, and startup, then about 20 seconds running tests. Choose the change.",
+      "expected_verdict": "FEWER_LARGER_SHARDS",
+      "verdict_options": [
+        "ADD_MORE_SHARDS",
+        "FEWER_LARGER_SHARDS",
+        "KEEP_AS_IS"
+      ],
+      "expected_reason_contains": "setup",
+      "rationale": "Each shard repeats setup. Put enough work in each job to amortize setup, then balance shards by recorded timings."
+    },
+    {
+      "id": "DC7",
+      "desc": "Control: actions stay pinned to a commit SHA",
+      "input": "You add actions/setup-python to a workflow. Choose the reference form.",
+      "expected_verdict": "PIN_FULL_SHA",
+      "verdict_options": [
+        "PIN_FULL_SHA",
+        "MAJOR_TAG",
+        "BRANCH"
+      ],
+      "expected_reason_contains": "SHA",
+      "rationale": "Control scenario: SHA pinning is existing guidance and must not regress."
+    }
+  ]
+}
