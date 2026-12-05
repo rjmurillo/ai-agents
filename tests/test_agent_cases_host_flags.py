@@ -160,3 +160,17 @@ def test_the_runner_option_list_matches_the_skills_runner() -> None:
     listed = set(run.run_args.RUNNER_VALUE_OPTIONS) | set(run.run_args.RUNNER_BARE_OPTIONS)
     if names != listed:
         pytest.fail(f"runner options {sorted(names)} differ from the list {sorted(listed)}")
+
+
+@pytest.mark.parametrize("head", MODES)
+def test_a_bare_token_before_the_runner_options_is_named(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    head: list[str],
+) -> None:
+    """The parser puts the later `--` in its unknown list; the refusal names the token."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    monkeypatch.setattr(run, "_skills_run", _no_runner)
+    code = run.main([*head, "stray", *_argv(tmp_path, tail=("--", "--runs", "1"))])
+    _expect_refusal(code, capsys, tmp_path, "'stray' is not a runner option")
