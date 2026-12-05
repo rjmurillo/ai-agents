@@ -22,6 +22,8 @@ from tests.ci.test_merge_tree_ratchet_check import (
     _write_count,
 )
 
+pytestmark = pytest.mark.usefixtures("_stub_assertion_quality_count")
+
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 def test_remote_refresh_failure_stops_before_merge_tree(

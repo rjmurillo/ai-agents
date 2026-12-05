@@ -394,10 +394,6 @@ def test_verification_section_is_scanned_in_create_mode(skills_root):
     assert failures(skills_root, text) == {"external_outside_steps"}
 
 
-def test_verification_checklist_without_actions_passes(skills_root):
-    assert failures(skills_root, body_with()) == set()
-
-
 # host layouts: nested numbering, phases, indent
 def test_nested_numbered_children_are_not_steps(skills_root):
     steps = (

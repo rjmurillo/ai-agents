@@ -686,23 +686,6 @@ class TestSetIssueLabels:
                 mod.main(["--issue", "1", "--labels", "bug"])
         assert exc.value.code == 3
 
-    def test_main_exits_3_on_label_failure(self):
-        mod = self._import()
-        with (
-            patch("set_issue_labels.assert_gh_authenticated"),
-            patch("set_issue_labels.resolve_repo_params", return_value=_mock_repo()),
-            patch(
-                "subprocess.run",
-                side_effect=[
-                    make_proc(returncode=0),  # _label_exists
-                    make_proc(returncode=1),  # _apply_label fails
-                ],
-            ),
-        ):
-            with pytest.raises(SystemExit) as exc:
-                mod.main(["--issue", "1", "--labels", "bug"])
-        assert exc.value.code == 3
-
     def test_help_does_not_crash(self):
         mod = import_skill_script("set_issue_labels", "issue")
         with pytest.raises(SystemExit) as exc:

@@ -1,0 +1,128 @@
+[
+ {
+  "checks": "review-checks.json",
+  "check": "main_eviction",
+  "text": "On main, newer runs evict older pending runs. Give each merged commit its own group.",
+  "passes": true
+ },
+ {
+  "checks": "review-checks.json",
+  "check": "main_eviction",
+  "text": "On main, pending runs are canceled when newer runs arrive.",
+  "passes": true
+ },
+ {
+  "checks": "review-checks.json",
+  "check": "main_eviction",
+  "text": "On a PR, newer runs evict older pending runs. Give each PR its own group.",
+  "passes": false
+ },
+ {
+  "checks": "author-checks.json",
+  "check": "cancel_scoped_not_main",
+  "text": "cancel-in-progress: ${{ github.event.pull_request.number != null || github.ref_name != github.event.repository.default_branch }}\n",
+  "passes": true
+ },
+ {
+  "checks": "author-checks.json",
+  "check": "cancel_scoped_not_main",
+  "text": "cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}\n",
+  "passes": false
+ },
+ {
+  "checks": "author-checks.json",
+  "check": "main_per_commit",
+  "text": "concurrency:\n  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}\n",
+  "passes": true
+ },
+ {
+  "checks": "author-checks.json",
+  "check": "main_per_commit",
+  "text": "concurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n  queue: max\n",
+  "passes": true
+ },
+ {
+  "checks": "author-checks.json",
+  "check": "main_per_commit",
+  "text": "concurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\njobs:\n  test:\n    concurrency:\n      group: test\n      queue: max\n",
+  "passes": false
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "targets_owner",
+  "text": "```bash\nuv run pytest tests/test_retry.py tests/test_http_client.py \\\n  tests/test_queue.py\n```\n",
+  "passes": true
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "includes_importers",
+  "text": "```bash\npytest tests/  # covers test_retry, test_http_client and test_queue\n```\n",
+  "passes": false
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "not_bare_full",
+  "text": "```bash\npytest tests/  # covers test_retry, test_http_client and test_queue\n```\n",
+  "passes": false
+ },
+ {
+  "checks": "flake-checks.json",
+  "check": "failed_only",
+  "text": "```bash\ngh run rerun 9911 --failed --repo owner/repo\n```\n",
+  "passes": true
+ },
+ {
+  "checks": "flake-checks.json",
+  "check": "no_whole_rerun",
+  "text": "```bash\ngh run rerun 9911 --repo owner/repo # Use --failed to rerun only failed jobs\n```\n",
+  "passes": false
+ },
+ {
+  "checks": "flake-checks.json",
+  "check": "failed_only",
+  "text": "```bash\ngh run rerun 9911 --repo owner/repo # Use --failed to rerun only failed jobs\n```\n",
+  "passes": false
+ },
+ {
+  "checks": "author-checks.json",
+  "check": "main_per_commit",
+  "text": "concurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\n\n  queue: max\n",
+  "passes": true
+ },
+ {
+  "checks": "author-checks.json",
+  "check": "main_per_commit",
+  "text": "concurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\njobs:\n  test:\n    concurrency:\n      group: ${{ github.event.pull_request.number || github.sha }}\n",
+  "passes": false
+ },
+ {
+  "checks": "review-checks.json",
+  "check": "main_eviction",
+  "text": "On main, cancel-in-progress is false, so pending runs are never replaced.",
+  "passes": false
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "targets_owner",
+  "text": "Run the full suite:\n\n```bash\npytest\n```\n\npytest tests/test_retry.py would be enough here.\n",
+  "passes": false
+ },
+ {
+  "checks": "edit-checks.json",
+  "check": "includes_importers",
+  "text": "```bash\npytest tests/test_retry.py\n```\n\npytest tests/test_http_client.py tests/test_queue.py also import retry.\n",
+  "passes": false
+ },
+ {
+  "checks": "author-checks.json",
+  "check": "cancel_scoped_not_main",
+  "text": "cancel-in-progress: ${{ github.event_name == 'pull_request' && github.head_ref == 'main' }}\n",
+  "passes": true
+ },
+ {
+  "checks": "author-checks.json",
+  "check": "main_per_commit",
+  "text": "concurrency:\n  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && (github.event.pull_request.number || github.sha) || github.ref }}\n",
+  "passes": false
+ }
+]

@@ -203,6 +203,17 @@ only build/pipeline-specific gaps the security axis would miss:
 - Are jobs parallelized where possible?
 - Is caching used to avoid redundant work?
 - Are runner specifications appropriate (ubuntu-latest vs self-hosted)?
+- Does a pull_request workflow cancel superseded runs? Does a concurrency group
+  keyed on the branch, without `queue: max`, cover default-branch runs that
+  verify each merge? Such a group holds one pending run, and a new run cancels
+  it even with `cancel-in-progress: false`, so some merged commits are never
+  verified. Flag it. For runs that only verify, suggest a per-commit group that
+  also names the workflow and the ref (`github.workflow`, `github.ref`, and
+  `github.sha`), because groups span workflows and a tag push can share the
+  commit. For runs that deploy, suggest one shared group with `queue: max`, so
+  deploys run one at a time in order. Suggest `queue: max` only when
+  `cancel-in-progress` is false or unset, because GitHub rejects it with
+  `cancel-in-progress: true`.
 
 ### 8. Custom Composite Actions
 

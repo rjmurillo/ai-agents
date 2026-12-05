@@ -865,7 +865,8 @@ def validate_instruction_bytes(repo_root: Path) -> bool:
     Runs ``scripts.validation.instruction_bytes --ci``: for each of six scripted
     routing fixtures, the bytes of always-on files, path-scoped rules, skill and
     agent entrypoints, and their capability dependencies must stay under the
-    ceiling in ``FIXTURE_CEILINGS_BYTES``. SKIP when the module or the canonical
+    ceiling in ``FIXTURE_CEILINGS_BYTES``, and each shipped agent file must stay
+    under its ceiling in ``AGENT_CEILINGS_BYTES``. SKIP when the module or the canonical
     ``templates/`` tree is absent (downstream install).
     """
     module = repo_root / "scripts" / "validation" / "instruction_bytes.py"

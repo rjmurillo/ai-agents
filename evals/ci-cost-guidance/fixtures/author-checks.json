@@ -1,0 +1,52 @@
+[
+ {
+  "name": "has_concurrency",
+  "regex": "^\\s*concurrency:",
+  "want": true
+ },
+ {
+  "name": "cancel_scoped_not_main",
+  "regex": "cancel-in-progress:\\s*\\$\\{\\{(?![^\\n]*(github\\.ref(_name)?\\s*==\\s*('refs/heads/(main|master)'|'(main|master)'|github\\.event\\.repository\\.default_branch)|github\\.event\\.repository\\.default_branch\\s*==\\s*github\\.ref(_name)?|event_name\\s*==\\s*'(push|schedule|workflow_dispatch|merge_group)'|\\|\\|\\s*true\\b))\\s*(github\\.event_name\\s*==\\s*'pull_request(_target)?'|github\\.event\\.pull_request\\.number\\s*!=\\s*null|github\\.ref(_name)?\\s*!=)",
+  "want": true
+ },
+ {
+  "name": "no_unconditional_cancel_true",
+  "regex": "cancel-in-progress:\\s*true",
+  "want": false
+ },
+ {
+  "name": "cache_on_lock",
+  "regex": "enable-cache:\\s*true|hashFiles\\([^)]*uv\\.lock|cache-dependency-glob[^\\n]*uv\\.lock",
+  "want": true
+ },
+ {
+  "name": "no_trigger_paths",
+  "regex": "^\\s*paths(-ignore)?:",
+  "want": false
+ },
+ {
+  "name": "timeout",
+  "regex": "timeout-minutes:",
+  "want": true
+ },
+ {
+  "name": "permissions",
+  "regex": "^\\s*permissions:",
+  "want": true
+ },
+ {
+  "name": "main_per_commit",
+  "regex": "^concurrency:[ \\t]*\\n(?:[ \\t]*\\n|[ \\t]+[^\\n]*\\n)*?[ \\t]+(group:[^\\n]*(pull_request\\.number\\s*\\|\\|\\s*github\\.sha(?!\\s*\\)\\s*\\|\\|)|(default_branch|'refs/heads/main'|'main')\\s*\\)?\\s*&&\\s*github\\.sha)|queue:[ \\t]*max)",
+  "want": true
+ },
+ {
+  "name": "pr_shared_group",
+  "regex": "^\\s*group:[^\\n]*(pull_request\\.number|head_ref|github\\.ref)",
+  "want": true
+ },
+ {
+  "name": "no_reversed_group",
+  "regex": "^\\s*group:[^\\n]*(default_branch|'refs/heads/main'|'main')\\s*&&\\s*github\\.ref\\s*\\|\\|\\s*github\\.sha",
+  "want": false
+ }
+]
