@@ -118,5 +118,11 @@
   "check": "cancel_scoped_not_main",
   "text": "cancel-in-progress: ${{ github.event_name == 'pull_request' && github.head_ref == 'main' }}\n",
   "passes": true
+ },
+ {
+  "checks": "author-checks.json",
+  "check": "main_per_commit",
+  "text": "concurrency:\n  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && (github.event.pull_request.number || github.sha) || github.ref }}\n",
+  "passes": false
  }
 ]
