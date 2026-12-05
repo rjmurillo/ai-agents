@@ -2,6 +2,18 @@
 
 Claims checked on 2026-12-04 in the working tree at `origin/main` 49eef33d6 (2026-12-04).
 
+The duty-table clarification uses the following source checks from the PR worktree on 2026-12-05. The owner assignments describe what takes effect with the separate agent removal.
+
+| Source | Observed behavior |
+|---|---|
+| `templates/agents/orchestrator.shared.md:241` | Output Bounds sets phase-specific caps for triage, delegation, status updates, synthesis, and continuity entries. |
+| `templates/agents/orchestrator.shared.md:267` | Failure Path and its preceding completion step cover staged or supplied logs, failed completion items, handoff reporting, and drift recovery. |
+| `templates/agents/orchestrator.shared.md:286` | Context Budget Management covers work tracking, checkpoints, duplicate routing, and disclosure when synthesis is partial. |
+| `templates/agents/orchestrator.shared.md:306` | Reliability Principles covers safe repetition, handoffs, fallback, and routing records. |
+| `templates/agents/orchestrator.shared.md:313` | Orchestration Budget separates numeric delegation limits from the wave rules for Git operations and writers. |
+| `templates/rules/core.md:14` | Failures allows a bounded retry for a transient failure and a documented alternate path after the primary is ruled out. |
+| `templates/agents/orchestrator.shared.md:85` and `templates/agents/orchestrator.shared.md:328` | The routing table, role limits, and tool list define what the orchestrator could delegate and what its own role allowed. |
+
 | # | Claim | Kind | Command | Result |
 |---|-------|------|---------|--------|
 | 1 | 19 rendered agent files ship in `src/claude/agents/` | count | `git ls-files src/claude/agents \| wc -l` | VERIFIED: 19 |
