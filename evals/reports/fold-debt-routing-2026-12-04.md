@@ -36,15 +36,29 @@ At the 80000 cap, every folded skill reaches its owner on the same number of run
 
 | Folded skill | Owner | Sonnet before, after | Opus before, after |
 |---|---|---|---|
-| `security-detection` | `review` | 9, 9 | 9, 9 |
-| `taste-lints` | `review` | 9, 9 | 9, 9 |
-| `golden-principles` | `review` | 6, 6 | 6, 6 |
-| `pr-quality` | `review` | 6, 6 | 6, 6 |
-| `style-enforcement` | `test` | 9, 9 | 9, 9 |
-| `validation-authority` | `test` | 6, 6 | 6, 6 |
-| `pr-review` | `pr-comment-responder` | 6, 6 | 6, 6 |
-| `analysis-provenance` | `evidence-provenance` | 6, 6 | 6, 6 |
-| 4 memory skills | `memory` | 36, 36 | 36, 36 |
+| `security-detection` | `review` | 9, 9 of 9 | 9, 9 of 9 |
+| `taste-lints` | `review` | 9, 9 of 9 | 9, 9 of 9 |
+| `golden-principles` | `review` | 6, 6 of 6 | 6, 6 of 6 |
+| `pr-quality` | `review` | 6, 6 of 9 | 6, 6 of 9 |
+| `style-enforcement` | `test` | 9, 9 of 9 | 9, 9 of 9 |
+| `validation-authority` | `test` | 6, 6 of 6 | 6, 6 of 6 |
+| `pr-review` | `pr-comment-responder` | 6, 6 of 9 | 6, 6 of 9 |
+| `analysis-provenance` | `evidence-provenance` | 6, 6 of 6 | 6, 6 of 6 |
+| 4 memory skills | `memory` | 36, 36 of 36 | 36, 36 of 36 |
+
+At the default cap, no folded skill reaches its owner less often than before, on either model. Counts are correct runs out of scored runs, 1 run per query, from `fold-default-*.jsonl`:
+
+| Folded skill | Owner | Sonnet before, after | Opus before, after |
+|---|---|---|---|
+| `security-detection` | `review` | 1, 3 of 3 | 2, 3 of 3 |
+| `taste-lints` | `review` | 2, 2 of 3 | 3, 3 of 3 |
+| `golden-principles` | `review` | 2, 2 of 2 | 2, 2 of 2 |
+| `pr-quality` | `review` | 0, 2 of 3 | 0, 2 of 3 |
+| `style-enforcement` | `test` | 2, 3 of 3 | 2, 3 of 3 |
+| `validation-authority` | `test` | 1, 2 of 2 | 1, 2 of 2 |
+| `pr-review` | `pr-comment-responder` | 0, 2 of 3 | 0, 2 of 3 |
+| `analysis-provenance` | `evidence-provenance` | 2, 2 of 2 | 2, 2 of 2 |
+| 4 memory skills | `memory` | 12, 12 of 12 | 12, 12 of 12 |
 
 ### Shorten gate
 

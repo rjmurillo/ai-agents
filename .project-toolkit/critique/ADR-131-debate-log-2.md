@@ -1,0 +1,51 @@
+# ADR Debate Log 2: ADR-131 Amendment 2026-12-04 and Owner Acceptance
+
+## Summary
+
+- **ADR**: `.project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md`
+- **Rounds**: 2 of 10
+- **Outcome**: Consensus (architect Accept, critic Accept)
+- **Final Status**: accepted. The owner (rjmurillo) accepted the record and its Decision 5 CutList on 2026-12-01. The panel did not set the status; it reviewed the text that records it.
+- **Panel**: reduced panel, architect and critic, plus one refuting seat (analyst) on the claims ledger. The edit changes no executable enforcement, and no script, test, build file, or workflow reads ADR-131 (`grep -rln "ADR-131" scripts tests build .github`, no match, 2026-12-04).
+- **Prior debate log**: `.project-toolkit/critique/ADR-131-debate-log.md`, closed.
+- **Claims ledger**: `.project-toolkit/critique/ADR-131-amendment-2026-12-04-claims-ledger.md`
+
+## Owner Direction
+
+- 2026-12-01: the owner accepted ADR-131 and approved the Decision 5 CutList.
+- 2026-12-04: the owner decided to keep `windows-image-updater` and `pipeline-validator`, after the retire RoutingEval in draft PR #8001 failed. Owner rule: an ADR always reads as the current source of truth, so the reversal is recorded inside ADR-131 as a dated amendment.
+
+## Edit Scope
+
+- Frontmatter: `status` to `accepted`, `date` to 2026-12-04 (last updated), `review-by` to 2027-03-01.
+- Status section: acceptance record and a pointer to Amendment 2026-12-04.
+- Decision 5: the two CutList rows are keep; Detail 1 states the reversal and the eval result.
+- Decision 6: the `azure-devops` Hermes pack stays; no ruling on issue #7591.
+- Decision 4: debt state at the amendment. RoutingEval debt cleared through PR #8013 (`d536ad6c49`, 2026-12-04); notice-line debt open.
+- Decision 2 notice-location paragraph, Decision 7 item 2, Prior Art, Consequences, Impact, Implementation Notes: retire-PR statements now name the first removal PR or state the keep.
+- New section: Amendment 2026-12-04.
+- Evidence: new `evals/reports/ado-skill-retire-routing-2026-12-04.md` with its 4 run files; per-skill default-cap table and 80000-cap denominators added to `evals/reports/fold-debt-routing-2026-12-04.md`.
+
+## Round 1 Summary
+
+### Key Issues Addressed
+
+- P0 (architect, critic): the Impact row for ADR-115 still said the pack leaves the #7591 proposal, against amended Decision 6. Fixed: "No effect".
+- P1 (architect): the Decision 4 "Debt." paragraph read as a current instruction to rerun the RoutingEval. Fixed: it now reads as recorded at acceptance and points to the debt state below it.
+- P1 (critic): the Changes list said Decisions 1 to 3 do not change, but the Decision 2 notice-location wording changed. Fixed: Decision 2 is listed; the closing line says the rules of Decisions 1 to 3 do not change.
+- P2 applied: before-and-after totals wording; line 214 amendment clause; first-run provenance note; REQ-5 gap note; 80000-cap denominators in the fold report.
+- P2 not applied: renaming the Decision 5 heading (kept stable for anchors; a dated note under the heading names the changed rows) and the README summary date (generated file; `date` means last updated in the ADR template). The critic accepted both in round 2.
+- Refuting seat: no ledger row refuted. It confirmed the jsonl recounts (retire and fold default cap) and noted that the `outcome` field in fold after-arm rows is scored against the folded skill, so counts use `first` against the owner, as the report does.
+- Gate escape: the ledger self-consistency gate recorded VERIFIED before round 1 and missed the Impact row. Recorded in the ledger.
+
+### Agent Positions
+
+| Agent | Round 1 | Round 2 |
+|-------|---------|---------|
+| architect | Block (P0 Impact row, P1 debt paragraph) | Accept. All fixes in place. |
+| critic | Block (P0 Impact row, P1 Decision 2 change list). Recomputed every count from the jsonl; all match. | Accept. The two unapplied P2s are acceptable. |
+| analyst (refuting seat) | No factual finding. | Not rerun; no claim changed. |
+
+## Decision
+
+Both seats accept the amendment as edited. ADR-131 records the owner acceptance of 2026-12-01 and the keep decision of 2026-12-04 for `windows-image-updater` and `pipeline-validator`.
