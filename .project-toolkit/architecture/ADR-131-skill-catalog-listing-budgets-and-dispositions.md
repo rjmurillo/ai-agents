@@ -136,7 +136,7 @@ The #7953 body states a security line: a `/review` `security` axis PASS from an 
 
 #7954 changed Hermes pack contents. Its body states that "the ADR-115 Decision 6 owner decision is not recorded in this PR".
 
-#7919 flags that its fold partly reverses ADR-063, which `memory/SKILL.md` cites. This record does not amend ADR-063. The owner decides whether an amendment is needed.
+#7919 flags that its fold partly reverses ADR-063, which `src/claude/skills/memory/SKILL.md` cites. This record does not amend ADR-063. The owner decides whether an amendment is needed.
 
 Shorten batches (Disposition shorten, owner direction of 2026-11-29 in each body: "Shorten in eval-gated batches"):
 
@@ -167,7 +167,7 @@ The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4
 
 Details:
 
-1. **Keep `windows-image-updater` and `pipeline-validator` (Amendment 2026-12-04).** PR #7628 (`08c7906db2`, 2026-11-26) moved both into the Hermes pack `azure-devops`. Their only Hermes pack is `src/hermes/project-toolkit-azure-devops/`, which holds exactly these two skills (`templates/platforms/hermes.yaml:80-82`, 2026-12-04). On 2026-12-01 the owner approved retire, with "none" as the replacement. Usage evidence for the two skills is not recorded in this record. The retire RoutingEval in draft PR #8001 failed every cell: after the removal, queries aimed at the two skills went to a wrong skill on 5 of 12 runs (`claude-sonnet-5-5`) and 8 of 12 runs (`claude-opus-5-5`), at the default cap and at the 80000 cap, against 0 of 12 before. The wrong routes went to `pr-babysit`, a pull request watcher with no pipeline validation or image update steps, and to `autoplan` and `analyze`. PR #8001 closed without merge on 2026-12-04. On 2026-12-04 the owner chose keep. Both skills, their mirrors, and the `azure-devops` pack stay.
+1. **Keep `windows-image-updater` and `pipeline-validator` (Amendment 2026-12-04).** PR #7628 (`08c7906db2`, 2026-11-26) moved both into the Hermes pack `azure-devops`. Their only Hermes pack is `src/hermes/project-toolkit-azure-devops/`, which holds exactly these two skills. The pack entry is `templates/platforms/hermes.yaml:80-82` (2026-12-04). On 2026-12-01 the owner approved retire, with "none" as the replacement. Usage evidence for the two skills is not recorded in this record. The retire RoutingEval in draft PR #8001 failed every cell: after the removal, queries aimed at the two skills went to a wrong skill on 5 of 12 runs (`claude-sonnet-5-5`) and 8 of 12 runs (`claude-opus-5-5`), at the default cap and at the 80000 cap, against 0 of 12 before. The wrong routes went to `pr-babysit`, a pull request watcher with no pipeline validation or image update steps, and to `autoplan` and `analyze`. PR #8001 closed without merge on 2026-12-04. On 2026-12-04 the owner chose keep. Both skills, their mirrors, and the `azure-devops` pack stay.
 2. **PR workflow family.** The family becomes two skills. `pr` handles one PR. `pr-autofix` handles many PRs. `pr-review` already folded into `pr-comment-responder` in #7959. The skill `pr` does not exist in `src/claude/skills` at `5523943d45` (2026-12-01), so the fold creates it. `pr-autofix` exists there.
 3. **Six niche skills.** The owner chose keep. Each stays in the catalog at its current listing cost.
 
@@ -286,7 +286,7 @@ The rules of Decisions 1 to 3 and the other CutList rows do not change.
 - ADR-110: capability ownership DAG (Decision 7).
 - ADR-115: native plugin support per host. Decision 6 of this record states its effect on the proposed amendment for issue #7591. Accepted ADR-115 is unchanged.
 - ADR-127: workflow skills are script drivers (Decision 7).
-- ADR-063: cited by `memory/SKILL.md`, flagged by PR #7919 as partly reversed. Not amended here.
+- ADR-063: cited by `src/claude/skills/memory/SKILL.md`, flagged by PR #7919 as partly reversed. Not amended here.
 
 ## References
 

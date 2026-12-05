@@ -49,3 +49,10 @@
 ## Decision
 
 Both seats accept the amendment as edited. ADR-131 records the owner acceptance of 2026-12-01 and the keep decision of 2026-12-04 for `windows-image-updater` and `pipeline-validator`.
+
+## Follow-up Edit: Citations
+
+Two citation-only edits after round 2, for pre-PR gates. No Decision, rule, or table changed, so no seat re-ran.
+
+- `memory/SKILL.md` becomes `src/claude/skills/memory/SKILL.md`, the tracked path, in Decision 4 and Related Decisions. The ADR Lifecycle Frontmatter `cited-paths-exist` check flagged the short path.
+- Decision 5 Detail 1: the `templates/platforms/hermes.yaml:80-82` citation moves into its own sentence, so the Citation Freshness anchors are the words that sit on lines 80-82.
