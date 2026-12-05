@@ -23,7 +23,7 @@ The architect found that the same row's claim "pytest-split assigns every collec
 
 ## Citation exception
 
-The citation freshness gate also checks rows within two lines of an edit, so this edit made it check the `lefthook.yml:222-223` row (line 431). That citation was already stale when commit `efd148e89` (2026-09-22) added it: lines 222-223 there are the `agents-write-targets` step, not a `skip:` / `- merge` pair, and `lefthook.yml` now has several such pairs. The intended pair is unknown, so the row gets the gate's documented `citation-freshness: ignore` marker with that reason, and the pull request body lists it for a separate fix.
+The citation freshness gate also checks rows within three lines of an edit (`_lines_beside_edits`, radius 3), so this edit made it check the `lefthook.yml:222-223` row (line 431). That citation was already stale when commit `efd148e89` (2026-09-22) added it: lines 222-223 there are the `agents-write-targets` step, not a `skip:` / `- merge` pair, and `lefthook.yml` now has several such pairs. The intended pair is unknown, so the row gets the gate's documented `citation-freshness: ignore` marker with that reason, and the pull request body lists it for a separate fix.
 
 ## Decision
 
