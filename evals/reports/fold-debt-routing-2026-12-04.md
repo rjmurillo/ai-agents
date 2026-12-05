@@ -46,7 +46,7 @@ At the 80000 cap, every folded skill reaches its owner on the same number of run
 | `analysis-provenance` | `evidence-provenance` | 6, 6 of 6 | 6, 6 of 6 |
 | 4 memory skills | `memory` | 36, 36 of 36 | 36, 36 of 36 |
 
-At the default cap, no folded skill reaches its owner less often than before, on either model. Counts are correct runs out of scored runs, 1 run per query, from `fold-default-*.jsonl`:
+At the default cap, no folded skill reaches its owner less often than before, on either model. Counts are correct runs out of scored runs, 1 run per query, from `fold-default-*.jsonl`. The Opus file holds rerun rows; as above, the last row per arm and query id counts:
 
 | Folded skill | Owner | Sonnet before, after | Opus before, after |
 |---|---|---|---|

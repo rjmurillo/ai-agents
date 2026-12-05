@@ -52,9 +52,10 @@ Both seats accept the amendment as edited. ADR-131 records the owner acceptance 
 
 ## Follow-up Edit: Citations
 
-Two citation-only edits after round 2, for pre-PR gates. No Decision, rule, or table changed, so no seat re-ran.
+Edits after round 2, from pre-PR gates and `/review` findings. No rule or table changed, and no seat re-ran; `/review` reviewed the final text.
 
 - `memory/SKILL.md` becomes `src/claude/skills/memory/SKILL.md`, the tracked path, in Decision 4 and Related Decisions. The ADR Lifecycle Frontmatter `cited-paths-exist` check flagged the short path.
 - Decision 5 Detail 1: the `templates/platforms/hermes.yaml` citation names the `azure-devops` key, not a line range. Citation Freshness reads anchors from the whole Markdown line, and later skill names on that line sit outside lines 80-82.
 - The two Status paragraphs join into one, with no word changed, to keep the record at 300 lines or fewer (taste-lints `file-size` warns above 300).
 - Decision 4: the note on uncommitted run files names the first fold-debt run, because the retire run files are committed (spec-compliance axis, /review round 1).
+- Decision 5 Detail 1 records that no other alternative is recorded and that a neighbor-description edit was not tried; Consequences states the keep is reversible (decision-rigor axis, /review round 1).

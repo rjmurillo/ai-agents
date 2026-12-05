@@ -29,6 +29,8 @@ Wrong routes in the after arm, by first skill called:
 | 80000 | claude-sonnet-5-5 | 1 | 4 | 0 |
 | 80000 | claude-opus-5-5 | 4 | 4 | 0 |
 
+Under the harness rule, a route to `autoplan` counts as wrong, like a route to any skill other than the aimed one. Without the `autoplan` rows the result does not change: wrong-route rates are 0.250 (default) and 0.083 (80000) on Sonnet, and 0.333 at both caps on Opus, each above +0.03.
+
 `pr-babysit` watches pull requests. Its multi-PR automation and merge procedure are GitHub-specific (`src/claude/skills/pr-babysit/SKILL.md`, 2026-12-04), and it has no pipeline validation or image update steps.
 
 ## Run facts
@@ -44,7 +46,7 @@ Every row was served by the requested model, and no row has an error. `listed` i
 
 ## Limits
 
-- 4 queries is a small set. The result does not depend on it: the rule needs a wrong-route delta at or below +0.03, and the smallest observed delta is +0.417.
+- 4 queries is a small set, and the 3 runs of a query are not independent samples, so the effective sample is 4 queries. The result does not depend on it: the rule needs a wrong-route delta at or below +0.03, and the smallest observed delta is +0.417.
 - Description visibility is not split per run (REQ-5). At the default cap, which skills keep a description is not recorded.
 - No Copilot CLI arm: `route_cli.py` drives only the Claude Code CLI.
 
