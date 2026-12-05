@@ -23,17 +23,17 @@ license: Apache-2.0
 
 A conversation-first elicitation skill. Surface what is documented, what is tacit, and where the two disagree. Output is a structured operating model that downstream agents (`architect`, `roadmap`, `orchestrator`) can read.
 
-**World model diagnostic.** For a world-model paradigm audit, AI readiness, or where automated judgment is safe, read `references/world-model-diagnostic.md` in full and follow it. It owns its own triggers, rules, process, and persistence.
+**World model diagnostic.** For diagnostic requests, read `references/world-model-diagnostic.md` in full before starting. It contains the diagnostic procedure and persistence rules.
 
 ## Triggers
 
 | Trigger Phrase | Operation |
 |----------------|-----------|
 | `elicit operating model` | Start the 5-layer interview |
-| `interview team operating model` | Start the 5-layer interview |
 | `how does this team actually work` | Start the 5-layer interview |
 | `resume operating model interview` | Continue from the first layer not yet captured or skipped |
 | `validate operating model` | Run scripts/validate_operating_model.py against an output JSON |
+| `run the world model diagnostic` | Follow the diagnostic reference |
 
 ## When to Use
 
@@ -42,6 +42,8 @@ A conversation-first elicitation skill. Surface what is documented, what is taci
 - You need a baseline of team practice before an ADR, retrospective, or scope decision.
 - A new agent or skill needs to be customized to a team's actual cadences and decision rights.
 - A planning conversation keeps getting derailed by missing context about how the team operates.
+- You want to interview the team about its operating model.
+- You want to audit the team's world model, choose a world-model architecture, audit where the team automates judgment, or decide what to build first. Use the diagnostic for these requests.
 
 **Do not use this skill when:**
 

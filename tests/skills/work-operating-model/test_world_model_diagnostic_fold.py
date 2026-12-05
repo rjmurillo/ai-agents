@@ -86,6 +86,12 @@ def test_the_body_points_at_the_procedure_in_full() -> None:
     require("in full" in body[body.index("**World model diagnostic.**") :][:200])
 
 
+def test_the_parent_trigger_table_routes_to_the_diagnostic() -> None:
+    parent_triggers = read_text(_TEMPLATE).split("## Triggers\n", 1)[1].split("\n## ", 1)[0]
+    diagnostic_row = "| `run the world model diagnostic` | Follow the diagnostic reference |"
+    require(diagnostic_row in parent_triggers)
+
+
 @pytest.mark.parametrize("intent", _CHILD_INTENTS)
 def test_the_parent_keeps_each_resolver_intent_the_child_owned(intent: str) -> None:
     require(f"      - {intent}\n" in read_text(_TEMPLATE), f"intent {intent!r} missing")
