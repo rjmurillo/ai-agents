@@ -27,3 +27,7 @@ The revision assigns failed completion checks and handoff reporting to the main 
 | Critic | ACCEPT | The eight rows match the source sections and Autoplan's named-skill precedence. |
 
 Both seats noted the distinction between validating staged or supplied session logs and correcting a failing staged log. The final text follows `templates/agents/orchestrator.shared.md:267` and `:272-274`.
+
+## Follow-up from the repo review
+
+The analyst found two claims that exceeded their source. The session-start row now limits the inherited gate to sessions that load the repository's `AGENTS.md`. The skill-trigger note now distinguishes the driver prompt-surface trigger from the independent receipt-tree and moved-lines triggers in `scripts/validation/check_skill_rewrite_evidence.py:127`.

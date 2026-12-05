@@ -367,7 +367,7 @@ The Decision above names two layers: `autoplan` routes, `orchestrator` coordinat
 
 | Orchestrator duty (section of `orchestrator.shared.md`) | Owner after retirement |
 |---|---|
-| Session Start (Blocking) checklist: Serena active, read `.agents/AGENT-INSTRUCTIONS.md` | The session-start gates in `AGENTS.md` (Gates, S column). `AGENTS.md` states that `.mcp.json --project` activates Serena at start. The explicit read of `.agents/AGENT-INSTRUCTIONS.md` is dropped, because `AGENTS.md` loads in every session. |
+| Session Start (Blocking) checklist: Serena active, read `.agents/AGENT-INSTRUCTIONS.md` | The session-start gates apply in sessions that load the repository's `AGENTS.md` (Gates, S column). `AGENTS.md` states that `.mcp.json --project` activates Serena at start. The orchestrator's explicit read of `.agents/AGENT-INSTRUCTIONS.md` is dropped. |
 | Target Recon (Before Triage) | `autoplan` Phase 0 (Recon the target), which already exists. |
 | Complexity classification, Routing Algorithm, Agent Capability Matrix | `autoplan` Phase 1 and Phase 2 and its route table, plus `skills/autoplan/references/cynefin-classifier.md`. |
 | Model, Effort, and Cost Routing | `AGENTS.md` Cost and Effort lines. `autoplan` stops pointing at the orchestrator section for model tier. |
@@ -413,7 +413,7 @@ Negative: the orchestrator's blocking session-start and completion gates no long
 - Removing the orchestrator references from analyst, architect, code-simplifier, critic, implementer, qa, and security rendered bodies changes a rendered agent file that has an `evals/agents/<agent>/` case tree. That is gated: seven agents need paid eval receipts and an owner read. A probe edit of `qa.md` failed with "no pass directory added by this change holds a receipt.json and aggregate-result.json".
 - Deleting `evals/agents/orchestrator/` changes the hash bound in `evals/agents/owner-read.json`, so the owner must re-read before any paid pass.
 - No exemption, retirement receipt, or ADR-057 amendment item for retiring an agent exists. This amendment does not create one. The removal change either carries those receipts, or leaves the seven bodies unedited and accepts dangling `orchestrator` words in them until the owner supplies the receipts.
-- The `autoplan` and `retrospective` skill templates declare no `driver` shape (ledger row 17), so their edits fire no skill trigger.
+- The `autoplan` and `retrospective` skill templates declare no `driver` shape (ledger row 17), so their edits fall outside the driver prompt-surface trigger. Check the removal change for the separate receipt-tree and moved-lines triggers.
 - Agents that have no case tree (comment-analyzer, devops, high-level-advisor, independent-thinker, merge-resolver, roadmap) are not gated when edited.
 
 ### Implementation
