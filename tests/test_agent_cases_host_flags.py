@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import re
+import ast
 from typing import TYPE_CHECKING
 
 import pytest
@@ -153,13 +153,34 @@ def test_a_host_argument_before_the_separator_is_a_config_error(
     _expect_refusal(code, capsys, tmp_path, refused[1])
 
 
+def _runner_options() -> tuple[set[str], set[str]]:
+    """Read the `add_argument` calls in `evals/skills/run.py` as (value options, bare options).
+
+    Returns:
+        The long option names that take a value, and the `store_true` ones.
+    """
+    tree = ast.parse((REPO / "evals/skills/run.py").read_text(encoding="utf-8"))
+    value: set[str] = set()
+    bare: set[str] = set()
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "add_argument"):
+            continue
+        name = node.args[0] if node.args else None
+        if not (isinstance(name, ast.Constant) and str(name.value).startswith("--")):
+            continue
+        action = next((k.value for k in node.keywords if k.arg == "action"), None)
+        is_bare = isinstance(action, ast.Constant) and action.value == "store_true"
+        (bare if is_bare else value).add(str(name.value))
+    return value, bare
+
+
 def test_the_runner_option_list_matches_the_skills_runner() -> None:
-    """A runner option missing here would pass its value to the check as a host argument."""
-    source = (REPO / "evals/skills/run.py").read_text(encoding="utf-8")
-    names = set(re.findall(r'add_argument\(\s*"(--[a-z-]+)"', source))
-    listed = set(run.run_args.RUNNER_VALUE_OPTIONS) | set(run.run_args.RUNNER_BARE_OPTIONS)
-    if names != listed:
-        pytest.fail(f"runner options {sorted(names)} differ from the list {sorted(listed)}")
+    """A runner option missing here, or listed with the wrong arity, would misread a value."""
+    value, bare = _runner_options()
+    if value != set(run.run_args.RUNNER_VALUE_OPTIONS):
+        pytest.fail(f"value options {sorted(value)} differ from RUNNER_VALUE_OPTIONS")
+    if bare != set(run.run_args.RUNNER_BARE_OPTIONS):
+        pytest.fail(f"bare options {sorted(bare)} differ from RUNNER_BARE_OPTIONS")
 
 
 @pytest.mark.parametrize("head", MODES)

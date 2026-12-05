@@ -161,7 +161,7 @@ def build_agent_root(
     *,
     probe: bool = False,
 ) -> Path:
-    """Scratch root with the plugin, only *agent*'s cases, and `agent` set in `settings.json`.
+    """Scratch root with the plugin, only *agent*'s cases, and `agent` set unless `probe`.
 
     Cases land at `<root>/evals/<agent>/<case-id>/`; `only` entries use that `<agent>/<case-id>`.
     With `probe` the root is the same, but `settings.json` has no `agent` key and the agent file

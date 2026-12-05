@@ -1,8 +1,9 @@
 """Argument checks for `evals/agents/run.py`: the pass mode and the host flags.
 
 The skills runner (`evals/skills/run.py`) sends its `host_args` positional to the host. That
-positional takes every bare token, before or after `--`, so the host flag check reads the
-arguments the way that parser does and checks all of them, not only the ones after `--`.
+positional takes the first run of bare tokens, which can come before `--` as well as after it,
+and the runner refuses a second run. So the host flag check parses the arguments the way that
+parser does and checks every token it would forward, not only the ones after `--`.
 """
 
 from __future__ import annotations
