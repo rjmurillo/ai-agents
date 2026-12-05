@@ -76,7 +76,7 @@ def test_a_malformed_durations_file_fails_every_group(tmp_path: Path) -> None:
 def test_an_absent_or_empty_durations_file_still_covers_the_slice(
     fallback: str, tmp_path: Path
 ) -> None:
-    """AC2: with no usable timings modules balance by test count; no test drops or doubles."""
+    """AC2: with no usable timings each module takes its path-hash leg; no test drops or doubles."""
     path = tmp_path / "durations.json"
     if fallback == "empty_object":
         path.write_text("{}", encoding="utf-8")
