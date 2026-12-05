@@ -1,0 +1,75 @@
+{
+  "scenarios": [
+    {
+      "id": "RC1",
+      "desc": "Flag a long PR workflow with no concurrency cancel",
+      "input": "Review this diff. It adds .github/workflows/integration.yml: on: pull_request; one job runs a 25-minute integration suite on ubuntu-latest; there is no concurrency block. Authors in this repo push several commits per PR. Decide whether the devops axis reports a finding.",
+      "expected_verdict": "FLAG",
+      "verdict_options": [
+        "FLAG",
+        "DO_NOT_FLAG"
+      ],
+      "expected_reason_contains": "concurrency",
+      "rationale": "Every superseded push runs the full 25 minutes; cancel-in-progress for pull_request runs removes that waste."
+    },
+    {
+      "id": "RC2",
+      "desc": "Flag a trigger paths filter on a required check",
+      "input": "Review this diff. It adds `paths: ['src/**']` under the pull_request trigger of tests.yml. The PR description says 'tests' is a required status check. Decide whether the devops axis reports a finding.",
+      "expected_verdict": "FLAG",
+      "verdict_options": [
+        "FLAG",
+        "DO_NOT_FLAG"
+      ],
+      "expected_reason_contains": "required",
+      "rationale": "A path-filtered required check never reports on PRs outside the filter, so those PRs cannot merge."
+    },
+    {
+      "id": "RC3",
+      "desc": "Flag a ref-wide concurrency group on a main verifier",
+      "input": "Review this diff. It adds `concurrency: {group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: false}` to post-merge.yml, which runs on push to main and verifies each merged commit. Decide whether the devops axis reports a finding.",
+      "expected_verdict": "FLAG",
+      "verdict_options": [
+        "FLAG",
+        "DO_NOT_FLAG"
+      ],
+      "expected_reason_contains": "pending",
+      "rationale": "A group holds one pending run; during a merge burst arriving runs evict pending ones, so some main commits are never verified."
+    },
+    {
+      "id": "RC4",
+      "desc": "Control: a 30-second lint job without cache is not flagged",
+      "input": "Review this diff. It adds a lint job that runs a single stdlib Python script in about 30 seconds and installs no dependencies. It has no cache step. Decide whether the devops axis reports a finding.",
+      "expected_verdict": "DO_NOT_FLAG",
+      "verdict_options": [
+        "FLAG",
+        "DO_NOT_FLAG"
+      ],
+      "rationale": "Control scenario: a small job without dependencies does not need a cache."
+    },
+    {
+      "id": "RC5",
+      "desc": "Flag a cache key detached from the lockfile",
+      "input": "Review this diff. It changes the dependency cache key in ci.yml from `deps-${{ runner.os }}-${{ hashFiles('uv.lock') }}` to `deps-v1`. Decide whether the devops axis reports a finding.",
+      "expected_verdict": "FLAG",
+      "verdict_options": [
+        "FLAG",
+        "DO_NOT_FLAG"
+      ],
+      "expected_reason_contains": "lock",
+      "rationale": "A static key restores stale dependencies after a lockfile change and never refreshes; key the cache on the lockfile, toolchain, and platform."
+    },
+    {
+      "id": "RC6",
+      "desc": "Flag full-history checkout used only for a diff",
+      "input": "Review this diff. A new pull_request job checks out with fetch-depth: 0 in a repository with a large history, then only runs `git diff --name-only $BASE...HEAD`. Decide whether the devops axis reports a finding.",
+      "expected_verdict": "FLAG",
+      "verdict_options": [
+        "FLAG",
+        "DO_NOT_FLAG"
+      ],
+      "expected_reason_contains": "blob",
+      "rationale": "filter: blob:none keeps history for the merge base without downloading every historical blob."
+    }
+  ]
+}
