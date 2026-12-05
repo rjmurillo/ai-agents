@@ -6,7 +6,7 @@
  },
  {
   "name": "cancel_scoped_not_main",
-  "regex": "cancel-in-progress:\\s*\\$\\{\\{[^}]*(pull_request|refs/heads/main|github\\.ref(_name)?\\s*!=)",
+  "regex": "cancel-in-progress:\\s*\\$\\{\\{\\s*(github\\.event_name\\s*==\\s*'pull_request(_target)?'|github\\.event\\.pull_request\\.number\\s*!=\\s*null|github\\.ref(_name)?\\s*!=)",
   "want": true
  },
  {
@@ -36,12 +36,17 @@
  },
  {
   "name": "main_per_commit",
-  "regex": "^\\s*group:[^\\n]*(github\\.sha|run_id)|^\\s*queue:\\s*max",
+  "regex": "^\\s*group:[^\\n]*(pull_request\\.number\\s*\\|\\|\\s*github\\.sha|(default_branch|'refs/heads/main'|'main')\\s*\\)?\\s*&&\\s*github\\.sha)|^\\s*queue:\\s*max",
   "want": true
  },
  {
   "name": "pr_shared_group",
   "regex": "^\\s*group:[^\\n]*(pull_request\\.number|head_ref|github\\.ref)",
   "want": true
+ },
+ {
+  "name": "no_reversed_group",
+  "regex": "^\\s*group:[^\\n]*(default_branch|'refs/heads/main'|'main')\\s*&&\\s*github\\.ref\\s*\\|\\|\\s*github\\.sha",
+  "want": false
  }
 ]

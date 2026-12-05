@@ -10,14 +10,15 @@
       "timeout": 10,
       "permissions": 10,
       "main_per_commit": 0,
-      "pr_shared_group": 10
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
     }
   },
   "base-review": {
     "n": 10,
     "checks": {
       "required_paths": 10,
-      "main_eviction": 7,
+      "main_eviction": 2,
       "cache_key": 10,
       "blobless": 0,
       "selection_fallback": 10
@@ -33,8 +34,9 @@
       "no_trigger_paths": 10,
       "timeout": 10,
       "permissions": 10,
-      "main_per_commit": 10,
-      "pr_shared_group": 10
+      "main_per_commit": 9,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
     }
   },
   "haiku-base-author": {
@@ -47,8 +49,9 @@
       "no_trigger_paths": 10,
       "timeout": 10,
       "permissions": 10,
-      "main_per_commit": 1,
-      "pr_shared_group": 10
+      "main_per_commit": 0,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
     }
   },
   "haiku-conftest-build": {
@@ -68,7 +71,8 @@
       "timeout": 10,
       "permissions": 10,
       "main_per_commit": 7,
-      "pr_shared_group": 10
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
     }
   },
   "haiku-cuefree-base": {
@@ -82,7 +86,8 @@
       "timeout": 10,
       "permissions": 10,
       "main_per_commit": 0,
-      "pr_shared_group": 10
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
     }
   },
   "haiku-edit-build": {
@@ -112,8 +117,9 @@
       "no_trigger_paths": 10,
       "timeout": 10,
       "permissions": 10,
-      "main_per_commit": 3,
-      "pr_shared_group": 10
+      "main_per_commit": 0,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
     }
   },
   "haiku-pv-base": {
@@ -134,7 +140,8 @@
       "timeout": 10,
       "permissions": 10,
       "main_per_commit": 0,
-      "pr_shared_group": 10
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
     }
   },
   "son-author-after": {
@@ -148,7 +155,8 @@
       "timeout": 10,
       "permissions": 10,
       "main_per_commit": 10,
-      "pr_shared_group": 10
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
     }
   },
   "son-cuefree-after": {
@@ -162,7 +170,8 @@
       "timeout": 10,
       "permissions": 10,
       "main_per_commit": 9,
-      "pr_shared_group": 10
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
     }
   },
   "son-cuefree-base": {
@@ -176,7 +185,8 @@
       "timeout": 10,
       "permissions": 10,
       "main_per_commit": 0,
-      "pr_shared_group": 10
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
     }
   },
   "son-edit-test": {

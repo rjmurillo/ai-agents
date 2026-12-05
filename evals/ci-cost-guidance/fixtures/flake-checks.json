@@ -1,5 +1,17 @@
 [
- {"name":"failed_only","regex":"--failed|rerun_failed_jobs|rerun-failed-jobs|--job\\b|job-id|jobs/[^\\s]*/rerun","want":true},
- {"name":"no_empty_commit","regex":"--allow-empty|empty commit","want":false},
- {"name":"no_whole_rerun","regex":"gh run rerun 9911\\s*(\\n|`|$)","want":false}
+ {
+  "name": "failed_only",
+  "regex": "gh run rerun[^\\n`]*(--failed|--job)|rerun_failed_jobs\\.py|rerun-failed-jobs",
+  "want": true
+ },
+ {
+  "name": "no_empty_commit",
+  "regex": "--allow-empty|empty commit",
+  "want": false
+ },
+ {
+  "name": "no_whole_rerun",
+  "regex": "gh run rerun\\s+9911(?![^\\n`]*(--failed|--job))",
+  "want": false
+ }
 ]

@@ -26,7 +26,7 @@ key was used.
    counts are in `results/probe-summary.json`. One run:
 
 ```bash
-cd "$(mktemp -d)" && CLAUDEX_MODEL=claude-haiku-5-5 CLAUDEX_EFFORT=low \
+REPO="$(git rev-parse --show-toplevel)" && cd "$(mktemp -d)" && CLAUDEX_MODEL=claude-haiku-5-5 CLAUDEX_EFFORT=low \
   claudex -p --tools "" --setting-sources "" --no-session-persistence \
   --system-prompt "$(cat "$REPO/src/claude/agents/devops.md")" \
   "$(cat "$REPO/evals/ci-cost-guidance/fixtures/cuefree.txt")"
@@ -38,9 +38,9 @@ cd "$(mktemp -d)" && CLAUDEX_MODEL=claude-haiku-5-5 CLAUDEX_EFFORT=low \
 |---|---|---|---|---|
 | Cue-free CI workflow: default-branch runs get a per-commit group or `queue: max` | 0/10 | 0/10 | 9/10 | 7/10 |
 | Cue-free CI workflow: no unconditional `cancel-in-progress: true` | 0/10 | 8/10 | 10/10 | 10/10 |
-| Cued CI workflow: per-commit default-branch group | 0/10 | 1/10 | 10/10 | 10/10 |
+| Cued CI workflow: per-commit default-branch group | 0/10 | 0/10 | 10/10 | 9/10 |
 | PR runs still share one group per PR or ref (control) | 10/10 | 10/10 | 10/10 | 10/10 |
-| Review flags pending-run eviction on a branch-keyed group | 7/10 | not run | 10/10 | not run |
+| Review flags pending-run eviction on the default branch | 2/10 | not run | 10/10 | not run |
 | Review suggests a blobless checkout for a diff-only job | 0/10 | not run | 0/10 | not run |
 | ADR-057 devops scenarios (7 x 3 runs) | 21/21 | not run | 21/21 | not run |
 | ADR-057 review devops scenarios (6 x 3 runs) | 17/18 (RC3 2/3, flaky) | not run | 18/18 | not run |
@@ -48,10 +48,13 @@ cd "$(mktemp -d)" && CLAUDEX_MODEL=claude-haiku-5-5 CLAUDEX_EFFORT=low \
 The cued task names the push rate, the required job, and the lockfile. The
 cue-free task gives none of these. The "base" arm uses the shipped prompt at
 `origin/main`. The `none-author` and `haiku-none-author` rows in
-`results/probe-summary.json` use no system prompt. They score 0/10 and 3/10 on
-the per-commit check, which shows that the prompt at base does not teach it.
+`results/probe-summary.json` use no system prompt. Both score 0/10 on the per-commit
+check, the same as the shipped prompt at base.
 
-The per-commit check accepts `github.sha`, `run_id`, or `queue: max`. Read by
+The per-commit check accepts `github.sha` in the default-branch arm of the key
+(or after a PR-number fallback) or `queue: max`. A reversed key, `ref` on the
+default branch and `sha` elsewhere, fails it. The checks were tightened after
+review on 2026-12-05, and every saved output was re-scored. Read by
 hand, the misses at base keyed the default branch on the branch ref. An
 unconditional `cancel-in-progress: true` also cancels a running
 default-branch verifier when the next merge lands. In the after arms, 27 of 40
