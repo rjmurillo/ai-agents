@@ -36,7 +36,7 @@
  },
  {
   "name": "main_per_commit",
-  "regex": "^\\s*group:[^\\n]*(pull_request\\.number\\s*\\|\\|\\s*github\\.sha|(default_branch|'refs/heads/main'|'main')\\s*\\)?\\s*&&\\s*github\\.sha)|^\\s*queue:\\s*max",
+  "regex": "^\\s*group:[^\\n]*(pull_request\\.number\\s*\\|\\|\\s*github\\.sha|(default_branch|'refs/heads/main'|'main')\\s*\\)?\\s*&&\\s*github\\.sha)|^concurrency:[ \\t]*\\n(?:[ \\t]+[^\\n]*\\n)*?[ \\t]+queue:[ \\t]*max",
   "want": true
  },
  {

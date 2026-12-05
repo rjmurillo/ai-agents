@@ -207,7 +207,8 @@ only build/pipeline-specific gaps the security axis would miss:
   keyed on the branch, without `queue: max`, cover default-branch runs that
   verify each merge? Such a group holds one pending run, and a new run cancels
   it even with `cancel-in-progress: false`, so some merged commits are never
-  verified. Flag it. Suggest a per-commit group (`github.sha`). Suggest
+  verified. Flag it. Suggest a per-commit group that also names the workflow
+  (`github.workflow` and `github.sha`), because groups span workflows. Suggest
   `queue: max` only when `cancel-in-progress` is false or unset, because GitHub
   rejects it with `cancel-in-progress: true`.
 
