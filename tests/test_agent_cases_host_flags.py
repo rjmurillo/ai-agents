@@ -137,18 +137,16 @@ def test_runner_options_before_the_separator_are_not_host_flags(
         pytest.fail("a command with no host flags was refused")
 
 
-@pytest.mark.parametrize("dry", [True, False])
-@pytest.mark.parametrize("head", MODES)
+@pytest.mark.parametrize("mode", [(head, dry) for head in MODES for dry in (True, False)])
 @pytest.mark.parametrize("refused", BEFORE_SEPARATOR)
 def test_a_host_argument_before_the_separator_is_a_config_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    head: list[str],
+    mode: tuple[list[str], bool],
     refused: tuple[tuple[str, ...], str],
-    *,
-    dry: bool,
 ) -> None:
+    head, dry = mode
     code = _refused(tmp_path, monkeypatch, head, refused[0], dry=dry)
     _expect_refusal(code, capsys, tmp_path, refused[1])
 
