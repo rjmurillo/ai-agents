@@ -63,9 +63,9 @@ class _Config:
             "durations_path": str(durations or Path("/nonexistent/durations.json")),
         }
         self.stash: dict[pytest.StashKey[Mapping[str, float]], Mapping[str, float]] = {}
-        self.rootpath = rootpath or Path("/repo")
-        self.pluginmanager = _PluginManager()
-        self.hook = _Hook()
+        self.rootpath: Path = rootpath or Path("/repo")
+        self.pluginmanager: _PluginManager = _PluginManager()
+        self.hook: _Hook = _Hook()
 
     def getoption(self, name: str) -> int | str | None:
         return self._options[name]
