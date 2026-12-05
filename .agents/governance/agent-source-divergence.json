@@ -54,7 +54,7 @@
     {"agent": "devops", "pair": "claude-shared", "unit": "capability:mcp:serena", "digest": "587bae728805519c3542d21766295396bd01087b6c47765ae3cadbf679813bbe"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:12-Factor App Principles for CI/CD", "digest": "600e9a757c26b14e47e56aad428a3fd891520c77ead75fecfb28f07f1f2acbee"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Key Responsibilities", "digest": "b86a05a92a3976fa2eba8a2eab083bcd7e0c0d93ae8ea6c60ddb78beb969bcf1"},
-    {"agent": "devops", "pair": "claude-shared", "unit": "section:Local CI Simulation", "digest": "5ac550474e737fcbd11fe24b23a9bcc9f1ab904331c91c3c9a70ab75b6996e87"},
+    {"agent": "devops", "pair": "claude-shared", "unit": "section:Local CI Simulation", "digest": "309267561722a3bb74aa4f882ead60049ab16a57413fb132822f364c17d905fb"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Memory Protocol", "digest": "66702283ec73731c2521d51a8a5665024d8434494eef54a06b5a820482493e4c"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Pipeline Metrics", "digest": "1083dc44a26bf530697da51e01889aa3ec6081bdd5812f68395a5e9a8de9287e"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Pipeline Standards", "digest": "8ab291ecf6346e393bdcf15fcb8c25d9b1b017706609a0fb1b388bb42c8d0dc8"},

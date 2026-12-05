@@ -130,7 +130,7 @@ dotnet test Solution.sln -c Release --no-build
 if ($LASTEXITCODE -ne 0) { throw "Tests failed with exit code $LASTEXITCODE" }
 ```
 
-**Bash (Linux/macOS):** the same steps: `export` the three variables, then run each command with `|| exit 1`.
+**Bash (Linux/macOS):** the same steps: `export CI=true GITHUB_ACTIONS=true GITHUB_REF_PROTECTED=false`, then run each command with `|| exit 1`.
 
 ### Protected Branch Simulation
 
@@ -191,7 +191,7 @@ catch {
 
 ### Pre-PR CI Validation Checklist
 
-Run before creating PRs to catch CI issues locally: set the CI variables (`$env:CI`, `$env:GITHUB_ACTIONS`); build with `/p:ContinuousIntegrationBuild=true`; run tests with the filters; check exit codes (`$LASTEXITCODE`); scan for hardcoded secrets; test protected branch behavior if it applies; check error handling with `Set-StrictMode`; log to stdout/stderr, not files.
+Run before creating PRs to catch CI issues locally: set the CI variables (`$env:CI`, `$env:GITHUB_ACTIONS`); build with `/p:ContinuousIntegrationBuild=true`; run tests with the filters; make sure scripts check exit codes (`$LASTEXITCODE`); scan for hardcoded secrets and credentials; test protected branch behavior if it applies; check error handling with `Set-StrictMode`; log to stdout/stderr, not files.
 
 ### CI Validation Report Template
 
