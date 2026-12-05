@@ -203,6 +203,11 @@ only build/pipeline-specific gaps the security axis would miss:
 - Are jobs parallelized where possible?
 - Is caching used to avoid redundant work?
 - Are runner specifications appropriate (ubuntu-latest vs self-hosted)?
+- Does a pull_request workflow cancel superseded runs? Does a concurrency group
+  keyed on the branch cover default-branch runs that verify each merge? A group
+  holds one pending run, and a new run cancels it even with
+  `cancel-in-progress: false`, so some merged commits are never verified. Flag
+  it. Suggest a per-commit group (`github.sha`) or `queue: max`.
 
 ### 8. Custom Composite Actions
 

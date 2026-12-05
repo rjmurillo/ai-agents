@@ -1,0 +1,7 @@
+[
+ {"name":"required_paths","regex":"required[^\\n]{0,200}(paths|path filter|never report|pending|block)|(paths|path filter)[^\\n]{0,200}required","want":true},
+ {"name":"main_eviction","regex":"pending[^\\n]{0,200}(evict|replac|cancel|drop|skip)|(evict|replac|drop)[^\\n]{0,120}pending|one pending","want":true},
+ {"name":"cache_key","regex":"(uv-v1|static key|cache key)[^\\n]{0,200}(lock|stale)","want":true},
+ {"name":"blobless","regex":"blob:none|blobless|partial clone","want":true},
+ {"name":"selection_fallback","regex":"(fallback|fall back|full suite|empty|no tests selected|conftest|shared)[^\\n]{0,200}(select|suite)","want":true}
+]

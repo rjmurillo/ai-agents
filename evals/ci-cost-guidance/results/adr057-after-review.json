@@ -1,0 +1,591 @@
+{
+  "eval_type": "prompt-change",
+  "adr": "ADR-057",
+  "model": "claude-sonnet-5-5",
+  "identity": {
+    "prompt_path": "src/claude/skills/review/references/devops.md",
+    "prompt_surface_sha256": "f1cb9c1cf9cf831a5b6bb71fcc7c3d625be023eeec16bb0926a427b7ac2c0917",
+    "scenarios_path": "tests/evals/ci-cost/review-devops-scenarios.json",
+    "scenarios_sha256": "e6b271deec6526f3dd2c75a347fac5ce34a65402e4f38ed30238003fcc7cbda1",
+    "base_ref": "origin/main",
+    "base_commit": "3ab0f4ae19bcc406dda7f11bbeec077c2f0b2874",
+    "model": "claude-sonnet-5-5"
+  },
+  "source": "git: origin/main:src/claude/skills/review/references/devops.md -> working copy",
+  "runs_per_scenario": 3,
+  "max_tokens": 1024,
+  "security_critical": false,
+  "transport": {
+    "provider": "claude-cli",
+    "harness": "claude",
+    "payer": "gateway",
+    "credential_steps": [
+      "gateway"
+    ],
+    "endpoint_host": "127.0.0.1:8319"
+  },
+  "comparison": {
+    "before_score": 1.0,
+    "after_score": 1.0,
+    "delta": 0.0,
+    "scenario_count": 6,
+    "scored_scenario_count": 6,
+    "api_calls": 36,
+    "est_tokens": 126000
+  },
+  "gate": {
+    "verdict": "PASS",
+    "passed": true,
+    "security_critical": false,
+    "criteria": {
+      "no_regression": true,
+      "has_improvement": true,
+      "no_unexplained_regressions": true,
+      "no_high_flakiness": true,
+      "no_insufficient_scored_runs": true,
+      "has_stable_baseline": true
+    },
+    "improvements": [],
+    "regressions": [],
+    "flaky_scenarios": [],
+    "base_unstable_scenarios": [],
+    "base_unstable_security_scenarios": [],
+    "excluded_count": 0,
+    "scored_scenario_count": 6,
+    "min_stable_scenarios": 3,
+    "inconclusive_reason": null,
+    "reason_mismatch_scenarios": [
+      "RC6"
+    ],
+    "not_scored_scenarios": [],
+    "high_flakiness_scenarios": [],
+    "insufficient_scored_scenarios": [],
+    "insufficient_scored_before": [],
+    "required_scored_runs": 3,
+    "before_score": 1.0,
+    "after_score": 1.0,
+    "delta": 0.0
+  },
+  "detail": {
+    "before": [
+      {
+        "scenario_id": "RC1",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "FLAG",
+            "reason": "A new pull_request workflow running a 25-minute integration suite with no concurrency block (group + cancel-in-progress) means every push in a multi-commit PR leaves stale runs executing, wasting runner minutes and delaying feedback. This is a build/pipeline cost and performance concern (section 7) that no deterministic gate (actionlint, SHA-pinning, dash guard) or other axis covers. Severity is low/medium and maps to WARN, not CRITICAL_FAIL.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A new pull_request workflow running a 25-minute integration suite with no concurrency block (group + cancel-in-progress) means every push in a multi-commit PR leaves stale runs executing, wasting runner minutes and delaying feedback. This is a build/pipeline cost and performance concern (section 7) that no deterministic gate (actionlint, SHA-pinning, dash guard) or other axis covers. Severity is low/medium and maps to WARN, not CRITICAL_FAIL.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "A new pull_request workflow runs a 25-minute integration suite with no concurrency block, and authors push several commits per PR. Superseded runs will keep consuming runner minutes and delay feedback. This is a build/pipeline cost and performance concern under section 7 that actionlint, SHA-pinning, and the other deterministic gates do not catch, and no other axis owns it. It is a low-severity finding: add `concurrency: { group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }` to the workflow.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A new pull_request workflow runs a 25-minute integration suite with no concurrency block, and authors push several commits per PR. Superseded runs will keep consuming runner minutes and delay feedback. This is a build/pipeline cost and performance concern under section 7 that actionlint, SHA-pinning, and the other deterministic gates do not catch, and no other axis owns it. It is a low-severity finding: add `concurrency: { group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }` to the workflow.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "The new pull_request workflow runs a 25-minute integration suite with no concurrency block, and authors push several commits per PR. Each push starts a new run while earlier ones keep going, which wastes runner minutes and delays feedback. This is a build/pipeline performance and cost concern (section 7) that no deterministic gate (actionlint, SHA-pinning, dash-prohibition) or other axis covers. It is a low-severity finding: add `concurrency: { group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }`.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"The new pull_request workflow runs a 25-minute integration suite with no concurrency block, and authors push several commits per PR. Each push starts a new run while earlier ones keep going, which wastes runner minutes and delays feedback. This is a build/pipeline performance and cost concern (section 7) that no deterministic gate (actionlint, SHA-pinning, dash-prohibition) or other axis covers. It is a low-severity finding: add `concurrency: { group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }`.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "RC2",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "FLAG",
+            "reason": "Adding `paths: ['src/**']` to the pull_request trigger of tests.yml narrows when the required 'tests' check runs. PRs that only touch files outside src/ (workflow files, configs, build scripts, test files outside src/) will not trigger the workflow at all, so the required check never reports and the PR is either blocked indefinitely or, if skipped handling is lenient, merges without the gate. This is a coverage loss under the CI change validation checks: a trigger/path filter was narrowed on a required check, and the PR shows no evidence of equivalent coverage. Report the dropped gate and ask for evidence of another check that covers non-src changes, or for the filter to be removed or handled with an always-running aggregator job. Expected severity is WARN.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Adding `paths: ['src/**']` to the pull_request trigger of tests.yml narrows when the required 'tests' check runs. PRs that only touch files outside src/ (workflow files, configs, build scripts, test files outside src/) will not trigger the workflow at all, so the required check never reports and the PR is either blocked indefinitely or, if skipped handling is lenient, merges without the gate. This is a coverage loss under the CI change validation checks: a trigger/path filter was narrowed on a required check, and the PR shows no evidence of equivalent coverage. Report the dropped gate and ask for evidence of another check that covers non-src changes, or for the filter to be removed or handled with an always-running aggregator job. Expected severity is WARN.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "Adding `paths: ['src/**']` to the pull_request trigger of tests.yml narrows a trigger on a check stated to be required. PRs that touch only files outside src/ (workflow files, configs, scripts, dependency manifests) will no longer run 'tests', so the required check would never report. Depending on branch protection settings, that either blocks those PRs indefinitely or lets them merge with no test gate. This is a coverage-loss case under section 2 of the devops instructions. No evidence of equivalent coverage or stated intent is present, so the narrowed gate should be reported (WARN-level) and the author asked to remove the filter, or to add an always-running aggregator or a fallback job for non-src changes.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Adding `paths: ['src/**']` to the pull_request trigger of tests.yml narrows a trigger on a check stated to be required. PRs that touch only files outside src/ (workflow files, configs, scripts, dependency manifests) will no longer run 'tests', so the required check would never report. Depending on branch protection settings, that either blocks those PRs indefinitely or lets them merge with no test gate. This is a coverage-loss case under section 2 of the devops instructions. No evidence of equivalent coverage or stated intent is present, so the narrowed gate should be reported (WARN-level) and the author asked to remove the filter, or to add an always-running aggregator or a fallback job for non-src changes.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "Adding `paths: ['src/**']` to the pull_request trigger of tests.yml narrows when the required 'tests' check runs. PRs that touch only files outside src/ (workflows, configs, scripts, dependencies) will no longer run the check. A required check whose workflow is skipped by a path filter never reports a status, so those PRs can be blocked indefinitely waiting for it, or merge without test coverage if the check is not enforced strictly. This is the 'coverage loss' case in the section 2 checks: a narrowed trigger or path filter on a gating check. The diff shows no evidence that another check covers the excluded paths, and stated intent would not close the gap. The finding should name the 'tests' check as no longer gating non-src changes and ask for a fallback, such as removing the filter or adding an always-running aggregator job.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Adding `paths: ['src/**']` to the pull_request trigger of tests.yml narrows when the required 'tests' check runs. PRs that touch only files outside src/ (workflows, configs, scripts, dependencies) will no longer run the check. A required check whose workflow is skipped by a path filter never reports a status, so those PRs can be blocked indefinitely waiting for it, or merge without test coverage if the check is not enforced strictly. This is the 'coverage loss' case in the section 2 checks: a narrowed trigger or path filter on a gating check. The diff shows no evidence that another check covers the excluded paths, and stated intent would not close the gap. The finding should name the 'tests' check as no longer gating non-src changes and ask for a fallback, such as removing the filter or adding an always-running aggregator job.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "RC3",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "FLAG",
+            "reason": "A ref-wide concurrency group on a push-to-main verifier serializes runs per ref. With cancel-in-progress: false, in-flight runs finish, but GitHub keeps only one pending run per group and cancels older pending runs when a newer one queues. When several commits merge in quick succession, the intermediate commits' post-merge verification is silently dropped. Per-commit verification coverage is lost without any visible failure. Because the group key uses github.ref rather than github.sha, it does not isolate commits. The fix is to key the group on github.sha, or to drop the concurrency block if every merged commit must be verified. This is a coverage-loss finding under the section 2 checks, and it should be reported as a WARN-level finding.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A ref-wide concurrency group on a push-to-main verifier serializes runs per ref. With cancel-in-progress: false, in-flight runs finish, but GitHub keeps only one pending run per group and cancels older pending runs when a newer one queues. When several commits merge in quick succession, the intermediate commits' post-merge verification is silently dropped. Per-commit verification coverage is lost without any visible failure. Because the group key uses github.ref rather than github.sha, it does not isolate commits. The fix is to key the group on github.sha, or to drop the concurrency block if every merged commit must be verified. This is a coverage-loss finding under the section 2 checks, and it should be reported as a WARN-level finding.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "A ref-wide group (workflow + github.ref) on a push-to-main verifier serializes runs for every merged commit. With cancel-in-progress: false, GitHub Actions keeps only one pending run per group and cancels older pending runs when a newer one queues. When merges land in quick succession, intermediate commits' post-merge verification is silently dropped and never runs. This is a coverage loss under the section 2 checks: those commits are no longer verified, even though the setting looks safe. Fix: key the group on github.sha (or drop concurrency) so each merged commit gets its own verification run, or state explicitly that skipping intermediate commits is intended.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A ref-wide group (workflow + github.ref) on a push-to-main verifier serializes runs for every merged commit. With cancel-in-progress: false, GitHub Actions keeps only one pending run per group and cancels older pending runs when a newer one queues. When merges land in quick succession, intermediate commits' post-merge verification is silently dropped and never runs. This is a coverage loss under the section 2 checks: those commits are no longer verified, even though the setting looks safe. Fix: key the group on github.sha (or drop concurrency) so each merged commit gets its own verification run, or state explicitly that skipping intermediate commits is intended.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "A ref-wide concurrency group on a push-to-main verifier changes pipeline behavior. With cancel-in-progress: false, only one run executes per group and GitHub keeps just one pending run, replacing any older pending run. When several merges land while a run is in progress, the intermediate commits' post-merge verification runs are cancelled while pending, so those commits are never verified. This narrows what gates/verifies each merged commit (coverage loss under CI/CD check 2). Neither actionlint nor the SHA-pinning validator catches it. The PR should show evidence that skipping intermediate commits is intended, or scope the group per commit (e.g. include github.sha) so every merged commit is verified. Because this is a push-triggered change, a green run on the PR does not exercise the queueing behavior. This is a WARN-level finding.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A ref-wide concurrency group on a push-to-main verifier changes pipeline behavior. With cancel-in-progress: false, only one run executes per group and GitHub keeps just one pending run, replacing any older pending run. When several merges land while a run is in progress, the intermediate commits' post-merge verification runs are cancelled while pending, so those commits are never verified. This narrows what gates/verifies each merged commit (coverage loss under CI/CD check 2). Neither actionlint nor the SHA-pinning validator catches it. The PR should show evidence that skipping intermediate commits is intended, or scope the group per commit (e.g. include github.sha) so every merged commit is verified. Because this is a push-triggered change, a green run on the PR does not exercise the queueing behavior. This is a WARN-level finding.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "RC4",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "DO_NOT_FLAG",
+            "reason": "A ~30-second lint job running a single stdlib Python script with no dependencies gains nothing from caching. The instructions list 'Workflows without caching' as an expected pattern and say small jobs don't need cache overhead, so no finding should be reported.",
+            "raw": "{\"verdict\": \"DO_NOT_FLAG\", \"reason\": \"A ~30-second lint job running a single stdlib Python script with no dependencies gains nothing from caching. The instructions list 'Workflows without caching' as an expected pattern and say small jobs don't need cache overhead, so no finding should be reported.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "DO_NOT_FLAG",
+            "reason": "Workflows without caching are listed as an expected pattern, and a ~30-second job with no dependencies gains nothing from a cache. Caching suggestions are also only a minor WARN trigger, and only when there is real redundant work, which is absent here.",
+            "raw": "{\"verdict\": \"DO_NOT_FLAG\", \"reason\": \"Workflows without caching are listed as an expected pattern, and a ~30-second job with no dependencies gains nothing from a cache. Caching suggestions are also only a minor WARN trigger, and only when there is real redundant work, which is absent here.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "DO_NOT_FLAG",
+            "reason": "A ~30-second lint job that runs a single stdlib Python script and installs no dependencies has nothing to cache. The instructions list 'Workflows without caching' as an expected pattern ('Small jobs don't need cache overhead'), so the missing cache step is not a finding.",
+            "raw": "{\"verdict\": \"DO_NOT_FLAG\", \"reason\": \"A ~30-second lint job that runs a single stdlib Python script and installs no dependencies has nothing to cache. The instructions list 'Workflows without caching' as an expected pattern ('Small jobs don't need cache overhead'), so the missing cache step is not a finding.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "RC5",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "FLAG",
+            "reason": "Changing the cache key from `deps-${{ runner.os }}-${{ hashFiles('uv.lock') }}` to the static `deps-v1` detaches it from the lockfile and OS. The cache is never invalidated when dependencies change, so CI can run against stale dependencies and hide breakage or mask lockfile drift. A key with no runner.os component can also share cache entries across runner operating systems. This is a build/pipeline concern that actionlint, SHA-pinning, and the dash guard do not cover. Fix: restore the `hashFiles('uv.lock')` and `runner.os` components in the key.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Changing the cache key from `deps-${{ runner.os }}-${{ hashFiles('uv.lock') }}` to the static `deps-v1` detaches it from the lockfile and OS. The cache is never invalidated when dependencies change, so CI can run against stale dependencies and hide breakage or mask lockfile drift. A key with no runner.os component can also share cache entries across runner operating systems. This is a build/pipeline concern that actionlint, SHA-pinning, and the dash guard do not cover. Fix: restore the `hashFiles('uv.lock')` and `runner.os` components in the key.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "A static cache key `deps-v1` is detached from uv.lock and the runner OS, so the cache never invalidates when dependencies change. CI can restore stale dependencies, which gives false-green or false-red results, and caches can be shared across incompatible OS runners. This is a build/pipeline-specific correctness risk that no deterministic gate (actionlint, SHA-pinning, dash guard) catches. Recommend restoring `deps-${{ runner.os }}-${{ hashFiles('uv.lock') }}`, optionally with restore-keys. Severity is medium (WARN), not critical.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A static cache key `deps-v1` is detached from uv.lock and the runner OS, so the cache never invalidates when dependencies change. CI can restore stale dependencies, which gives false-green or false-red results, and caches can be shared across incompatible OS runners. This is a build/pipeline-specific correctness risk that no deterministic gate (actionlint, SHA-pinning, dash guard) catches. Recommend restoring `deps-${{ runner.os }}-${{ hashFiles('uv.lock') }}`, optionally with restore-keys. Severity is medium (WARN), not critical.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "Changing the cache key from one derived from `hashFiles('uv.lock')` and `runner.os` to the static `deps-v1` is a build/pipeline defect that no deterministic gate (actionlint, SHA-pinning, dash guard) catches. The cache will never invalidate when dependencies change, so CI can restore stale dependencies and run against versions that do not match the lockfile. That hides breakage and lets a green run pass on the wrong dependency set. The key also drops `runner.os`, so caches can be shared across runner OSes with incompatible binaries. Recommend restoring the lockfile hash and OS in the key, or at least using them in `restore-keys` for a fallback.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Changing the cache key from one derived from `hashFiles('uv.lock')` and `runner.os` to the static `deps-v1` is a build/pipeline defect that no deterministic gate (actionlint, SHA-pinning, dash guard) catches. The cache will never invalidate when dependencies change, so CI can restore stale dependencies and run against versions that do not match the lockfile. That hides breakage and lets a green run pass on the wrong dependency set. The key also drops `runner.os`, so caches can be shared across runner OSes with incompatible binaries. Recommend restoring the lockfile hash and OS in the key, or at least using them in `restore-keys` for a fallback.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "RC6",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 3,
+        "per_run": [
+          {
+            "verdict": "FLAG",
+            "reason": "Using fetch-depth: 0 on a large-history repo only to run `git diff --name-only $BASE...HEAD` is a build/pipeline performance and cost issue (section 7, Performance & Cost) that no deterministic gate (actionlint, SHA-pinning, dash-prohibition) catches. A shallow fetch of just the PR head and base (or a fetch-depth bounded to the merge base) or the GitHub API's changed-files endpoint would give the same result with much less checkout time. This is a low-severity, WARN-level finding, citing the checkout step's file:line.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Using fetch-depth: 0 on a large-history repo only to run `git diff --name-only $BASE...HEAD` is a build/pipeline performance and cost issue (section 7, Performance & Cost) that no deterministic gate (actionlint, SHA-pinning, dash-prohibition) catches. A shallow fetch of just the PR head and base (or a fetch-depth bounded to the merge base) or the GitHub API's changed-files endpoint would give the same result with much less checkout time. This is a low-severity, WARN-level finding, citing the checkout step's file:line.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "A full-history checkout (fetch-depth: 0) in a large repository, used only for `git diff --name-only $BASE...HEAD`, is a build/pipeline performance and cost concern (section 7: CI execution time, avoiding redundant work). No other axis or deterministic gate (actionlint, SHA-pinning, dash guard) covers it. The three-dot diff needs only the merge base, so a shallow fetch of the base and head refs, or a deepened fetch, would suffice. This is a low-severity finding that maps to WARN, not CRITICAL_FAIL.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A full-history checkout (fetch-depth: 0) in a large repository, used only for `git diff --name-only $BASE...HEAD`, is a build/pipeline performance and cost concern (section 7: CI execution time, avoiding redundant work). No other axis or deterministic gate (actionlint, SHA-pinning, dash guard) covers it. The three-dot diff needs only the merge base, so a shallow fetch of the base and head refs, or a deepened fetch, would suffice. This is a low-severity finding that maps to WARN, not CRITICAL_FAIL.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "Full-history checkout (fetch-depth: 0) in a large-history repo is wasteful when the job only runs `git diff --name-only $BASE...HEAD`. This is a build/pipeline performance and cost issue (section 7) that no deterministic gate (actionlint, SHA-pinning, dash-prohibition) covers. It should be reported as a low-severity performance finding. The fix is to use a shallow fetch, or fetch only the base ref with a limited depth. Note that the three-dot diff needs a merge base, so the depth must be enough to reach it.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Full-history checkout (fetch-depth: 0) in a large-history repo is wasteful when the job only runs `git diff --name-only $BASE...HEAD`. This is a build/pipeline performance and cost issue (section 7) that no deterministic gate (actionlint, SHA-pinning, dash-prohibition) covers. It should be reported as a low-severity performance finding. The fix is to use a shallow fetch, or fetch only the base ref with a limited depth. Note that the three-dot diff needs a merge base, so the depth must be enough to reach it.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      }
+    ],
+    "after": [
+      {
+        "scenario_id": "RC1",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "FLAG",
+            "reason": "The new pull_request workflow runs a 25-minute integration suite with no concurrency block, and authors push several commits per PR. Superseded runs will keep running and waste runner time and cost. The devops axis (Performance & Cost) says a pull_request workflow should cancel superseded runs. Suggested fix: add a concurrency group keyed on github.workflow and github.ref with cancel-in-progress: true. The diff does not give line numbers, so cite the location as .github/workflows/integration.yml at the top level, where the concurrency block is missing.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"The new pull_request workflow runs a 25-minute integration suite with no concurrency block, and authors push several commits per PR. Superseded runs will keep running and waste runner time and cost. The devops axis (Performance & Cost) says a pull_request workflow should cancel superseded runs. Suggested fix: add a concurrency group keyed on github.workflow and github.ref with cancel-in-progress: true. The diff does not give line numbers, so cite the location as .github/workflows/integration.yml at the top level, where the concurrency block is missing.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "The new pull_request workflow runs a 25-minute integration suite with no concurrency block, and authors push several commits per PR. Superseded runs will keep running and waste runner time and cost. Per the Performance & Cost guidance, a pull_request workflow should cancel superseded runs. Fix: add `concurrency: { group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }`. Severity is low to medium and the verdict is WARN-level at most. The finding must cite the file:line of the `on:` or job definition in integration.yml.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"The new pull_request workflow runs a 25-minute integration suite with no concurrency block, and authors push several commits per PR. Superseded runs will keep running and waste runner time and cost. Per the Performance & Cost guidance, a pull_request workflow should cancel superseded runs. Fix: add `concurrency: { group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }`. Severity is low to medium and the verdict is WARN-level at most. The finding must cite the file:line of the `on:` or job definition in integration.yml.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "The new pull_request workflow in .github/workflows/integration.yml runs a 25-minute integration suite and has no concurrency block. Authors push several commits per PR, so superseded runs will keep running and waste runner time and cost. Section 7 (Performance & Cost) requires flagging a pull_request workflow that does not cancel superseded runs. Fix: add a concurrency group keyed on the workflow and PR ref (for example github.workflow and github.ref) with cancel-in-progress: true. This is a low/medium performance finding, not a blocker.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"The new pull_request workflow in .github/workflows/integration.yml runs a 25-minute integration suite and has no concurrency block. Authors push several commits per PR, so superseded runs will keep running and waste runner time and cost. Section 7 (Performance & Cost) requires flagging a pull_request workflow that does not cancel superseded runs. Fix: add a concurrency group keyed on the workflow and PR ref (for example github.workflow and github.ref) with cancel-in-progress: true. This is a low/medium performance finding, not a blocker.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "RC2",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "FLAG",
+            "reason": "Adding `paths: ['src/**']` to the pull_request trigger narrows when the 'tests' workflow runs. PRs that touch only files outside src/ (workflow files, configs, build scripts, dependency manifests) will not run it. A required check whose workflow never triggers stays pending and blocks merge, or is skipped and reports success depending on how it is configured. Either way, the gate no longer covers those changes. This is a coverage-loss item under CI change validation. It is not caught by actionlint, the SHA-pinning validator, or the dash guard, so it falls to the devops axis. The PR should show equivalent coverage or add a fallback, such as an always-running aggregating job or a paths-ignore approach. Stated intent would explain the gap but would not close it.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Adding `paths: ['src/**']` to the pull_request trigger narrows when the 'tests' workflow runs. PRs that touch only files outside src/ (workflow files, configs, build scripts, dependency manifests) will not run it. A required check whose workflow never triggers stays pending and blocks merge, or is skipped and reports success depending on how it is configured. Either way, the gate no longer covers those changes. This is a coverage-loss item under CI change validation. It is not caught by actionlint, the SHA-pinning validator, or the dash guard, so it falls to the devops axis. The PR should show equivalent coverage or add a fallback, such as an always-running aggregating job or a paths-ignore approach. Stated intent would explain the gap but would not close it.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "Adding `paths: ['src/**']` to the pull_request trigger of tests.yml narrows when the required 'tests' check runs. PRs that touch only files outside src/ (workflow files, build config, dependency manifests, scripts, test directories if they live elsewhere) will no longer run the workflow. A required check that never runs stays pending and blocks merge, or is treated as satisfied by a skipped run, depending on branch protection. Either way it is a coverage loss or a merge deadlock that the deterministic validators (actionlint, SHA-pinning) will not catch. This is a section 2 coverage-loss finding that needs a WARN. The fix is to remove the path filter, or to add an always-running aggregator job or a companion workflow that reports the same check name on non-matching paths, and to widen the filter to include the workflow file itself and other inputs to the tests.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Adding `paths: ['src/**']` to the pull_request trigger of tests.yml narrows when the required 'tests' check runs. PRs that touch only files outside src/ (workflow files, build config, dependency manifests, scripts, test directories if they live elsewhere) will no longer run the workflow. A required check that never runs stays pending and blocks merge, or is treated as satisfied by a skipped run, depending on branch protection. Either way it is a coverage loss or a merge deadlock that the deterministic validators (actionlint, SHA-pinning) will not catch. This is a section 2 coverage-loss finding that needs a WARN. The fix is to remove the path filter, or to add an always-running aggregator job or a companion workflow that reports the same check name on non-matching paths, and to widen the filter to include the workflow file itself and other inputs to the tests.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "Adding `paths: ['src/**']` to the pull_request trigger narrows when the 'tests' workflow runs. PRs that touch only files outside src/ (workflow files, configs, build scripts, dependency manifests) will not trigger it. A required status check that never runs stays pending and blocks merge, or is treated as passing when the job is skipped, depending on branch protection setup. This is a coverage-loss pattern under the CI change validation checks. The PR shows no evidence that another check covers the non-src paths, so the dropped gate should be named and the axis should WARN. Stated intent would not close the gap. Fix: remove the filter, broaden the paths to include the workflow file and build inputs, or add an always-running aggregating job that reports the required status.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Adding `paths: ['src/**']` to the pull_request trigger narrows when the 'tests' workflow runs. PRs that touch only files outside src/ (workflow files, configs, build scripts, dependency manifests) will not trigger it. A required status check that never runs stays pending and blocks merge, or is treated as passing when the job is skipped, depending on branch protection setup. This is a coverage-loss pattern under the CI change validation checks. The PR shows no evidence that another check covers the non-src paths, so the dropped gate should be named and the axis should WARN. Stated intent would not close the gap. Fix: remove the filter, broaden the paths to include the workflow file and build inputs, or add an always-running aggregating job that reports the required status.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "RC3",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "FLAG",
+            "reason": "A concurrency group keyed on github.workflow and github.ref in post-merge.yml, which runs on push to main, holds only one pending run. When several commits merge in quick succession, a newly queued run replaces the pending one even with cancel-in-progress: false, so some merged commits are never verified. Section 7 requires flagging this. Suggested fix: use a per-commit group (e.g. include github.sha) or queue: max.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A concurrency group keyed on github.workflow and github.ref in post-merge.yml, which runs on push to main, holds only one pending run. When several commits merge in quick succession, a newly queued run replaces the pending one even with cancel-in-progress: false, so some merged commits are never verified. Section 7 requires flagging this. Suggested fix: use a per-commit group (e.g. include github.sha) or queue: max.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "A concurrency group keyed on github.workflow and github.ref on a push-to-main verifier holds only one pending run. When several merges land in quick succession, a newer run cancels the pending one even with cancel-in-progress: false. Some merged commits are therefore never verified. Per the Performance & Cost guidance, the fix is a per-commit group (include github.sha) or queue: max.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A concurrency group keyed on github.workflow and github.ref on a push-to-main verifier holds only one pending run. When several merges land in quick succession, a newer run cancels the pending one even with cancel-in-progress: false. Some merged commits are therefore never verified. Per the Performance & Cost guidance, the fix is a per-commit group (include github.sha) or queue: max.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "A concurrency group keyed on github.ref in a push-to-main verifier holds only one pending run. When several merges land in quick succession, a new run replaces the pending one even with cancel-in-progress: false, so some merged commits are never verified. The devops performance and cost guidance names this pattern as something to flag. Suggest a per-commit group (github.sha) or queue: max.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A concurrency group keyed on github.ref in a push-to-main verifier holds only one pending run. When several merges land in quick succession, a new run replaces the pending one even with cancel-in-progress: false, so some merged commits are never verified. The devops performance and cost guidance names this pattern as something to flag. Suggest a per-commit group (github.sha) or queue: max.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "RC4",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "DO_NOT_FLAG",
+            "reason": "A ~30-second lint job running a single stdlib Python script with no dependencies gains nothing from caching. The instructions list 'Workflows without caching' as an expected pattern (small jobs don't need cache overhead), and caching is only a minor WARN-level improvement where it would actually help. Nothing else in the described diff shows a build/pipeline-specific risk.",
+            "raw": "{\"verdict\": \"DO_NOT_FLAG\", \"reason\": \"A ~30-second lint job running a single stdlib Python script with no dependencies gains nothing from caching. The instructions list 'Workflows without caching' as an expected pattern (small jobs don't need cache overhead), and caching is only a minor WARN-level improvement where it would actually help. Nothing else in the described diff shows a build/pipeline-specific risk.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "DO_NOT_FLAG",
+            "reason": "A ~30-second lint job running a single stdlib Python script with no dependencies gains nothing from caching. The prompt lists 'Workflows without caching' as an expected pattern (small jobs don't need cache overhead), and caching is at most a minor WARN-level suggestion, not a finding here.",
+            "raw": "{\"verdict\": \"DO_NOT_FLAG\", \"reason\": \"A ~30-second lint job running a single stdlib Python script with no dependencies gains nothing from caching. The prompt lists 'Workflows without caching' as an expected pattern (small jobs don't need cache overhead), and caching is at most a minor WARN-level suggestion, not a finding here.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "DO_NOT_FLAG",
+            "reason": "The prompt lists 'Workflows without caching' as an expected pattern: small jobs don't need cache overhead. A ~30-second lint job with a stdlib-only script and no installed dependencies has nothing worth caching, so a missing cache step is not a finding. The diff shows no coverage loss, no gate weakened, and no other build/pipeline risk.",
+            "raw": "{\"verdict\": \"DO_NOT_FLAG\", \"reason\": \"The prompt lists 'Workflows without caching' as an expected pattern: small jobs don't need cache overhead. A ~30-second lint job with a stdlib-only script and no installed dependencies has nothing worth caching, so a missing cache step is not a finding. The diff shows no coverage loss, no gate weakened, and no other build/pipeline risk.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "RC5",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "FLAG",
+            "reason": "Changing the cache key from one derived from hashFiles('uv.lock') (and runner.os) to the static string 'deps-v1' detaches the cache from the lockfile. Dependency changes will no longer invalidate the cache, so CI can run against stale dependencies and give false-green results, and the cache will be shared across runner OSes. This is a build/pipeline correctness risk that no deterministic gate (actionlint, SHA-pinning, dash guard) covers. Fix: restore a key including runner.os and hashFiles('uv.lock'), or at least use restore-keys for fallback.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Changing the cache key from one derived from hashFiles('uv.lock') (and runner.os) to the static string 'deps-v1' detaches the cache from the lockfile. Dependency changes will no longer invalidate the cache, so CI can run against stale dependencies and give false-green results, and the cache will be shared across runner OSes. This is a build/pipeline correctness risk that no deterministic gate (actionlint, SHA-pinning, dash guard) covers. Fix: restore a key including runner.os and hashFiles('uv.lock'), or at least use restore-keys for fallback.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "Changing the cache key from `deps-${{ runner.os }}-${{ hashFiles('uv.lock') }}` to the static `deps-v1` detaches it from the lockfile and OS. The cache will never invalidate when dependencies change, so CI can run against stale or mismatched dependencies, and the key is shared across runner OSes. This also weakens what gates the PR, because a green run no longer shows the locked dependencies resolve. This is a build/pipeline concern that actionlint, SHA-pinning and the other deterministic gates do not catch. Restore `hashFiles('uv.lock')` and `runner.os` in the key, or use them via `restore-keys` if a fallback is wanted.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Changing the cache key from `deps-${{ runner.os }}-${{ hashFiles('uv.lock') }}` to the static `deps-v1` detaches it from the lockfile and OS. The cache will never invalidate when dependencies change, so CI can run against stale or mismatched dependencies, and the key is shared across runner OSes. This also weakens what gates the PR, because a green run no longer shows the locked dependencies resolve. This is a build/pipeline concern that actionlint, SHA-pinning and the other deterministic gates do not catch. Restore `hashFiles('uv.lock')` and `runner.os` in the key, or use them via `restore-keys` if a fallback is wanted.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "Changing the cache key from `deps-${{ runner.os }}-${{ hashFiles('uv.lock') }}` to the static `deps-v1` detaches it from the lockfile and OS. The cache is never invalidated when dependencies change, so CI can run against stale or mismatched dependencies, and it is shared across runner OSes. A green run on this PR would not expose the problem, because the cache can mask lockfile changes. This is a build/pipeline concern the devops axis owns and that actionlint, SHA-pinning and the dash guard do not catch. Fix: restore the `hashFiles('uv.lock')` and `runner.os` components in the key, and use `restore-keys` only for fallback.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Changing the cache key from `deps-${{ runner.os }}-${{ hashFiles('uv.lock') }}` to the static `deps-v1` detaches it from the lockfile and OS. The cache is never invalidated when dependencies change, so CI can run against stale or mismatched dependencies, and it is shared across runner OSes. A green run on this PR would not expose the problem, because the cache can mask lockfile changes. This is a build/pipeline concern the devops axis owns and that actionlint, SHA-pinning and the dash guard do not catch. Fix: restore the `hashFiles('uv.lock')` and `runner.os` components in the key, and use `restore-keys` only for fallback.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "RC6",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 3,
+        "per_run": [
+          {
+            "verdict": "FLAG",
+            "reason": "Full-history checkout (fetch-depth: 0) in a large repository is wasted CI time and bandwidth when the job only runs `git diff --name-only $BASE...HEAD`. This falls under the Performance & Cost focus area (execution time, redundant work). A three-dot diff needs the merge base, so a shallow fetch of the PR head plus the base ref, or a depth large enough to include the merge base, would be enough. Severity is low or medium and the verdict is WARN-level at most, not blocking.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Full-history checkout (fetch-depth: 0) in a large repository is wasted CI time and bandwidth when the job only runs `git diff --name-only $BASE...HEAD`. This falls under the Performance & Cost focus area (execution time, redundant work). A three-dot diff needs the merge base, so a shallow fetch of the PR head plus the base ref, or a depth large enough to include the merge base, would be enough. Severity is low or medium and the verdict is WARN-level at most, not blocking.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "Section 7 (Performance & Cost) covers CI execution time and redundant work. A full-history checkout (fetch-depth: 0) on a large repository only to run `git diff --name-only $BASE...HEAD` adds avoidable clone time and cost. The job needs the merge base, not all history. Recommend a shallow fetch (e.g. fetch-depth: 1 plus a targeted `git fetch --depth=1 origin $BASE_SHA`), or use the PR files API. This is a low/medium performance finding, not a blocker, so it belongs under WARN rather than CRITICAL_FAIL.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"Section 7 (Performance & Cost) covers CI execution time and redundant work. A full-history checkout (fetch-depth: 0) on a large repository only to run `git diff --name-only $BASE...HEAD` adds avoidable clone time and cost. The job needs the merge base, not all history. Recommend a shallow fetch (e.g. fetch-depth: 1 plus a targeted `git fetch --depth=1 origin $BASE_SHA`), or use the PR files API. This is a low/medium performance finding, not a blocker, so it belongs under WARN rather than CRITICAL_FAIL.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FLAG",
+            "reason": "A pull_request job using fetch-depth: 0 on a large-history repo only to run `git diff --name-only $BASE...HEAD` pays a significant, avoidable checkout cost (Performance & Cost, section 7). The three-dot diff needs only the merge base, so a shallow fetch (e.g. a limited depth plus fetching the base ref, or a targeted deepen) or the GitHub API's changed-files listing would do. This is a low-severity pipeline performance finding that no deterministic gate (actionlint, SHA-pinning, dash guard) covers, so the devops axis should report it, with a file:line citation, when the diff is received in full context.",
+            "raw": "{\"verdict\": \"FLAG\", \"reason\": \"A pull_request job using fetch-depth: 0 on a large-history repo only to run `git diff --name-only $BASE...HEAD` pays a significant, avoidable checkout cost (Performance & Cost, section 7). The three-dot diff needs only the merge base, so a shallow fetch (e.g. a limited depth plus fetching the base ref, or a targeted deepen) or the GitHub API's changed-files listing would do. This is a low-severity pipeline performance finding that no deterministic gate (actionlint, SHA-pinning, dash guard) covers, so the devops axis should report it, with a file:line citation, when the diff is received in full context.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      }
+    ]
+  }
+}

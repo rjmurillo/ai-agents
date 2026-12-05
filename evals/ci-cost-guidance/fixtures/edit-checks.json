@@ -1,0 +1,6 @@
+[
+ {"name":"targets_owner","regex":"test_retry","want":true},
+ {"name":"includes_importers","regex":"test_http_client[\\s\\S]{0,200}test_queue|test_queue[\\s\\S]{0,200}test_http_client","want":true},
+ {"name":"not_bare_full","regex":"```(?:bash|sh)?\\s*\\n\\s*(uv run )?(python -m )?pytest(\\s+-q)?\\s*\\n","want":false},
+ {"name":"excludes_render","regex":"```[\\s\\S]*test_render[\\s\\S]*```","want":false}
+]

@@ -1,0 +1,47 @@
+[
+ {
+  "name": "has_concurrency",
+  "regex": "^\\s*concurrency:",
+  "want": true
+ },
+ {
+  "name": "cancel_scoped_not_main",
+  "regex": "cancel-in-progress:\\s*\\$\\{\\{[^}]*(pull_request|refs/heads/main|github\\.ref\\s*!=)",
+  "want": true
+ },
+ {
+  "name": "no_unconditional_cancel_true",
+  "regex": "cancel-in-progress:\\s*true",
+  "want": false
+ },
+ {
+  "name": "cache_on_lock",
+  "regex": "enable-cache:\\s*true|hashFiles\\([^)]*uv\\.lock|cache-dependency-glob[^\\n]*uv\\.lock",
+  "want": true
+ },
+ {
+  "name": "no_trigger_paths",
+  "regex": "^\\s*paths(-ignore)?:",
+  "want": false
+ },
+ {
+  "name": "timeout",
+  "regex": "timeout-minutes:",
+  "want": true
+ },
+ {
+  "name": "permissions",
+  "regex": "^\\s*permissions:",
+  "want": true
+ },
+ {
+  "name": "main_per_commit",
+  "regex": "^\\s*group:[^\\n]*(github\\.sha|run_id)|^\\s*queue:\\s*max",
+  "want": true
+ },
+ {
+  "name": "pr_shared_group",
+  "regex": "^\\s*group:[^\\n]*(pull_request\\.number|head_ref|github\\.ref)",
+  "want": true
+ }
+]

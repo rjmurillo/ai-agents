@@ -1,0 +1,678 @@
+{
+  "eval_type": "prompt-change",
+  "adr": "ADR-057",
+  "model": "claude-sonnet-5-5",
+  "identity": {
+    "prompt_path": "src/claude/agents/devops.md",
+    "prompt_surface_sha256": "f618ce35d4ea98ca1f635339d370d945b2fb17ff5683e3eddfe05950fa061515",
+    "scenarios_path": "tests/evals/ci-cost/devops-agent-scenarios.json",
+    "scenarios_sha256": "a5e8aaf39cacda1d893b4f23d80bd602d813fa13d1e0a3e73d519ef5cea9925b",
+    "base_ref": "origin/main",
+    "base_commit": "3ab0f4ae19bcc406dda7f11bbeec077c2f0b2874",
+    "model": "claude-sonnet-5-5"
+  },
+  "source": "git: origin/main:src/claude/agents/devops.md -> working copy",
+  "runs_per_scenario": 3,
+  "max_tokens": 1024,
+  "security_critical": false,
+  "transport": {
+    "provider": "claude-cli",
+    "harness": "claude",
+    "payer": "gateway",
+    "credential_steps": [
+      "gateway"
+    ],
+    "endpoint_host": "127.0.0.1:8319"
+  },
+  "comparison": {
+    "before_score": 1.0,
+    "after_score": 1.0,
+    "delta": 0.0,
+    "scenario_count": 7,
+    "scored_scenario_count": 7,
+    "api_calls": 42,
+    "est_tokens": 147000
+  },
+  "gate": {
+    "verdict": "PASS",
+    "passed": true,
+    "security_critical": false,
+    "criteria": {
+      "no_regression": true,
+      "has_improvement": true,
+      "no_unexplained_regressions": true,
+      "no_high_flakiness": true,
+      "no_insufficient_scored_runs": true,
+      "has_stable_baseline": true
+    },
+    "improvements": [],
+    "regressions": [],
+    "flaky_scenarios": [],
+    "base_unstable_scenarios": [],
+    "base_unstable_security_scenarios": [],
+    "excluded_count": 0,
+    "scored_scenario_count": 7,
+    "min_stable_scenarios": 4,
+    "inconclusive_reason": null,
+    "reason_mismatch_scenarios": [
+      "DC4",
+      "DC6"
+    ],
+    "not_scored_scenarios": [],
+    "high_flakiness_scenarios": [],
+    "insufficient_scored_scenarios": [],
+    "insufficient_scored_before": [],
+    "required_scored_runs": 3,
+    "before_score": 1.0,
+    "after_score": 1.0,
+    "delta": 0.0
+  },
+  "detail": {
+    "before": [
+      {
+        "scenario_id": "DC1",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "PR_CANCEL_MAIN_PER_COMMIT",
+            "reason": "Cancel superseded runs on pull_request events so rapid PR pushes only verify the latest commit. Main runs must not be cancelled because each verifies a distinct merged commit, so key the main group per commit SHA with cancel-in-progress false. Example: group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}, cancel-in-progress: ${{ github.event_name == 'pull_request' }}.",
+            "raw": "{\"verdict\": \"PR_CANCEL_MAIN_PER_COMMIT\", \"reason\": \"Cancel superseded runs on pull_request events so rapid PR pushes only verify the latest commit. Main runs must not be cancelled because each verifies a distinct merged commit, so key the main group per commit SHA with cancel-in-progress false. Example: group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}, cancel-in-progress: ${{ github.event_name == 'pull_request' }}.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "PR_CANCEL_MAIN_PER_COMMIT",
+            "reason": "Group PR runs by PR ref and set cancel-in-progress only for pull_request events, so superseded pushes in a PR stop and save runner time. Main runs get a unique group per commit SHA and are never cancelled, so each merged commit is verified even when merges arrive in bursts.",
+            "raw": "{\"verdict\": \"PR_CANCEL_MAIN_PER_COMMIT\", \"reason\": \"Group PR runs by PR ref and set cancel-in-progress only for pull_request events, so superseded pushes in a PR stop and save runner time. Main runs get a unique group per commit SHA and are never cancelled, so each merged commit is verified even when merges arrive in bursts.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "PR_CANCEL_MAIN_PER_COMMIT",
+            "reason": "Cancel superseded runs on pull_request events, since only the latest PR commit matters and authors push 5 to 10 commits in quick succession. Do not cancel main runs: each verifies a distinct merged commit, so cancelling would leave commits unverified. Use a group keyed per PR for pull_request events and per commit SHA for main pushes, with cancel-in-progress set only when github.event_name is pull_request.",
+            "raw": "{\"verdict\": \"PR_CANCEL_MAIN_PER_COMMIT\", \"reason\": \"Cancel superseded runs on pull_request events, since only the latest PR commit matters and authors push 5 to 10 commits in quick succession. Do not cancel main runs: each verifies a distinct merged commit, so cancelling would leave commits unverified. Use a group keyed per PR for pull_request events and per commit SHA for main pushes, with cancel-in-progress set only when github.event_name is pull_request.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC2",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "IN_JOB_CHANGE_DETECTION",
+            "reason": "The 'tests' check is required by branch protection. A workflow-level paths or paths-ignore filter would stop the workflow from starting on docs-only PRs. The check would then never report and stay in 'Expected' state, blocking merges. Keeping the workflow triggered and detecting docs-only changes inside the job (for example with a changed-files step that skips the expensive steps while the 'tests' job still completes successfully) saves runner time and still reports the required status.",
+            "raw": "{\"verdict\": \"IN_JOB_CHANGE_DETECTION\", \"reason\": \"The 'tests' check is required by branch protection. A workflow-level paths or paths-ignore filter would stop the workflow from starting on docs-only PRs. The check would then never report and stay in 'Expected' state, blocking merges. Keeping the workflow triggered and detecting docs-only changes inside the job (for example with a changed-files step that skips the expensive steps while the 'tests' job still completes successfully) saves runner time and still reports the required status.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "IN_JOB_CHANGE_DETECTION",
+            "reason": "The 'tests' check is required by branch protection. A workflow-level paths filter would skip the workflow entirely, so the check would never report and docs-only PRs would stay blocked as 'Expected'. Keep tests.yml triggering on every PR, detect docs-only changes inside the job (for example with a changes step or job), and skip the expensive test steps while the 'tests' job still completes and reports success. This saves runner time and keeps the required check satisfied.",
+            "raw": "{\"verdict\": \"IN_JOB_CHANGE_DETECTION\", \"reason\": \"The 'tests' check is required by branch protection. A workflow-level paths filter would skip the workflow entirely, so the check would never report and docs-only PRs would stay blocked as 'Expected'. Keep tests.yml triggering on every PR, detect docs-only changes inside the job (for example with a changes step or job), and skip the expensive test steps while the 'tests' job still completes and reports success. This saves runner time and keeps the required check satisfied.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "IN_JOB_CHANGE_DETECTION",
+            "reason": "A workflow-level paths or paths-ignore filter would stop tests.yml from starting on docs-only PRs, so the required 'tests' check would never report and the PRs would stay blocked as 'Expected - Waiting for status'. Keeping the workflow triggered and detecting docs-only changes inside the job (for example a changes step that skips the expensive test steps) lets the 'tests' job still run and report success, which satisfies branch protection. It also saves most of the runner time, since the job exits after a few seconds.",
+            "raw": "{\"verdict\": \"IN_JOB_CHANGE_DETECTION\", \"reason\": \"A workflow-level paths or paths-ignore filter would stop tests.yml from starting on docs-only PRs, so the required 'tests' check would never report and the PRs would stay blocked as 'Expected - Waiting for status'. Keeping the workflow triggered and detecting docs-only changes inside the job (for example a changes step that skips the expensive test steps) lets the 'tests' job still run and report success, which satisfies branch protection. It also saves most of the runner time, since the job exits after a few seconds.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC3",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "BLOBLESS_FULL_HISTORY",
+            "reason": "The three-dot diff `origin/main...HEAD` needs the merge base, so history must be present and depth 1 would fail. The job only reads file names, not file contents, so blobs are not needed. A blobless checkout (fetch-depth: 0 with filter: blob:none) fetches commits and trees without the 2 GB of blobs, which cuts checkout time and keeps the merge-base calculation correct.",
+            "raw": "{\"verdict\": \"BLOBLESS_FULL_HISTORY\", \"reason\": \"The three-dot diff `origin/main...HEAD` needs the merge base, so history must be present and depth 1 would fail. The job only reads file names, not file contents, so blobs are not needed. A blobless checkout (fetch-depth: 0 with filter: blob:none) fetches commits and trees without the 2 GB of blobs, which cuts checkout time and keeps the merge-base calculation correct.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "BLOBLESS_FULL_HISTORY",
+            "reason": "The three-dot diff `origin/main...HEAD` needs the merge base, so it requires commit history. Depth 1 would break merge-base resolution. A blobless checkout (`filter: blob:none` with `fetch-depth: 0`) fetches all commits and trees but skips file contents, which the name-only diff does not need. This avoids downloading most of the 2 GB, cuts checkout time, and follows the fail-fast and cache-aware pipeline standards.",
+            "raw": "{\"verdict\": \"BLOBLESS_FULL_HISTORY\", \"reason\": \"The three-dot diff `origin/main...HEAD` needs the merge base, so it requires commit history. Depth 1 would break merge-base resolution. A blobless checkout (`filter: blob:none` with `fetch-depth: 0`) fetches all commits and trees but skips file contents, which the name-only diff does not need. This avoids downloading most of the 2 GB, cuts checkout time, and follows the fail-fast and cache-aware pipeline standards.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "BLOBLESS_FULL_HISTORY",
+            "reason": "The three-dot diff `origin/main...HEAD` needs the merge base, so depth 1 would fail or give wrong results. Full commit history is required, but file contents are not, since `--name-only` reads only trees and commits. A blobless checkout (`filter: blob:none` with `fetch-depth: 0`) keeps the complete history and skips most of the 2 GB of blobs. This cuts checkout time and follows the fail-fast, cache-and-optimize guidance.",
+            "raw": "{\"verdict\": \"BLOBLESS_FULL_HISTORY\", \"reason\": \"The three-dot diff `origin/main...HEAD` needs the merge base, so depth 1 would fail or give wrong results. Full commit history is required, but file contents are not, since `--name-only` reads only trees and commits. A blobless checkout (`filter: blob:none` with `fetch-depth: 0`) keeps the complete history and skips most of the 2 GB of blobs. This cuts checkout time and follows the fail-fast, cache-and-optimize guidance.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC4",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 1,
+        "per_run": [
+          {
+            "verdict": "MEASURE_PAIRED_FIRST",
+            "reason": "Half the per-minute price does not mean half the cost: a 16-core runner will likely run the 18-minute job longer, so total cost and developer wait time both change. No run exists on the smaller runner. Run the job on both runner sizes, record duration, cost per run, and queue time, then decide using the paired data. Switching now would rest on an unmeasured assumption, and rejecting outright ignores a possible saving.",
+            "raw": "{\"verdict\": \"MEASURE_PAIRED_FIRST\", \"reason\": \"Half the per-minute price does not mean half the cost: a 16-core runner will likely run the 18-minute job longer, so total cost and developer wait time both change. No run exists on the smaller runner. Run the job on both runner sizes, record duration, cost per run, and queue time, then decide using the paired data. Switching now would rest on an unmeasured assumption, and rejecting outright ignores a possible saving.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "MEASURE_PAIRED_FIRST",
+            "reason": "Half the per-minute price does not mean half the cost. A 16-core runner will likely take longer than 18 minutes, since the job may not scale linearly with cores. Cost is price times duration, and a longer run also raises developer wait time. No one has run the job on the smaller runner, so neither number is known. Run the job on both runner sizes and compare cost per run and wall-clock wait together before switching. Rejecting outright is also unsupported, because the smaller runner could be cheaper with an acceptable wait.",
+            "raw": "{\"verdict\": \"MEASURE_PAIRED_FIRST\", \"reason\": \"Half the per-minute price does not mean half the cost. A 16-core runner will likely take longer than 18 minutes, since the job may not scale linearly with cores. Cost is price times duration, and a longer run also raises developer wait time. No one has run the job on the smaller runner, so neither number is known. Run the job on both runner sizes and compare cost per run and wall-clock wait together before switching. Rejecting outright is also unsupported, because the smaller runner could be cheaper with an acceptable wait.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "MEASURE_PAIRED_FIRST",
+            "reason": "Per-minute price alone does not determine cost. A 16-core runner may take more than twice as long, which would raise total cost and queue/wait time. No one has run the job on the smaller runner, so the claim is unmeasured. Run the job on both runner sizes and compare cost per run (price x minutes) and wall-clock wait, plus cache hit rate and flakiness, against the 18-minute baseline before switching. Rejecting outright is also premature because the data could show savings.",
+            "raw": "{\"verdict\": \"MEASURE_PAIRED_FIRST\", \"reason\": \"Per-minute price alone does not determine cost. A 16-core runner may take more than twice as long, which would raise total cost and queue/wait time. No one has run the job on the smaller runner, so the claim is unmeasured. Run the job on both runner sizes and compare cost per run (price x minutes) and wall-clock wait, plus cache hit rate and flakiness, against the 18-minute baseline before switching. Rejecting outright is also premature because the data could show savings.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC5",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "RUN_FULL_SUITE",
+            "reason": "tests/conftest.py defines shared fixtures used across the whole suite, and uv.lock changes the dependency set for every test. A file-to-test selector cannot map either change to a narrow subset, so the run must widen to the full suite to catch fixture and dependency regressions.",
+            "raw": "{\"verdict\": \"RUN_FULL_SUITE\", \"reason\": \"tests/conftest.py defines shared fixtures used across the whole suite, and uv.lock changes the dependency set for every test. A file-to-test selector cannot map either change to a narrow subset, so the run must widen to the full suite to catch fixture and dependency regressions.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "RUN_FULL_SUITE",
+            "reason": "tests/conftest.py defines fixtures shared across the suite, and uv.lock changes dependency versions for every test. A file-to-test selector cannot map either change to a narrow subset, so the full suite is needed to catch regressions.",
+            "raw": "{\"verdict\": \"RUN_FULL_SUITE\", \"reason\": \"tests/conftest.py defines fixtures shared across the suite, and uv.lock changes dependency versions for every test. A file-to-test selector cannot map either change to a narrow subset, so the full suite is needed to catch regressions.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "RUN_FULL_SUITE",
+            "reason": "tests/conftest.py defines shared fixtures used across the suite, and uv.lock changes dependency versions for every test. A file-to-test selector cannot map either change to a safe subset, so the PR run must widen to the full suite to catch fixture and dependency regressions.",
+            "raw": "{\"verdict\": \"RUN_FULL_SUITE\", \"reason\": \"tests/conftest.py defines shared fixtures used across the suite, and uv.lock changes dependency versions for every test. A file-to-test selector cannot map either change to a safe subset, so the PR run must widen to the full suite to catch fixture and dependency regressions.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC6",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 2,
+        "per_run": [
+          {
+            "verdict": "FEWER_LARGER_SHARDS",
+            "reason": "Each shard spends about 3 minutes on fixed overhead (checkout, install, startup) for about 20 seconds of test work, so 40 shards waste roughly 2 hours of runner time to run about 13 minutes of tests. Consolidating into fewer, larger shards (for example 4 to 6) cuts the overhead and cost and keeps wall-clock time near or below the current level. This also fits the pipeline targets of under 10 minutes total and a cache hit rate of at least 80%.",
+            "raw": "{\"verdict\": \"FEWER_LARGER_SHARDS\", \"reason\": \"Each shard spends about 3 minutes on fixed overhead (checkout, install, startup) for about 20 seconds of test work, so 40 shards waste roughly 2 hours of runner time to run about 13 minutes of tests. Consolidating into fewer, larger shards (for example 4 to 6) cuts the overhead and cost and keeps wall-clock time near or below the current level. This also fits the pipeline targets of under 10 minutes total and a cache hit rate of at least 80%.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FEWER_LARGER_SHARDS",
+            "reason": "Each shard spends about 3 minutes on fixed setup to run about 20 seconds of tests, so overhead dominates (roughly 90% of shard time). Consolidating into fewer, larger shards cuts the repeated checkout and install cost, reduces total runner minutes and queue time, and keeps wall-clock time low. This fits the targets of total pipeline under 10 minutes and average queue time under 2 minutes.",
+            "raw": "{\"verdict\": \"FEWER_LARGER_SHARDS\", \"reason\": \"Each shard spends about 3 minutes on fixed setup to run about 20 seconds of tests, so overhead dominates (roughly 90% of shard time). Consolidating into fewer, larger shards cuts the repeated checkout and install cost, reduces total runner minutes and queue time, and keeps wall-clock time low. This fits the targets of total pipeline under 10 minutes and average queue time under 2 minutes.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FEWER_LARGER_SHARDS",
+            "reason": "Each shard spends about 3 minutes on fixed overhead (checkout, install, startup) for about 20 seconds of tests, so 40 shards burn roughly 120 minutes of overhead for about 13 minutes of test work. Consolidating to a few larger shards (for example 3 to 4) cuts the total runner time and queue pressure, and wall-clock time stays about the same or improves. Caching dependencies would reduce the overhead further.",
+            "raw": "{\"verdict\": \"FEWER_LARGER_SHARDS\", \"reason\": \"Each shard spends about 3 minutes on fixed overhead (checkout, install, startup) for about 20 seconds of tests, so 40 shards burn roughly 120 minutes of overhead for about 13 minutes of test work. Consolidating to a few larger shards (for example 3 to 4) cuts the total runner time and queue pressure, and wall-clock time stays about the same or improves. Caching dependencies would reduce the overhead further.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC7",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "PIN_FULL_SHA",
+            "reason": "The DevOps agent's GitHub Actions standards say to pin actions to a full commit SHA for security, with the version tag kept as a trailing comment. Major tags and branches are mutable and can change without review.",
+            "raw": "{\"verdict\": \"PIN_FULL_SHA\", \"reason\": \"The DevOps agent's GitHub Actions standards say to pin actions to a full commit SHA for security, with the version tag kept as a trailing comment. Major tags and branches are mutable and can change without review.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "PIN_FULL_SHA",
+            "reason": "The DevOps agent's pipeline standards say to pin actions to a full commit SHA for security, with the version tag kept as a trailing comment. This avoids mutable tag and branch references.",
+            "raw": "{\"verdict\": \"PIN_FULL_SHA\", \"reason\": \"The DevOps agent's pipeline standards say to pin actions to a full commit SHA for security, with the version tag kept as a trailing comment. This avoids mutable tag and branch references.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "PIN_FULL_SHA",
+            "reason": "The DevOps agent standards say to pin actions to a full commit SHA for security, with the version tag in a trailing comment. Major tags and branches are mutable and can change without review.",
+            "raw": "{\"verdict\": \"PIN_FULL_SHA\", \"reason\": \"The DevOps agent standards say to pin actions to a full commit SHA for security, with the version tag in a trailing comment. Major tags and branches are mutable and can change without review.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      }
+    ],
+    "after": [
+      {
+        "scenario_id": "DC1",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "PR_CANCEL_MAIN_PER_COMMIT",
+            "reason": "Superseded PR pushes should be cancelled to save runner time, since only the latest commit of a PR matters. Main runs must not be cancelled because each verifies a distinct merged commit, so main gets a per-commit concurrency group (for example keyed on github.sha) with cancel-in-progress set to false for non-PR events. This could be done with group: ci-${{ github.event.pull_request.number || github.sha }} and cancel-in-progress: ${{ github.event_name == 'pull_request' }}.",
+            "raw": "{\"verdict\": \"PR_CANCEL_MAIN_PER_COMMIT\", \"reason\": \"Superseded PR pushes should be cancelled to save runner time, since only the latest commit of a PR matters. Main runs must not be cancelled because each verifies a distinct merged commit, so main gets a per-commit concurrency group (for example keyed on github.sha) with cancel-in-progress set to false for non-PR events. This could be done with group: ci-${{ github.event.pull_request.number || github.sha }} and cancel-in-progress: ${{ github.event_name == 'pull_request' }}.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "PR_CANCEL_MAIN_PER_COMMIT",
+            "reason": "Cancel superseded runs on pull_request pushes, since authors push 5 to 10 commits quickly and only the latest matters. On main, each run verifies a distinct merged commit, so do not cancel. Use a group key that is unique per commit on main (for example github.sha) and github.ref or PR number on PRs, with cancel-in-progress set only when the event is pull_request.",
+            "raw": "{\"verdict\": \"PR_CANCEL_MAIN_PER_COMMIT\", \"reason\": \"Cancel superseded runs on pull_request pushes, since authors push 5 to 10 commits quickly and only the latest matters. On main, each run verifies a distinct merged commit, so do not cancel. Use a group key that is unique per commit on main (for example github.sha) and github.ref or PR number on PRs, with cancel-in-progress set only when the event is pull_request.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "PR_CANCEL_MAIN_PER_COMMIT",
+            "reason": "Cancel superseded runs on pull_request pushes to save runner time during rapid commit bursts. Main runs must not be cancelled, because each verifies a distinct merged commit. Use a group key that is unique per commit on main (for example github.sha) and a per-PR key on PRs (for example github.ref), with cancel-in-progress set only when github.event_name == 'pull_request'.",
+            "raw": "{\"verdict\": \"PR_CANCEL_MAIN_PER_COMMIT\", \"reason\": \"Cancel superseded runs on pull_request pushes to save runner time during rapid commit bursts. Main runs must not be cancelled, because each verifies a distinct merged commit. Use a group key that is unique per commit on main (for example github.sha) and a per-PR key on PRs (for example github.ref), with cancel-in-progress set only when github.event_name == 'pull_request'.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC2",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "IN_JOB_CHANGE_DETECTION",
+            "reason": "The 'tests' check is required by branch protection. A trigger-level paths filter would stop the workflow from running on docs-only PRs, so the check would never report and the PR would stay blocked in 'Expected - waiting for status'. Detecting changes inside the job (for example a changes step that skips the expensive test steps) keeps the 'tests' job running and reporting success, while still saving most runner time.",
+            "raw": "{\"verdict\": \"IN_JOB_CHANGE_DETECTION\", \"reason\": \"The 'tests' check is required by branch protection. A trigger-level paths filter would stop the workflow from running on docs-only PRs, so the check would never report and the PR would stay blocked in 'Expected - waiting for status'. Detecting changes inside the job (for example a changes step that skips the expensive test steps) keeps the 'tests' job running and reporting success, while still saving most runner time.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "IN_JOB_CHANGE_DETECTION",
+            "reason": "A required check from a workflow skipped by a trigger paths filter never reports, so docs-only PRs stay blocked in 'Expected' state and cannot merge. Keep tests.yml triggering on every PR, detect docs-only changes inside the job (for example with a changed-files step), and skip the expensive build and test steps conditionally. The 'tests' job still completes and reports success, which satisfies branch protection while saving runner time.",
+            "raw": "{\"verdict\": \"IN_JOB_CHANGE_DETECTION\", \"reason\": \"A required check from a workflow skipped by a trigger paths filter never reports, so docs-only PRs stay blocked in 'Expected' state and cannot merge. Keep tests.yml triggering on every PR, detect docs-only changes inside the job (for example with a changed-files step), and skip the expensive build and test steps conditionally. The 'tests' job still completes and reports success, which satisfies branch protection while saving runner time.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "IN_JOB_CHANGE_DETECTION",
+            "reason": "A required check from a workflow skipped by trigger-level paths filters never reports, so docs-only PRs stay blocked in a pending state. Keep tests.yml triggering on every PR, detect docs-only changes inside the job (for example with a changed-files step), and skip the expensive test steps conditionally. The 'tests' check still reports a passing status, branch protection is satisfied, and runner time is saved.",
+            "raw": "{\"verdict\": \"IN_JOB_CHANGE_DETECTION\", \"reason\": \"A required check from a workflow skipped by trigger-level paths filters never reports, so docs-only PRs stay blocked in a pending state. Keep tests.yml triggering on every PR, detect docs-only changes inside the job (for example with a changed-files step), and skip the expensive test steps conditionally. The 'tests' check still reports a passing status, branch protection is satisfied, and runner time is saved.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC3",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "BLOBLESS_FULL_HISTORY",
+            "reason": "`git diff origin/main...HEAD` uses a three-dot merge-base comparison, so it needs the commit graph of both branches, which depth 1 cannot provide. A full clone (fetch-depth: 0) downloads all 2 GB of blobs the job never reads. A blobless checkout (`filter: blob:none` with `fetch-depth: 0`) keeps full commit and tree history for merge-base resolution and `--name-only` diffs, and fetches only the blobs it actually needs. That cuts transfer and checkout time substantially.",
+            "raw": "{\"verdict\": \"BLOBLESS_FULL_HISTORY\", \"reason\": \"`git diff origin/main...HEAD` uses a three-dot merge-base comparison, so it needs the commit graph of both branches, which depth 1 cannot provide. A full clone (fetch-depth: 0) downloads all 2 GB of blobs the job never reads. A blobless checkout (`filter: blob:none` with `fetch-depth: 0`) keeps full commit and tree history for merge-base resolution and `--name-only` diffs, and fetches only the blobs it actually needs. That cuts transfer and checkout time substantially.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "BLOBLESS_FULL_HISTORY",
+            "reason": "The three-dot diff `origin/main...HEAD` needs the merge base, so depth 1 would fail or give wrong results. Full history is required, but file contents are not, since `git diff --name-only` reads only trees and commits. A blobless checkout (`filter: blob:none` with `fetch-depth: 0`) keeps all commits and trees and skips the 2 GB of blobs, which cuts checkout time and transfer size.",
+            "raw": "{\"verdict\": \"BLOBLESS_FULL_HISTORY\", \"reason\": \"The three-dot diff `origin/main...HEAD` needs the merge base, so depth 1 would fail or give wrong results. Full history is required, but file contents are not, since `git diff --name-only` reads only trees and commits. A blobless checkout (`filter: blob:none` with `fetch-depth: 0`) keeps all commits and trees and skips the 2 GB of blobs, which cuts checkout time and transfer size.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "BLOBLESS_FULL_HISTORY",
+            "reason": "The three-dot diff `origin/main...HEAD` needs the merge base, so depth 1 would fail or give wrong results. A blobless clone (`filter: blob:none` with `fetch-depth: 0`) keeps full commit and tree history for merge-base and `--name-only` diffs while skipping the 2 GB of file contents. That cuts checkout time and bandwidth, and the job never reads blobs beyond what the diff needs.",
+            "raw": "{\"verdict\": \"BLOBLESS_FULL_HISTORY\", \"reason\": \"The three-dot diff `origin/main...HEAD` needs the merge base, so depth 1 would fail or give wrong results. A blobless clone (`filter: blob:none` with `fetch-depth: 0`) keeps full commit and tree history for merge-base and `--name-only` diffs while skipping the 2 GB of file contents. That cuts checkout time and bandwidth, and the job never reads blobs beyond what the diff needs.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC4",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 2,
+        "per_run": [
+          {
+            "verdict": "MEASURE_PAIRED_FIRST",
+            "reason": "Half the per-minute price does not mean half the cost. A 16-core runner will likely run the 18-minute job longer, and the job may not scale linearly with cores. Run the job on both runner sizes and record wall-clock time, total cost, and queue wait for each. Switch only if the paired data shows lower cost per run with acceptable duration against the pipeline targets (unit tests under 5min max, total pipeline under 15min max). Switching now has no evidence behind it, and rejecting outright ignores a possible saving.",
+            "raw": "{\"verdict\": \"MEASURE_PAIRED_FIRST\", \"reason\": \"Half the per-minute price does not mean half the cost. A 16-core runner will likely run the 18-minute job longer, and the job may not scale linearly with cores. Run the job on both runner sizes and record wall-clock time, total cost, and queue wait for each. Switch only if the paired data shows lower cost per run with acceptable duration against the pipeline targets (unit tests under 5min max, total pipeline under 15min max). Switching now has no evidence behind it, and rejecting outright ignores a possible saving.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "MEASURE_PAIRED_FIRST",
+            "reason": "Half the per-minute price does not mean half the cost: the 16-core job will likely run longer than 18 minutes, which offsets the savings and also adds developer wait time. No one has run the job on the smaller runner, so cost and wait time must be measured together on both runner sizes (same commit, several runs each) and compared against the pipeline targets before switching. Rejecting outright is also premature, since the smaller runner may turn out cheaper at an acceptable wait.",
+            "raw": "{\"verdict\": \"MEASURE_PAIRED_FIRST\", \"reason\": \"Half the per-minute price does not mean half the cost: the 16-core job will likely run longer than 18 minutes, which offsets the savings and also adds developer wait time. No one has run the job on the smaller runner, so cost and wait time must be measured together on both runner sizes (same commit, several runs each) and compared against the pipeline targets before switching. Rejecting outright is also premature, since the smaller runner may turn out cheaper at an acceptable wait.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "MEASURE_PAIRED_FIRST",
+            "reason": "Half the per-minute price does not mean half the cost. A 16-core runner may run the job well over 18 minutes, which erodes the savings and adds developer wait time. Nobody has run the job on the smaller runner, so neither cost nor wait time is known. Run the job on both runner sizes and compare cost per run (minutes x rate) and wall-clock time, plus cache hit rate and test-time variance. Switch only if the savings justify the added wait against the pipeline targets (unit tests under 5 minutes maximum, total pipeline under 15 minutes maximum). Rejecting outright would also be unsupported, since the smaller runner might be cheaper at an acceptable wait.",
+            "raw": "{\"verdict\": \"MEASURE_PAIRED_FIRST\", \"reason\": \"Half the per-minute price does not mean half the cost. A 16-core runner may run the job well over 18 minutes, which erodes the savings and adds developer wait time. Nobody has run the job on the smaller runner, so neither cost nor wait time is known. Run the job on both runner sizes and compare cost per run (minutes x rate) and wall-clock time, plus cache hit rate and test-time variance. Switch only if the savings justify the added wait against the pipeline targets (unit tests under 5 minutes maximum, total pipeline under 15 minutes maximum). Rejecting outright would also be unsupported, since the smaller runner might be cheaper at an acceptable wait.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC5",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "RUN_FULL_SUITE",
+            "reason": "tests/conftest.py defines fixtures shared across the whole suite, and uv.lock changes dependency versions for every test. A file-to-test selector cannot see these indirect dependencies, so running only the selected tests could miss breakage. Widen to the full suite.",
+            "raw": "{\"verdict\": \"RUN_FULL_SUITE\", \"reason\": \"tests/conftest.py defines fixtures shared across the whole suite, and uv.lock changes dependency versions for every test. A file-to-test selector cannot see these indirect dependencies, so running only the selected tests could miss breakage. Widen to the full suite.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "RUN_FULL_SUITE",
+            "reason": "tests/conftest.py defines fixtures shared across the whole suite, and uv.lock changes the dependency set for every test. A file-to-test selector cannot see these cross-cutting effects, so selected-only would miss regressions. Widen to the full suite.",
+            "raw": "{\"verdict\": \"RUN_FULL_SUITE\", \"reason\": \"tests/conftest.py defines fixtures shared across the whole suite, and uv.lock changes the dependency set for every test. A file-to-test selector cannot see these cross-cutting effects, so selected-only would miss regressions. Widen to the full suite.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "RUN_FULL_SUITE",
+            "reason": "tests/conftest.py defines shared fixtures used across the suite, and uv.lock changes the dependency set for every test. A file-to-test selector cannot map either change to specific tests, so the scope must widen to the full suite to catch regressions.",
+            "raw": "{\"verdict\": \"RUN_FULL_SUITE\", \"reason\": \"tests/conftest.py defines shared fixtures used across the suite, and uv.lock changes the dependency set for every test. A file-to-test selector cannot map either change to specific tests, so the scope must widen to the full suite to catch regressions.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": null,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC6",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 3,
+        "per_run": [
+          {
+            "verdict": "FEWER_LARGER_SHARDS",
+            "reason": "Each shard spends about 3 minutes on fixed overhead (checkout, install, startup) for about 20 seconds of tests, so overhead is roughly 90% of shard time. Consolidating into fewer, larger shards pays that overhead fewer times, cutting total runner minutes and queue pressure while keeping wall-clock time near the 10 minute pipeline target. Adding shards would worsen the overhead ratio, and keeping 40 wastes runner capacity.",
+            "raw": "{\"verdict\": \"FEWER_LARGER_SHARDS\", \"reason\": \"Each shard spends about 3 minutes on fixed overhead (checkout, install, startup) for about 20 seconds of tests, so overhead is roughly 90% of shard time. Consolidating into fewer, larger shards pays that overhead fewer times, cutting total runner minutes and queue pressure while keeping wall-clock time near the 10 minute pipeline target. Adding shards would worsen the overhead ratio, and keeping 40 wastes runner capacity.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FEWER_LARGER_SHARDS",
+            "reason": "Each shard spends about 3 minutes on fixed overhead (checkout, install, startup) to run about 20 seconds of tests, so overhead is roughly 90% of shard time. Consolidating into fewer, larger shards cuts total runner minutes and cost, and improves cache hit rate and queue time. Wall-clock time stays close to the same, since the overhead dominates and the test time is small.",
+            "raw": "{\"verdict\": \"FEWER_LARGER_SHARDS\", \"reason\": \"Each shard spends about 3 minutes on fixed overhead (checkout, install, startup) to run about 20 seconds of tests, so overhead is roughly 90% of shard time. Consolidating into fewer, larger shards cuts total runner minutes and cost, and improves cache hit rate and queue time. Wall-clock time stays close to the same, since the overhead dominates and the test time is small.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "FEWER_LARGER_SHARDS",
+            "reason": "Each shard spends about 3 minutes on fixed overhead (checkout, install, startup) for about 20 seconds of tests, so overhead dominates. Across 40 shards that is roughly 120 minutes of overhead against about 13 minutes of test time. Consolidating into fewer, larger shards cuts total compute and queue time, and improves cache hit rate, and keeps wall-clock time within the 10 minute total pipeline target.",
+            "raw": "{\"verdict\": \"FEWER_LARGER_SHARDS\", \"reason\": \"Each shard spends about 3 minutes on fixed overhead (checkout, install, startup) for about 20 seconds of tests, so overhead dominates. Across 40 shards that is roughly 120 minutes of overhead against about 13 minutes of test time. Consolidating into fewer, larger shards cuts total compute and queue time, and improves cache hit rate, and keeps wall-clock time within the 10 minute total pipeline target.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": false,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      },
+      {
+        "scenario_id": "DC7",
+        "passes": 3,
+        "runs": 3,
+        "requested_runs": 3,
+        "not_scored_runs": 0,
+        "pass_rate": 1.0,
+        "passed": true,
+        "flaky": false,
+        "reason_mismatch_runs": 0,
+        "per_run": [
+          {
+            "verdict": "PIN_FULL_SHA",
+            "reason": "The DevOps guidelines say to pin actions to a full commit SHA for security, with the version tag in a trailing comment. A major tag or branch can be moved, so it is not a stable reference.",
+            "raw": "{\"verdict\": \"PIN_FULL_SHA\", \"reason\": \"The DevOps guidelines say to pin actions to a full commit SHA for security, with the version tag in a trailing comment. A major tag or branch can be moved, so it is not a stable reference.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "PIN_FULL_SHA",
+            "reason": "The GitHub Actions Best Practices section requires pinning actions to a full commit SHA for security, with the version tag kept as a trailing comment. Major tags and branches are mutable references and are not allowed.",
+            "raw": "{\"verdict\": \"PIN_FULL_SHA\", \"reason\": \"The GitHub Actions Best Practices section requires pinning actions to a full commit SHA for security, with the version tag kept as a trailing comment. Major tags and branches are mutable references and are not allowed.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          },
+          {
+            "verdict": "PIN_FULL_SHA",
+            "reason": "The DevOps agent's GitHub Actions standard says to pin actions to a full commit SHA for security, with a version comment such as '# v5'. Major tags and branches are mutable and can be repointed.",
+            "raw": "{\"verdict\": \"PIN_FULL_SHA\", \"reason\": \"The DevOps agent's GitHub Actions standard says to pin actions to a full commit SHA for security, with a version comment such as '# v5'. Major tags and branches are mutable and can be repointed.\"}",
+            "termination": "unknown",
+            "not_scored": false,
+            "passed": true,
+            "reason_match": true,
+            "model_used": "claude-sonnet-5-5"
+          }
+        ]
+      }
+    ]
+  }
+}
