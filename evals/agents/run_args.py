@@ -77,10 +77,7 @@ def host_flag_problem(rest: list[str]) -> str:
     """
     host, judges, unknown = forwarded(rest)
     if unknown:
-        # A bare token before the runner options fills `host_args` early, so the parser puts a
-        # later `--` in `unknown`. Name the first stray argument in order, not that `--`.
-        stray = set(unknown) | set(host)
-        first = next(token for token in rest if token in stray)
+        first = _first_stray(rest, unknown)
         return f"argument {first!r} is not a runner option written in full; host flags go after --"
     for judge in judges:
         if judge.startswith("-"):
@@ -98,6 +95,27 @@ def host_flag_problem(rest: list[str]) -> str:
             allowed = " ".join(sorted(HOST_VALUE_FLAGS | HOST_BARE_FLAGS))
             return f"host argument {token!r} is not allowed; allowed: {allowed}"
     return ""
+
+
+def _first_stray(rest: list[str], unknown: list[str]) -> str:
+    """The first argument before `--` that is no runner option or option value.
+
+    A bare token before the runner options fills `host_args` early, so the parser puts a later
+    `--` in *unknown*. A scan by position names the token the caller wrote, not that `--`.
+
+    Returns:
+        That argument, or the first of *unknown* when the scan finds none.
+    """
+    index = 0
+    while index < len(rest) and rest[index] != "--":
+        token = rest[index]
+        if token in RUNNER_VALUE_OPTIONS:
+            index += 2
+        elif token in RUNNER_BARE_OPTIONS or token.partition("=")[0] in RUNNER_VALUE_OPTIONS:
+            index += 1
+        else:
+            return token
+    return unknown[0]
 
 
 def _has_inline_value(token: str) -> bool:

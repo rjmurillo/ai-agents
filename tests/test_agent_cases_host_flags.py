@@ -174,3 +174,17 @@ def test_a_bare_token_before_the_runner_options_is_named(
     monkeypatch.setattr(run, "_skills_run", _no_runner)
     code = run.main([*head, "stray", *_argv(tmp_path, tail=("--", "--runs", "1"))])
     _expect_refusal(code, capsys, tmp_path, "'stray' is not a runner option")
+
+
+@pytest.mark.parametrize("head", MODES)
+def test_the_refusal_names_the_stray_flag_not_an_equal_option_value(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    head: list[str],
+) -> None:
+    """`--judge-model haiku --model haiku` names `--model`, not the value both share."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    monkeypatch.setattr(run, "_skills_run", _no_runner)
+    code = run.main(_argv(tmp_path, *head, tail=("--model", "haiku", "--", "--runs", "1")))
+    _expect_refusal(code, capsys, tmp_path, "'--model' is not a runner option")
