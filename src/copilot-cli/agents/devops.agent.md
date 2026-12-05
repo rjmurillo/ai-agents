@@ -225,8 +225,10 @@ See `universal.md` MUST NOT 11.
 # A concurrency group holds one running run and one pending run. With the
 # default `queue: single`, a new run cancels the pending run even when
 # cancel-in-progress is false. Key the group on what a later run makes redundant:
-# - Pull request and feature-branch pushes: one group per PR or branch.
-#   Cancel superseded runs.
+# - Pull request events, including pull_request_target: one group per PR
+#   number, because pull_request_target sets github.ref and github.sha to the
+#   base branch. Feature-branch pushes: one group per branch. Cancel
+#   superseded runs.
 # - Default-branch runs that verify a merge: one group per commit
 #   (github.sha). A group keyed on the branch skips some merged commits
 #   during a merge burst. Each merge then costs one run.
@@ -235,8 +237,8 @@ See `universal.md` MUST NOT 11.
 # - Runs that must all finish in order, such as deploys: `queue: max`.
 #   It is not allowed with `cancel-in-progress: true`.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref_name == github.event.repository.default_branch && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || (github.ref_name == github.event.repository.default_branch && github.sha) || github.ref }}
+  cancel-in-progress: ${{ github.event.pull_request.number != null || github.ref_name != github.event.repository.default_branch }}
 ```
 
 ### Build Configuration
