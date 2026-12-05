@@ -22,13 +22,13 @@ PR #8012 folds `world-model-diagnostic` into `work-operating-model`. ADR-131 Dec
 
 The one missed control in each run is `autoplan:verbatim`, which picked no skill in both arms.
 
-Pass condition (ADR-131 Decision 2 item 2): the after rate is no worse than baseline minus the registered margin. No margin is registered. On the 3 tuned queries the after rate equals the baseline (3 of 3) at both caps and both models. On the 3 held-out queries it is 11 of 12 against 12 of 12 (see Held-out queries), which is below baseline by one run. This report does not claim a pass on the held-out set. The owner decides whether one miss in 12 is within the margin.
+Pass condition (ADR-131 Decision 2 item 2): the after rate is no worse than baseline minus the registered margin. The owner registered the margin on 2026-12-05 (decision D5), after this result was known, at 1 query run in 12 (about 10%), pooled across models and caps. On the 3 tuned queries the after rate equals the baseline (3 of 3) at both caps and both models. On the 3 held-out queries it is 11 of 12 against 12 of 12, one run below baseline, which is within the registered margin. The Copilot CLI arm and the shown-versus-name-only split did not run and are recorded debt.
 
 An earlier run with the description unchanged scored 1 of 3, 0 of 3, 1 of 3, 1 of 3 on the after arm. The rows are in `first-run/`, in the order sonnet default, sonnet 80000, opus default, opus 80000, from the same harness with the PR description unchanged. Picks went to `autoplan` (opus), `analyze` (sonnet), and `ai-agents-diagnostics-toolkit`. The description was edited to name the diagnostic and its AI readiness use, 185 characters, under the 200 cap. `scripts/skill_description_budget.json` is unchanged.
 
 ## Held-out queries
 
-The description was edited after the first run, then scored on the same 3 diagnostic queries. Those 3 can therefore favor the after arm. Three more queries (`held-out/queries.json`) were written after the description froze. Baseline: 3 of 3 to `world-model-diagnostic` in all 4 runs. After arm: 3 of 3, 3 of 3, 3 of 3, and 2 of 3 to `work-operating-model`. The one miss is `diagnostic-heldout-2` in the sonnet 80000 run, picked `analyze`. Held-out total 11 of 12 against a baseline of 12 of 12. The description was not tuned further. ADR-131 sets no margin, so the owner decides whether one miss in 12 is within it.
+The description was edited after the first run, then scored on the same 3 diagnostic queries. Those 3 can therefore favor the after arm. Three more queries (`held-out/queries.json`) were written after the description froze. Baseline: 3 of 3 to `world-model-diagnostic` in all 4 runs. After arm: 3 of 3, 3 of 3, 3 of 3, and 2 of 3 to `work-operating-model`. The one miss is `diagnostic-heldout-2` in the sonnet 80000 run, picked `analyze`. Held-out total 11 of 12 against a baseline of 12 of 12. The description was not tuned further. The owner registered the margin and admitted the row on 2026-12-05 (decision D5).
 
 ## Cost
 
