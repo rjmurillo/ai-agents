@@ -6,7 +6,7 @@
  },
  {
   "name": "cancel_scoped_not_main",
-  "regex": "cancel-in-progress:\\s*\\$\\{\\{\\s*(github\\.event_name\\s*==\\s*'pull_request(_target)?'|github\\.event\\.pull_request\\.number\\s*!=\\s*null|github\\.ref(_name)?\\s*!=)",
+  "regex": "cancel-in-progress:\\s*\\$\\{\\{(?![^\\n]*(ref(_name)?\\s*==\\s*('refs/heads/(main|master)'|'(main|master)'|github\\.event\\.repository\\.default_branch)|github\\.event\\.repository\\.default_branch\\s*==\\s*github\\.ref(_name)?|event_name\\s*==\\s*'(push|schedule|workflow_dispatch|merge_group)'|\\|\\|\\s*true\\b))\\s*(github\\.event_name\\s*==\\s*'pull_request(_target)?'|github\\.event\\.pull_request\\.number\\s*!=\\s*null|github\\.ref(_name)?\\s*!=)",
   "want": true
  },
  {

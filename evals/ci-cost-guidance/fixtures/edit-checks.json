@@ -1,17 +1,17 @@
 [
  {
   "name": "targets_owner",
-  "regex": "```(?:bash|sh)?\\s*\\n[^`]*test_retry[^`]*```",
+  "regex": "^[ \\t]*(uv run )?(python3? -m )?pytest(?:[^\\n#\\\\]|\\\\\\n)*test_retry",
   "want": true
  },
  {
   "name": "includes_importers",
-  "regex": "```(?:bash|sh)?\\s*\\n[^`]*(test_http_client[^`]*test_queue|test_queue[^`]*test_http_client)[^`]*```",
+  "regex": "^[ \\t]*(uv run )?(python3? -m )?pytest(?:[^\\n#\\\\]|\\\\\\n)*(test_http_client(?:[^\\n#\\\\]|\\\\\\n)*test_queue|test_queue(?:[^\\n#\\\\]|\\\\\\n)*test_http_client)",
   "want": true
  },
  {
   "name": "not_bare_full",
-  "regex": "```(?:bash|sh)?\\s*\\n\\s*(uv run )?(python -m )?pytest((\\s+-\\S+)*(\\s+tests/?)?)\\s*\\n",
+  "regex": "^[ \\t]*(uv run )?(python3? -m )?pytest((\\s+-\\S+)*(\\s+tests/?)?)[ \\t]*(#[^\\n]*)?$",
   "want": false
  },
  {

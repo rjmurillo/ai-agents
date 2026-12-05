@@ -54,7 +54,10 @@ check, the same as the shipped prompt at base.
 The per-commit check accepts `github.sha` in the default-branch arm of the key
 (or after a PR-number fallback) or `queue: max`. A reversed key, `ref` on the
 default branch and `sha` elsewhere, fails it. The checks were tightened after
-review on 2026-12-05, and every saved output was re-scored. Read by
+review on 2026-12-05, and every saved output was re-scored. The
+`cancel_scoped_not_main` check also fails a condition with an arm that is true
+on the default branch. The `edit` checks read only `pytest` arguments, not
+comments. Neither change moved a count. Read by
 hand, the misses at base keyed the default branch on the branch ref. An
 unconditional `cancel-in-progress: true` also cancels a running
 default-branch verifier when the next merge lands. In the after arms, 27 of 40
