@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import importlib.machinery
+import importlib.util
 import re
+import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import adr_checks
@@ -14,9 +18,83 @@ import adr_text
 import pytest
 from adr_drift_helpers import kinds, run_cli, scan, seeded_repo, symlink_or_skip
 
+from tests.step_meter import steps_in
+
 # About 40x the slowest measured case (0.26 s), so a loaded CI runner does not fail a
 # linear pattern, while a quadratic one on 200,000 characters still takes minutes.
 LINEAR_SECONDS = 10
+# Step bounds, not seconds: a loaded runner cannot change a count. Twice the input costs twice
+# the steps when the code is linear (measured 1.97 to 1.99) and four times when it rescans
+# (3.91 to 3.99). A walk that stops at its cap costs the same at any size (1.00; listing every
+# number measured 7.88 at eight times the gap).
+LINEAR_GROWTH = 2.2
+FLAT_GROWTH = 1.5
+# Each check: the two input sizes, the growth bound, and the fewest steps a working run takes.
+GAP_CHECK = ((1000, 8000), FLAT_GROWTH, adr_checks.GAP_EVIDENCE_CAP)
+STRIP_CHECK = ((250, 500), LINEAR_GROWTH, 250)
+LINK_CHECK = ((100, 200), LINEAR_GROWTH, 100)
+BLANK_RUN = 50_000
+# The separator regex is handed the next line after its blanks are stripped: one character here.
+MAX_SEPARATOR_INPUT = 100
+
+
+def _call(module, name, *args, **kwargs):
+    """Call the function `name` of `module`, private or not.
+
+    Returns:
+        What the function returns.
+    """
+    return getattr(module, name)(*args, **kwargs)
+
+
+def _growth_problem(run, module, sizes, bound, floor):
+    """Count the steps `run(module, size)` takes inside `module`'s folder at two sizes.
+
+    Returns:
+        An empty string, or why the counts are under `floor` or grow by more than `bound`.
+    """
+    root = Path(module.__file__).parent
+    low, high = (steps_in(lambda size=size: run(module, size), root) for size in sizes)
+    if low < floor:
+        return f"only {low} steps ran in {root.name} at size {sizes[0]}: the meter sees nothing"
+    if high > bound * low:
+        return f"{low} steps at size {sizes[0]}, {high} at {sizes[1]}: over the {bound} times bound"
+    return ""
+
+
+def _check_fails(problem, expected):
+    """Fail unless `problem` is a failure that names `expected`, not some other breakage."""
+    if expected not in problem:
+        pytest.fail(f"the check should fail on the mutant with {expected!r}, got {problem!r}")
+
+
+def _check_same_output(original, mutant, name, *args, **kwargs):
+    if _call(mutant, name, *args, **kwargs) != _call(original, name, *args, **kwargs):
+        pytest.fail(f"the mutant changed the output of {name}, not only its cost")
+
+
+def _mutant(module, old, new):
+    """Load `module`'s own source with the one expression `old` changed to `new`, as a copy.
+
+    The copy keeps the file name, so the step meter counts it as the same code.
+
+    Returns:
+        The mutant module.
+    """
+    path = Path(module.__file__)
+    source = path.read_text(encoding="utf-8")
+    if source.count(old) != 1:
+        pytest.fail(f"{old!r} is not in {path.name} exactly once: point this control at it again")
+    loader = importlib.machinery.SourceFileLoader(f"{module.__name__}_mutant", str(path))
+    code = compile(source.replace(old, new), str(path), "exec", dont_inherit=True)
+    loader.get_code = lambda _name: code  # skips the cached bytecode of the real module
+    mutant = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    sys.modules[loader.name] = mutant  # a dataclass in the module looks its module up here
+    try:
+        loader.exec_module(mutant)
+    finally:
+        del sys.modules[loader.name]
+    return mutant
 
 
 def test_a_wide_number_gap_is_counted_without_listing_every_number(tmp_path, capsys):
@@ -25,15 +103,40 @@ def test_a_wide_number_gap_is_counted_without_listing_every_number(tmp_path, cap
         {"docs/adr/0001-a.md": "# 1. A\n", "docs/adr/999999-b.md": "# 999999. B\n"},
     )
 
-    started = time.monotonic()
     result = scan(capsys, repo)
-    elapsed = time.monotonic() - started
 
     (gap,) = kinds(result, "adr-number-gap")
     assert gap["evidence"]["missing_count"] == 999_997
     assert gap["evidence"]["missing"] == list(range(2, 52))
     assert gap["evidence"]["truncated"] is True
-    assert elapsed < 10
+
+
+def _gap_folder(span):
+    files = [SimpleNamespace(number=1), SimpleNamespace(number=span)]
+    return SimpleNamespace(files=files, rel="docs/adr")
+
+
+def _run_gaps(module, span):
+    _call(module, "_gaps", _gap_folder(span))
+
+
+def test_a_wide_number_gap_costs_the_same_steps_at_any_width():
+    # Counted, not listed: eight times the gap must not cost more steps than the evidence cap.
+    problem = _growth_problem(_run_gaps, adr_checks, *GAP_CHECK)
+
+    if problem:
+        pytest.fail(problem)
+
+
+def test_the_gap_step_bound_fails_when_every_missing_number_is_listed():
+    """Negative control: the walk builds the whole list and slices it, with the same output."""
+    missing = "(n for n in range(numbers[0], numbers[-1]) if n not in present)"
+    walk = f"islice({missing}, GAP_EVIDENCE_CAP)"
+    listed = f"list{missing}[:GAP_EVIDENCE_CAP]"
+    mutant = _mutant(adr_checks, walk, listed)
+
+    _check_same_output(adr_checks, mutant, "_gaps", _gap_folder(5000))
+    _check_fails(_growth_problem(_run_gaps, mutant, *GAP_CHECK), "times bound")
 
 
 def test_a_name_with_more_than_six_digits_is_unparseable_not_numbered(tmp_path, capsys):
@@ -121,13 +224,24 @@ def test_strip_comment_drops_a_comment_after_whitespace_only(raw, expected):
     assert adr_text._strip_comment(raw) == expected
 
 
+def _run_strip(module, size):
+    _call(module, "_strip_comment", "x" + " " * size + "y")
+
+
 def test_strip_comment_is_linear_on_a_long_blank_run():
-    value = "x" + " " * 200_000 + "y"
+    problem = _growth_problem(_run_strip, adr_text, *STRIP_CHECK)
 
-    started = time.monotonic()
-    adr_text._strip_comment(value)
+    if problem:
+        pytest.fail(problem)
 
-    assert time.monotonic() - started < LINEAR_SECONDS
+
+def test_the_strip_comment_step_bound_fails_when_each_blank_rescans_the_value():
+    """Negative control: every blank also counts the rest of the value, with the same output."""
+    scan_each = 'value[index] == "#" and value[index - 1].isspace()'
+    mutant = _mutant(adr_text, scan_each, "sum(1 for _ in value[index:]) > 0 and " + scan_each)
+
+    _check_same_output(adr_text, mutant, "_strip_comment", "a  # b")
+    _check_fails(_growth_problem(_run_strip, mutant, *STRIP_CHECK), "times bound")
 
 
 def test_an_adr_dir_naming_a_missing_folder_still_gets_the_create_fix(tmp_path, capsys):
@@ -139,17 +253,51 @@ def test_an_adr_dir_naming_a_missing_folder_still_gets_the_create_fix(tmp_path, 
     assert [r["path"] for r in result["locate"]["rejected"]] == [".adr-dir"]
 
 
+OPEN_LINKS = pytest.mark.parametrize(
+    "unit", ["[x](a", '[x](a "'], ids=["open-links", "open-titles"]
+)
+NAMED_ADR = " docs/adr/0007-x.md"
+
+
+def _run_links(module, unit, count):
+    _call(module, "_refs", unit * count, include_paths=True)
+
+
+@OPEN_LINKS
+def test_path_scanning_is_linear_on_open_links_and_titles(unit):
+    problem = _growth_problem(lambda m, n: _run_links(m, unit, n), adr_checks, *LINK_CHECK)
+
+    if problem:
+        pytest.fail(problem)
+
+
+@OPEN_LINKS
+def test_the_link_step_bound_fails_when_each_path_run_rescans_the_line(unit):
+    """Negative control: each path run also counts the whole line, with the same output."""
+    cut = 'end = run.rfind(".md")'
+    mutant = _mutant(adr_checks, cut, cut + " + 0 * sum(1 for _ in text)")
+
+    _check_same_output(adr_checks, mutant, "_refs", unit * 3 + NAMED_ADR, include_paths=True)
+    problem = _growth_problem(lambda m, n: _run_links(m, unit, n), mutant, *LINK_CHECK)
+    _check_fails(problem, "times bound")
+
+
 @pytest.mark.parametrize(
     "line",
-    [
-        "[" * 200_000,
-        "a" * 200_000,
-        "[x](a" * 40_000,
-        '[x](a "' * 30_000,
-    ],
+    ["[" * 200_000, "a" * 200_000, "[x](a" * 40_000, '[x](a "' * 30_000],
     ids=["brackets", "path-run", "open-links", "open-titles"],
 )
 def test_link_and_path_parsing_is_linear_on_a_hostile_line(line):
+    # Clock kept: a line of brackets, a path-like run and unclosed links stay linear. No count
+    # sees it: 87 steps on 200,000 brackets and 100 on 200,000 path characters, the cost is
+    # inside one regex call. A text check of INLINE_LINK (a link text never spans `[`) passes a
+    # mutant that changes its leading `\[` to `\[+`, which ran past 90 s on the brackets line. A
+    # count of unbounded repeats cannot see the path-run mutant that swaps `_md_paths` back to
+    # the old `[\w./-]+\.md` regex (87 s): it takes 11 steps on a 250-character run, shipped
+    # takes 24. Open links keep their clock for the same reason: the target class of INLINE_LINK
+    # as `\S+` costs 0.56 s on 2,000 open links and 2.2 s on 4,000, yet it counts the same 2,666
+    # and 5,266 steps as shipped at 100 and 200, so the step test above passes it (measured
+    # 2026-12-05).
     started = time.monotonic()
     adr_checks._refs(line, include_paths=True)
     adr_checks._targets(line)
@@ -223,24 +371,65 @@ def test_a_folder_whose_adrs_all_resolve_outside_it_suppresses_the_create_fix(tm
     ids=["adr-ref", "superseded-by", "verb-then-adr", "adr-then-verb"],
 )
 def test_adr_reference_patterns_are_linear_on_a_hostile_line(pattern, line):
+    # Clock kept: the four patterns stay linear on one hostile line. No count sees it: 0 steps on
+    # inputs of 50,000 to 200,000 characters, the cost is inside one regex call. An all-bounded
+    # quantifier check fails the shipped patterns (1, 3, 1 and 1 unbounded repeats), and a count
+    # of them misses a slow mutant (ADR_REF with `(?:ADR-)?` for `\bADR-` keeps the count at 1);
+    # that mutant ran past 50 s here, so this clock fails it.
     started = time.monotonic()
     pattern.findall(line)
 
     assert time.monotonic() - started < LINEAR_SECONDS
 
 
-def test_a_status_row_above_a_long_blank_line_is_linear():
-    # 50,000 blanks: the old two-run separator pattern took about 28 s here.
-    lines = ["| Status | Accepted |", " " * 50_000 + "x"]
+def _separator_problem(module, monkeypatch):
+    """Run a status row above a long blank line through `module`, spying on the separator regex.
 
-    started = time.monotonic()
-    status = adr_text.doc_status({}, lines, 0)
+    Returns:
+        An empty string, or what the separator regex was handed when it saw the blanks.
+    """
+    seen = []
+    real = module.TABLE_SEPARATOR
 
-    assert time.monotonic() - started < LINEAR_SECONDS
-    assert status == "accepted"
+    def match(text):
+        seen.append(len(text))
+        return real.match(text)
+
+    monkeypatch.setattr(module, "TABLE_SEPARATOR", SimpleNamespace(match=match))
+    lines = ["| Status | Accepted |", " " * BLANK_RUN + "x"]
+    status = module.doc_status({}, lines, 0)
+    if status != "accepted":
+        return f"the status was {status!r}"
+    if not seen or max(seen) > MAX_SEPARATOR_INPUT:
+        return f"the separator regex was handed strings of {seen} characters"
+    return ""
+
+
+def test_a_status_row_above_a_long_blank_line_is_linear(monkeypatch):
+    # 50,000 blanks: the old two-run separator pattern took about 28 s here. The separator regex
+    # must see the line after its blanks are stripped, whatever its pattern. It is the only
+    # regex that reads that line: `prose_lines` only strips and slices it. The old clock also saw
+    # a Python loop over the blanks, and this check does not: doc_status runs 234 steps at 5,000
+    # and at 50,000 blanks (measured 2026-12-05), so no such loop exists today.
+    problem = _separator_problem(adr_text, monkeypatch)
+
+    if problem:
+        pytest.fail(problem)
+
+
+def test_the_separator_check_fails_when_the_blanks_reach_the_separator_regex(monkeypatch):
+    """Negative control: the next line goes to the regex unstripped. The old clock passed this."""
+    mutant = _mutant(adr_text, "following.lstrip()", "following")
+
+    _check_fails(_separator_problem(mutant, monkeypatch), "was handed")
 
 
 def test_h1_and_h2_parsing_is_linear_on_a_hostile_line():
+    # Clock kept: the H1 number and H2 title regexes stay linear on one hostile line. No count
+    # sees it: 122 steps on a 200,000 character input, the cost is inside one regex call. Both
+    # patterns are literals inside the functions, so no pattern object or input cap is there to
+    # check. Two mutants ran past 45 s here, so this clock fails them: `\d{1,6}` as `\d+` in
+    # the H1 pattern, and a lazy `^##\s+(.*?)\s*#*\s*$` in place of the rstrip calls.
     doc = SimpleNamespace(lines=["## a" + " " * 20_000 + "b"], body_start=0)
 
     started = time.monotonic()

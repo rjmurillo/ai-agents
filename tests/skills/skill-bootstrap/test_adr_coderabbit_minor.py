@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from unittest.mock import MagicMock
 
 import adr_commits
 import adr_docs
@@ -18,6 +21,9 @@ import adr_write
 import bootstrap_adr
 import pytest
 from adr_helpers import commit, git, new_repo, run_cli, write
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 FENCE4, FENCE3 = "`" * 4, "`" * 3
 
@@ -50,15 +56,76 @@ def test_a_release_heading_at_the_start_of_a_policy_body_ends_it() -> None:
     assert adr_docs.section_body("changelog", "# 1.2.0\n\n- Added a thing") == ""
 
 
-def test_a_trailing_rule_is_removed_and_blank_runs_stay_linear() -> None:
+# "more text" is the last line of the body below and holds 9 characters. The whole body holds
+# 200,013, so a rule search over the whole body reads about 22,000 times as much. The cap is 16,
+# not 9, because the spy also records the short pattern strings the shipped function passes.
+# A regex that reads more than 16 characters has read more than the last line.
+_LAST_LINE_CHARS = 16
+_RULE_FUNCTION = "_without_trailing_rule"
+
+
+def _longest_text_re_reads(module: ModuleType, monkeypatch: pytest.MonkeyPatch, body: str) -> int:
+    spy = MagicMock(wraps=re)  # records each call and passes it on to the real re
+    monkeypatch.setattr(module, "re", spy)
+    getattr(module, _RULE_FUNCTION)(body)
+    texts = [arg for call in spy.method_calls for arg in call.args if isinstance(arg, str)]
+    if not texts:
+        pytest.fail("the function made no re call, so this check sees nothing")
+    return max(len(text) for text in texts)
+
+
+def test_a_trailing_rule_is_removed_and_blank_runs_stay_linear(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     body = "Text" + "\n" * 200_000 + "more text"
 
-    start = time.perf_counter()
+    longest = _longest_text_re_reads(adr_docs, monkeypatch, body)
     kept = adr_docs._without_trailing_rule(body)
 
-    assert kept == body and time.perf_counter() - start < 1.0
+    # No clock: the fix looks at the last line only, so the regex never reads the blank run.
+    if longest > _LAST_LINE_CHARS:
+        pytest.fail(
+            f"a regex read {longest} characters of a body whose last line has 9, "
+            f"over the {_LAST_LINE_CHARS} cap"
+        )
+    assert kept == body
     assert adr_docs._without_trailing_rule("Use semver.\n\n---") == "Use semver."
     assert adr_docs._without_trailing_rule("---") == "---"
+
+
+def test_the_last_line_check_fails_when_the_rule_is_searched_from_every_newline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative control: the same check, on the shipped module with its old regex form.
+
+    The old clock (200,013 characters, under one second) took 181.6 seconds on this mutant on
+    2026-12-04 and failed it, so the clock and this check both catch it.
+    """
+    shipped = (
+        '    head, newline, last = body.rstrip().rpartition("\\n")\n'
+        "    return head.rstrip() if newline and "
+        're.fullmatch(r"-{3,}", last.rstrip(), _A) else body\n'
+    )
+    source = Path(adr_docs.__file__).read_text(encoding="utf-8")
+    if source.count(shipped) != 1:
+        pytest.fail("the function moved: point this control at it again")
+    old_form = '    return re.sub(r"\\n+-{3,}\\s*\\Z", "", body, flags=_A)\n'
+    mutant_file = tmp_path / "adr_docs_rule.py"
+    mutant_file.write_text(source.replace(shipped, old_form), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("adr_docs_rule", mutant_file)
+    if spec is None or spec.loader is None:
+        pytest.fail("the mutant module did not load")
+    mutant = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mutant)
+    # The mutant answers as the shipped module does on a body with a rule and on one without.
+    rule = getattr(mutant, _RULE_FUNCTION)
+    if rule("Use semver.\n\n---") != "Use semver.":
+        pytest.fail("the mutant must still remove a trailing rule")
+    if rule("Text\n\nmore text") != "Text\n\nmore text":
+        pytest.fail("the mutant must keep a body with no rule")
+    longest = _longest_text_re_reads(mutant, monkeypatch, "Text" + "\n" * 2000 + "more text")
+    if longest <= _LAST_LINE_CHARS:
+        pytest.fail(f"the check read {longest} characters and did not see the whole-body search")
 
 
 def test_a_long_author_header_is_capped() -> None:
@@ -138,6 +205,13 @@ def test_a_long_dotted_token_costs_linear_memory() -> None:
     start = time.perf_counter()
     existing = adr_docs.ExistingAdrs([("a.md", "a" + ".a" * 200_000)])
 
+    # Clock kept: it guards the time of the id, hash, URL and number regexes on one long dotted
+    # token. The memory guard is the ``ids`` size check, which stays. No count sees the time: 156
+    # steps on a 400,001 character input, the cost is inside one regex call. No text check
+    # replaces it: ``[\w.-]+`` and the other patterns have unbounded repeats or groups the check
+    # refuses, and the constructor cuts no text first.
+    # Mutant tried: ``_DOC_EXTENSION`` searched with a ``[\w.-]*`` prefix took 1049 seconds, so it
+    # fails this clock.
     assert time.perf_counter() - start < 2.0 and len(existing.ids) <= 3
 
 
@@ -205,6 +279,12 @@ def test_a_run_of_spaces_before_prose_is_rejected_quickly() -> None:
     start = time.perf_counter()
     found = adr_shape.FIXES_ONLY.search("Fixes #1" + " " * 50_000 + "x")
 
+    # Clock kept: it guards backtracking in FIXES_ONLY on a long run of blanks before prose.
+    # No count sees it: 0 steps on a 50,009 character input, the cost is inside one regex call.
+    # No text check replaces it: the pattern has unbounded repeats and groups the check refuses,
+    # and the test calls the pattern itself, so no cap cuts the text first.
+    # Mutant tried: a doubled ``\s*`` before the final ``\Z`` took 38.7 seconds, so it fails this
+    # clock.
     assert found is None and time.perf_counter() - start < 0.5
 
 

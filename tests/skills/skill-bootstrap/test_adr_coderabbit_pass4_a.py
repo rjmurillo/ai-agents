@@ -5,10 +5,19 @@ from __future__ import annotations
 import itertools
 import re
 import time
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import adr_reason
 import adr_shape
 import pytest
+
+from tests.step_meter import steps_in
+from tests.step_mutants import mutant_of
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from types import ModuleType
 
 F3, F4 = "`" * 3, "`" * 4
 LIMIT_S = 1.0
@@ -295,6 +304,10 @@ def test_padded_rules_stay_rules_and_prose_stays_prose(line: str, rule: bool) ->
 
 @pytest.mark.parametrize("spaces", [2_000, 64 * 1024])
 def test_a_long_leading_space_run_before_prose_is_linear(spaces: int) -> None:
+    # Clock kept: the line-start patterns of _is_structural_line (heading, table, task, hash,
+    # trailer). No count sees it: 105 steps on a 65,545-character line, the cost is inside one
+    # regex call. Without its ^, _HEADING_LINE does not finish in 4 s here. A check for a nested
+    # unbounded repeat flags the shipped FIXES_ONLY, which is linear, so it cannot replace this.
     line = " " * spaces + "Because x"
     start = time.perf_counter()
 
@@ -320,15 +333,30 @@ def test_commit_urls_carry_sha1_or_sha256_ids(digits: int, found: bool) -> None:
 # Every new or changed pattern stays linear on 64 KiB of hostile input
 
 _K = 64 * 1024
+# The four line inputs run Python loops (164,174 to 4,915,506 steps at 64 KiB), counted in steps
+# below. Twice the lines cost 1.88 to 1.98 times the steps as shipped, and 3.75 to 3.97 times
+# with a loop that rescans.
+_LINE_CASES: dict[str, Callable[[int], str]] = {
+    "fence lines": lambda count: f"{F3}\n" + "  ```x\n" * count,
+    "tilde lines": lambda count: "~~~\n" + "~~ ~\n" * count,
+    "comment openers": lambda count: "<!--" * count,
+    "blank lines": lambda count: "\n" * count,
+}
+_LINE_COUNTS = {"fence lines": _K // 7, "tilde lines": _K // 5, "comment openers": _K // 4}
+# Clock kept: the fence, code, dump, bump and commit patterns, one regex call each. No count
+# sees it: 312 to 451 steps on a 64 KiB input. Without its first ^, FENCED_BLOCK does not finish
+# in 4 s on blank lines, nor does _BUMP_BODY with \s* for [ \t]*. A check for a nested unbounded
+# repeat flags the shipped _BLANK_LINES and FIXES_ONLY, which are linear, so it cannot replace
+# this clock. On the four line inputs only the five pattern calls are clocked: breaking_change
+# and has_stated_rationale run Python loops there, so they are counted below. A slow pattern
+# that only those two functions use on those inputs is no longer clocked; no ^ drop or \s* swap
+# of any pattern in the three modules was slow there but FENCED_BLOCK and _BUMP_BODY.
 _HOSTILE = {
-    "fence lines": f"{F3}\n" + "  ```x\n" * (_K // 7),
+    **{case: make(_LINE_COUNTS.get(case, _K)) for case, make in _LINE_CASES.items()},
     "backtick run": "`" * _K,
     "backtick run then text": "`" * _K + "x`",
     "spaces before prose": " " * _K + "x",
-    "tilde lines": "~~~\n" + "~~ ~\n" * (_K // 5),
-    "comment openers": "<!--" * (_K // 4),
     "dashes after an opener": "<!--" + "-" * _K,
-    "blank lines": "\n" * _K,
     "bump token": "bumps " + "a" * _K,
     "bump spaces": "Updates x" + " " * _K + "y",
     "bold marks": "**" * (_K // 2),
@@ -337,16 +365,105 @@ _HOSTILE = {
 }
 
 
-@pytest.mark.parametrize("text", _HOSTILE.values(), ids=_HOSTILE.keys())
-def test_the_new_patterns_are_linear_on_hostile_input(text: str) -> None:
-    start = time.perf_counter()
-
+def _pattern_calls(text: str) -> None:
     adr_shape.FENCED_BLOCK.sub("\n", text)
     adr_reason._CODE.sub("\n", text)
     adr_reason._DUMP_HEADING.search(text)
     adr_reason._BUMP_BODY.search(text)
     adr_reason.commit_sha_of(text)
+
+
+def _hostile_calls(text: str) -> None:
+    _pattern_calls(text)
     adr_shape.has_stated_rationale("feat: Switch to bounded queues", text)
     adr_reason.breaking_change("feat: x", text)
 
+
+@pytest.mark.parametrize(("case", "text"), _HOSTILE.items(), ids=_HOSTILE.keys())
+def test_the_new_patterns_are_linear_on_hostile_input(case: str, text: str) -> None:
+    calls = _pattern_calls if case in _LINE_CASES else _hostile_calls
+    start = time.perf_counter()
+
+    calls(text)
+
     assert time.perf_counter() - start < LIMIT_S
+
+
+_SCRIPTS = Path(adr_reason.__file__).parent
+_SMALL, _LARGE = 250, 500
+_LINEAR_GROWTH = 2.2
+
+
+def _steps(case: str, count: int) -> int:
+    text = _LINE_CASES[case](count)
+    return steps_in(lambda: _hostile_calls(text), _SCRIPTS)
+
+
+def _assert_steps_double(case: str) -> None:
+    small, large = _steps(case, _SMALL), _steps(case, _LARGE)
+    if small < _SMALL:
+        pytest.fail(f"{case}: the meter counted {small} steps for {_SMALL} lines, nothing ran")
+    if large > _LINEAR_GROWTH * small:
+        pytest.fail(
+            f"{case} is not linear: {small} steps for {_SMALL}, {large} for {_LARGE}, "
+            f"over the {_LINEAR_GROWTH} times bound"
+        )
+
+
+@pytest.mark.parametrize("case", _LINE_CASES)
+def test_the_python_loops_over_hostile_lines_grow_in_linear_steps(case: str) -> None:
+    _assert_steps_double(case)
+
+
+def _rescanning(item: str, source: str) -> tuple[str, str]:
+    old = f"    for {item} in {source}:\n"
+    seen = f"        seen.append({item})\n        sum(1 for _ in seen)\n"
+    return old, f"    seen: list[str] = []\n{old}{seen}"
+
+
+# One expression of the shipped function, and what replaces it: a rescan of everything seen so
+# far on every line or opener. The answers stay the same and the steps turn quadratic.
+_OUTSIDE_LINES = (adr_reason, "_outside_fences", *_rescanning("line", 'text.split("\\n")'))
+_OUTSIDE_OPENERS = (
+    adr_reason,
+    "_outside_fences",
+    '"".join(part.partition("-->")[2] for part in opened)',
+    '"".join(part.partition("-->")[2] for part in opened if sum(1 for _ in opened))',
+)
+_RATIONALE_LINES = (
+    adr_shape,
+    "has_stated_rationale",
+    *_rescanning("raw", 'CODE_BLOCK.sub("\\n", body).split("\\n")'),
+)
+# Blank lines run both loops, so each has its own control. The line mutant of _outside_fences
+# serves the fence and tilde lines, whose cost sits in that one loop.
+_CONTROLS = [
+    ("fence lines", _OUTSIDE_LINES),
+    ("tilde lines", _OUTSIDE_LINES),
+    ("blank lines", _OUTSIDE_LINES),
+    ("blank lines", _RATIONALE_LINES),
+    ("comment openers", _OUTSIDE_OPENERS),
+]
+
+
+@pytest.mark.parametrize(
+    ("case", "mutant"), _CONTROLS, ids=[f"{case} in {mutant[1]}" for case, mutant in _CONTROLS]
+)
+def test_the_step_bound_fails_on_a_mutant_that_rescans(
+    case: str, mutant: tuple[ModuleType, str, str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def answers(text: str) -> tuple[bool, bool]:
+        return (
+            adr_reason.breaking_change("feat: x", text),
+            adr_shape.has_stated_rationale("feat: Switch to bounded queues", text),
+        )
+
+    module, name, old, new = mutant
+    text = _LINE_CASES[case](40)
+    expected = answers(text)
+    monkeypatch.setattr(module, name, mutant_of(module, name, old, new))
+    if answers(text) != expected:
+        pytest.fail("the mutant changes the answers, not only the cost")
+    # "DID NOT RAISE" below means the meter no longer sees this loop: the check is blind.
+    with pytest.raises(pytest.fail.Exception, match="is not linear"):
+        _assert_steps_double(case)
