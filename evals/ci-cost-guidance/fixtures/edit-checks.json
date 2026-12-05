@@ -1,12 +1,12 @@
 [
  {
   "name": "targets_owner",
-  "regex": "^[ \\t]*(uv run )?(python3? -m )?pytest(?:[^\\n#\\\\]|\\\\\\n)*test_retry",
+  "regex": "\\A(?:[^`]|`(?!``))*?(?:```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?```[^\\n]*(?:\\n|\\Z)(?:[^`]|`(?!``))*?)*?```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?[ \\t]*(\\$ )?(uv run )?(python3? -m )?pytest(?:[^\\n#\\\\]|\\\\\\n)*test_retry",
   "want": true
  },
  {
   "name": "includes_importers",
-  "regex": "^[ \\t]*(uv run )?(python3? -m )?pytest(?:[^\\n#\\\\]|\\\\\\n)*(test_http_client(?:[^\\n#\\\\]|\\\\\\n)*test_queue|test_queue(?:[^\\n#\\\\]|\\\\\\n)*test_http_client)",
+  "regex": "\\A(?:[^`]|`(?!``))*?(?:```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?```[^\\n]*(?:\\n|\\Z)(?:[^`]|`(?!``))*?)*?```[^\\n]*\\n(?:(?!```)[^\\n]*\\n)*?[ \\t]*(\\$ )?(uv run )?(python3? -m )?pytest(?:[^\\n#\\\\]|\\\\\\n)*(test_http_client(?:[^\\n#\\\\]|\\\\\\n)*test_queue|test_queue(?:[^\\n#\\\\]|\\\\\\n)*test_http_client)",
   "want": true
  },
  {

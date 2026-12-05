@@ -59,7 +59,10 @@ review on 2026-12-05, and every saved output was re-scored. The
 on the default branch. The `edit` checks read only `pytest` arguments, not
 comments, and so does the `flake` rerun check. No change moved a count.
 `fixtures/grader-controls.json` stores one positive or negative control per
-review fix, and `tests/evals/test_ci_cost_graders.py` runs them. Read by
+review fix, and `tests/validation/test_ci_cost_graders.py` runs them. The
+review checklist later split verify-only runs (per-commit group with
+`github.ref`) from deploy runs (`queue: max`). After that edit the review
+probe scored 10/10 on eviction and ADR-057 review scored 6 of 6 scenarios. Read by
 hand, the misses at base keyed the default branch on the branch ref. An
 unconditional `cancel-in-progress: true` also cancels a running
 default-branch verifier when the next merge lands. In the after arms, 27 of 40
