@@ -6,7 +6,7 @@
  },
  {
   "name": "cancel_scoped_not_main",
-  "regex": "cancel-in-progress:\\s*\\$\\{\\{[^}]*(pull_request|refs/heads/main|github\\.ref\\s*!=)",
+  "regex": "cancel-in-progress:\\s*\\$\\{\\{[^}]*(pull_request|refs/heads/main|github\\.ref(_name)?\\s*!=)",
   "want": true
  },
  {

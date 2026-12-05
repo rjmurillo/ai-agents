@@ -67,7 +67,7 @@
       "no_trigger_paths": 10,
       "timeout": 10,
       "permissions": 10,
-      "main_per_commit": 10,
+      "main_per_commit": 8,
       "pr_shared_group": 10
     }
   },

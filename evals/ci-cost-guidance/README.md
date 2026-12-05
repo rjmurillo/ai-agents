@@ -36,19 +36,35 @@ cd "$(mktemp -d)" && CLAUDEX_MODEL=claude-haiku-5-5 CLAUDEX_EFFORT=low \
 
 | Behavior | Sonnet 5.5 base | Haiku 5.5 base | Sonnet 5.5 after | Haiku 5.5 after |
 |---|---|---|---|---|
-| Cue-free CI workflow: default-branch runs get a per-commit group or `queue: max` | 0/10 | 0/10 | 10/10 | 10/10 |
+| Cue-free CI workflow: default-branch runs get a per-commit group or `queue: max` | 0/10 | 0/10 | 10/10 | 8/10 |
 | Cue-free CI workflow: no unconditional `cancel-in-progress: true` | 0/10 | 8/10 | 10/10 | 10/10 |
 | Cued CI workflow: per-commit default-branch group | 0/10 | 1/10 | 10/10 | 10/10 |
-| PR runs still share one group per PR (control) | 10/10 | 10/10 | 10/10 | 10/10 |
+| PR runs still share one group per PR or ref (control) | 10/10 | 10/10 | 10/10 | 10/10 |
 | Review flags pending-run eviction on a branch-keyed group | 7/10 | not run | 10/10 | not run |
-| ADR-057 devops scenarios (7) | 100% | not run | 100% | not run |
-| ADR-057 review devops scenarios (6) | 100% | not run | 100% | not run |
+| Review suggests a blobless checkout for a diff-only job | 0/10 | not run | 0/10 | not run |
+| ADR-057 devops scenarios (7 x 3 runs) | 21/21 | not run | 21/21 | not run |
+| ADR-057 review devops scenarios (6 x 3 runs) | 17/18 (RC3 2/3, flaky) | not run | 18/18 | not run |
 
 The cued task names the push rate, the required job, and the lockfile. The
-cue-free task gives none of these. On the cue-free task, Sonnet wrote
-`group: <workflow>-<ref>` with `cancel-in-progress: true` in all 10 base runs.
-That cancels a running default-branch verifier when the next merge lands. In
-39 of 40 after runs the model copied the shipped snippet verbatim.
+cue-free task gives none of these. The "base" arm uses the shipped prompt at
+`origin/main`. The `none-author` and `haiku-none-author` rows in
+`results/probe-summary.json` use no system prompt. They score 0/10 and 3/10 on
+the per-commit check, which shows that the prompt at base does not teach it.
+
+The per-commit check accepts `github.sha`, `run_id`, or `queue: max`. Read by
+hand, the misses at base keyed the default branch on the branch ref. An
+unconditional `cancel-in-progress: true` also cancels a running
+default-branch verifier when the next merge lands. In the after arms, 32 of 40
+outputs copied the shipped `group:` line verbatim (read by hand, raw outputs
+not committed). The 2 Haiku misses dropped the per-commit term.
+
+A longer snippet, which also keyed PRs on the PR number, scored 7/10 (Sonnet)
+and 4/10 (Haiku) on the cue-free task. Models shortened it back to the unsafe
+form. The shipped snippet uses one conditional for that reason.
+
+Blobless checkout scored 0/10 at base and after. The change adds no blobless
+guidance. OpenClaw reports no isolated saving for it, so the measured value is
+unknown.
 
 ### Behaviors with no gap at base: no guidance added
 
