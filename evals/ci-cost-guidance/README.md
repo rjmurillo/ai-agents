@@ -18,16 +18,18 @@ key was used.
    `claude-sonnet-5-5`, 3 runs per scenario, base against working copy.
    Results are in `results/adr057-*.json`. The scenario files were committed
    before any prompt edit.
-2. **Open-ended generation probes.** `probe.py` runs `claudex -p` with the
+2. **Open-ended generation probes.** Each run is one `claudex` call with the
    target prompt as the system prompt, no tools, an empty working directory,
-   low effort, and n=10. It grades each output with the regex checks in
-   `fixtures/*-checks.json`. Counts are in `results/probe-summary.json`.
+   and low effort. There are n=10 runs per arm. A run passes a check when
+   `re.search(regex, output, re.I | re.S | re.M)` matches as the check's
+   `want` field says. The checks are in `fixtures/*-checks.json`, and the
+   counts are in `results/probe-summary.json`. One run:
 
 ```bash
-PROBE_MODEL=claude-haiku-5-5 python3 evals/ci-cost-guidance/probe.py \
-  haiku-cuefree-after src/claude/agents/devops.md \
-  evals/ci-cost-guidance/fixtures/cuefree.txt \
-  evals/ci-cost-guidance/fixtures/author-checks.json 10
+cd "$(mktemp -d)" && CLAUDEX_MODEL=claude-haiku-5-5 CLAUDEX_EFFORT=low \
+  claudex -p --tools "" --setting-sources "" --no-session-persistence \
+  --system-prompt "$(cat "$REPO/src/claude/agents/devops.md")" \
+  "$(cat "$REPO/evals/ci-cost-guidance/fixtures/cuefree.txt")"
 ```
 
 ## Results
@@ -78,7 +80,3 @@ miss was a grader false positive, read by hand:
 - The platform fact (one pending run per group, `queue: max`) was checked
   against GitHub's "Control the concurrency of workflows and jobs" page on
   2026-12-04.
-- The guidance lives in the devops partial, which renders every shipped devops
-  agent. `templates/agents/devops.shared.md` and the `docs/agent-catalog.md` it
-  feeds do not carry it, because the NL structural debt ratchet refuses a
-  second copy of the block.
