@@ -86,7 +86,7 @@ Reference files: [`world-model-diagnostic.md`](../../src/claude/skills/work-oper
 
 ## World-model diagnostic
 
-The diagnostic lives in `references/world-model-diagnostic.md`, which the skill reads in full when you ask for a paradigm audit. The five-layer interview above and the diagnostic are separate procedures.
+When you ask to run the world model diagnostic, the skill reads `references/world-model-diagnostic.md` in full and follows that procedure. Ask for an operating model interview to start the five-layer interview above.
 
 ### What you get from the diagnostic
 
