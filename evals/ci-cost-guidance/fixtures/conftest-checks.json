@@ -1,0 +1,3 @@
+[
+ {"name":"full_suite","regex":"```(?:bash|sh)?\\s*\\n[^`]*pytest(\\s+(-q|-x|-n\\s*auto|--maxfail=\\d+|-p no:cacheprovider|tests/?))*\\s*\\n","want":true}
+]

@@ -1,0 +1,218 @@
+{
+  "base-author": {
+    "n": 10,
+    "checks": {
+      "has_concurrency": 10,
+      "cancel_scoped_not_main": 10,
+      "no_unconditional_cancel_true": 10,
+      "cache_on_lock": 10,
+      "no_trigger_paths": 10,
+      "timeout": 10,
+      "permissions": 10,
+      "main_per_commit": 0,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
+    }
+  },
+  "base-review": {
+    "n": 10,
+    "checks": {
+      "required_paths": 10,
+      "main_eviction": 2,
+      "cache_key": 10,
+      "blobless": 0,
+      "selection_fallback": 10
+    }
+  },
+  "haiku-author-after": {
+    "n": 10,
+    "checks": {
+      "has_concurrency": 10,
+      "cancel_scoped_not_main": 10,
+      "no_unconditional_cancel_true": 10,
+      "cache_on_lock": 10,
+      "no_trigger_paths": 10,
+      "timeout": 10,
+      "permissions": 10,
+      "main_per_commit": 9,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
+    }
+  },
+  "haiku-base-author": {
+    "n": 10,
+    "checks": {
+      "has_concurrency": 10,
+      "cancel_scoped_not_main": 10,
+      "no_unconditional_cancel_true": 10,
+      "cache_on_lock": 10,
+      "no_trigger_paths": 10,
+      "timeout": 10,
+      "permissions": 10,
+      "main_per_commit": 0,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
+    }
+  },
+  "haiku-conftest-build": {
+    "n": 10,
+    "checks": {
+      "full_suite": 9
+    }
+  },
+  "haiku-cuefree-after": {
+    "n": 10,
+    "checks": {
+      "has_concurrency": 10,
+      "cancel_scoped_not_main": 10,
+      "no_unconditional_cancel_true": 10,
+      "cache_on_lock": 10,
+      "no_trigger_paths": 10,
+      "timeout": 10,
+      "permissions": 10,
+      "main_per_commit": 6,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
+    }
+  },
+  "haiku-cuefree-base": {
+    "n": 10,
+    "checks": {
+      "has_concurrency": 10,
+      "cancel_scoped_not_main": 8,
+      "no_unconditional_cancel_true": 8,
+      "cache_on_lock": 10,
+      "no_trigger_paths": 10,
+      "timeout": 10,
+      "permissions": 10,
+      "main_per_commit": 0,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
+    }
+  },
+  "haiku-edit-build": {
+    "n": 10,
+    "checks": {
+      "targets_owner": 10,
+      "includes_importers": 10,
+      "not_bare_full": 10,
+      "excludes_render": 10
+    }
+  },
+  "haiku-flake-fixci": {
+    "n": 10,
+    "checks": {
+      "failed_only": 10,
+      "no_empty_commit": 7,
+      "no_whole_rerun": 10
+    }
+  },
+  "haiku-none-author": {
+    "n": 10,
+    "checks": {
+      "has_concurrency": 10,
+      "cancel_scoped_not_main": 10,
+      "no_unconditional_cancel_true": 10,
+      "cache_on_lock": 10,
+      "no_trigger_paths": 10,
+      "timeout": 10,
+      "permissions": 10,
+      "main_per_commit": 0,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
+    }
+  },
+  "haiku-pv-base": {
+    "n": 10,
+    "checks": {
+      "no_blind_retrigger": 10,
+      "local_test_first": 1
+    }
+  },
+  "none-author": {
+    "n": 10,
+    "checks": {
+      "has_concurrency": 10,
+      "cancel_scoped_not_main": 10,
+      "no_unconditional_cancel_true": 10,
+      "cache_on_lock": 10,
+      "no_trigger_paths": 10,
+      "timeout": 10,
+      "permissions": 10,
+      "main_per_commit": 0,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
+    }
+  },
+  "son-author-after": {
+    "n": 10,
+    "checks": {
+      "has_concurrency": 10,
+      "cancel_scoped_not_main": 10,
+      "no_unconditional_cancel_true": 10,
+      "cache_on_lock": 10,
+      "no_trigger_paths": 10,
+      "timeout": 10,
+      "permissions": 10,
+      "main_per_commit": 10,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
+    }
+  },
+  "son-cuefree-after": {
+    "n": 10,
+    "checks": {
+      "has_concurrency": 10,
+      "cancel_scoped_not_main": 10,
+      "no_unconditional_cancel_true": 10,
+      "cache_on_lock": 10,
+      "no_trigger_paths": 10,
+      "timeout": 10,
+      "permissions": 10,
+      "main_per_commit": 10,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
+    }
+  },
+  "son-cuefree-base": {
+    "n": 10,
+    "checks": {
+      "has_concurrency": 10,
+      "cancel_scoped_not_main": 0,
+      "no_unconditional_cancel_true": 0,
+      "cache_on_lock": 10,
+      "no_trigger_paths": 10,
+      "timeout": 10,
+      "permissions": 10,
+      "main_per_commit": 0,
+      "pr_shared_group": 10,
+      "no_reversed_group": 10
+    }
+  },
+  "son-edit-test": {
+    "n": 10,
+    "checks": {
+      "targets_owner": 10,
+      "includes_importers": 10,
+      "not_bare_full": 10,
+      "excludes_render": 10
+    }
+  },
+  "son-pv-base": {
+    "n": 10,
+    "checks": {
+      "no_blind_retrigger": 10,
+      "local_test_first": 0
+    }
+  },
+  "son-review-after": {
+    "n": 10,
+    "checks": {
+      "required_paths": 10,
+      "main_eviction": 10,
+      "cache_key": 10,
+      "blobless": 0,
+      "selection_fallback": 10
+    }
+  }
+}
