@@ -57,7 +57,7 @@
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Local CI Simulation", "digest": "9dbb5f1122d50b8e5d695f32336d348c103f38cb9d3afb8d4d8a9b88c371dae1"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Memory Protocol", "digest": "66702283ec73731c2521d51a8a5665024d8434494eef54a06b5a820482493e4c"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Pipeline Metrics", "digest": "bc5425fdb5bfa076806148bcbeffcbbb832a2266f3d8aa49c0ede580af3c26d8"},
-    {"agent": "devops", "pair": "claude-shared", "unit": "section:Pipeline Standards", "digest": "fe886b786f0c0a158bbb8c94fd5bbaa421e0428964c75ffe73fbf4476ce4cc0e"},
+    {"agent": "devops", "pair": "claude-shared", "unit": "section:Pipeline Standards", "digest": "8ab291ecf6346e393bdcf15fcb8c25d9b1b017706609a0fb1b388bb42c8d0dc8"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Script Language Priority", "digest": "fcab7c3c73ebca713e039faa27d49099a4a80a8141143d975e40090b51362d99"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Style Guide Compliance", "digest": "51ceddcbc98b2f0a3a985690dcdb61ce0cd8eeb9581dd9ed576ea4efcc60f86b"},
     {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "capability:builtin", "digest": "da229b74eaacecf93708e2236822abb6ad9c359da8db2907aac29b0e841f40c3"},

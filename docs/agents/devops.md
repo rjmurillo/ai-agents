@@ -57,6 +57,7 @@ Pipeline standards the agent follows:
 - Pin actions to a commit SHA with the version in a trailing comment.
 - Use composite actions for reuse and matrix builds for multi-targeting.
 - Cache dependencies and use job outputs for cross-job communication.
+- Key the concurrency group on what a later run makes redundant. Use one group per PR and cancel superseded runs. Use one group per commit for default-branch runs that verify a merge, because a group holds one pending run and a new run cancels it. Use `queue: max` for runs that must all finish in order.
 - For .NET CI builds, set `/p:ContinuousIntegrationBuild=true`, `/p:UseSharedCompilation=false`, `/m:1`, and `/nodeReuse:false`.
 - Run tests with filters that exclude `localOnly`, `Benchmark`, `SOAP`, `REST`, and `IntegrationTests` categories.
 

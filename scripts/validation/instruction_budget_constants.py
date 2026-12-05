@@ -66,6 +66,36 @@ FIXTURE_CEILINGS_BYTES: dict[str, int] = {
     "F6": 94_700,
 }
 
+# Per-agent file ceilings for `instruction_bytes_agents` (spawn cost). Each value
+# is the bytes of one shipped agent file under `src/claude/agents`, the part of a
+# subagent spawn that no fixture ceiling sees unless a fixture routes to that agent.
+# Seeded 200 to 300 bytes above the size measured on 2026-12-04, then rounded up
+# to the next 100. Lower a ceiling when an agent shrinks; never raise one without
+# recording why in the same change. `test_instruction_ceiling_ratchet.py` blocks
+# a raise against origin/main. A new agent needs an entry, and a removed agent
+# needs its entry removed: `instruction_bytes --ci` fails on either gap.
+AGENT_CEILINGS_BYTES: dict[str, int] = {
+    "analyst": 16_400,
+    "architect": 27_100,
+    "code-reviewer": 8_200,
+    "code-simplifier": 6_400,
+    "comment-analyzer": 7_200,
+    "critic": 20_800,
+    "devops": 17_000,
+    "high-level-advisor": 10_900,
+    "implementer": 42_700,
+    "independent-thinker": 12_000,
+    "merge-resolver": 14_100,
+    "orchestrator": 30_000,
+    "pr-test-analyzer": 7_200,
+    "qa": 30_100,
+    "retrospective": 21_200,
+    "roadmap": 7_100,
+    "security": 31_300,
+    "silent-failure-hunter": 11_900,
+    "type-design-analyzer": 5_600,
+}
+
 # Minimum headroom a pull request may leave on a fixture it grew (issue #6480).
 # Headroom is `FIXTURE_CEILINGS_BYTES[id]` minus the fixture's activated bytes.
 # Each PR passes against its own base, so two green PRs can merge into a union

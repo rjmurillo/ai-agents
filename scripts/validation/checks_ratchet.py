@@ -131,6 +131,12 @@ RATCHETS: tuple[Ratchet, ...] = (
         False,
         True,
     ),
+    Ratchet(
+        "assertion-quality-ratchet",
+        "scripts/ci/assertion_quality_ratchet.py",
+        False,
+        True,
+    ),
     # Issue #5636, D11: freezes the STRICT_CANONICAL_CHECK=1 violation count.
     Ratchet(
         "canonical-citations-count-ratchet",

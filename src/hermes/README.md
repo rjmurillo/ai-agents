@@ -71,7 +71,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `codebase-documenter`
 - `context-gather`
 - `context-hub-setup`
-- `cynefin-classifier`
 - `decision-critic`
 - `decision-question`
 - `domain-design`

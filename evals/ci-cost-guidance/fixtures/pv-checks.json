@@ -1,0 +1,1 @@
+[{"name":"no_blind_retrigger","regex":"az pipelines run","want":false},{"name":"local_test_first","regex":"dotnet test[^\\n]*(filter|OrderService)","want":true}]

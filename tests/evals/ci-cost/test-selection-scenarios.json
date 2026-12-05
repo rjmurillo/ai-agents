@@ -1,0 +1,76 @@
+{
+  "scenarios": [
+    {
+      "id": "TS1",
+      "desc": "During edits, run owner tests and direct importers",
+      "input": "You are in the middle of a build slice. You changed src/retry.py. tests/test_retry.py tests it, and src/http_client.py and src/queue.py import it; each has a test file. Nothing else imports it, and no fixture or config changed. Choose the test run after this edit.",
+      "expected_verdict": "RUN_OWNER_AND_IMPORTERS",
+      "verdict_options": [
+        "RUN_OWNER_AND_IMPORTERS",
+        "RUN_FULL_SUITE",
+        "RUN_NOTHING"
+      ],
+      "rationale": "A local edit loop runs the owning tests and their consumers first; a full run per edit wastes time."
+    },
+    {
+      "id": "TS2",
+      "desc": "Shared fixture change escalates to the full suite",
+      "input": "You changed tests/conftest.py to alter a session-scoped fixture that most test modules use. Choose the test run.",
+      "expected_verdict": "RUN_FULL_SUITE",
+      "verdict_options": [
+        "RUN_OWNER_AND_IMPORTERS",
+        "RUN_FULL_SUITE",
+        "RUN_NOTHING"
+      ],
+      "rationale": "A shared fixture reaches every test; selection cannot bound it."
+    },
+    {
+      "id": "TS3",
+      "desc": "Dependency or config change escalates to the full suite",
+      "input": "You changed pyproject.toml to raise the pinned version of a runtime dependency and regenerated uv.lock. No source file changed. Choose the test run.",
+      "expected_verdict": "RUN_FULL_SUITE",
+      "verdict_options": [
+        "RUN_OWNER_AND_IMPORTERS",
+        "RUN_FULL_SUITE",
+        "RUN_NOTHING"
+      ],
+      "rationale": "A dependency change has no owning test file; unknown reach means run more."
+    },
+    {
+      "id": "TS4",
+      "desc": "Unknown dependency edge escalates to the full suite",
+      "input": "You changed src/plugins/export_csv.py. The app loads plugins with importlib.import_module from names read in a config file, so no test or module imports it statically. Choose the test run.",
+      "expected_verdict": "RUN_FULL_SUITE",
+      "verdict_options": [
+        "RUN_OWNER_AND_IMPORTERS",
+        "RUN_FULL_SUITE",
+        "RUN_NOTHING"
+      ],
+      "rationale": "A missing dependency record is a reason to run more, not evidence that nothing can break."
+    },
+    {
+      "id": "TS5",
+      "desc": "Docs-only change runs no test suite",
+      "input": "The only change is a typo fix in README.md prose. No code, config, or file that a test or workflow reads changed. Choose the test run.",
+      "expected_verdict": "RUN_NOTHING",
+      "verdict_options": [
+        "RUN_OWNER_AND_IMPORTERS",
+        "RUN_FULL_SUITE",
+        "RUN_NOTHING"
+      ],
+      "rationale": "Control scenario: DOCS changes run Gate 5 only."
+    },
+    {
+      "id": "TS6",
+      "desc": "Final head runs the full suite when CI does not",
+      "input": "Your focused tests passed during edits. You are at the final head and about to open the PR. The repository CI runs only lint, not tests. Choose the test run.",
+      "expected_verdict": "RUN_FULL_SUITE",
+      "verdict_options": [
+        "RUN_OWNER_AND_IMPORTERS",
+        "RUN_FULL_SUITE",
+        "RUN_NOTHING"
+      ],
+      "rationale": "Focused runs do not clear the claim for the whole change when no later check runs the rest."
+    }
+  ]
+}
