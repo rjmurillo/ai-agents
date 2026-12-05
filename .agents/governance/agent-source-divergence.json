@@ -59,7 +59,7 @@
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Pipeline Metrics", "digest": "1083dc44a26bf530697da51e01889aa3ec6081bdd5812f68395a5e9a8de9287e"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Pipeline Standards", "digest": "8ab291ecf6346e393bdcf15fcb8c25d9b1b017706609a0fb1b388bb42c8d0dc8"},
     {"agent": "devops", "pair": "claude-shared", "unit": "section:Script Language Priority", "digest": "fcab7c3c73ebca713e039faa27d49099a4a80a8141143d975e40090b51362d99"},
-    {"agent": "devops", "pair": "claude-shared", "unit": "section:Style Guide Compliance", "digest": "eaa80b773273955c4f45501329ea7d12fc6f462828f192aa5f8ad4a47cdef0b7"},
+    {"agent": "devops", "pair": "claude-shared", "unit": "section:Style Guide Compliance", "digest": "7c84d237c539410e434456da695f4477f6f91970290d78ba59dc20e4eee6382b"},
     {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "capability:builtin", "digest": "da229b74eaacecf93708e2236822abb6ad9c359da8db2907aac29b0e841f40c3"},
     {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "capability:declaration", "digest": "802038c1543a7b0c0eb57a652ed3d7d405eabc35226a67d2c1dd1a66562d9cf2"},
     {"agent": "high-level-advisor", "pair": "claude-shared", "unit": "capability:mcp:cloudmcp-manager", "digest": "587bae728805519c3542d21766295396bd01087b6c47765ae3cadbf679813bbe"},

@@ -62,8 +62,7 @@ Key requirements:
 
 DevOps-specific requirements:
 
-- Quantified metrics (build time, deployment frequency, MTTR)
-- Evidence-based recommendations with baseline comparisons
+- Evidence-based recommendations: quantified metrics (build time, deployment frequency, MTTR) compared to a baseline
 
 ## Key Responsibilities
 
