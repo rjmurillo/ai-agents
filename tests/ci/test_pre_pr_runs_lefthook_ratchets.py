@@ -94,6 +94,12 @@ _EXPECTED_RATCHETS = (
         True,
     ),
     (
+        "assertion-quality-ratchet",
+        "scripts/ci/assertion_quality_ratchet.py",
+        False,
+        True,
+    ),
+    (
         "canonical-citations-count-ratchet",
         "scripts/ci/canonical_citations_count_ratchet.py",
         False,

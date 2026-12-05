@@ -43,23 +43,3 @@ class TestMain:
         # Quick mode should skip path normalization, planning, agent drift, yaml style
         result = main(["--quick"])
         assert result == 0
-
-    @patch(
-        "pre_pr_sequence._SEQUENCE",
-        new_callable=sequence_with_passing_corpus_gates,
-    )
-    @patch("subprocess.Popen", new=RunBackedPopen)
-    @patch("subprocess.run")
-    @patch("shutil.which")
-    def test_all_pass_returns_zero(
-        self,
-        mock_which: Any,
-        mock_run: Any,
-        _mock_sequence: Any,
-    ) -> None:
-        mock_run.side_effect = healthy_git_run
-        mock_which.return_value = "/usr/bin/tool"
-
-        # All external tools pass
-        result = main(["--quick"])
-        assert result == 0

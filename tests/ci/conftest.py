@@ -80,12 +80,25 @@ def _bulk_cancel_default_manifest_path(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 @pytest.fixture
+def _stub_assertion_quality_count() -> Iterator[None]:
+    """Return one zero rule count from the assertion quality counter.
+
+    Merge-tree fixture repos carry no ``tests/`` modules. The real scanner
+    reads an empty listing as a failed scan (exit 3), so a test that measures
+    another ratchet in such a repo stubs this counter.
+    """
+    with patch("scripts.ci.assertion_quality_ratchet.current_count", return_value={"example": 0}):
+        yield
+
+
+@pytest.fixture
 def _zero_non_target_aggregate_counts() -> Iterator[None]:
     """Return zero from auxiliary counters only for tests that opt in."""
     with (
         patch("scripts.ci.memory_index_count_ratchet.current_count", return_value=0),
         patch("scripts.ci.cli_exit_contract_ratchet.current_count", return_value=0),
         patch("scripts.ci.anti_slop_ratchet.current_count", return_value={"example": 0}),
+        patch("scripts.ci.assertion_quality_ratchet.current_count", return_value={"example": 0}),
     ):
         yield
 

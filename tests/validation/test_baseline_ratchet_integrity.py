@@ -78,6 +78,8 @@ class TestResolveBaselinePathSentinel:
         assert result is None
 
     def test_absolute_outside_root_returns_none(self, tmp_path: Path) -> None:
+        # The dead reject_outside_root=False branch was removed (#4242).
+        # Any outside-root path returns None.
         root = tmp_path / "repo"
         root.mkdir()
         outside = tmp_path / "other.json"
@@ -100,16 +102,6 @@ class TestResolveBaselinePathSentinel:
         root.mkdir()
         result = common.resolve_baseline_path(root, None, "my_baseline.json")
         assert result == root / "scripts" / "validation" / "my_baseline.json"
-
-    def test_outside_root_always_returns_none(self, tmp_path: Path) -> None:
-        # The dead reject_outside_root=False branch was removed (#4242).
-        # Any outside-root path returns None.
-        root = tmp_path / "repo"
-        root.mkdir()
-        outside = tmp_path / "other.json"
-        outside.write_text("{}")
-        result = common.resolve_baseline_path(root, outside, "default.json")
-        assert result is None
 
 
 # ---------------------------------------------------------------------------
