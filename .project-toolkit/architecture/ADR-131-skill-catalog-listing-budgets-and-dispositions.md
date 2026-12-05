@@ -13,9 +13,7 @@ review-by: 2027-03-01
 
 ## Status
 
-Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01, after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5. The next review is due by 2027-03-01 (`review-by`).
-
-Amendment 2026-12-04: the owner reversed the retire of `windows-image-updater` and `pipeline-validator` after its RoutingEval failed. Both skills are keep. Decisions 4 to 7 and the sections after them state the current record; the Amendment 2026-12-04 section states the change and its evidence.
+Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01, after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5. The next review is due by 2027-03-01 (`review-by`). Amendment 2026-12-04: the owner reversed the retire of `windows-image-updater` and `pipeline-validator` after its RoutingEval failed. Both skills are keep. Decisions 4 to 7 and the sections after them state the current record; the Amendment 2026-12-04 section states the change and its evidence.
 
 ## Context
 

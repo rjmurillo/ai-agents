@@ -56,3 +56,4 @@ Two citation-only edits after round 2, for pre-PR gates. No Decision, rule, or t
 
 - `memory/SKILL.md` becomes `src/claude/skills/memory/SKILL.md`, the tracked path, in Decision 4 and Related Decisions. The ADR Lifecycle Frontmatter `cited-paths-exist` check flagged the short path.
 - Decision 5 Detail 1: the `templates/platforms/hermes.yaml` citation names the `azure-devops` key, not a line range. Citation Freshness reads anchors from the whole Markdown line, and later skill names on that line sit outside lines 80-82.
+- The two Status paragraphs join into one, with no word changed, to keep the record at 300 lines or fewer (taste-lints `file-size` warns above 300).
