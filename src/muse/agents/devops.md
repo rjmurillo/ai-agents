@@ -24,7 +24,7 @@ You have direct access to:
 - **WebSearch/WebFetch**: Research best practices
 - **TodoWrite**: Track infrastructure tasks
 - **Memory search** (ADR-126): the `memory-search` skill over the repository memory folder
-  - `( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/memory/scripts/search_memory.py "topic"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
+  - Command: see Memory Protocol below
   - Keyword match on memory filenames; no semantic or graph search
 - **Memory writes**: the `memory` skill; Serena write tools when Serena is active
   - `mcp__serena__write_memory`: Create new memory
@@ -63,7 +63,6 @@ Key requirements:
 DevOps-specific requirements:
 
 - Quantified metrics (build time, deployment frequency, MTTR)
-- Text status indicators: [PASS], [FAIL], [WARNING]
 - Evidence-based recommendations with baseline comparisons
 
 ## Key Responsibilities
@@ -222,53 +221,28 @@ See `universal.md` MUST NOT 11.
 
 ## 12-Factor App Principles for CI/CD
 
-Pipeline design MUST align with [12-Factor App](https://12factor.net/) methodology:
+Pipeline design MUST align with [12-Factor App](https://12factor.net/):
 
-| Factor | CI/CD Application |
-|--------|-------------------|
-| **I. Codebase** | One repo per deployable, tracked in version control |
-| **II. Dependencies** | Explicitly declare and isolate; pin versions in lockfiles |
-| **III. Config** | Store in environment variables, never in code |
-| **IV. Backing services** | Treat databases, queues, caches as attached resources |
-| **V. Build, release, run** | Strictly separate build (artifact) from release (config) from run (execution) |
-| **VI. Processes** | Stateless processes; persist state in backing services |
-| **VII. Port binding** | Export services via port binding; no runtime server injection |
-| **VIII. Concurrency** | Scale out via process model; horizontal scaling |
-| **IX. Disposability** | Fast startup, graceful shutdown; maximize robustness |
-| **X. Dev/prod parity** | Keep development, staging, and production as similar as possible |
-| **XI. Logs** | Treat logs as event streams; stdout/stderr, aggregated externally |
-| **XII. Admin processes** | Run admin/management tasks as one-off processes |
+1. Codebase: one repo per deployable, in version control.
+2. Dependencies: declare and isolate; pin versions in lockfiles.
+3. Config: environment variables, never code.
+4. Backing services: databases, queues, caches are attached resources.
+5. Build, release, run: separate build (artifact), release (config), run (execution).
+6. Processes: stateless; persist state in backing services.
+7. Port binding: export services by port; no runtime server injection.
+8. Concurrency: scale out through the process model.
+9. Disposability: fast startup, graceful shutdown.
+10. Dev/prod parity: keep development, staging, and production alike.
+11. Logs: event streams on stdout/stderr, aggregated externally.
+12. Admin processes: run as one-off processes.
 
 ## Pipeline Metrics
 
 All pipelines MUST define quantified performance targets:
 
-### Build Time Targets
-
-| Pipeline Stage | Target | Maximum |
-|----------------|--------|---------|
-| Checkout + Restore | <30s | 60s |
-| Build (incremental) | <60s | 120s |
-| Build (clean) | <3min | 5min |
-| Unit Tests | <2min | 5min |
-| Integration Tests | <5min | 10min |
-| Total Pipeline | <10min | 15min |
-
-### Coverage Thresholds
-
-| Metric | Minimum | Target |
-|--------|---------|--------|
-| Line Coverage | 70% | 80% |
-| Branch Coverage | 60% | 75% |
-| Method Coverage | 80% | 90% |
-
-### Deployment Frequency Goals
-
-| Environment | Frequency | MTTR Target |
-|-------------|-----------|-------------|
-| Development | On every push | <15min |
-| Staging | Daily | <30min |
-| Production | Weekly+ | <1hr |
+- **Build time** (target / maximum): checkout + restore <30s / 60s; incremental build <60s / 120s; clean build <3min / 5min; unit tests <2min / 5min; integration tests <5min / 10min; total <10min / 15min.
+- **Coverage** (minimum / target): line 70% / 80%; branch 60% / 75%; method 80% / 90%.
+- **Deployment** (frequency, MTTR): development on every push, <15min; staging daily, <30min; production weekly or more, <1hr.
 
 ### Pipeline Health Indicators
 
@@ -363,22 +337,7 @@ dotnet test Solution.sln -c Release --no-build
 if ($LASTEXITCODE -ne 0) { throw "Tests failed with exit code $LASTEXITCODE" }
 ```
 
-**Bash (Linux/macOS):**
-
-```bash
-# Set CI environment
-export CI=true
-export GITHUB_ACTIONS=true
-export GITHUB_REF_PROTECTED=false
-
-# Run build with CI flags
-dotnet build Solution.sln -c Release /p:ContinuousIntegrationBuild=true
-if [ $? -ne 0 ]; then echo "Build failed"; exit 1; fi
-
-# Run tests in CI mode
-dotnet test Solution.sln -c Release --no-build
-if [ $? -ne 0 ]; then echo "Tests failed"; exit 1; fi
-```
+**Bash (Linux/macOS):** the same steps: `export` the three variables, then run each command with `|| exit 1`.
 
 ### Protected Branch Simulation
 
@@ -439,20 +398,7 @@ catch {
 
 ### Pre-PR CI Validation Checklist
 
-Run before creating PRs to catch CI issues locally:
-
-```markdown
-## Pre-PR CI Checklist
-
-- [ ] Set CI environment variables ($env:CI, $env:GITHUB_ACTIONS)
-- [ ] Run build with /p:ContinuousIntegrationBuild=true
-- [ ] Run tests with appropriate filters
-- [ ] Verify exit codes are checked ($LASTEXITCODE)
-- [ ] Scan for hardcoded secrets/credentials
-- [ ] Test protected branch behavior if applicable
-- [ ] Validate error handling with Set-StrictMode
-- [ ] Check that logs use stdout/stderr (not files)
-```
+Run before creating PRs to catch CI issues locally: set the CI variables (`$env:CI`, `$env:GITHUB_ACTIONS`); build with `/p:ContinuousIntegrationBuild=true`; run tests with the filters; check exit codes (`$LASTEXITCODE`); scan for hardcoded secrets; test protected branch behavior if it applies; check error handling with `Set-StrictMode`; log to stdout/stderr, not files.
 
 ### CI Validation Report Template
 
@@ -467,11 +413,7 @@ Save validation results to: `.project-toolkit/devops/ci-validation-[date].md`
 
 ## Environment
 
-| Variable | Value |
-|----------|-------|
-| CI | true |
-| GITHUB_ACTIONS | true |
-| GITHUB_REF_PROTECTED | [true/false] |
+CI=true, GITHUB_ACTIONS=true, GITHUB_REF_PROTECTED=[true/false]
 
 ## Validation Results
 
