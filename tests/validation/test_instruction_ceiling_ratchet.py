@@ -30,9 +30,12 @@ from pathlib import Path
 
 import pytest
 
+from tests.require_support import require
+
 CONSTANTS_PATH = "scripts/validation/instruction_budget_constants.py"
 CEILING_NAME = "DEFAULT_CEILINGS_BYTES"
 FIXTURE_CEILING_NAME = "FIXTURE_CEILINGS_BYTES"
+AGENT_CEILING_NAME = "AGENT_CEILINGS_BYTES"
 BASE_REF = "origin/main"
 
 
@@ -215,3 +218,33 @@ class TestTheShippedFixtureCeilingsDidNotRise:
         ceilings = extract_ceilings(head_source, FIXTURE_CEILING_NAME)
         assert set(ceilings) == {"F1", "F2", "F3", "F4", "F5", "F6"}
         assert all(v > 0 for v in ceilings.values())
+
+
+# Spawn cost: the per-agent file ceilings are a ratchet too.
+
+
+def test_no_agent_ceiling_rose_against_the_base_ref() -> None:
+    base_source = _base_source()
+    if base_source is None:
+        pytest.skip(f"{BASE_REF}:{CONSTANTS_PATH} is not available")
+    try:
+        base = extract_ceilings(base_source, AGENT_CEILING_NAME)
+    except ValueError:
+        pytest.skip(f"{AGENT_CEILING_NAME} does not exist at {BASE_REF} yet")
+    head_source = (_repo_root() / CONSTANTS_PATH).read_text(encoding="utf-8")
+    raised = find_raised_ceilings(base, extract_ceilings(head_source, AGENT_CEILING_NAME))
+    require(
+        not raised,
+        "An agent ceiling was raised: "
+        + ", ".join(f"{name} {was} -> {now}" for name, was, now in raised)
+        + f". {AGENT_CEILING_NAME} is a non-regression ratchet and may only fall. "
+        "Move reference material out of the agent file into a file it reads on "
+        "demand. If a raise is genuinely justified, say why in the commit body.",
+    )
+
+
+def test_the_shipped_agent_ceilings_parse() -> None:
+    head_source = (_repo_root() / CONSTANTS_PATH).read_text(encoding="utf-8")
+    ceilings = extract_ceilings(head_source, AGENT_CEILING_NAME)
+    require(ceilings, f"{AGENT_CEILING_NAME} is empty")
+    require(all(v > 0 for v in ceilings.values()), f"{AGENT_CEILING_NAME} has a zero")
