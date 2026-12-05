@@ -50,6 +50,7 @@ BEFORE_SEPARATOR = [
     (("-5",), "-5"),
     (("--allow-tools", "Write"), "--allow-tools"),
     (("--judge-model=--allow-tools=Bash",), "--allow-tools=Bash"),
+    (("--max", "1"), "'--max' is not a runner option written in full"),
 ]
 MODES = [["--agent", "qa"], ["--agent", "qa", "--probe"], ["--trust"]]
 

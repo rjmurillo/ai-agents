@@ -40,9 +40,11 @@ runner would send to the host, before or after `--`, outside an allowlist (`--ru
 value that starts with `-` (`evals/agents/run_args.py`). So a pass cannot widen the host tools,
 scaffold, or permissions.
 
-Write `--out` and `--dry-run` in full. The runner accepts a unique prefix of an option name, but
-this wrapper reads `--out`, `--dry-run`, and `--skill` by full name, so it refuses a prefix of
-these three (exit 2). It also refuses `--skill`, because it sets that ledger label.
+Write every runner option in full. The runner accepts a unique prefix of an option name, but
+this wrapper refuses one (exit 2): a prefix of `--out`, `--dry-run`, or `--skill`, which it reads
+by full name, gets a message that names the option, and any other prefix, such as `--max`, is
+refused as an argument the runner does not know. It also refuses `--skill`, because it sets that
+ledger label.
 """
 
 from __future__ import annotations

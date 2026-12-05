@@ -77,7 +77,10 @@ def host_flag_problem(rest: list[str]) -> str:
     """
     host, judges, unknown = forwarded(rest)
     if unknown:
-        return f"argument {unknown[0]!r} is no runner option; host flags go after --"
+        return (
+            f"argument {unknown[0]!r} is not a runner option written in full;"
+            " host flags go after --"
+        )
     for judge in judges:
         if judge.startswith("-"):
             return f"--judge-model value {judge!r} starts with '-'"
