@@ -86,14 +86,9 @@ def test_dedicated_legs_run_only_their_files() -> None:
     ]
 
 
-class _Item:
-    """The one attribute the module split reads from a collected item."""
-
-    def __init__(self, nodeid: str) -> None:
-        self.nodeid = nodeid
-
-    def __str__(self) -> str:
-        return self.nodeid
+def _homes(durations: dict[str, float]) -> dict[str, int]:
+    costs = module_split.recorded_module_costs(durations)
+    return module_split.assign_modules(costs, mod.SPLIT_COUNT)
 
 
 def test_adjacent_slow_tests_land_on_different_legs() -> None:
@@ -106,20 +101,15 @@ def test_adjacent_slow_tests_land_on_different_legs() -> None:
     slow = {"tests/ci/test_a.py::t": 180.0, "tests/ci/test_b.py::t": 116.0}
     slow["tests/ci/test_c.py::t"] = 71.0
     fast = {f"tests/z/test_{i:03}.py::t": 2.0 for i in range(400)}
-    durations = {**slow, **fast}
-    items = [_Item(node_id) for node_id in durations]
+    homes = _homes({**slow, **fast})
 
-    groups = module_split.split_by_module(mod.SPLIT_COUNT, items, durations)
+    slow_legs = {homes[module_split.module_of(node_id)] for node_id in slow}
+    loads = [0.0] * mod.SPLIT_COUNT
+    for module, cost in module_split.recorded_module_costs({**slow, **fast}).items():
+        loads[homes[module]] += cost
 
-    homes = {
-        index
-        for index, group in enumerate(groups)
-        for item in group.selected
-        if item.nodeid in slow
-    }
-    assert len(homes) == len(slow)
-    totals = [group.duration for group in groups]
-    assert max(totals) - min(totals) <= max(slow.values())
+    assert len(slow_legs) == len(slow)
+    assert max(loads) - min(loads) <= max(slow.values())
 
 
 def test_tests_that_share_a_module_stay_on_one_leg() -> None:
@@ -132,15 +122,11 @@ def test_tests_that_share_a_module_stay_on_one_leg() -> None:
     """
     shared = {f"tests/test_guard_diff.py::test_corpus_{name}": 14.0 for name in "abc"}
     fast = {f"tests/z/test_{i:03}.py::t": 2.0 for i in range(400)}
-    durations = {**shared, **fast}
-    items = [_Item(node_id) for node_id in durations]
+    homes = _homes({**shared, **fast})
 
-    groups = module_split.split_by_module(mod.SPLIT_COUNT, items, durations)
-
-    homes = {
-        index
-        for index, group in enumerate(groups)
-        for item in group.selected
-        if item.nodeid in shared
+    legs = {
+        module_split.leg_of(module_split.module_of(node_id), homes, mod.SPLIT_COUNT)
+        for node_id in shared
     }
-    assert len(homes) == 1
+
+    assert len(legs) == 1
