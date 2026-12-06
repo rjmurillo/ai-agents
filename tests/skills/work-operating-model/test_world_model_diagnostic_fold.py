@@ -18,7 +18,7 @@ from tests.require_support import require
 from tests.skills.fold_contract_support import frontmatter_description, read_text
 
 
-def _verify(condition: object, message: str = "requirement failed") -> None:
+def _verify(condition: bool, message: str = "requirement failed") -> None:
     """Fail the test with message unless condition is truthy.
 
     Args:
