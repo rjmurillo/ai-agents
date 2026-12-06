@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import time
-import tracemalloc
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +15,7 @@ import adr_shape
 import adr_write
 import pytest
 
+from tests.growth_meter import peak_bytes
 from tests.step_mutants import mutant_of
 
 if TYPE_CHECKING:
@@ -248,28 +248,6 @@ _FOOTER_BYTES_PER_CHAR = 10
 _FOOTER_BODY = "Body.\n\nBREAKING CHANGE: x\n\na " + "#b " * 400_000 + "!"
 
 
-def _peak_bytes(run: Callable[[], None]) -> int:
-    """Measure the most memory that ``run()`` holds at one time.
-
-    Under ``-X tracemalloc`` the reset clears the outer trace's peak. Tracing stays on.
-
-    Returns:
-        The peak, in bytes, of memory that Python allocated while ``run()`` ran.
-    """
-    started_here = not tracemalloc.is_tracing()
-    try:
-        if started_here:
-            tracemalloc.start()
-        tracemalloc.reset_peak()
-        base = tracemalloc.get_traced_memory()[0]
-        run()
-        peak = tracemalloc.get_traced_memory()[1] - base
-    finally:
-        if started_here and tracemalloc.is_tracing():
-            tracemalloc.stop()
-    return peak
-
-
 def _assert_flat_memory(breaking_change: Callable[[str, str], bool]) -> None:
     if breaking_change("feat: x", _FOOTER_BODY):
         pytest.fail("the footer line is not a breaking change, so this check measures another path")
@@ -277,7 +255,7 @@ def _assert_flat_memory(breaking_change: Callable[[str, str], bool]) -> None:
     def run() -> None:
         breaking_change("feat: x", _FOOTER_BODY)
 
-    peak = _peak_bytes(run)
+    peak = peak_bytes(run)
     limit = _FOOTER_BYTES_PER_CHAR * len(_FOOTER_BODY)
     assert peak <= limit, f"peak memory {peak} bytes for {len(_FOOTER_BODY)} characters"
 
