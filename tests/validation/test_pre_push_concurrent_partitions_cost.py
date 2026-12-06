@@ -54,8 +54,8 @@ _TIMEOUT_KILL = (
     "            proc.kill()\n"
 )
 _TIMEOUT_READ = (
-    "        stdout_raw, stderr_raw = proc.communicate()\n"
-    "        stdout = _timeout_text(error.stdout) or stdout_raw"
+    "        stdout_raw, stderr_raw, pipes_held = _drain_after_kill(proc)\n"
+    "        stdout = stdout_raw or _timeout_text(error.stdout)"
 )
 _TIMEOUT_ANCHOR = _TIMEOUT_KILL + _TIMEOUT_READ
 _STOP_ANCHOR = "            stop_all()\n"

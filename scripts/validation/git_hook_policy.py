@@ -25,7 +25,7 @@ import unicodedata
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from fnmatch import fnmatch
@@ -1009,11 +1009,11 @@ def _run_command(
             _killpg_safe(proc.pid)
         else:
             proc.kill()
-        stdout_raw, stderr_raw = proc.communicate()
-        stdout = _timeout_text(error.stdout) or stdout_raw
+        stdout_raw, stderr_raw, pipes_held = _drain_after_kill(proc)
+        stdout = stdout_raw or _timeout_text(error.stdout)
         stderr = _append_timeout_message(
-            _timeout_text(error.stderr) or stderr_raw,
-            _timeout_message(command, timeout_seconds),
+            stderr_raw or _timeout_text(error.stderr),
+            _timeout_message(command, timeout_seconds) + _held_note(command, held=pipes_held),
         )
         return subprocess.CompletedProcess(command, 3, stdout, stderr)
     except BaseException:
@@ -1021,7 +1021,7 @@ def _run_command(
             _killpg_safe(proc.pid)
         else:
             proc.kill()
-        proc.communicate()
+        _drain_after_kill(proc)
         raise
 
 
@@ -9646,6 +9646,74 @@ def _arm_container_watchdog(subcommand: str) -> threading.Timer | None:
     watchdog.daemon = True
     watchdog.start()
     return watchdog
+
+
+# How long `_run_command` waits for the pipes to reach EOF after it kills the
+# child's process group. `_killpg_safe` signals only the group of the direct
+# child. A descendant that called `setsid` left that group and keeps the
+# inherited stdout and stderr pipes open, so an unbounded read after the kill
+# never sees EOF and the hook hangs after it reported a timeout (issue #8046).
+# Output that was already written is kept; only the wait for EOF is capped.
+POST_KILL_DRAIN_SECONDS = 5.0
+
+# Appended to stderr when the drain hit its bound, so a reader can tell "the
+# child's pipes were still held" from a plain timeout.
+PIPES_HELD_MARKER = " did not close its output pipes within "
+
+
+def _held_note(args: Sequence[str], *, held: bool) -> str:
+    """Build the stderr line that says a descendant held the pipes, or an empty string.
+
+    Returns:
+        The note when ``held`` is true, else an empty string.
+    """
+    if not held:
+        return ""
+    subject = _timeout_subject(args)
+    return (
+        f"ERROR: {subject}{PIPES_HELD_MARKER}{POST_KILL_DRAIN_SECONDS:g} seconds "
+        "after the kill (a descendant that left the process group may hold them); "
+        "returning the output captured so far\n"
+    )
+
+
+def _drain_after_kill(proc: subprocess.Popen[str]) -> tuple[str, str, bool]:
+    """Read what is left on the pipes of a killed child, with a deadline.
+
+    This continues the ``communicate`` the timeout interrupted, so on POSIX the
+    result holds everything the child wrote, including what the first read took.
+    The caller therefore prefers it over the first partial, the order
+    ``subprocess_runner._reap_timed_out`` uses.
+
+    It does not reuse ``windows_pipes._communicate_with_partial``. That helper
+    starts its own reader threads, and here the first read is CPython's own
+    ``communicate``, whose threads already own the pipes on Windows: a second
+    set of readers would compete with them for the bytes. ``subprocess_runner``
+    can use the helper because it reads that way from the first call.
+
+    On Windows CPython's reader
+    threads own the pipes and a timed-out read carries no partial output, so a
+    held pipe returns empty text there; the call still returns (the threads are
+    daemons) and the hook does not hang.
+
+    Returns:
+        ``(stdout, stderr, pipes_held)``. ``pipes_held`` is true when the
+        deadline passed before the pipes closed and the child exited: the
+        output is then whatever arrived so far. On POSIX this side of both
+        pipes is closed so the hook does not keep them open. Windows keeps
+        them, because closing a pipe waits behind a reader blocked on it.
+    """
+    try:
+        stdout, stderr = proc.communicate(timeout=POST_KILL_DRAIN_SECONDS)
+    except subprocess.TimeoutExpired as expired:
+        if _SUPPORTS_PGROUP:
+            for pipe in (proc.stdout, proc.stderr):
+                if pipe is not None:
+                    with suppress(OSError, ValueError):
+                        pipe.close()
+        proc.poll()
+        return _timeout_text(expired.stdout), _timeout_text(expired.stderr), True
+    return stdout, stderr, False
 
 
 def main(argv: Sequence[str] | None = None) -> int:
