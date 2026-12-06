@@ -89,7 +89,7 @@ def _write_skill(
         ("Evaluate our business model against a new competitive strategy.", "business-strategy"),
         (
             "Diagnose why the agent's assumptions about the world model keep failing.",
-            "world-model-diagnostic",
+            "work-operating-model",
         ),
         ("Audit our CLI onboarding workflow for developer friction.", "dx-review"),
         (
@@ -477,7 +477,7 @@ def test_world_model_request_with_possessive_stays_within_the_window() -> None:
         "Diagnose why the agent’s assumptions about the world model keep failing.",
         _real_roots(),
     )
-    assert result["route"] == f"{REAL_NAMESPACE}:world-model-diagnostic"
+    assert result["route"] == f"{REAL_NAMESPACE}:work-operating-model"
 
 
 @pytest.mark.parametrize(

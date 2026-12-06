@@ -77,7 +77,6 @@
       ".project-toolkit/architecture/ADR-118-widen-fm-11-to-hand-authored-cross-harness-instructions.md": 1
     },
     "proposed-needs-review-by": {
-      ".project-toolkit/architecture/ADR-065-orchestrator-as-router.md": 1,
       ".project-toolkit/architecture/ADR-087-held-out-validated-improvement.md": 1,
       ".project-toolkit/architecture/ADR-124-verify-documentation-sdk-symbols.md": 1
     }

@@ -100,7 +100,7 @@ def test_shipped_fixtures_name_the_issue_skills() -> None:
     assert {
         "business-strategy",
         "dx-review",
-        "world-model-diagnostic",
+        "work-operating-model",
         "programming-advisor",
         "buy-vs-build-framework",
     } <= routes
