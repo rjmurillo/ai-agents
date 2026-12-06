@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -10,6 +11,7 @@ import pytest
 from scripts.validation import citation_tables
 from scripts.validation.citation_tables import table_row
 from tests.linear_scaling_helpers import assert_linear_growth
+from tests.step_meter import steps_in
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -457,14 +459,38 @@ def test_lazy_lines_under_deep_nesting_are_classified_in_linear_time() -> None:
     assert_linear_growth(_lazy_under_nesting, label="lazy lines under deep nesting")
 
 
+def _small_lazy_under_nesting(scale: int) -> Callable[[], None]:
+    # 200 * scale nested items and 100 * scale lazy lines: small enough to count every step.
+    lines = [f"{'  ' * depth}- item {depth}" for depth in range(200 * scale)]
+    lines += ["lazy"] * (100 * scale)
+
+    def classify() -> None:
+        # A fresh list per call: table_row keeps the last list it classified.
+        table_row(list(lines), 0)
+
+    return classify
+
+
+def _steps(workload: Callable[[], None]) -> float:
+    """Bytecode steps `workload` runs in the module under test and in this file."""
+    return float(steps_in(workload, Path(citation_tables.__file__).parent, Path(__file__).parent))
+
+
 def test_the_lazy_line_check_catches_a_quadratic_item_walk(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Negative control: walking the item stack for every line must fail the check."""
+    """Negative control: walking the item stack for every line must fail the check.
+
+    The check reads a step count, not a clock, so a loaded runner cannot change the
+    result. The real code grows 4.0x in steps for 4x the input and the walk 11.4x
+    (measured 2026-12-06), against a cap of 8x. The first call is the positive control.
+    """
 
     def walking(items: list, indent: int, *, key: Callable) -> int:
         return sum(1 for item in items if key(item) <= indent)
 
+    label = "lazy lines under deep nesting"
+    assert_linear_growth(_small_lazy_under_nesting, repeats=1, label=label, clock=_steps)
     monkeypatch.setattr(citation_tables, "bisect_right", walking)
-    with pytest.raises(AssertionError, match="lazy lines under deep nesting grew"):
-        assert_linear_growth(_lazy_under_nesting, repeats=1, label="lazy lines under deep nesting")
+    with pytest.raises(AssertionError, match=f"{label} grew"):
+        assert_linear_growth(_small_lazy_under_nesting, repeats=1, label=label, clock=_steps)
