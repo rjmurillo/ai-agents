@@ -3,12 +3,25 @@
 from __future__ import annotations
 
 import time
+import tracemalloc
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import pytest
 
 from memory_enhancement import serena_integration as si
+from tests.step_mutants import mutant_of
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+_T = TypeVar("_T")
+# Peak memory at depth 3, then 4: 132,832 then 132,942 bytes as shipped (1.00 times), and 132,776
+# then 654,954 (4.93 times) with the title stringified (2026-12-06). The same mutant peaked at
+# 6,530,232 bytes at depth 5 and 65,280,507 bytes at depth 6, and took 5.965 s of CPU there.
+# The bound sits between 1.00 and 4.93.
+_BOMB_DEPTHS = (3, 4)
+_BOMB_GROWTH = 1.5
 
 _BODY = "Move every service behind the gateway.\n"
 
@@ -81,22 +94,78 @@ def test_a_string_title_is_kept(tmp_path: Path) -> None:
     assert memory.title == "Gateway cutover"
 
 
+def _bomb_document(depth: int) -> str:
+    # A title that is an alias of ``depth`` levels of ten aliases each: 10**depth leaves.
+    levels = ["a0: &a0 [x, x, x, x, x, x, x, x, x, x]"]
+    for level in range(1, depth + 1):
+        refs = ", ".join([f"*a{level - 1}"] * 10)
+        levels.append(f"a{level}: &a{level} [{refs}]")
+    return "---\n" + "\n".join(levels) + f"\ntitle: *a{depth}\n---\n\n" + _BODY
+
+
+def _peak_bytes(run: Callable[[], None]) -> int:
+    """Measure the most memory that ``run()`` holds at one time.
+
+    Returns:
+        The peak, in bytes, of memory that Python allocated while ``run()`` ran.
+    """
+    started_here = not tracemalloc.is_tracing()
+    try:
+        if started_here:
+            tracemalloc.start()
+        tracemalloc.reset_peak()
+        base = tracemalloc.get_traced_memory()[0]
+        run()
+        peak = tracemalloc.get_traced_memory()[1] - base
+    finally:
+        if started_here and tracemalloc.is_tracing():
+            tracemalloc.stop()
+    return peak
+
+
+def _title_peak_bytes(load: Callable[[Path, Path], _T], tmp_path: Path, depth: int) -> int:
+    path = _write(tmp_path, _bomb_document(depth), f"bomb{depth}.md")
+
+    def run() -> None:
+        load(path, tmp_path)
+
+    return _peak_bytes(run)
+
+
+def _assert_flat_title_memory(load: Callable[[Path, Path], _T], tmp_path: Path) -> None:
+    small, large = (_title_peak_bytes(load, tmp_path, depth) for depth in _BOMB_DEPTHS)
+    if small < 1:
+        pytest.fail("the meter saw no allocation, so it sees nothing")
+    assert large <= _BOMB_GROWTH * small, (
+        f"peak memory {small} bytes at depth {_BOMB_DEPTHS[0]}, {large} at depth {_BOMB_DEPTHS[1]}"
+    )
+
+
 def test_an_alias_heavy_title_is_never_stringified(tmp_path: Path) -> None:
     """Nine levels of ten aliases each is 10**9 leaves if anything expands it with str()."""
-    levels = ["a0: &a0 [x, x, x, x, x, x, x, x, x, x]"]
-    for depth in range(1, 9):
-        refs = ", ".join([f"*a{depth - 1}"] * 10)
-        levels.append(f"a{depth}: &a{depth} [{refs}]")
-    document = "---\n" + "\n".join(levels) + "\ntitle: *a8\n---\n\n" + _BODY
-    path = _write(tmp_path, document, "bomb.md")
+    _assert_flat_title_memory(si.load_memory, tmp_path)  # on depths 3 and 4, before depth 8 runs
 
-    started = time.monotonic()
-    memory = si.load_memory(path, tmp_path)
-    elapsed = time.monotonic() - started
+    memory = si.load_memory(_write(tmp_path, _bomb_document(8), "bomb.md"), tmp_path)
 
     assert memory is not None
     assert memory.title == "bomb"
-    assert elapsed < 5.0
+
+
+def test_the_title_memory_bound_fails_when_the_title_is_stringified(tmp_path: Path) -> None:
+    """Negative control: the same check on the shipped module with ``str()`` on the title.
+
+    The mutant also returns another title, so the check runs on the two small documents only,
+    where the mutant's cost is bounded.
+    """
+    stringified = mutant_of(
+        si,
+        "load_memory",
+        "title = raw_title[:MAX_TITLE_CHARS] if isinstance(raw_title, str) else None",
+        "title = str(raw_title)[:MAX_TITLE_CHARS] if raw_title is not None else None",
+    )
+
+    with pytest.raises(AssertionError, match="peak memory"):
+        _assert_flat_title_memory(stringified, tmp_path)
 
 
 def test_only_scalar_tags_are_kept() -> None:
@@ -111,6 +180,13 @@ def test_a_scalar_string_tag_still_wraps_and_non_lists_are_empty() -> None:
     assert si._parse_tags(None) == []
 
 
+# Clock kept: one regex call on one hostile line. No count sees it: the meter counts 543 steps
+# for the whole load at 100,000 spaces, and the cost of the old pattern sits inside one regex
+# call. Shipped it takes 0.0131 to 0.0134 s of CPU at 100,000 spaces (5 runs), so the 1.0 s
+# bound leaves about 75 times headroom. With the dated-header test put back as the old whole-line
+# regex `^#\s+(.+?)\s*\((\d{4}-\d{2}-\d{2})\)\s*$`, the load ran past 8 s where an 8 s alarm
+# stopped it, at 4,000 spaces and at 100,000 (2026-12-06). A loaded runner can fail this with
+# correct code.
 def test_a_whitespace_flooded_h1_line_parses_in_well_under_a_second(tmp_path: Path) -> None:
     # The previous regex took about 31 seconds on "#" plus 4,000 spaces.
     path = _write(tmp_path, "#" + " " * 100_000 + "x\n\nbody\n")
