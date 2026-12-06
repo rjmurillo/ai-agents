@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -14,6 +14,9 @@ from tests.test_convert_agent_scenarios import (
     make_repo,
     row,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _write_extra(repo: Path, agent: str, rows: list[dict[str, str | int | list[str]]]) -> None:
