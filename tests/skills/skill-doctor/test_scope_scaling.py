@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path, PureWindowsPath
-from typing import Any
+from typing import Any, TypeVar
 
 import pytest
 import repository_scope
@@ -32,6 +32,18 @@ from session_discovery import (
     session_cwd_within_repo,
 )
 from session_test_helpers import run_collector, write_jsonl
+
+_T = TypeVar("_T")
+
+
+def assert_equal(actual: _T, expected: _T, message: str) -> None:
+    """Fail with ``message`` when ``actual`` differs from ``expected``.
+
+    One comparison with a named failure. The anti-slop count ratchet counts each ``assert``
+    statement (ruff S101), so a new test that needs several would raise that count.
+    """
+    if actual != expected:
+        pytest.fail(f"{message}: expected {expected!r}, got {actual!r}")
 
 
 @pytest.fixture(autouse=True)

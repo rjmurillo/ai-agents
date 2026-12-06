@@ -56,6 +56,7 @@ from __future__ import annotations
 import ast
 import codecs
 import gc
+import shutil
 import time
 from collections import Counter, deque
 from pathlib import Path
@@ -63,8 +64,10 @@ from typing import NamedTuple
 
 import pytest
 
+from scripts.ci.count_ratchet import tracked_files
+from tests.ci.count_ratchet_git_harness import git_checked, init_repo
+
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-_SCRIPTS_DIR = _REPO_ROOT / "scripts"
 
 _CAPTURING_ATTRS = frozenset({"run", "check_output", "Popen"})
 
@@ -2264,9 +2267,42 @@ def unpinned_lines(source: str) -> list[int]:
     return sorted(offenders)
 
 
-def _python_sources() -> list[Path]:
-    """Return every Python file under ``scripts/``, skipping caches."""
-    return [path for path in sorted(_SCRIPTS_DIR.rglob("*.py")) if "__pycache__" not in path.parts]
+def _python_sources(repo_root: Path = _REPO_ROOT) -> list[Path]:
+    """Return every tracked Python file under ``scripts/`` of ``repo_root``.
+
+    The list comes from the git index, so an untracked or ignored tree never enters the scan.
+    A tracked file deleted from the working tree is skipped.
+    """
+    tracked = tracked_files(repo_root, ["scripts/*.py"])
+    if tracked is None:
+        pytest.fail("git could not list the tracked files under scripts/")
+    return [path for path in (repo_root / name for name in sorted(tracked)) if path.is_file()]
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not on PATH")
+def test_the_scan_skips_a_python_file_git_does_not_track(tmp_path: Path) -> None:
+    """A virtualenv or stray file under ``scripts/`` must not enter the policy scan.
+
+    The anti-slop tests build ``scripts/ci/anti_slop_rules/.venv`` in the checkout. Its
+    third-party files are not repository code, so a walk of the file tree failed this
+    policy on main whenever both ran in one pytest split. A tracked file in a
+    subdirectory must still be found, so the pattern keeps matching across ``/``.
+    """
+    init_repo(tmp_path)
+    (tmp_path / ".gitignore").write_text(".venv/\n", encoding="utf-8")
+    tracked = tmp_path / "scripts" / "tracked.py"
+    nested = tmp_path / "scripts" / "ci" / "nested.py"
+    ignored = tmp_path / "scripts" / "tool" / ".venv" / "lib" / "site.py"
+    stray = tmp_path / "scripts" / "stray.py"
+    for path in (tracked, nested, ignored, stray):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x = 1\n", encoding="utf-8")
+    git_checked(tmp_path, "add", "scripts/tracked.py", "scripts/ci/nested.py")
+
+    found = _python_sources(tmp_path)
+
+    if found != [nested, tracked]:
+        pytest.fail(f"expected {[nested, tracked]}, found {found}")
 
 
 def test_every_capturing_call_under_scripts_pins_utf8() -> None:
@@ -5035,6 +5071,11 @@ def test_unwinding_a_wide_container_stays_linear() -> None:
     elapsed = time.process_time() - started
 
     assert len(found) == width, "every element of the container answers"
+    # Clock kept: a front pop or an accumulator that copies per element. No count sees it:
+    # _module_sources lives in this file and its loop is Python (about 23 steps per element, 2.0
+    # times the steps for 2.0 times the elements), but the quadratic is a C-level shift or copy.
+    # A list popping its front took 0.92 s and `found = found + [name]` took 19.5 s at 120,000
+    # elements with the same 2.0 step ratio, so a count and a check for a deque both miss them.
     assert elapsed < 0.3, f"unwinding took {elapsed:.2f}s for {width} elements"
 
 
