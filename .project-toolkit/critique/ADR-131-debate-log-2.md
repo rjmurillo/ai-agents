@@ -66,9 +66,22 @@ The branch merged `origin/main` after #8021 fixed the devops byte ceiling. ADR-1
 
 - Frontmatter: `status: accepted` (owner decision 2026-12-01), `date: 2026-12-05`.
 - Decision 5 Details: item 1 from this branch; items 2 and 3 from main.
-- The two 2026-12-04 amendments carry subject labels: "Amendment 2026-12-04, world-model-diagnostic" and "Amendment 2026-12-04, Azure DevOps". Main's stale sentence "Owner acceptance of the whole record is still pending" now points to the Status section. No other edit to main's amendment text.
+- The two 2026-12-04 amendments carry subject labels: "Amendment 2026-12-04, world-model-diagnostic" and "Amendment 2026-12-04, Azure DevOps". Main's stale sentence "Owner acceptance of the whole record is still pending" now points to the Status section, and the sentence before it moves to the past tense ("edited", "left"). Three "Amended 2026-12-04:" notes in main's Decision 5 rows and details now read "Amendment 2026-12-04, world-model-diagnostic:". No other edit to main's amendment text.
 - Notice-line trigger: the branch text said "the first removal PR after acceptance" pays the debt. Removal PRs #7966, #8000, and #8012 merged after acceptance and did not, so that text was false. Decision 2, Decision 4, Consequences, Impact, and Implementation Notes now state that no trigger is set. The record sets no new trigger; that is an owner decision.
 - Margin: main registers a margin for `world-model-diagnostic` only. The retire text and both eval reports say no margin is registered for their Disposition and that the harness margin applied.
 - Line budget: the Azure DevOps amendment section is one paragraph, and three short paragraphs or bullets were joined, to keep the file at 300 lines (taste-lints `file-size`).
 - Claims ledger rows 23 to 28 cover the new claims.
+
+### Merge Round
+
+| Seat | Vote | P0 | P1 | Resolution |
+|---|---|---|---|---|
+| architect | Disagree-and-Commit | 0 | 1 | Positive consequence "named before the first removal merges" was false (#7963 and #7966 merged before #7961). Fixed: "named in one record for each removal after it". |
+| critic | Accept | 0 | 1 | Retire report line 3 cited the ambiguous "Amendment 2026-12-04". Fixed: "Amendment 2026-12-04, Azure DevOps". |
+
+P2 items applied: the amendment states why the notice-line debt has no trigger; the retire also fails at zero margin and at 1 in 12; Status notes that Amendment 2026-12-05 changed Decision 2 item 2 and names the acceptance source as an owner decision not readable from the repository; the fold-debt clear states it passes at zero margin and has no Copilot CLI arm; Decision 2 cites `9fb483dff6` for the missing heading; the Impact row drops the heading requirement; the Azure DevOps amendment moves before Amendment 2026-12-05.
+
+P2 items not applied, flagged for the owner: "1 query run in 12 (about 10%)" is 8.3% (main's Decision 2 item 2 and Amendment 2026-12-05 text, which this PR does not edit).
+
+Consensus: reached (1 Accept, 1 Disagree-and-Commit, no Block).
 

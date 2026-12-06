@@ -1,6 +1,6 @@
 # Retire routing eval for the two Azure DevOps skills, 2026-12-04
 
-ADR-131 Decision 5 approved the retire of `windows-image-updater` and `pipeline-validator` (2026-12-01). Decision 2 item 2 admits a retire only when queries aimed at the retired skill reach a wrong skill no more often than before, plus the margin. Draft PR #8001 ran that eval. Every cell failed, and PR #8001 closed without merge on 2026-12-04. The owner then decided to keep both skills (ADR-131, Amendment 2026-12-04).
+ADR-131 Decision 5 approved the retire of `windows-image-updater` and `pipeline-validator` (2026-12-01). Decision 2 item 2 admits a retire only when queries aimed at the retired skill reach a wrong skill no more often than before, plus the margin. Draft PR #8001 ran that eval. Every cell failed, and PR #8001 closed without merge on 2026-12-04. The owner then decided to keep both skills (ADR-131, Amendment 2026-12-04, Azure DevOps).
 
 ## Method
 
