@@ -13,12 +13,41 @@ tree, so a group that drops or doubles a test fails here and not on a CI leg.
 from __future__ import annotations
 
 from collections import Counter
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 from scripts.ci import run_pytest_partition as runner
+from tests.ci import pytest_split_collect_helpers as helpers
 from tests.ci.pytest_split_collect_helpers import collect
 from tests.ci.pytest_split_group_collection import collect_groups
+
+
+def test_the_collect_helper_skips_assertion_rewriting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #8038: a collect-only run never evaluates an assert, so it needs no rewrite.
+
+    Since #8017 a leg writes the rewritten-assertion bytecode for one sixth of the
+    pool. The whole-tree collections here then start cold: 81.5 s with rewriting,
+    36.5 s without, the same 85,381 node IDs (measured 2026-12-06). The stub keeps
+    this test from starting a child process.
+    """
+    stub = Mock(
+        return_value=SimpleNamespace(returncode=0, stdout="tests/test_a.py::test_one\n", stderr="")
+    )
+    monkeypatch.setattr(helpers, "subprocess", SimpleNamespace(run=stub))
+
+    node_ids, returncode, _ = helpers.collect_with_code(["tests/"])
+
+    command = stub.call_args.args[0]
+    if node_ids != ["tests/test_a.py::test_one"] or returncode != 0:
+        pytest.fail(f"the stub result was not passed through: {node_ids!r}, {returncode!r}")
+    if "--collect-only" not in command:
+        pytest.fail(f"not a collect-only command: {command!r}")
+    if "--assert=plain" not in command:
+        pytest.fail(f"--assert=plain is missing from {command!r}")
+    if command.index("--assert=plain") > command.index("tests/"):
+        pytest.fail(f"the flag comes after the paths, so pytest reads it as a path: {command!r}")
 
 
 def _check_coverage(collected: dict[str, list[str]], subtests: pytest.Subtests) -> None:

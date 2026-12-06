@@ -75,6 +75,20 @@ def _collect(extra: list[str], timeout: float = _COLLECT_TIMEOUT_SECONDS) -> set
     return {line.strip() for line in result.stdout.splitlines() if "::" in line}
 
 
+def test_collect_base_skips_assertion_rewriting() -> None:
+    """A collect-only run never evaluates an assert (issue #8038).
+
+    Rewriting the asserts of every test module is most of a cold whole-tree
+    collect: 81.5 s with it, 36.5 s without it, the same 85,381 node IDs
+    (measured 2026-12-06). A split leg writes that cache for one sixth of the
+    pool, so these subprocesses start cold.
+    """
+    if "--collect-only" not in _COLLECT_BASE:
+        pytest.fail(f"not a collect-only command: {_COLLECT_BASE!r}")
+    if "--assert=plain" not in _COLLECT_BASE:
+        pytest.fail(f"--assert=plain is missing from {_COLLECT_BASE!r}")
+
+
 def test_marked_files_returns_repo_relative_test_modules() -> None:
     files = _rpw.marked_files(REPO_ROOT)
 
