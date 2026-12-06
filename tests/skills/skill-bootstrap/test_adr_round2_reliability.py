@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import os
-import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from types import CodeType
 from typing import Any
 
 import adr_docs
@@ -17,6 +14,9 @@ import adr_reason
 import adr_scan
 import pytest
 from adr_helpers import commit, new_repo, write
+
+from tests.step_meter import steps_in
+from tests.step_mutants import mutant_of
 
 # ---------------------------------------------------------------------------
 # Item 7: the reason patterns are linear on runs of whitespace
@@ -46,22 +46,36 @@ _HOSTILE: dict[str, str] = {
 }
 
 
-# The two tests below keep a clock on purpose. The cost they guard is backtracking inside the
-# regex engine, and no count sees it: a blank run rescanned from every line start runs the same
-# bytecode as the shipped patterns. A loaded runner can fail them with correct code.
+# Clock kept: the 20 hostile bodies through extract_reason. The cost is backtracking inside the
+# regex engine, and no count sees it. The 20 bodies run 1,386,817 steps in all (130 to 224,750
+# each), and 19 of them run the same steps when the body doubles, because extract_reason reads
+# only the first 6,000 characters. Shipped, the 20 take 0.035 s of CPU. With `[ \t]` changed to
+# `\s` in _BUMP_BODY the set ran past 3 s, where a 3 s alarm stopped it. Dropping the first `^`
+# of _BUMP_BODY or adr_shape.TRAILER takes 1.15 s and 1.27 s, which fails the 1 s bound below;
+# the same drop in FIXES_ONLY or _QUOTE_MARK takes 0.61 s and 0.56 s, which passes it. A bound
+# under 0.56 s would fail those two, and leaves under 16 times of headroom over shipped, which is
+# the flake that this issue removes, so the bound stays at 1 s. Measured on 2026-12-06. A loaded
+# runner can fail this with correct code.
 def test_twenty_hostile_bodies_go_through_extract_reason_in_under_a_second() -> None:
     assert len(_HOSTILE) == 20
-    started = time.perf_counter()
+    started = time.process_time()
     for body in _HOSTILE.values():
         adr_reason.extract_reason("Adopt x", body)
-    assert time.perf_counter() - started < 1.0
+    assert time.process_time() - started < 1.0
 
 
+# Clock kept: the same bodies one at a time, 0.5 s each, for the reason in the comment above the
+# first test. Shipped, the worst single body is "many open fences" at 0.0048 s of CPU, so 0.5 s
+# leaves 100 times of headroom. Per body, three mutants fail 0.5 s: dropping the first `^` of
+# adr_shape.TRAILER (1.207 s on "url then spaces"), the same drop in FIXES_ONLY (0.567 s on the
+# same body), and `[ \t]` changed to `\s` in _BUMP_BODY (0.571 to 0.6 s on four bodies). The
+# `^` drops in _BUMP_BODY (0.423 s) and _QUOTE_MARK (0.193 s) pass it. Measured on 2026-12-06.
+# A loaded runner can fail this with correct code.
 @pytest.mark.parametrize("name", sorted(_HOSTILE))
 def test_each_hostile_body_costs_well_under_a_second(name: str) -> None:
-    started = time.perf_counter()
+    started = time.process_time()
     adr_reason.extract_reason("Adopt x", _HOSTILE[name])
-    assert time.perf_counter() - started < 0.5, name
+    assert time.process_time() - started < 0.5, name
 
 
 @pytest.mark.parametrize(
@@ -171,7 +185,7 @@ def _one_title(count: int) -> list[str]:
     return ["## D-1 - the one decision about the build"] * count
 
 
-_SCRIPTS = str(Path(adr_log.__file__).parent) + os.sep
+_SCRIPTS = Path(adr_log.__file__).parent
 # Twice the entries is twice the steps when numbering is linear, and four times when each twin
 # searches the suffixes again. Measured on 250 and 500 twins: 2.0 times as shipped, 3.7 times
 # with the search restarted from one, 2.5 times with it restarted on every sixteenth twin.
@@ -179,33 +193,8 @@ _LINEAR_GROWTH = 2.2
 
 
 def _steps(run: Callable[[], object]) -> int:
-    """Bytecode instructions the skill's scripts execute during ``run()``.
-
-    A count, not a clock, so a loaded runner cannot change it. Work inside one C call, such as
-    a regex match or a scan of a list, is one instruction: a quadratic hidden there is not seen.
-    """
-    monitoring = sys.monitoring
-    # By convention ids 0, 1, 2 and 5 belong to debuggers, coverage, profilers and optimizers.
-    free = [i for i in (3, 4) if monitoring.get_tool(i) is None]
-    assert free, "monitoring tool ids 3 and 4 are both taken, so the step meter cannot run"
-    tool = free[0]
-    count = 0
-
-    def on_instruction(code: CodeType, _offset: int) -> None:
-        nonlocal count
-        if code.co_filename.startswith(_SCRIPTS):
-            count += 1
-
-    monitoring.use_tool_id(tool, "adr-step-meter")
-    try:
-        monitoring.register_callback(tool, monitoring.events.INSTRUCTION, on_instruction)
-        monitoring.set_events(tool, monitoring.events.INSTRUCTION)
-        run()
-    finally:
-        monitoring.set_events(tool, monitoring.events.NO_EVENTS)
-        monitoring.register_callback(tool, monitoring.events.INSTRUCTION, None)
-        monitoring.free_tool_id(tool)
-    return count
+    """Bytecode instructions the skill's scripts execute during ``run()``."""
+    return steps_in(run, _SCRIPTS)
 
 
 def _numbering_steps(tmp_path: Path, entries: list[str]) -> int:
@@ -252,14 +241,10 @@ def test_the_step_bound_fails_when_each_twin_searches_the_suffixes_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Negative control: the same check, on the shipped module with its counter removed."""
-    counter = "following.get(base.lower(), 1)"
-    source = Path(adr_log.__file__).read_text(encoding="utf-8")
-    assert source.count(counter) == 1, "the counter moved: point this control at it again"
     # The mutant is this repository's own module with that one expression changed.
-    mutant: dict[str, Any] = {"__name__": adr_log.__name__, "__file__": adr_log.__file__}
-    exec(compile(source.replace(counter, "1"), adr_log.__file__, "exec"), mutant)
+    mutant = mutant_of(adr_log, "log_candidates", "following.get(base.lower(), 1)", "1")
     expected = [c["id"] for c in _candidates(_log(tmp_path, "decisions.md", _one_title(40)))[0]]
-    monkeypatch.setattr(adr_log, "log_candidates", mutant["log_candidates"])
+    monkeypatch.setattr(adr_log, "log_candidates", mutant)
     slow = [c["id"] for c in _candidates(_log(tmp_path, "decisions.md", _one_title(40)))[0]]
     assert slow == expected  # the mutant changes the cost of numbering, not the numbers
     _assert_steps_double(tmp_path, _distinct_titles)  # distinct titles never search
