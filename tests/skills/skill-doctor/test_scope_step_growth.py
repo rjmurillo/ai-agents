@@ -5,10 +5,10 @@ a result. Work inside one C call, such as a system call or a scan of a list, is 
 instruction: a slowdown hidden there is not seen. Each bound has a control that fails it.
 The synthetic repositories and the workload come from ``test_scope_scaling``.
 
-``RepositoryScope.add`` and ``reject`` are linear in the roots they hold, apart from one scan
-of ``rejected`` when ``add`` takes a path that was rejected before; the bounds here use roots
-that never overlap. ``matches`` is
-linear in the checkouts for one session and linear in the sessions for one checkout count, so
+Building a scope with ``RepositoryScope.add`` and ``reject`` is linear in the roots added: each
+call is one set lookup, apart from one scan of ``rejected`` when ``add`` takes a path that was
+rejected before; the bounds here use roots that never overlap. ``matches`` is linear in the
+checkouts for one session and linear in the sessions for one checkout count, so
 a whole run costs sessions times checkouts. That product is the shape of the work: the
 matching tests the session cwd against each root. The bounds below guard each axis alone.
 """
