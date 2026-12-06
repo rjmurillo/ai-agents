@@ -578,7 +578,6 @@ module = [
     "tests.build_scripts._surface_parity_helpers",
     "tests.build_scripts.test_check_agent_source_parity",
     "tests.ci.pytest_split_group_collection",
-    "tests.ci.shared_once",
     "tests.eval._routing_verdicts_test_support",
     "tests.metrics.test_sg_reference_ab",
     "tests.skills.skillforge.triage_support",
