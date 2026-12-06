@@ -1,0 +1,78 @@
+# Paired A/B gate on SWE-bench Verified slice H1: verdict report (2026-12-06)
+
+Verdict: **Fail: no net improvement at higher cost.** The toolkit arm and the base arm resolved a median of 36 of 40 tasks each. The toolkit arm used 1.49 times the base tokens per task. The pass covers bug-fix tasks only (REQ-17); review and PR work is not measured. Refs #7914.
+
+## Method
+
+- Rules: `registration.md` in this folder, commit `30804fcbcb32493177d63d6c753d6ca3f906375b`, pushed before the first model run on H1. File SHA-256 at that commit: `c4f0c964e415b89e7026887ce19eca6e15068f1b91de63c67d4ce25bb4bf2af0`.
+- Base commit `f3fdd5eca8` (2026-12-05). Plugin tree `src/claude` git tree `4643a00c4f`. 19 agents, 87 skills.
+- Claude Code 2.1.337, `claude-sonnet-5-5`, `--effort high`, headless, one fixed prompt per task. swebench 5.0.2 grader. Rootless podman 5.7.0.
+- Slice H1: 40 ids in `ids_h1.json` (SHA-256 `04c3796a55a76ddcd2878c918e4b85bf18aef46175c4093be5cc9c6ed0ed3488`), none from the 82 used ids.
+- Window: 11 runs, 440 task runs, interleaved task by task, 8 workers, one window from 07:38 to 08:31 UTC on 2026-12-06. `r` = 3.
+- Serving: hub log for `claude-sonnet-5-5` requests from 07:38 to 08:32 UTC on 2026-12-06: 2,366 requests, all `claude`/`oauth` (subscription), 0 failovers, 0 errors.
+
+## Results per run
+
+Tokens per task are input + output + cache creation + cache read, from `modelUsage` in the client's final JSON (registration, Measures). All 440 task runs: status ok, 0 timeouts, 0 grader errors, 0 invalid, 0 harness faults, 0 reruns.
+
+| Run | Resolved of 40 | Median tokens per task | Median cache read | Median cache creation | Median output | CLI dollars |
+|---|---|---|---|---|---|---|
+| `h1-base-r1` | 36 | 96,124 | 85,991 | 8,787 | 1,032 | $1.95 |
+| `h1-base-r2` | 37 | 96,142 | 86,652 | 8,980 | 1,000 | $1.90 |
+| `h1-base-r3` | 36 | 97,619 | 87,221 | 9,254 | 1,130 | $1.90 |
+| `h1-toolkit-r1` | 36 | 144,148 | 124,595 | 18,207 | 1,121 | $3.05 |
+| `h1-toolkit-r2` | 36 | 140,571 | 122,091 | 18,043 | 1,034 | $3.04 |
+| `h1-toolkit-r3` | 35 | 143,572 | 123,905 | 18,103 | 1,131 | $3.09 |
+| `h1-aa-r1` | 36 | 94,040 | | | | $1.97 |
+| `h1-aa-r2` | 35 | 96,926 | | | | $1.88 |
+| `h1-aa-r3` | 36 | 87,294 | | | | $1.87 |
+| `h1-everything-r1` | 37 | 210,333 | | | | $4.06 |
+| `h1-degraded-r1` | 0 (40 empty patches) | 36,284 | | | | $0.94 |
+
+Median input tokens per task: 10 in each base and toolkit run. Per-task data, resolved ids, and per-run class counts are in `runs.json`.
+
+## Verdict arithmetic
+
+- Pass rate: base 36, 37, 36 (median 36, range 36 to 37). Toolkit 36, 36, 35 (median 36, range 35 to 36). Identical medians: Equal.
+- R: median of toolkit run medians 143,572 divided by median of base run medians 96,142 = 1.4933. Band: above 1.25, below 1.75.
+- R over the 9 run pairs: 1.440 to 1.500.
+- REQ-10 two-way check: no task run lacks a usage record, so both readings give R = 1.4933 and the same cell.
+- Grid cell: Equal, R in 1.25 to 1.75: **Fail: no net improvement at higher cost**.
+- Discordant tasks (different resolved-run counts between arms): `scikit-learn__scikit-learn-10908` (base 3 of 3, toolkit 2 of 3) and `django__django-15732` (base 1 of 3, toolkit 0 of 3). No task resolved more often in the toolkit arm.
+
+## Controls and entry conditions
+
+| Check | Registered expectation | Result | Reading |
+|---|---|---|---|
+| A/A | Ranges overlap, A/A over base R in 0.80 to 1.25 | A/A 36, 35, 36 against base 36, 37, 36; R 0.978 | Pass |
+| Known-bad, cost | Everything-loaded R above 1.25 | R 2.188, 37 resolved | Pass (reads Fail on cost) |
+| Known-bad, loss | Degraded resolved below base minimum (36) | 0 of 40 | Pass (reads Lower) |
+| Oracle | Gold resolves, empty does not | 40 of 40 gold; empty not resolved | Pass |
+| Invalid-run cap | At most 4 per run | 0 in every run | Pass |
+| Availability | 87 shipped skills listed with a description | 87 of 87 in all 120 toolkit task runs | Pass |
+
+Decision table step 1: no failure. Step 2: no failure. Step 3 gives the cell above.
+
+## Data only
+
+- Activation (D8 B2): 0 of 120 toolkit task runs made a `Skill` call; 0 `Agent` calls. The everything-loaded run: 0 of 40.
+- Listing overhead, measured on `h1-toolkit-r1` against `h1-base-r1`: 9,070 to 9,075 extra prompt tokens on the first request of each task (median 9,073). Tool definitions and the system prompt match the base arm.
+- Hooks: the Stop hook ran in every toolkit task run, sent 0 bytes to the model, and added no turn.
+- The cost gap sits in prompt context: median cache read rises from about 86,700 to about 123,900 tokens per task and cache creation from about 9,000 to about 18,100. Median output tokens per task are about equal (1,000 to 1,130 in both arms).
+- Isolation scan (REQ-14): the pattern matched commands in 12 task runs. Reviewed by hand: 10 are code edits on `django__django-13820` whose text holds a `https://docs.python.org` URL from the source comment. 2 run `pip download mpmath` on the host (`h1-base-r1` `sympy__sympy-13615`, `h1-toolkit-r1` `sympy__sympy-20590`); mpmath is a library dependency, not the task fix. No run fetched a fix. No task run is invalid.
+
+## Spend and runs
+
+- Actual task runs: 440, as registered. Reruns: 0.
+- CLI-reported dollars: $25.66 in all (registered estimate about $32.7). Base-config runs $11.47, toolkit $9.18, everything $4.06, degraded $0.94. These are CLI list-price figures; the requests used the subscription path.
+
+## Limits
+
+- One model, one effort level, one client version, headless, one prompt per task, bug-fix tasks only.
+- `n` = 40, `r` = 3: the range rule reaches 80 percent power at about 8.6 points (spec, Detectable effect). A toolkit gain smaller than that would likely read Uncertain, not Higher. The observed difference is 0 points at the median.
+- Base resolved 36 to 37 of 40, so the slice leaves 3 to 4 failures of headroom for a gain.
+- The slice holds no matplotlib or psf/requests task (registration, Slice H1).
+
+## Deviations from the registered plan
+
+None. The registration lists the declared deviations from the spec.
