@@ -108,10 +108,11 @@ def test_a_paid_probe_pass_keeps_temp_and_stages_the_unselected_root(
 ) -> None:
     commands = capture_host_commands(tmp_path, monkeypatch, "skills_run_probe")
     argv = [a for a in _argv(tmp_path, "--agent", "qa", "--probe") if a != "--dry-run"]
-    run.main(argv)
+    code = run.main(argv)
     if len(commands) != 1 or commands[0].count("--keep-temp") != 1:
         pytest.fail(f"expected one --keep-temp in one host command, got {commands}")
     if "agent" in _settings(tmp_path / "work/root"):
         pytest.fail("the probe pass staged a root that selects an agent")
-    if not (tmp_path / "work/aggregate-result.json").is_file():
-        pytest.fail("the probe pass wrote no aggregate-result.json")
+    # The host stub returns no cases, so the probe guard refuses the result.
+    if code != run.EXIT_EXTERNAL or (tmp_path / "work/aggregate-result.json").exists():
+        pytest.fail(f"exit {code}; a probe result with no cases must store no aggregate")
