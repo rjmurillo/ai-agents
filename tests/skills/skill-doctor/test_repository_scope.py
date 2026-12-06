@@ -11,12 +11,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from repository_scope import (
-    RejectedRoot,
-    RepositoryScope,
-    ScopeRoot,
-    resolve_repository_scope,
-)
+from repository_scope import resolve_repository_scope
 from session_test_helpers import run_collector
 
 UPSTREAM = "https://example.invalid/acme/widgets.git"
@@ -497,16 +492,3 @@ def test_manifest_scope_follows_explicit_repo_authorization(world):
     both = export([world["main"], world["second_clone"]])
     assert am.validate_manifest(both) == []
     assert {item["origin_url"] for item in both["upstream_identity"]} == {UPSTREAM}
-
-
-def test_a_scope_built_from_lists_keeps_add_and_reject_consistent(tmp_path):
-    kept = ScopeRoot(tmp_path / "kept", "main", "seed")
-    gone = RejectedRoot(tmp_path / "gone", "seed")
-    scope = RepositoryScope(included=[kept], rejected=[gone])
-    scope.add(ScopeRoot(kept.path, "worktree", "again"))
-    scope.reject(kept.path, "already included")
-    scope.reject(gone.path, "already rejected")
-    unchanged = ([*scope.included], [*scope.rejected])
-    scope.add(ScopeRoot(gone.path, "worktree", "joined"))
-    joined = (scope.paths, scope.rejected)
-    assert (unchanged, joined) == (([kept], [gone]), ([kept.path, gone.path], []))

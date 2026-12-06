@@ -24,6 +24,7 @@ from typing import Any
 import pytest
 import repository_scope
 from repository_scope import (
+    RejectedRoot,
     RepositoryScope,
     ScopeRoot,
     count_sessions_by_root,
@@ -74,7 +75,7 @@ def _steps(run: Callable[[], object]) -> int:
     return steps_in(run, _SCRIPTS)
 
 
-def _assert_growth(steps: tuple[int, int], bound: float, message: str) -> None:
+def _assert_growth(steps: Sequence[int], bound: float, message: str) -> None:
     """Fail when the second step count exceeds ``bound`` times the first."""
     small, large = steps
     # A count of zero means the meter saw none of the skill's scripts, so no bound is checked.
@@ -311,3 +312,16 @@ def test_the_match_bound_fails_when_the_quadratic_shape_comes_back(axis, tmp_pat
     """Negative control: the same check, on matching with one quadratic cost put in."""
     with pytest.raises(AssertionError, match=f"matching is not linear in the {axis}"):
         _assert_match_steps_double(_mutant(*_MATCH_MUTANTS[axis]), tmp_path, axis)
+
+
+def test_a_scope_built_from_lists_keeps_add_and_reject_consistent(tmp_path):
+    kept = ScopeRoot(tmp_path / "kept", "main", "seed")
+    gone = RejectedRoot(tmp_path / "gone", "seed")
+    scope = RepositoryScope(included=[kept], rejected=[gone])
+    scope.add(ScopeRoot(kept.path, "worktree", "again"))
+    scope.reject(kept.path, "already included")
+    scope.reject(gone.path, "already rejected")
+    unchanged = ([*scope.included], [*scope.rejected])
+    scope.add(ScopeRoot(gone.path, "worktree", "joined"))
+    joined = (scope.paths, scope.rejected)
+    assert (unchanged, joined) == (([kept], [gone]), ([kept.path, gone.path], []))
