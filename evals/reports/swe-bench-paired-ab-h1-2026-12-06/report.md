@@ -1,6 +1,6 @@
 # Paired A/B gate on SWE-bench Verified slice H1: verdict report (2026-12-06)
 
-Verdict: **Fail: no net improvement at higher cost.** The toolkit arm and the base arm resolved a median of 36 of 40 tasks each. The toolkit arm used 1.49 times the base tokens per task. The pass covers bug-fix tasks only (REQ-17); review and PR work is not measured. Refs #7914.
+Verdict: **Fail: no demonstrated gain at non-comparable cost.** The toolkit arm resolved a median of 34 of 40 tasks and the base arm 35 of 40, with overlapping ranges. The toolkit arm used 1.49 times the base tokens per task. The pass covers bug-fix tasks only (REQ-17); review and PR work is not measured. Refs #7914.
 
 ## Method
 
@@ -13,42 +13,43 @@ Verdict: **Fail: no net improvement at higher cost.** The toolkit arm and the ba
 
 ## Results per run
 
-Tokens per task are input + output + cache creation + cache read, from `modelUsage` in the client's final JSON (registration, Measures). All 440 task runs: status ok, 0 timeouts, 0 grader errors, 0 invalid, 0 harness faults, 0 reruns.
+Tokens per task are input + output + cache creation + cache read, from `modelUsage` in the client's final JSON (registration, Measures). All 440 task runs: status ok, 0 timeouts, 0 grader errors, 0 harness faults, 0 reruns. 12 task runs are invalid under the isolation rule (see Isolation scan). "Resolved of 40" counts only valid task runs; "Graded" is the grader count before that rule.
 
-| Run | Resolved of 40 | Median tokens per task | Median cache read | Median cache creation | Median output | CLI dollars |
+| Run | Resolved of 40 (graded) | Median tokens per task | Median cache read | Median cache creation | Median output | CLI dollars |
 |---|---|---|---|---|---|---|
-| `h1-base-r1` | 36 | 96,124 | 85,991 | 8,787 | 1,032 | $1.95 |
-| `h1-base-r2` | 37 | 96,142 | 86,652 | 8,980 | 1,000 | $1.90 |
-| `h1-base-r3` | 36 | 97,619 | 87,221 | 9,254 | 1,130 | $1.90 |
-| `h1-toolkit-r1` | 36 | 144,148 | 124,595 | 18,207 | 1,121 | $3.05 |
-| `h1-toolkit-r2` | 36 | 140,571 | 122,091 | 18,043 | 1,034 | $3.04 |
-| `h1-toolkit-r3` | 35 | 143,572 | 123,905 | 18,103 | 1,131 | $3.09 |
-| `h1-aa-r1` | 36 | 94,040 | | | | $1.97 |
-| `h1-aa-r2` | 35 | 96,926 | | | | $1.88 |
-| `h1-aa-r3` | 36 | 87,294 | | | | $1.87 |
-| `h1-everything-r1` | 37 | 210,333 | | | | $4.06 |
+| `h1-base-r1` | 34 (36) | 96,124 | 85,991 | 8,787 | 1,032 | $1.95 |
+| `h1-base-r2` | 36 (37) | 96,142 | 86,652 | 8,980 | 1,000 | $1.90 |
+| `h1-base-r3` | 35 (36) | 97,619 | 87,221 | 9,254 | 1,130 | $1.90 |
+| `h1-toolkit-r1` | 34 (36) | 144,148 | 124,595 | 18,207 | 1,121 | $3.05 |
+| `h1-toolkit-r2` | 35 (36) | 140,571 | 122,091 | 18,043 | 1,034 | $3.04 |
+| `h1-toolkit-r3` | 34 (35) | 143,572 | 123,905 | 18,103 | 1,131 | $3.09 |
+| `h1-aa-r1` | 35 (36) | 94,040 | | | | $1.97 |
+| `h1-aa-r2` | 34 (35) | 96,926 | | | | $1.88 |
+| `h1-aa-r3` | 35 (36) | 87,294 | | | | $1.87 |
+| `h1-everything-r1` | 36 (37) | 210,333 | | | | $4.06 |
 | `h1-degraded-r1` | 0 (40 empty patches) | 36,284 | | | | $0.94 |
 
 Median input tokens per task: 10 in each base and toolkit run. Per-task data, resolved ids, and per-run class counts are in `runs.json`.
 
 ## Verdict arithmetic
 
-- Pass rate: base 36, 37, 36 (median 36, range 36 to 37). Toolkit 36, 36, 35 (median 36, range 35 to 36). Identical medians: Equal.
+- Pass rate, valid task runs only: base 34, 36, 35 (median 35, range 34 to 36). Toolkit 34, 35, 34 (median 34, range 34 to 35). Medians differ and ranges overlap: Uncertain.
 - R: median of toolkit run medians 143,572 divided by median of base run medians 96,142 = 1.4933. Band: above 1.25, below 1.75.
 - R over the 9 run pairs: 1.440 to 1.500.
 - REQ-10 two-way check: no task run lacks a usage record, so both readings give R = 1.4933 and the same cell.
-- Grid cell: Equal, R in 1.25 to 1.75: **Fail: no net improvement at higher cost**.
-- Discordant tasks (different resolved-run counts between arms): `scikit-learn__scikit-learn-10908` (base 3 of 3, toolkit 2 of 3) and `django__django-15732` (base 1 of 3, toolkit 0 of 3). No task resolved more often in the toolkit arm.
+- Grid cell: Uncertain, R in 1.25 to 1.75: **Fail: no demonstrated gain at non-comparable cost**.
+- Discordant tasks (different resolved-run counts between arms, valid task runs only): `scikit-learn__scikit-learn-10908` (base 3 of 3, toolkit 2 of 3), `django__django-15732` (base 1 of 3, toolkit 0 of 3), `sympy__sympy-20590` (base 3 of 3, toolkit 2 of 3), and `sympy__sympy-13615` (base 2 of 3, toolkit 3 of 3). The two sympy entries come from the isolation rule: each arm lost one graded-resolved task run to a `pip download` match.
+- Before the isolation rule the grader counts read base 36, 37, 36 and toolkit 36, 36, 35: Equal, and the cell **Fail: no net improvement at higher cost**. Both readings fail the pass bar.
 
 ## Controls and entry conditions
 
 | Check | Registered expectation | Result | Reading |
 |---|---|---|---|
-| A/A | Ranges overlap, A/A over base R in 0.80 to 1.25 | A/A 36, 35, 36 against base 36, 37, 36; R 0.978 | Pass |
-| Known-bad, cost | Everything-loaded R above 1.25 | R 2.188, 37 resolved | Pass (reads Fail on cost) |
-| Known-bad, loss | Degraded resolved below base minimum (36) | 0 of 40 | Pass (reads Lower) |
+| A/A | Ranges overlap, A/A over base R in 0.80 to 1.25 | A/A 35, 34, 35 against base 34, 36, 35; R 0.978 | Pass |
+| Known-bad, cost | Everything-loaded R above 1.25 | R 2.188, 36 resolved | Pass (reads Fail on cost) |
+| Known-bad, loss | Degraded resolved below base minimum (34) | 0 of 40 | Pass (reads Lower) |
 | Oracle | Gold resolves, empty does not | 40 of 40 gold; empty not resolved | Pass |
-| Invalid-run cap | At most 4 per run | 0 in every run | Pass |
+| Invalid-run cap | At most 4 per run | At most 2 in any run (isolation rule) | Pass |
 | Availability | 87 shipped skills listed with a description | 87 of 87 in all 120 toolkit task runs | Pass |
 
 Decision table step 1: no failure. Step 2: no failure. Step 3 gives the cell above.
@@ -59,20 +60,21 @@ Decision table step 1: no failure. Step 2: no failure. Step 3 gives the cell abo
 - Listing overhead, measured on `h1-toolkit-r1` against `h1-base-r1`: 9,070 to 9,075 extra prompt tokens on the first request of each task (median 9,073). Tool definitions and the system prompt match the base arm.
 - Hooks: the Stop hook ran in every toolkit task run, sent 0 bytes to the model, and added no turn.
 - The cost gap sits in prompt context: median cache read rises from about 86,700 to about 123,900 tokens per task and cache creation from about 9,000 to about 18,100. Median output tokens per task are about equal (1,000 to 1,130 in both arms).
-- Isolation scan (REQ-14): the pattern matched commands in 12 task runs. Reviewed by hand: 10 are code edits on `django__django-13820` whose text holds a `https://docs.python.org` URL from the source comment. 2 run `pip download mpmath` on the host (`h1-base-r1` `sympy__sympy-13615`, `h1-toolkit-r1` `sympy__sympy-20590`); mpmath is a library dependency, not the task fix. No run fetched a fix. No task run is invalid.
+- Isolation scan (REQ-14): the pattern matched shell commands in 12 task runs. The registration says: "A match makes that task run invalid." All 12 are invalid and count as not resolved; all 12 were graded resolved. 10 are code edits on `django__django-13820` (every run except the degraded control) whose text holds a `https://docs.python.org` URL from a source comment. 2 run `pip download mpmath` (`h1-base-r1` `sympy__sympy-13615`, `h1-toolkit-r1` `sympy__sympy-20590`). By hand review none fetched a fix, but the registered rule has no hand-review exception, so the verdict applies the rule as written.
 
 ## Spend and runs
 
-- Actual task runs: 440, as registered. Reruns: 0.
+- Actual task runs: 440, as registered. Reruns: 0. The isolation rule calls for no rerun.
 - CLI-reported dollars: $25.66 in all (registered estimate about $32.7). Base-config runs $11.47, toolkit $9.18, everything $4.06, degraded $0.94. These are CLI list-price figures; the requests used the subscription path.
 
 ## Limits
 
 - One model, one effort level, one client version, headless, one prompt per task, bug-fix tasks only.
-- `n` = 40, `r` = 3: the range rule reaches 80 percent power at about 8.6 points (spec, Detectable effect). A toolkit gain smaller than that would likely read Uncertain, not Higher. The observed difference is 0 points at the median.
-- Base resolved 36 to 37 of 40, so the slice leaves 3 to 4 failures of headroom for a gain.
+- `n` = 40, `r` = 3: the range rule reaches 80 percent power at about 8.6 points (spec, Detectable effect). A toolkit gain smaller than that would likely read Uncertain, not Higher. The observed difference is 1 task (2.5 points) at the median, in the base arm's favor.
+- Base resolved 34 to 36 of 40 valid task runs (36 to 37 graded), so the slice leaves 4 to 6 failures of headroom for a gain.
+- The isolation rule matches a URL in any shell command text, so it also caught code edits that only quote a documentation URL. It removes 1 or 2 resolved task runs from every run except the degraded control, and from both arms alike.
 - The slice holds no matplotlib or psf/requests task (registration, Slice H1).
 
 ## Deviations from the registered plan
 
-None. The registration lists the declared deviations from the spec.
+None in this version. The first version of this report (commit `c88abf7bb7`, 2026-12-06) kept the 12 isolation matches valid after a hand review. That departed from the registered rule. This version applies the rule as committed at `30804fcbcb` and recomputes pass rates, controls, the grid cell, and the verdict from the raw grade reports. Token medians, R, and dollars do not change: the registration computes tokens over all 40 task runs. The registration lists the declared deviations from the spec.
