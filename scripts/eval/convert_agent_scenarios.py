@@ -184,7 +184,7 @@ def reconcile(rows: list[Row]) -> str:
     lines = ["file | agent | scenarios | cases"]
     lines += [f"{name} | {agent} | {s} | {c}" for name, agent, s, c in rows]
     lines.append(
-        f"TOTAL ({len(rows)} files) | {len(set(SOURCES.values()))} agents | "
+        f"TOTAL ({len(rows)} files) | {len({r[1] for r in rows})} agents | "
         f"{sum(r[2] for r in rows)} | {sum(r[3] for r in rows)}"
     )
     return "\n".join(lines)

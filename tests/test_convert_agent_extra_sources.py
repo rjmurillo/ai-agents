@@ -39,14 +39,19 @@ def test_a_post_archive_source_converts_and_checks_clean(tmp_path: Path) -> None
     )
 
 
-def test_check_fails_when_a_post_archive_case_loses_its_source(tmp_path: Path) -> None:
+def test_check_fails_when_a_post_archive_case_loses_its_source(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     repo = make_repo(tmp_path)
     _write_extra(repo, "analyst", [row("X1")])
     out = tmp_path / "o"
     conv.main(["--repo-root", str(repo), "--out", str(out)])
     (repo / conv.EXTRA_DIR / "analyst.json").unlink()
+    capsys.readouterr()
     code = conv.main(["--repo-root", str(repo), "--out", str(out), "--check"])
     _expect(code, conv.EXIT_FAILURE, "exit code")
+    if "extra: analyst/verdict-X1/prompt.md" not in capsys.readouterr().out:
+        pytest.fail("--check did not name the case whose source was removed")
 
 
 def test_a_post_archive_id_that_repeats_an_archived_id_is_a_duplicate(tmp_path: Path) -> None:
