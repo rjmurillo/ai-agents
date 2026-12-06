@@ -133,26 +133,28 @@ def test_a_probe_with_a_case_name_the_agent_lacks_gets_no_aggregate(
     ids=["other-agent", "duplicate", "unhashable", "not-an-object"],
 )
 def test_a_probe_with_a_row_beside_the_full_case_set_gets_no_aggregate(
-    tmp_path: Path, extra: dict[str, object] | str
+    tmp_path: Path, extra: dict[str, str | list[str]] | str
 ) -> None:
     """Every row reaches the writer, so a row beside the agent's cases is refused too."""
     result = _result(tmp_path / "traces")
     result["cases"].append(extra)
-    reason = run.guards.probe_refusal(_repo(tmp_path), result, "qa")
+    reason = run.probes.probe_refusal(_repo(tmp_path), result, "qa")
     if reason != "names 2 of the 2 cases of qa in 3 rows":
         pytest.fail(f"reason {reason!r}; expected a refusal that counts the extra row")
 
 
 @pytest.mark.parametrize("cases", [None, "x", {}], ids=["missing", "string", "object"])
-def test_a_probe_whose_cases_is_not_a_list_gets_no_aggregate(tmp_path: Path, cases: object) -> None:
+def test_a_probe_whose_cases_is_not_a_list_gets_no_aggregate(
+    tmp_path: Path, cases: str | dict[str, int] | None
+) -> None:
     result = {**_result(tmp_path / "traces"), "cases": cases}
-    if not run.guards.probe_refusal(_repo(tmp_path), result, "qa"):
+    if not run.probes.probe_refusal(_repo(tmp_path), result, "qa"):
         pytest.fail(f"cases={cases!r} was accepted")
 
 
 def test_an_unusable_probe_result_gets_no_reader(tmp_path: Path) -> None:
     """The runner reader prints why it refused the file, so the guard adds no line."""
-    reader = run.guards.probe_reader(
+    reader = run.probes.probe_reader(
         _repo(tmp_path), tmp_path / "result.json", "qa", read_result=lambda _path: None
     )
     if reader is not None:
@@ -163,7 +165,7 @@ def test_a_directory_without_a_prompt_is_not_a_probe_case(tmp_path: Path) -> Non
     """Git keeps no empty directory, so the owner read cannot see one; it must not count."""
     repo = _repo(tmp_path)
     (repo / "evals/agents/qa/scratch").mkdir()
-    if run.guards.probe_refusal(repo, _result(tmp_path / "traces"), "qa"):
+    if run.probes.probe_refusal(repo, _result(tmp_path / "traces"), "qa"):
         pytest.fail("an empty directory under the agent changed the probe cases")
 
 
@@ -176,7 +178,7 @@ def test_the_probe_result_is_read_once(tmp_path: Path) -> None:
         reads.append(path)
         return first if len(reads) == 1 else {**first, "partial": True}
 
-    reader = run.guards.probe_reader(
+    reader = run.probes.probe_reader(
         _repo(tmp_path), tmp_path / "result.json", "qa", read_result=changing
     )
     if reader is None or reader(tmp_path / "result.json") is not first or len(reads) != 1:

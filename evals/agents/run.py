@@ -71,13 +71,14 @@ TRUST_AGENT = "zz-probe"
 TRUST_ORACLE = "trust.oracle"
 TRUST_KNOWN_BAD = "trust.known-bad"
 LEDGER_FILE = "ledger.jsonl"
+Result = dict[str, Any]
 
 
 class _SkillsRunner(Protocol):
     """The part of `evals/skills/run.py` this wrapper uses."""
 
     REPO: Path
-    read_result: Callable[[Path], dict[str, Any] | None]
+    read_result: Callable[[Path], Result | None]
     run_pass: Callable[..., tuple[int, str | None]]
 
     def build_root(
@@ -113,6 +114,7 @@ def _skills_run() -> _SkillsRunner:
 aggregate = _load(CASES / "run_aggregate.py", "agents_run_aggregate")
 guards = _load(CASES / "run_guards.py", "agents_run_guards")
 run_args = _load(CASES / "run_args.py", "agents_run_args")
+probes = _load(CASES / "run_probe.py", "agents_run_probe")
 EXIT_OK: int = aggregate.EXIT_OK
 EXIT_FAILURE = 1
 EXIT_CONFIG = 2
@@ -208,7 +210,7 @@ def build_trust_root(repo: Path, work: Path, only: list[str] | None = None) -> P
     return root
 
 
-def trust_exit(result_path: Path, *, read_result: Callable[[Path], dict[str, Any] | None]) -> int:
+def trust_exit(result_path: Path, *, read_result: Callable[[Path], Result | None]) -> int:
     """Turn the result file of a `--trust` pass into an exit code.
 
     The check is `oracle_check` from the skillopt skill: the oracle case must score 1 and the
@@ -266,6 +268,30 @@ def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> 
     return str(run_args.host_flag_problem(rest))
 
 
+def store_aggregate(
+    result: Path,
+    agent: str,
+    *,
+    probe: bool,
+    rest: list[str],
+    runner: _SkillsRunner,
+) -> int:
+    """Store the aggregate of an `--agent` pass; a `--probe` result must pass the probe guard.
+
+    Returns:
+        0 when written, 3 when the probe guard refuses the result or the writer fails.
+    """
+    reader = runner.read_result
+    if probe:
+        checked = probes.probe_reader(REPO, result, agent, read_result=runner.read_result)
+        if checked is None:
+            return EXIT_EXTERNAL
+        reader = checked
+    model = aggregate.host_model(rest)
+    stored: int = aggregate.write_agent_aggregate(result.parent, model, read_result=reader)
+    return stored
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], allow_abbrev=False)
     parser.add_argument("--agent", help="agent name under evals/agents/")
@@ -314,14 +340,7 @@ def main(argv: list[str] | None = None) -> int:
         return code
     if args.trust:
         return trust_exit(result, read_result=runner.read_result)
-    reader = runner.read_result
-    if args.probe:
-        checked = guards.probe_reader(REPO, result, args.agent, read_result=runner.read_result)
-        if checked is None:
-            return EXIT_EXTERNAL
-        reader = checked
-    model = aggregate.host_model(rest)
-    stored = aggregate.write_agent_aggregate(result.parent, model, read_result=reader)
+    stored = store_aggregate(result, args.agent, probe=args.probe, rest=rest, runner=runner)
     return code if stored == EXIT_OK else stored
 
 
