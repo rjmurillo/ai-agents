@@ -410,7 +410,9 @@ def test_a_status_row_above_a_long_blank_line_is_linear(monkeypatch):
     # must see the line after its blanks are stripped, whatever its pattern. It is the only
     # regex that reads that line: `prose_lines` only strips and slices it. The old clock also saw
     # a Python loop over the blanks, and this check does not: doc_status runs 234 steps at 5,000
-    # and at 50,000 blanks (measured 2026-12-05), so no such loop exists today.
+    # and at 50,000 blanks (measured 2026-12-05), so no such loop exists today. It also sees only
+    # the separator regex: a new regex in `prose_lines` that reads the blanks passes this check.
+    # No such regex exists today (a review sweep of every pattern mutant on 2026-12-05 found none).
     problem = _separator_problem(adr_text, monkeypatch)
 
     if problem:

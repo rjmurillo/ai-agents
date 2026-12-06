@@ -22,6 +22,9 @@ import bootstrap_adr
 import pytest
 from adr_helpers import commit, git, new_repo, run_cli, write
 
+from tests.step_meter import steps_in
+from tests.step_mutants import mutant_of
+
 if TYPE_CHECKING:
     from types import ModuleType
 
@@ -62,6 +65,15 @@ def test_a_release_heading_at_the_start_of_a_policy_body_ends_it() -> None:
 # A regex that reads more than 16 characters has read more than the last line.
 _LAST_LINE_CHARS = 16
 _RULE_FUNCTION = "_without_trailing_rule"
+# The spy sees what a regex reads and no more. A Python loop over the blank run is seen by its
+# steps: the shipped function is a handful of C calls, so it runs the same steps at 20,000 and at
+# 200,000 blanks. The loop that the control adds scales with the run.
+_RULE_BLANKS = (20_000, 200_000)
+_FLAT_GROWTH = 1.5
+_RULE_LOOP = '    head, newline, last = body.rstrip().rpartition("\\n")\n'
+_RULE_LOOP_MUTANT = (
+    '    for at in range(0, len(body), 5):\n        body.count("\\n", at)\n' + _RULE_LOOP
+)
 
 
 def _longest_text_re_reads(module: ModuleType, monkeypatch: pytest.MonkeyPatch, body: str) -> int:
@@ -72,6 +84,30 @@ def _longest_text_re_reads(module: ModuleType, monkeypatch: pytest.MonkeyPatch, 
     if not texts:
         pytest.fail("the function made no re call, so this check sees nothing")
     return max(len(text) for text in texts)
+
+
+def _rule_steps(blanks: int) -> int:
+    """Count the steps the rule check takes on a body with ``blanks`` blank lines.
+
+    Returns:
+        The bytecode instructions run in the module that holds the check.
+    """
+    body = "Text" + "\n" * blanks + "more"
+    return steps_in(lambda: getattr(adr_docs, _RULE_FUNCTION)(body), Path(adr_docs.__file__).parent)
+
+
+def _rule_step_problem() -> str:
+    """Count the steps of the rule check at two blank-run widths.
+
+    Returns:
+        An empty string, or why the steps are zero or grow with the run.
+    """
+    small, large = (_rule_steps(blanks) for blanks in _RULE_BLANKS)
+    if small < 1:
+        return "the meter counted no steps: it sees nothing"
+    if large > _FLAT_GROWTH * small:
+        return f"{small} steps at {_RULE_BLANKS[0]} blanks, {large} at {_RULE_BLANKS[1]}"
+    return ""
 
 
 def test_a_trailing_rule_is_removed_and_blank_runs_stay_linear(
@@ -88,9 +124,25 @@ def test_a_trailing_rule_is_removed_and_blank_runs_stay_linear(
             f"a regex read {longest} characters of a body whose last line has 9, "
             f"over the {_LAST_LINE_CHARS} cap"
         )
+    problem = _rule_step_problem()
+    if problem:
+        pytest.fail(f"a loop reads the blank run: {problem}")
     assert kept == body
     assert adr_docs._without_trailing_rule("Use semver.\n\n---") == "Use semver."
     assert adr_docs._without_trailing_rule("---") == "---"
+
+
+def test_the_rule_step_bound_fails_when_a_loop_reads_the_blank_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Negative control: a loop over the blanks, with the same output and the same regex reads."""
+    mutant = mutant_of(adr_docs, _RULE_FUNCTION, _RULE_LOOP, _RULE_LOOP_MUTANT)
+    body = "Text" + "\n" * 50 + "more"
+    if mutant(body) != getattr(adr_docs, _RULE_FUNCTION)(body):
+        pytest.fail("the mutant changes the answer, not only the cost")
+    monkeypatch.setattr(adr_docs, _RULE_FUNCTION, mutant)
+    if not _rule_step_problem():
+        pytest.fail("the step bound did not see a loop over the blank run")
 
 
 def test_the_last_line_check_fails_when_the_rule_is_searched_from_every_newline(

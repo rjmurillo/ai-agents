@@ -345,7 +345,8 @@ _LINE_CASES: dict[str, Callable[[int], str]] = {
 _LINE_COUNTS = {"fence lines": _K // 7, "tilde lines": _K // 5, "comment openers": _K // 4}
 # Clock kept: the fence, code, dump, bump and commit patterns, one regex call each. No count
 # sees it: 312 to 451 steps on a 64 KiB input. Without its first ^, FENCED_BLOCK does not finish
-# in 4 s on blank lines, nor does _BUMP_BODY with \s* for [ \t]*. A check for a nested unbounded
+# in 4 s on a backtick run then text (an input outside this test, clocked elsewhere here), and
+# _BUMP_BODY with \s* for [ \t]* does not finish on blank lines. A check for a nested unbounded
 # repeat flags the shipped _BLANK_LINES and FIXES_ONLY, which are linear, so it cannot replace
 # this clock. On the four line inputs only the five pattern calls are clocked: breaking_change
 # and has_stated_rationale run Python loops there, so they are counted below. A slow pattern
