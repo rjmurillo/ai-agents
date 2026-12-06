@@ -32,8 +32,9 @@ _SCRIPTS_DIR = (
 def _load_script() -> ModuleType:
     """Load the script from its file and put ``sys.path`` back as it was.
 
-    The script adds three folders to ``sys.path`` while it imports. Its own imports stay bound
-    after the restore, and the extract call needs no others.
+    The script adds up to three folders to ``sys.path`` while it imports. Its own imports stay
+    bound after the restore, and the extract call needs no others. The restore covers
+    ``sys.path`` only: the helper modules the script imports stay in ``sys.modules``.
 
     Returns:
         The script module, held by this file only (it is not put into ``sys.modules``).
