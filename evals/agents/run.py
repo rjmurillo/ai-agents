@@ -238,59 +238,6 @@ def trust_exit(result_path: Path, *, read_result: Callable[[Path], dict[str, Any
     return EXIT_OK if check["ok"] else EXIT_FAILURE
 
 
-def _same(data: dict[str, Any], _path: Path) -> dict[str, Any] | None:
-    """*data*, ignoring *_path*: the reader that hands the writer an object read once.
-
-    Returns:
-        *data*.
-    """
-    return data
-
-
-def probe_refusal(data: dict[str, Any], agent: str) -> str:
-    """Why a probe result must not become an aggregate, or "".
-
-    `mechanism_probe` scores only the cases present in the probe, so a probe that ran fewer cases
-    could pass on them. The result must say `partial: false` and name exactly the agent's cases:
-    `<agent>.<case-dir>` for each directory with a `prompt.md`, the name every case file carries
-    (an `--only` prune runs fewer).
-
-    Returns:
-        The reason, or an empty string.
-    """
-    # Only the JSON value `false` is complete: not a missing field, `0`, or `"false"`.
-    if json.dumps(data.get("partial")) != "false":
-        return "is partial or does not say"
-    source = REPO / "evals" / "agents" / agent
-    expected = {f"{agent}.{p.parent.name}" for p in source.glob("*/prompt.md")}
-    cases = data.get("cases")
-    rows = cases if isinstance(cases, list) else []
-    # Keep only string names: a list or dict name is unhashable and names no case.
-    names = {c["name"] for c in rows if isinstance(c, dict) and isinstance(c.get("name"), str)}
-    if names != expected:
-        return f"names {len(names & expected)} of the {len(expected)} cases of {agent}"
-    return ""
-
-
-def probe_reader(
-    result_path: Path, agent: str, *, read_result: Callable[[Path], dict[str, Any] | None]
-) -> Callable[[Path], dict[str, Any] | None] | None:
-    """Read a probe result once and check it with `probe_refusal`.
-
-    Returns:
-        A reader that gives the checked object to the aggregate writer, or None when the result
-        is unusable or refused.
-    """
-    data = read_result(result_path)
-    if data is None:
-        return None
-    problem = probe_refusal(data, agent)
-    if problem:
-        print(f"probe: {result_path} {problem}; no aggregate", file=sys.stderr)
-        return None
-    return partial(_same, data)
-
-
 def _refusal(rest: list[str], seen: argparse.Namespace, result: Path | None) -> str:
     """The reason to refuse the runner arguments, or an empty string.
 
@@ -369,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
         return trust_exit(result, read_result=runner.read_result)
     reader = runner.read_result
     if args.probe:
-        checked = probe_reader(result, args.agent, read_result=runner.read_result)
+        checked = guards.probe_reader(REPO, result, args.agent, read_result=runner.read_result)
         if checked is None:
             return EXIT_EXTERNAL
         reader = checked

@@ -108,15 +108,17 @@ def test_a_probe_that_ran_fewer_cases_gets_no_aggregate(
     code = _paid(tmp_path, monkeypatch, result)
     if code != run.EXIT_EXTERNAL or _stored(tmp_path):
         pytest.fail(f"exit {code}; a one-case probe of a two-case agent must store nothing")
-    if "names 1 of the 2 cases of qa" not in capsys.readouterr().err:
+    if "names 1 of the 2 cases of qa in 1 rows" not in capsys.readouterr().err:
         pytest.fail("the refusal does not name the case count")
 
 
 @pytest.mark.parametrize(
-    "rename", ["critic.verdict-S1", None, ["x"]], ids=["other-agent", "no-name", "unhashable"]
+    "rename",
+    ["critic.verdict-S1", None, ["x"], {"a": 1}],
+    ids=["other-agent", "no-name", "list", "dict"],
 )
 def test_a_probe_with_a_case_name_the_agent_lacks_gets_no_aggregate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rename: str | list[str] | None
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rename: str | list[str] | dict[str, int] | None
 ) -> None:
     result = _result(tmp_path / "traces")
     result["cases"][0]["name"] = rename
@@ -125,20 +127,48 @@ def test_a_probe_with_a_case_name_the_agent_lacks_gets_no_aggregate(
         pytest.fail(f"exit {code}; a probe case named {rename!r} must store nothing")
 
 
-def test_a_directory_without_a_prompt_is_not_a_probe_case(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "extra",
+    [{"name": "critic.verdict-S1"}, {"name": "qa.verdict-S1"}, {"name": ["x"]}, "row"],
+    ids=["other-agent", "duplicate", "unhashable", "not-an-object"],
+)
+def test_a_probe_with_a_row_beside_the_full_case_set_gets_no_aggregate(
+    tmp_path: Path, extra: dict[str, object] | str
 ) -> None:
+    """Every row reaches the writer, so a row beside the agent's cases is refused too."""
+    result = _result(tmp_path / "traces")
+    result["cases"].append(extra)
+    reason = run.guards.probe_refusal(_repo(tmp_path), result, "qa")
+    if reason != "names 2 of the 2 cases of qa in 3 rows":
+        pytest.fail(f"reason {reason!r}; expected a refusal that counts the extra row")
+
+
+@pytest.mark.parametrize("cases", [None, "x", {}], ids=["missing", "string", "object"])
+def test_a_probe_whose_cases_is_not_a_list_gets_no_aggregate(tmp_path: Path, cases: object) -> None:
+    result = {**_result(tmp_path / "traces"), "cases": cases}
+    if not run.guards.probe_refusal(_repo(tmp_path), result, "qa"):
+        pytest.fail(f"cases={cases!r} was accepted")
+
+
+def test_an_unusable_probe_result_gets_no_reader(tmp_path: Path) -> None:
+    """The runner reader prints why it refused the file, so the guard adds no line."""
+    reader = run.guards.probe_reader(
+        _repo(tmp_path), tmp_path / "result.json", "qa", read_result=lambda _path: None
+    )
+    if reader is not None:
+        pytest.fail("a result the runner could not read got a reader")
+
+
+def test_a_directory_without_a_prompt_is_not_a_probe_case(tmp_path: Path) -> None:
     """Git keeps no empty directory, so the owner read cannot see one; it must not count."""
     repo = _repo(tmp_path)
     (repo / "evals/agents/qa/scratch").mkdir()
-    monkeypatch.setattr(run, "REPO", repo)
-    if run.probe_refusal(_result(tmp_path / "traces"), "qa"):
+    if run.guards.probe_refusal(repo, _result(tmp_path / "traces"), "qa"):
         pytest.fail("an empty directory under the agent changed the probe cases")
 
 
-def test_the_probe_result_is_read_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_probe_result_is_read_once(tmp_path: Path) -> None:
     """The writer gets the checked object, so a file that changes after the check is not read."""
-    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
     first = _result(tmp_path / "traces")
     reads: list[Path] = []
 
@@ -146,7 +176,9 @@ def test_the_probe_result_is_read_once(tmp_path: Path, monkeypatch: pytest.Monke
         reads.append(path)
         return first if len(reads) == 1 else {**first, "partial": True}
 
-    reader = run.probe_reader(tmp_path / "result.json", "qa", read_result=changing)
+    reader = run.guards.probe_reader(
+        _repo(tmp_path), tmp_path / "result.json", "qa", read_result=changing
+    )
     if reader is None or reader(tmp_path / "result.json") is not first or len(reads) != 1:
         pytest.fail(f"{len(reads)} read(s); the writer must get the object the check read")
 
@@ -154,7 +186,7 @@ def test_the_probe_result_is_read_once(tmp_path: Path, monkeypatch: pytest.Monke
 def test_a_partial_agent_pass_still_stores_its_aggregate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The refusal is probe-only: the evidence gate refuses a partial agent aggregate itself."""
+    """The refusal is probe-only: `aggregate_stats` in `skill_rewrite_case_stats.py` refuses it."""
     result = {**_result(tmp_path / "traces"), "partial": True}
     code = _paid(tmp_path, monkeypatch, result, probe=False)
     if code != run.EXIT_OK or not _stored(tmp_path):
