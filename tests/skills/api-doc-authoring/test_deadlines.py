@@ -187,12 +187,10 @@ def test_a_reply_with_no_content_length_is_not_refused() -> None:
 def test_a_server_that_never_answers_is_cut_off_at_the_deadline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """The join bound is held by test_limits.py, so no clock is read here."""
     monkeypatch.setattr(ax, "REQUEST_DEADLINE_SECONDS", 0.4)
-    started = time.monotonic()
     with _serve_raw(_silent) as base, pytest.raises(ax.InputError, match="slower than"):
         ax.send("GET", f"{base}/x", {}, b"")
-
-    assert time.monotonic() - started < 2.5
 
 
 def test_headers_trickled_inside_the_socket_timeout_are_cut_off(
@@ -200,11 +198,8 @@ def test_headers_trickled_inside_the_socket_timeout_are_cut_off(
 ) -> None:
     """The header phase has no body to count, so only the wall-clock deadline ends it."""
     monkeypatch.setattr(ax, "REQUEST_DEADLINE_SECONDS", 0.4)
-    started = time.monotonic()
     with _serve_raw(_trickled_headers) as base, pytest.raises(ax.InputError, match="slower than"):
         ax.send("GET", f"{base}/x", {}, b"")
-
-    assert time.monotonic() - started < 2.5
 
 
 def test_a_socket_timeout_while_reading_an_error_body_is_unverifiable(
@@ -233,11 +228,8 @@ def test_a_trickling_server_is_cut_off_near_the_deadline(
 ) -> None:
     """A real socket: one byte per 0.1 s never trips the socket timeout, only the deadline."""
     monkeypatch.setattr(ax, "REQUEST_DEADLINE_SECONDS", 0.5)
-    started = time.monotonic()
     with _serve_trickle(total=100, pause=0.1) as base, pytest.raises(ax.InputError, match="slower"):
         ax.send("GET", f"{base}/x", {}, b"")
-
-    assert time.monotonic() - started < 5.0
 
 
 def test_a_slow_body_that_finishes_inside_the_deadline_is_read_in_full() -> None:

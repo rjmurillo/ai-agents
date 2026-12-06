@@ -7,7 +7,6 @@ import os
 import stat
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -662,6 +661,9 @@ class TestObserveMode:
         assert proc.returncode == 2, proc.stderr.decode()
         assert not m_after.is_file(), "gate mode ran a shim after a denial; short-circuit regressed"
 
+    # The marker file holds the behavior: it exists only after the shim slept 1.2 s. A
+    # dispatcher that backgrounds observer work returns before the marker, and one that kills
+    # the shim at its 1 s timeout metadata never writes it, so both fail the marker check.
     def test_timeout_metadata_does_not_background_observer_work(self, tmp_path):
         # Regression: enforcing per-shim timeouts with daemon threads made
         # observe mode return success before a slow observer finished. The host
@@ -686,13 +688,10 @@ class TestObserveMode:
             mode="observe",
         )
 
-        started = time.monotonic()
         proc = _run_dispatch_entry(root, event_dir)
-        elapsed = time.monotonic() - started
 
         assert proc.returncode == 0, proc.stderr.decode()
         assert marker.is_file(), "dispatcher returned before the observer finished"
-        assert elapsed >= 1.0, "per-shim timeout metadata was enforced inside dispatcher"
 
 
 class TestPermissionDecisionMode:
