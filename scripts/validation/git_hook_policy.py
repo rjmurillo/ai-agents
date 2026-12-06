@@ -9648,11 +9648,11 @@ def _arm_container_watchdog(subcommand: str) -> threading.Timer | None:
     return watchdog
 
 
-# How long `_run_command` waits for the pipes to reach EOF after it kills the
-# child's process group. `_killpg_safe` signals only the group of the direct
-# child. A descendant that called `setsid` left that group and keeps the
-# inherited stdout and stderr pipes open, so an unbounded read after the kill
-# never sees EOF and the hook hangs after it reported a timeout (issue #8046).
+# How long `_run_command` and `_run_command_bytes` wait for the pipes to reach
+# EOF after they kill the child's process group. `_killpg_safe` signals only the
+# group of the direct child. A descendant that called `setsid` left that group and
+# keeps the inherited pipes open, so an unbounded read after the kill never sees
+# EOF and the hook hangs after it reported a timeout (issues #8046, #8052).
 # Output that was already written is kept; only the wait for EOF is capped.
 POST_KILL_DRAIN_SECONDS = 5.0
 
