@@ -199,6 +199,11 @@ def test_prose_after_a_comment_closed_inside_the_sample_is_kept() -> None:
 def test_an_unclosed_comment_on_a_hostile_body_stays_fast() -> None:
     start = time.perf_counter()
     adr_commits.excerpt("Adopt X", "<!--" * 16384)
+    # Clock kept: it guards the comment strip in excerpt, quadratic on unclosed openers. No count
+    # sees it: 59 steps on a 65,536 character input, the cost is inside one regex call.
+    # Text check tried: the body is cut to 4,800 characters before the regex, and a spy on the
+    # regex read 4,800. It fails the mutant that removes the cut (5.35 seconds, 65,536 read) but
+    # not the mutant ``<!--.*?.*?-->`` (4,800 read, 44.0 seconds), which only this clock fails.
     assert time.perf_counter() - start < 1.0
 
 

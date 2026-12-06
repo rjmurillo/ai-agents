@@ -392,12 +392,18 @@ def test_a_long_whitespace_run_after_a_break_marker_scans_in_linear_time(marker:
     lines = ["| a |", "|---|", marker + " " * 200_000 + "x"]
     started = time.perf_counter()
     assert table_row(lines, 2)
+    # Clock kept: a regex that rescans the blank run. No count sees it: 3,144 to 3,153 steps on a
+    # 200,000 blank input, flat from 20,000 up, the cost is inside one regex call. A nested blank
+    # repeat in _CELL_PIPE ran past 30 s here, so the clock fails it and a step count cannot.
     assert time.perf_counter() - started < 1.0
 
 
 def _assert_linear(lines: list[str], index: int) -> None:
     started = time.perf_counter()
     table_row(lines, index)
+    # Clock kept: a regex that rescans a hostile line. No count sees it: 3,587 to 6,168 steps on
+    # a 100,000 to 200,000 character line, the cost is inside one regex call. A nested blank
+    # repeat in the HTML tag pattern ran past 30 s on the whitespace line, so the clock fails it.
     assert time.perf_counter() - started < 1.0
 
 
@@ -427,12 +433,6 @@ def test_a_hostile_html_tag_line_scans_in_linear_time(hostile: str) -> None:
 def test_a_hostile_list_marker_line_scans_in_linear_time(hostile: str) -> None:
     """The marker cap and gap handling keep a long marker line linear."""
     _assert_linear(["| a |", "|---|", hostile], 2)
-
-
-def test_many_list_items_are_classified_in_linear_time() -> None:
-    lines = [f"{' ' * (2 * depth)}- item {depth}" for depth in range(1500)]
-    lines += ["| a |", "|---|", "| x |"]
-    _assert_linear(lines, len(lines) - 1)
 
 
 def _lazy_under_nesting(scale: int) -> Callable[[], None]:

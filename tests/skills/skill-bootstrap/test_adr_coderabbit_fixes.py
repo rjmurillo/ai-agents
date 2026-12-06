@@ -182,6 +182,12 @@ def test_a_long_url_list_followed_by_prose_is_rejected_quickly() -> None:
     start = time.perf_counter()
     found = adr_shape.FIXES_ONLY.match(line)
 
+    # Clock kept: it guards backtracking in FIXES_ONLY on a list of URLs followed by prose.
+    # No count sees it: 0 steps on a 2,425 character input, the cost is inside one regex call.
+    # No text check replaces it: the pattern has unbounded repeats and groups the check refuses,
+    # and the test calls the pattern itself, so no cap cuts the text first.
+    # Mutant tried: the URL class without its comma lookahead took 1.51 seconds on 20 URLs and
+    # 6.23 on 22, four times more per two URLs. The 200 URL form was not run.
     assert found is None and time.perf_counter() - start < 1.0
 
 

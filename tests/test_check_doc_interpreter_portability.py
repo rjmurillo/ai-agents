@@ -285,6 +285,10 @@ def test_the_uv_flag_group_does_not_backtrack_exponentially() -> None:
     INVOCATION_PATTERN.search(hostile)
     elapsed = time.perf_counter() - started
 
+    # Clock kept: the `uv run` prefix back inside the regex. No count sees it: 0 to 1 steps on a
+    # 12,008 character input, the cost is inside one regex call. Shape check tried: the shipped
+    # flag group is itself a nested unbounded repeat, so no shape rule passes it. The prefix
+    # form ran past 30 s here, also when spelled `u[v]`, which a text check for "uv" misses.
     assert elapsed < 1.0, f"pattern took {elapsed:.3f}s on hostile input; it backtracks"
 
 

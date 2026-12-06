@@ -15,7 +15,7 @@ This report measures the `review` and `test` descriptions changed to restore tho
 
 ## Method
 
-Harness: `evals/skill-description-routing/route_cli.py`, stub bodies, `Skill` as the only tool, 2 workers. Margin: the harness G1 margin, -0.03. The margin was set before the runs; ADR-131 sets no number.
+Harness: `evals/skill-description-routing/route_cli.py`, stub bodies, `Skill` as the only tool, 2 workers. Margin: the harness G1 margin, -0.03. The margin was set before the runs; ADR-131 registers no margin for the fold debt (Decision 2 item 2).
 
 Iteration: three description rounds ran before this one. Each round changed only `review` and `test` text, and each round's after arm was rerun in full. This report holds the final round only. Single-run Sonnet results moved between rounds by up to 3 of 33 with no text change in the moved skill, so the deciding 80000-cap fold runs use 3 runs per query.
 
@@ -36,15 +36,29 @@ At the 80000 cap, every folded skill reaches its owner on the same number of run
 
 | Folded skill | Owner | Sonnet before, after | Opus before, after |
 |---|---|---|---|
-| `security-detection` | `review` | 9, 9 | 9, 9 |
-| `taste-lints` | `review` | 9, 9 | 9, 9 |
-| `golden-principles` | `review` | 6, 6 | 6, 6 |
-| `pr-quality` | `review` | 6, 6 | 6, 6 |
-| `style-enforcement` | `test` | 9, 9 | 9, 9 |
-| `validation-authority` | `test` | 6, 6 | 6, 6 |
-| `pr-review` | `pr-comment-responder` | 6, 6 | 6, 6 |
-| `analysis-provenance` | `evidence-provenance` | 6, 6 | 6, 6 |
-| 4 memory skills | `memory` | 36, 36 | 36, 36 |
+| `security-detection` | `review` | 9, 9 of 9 | 9, 9 of 9 |
+| `taste-lints` | `review` | 9, 9 of 9 | 9, 9 of 9 |
+| `golden-principles` | `review` | 6, 6 of 6 | 6, 6 of 6 |
+| `pr-quality` | `review` | 6, 6 of 9 | 6, 6 of 9 |
+| `style-enforcement` | `test` | 9, 9 of 9 | 9, 9 of 9 |
+| `validation-authority` | `test` | 6, 6 of 6 | 6, 6 of 6 |
+| `pr-review` | `pr-comment-responder` | 6, 6 of 9 | 6, 6 of 9 |
+| `analysis-provenance` | `evidence-provenance` | 6, 6 of 6 | 6, 6 of 6 |
+| 4 memory skills | `memory` | 36, 36 of 36 | 36, 36 of 36 |
+
+At the default cap, no folded skill reaches its owner less often than before, on either model. Counts are correct runs out of scored runs, 1 run per query, from `fold-default-*.jsonl`. The Opus file holds rerun rows; as above, the last row per arm and query id counts:
+
+| Folded skill | Owner | Sonnet before, after | Opus before, after |
+|---|---|---|---|
+| `security-detection` | `review` | 1, 3 of 3 | 2, 3 of 3 |
+| `taste-lints` | `review` | 2, 2 of 3 | 3, 3 of 3 |
+| `golden-principles` | `review` | 2, 2 of 2 | 2, 2 of 2 |
+| `pr-quality` | `review` | 0, 2 of 3 | 0, 2 of 3 |
+| `style-enforcement` | `test` | 2, 3 of 3 | 2, 3 of 3 |
+| `validation-authority` | `test` | 1, 2 of 2 | 1, 2 of 2 |
+| `pr-review` | `pr-comment-responder` | 0, 2 of 3 | 0, 2 of 3 |
+| `analysis-provenance` | `evidence-provenance` | 2, 2 of 2 | 2, 2 of 2 |
+| 4 memory skills | `memory` | 12, 12 of 12 | 12, 12 of 12 |
 
 ### Shorten gate
 
