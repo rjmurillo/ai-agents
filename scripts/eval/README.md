@@ -2781,7 +2781,7 @@ Write every runner option in full. The shared runner accepts a unique prefix of 
 
 The wrapper sends the host only `--runs`, `--ablation`, `--case`, `--model`, `--concurrency` (or `-j`), and `--keep-temp`, each value-taking flag with a value that does not start with `-`. It refuses with exit code 2 any other argument the runner would forward, before or after `--`, and a `--judge-model` value that starts with `-` (`evals/agents/run_args.py`), on dry runs too. So a pass cannot widen the host tools, scaffold, or permissions.
 
-`--agent <name> --probe` stages the same root as an agent pass, with the `agent` key removed from `settings.json` and the agent file kept under the staged plugin (ADR-057 Amendment 2026-12-01 item 5). It measures the effect of selecting the agent. `--probe` does not combine with `--trust`.
+`--agent <name> --probe` stages the same root as an agent pass, with the `agent` key removed from `settings.json` and the agent file kept under the staged plugin (ADR-057 Amendment 2026-12-01 item 5). It measures the effect of selecting the agent. `--probe` does not combine with `--trust`. A probe result that is partial, does not say, or does not name every case of the agent (an `--only` prune) gets no aggregate, and the pass exits 3: `skillopt trust probe` scores only the cases present in the probe, so a smaller probe could pass on fewer cases.
 
 ## Scenario File Format
 

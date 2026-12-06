@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import adr_reason
 import adr_shape
 import pytest
+
+from tests.step_meter import steps_in
+from tests.step_mutants import mutant_of
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 F3 = "`" * 3
 LIMIT_S = 1.0
@@ -326,34 +334,139 @@ def test_a_fence_and_a_comment_do_not_hide_prose_outside_them(body: str) -> None
 
 
 _K = 64 * 1024
+# Clock kept: the line-start patterns on a run of quote marks, a quote then spaces, and a long
+# word. No count sees it: 784 to 1,146 steps on 64 KiB inputs, the cost is inside one regex
+# call. Without its first ^, CONVENTIONAL_PREFIX ("prefix word") and TRAILER ("spaces after a
+# quote") each do not finish in 4 s. A check for a nested unbounded repeat flags the shipped
+# _BLANK_LINES and FIXES_ONLY, which are linear, so it cannot replace this clock. The ten
+# inputs that run Python loops are in _STEP_CASES, counted in steps.
 _HOSTILE = {
-    "quoted openers": f"> {F3}\n" * (_K // 6),
-    "quoted near closers": f"> {F3}\n" + f"> {F3} x\n" * (_K // 8),
     "quote marks": ">" * _K,
     "spaces after a quote": ">" + " " * _K + "x",
-    "indented markers": f"    {F3}\n" * (_K // 8),
-    "release tail": "Release 1.2 " + "word " * (_K // 5),
-    "release version": "Release 1." + "1." * (_K // 2) + "x y",
     "prefix word": "merge" + "a" * _K,
-    "breaking footers": "Notes: x\n" + "plain line\n" * (_K // 11) + "BREAKING CHANGE: y",
-    "quotes": '"a. B ' * (_K // 6),
-    "inline code": "`a` " * (_K // 4),
-    "becauses": "because " * (_K // 8),
-    "empty headings": "# \n" * (_K // 3),
 }
+
+
+def _hostile_calls(text: str) -> str:
+    return repr(
+        (
+            adr_shape.CODE_BLOCK.sub("\n", text),
+            adr_shape.has_stated_rationale("feat: Switch to bounded queues", text),
+            adr_shape.is_decision_commit(text),
+            adr_reason.breaking_change("feat: x", text),
+            adr_reason.extract_reason("Adopt X", text),
+        )
+    )
 
 
 @pytest.mark.parametrize("text", _HOSTILE.values(), ids=_HOSTILE.keys())
 def test_the_pass5_patterns_are_linear_on_hostile_input(text: str) -> None:
     start = time.perf_counter()
 
-    adr_shape.CODE_BLOCK.sub("\n", text)
-    adr_shape.has_stated_rationale("feat: Switch to bounded queues", text)
-    adr_shape.is_decision_commit(text)
-    adr_reason.breaking_change("feat: x", text)
-    adr_reason.extract_reason("Adopt X", text)
+    _hostile_calls(text)
 
     assert time.perf_counter() - start < LIMIT_S
+
+
+# The same calls on the ten inputs whose cost is Python loops (132,146 to 1,469,011 steps at
+# 64 KiB), counted in steps so a loaded runner cannot fail them. extract_reason reads only the
+# first 6,000 characters, so every size stays under that. Twice the size costs 1.59 to 1.99
+# times the steps as shipped, and 3.1 to 4.0 times with a loop that rescans. Regex cost on these
+# ten inputs is no longer clocked. A review sweep on 2026-12-05 of every `^` drop and `[ \t]`
+# to `\s` variant of the 55 pattern constants in adr_reason and adr_shape found none slow only
+# on these inputs. Dropping the `^` of CONVENTIONAL_PREFIX, TRAILER or FIXES_ONLY is slow only
+# on the three inputs above, which keep their clock.
+_STEP_CASES: dict[str, Callable[[int], str]] = {
+    "quoted openers": lambda count: f"> {F3}\n" * count,
+    "quoted near closers": lambda count: f"> {F3}\n" + f"> {F3} x\n" * count,
+    "indented markers": lambda count: f"    {F3}\n" * count,
+    "release tail": lambda count: "Release 1.2 " + "word " * count,
+    "release version": lambda count: "Release 1." + "1." * count + "x y",
+    "breaking footers": lambda count: "Notes: x\n" + "plain line\n" * count + "BREAKING CHANGE: y",
+    "quotes": lambda count: '"a. B ' * count,
+    "inline code": lambda count: "`a` " * count,
+    "becauses": lambda count: "because " * count,
+    "empty headings": lambda count: "# \n" * count,
+}
+_SCRIPTS = Path(adr_reason.__file__).parent
+_LINEAR_GROWTH = 2.2
+# 250 and 500 units. The four cases that read a sentence character by character cost a quadratic
+# mutant a million steps at 250, so they run 50 and 100.
+_LETTER_CASES = ("release tail", "release version", "becauses", "inline code")
+
+
+def _steps(case: str, count: int) -> int:
+    text = _STEP_CASES[case](count)
+    return steps_in(lambda: _hostile_calls(text), _SCRIPTS)
+
+
+def _assert_steps_double(case: str) -> None:
+    low, high = (50, 100) if case in _LETTER_CASES else (250, 500)
+    small, large = _steps(case, low), _steps(case, high)
+    if small < low:
+        pytest.fail(f"{case}: the meter counted {small} steps for {low}, nothing ran")
+    if large > _LINEAR_GROWTH * small:
+        pytest.fail(
+            f"{case} is not linear: {small} steps for {low}, {large} for {high}, "
+            f"over the {_LINEAR_GROWTH} times bound"
+        )
+
+
+@pytest.mark.parametrize("case", _STEP_CASES)
+def test_the_python_loops_over_hostile_input_grow_in_linear_steps(case: str) -> None:
+    _assert_steps_double(case)
+
+
+# One expression of the shipped code, and what replaces it: a rescan of everything seen so far,
+# per line, per sentence break or per character. The answers stay the same, the steps turn
+# quadratic.
+_LINE = '    for line in text.split("\\n"):\n'
+_BREAK = "    for match in _SENTENCE_BREAK.finditer(text):\n"
+
+
+def _rescanning(loop: str, item: str) -> tuple[str, str]:
+    seen = f"        seen.append({item})\n        sum(1 for _ in seen)\n"
+    return loop, f"    seen: list[object] = []\n{loop}{seen}"
+
+
+_FENCES = ("_outside_fences", *_rescanning(_LINE, "line"))
+_SENTENCES = ("_split_sentences", *_rescanning(_BREAK, "match"))
+_LETTERS = (
+    "_is_mostly_english",
+    "    letters = sum(1 for ch in text if ch.isalpha())\n",
+    "    letters = sum(1 for ch in text if all(True for _ in text) and ch.isalpha())\n",
+)
+# One mutant serves every case whose cost sits in its function: _outside_fences is the loop of
+# breaking_change, _is_mostly_english reads each sentence character by character.
+_FENCE_CASES = (
+    "quoted openers",
+    "quoted near closers",
+    "indented markers",
+    "breaking footers",
+    "empty headings",
+)
+_CONTROLS = (
+    [(case, _FENCES) for case in _FENCE_CASES]
+    + [(case, _LETTERS) for case in _LETTER_CASES]
+    + [("quotes", _SENTENCES)]
+)
+
+
+@pytest.mark.parametrize(
+    "control", _CONTROLS, ids=[f"{row[0]} in {row[1][0]}" for row in _CONTROLS]
+)
+def test_the_step_bound_fails_on_a_mutant_that_rescans(
+    control: tuple[str, tuple[str, str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case, (name, old, new) = control
+    text = _STEP_CASES[case](20)
+    expected = _hostile_calls(text)
+    monkeypatch.setattr(adr_reason, name, mutant_of(adr_reason, name, old, new))
+    if _hostile_calls(text) != expected:
+        pytest.fail("the mutant changes the answers, not only the cost")
+    # "DID NOT RAISE" below means the meter no longer sees this loop: the check is blind.
+    with pytest.raises(pytest.fail.Exception, match="is not linear"):
+        _assert_steps_double(case)
 
 
 # A-echo: a long title restated with a short reason after it keeps the reason
