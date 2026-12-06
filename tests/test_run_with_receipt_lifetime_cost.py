@@ -2,9 +2,10 @@
 
 A wall clock on a real process tree used to hold two facts: a group that ignores SIGTERM gets the
 whole grace window before SIGKILL, and a leader that exits on SIGTERM ends the stop at once. A fake
-child and a stopped clock hold them now. The first check counts the bounded wait the stop makes,
-and the second counts the sleeps the stop makes. Each check has a negative control that runs the
-same check on a copy of the code with one expression changed.
+child holds them now, so a loaded runner cannot change the answer. The first check counts the
+bounded wait the stop makes. The second runs on a stopped clock and counts the sleeps the stop
+makes. Each check has a negative control that runs the same check on a copy of the code with one
+expression changed.
 
 install_group_fakes runs before each call that takes a _FakePopen, so the fake pid never reaches
 the kernel.
@@ -12,18 +13,22 @@ the kernel.
 
 from __future__ import annotations
 
+import re
 import signal
-import subprocess
 from collections.abc import Callable
-from typing import cast
+from types import FunctionType
 
 import pytest
 
+from tests.require_support import require
 from tests.run_with_receipt_helpers import (
     POSIX_ONLY,
+    TERM_GRACE_S,
     _FakePopen,
     child_module,
     install_group_fakes,
+    stopped_clock,
+    terminate_child,
 )
 from tests.step_mutants import mutant_of
 
@@ -34,16 +39,19 @@ def _assert_the_stop_waits_out_the_window(
     monkeypatch: pytest.MonkeyPatch, terminate: _Terminate
 ) -> None:
     """The leader ignores SIGTERM, so its bounded wait expires and SIGKILL follows."""
-    grace = child_module._TERM_GRACE_S
-    proc = _FakePopen(waits=[subprocess.TimeoutExpired("fake", grace)])
+    proc = _FakePopen(waits=[child_module.subprocess.TimeoutExpired("fake", TERM_GRACE_S)])
     signals = install_group_fakes(monkeypatch, proc, group_alive_probes=10_000)
 
     terminate(proc)
 
-    assert proc.wait_timeouts == [grace], (
-        f"the stop must wait {grace}s for the leader, it waited {proc.wait_timeouts}"
+    require(
+        proc.wait_timeouts == [TERM_GRACE_S],
+        f"the stop must wait {TERM_GRACE_S}s for the leader, it waited {proc.wait_timeouts}",
     )
-    assert signals == [(proc.pid, signal.SIGTERM), (proc.pid, signal.SIGKILL)]
+    require(
+        signals == [(proc.pid, signal.SIGTERM), (proc.pid, signal.SIGKILL)],
+        f"the stop must send SIGTERM then SIGKILL, it sent {signals}",
+    )
 
 
 def _assert_the_stop_ends_at_once_when_the_group_is_gone(
@@ -52,27 +60,22 @@ def _assert_the_stop_ends_at_once_when_the_group_is_gone(
     """The leader exits on SIGTERM and takes its group along, so nothing is left to wait for."""
     proc = _FakePopen(waits=[-signal.SIGTERM])
     signals = install_group_fakes(monkeypatch, proc)
-    sleeps: list[float] = []
-    clock = {"now": 100.0}
-
-    def sleep(seconds: float) -> None:
-        sleeps.append(seconds)
-        clock["now"] += seconds
-
-    monkeypatch.setattr(child_module.time, "sleep", sleep)
-    monkeypatch.setattr(child_module.time, "monotonic", lambda: clock["now"])
+    clock = stopped_clock(monkeypatch)
 
     terminate(proc)
 
-    assert sleeps == [], f"the stop slept {len(sleeps)} times with the group gone"
-    assert signals == [(proc.pid, signal.SIGTERM)]
+    require(not clock.sleeps, f"the stop slept {len(clock.sleeps)} times with the group gone")
+    require(
+        signals == [(proc.pid, signal.SIGTERM)],
+        f"the group must get SIGTERM only, it got {signals}",
+    )
 
 
 @POSIX_ONLY
 def test_a_group_that_ignores_sigterm_gets_the_whole_grace_window(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _assert_the_stop_waits_out_the_window(monkeypatch, child_module._terminate_child)
+    _assert_the_stop_waits_out_the_window(monkeypatch, terminate_child)
 
 
 @POSIX_ONLY
@@ -86,16 +89,19 @@ def test_the_grace_wait_check_fails_when_the_leader_wait_is_not_bounded_by_the_w
         "proc.wait(timeout=_TERM_GRACE_S)",
         "proc.wait(timeout=0.0)",
     )
+    if not isinstance(no_wait, FunctionType):
+        pytest.fail("the changed _terminate_child is not a function")
+    reported = f"the stop must wait {TERM_GRACE_S}s for the leader, it waited [0.0]"
 
-    with pytest.raises(AssertionError, match="the stop must wait"):
-        _assert_the_stop_waits_out_the_window(monkeypatch, cast(_Terminate, no_wait))
+    with pytest.raises(AssertionError, match=re.escape(reported)):
+        _assert_the_stop_waits_out_the_window(monkeypatch, no_wait)
 
 
 @POSIX_ONLY
 def test_a_group_that_exits_on_sigterm_does_not_wait_out_the_window(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _assert_the_stop_ends_at_once_when_the_group_is_gone(monkeypatch, child_module._terminate_child)
+    _assert_the_stop_ends_at_once_when_the_group_is_gone(monkeypatch, terminate_child)
 
 
 @POSIX_ONLY
@@ -109,8 +115,8 @@ def test_the_prompt_stop_check_fails_when_the_poll_loop_ignores_the_group(
         "while _group_alive(pgid) and (left := deadline - time.monotonic()) > 0:",
         "while (left := deadline - time.monotonic()) > 0:",
     )
+    if not isinstance(polls_always, FunctionType):
+        pytest.fail("the changed _terminate_child is not a function")
 
-    with pytest.raises(AssertionError, match="the stop slept"):
-        _assert_the_stop_ends_at_once_when_the_group_is_gone(
-            monkeypatch, cast(_Terminate, polls_always)
-        )
+    with pytest.raises(AssertionError, match=r"the stop slept [1-9]\d* times with the group gone"):
+        _assert_the_stop_ends_at_once_when_the_group_is_gone(monkeypatch, polls_always)

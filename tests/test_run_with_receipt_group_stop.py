@@ -41,9 +41,11 @@ class TestTimedGroupStopOnEveryExit:
     # Clock kept: a real wrapper must exit soon after its real leader exits, long before the 30 s
     # deadline, so the wall time to the wrapper exit is the behavior. No count or injected clock
     # sees it: the wrapper is another process, outside the interpreter that a step meter watches.
-    # Shipped elapsed: 0.214 s, 0.214 s and 0.214 s over 3 runs, for each of the two leader codes.
-    # The bound is 20 s, so the headroom is 93 times. A loaded runner can fail this with correct
-    # code.
+    # Measured 2026-12-06: 0.2136 to 0.2137 s over 5 runs of each of the two leader codes. The
+    # readings repeat: 8 of the 10 are 0.2136 s and 2 are 0.2137 s. The real bound is
+    # wrapper.wait(timeout=20), which raises TimeoutExpired first, so the elapsed assert below is a
+    # second report of that bound and cannot fail alone. The headroom is about 93 times. A loaded
+    # runner can fail this with correct code.
     @POSIX_ONLY
     @pytest.mark.parametrize("leader_code", [0, 5])
     def test_leader_exit_before_the_deadline_stops_the_grandchild(self, tmp_path, leader_code):
@@ -179,8 +181,8 @@ class TestTimedGroupStopOnEveryExit:
         assert receipt_module.run_command(py("pass"), 16384, tmp_path, timeout_seconds=30) == 0
 
         # An empty group costs one existence probe: no stop sequence, so no signal
-        # and no grace window. The negative control for these counts is in
-        # tests/test_run_with_receipt_group_stop_cost.py.
+        # and no grace window. The negative controls for the signal count and the wait count are
+        # in tests/test_run_with_receipt_group_stop_cost.py. The `stops` list has no control there.
         assert stops == []
         assert signals == []
 
@@ -393,9 +395,9 @@ class TestPostSpawnWindowAndStoppedGroup:
     # Clock kept: a SIGTERM that lands while the real wrapper blocks in its pipe drain must end
     # the wrapper at once, so the wall time from the signal to the exit is the behavior. No count
     # or injected clock sees it: the wrapper is another process, and a blocked thread join runs no
-    # Python step. Shipped elapsed: 0.0153 s, 0.0153 s and 0.0153 s over 3 runs. The bound is
-    # _PIPE_DRAIN_GRACE_S (2.0 s), so the headroom is about 130 times. A loaded runner can fail
-    # this with correct code.
+    # Python step. Measured 2026-12-06: 0.0072 to 0.0153 s over 5 runs. Four readings are 0.0072 s
+    # and one is 0.0153 s. The bound is _PIPE_DRAIN_GRACE_S (2.0 s), so the headroom is about 130
+    # times. A loaded runner can fail this with correct code.
     @POSIX_ONLY
     def test_sigterm_during_the_pipe_drain_exits_promptly(self, tmp_path):
         # The grandchild leaves the leader's group and keeps the output pipes, so

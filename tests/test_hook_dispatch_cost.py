@@ -8,68 +8,81 @@ negative control runs the same check on a copy of run_timed_shim that drops the 
 
 from __future__ import annotations
 
-import subprocess
-import sys
-from pathlib import Path
-from types import FunctionType
+import re
+from types import FunctionType, SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.require_support import require
 from tests.step_mutants import mutant_of
 from tests.test_hook_dispatch import hook_dispatch
 
+# The import above puts .claude/lib on sys.path, as hook_dispatch.py does for its own imports.
+import hook_dispatch_timeout  # isort: skip
+from hook_dispatch_timeout import run_timed_shim  # isort: skip
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
 _SHIM = "shim.py"
 _TIMEOUT = 0.1
-_ENTRY_POINTS = ["run_dispatch", "run_permission_dispatch"]
+_KEYWORDS = {"input", "stdout", "stderr", "check", "timeout"}
+_ENTRY_POINTS = [
+    pytest.param(hook_dispatch.run_dispatch, id="run_dispatch"),
+    pytest.param(hook_dispatch.run_permission_dispatch, id="run_permission_dispatch"),
+]
 
 
 def _assert_the_timeout_reaches_the_child(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, entry_point: str, run_timed: FunctionType
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    entry_point: Callable[..., int],
+    run_timed: FunctionType,
 ) -> None:
     """Dispatch one timed shim through ``entry_point`` and read the timeout the child gets."""
     (tmp_path / _SHIM).write_text("pass\n", encoding="utf-8")
-    seen: list[float | None] = []
+    seen: list[bytes | float | None] = []
 
-    def fake_run(
-        argv: list[str],
-        *,
-        input: bytes,
-        stdout: int | None,
-        stderr: int | None,
-        check: bool,
-        timeout: float | None,
-    ) -> subprocess.CompletedProcess[bytes]:
-        seen.append(timeout)
-        return subprocess.CompletedProcess(argv, 0, b"", b"")
+    def fake_run(argv: list[str], **kwargs: bytes | float | None) -> SimpleNamespace:
+        require(
+            set(kwargs) == _KEYWORDS,
+            f"subprocess.run({argv[-1]}) got the keywords {sorted(kwargs)}, "
+            f"the shim launcher passes {sorted(_KEYWORDS)}",
+        )
+        seen.append(kwargs["timeout"])
+        return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr("subprocess.run", fake_run)
     monkeypatch.setattr(hook_dispatch, "_run_timed_shim", run_timed)
 
-    getattr(hook_dispatch, entry_point)(tmp_path, [_SHIM], b"{}", {_SHIM: _TIMEOUT})
+    entry_point(tmp_path, [_SHIM], b"{}", {_SHIM: _TIMEOUT})
 
-    assert seen == [_TIMEOUT], f"the child must get a {_TIMEOUT}s shim timeout, it got {seen}"
+    require(seen == [_TIMEOUT], f"the child must get a {_TIMEOUT}s shim timeout, it got {seen}")
 
 
 @pytest.mark.parametrize("entry_point", _ENTRY_POINTS)
 def test_the_shim_timeout_reaches_the_child_process(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, entry_point: str
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, entry_point: Callable[..., int]
 ) -> None:
-    run_timed = sys.modules["hook_dispatch_timeout"].run_timed_shim
-    _assert_the_timeout_reaches_the_child(monkeypatch, tmp_path, entry_point, run_timed)
+    _assert_the_timeout_reaches_the_child(monkeypatch, tmp_path, entry_point, run_timed_shim)
 
 
 @pytest.mark.parametrize("entry_point", _ENTRY_POINTS)
 def test_the_timeout_check_fails_when_the_child_gets_no_timeout(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, entry_point: str
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, entry_point: Callable[..., int]
 ) -> None:
     """Negative control: the same check on a launcher that runs the child without a bound."""
     unbounded = mutant_of(
-        sys.modules["hook_dispatch_timeout"],
+        hook_dispatch_timeout,
         "run_timed_shim",
         "timeout=timeout_sec,",
         "timeout=None,",
     )
-    assert isinstance(unbounded, FunctionType)
+    if not isinstance(unbounded, FunctionType):
+        pytest.fail("the changed run_timed_shim is not a function")
+    reported = f"the child must get a {_TIMEOUT}s shim timeout, it got [None]"
 
-    with pytest.raises(AssertionError, match="the child must get"):
+    with pytest.raises(AssertionError, match=re.escape(reported)):
         _assert_the_timeout_reaches_the_child(monkeypatch, tmp_path, entry_point, unbounded)

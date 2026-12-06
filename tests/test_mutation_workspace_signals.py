@@ -500,9 +500,9 @@ def test_wait_for_exit_fails_loudly_when_the_signal_is_never_handled(
         assert elapsed_match is not None, (
             f"the diagnostic must name the elapsed time as a number: {message!r}"
         )
-        # The value is checked on a stepped clock in
-        # tests/test_mutation_workspace_signals_cost.py. A fixed upper bound here fails on a
-        # loaded runner with correct code.
+        # This test only shows that the message holds a number. The stepped clock in
+        # tests/test_mutation_workspace_signals_cost.py holds which number: the gap between the
+        # two clock reads.
     finally:
         if process.poll() is None:  # pragma: no cover - only on an unexpected path
             process.kill()
@@ -542,9 +542,13 @@ class _UnreapableChild:
     branch: a real SIGKILLed child reaps immediately, so the negative control
     with a live process cannot exercise it. Deleting that branch would leave
     the suite green without this.
+
+    With ``reaps_after_kill`` the child ignores the cap but exits once it is
+    killed, so only the first ``wait`` raises. The cost file uses that form.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, reaps_after_kill: bool = False) -> None:
+        self.reaps_after_kill = reaps_after_kill
         self.kill_calls = 0
         # Recorded so the test can assert the reap wait is actually bounded.
         # A fake that raises whatever it is passed cannot otherwise tell a
@@ -553,6 +557,8 @@ class _UnreapableChild:
 
     def wait(self, timeout: float | None = None) -> int:
         self.wait_timeouts.append(timeout)
+        if self.reaps_after_kill and self.kill_calls:
+            return -signal.SIGKILL
         raise subprocess.TimeoutExpired(cmd="fake-child", timeout=timeout or 0)
 
     def kill(self) -> None:
