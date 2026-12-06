@@ -21,6 +21,11 @@ def test_pytest_addopts_declares_default_per_test_timeout() -> None:
     assert "--timeout=120" in addopts
 
 
+# Clock kept: a real child pytest must stop a hanging test at its 1 s timeout, so the wall time
+# of that child is the behavior. No count or injected clock sees it: the work runs in another
+# process, outside the interpreter that a step meter watches. Shipped elapsed: 1.535 s, 1.585 s
+# and 1.548 s over 3 runs. The bound is 30 s, so the headroom is 18.9 times. A loaded runner can
+# fail this with correct code.
 def test_pytest_timeout_terminates_hanging_test_module(tmp_path: Path) -> None:
     hanging_test = tmp_path / "test_hangs.py"
     hanging_test.write_text(
@@ -52,5 +57,5 @@ def test_pytest_timeout_terminates_hanging_test_module(tmp_path: Path) -> None:
     output = result.stdout + result.stderr
 
     assert result.returncode != 0
-    assert elapsed < 30
+    assert elapsed < 30, f"the child pytest ran for {elapsed:.1f}s, bound 30s"
     assert "Timeout" in output

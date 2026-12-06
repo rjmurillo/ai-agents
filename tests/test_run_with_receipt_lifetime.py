@@ -6,7 +6,6 @@ import signal
 import subprocess
 import sys
 import threading
-import time
 
 import pytest
 
@@ -113,11 +112,9 @@ class TestTimedChildLifetime:
         try:
             assert wait_until(lambda: tree_ready(tmp_path)), "child tree never became ready"
             child, grand = tree_pids(tmp_path)
-            started = time.monotonic()
+            # The grace window is counted in tests/test_run_with_receipt_lifetime_cost.py.
             child_module._terminate_child(leader)
-            elapsed = time.monotonic() - started
             assert wait_until(lambda: not pid_alive(child) and not pid_alive(grand))
-            assert child_module._TERM_GRACE_S * 0.9 <= elapsed < child_module._TERM_GRACE_S + 5
         finally:
             leader.kill()
             leader.wait()
@@ -129,9 +126,9 @@ class TestTimedChildLifetime:
             py("import time; time.sleep(30)"), stdin=subprocess.DEVNULL, start_new_session=True
         )
         try:
-            started = time.monotonic()
+            # The stop ending before the window is counted in
+            # tests/test_run_with_receipt_lifetime_cost.py.
             child_module._terminate_child(leader)
-            assert time.monotonic() - started < child_module._TERM_GRACE_S
             assert leader.returncode == -signal.SIGTERM
         finally:
             leader.kill()

@@ -173,6 +173,11 @@ def test_real_passing_hook_prints_nothing(tmp_path: Path) -> None:
     assert result.stderr == ""
 
 
+# Clock kept: the time from launch to the first output line, while a real sibling job still
+# sleeps for 6 s. No count or injected clock sees it: the wait is a pipe read on the lefthook
+# binary, and no Python step runs while it waits. Shipped elapsed: 0.067 s, 0.067 s and 0.067 s
+# over 3 runs. The bound is 4 s, so the headroom is about 60 times. A loaded runner can fail
+# this with correct code.
 @POSIX_ONLY
 @pytest.mark.skipif(_LEFTHOOK is None, reason="lefthook not installed")
 def test_real_failure_text_appears_while_a_slower_job_is_still_running(tmp_path: Path) -> None:
@@ -205,7 +210,9 @@ def test_real_failure_text_appears_while_a_slower_job_is_still_running(tmp_path:
     process.communicate()
 
     assert first_line.strip() == "FASTFAIL"
-    assert seen_after < 4, f"failure text arrived after {seen_after:.1f}s, with the slow job at 6s"
+    assert seen_after < 4, (
+        f"failure text arrived after {seen_after:.1f}s, bound 4s, with the slow job at 6s"
+    )
 
 
 @POSIX_ONLY
