@@ -53,11 +53,12 @@ def test_a_link_whose_url_holds_parentheses_is_reduced_to_its_text() -> None:
 
 
 # Clock kept: the cost is regex backtracking in one call, which no count or memory bound sees:
-# 2,239 steps at 2,950 and at 5,900 brackets, and a peak of 24,387 bytes shipped against 21,007
-# with the link class widened to `[^\]]*`. extract_reason cuts the body to 6,000 characters, so
-# the widened class takes 0.118 s of CPU against 0.0016 s shipped (2026-12-06). The 0.5 s bound
-# stays from the old test and does not fail that mutant; it fails only a larger regression, and
-# the output check below covers the widened class. A loaded runner can fail this with correct code.
+# 2,239 steps at 2,950 and at 5,900 brackets, and a peak of 20,000 to 26,000 bytes for both the
+# shipped code and the link class widened to `[^\]]*`, in either run order. extract_reason cuts
+# the body to 6,000 characters, so the widened class takes 0.118 s of CPU against 0.0016 s
+# shipped (2026-12-06). The 0.5 s bound stays from the old test and does not fail that mutant;
+# it fails only a larger regression, and the output check below covers the widened class. A
+# loaded runner can fail this with correct code.
 def test_an_unclosed_link_bracket_run_stays_fast() -> None:
     body = "We moved to gRPC because REST could not stream. " + "[" * 5900
 

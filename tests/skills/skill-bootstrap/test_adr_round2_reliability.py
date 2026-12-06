@@ -73,9 +73,9 @@ def test_twenty_hostile_bodies_go_through_extract_reason_in_under_a_second() -> 
 # A loaded runner can fail this with correct code.
 @pytest.mark.parametrize("name", sorted(_HOSTILE))
 def test_each_hostile_body_costs_well_under_a_second(name: str) -> None:
-    started = time.perf_counter()
+    started = time.process_time()
     adr_reason.extract_reason("Adopt x", _HOSTILE[name])
-    assert time.perf_counter() - started < 0.5, name
+    assert time.process_time() - started < 0.5, name
 
 
 @pytest.mark.parametrize(

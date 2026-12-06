@@ -251,6 +251,8 @@ _FOOTER_BODY = "Body.\n\nBREAKING CHANGE: x\n\na " + "#b " * 400_000 + "!"
 def _peak_bytes(run: Callable[[], None]) -> int:
     """Measure the most memory that ``run()`` holds at one time.
 
+    Under ``-X tracemalloc`` the reset clears the outer trace's peak. Tracing stays on.
+
     Returns:
         The peak, in bytes, of memory that Python allocated while ``run()`` ran.
     """
