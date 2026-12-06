@@ -90,6 +90,22 @@ def _record_deadlines(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     return seen
 
 
+# Exact budgets on a stopped clock. A clamp at 150.5 s passed the old plus or minus one second
+# window and fails the exact check, as do an ignored clamp and a clamped Claude Code session
+# (2026-12-06).
+_NOW = 1_000_000.0
+
+
+def _freeze_clock(monkeypatch: pytest.MonkeyPatch) -> float:
+    """Stop the policy module's clock, so a deadline minus the start is the exact budget.
+
+    The module reads only ``time.monotonic``. The stand-in replaces the module name inside the
+    policy module and leaves the real ``time`` module alone for everything else.
+    """
+    monkeypatch.setattr(policy, "time", types.SimpleNamespace(monotonic=lambda: _NOW))
+    return _NOW
+
+
 def test_the_job_carries_a_deadline_at_all(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Wiring: a bound the caller never passes down bounds nothing.
 
@@ -129,7 +145,7 @@ def test_a_container_bounds_the_whole_scan_not_each_head(
     )
     seen = _record_deadlines(monkeypatch)
 
-    started = time.monotonic()
+    started = _freeze_clock(monkeypatch)
     assert policy.scan_pushed_heads(io.StringIO(), tmp_path) == 0
 
     assert len(seen) == 3, "all three heads should have been offered a scan"
@@ -143,7 +159,7 @@ def test_a_container_bounds_the_whole_scan_not_each_head(
         "deadline: a per-head deadline is the unbounded shape wearing the "
         "new argument."
     )
-    assert seen[0] - started <= _CONTAINER_CEILING + 1, (
+    assert seen[0] - started == _CONTAINER_CEILING, (
         f"the deadline is {seen[0] - started:.0f}s out against a "
         f"{_CONTAINER_CEILING:.0f}s container ceiling, so the budget was not "
         "clamped and three refs can still outlive the container."
@@ -163,7 +179,7 @@ def test_a_workstation_keeps_the_semgrep_budget(
     _arrange(monkeypatch, ["head1"], clamp=lambda seconds: seconds)
     seen = _record_deadlines(monkeypatch)
 
-    started = time.monotonic()
+    started = _freeze_clock(monkeypatch)
     assert policy.scan_pushed_heads(io.StringIO(), tmp_path) == 0
     budget = seen[0] - started
 
@@ -172,7 +188,7 @@ def test_a_workstation_keeps_the_semgrep_budget(
         f"ceiling of {_CONTAINER_CEILING:.0f}s. The two cases are supposed to "
         "differ; if they do not, neither test is about the clamp."
     )
-    assert budget <= policy.SEMGREP_TIMEOUT_SECONDS + 1
+    assert budget == policy.SEMGREP_TIMEOUT_SECONDS
 
 
 def _real_detector(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -218,15 +234,14 @@ def test_a_claude_code_session_keeps_the_full_semgrep_budget(
     _arrange(monkeypatch, ["head1"], clamp=policy._container_clamped)
     seen = _record_deadlines(monkeypatch)
 
-    started = time.monotonic()
+    started = _freeze_clock(monkeypatch)
     assert policy.scan_pushed_heads(io.StringIO(), tmp_path) == 0
     budget = seen[0] - started
 
-    # A window, not `> _CONTAINER_CEILING`. The deadline is set a few
-    # microseconds after `started`, so a clamped budget measures 150.00001s and
-    # a strict `>` comparison against 150 passes on the clamped value. That
-    # weaker assertion survived the revert this test exists to catch.
-    assert policy.SEMGREP_TIMEOUT_SECONDS - 1 <= budget <= policy.SEMGREP_TIMEOUT_SECONDS + 1, (
+    # Exact, on a stopped clock. A strict `>` against the ceiling passed on the clamped value
+    # when the clock still ran, and that weaker assertion survived the revert this test
+    # exists to catch.
+    assert budget == policy.SEMGREP_TIMEOUT_SECONDS, (
         f"the scan loop got {budget:.0f}s, not the "
         f"{policy.SEMGREP_TIMEOUT_SECONDS}s workstation budget. CLAUDECODE is "
         "being read as a container again and this push is capped at 18 percent "
@@ -249,11 +264,11 @@ def test_a_real_container_still_clamps_the_semgrep_budget(
     _arrange(monkeypatch, ["head1"], clamp=policy._container_clamped)
     seen = _record_deadlines(monkeypatch)
 
-    started = time.monotonic()
+    started = _freeze_clock(monkeypatch)
     assert policy.scan_pushed_heads(io.StringIO(), tmp_path) == 0
     budget = seen[0] - started
 
-    assert _CONTAINER_CEILING - 1 <= budget <= _CONTAINER_CEILING + 1, (
+    assert budget == _CONTAINER_CEILING, (
         f"the scan loop got {budget:.0f}s inside a container rather than the "
         f"{_CONTAINER_CEILING:.0f}s ceiling, so the job can outlive a reclaim."
     )
@@ -329,7 +344,7 @@ def test_an_expired_deadline_stops_semgrep_before_it_spawns(
     )
 
     result = policy._run_semgrep_tree(
-        tmp_path, ["source.py"], tmp_path, deadline=time.monotonic() - 1.0
+        tmp_path, ["source.py"], tmp_path, deadline=_freeze_clock(monkeypatch) - 1.0
     )
 
     assert result.returncode == 1

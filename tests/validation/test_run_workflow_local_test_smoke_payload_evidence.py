@@ -8,6 +8,8 @@ The hint-matching tests live in ``test_run_workflow_local_test_smoke_payload.py`
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 import yaml
 
@@ -33,6 +35,10 @@ from tests.lib.act_smoke_payload import (
     _hint,
     _workflow,
 )
+from tests.step_mutants import mutant_of
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def test_a_nonexistent_explicit_ref_still_blocks() -> None:
@@ -261,13 +267,36 @@ def test_hint_accepts_every_go_duration_shape_act_prints(duration: str) -> None:
     assert _hint(text) is not None
 
 
+_MICRO = chr(92) + "u00b5"  # the backslash-u escape the pattern source spells for the micro sign
+_BRACKET_START = r"Failure - Main (?P<step>.+?) \["
+_BRACKET_END = r"\][ \t]*$"
+_DURATION_BRACKET = f"(?:[0-9.]+(?:ns|us|{_MICRO}s|ms|s|m|h))+"
+
+
+def _assert_a_bracket_that_is_no_duration_does_not_end_the_failure_line(
+    hint: Callable[[str], str | None],
+) -> None:
+    text = _decide_failure().replace("[130.202547ms]", "[soon]")
+    assert hint(text) is None, "the failure line accepted a bracket that is not a duration"
+
+
+# Why not a clock: the cost is regex backtracking in one call (762 steps at 1,000 and at 100,000
+# brackets), and the failure-line class `[0-9.]+ ... unit` is what stops it. With that class
+# loosened to `[^\]]*`, the old input (a `" ["` run of 100,000 after the failure marker) ran past a
+# 6 s alarm against 0.0129 s of CPU shipped (2026-12-06). That mutant also accepts `[soon]`
+# where shipped rejects it, so the test pins the class by its output, with no clock.
 def test_a_long_adversarial_failure_line_is_rejected_quickly() -> None:
-    """The failure-line regex must stay linear on a step that prints a huge line."""
-    import time
+    _assert_a_bracket_that_is_no_duration_does_not_end_the_failure_line(_hint)
 
-    hostile = f"      {_FILTER_JOB}   \u274c  Failure - Main {_DECIDE}" + " [" * 100_000 + "\n"
-    start = time.perf_counter()
-    hint = _hint(_decide_failure() + hostile)
 
-    assert hint is None
-    assert time.perf_counter() - start < 2.0
+def test_the_bracket_check_fails_when_the_duration_class_is_loosened() -> None:
+    """Negative control: the same check on the shipped module with the class widened."""
+    old = _BRACKET_START + _DURATION_BRACKET + _BRACKET_END
+    loosened = mutant_of(
+        w, "_act_limitation_hint", f'r"{old}"', f'r"{_BRACKET_START}[^\\]]*{_BRACKET_END}"'
+    )
+
+    with pytest.raises(AssertionError, match="not a duration"):
+        _assert_a_bracket_that_is_no_duration_does_not_end_the_failure_line(
+            lambda text: loosened(text, _EVENT)
+        )

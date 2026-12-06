@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _VALIDATION_DIR = Path(__file__).resolve().parents[2] / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 
+import closure_resolvers
 import pytest
 from closure_model import (
     EDGE_ACTION_INPUT,
@@ -27,6 +32,7 @@ from closure_resolvers import (
     tokens_in,
 )
 
+from tests.step_mutants import mutant_of
 from tests.validation.closure_helpers import SHA, git, make_repo
 
 
@@ -107,14 +113,35 @@ class TestRepoTree:
         assert RepoTree.from_git(tmp_path).has("a.py")
 
 
+_LOOKBEHIND = r"(?<![\w./~$@:+-])((?:\./)?"
+
+
+def _assert_a_plus_after_a_dollar_starts_no_token(scan: Callable[[str], list[str]]) -> None:
+    found = scan("$" + "+" * 4 + "/a")
+    assert not found, f"a token started inside a plus run: {found}"
+
+
 class TestTokens:
+    # The lookbehind keeps a token from starting on a `+` that follows another `+`. No count
+    # sees the cost, which sits in one regex call (32 steps), and the old input,
+    # `"+" * 190_000 + "/a"`, took 0.0003 s of CPU shipped and with the lookbehind either
+    # without `+` or removed, so it failed neither mutant. A run with no slash took 0.0054 s
+    # shipped and ran past a 6 s alarm in both mutants (2026-12-06). So the test pins the
+    # lookbehind by its output: both mutants start a token inside a short run.
     def test_a_long_run_of_plus_characters_scans_in_linear_time(self) -> None:
-        import time
+        _assert_a_plus_after_a_dollar_starts_no_token(tokens_in)
 
-        start = time.perf_counter()
-        tokens_in("+" * 190_000 + "/a")
+    @pytest.mark.parametrize(
+        "new",
+        [r"(?<![\w./~$@:-])((?:\./)?", r"((?:\./)?"],
+        ids=["lookbehind without plus", "no lookbehind"],
+    )
+    def test_the_plus_run_check_fails_when_the_lookbehind_is_loosened(self, new: str) -> None:
+        """Negative control: the same check on the shipped module with the lookbehind changed."""
+        loosened = mutant_of(closure_resolvers, "tokens_in", _LOOKBEHIND, new)
 
-        assert time.perf_counter() - start < 5
+        with pytest.raises(AssertionError, match="started inside a plus run"):
+            _assert_a_plus_after_a_dollar_starts_no_token(loosened)
 
     def test_text_past_the_bound_is_not_scanned(self) -> None:
         text = "scripts/a.py " + "x" * 300_000 + " scripts/late.py"

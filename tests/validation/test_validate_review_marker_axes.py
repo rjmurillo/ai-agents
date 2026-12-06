@@ -10,10 +10,16 @@ import importlib.util
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.step_meter import steps_in
+from tests.step_mutants import mutant_of
 from tests.validation._review_artifact import commit_message, marker_message
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPT_PATH = REPO_ROOT / "scripts" / "validation" / "validate_review_marker.py"
@@ -272,15 +278,57 @@ def test_wrong_sha_still_reports_binding_failure(git_repo: Path) -> None:
     assert "does not bind" in outcome.message
 
 
+# Measured 2026-12-06 on a list of one repeated name: shipped check_axes runs 51 steps at 250,
+# 500 and 20,000 names, because Counter counts in C. A rescan of the list for each name ran 2,786
+# steps at 250 and 5,536 at 500 (1.99 times) and 0.78 s of CPU at 20,000. The old bound of 1.0 s
+# did not fail that rescan. The step bound is stricter than the old one: a pure Python loop over
+# the names would also grow with the list, so such a rewrite must move the bound on purpose.
+_FORGED_SIZES = (250, 500)
+_FORGED_GROWTH = 1.25
+_FORGED_REASON = "axis named more than once: analyst"
+
+
+def _forged_steps(
+    check: Callable[[tuple[str, ...], frozenset[str]], str | None], count: int
+) -> int:
+    axes = ("analyst",) * count
+    reasons: list[str | None] = []
+    steps = steps_in(lambda: reasons.append(check(axes, KNOWN)), SCRIPT_PATH.parent)
+    if reasons != [_FORGED_REASON]:
+        pytest.fail(f"the check answered {reasons} on {count} repeated names")
+    return steps
+
+
+def _assert_flat_axis_steps(
+    check: Callable[[tuple[str, ...], frozenset[str]], str | None],
+) -> None:
+    small, large = (_forged_steps(check, count) for count in _FORGED_SIZES)
+    if small < 1:
+        pytest.fail("the meter counted no steps: it sees nothing")
+    assert large <= _FORGED_GROWTH * small, (
+        f"{small} steps for the shorter list, {large} for the longer one"
+    )
+
+
 def test_check_axes_scales_linearly_on_a_forged_long_list() -> None:
     """A 20,000-name trailer must not stall the ship gate."""
-    import time
+    _assert_flat_axis_steps(vrm.check_axes)
 
-    axes = ("analyst",) * 20_000
-    start = time.monotonic()
-    reason = vrm.check_axes(axes, KNOWN)
-    assert reason == "axis named more than once: analyst"
-    assert time.monotonic() - start < 1.0
+
+def test_the_axis_step_bound_fails_when_each_name_is_counted_by_a_rescan() -> None:
+    """Negative control: the same check with a per name rescan of the list in place of Counter.
+
+    The mutant gives the same answer as the shipped function, so the check only sees its cost.
+    """
+    rescanning = mutant_of(
+        vrm,
+        "check_axes",
+        "repeated = sorted(axis for axis, count in Counter(axes).items() if count > 1)",
+        "repeated = sorted({axis for axis in axes if axes.count(axis) > 1})",
+    )
+
+    with pytest.raises(AssertionError, match="steps for the shorter list"):
+        _assert_flat_axis_steps(rescanning)
 
 
 def test_validate_ref_subset_reports_declared_axes_only(git_repo: Path) -> None:
