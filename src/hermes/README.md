@@ -87,7 +87,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `spec`
 - `using-serena-symbols`
 - `work-operating-model`
-- `world-model-diagnostic`
 
 ## project-toolkit-authoring
 

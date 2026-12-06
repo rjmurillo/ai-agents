@@ -71,8 +71,8 @@ artifacts:
            evidence-provenance, memory,
            panning-for-gold, pre-mortem, programming-advisor, prompt-engineer,
            reflect, requirements-interview, retrospective,
-           software-engineering-library, spec, using-serena-symbols, work-operating-model,
-           world-model-diagnostic]
+           software-engineering-library, spec, using-serena-symbols,
+           work-operating-model]
       authoring:
         description: "Project Toolkit skills for creating, measuring, and tuning skills, context placement, and agent prose."
         skills:

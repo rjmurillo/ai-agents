@@ -1,20 +1,25 @@
 # work-operating-model
 
-Interviews you in five layers to find out how a team really works: rhythms, decisions, dependencies, institutional knowledge, and friction. You get a structured operating model as JSON that other agents can read.
+Interviews you in five layers to find out how a team really works: rhythms, decisions, dependencies, institutional knowledge, and friction. You get a structured operating model as JSON that other agents can read. It also runs the 20-minute world-model diagnostic, which maps a team to a world-model paradigm and finds where automated judgment should stay with people.
 
 ## When to use it
 
 - You need a baseline of team practice before an ADR, a retrospective, or a scope decision.
 - You want to tailor an agent or skill to a team's real cadences and decision rights.
 - Planning keeps stalling because nobody has the context on how the team operates.
+- You are choosing knowledge infrastructure (vector DB, ontology, telemetry pipeline) and want to check paradigm fit before you invest.
+- Your organization is adopting agent-driven workflows and needs to know where automated judgment is safe.
+- Leadership thinned a management layer and wants to know where editorial judgment lives now.
 - You say `elicit operating model`, `interview team operating model`, `how does this team actually work`, `resume operating model interview`, or `validate operating model`.
+- You say `run the world model diagnostic`, `audit our world model`, `which world model architecture fits us`, `audit where we automate judgment`, or `what should we build first for a world model`.
 
 ## When not to use it
 
 - Questions about code, not people and process: use the [`analyst`](../agents/analyst.md) agent instead.
 - A strategic narrative for an outside audience: use the [`technical-writing`](technical-writing.md) skill instead.
 - A look back at a bounded past period: use the [`retrospective`](../agents/retrospective.md) agent instead.
-- Mapping where automated judgment is safe: use [`world-model-diagnostic`](world-model-diagnostic.md).
+- A per-PR code or design review: use the [`analyst`](../agents/analyst.md) or [`architect`](../agents/architect.md) agent.
+- Product strategy or roadmap priorities: use the [`roadmap`](../agents/roadmap.md) agent.
 
 ## Quick start
 
@@ -77,7 +82,75 @@ Operating models drift. Re-validate quarterly and update `metadata.interview_dat
 
 Downstream agents that read the output include [`architect`](../agents/architect.md), [`roadmap`](../agents/roadmap.md), and [`orchestrator`](../agents/orchestrator.md). The [`spec`](spec.md) lifecycle skill uses it in Step 1 for a Tier 5 PRD.
 
-Reference files: [`layer-questions.md`](../../src/claude/skills/work-operating-model/references/layer-questions.md) lists the prompts per layer. [`entry-contract.md`](../../src/claude/skills/work-operating-model/references/entry-contract.md) holds the full JSON schema.
+Reference files: [`world-model-diagnostic.md`](../../src/claude/skills/work-operating-model/references/world-model-diagnostic.md) holds the diagnostic procedure. [`layer-questions.md`](../../src/claude/skills/work-operating-model/references/layer-questions.md) lists the prompts per layer. [`entry-contract.md`](../../src/claude/skills/work-operating-model/references/entry-contract.md) holds the full JSON schema.
+
+## World-model diagnostic
+
+When you ask to run the world model diagnostic, the skill reads `references/world-model-diagnostic.md` in full and follows that procedure. Ask for an operating model interview to start the five-layer interview above.
+
+### What you get from the diagnostic
+
+The final assessment covers, in order:
+
+1. Company case.
+2. Paradigm fit.
+3. Five-principle readout.
+4. Boundary-layer status.
+5. Top simulated-judgment exposures.
+6. Starting sequence.
+7. Confidence markers.
+8. Shift since the last run, if a prior diagnostic is in memory.
+
+Every conclusion carries one label: `Firm finding` (directly supported by your answer or a confirmed record), `Inference` (synthesis from evidence), or `Open question` (missing evidence that affects the recommendation).
+
+The output uses these sections: `Firm Findings`, `Inferences`, `Open Questions`, `Paradigm Fit` (paradigm, plus boundary status of `explicit`, `implicit`, or `missing`), and `Recommended Build Order` (first, second, third). A JSON variant with the field names `firm_findings`, `inferences`, `open_questions`, `paradigm`, `boundary_status`, and `build_order` is acceptable when a tool consumes it.
+
+### Diagnostic procedure
+
+#### Phases
+
+1. Orientation: the diagnostic checks memory for earlier diagnostics, states what it will do, and states where it will save results.
+2. Intake: company size, industry, error cost, the top three to five data sources ranked by fidelity, where decisions and editorial judgment live, removed management layers, how outcomes are recorded, and how long durable systems have run.
+3. Classification: a provisional paradigm until the boundary audit finishes.
+4. Boundary audit: five to ten flows (top five if time is short). For each flow it records source, consumer, current human editor, a classification of `act on this` or `interpret this first`, the reason, what breaks if the editor disappears, and an exposure level of `high`, `medium`, or `low`.
+5. Final assessment.
+
+#### Paradigm mapping
+
+| Company type | Paradigm |
+| --- | --- |
+| Under 100 people, strong senior team | `vector database` |
+| Enterprise, regulated, or operationally complex | `structured ontology` |
+| Platform business with high-fidelity signal such as transactions or telemetry | `signal-fidelity` |
+| Knowledge-work company (conversations, docs, soft context) | `vector database`, paired with boundary-layer work first |
+
+When cues conflict, the skill weighs highest-fidelity signal first, then the cost of a bad interpretive decision, then the amount of senior human judgment available to absorb errors.
+
+#### Five-principle evaluation
+
+| Principle | Classifications |
+| --- | --- |
+| Signal fidelity | `clear`, `mixed`, `low` |
+| Earned structure | `earned`, `partially earned`, `imposed` |
+| Outcome encoding | `present`, `partial`, `missing` |
+| Organizational resistance | `byproduct`, `mixed`, `manual` |
+| Time in system | `running`, `starting`, `not started` |
+
+#### Rules the diagnostic follows
+
+- No numeric readiness score.
+- The boundary layer stays central. Database choice comes after boundary clarity.
+- It audits actual flows, not aspirational diagrams, and asks you to rank signal sources.
+- It does not pretend judgment is automated when interpretation still lives in people.
+
+#### Persistence
+
+Unless you decline, the diagnostic saves three entries to repository memory, keyed by company slug: `diagnostic-{company-slug}-intake`, `diagnostic-{company-slug}-boundary`, and `diagnostic-{company-slug}-assessment`. If you prefer files, it writes date-prefixed notes under the project's `analysis/diagnostics/{company-slug}/` folder.
+
+> [!NOTE]
+> Serena memory writes go to the checkout where the Serena server started. From a linked worktree, the skill does not write memory. It returns the content to the parent session instead.
+
+The diagnostic has no scripts. Companion skills named in the source: the five-layer interview above after the diagnostic, [`panning-for-gold`](panning-for-gold.md) when it surfaces unstructured brain dumps, and [`codebase-documenter`](codebase-documenter.md) for an engineering-organization follow-up.
 
 ## Where it runs
 
@@ -91,7 +164,8 @@ Reference files: [`layer-questions.md`](../../src/claude/skills/work-operating-m
 
 ## Related
 
-- [`world-model-diagnostic`](world-model-diagnostic.md): maps where automated judgment is safe.
+- [`panning-for-gold`](panning-for-gold.md): extracts threads from unstructured brain dumps.
+- [`codebase-documenter`](codebase-documenter.md): documentation pass for engineering organizations.
 - [`analyst`](../agents/analyst.md): code and repo investigation.
 - [`retrospective`](../agents/retrospective.md): bounded past periods.
 - [`spec`](spec.md): calls this skill for Tier 5 PRD context.

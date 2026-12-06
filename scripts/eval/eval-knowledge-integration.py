@@ -243,7 +243,7 @@ PROMPTS: dict[str, list[dict[str, str]]] = {
             "expected": "1. Problem relevant enough? 2. Options solve the problem? Valid options missing? 3. Decision drivers MECE? 4. Conflicting criteria prioritized? 5. Chosen solution solves problem, rationale convincing? 6. Consequences objective? 7. Solution actionable, traceable, has review date?",
         },
     ],
-    "world-model-diagnostic": [
+    "work-operating-model": [
         {
             "prompt": "A 60-person knowledge-work startup with strong senior engineers wants to build retrieval over their docs and Slack. Which paradigm fits?",
             "expected": "Vector database. Knowledge work, under 100 people, senior team can act as human boundary layer. Pair with aggressive boundary work and explicit outcome encoding. Risk: loses effectiveness as senior judgment thins.",

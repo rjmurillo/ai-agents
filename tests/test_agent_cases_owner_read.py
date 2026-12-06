@@ -161,6 +161,18 @@ def test_the_committed_owner_read_matches_the_committed_tree() -> None:
             pytest.fail(f"owner-read.json {key} is malformed: {recorded}")
 
 
+def test_the_committed_trust_read_matches_the_committed_trust_files() -> None:
+    """The `trust` entry is what `git ls-tree` prints for `evals/agents/_trust/` at HEAD."""
+    recorded = json.loads((REPO / "evals/agents/owner-read.json").read_text(encoding="utf-8"))
+    trust = recorded["trust"]
+    got, count = guard.read_hash(REPO, trust=True)
+    if (got, count) != (trust["hash"], trust["files"]):
+        pytest.fail(f"HEAD reads {(got, count)}, owner-read.json records {trust}")
+    for key, pattern in (("commit", r"[0-9a-f]{7,40}"), ("date", r"\d{4}-\d{2}-\d{2}")):
+        if not re.fullmatch(pattern, str(trust[key])):
+            pytest.fail(f"owner-read.json trust {key} is malformed: {trust}")
+
+
 def test_a_clean_tree_with_a_matching_read_is_not_refused(repo: Path) -> None:
     if _refusal(repo):
         pytest.fail(f"refused a clean tree: {_refusal(repo)}")

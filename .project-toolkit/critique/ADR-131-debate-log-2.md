@@ -59,3 +59,16 @@ Edits after round 2, from pre-PR gates and `/review` findings. No rule or table 
 - The two Status paragraphs join into one, with no word changed, to keep the record at 300 lines or fewer (taste-lints `file-size` warns above 300).
 - Decision 4: the note on uncommitted run files names the first fold-debt run, because the retire run files are committed (spec-compliance axis, /review round 1).
 - Decision 5 Detail 1 records that no other alternative is recorded and that a neighbor-description edit was not tried; Consequences states the keep is reversible (decision-rigor axis, /review round 1).
+
+## Merge Resolution: origin/main `9fb483dff6` (2026-12-05)
+
+The branch merged `origin/main` after #8021 fixed the devops byte ceiling. ADR-131 and its index conflicted with #8012 and #8015. The marker `babbbf8747` no longer covers the head; a new `/review` runs at the merge head.
+
+- Frontmatter: `status: accepted` (owner decision 2026-12-01), `date: 2026-12-05`.
+- Decision 5 Details: item 1 from this branch; items 2 and 3 from main.
+- The two 2026-12-04 amendments carry subject labels: "Amendment 2026-12-04, world-model-diagnostic" and "Amendment 2026-12-04, Azure DevOps". Main's stale sentence "Owner acceptance of the whole record is still pending" now points to the Status section. No other edit to main's amendment text.
+- Notice-line trigger: the branch text said "the first removal PR after acceptance" pays the debt. Removal PRs #7966, #8000, and #8012 merged after acceptance and did not, so that text was false. Decision 2, Decision 4, Consequences, Impact, and Implementation Notes now state that no trigger is set. The record sets no new trigger; that is an owner decision.
+- Margin: main registers a margin for `world-model-diagnostic` only. The retire text and both eval reports say no margin is registered for their Disposition and that the harness margin applied.
+- Line budget: the Azure DevOps amendment section is one paragraph, and three short paragraphs or bullets were joined, to keep the file at 300 lines (taste-lints `file-size`).
+- Claims ledger rows 23 to 28 cover the new claims.
+

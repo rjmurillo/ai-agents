@@ -4,7 +4,7 @@ ADR-131 Decision 5 approved the retire of `windows-image-updater` and `pipeline-
 
 ## Method
 
-Harness: `evals/skill-description-routing/route_cli.py`, stub bodies, `Skill` as the only tool, 2 workers. Margin: the harness margin, +0.03 on the wrong-route rate. ADR-131 sets no number.
+Harness: `evals/skill-description-routing/route_cli.py`, stub bodies, `Skill` as the only tool, 2 workers. Margin: the harness margin, +0.03 on the wrong-route rate. ADR-131 registers no margin for this Disposition (Decision 2 item 2).
 
 - Before arm: the catalog at `8ccc4a30f8` (2026-12-03), 106 skills in the arm file.
 - After arm: the same catalog without the two skills, 104 skills in the arm file.

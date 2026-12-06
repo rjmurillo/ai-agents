@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from generate_spec_report import main
-
-from tests.test_generate_spec_report import _make_argv, _setup_output
+from tests.test_generate_spec_report import _make_argv, _setup_output, main
 
 
 class TestMissingEvidenceIsNeverPass:

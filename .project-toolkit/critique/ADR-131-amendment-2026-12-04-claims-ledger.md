@@ -29,7 +29,20 @@ Scope: the claims that Amendment 2026-12-04 adds to `.project-toolkit/architectu
 
 ## Gate results
 
-1. Claims ledger: VERIFIED (22 rows).
+1. Claims ledger: VERIFIED (22 rows, plus 6 merge rows below).
 2. Documentation accuracy: VERIFIED by rows 13, 18 to 22. One correction applied: the first draft said `pr-babysit` works on GitHub pull requests only; row 13 shows it routes other hosts to their integration.
 3. Self-consistency: first pass recorded VERIFIED, and that was wrong. Gate escape: the Impact row for ADR-115 still said the pack leaves the #7591 proposal. Both panel seats found it (debate log, round 1, P0). After the fix, Decision 5 (keep), Decision 6 (pack stays), Decision 7 item 2 (node stays), Consequences, Impact, and Implementation Notes agree.
 4. Refuting seat (analyst, haiku): no row refuted. Rows 1, 3 to 7, 14 and 15 UNCHECKABLE in that seat (no git or GitHub access, or owner statements); this ledger records their command results.
+
+## Merge with origin/main `9fb483dff6` (2026-12-05)
+
+Main gained Amendment 2026-12-04 (`world-model-diagnostic`, #8012) and Amendment 2026-12-05 (margin, owner decision D5). The merge keeps both, labels the two 2026-12-04 amendments by subject, and edits main's amendment text in one sentence only (row 23).
+
+| # | Claim | Type | Command or source | Result |
+|---|---|---|---|---|
+| 23 | Main's "Owner acceptance of the whole record is still pending" is stale; the owner accepted on 2026-12-01 | quote | T3 relay of 2026-12-02: "Richard decision, 2026-12-01: ADR-131 is accepted" | VERIFIED as an owner statement; sentence now says the Status section records the acceptance |
+| 24 | Removal PRs #7966 (2026-12-02), #8000 (2026-12-04), #8012 (2026-12-05) merged after acceptance | count | `git log origin/main --grep="(#N)" --format="%h %cI"` | VERIFIED: `479f5b5803`, `e213c9cdfc`, `b6e3b553bd` |
+| 25 | None of them added a `## Removed skills` heading | quote | `git show origin/main:docs/training/install-on-every-host.md` heading list | VERIFIED: no such heading at `9fb483dff6` |
+| 26 | 9 of 12 folded skills still have no notice line (`9fb483dff6`, 2026-12-05) | count | per-name search of the file at `origin/main` | VERIFIED: 9 names at 0; `style-enforcement`, `validation-authority`, `pr-review` present |
+| 27 | No margin is registered for the retire Disposition or the fold debt | quote | ADR-131 Decision 2 item 2 (main): "No other Disposition uses it until the owner registers it for that Disposition." | VERIFIED; both reports now say "registers no margin" |
+| 28 | The retire still fails under the 1-in-12 margin | count | wrong routes 5 of 12 and 8 of 12 after, 0 of 12 before | VERIFIED; not stated in the ADR, which uses the harness margin |

@@ -15,7 +15,7 @@ This report measures the `review` and `test` descriptions changed to restore tho
 
 ## Method
 
-Harness: `evals/skill-description-routing/route_cli.py`, stub bodies, `Skill` as the only tool, 2 workers. Margin: the harness G1 margin, -0.03. The margin was set before the runs; ADR-131 sets no number.
+Harness: `evals/skill-description-routing/route_cli.py`, stub bodies, `Skill` as the only tool, 2 workers. Margin: the harness G1 margin, -0.03. The margin was set before the runs; ADR-131 registers no margin for the fold debt (Decision 2 item 2).
 
 Iteration: three description rounds ran before this one. Each round changed only `review` and `test` text, and each round's after arm was rerun in full. This report holds the final round only. Single-run Sonnet results moved between rounds by up to 3 of 33 with no text change in the moved skill, so the deciding 80000-cap fold runs use 3 runs per query.
 
