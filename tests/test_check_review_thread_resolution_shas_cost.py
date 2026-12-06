@@ -6,8 +6,7 @@ steps run under that package and under the script folder together.
 
 from __future__ import annotations
 
-import importlib
-import sys
+import importlib.util
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,13 +21,29 @@ from tests.step_mutants import mutant_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from types import ModuleType
 
 _SCRIPTS_DIR = (
     Path(__file__).resolve().parents[1] / ".claude" / "skills" / "github" / "scripts" / "pr"
 )
-sys.path.insert(0, str(_SCRIPTS_DIR))
 
-_mod = importlib.import_module("check_review_thread_resolution_shas")
+
+def _load_script() -> ModuleType:
+    """Load the script from its file, so no path stays on sys.path after the import.
+
+    Returns:
+        The script module, held by this file only (it is not put into ``sys.modules``).
+    """
+    name = "check_review_thread_resolution_shas"
+    spec = importlib.util.spec_from_file_location(name, _SCRIPTS_DIR / f"{name}.py")
+    if spec is None or spec.loader is None:
+        pytest.fail(f"cannot load {name}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_mod = _load_script()
 
 _ROOTS = (Path(str(markdown_it.__file__)).parent, _SCRIPTS_DIR)
 # Measured 2026-12-06 on the shipped parser (markdown-it-py 4.3.0), steps per character of body:
