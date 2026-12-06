@@ -548,7 +548,7 @@ class _UnreapableChild:
     """
 
     def __init__(self, *, reaps_after_kill: bool = False) -> None:
-        self.reaps_after_kill = reaps_after_kill
+        self._reaps_after_kill = reaps_after_kill
         self.kill_calls = 0
         # Recorded so the test can assert the reap wait is actually bounded.
         # A fake that raises whatever it is passed cannot otherwise tell a
@@ -557,7 +557,7 @@ class _UnreapableChild:
 
     def wait(self, timeout: float | None = None) -> int:
         self.wait_timeouts.append(timeout)
-        if self.reaps_after_kill and self.kill_calls:
+        if self._reaps_after_kill and self.kill_calls:
             return -signal.SIGKILL
         raise subprocess.TimeoutExpired(cmd="fake-child", timeout=timeout or 0)
 
