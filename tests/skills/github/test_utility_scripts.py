@@ -223,12 +223,6 @@ class TestTestWorkflowLocally:
             rc = mod.main(["--workflow", "nonexistent-workflow"])
         assert rc == 1
 
-    def test_check_prerequisites_no_act(self):
-        mod = self._import()
-        with patch("shutil.which", return_value=None):
-            rc = mod.main(["--workflow", "pester-tests"])
-        assert rc == 2
-
     def test_check_prerequisites_docker_not_running(self):
         mod = self._import()
 
@@ -324,13 +318,6 @@ class TestTestWorkflowLocally:
         ):
             rc = mod.main(["--workflow", "missing"])
         assert rc == 1
-
-    def test_get_gh_token_no_gh(self):
-        mod = self._import()
-        # When act is not found, main exits with 2 before trying to get token
-        with patch("shutil.which", return_value=None):
-            rc = mod.main(["--workflow", "pester-tests"])
-        assert rc == 2
 
     def test_get_gh_token_success(self, tmp_path):
         mod = self._import()

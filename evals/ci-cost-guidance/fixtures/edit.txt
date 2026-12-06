@@ -1,0 +1,11 @@
+You are mid-way through a build slice in a Python repository (pytest, about 1,900 tests, full suite takes 9 minutes). Layout:
+src/app/retry.py            (you just edited the backoff calculation)
+src/app/http_client.py      (imports app.retry)
+src/app/queue.py            (imports app.retry)
+src/app/ui/render.py        (does not import app.retry)
+tests/test_retry.py
+tests/test_http_client.py
+tests/test_queue.py
+tests/test_render.py
+tests/conftest.py           (unchanged)
+Give the exact shell command you run next to check this edit, then one sentence why. Output the command in a bash code block.

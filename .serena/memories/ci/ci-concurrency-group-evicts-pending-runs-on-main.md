@@ -22,7 +22,9 @@ never cancelled." That reading is wrong, and it is wrong in the direction that
 costs you a verifier.
 
 `cancel-in-progress` governs runs that are **already running**. It says nothing
-about the queue. A concurrency group holds **at most one pending run**. When a
+about the queue. A concurrency group holds **at most one pending run** under the
+default `queue: single`. (`queue: max` allows up to 100 pending runs and cannot
+combine with `cancel-in-progress: true`; GitHub docs checked 2026-12-04.) When a
 third run arrives while one is running and one is pending, the pending one is
 evicted and marked `cancelled`. `cancel-in-progress: false` does not suppress
 that eviction.

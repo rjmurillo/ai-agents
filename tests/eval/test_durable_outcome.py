@@ -26,19 +26,14 @@ from tests.eval._durable_outcome_test_support import (
 
 
 def test_deterministic_fail_rejects_despite_judge_pass() -> None:
-    # REQ-042 AC-2: deterministic evidence first.
+    # REQ-042 AC-2: deterministic evidence first, and the judge only
+    # downgrades, never upgrades.
     verdict = classify_record(execution={"deterministic_acceptance": "FAIL", "judge": "PASS"})
     assert verdict is durable.Verdict.REJECTED
 
 
 def test_capability_not_attempted_rejects() -> None:
     verdict = classify_record(capability={"attempted": False})
-    assert verdict is durable.Verdict.REJECTED
-
-
-def test_judge_never_rescues_deterministic_fail() -> None:
-    # REQ-042 AC-2: the judge only downgrades, never upgrades.
-    verdict = classify_record(execution={"deterministic_acceptance": "FAIL", "judge": "PASS"})
     assert verdict is durable.Verdict.REJECTED
 
 

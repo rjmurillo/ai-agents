@@ -24,7 +24,10 @@ from tests.ci.test_merge_tree_ratchet_check import (
 )
 from tests.ci.test_merge_tree_ratchet_check import _git as _git_cp
 
-pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+pytestmark = [
+    pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed"),
+    pytest.mark.usefixtures("_stub_assertion_quality_count"),
+]
 
 LABEL = "fake ratchet"
 FORK_REGISTRY = f'RATCHETS = (_base_derived("{LABEL}", marker_ratchet),)\n'

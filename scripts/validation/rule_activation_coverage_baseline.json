@@ -27,7 +27,6 @@
     "context-gather",
     "context-optimizer",
     "cva-analysis",
-    "cynefin-classifier",
     "execution-plans",
     "fix-markdown-fences",
     "git-advanced-workflows",
@@ -52,7 +51,6 @@
     "stuck-detection",
     "using-serena-symbols",
     "windows-image-updater",
-    "work-operating-model",
-    "world-model-diagnostic"
+    "work-operating-model"
   ]
 }

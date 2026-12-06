@@ -6,10 +6,12 @@ hide a slow pattern. Every case uses 200,000 characters and must finish in under
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 
 import adr_commits
 import adr_docs
@@ -20,6 +22,9 @@ import adr_shape
 import bootstrap_adr
 import pytest
 from adr_helpers import commit, new_repo, write
+
+from tests.step_meter import steps_in
+from tests.step_mutants import mutant_of
 
 N = 200_000
 LIMIT_S = 1.0
@@ -52,6 +57,13 @@ def _seconds(call: Callable[[], object]) -> float:
     ],
 )
 def test_a_hostile_200k_string_is_linear(name: str, call: Callable[[], object]) -> None:
+    # Clock kept: it guards backtracking inside the regex engine, which a count cannot see.
+    # No count sees it: 0 to 392 steps (measured 2026-12-04) on inputs of 200,004 to
+    # 320,000 characters, in all 12 cases, because the cost is inside one regex call. No text
+    # check replaces it either: every case runs a pattern with an unbounded repeat or a
+    # group the text check refuses to read (for example _H1, ``[ \t]+(.+)``), and no
+    # function here cuts its input first, so the check would fail the shipped code.
+    # Mutant tried: _H1 as ``[ \t]+(.+?)[ \t]*`` took 137.3 seconds and fails this clock.
     assert _seconds(call) < LIMIT_S, name
 
 
@@ -155,11 +167,69 @@ def test_prs_json_exactly_at_the_limit_is_read_and_one_byte_over_is_refused(
 # ---------------------------------------------------------------------------
 
 
-def test_names_id_stays_fast_over_a_large_adr_corpus() -> None:
-    texts = [(f"a{i}.md", ("lorem ipsum dolor " * 60) + f" D-{i}") for i in range(2000)]
+_SCRIPTS = Path(adr_docs.__file__).parent
+_NAMES_ID_LOOKUPS = 250
+_SMALL_CORPUS, _LARGE_CORPUS = 250, 500  # ADR files, so twice the ids to search
+# A set lookup costs the same on any corpus. Measured on 250 and 500 files (2026-12-04): 1750
+# steps for 250 lookups on both, 1.0 times. A scan of every known id costs 1.98 times. The bound
+# sits between, so a lookup that grows with the corpus fails and a flat one has room.
+_FLAT_GROWTH = 1.5
+
+NamesId = Callable[[adr_docs.ExistingAdrs, str], bool]
+
+
+def _names_id_steps(files: int, names_id: NamesId, *roots: Path) -> int:
+    texts = [(f"a{i}.md", ("lorem ipsum dolor " * 60) + f" D-{i}") for i in range(files)]
     existing = adr_docs.ExistingAdrs(texts)
-    elapsed = _seconds(lambda: [existing.names_id(f"X-{i}") for i in range(2000)])
-    assert elapsed < LIMIT_S
+    if not names_id(existing, f"D-{files - 1}") or names_id(existing, "X-0"):
+        pytest.fail("names_id must find an id the corpus names and miss one it does not")
+    misses = range(_NAMES_ID_LOOKUPS)
+    return steps_in(lambda: [names_id(existing, f"X-{i}") for i in misses], *roots)
+
+
+def _assert_names_id_cost_is_flat(names_id: NamesId, *roots: Path) -> None:
+    small, large = (
+        _names_id_steps(files, names_id, *roots) for files in (_SMALL_CORPUS, _LARGE_CORPUS)
+    )
+    if small < _NAMES_ID_LOOKUPS:
+        pytest.fail(f"the meter counted {small} steps for {_NAMES_ID_LOOKUPS} lookups")
+    if large > _FLAT_GROWTH * small:
+        pytest.fail(
+            f"names_id cost grows with the corpus: {small} steps on {_SMALL_CORPUS} files, "
+            f"{large} on {_LARGE_CORPUS}, over the {_FLAT_GROWTH} times bound"
+        )
+
+
+def test_names_id_stays_fast_over_a_large_adr_corpus() -> None:
+    _assert_names_id_cost_is_flat(adr_docs.ExistingAdrs.names_id, _SCRIPTS)
+
+
+def test_the_names_id_step_bound_fails_when_each_lookup_scans_every_known_id(
+    tmp_path: Path,
+) -> None:
+    """Negative control: the same check, on the shipped module with its set lookup removed.
+
+    The old clock (2000 files, 2000 lookups, under one second) ran 0.31 seconds on this mutant
+    on 2026-12-04 and passed it, so it guarded nothing here.
+    """
+    lookup = "return ident.lower() in self.ids"
+    source = Path(adr_docs.__file__).read_text(encoding="utf-8")
+    if source.count(lookup) != 1:
+        pytest.fail("the lookup moved: point this control at it again")
+    mutant_file = tmp_path / "adr_docs_scan.py"
+    mutant_file.write_text(
+        source.replace(lookup, "return any(ident.lower() == known for known in self.ids)"),
+        encoding="utf-8",
+    )
+    spec = importlib.util.spec_from_file_location("adr_docs_scan", mutant_file)
+    if spec is None or spec.loader is None:
+        pytest.fail("the mutant module did not load")
+    mutant = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mutant)  # the mutant answers as the shipped module does, slower
+    scan = mutant.ExistingAdrs.names_id
+    # "Failed: names_id cost grows" below means the meter no longer sees the id scan.
+    with pytest.raises(pytest.fail.Exception, match="names_id cost grows"):
+        _assert_names_id_cost_is_flat(scan, tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -200,3 +270,93 @@ def test_scan_locates_the_adr_folders_once(tmp_path: Path, monkeypatch: pytest.M
     payload = adr_scan.scan(repo, "HEAD", 10, None, None)
     assert len(calls) == 1
     assert payload["adr_folders"] == ["docs/adr"]
+
+
+def _fence_calls(text: str) -> str:
+    return repr(
+        (
+            adr_docs.split_into_sections(text),
+            adr_docs.lines_outside_fences(text),
+            adr_log.split_decision_log(text),
+        )
+    )
+
+
+def _identity_calls(text: str) -> str:
+    existing = adr_docs.ExistingAdrs([("a.md", text)])
+    return repr((existing.ids, existing.names((), (text,), None)))
+
+
+# The inputs whose cost is Python loops (the fence tracker's text3, 483,218 steps, and the
+# identity patterns' text2, 1,016,224), counted in steps. Twice the size costs 1.95 to 2.0 times
+# the steps as shipped, and 3.7 to 3.8 times with a loop that rescans. Regex cost on these two
+# inputs is no longer clocked: the fence tracker's text0 to text2 keep a clock on 64 KiB lines
+# for the same patterns, and no pattern mutant slowed the identity URL (_PR_PAGE as
+# `(?:/[^/]+)+` or `.*` ran in 0.02 s). No regex mutant was tried on text3.
+_STEP_CASES: dict[str, tuple[Callable[[int], str], Callable[[str], str]]] = {
+    "fence tracker": (lambda count: ("```\n" + "#" * 64 + "\n") * count, _fence_calls),
+    "identity patterns": (
+        lambda count: "https://github.com/" + "a/" * count + "pull/1?x",
+        _identity_calls,
+    ),
+}
+_SMALL, _LARGE = 250, 500
+_LINEAR_GROWTH = 2.2
+
+
+def _steps(case: str, count: int) -> int:
+    make, calls = _STEP_CASES[case]
+    text = make(count)
+    return steps_in(lambda: calls(text), _SCRIPTS)
+
+
+def _assert_steps_double(case: str) -> None:
+    small, large = _steps(case, _SMALL), _steps(case, _LARGE)
+    if small < _SMALL:
+        pytest.fail(f"{case}: the meter counted {small} steps for {_SMALL}, nothing ran")
+    if large > _LINEAR_GROWTH * small:
+        pytest.fail(
+            f"{case} is not linear: {small} steps for {_SMALL}, {large} for {_LARGE}, "
+            f"over the {_LINEAR_GROWTH} times bound"
+        )
+
+
+@pytest.mark.parametrize("case", _STEP_CASES)
+def test_the_python_loops_over_hostile_input_grow_in_linear_steps(case: str) -> None:
+    _assert_steps_double(case)
+
+
+def _rescanning(source: str, depth: int = 1) -> tuple[str, str]:
+    pad = "    " * depth
+    old = f"{pad}for {source}:\n"
+    return (
+        old,
+        f"{pad}seen: list[str] = []\n{old}{pad}    seen.append(1)\n{pad}    sum(1 for _ in seen)\n",
+    )
+
+
+# One loop of the shipped code, and what replaces it: a rescan of the items seen so far on every
+# item. The answers stay the same and the steps turn quadratic. Each loop has its own control.
+_LINES = 'line in {}.replace("\\r\\n", "\\n").split("\\n")'
+_CONTROLS = [
+    ("fence tracker", adr_docs, "lines_outside_fences", _rescanning(_LINES.format("text"))),
+    ("fence tracker", adr_docs, "split_into_sections", _rescanning(_LINES.format("content"))),
+    ("fence tracker", adr_log, "_blocks", _rescanning(_LINES.format("content"))),
+    ("identity patterns", adr_docs, "ExistingAdrs", _rescanning("run in _ID_RUN.findall(text)", 3)),
+]
+
+
+@pytest.mark.parametrize("control", _CONTROLS, ids=[f"{row[0]} in {row[2]}" for row in _CONTROLS])
+def test_the_step_bound_fails_on_a_mutant_that_rescans(
+    control: tuple[str, ModuleType, str, tuple[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case, module, name, rescan = control
+    make, calls = _STEP_CASES[case]
+    text = make(40)
+    expected = calls(text)
+    monkeypatch.setattr(module, name, mutant_of(module, name, *rescan))
+    if calls(text) != expected:
+        pytest.fail("the mutant changes the answers, not only the cost")
+    # "DID NOT RAISE" below means the meter no longer sees this loop: the check is blind.
+    with pytest.raises(pytest.fail.Exception, match="is not linear"):
+        _assert_steps_double(case)

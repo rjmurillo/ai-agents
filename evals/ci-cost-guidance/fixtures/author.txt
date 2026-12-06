@@ -1,0 +1,1 @@
+Write .github/workflows/ci.yml for a Python project managed with uv (uv.lock at the repository root) and tested with pytest (about 12 minutes for the full suite). It must run on pull_request and on push to main. Branch protection requires the job named "test". Authors push several commits per pull request. Output only the YAML file.

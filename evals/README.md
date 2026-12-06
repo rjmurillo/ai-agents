@@ -21,7 +21,7 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | Directory | Purpose | Driven by |
 |---|---|---|
 | `tests/evals/*-scenarios.json` | Prompt-change before/after (ADR-057) | `scripts/eval/eval-prompt-change.py` |
-| `evals/agents/<agent>/verdict-<id>/` | Agent verdict cases for `claude plugin eval` (11 agents, 119 cases). Source JSON is archived in `evals/_archive/agent-scenarios-v1/`; contract tests read the cases through `tests/agent_cases.py` | `evals/agents/run.py` (loads `evals/agents/run_aggregate.py` and `evals/agents/run_guards.py`), `scripts/eval/convert_agent_scenarios.py --check` |
+| `evals/agents/<agent>/verdict-<id>/` | Agent verdict cases for `claude plugin eval` (11 agents, 119 cases). Source JSON is archived in `evals/_archive/agent-scenarios-v1/`; contract tests read the cases through `tests/agent_cases.py` | `evals/agents/run.py` (loads `evals/agents/run_aggregate.py`, `evals/agents/run_args.py`, `evals/agents/run_guards.py`, and `evals/agents/run_probe.py`), `scripts/eval/convert_agent_scenarios.py --check` |
 | `evals/security-spike/fixtures/` | Held-out agent-vs-baseline corpus | `scripts/eval/eval-agent-vs-baseline.py` |
 | `evals/adr-review-catch-rate/` | Seeded-defect corpus and results for the adr-review per-role catch rate (#5248) | `scripts/eval/eval_adr_review_catch_rate.py` |
 | `evals/code-review-catch-rate/` | Historical-bug corpus and results for the `code-reviewer` top-5 catch rate (#7149) | `scripts/eval/eval_code_review_catch_rate.py` |
@@ -29,6 +29,7 @@ ADR-057's prompt-change scenarios answer a different question than the agent-vs-
 | `evals/skill-bootstrap-capability/fixtures/` | Before/after capability tasks (gold at `acff1d0a1`, 2026-10-17) and results for skill-bootstrap | `scripts/eval/eval_skill_bootstrap_capability.py` |
 | `evals/chestertons-fence-capability/fixtures/` | Git-history Q&A tasks with known answers and planted rename and mirror traps (gold derived at `base_commit` `8104f11665`, 2026-11-26; both arms run in standalone clones of `origin/main` at that commit, so no checkout or ref reaches the gold) and results for chestertons-fence | `scripts/eval/eval_skill_bootstrap_capability.py` (tasks file names the skill) |
 | `evals/skill-cases/<skill>/cases.json` | Draft test cases (prompt plus expected output, no grader) for `skillopt`, `skillify`, `skillforge`. Graders wait for an observed run | `src/claude/skills/skill-bootstrap/scripts/bootstrap_eval.py check` |
+| `evals/ci-cost-guidance/` | Base and after probes for CI cost guidance in the devops agent and the review devops axis (2026-12-04) | `claudex -p` probes (command in its README), `scripts/eval/eval-prompt-change.py` |
 | `evals/longitudinal-pilot/fixtures/` | Frozen five-task sequence, vendor-only vs vendor plus validated local context, with a stale-fact trap (#6993); live runs need an explicit `--ceiling-usd` | `scripts/eval/eval_longitudinal_pilot.py` |
 | `evals/agent-slimming-spike/reports/` | Legacy agent-slimming experiment outputs from 2026-04 | `scripts/eval/eval-agents.py`, `scripts/eval/eval-knowledge-integration.py` |
 

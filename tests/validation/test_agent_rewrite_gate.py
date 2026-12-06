@@ -273,7 +273,9 @@ def test_every_module_the_gate_and_both_runners_load_is_a_judge_path() -> None:
         "evals/skills/run.py",
         "evals/agents/run.py",
         "evals/agents/run_aggregate.py",
+        "evals/agents/run_args.py",
         "evals/agents/run_guards.py",
+        "evals/agents/run_probe.py",
         "evals/agents/_trust/agents/zz-probe.md",
     ],
 )

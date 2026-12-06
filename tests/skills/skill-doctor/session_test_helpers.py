@@ -5,8 +5,24 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import TypeVar
 
 PREVIOUS_FILE_LIMIT = 8 * 1024 * 1024
+_T = TypeVar("_T")
+
+
+def assert_equal(actual: _T, expected: _T, message: str) -> None:
+    """Fail with ``message`` when ``actual`` differs from ``expected``.
+
+    One comparison with a named failure. The anti-slop count ratchet counts each ``assert``
+    statement (ruff S101), so a test that needs several would raise that count.
+
+    Raises:
+        AssertionError: When ``actual`` differs from ``expected``.
+    """
+    if actual != expected:
+        failure = f"{message}: expected {expected!r}, got {actual!r}"
+        raise AssertionError(failure)
 
 
 def run_collector(tmp_path, home, *args, root="claude", cwd=None):

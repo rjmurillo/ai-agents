@@ -127,6 +127,61 @@ def test_per_rule_ratchet_blocks_an_equal_total_with_one_rule_increase(
     assert "second: 3 > 0" in capsys.readouterr().err
 
 
+def test_per_rule_regression_prints_the_advice_and_the_violations(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _branch(repo, 12)
+
+    def counter(root: Path) -> brd.RuleCounts:
+        return {"only": int((root / "count.txt").read_text(encoding="utf-8"))}
+
+    def lister(_root: Path, _changed: frozenset[str]) -> list[str]:
+        return ["only a.py:1:test_a"]
+
+    code = _run(repo, counter=counter, lister=lister)
+    err = capsys.readouterr().err
+    expected = ("only: 12 > 10", "Remove the violations.", "a.py:1")
+    assert (code, all(text in err for text in expected)) == (brd.EXIT_REGRESSION, True)
+
+
+def test_a_rule_id_mismatch_is_a_config_error_without_regression_advice(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _branch(repo, 12)
+    calls: list[frozenset[str]] = []
+
+    def counter(root: Path) -> brd.RuleCounts:
+        count = int((root / "count.txt").read_text(encoding="utf-8"))
+        return {"renamed" if count == 12 else "original": count}
+
+    def lister(_root: Path, changed: frozenset[str]) -> list[str]:
+        calls.append(changed)
+        return []
+
+    code = _run(repo, counter=counter, lister=lister)
+    err = capsys.readouterr().err
+    assert (code, "rule IDs disagree" in err, "Remove the violations." in err, calls) == (
+        brd.EXIT_CONFIG,
+        True,
+        False,
+        [],
+    )
+
+
+def test_a_per_rule_lister_is_not_called_when_the_branch_passes(repo: Path) -> None:
+    _branch(repo, 10)
+    calls: list[frozenset[str]] = []
+
+    def counter(root: Path) -> brd.RuleCounts:
+        return {"only": int((root / "count.txt").read_text(encoding="utf-8"))}
+
+    def lister(_root: Path, changed: frozenset[str]) -> list[str]:
+        calls.append(changed)
+        return []
+
+    assert (_run(repo, counter=counter, lister=lister), calls) == (brd.EXIT_OK, [])
+
+
 def test_per_rule_ratchet_rejects_inconsistent_rule_ids() -> None:
     code, message = brd.compare_rule_counts("test", {"a": 0}, {"b": 1}, "base")
     assert code == brd.EXIT_CONFIG

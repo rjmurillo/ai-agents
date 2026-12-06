@@ -175,6 +175,9 @@ on a failed acceptance check.
 to one destination. `orchestrator` (last row) is one destination, not a peer:
 it coordinates multi-agent work and never routes back to autoplan.
 
+**Cynefin.** To classify a problem, read `references/cynefin-classifier.md`
+in full; it adapts the Phase 2b launcher for `classify.py`.
+
 ### Phase 2b: Single-domain miss -> long-tail resolver
 
 When the request names no skill or command, matches no row above, and is not
@@ -196,15 +199,16 @@ Read `kind` from the JSON result and act:
 | `ambiguous` | Ask the user to pick from `candidates` (Sovereignty; do not guess). |
 | `none` | No specialist matched. Fall through to the lifecycle chain by size tier, or delegate to the `orchestrator` agent when nothing else fits. |
 
-A missing PyYAML module or a missing skills root exits 2 with a named
-reason on stderr; when that happens, read skill descriptions directly
-instead of retrying the resolver. The resolver never returns this router
+Exit `0` covers any resolution, including `kind: "none"`. A missing PyYAML
+module, a missing skills root, or a bad argument exits 2 with a named reason
+on stderr; when that happens, read skill descriptions directly instead of
+retrying the resolver. The resolver never returns this router
 itself (Precedence step 6): a request naming `/autoplan` drops that
 self-reference and resolves the rest of the request instead.
 
 Specialists this step reaches with no table row: `business-strategy` (a
-business model or competitive strategy), `world-model-diagnostic` (an agent's
-failing assumptions), and `dx-review` (developer friction in a CLI, API, or
+business model or competitive strategy), `work-operating-model` (a world-model
+diagnostic of an agent's failing assumptions), and `dx-review` (developer friction in a CLI, API, or
 onboarding flow).
 
 ### Phase 2c: Resolver ambiguity from a home-repo run
@@ -268,10 +272,6 @@ a single-domain table miss (DESIGN-037). It reads local `SKILL.md`
 frontmatter and prints one JSON line to stdout; it opens no network
 connection and runs no subprocess. Run it with the Phase 2b command, never
 as a bare relative invocation.
-
-Exit codes: `0` on any resolution, including `kind: "none"`. `2` for a
-missing skills root, a missing PyYAML module (named on stderr), or a bad
-argument. See Phase 2b above for the `kind` values and how to act on each.
 
 ## Verification
 

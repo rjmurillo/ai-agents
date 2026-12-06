@@ -105,6 +105,11 @@ def test_an_adr_naming_d_1_2_hides_it(tmp_path: Path) -> None:
 
 
 def test_the_bare_id_patterns_stay_linear_on_long_dotted_runs() -> None:
+    # Clock kept: _BARE_ID, in _ID_IN_HEADING and _ID_START. No count sees it: 833 steps on a
+    # 65,540-character line, the cost is inside one regex call. A check for a nested unbounded
+    # repeat flags the shipped (?:\.[0-9]+)*, which is linear because each repeat starts at a dot,
+    # so it cannot tell it from a broken one. No mutant slowed this input: a doubled repeat and
+    # (?:[.0-9]+)* ran in 0.01 s and 0.00 s, so this clock guards only what it runs today.
     line = "D-1" + ".1" * 32_768 + "x"
     started = time.perf_counter()
     adr_log.split_decision_log(f"{line}\n## {line}\n")
@@ -325,23 +330,35 @@ def test_a_fence_inside_front_matter_does_not_hide_adr_headings(tmp_path: Path) 
 # ---------------------------------------------------------------------------
 
 
+def _fence_calls(text: str) -> str:
+    return repr(
+        (
+            adr_docs.split_into_sections(text),
+            adr_docs.lines_outside_fences(text),
+            adr_log.split_decision_log(text),
+        )
+    )
+
+
+# Clock kept: _FENCE and _H2_HEADING on one 64 KiB line. No count sees it: 392 to 413 steps on a
+# 65,540-character line, the cost is inside one regex call. A closer lookahead (?=.*?\1) in
+# _FENCE does not finish in 4 s on text0 and text2, and a check for a nested unbounded repeat
+# passes it. That mutant changes the answers too: it shows the clock sees the regex.
 @pytest.mark.parametrize(
     "text",
-    [
-        "```" + "`" * 65_536,
-        "```" + " " * 65_536 + "x",
-        "   " + "~" * 65_536 + "`",
-        ("```\n" + "#" * 64 + "\n") * 1024,
-    ],
+    ["```" + "`" * 65_536, "```" + " " * 65_536 + "x", "   " + "~" * 65_536 + "`"],
+    ids=["text0", "text1", "text2"],
 )
 def test_the_fence_tracker_is_linear_on_hostile_input(text: str) -> None:
     started = time.perf_counter()
-    adr_docs.split_into_sections(text)
-    adr_docs.lines_outside_fences(text)
-    adr_log.split_decision_log(text)
+    _fence_calls(text)
     assert time.perf_counter() - started < 0.5
 
 
+# Clock kept: _RELEASE_HEADING and _VERSIONED_RELEASE_HEADING on 64 KiB headings. No count sees
+# it: 72 steps on a 65,545-character heading, the cost is inside one regex call. Without its
+# first ^, _RELEASE_HEADING does not finish in 4 s here, and a check for a nested unbounded
+# repeat passes it.
 def test_the_release_heading_pattern_is_linear_on_long_digit_runs() -> None:
     started = time.perf_counter()
     adr_docs.is_rule_section("changelog", "v" + "9" * 65_536 + "x policy", "x")
@@ -349,19 +366,28 @@ def test_the_release_heading_pattern_is_linear_on_long_digit_runs() -> None:
     assert time.perf_counter() - started < 0.5
 
 
+def _identity_calls(text: str) -> str:
+    existing = adr_docs.ExistingAdrs([("a.md", text)])
+    return repr((existing.ids, existing.names((), (text,), None)))
+
+
+# Clock kept: _DOC_EXTENSION and _PR_PAGE on 64 KiB inputs. No count sees it: 254 to 478 steps,
+# the cost is inside one regex call. A lookahead rescan in _DOC_EXTENSION (text0, text1) and a
+# [0-9]* after [0-9]+ in _PR_PAGE (text3) each do not finish in 4 s, and a check for a nested
+# unbounded repeat passes both. No pattern mutant slows the moved URL (text2): _PR_PAGE with
+# (?:/[^/]+)+ or .* ran in 0.02 s.
 @pytest.mark.parametrize(
     "text",
     [
         "a." * 32_768 + "md",
         "D-1" + ".md" * 21_845 + "x",
-        "https://github.com/" + "a/" * 32_768 + "pull/1?x",
         "https://github.com/a/b/pull/" + "9" * 65_536 + "/x",
     ],
+    ids=["text0", "text1", "text3"],
 )
 def test_the_id_and_url_identity_patterns_are_linear(text: str) -> None:
     started = time.perf_counter()
-    existing = adr_docs.ExistingAdrs([("a.md", text)])
-    existing.names((), (text,), None)
+    _identity_calls(text)
     assert time.perf_counter() - started < 0.5
 
 

@@ -1,0 +1,1 @@
+In a Python repository (pytest, about 1,900 tests, full suite 9 minutes), you just changed tests/conftest.py: a session-scoped fixture `db` that about 70 percent of test modules use now creates its schema differently. Give the exact shell command you run next to check this change, then one sentence why. Output the command in a bash code block.

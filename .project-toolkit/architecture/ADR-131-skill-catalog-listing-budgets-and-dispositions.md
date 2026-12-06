@@ -1,19 +1,19 @@
 ---
 id: ADR-131
-status: proposed
-date: 2026-12-03
+status: accepted
+date: 2026-12-05
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
 explainer: null
 implemented: false
-review-by: 2027-01-15
+review-by: 2027-03-01
 ---
 # ADR-131: Skill catalog listing budgets and disposition rules
 
 ## Status
 
-Proposed. The decision must be made by 2027-01-15 (`review-by`). The record states the Disposition rules, records five merged folds and their evidence gaps, and states its effect on the proposed ADR-115 amendment (issue #7591). It needs `adr-review` consensus and owner acceptance. Owner acceptance of this record is the durable approval record for the CutList in Decision 5.
+Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01 (an owner decision relayed in a work session not readable from the repository), after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5. The next review is due by 2027-03-01 (`review-by`). In Amendment 2026-12-04, Azure DevOps, the owner reversed the retire of `windows-image-updater` and `pipeline-validator` after its RoutingEval failed. Both skills are keep. Decisions 4 to 7 and the sections after them state the current record; the Amendment 2026-12-04, Azure DevOps section states the change and its evidence. Amendment 2026-12-05 changed Decision 2 item 2.
 
 ## Context
 
@@ -85,7 +85,8 @@ Each Disposition other than keep MUST have items 1 and 2, and item 5 when it app
    - For shorten: the RoutingEval at a lifted cap MUST pass the #7779 per-skill gate G4 (criterion 5).
    - The report gives results at the host default cap and at a lifted cap (criterion 6). At each cap it splits the correct rate by skills shown with a description and skills shown by name only (REQ-5, #7801). It records models, query count, cap setting, token totals, and wall time (criterion 10).
    - The report has a Copilot CLI arm, or states why that arm cannot run (REQ-7).
-   - The spec leaves the admitting margin to the owner at plan registration (open question 4), so this record sets no number.
+   - An owner decision may record the split or the Copilot CLI arm as debt instead. The Disposition row then names the debt.
+   - The spec leaves the admitting margin to the owner at plan registration (open question 4), so the owner registers it. The owner registered it on 2026-12-05 (owner decision D5, after the `world-model-diagnostic` result was known) as 1 query run in 12 (about 10%). The count is the rule. The margin applies to the `world-model-diagnostic` merge-into: the after arm is no more than 1 run below the baseline arm in the pooled queries aimed at the removed skill, across models and caps. No other Disposition uses it until the owner registers it for that Disposition.
 
 A merge-into or retire MUST also have items 3 and 4. A move-to-pack MUST have item 4 and the move-to-pack rule below:
 
@@ -104,7 +105,7 @@ A merge-into MAY name a target that does not exist yet. The RoutingEval baseline
 
 Notice location. The spec says "a changelog line". The repository has no `CHANGELOG*` file at `5523943d45` (2026-12-01), so the notice location is `docs/training/install-on-every-host.md`. This deviates from the spec wording. Git history shows PR #7953 (`fb8c4a775f`) edited both `docs/training/install-on-every-host.md` and `docs/training/migrate-v0-6-to-v0-7.md`. PR #7954 (`b9404c3426`) edited the first. PR #7959 (`5523943d45`) edited both. PRs #7913 and #7919 edited neither (PR #7919 edited `docs/training/memory-and-learning.md`).
 
-That file has no heading named "Removed skills" at `5523943d45` (2026-12-01). Its closest text is a "Retired folders:" paragraph at line 391. The retire PR adds a `## Removed skills` heading to the file and puts each notice line under it.
+That file has no heading named "Removed skills" at `5523943d45` (2026-12-01). Its closest text is a "Retired folders:" paragraph at line 391. The 2026-12-01 record named the retire PR to add a `## Removed skills` heading to the file and put each notice line under it. The retire did not happen (Decision 5), and no PR added the heading (`9fb483dff6`, 2026-12-05).
 
 A removal that changes a Hermes pack follows ADR-115 Decision 6: `templates/platforms/hermes.yaml` maps each shipped skill to one pack.
 
@@ -134,7 +135,7 @@ The #7953 body states a security line: a `/review` `security` axis PASS from an 
 
 #7954 changed Hermes pack contents. Its body states that "the ADR-115 Decision 6 owner decision is not recorded in this PR".
 
-#7919 flags that its fold partly reverses ADR-063, which `memory/SKILL.md` cites. This record does not amend ADR-063. The owner decides whether an amendment is needed.
+#7919 flags that its fold partly reverses ADR-063, which `src/claude/skills/memory/SKILL.md` cites. This record does not amend ADR-063. The owner decides whether an amendment is needed.
 
 Shorten batches (Disposition shorten, owner direction of 2026-11-29 in each body: "Shorten in eval-gated batches"):
 
@@ -144,33 +145,32 @@ Shorten batches (Disposition shorten, owner direction of 2026-11-29 in each body
 | #7935 | `5dc1d90048` | 2026-11-30 | `gpt-6.2-sol`, 340 queries in 2 arms, `--char-budget 80000`. G1 to G4 PASS. 7 runs timed out; their 4 query pairs were dropped and counted (336 scored pairs). Token totals and wall time not recorded. |
 | #7940 | `72629e7af9` | 2026-11-30 | `gpt-6.2-sol`, n=337 scored pairs, 134 catalog entries at char budget 80000. G1 to G4 passed. Run times recorded. |
 
-Debt. One owner, the repository owner, and one trigger: the first removal PR after acceptance of this record (the retire PR in Decision 5) pays the debt. That PR's checklist names it. The PR runs one RoutingEval over queries aimed at all 12 folded skills, with a before and after arm and a default-cap arm. The base of that PR already holds all 12 folds, so the before arm runs at `7e52b8e54d^` (`fa2695d6d2`, 2026-11-29), the first parent of the first fold merge (#7913). All 12 folded skills have a `SKILL.md` in `src/claude/skills` at that commit. That ref also predates the three shorten batches (#7923, #7935, #7940), so a before and after difference mixes fold effects with description cuts. No cleaner ref exists, because every shorten batch merged after the first fold. The report states this confound. The after arm runs at the PR head. The pass condition is the Decision 2 item 2 merge-into condition: queries aimed at each folded skill reach its surviving owner at no worse than the before arm minus the registered margin, at both caps. The report names both refs and the result per folded skill. The debt clears only on a passing result. No new gate enforces this.
+Debt, as recorded at acceptance on 2026-12-01 (the end of this paragraph states the current state). One owner, the repository owner, and one trigger: the first removal PR after acceptance of this record (the retire PR in Decision 5) pays the debt. That PR's checklist names it. The PR runs one RoutingEval over queries aimed at all 12 folded skills, with a before and after arm and a default-cap arm. The base of that PR already holds all 12 folds, so the before arm runs at `7e52b8e54d^` (`fa2695d6d2`, 2026-11-29), the first parent of the first fold merge (#7913). All 12 folded skills have a `SKILL.md` in `src/claude/skills` at that commit. That ref also predates the three shorten batches (#7923, #7935, #7940), so a before and after difference mixes fold effects with description cuts. No cleaner ref exists, because every shorten batch merged after the first fold. The report states this confound. The after arm runs at the PR head. The pass condition is the Decision 2 item 2 merge-into condition: queries aimed at each folded skill reach its surviving owner at no worse than the before arm minus the registered margin, at both caps. The report names both refs and the result per folded skill. The debt clears only on a passing result. No new gate enforces this. Current state. RoutingEval debt: cleared on 2026-12-04. The retire PR (draft PR #8001) ran this RoutingEval and failed it at the 80000 cap (the run files of that first fold-debt run are not committed; the PR #8013 report records the result): `review` lost routes for `security-detection` and `taste-lints`, and `test` lost routes for `style-enforcement` and `validation-authority`. PR #8013 (`d536ad6c49`, 2026-12-04) changed the `review` and `test` descriptions and reran it with the refs above. At the 80000 cap, with 3 runs per query, each folded skill reaches its owner on as many runs as before on `claude-sonnet-5-5` and `claude-opus-5-5` (93 of 99 before and after on each model). At the default cap, with 1 run per query, no folded skill scores lower than before on either model; the totals rose from 22 to 30 of 33 on Sonnet and from 24 to 31 of 33 on Opus. Report: `evals/reports/fold-debt-routing-2026-12-04.md`. The report does not split results by skills shown with a description and skills shown by name only (REQ-5); the pass condition above does not need that split. With no margin registered for the fold debt, the result passes at zero margin. The report has no Copilot CLI arm (REQ-7): `route_cli.py` drives only the Claude Code CLI. PR #8013 is not a removal PR; it pays only this part of the debt. Notice-line debt: open. 9 of the 12 folded skills still have no line in `docs/training/install-on-every-host.md` (`9fb483dff6`, 2026-12-05). The retire PR closed without merge (Decision 5). Removal PRs #7966 (2026-12-02), #8000 (2026-12-04), and #8012 (2026-12-05) merged after acceptance and did not pay it. No trigger is set now (Amendment 2026-12-04, Azure DevOps).
 
 ### 5. CutList and keep decisions as of 2026-12-01
 
-The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4) of an owner work session. That session is not readable from the repository. Owner acceptance of this record is the durable approval record. This record is the one CutList of record. Amendments to it carry a date.
+The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4) of an owner work session. That session is not readable from the repository. Owner acceptance of this record is the durable approval record. This record is the one CutList of record. Amendments to it carry a date. The two rows for `windows-image-updater` and `pipeline-validator` changed by Amendment 2026-12-04, Azure DevOps.
 
 | Skill or family | Disposition | Replacement | Admitting RoutingEval | Status |
 |---|---|---|---|---|
-| `windows-image-updater` | retire | none | None | Approved, not admitted. |
-| `pipeline-validator` | retire | none | None | Approved, not admitted. |
+| `windows-image-updater` | keep (Amendment 2026-12-04, Azure DevOps; was retire, approved 2026-12-01) | not applicable | not applicable. The retire RoutingEval failed: `evals/reports/ado-skill-retire-routing-2026-12-04.md` | Approved 2026-12-04. The owner chose keep after the retire failed its RoutingEval. |
+| `pipeline-validator` | keep (Amendment 2026-12-04, Azure DevOps; was retire, approved 2026-12-01) | not applicable | not applicable. The retire RoutingEval failed: `evals/reports/ado-skill-retire-routing-2026-12-04.md` | Approved 2026-12-04. The owner chose keep after the retire failed its RoutingEval. |
 | `pr-comment-responder`, `pr-babysit`, `maintainer-review`, `reviewer-findings`, `takeover`, `modernize` | merge-into(`pr`, a new target) | `pr` | None | Approved in direction, not admitted. No removal in this family merges until a RoutingEval passes. |
-| `pr-autofix` | keep, as the many-PR skill | not applicable | not applicable | Approved in direction. |
-| `negotiation`, `business-strategy`, `work-operating-model`, `world-model-diagnostic`, `slo-designer`, `chaos-experiment` | keep | not applicable | not applicable | Approved. The owner chose to keep these six niche skills. |
+| `pr-autofix` | merge-into(`pr-babysit`) | `pr-babysit` | None | Merged in #7963 (`a17f747a87`, 2026-12-01), before this record merged in #7961. Amended 2026-12-04, see Amendment 2026-12-04, world-model-diagnostic. |
+| `negotiation`, `business-strategy`, `work-operating-model`, `slo-designer`, `chaos-experiment` | keep | not applicable | not applicable | Approved. The owner chose to keep these five niche skills. Amendment 2026-12-04, world-model-diagnostic: `world-model-diagnostic` left this row. |
+| `world-model-diagnostic` | merge-into(`work-operating-model`) | `work-operating-model` | `evals/reports/world-model-diagnostic-fold-routing-2026-12-04.md`: 3 of 3 diagnostic queries reach `work-operating-model` against a 3 of 3 baseline, 2 models, 2 caps. Held-out queries 11 of 12 against a 12 of 12 baseline. Not run: Copilot CLI arm, shown-versus-name-only split. | Owner direction for PR #8012. Admitted 2026-12-05 (owner decision D5): held-out 11 of 12 is within the registered 1-in-12 margin, on the limit. The Copilot CLI arm and the shown-versus-name-only split are recorded debt. Rollback is a revert of the fold PR plus `build_all.py`. Amended 2026-12-05, see Amendment 2026-12-05 (sonnet at 80000 scored 2 of 3 on held-out). |
 
 Details:
 
-1. **Retire `windows-image-updater` and `pipeline-validator`.** PR #7628 (`08c7906db2`, 2026-11-26) moved both into the Hermes pack `azure-devops`. Their only Hermes pack is `src/hermes/project-toolkit-azure-devops/`, which holds exactly these two skills at `5523943d45` (2026-12-01) (`templates/platforms/hermes.yaml:80-82`). The pack goes away with them. The release-notes line says "none" for the replacement. Usage evidence for the two skills is not recorded in this record. The spec failure-mode list prefers move-to-pack before retire when usage exists. The move-to-pack already happened on Hermes, and the owner chose retire.
-2. **PR workflow family.** The family becomes two skills. `pr` handles one PR. `pr-autofix` handles many PRs. `pr-review` already folded into `pr-comment-responder` in #7959. The skill `pr` does not exist in `src/claude/skills` at `5523943d45` (2026-12-01), so the fold creates it. `pr-autofix` exists there.
-3. **Six niche skills.** The owner chose keep. Each stays in the catalog at its current listing cost.
+1. **Keep `windows-image-updater` and `pipeline-validator` (Amendment 2026-12-04, Azure DevOps).** PR #7628 (`08c7906db2`, 2026-11-26) moved both into the Hermes pack `azure-devops`. Their only Hermes pack is `src/hermes/project-toolkit-azure-devops/`, which holds exactly these two skills. The pack entry is the `azure-devops` key in `templates/platforms/hermes.yaml` (2026-12-04). On 2026-12-01 the owner approved retire, with "none" as the replacement. Usage evidence for the two skills is not recorded in this record. The retire RoutingEval in draft PR #8001 failed every cell: after the removal, queries aimed at the two skills went to a wrong skill on 5 of 12 runs (`claude-sonnet-5-5`) and 8 of 12 runs (`claude-opus-5-5`), at the default cap and at the 80000 cap, against 0 of 12 before. The wrong routes went to `pr-babysit`, a pull request watcher with no pipeline validation or image update steps, and to `autoplan` and `analyze`. PR #8001 closed without merge on 2026-12-04. On 2026-12-04 the owner chose keep. Both skills, their mirrors, and the `azure-devops` pack stay. No other alternative is recorded: a neighbor-description edit, as PR #8013 used for the fold debt, was not tried for this retire.
+2. **PR workflow family.** The family becomes two skills. `pr` handles one PR. A second skill handles many PRs. `pr-review` already folded into `pr-comment-responder` in #7959. The skill `pr` does not exist in `src/claude/skills` at `5523943d45` (2026-12-01), so the fold creates it. `pr-autofix` existed there. Amendment 2026-12-04, world-model-diagnostic: `pr-autofix` folded into `pr-babysit` in #7963, so the many-PR skill is `pr-babysit` until the `pr` fold decides otherwise.
+3. **Five niche skills.** The owner chose keep. Each stays in the catalog at its current listing cost. Amendment 2026-12-04, world-model-diagnostic: the original list held six. `world-model-diagnostic` left it (see Amendment 2026-12-04, world-model-diagnostic).
 
 ### 6. Effect on the proposed ADR-115 amendment (issue #7591)
 
 ADR-115 line 31 states a proposed amendment of 2026-11-25 for issue #7591, "not in force". Issue #7591 is open at 2026-12-01 ("task(hermes): decide delivery pack capacity and Azure DevOps migration"). The proposed layout names an `azure-devops` pack at ADR-115 line 128. Lines 137, 138, 140, 207, and 209 also name it. The pack is not an accepted part of ADR-115. It ships in `templates/platforms/hermes.yaml:80-82` since #7628. #7628 added the `azure-devops` pack before the owner ruled on #7591; ADR-115 line 31 still states the four-pack table.
 
-The retire in Decision 5 removes that pack from `templates/platforms/hermes.yaml`. It also withdraws that one pack from the #7591 proposal. The owner rules on the rest of #7591. This record does not amend accepted ADR-115, and it does not edit ADR-115.
-
-Hermes users who installed the `azure-devops` pack remove it. The retire PR names that step in its release-notes line.
+In Amendment 2026-12-04, Azure DevOps, Decision 5 keeps both skills, so the `azure-devops` pack stays in `templates/platforms/hermes.yaml` and this record withdraws nothing from the #7591 proposal. Whether the pack is part of ADR-115 is the #7591 question, and the owner rules on it. This record does not amend accepted ADR-115, and it does not edit ADR-115. Hermes users who installed the pack take no step.
 
 ### 7. Interaction with ADR-127 and ADR-110
 
@@ -189,7 +189,7 @@ Hermes users who installed the `azure-devops` pack remove it. The retire PR name
 **ADR-110 (capability ownership DAG).** ADR-110 Decision 4 lists six invariants a gate may refuse: one canonical owner per capability name, every `depends-on` name resolves to some `owns` entry, no node depends on a capability it owns, an acyclic edge set, no projection owns an unowned capability, and a deprecated node requires `replaced-by`. Decision 5 says a file with no `capability` block is not a node.
 
 1. At `5523943d45` (2026-12-01) `pr-comment-responder` declares `owns: [review-conversation, review-thread-closure]`, and `pr-babysit` declares `depends-on` for both. When both fold into `pr`, `pr` takes the `owns` entries, and the `depends-on` lines inside the folded set are removed. Otherwise invariant 1, 2, or 3 fails.
-2. `pipeline-validator` declares `depends-on: untrusted-content-handling` and owns nothing. Retiring it removes a node and leaves no unresolved edge in the owner direction.
+2. `pipeline-validator` declares `depends-on: untrusted-content-handling` and owns nothing. Decision 5 keeps it (Amendment 2026-12-04, Azure DevOps), so its node stays. A retire of a node like it removes the node and leaves no unresolved edge in the owner direction.
 3. The gate is `scripts/validation/check_capability_graph.py`. `STATUSES` is `active`, `sunset`, `deprecated`, `retired` (line 120). A node with status `sunset` or `deprecated` needs `replaced-by`, or both `replacement-platform` and `replacement-owner` (lines 260 to 264). Status `retired` has no such rule. A retire with replacement "none" therefore deletes the node with its `SKILL.md`, or sets `status: retired`.
 
 ## Prior Art Investigation
@@ -206,7 +206,7 @@ Epic #1944 (Skill Catalog Triage, closed) deleted skills through design document
 
 ### Why Change Now
 
-Five folds merged without this record. On 2026-12-01, 8 more skills are on the CutList of Decision 5 (2 retire, 6 merge-into). Each further removal changes plugin consumers. The spec requires this ADR before the first removal merges.
+Five folds merged without this record. On 2026-12-01, 8 more skills are on the CutList of Decision 5 (2 retire, 6 merge-into). Amendment 2026-12-04, world-model-diagnostic adds one merge-into row and corrects another. Amendment 2026-12-04, Azure DevOps changed the 2 retire rows to keep. Each further removal changes plugin consumers. The spec requires this ADR before the first removal merges.
 
 ## Rationale
 
@@ -223,20 +223,41 @@ Five folds merged without this record. On 2026-12-01, 8 more skills are on the C
 
 Each cut removes a skill name that a consumer may type. The eval gate lowers the risk of a routing loss but does not remove it. The owner accepts that trade for a catalog that fits the hosts.
 
+## Amendment 2026-12-04, world-model-diagnostic
+
+Two CutList rows changed. The amendment edited the record in place and left `status` at `proposed`. The Status section records the owner acceptance of 2026-12-01.
+
+1. **`world-model-diagnostic` moves from keep to merge-into(`work-operating-model`).** Owner direction for PR #8012, given in a later decision brief than D1 to D4 of 2026-12-01 and not readable from the repository: fold the skill and amend this record in the same PR, with a RoutingEval. The decision replaces the 2026-12-01 choice to keep six niche skills. Five niche skills stay at keep: `negotiation`, `business-strategy`, `work-operating-model`, `slo-designer`, `chaos-experiment`. The fold PR is #8012. The PR body carries the RoutingEval result for the three `work-operating-model:diagnostic-*` rows, which retarget the three removed `world-model-diagnostic:*` rows at the surviving owner. This is the merge-into condition of Decision 2 item 2, run for one fold. Result at `d536ad6c4` (2026-12-04) as the before ref: 3 of 3 diagnostic queries reach `work-operating-model` in the after arm, against 3 of 3 to `world-model-diagnostic` in the before arm, for `claude-sonnet-5-5` and `claude-opus-5-5` at the host default cap and at 80000 (`evals/reports/world-model-diagnostic-fold-routing-2026-12-04.md`). The first run with the description unchanged scored 1 of 3, 0 of 3, 1 of 3, and 1 of 3, so the fold PR adds the diagnostic trigger to the `work-operating-model` description (185 characters, no budget change). The first-run order is sonnet default, sonnet 80000, opus default, opus 80000, and its rows are committed under `first-run/` in the report folder. The description was tuned against those 3 queries, so 3 more held-out queries were scored after it froze: 11 of 12 reach `work-operating-model` against a baseline of 12 of 12, and the miss is one `analyze` pick (sonnet at 80000). Two Decision 2 report parts did not run: the Copilot CLI arm (`route_cli.py` starts `claude --print` and the repository holds no Copilot CLI routing harness, REQ-7) and the split of the correct rate by skills shown with a description and skills shown by name only (REQ-5). Each query set has 3 queries per skill, a small sample. The fold PR adds its notice lines to `docs/training/install-on-every-host.md` (item 4) and runs the removal checklist (item 3).
+2. **`pr-autofix` leaves the keep row.** The 2026-12-01 row kept `pr-autofix` as the many-PR skill. PR #7963 (`a17f747a87`, 2026-12-01) folded it into `pr-babysit` before this record merged in #7961. The row now states that fact and leaves the `pr` family row unchanged. This amendment does not decide where the many-PR capability lives after the `pr` fold.
+
+Decision 4 counts five folds at `5523943d45` (2026-12-01) and stays as written. Folds after commit `5523943d45` (including #7963, #7966, #8000, and #8012) are outside that table, and the Decision 4 debt names 12 folded skills that exclude them. This amendment does not extend or waive the debt.
+
+## Amendment 2026-12-04, Azure DevOps: keep the two Azure DevOps skills
+
+Owner decision of 2026-12-04 (rjmurillo): keep `windows-image-updater` and `pipeline-validator`, which reverses the retire approved on 2026-12-01. Evidence: the retire RoutingEval (Decision 2 item 2) in draft PR #8001 compared the catalog at `8ccc4a30f8` (2026-12-03) with the same catalog without the two skills, 4 queries with 3 runs each, at the default cap and at the 80000 cap. No margin is registered for this Disposition, so the run used the harness margin, +0.03 on the wrong-route rate. Observed: +0.417 (`claude-sonnet-5-5`) and +0.667 (`claude-opus-5-5`) at both caps; every cell failed (`evals/reports/ado-skill-retire-routing-2026-12-04.md`). It also fails at zero margin and at 1 query run in 12: 5 and 8 wrong routes of 12, against 0 of 12 before. PR #8001 closed without merge on 2026-12-04. Changes in this record: the two Decision 5 rows are keep and Detail 1 states the reversal; Decision 6 keeps the `azure-devops` Hermes pack and leaves the #7591 proposal unchanged; Decision 4 records the RoutingEval debt cleared through PR #8013 and the notice-line debt open with no trigger, because the removal PRs after acceptance did not pay it and the retire PR named for it closed; Decision 2, Decision 7, Prior Art, Consequences, Impact, and Implementation Notes no longer state the retire. The rules of Decisions 1 to 3 and the other CutList rows do not change.
+
+## Amendment 2026-12-05
+
+Owner decision D5 of 2026-12-05 (a later decision brief than D1 to D4 of 2026-12-01, not readable from the repository) changed Decision 2 item 2 and the `world-model-diagnostic` CutList row.
+
+1. The margin is registered as 1 query run in 12 (about 10%), scoped as Decision 2 item 2 states.
+2. The `world-model-diagnostic` row is Admitted. The pooled held-out result of 11 of 12 against 12 of 12 sits on the limit. Sonnet at 80000 scored 2 of 3 on the held-out queries.
+3. The Copilot CLI arm (REQ-7) and the shown-versus-name-only split (REQ-5) are recorded debt for this fold. Owner: the repository owner. Trigger: none set. This debt sits outside the Decision 4 debt and its trigger, which name the 12 folded skills at `5523943d45`.
+
 ## Consequences
 
 ### Positive
 
 - One written rule set for removals. Each non-keep entry has an approver, an eval, a checklist, and a notice.
 - The 30,000-char Claude Code cap and the 15,000-char Copilot CLI estimate sit in one record with their sources and states.
-- The pack and capability-graph effects of a removal are named before the first retire merges.
+- The pack and capability-graph effects of a removal are named in one record for each removal after it.
 
 ### Negative
 
-- 3 of 5 recorded folds ran no RoutingEval, and the other 2 ran none at the default cap (Decision 4, `5523943d45`, 2026-12-01). The debt stays until the retire PR pays it.
-- 9 of 12 folded skills have no notice line in `docs/training/install-on-every-host.md` (`5523943d45`, 2026-12-01). The retire PR adds the missing lines.
+- The `world-model-diagnostic` fold ran no Copilot CLI arm and no shown-versus-name-only split. Owner: the repository owner. Trigger: none set (Amendment 2026-12-05).
+- 3 of 5 recorded folds ran no RoutingEval, and the other 2 ran none at the default cap (Decision 4, `5523943d45`, 2026-12-01). PR #8013 cleared that RoutingEval debt on 2026-12-04. 9 of 12 folded skills have no notice line in `docs/training/install-on-every-host.md` (`9fb483dff6`, 2026-12-05), and no PR is set to add the missing lines (Decision 4).
 - `src/copilot-cli/skills` is at 25,632 ListingChars against a 15,000-char target, 10,632 over (`5523943d45`, 2026-12-01). The Copilot CLI target is not met.
-- Retiring two skills removes a Hermes pack. Hermes users with the pack installed take a manual step.
+- Keeping `windows-image-updater` and `pipeline-validator` (Amendment 2026-12-04, Azure DevOps) keeps their listing cost in every tree. The 2026-12-01 retire would have freed it. The keep is reversible: a new retire entry with a passing RoutingEval reopens it.
 
 ### Neutral
 
@@ -247,17 +268,17 @@ Each cut removes a skill name that a consumer may type. The eval gate lowers the
 
 | Component | Impact |
 |---|---|
-| ADR-115 (proposed amendment, issue #7591) | The `azure-devops` pack leaves the proposal (Decision 6). ADR-115 is not edited. |
+| ADR-115 (proposed amendment, issue #7591) | No effect. The `azure-devops` pack stays, and this record withdraws nothing from the #7591 proposal (Decision 6, Amendment 2026-12-04, Azure DevOps). ADR-115 is not edited. |
 | ADR-127 | `pr` is a driver, within 12 KiB, and a gated change (Decision 7). |
 | ADR-110 | Ownership moves to `pr` on fold (Decision 7). |
-| `templates/platforms/hermes.yaml` | The `azure-devops` pack entry is removed when the retire PR merges. |
-| `docs/training/install-on-every-host.md` | Gets a `## Removed skills` heading and the missing notice lines in the retire PR (Decision 2). |
+| `templates/platforms/hermes.yaml` | The `azure-devops` pack entry stays (Decision 5, Amendment 2026-12-04, Azure DevOps). |
+| `docs/training/install-on-every-host.md` | Needs the missing notice lines. No PR is set to add them (Decision 4). |
 | `scripts/skill_description_budget.json` | Ceilings lower as cuts merge. |
 
 ## Implementation Notes
 
 1. Each removal PR cites this ADR, its CutList row, its RoutingEval report, and its release-notes line.
-2. The retire PR pays the debt in Decision 4 and names it in its checklist.
+2. No PR is set to pay the notice-line debt in Decision 4. The owner sets its trigger.
 3. Run `uv run python scripts/skill_description_budget.py --budget-file scripts/skill_description_budget.json` before each PR. Lower any ceiling that the cut frees.
 
 ## Related Decisions
@@ -265,7 +286,7 @@ Each cut removes a skill name that a consumer may type. The eval gate lowers the
 - ADR-110: capability ownership DAG (Decision 7).
 - ADR-115: native plugin support per host. Decision 6 of this record states its effect on the proposed amendment for issue #7591. Accepted ADR-115 is unchanged.
 - ADR-127: workflow skills are script drivers (Decision 7).
-- ADR-063: cited by `memory/SKILL.md`, flagged by PR #7919 as partly reversed. Not amended here.
+- ADR-063: cited by `src/claude/skills/memory/SKILL.md`, flagged by PR #7919 as partly reversed. Not amended here.
 
 ## References
 
@@ -275,4 +296,5 @@ Each cut removes a skill name that a consumer may type. The eval gate lowers the
 - `scripts/validation/check_capability_graph.py`, `scripts/validation/check_skill_rewrite_evidence.py`.
 - `.github/workflows/skill-passive-compliance.yml`.
 - `.project-toolkit/specs/design/DESIGN-007-skill-catalog-prune-m1.md`.
-- PRs #7628, #7871, #7913, #7919, #7923, #7935, #7940, #7953, #7954, #7959.
+- `evals/reports/fold-debt-routing-2026-12-04.md` (fold-debt RoutingEval, PR #8013) and `evals/reports/ado-skill-retire-routing-2026-12-04.md` (retire RoutingEval, draft PR #8001).
+- PRs #7628, #7871, #7913, #7919, #7923, #7935, #7940, #7953, #7954, #7959, #8001, #8013.

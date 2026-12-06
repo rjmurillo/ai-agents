@@ -102,8 +102,6 @@
 {"id": "context-optimizer:paraphrase", "skill": "context-optimizer", "kind": "paraphrase", "query": "Decide where this content belongs between on-demand and always-on, and shrink the doc to a compact delimited format to save tokens."},
 {"id": "cva-analysis:close", "skill": "cva-analysis", "kind": "close", "query": "We have five payment providers with similar requirements; build a commonality and variability matrix so the abstractions emerge."},
 {"id": "cva-analysis:paraphrase", "skill": "cva-analysis", "kind": "paraphrase", "query": "Find what is the same and what differs across these notification channels before picking any design pattern."},
-{"id": "cynefin-classifier:close", "skill": "cynefin-classifier", "kind": "close", "query": "Is this migration problem Clear, Complicated or Complex? Tell me whether to analyze with experts or run experiments."},
-{"id": "cynefin-classifier:paraphrase", "skill": "cynefin-classifier", "kind": "paraphrase", "query": "I am stuck in analysis paralysis on our flaky rollout; categorize the situation and tell me the right way to respond."},
 {"id": "decision-critic:close", "skill": "decision-critic", "kind": "close", "query": "I am about to commit to Kafka over SQS; stress-test my reasoning, surface hidden assumptions and argue against it."},
 {"id": "decision-critic:paraphrase", "skill": "decision-critic", "kind": "paraphrase", "query": "Poke at this choice of monorepo before I announce it: check my claims and generate adversarial counterpoints."},
 {"id": "decision-question:verbatim", "skill": "decision-question", "kind": "verbatim", "query": "ask the user to choose"},
@@ -336,7 +334,10 @@
 {"id": "work-operating-model:verbatim", "skill": "work-operating-model", "kind": "verbatim", "query": "elicit operating model"},
 {"id": "work-operating-model:close", "skill": "work-operating-model", "kind": "close", "query": "Run the five-layer interview to capture how my team's rhythms, decisions, dependencies and friction really work."},
 {"id": "work-operating-model:paraphrase", "skill": "work-operating-model", "kind": "paraphrase", "query": "I want a structured picture of how this group actually operates day to day, including tribal knowledge, based on questions to the team."},
-{"id": "world-model-diagnostic:verbatim", "skill": "world-model-diagnostic", "kind": "verbatim", "query": "run the world model diagnostic"},
-{"id": "world-model-diagnostic:close", "skill": "world-model-diagnostic", "kind": "close", "query": "Do the twenty-minute diagnostic to see whether our team fits vector DB, structured ontology or signal-fidelity."},
-{"id": "world-model-diagnostic:paraphrase", "skill": "world-model-diagnostic", "kind": "paraphrase", "query": "Assess our AI readiness and where it is safe to automate judgment on the boundary layers."}
+{"id": "work-operating-model:diagnostic-verbatim", "skill": "work-operating-model", "kind": "verbatim", "query": "run the world model diagnostic"},
+{"id": "work-operating-model:diagnostic-close", "skill": "work-operating-model", "kind": "close", "query": "Do the twenty-minute diagnostic to see whether our team fits vector DB, structured ontology or signal-fidelity."},
+{"id": "work-operating-model:diagnostic-paraphrase", "skill": "work-operating-model", "kind": "paraphrase", "query": "Assess our AI readiness and where it is safe to automate judgment on the boundary layers."},
+{"id": "work-operating-model:diagnostic-heldout-1", "skill": "work-operating-model", "kind": "paraphrase", "query": "Which world model architecture suits our org: a vector store, a typed ontology, or something built around signal quality?"},
+{"id": "work-operating-model:diagnostic-heldout-2", "skill": "work-operating-model", "kind": "paraphrase", "query": "Before we wire agents into decisions, help me audit which of our judgment calls are safe to automate."},
+{"id": "work-operating-model:diagnostic-heldout-3", "skill": "work-operating-model", "kind": "paraphrase", "query": "Give me the short diagnostic that tells us how ready our team is for AI and which paradigm to build first."}
 ]

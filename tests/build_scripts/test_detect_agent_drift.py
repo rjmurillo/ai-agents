@@ -276,12 +276,6 @@ def test_exit_code_install_drift_is_advisory_by_default() -> None:
     assert drift._exit_code([install], fail_on_install=False) == 0
 
 
-def test_exit_code_uses_comparison_label_for_install_results() -> None:
-    install = _drift_result("orchestrator", drift._INSTALL_COMPARISON_LABEL)
-
-    assert drift._exit_code([install], fail_on_install=False) == 0
-
-
 def test_exit_code_install_drift_blocks_when_flag_set() -> None:
     install = _drift_result("orchestrator", drift._INSTALL_COMPARISON_LABEL)
 

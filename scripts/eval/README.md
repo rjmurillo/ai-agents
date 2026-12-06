@@ -2777,7 +2777,11 @@ Remove `--dry-run` to start a paid pass. Without `--ablation none` the host runs
 
 `--trust` runs the probe agent on an oracle case and a known-bad case. Its exit code comes from `result.json`: 0 when the oracle scores 1 and the known-bad case scores 0, 1 for other scores, 3 when the result is missing or partial. A `--trust` pass refuses an `--out` that already holds `result.json` (exit code 2), so the check reads the file of this pass. An `--agent` pass returns the host result and does not prove that the host selected the agent.
 
-Write `--out` and `--dry-run` in full. The shared runner accepts a unique prefix of an option name, but the wrapper reads `--out`, `--dry-run`, and `--skill` by full name. It refuses a prefix of these three with exit code 2. It also refuses `--skill`, because it sets the `agent:<name>` ledger label.
+Write every runner option in full. The shared runner accepts a unique prefix of an option name, but the wrapper refuses one with exit code 2. A prefix of `--out`, `--dry-run`, or `--skill`, which the wrapper reads by full name, gets a message that names the option. Any other prefix, such as `--max`, is refused as an argument the runner does not know. The wrapper also refuses `--skill`, because it sets the `agent:<name>` ledger label.
+
+The wrapper sends the host only `--runs`, `--ablation`, `--case`, `--model`, `--concurrency` (or `-j`), and `--keep-temp`, each value-taking flag with a value that does not start with `-`. It refuses with exit code 2 any other argument the runner would forward, before or after `--`, and a `--judge-model` value that starts with `-` (`evals/agents/run_args.py`), on dry runs too. So a pass cannot widen the host tools, scaffold, or permissions.
+
+`--agent <name> --probe` stages the same root as an agent pass, with the `agent` key removed from `settings.json` and the agent file kept under the staged plugin (ADR-057 Amendment 2026-12-01 item 5). It measures the effect of selecting the agent. `--probe` does not combine with `--trust`. A probe result that is partial, does not say, or does not name every case of the agent (an `--only` prune) gets no aggregate, and the pass exits 3: `skillopt trust probe` scores only the cases present in the probe, so a smaller probe could pass on fewer cases.
 
 ## Scenario File Format
 
