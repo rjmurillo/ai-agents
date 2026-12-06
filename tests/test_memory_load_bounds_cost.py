@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from memory_enhancement.serena_integration import MemoryWithCitations
+    from memory_enhancement.models import MemoryWithCitations
 
 # Peak memory at depth 3, then 4: about 132,800 then 132,900 bytes as shipped (1.00 times), and
 # about 132,800 then 654,954 (4.93 times) with the title stringified (2026-12-06; the exact bytes
