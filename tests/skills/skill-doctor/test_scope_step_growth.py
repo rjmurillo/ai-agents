@@ -75,18 +75,21 @@ def _assert_growth(steps: tuple[int, int], bound: float, message: str) -> None:
 
 
 @pytest.fixture
-def worlds(tmp_path) -> Iterator[dict[int, dict[str, Any]]]:
+def worlds(tmp_path) -> dict[int, dict[str, Any]]:
     """One synthetic repository of 8 checkouts and one of 16.
 
     Built per test and not per module: a wider fixture would run git before the suite's
     per-test guards clear an inherited ``GIT_DIR``.
+
+    Returns:
+        The two worlds, keyed by their checkout count.
     """
     worlds = {}
     for checkouts in (8, 16):
         root = tmp_path / f"world-{checkouts}"
         root.mkdir()
         worlds[checkouts] = build_world(root, checkouts - 1)
-    yield worlds
+    return worlds
 
 
 def _assert_scope_steps_stay_near_double(worlds, resolve) -> None:
@@ -186,7 +189,7 @@ def _match_all(scope: RepositoryScope, sessions: _Sessions) -> None:
 
 
 def _cold_match_steps(scope_class: type[RepositoryScope], base: Path, size: tuple[int, int]) -> int:
-    """Steps to match ``size`` (checkouts, sessions) from a cold cwd cache, as a run does."""
+    # Steps to match ``size`` (checkouts, sessions) from a cold cwd cache, as a run does.
     checkouts, session_count = size
     clear_cwd_resolution_cache()
     scope = _scope_of(scope_class, base, checkouts)
