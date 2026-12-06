@@ -67,7 +67,10 @@ class RejectedRoot:
 class RepositoryScope:
     included: list[ScopeRoot] = field(default_factory=list)
     rejected: list[RejectedRoot] = field(default_factory=list)
-    _fenced: dict[str, bool] = field(default_factory=dict, repr=False)
+    # Per-cwd cache of ``_deepest_is_rejected``. It is not part of a scope's identity, and ``add``
+    # and ``reject`` clear it whenever they change the roots, so a later ``matches`` never
+    # reads an answer computed from older roots.
+    _fenced: dict[str, bool] = field(default_factory=dict, repr=False, compare=False)
     commons: set[Path] = field(default_factory=set)
     branches: set[str] = field(default_factory=set)
     checkout_parents: set[Path] = field(default_factory=set)
@@ -90,6 +93,7 @@ class RepositoryScope:
         if root.path not in self._included_paths:
             self.included.append(root)
             self._included_paths.add(root.path)
+            self._fenced.clear()
             if root.path in self._rejected_paths:
                 self.rejected = [item for item in self.rejected if item.path != root.path]
                 self._rejected_paths.discard(root.path)
@@ -98,6 +102,7 @@ class RepositoryScope:
         if path not in self._included_paths and path not in self._rejected_paths:
             self.rejected.append(RejectedRoot(path, reason))
             self._rejected_paths.add(path)
+            self._fenced.clear()
 
     def matches(self, harness: str, meta: Any) -> bool:
         """Apply the repository filter, then drop sessions inside a rejected root.

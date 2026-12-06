@@ -7,8 +7,10 @@ The synthetic repositories and the workload come from ``test_scope_scaling``.
 
 Building a scope with ``RepositoryScope.add`` and ``reject`` is linear in the roots added: each
 call is one set lookup, apart from one scan of ``rejected`` when ``add`` takes a path that was
-rejected before; the bounds here use roots that never overlap. ``matches`` is linear in the
-checkouts for one session and linear in the sessions for one checkout count, so
+rejected before. The build bound uses roots that never overlap. The re-add bound fixes the
+number of re-added paths and doubles the rejected roots, so each re-add is linear in them;
+re-adding all of them is quadratic, and that product is the shape of the work. ``matches`` is
+linear in the checkouts for one session and linear in the sessions for one checkout count, so
 a whole run costs sessions times checkouts. That product is the shape of the work: the
 matching tests the session cwd against each root. The bounds below guard each axis alone.
 """
@@ -31,7 +33,13 @@ from repository_scope import (
     resolve_repository_scope,
 )
 from session_discovery import clear_cwd_resolution_cache
-from test_scope_scaling import build_world, make_sessions, match_and_count, ref_scope
+from test_scope_scaling import (
+    assert_equal,
+    build_world,
+    make_sessions,
+    match_and_count,
+    ref_scope,
+)
 
 from tests.step_meter import steps_in
 from tests.step_mutants import mutant_of
@@ -47,9 +55,17 @@ _CHECKOUT_GROWTH = 2.2
 _SESSION_GROWTH = 2.2
 _SESSION_COUNTS = (12, 24)
 # ``add`` and ``reject`` on synthetic roots that need no Git: twice the roots, twice the steps.
-# Measured on 250 and 500 roots: 2.00 times as shipped, 3.82 to 3.95 times for each mutant.
+# Measured on 250 and 500 roots: 2.00 times as shipped, 3.80 to 3.94 times for each mutant.
 _BUILD_GROWTH = 2.2
 _ROOT_COUNTS = (250, 500)
+# Re-adding a fixed number of rejected paths: ``add`` scans ``rejected`` once for each, so the
+# work is that count times the rejected roots. This guards the rejected-roots axis alone, the
+# way the match bounds below guard one axis each. Re-adding all of them is quadratic by design.
+# Measured on 100 and 200 rejected roots with 10 re-adds: 1.99 times as shipped, 4.11 times for
+# the mutant. Re-adding all 100 and then all 200 takes 3.79 times as many steps.
+_READD_COUNT = 10
+_REJECTED_COUNTS = (100, 200)
+_READD_GROWTH = 2.2
 # ``matches`` on one scope: twice the checkouts for one workload, or twice the sessions for one
 # checkout count. Measured: 1.86 times for 12 and 24 checkouts, 2.00 times for 24 and 48
 # sessions as shipped; 3.70 and 2.41 times for the two mutants.
@@ -223,6 +239,41 @@ def _mutant(old: str, new: str) -> Callable[[], RepositoryScope]:
     return mutant_of(repository_scope, "RepositoryScope", old, new)
 
 
+def _rejected_scope(
+    scope_class: Callable[[], RepositoryScope], base: Path, count: int
+) -> RepositoryScope:
+    scope = scope_class()
+    deque((scope.reject(base / f"gone-{n}", "synthetic") for n in range(count)), maxlen=0)
+    return scope
+
+
+def _readd_roots(base: Path) -> list[ScopeRoot]:
+    return [ScopeRoot(base / f"gone-{n}", "worktree", "synthetic") for n in range(_READD_COUNT)]
+
+
+def _add_all(scope: RepositoryScope, roots: Sequence[ScopeRoot]) -> None:
+    deque(map(scope.add, roots), maxlen=0)
+
+
+def _assert_readd_steps_double(scope_class: Callable[[], RepositoryScope], base: Path) -> None:
+    """Check that re-adding a fixed number of rejected paths grows with the rejected roots.
+
+    The build runs before the meter starts, so only the re-adds are counted.
+    """
+    steps = []
+    for count in _REJECTED_COUNTS:
+        scope = _rejected_scope(scope_class, base, count)
+        steps.append(_steps(partial(_add_all, scope, _readd_roots(base))))
+    few, many = _REJECTED_COUNTS
+    _assert_growth(
+        tuple(steps), _READD_GROWTH, f"re-adding rejected paths is not linear in {few} and {many}"
+    )
+
+
+def test_re_adding_rejected_paths_takes_steps_in_proportion_to_the_rejected_roots(tmp_path):
+    _assert_readd_steps_double(RepositoryScope, tmp_path)
+
+
 def test_adding_and_rejecting_roots_take_steps_in_proportion_to_the_roots(tmp_path):
     _assert_build_steps_double(RepositoryScope, tmp_path)
 
@@ -264,6 +315,37 @@ def test_the_mutants_build_the_same_scope_as_the_shipped_class(tmp_path):
         assert (rebuilt.paths, [item.path for item in rebuilt.rejected]) == expected
 
 
+# The re-add mutant keeps the filter and its result, and walks ``rejected`` again for each item
+# it tests, so one re-add costs the square of the rejected roots.
+_REJECTED_FILTER = "self.rejected = [item for item in self.rejected if item.path != root.path]"
+_READD_MUTANT = (
+    _REJECTED_FILTER,
+    _REJECTED_FILTER.replace("root.path]", "root.path and sum(1 for _ in self.rejected) >= 0]"),
+)
+
+
+def test_the_re_add_bound_fails_when_each_re_add_walks_the_rejected_list_per_item(tmp_path):
+    """Negative control: the same check, on a re-add that is quadratic in the rejected roots."""
+    # "DID NOT RAISE" below means the meter no longer sees the old cost: the check is blind.
+    with pytest.raises(AssertionError, match="re-adding rejected paths is not linear"):
+        _assert_readd_steps_double(_mutant(*_READD_MUTANT), tmp_path)
+
+
+def test_the_re_add_mutant_leaves_the_same_lists_as_the_shipped_class(tmp_path):
+    """The control changes the cost and not the answer, or it would prove nothing."""
+    results = []
+    for scope_class in (RepositoryScope, _mutant(*_READD_MUTANT)):
+        scope = _rejected_scope(scope_class, tmp_path, 30)
+        _add_all(scope, _readd_roots(tmp_path))
+        results.append((scope.paths, [item.path for item in scope.rejected]))
+    # Both lists keep their order: ``paths`` follows the order of the re-adds.
+    kept = (
+        [root.path for root in _readd_roots(tmp_path)],
+        [tmp_path / f"gone-{n}" for n in range(_READD_COUNT, 30)],
+    )
+    assert_equal(results, [kept, kept], "the re-add mutant changed the lists")
+
+
 def test_matching_steps_double_when_the_checkouts_double(tmp_path):
     _assert_match_steps_double(RepositoryScope, tmp_path, "checkouts")
 
@@ -290,11 +372,25 @@ _MATCH_MUTANTS = {
 }
 
 
+def _fenced_session(base: Path) -> dict[str, dict[str, str | list[str]]]:
+    # A session inside the rejected ``checkout-1/inner``, held by the included ``checkout-1``.
+    cwd = str(base / "checkout-1" / "inner" / "deep")
+    return {"meta": {"cwd": cwd, "cwd_history": [cwd]}}
+
+
+def _equivalence_sessions(base: Path) -> _Sessions:
+    # Twelve sessions over six checkouts, then the one the rejected ``checkout-1/inner`` fences.
+    return [*_matching_sessions(base, 6, 12), _fenced_session(base)]
+
+
+# Session 1 sits in ``checkout-1`` outside ``inner``, so the fence must keep it in scope.
+_SIBLING_OF_FENCED = 1
+
+
 def _answers(scope_class: Callable[[], RepositoryScope], base: Path) -> list[bool]:
     scope = _scope_of(scope_class, base, 6, 2)
     scope.reject(base / "checkout-1" / "inner", "synthetic")
-    sessions = _matching_sessions(base, 6, 12)
-    return [scope.matches("copilot", {**item["meta"]}) for item in sessions]
+    return [scope.matches("copilot", {**item["meta"]}) for item in _equivalence_sessions(base)]
 
 
 def test_the_match_mutants_give_the_same_answers_as_the_shipped_class(tmp_path):
@@ -302,6 +398,16 @@ def test_the_match_mutants_give_the_same_answers_as_the_shipped_class(tmp_path):
     expected = _answers(RepositoryScope, tmp_path)
     answers = [_answers(_mutant(*pair), tmp_path) for pair in _MATCH_MUTANTS.values()]
     assert all([True in expected, *(found == expected for found in answers)])
+
+
+def test_the_equivalence_workload_holds_a_session_the_fence_keeps_out(tmp_path):
+    """Without this, ``True in expected`` would hold even if the fence never fired."""
+    answers = _answers(RepositoryScope, tmp_path)
+    sibling_cwd = _equivalence_sessions(tmp_path)[_SIBLING_OF_FENCED]["meta"]["cwd"]
+    assert_equal(Path(sibling_cwd).parent.name, "checkout-1", "the sibling moved out of checkout-1")
+    assert_equal(
+        (answers[_SIBLING_OF_FENCED], answers[-1]), (True, False), "the fence did not fire"
+    )
 
 
 # The checkout control runs at 3.70 times and the session control at 2.41 times, so the session
