@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import sys
+import types
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
@@ -37,7 +38,9 @@ def _load_validator_module() -> ModuleType:
 
     The import puts the scripts directory on sys.path and caches ``_path_guard``.
     Both are undone on exit, so other test files that load their own copy of the
-    skillforge scripts resolve their own sibling ``_path_guard`` (#8050).
+    skillforge scripts resolve their own sibling ``_path_guard`` (#8050). The real
+    ``_constants`` stays cached, as it did before, and so do the modules the
+    validator imports at load time (``_yaml_scalars``, ``hook_utilities``).
 
     Returns:
         The imported validator module.
@@ -101,8 +104,19 @@ def _make_skill(tmp_path: Path, content: str) -> _ValidatorLike:
     return validator
 
 
+def _scrub_scripts_dir_from_sys_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drop the skillforge scripts directory from sys.path for the test.
+
+    Other test files insert it at import time and never remove it, which would hide
+    what a load of the validator leaves behind or removes.
+    """
+    scripts = Path(_scripts_dir).resolve()
+    monkeypatch.setattr(sys, "path", [p for p in sys.path if Path(p).resolve() != scripts])
+
+
+@pytest.mark.parametrize("cached", [None, types.ModuleType("_path_guard")], ids=["none", "earlier"])
 def test_loading_the_validator_leaves_import_state_as_found(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, cached: types.ModuleType | None
 ) -> None:
     """The load must not leave the scripts directory on sys.path or a cached _path_guard.
 
@@ -110,27 +124,39 @@ def test_loading_the_validator_leaves_import_state_as_found(
     sibling _path_guard. A copy left there, or a cached _path_guard, makes the
     skillforge guard tests in other files import the .claude copy for every plugin
     tree. That showed only when one pytest process ran all three files (#8050).
+    ``cached`` is the ``_path_guard`` that an earlier test left: none, or one the load
+    must put back.
     """
-    scripts = Path(_scripts_dir).resolve()
-    monkeypatch.setattr(sys, "path", [p for p in sys.path if Path(p).resolve() != scripts])
-    monkeypatch.delitem(sys.modules, "_path_guard", raising=False)
+    _scrub_scripts_dir_from_sys_path(monkeypatch)
+    if cached is None:
+        monkeypatch.delitem(sys.modules, "_path_guard", raising=False)
+    else:
+        monkeypatch.setitem(sys.modules, "_path_guard", cached)
     before = list(sys.path)
     try:
         _load_validator_module()
         if sys.path != before:
             pytest.fail(f"sys.path changed by the load: {sys.path[:1]} first, was {before[:1]}")
-        if "_path_guard" in sys.modules:
-            pytest.fail("the load left _path_guard in sys.modules")
+        if sys.modules.get("_path_guard") is not cached:
+            pytest.fail("the load left a different _path_guard in sys.modules")
     finally:
-        sys.modules.pop("_path_guard", None)
+        if cached is None:
+            sys.modules.pop("_path_guard", None)
 
 
-def test_the_validator_reads_the_real_constants_after_the_load(tmp_path: Path) -> None:
+def test_the_validator_reads_the_real_constants_after_the_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A ``model-rationale`` key (ADR-080) is allowed, so ``_constants`` is the real module.
 
     The hardcoded fallback in validate-skill.py predates that key and reports it as an
     unexpected property, so a restored sys.path that hides ``_constants`` fails here.
+    The test loads a fresh validator with ``_constants`` evicted, so the result does
+    not depend on which other test file cached ``_constants`` first.
     """
+    _scrub_scripts_dir_from_sys_path(monkeypatch)
+    monkeypatch.delitem(sys.modules, "_constants", raising=False)
+    monkeypatch.setitem(globals(), "SkillValidator", _load_validator_module().SkillValidator)
     content = (
         "---\nname: test-skill\n"
         "description: This is a valid description with enough words\n"
