@@ -127,7 +127,7 @@ def grandchild_pid_file(tmp_path: Path) -> Iterator[Path]:
     yield pid_file
     if pid_file.exists():
         with contextlib.suppress(OSError, ValueError):
-            os.kill(int(pid_file.read_text()), signal.SIGKILL)
+            os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGKILL)
 
 
 def _end_group_and_fail(proc: policy.subprocess.Popen[str], line: str) -> None:
@@ -139,7 +139,7 @@ def _end_group_and_fail(proc: policy.subprocess.Popen[str], line: str) -> None:
 
 def _recording_on_start(
     monkeypatch: pytest.MonkeyPatch,
-    communicate_timeouts: list[float | None],
+    recorders: list[mock.Mock],
     *,
     interrupt_first_call: bool,
     started: list[policy.subprocess.Popen[str]] | None = None,
@@ -163,17 +163,23 @@ def _recording_on_start(
             _end_group_and_fail(proc, line)
         if started is not None:
             started.append(proc)
-        real_communicate = proc.communicate
-
-        def communicate(*args: str | float | None, **kwargs: str | float | None) -> tuple[str, str]:
-            communicate_timeouts.append(kwargs.get("timeout"))
-            if interrupt_first_call and len(communicate_timeouts) == 1:
-                raise KeyboardInterrupt
-            return real_communicate(*args, **kwargs)
-
-        monkeypatch.setattr(proc, "communicate", communicate)
+        # The first call raises the interrupt when asked; every other call reaches the
+        # real `communicate`, and the mock keeps each call's keywords.
+        effects = [KeyboardInterrupt, mock.DEFAULT] if interrupt_first_call else None
+        recorder = mock.Mock(wraps=proc.communicate, side_effect=effects)
+        recorders.append(recorder)
+        monkeypatch.setattr(proc, "communicate", recorder)
 
     return on_start
+
+
+def _timeouts(recorders: list[mock.Mock]) -> list[float | None]:
+    """Read the ``timeout`` keyword of each ``communicate`` call the first recorder saw.
+
+    Returns:
+        One entry per call, in call order.
+    """
+    return [call.kwargs.get("timeout") for call in recorders[0].call_args_list]
 
 
 def _run_on_daemon_thread(
@@ -208,10 +214,10 @@ def test_timeout_branch_returns_exit_3_when_a_setsid_grandchild_holds_the_pipes(
 ) -> None:
     """Timeout, then a drain that cannot finish: exit 3 with the output so far."""
     monkeypatch.setattr(policy, "POST_KILL_DRAIN_SECONDS", INJECTED_DRAIN_BOUND)
-    communicate_timeouts: list[float | None] = []
+    recorders: list[mock.Mock] = []
     started: list[policy.subprocess.Popen[str]] = []
     on_start = _recording_on_start(
-        monkeypatch, communicate_timeouts, interrupt_first_call=False, started=started
+        monkeypatch, recorders, interrupt_first_call=False, started=started
     )
 
     done, results, interrupts = _run_on_daemon_thread(
@@ -237,8 +243,8 @@ def test_timeout_branch_returns_exit_3_when_a_setsid_grandchild_holds_the_pipes(
         pytest.fail(f"the output the child had written is gone: {result.stderr!r}")
     if policy.PIPES_HELD_MARKER not in result.stderr:
         pytest.fail(f"no pipes-held note in {result.stderr!r}")
-    if communicate_timeouts != [TIMEOUT_SECONDS, INJECTED_DRAIN_BOUND]:
-        pytest.fail(f"communicate timeouts were {communicate_timeouts}")
+    if _timeouts(recorders) != [TIMEOUT_SECONDS, INJECTED_DRAIN_BOUND]:
+        pytest.fail(f"communicate timeouts were {_timeouts(recorders)}")
     # The parent side of both pipes is released, so the hook keeps no descriptor open.
     leader = started[0]
     if leader.stdout is None or leader.stderr is None:
@@ -254,8 +260,8 @@ def test_interrupt_branch_re_raises_when_a_setsid_grandchild_holds_the_pipes(
 ) -> None:
     """An interrupt, then a drain that cannot finish: the interrupt still escapes."""
     monkeypatch.setattr(policy, "POST_KILL_DRAIN_SECONDS", INJECTED_DRAIN_BOUND)
-    communicate_timeouts: list[float | None] = []
-    on_start = _recording_on_start(monkeypatch, communicate_timeouts, interrupt_first_call=True)
+    recorders: list[mock.Mock] = []
+    on_start = _recording_on_start(monkeypatch, recorders, interrupt_first_call=True)
 
     done, results, interrupts = _run_on_daemon_thread(
         lambda: _run_command(
@@ -273,8 +279,8 @@ def test_interrupt_branch_re_raises_when_a_setsid_grandchild_holds_the_pipes(
         )
     if not interrupts:
         pytest.fail(f"the interrupt did not escape; the call returned {results!r}")
-    if communicate_timeouts != [UNREACHED_TIMEOUT_SECONDS, INJECTED_DRAIN_BOUND]:
-        pytest.fail(f"communicate timeouts were {communicate_timeouts}")
+    if _timeouts(recorders) != [UNREACHED_TIMEOUT_SECONDS, INJECTED_DRAIN_BOUND]:
+        pytest.fail(f"communicate timeouts were {_timeouts(recorders)}")
 
 
 def test_a_drain_that_finishes_adds_no_pipe_note_and_uses_the_default_bound(
@@ -282,8 +288,8 @@ def test_a_drain_that_finishes_adds_no_pipe_note_and_uses_the_default_bound(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Control: no grandchild, so the drain reaches EOF and adds no pipe note."""
-    communicate_timeouts: list[float | None] = []
-    on_start = _recording_on_start(monkeypatch, communicate_timeouts, interrupt_first_call=False)
+    recorders: list[mock.Mock] = []
+    on_start = _recording_on_start(monkeypatch, recorders, interrupt_first_call=False)
 
     result = _run_command(
         [sys.executable, "-c", _LONE_CHILD_SCRIPT],
@@ -298,8 +304,8 @@ def test_a_drain_that_finishes_adds_no_pipe_note_and_uses_the_default_bound(
         pytest.fail(f"the output the child had written is gone: {result.stderr!r}")
     if policy.PIPES_HELD_MARKER in result.stderr:
         pytest.fail(f"a drain that finished still reported held pipes: {result.stderr!r}")
-    if communicate_timeouts != [TIMEOUT_SECONDS, policy.POST_KILL_DRAIN_SECONDS]:
-        pytest.fail(f"communicate timeouts were {communicate_timeouts}")
+    if _timeouts(recorders) != [TIMEOUT_SECONDS, policy.POST_KILL_DRAIN_SECONDS]:
+        pytest.fail(f"communicate timeouts were {_timeouts(recorders)}")
 
 
 def test_the_drained_output_wins_over_the_partial_the_first_read_took(
