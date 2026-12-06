@@ -1013,7 +1013,7 @@ def _run_command(
         stdout = stdout_raw or _timeout_text(error.stdout)
         stderr = _append_timeout_message(
             stderr_raw or _timeout_text(error.stderr),
-            _timeout_message(command, timeout_seconds) + _pipes_held_note(command, pipes_held),
+            _timeout_message(command, timeout_seconds) + _held_note(command, held=pipes_held),
         )
         return subprocess.CompletedProcess(command, 3, stdout, stderr)
     except BaseException:
@@ -9661,13 +9661,13 @@ POST_KILL_DRAIN_SECONDS = 5.0
 PIPES_HELD_MARKER = " did not close its output pipes within "
 
 
-def _pipes_held_note(args: Sequence[str], pipes_held: bool) -> str:
+def _held_note(args: Sequence[str], *, held: bool) -> str:
     """Build the stderr line that says a descendant held the pipes, or an empty string.
 
     Returns:
-        The note when ``pipes_held`` is true, else an empty string.
+        The note when ``held`` is true, else an empty string.
     """
-    if not pipes_held:
+    if not held:
         return ""
     subject = _timeout_subject(args)
     return (
