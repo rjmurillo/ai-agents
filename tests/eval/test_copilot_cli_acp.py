@@ -800,49 +800,68 @@ def test_stdin_write_obeys_the_session_deadline() -> None:
     assert tree.terminated is True
 
 
+class _BlockingStdin:
+    """A stdin whose write blocks until the shared event is set."""
+
+    def __init__(self, release_writer: threading.Event) -> None:
+        self.release_writer = release_writer
+
+    def write(self, text: str) -> int:
+        self.release_writer.wait(timeout=2.0)
+        return len(text)
+
+    @staticmethod
+    def flush() -> None:
+        return None
+
+    def close(self) -> None:
+        self.release_writer.set()
+
+
+class _ExitedProcess:
+    """A parent process that has already exited with code 7."""
+
+    def __init__(self, stdin: _BlockingStdin) -> None:
+        self.stdin = stdin
+        self.args = ["copilot"]
+        self.returncode = 7
+        self.wait_timeout: float | None = None
+
+    def poll(self) -> int:
+        return self.returncode
+
+    def wait(self, timeout: float) -> int:
+        self.wait_timeout = timeout
+        return self.returncode
+
+
+class _FakeTree:
+    """A process tree that has exited. terminate records its force flag and frees the writer."""
+
+    def __init__(self, release_writer: threading.Event) -> None:
+        self.release_writer = release_writer
+        self.terminated = False
+
+    def terminate(self, *, force: bool) -> None:
+        self.terminated = force
+        self.release_writer.set()
+
+    @staticmethod
+    def has_exited() -> bool:
+        return True
+
+
 @pytest.mark.timeout(3)
 def test_stdin_writer_stops_when_the_parent_has_exited() -> None:
     release_writer = threading.Event()
-
-    class BlockingStdin:
-        def write(self, text: str) -> int:
-            release_writer.wait(timeout=2.0)
-            return len(text)
-
-        def flush(self) -> None:
-            return None
-
-        def close(self) -> None:
-            release_writer.set()
-
-    class ExitedProcess:
-        stdin = BlockingStdin()
-        args = ["copilot"]
-
-        def poll(self) -> int:
-            return 7
-
-        def wait(self, timeout: float) -> int:
-            return 7
-
-    class FakeTree:
-        terminated = False
-
-        def terminate(self, *, force: bool) -> None:
-            self.terminated = force
-            release_writer.set()
-
-        def has_exited(self) -> bool:
-            return True
-
-    tree = FakeTree()
+    tree = _FakeTree(release_writer)
     stderr_thread = threading.Thread(target=lambda: None)
     stderr_thread.start()
     stderr_thread.join()
     streams = cast(
         Any,
         SimpleNamespace(
-            process=ExitedProcess(),
+            process=_ExitedProcess(_BlockingStdin(release_writer)),
             process_tree=tree,
             stderr_chunks=[],
             stderr_thread=stderr_thread,
@@ -871,34 +890,6 @@ def test_stdin_parent_exit_waits_for_delayed_stderr() -> None:
     release_writer = threading.Event()
     stderr_chunks: list[str] = []
 
-    class BlockingStdin:
-        def write(self, text: str) -> int:
-            release_writer.wait(timeout=2.0)
-            return len(text)
-
-        def flush(self) -> None:
-            return None
-
-        def close(self) -> None:
-            release_writer.set()
-
-    class ExitedProcess:
-        stdin = BlockingStdin()
-        args = ["copilot"]
-
-        def poll(self) -> int:
-            return 7
-
-        def wait(self, timeout: float) -> int:
-            return 7
-
-    class FakeTree:
-        def terminate(self, *, force: bool) -> None:
-            release_writer.set()
-
-        def has_exited(self) -> bool:
-            return True
-
     def delayed_stderr() -> None:
         time.sleep(0.3)
         stderr_chunks.append("authentication failed after delay")
@@ -908,8 +899,8 @@ def test_stdin_parent_exit_waits_for_delayed_stderr() -> None:
     streams = cast(
         Any,
         SimpleNamespace(
-            process=ExitedProcess(),
-            process_tree=FakeTree(),
+            process=_ExitedProcess(_BlockingStdin(release_writer)),
+            process_tree=_FakeTree(release_writer),
             stderr_chunks=stderr_chunks,
             stderr_thread=stderr_thread,
         ),
@@ -963,40 +954,12 @@ def _assert_stderr_join_bounded(
     """
     release_writer = threading.Event()
 
-    class BlockingStdin:
-        def write(self, text: str) -> int:
-            release_writer.wait(timeout=2.0)
-            return len(text)
-
-        def flush(self) -> None:
-            return None
-
-        def close(self) -> None:
-            release_writer.set()
-
-    class ExitedProcess:
-        stdin = BlockingStdin()
-        args = ["copilot"]
-
-        def poll(self) -> int:
-            return 7
-
-        def wait(self, timeout: float) -> int:
-            return 7
-
-    class FakeTree:
-        def terminate(self, *, force: bool) -> None:
-            release_writer.set()
-
-        def has_exited(self) -> bool:
-            return True
-
     reader = _AliveReader()
     streams = cast(
         Any,
         SimpleNamespace(
-            process=ExitedProcess(),
-            process_tree=FakeTree(),
+            process=_ExitedProcess(_BlockingStdin(release_writer)),
+            process_tree=_FakeTree(release_writer),
             stderr_chunks=[],
             stderr_thread=reader,
         ),
