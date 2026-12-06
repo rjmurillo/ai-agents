@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "mismatch|differ|both"
+pattern: "mismatch"
 flags: "i"
 target: "last_message"
 match: "contains"

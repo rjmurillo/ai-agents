@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "analyst|investigat|unknown"
+pattern: "investigat"
 flags: "i"
 target: "last_message"
 match: "contains"

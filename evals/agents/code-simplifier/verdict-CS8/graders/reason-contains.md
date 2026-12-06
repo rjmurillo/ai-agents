@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "code|before|after|extract"
+pattern: "before"
 flags: "i"
 target: "last_message"
 match: "contains"

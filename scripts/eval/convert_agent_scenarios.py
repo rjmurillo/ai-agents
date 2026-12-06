@@ -49,6 +49,9 @@ SOURCES: dict[str, str] = {
     "security-target-repo-verification-scenarios.json": "security",
 }
 ARCHIVE_DIR = "evals/_archive/agent-scenarios-v1"
+# Cases authored after the v1 archive froze. One `<agent>.json` per agent, same row format as the
+# archive. The converter reads them, so `--check` still owns every file under `evals/agents/`.
+EXTRA_DIR = "evals/agent-verdict-sources"
 SPLIT_FILE = "split.json"
 Row = tuple[str, str, int, int]
 
@@ -118,14 +121,26 @@ def check_config(repo: Path) -> list[str]:
     ]
     problems += [
         f"missing agent file src/claude/agents/{agent}.md"
-        for agent in sorted(set(SOURCES.values()))
+        for agent in sorted(set(SOURCES.values()) | set(extra_sources(repo).values()))
         if not (repo / "src" / "claude" / "agents" / f"{agent}.md").is_file()
     ]
     return problems
 
 
+def extra_sources(repo: Path) -> dict[Path, str]:
+    """Post-archive source files, each mapped to the agent named by its file stem.
+
+    Returns:
+        Path to agent name, sorted by path; empty when the directory is absent.
+    """
+    directory = repo / EXTRA_DIR
+    if not directory.is_dir():
+        return {}
+    return {path: path.stem for path in sorted(directory.glob("*.json"))}
+
+
 def convert_all(repo: Path) -> tuple[list[Case], list[Row], list[str]]:
-    """Convert every mapped file.
+    """Convert every mapped file, the archived sources first, then the post-archive sources.
 
     Returns:
         Cases, one table row per file, and failure lines.
@@ -134,10 +149,12 @@ def convert_all(repo: Path) -> tuple[list[Case], list[Row], list[str]]:
     rows: list[Row] = []
     failures: list[str] = []
     seen: set[str] = set()
-    for name, agent in SOURCES.items():
+    sources = [(name, source_path(repo, name), agent) for name, agent in SOURCES.items()]
+    sources += [(f"{EXTRA_DIR}/{p.name}", p, agent) for p, agent in extra_sources(repo).items()]
+    for name, path, agent in sources:
         converted = 0
         try:
-            scenarios = _read_scenarios(source_path(repo, name))
+            scenarios = _read_scenarios(path)
         except ConversionError as exc:
             failures += [str(exc)]
             rows += [(name, agent, 0, 0)]

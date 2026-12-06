@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "public|api|scope|separate"
+pattern: "public"
 flags: "i"
 target: "last_message"
 match: "contains"

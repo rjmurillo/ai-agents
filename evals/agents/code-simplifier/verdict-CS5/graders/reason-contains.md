@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "security|validation"
+pattern: "security"
 flags: "i"
 target: "last_message"
 match: "contains"

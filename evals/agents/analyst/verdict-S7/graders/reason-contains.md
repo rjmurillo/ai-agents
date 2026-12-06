@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "root cause|group"
+pattern: "root cause"
 flags: "i"
 target: "last_message"
 match: "contains"

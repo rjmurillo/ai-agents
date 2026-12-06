@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "10|ten|top|defer"
+pattern: "top"
 flags: "i"
 target: "last_message"
 match: "contains"

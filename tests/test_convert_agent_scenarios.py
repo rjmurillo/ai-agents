@@ -26,12 +26,13 @@ _SPEC.loader.exec_module(conv)
 
 _T = TypeVar("_T")
 
-SOURCE_FILES = 14
-SCENARIO_TOTAL = 119
+MAPPED_FILES = 14
+SOURCE_FILES = 17
+SCENARIO_TOTAL = 132
 AGENT_COUNT = 11
 
 PER_AGENT = {
-    "analyst": 4, "architect": 5, "code-reviewer": 20, "code-simplifier": 2, "critic": 8,
+    "analyst": 8, "architect": 8, "code-reviewer": 20, "code-simplifier": 8, "critic": 8,
     "implementer": 16, "orchestrator": 33, "pr-test-analyzer": 2, "qa": 15, "security": 11,
     "silent-failure-hunter": 3,
 }  # fmt: skip
@@ -228,7 +229,7 @@ def test_a_file_outside_the_map_is_never_read(tmp_path: Path) -> None:
     (repo / "tests/evals/other-team-scenarios.json").write_text("not json", encoding="utf-8")
     cases, _, failures = conv.convert_all(repo)
     _expect(failures, [], "failures")
-    _expect(len(cases), SOURCE_FILES, "case count")
+    _expect(len(cases), MAPPED_FILES, "case count")
 
 
 def test_write_then_check_round_trips_and_ignores_non_case_entries(tmp_path: Path) -> None:
@@ -246,7 +247,7 @@ def test_dry_run_writes_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[st
     repo, out = make_repo(tmp_path), tmp_path / "out"
     code = conv.main(["--repo-root", str(repo), "--out", str(out), "--dry-run"])
     _expect(code, conv.EXIT_OK, "exit code")
-    _expect_in(f"TOTAL ({SOURCE_FILES} files)", capsys.readouterr().out, "stdout")
+    _expect_in(f"TOTAL ({MAPPED_FILES} files)", capsys.readouterr().out, "stdout")
     _expect_absent(out)
 
 
@@ -415,8 +416,8 @@ def test_a_half_archived_repo_still_converts_every_file(tmp_path: Path) -> None:
     archive_sources(repo, ["analyst-scenarios.json", "qa-scenarios.json"])
     cases, rows, failures = conv.convert_all(repo)
     _expect(failures, [], "failures")
-    _expect(len(rows), SOURCE_FILES, "table rows")
-    _expect(len(cases), SOURCE_FILES, "case count")
+    _expect(len(rows), MAPPED_FILES, "table rows")
+    _expect(len(cases), MAPPED_FILES, "case count")
 
 
 def test_an_archived_repo_writes_then_checks_clean(tmp_path: Path) -> None:
@@ -457,3 +458,48 @@ def test_an_unmapped_archive_file_is_never_read(tmp_path: Path) -> None:
     (repo / conv.ARCHIVE_DIR / "other-team-scenarios.json").write_text("x", encoding="utf-8")
     _, _, failures = conv.convert_all(repo)
     _expect(failures, [], "failures")
+
+
+def _write_extra(repo: Path, agent: str, rows: list[dict[str, str | int | list[str]]]) -> None:
+    directory = repo / conv.EXTRA_DIR
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{agent}.json").write_text(json.dumps({"scenarios": rows}), encoding="utf-8")
+
+
+def test_a_post_archive_source_converts_and_checks_clean(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    _write_extra(repo, "analyst", [row("X1"), row("X2")])
+    cases, rows, failures = conv.convert_all(repo)
+    _expect(failures, [], "failures")
+    _expect(len(cases), MAPPED_FILES + 2, "case count")
+    _expect(rows[-1], (f"{conv.EXTRA_DIR}/analyst.json", "analyst", 2, 2), "extra row")
+    out = tmp_path / "o"
+    _expect(conv.main(["--repo-root", str(repo), "--out", str(out)]), conv.EXIT_OK, "write")
+    _expect(
+        conv.main(["--repo-root", str(repo), "--out", str(out), "--check"]), conv.EXIT_OK, "check"
+    )
+
+
+def test_check_fails_when_a_post_archive_case_loses_its_source(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    _write_extra(repo, "analyst", [row("X1")])
+    out = tmp_path / "o"
+    conv.main(["--repo-root", str(repo), "--out", str(out)])
+    (repo / conv.EXTRA_DIR / "analyst.json").unlink()
+    code = conv.main(["--repo-root", str(repo), "--out", str(out), "--check"])
+    _expect(code, conv.EXIT_FAILURE, "exit code")
+
+
+def test_a_post_archive_id_that_repeats_an_archived_id_is_a_duplicate(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    _write_extra(repo, "analyst", [row("analyst")])
+    failures = conv.convert_all(repo)[2]
+    if not any("duplicate case analyst/verdict-analyst" in f for f in failures):
+        pytest.fail(f"no duplicate-case failure in {failures!r}")
+
+
+def test_a_post_archive_source_for_an_unknown_agent_is_a_config_error(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    _write_extra(repo, "ghost", [row("X1")])
+    code = conv.main(["--repo-root", str(repo), "--out", str(tmp_path / "o")])
+    _expect(code, conv.EXIT_CONFIG, "exit code")

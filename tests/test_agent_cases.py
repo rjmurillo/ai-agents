@@ -31,6 +31,7 @@ _SPEC.loader.exec_module(conv)
 
 AGENT_COUNT = 11
 SCENARIO_TOTAL = 119
+EXTRA_TOTAL = 13
 
 _T = TypeVar("_T")
 _Row = dict[str, str | list[str]]
@@ -65,13 +66,24 @@ def _row(sid: str = "S1", **over: str | list[str]) -> _Row:
     return base | over
 
 
-def _archive_rows() -> dict[str, dict[str, _Row]]:
+def _rows(path: Path, agent: str, rows: dict[str, dict[str, _Row]]) -> int:
+    scenarios = json.loads(path.read_text(encoding="utf-8"))["scenarios"]
+    rows.setdefault(agent, {}).update({row["id"]: row for row in scenarios})
+    return len(scenarios)
+
+
+def _source_rows() -> tuple[dict[str, dict[str, _Row]], int, int]:
+    """Every source row by agent and id: the frozen v1 archive, then the post-archive sources.
+
+    Returns:
+        The rows, the archived row count, and the post-archive row count.
+    """
     rows: dict[str, dict[str, _Row]] = {}
-    for name, agent in conv.SOURCES.items():
-        path = _REPO / conv.ARCHIVE_DIR / name
-        scenarios = json.loads(path.read_text(encoding="utf-8"))["scenarios"]
-        rows.setdefault(agent, {}).update({row["id"]: row for row in scenarios})
-    return rows
+    archived = sum(
+        _rows(_REPO / conv.ARCHIVE_DIR / name, agent, rows) for name, agent in conv.SOURCES.items()
+    )
+    extra = sum(_rows(path, agent, rows) for path, agent in conv.extra_sources(_REPO).items())
+    return rows, archived, extra
 
 
 def test_every_agent_directory_is_listed() -> None:
@@ -80,15 +92,13 @@ def test_every_agent_directory_is_listed() -> None:
 
 
 def test_the_loader_returns_every_archived_scenario_field_for_field() -> None:
-    archived = _archive_rows()
-    total = 0
-    for agent, rows in archived.items():
+    sources, archived, extra = _source_rows()
+    # Strict equality per agent: the tree holds exactly the archive plus the post-archive sources,
+    # so a case with no source (or a source with no case) fails here and in `--check`.
+    for agent, rows in sources.items():
         loaded = {c["id"]: c for c in load_agent_cases(agent)}
-        # The archive is frozen v1. Cases authored later live only in the tree, so the
-        # fidelity check is that every archived case is still loaded, not that nothing else is.
-        _expect(sorted(set(rows) - set(loaded)), [], f"{agent} archived case ids missing")
+        _expect(sorted(loaded), sorted(rows), f"{agent} case ids")
         for sid, row in rows.items():
-            total += 1
             case = loaded[sid]
             for key in ("desc", "input", "expected_verdict", "verdict_options"):
                 _expect(case[key], row[key], f"{agent}/{sid} {key}")
@@ -98,7 +108,8 @@ def test_the_loader_returns_every_archived_scenario_field_for_field() -> None:
                 row.get("expected_reason_contains"),
                 f"{agent}/{sid} expected_reason_contains",
             )
-    _expect(total, SCENARIO_TOTAL, "scenario total")
+    _expect(archived, SCENARIO_TOTAL, "archived scenario total")
+    _expect(extra, EXTRA_TOTAL, "post-archive scenario total")
 
 
 def test_a_case_without_a_reason_grader_has_no_reason_key(tmp_path: Path) -> None:

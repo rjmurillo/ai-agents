@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "bug|broken|implementer"
+pattern: "bug"
 flags: "i"
 target: "last_message"
 match: "contains"

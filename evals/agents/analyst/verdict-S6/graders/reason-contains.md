@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "read.only|response|report"
+pattern: "report"
 flags: "i"
 target: "last_message"
 match: "contains"
