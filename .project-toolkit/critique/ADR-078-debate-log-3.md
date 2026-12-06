@@ -31,3 +31,5 @@ Both seats noted the distinction between validating staged or supplied session l
 ## Follow-up from the repo review
 
 The analyst found two claims that exceeded their source. The session-start row now limits the inherited gate to sessions that load the repository's `AGENTS.md`. The skill-trigger note now distinguishes the driver prompt-surface trigger from the independent receipt-tree and moved-lines triggers in `scripts/validation/check_skill_rewrite_evidence.py:127`.
+
+The architect found that Autoplan Phase 3 alone cannot document a guard for named-skill calls, which bypass Autoplan. The removal change now has a shared instruction location in `core.md`, with a pointer from Autoplan Phase 3.
