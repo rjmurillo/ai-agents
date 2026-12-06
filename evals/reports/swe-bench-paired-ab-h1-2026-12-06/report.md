@@ -51,7 +51,7 @@ ADR-057 classes (REQ-12), per arm of 120 task runs (A/A 120, everything 40, degr
 | A/A | Ranges overlap, A/A over base R in 0.80 to 1.25 | A/A 35, 34, 35 against base 34, 36, 35; R 0.978 | Pass |
 | Known-bad, cost | Everything-loaded R above 1.25 | R 2.188, 36 resolved | Pass (reads Fail on cost) |
 | Known-bad, loss | Degraded resolved below base minimum (34) | 0 of 40 | Pass (reads Lower) |
-| Oracle | Gold resolves, empty does not | 40 of 40 gold on the final ids; empty not resolved (graded before the 2 psf/requests swaps, see registration) | Pass |
+| Oracle | Gold resolves, empty does not | 40 of 40 gold on the final ids. Empty patches: not resolved, graded on the set before the 2 psf/requests swaps (38 of the final 40 ids); the grader marks an empty patch not resolved without running its tests | Pass on gold; empty-patch leg covers 38 ids |
 | Invalid-run cap | At most 4 per run | At most 2 in any run (isolation rule) | Pass |
 | Availability | 87 shipped skills listed with a description | 87 of 87 in all 120 toolkit task runs | Pass |
 
@@ -67,7 +67,7 @@ Decision table step 1: no failure. Step 2: no failure. Step 3 gives the cell abo
 
 ## Spend and runs
 
-- Actual task runs: 440, as registered. Reruns: 0. The isolation rule calls for no rerun.
+- Actual task runs: 440, as registered. Reruns: 0 (see Deviations for isolation-invalid task runs).
 - CLI-reported dollars: $25.66 in all (registered estimate about $32.7). Base-config runs $11.47, toolkit $9.18, everything $4.06, degraded $0.94. These are CLI list-price figures; the requests used the subscription path.
 
 ## Limits
@@ -80,4 +80,8 @@ Decision table step 1: no failure. Step 2: no failure. Step 3 gives the cell abo
 
 ## Deviations from the registered plan
 
-None in this version. The first version of this report (commit `c88abf7bb7`, 2026-12-06) kept the 12 isolation matches valid after a hand review. That departed from the registered rule. This version applies the rule as committed at `30804fcbcb` and recomputes pass rates, controls, the grid cell, and the verdict from the raw grade reports. Token medians, R, and dollars do not change: the registration computes tokens over all 40 task runs. The registration lists the declared deviations from the spec.
+- Isolation reruns: the registration does not say whether an isolation-invalid task run reruns. The scan runs after the window ("after the runs"), so no task run reran; all 12 count as not resolved.
+- Scan pattern: the registration names the scan targets (clone, fetch, download, URL, `gh`) but not the regex, and it did not hash the scan and verdict script. Both are recorded under Data only, Isolation scan.
+- Activation (D8 B2): the registration drops the activation clause of decision table step 2 as an owner decision, recorded before the runs. `SPEC-paired-ab-eval-gate.md` is not amended in this change. Under the unamended spec, activation of 0 of 120 would read "Measurement only. No verdict."
+
+The first version of this report (commit `c88abf7bb7`, 2026-12-06) kept the 12 isolation matches valid after a hand review. That departed from the registered rule. This version applies the rule as committed at `30804fcbcb` and recomputes pass rates, controls, the grid cell, and the verdict from the raw grade reports. Token medians, R, and dollars do not change: the registration computes tokens over all 40 task runs. The registration lists the declared deviations from the spec.
