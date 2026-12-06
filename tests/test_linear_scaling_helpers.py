@@ -79,8 +79,8 @@ def test_prepare_runs_once_per_scale_and_the_workload_once_per_repeat() -> None:
     ]
 
 
-def test_a_clock_replaces_the_cpu_timer_and_is_the_only_measure() -> None:
-    """The clock sees each workload once per repeat; the CPU timer is never read."""
+def test_a_clock_reading_sets_the_growth_ratio_and_the_message() -> None:
+    """The clock sees each workload once per repeat, and its readings give the ratio."""
     seen: list[Callable[[], None]] = []
     costs = {helpers.SMALL_SCALE: 10.0, helpers.LARGE_SCALE: 1000.0}
     repeats = 2

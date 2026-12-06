@@ -135,7 +135,7 @@ def test_a_detached_head_at_a_missing_object_exits_3(tmp_path, capsys):
 
 def test_run_git_flags_a_timeout(tmp_path, monkeypatch):
     """The timeout is injected: no real git runs, so no race decides the result."""
-    repo = seeded_repo(tmp_path / "repo")
+    repo = tmp_path / "repo"
     limit = adr_git.GIT_TIMEOUT_SECONDS + 1
     monkeypatch.setattr(adr_git, "GIT_TIMEOUT_SECONDS", limit)
     seen: dict[str, float] = {}

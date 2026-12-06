@@ -242,7 +242,7 @@ def _assert_linear(
 ) -> None:
     ratio = _cpu_growth(run, small, large, cost)
     assert ratio < _GROWTH_RATIO_LIMIT, (
-        f"CPU time grew {ratio:.1f}x for {_GROWTH_FACTOR}x the input, "
+        f"cost grew {ratio:.1f}x for {_GROWTH_FACTOR}x the input, "
         f"limit {_GROWTH_RATIO_LIMIT:.0f}x (linear is about {_GROWTH_FACTOR}x)"
     )
 
@@ -316,13 +316,13 @@ def test_assert_linear_fails_a_quadratic_workload() -> None:
     """
     small, large = "ab" * 50, "ab" * 50 * _GROWTH_FACTOR
     _assert_linear(_linear, small, large, _steps)
-    with pytest.raises(AssertionError, match="CPU time grew"):
+    with pytest.raises(AssertionError, match="cost grew"):
         _assert_linear(_quadratic, small, large, _steps)
 
 
 def test_assert_linear_fails_at_exactly_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(globals(), "_cpu_growth", lambda *_: _GROWTH_RATIO_LIMIT)
-    with pytest.raises(AssertionError, match="CPU time grew 8.0x"):
+    with pytest.raises(AssertionError, match="cost grew 8.0x"):
         _assert_linear(len, "a", "aaaa")
 
 
