@@ -71,7 +71,9 @@ def assert_linear_growth(
     allowed = max(small, NOISE_FLOOR_SECONDS) * GROWTH_CAP
     if large > allowed:
         growth = large / max(small, 1e-9)
-        span = f"{small:.4f}s to {large:.4f}s" if clock is None else f"{small:.0f} to {large:.0f}"
+        span = f"{small:.0f} to {large:.0f}"
+        if clock is None:
+            span = f"{small:.4f}s to {large:.4f}s"
         message = (
             f"{label or 'workload'} grew {growth:.1f}x for {LARGE_SCALE // SMALL_SCALE}x the input"
             f" ({span}); linear stays under {GROWTH_CAP:.0f}x"

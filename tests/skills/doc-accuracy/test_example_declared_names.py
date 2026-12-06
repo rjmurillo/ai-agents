@@ -192,12 +192,14 @@ def test_method_signature_claims_ignore_declared_names(tmp_path: Path) -> None:
 # waiting for a loaded CPU, and a tracer such as coverage multiplies both sides
 # by about the same factor, so the ratio cancels it. A wall-clock ceiling did
 # neither: issue 7662 saw 2.097 s against a 2.0 s limit with no regression.
+_Run = Callable[[str], object]
+_Cost = Callable[[_Run, str], float]
 _GROWTH_FACTOR = 4
 _GROWTH_RATIO_LIMIT = 8.0
 _TRIES = 3
 
 
-def _cpu_seconds(run: Callable[[str], object], argument: str) -> float:
+def _cpu_seconds(run: _Run, argument: str) -> float:
     """CPU seconds for ``run(argument)``, with the collector drained and paused."""
     gc.collect()
     was_enabled = gc.isenabled()
@@ -212,10 +214,10 @@ def _cpu_seconds(run: Callable[[str], object], argument: str) -> float:
 
 
 def _cpu_growth(
-    run: Callable[[str], object],
+    run: _Run,
     small: str,
     large: str,
-    cost: Callable[[Callable[[str], object], str], float] = _cpu_seconds,
+    cost: _Cost = _cpu_seconds,
 ) -> float:
     """Cost of ``run(large)`` over ``run(small)``, best of ``_TRIES`` each.
 
@@ -233,10 +235,10 @@ def _cpu_growth(
 
 
 def _assert_linear(
-    run: Callable[[str], object],
+    run: _Run,
     small: str,
     large: str,
-    cost: Callable[[Callable[[str], object], str], float] = _cpu_seconds,
+    cost: _Cost = _cpu_seconds,
 ) -> None:
     ratio = _cpu_growth(run, small, large, cost)
     assert ratio < _GROWTH_RATIO_LIMIT, (
@@ -297,7 +299,7 @@ def _linear(code: str) -> int:
     return sum(1 for _ in code)
 
 
-def _steps(run: Callable[[str], object], argument: str) -> float:
+def _steps(run: _Run, argument: str) -> float:
     """Bytecode steps ``run(argument)`` executes in this test file's folder.
 
     Returns:
