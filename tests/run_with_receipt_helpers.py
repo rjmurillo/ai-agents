@@ -35,8 +35,10 @@ __all__ = [
     "GITHUB_TOKEN",
     "POSIX_ONLY",
     "SIGCHLD_REAPING_LAUNCHER",
+    "TERM_GRACE_S",
     "TREE_SCRIPT",
     "WRAPPER_LAUNCHER",
+    "StoppedClock",
     "_FakePopen",
     "artifact_from",
     "artifacts",
@@ -56,6 +58,8 @@ __all__ = [
     "resolve_out_dir",
     "run",
     "start_wrapper",
+    "stopped_clock",
+    "terminate_child",
     "tree_pids",
     "tree_ready",
     "wait_until",
@@ -108,6 +112,11 @@ class _FakePopen:
         self.kill_calls += 1
         self.returncode = -9
 
+
+# The child module keeps its grace window and its stop function private. The cost checks need both,
+# so they are read by name here, once, instead of at each use.
+TERM_GRACE_S: float = vars(child_module)["_TERM_GRACE_S"]
+terminate_child: Callable[[_FakePopen], None] = vars(child_module)["_terminate_child"]
 
 # The group fakes that `install_group_fakes` installs. They answer for the fake
 # pid without the kernel, so the guard below leaves them in place.
@@ -205,14 +214,44 @@ def install_stubborn_group(
     SIGKILL. Returns the signals sent to it.
     """
     signals = install_group_fakes(monkeypatch, proc, group_alive_probes=10_000)
-    clock = {"now": 100.0}
-
-    def sleep(seconds: float) -> None:
-        clock["now"] += seconds
-
-    monkeypatch.setattr(child_module.time, "sleep", sleep)
-    monkeypatch.setattr(child_module.time, "monotonic", lambda: clock["now"])
+    stopped_clock(monkeypatch)
     return signals
+
+
+class StoppedClock:
+    """The fake `time.sleep` and `time.monotonic` that `stopped_clock` installs.
+
+    A sleep moves `now` by its length and waits for nothing. Each sleep length
+    is kept in `sleeps`. `start` is the reading before the first sleep.
+    """
+
+    def __init__(self) -> None:
+        self.start = 100.0
+        self.now = self.start
+        self.sleeps: list[float] = []
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+    def monotonic(self) -> float:
+        return self.now
+
+
+def stopped_clock(monkeypatch: pytest.MonkeyPatch) -> StoppedClock:
+    """Replace `time.sleep` and `time.monotonic` with a clock that only sleeps move.
+
+    Both functions are set on the `time` module that `child_module` imports, so
+    every caller of `time.sleep` in the process sees them until `monkeypatch`
+    puts the real ones back at the end of the test.
+
+    Returns:
+        The clock, so a test reads `now` and `sleeps` after the call under test.
+    """
+    clock = StoppedClock()
+    monkeypatch.setattr(child_module.time, "sleep", clock.sleep)
+    monkeypatch.setattr(child_module.time, "monotonic", clock.monotonic)
+    return clock
 
 
 # A three-level tree for the real-process lifetime tests. The leader starts a
