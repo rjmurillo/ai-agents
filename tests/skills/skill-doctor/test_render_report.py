@@ -248,7 +248,7 @@ class ReportRendererTests(unittest.TestCase):
             launch.return_value.returncode = 1
             self.assertFalse(open_report(Path("report.html")))
 
-    def test_real_browser_child_is_bounded_and_output_is_isolated(self):
+    def test_real_browser_child_returns_its_result_and_keeps_output_isolated(self):
         report_path = Path("日本語 #1/report.html")
         expressions = [
             (f"url == {report_path.absolute().as_uri()!r} and new == 2", True),

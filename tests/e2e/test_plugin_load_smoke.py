@@ -91,25 +91,23 @@ CI has no Copilot leg since the agent-copilot smoke leg was deleted.
 from __future__ import annotations
 
 import importlib.util
-import inspect
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-import textwrap
-import types
 import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import NoReturn, Protocol, TypeVar, cast
+from typing import NoReturn, Protocol, TypeVar
 
 import pytest
 import tomllib
 import yaml
 
 from tests.require_support import require
+from tests.step_mutants import function_mutant_of
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # tests/e2e is not on sys.path under --import-mode=importlib (no __init__.py), so
@@ -2178,27 +2176,8 @@ def test_startup_probe_returns_none_when_the_cli_is_not_installed() -> None:
 
 
 _HUNG_AT_STARTUP = "fakecli CLI did not answer `--version` within 1s."
-_PROBE_CACHE_LOOKUP = "if cli in results:"
-
-
-def _gate_without_a_probe_cache() -> Callable[[str, dict[str, str | None]], None]:
-    """Rebuild ``_gate_on_startup_probe`` with the cache lookup switched off.
-
-    The copy probes on every call, so it fails on the first call and again on each later call,
-    and the shipped gate fails once and then skips. Only the probe count and the outcome kinds
-    differ. ``mutant_of`` was tried first and failed: it runs the whole source file of this
-    module, and line 302 of that run raised ``KeyError: '__builtins__'``.
-
-    Returns:
-        The gate as the changed source defines it.
-    """
-    source = textwrap.dedent(inspect.getsource(_gate_on_startup_probe))
-    if source.count(_PROBE_CACHE_LOOKUP) != 1:
-        pytest.fail(f"{_PROBE_CACHE_LOOKUP!r} is not in the gate source exactly once")
-    scope = {"pytest": pytest}
-    code = compile(source.replace(_PROBE_CACHE_LOOKUP, "if False:"), "<gate>", "exec")
-    types.FunctionType(code, scope)()
-    return cast("Callable[[str, dict[str, str | None]], None]", scope["_gate_on_startup_probe"])
+_PROBE_CACHE_LOOKUP = "    if cli in results:\n        if results[cli] is not None:"
+_NO_PROBE_CACHE = "    if False:\n        if results[cli] is not None:"
 
 
 def _assert_a_hung_cli_is_probed_once(
@@ -2251,7 +2230,15 @@ def test_the_one_probe_check_fails_when_the_gate_keeps_no_cache(
 ) -> None:
     """Negative control: the same check on a gate that looks nothing up and probes every time."""
     with pytest.raises(AssertionError, match="the probe ran 4 times"):
-        _assert_a_hung_cli_is_probed_once(monkeypatch, _gate_without_a_probe_cache())
+        _assert_a_hung_cli_is_probed_once(
+            monkeypatch,
+            function_mutant_of(
+                sys.modules[__name__],
+                "_gate_on_startup_probe",
+                _PROBE_CACHE_LOOKUP,
+                _NO_PROBE_CACHE,
+            ),
+        )
 
 
 def test_a_healthy_cli_is_probed_once_per_session(monkeypatch: pytest.MonkeyPatch) -> None:

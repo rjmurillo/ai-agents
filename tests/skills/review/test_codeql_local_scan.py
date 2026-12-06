@@ -155,6 +155,7 @@ class TestRunWrapper:
         code, _ = scan.run_wrapper(root, wrapper, ("python",))
         assert code == -signal.SIGTERM
 
+    @pytest.mark.timeout(30)
     def test_a_timeout_kills_the_whole_process_group(self, root, tmp_path, monkeypatch):
         monkeypatch.setattr(scan, "LOCAL_TIMEOUT_SECONDS", 4)
         wrapper = make_wrapper(

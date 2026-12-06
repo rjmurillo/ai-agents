@@ -1,17 +1,26 @@
-"""Optional offline smoke test. Install Playwright and its Chromium to run."""
+"""Browser tests of the skill report: an optional offline smoke test and the open_report bound.
+
+The offline smoke test needs Playwright and its Chromium and skips without them. The
+open_report tests always run: they replace subprocess.run with a recorder, so no browser child
+starts.
+"""
+
+from __future__ import annotations
 
 import struct
-import types
 from pathlib import Path
 from types import SimpleNamespace
-from typing import IO, Any
+from typing import IO, TYPE_CHECKING, Any
 
 import pytest
 import render_report
 from render_report import DIFF_CLAMP_PX, render_page
 
 from tests.require_support import require
-from tests.step_mutants import mutant_of
+from tests.step_mutants import function_mutant_of
+
+if TYPE_CHECKING:
+    import types
 
 
 def _write_report(directory: Path) -> Path:
@@ -129,10 +138,7 @@ def _assert_the_child_run_is_bounded(
 
     opened = open_report(report_path)
 
-    require(
-        repr(opened) == "True",
-        f"open_report returned {opened!r} for a child that exited 0",
-    )
+    require(opened, f"open_report returned {opened!r} for a child that exited 0")
     require(
         timeouts == [_BROWSER_TIMEOUT],
         f"the browser child run got timeouts {timeouts}, expected [{_BROWSER_TIMEOUT}] "
@@ -150,11 +156,9 @@ def test_the_child_bound_check_fails_when_the_run_has_no_timeout(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Negative control: the same check on a copy that passes no timeout to the child run."""
-    unbounded = mutant_of(
+    unbounded = function_mutant_of(
         render_report, "open_report", "timeout=BROWSER_TIMEOUT_SECONDS,", "timeout=None,"
     )
-    if not isinstance(unbounded, types.FunctionType):
-        pytest.fail("open_report is not a function in the rebuilt source")
 
     with pytest.raises(AssertionError, match="the browser child run got timeouts"):
         _assert_the_child_run_is_bounded(unbounded, tmp_path / "r.html", monkeypatch)

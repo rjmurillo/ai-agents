@@ -10,24 +10,24 @@ missing attribute and signals nobody.
 from __future__ import annotations
 
 import importlib
-import tempfile
 import types
 from types import SimpleNamespace
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
 from tests.require_support import require
-from tests.step_mutants import mutant_of
+from tests.step_mutants import function_mutant_of
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 runner = importlib.import_module("_skillopt_runner")
 
 _TIMEOUT = 0.5
 _REAP_SECONDS = 5
-_GROUP_KILL = (
-    "    # Kill any process the task left in its group, then reap the leader.\n"
-    "    _kill_tree(proc)\n"
-)
+_GROUP_KILL = "    _kill_tree(proc)\n    try:\n        proc.wait(timeout=5)\n"
+_NO_GROUP_KILL = "    try:\n        proc.wait(timeout=5)\n"
 
 
 class _Clock:
@@ -64,7 +64,11 @@ class _Waited(NamedTuple):
 
 
 def _wait_on_a_task_that_never_exits(
-    wait: types.FunctionType, timeout: float, written: int, monkeypatch: pytest.MonkeyPatch
+    wait: types.FunctionType,
+    timeout: float,
+    written: int,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> _Waited:
     scope = wait.__globals__
     clock = _Clock()
@@ -75,24 +79,17 @@ def _wait_on_a_task_that_never_exits(
     )
     monkeypatch.setitem(scope, "_has_exited", lambda _task: False)
     monkeypatch.setitem(scope, "_kill_tree", killed.append)
-    with tempfile.TemporaryFile() as captured:
+    with (tmp_path / "captured.bin").open("w+b") as captured:
         captured.write(b"x" * written)
         captured.flush()
         state = wait(task, timeout, captured)
     return _Waited(state, clock, killed, task)
 
 
-def _rebuilt_wait(old: str, new: str) -> types.FunctionType:
-    rebuilt = mutant_of(runner, "_wait", old, new)
-    if not isinstance(rebuilt, types.FunctionType):
-        pytest.fail("_wait is not a function in the rebuilt source")
-    return rebuilt
-
-
 def _assert_the_wait_stops_at_the_timeout(
-    wait: types.FunctionType, monkeypatch: pytest.MonkeyPatch
+    wait: types.FunctionType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    waited = _wait_on_a_task_that_never_exits(wait, _TIMEOUT, 0, monkeypatch)
+    waited = _wait_on_a_task_that_never_exits(wait, _TIMEOUT, 0, monkeypatch, tmp_path)
 
     longest_sleep = max(waited.clock.sleeps)
     require(waited.state == "timeout", f"the wait ended as {waited.state!r}, expected 'timeout'")
@@ -104,9 +101,9 @@ def _assert_the_wait_stops_at_the_timeout(
 
 
 def _assert_a_timeout_kills_the_group_and_reaps_the_leader(
-    wait: types.FunctionType, monkeypatch: pytest.MonkeyPatch
+    wait: types.FunctionType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    waited = _wait_on_a_task_that_never_exits(wait, _TIMEOUT, 0, monkeypatch)
+    waited = _wait_on_a_task_that_never_exits(wait, _TIMEOUT, 0, monkeypatch, tmp_path)
 
     require(
         waited.killed == [waited.task],
@@ -119,10 +116,10 @@ def _assert_a_timeout_kills_the_group_and_reaps_the_leader(
 
 
 def _assert_oversize_output_ends_the_wait_before_any_sleep(
-    wait: types.FunctionType, monkeypatch: pytest.MonkeyPatch
+    wait: types.FunctionType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     cap = wait.__globals__["MAX_STDOUT_BYTES"]
-    waited = _wait_on_a_task_that_never_exits(wait, 60, cap + 1, monkeypatch)
+    waited = _wait_on_a_task_that_never_exits(wait, 60, cap + 1, monkeypatch, tmp_path)
 
     require(waited.state == "oversize", f"the wait ended as {waited.state!r}, expected 'oversize'")
     require(not waited.clock.sleeps, f"the wait slept {len(waited.clock.sleeps)} times first")
@@ -132,59 +129,68 @@ def _assert_oversize_output_ends_the_wait_before_any_sleep(
     )
 
 
-def test_a_task_that_never_exits_is_stopped_at_its_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    _assert_the_wait_stops_at_the_timeout(vars(runner)["_wait"], monkeypatch)
+def test_a_task_that_never_exits_is_stopped_at_its_timeout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _assert_the_wait_stops_at_the_timeout(vars(runner)["_wait"], monkeypatch, tmp_path)
 
 
 def test_the_timeout_check_fails_when_the_deadline_is_one_hundred_times_longer(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Negative control: the same check on a copy whose deadline is far past the timeout."""
-    late = _rebuilt_wait(
-        "deadline = time.monotonic() + timeout", "deadline = time.monotonic() + timeout * 100"
+    late = function_mutant_of(
+        runner,
+        "_wait",
+        "deadline = time.monotonic() + timeout",
+        "deadline = time.monotonic() + timeout * 100",
     )
 
     with pytest.raises(AssertionError, match="the wait ended at"):
-        _assert_the_wait_stops_at_the_timeout(late, monkeypatch)
+        _assert_the_wait_stops_at_the_timeout(late, monkeypatch, tmp_path)
 
 
 def test_a_timed_out_task_has_its_group_killed_and_its_leader_reaped(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _assert_a_timeout_kills_the_group_and_reaps_the_leader(vars(runner)["_wait"], monkeypatch)
+    _assert_a_timeout_kills_the_group_and_reaps_the_leader(
+        vars(runner)["_wait"], monkeypatch, tmp_path
+    )
 
 
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
-        (_GROUP_KILL, "", "the group kill ran"),
+        (_GROUP_KILL, _NO_GROUP_KILL, "the group kill ran"),
         ("proc.wait(timeout=5)", "pass", "the leader was reaped"),
     ],
     ids=["no-group-kill", "no-reap"],
 )
 def test_the_kill_check_fails_when_the_wait_skips_the_kill_or_the_reap(
-    monkeypatch: pytest.MonkeyPatch, old: str, new: str, message: str
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, old: str, new: str, message: str
 ) -> None:
     """Negative control: the same check on a copy that skips the kill or the reap."""
-    broken = _rebuilt_wait(old, new)
+    broken = function_mutant_of(runner, "_wait", old, new)
 
     with pytest.raises(AssertionError, match=message):
-        _assert_a_timeout_kills_the_group_and_reaps_the_leader(broken, monkeypatch)
+        _assert_a_timeout_kills_the_group_and_reaps_the_leader(broken, monkeypatch, tmp_path)
 
 
 def test_output_past_the_cap_stops_the_wait_before_the_timeout(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    _assert_oversize_output_ends_the_wait_before_any_sleep(vars(runner)["_wait"], monkeypatch)
+    _assert_oversize_output_ends_the_wait_before_any_sleep(
+        vars(runner)["_wait"], monkeypatch, tmp_path
+    )
 
 
 def test_the_oversize_check_fails_when_the_cap_check_is_off(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Negative control: the same check on a copy whose cap check never fires."""
-    no_cap = _rebuilt_wait(
-        "if os.fstat(captured.fileno()).st_size > MAX_STDOUT_BYTES:", "if False:"
+    no_cap = function_mutant_of(
+        runner, "_wait", "if os.fstat(captured.fileno()).st_size > MAX_STDOUT_BYTES:", "if False:"
     )
 
     with pytest.raises(AssertionError, match="the wait ended as 'timeout'"):
-        _assert_oversize_output_ends_the_wait_before_any_sleep(no_cap, monkeypatch)
+        _assert_oversize_output_ends_the_wait_before_any_sleep(no_cap, monkeypatch, tmp_path)

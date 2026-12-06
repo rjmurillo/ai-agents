@@ -16,7 +16,7 @@ import api_examples as ax
 import pytest
 
 from tests.require_support import require
-from tests.step_mutants import mutant_of
+from tests.step_mutants import function_mutant_of
 
 WriteDoc = Callable[[str, str], Path]
 GOOD_DOC = "```http example=a expect=200\nGET /x\n```\n"
@@ -222,13 +222,12 @@ def _threads_that_never_finish(joins: list[float | None]) -> SimpleNamespace:
     """
 
     class Worker:
-        def __init__(self, target: Callable[[], None], *, daemon: bool) -> None:
-            self.target = target
-            self.daemon = daemon
-            self.started = False
+        def __init__(self, **_options: Callable[[], None] | bool) -> None:
+            """Accept the `target` and `daemon` keywords of `threading.Thread`, keep neither."""
 
-        def start(self) -> None:
-            self.started = True
+        @staticmethod
+        def start() -> None:
+            """Start nothing: the worker never runs."""
 
         @staticmethod
         def join(timeout: float | None = None) -> None:
@@ -253,13 +252,6 @@ def _assert_the_join_is_bounded(
     )
 
 
-def _rebuilt_within_deadline(old: str, new: str) -> types.FunctionType:
-    rebuilt = mutant_of(ax, "_within_deadline", old, new)
-    if not isinstance(rebuilt, types.FunctionType):
-        pytest.fail("_within_deadline is not a function in the rebuilt source")
-    return rebuilt
-
-
 def test_the_worker_is_joined_with_the_request_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
     _assert_the_join_is_bounded(vars(ax)["_within_deadline"], monkeypatch)
 
@@ -273,7 +265,9 @@ def test_the_join_check_fails_when_the_join_bound_is_wrong(
     monkeypatch: pytest.MonkeyPatch, new_join: str
 ) -> None:
     """Negative control: the same check on a copy that joins with another limit."""
-    unbounded = _rebuilt_within_deadline("worker.join(REQUEST_DEADLINE_SECONDS)", new_join)
+    unbounded = function_mutant_of(
+        ax, "_within_deadline", "worker.join(REQUEST_DEADLINE_SECONDS)", new_join
+    )
 
     with pytest.raises(AssertionError, match="the worker was joined with"):
         _assert_the_join_is_bounded(unbounded, monkeypatch)
