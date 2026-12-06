@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import threading
+import types
 import urllib.request
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import api_examples as ax
 import pytest
 
+from tests.require_support import require
+from tests.step_mutants import function_mutant_of
+
 WriteDoc = Callable[[str, str], Path]
 GOOD_DOC = "```http example=a expect=200\nGET /x\n```\n"
+_DEADLINE = 0.4
 
 
 def _handler(status: int, body: bytes) -> type[BaseHTTPRequestHandler]:
@@ -196,3 +202,72 @@ def test_lint_passes_when_one_document_holds_an_example(write_doc: WriteDoc) -> 
     docs = [write_doc("empty.md", "prose\n"), write_doc("good.md", GOOD_DOC)]
 
     assert ax.main(["lint", *(str(d) for d in docs)]) == ax.EXIT_OK
+
+
+# Join bound of the request deadline (issue #8031). Three tests in test_deadlines.py once read
+# a clock around a real socket, and a loaded runner can stretch that clock with correct code. The
+# checks below hold the same behavior as a recorded argument: the worker thread is joined with
+# REQUEST_DEADLINE_SECONDS, not with no limit and not with a longer one. The worker never runs, so
+# no socket opens and no time passes.
+
+
+def _threads_that_never_finish(joins: list[float | None]) -> SimpleNamespace:
+    """Build a `threading` stand-in whose worker never runs and records each join timeout.
+
+    Args:
+        joins: The list that receives the timeout of each `join` call.
+
+    Returns:
+        A namespace with a `Thread` class in place of `threading.Thread`.
+    """
+
+    class Worker:
+        def __init__(self, **_options: Callable[[], None] | bool) -> None:
+            """Accept the `target` and `daemon` keywords of `threading.Thread`, keep neither."""
+
+        @staticmethod
+        def start() -> None:
+            """Start nothing: the worker never runs."""
+
+        @staticmethod
+        def join(timeout: float | None = None) -> None:
+            joins.append(timeout)
+
+    return SimpleNamespace(Thread=Worker)
+
+
+def _assert_the_join_is_bounded(
+    within_deadline: types.FunctionType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scope = within_deadline.__globals__
+    joins: list[float | None] = []
+    monkeypatch.setitem(scope, "REQUEST_DEADLINE_SECONDS", _DEADLINE)
+    monkeypatch.setitem(scope, "threading", _threads_that_never_finish(joins))
+    with pytest.raises(scope["InputError"], match="slower than"):
+        within_deadline(lambda: scope["Reply"](200, b""), "http://x/")
+
+    require(
+        joins == [_DEADLINE],
+        f"the worker was joined with {joins}, expected [{_DEADLINE}] (REQUEST_DEADLINE_SECONDS)",
+    )
+
+
+def test_the_worker_is_joined_with_the_request_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    _assert_the_join_is_bounded(vars(ax)["_within_deadline"], monkeypatch)
+
+
+@pytest.mark.parametrize(
+    "new_join",
+    ["worker.join()", "worker.join(REQUEST_DEADLINE_SECONDS * 100)"],
+    ids=["no-limit", "limit-one-hundred-times-longer"],
+)
+def test_the_join_check_fails_when_the_join_bound_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, new_join: str
+) -> None:
+    """Negative control: the same check on a copy that joins with another limit."""
+    unbounded = function_mutant_of(
+        ax, "_within_deadline", "worker.join(REQUEST_DEADLINE_SECONDS)", new_join
+    )
+
+    with pytest.raises(AssertionError, match="the worker was joined with"):
+        _assert_the_join_is_bounded(unbounded, monkeypatch)
