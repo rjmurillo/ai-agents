@@ -54,7 +54,7 @@ class _TimedOutPopen:
         return tuple(self._events)
 
     @property
-    def timeouts(self) -> tuple[float | None, ...]:
+    def timeouts(self) -> tuple[str | float | None, ...]:
         """The timeout of each ``communicate`` call, in order."""
         return tuple(event[1] for event in self._events if event[0] == "read")
 

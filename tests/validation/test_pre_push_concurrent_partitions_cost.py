@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.validation import git_hook_policy, pytest_lanes
-from tests.step_mutants import mutant_of
+from tests.step_mutants import function_mutant_of
 from tests.validation import pre_push_testmon_helpers
 from tests.validation.pre_push_testmon_helpers import FakeChild, arrange_pytest_run
 from tests.validation.subprocess_runner_helpers import block_group_signals, pin_in_rebuilt
@@ -77,15 +77,15 @@ def _arrange(monkeypatch: pytest.MonkeyPatch, commands: list[list[str]]) -> None
     block_group_signals(monkeypatch)  # the fake pids below belong to no real group
 
 
-def _timeout_copy(replacement: str) -> FunctionType | type:
-    return mutant_of(git_hook_policy, "_run_command", _TIMEOUT_ANCHOR, replacement)
+def _timeout_copy(replacement: str) -> FunctionType:
+    return function_mutant_of(git_hook_policy, "_run_command", _TIMEOUT_ANCHOR, replacement)
 
 
 def _assert_a_timeout_stops_every_partition(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    run_command_copy: FunctionType | type | None = None,
+    run_command_copy: FunctionType | None = None,
 ) -> None:
     commands = [_pool_command(tmp_path, "first.py"), _pool_command(tmp_path, "second.py")]
     _arrange(monkeypatch, commands)
@@ -239,7 +239,7 @@ def test_the_stop_check_passes_on_an_unchanged_copy(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Identity control: ``run_lanes`` rebuilt from itself must pass the check."""
-    unchanged = mutant_of(pytest_lanes, "run_lanes", _STOP_ANCHOR, _STOP_ANCHOR)
+    unchanged = function_mutant_of(pytest_lanes, "run_lanes", _STOP_ANCHOR, _STOP_ANCHOR)
     monkeypatch.setattr(pytest_lanes, "run_lanes", unchanged)
     _assert_an_interrupt_stops_the_children(monkeypatch, tmp_path, _LIVENESS_SECONDS)
 
@@ -248,7 +248,7 @@ def test_the_stop_check_fails_when_the_interrupt_does_not_stop_the_children(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Negative control: the same check on a ``run_lanes`` copy that never calls ``stop_all``."""
-    no_stop = mutant_of(pytest_lanes, "run_lanes", _STOP_ANCHOR, "            pass\n")
+    no_stop = function_mutant_of(pytest_lanes, "run_lanes", _STOP_ANCHOR, "            pass\n")
     monkeypatch.setattr(pytest_lanes, "run_lanes", no_stop)
     with pytest.raises(AssertionError, match=re.escape("the interrupt stopped (), not the slow")):
         _assert_an_interrupt_stops_the_children(monkeypatch, tmp_path, _CONTROL_LIVENESS_SECONDS)
@@ -285,7 +285,7 @@ def test_the_cancel_check_passes_on_an_unchanged_copy(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Identity control: ``run_lane`` rebuilt from itself must pass the check."""
-    unchanged = mutant_of(pytest_lanes, "run_lane", _CANCEL_ANCHOR, _CANCEL_ANCHOR)
+    unchanged = function_mutant_of(pytest_lanes, "run_lane", _CANCEL_ANCHOR, _CANCEL_ANCHOR)
     monkeypatch.setattr(pytest_lanes, "run_lane", unchanged)
     _assert_an_interrupt_starts_no_second_serial_command(monkeypatch, tmp_path)
 
@@ -294,7 +294,9 @@ def test_the_cancel_check_fails_when_the_lane_ignores_the_interrupt(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Negative control: the same check on a ``run_lane`` copy that never reads ``cancel``."""
-    ignores_cancel = mutant_of(pytest_lanes, "run_lane", _CANCEL_ANCHOR, "if remaining <= 0:")
+    ignores_cancel = function_mutant_of(
+        pytest_lanes, "run_lane", _CANCEL_ANCHOR, "if remaining <= 0:"
+    )
     monkeypatch.setattr(pytest_lanes, "run_lane", ignores_cancel)
     # The start order of the quick and first commands is a thread race, so the list is a pattern.
     shape = r"the lane started \(.*'second\.py'.*\) after the interrupt"

@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.step_mutants import mutant_of
+from tests.step_mutants import function_mutant_of
 from tests.validation.subprocess_runner_timeout_helpers import _TimedOutPopen
 
 if TYPE_CHECKING:
@@ -168,7 +168,7 @@ def test_the_drain_check_passes_on_an_unchanged_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Identity control: ``_run`` rebuilt from itself must pass the check the mutation fails."""
-    unchanged = mutant_of(gate, "_run", _DRAIN_ANCHOR, _DRAIN_ANCHOR)
+    unchanged = function_mutant_of(gate, "_run", _DRAIN_ANCHOR, _DRAIN_ANCHOR)
     _assert_the_drain_after_the_kill_is_bounded(monkeypatch, tmp_path, unchanged)
 
 
@@ -177,7 +177,7 @@ def test_the_drain_check_fails_when_the_drain_has_no_bound(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Negative control: the same check on a copy whose drain waits for the pipes to close."""
-    unbounded = mutant_of(gate, "_run", _DRAIN_ANCHOR, "proc.communicate()")
+    unbounded = function_mutant_of(gate, "_run", _DRAIN_ANCHOR, "proc.communicate()")
     message = f"('read', None)), not a read, the group kill, then a {gate.DRAIN_SECONDS}s drain"
     with pytest.raises(AssertionError, match=re.escape(message)):
         _assert_the_drain_after_the_kill_is_bounded(monkeypatch, tmp_path, unbounded)

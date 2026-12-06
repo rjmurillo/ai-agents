@@ -13,7 +13,7 @@ import pytest
 
 from scripts.validation import subprocess_runner
 from scripts.validation.subprocess_runner import _run_subprocess
-from tests.step_mutants import mutant_of
+from tests.step_mutants import function_mutant_of
 from tests.validation.subprocess_runner_helpers import (
     POSIX_ONLY,
     block_group_signals,
@@ -39,7 +39,7 @@ _DRAIN_ANCHOR = "_communicate_with_partial(proc, timeout=_DRAIN_TIMEOUT)"
 
 
 def _assert_the_read_after_the_kill_is_bounded(
-    monkeypatch: pytest.MonkeyPatch, reap_copy: FunctionType | type | None = None
+    monkeypatch: pytest.MonkeyPatch, reap_copy: FunctionType | None = None
 ) -> None:
     monkeypatch.setattr(subprocess_runner, "_DRAIN_TIMEOUT", _DRAIN_SECONDS)
     if reap_copy is not None:
@@ -65,7 +65,9 @@ def _assert_the_read_after_the_kill_is_bounded(
 @POSIX_ONLY
 def test_the_drain_check_passes_on_an_unchanged_copy(monkeypatch: pytest.MonkeyPatch) -> None:
     """Identity control: ``_reap_timed_out`` rebuilt from itself must pass the check."""
-    unchanged = mutant_of(subprocess_runner, "_reap_timed_out", _DRAIN_ANCHOR, _DRAIN_ANCHOR)
+    unchanged = function_mutant_of(
+        subprocess_runner, "_reap_timed_out", _DRAIN_ANCHOR, _DRAIN_ANCHOR
+    )
     _assert_the_read_after_the_kill_is_bounded(monkeypatch, unchanged)
 
 
@@ -74,7 +76,7 @@ def test_the_drain_check_fails_when_the_read_after_the_kill_has_no_bound(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Negative control: the same check on a copy whose read waits for the pipe to close."""
-    unbounded = mutant_of(
+    unbounded = function_mutant_of(
         subprocess_runner,
         "_reap_timed_out",
         _DRAIN_ANCHOR,
