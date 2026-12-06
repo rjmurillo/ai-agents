@@ -1013,9 +1013,6 @@ def _run_command(
         else:
             proc.kill()
         stdout_raw, stderr_raw, pipes_held = _drain_after_kill(proc)
-        # The drain holds everything the child wrote, including what the first
-        # read took, so it wins over the earlier partial (same order as
-        # `subprocess_runner._reap_timed_out`).
         stdout = stdout_raw or _timeout_text(error.stdout)
         stderr = _append_timeout_message(
             stderr_raw or _timeout_text(error.stderr),
@@ -1059,7 +1056,17 @@ def _drain_after_kill(proc: subprocess.Popen[str]) -> tuple[str, str, bool]:
     """Read what is left on the pipes of a killed child, with a deadline.
 
     This continues the ``communicate`` the timeout interrupted, so on POSIX the
-    result holds everything the child wrote. On Windows CPython's reader
+    result holds everything the child wrote, including what the first read took.
+    The caller therefore prefers it over the first partial, the order
+    ``subprocess_runner._reap_timed_out`` uses.
+
+    It does not reuse ``windows_pipes._communicate_with_partial``. That helper
+    starts its own reader threads, and here the first read is CPython's own
+    ``communicate``, whose threads already own the pipes on Windows: a second
+    set of readers would compete with them for the bytes. ``subprocess_runner``
+    can use the helper because it reads that way from the first call.
+
+    On Windows CPython's reader
     threads own the pipes and a timed-out read carries no partial output, so a
     held pipe returns empty text there; the call still returns (the threads are
     daemons) and the hook does not hang.

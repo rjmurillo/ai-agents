@@ -96,6 +96,7 @@ def _recording_on_start(
     communicate_timeouts: list[float | None],
     *,
     interrupt_first_call: bool,
+    started: list[subprocess.Popen[str]] | None = None,
 ) -> Callable[[subprocess.Popen[str]], None]:
     """Build an ``on_start`` that waits for the grandchild, then records ``communicate``.
 
@@ -113,6 +114,8 @@ def _recording_on_start(
             # would stop the leader: end its group before the assert fires.
             os.killpg(proc.pid, signal.SIGKILL)
             pytest.fail(f"leader did not report ready, read {line!r}")
+        if started is not None:
+            started.append(proc)
         real_communicate = proc.communicate
 
         def communicate(*args: object, **kwargs: object) -> tuple[str, str]:
@@ -151,9 +154,12 @@ def test_timeout_branch_returns_exit_3_when_a_setsid_grandchild_holds_the_pipes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Timeout, then a drain that cannot finish: exit 3 with the output so far."""
-    monkeypatch.setattr(policy, "POST_KILL_DRAIN_SECONDS", INJECTED_DRAIN_BOUND, raising=False)
+    monkeypatch.setattr(policy, "POST_KILL_DRAIN_SECONDS", INJECTED_DRAIN_BOUND)
     communicate_timeouts: list[float | None] = []
-    on_start = _recording_on_start(communicate_timeouts, interrupt_first_call=False)
+    started: list[subprocess.Popen[str]] = []
+    on_start = _recording_on_start(
+        communicate_timeouts, interrupt_first_call=False, started=started
+    )
 
     done, outcome = _run_on_daemon_thread(
         lambda: policy._run_command(
@@ -174,7 +180,11 @@ def test_timeout_branch_returns_exit_3_when_a_setsid_grandchild_holds_the_pipes(
     assert result.returncode == 3
     assert policy._timed_out(result)
     assert "partial-err" in result.stderr
+    assert policy.PIPES_HELD_MARKER in result.stderr
     assert communicate_timeouts == [0.5, INJECTED_DRAIN_BOUND]
+    # The parent side of both pipes is released, so the hook keeps no descriptor open.
+    assert started[0].stdout is not None and started[0].stdout.closed
+    assert started[0].stderr is not None and started[0].stderr.closed
 
 
 def test_interrupt_branch_re_raises_when_a_setsid_grandchild_holds_the_pipes(
@@ -183,7 +193,7 @@ def test_interrupt_branch_re_raises_when_a_setsid_grandchild_holds_the_pipes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An interrupt, then a drain that cannot finish: the interrupt still escapes."""
-    monkeypatch.setattr(policy, "POST_KILL_DRAIN_SECONDS", INJECTED_DRAIN_BOUND, raising=False)
+    monkeypatch.setattr(policy, "POST_KILL_DRAIN_SECONDS", INJECTED_DRAIN_BOUND)
     communicate_timeouts: list[float | None] = []
     on_start = _recording_on_start(communicate_timeouts, interrupt_first_call=True)
 
