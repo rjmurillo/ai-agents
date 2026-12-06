@@ -6,8 +6,8 @@ license: Apache-2.0
 metadata:
   routing:
     role: conditional-adjunct
-    invoker: world-model-diagnostic
-    trigger: world-model-diagnostic points here for an engineering-org documentation pass after the diagnostic
+    invoker: work-operating-model
+    trigger: work-operating-model's world-model diagnostic points here for an engineering-org documentation pass after the diagnostic
     user-facing: false
 ---
 
