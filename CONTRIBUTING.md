@@ -53,7 +53,7 @@ Without it the pwsh tests fail with `You must install or update .NET`. See
 Git hooks, then runs a quick test to prove the setup works:
 
 ```bash
-uv sync --frozen --extra dev && npm ci --ignore-scripts && npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts && uv run --frozen lefthook install --reset-hooks-path && uv run --frozen lefthook check-install && git config blame.ignoreRevsFile .git-blame-ignore-revs && uv run --frozen pytest tests/test_workspace_limits.py -q
+uv sync --frozen --extra dev && uv sync --frozen --project scripts/ci/anti_slop_rules && npm ci --ignore-scripts && npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts && uv run --frozen lefthook install --reset-hooks-path && uv run --frozen lefthook check-install && git config blame.ignoreRevsFile .git-blame-ignore-revs && uv run --frozen pytest tests/test_workspace_limits.py -q
 ```
 
 It covers steps 4, 5, 7, and 8 below. Step 6 (Git configuration) stays manual.
@@ -72,7 +72,7 @@ this. The always-on `.claude/rules/` files load in every mode.
 1. Fork the repository
 2. Clone your fork locally
 3. **Install Python 3.14.x, UV, and Node.js LTS with npm** (see Prerequisites above)
-4. **Set up Python environment**: `uv sync --frozen --extra dev` (creates `.venv` from `uv.lock` without re-resolving it). The isolated SlopCodeBench analyzer builds its own venv under `~/.cache/ai-agents` on first scan, never inside the checkout. This matches the locked environments the quality gates use. On managed containers, `scripts/bootstrap-vm.sh` runs the root environment setup automatically.
+4. **Set up Python environment**: `uv sync --frozen --extra dev` (creates `.venv` from `uv.lock` without re-resolving it) and `uv sync --frozen --project scripts/ci/anti_slop_rules` for the isolated SlopCodeBench analyzer. This matches the locked environments the quality gates use. On managed containers, `scripts/bootstrap-vm.sh` runs the root environment setup automatically.
 5. **Install locked Node tools**: `npm ci --ignore-scripts` and `npm ci --prefix scripts/ci/anti_slop_ts --ignore-scripts`. These install jscpd and the TypeScript anti-slop linter without lifecycle scripts. Tests and pre-PR validation require them.
 6. Configure Git for cross-platform development (see [Git Configuration](#git-configuration) below)
 7. Install Git hooks: `uv run --frozen lefthook install --reset-hooks-path`, then verify with `uv run --frozen lefthook check-install`

@@ -1,7 +1,5 @@
 """Exercise the published Python anti-slop catalog and its blocking adapter."""
 
-import os
-import sys
 from pathlib import Path
 from subprocess import run
 
@@ -124,40 +122,3 @@ def test_ast_grep_inline_directives_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(anti_slop_python.ScanError, match="Inline ast-grep ignore directive"):
         anti_slop_python.scan(tmp_path, ["one.py"])
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in uv is a shebang script")
-def test_scb_venv_is_created_outside_the_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The scb-check venv must not land under scripts/, where walkers read it."""
-    fake_bin = tmp_path / "bin"
-    fake_bin.mkdir()
-    record = tmp_path / "uv-env.txt"
-    fake_uv = fake_bin / "uv"
-    fake_uv.write_text(
-        "#!/usr/bin/env python3\n"
-        "import os, pathlib\n"
-        "venv = os.environ.get('UV_PROJECT_ENVIRONMENT', '')\n"
-        f"pathlib.Path({record.as_posix()!r}).write_text(venv)\n"
-        "print('{\"rule\": 0}')\n",
-        encoding="utf-8",
-    )
-    fake_uv.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.delenv("UV_PROJECT_ENVIRONMENT", raising=False)
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-
-    anti_slop_python.scan(tmp_path, [])
-
-    used = record.read_text(encoding="utf-8")
-    prefix = str(tmp_path / "cache" / "ai-agents" / "anti-slop-rules-venv-")
-    if not used.startswith(prefix):
-        pytest.fail(f"uv must run with a venv under {prefix}*, got {used!r}")
-
-
-def test_scb_venv_ignores_a_relative_cache_home(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("XDG_CACHE_HOME", ".cache")
-    venv = anti_slop_python.scb_environment_path()
-    if not venv.is_absolute() or anti_slop_python.SCB_PROJECT in venv.parents:
-        pytest.fail(f"a relative XDG_CACHE_HOME must not place the venv at {venv}")
