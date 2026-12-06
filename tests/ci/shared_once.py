@@ -1,9 +1,9 @@
 """Compute one expensive value once per xdist run and share it across workers.
 
-Not named `test_*.py`, so pytest never collects it. Used by
-test_validation_scripts_are_reachable.py, whose reference graph parses about
-1300 sources: 6 s plain and 18 s or more under a coverage tracer, repeated in
-every worker at once (issue #6239).
+Not named `test_*.py`, so pytest never collects it. Built for
+test_validation_scripts_are_reachable.py (issue #6239), which no longer calls it:
+that module now builds its reference graph in one test (issue #8055), because
+workers that wait for a shared value still bill the wait to a test.
 
 The first worker takes an exclusive lock file and writes the result; the others
 poll for it. A worker that waits past the deadline (for example behind a

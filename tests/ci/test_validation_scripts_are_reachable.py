@@ -45,10 +45,10 @@ import functools
 import re
 from collections.abc import Iterable
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
-from tests.ci.shared_once import compute_once
 from tests.ci.test_ci_scripts_are_wired import _live_run_blocks, _strip_commented_lines
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -606,22 +606,262 @@ def _compute_reachable() -> frozenset[str]:
 
 @functools.lru_cache(maxsize=1)
 def _reachable() -> frozenset[str]:
-    """Transitive closure of the entry points, shared across xdist workers."""
-    return compute_once("reachable-scripts", _compute_reachable)
+    """Transitive closure of the entry points, built once per process."""
+    return _compute_reachable()
 
 
-@pytest.mark.parametrize("script", _guarded_scripts(), ids=lambda p: p.name)
-def test_validation_script_is_reachable_from_something_that_runs(script: Path) -> None:
-    rel = script.relative_to(_REPO_ROOT).as_posix()
-    if rel in _NO_CALLER:
-        pytest.skip(_NO_CALLER[rel])
-    assert rel in _reachable(), (
-        f"{rel} is not reachable from any workflow step, git hook, skill, or eval runner, "
-        f"directly or through anything they call. A script nothing runs is not "
-        f"a guard, and its own tests stay green while it protects nothing "
-        f"(issue #3329). Wire it, delete it, or add it to _NO_CALLER with a "
-        f"reason."
+class _RealTree(NamedTuple):
+    """The reference graph and the reachable set of the checked-out repository."""
+
+    graph: dict[str, frozenset[str]]
+    reachable: frozenset[str]
+
+
+def _check_the_graph_covers_more_than_one_file(tree: _RealTree) -> None:
+    assert len(tree.graph) > 1, "the probe is not walking the tree"
+
+
+def _check_the_graph_reaches_files_that_are_not_guarded_scripts(tree: _RealTree) -> None:
+    """Edges must cover ordinary modules, or the closure stops at one hop.
+
+    An earlier version of `_reference_graph` pointed edges only at
+    guarded scripts. That still resolved a workflow-to-guarded chain,
+    but silently broke on `entry.py -> ordinary.py -> guarded.py`:
+    nothing ever put `ordinary.py` on the stack, so `guarded.py` looked
+    unreachable. Reaching at least one non-guarded file is the
+    observable difference between the two models.
+    """
+    guarded = {p.relative_to(_REPO_ROOT).as_posix() for p in _guarded_scripts()}
+    reached = {t for targets in tree.graph.values() for t in targets}
+    assert reached - guarded, (
+        "every graph edge lands on a guarded script, so the closure cannot "
+        "cross an ordinary module and multi-hop chains read as unreachable"
     )
+
+
+def _check_a_multi_hop_chain_through_ordinary_modules_resolves(tree: _RealTree) -> None:
+    """The graph must contain chains deeper than one hop.
+
+    This checks the precondition the closure walk depends on, not the
+    walk itself: if every source sat one edge from an entry point, a
+    non-transitive `_reachable` would look correct and the guard would
+    pass for the wrong reason.
+    """
+    depth = {rel: 0 for rel in _entry_points()}
+    stack = list(depth)
+    while stack:
+        current = stack.pop()
+        for target in tree.graph.get(current, ()):
+            if target not in depth:
+                depth[target] = depth[current] + 1
+                stack.append(target)
+    assert max(depth.values(), default=0) >= 2, (
+        "no source is more than one hop from an entry point, which means "
+        "the closure is not actually transitive"
+    )
+
+
+def _check_a_known_aggregated_script_is_reachable(tree: _RealTree) -> None:
+    """pre_pr.py fans out to most of scripts/validation and runs from a hook.
+
+    Anchoring on it means a regression that breaks aggregator-following
+    shows up as a named failure rather than as 40 per-script ones.
+    """
+    assert "scripts/validation/pre_pr.py" in tree.reachable
+
+
+def _check_a_script_that_exists_nowhere_is_not_reachable(tree: _RealTree) -> None:
+    assert "scripts/validation/definitely_not_a_real_script.py" not in tree.reachable
+
+
+def _check_a_module_invoked_with_dash_m_is_reachable(tree: _RealTree) -> None:
+    """passive-context-budget.yml uses `python3 -m`, not a file path.
+
+    This is the concrete case the path-only probe missed on its first run.
+    """
+    assert "scripts/validation/passive_context_budget.py" in tree.reachable
+
+
+def _check_a_library_reached_only_through_a_dash_m_entry_point_is_reachable(
+    tree: _RealTree,
+) -> None:
+    """token_budget.py has exactly one importer, and it is that module."""
+    assert "scripts/validation/token_budget.py" in tree.reachable
+
+
+def _check_the_testmon_plugin_is_reachable_through_the_hook_policy_flag(tree: _RealTree) -> None:
+    assert "scripts/validation/testmon_scoped_sync.py" in tree.reachable
+
+
+def _check_no_caller_entries_are_still_unreachable(tree: _RealTree) -> None:
+    """A newly wired script must leave the allowlist before it can regress."""
+    reachable_exemptions = sorted(set(_NO_CALLER) & tree.reachable)
+    assert not reachable_exemptions, (
+        f"_NO_CALLER entries are now reachable: {reachable_exemptions}. Remove "
+        "their exemptions so a future caller regression fails this guard."
+    )
+
+
+_PROBE_CHECKS = (
+    ("the graph covers more than one file", _check_the_graph_covers_more_than_one_file),
+    (
+        "the graph reaches files that are not guarded scripts",
+        _check_the_graph_reaches_files_that_are_not_guarded_scripts,
+    ),
+    (
+        "a multi-hop chain through ordinary modules resolves",
+        _check_a_multi_hop_chain_through_ordinary_modules_resolves,
+    ),
+    ("a known aggregated script is reachable", _check_a_known_aggregated_script_is_reachable),
+    (
+        "a script that exists nowhere is not reachable",
+        _check_a_script_that_exists_nowhere_is_not_reachable,
+    ),
+    (
+        "a module invoked with dash m is reachable",
+        _check_a_module_invoked_with_dash_m_is_reachable,
+    ),
+    (
+        "a library reached only through a dash m entry point is reachable",
+        _check_a_library_reached_only_through_a_dash_m_entry_point_is_reachable,
+    ),
+    (
+        "the testmon plugin is reachable through the hook policy flag",
+        _check_the_testmon_plugin_is_reachable_through_the_hook_policy_flag,
+    ),
+    (
+        "no allowlist entry is reachable any more",
+        _check_no_caller_entries_are_still_unreachable,
+    ),
+)
+
+
+def test_the_real_tree_is_reachable(subtests: pytest.Subtests) -> None:
+    """Every guarded script has a caller, and the probe that says so works (issue #8055).
+
+    One test, so one reference-graph build per run. The earlier shape was one
+    parametrized test per script plus ten checks that each needed the graph.
+    xdist gave them to up to four workers, each paying the 12 s build inside a
+    test, so the module cost workers x build seconds: 46 s at `-n 4` locally and
+    124 s on a loaded CI runner, against a 43 s median. Subtests keep each
+    script and each probe check reported by name.
+    """
+    tree = _RealTree(_reference_graph(), _reachable())
+    for label, check in _PROBE_CHECKS:
+        with subtests.test(label):
+            check(tree)
+    for script in _guarded_scripts():
+        rel = script.relative_to(_REPO_ROOT).as_posix()
+        with subtests.test("the script is reachable from something that runs", script=script.name):
+            if rel in _NO_CALLER:
+                pytest.skip(_NO_CALLER[rel])
+            assert rel in tree.reachable, (
+                f"{rel} is not reachable from any workflow step, git hook, skill, or eval "
+                f"runner, directly or through anything they call. A script nothing runs is "
+                f"not a guard, and its own tests stay green while it protects nothing "
+                f"(issue #3329). Wire it, delete it, or add it to _NO_CALLER with a "
+                f"reason."
+            )
+
+
+_REAL_TREE_CACHES = (
+    _source_paths,
+    _source_index,
+    _source_paths_by_name,
+    _reference_graph,
+    _entry_points,
+    _reachable,
+)
+
+
+def _clear_real_tree_caches() -> None:
+    for cached in _REAL_TREE_CACHES:
+        cached.cache_clear()
+
+
+def test_the_real_tree_accessors_share_one_graph_build(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Repeated reads of the graph and the reachable set build the graph once (issue #8055).
+
+    Two real sources stand in for the repository, so this test does not pay the
+    12 s build. A build resolves the imports of each source once, so the count of
+    those calls is the number of builds times the number of sources. It is a
+    count, not a clock.
+    """
+    sources = tuple(p for p in _python_sources() if p.is_file())[:2]
+    resolved: list[str] = []
+    real_imported_modules = _imported_modules
+
+    def counting_imported_modules(tree: ast.AST, caller: str) -> set[str]:
+        resolved.append(caller)
+        return real_imported_modules(tree, caller)
+
+    module = "tests.ci.test_validation_scripts_are_reachable"
+    monkeypatch.setattr(f"{module}._python_sources", lambda: sources)
+    monkeypatch.setattr(f"{module}._imported_modules", counting_imported_modules)
+    _clear_real_tree_caches()
+    try:
+        _reference_graph()
+        _reachable()
+        _reference_graph()
+        _reachable()
+    finally:
+        _clear_real_tree_caches()
+    if len(resolved) != len(sources):
+        pytest.fail(
+            f"{len(resolved)} import resolutions for {len(sources)} sources over four reads: "
+            "the reference graph was built more than once"
+        )
+
+
+_REAL_TREE_ACCESSORS = frozenset({"_reference_graph", "_reachable"})
+
+# Tests allowed to name a real-tree accessor: the one test that builds the real
+# graph, and the tests that swap in a tiny tree before they read it.
+_TESTS_THAT_MAY_READ_THE_GRAPH = frozenset(
+    {
+        "test_the_real_tree_is_reachable",
+        "test_the_real_tree_accessors_share_one_graph_build",
+        "test_a_python_source_that_vanishes_mid_walk_is_skipped",
+        "test_an_unreadable_python_source_still_fails_hard",
+    }
+)
+
+
+def _tests_that_name_a_real_tree_accessor(source: str) -> set[str]:
+    """Find the test functions in ``source`` that mention a real-tree accessor.
+
+    Returns:
+        The names of those test functions.
+    """
+    return {
+        node.name
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.name.startswith("test_")
+        and any(
+            isinstance(inner, ast.Name) and inner.id in _REAL_TREE_ACCESSORS
+            for inner in ast.walk(node)
+        )
+    }
+
+
+def test_only_one_test_builds_the_real_graph() -> None:
+    """A second test that needs the real graph brings back workers x build seconds (issue #8055).
+
+    xdist can run each such test on a different worker, and each worker would
+    build the graph inside its test. Fold a new real-tree check into
+    `_PROBE_CHECKS` instead.
+    """
+    named = _tests_that_name_a_real_tree_accessor(Path(__file__).read_text(encoding="utf-8"))
+    extra = sorted(named - _TESTS_THAT_MAY_READ_THE_GRAPH)
+    if extra:
+        pytest.fail(f"tests that read the real graph outside the one allowed test: {extra}")
+
+
+def test_a_second_real_graph_test_is_caught() -> None:
+    source = "def test_a():\n    _reachable()\n\ndef test_b():\n    pass\n"
+    if _tests_that_name_a_real_tree_accessor(source) != {"test_a"}:
+        pytest.fail("the guard did not flag a test that reads the real graph")
 
 
 def test_every_no_caller_entry_carries_a_reason() -> None:
@@ -637,15 +877,6 @@ def test_every_no_caller_entry_still_exists() -> None:
     assert not stale, (
         f"_NO_CALLER names scripts that no longer exist: {stale}. Remove them, "
         f"or the list stops describing the repository."
-    )
-
-
-def test_no_caller_entries_are_still_unreachable() -> None:
-    """A newly wired script must leave the allowlist before it can regress."""
-    reachable_exemptions = sorted(set(_NO_CALLER) & _reachable())
-    assert not reachable_exemptions, (
-        f"_NO_CALLER entries are now reachable: {reachable_exemptions}. Remove "
-        "their exemptions so a future caller regression fails this guard."
     )
 
 
@@ -671,9 +902,6 @@ class TestTheReachabilityProbeWorks:
             "no script is named by any workflow, hook, or skill, so every "
             "reachability assertion is vacuous"
         )
-
-    def test_the_graph_covers_more_than_one_file(self) -> None:
-        assert len(_reference_graph()) > 1, "the probe is not walking the tree"
 
     def test_a_python_source_that_vanishes_mid_walk_is_skipped(
         self,
@@ -763,72 +991,9 @@ class TestTheReachabilityProbeWorks:
         tree = ast.parse("# import ghost_module\nx = 1")
         assert _imported_modules(tree, "entry.py") == set()
 
-    def test_a_known_aggregated_script_is_reachable(self) -> None:
-        """pre_pr.py fans out to most of scripts/validation and runs from a hook.
-
-        Anchoring on it means a regression that breaks aggregator-following
-        shows up here as a named failure rather than as 40 parametrized ones.
-        """
-        assert "scripts/validation/pre_pr.py" in _reachable()
-
-    def test_a_script_that_exists_nowhere_is_not_reachable(self) -> None:
-        assert "scripts/validation/definitely_not_a_real_script.py" not in _reachable()
-
     def test_the_dotted_module_spelling_is_recognized(self) -> None:
         assert _module_path("scripts/validation/x.py") == "scripts.validation.x"
         assert _module_path("build/scripts/y.py") == "build.scripts.y"
-
-    def test_a_module_invoked_with_dash_m_is_reachable(self) -> None:
-        """passive-context-budget.yml uses `python3 -m`, not a file path.
-
-        This is the concrete case the path-only probe missed on its first run.
-        """
-        assert "scripts/validation/passive_context_budget.py" in _reachable()
-
-    def test_a_library_reached_only_through_a_dash_m_entry_point_is_reachable(
-        self,
-    ) -> None:
-        """token_budget.py has exactly one importer, and it is that module."""
-        assert "scripts/validation/token_budget.py" in _reachable()
-
-    def test_the_graph_reaches_files_that_are_not_guarded_scripts(self) -> None:
-        """Edges must cover ordinary modules, or the closure stops at one hop.
-
-        An earlier version of `_reference_graph` pointed edges only at
-        guarded scripts. That still resolved a workflow-to-guarded chain,
-        but silently broke on `entry.py -> ordinary.py -> guarded.py`:
-        nothing ever put `ordinary.py` on the stack, so `guarded.py` looked
-        unreachable. Reaching at least one non-guarded file is the
-        observable difference between the two models.
-        """
-        guarded = {p.relative_to(_REPO_ROOT).as_posix() for p in _guarded_scripts()}
-        reached = {t for targets in _reference_graph().values() for t in targets}
-        assert reached - guarded, (
-            "every graph edge lands on a guarded script, so the closure cannot "
-            "cross an ordinary module and multi-hop chains read as unreachable"
-        )
-
-    def test_a_multi_hop_chain_through_ordinary_modules_resolves(self) -> None:
-        """The graph must contain chains deeper than one hop.
-
-        This checks the precondition the closure walk depends on, not the
-        walk itself: if every source sat one edge from an entry point, a
-        non-transitive `_reachable` would look correct and the guard would
-        pass for the wrong reason.
-        """
-        graph = _reference_graph()
-        depth = {rel: 0 for rel in _entry_points()}
-        stack = list(depth)
-        while stack:
-            current = stack.pop()
-            for target in graph.get(current, ()):
-                if target not in depth:
-                    depth[target] = depth[current] + 1
-                    stack.append(target)
-        assert max(depth.values(), default=0) >= 2, (
-            "no source is more than one hop from an entry point, which means "
-            "the closure is not actually transitive"
-        )
 
 
 class TestExecutionStringLiterals:
@@ -1153,6 +1318,3 @@ class TestPytestPluginFlags:
     def test_a_flag_for_an_unknown_module_adds_no_edge(self) -> None:
         source = 'FLAGS = ("-pthird_party.plugin",)\n'
         assert _plugin_flag_edges(source, "scripts/a.py", self._INDEX) == set()
-
-    def test_the_testmon_plugin_is_reachable_through_the_hook_policy_flag(self) -> None:
-        assert "scripts/validation/testmon_scoped_sync.py" in _reachable()
