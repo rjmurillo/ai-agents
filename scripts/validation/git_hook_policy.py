@@ -31,7 +31,7 @@ from datetime import UTC, datetime, timedelta
 from fnmatch import fnmatch
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
-from typing import NamedTuple, TextIO, cast
+from typing import AnyStr, NamedTuple, TextIO, cast
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = _PROJECT_ROOT / "scripts" / "validation"
@@ -1063,11 +1063,11 @@ def _run_command_bytes(
             _killpg_safe(proc.pid)
         else:
             proc.kill()
-        stdout_raw, stderr_raw = proc.communicate()
-        stdout = _timeout_bytes(error.stdout) or stdout_raw
+        stdout_raw, stderr_raw, held = _drain_bytes_after_kill(proc)
+        stdout = stdout_raw or _timeout_bytes(error.stdout)
         stderr = _append_timeout_bytes(
-            _timeout_bytes(error.stderr) or stderr_raw,
-            _timeout_message(command, timeout_seconds).encode(),
+            stderr_raw or _timeout_bytes(error.stderr),
+            (_timeout_message(command, timeout_seconds) + _held_note(command, held=held)).encode(),
         )
         return subprocess.CompletedProcess(command, 3, stdout, stderr)
     except BaseException:
@@ -1075,7 +1075,7 @@ def _run_command_bytes(
             _killpg_safe(proc.pid)
         else:
             proc.kill()
-        proc.communicate()
+        _drain_bytes_after_kill(proc)
         raise
 
 
@@ -9678,7 +9678,31 @@ def _held_note(args: Sequence[str], *, held: bool) -> str:
 
 
 def _drain_after_kill(proc: subprocess.Popen[str]) -> tuple[str, str, bool]:
+    """Text-mode drain for ``_run_command`` (issue #8046); see ``_drain_pipes``.
+
+    Returns:
+        ``(stdout, stderr, pipes_held)`` as text.
+    """
+    return _drain_pipes(proc, _timeout_text)
+
+
+def _drain_bytes_after_kill(proc: subprocess.Popen[bytes]) -> tuple[bytes, bytes, bool]:
+    """Byte-mode drain for ``_run_command_bytes`` (issue #8052); see ``_drain_pipes``.
+
+    Returns:
+        ``(stdout, stderr, pipes_held)`` as bytes.
+    """
+    return _drain_pipes(proc, _timeout_bytes)
+
+
+def _drain_pipes(
+    proc: subprocess.Popen[AnyStr], decode: Callable[[bytes | str | None], AnyStr]
+) -> tuple[AnyStr, AnyStr, bool]:
     """Read what is left on the pipes of a killed child, with a deadline.
+
+    ``decode`` turns the partial output a ``TimeoutExpired`` carries (bytes, str,
+    or ``None``) into the stream type of ``proc``. The text and the byte drain
+    differ only in that argument, so the bound lives in one place.
 
     This continues the ``communicate`` the timeout interrupted, so on POSIX the
     result holds everything the child wrote, including what the first read took.
@@ -9693,7 +9717,7 @@ def _drain_after_kill(proc: subprocess.Popen[str]) -> tuple[str, str, bool]:
 
     On Windows CPython's reader
     threads own the pipes and a timed-out read carries no partial output, so a
-    held pipe returns empty text there; the call still returns (the threads are
+    held pipe returns empty output there; the call still returns (the threads are
     daemons) and the hook does not hang.
 
     Returns:
@@ -9712,7 +9736,7 @@ def _drain_after_kill(proc: subprocess.Popen[str]) -> tuple[str, str, bool]:
                     with suppress(OSError, ValueError):
                         pipe.close()
         proc.poll()
-        return _timeout_text(expired.stdout), _timeout_text(expired.stderr), True
+        return decode(expired.stdout), decode(expired.stderr), True
     return stdout, stderr, False
 
 
