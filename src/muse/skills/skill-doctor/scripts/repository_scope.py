@@ -72,26 +72,24 @@ class RepositoryScope:
     branches: set[str] = field(default_factory=set)
     checkout_parents: set[Path] = field(default_factory=set)
     reftable: list[Path] = field(default_factory=list)
-    # Sets and a list that mirror ``included`` and ``rejected``, so ``add``, ``reject`` and
-    # ``paths`` never walk those lists. Change the lists only through ``add`` and ``reject``.
-    _included_paths: set[Path] = field(init=False, default_factory=set, repr=False)
-    _rejected_paths: set[Path] = field(init=False, default_factory=set, repr=False)
-    _path_list: list[Path] = field(init=False, default_factory=list, repr=False)
+    # Sets that mirror ``included`` and ``rejected`` so ``add`` and ``reject`` look a path up
+    # without a walk. Change the lists only through ``add`` and ``reject``. ``add`` still scans
+    # ``rejected`` once, and only when it adds a path that was rejected before.
+    _included_paths: set[Path] = field(init=False, default_factory=set, repr=False, compare=False)
+    _rejected_paths: set[Path] = field(init=False, default_factory=set, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        self._path_list = [root.path for root in self.included]
-        self._included_paths = set(self._path_list)
+        self._included_paths = {root.path for root in self.included}
         self._rejected_paths = {item.path for item in self.rejected}
 
     @property
     def paths(self) -> list[Path]:
-        return list(self._path_list)
+        return [root.path for root in self.included]
 
     def add(self, root: ScopeRoot) -> None:
         if root.path not in self._included_paths:
             self.included.append(root)
             self._included_paths.add(root.path)
-            self._path_list.append(root.path)
             if root.path in self._rejected_paths:
                 self.rejected = [item for item in self.rejected if item.path != root.path]
                 self._rejected_paths.discard(root.path)

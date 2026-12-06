@@ -5,7 +5,9 @@ a result. Work inside one C call, such as a system call or a scan of a list, is 
 instruction: a slowdown hidden there is not seen. Each bound has a control that fails it.
 The synthetic repositories and the workload come from ``test_scope_scaling``.
 
-``RepositoryScope.add`` and ``reject`` are linear in the roots they hold. ``matches`` is
+``RepositoryScope.add`` and ``reject`` are linear in the roots they hold, apart from one scan
+of ``rejected`` when ``add`` takes a path that was rejected before; the bounds here use roots
+that never overlap. ``matches`` is
 linear in the checkouts for one session and linear in the sessions for one checkout count, so
 a whole run costs sessions times checkouts. That product is the shape of the work: the
 matching tests the session cwd against each root. The bounds below guard each axis alone.
@@ -36,7 +38,7 @@ from tests.step_mutants import mutant_of
 _SCRIPTS = Path(repository_scope.__file__).parent
 # Twice the checkouts is twice the steps as shipped, and four times when every selected
 # checkout expands its common directory again. Measured on 8 and 16 checkouts: 2.00 times as
-# shipped, 3.98 times for ``ref_scope``. Linear code measures 2.00 and n log n about 2.25.
+# shipped, 3.99 times for ``ref_scope``. The bound sits 10 percent over linear growth (2.00).
 _CHECKOUT_GROWTH = 2.2
 # Twice the sessions is twice the steps. Measured on 12 and 24 sessions: 1.77 times as
 # shipped, 3.46 times when every session counts all the sessions again. The sizes are small
@@ -44,32 +46,39 @@ _CHECKOUT_GROWTH = 2.2
 _SESSION_GROWTH = 2.2
 _SESSION_COUNTS = (12, 24)
 # ``add`` and ``reject`` on synthetic roots that need no Git: twice the roots, twice the steps.
-# Measured on 250 and 500 roots: 2.00 times as shipped, 3.81 to 3.94 times for each mutant.
+# Measured on 250 and 500 roots: 2.00 times as shipped, 3.82 to 3.95 times for each mutant.
 _BUILD_GROWTH = 2.2
 _ROOT_COUNTS = (250, 500)
 # ``matches`` on one scope: twice the checkouts for one workload, or twice the sessions for one
 # checkout count. Measured: 1.86 times for 12 and 24 checkouts, 2.00 times for 24 and 48
-# sessions as shipped; 3.70 and 2.42 times for the two mutants.
+# sessions as shipped; 3.70 and 2.41 times for the two mutants.
 _MATCH_GROWTH = 2.2
 _MATCH_CHECKOUTS = (12, 24)
 _MATCH_SESSIONS = (24, 48)
-# Both counts divide by the checkouts and by three, so every checkout gets the same share of
-# sessions at each size and a session costs the same at every size.
+# Both counts divide by the checkouts and by three. One session in three is outside, and the
+# rest go to two in three of the checkouts, the same share at each size, so a session costs the
+# same at every size.
 _SESSIONS_FOR_CHECKOUTS = 48
 _CHECKOUTS_FOR_SESSIONS = 12
 
 
+@pytest.fixture(autouse=True)
+def _fresh_cwd_cache() -> Iterator[None]:
+    clear_cwd_resolution_cache()
+    yield
+    clear_cwd_resolution_cache()  # leave no resolved cwd behind for a later test
+
+
 def _steps(run: Callable[[], object]) -> int:
     """Bytecode instructions the skill's scripts execute during ``run()``."""
-    count = steps_in(run, _SCRIPTS)
-    assert count > 0, "the meter counted nothing inside the skill's scripts"
-    return count
+    return steps_in(run, _SCRIPTS)
 
 
 def _assert_growth(steps: tuple[int, int], bound: float, message: str) -> None:
     """Fail when the second step count exceeds ``bound`` times the first."""
     small, large = steps
-    assert large <= bound * small, (
+    # A count of zero means the meter saw none of the skill's scripts, so no bound is checked.
+    assert 0 < large <= bound * small, (
         f"{message}: {small} steps, then {large} steps, over the {bound} times bound"
     )
 
@@ -154,15 +163,8 @@ _OUTSIDE_ONE_IN = 3
 _Sessions = Sequence[Mapping[str, Mapping[str, object]]]
 
 
-@pytest.fixture(autouse=True)
-def _fresh_cwd_cache() -> Iterator[None]:
-    clear_cwd_resolution_cache()
-    yield
-    clear_cwd_resolution_cache()  # leave no resolved cwd behind for a later test
-
-
 def _scope_of(
-    scope_class: type[RepositoryScope], base: Path, checkouts: int, rejected: int = 0
+    scope_class: Callable[[], RepositoryScope], base: Path, checkouts: int, rejected: int = 0
 ) -> RepositoryScope:
     # Rejects first, then adds, the way a scan meets both.
     scope = scope_class()
@@ -174,7 +176,7 @@ def _scope_of(
 
 
 def _matching_sessions(base: Path, checkouts: int, count: int) -> _Sessions:
-    # Each session has its own cwd, spread over every checkout, one in three outside them.
+    # Each session has its own cwd: one in three outside, the rest in two in three checkouts.
     sessions = []
     for index in range(count):
         outside = index % _OUTSIDE_ONE_IN == _OUTSIDE_ONE_IN - 1
@@ -188,7 +190,9 @@ def _match_all(scope: RepositoryScope, sessions: _Sessions) -> None:
     deque((scope.matches("copilot", item["meta"]) for item in sessions), maxlen=0)
 
 
-def _cold_match_steps(scope_class: type[RepositoryScope], base: Path, size: tuple[int, int]) -> int:
+def _cold_match_steps(
+    scope_class: Callable[[], RepositoryScope], base: Path, size: tuple[int, int]
+) -> int:
     # Steps to match ``size`` (checkouts, sessions) from a cold cwd cache, as a run does.
     checkouts, session_count = size
     clear_cwd_resolution_cache()
@@ -196,13 +200,15 @@ def _cold_match_steps(scope_class: type[RepositoryScope], base: Path, size: tupl
     return _steps(partial(_match_all, scope, _matching_sessions(base, checkouts, session_count)))
 
 
-def _assert_build_steps_double(scope_class: type[RepositoryScope], base: Path) -> None:
+def _assert_build_steps_double(scope_class: Callable[[], RepositoryScope], base: Path) -> None:
     steps = tuple(_steps(partial(_scope_of, scope_class, base, n, n)) for n in _ROOT_COUNTS)
     few, many = _ROOT_COUNTS
     _assert_growth(steps, _BUILD_GROWTH, f"scope building is not linear for {few} and {many} roots")
 
 
-def _assert_match_steps_double(scope_class: type[RepositoryScope], base: Path, axis: str) -> None:
+def _assert_match_steps_double(
+    scope_class: Callable[[], RepositoryScope], base: Path, axis: str
+) -> None:
     """Check ``matches`` over all sessions when ``axis`` (checkouts or sessions) doubles."""
     if axis == "checkouts":
         sizes = [(count, _SESSIONS_FOR_CHECKOUTS) for count in _MATCH_CHECKOUTS]
@@ -212,9 +218,8 @@ def _assert_match_steps_double(scope_class: type[RepositoryScope], base: Path, a
     _assert_growth(steps, _MATCH_GROWTH, f"matching is not linear in the {axis}, which doubled")
 
 
-def _mutant(old: str, new: str) -> type:
-    mutant = mutant_of(repository_scope, "RepositoryScope", old, new)
-    return mutant if isinstance(mutant, type) else RepositoryScope
+def _mutant(old: str, new: str) -> Callable[[], RepositoryScope]:
+    return mutant_of(repository_scope, "RepositoryScope", old, new)
 
 
 def test_adding_and_rejecting_roots_take_steps_in_proportion_to_the_roots(tmp_path):
@@ -266,26 +271,43 @@ def test_matching_steps_double_when_the_sessions_double(tmp_path):
     _assert_match_steps_double(RepositoryScope, tmp_path, "sessions")
 
 
-def test_the_checkout_match_bound_fails_when_each_session_tests_every_checkout_per_checkout(
-    tmp_path,
-):
-    """Negative control: matching that repeats its whole scan once per checkout."""
-    mutant = _mutant(
+_EVERY_PATH_PER_CHECKOUT = (
+    "admitted = sum(\n"
+    "    1 for _ in self.paths if copilot_session_matches_repos(meta, self.paths)\n"
+    ") > 0"
+)
+_WALK_FENCE_PER_CHECKOUT = (
+    "self._fenced[key] = self._deepest_is_rejected(cwd) "
+    "if sum(1 for _ in self._fenced for _ in self.included) >= 0 else False"
+)
+_MATCH_MUTANTS = {
+    "checkouts": (
         "admitted = copilot_session_matches_repos(meta, self.paths)",
-        "admitted = sum(\n"
-        "    1 for _ in self.paths if copilot_session_matches_repos(meta, self.paths)\n"
-        ") > 0",
-    )
-    with pytest.raises(AssertionError, match="matching is not linear in the checkouts"):
-        _assert_match_steps_double(mutant, tmp_path, "checkouts")
+        _EVERY_PATH_PER_CHECKOUT,
+    ),
+    "sessions": ("self._fenced[key] = self._deepest_is_rejected(cwd)", _WALK_FENCE_PER_CHECKOUT),
+}
 
 
-def test_the_session_match_bound_fails_when_each_session_reads_every_earlier_one(tmp_path):
-    """Negative control: each miss walks the fence cache once per checkout, so it grows."""
-    mutant = _mutant(
-        "self._fenced[key] = self._deepest_is_rejected(cwd)",
-        "self._fenced[key] = self._deepest_is_rejected(cwd) "
-        "if sum(1 for _ in self._fenced for _ in self._path_list) >= 0 else False",
-    )
-    with pytest.raises(AssertionError, match="matching is not linear in the sessions"):
-        _assert_match_steps_double(mutant, tmp_path, "sessions")
+def _answers(scope_class: Callable[[], RepositoryScope], base: Path) -> list[bool]:
+    scope = _scope_of(scope_class, base, 6, 2)
+    scope.reject(base / "checkout-1" / "inner", "synthetic")
+    sessions = _matching_sessions(base, 6, 12)
+    return [scope.matches("copilot", {**item["meta"]}) for item in sessions]
+
+
+def test_the_match_mutants_give_the_same_answers_as_the_shipped_class(tmp_path):
+    """The match controls change the cost and not the answer, or they would prove nothing."""
+    expected = _answers(RepositoryScope, tmp_path)
+    answers = [_answers(_mutant(*pair), tmp_path) for pair in _MATCH_MUTANTS.values()]
+    assert all([True in expected, *(found == expected for found in answers)])
+
+
+# The checkout control runs at 3.70 times and the session control at 2.41 times, so the session
+# control clears the 2.2 bound by 0.21 only; if linear work grows heavier, it fails as
+# "DID NOT RAISE" and not silently.
+@pytest.mark.parametrize("axis", sorted(_MATCH_MUTANTS))
+def test_the_match_bound_fails_when_the_quadratic_shape_comes_back(axis, tmp_path):
+    """Negative control: the same check, on matching with one quadratic cost put in."""
+    with pytest.raises(AssertionError, match=f"matching is not linear in the {axis}"):
+        _assert_match_steps_double(_mutant(*_MATCH_MUTANTS[axis]), tmp_path, axis)
