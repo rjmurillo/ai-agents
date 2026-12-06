@@ -7,7 +7,9 @@ materialized base use this file's pinned ruleset and the same file scope.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -70,10 +72,37 @@ def _tool(name: str) -> str:
     return candidate
 
 
+def scb_environment_path() -> Path:
+    """Return the venv directory for the scb-check project, outside the tree.
+
+    ``uv run --project`` otherwise creates ``anti_slop_rules/.venv`` inside the
+    checkout. Every walker over ``scripts/`` then reads that venv's third-party
+    packages as repository code, which red-lines the subprocess encoding guard
+    whenever a scan ran earlier in the same job.
+
+    The directory name carries a digest of ``uv.lock``, so a branch with a
+    different lock never reuses or races another branch's environment. A
+    relative ``XDG_CACHE_HOME`` is ignored, as the XDG spec says, because uv
+    runs with ``cwd`` inside the checkout.
+
+    Returns:
+        A directory under an absolute ``XDG_CACHE_HOME``, else ``~/.cache``.
+    """
+    cache_home = os.environ.get("XDG_CACHE_HOME", "")
+    base = Path(cache_home) if Path(cache_home).is_absolute() else Path.home() / ".cache"
+    digest = hashlib.sha256((SCB_PROJECT / "uv.lock").read_bytes()).hexdigest()[:12]
+    return base / "ai-agents" / f"anti-slop-rules-venv-{digest}"
+
+
 def _run(
-    command: list[str], root: Path, *, input_text: str | None = None
+    command: list[str],
+    root: Path,
+    *,
+    input_text: str | None = None,
+    extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = git_environment()
+    env.update(extra_env or {})
     env.pop("GH_TOKEN", None)
     env.pop("GITHUB_TOKEN", None)
     try:
@@ -159,6 +188,10 @@ def _scb_counts(root: Path, paths: list[str]) -> dict[str, int]:
         ],
         root,
         input_text=json.dumps(chunk(paths)),
+        extra_env={
+            "UV_PROJECT_ENVIRONMENT": os.environ.get("UV_PROJECT_ENVIRONMENT")
+            or str(scb_environment_path())
+        },
     )
     if result.returncode:
         raise ScanError(f"scb-check adapter failed: {result.stderr}")
