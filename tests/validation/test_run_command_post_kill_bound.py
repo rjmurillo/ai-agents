@@ -1,23 +1,22 @@
-"""Tests for the post-kill drain bound in ``_run_command`` (issue #8046).
+"""Tests for the post-kill drain bound in ``_run_command`` and ``_run_command_bytes``.
 
-``_run_command`` kills the child's process group on timeout, then reads the
+Issue #8046 covers ``_run_command``. Issue #8052 covers the byte-mode sibling, which
+shares the drain core. Both kill the child's process group on timeout, then read the
 pipes to EOF. ``_killpg_safe`` signals only the group of the direct child. A
-descendant that called ``setsid`` left that group, kept the stdout and stderr
-pipes open, and made the unbounded ``communicate()`` after the kill wait for an
-EOF that never came, so the pre-push hook hung after it had already reported a
-timeout.
+descendant that called ``setsid`` left that group and kept the stdout and stderr
+pipes open. The unbounded ``communicate()`` after the kill then waited for an EOF
+that never came, so the pre-push hook hung after it had reported a timeout.
 
-Both post-kill reads (the ``TimeoutExpired`` branch and the ``BaseException``
-branch) must carry a deadline. On expiry the timeout branch returns exit 3 with
-the output it has.
+Both post-kill reads (the ``TimeoutExpired`` and ``BaseException`` branches) must carry
+a deadline. On expiry the timeout branch returns exit 3 with the output it has.
 
-Each test starts a real child that forks a real ``setsid`` grandchild holding
-the inherited pipes. Two kinds of proof are used, and neither counts seconds:
+Each test starts a real child that forks a real ``setsid`` grandchild holding the
+inherited pipes. Two kinds of proof are used, and neither counts seconds:
 
-- A recorded call: the wrapper around ``communicate`` records the ``timeout``
-  keyword of every call, so the test reads the bound from the call itself.
-- A hang guard: the call runs on a daemon thread and the test checks that the
-  thread finished. Old code never finishes, so it fails the check.
+- A recorded call: the wrapper around ``communicate`` records the ``timeout`` keyword
+  of every call, so the test reads the bound from the call itself.
+- A hang guard: the call runs on a daemon thread and the test checks that the thread
+  finished. Old code never finishes, so it fails the check.
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ import signal
 import sys
 import threading
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, AnyStr
 from unittest import mock
 
 import pytest
@@ -45,6 +44,7 @@ from scripts.validation import git_hook_policy as policy
 # The private helpers are read by name, so the lint ratchet counts no private import.
 _drain_after_kill = vars(policy)["_drain_after_kill"]
 _run_command = vars(policy)["_run_command"]
+_run_command_bytes = vars(policy)["_run_command_bytes"]
 _timed_out = vars(policy)["_timed_out"]
 
 pytestmark = pytest.mark.skipif(
@@ -183,8 +183,10 @@ def _timeouts(recorders: list[mock.Mock]) -> list[float | None]:
 
 
 def _run_on_daemon_thread(
-    call: Callable[[], policy.subprocess.CompletedProcess[str]],
-) -> tuple[threading.Event, list[policy.subprocess.CompletedProcess[str]], list[KeyboardInterrupt]]:
+    call: Callable[[], policy.subprocess.CompletedProcess[AnyStr]],
+) -> tuple[
+    threading.Event, list[policy.subprocess.CompletedProcess[AnyStr]], list[KeyboardInterrupt]
+]:
     """Run ``call`` on a daemon thread so a hang cannot hold the test run.
 
     Returns:
@@ -192,7 +194,7 @@ def _run_on_daemon_thread(
         raised), and the interrupts it raised.
     """
     done = threading.Event()
-    results: list[policy.subprocess.CompletedProcess[str]] = []
+    results: list[policy.subprocess.CompletedProcess[AnyStr]] = []
     interrupts: list[KeyboardInterrupt] = []
 
     def target() -> None:
@@ -343,3 +345,156 @@ def test_the_drained_output_wins_over_the_partial_the_first_read_took(
         pytest.fail(f"exit {result.returncode}: not the timeout result")
     if result.stdout != "head\nlate\n":
         pytest.fail(f"stdout was {result.stdout!r}, not the drained text")
+
+
+def _spy_on_communicate(
+    monkeypatch: pytest.MonkeyPatch,
+    timeouts: list[float | None],
+    started: list[policy.subprocess.Popen[bytes]],
+    *,
+    interrupt: bool,
+    partial: bytes | None = None,
+) -> None:
+    """Replace ``Popen.communicate``: the first call waits for "ready", then raises.
+
+    ``_run_command_bytes`` has no ``on_start`` hook. The leader prints "ready" once the
+    grandchild holds the pipes. The first call then raises ``TimeoutExpired`` (output
+    ``partial``) or ``KeyboardInterrupt`` at once. Later calls reach the real
+    ``communicate``. Each call's ``timeout`` keyword is recorded.
+    """
+    real_communicate = policy.subprocess.Popen.communicate
+
+    def communicate(
+        proc: policy.subprocess.Popen[bytes], *, timeout: float | None = None
+    ) -> tuple[bytes, bytes]:
+        timeouts.append(timeout)
+        if len(timeouts) > 1:
+            return real_communicate(proc, timeout=timeout)
+        if proc.stdout is None:
+            pytest.fail("the child has no stdout pipe")
+        line = proc.stdout.readline()
+        if line != b"ready\n":
+            os.killpg(proc.pid, signal.SIGKILL)
+            pytest.fail(f"leader did not report ready, read {line!r}")
+        started.append(proc)
+        if interrupt:
+            raise KeyboardInterrupt
+        raise policy.subprocess.TimeoutExpired(proc.args, timeout or 0, output=partial)
+
+    monkeypatch.setattr(policy.subprocess.Popen, "communicate", communicate)
+
+
+def test_bytes_timeout_branch_returns_exit_3_when_a_setsid_grandchild_holds_the_pipes(
+    tmp_path: Path,
+    grandchild_pid_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Byte mode, timeout, then a drain that cannot finish: exit 3 with the output so far."""
+    monkeypatch.setattr(policy, "POST_KILL_DRAIN_SECONDS", INJECTED_DRAIN_BOUND)
+    timeouts: list[float | None] = []
+    started: list[policy.subprocess.Popen[bytes]] = []
+    _spy_on_communicate(monkeypatch, timeouts, started, interrupt=False)
+
+    done, results, interrupts = _run_on_daemon_thread(
+        lambda: _run_command_bytes(
+            [sys.executable, "-c", _CHILD_SCRIPT, str(grandchild_pid_file)],
+            tmp_path,
+            timeout_seconds=TIMEOUT_SECONDS,
+        )
+    )
+
+    if not done.wait(HANG_GUARD_SECONDS):
+        pytest.fail(
+            "_run_command_bytes did not return: the post-kill communicate() waits on a "
+            "pipe a setsid grandchild still holds"
+        )
+    if not results:
+        pytest.fail(f"_run_command_bytes raised {interrupts!r} instead of returning")
+    result = results[0]
+    if result.returncode != EXIT_TIMEOUT or policy.TIMEOUT_MARKER.encode() not in result.stderr:
+        pytest.fail(f"exit {result.returncode}, stderr {result.stderr!r}: not the timeout result")
+    if b"partial-err" not in result.stderr:
+        pytest.fail(f"the output the child had written is gone: {result.stderr!r}")
+    if policy.PIPES_HELD_MARKER.encode() not in result.stderr:
+        pytest.fail(f"no pipes-held note in {result.stderr!r}")
+    if timeouts != [TIMEOUT_SECONDS, INJECTED_DRAIN_BOUND]:
+        pytest.fail(f"communicate timeouts were {timeouts}")
+    leader = started[0]
+    if leader.stdout is None or leader.stderr is None:
+        pytest.fail("the leader lost a pipe object")
+    if not (leader.stdout.closed and leader.stderr.closed):
+        pytest.fail("the parent side of a pipe is still open after the drain gave up")
+
+
+def test_bytes_interrupt_branch_re_raises_when_a_setsid_grandchild_holds_the_pipes(
+    tmp_path: Path,
+    grandchild_pid_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Byte mode, interrupt, then a drain that cannot finish: the interrupt still escapes."""
+    monkeypatch.setattr(policy, "POST_KILL_DRAIN_SECONDS", INJECTED_DRAIN_BOUND)
+    timeouts: list[float | None] = []
+    _spy_on_communicate(monkeypatch, timeouts, [], interrupt=True)
+
+    done, results, interrupts = _run_on_daemon_thread(
+        lambda: _run_command_bytes(
+            [sys.executable, "-c", _CHILD_SCRIPT, str(grandchild_pid_file)],
+            tmp_path,
+            timeout_seconds=UNREACHED_TIMEOUT_SECONDS,
+        )
+    )
+
+    if not done.wait(HANG_GUARD_SECONDS):
+        pytest.fail(
+            "_run_command_bytes did not re-raise: the post-kill communicate() waits on a "
+            "pipe a setsid grandchild still holds"
+        )
+    if not interrupts:
+        pytest.fail(f"the interrupt did not escape; the call returned {results!r}")
+    if timeouts != [UNREACHED_TIMEOUT_SECONDS, INJECTED_DRAIN_BOUND]:
+        pytest.fail(f"communicate timeouts were {timeouts}")
+
+
+def test_bytes_drain_that_finishes_adds_no_pipe_note_and_uses_the_default_bound(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Control, byte mode: no grandchild, so the drain reaches EOF and adds no pipe note."""
+    timeouts: list[float | None] = []
+    _spy_on_communicate(monkeypatch, timeouts, [], interrupt=False)
+
+    result = _run_command_bytes(
+        [sys.executable, "-c", _LONE_CHILD_SCRIPT], tmp_path, timeout_seconds=TIMEOUT_SECONDS
+    )
+
+    if result.returncode != EXIT_TIMEOUT or policy.TIMEOUT_MARKER.encode() not in result.stderr:
+        pytest.fail(f"exit {result.returncode}, stderr {result.stderr!r}: not the timeout result")
+    if b"err\n" not in result.stderr:
+        pytest.fail(f"the output the child had written is gone: {result.stderr!r}")
+    if policy.PIPES_HELD_MARKER.encode() in result.stderr:
+        pytest.fail(f"a drain that finished still reported held pipes: {result.stderr!r}")
+    if timeouts != [TIMEOUT_SECONDS, policy.POST_KILL_DRAIN_SECONDS]:
+        pytest.fail(f"communicate timeouts were {timeouts}")
+
+
+def test_bytes_drained_output_wins_over_the_partial_the_first_read_took(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Byte mode: the drain replaces the first partial. The wrapper adds a late line."""
+    drain_bytes = vars(policy)["_drain_bytes_after_kill"]
+
+    def drain_with_late_line(proc: policy.subprocess.Popen[bytes]) -> tuple[bytes, bytes, bool]:
+        stdout, stderr, held = drain_bytes(proc)
+        return stdout + b"late\n", stderr, held
+
+    _spy_on_communicate(monkeypatch, [], [], interrupt=False, partial=b"first-partial\n")
+    with mock.patch.object(policy, "_drain_bytes_after_kill", drain_with_late_line):
+        result = _run_command_bytes(
+            [sys.executable, "-c", _LONE_CHILD_SCRIPT], tmp_path, timeout_seconds=TIMEOUT_SECONDS
+        )
+
+    if result.returncode != EXIT_TIMEOUT:
+        pytest.fail(f"exit {result.returncode}: not the timeout result")
+    if result.stdout != b"late\n":
+        pytest.fail(f"stdout was {result.stdout!r}, not the drained bytes")
