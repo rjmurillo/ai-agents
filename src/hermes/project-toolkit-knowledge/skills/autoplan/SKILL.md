@@ -207,8 +207,8 @@ itself (Precedence step 6): a request naming `/autoplan` drops that
 self-reference and resolves the rest of the request instead.
 
 Specialists this step reaches with no table row: `business-strategy` (a
-business model or competitive strategy), `world-model-diagnostic` (an agent's
-failing assumptions), and `dx-review` (developer friction in a CLI, API, or
+business model or competitive strategy), `work-operating-model` (a world-model
+diagnostic of an agent's failing assumptions), and `dx-review` (developer friction in a CLI, API, or
 onboarding flow).
 
 ### Phase 2c: Resolver ambiguity from a home-repo run
