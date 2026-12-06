@@ -563,7 +563,7 @@ class TestCiSinkWrappers:
     # the whole call, because the cost sits inside the regex. Shipped it takes 0.0314 to 0.0317 s
     # of CPU (3 runs). With the lookbehind removed from the assignment pattern it took 0.228 s,
     # which this 5 s bound does not fail, and a bound under 0.228 s would leave 7 times headroom,
-    # below the 30 times needed to tighten it, so it stays (2026-12-06). A loaded runner can
+    # below the 30 times I use before tightening it, so it stays (2026-12-06). A loaded runner can
     # fail this with correct code.
     def test_credential_assignment_scanner_avoids_quadratic_scaling(self):
         line = "ordinary_name = ordinary_value\n"
@@ -598,6 +598,16 @@ class TestCiSinkWrappers:
         assert result.text == f'{{"{key}":"***","timeout":30}}'
         assert result.reasons == ("credential-assignment",)
 
+    # Clock kept: one regex search over 64 KiB. No count sees it: the meter counts 519 steps
+    # for the whole call on four of these inputs, because the cost sits inside the regex.
+    # Shipped CPU: 0.036 s for the backslash, 0.106 to 0.116 s for the three plain
+    # separators, 0.193 to 0.209 s for the three escaped ones. With the lookbehind removed
+    # from the assignment pattern, the plain and escaped inputs ran past 5 s where a 5 s
+    # alarm stopped them (the backslash took 0.144 s). With the lookbehind removed from the
+    # backslash run, the backslash input ran past 5 s and the rest took 0.056 to 0.167 s
+    # (2026-12-06). The 5 s bound leaves 24 times headroom over the slowest shipped input,
+    # below the 30 times I use before tightening it, so it stays. A loaded runner can fail this
+    # with correct code.
     @pytest.mark.parametrize(
         "separator",
         ["-", "_", " ", r"\u0020", r"\u002d", r"\u005f", "\\"],
@@ -610,18 +620,6 @@ class TestCiSinkWrappers:
         elapsed = time.process_time() - started
 
         assert result.text == value
-        # Clock kept: one regex search over 64 KiB. No count sees it: the meter counts 519 steps
-        # for the whole call on four of these inputs, because the cost sits inside the regex.
-        # Shipped CPU: 0.036 s for the backslash, 0.106 to 0.116 s for the three plain
-        # separators, 0.193 to 0.209 s for the three escaped ones. With the lookbehind removed
-        # from the assignment pattern, the plain and escaped inputs ran past 5 s where a 5 s
-        # alarm stopped them (the backslash took 0.144 s). With the lookbehind removed from the
-        # backslash run, the backslash input ran past 5 s and the rest took 0.056 to 0.167 s
-        # (2026-12-06). The 5 s bound leaves 24 times headroom over the slowest shipped input,
-        # below the 30 times needed to tighten it, so it stays. A loaded runner can fail this
-        # with correct code.
-        # Pre-push runs share CPU across parallel jobs. This matches the sibling
-        # hostile-input budget while still rejecting a superlinear 64 KiB scan.
         assert elapsed < 5, f"{elapsed:.3f} s CPU, bound 5 s, on separator {separator!r}"
 
     def test_credential_assignments_preserve_trailing_structured_fields(self):

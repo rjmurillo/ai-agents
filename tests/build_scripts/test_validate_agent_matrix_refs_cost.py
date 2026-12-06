@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
-from tests.step_meter import assert_growth, steps_in
+from tests.growth_meter import assert_growth
+from tests.step_meter import steps_in
 from tests.step_mutants import mutant_of
 
 if TYPE_CHECKING:

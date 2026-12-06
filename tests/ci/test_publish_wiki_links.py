@@ -371,7 +371,7 @@ def test_unbalanced_brackets_leave_unpaired_closers_out() -> None:
 # DEST_RE `[^)\s]+` nested the same way each ran past 5 s on at least one of the six lines
 # below, where a 5 s alarm stopped them. Dropping the `^` of REF_LINK_RE took at most 0.318 s,
 # which the bound below does not fail. The bound stays at 5 s: shipped leaves 16 times headroom,
-# under the 30 times needed to tighten it. A loaded runner can fail this with correct code.
+# under the 30 times I use before tightening it. A loaded runner can fail this with correct code.
 @pytest.mark.parametrize(
     "line",
     [

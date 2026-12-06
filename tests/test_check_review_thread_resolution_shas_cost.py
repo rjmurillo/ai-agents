@@ -16,7 +16,8 @@ import pytest
 from markdown_it import MarkdownIt
 from markdown_it.rules_inline import backticks
 
-from tests.step_meter import assert_growth, steps_in
+from tests.growth_meter import assert_growth
+from tests.step_meter import steps_in
 from tests.step_mutants import mutant_of
 
 if TYPE_CHECKING:
@@ -36,6 +37,8 @@ _ROOTS = (Path(str(markdown_it.__file__)).parent, _SCRIPTS_DIR)
 # 54.0 then 42.7 as shipped (0.79 times), 579 then 1,130 with the cache ignored (1.95 times).
 _WIDTHS = (40, 80)
 _RATE_GROWTH = 1.5
+# The line sits in markdown-it-py 4.3.0 (pyproject.toml allows 4.2.0 and up). A release that moves
+# it makes mutant_of fail and name the string, so point this constant at the new line.
 _CACHE_GUARD = "if state.backticks.get(opener_length, -1) >= pos:"
 
 

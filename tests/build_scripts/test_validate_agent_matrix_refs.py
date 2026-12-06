@@ -601,10 +601,10 @@ class TestAliasAmplification:
             previous = name
         return "---\n" + "\n".join(rows) + "\ndescription: bomb\n---\n\n# Doc\n"
 
-    def test_a_merge_key_chain_is_refused(self, tmp_path):
-        """The payload that cost 21.67 seconds must now be refused.
+    def test_a_merge_key_chain_reports_no_agent(self, tmp_path):
+        """The payload that cost 21.67 seconds reports no agent.
 
-        The verdict is checked here. The cost is bounded in
+        The verdict alone cannot tell a refusal from an expansion. The cost is bounded in
         ``test_validate_agent_matrix_refs_cost.py``, which counts steps instead
         of reading a clock, so a loaded runner cannot fail it.
         """
