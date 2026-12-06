@@ -23,11 +23,10 @@ if TYPE_CHECKING:
 # A step count does not tell the shipped loop from one that slices: both run once per wrapper,
 # 3,270 then 6,520 steps for 250 then 500 wrappers as shipped, and 3,770 then 7,520 for the
 # slicing mutant. The copies show in peak memory, which a loaded runner cannot change: 1,334
-# bytes as shipped whatever the length (80,006 and 160,006 characters) once the check call before
-# the measure has warmed the caches (a cold first call reads 1,590, and a warm one outside pytest
-# 1,462), and 161,416 then
-# 321,416 bytes with the loop slicing (2026-12-06). The old 2 s bound did not fail the mutant
-# either: it took 1.749 s of CPU at 200,000 wrappers against 0.046 s as shipped.
+# bytes as shipped whatever the length (80,006 and 160,006 characters; the same in every run,
+# outside pytest and under it), and 161,416 then 321,416 bytes with the loop slicing
+# (2026-12-06). The old 2 s bound did not fail the mutant either: it took 1.749 s of CPU at
+# 200,000 wrappers against 0.046 s as shipped.
 _WRAPPER_RUN = "a=1 " * 20_000 + "pytest"
 _COPY_LIMIT = len(_WRAPPER_RUN) // 2
 
