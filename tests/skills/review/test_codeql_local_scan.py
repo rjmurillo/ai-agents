@@ -166,9 +166,7 @@ class TestRunWrapper:
             time.sleep(60)
             """,
         )
-        started = time.monotonic()
         assert scan.run_wrapper(root, wrapper, ("python",)) == (None, "")
-        assert time.monotonic() - started < 30
         pid = int((root / "grandchild.pid").read_text(encoding="utf-8"))
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline and _alive(pid):

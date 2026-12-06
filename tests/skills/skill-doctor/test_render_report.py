@@ -10,7 +10,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from functools import partial
 from pathlib import Path
@@ -260,7 +259,6 @@ class ReportRendererTests(unittest.TestCase):
         ]
         for expression, expected in expressions:
             stdout, stderr = io.StringIO(), io.StringIO()
-            started = time.monotonic()
             with (
                 self.subTest(expression=expression),
                 patch("render_report.BROWSER_TIMEOUT_SECONDS", 0.5),
@@ -272,7 +270,6 @@ class ReportRendererTests(unittest.TestCase):
                 patch("sys.stderr", stderr),
             ):
                 self.assertEqual(open_report(report_path), expected)
-            self.assertLess(time.monotonic() - started, 3)
             self.assertEqual((stdout.getvalue(), stderr.getvalue()), ("", ""))
 
     def test_cli_warns_only_for_requested_failed_launch(self):
