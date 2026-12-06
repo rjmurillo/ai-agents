@@ -11,14 +11,18 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.require_support import require
 from tests.skills.fold_contract_support import frontmatter_description, read_text
 
+# Any value a test checks.
+_Value = Any
 
-def _verify(condition: bool, message: str = "requirement failed") -> None:
+
+def _verify(condition: _Value, message: str = "requirement failed") -> None:
     """Fail the test with message unless condition is truthy.
 
     Args:
