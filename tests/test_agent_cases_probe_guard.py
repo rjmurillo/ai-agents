@@ -193,3 +193,49 @@ def test_a_partial_agent_pass_still_stores_its_aggregate(
     code = _paid(tmp_path, monkeypatch, result, probe=False)
     if code != run.EXIT_OK or not _stored(tmp_path):
         pytest.fail(f"exit {code}; a partial --agent pass must keep its aggregate")
+
+
+def test_an_agent_with_no_case_refuses_an_empty_probe(tmp_path: Path) -> None:
+    """With no case to compare, an empty result would match an empty set and pass."""
+    result = {**_result(tmp_path / "traces"), "cases": []}
+    reason = run.probes.probe_refusal(_repo(tmp_path), result, "orphan")
+    if reason != "has no case of orphan to compare":
+        pytest.fail(f"reason {reason!r}; an agent with no case must refuse the probe")
+
+
+@pytest.mark.parametrize(
+    "arms",
+    [{"with": []}, {}, None, {"with": "run"}],
+    ids=["empty-with", "no-with", "no-arms", "with-not-a-list"],
+)
+def test_a_probe_case_with_no_with_arm_run_gets_no_aggregate(
+    tmp_path: Path, arms: dict[str, list[str] | str] | None
+) -> None:
+    """A case that is present but has no with-arm run was not scored, so the probe is refused."""
+    result = _result(tmp_path / "traces")
+    result["cases"][0]["arms"] = arms
+    reason = run.probes.probe_refusal(_repo(tmp_path), result, "qa")
+    if reason != "has 1 cases with no with-arm run":
+        pytest.fail(f"reason {reason!r}; a case with arms={arms!r} must be refused")
+
+
+@pytest.mark.parametrize("text", [None, "{"], ids=["missing", "bad-json"])
+def test_a_probe_pass_with_an_unusable_result_file_stores_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None
+) -> None:
+    """The paid path: a host that writes no result, or bad JSON, exits 3 with no aggregate."""
+    monkeypatch.setattr(run, "REPO", _repo(tmp_path))
+    monkeypatch.setattr(run, "owner_read_refusal", lambda *_args, **_kwargs: "")
+    runner = _load("skills_run_probe_guard_unusable", "evals/skills/run.py")
+
+    def fake_host(_cmd: list[str], out: Path, _label: str) -> tuple[SimpleNamespace, None]:
+        if text is not None:
+            (out / "result.json").write_text(text, encoding="utf-8")
+        return SimpleNamespace(returncode=0, stdout="", stderr=""), None
+
+    monkeypatch.setattr(runner, "_run_host", fake_host)
+    monkeypatch.setattr(run, "_skills_run", lambda: runner)
+    argv = [a for a in _argv(tmp_path, "--agent", "qa", "--probe") if a != "--dry-run"]
+    code = run.main(argv)
+    if code != run.EXIT_EXTERNAL or _stored(tmp_path):
+        pytest.fail(f"exit {code}; an unusable probe result file must store nothing")
