@@ -134,12 +134,21 @@ def test_a_detached_head_at_a_missing_object_exits_3(tmp_path, capsys):
 
 
 def test_run_git_flags_a_timeout(tmp_path, monkeypatch):
+    """The timeout is injected: no real git runs, so no race decides the result."""
     repo = seeded_repo(tmp_path / "repo")
-    monkeypatch.setattr(adr_git, "GIT_TIMEOUT_SECONDS", 0.0001)
+    monkeypatch.setattr(adr_git, "GIT_TIMEOUT_SECONDS", 7)
+    seen = {}
+
+    def expire(command, **kwargs):
+        seen["timeout"] = kwargs["timeout"]
+        raise adr_git.subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    monkeypatch.setattr(adr_git.subprocess, "run", expire)
 
     with pytest.raises(adr_git.GitError) as raised:
         adr_git.run_git(repo, ["log"])
 
+    assert seen == {"timeout": 7}
     assert raised.value.timed_out is True and raised.value.returncode is None
 
 

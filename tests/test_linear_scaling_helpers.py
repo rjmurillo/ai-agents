@@ -77,3 +77,43 @@ def test_prepare_runs_once_per_scale_and_the_workload_once_per_repeat() -> None:
         ("run", helpers.SMALL_SCALE),
         ("run", helpers.LARGE_SCALE),
     ]
+
+
+def test_a_clock_replaces_the_cpu_timer_and_is_the_only_measure() -> None:
+    """The clock sees each workload once per repeat; the CPU timer is never read."""
+    seen: list[Callable[[], None]] = []
+    costs = {helpers.SMALL_SCALE: 10.0, helpers.LARGE_SCALE: 1000.0}
+    order: list[int] = []
+
+    def prepare(scale: int) -> Callable[[], None]:
+        def run() -> None:
+            order.append(scale)
+
+        return run
+
+    def clock(workload: Callable[[], None]) -> float:
+        seen.append(workload)
+        workload()
+        return costs[order[-1]]
+
+    with pytest.raises(
+        AssertionError, match=r"counted grew 100\.0x for 4x the input \(10 to 1000\)"
+    ):
+        helpers.assert_linear_growth(prepare, repeats=2, label="counted", clock=clock)
+
+    assert len(seen) == 4
+    assert order == [helpers.SMALL_SCALE, helpers.LARGE_SCALE] * 2
+
+
+def test_a_clock_with_linear_growth_passes() -> None:
+    costs = {helpers.SMALL_SCALE: 5000.0, helpers.LARGE_SCALE: 20000.0}
+    scale_of: dict[int, int] = {}
+
+    def prepare(scale: int) -> Callable[[], None]:
+        def run() -> None:
+            pass
+
+        scale_of[id(run)] = scale
+        return run
+
+    helpers.assert_linear_growth(prepare, repeats=1, clock=lambda run: costs[scale_of[id(run)]])

@@ -42,27 +42,38 @@ def _seconds(workload: Callable[[], None]) -> float:
 
 
 def assert_linear_growth(
-    prepare: Callable[[int], Callable[[], None]], *, repeats: int = 3, label: str = ""
+    prepare: Callable[[int], Callable[[], None]],
+    *,
+    repeats: int = 3,
+    label: str = "",
+    clock: Callable[[Callable[[], None]], float] | None = None,
 ) -> None:
     """Fail when the large input takes more than `GROWTH_CAP` times the small one.
 
     Each size runs `repeats` times, interleaved, and the best time counts, so one
     disturbed run does not decide the result.
 
+    `clock` replaces the CPU timer: it takes one workload, runs it, and returns its
+    cost. A negative control passes a step count (`tests/step_meter.py`) so a loaded
+    runner cannot move the result. A count is far above `NOISE_FLOOR_SECONDS`, so the
+    floor never applies to it.
+
     Raises:
         AssertionError: The large input took more than `GROWTH_CAP` times the small one.
     """
+    measure = clock or _seconds
     small_workload = prepare(SMALL_SCALE)
     large_workload = prepare(LARGE_SCALE)
     small = large = float("inf")
     for _ in range(repeats):
-        small = min(small, _seconds(small_workload))
-        large = min(large, _seconds(large_workload))
+        small = min(small, measure(small_workload))
+        large = min(large, measure(large_workload))
     allowed = max(small, NOISE_FLOOR_SECONDS) * GROWTH_CAP
     if large > allowed:
         growth = large / max(small, 1e-9)
+        span = f"{small:.4f}s to {large:.4f}s" if clock is None else f"{small:.0f} to {large:.0f}"
         message = (
             f"{label or 'workload'} grew {growth:.1f}x for {LARGE_SCALE // SMALL_SCALE}x the input"
-            f" ({small:.4f}s to {large:.4f}s); linear stays under {GROWTH_CAP:.0f}x"
+            f" ({span}); linear stays under {GROWTH_CAP:.0f}x"
         )
         raise AssertionError(message)
