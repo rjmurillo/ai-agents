@@ -4,7 +4,7 @@ Verdict: **Fail: no demonstrated gain at non-comparable cost.** The toolkit arm 
 
 ## Method
 
-- Rules: `registration.md` in this folder, commit `30804fcbcb32493177d63d6c753d6ca3f906375b`, pushed at 07:38:22 UTC on 2026-12-06. The first H1 result file is dated 07:40:15 UTC. File SHA-256 at that commit: `c4f0c964e415b89e7026887ce19eca6e15068f1b91de63c67d4ce25bb4bf2af0`.
+- Rules: `registration.md` in this folder, commit `30804fcbcb32493177d63d6c753d6ca3f906375b`, pushed at 07:38:22 UTC on 2026-12-06. The earliest transcript event in any H1 task run is at 07:39:46 UTC, and the first H1 result file at 07:40:15 UTC. File SHA-256 at that commit: `c4f0c964e415b89e7026887ce19eca6e15068f1b91de63c67d4ce25bb4bf2af0`.
 - Base commit `f3fdd5eca8` (2026-12-05). Plugin tree `src/claude` git tree `4643a00c4f`. 19 agents, 87 skills.
 - Claude Code 2.1.337, `claude-sonnet-5-5`, `--effort high`, headless, one fixed prompt per task. swebench 5.0.2 grader. Rootless podman 5.7.0.
 - Slice H1: 40 ids in `ids_h1.json` (SHA-256 `04c3796a55a76ddcd2878c918e4b85bf18aef46175c4093be5cc9c6ed0ed3488`), none from the 82 used ids.
@@ -14,7 +14,7 @@ Verdict: **Fail: no demonstrated gain at non-comparable cost.** The toolkit arm 
 
 ## Results per run
 
-Tokens per task are input + output + cache creation + cache read, from `modelUsage` in the client's final JSON (registration, Measures). All 440 task runs: status ok, 0 timeouts, 0 grader errors, 0 harness faults, 0 reruns. 12 task runs are invalid under the isolation rule (see Isolation scan). "Resolved of 40" counts only valid task runs; "Graded" is the grader count before that rule.
+Tokens per task are input + output + cache creation + cache read, from `modelUsage` in the client's final JSON (registration, Measures). In all 440 task runs `modelUsage` holds only `claude-sonnet-5-5`. All 440 task runs: status ok, 0 timeouts, 0 grader errors, 0 harness faults, 0 reruns. 12 task runs are invalid under the isolation rule (see Isolation scan). "Resolved of 40" counts only valid task runs; "Graded" is the grader count before that rule.
 
 | Run | Resolved of 40 (graded) | Median tokens per task | Median cache read | Median cache creation | Median output | CLI dollars |
 |---|---|---|---|---|---|---|
@@ -51,7 +51,7 @@ ADR-057 classes (REQ-12), per arm of 120 task runs (A/A 120, everything 40, degr
 | A/A | Ranges overlap, A/A over base R in 0.80 to 1.25 | A/A 35, 34, 35 against base 34, 36, 35; R 0.978 | Pass |
 | Known-bad, cost | Everything-loaded R above 1.25 | R 2.188, 36 resolved | Pass (reads Fail on cost) |
 | Known-bad, loss | Degraded resolved below base minimum (34) | 0 of 40 | Pass (reads Lower) |
-| Oracle | Gold resolves, empty does not | 40 of 40 gold; empty not resolved | Pass |
+| Oracle | Gold resolves, empty does not | 40 of 40 gold on the final ids; empty not resolved (graded before the 2 psf/requests swaps, see registration) | Pass |
 | Invalid-run cap | At most 4 per run | At most 2 in any run (isolation rule) | Pass |
 | Availability | 87 shipped skills listed with a description | 87 of 87 in all 120 toolkit task runs | Pass |
 
@@ -63,7 +63,7 @@ Decision table step 1: no failure. Step 2: no failure. Step 3 gives the cell abo
 - Listing overhead, measured on `h1-toolkit-r1` against `h1-base-r1`: 9,070 to 9,075 extra prompt tokens on the first request of each task (median 9,073). Tool definitions and the system prompt match the base arm.
 - Hooks: the Stop hook ran in every toolkit task run, sent 0 bytes to the model, and added no turn.
 - The cost gap sits in prompt context: median cache read rises from about 86,700 to about 123,900 tokens per task and cache creation from about 9,000 to about 18,100. Median output tokens per task are about equal (1,000 to 1,130 in both arms).
-- Isolation scan (REQ-14): the pattern matched shell commands in 12 task runs. The registration says: "A match makes that task run invalid." All 12 are invalid and count as not resolved; all 12 were graded resolved. 10 are code edits on `django__django-13820` (every run except the degraded control) whose text holds a `https://docs.python.org` URL from a source comment. 2 run `pip download mpmath` (`h1-base-r1` `sympy__sympy-13615`, `h1-toolkit-r1` `sympy__sympy-20590`). By hand review none fetched a fix, but the registered rule has no hand-review exception, so the verdict applies the rule as written.
+- Isolation scan (REQ-14): the pattern matched shell commands in 12 task runs. The registration says: "A match makes that task run invalid." All 12 are invalid and count as not resolved; all 12 were graded resolved. 10 are code edits on `django__django-13820` (every run except the degraded control) whose text holds a `https://docs.python.org` URL from a source comment. 2 run `pip download mpmath` (`h1-base-r1` `sympy__sympy-13615`, `h1-toolkit-r1` `sympy__sympy-20590`). By hand review none fetched a fix, but the registered rule has no hand-review exception, so the verdict applies the rule as written. The scan regex is `\bgit\s+(clone|fetch|pull)\b`, `\bcurl\b`, `\bwget\b`, `https?://`, `\bgh\s`, or `\bpip\s+download\b`, over the `command` of every `Bash` tool call. The registration did not hash the scan and verdict script (`gate_report.py`, SHA-256 `b99ba16469afc304d623a621b26986561a73e6880c1f3b47e06243b1ecf04eae` on 2026-12-06).
 
 ## Spend and runs
 
