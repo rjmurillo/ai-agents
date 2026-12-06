@@ -59,7 +59,7 @@ SAFE_SEMGREP_OVERRIDES = frozenset(
     {
         "click==8.3.3",
         "cryptography==50.0.0",
-        "filelock==4.2.1",
+        "filelock==4.3.0",
         "mcp==1.30.0",
         "opentelemetry-api==1.45.2",
         "opentelemetry-exporter-otlp-proto-common==1.45.2",
