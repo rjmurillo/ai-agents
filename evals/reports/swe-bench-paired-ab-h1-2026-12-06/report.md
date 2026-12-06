@@ -1,6 +1,6 @@
 # Paired A/B gate on SWE-bench Verified slice H1: verdict report (2026-12-06)
 
-Verdict: **Fail: no demonstrated gain at non-comparable cost.** The toolkit arm resolved a median of 34 of 40 tasks and the base arm 35 of 40, with overlapping ranges. The toolkit arm used 1.49 times the base tokens per task. The pass covers bug-fix tasks only (REQ-17); review and PR work is not measured. Refs #7914.
+Verdict: **Fail: no demonstrated gain at non-comparable cost.** The toolkit arm resolved a median of 34 of 40 tasks and the base arm 35 of 40, with overlapping ranges. The toolkit arm used 1.49 times the base tokens per task. The pass covers bug-fix tasks only (REQ-17); review and PR work is not measured. The verdict uses the registered decision table, which drops the spec's activation clause under owner decision D8 B2. Under the unamended spec, activation of 0 of 120 gives no verdict, only this grid cell as a measurement (see Deviations). Refs #7914.
 
 ## Method
 
@@ -82,6 +82,6 @@ Decision table step 1: no failure. Step 2: no failure. Step 3 gives the cell abo
 
 - Isolation reruns: the registration does not say whether an isolation-invalid task run reruns. The scan runs after the window ("after the runs"), so no task run reran; all 12 count as not resolved.
 - Scan pattern: the registration names the scan targets (clone, fetch, download, URL, `gh`) but not the regex, and it did not hash the scan and verdict script. Both are recorded under Data only, Isolation scan.
-- Activation (D8 B2): the registration drops the activation clause of decision table step 2 as an owner decision, recorded before the runs. `SPEC-paired-ab-eval-gate.md` is not amended in this change. Under the unamended spec, activation of 0 of 120 would read "Measurement only. No verdict."
+- Activation (D8 B2): the registration drops the activation clause of decision table step 2 as an owner decision, recorded before the runs. `SPEC-paired-ab-eval-gate.md` is not amended in this change. Under the unamended spec, activation of 0 of 120 would fall in step 2: "Measurement only. The report may print R and the grid cell it would fall in. No verdict."
 
 The first version of this report (commit `c88abf7bb7`, 2026-12-06) kept the 12 isolation matches valid after a hand review. That departed from the registered rule. This version applies the rule as committed at `30804fcbcb` and recomputes pass rates, controls, the grid cell, and the verdict from the raw grade reports. Token medians, R, and dollars do not change: the registration computes tokens over all 40 task runs. The registration lists the declared deviations from the spec.
