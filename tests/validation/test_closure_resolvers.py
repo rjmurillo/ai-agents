@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -121,28 +122,39 @@ def _assert_a_plus_after_a_dollar_starts_no_token(scan: Callable[[str], list[str
     assert not found, f"a token started inside a plus run: {found}"
 
 
+# The lookbehind keeps a token from starting on a `+` that follows another `+`. A run with no
+# slash after it is the input the cost shows on: 0.0055 s of CPU shipped, and past a 6 s
+# alarm with the lookbehind removed or without `+` (2026-12-06). The old input,
+# `"+" * 190_000 + "/a"`, took 0.0003 s in all three, so it failed neither mutant.
+def test_a_plus_after_a_dollar_starts_no_token() -> None:
+    _assert_a_plus_after_a_dollar_starts_no_token(tokens_in)
+
+
+# Clock kept: no count sees the cost, which sits in one regex call (32 steps). Shipped takes
+# 0.0055 s of CPU on 190,000 plus signs, so the 5 s bound leaves 900 times headroom. A loaded
+# runner can fail this with correct code.
+def test_a_long_run_of_plus_characters_scans_in_linear_time() -> None:
+    started = time.process_time()
+    tokens_in("+" * 190_000)
+    cpu = time.process_time() - started
+
+    assert cpu < 5, f"the scan took {cpu:.3f}s of CPU on 190,000 plus signs, bound 5 s"
+
+
+@pytest.mark.parametrize(
+    "new",
+    [r"(?<![\w./~$@:-])((?:\./)?", r"((?:\./)?"],
+    ids=["lookbehind without plus", "no lookbehind"],
+)
+def test_the_plus_run_check_fails_when_the_lookbehind_is_loosened(new: str) -> None:
+    """Negative control: the same check on the shipped module with the lookbehind changed."""
+    loosened = mutant_of(closure_resolvers, "tokens_in", _LOOKBEHIND, new)
+
+    with pytest.raises(AssertionError, match="started inside a plus run"):
+        _assert_a_plus_after_a_dollar_starts_no_token(loosened)
+
+
 class TestTokens:
-    # The lookbehind keeps a token from starting on a `+` that follows another `+`. No count
-    # sees the cost, which sits in one regex call (32 steps), and the old input,
-    # `"+" * 190_000 + "/a"`, took 0.0003 s of CPU shipped and with the lookbehind either
-    # without `+` or removed, so it failed neither mutant. A run with no slash took 0.0054 s
-    # shipped and ran past a 6 s alarm in both mutants (2026-12-06). So the test pins the
-    # lookbehind by its output: both mutants start a token inside a short run.
-    def test_a_long_run_of_plus_characters_scans_in_linear_time(self) -> None:
-        _assert_a_plus_after_a_dollar_starts_no_token(tokens_in)
-
-    @pytest.mark.parametrize(
-        "new",
-        [r"(?<![\w./~$@:-])((?:\./)?", r"((?:\./)?"],
-        ids=["lookbehind without plus", "no lookbehind"],
-    )
-    def test_the_plus_run_check_fails_when_the_lookbehind_is_loosened(self, new: str) -> None:
-        """Negative control: the same check on the shipped module with the lookbehind changed."""
-        loosened = mutant_of(closure_resolvers, "tokens_in", _LOOKBEHIND, new)
-
-        with pytest.raises(AssertionError, match="started inside a plus run"):
-            _assert_a_plus_after_a_dollar_starts_no_token(loosened)
-
     def test_text_past_the_bound_is_not_scanned(self) -> None:
         text = "scripts/a.py " + "x" * 300_000 + " scripts/late.py"
 

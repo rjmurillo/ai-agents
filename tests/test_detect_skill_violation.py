@@ -30,6 +30,7 @@ from scripts.detect_skill_violation import (
     get_staged_files,
     report_violations,
 )
+from tests.growth_meter import assert_growth
 from tests.step_meter import steps_in
 from tests.step_mutants import mutant_of
 
@@ -609,11 +610,11 @@ def _assert_flat_walk(get_files: Callable[[Path], list[str]], tmp_path: Path) ->
         _tree_with_skipped_files(tmp_path / f"n{count}", count) for count in _SKIPPED_FILE_COUNTS
     ]
     small, large = (_walk_steps(get_files, tree) for tree in trees)
-    if small < 1:
-        pytest.fail("the meter counted no steps: it sees nothing")
-    assert large <= _WALK_GROWTH * small, (
-        f"{small} steps with {_SKIPPED_FILE_COUNTS[0]} skipped files, "
-        f"{large} with {_SKIPPED_FILE_COUNTS[1]}"
+    assert_growth(
+        small,
+        large,
+        _WALK_GROWTH,
+        f"steps with {_SKIPPED_FILE_COUNTS[0]} then {_SKIPPED_FILE_COUNTS[1]} skipped files",
     )
 
 
@@ -622,11 +623,12 @@ def test_full_scan_cost_does_not_grow_with_skipped_directories(
 ) -> None:
     """The walk never enters SKIP_DIRS, so its cost is flat in their size.
 
-    Regression guard for #2047 / #2010. The scan walked the whole tree,
-    including .venv and agent worktrees, and crossed the 60s pytest
-    subprocess timeout (and the 30s new_pr.py budget). A step count replaces
-    the clock: the shipped walk takes the same steps with 250 or 500 files
-    in the skipped directories, and the negative control below fails it.
+    Regression guard for #2047 / #2010, on the `os.walk` fallback only: git is stubbed
+    out, so the `git ls-files` path has no cost guard here and keeps the 60s pytest
+    subprocess timeout of `test_runs_without_error`. The scan walked the whole tree,
+    including .venv and agent worktrees. A step count replaces the clock: the shipped
+    walk takes the same steps with 250 or 500 files in the skipped directories, and
+    the negative control below fails it.
     """
     monkeypatch.setattr(subprocess, "run", _no_git)
 
@@ -642,6 +644,8 @@ def test_the_walk_bound_fails_when_skipped_directories_are_entered(
     walk, and the check sees that as cost.
     """
     monkeypatch.setattr(subprocess, "run", _no_git)
+    # The rebuilt module runs `sys.path.insert` at import, so keep the path it changes.
+    monkeypatch.setattr(sys, "path", list(sys.path))
     unpruned = mutant_of(
         detect_skill_violation,
         "get_all_files",
@@ -649,7 +653,7 @@ def test_the_walk_bound_fails_when_skipped_directories_are_entered(
         "dir_names[:] = list(dir_names)",
     )
 
-    with pytest.raises(AssertionError, match="steps with 250 skipped files"):
+    with pytest.raises(AssertionError, match="steps with 250 then 500 skipped files"):
         _assert_flat_walk(unpruned, tmp_path)
 
 
@@ -732,6 +736,7 @@ class TestGetAllFilesGitPath:
 
         def fake_run(cmd, **kwargs):
             if cmd[:3] == ["git", "-C", str(tmp_path)] and "ls-files" in cmd:
+                assert "--exclude-standard" in cmd, "the listing must skip ignored trees"
                 result = _sp.CompletedProcess(cmd, 0, stdout="tracked.md\n", stderr="")
                 return result
             raise AssertionError(f"unexpected subprocess call: {cmd}")

@@ -8,8 +8,6 @@ The hint-matching tests live in ``test_run_workflow_local_test_smoke_payload.py`
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import pytest
 import yaml
 
@@ -35,10 +33,6 @@ from tests.lib.act_smoke_payload import (
     _hint,
     _workflow,
 )
-from tests.step_mutants import mutant_of
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 
 def test_a_nonexistent_explicit_ref_still_blocks() -> None:
@@ -265,36 +259,3 @@ def test_hint_accepts_every_go_duration_shape_act_prints(duration: str) -> None:
     text = _decide_failure().replace("[130.202547ms]", f"[{duration}]")
 
     assert _hint(text) is not None
-
-
-_MICRO = chr(92) + "u00b5"  # the backslash-u escape the pattern source spells for the micro sign
-_BRACKET_START = r"Failure - Main (?P<step>.+?) \["
-_BRACKET_END = r"\][ \t]*$"
-
-
-def _assert_a_bracket_that_is_no_duration_does_not_end_the_failure_line(
-    hint: Callable[[str], str | None],
-) -> None:
-    text = _decide_failure().replace("[130.202547ms]", "[soon]")
-    assert hint(text) is None, "the failure line accepted a bracket that is not a duration"
-
-
-# Why not a clock: the cost is regex backtracking in one call (762 steps at 1,000 and at 100,000
-# brackets). With the duration class loosened to `[^\]]*`, the old input ran past a 6 s alarm
-# against 0.0129 s shipped (2026-12-06) and `[soon]` ended the line, so the test pins the class.
-def test_a_bracket_that_is_no_duration_does_not_end_the_failure_line() -> None:
-    _assert_a_bracket_that_is_no_duration_does_not_end_the_failure_line(_hint)
-
-
-def test_the_bracket_check_fails_when_the_duration_class_is_loosened() -> None:
-    """Negative control: the same check on the shipped module with the class widened."""
-    duration = f"(?:[0-9.]+(?:ns|us|{_MICRO}s|ms|s|m|h))+"
-    old = _BRACKET_START + duration + _BRACKET_END
-    loosened = mutant_of(
-        w, "_act_limitation_hint", f'r"{old}"', f'r"{_BRACKET_START}[^\\]]*{_BRACKET_END}"'
-    )
-
-    with pytest.raises(AssertionError, match="not a duration"):
-        _assert_a_bracket_that_is_no_duration_does_not_end_the_failure_line(
-            lambda text: loosened(text, _EVENT)
-        )

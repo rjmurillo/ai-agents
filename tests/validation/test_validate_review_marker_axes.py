@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.growth_meter import assert_growth
 from tests.step_meter import steps_in
 from tests.step_mutants import mutant_of
 from tests.validation._review_artifact import commit_message, marker_message
@@ -303,15 +304,11 @@ def _assert_flat_axis_steps(
     check: Callable[[tuple[str, ...], frozenset[str]], str | None],
 ) -> None:
     small, large = (_forged_steps(check, count) for count in _FORGED_SIZES)
-    if small < 1:
-        pytest.fail("the meter counted no steps: it sees nothing")
-    assert large <= _FORGED_GROWTH * small, (
-        f"{small} steps for the shorter list, {large} for the longer one"
-    )
+    assert_growth(small, large, _FORGED_GROWTH, f"steps for {_FORGED_SIZES} repeated names")
 
 
 def test_check_axes_scales_linearly_on_a_forged_long_list() -> None:
-    """A 20,000-name trailer must not stall the ship gate."""
+    """The steps for a forged list of repeated names stay flat when the list doubles."""
     _assert_flat_axis_steps(vrm.check_axes)
 
 
@@ -319,6 +316,9 @@ def test_the_axis_step_bound_fails_when_each_name_is_counted_by_a_rescan() -> No
     """Negative control: the same check with a per name rescan of the list in place of Counter.
 
     The mutant gives the same answer as the shipped function, so the check only sees its cost.
+    The mutant loops over the names in Python, so its steps grow with the list. A linear rewrite
+    that loops in Python would grow the same way and must move the bound on purpose. A rewrite
+    that stays inside one C call per distinct name is not seen here.
     """
     rescanning = mutant_of(
         vrm,
@@ -327,7 +327,7 @@ def test_the_axis_step_bound_fails_when_each_name_is_counted_by_a_rescan() -> No
         "repeated = sorted({axis for axis in axes if axes.count(axis) > 1})",
     )
 
-    with pytest.raises(AssertionError, match="steps for the shorter list"):
+    with pytest.raises(AssertionError, match=r"steps for \(250, 500\) repeated names"):
         _assert_flat_axis_steps(rescanning)
 
 

@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 
+from tests.growth_meter import assert_growth
 from tests.step_meter import steps_in
 from tests.step_mutants import mutant_of
 
@@ -1493,12 +1494,11 @@ def _assert_no_rescan_per_id(split: Callable[[list[str]], _T]) -> None:
         steps_in(functools.partial(_refuse_duplicates, split, count), _EVAL_SCRIPTS)
         for count in _DUPLICATE_ID_COUNTS
     )
-    if small < 1:
-        pytest.fail("the meter counted no steps: it sees nothing")
+    assert_growth(small, large, _DUPLICATE_STEP_GROWTH, f"steps for {_DUPLICATE_ID_COUNTS} ids")
     calls = _list_count_calls(functools.partial(_refuse_duplicates, split, _DUPLICATE_ID_COUNTS[1]))
-    flat = large <= _DUPLICATE_STEP_GROWTH * small and calls <= _MAX_LIST_COUNT_CALLS
-    assert flat, (
-        f"{small} then {large} steps for {_DUPLICATE_ID_COUNTS} ids, {calls} calls of list.count"
+    ids = _DUPLICATE_ID_COUNTS[1]
+    assert calls <= _MAX_LIST_COUNT_CALLS, (
+        f"{calls} calls of list.count for {ids} ids, limit {_MAX_LIST_COUNT_CALLS}"
     )
 
 
@@ -1542,30 +1542,37 @@ class TestDuplicateTaskIdsAreNamedWithoutRescanningTheList:
         """
         _assert_no_rescan_per_id(functools.partial(split_tasks, seed="s"))
 
-    @pytest.mark.parametrize(
-        "rescan",
-        [
+
+@pytest.mark.parametrize(
+    ("rescan", "match"),
+    [
+        (
             "duplicates = sorted({tid for tid in cleaned if cleaned.count(tid) > 1})",
+            r"\d+ calls of list\.count",
+        ),
+        (
             "duplicates = sorted({t for t in cleaned if sum(1 for o in cleaned if o == t) > 1})",
-        ],
-        ids=["list-count-per-id", "python-loop-per-id"],
+            r"steps for \(250, 500\) ids",
+        ),
+    ],
+    ids=["list-count-per-id", "python-loop-per-id"],
+)
+def test_the_rescan_bound_fails_with_the_old_quadratic_forms(rescan, match):
+    """Negative control: the same check with each rescan form put back.
+
+    Each mutant names the same duplicates as the shipped function, so the
+    check only sees its cost.
+    """
+    rescanning = mutant_of(
+        optimizer_core,
+        "split_tasks",
+        "counts = Counter(cleaned)\n"
+        "        duplicates = sorted(tid for tid, seen in counts.items() if seen > 1)",
+        rescan,
     )
-    def test_the_rescan_bound_fails_with_the_old_quadratic_forms(self, rescan):
-        """Negative control: the same check with each rescan form put back.
 
-        Each mutant names the same duplicates as the shipped function, so the
-        check only sees its cost.
-        """
-        rescanning = mutant_of(
-            optimizer_core,
-            "split_tasks",
-            "counts = Counter(cleaned)\n"
-            "        duplicates = sorted(tid for tid, seen in counts.items() if seen > 1)",
-            rescan,
-        )
-
-        with pytest.raises(AssertionError, match=r"\d+ then \d+ steps for \(250, 500\) ids"):
-            _assert_no_rescan_per_id(functools.partial(rescanning, seed="s"))
+    with pytest.raises(AssertionError, match=match):
+        _assert_no_rescan_per_id(functools.partial(rescanning, seed="s"))
 
 
 class TestPatchFingerprintRefusesTheShapesItPromisesToCatch:
