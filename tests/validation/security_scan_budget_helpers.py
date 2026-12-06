@@ -70,9 +70,7 @@ def record_deadlines(
     return seen
 
 
-# Exact budgets on a stopped clock. A clamp at 150.5 s passed the old plus or minus one second
-# window and fails the exact check, as do an ignored clamp and a clamped Claude Code session
-# (2026-12-06).
+# The time the stopped and the moving clock start from.
 NOW = 1_000_000.0
 
 
@@ -96,6 +94,9 @@ def rebuilt_policy(old: str, new: str) -> types.ModuleType:
     return module
 
 
+# Exact budgets on a stopped clock. A clamp at 150.5 s passed the old plus or minus one second
+# window and fails the exact check, as do an ignored clamp and a clamped Claude Code session
+# (2026-12-06).
 def freeze_clock(monkeypatch: pytest.MonkeyPatch, scope: types.ModuleType = policy) -> float:
     """Stop the policy module's clock, so a deadline minus the start is the exact budget.
 
@@ -121,9 +122,11 @@ def assert_one_container_budget(
     arrange(monkeypatch, ["head1", "head2", "head3"], clamp=clamp)
     seen = record_deadlines(monkeypatch)
     started = freeze_clock(monkeypatch)
-    assert policy.scan_pushed_heads(io.StringIO(), tmp_path) == 0
+    status = policy.scan_pushed_heads(io.StringIO(), tmp_path)
+    if status != 0:
+        pytest.fail(f"scan_pushed_heads returned {status}, not 0")
     if len(seen) != 3:
-        pytest.fail("all three heads should have been offered a scan")
+        pytest.fail(f"{len(seen)} heads were offered a scan, not 3")
     assert seen[0] > started, (
         f"the deadline is {seen[0]!r} against a start of {started!r}, so it "
         "is not a real future time. A deadline in the past bounds nothing and "
@@ -151,7 +154,9 @@ def assert_the_heads_share_one_deadline(
     arrange(monkeypatch, ["head1", "head2", "head3"], clamp=lambda seconds: seconds, scope=scope)
     seen = record_deadlines(monkeypatch, scope)
     tick_clock(monkeypatch, scope)
-    assert scan(io.StringIO(), tmp_path) == 0
+    status = scan(io.StringIO(), tmp_path)
+    if status != 0:
+        pytest.fail(f"the scan returned {status}, not 0")
     if len(seen) != 3:
-        pytest.fail("all three heads should have been offered a scan")
+        pytest.fail(f"{len(seen)} heads were offered a scan, not 3")
     assert len(set(seen)) == 1, f"the heads got {len(set(seen))} different deadlines: {seen}"
