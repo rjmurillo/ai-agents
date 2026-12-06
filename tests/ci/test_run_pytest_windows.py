@@ -13,6 +13,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 import tomllib
@@ -31,8 +33,8 @@ _COLLECT_BASE = [
     "addopts=--import-mode=importlib",
     "-p",
     "no:cacheprovider",
-    # A collect-only run never evaluates an assert. Rewriting the asserts of every
-    # test module is most of a cold whole-tree collect (issue #8038).
+    # A collect-only run never evaluates an assert, and rewriting every test module
+    # is most of a cold whole-tree collect (issue #8038).
     "--assert=plain",
     "--collect-only",
     "-q",
@@ -75,18 +77,22 @@ def _collect(extra: list[str], timeout: float = _COLLECT_TIMEOUT_SECONDS) -> set
     return {line.strip() for line in result.stdout.splitlines() if "::" in line}
 
 
-def test_collect_base_skips_assertion_rewriting() -> None:
-    """A collect-only run never evaluates an assert (issue #8038).
+def test_the_gate_collects_without_assertion_rewriting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The command `_collect` runs skips assertion rewriting (issue #8038).
 
-    Rewriting the asserts of every test module is most of a cold whole-tree
-    collect: 81.5 s with it, 36.5 s without it, the same 85,381 node IDs
-    (measured 2026-12-06). A split leg writes that cache for one sixth of the
-    pool, so these subprocesses start cold.
+    Measurements and cause are in the issue. The stub keeps this test from starting a
+    child process.
     """
-    if "--collect-only" not in _COLLECT_BASE:
-        pytest.fail(f"not a collect-only command: {_COLLECT_BASE!r}")
-    if "--assert=plain" not in _COLLECT_BASE:
-        pytest.fail(f"--assert=plain is missing from {_COLLECT_BASE!r}")
+    stub = Mock(return_value=SimpleNamespace(stdout="tests/test_a.py::test_one\n"))
+    monkeypatch.setattr(subprocess, "run", stub)
+
+    node_ids = _collect(["tests/test_a.py"])
+
+    command = stub.call_args.args[0]
+    if node_ids != {"tests/test_a.py::test_one"}:
+        pytest.fail(f"the stub result was not passed through: {node_ids!r}")
+    if "--assert=plain" not in command:
+        pytest.fail(f"--assert=plain is missing from {command!r}")
 
 
 def test_marked_files_returns_repo_relative_test_modules() -> None:

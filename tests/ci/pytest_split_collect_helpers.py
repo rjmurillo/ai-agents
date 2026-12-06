@@ -35,8 +35,8 @@ def collect_with_code(args: list[str]) -> tuple[list[str], int, str]:
         "no:cacheprovider",
         "-o",
         "addopts=--import-mode=importlib",
-        # A collect-only run never evaluates an assert. Rewriting the asserts of every
-        # test module is most of a cold whole-tree collect (issue #8038).
+        # A collect-only run never evaluates an assert, and rewriting every test module
+        # is most of a cold whole-tree collect (issue #8038).
         "--assert=plain",
         "--collect-only",
         "-q",
