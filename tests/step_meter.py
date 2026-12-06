@@ -9,13 +9,19 @@ beside it.
 
 The monitoring callback is process wide, so code that runs under a root in another thread
 adds to the count. Run the call on the calling thread only.
+
+It also holds the peak-memory meter (``peak_bytes``), which sees the copies a step count does
+not, and the growth assert (``assert_growth``) that both meters feed.
 """
 
 from __future__ import annotations
 
 import os
 import sys
+import tracemalloc
 from typing import TYPE_CHECKING, TypeVar
+
+import pytest
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -64,3 +70,43 @@ def steps_in(run: Callable[[], _T], *roots: Path) -> int:
         monitoring.register_callback(tool, monitoring.events.INSTRUCTION, None)
         monitoring.free_tool_id(tool)
     return count
+
+
+def peak_bytes(run: Callable[[], None]) -> int:
+    """Measure the most memory that ``run()`` holds at one time.
+
+    It starts tracemalloc only when nothing traces yet, and stops it on every path, so an outer
+    trace keeps running. Under ``-X tracemalloc`` the reset clears the outer trace's peak.
+
+    Returns:
+        The peak, in bytes, of memory that Python allocated while ``run()`` ran.
+    """
+    started_here = not tracemalloc.is_tracing()
+    try:
+        if started_here:
+            tracemalloc.start()
+        tracemalloc.reset_peak()
+        base = tracemalloc.get_traced_memory()[0]
+        run()
+        peak = tracemalloc.get_traced_memory()[1] - base
+    finally:
+        if started_here and tracemalloc.is_tracing():
+            tracemalloc.stop()
+    return peak
+
+
+def assert_growth(small: float, large: float, limit: float, label: str) -> None:
+    """Fail when ``large`` is more than ``limit`` times ``small``.
+
+    Args:
+        small: The reading at the small input.
+        large: The reading at the large input.
+        limit: The most ``large`` may be, as a multiple of ``small``.
+        label: What the readings measure, such as "steps at depth 3, 4".
+
+    Raises:
+        Failed: When ``small`` is below 1, so the meter saw nothing.
+    """
+    if small < 1:
+        pytest.fail(f"{label}: the meter read {small}, so it sees nothing")
+    assert large <= limit * small, f"{label}: {small:,.1f} then {large:,.1f}, limit {limit} times"

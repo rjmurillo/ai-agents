@@ -398,4 +398,5 @@ def test_hostile_lines_are_handled_in_bounded_time(repo: Path, line: str) -> Non
         rewrite(repo, line)
     except pw.SourceError:
         pass  # a rejected link is an acceptable answer; a stall is not
-    assert time.process_time() - started < 5.0
+    elapsed = time.process_time() - started
+    assert elapsed < 5.0, f"{elapsed:.3f} s CPU, bound 5.0 s"

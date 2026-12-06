@@ -6,12 +6,12 @@ The shipped loop advances an offset into one string and copies nothing.
 
 from __future__ import annotations
 
-import tracemalloc
 from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.failure_classifier import classifier, is_check_command
+from tests.step_meter import peak_bytes
 from tests.step_mutants import mutant_of
 
 if TYPE_CHECKING:
@@ -27,26 +27,6 @@ _WRAPPER_RUN = "a=1 " * 20_000 + "pytest"
 _COPY_LIMIT = len(_WRAPPER_RUN) // 2
 
 
-def _peak_bytes(run: Callable[[], None]) -> int:
-    """Measure the most memory that ``run()`` holds at one time.
-
-    Returns:
-        The peak, in bytes, of memory that Python allocated while ``run()`` ran.
-    """
-    started_here = not tracemalloc.is_tracing()
-    try:
-        if started_here:
-            tracemalloc.start()
-        tracemalloc.reset_peak()
-        base = tracemalloc.get_traced_memory()[0]
-        run()
-        peak = tracemalloc.get_traced_memory()[1] - base
-    finally:
-        if started_here and tracemalloc.is_tracing():
-            tracemalloc.stop()
-    return peak
-
-
 def _assert_no_text_copies(is_check: Callable[[str], bool]) -> None:
     if not is_check(_WRAPPER_RUN):
         pytest.fail("the run ends in pytest, so it is a check command; this measures another path")
@@ -54,8 +34,10 @@ def _assert_no_text_copies(is_check: Callable[[str], bool]) -> None:
     def run() -> None:
         is_check(_WRAPPER_RUN)
 
-    peak = _peak_bytes(run)
-    assert peak <= _COPY_LIMIT, f"peak memory {peak} bytes for {len(_WRAPPER_RUN)} characters"
+    peak = peak_bytes(run)
+    assert peak <= _COPY_LIMIT, (
+        f"peak memory {peak} bytes for {len(_WRAPPER_RUN)} characters, limit {_COPY_LIMIT} bytes"
+    )
 
 
 def test_a_long_wrapper_run_is_a_check_and_copies_no_text() -> None:

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
-from tests.step_meter import steps_in
+from tests.step_meter import assert_growth, steps_in
 from tests.step_mutants import mutant_of
 
 if TYPE_CHECKING:
@@ -78,11 +78,7 @@ def _chain_steps(known_agents: Callable[[Path, str], set[str]], base: Path, leve
 
 def _assert_flat_chain_steps(known_agents: Callable[[Path, str], set[str]], base: Path) -> None:
     small, large = (_chain_steps(known_agents, base, depth) for depth in _CHAIN_DEPTHS)
-    if small < 1:
-        pytest.fail("the meter counted no steps: it sees nothing")
-    assert large <= _CHAIN_GROWTH * small, (
-        f"{small} steps at depth {_CHAIN_DEPTHS[0]}, {large} at depth {_CHAIN_DEPTHS[1]}"
-    )
+    assert_growth(small, large, _CHAIN_GROWTH, f"steps at depth {_CHAIN_DEPTHS}")
 
 
 def test_a_merge_key_chain_costs_the_same_at_every_depth(tmp_path: Path) -> None:

@@ -219,8 +219,9 @@ def test_open_block_comments_strip_in_linear_time() -> None:
     started = time.process_time()
 
     stripped = mod._strip_csharp_comments(code)
+    elapsed = time.process_time() - started
 
-    assert time.process_time() - started < 2
+    assert elapsed < 2, f"{elapsed:.3f} s CPU, bound 2 s"
     assert "BlockNote" not in stripped
     assert stripped.count("/*") == 40000
     assert "Real.Go();" in stripped

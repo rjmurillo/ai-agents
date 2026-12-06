@@ -41,7 +41,10 @@ class TestClean:
         for value in ("x" * 200_000, "a://" * 50_000, "ab+.-" * 40_000):
             start = time.process_time()
             assert len(common.clean(value)) == len(value)
-            assert time.process_time() - start < 1.0
+            elapsed = time.process_time() - start
+            assert elapsed < 1.0, (
+                f"{elapsed:.3f} s CPU, bound 1.0 s, on {value[:5]!r} x {len(value)}"
+            )
 
     def test_userinfo_after_a_word_boundary_is_still_stripped(self):
         assert common.clean("see https://u:p@host/x now") == "see https://host/x now"

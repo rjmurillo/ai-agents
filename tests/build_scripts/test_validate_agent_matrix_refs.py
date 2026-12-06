@@ -601,7 +601,7 @@ class TestAliasAmplification:
             previous = name
         return "---\n" + "\n".join(rows) + "\ndescription: bomb\n---\n\n# Doc\n"
 
-    def test_a_merge_key_chain_is_rejected_quickly(self, tmp_path):
+    def test_a_merge_key_chain_is_refused(self, tmp_path):
         """The payload that cost 21.67 seconds must now be refused.
 
         The verdict is checked here. The cost is bounded in

@@ -569,12 +569,12 @@ class TestCiSinkWrappers:
         line = "ordinary_name = ordinary_value\n"
         value = (line * (32 * 1024 // len(line) + 1))[: 32 * 1024]
 
-        started = time.perf_counter()
+        started = time.process_time()
         result = redact_ci_sink(value)
-        elapsed = time.perf_counter() - started
+        elapsed = time.process_time() - started
 
         assert result.text == value
-        assert elapsed < 5
+        assert elapsed < 5, f"{elapsed:.3f} s CPU, bound 5 s"
 
     @pytest.mark.parametrize(
         "key",
@@ -605,9 +605,9 @@ class TestCiSinkWrappers:
     def test_credential_assignment_scanner_rejects_separator_redos(self, separator):
         value = f"ordinary{separator * (64 * 1024)}prose"
 
-        started = time.perf_counter()
+        started = time.process_time()
         result = redact_ci_sink(value)
-        elapsed = time.perf_counter() - started
+        elapsed = time.process_time() - started
 
         assert result.text == value
         # Clock kept: one regex search over 64 KiB. No count sees it: the meter counts 519 steps
@@ -622,7 +622,7 @@ class TestCiSinkWrappers:
         # with correct code.
         # Pre-push runs share CPU across parallel jobs. This matches the sibling
         # hostile-input budget while still rejecting a superlinear 64 KiB scan.
-        assert elapsed < 5
+        assert elapsed < 5, f"{elapsed:.3f} s CPU, bound 5 s, on separator {separator!r}"
 
     def test_credential_assignments_preserve_trailing_structured_fields(self):
         raw_json = '{"password":"secret","timeout":30}'

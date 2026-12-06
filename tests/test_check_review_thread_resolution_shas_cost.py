@@ -15,7 +15,7 @@ import pytest
 from markdown_it import MarkdownIt
 from markdown_it.rules_inline import backticks
 
-from tests.step_meter import steps_in
+from tests.step_meter import assert_growth, steps_in
 from tests.step_mutants import mutant_of
 
 if TYPE_CHECKING:
@@ -50,16 +50,13 @@ def _steps_per_character(extract_shas: Callable[[str], list[str]], widths: int) 
 
 def _assert_flat_rate(extract_shas: Callable[[str], list[str]]) -> None:
     small, large = (_steps_per_character(extract_shas, widths) for widths in _WIDTHS)
-    if small <= 0:
-        pytest.fail("the meter counted no steps: it sees nothing")
-    assert large <= _RATE_GROWTH * small, (
-        f"{small:.1f} steps per character at {_WIDTHS[0]} widths, {large:.1f} at {_WIDTHS[1]}"
-    )
+    assert_growth(small, large, _RATE_GROWTH, f"steps per character at {_WIDTHS} widths")
 
 
 def test_distinct_backtick_widths_stay_fast() -> None:
+    _assert_flat_rate(_mod.extract_shas)  # first: a regression fails here and names its cause
+
     assert _mod.extract_shas(_body(1700))[-1] == "abc1234"
-    _assert_flat_rate(_mod.extract_shas)
 
 
 def test_the_rate_bound_fails_when_the_closer_cache_is_ignored(

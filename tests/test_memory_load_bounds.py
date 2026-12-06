@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import time
-import tracemalloc
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
 import pytest
 
 from memory_enhancement import serena_integration as si
+from tests.step_meter import assert_growth, peak_bytes
 from tests.step_mutants import mutant_of
 
 if TYPE_CHECKING:
@@ -103,42 +103,18 @@ def _bomb_document(depth: int) -> str:
     return "---\n" + "\n".join(levels) + f"\ntitle: *a{depth}\n---\n\n" + _BODY
 
 
-def _peak_bytes(run: Callable[[], None]) -> int:
-    """Measure the most memory that ``run()`` holds at one time.
-
-    Returns:
-        The peak, in bytes, of memory that Python allocated while ``run()`` ran.
-    """
-    started_here = not tracemalloc.is_tracing()
-    try:
-        if started_here:
-            tracemalloc.start()
-        tracemalloc.reset_peak()
-        base = tracemalloc.get_traced_memory()[0]
-        run()
-        peak = tracemalloc.get_traced_memory()[1] - base
-    finally:
-        if started_here and tracemalloc.is_tracing():
-            tracemalloc.stop()
-    return peak
-
-
 def _title_peak_bytes(load: Callable[[Path, Path], _T], tmp_path: Path, depth: int) -> int:
     path = _write(tmp_path, _bomb_document(depth), f"bomb{depth}.md")
 
     def run() -> None:
         load(path, tmp_path)
 
-    return _peak_bytes(run)
+    return peak_bytes(run)
 
 
 def _assert_flat_title_memory(load: Callable[[Path, Path], _T], tmp_path: Path) -> None:
     small, large = (_title_peak_bytes(load, tmp_path, depth) for depth in _BOMB_DEPTHS)
-    if small < 1:
-        pytest.fail("the meter saw no allocation, so it sees nothing")
-    assert large <= _BOMB_GROWTH * small, (
-        f"peak memory {small} bytes at depth {_BOMB_DEPTHS[0]}, {large} at depth {_BOMB_DEPTHS[1]}"
-    )
+    assert_growth(small, large, _BOMB_GROWTH, f"peak memory in bytes at depth {_BOMB_DEPTHS}")
 
 
 def test_an_alias_heavy_title_is_never_stringified(tmp_path: Path) -> None:
@@ -191,10 +167,11 @@ def test_a_whitespace_flooded_h1_line_parses_in_well_under_a_second(tmp_path: Pa
     # The previous regex took about 31 seconds on "#" plus 4,000 spaces.
     path = _write(tmp_path, "#" + " " * 100_000 + "x\n\nbody\n")
 
-    started = time.monotonic()
+    started = time.process_time()
     memory = si.load_memory(path, tmp_path, si.MAX_MEMORY_BYTES)
+    elapsed = time.process_time() - started
 
-    assert time.monotonic() - started < 1.0
+    assert elapsed < 1.0, f"{elapsed:.3f} s CPU, bound 1.0 s"
     assert memory is not None
 
 
