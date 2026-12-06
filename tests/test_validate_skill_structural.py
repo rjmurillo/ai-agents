@@ -52,6 +52,10 @@ def _load_validator_module() -> ModuleType:
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
+        # The validator imports ``_constants`` when a check runs, with hardcoded
+        # fallbacks that lack newer keys such as ``model-rationale``. Cache the
+        # real module now, while the scripts directory is still on sys.path.
+        importlib.import_module("_constants")
     finally:
         sys.path[:] = saved_path
         sys.modules.pop("_path_guard", None)
@@ -119,6 +123,28 @@ def test_loading_the_validator_leaves_import_state_as_found(
             pytest.fail("the load left _path_guard in sys.modules")
     finally:
         sys.modules.pop("_path_guard", None)
+
+
+def test_the_validator_reads_the_real_constants_after_the_load(tmp_path: Path) -> None:
+    """A ``model-rationale`` key (ADR-080) is allowed, so ``_constants`` is the real module.
+
+    The hardcoded fallback in validate-skill.py predates that key and reports it as an
+    unexpected property, so a restored sys.path that hides ``_constants`` fails here.
+    """
+    content = (
+        "---\nname: test-skill\n"
+        "description: This is a valid description with enough words\n"
+        "model-rationale: a bare cost-tier alias pin needs one\n"
+        "---\n# Title\n## Triggers\n`one` `two` `three`\n"
+        "## Process\nSteps.\n## Verification\n- [ ] a\n- [ ] b\n"
+    )
+    v = _make_skill(tmp_path, content)
+    v.load_skill()
+    v.parse_frontmatter()
+    v.validate_frontmatter()
+    unexpected = [e for e in v.errors if "Unexpected frontmatter properties" in e]
+    if unexpected:
+        pytest.fail(f"model-rationale reported as unexpected: {unexpected}")
 
 
 # ---------------------------------------------------------------------------
