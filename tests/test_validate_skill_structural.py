@@ -13,10 +13,14 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import sys
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import pytest
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 _scripts_dir = os.path.join(
     os.path.dirname(__file__),
@@ -27,15 +31,36 @@ _scripts_dir = os.path.join(
     "scripts",
 )
 
-# Import uses hyphenated filename, so use importlib
-_spec = importlib.util.spec_from_file_location(
-    "validate_skill",
-    os.path.join(os.path.abspath(_scripts_dir), "validate-skill.py"),
-)
-assert _spec is not None and _spec.loader is not None
-_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_mod)
-SkillValidator = _mod.SkillValidator
+
+def _load_validator_module() -> ModuleType:
+    """Import validate-skill.py from its hyphenated filename.
+
+    The import puts the scripts directory on sys.path and caches ``_path_guard``.
+    Both are undone on exit, so other test files that load their own copy of the
+    skillforge scripts resolve their own sibling ``_path_guard`` (#8050).
+
+    Returns:
+        The imported validator module.
+    """
+    saved_path = list(sys.path)
+    saved_guard = sys.modules.pop("_path_guard", None)
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "validate_skill",
+            os.path.join(os.path.abspath(_scripts_dir), "validate-skill.py"),
+        )
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = saved_path
+        sys.modules.pop("_path_guard", None)
+        if saved_guard is not None:
+            sys.modules["_path_guard"] = saved_guard
+    return module
+
+
+SkillValidator = _load_validator_module().SkillValidator
 
 
 class _ValidatorLike(Protocol):
@@ -70,6 +95,30 @@ def _make_skill(tmp_path: Path, content: str) -> _ValidatorLike:
     finally:
         os.chdir(orig)
     return validator
+
+
+def test_loading_the_validator_leaves_import_state_as_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The load must not leave the scripts directory on sys.path or a cached _path_guard.
+
+    validate-skill.py puts its own directory on sys.path when it cannot find the
+    sibling _path_guard. A copy left there, or a cached _path_guard, makes the
+    skillforge guard tests in other files import the .claude copy for every plugin
+    tree. That showed only when one pytest process ran all three files (#8050).
+    """
+    scripts = Path(_scripts_dir).resolve()
+    monkeypatch.setattr(sys, "path", [p for p in sys.path if Path(p).resolve() != scripts])
+    monkeypatch.delitem(sys.modules, "_path_guard", raising=False)
+    before = list(sys.path)
+    try:
+        _load_validator_module()
+        if sys.path != before:
+            pytest.fail(f"sys.path changed by the load: {sys.path[:1]} first, was {before[:1]}")
+        if "_path_guard" in sys.modules:
+            pytest.fail("the load left _path_guard in sys.modules")
+    finally:
+        sys.modules.pop("_path_guard", None)
 
 
 # ---------------------------------------------------------------------------
