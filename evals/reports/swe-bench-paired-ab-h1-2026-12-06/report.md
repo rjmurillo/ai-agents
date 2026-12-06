@@ -4,12 +4,13 @@ Verdict: **Fail: no demonstrated gain at non-comparable cost.** The toolkit arm 
 
 ## Method
 
-- Rules: `registration.md` in this folder, commit `30804fcbcb32493177d63d6c753d6ca3f906375b`, pushed before the first model run on H1. File SHA-256 at that commit: `c4f0c964e415b89e7026887ce19eca6e15068f1b91de63c67d4ce25bb4bf2af0`.
+- Rules: `registration.md` in this folder, commit `30804fcbcb32493177d63d6c753d6ca3f906375b`, pushed at 07:38:22 UTC on 2026-12-06. The first H1 result file is dated 07:40:15 UTC. File SHA-256 at that commit: `c4f0c964e415b89e7026887ce19eca6e15068f1b91de63c67d4ce25bb4bf2af0`.
 - Base commit `f3fdd5eca8` (2026-12-05). Plugin tree `src/claude` git tree `4643a00c4f`. 19 agents, 87 skills.
 - Claude Code 2.1.337, `claude-sonnet-5-5`, `--effort high`, headless, one fixed prompt per task. swebench 5.0.2 grader. Rootless podman 5.7.0.
 - Slice H1: 40 ids in `ids_h1.json` (SHA-256 `04c3796a55a76ddcd2878c918e4b85bf18aef46175c4093be5cc9c6ed0ed3488`), none from the 82 used ids.
 - Window: 11 runs, 440 task runs, interleaved task by task, 8 workers, one window from 07:38 to 08:31 UTC on 2026-12-06. `r` = 3.
 - Serving: hub log for `claude-sonnet-5-5` requests from 07:38 to 08:32 UTC on 2026-12-06: 2,366 requests, all `claude`/`oauth` (subscription), 0 failovers, 0 errors.
+- Served model (REQ-11): the harness reads the `model` field of every assistant message in every transcript. All 440 task runs show only `claude-sonnet-5-5`: 0 runs from another model, 0 reruns.
 
 ## Results per run
 
@@ -23,13 +24,15 @@ Tokens per task are input + output + cache creation + cache read, from `modelUsa
 | `h1-toolkit-r1` | 34 (36) | 144,148 | 124,595 | 18,207 | 1,121 | $3.05 |
 | `h1-toolkit-r2` | 35 (36) | 140,571 | 122,091 | 18,043 | 1,034 | $3.04 |
 | `h1-toolkit-r3` | 34 (35) | 143,572 | 123,905 | 18,103 | 1,131 | $3.09 |
-| `h1-aa-r1` | 35 (36) | 94,040 | | | | $1.97 |
-| `h1-aa-r2` | 34 (35) | 96,926 | | | | $1.88 |
-| `h1-aa-r3` | 35 (36) | 87,294 | | | | $1.87 |
-| `h1-everything-r1` | 36 (37) | 210,333 | | | | $4.06 |
-| `h1-degraded-r1` | 0 (40 empty patches) | 36,284 | | | | $0.94 |
+| `h1-aa-r1` | 35 (36) | 94,040 | 84,619 | 8,798 | 910 | $1.97 |
+| `h1-aa-r2` | 34 (35) | 96,926 | 86,747 | 8,728 | 1,123 | $1.88 |
+| `h1-aa-r3` | 35 (36) | 87,294 | 77,281 | 8,914 | 964 | $1.87 |
+| `h1-everything-r1` | 36 (37) | 210,333 | 183,714 | 25,591 | 1,189 | $4.06 |
+| `h1-degraded-r1` | 0 (40 empty patches) | 36,284 | 29,030 | 7,036 | 226 | $0.94 |
 
-Median input tokens per task: 10 in each base and toolkit run. Per-task data, resolved ids, and per-run class counts are in `runs.json`.
+Median input tokens per task: 4 to 12 in every run. The table rounds a median that ends in .5 up. Resolved ids, isolation-invalid ids, and per-run counts are in `runs.json`.
+
+ADR-057 classes (REQ-12), per arm of 120 task runs (A/A 120, everything 40, degraded 40): every task run is `genuine`. Each arm has 0 `timeout`, 0 `harness_or_serving`, and 0 `grader_error`. The harness does not detect `refusal`; the spec counts an empty patch as `genuine` unless the model declined, and only the degraded control has empty patches (40, from its dollar cap). The 12 isolation-invalid task runs stay `genuine` by class and count as not resolved.
 
 ## Verdict arithmetic
 
