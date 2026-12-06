@@ -7,7 +7,8 @@ against a copy of the code with one expression changed and expects the check to 
 control has an unchanged-copy test beside it, so the check is known to fail only because of
 the change: a copy runs in its own globals, and a recorder on the real module never reaches it.
 
-The real group kill on a timeout is covered by ``test_run_command_proc_group.py``.
+A real child that dies on a timeout is checked by
+``test_one_timing_out_partition_is_the_only_one_named``, in the sibling partitions file.
 """
 
 from __future__ import annotations

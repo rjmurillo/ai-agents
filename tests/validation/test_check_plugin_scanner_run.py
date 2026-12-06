@@ -1,7 +1,7 @@
 """Guards for the scanner gate's subprocess boundary and time budget.
 
 Split from ``test_check_plugin_scanner_score.py``, which covers the gate's
-verdicts. Most of these tests start real child processes. The drain check uses a fake child
+verdicts. Four of these tests start real child processes. The drain check uses a fake child
 and a recorded group kill, so it starts and signals nothing.
 
 Coverage:

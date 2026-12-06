@@ -45,7 +45,7 @@ def block_group_signals(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def pin_in_rebuilt(
     monkeypatch: pytest.MonkeyPatch,
-    rebuilt: FunctionType | type,
+    rebuilt: FunctionType,
     **names: Callable[..., float | None] | float | bool,
 ) -> None:
     """Set module-level names inside a ``mutant_of`` copy.

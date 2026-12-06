@@ -44,7 +44,6 @@ class _TimedOutPopen:
         self._stderr = stderr
         self._drained = drained
         self._events: list[_Event] = []
-        self._reads: list[float | None] = []
         self.pid = pid
         self.stdout = None
         self.stderr = None
@@ -57,15 +56,14 @@ class _TimedOutPopen:
     @property
     def timeouts(self) -> tuple[float | None, ...]:
         """The timeout of each ``communicate`` call, in order."""
-        return tuple(self._reads)
+        return tuple(event[1] for event in self._events if event[0] == "read")
 
     @property
     def killed(self) -> bool:
         return ("kill",) in self._events
 
     def communicate(self, timeout: float | None = None, **_kwargs: str | None) -> tuple[str, str]:
-        self._reads.append(timeout)
-        first_read = len(self._reads) == 1
+        first_read = not self.timeouts
         self._events.append(("read", timeout))
         if first_read or self._drained is None:
             raise subprocess.TimeoutExpired(
