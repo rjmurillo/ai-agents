@@ -107,4 +107,9 @@ def test_an_excerpt_of_many_unclosed_comment_openers_returns_quickly() -> None:
 
     assert len(excerpt) <= adr_commits.EXCERPT_CHARS
     assert excerpt.startswith("Adopt grpc")
+    # Clock kept: it guards the comment strip in excerpt, quadratic on unclosed openers. No count
+    # sees it: 59 steps on a 200,000 character input, the cost is inside one regex call.
+    # Text check tried: the body is cut to 4,800 characters before the regex, and a spy on the
+    # regex read 4,800. It fails the mutant that removes the cut (46.8 seconds, 200,000 read) but
+    # not the mutant ``<!--.*?.*?-->`` (4,800 read, 42.4 seconds), which only this clock fails.
     assert elapsed < 2.0

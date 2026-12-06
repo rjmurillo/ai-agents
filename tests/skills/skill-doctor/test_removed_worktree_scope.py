@@ -5,11 +5,17 @@ Every repository and journal is synthetic and lives under pytest's tmp_path.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
-from repository_scope import RepositoryScope, branch_names, resolve_repository_scope
+from repository_scope import RepositoryScope, ScopeRoot, branch_names, resolve_repository_scope
 from session_test_helpers import write_jsonl
 from test_repository_scope import add_worktree, git, make_clone
+from test_scope_scaling import assert_equal
 from test_subagent_collection import UPSTREAM, codex_rollout, collect, write_claude
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 OTHER_UPSTREAM = "https://example.invalid/someone-else/widgets.git"
 
@@ -170,3 +176,42 @@ def test_reftable_repository_reports_the_rule_unavailable(repo):
     inventory = run(repo)
     assert inventory["sessions"] == []
     assert inventory["scope_resolution"]["removed_checkout_branch_rule"].startswith("unavailable")
+
+
+# The fence cache of ``matches`` is dropped whenever ``add`` or ``reject`` changes the roots.
+# Each first call below is a session the roots admit, so the cache is filled before the change.
+
+
+def _fence_scope(root: Path, rejected: Path | None = None) -> RepositoryScope:
+    scope = RepositoryScope()
+    if rejected is not None:
+        scope.reject(rejected, "synthetic")
+    scope.add(ScopeRoot(root, "main", "synthetic"))
+    return scope
+
+
+def test_reject_after_a_match_fences_the_subtree_it_rejects(tmp_path):
+    root = tmp_path.resolve() / "checkout"
+    session = {"cwd": str(root / "inner" / "work")}
+    scope = _fence_scope(root)
+    before = scope.matches("claude", session)
+    scope.reject(root / "inner", "removed later")
+    assert_equal((before, scope.matches("claude", session)), (True, False), "stale after reject")
+
+
+def test_add_after_a_match_lifts_the_fence_it_adds_a_root_into(tmp_path):
+    root = tmp_path.resolve() / "checkout"
+    session = {"cwd": str(root / "inner" / "work")}
+    scope = _fence_scope(root, rejected=root / "inner")
+    before = scope.matches("claude", session)
+    scope.add(ScopeRoot(root / "inner", "worktree", "registered later"))
+    assert_equal((before, scope.matches("claude", session)), (False, True), "stale after add")
+
+
+def test_scopes_with_the_same_roots_compare_equal_after_one_ran_matches(tmp_path):
+    root = tmp_path.resolve() / "checkout"
+    cold = _fence_scope(root, rejected=root / "inner")
+    warm = _fence_scope(root, rejected=root / "inner")
+    # An admitted session reaches the fence check, so the warm scope holds a cache entry.
+    admitted = warm.matches("claude", {"cwd": str(root / "work")})
+    assert_equal((admitted, warm == cold), (True, True), "the cache changed the comparison")
