@@ -83,6 +83,7 @@ def test_a_clock_replaces_the_cpu_timer_and_is_the_only_measure() -> None:
     """The clock sees each workload once per repeat; the CPU timer is never read."""
     seen: list[Callable[[], None]] = []
     costs = {helpers.SMALL_SCALE: 10.0, helpers.LARGE_SCALE: 1000.0}
+    repeats = 2
     order: list[int] = []
 
     def prepare(scale: int) -> Callable[[], None]:
@@ -99,10 +100,11 @@ def test_a_clock_replaces_the_cpu_timer_and_is_the_only_measure() -> None:
     with pytest.raises(
         AssertionError, match=r"counted grew 100\.0x for 4x the input \(10 to 1000\)"
     ):
-        helpers.assert_linear_growth(prepare, repeats=2, label="counted", clock=clock)
+        helpers.assert_linear_growth(prepare, repeats=repeats, label="counted", clock=clock)
 
-    assert len(seen) == 4
-    assert order == [helpers.SMALL_SCALE, helpers.LARGE_SCALE] * 2
+    expected = [helpers.SMALL_SCALE, helpers.LARGE_SCALE] * repeats
+    if len(seen) != len(expected) or order != expected:
+        pytest.fail(f"the clock saw {len(seen)} workloads, ran in order {order}")
 
 
 def test_a_clock_with_linear_growth_passes() -> None:

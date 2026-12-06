@@ -472,7 +472,11 @@ def _small_lazy_under_nesting(scale: int) -> Callable[[], None]:
 
 
 def _steps(workload: Callable[[], None]) -> float:
-    """Bytecode steps `workload` runs in the module under test and in this file."""
+    """Bytecode steps `workload` runs in the module under test and in this file.
+
+    Returns:
+        The step count as a float, the unit `assert_linear_growth` compares.
+    """
     return float(steps_in(workload, Path(citation_tables.__file__).parent, Path(__file__).parent))
 
 

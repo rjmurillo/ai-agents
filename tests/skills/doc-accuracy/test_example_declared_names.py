@@ -298,7 +298,11 @@ def _linear(code: str) -> int:
 
 
 def _steps(run: Callable[[str], object], argument: str) -> float:
-    """Bytecode steps ``run(argument)`` executes in this test file's folder."""
+    """Bytecode steps ``run(argument)`` executes in this test file's folder.
+
+    Returns:
+        The step count as a float, the unit ``_cpu_growth`` compares.
+    """
     return float(steps_in(lambda: run(argument), Path(__file__).parent))
 
 

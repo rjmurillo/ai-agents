@@ -23,6 +23,7 @@ if TESTS_SKILLS_DIR not in sys.path:
 from claude_skills_import import import_skill_script
 
 from tests.linear_scaling_helpers import LARGE_SCALE, SMALL_SCALE, assert_linear_growth
+from tests.step_meter import steps_in
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -326,26 +327,53 @@ def _switch_arms(scale: int) -> Callable[[], None]:
     return lambda: _assert_finds_widget(code)
 
 
+def _small_switch_arms(scale: int) -> Callable[[], None]:
+    # 500 * scale lines, then a switch with 150 * scale sections: small enough to count every step.
+    code = "x;\n" * (500 * scale) + " switch {" + "[a(B: 1)] get => 1, " * (150 * scale)
+    code += "};\nvar w = new FakeWidget();"
+    return lambda: _assert_finds_widget(code)
+
+
+def _steps(workload: Callable[[], None]) -> float:
+    """Bytecode steps `workload` runs in the C# scanner, doc_accuracy, and this file.
+
+    Returns:
+        The step count as a float, the unit `assert_linear_growth` compares.
+    """
+    roots = (
+        Path(str(sys.modules["csharp_holes"].__file__)).parent,
+        Path(str(mod.__file__)).parent,
+        Path(__file__).parent,
+    )
+    return float(steps_in(workload, *roots))
+
+
 def test_the_switch_arm_check_catches_a_quadratic_prefix_scan(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Negative control: scanning the whole prefix for every section must fail the check."""
+    """Negative control: scanning the whole prefix for every section must fail the check.
+
+    The check reads a step count, not a clock, so a loaded runner or a tracer cannot
+    change the result. The real scanner grows 4.0x in steps for 4x the input and the
+    prefix scan 12.1x (measured 2026-12-06), against a limit of 8x. The first
+    `assert_linear_growth` call is the positive control on the real scanner.
+    """
     # The first run imports csharp_holes, which doc_accuracy loads on demand.
-    _switch_arms(SMALL_SCALE)()
+    _small_switch_arms(SMALL_SCALE)()
     real = vars(sys.modules["csharp_holes"])["_is_attribute_follower"]
 
     def scanning(
         view: str, start: int, stop: int, opener: int, switch_braces: dict[int, bool]
     ) -> bool:
-        # One Python step per 16 characters of prefix. A tracer (coverage, testmon) slows
-        # Python steps and the real check alike, but not a C call such as `str.count`,
-        # which would shrink the gap between this variant and the baseline.
-        sum(1 for _ in range(start // 16))
+        # One Python step per 2 characters of prefix, so the count sees every pass.
+        sum(1 for _ in range(start // 2))
         return bool(real(view, start, stop, opener, switch_braces))
 
+    label = "switch arm sections"
+    assert_linear_growth(_small_switch_arms, repeats=1, label=label, clock=_steps)
     monkeypatch.setattr("csharp_holes._is_attribute_follower", scanning)
-    with pytest.raises(AssertionError, match="switch arm sections grew"):
-        assert_linear_growth(_switch_arms, repeats=1, label="switch arm sections")
+    with pytest.raises(AssertionError, match=f"{label} grew"):
+        assert_linear_growth(_small_switch_arms, repeats=1, label=label, clock=_steps)
 
 
 def _hostile_hole_cases(scale: int) -> tuple[str, ...]:
