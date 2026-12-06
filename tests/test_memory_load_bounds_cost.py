@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from memory_enhancement.serena_integration import MemoryWithCitations
+
 # Peak memory at depth 3, then 4: about 132,800 then 132,900 bytes as shipped (1.00 times), and
 # about 132,800 then 654,954 (4.93 times) with the title stringified (2026-12-06; the exact bytes
 # move by a few hundred with the length of the temp path). The same mutant peaked at
@@ -43,7 +45,9 @@ def _bomb_document(depth: int) -> str:
     return "---\n" + "\n".join(levels) + f"\ntitle: *a{depth}\n---\n\n" + _BODY
 
 
-def _title_peak_bytes(load: Callable[[Path, Path], object], tmp_path: Path, depth: int) -> int:
+def _title_peak_bytes(
+    load: Callable[[Path, Path], MemoryWithCitations | None], tmp_path: Path, depth: int
+) -> int:
     path = _write(tmp_path, _bomb_document(depth), f"bomb{depth}.md")
 
     def run() -> None:
@@ -52,7 +56,9 @@ def _title_peak_bytes(load: Callable[[Path, Path], object], tmp_path: Path, dept
     return peak_bytes(run)
 
 
-def _assert_flat_title_memory(load: Callable[[Path, Path], object], tmp_path: Path) -> None:
+def _assert_flat_title_memory(
+    load: Callable[[Path, Path], MemoryWithCitations | None], tmp_path: Path
+) -> None:
     small, large = (_title_peak_bytes(load, tmp_path, depth) for depth in _BOMB_DEPTHS)
     assert_growth(small, large, _BOMB_GROWTH, f"peak memory in bytes at depth {_BOMB_DEPTHS}")
 
