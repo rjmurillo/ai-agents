@@ -392,7 +392,7 @@ def test_a_prefix_of_an_option_the_wrapper_reads_is_a_config_error(
 
 @pytest.mark.parametrize(
     "tail",
-    [("--note=--o",), ("--only", "qa/verdict-S1"), ("--", "--sk", "a", "--o")],
+    [("--note=--o",), ("--only", "qa/verdict-S1"), ("--", "--case", "sk", "--model", "o")],
 )
 def test_option_values_and_host_flags_are_not_refused_as_prefixes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tail: tuple[str, ...]

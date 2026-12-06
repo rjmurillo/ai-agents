@@ -2,5 +2,11 @@
   "hash": "f4f35cd45d3bdb5d1a6b46c586e970523dbda124",
   "files": 464,
   "commit": "01684fd8cf",
-  "date": "2026-12-01"
+  "date": "2026-12-01",
+  "trust": {
+    "hash": "505c8220a57e1be5f16e26ac2ee06c32e3d3e533",
+    "files": 5,
+    "commit": "9c38e78518",
+    "date": "2026-12-04"
+  }
 }
