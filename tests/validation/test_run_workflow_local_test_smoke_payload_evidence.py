@@ -270,7 +270,6 @@ def test_hint_accepts_every_go_duration_shape_act_prints(duration: str) -> None:
 _MICRO = chr(92) + "u00b5"  # the backslash-u escape the pattern source spells for the micro sign
 _BRACKET_START = r"Failure - Main (?P<step>.+?) \["
 _BRACKET_END = r"\][ \t]*$"
-_DURATION_BRACKET = f"(?:[0-9.]+(?:ns|us|{_MICRO}s|ms|s|m|h))+"
 
 
 def _assert_a_bracket_that_is_no_duration_does_not_end_the_failure_line(
@@ -281,17 +280,16 @@ def _assert_a_bracket_that_is_no_duration_does_not_end_the_failure_line(
 
 
 # Why not a clock: the cost is regex backtracking in one call (762 steps at 1,000 and at 100,000
-# brackets), and the failure-line class `[0-9.]+ ... unit` is what stops it. With that class
-# loosened to `[^\]]*`, the old input (a `" ["` run of 100,000 after the failure marker) ran past a
-# 6 s alarm against 0.0129 s of CPU shipped (2026-12-06). That mutant also accepts `[soon]`
-# where shipped rejects it, so the test pins the class by its output, with no clock.
-def test_a_long_adversarial_failure_line_is_rejected_quickly() -> None:
+# brackets). With the duration class loosened to `[^\]]*`, the old input ran past a 6 s alarm
+# against 0.0129 s shipped (2026-12-06) and `[soon]` ended the line, so the test pins the class.
+def test_a_bracket_that_is_no_duration_does_not_end_the_failure_line() -> None:
     _assert_a_bracket_that_is_no_duration_does_not_end_the_failure_line(_hint)
 
 
 def test_the_bracket_check_fails_when_the_duration_class_is_loosened() -> None:
     """Negative control: the same check on the shipped module with the class widened."""
-    old = _BRACKET_START + _DURATION_BRACKET + _BRACKET_END
+    duration = f"(?:[0-9.]+(?:ns|us|{_MICRO}s|ms|s|m|h))+"
+    old = _BRACKET_START + duration + _BRACKET_END
     loosened = mutant_of(
         w, "_act_limitation_hint", f'r"{old}"', f'r"{_BRACKET_START}[^\\]]*{_BRACKET_END}"'
     )
