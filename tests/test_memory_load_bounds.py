@@ -16,8 +16,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 _T = TypeVar("_T")
-# Peak memory at depth 3, then 4: 132,832 then 132,942 bytes as shipped (1.00 times), and 132,776
-# then 654,954 (4.93 times) with the title stringified (2026-12-06). The same mutant peaked at
+# Peak memory at depth 3, then 4: about 132,800 then 132,900 bytes as shipped (1.00 times), and
+# about 132,800 then 654,954 (4.93 times) with the title stringified (2026-12-06; the exact bytes
+# move by a few hundred with the length of the temp path). The same mutant peaked at
 # 6,530,232 bytes at depth 5 and 65,280,507 bytes at depth 6, and took 5.965 s of CPU there.
 # The bound sits between 1.00 and 4.93.
 _BOMB_DEPTHS = (3, 4)

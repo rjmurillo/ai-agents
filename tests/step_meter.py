@@ -105,7 +105,8 @@ def assert_growth(small: float, large: float, limit: float, label: str) -> None:
         label: What the readings measure, such as "steps at depth 3, 4".
 
     Raises:
-        Failed: When ``small`` is below 1, so the meter saw nothing.
+        Failed: When ``small`` is below 1, so the meter saw nothing. A reading below 1 is
+            nothing seen, so scale a rate to a count before you pass it.
     """
     if small < 1:
         pytest.fail(f"{label}: the meter read {small}, so it sees nothing")

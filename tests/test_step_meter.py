@@ -140,3 +140,21 @@ def test_peak_bytes_sees_a_megabyte_and_leaves_tracing_as_it_found_it(outer_trac
         _trace(was_tracing)
 
     assert (peak >= _MEGABYTE, after) == (True, outer_trace)
+
+
+@pytest.mark.parametrize("outer_trace", [False, True])
+def test_peak_bytes_leaves_tracing_as_it_found_it_when_the_run_raises(outer_trace: bool) -> None:
+    was_tracing = tracemalloc.is_tracing()
+
+    def fail() -> None:
+        raise ValueError("the run failed")
+
+    try:
+        _trace(outer_trace)
+        with pytest.raises(ValueError, match="the run failed"):
+            peak_bytes(fail)
+        after = tracemalloc.is_tracing()
+    finally:
+        _trace(was_tracing)
+
+    assert after == outer_trace

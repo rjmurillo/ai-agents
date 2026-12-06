@@ -32,7 +32,7 @@ _ROOTS = (Path(str(markdown_it.__file__)).parent, _SCRIPTS_DIR)
 # Measured 2026-12-06 on the shipped parser (markdown-it-py 4.3.0), steps per character of body:
 # 49.5, 41.0, 37.9 and 36.4 at 50, 100, 200 and 400 widths. With the closer cache ignored:
 # 715, 1,409, 2,807 and 5,606, which doubles at each doubling. At the 40 and 80 widths used here:
-# 51.3 then 42.7 as shipped (0.83 times), 576 then 1,130 with the cache ignored (1.96 times).
+# 54.0 then 42.7 as shipped (0.79 times), 579 then 1,130 with the cache ignored (1.95 times).
 _WIDTHS = (40, 80)
 _RATE_GROWTH = 1.5
 _CACHE_GUARD = "if state.backticks.get(opener_length, -1) >= pos:"
