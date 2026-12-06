@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from diff_scope_helpers import FENCE, by_symbol, make_repo, mod, run_gate
 
+from tests.step_meter import steps_in
+
 ORDER_SAMPLE = f"""{FENCE}csharp
 namespace Demo;
 
@@ -209,23 +211,34 @@ def _cpu_seconds(run: Callable[[str], object], argument: str) -> float:
             gc.enable()
 
 
-def _cpu_growth(run: Callable[[str], object], small: str, large: str) -> float:
-    """CPU time of ``run(large)`` over ``run(small)``, best of ``_TRIES`` each.
+def _cpu_growth(
+    run: Callable[[str], object],
+    small: str,
+    large: str,
+    cost: Callable[[Callable[[str], object], str], float] = _cpu_seconds,
+) -> float:
+    """Cost of ``run(large)`` over ``run(small)``, best of ``_TRIES`` each.
 
-    The minimum drops scheduler noise, which only ever adds time. The two
-    sides alternate so a slow stretch of the host hits both. A small run of
-    zero CPU time fails instead of making any workload pass or fail vacuously.
+    ``cost`` is CPU seconds unless a negative control passes a step count, which a
+    loaded runner cannot change. The minimum drops scheduler noise, which only ever
+    adds time. The two sides alternate so a slow stretch of the host hits both. A
+    small run of zero cost fails instead of making any workload pass or fail vacuously.
     """
     small_best = large_best = float("inf")
     for _ in range(_TRIES):
-        small_best = min(small_best, _cpu_seconds(run, small))
-        large_best = min(large_best, _cpu_seconds(run, large))
+        small_best = min(small_best, cost(run, small))
+        large_best = min(large_best, cost(run, large))
     assert small_best > 0.0, "the small input ran in zero CPU time; enlarge it"
     return large_best / small_best
 
 
-def _assert_linear(run: Callable[[str], object], small: str, large: str) -> None:
-    ratio = _cpu_growth(run, small, large)
+def _assert_linear(
+    run: Callable[[str], object],
+    small: str,
+    large: str,
+    cost: Callable[[Callable[[str], object], str], float] = _cpu_seconds,
+) -> None:
+    ratio = _cpu_growth(run, small, large, cost)
     assert ratio < _GROWTH_RATIO_LIMIT, (
         f"CPU time grew {ratio:.1f}x for {_GROWTH_FACTOR}x the input, "
         f"limit {_GROWTH_RATIO_LIMIT:.0f}x (linear is about {_GROWTH_FACTOR}x)"
@@ -275,12 +288,30 @@ def test_declared_names_stays_linear_on_crafted_blocks(
 
 
 def _quadratic(code: str) -> int:
-    return sum(code.count(code[index]) for index in range(len(code)))
+    # Pure Python on purpose: a step count sees every pass, and a C call such as
+    # `str.count` would hide the quadratic inside one step.
+    return sum(1 for index in range(len(code)) for _ in range(index))
+
+
+def _linear(code: str) -> int:
+    return sum(1 for _ in code)
+
+
+def _steps(run: Callable[[str], object], argument: str) -> float:
+    """Bytecode steps ``run(argument)`` executes in this test file's folder."""
+    return float(steps_in(lambda: run(argument), Path(__file__).parent))
 
 
 def test_assert_linear_fails_a_quadratic_workload() -> None:
+    """The check reads a step count, so a loaded runner cannot change the result.
+
+    Over 100 and 400 characters the quadratic loop grows 15.8x in steps and the
+    linear one 3.9x, against a limit of 8x (measured 2026-12-06).
+    """
+    small, large = "ab" * 50, "ab" * 50 * _GROWTH_FACTOR
+    _assert_linear(_linear, small, large, _steps)
     with pytest.raises(AssertionError, match="CPU time grew"):
-        _assert_linear(_quadratic, "ab" * 1000, "ab" * 1000 * _GROWTH_FACTOR)
+        _assert_linear(_quadratic, small, large, _steps)
 
 
 def test_assert_linear_fails_at_exactly_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
