@@ -7,6 +7,7 @@ steps run under that package and under the script folder together.
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -29,7 +30,10 @@ _SCRIPTS_DIR = (
 
 
 def _load_script() -> ModuleType:
-    """Load the script from its file, so no path stays on sys.path after the import.
+    """Load the script from its file and put ``sys.path`` back as it was.
+
+    The script adds three folders to ``sys.path`` while it imports. Its own imports stay bound
+    after the restore, and the extract call needs no others.
 
     Returns:
         The script module, held by this file only (it is not put into ``sys.modules``).
@@ -39,7 +43,11 @@ def _load_script() -> ModuleType:
     if spec is None or spec.loader is None:
         pytest.fail(f"cannot load {name}")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    saved_path = list(sys.path)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = saved_path
     return module
 
 
