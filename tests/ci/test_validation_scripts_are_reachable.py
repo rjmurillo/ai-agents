@@ -314,8 +314,9 @@ def _execution_string_literals(tree: ast.AST) -> set[str]:
     One ``ast.walk`` classifies every node, and the assignment bindings are
     built only for a file that has an execution-like call. The earlier shape
     walked the whole tree three times for all 1301 sources, and this test's
-    ``_reference_graph`` runs once per xdist worker, so under 48 workers and a
-    coverage tracer it passed the 120 s pytest-timeout (issue #6239 hook run).
+    ``_reference_graph`` then ran once per xdist worker (one test builds it now,
+    issue #8055), so under 48 workers and a coverage tracer it passed the 120 s
+    pytest-timeout (issue #6239 hook run).
     """
     assigns: list[tuple[list[ast.expr], ast.expr]] = []
     calls: list[ast.Call] = []
@@ -740,11 +741,10 @@ def test_the_real_tree_is_reachable(subtests: pytest.Subtests) -> None:
     """Every guarded script has a caller, and the probe that says so works (issue #8055).
 
     One test, so one reference-graph build per run. The earlier shape was one
-    parametrized test per script plus ten checks that each needed the graph.
+    parametrized test per script plus nine checks that each needed the graph.
     xdist gave them to up to four workers, each paying the 12 s build inside a
-    test, so the module cost workers x build seconds: 46 s at `-n 4` locally and
-    124 s on a loaded CI runner, against a 43 s median. Subtests keep each
-    script and each probe check reported by name.
+    test, so the module cost workers x build seconds (measurements in issue
+    #8055). A failed subtest is reported by name, with the script in its label.
     """
     tree = _RealTree(_reference_graph(), _reachable())
     for label, check in _PROBE_CHECKS:
@@ -813,7 +813,7 @@ def test_the_real_tree_accessors_share_one_graph_build(monkeypatch: pytest.Monke
         )
 
 
-_REAL_TREE_ACCESSORS = frozenset({"_reference_graph", "_reachable"})
+_REAL_TREE_ACCESSORS = frozenset({"_reference_graph", "_reachable", "_compute_reachable"})
 
 # Tests allowed to name a real-tree accessor: the one test that builds the real
 # graph, and the tests that swap in a tiny tree before they read it.
@@ -827,21 +827,29 @@ _TESTS_THAT_MAY_READ_THE_GRAPH = frozenset(
 )
 
 
+def _mentions_a_real_tree_accessor(node: ast.AST) -> bool:
+    return any(
+        (isinstance(inner, ast.Name) and inner.id in _REAL_TREE_ACCESSORS)
+        or (isinstance(inner, ast.Attribute) and inner.attr in _REAL_TREE_ACCESSORS)
+        for inner in ast.walk(node)
+    )
+
+
 def _tests_that_name_a_real_tree_accessor(source: str) -> set[str]:
-    """Find the test functions in ``source`` that mention a real-tree accessor.
+    """Find the tests and fixtures in ``source`` that mention a real-tree accessor.
 
     Returns:
-        The names of those test functions.
+        The names of those functions.
     """
     return {
         node.name
         for node in ast.walk(ast.parse(source))
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-        and node.name.startswith("test_")
-        and any(
-            isinstance(inner, ast.Name) and inner.id in _REAL_TREE_ACCESSORS
-            for inner in ast.walk(node)
+        and (
+            node.name.startswith("test_")
+            or any("fixture" in ast.unparse(item) for item in node.decorator_list)
         )
+        and _mentions_a_real_tree_accessor(node)
     }
 
 
@@ -858,10 +866,16 @@ def test_only_one_test_builds_the_real_graph() -> None:
         pytest.fail(f"tests that read the real graph outside the one allowed test: {extra}")
 
 
-def test_a_second_real_graph_test_is_caught() -> None:
-    source = "def test_a():\n    _reachable()\n\ndef test_b():\n    pass\n"
-    if _tests_that_name_a_real_tree_accessor(source) != {"test_a"}:
-        pytest.fail("the guard did not flag a test that reads the real graph")
+def test_a_second_real_graph_reader_is_caught() -> None:
+    """A test, a fixture, and an attribute read each count; a plain test does not."""
+    source = (
+        "def test_a():\n    _reachable()\n\n"
+        "def test_b():\n    pass\n\n"
+        "@pytest.fixture\ndef tree():\n    return module._reference_graph()\n"
+    )
+    found = _tests_that_name_a_real_tree_accessor(source)
+    if found != {"test_a", "tree"}:
+        pytest.fail(f"the guard found {sorted(found)}, expected test_a and tree")
 
 
 def test_every_no_caller_entry_carries_a_reason() -> None:
