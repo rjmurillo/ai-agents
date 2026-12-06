@@ -182,10 +182,15 @@ def _finish(process: subprocess.Popen[str]) -> str:
     return output
 
 
+# Clock kept: this helper polls for a file that a child pytest process writes. The wait is real
+# time in another process, so no count or injected clock can see it. Measured 2026-12-06 over
+# 3 runs of test_the_plugin_keeps_the_sibling_rows: 0.30 s, 0.30 s and 0.30 s. The bound is
+# GATE_SECONDS, 60 s, which is 200 times the measured wait. A loaded runner can fail this with
+# correct code.
 def _wait_for(path: Path) -> None:
     deadline = time.monotonic() + GATE_SECONDS
     while not path.exists():
-        assert time.monotonic() < deadline, f"{path} never appeared"
+        assert time.monotonic() < deadline, f"{path} never appeared within {GATE_SECONDS}s"
         time.sleep(0.05)
 
 
