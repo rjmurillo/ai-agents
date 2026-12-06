@@ -17,6 +17,7 @@ Coverage:
 from __future__ import annotations
 
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -30,6 +31,8 @@ from tests.step_mutants import mutant_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from types import TracebackType
+    from typing import Self
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -139,11 +142,16 @@ class _EscapedChildPopen:
         self.timeouts.append(timeout)
         raise subprocess.TimeoutExpired(cmd=["fake"], timeout=timeout or 0.0)
 
-    def __enter__(self) -> _EscapedChildPopen:
+    def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, *_exc: object) -> None:
-        return None
+    def __exit__(
+        self,
+        _exc_type: type[BaseException] | None,
+        _exc: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> None:
+        """Nothing to close: the fake owns no pipes."""
 
 
 def _assert_the_drain_after_the_kill_is_bounded(
@@ -181,5 +189,6 @@ def test_the_drain_check_fails_when_the_drain_has_no_bound(
     unbounded = mutant_of(
         gate, "_run", "proc.communicate(timeout=DRAIN_SECONDS)", "proc.communicate()"
     )
-    with pytest.raises(AssertionError, match="not the timeout then the"):
+    message = "the waits were [1, None], not the timeout then the 5s drain"
+    with pytest.raises(AssertionError, match=re.escape(message)):
         _assert_the_drain_after_the_kill_is_bounded(monkeypatch, tmp_path, unbounded)

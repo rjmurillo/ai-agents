@@ -11,7 +11,30 @@ from pathlib import Path
 
 import pytest
 
+from tests.require_support import require
+
 POSIX_ONLY = pytest.mark.skipif(not hasattr(os, "killpg"), reason="process groups are POSIX-only")
+
+_ANY_PID_GROUP = 4242  # one group for every pid, so a caller sees "no group of its own"
+
+
+def _group_of_any_pid(_pid: int) -> int:
+    return _ANY_PID_GROUP
+
+
+def _refuse_group_signal(_pgid: int, _sig: int) -> None:
+    require(condition=False, message="a group signal reached os.killpg")
+
+
+def block_group_signals(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a fake child's pid away from the real group calls.
+
+    ``os.getpgid`` answers one group for every pid, so the caller's own-group guard sees no
+    group to signal. ``os.killpg`` fails the test if anything still reaches it. Neither exists
+    on Windows, so both are set with ``raising=False``.
+    """
+    monkeypatch.setattr("os.getpgid", _group_of_any_pid, raising=False)
+    monkeypatch.setattr("os.killpg", _refuse_group_signal, raising=False)
 
 
 def child(body: str) -> list[str]:

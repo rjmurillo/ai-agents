@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 import time
@@ -15,6 +16,7 @@ from scripts.validation.subprocess_runner import _run_subprocess
 from tests.step_mutants import mutant_of
 from tests.validation.subprocess_runner_helpers import (
     POSIX_ONLY,
+    block_group_signals,
     child,
     kill_if_alive,
     read_pid,
@@ -48,6 +50,7 @@ class _RecordingPopen(_TimedOutPopen):
 
 def _assert_the_read_after_the_kill_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(subprocess_runner, "_DRAIN_TIMEOUT", _DRAIN_SECONDS)
+    block_group_signals(monkeypatch)  # the fake child keeps the inherited pid 0
     proc = _RecordingPopen()
     monkeypatch.setattr(subprocess, "Popen", _fake_popen(proc))
 
@@ -73,7 +76,8 @@ def test_the_drain_check_fails_when_the_read_after_the_kill_has_no_bound(
         "_communicate_with_partial(proc, timeout=None)",
     )
     monkeypatch.setattr(subprocess_runner, "_reap_timed_out", unbounded)
-    with pytest.raises(AssertionError, match="not the timeout then the"):
+    message = "the reads waited [1, None], not the timeout then the 7s drain"
+    with pytest.raises(AssertionError, match=re.escape(message)):
         _assert_the_read_after_the_kill_is_bounded(monkeypatch)
 
 
