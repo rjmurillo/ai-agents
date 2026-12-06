@@ -98,15 +98,14 @@ def peak_bytes(run: Callable[[], None]) -> int:
 def assert_growth(small: float, large: float, limit: float, label: str) -> None:
     """Fail when ``large`` is more than ``limit`` times ``small``.
 
+    A ``small`` below 1 fails through ``pytest.fail``: the meter saw nothing. Scale a rate to a
+    count before you pass it.
+
     Args:
         small: The reading at the small input.
         large: The reading at the large input.
         limit: The most ``large`` may be, as a multiple of ``small``.
         label: What the readings measure, such as "steps at depth 3, 4".
-
-    Raises:
-        Failed: When ``small`` is below 1, so the meter saw nothing. A reading below 1 is
-            nothing seen, so scale a rate to a count before you pass it.
     """
     if small < 1:
         pytest.fail(f"{label}: the meter read {small}, so it sees nothing")

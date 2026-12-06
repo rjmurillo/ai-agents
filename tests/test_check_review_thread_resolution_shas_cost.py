@@ -6,6 +6,7 @@ steps run under that package and under the script folder together.
 
 from __future__ import annotations
 
+import importlib
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -26,7 +27,7 @@ _SCRIPTS_DIR = (
 )
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
-import check_review_thread_resolution_shas as _mod  # noqa: E402
+_mod = importlib.import_module("check_review_thread_resolution_shas")
 
 _ROOTS = (Path(str(markdown_it.__file__)).parent, _SCRIPTS_DIR)
 # Measured 2026-12-06 on the shipped parser (markdown-it-py 4.3.0), steps per character of body:
@@ -39,7 +40,11 @@ _CACHE_GUARD = "if state.backticks.get(opener_length, -1) >= pos:"
 
 
 def _body(widths: int) -> str:
-    """A body whose backtick runs have the distinct widths 1 to ``widths - 1``."""
+    """Build a body whose backtick runs have the distinct widths 1 to ``widths - 1``.
+
+    Returns:
+        The body text, ending in one short SHA.
+    """
     return "x " + "".join("`" * width + " " for width in range(1, widths)) + "abc1234"
 
 

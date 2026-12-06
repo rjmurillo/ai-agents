@@ -50,10 +50,13 @@ _NO_REFUSAL = "if False:"
 
 
 def _chain(levels: int) -> str:
-    """Return frontmatter whose merge chain expands to ``9 ** levels`` entries.
+    """Build frontmatter whose merge chain expands to ``9 ** levels`` entries.
 
     It has no ``description`` key, so a loader that expands the chain still reports no agent,
     the same answer as the shipped loader gives. Only the cost differs.
+
+    Returns:
+        The text of a markdown file with that frontmatter.
     """
     rows = ["a: &a {x: x}"]
     previous = "a"

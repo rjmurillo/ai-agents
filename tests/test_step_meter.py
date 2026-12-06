@@ -118,43 +118,46 @@ def test_assert_growth_fails_through_pytest_fail_when_the_meter_saw_nothing() ->
         assert_growth(0, 5, 1.5, "steps")
 
 
-def _trace(on: bool) -> None:
+def _trace(*, on: bool) -> None:
     if on and not tracemalloc.is_tracing():
         tracemalloc.start()
     elif not on and tracemalloc.is_tracing():
         tracemalloc.stop()
 
 
-@pytest.mark.parametrize("outer_trace", [False, True])
-def test_peak_bytes_sees_a_megabyte_and_leaves_tracing_as_it_found_it(outer_trace: bool) -> None:
+@pytest.mark.parametrize("outer_trace", ["off", "on"])
+def test_peak_bytes_sees_a_megabyte_and_leaves_tracing_as_it_found_it(outer_trace: str) -> None:
     was_tracing = tracemalloc.is_tracing()
+    outer = outer_trace == "on"
 
     def allocate() -> None:
         bytearray(_MEGABYTE)
 
     try:
-        _trace(outer_trace)
+        _trace(on=outer)
         peak = peak_bytes(allocate)
         after = tracemalloc.is_tracing()
     finally:
-        _trace(was_tracing)
+        _trace(on=was_tracing)
 
-    assert (peak >= _MEGABYTE, after) == (True, outer_trace)
+    assert (peak >= _MEGABYTE, after) == (True, outer)
 
 
-@pytest.mark.parametrize("outer_trace", [False, True])
-def test_peak_bytes_leaves_tracing_as_it_found_it_when_the_run_raises(outer_trace: bool) -> None:
+@pytest.mark.parametrize("outer_trace", ["off", "on"])
+def test_peak_bytes_leaves_tracing_as_it_found_it_when_the_run_raises(outer_trace: str) -> None:
     was_tracing = tracemalloc.is_tracing()
+    outer = outer_trace == "on"
+    message = "the run failed"
 
     def fail() -> None:
-        raise ValueError("the run failed")
+        raise ValueError(message)
 
     try:
-        _trace(outer_trace)
-        with pytest.raises(ValueError, match="the run failed"):
+        _trace(on=outer)
+        with pytest.raises(ValueError, match=message):
             peak_bytes(fail)
         after = tracemalloc.is_tracing()
     finally:
-        _trace(was_tracing)
+        _trace(on=was_tracing)
 
-    assert after == outer_trace
+    assert after == outer
