@@ -31,6 +31,9 @@ _COLLECT_BASE = [
     "addopts=--import-mode=importlib",
     "-p",
     "no:cacheprovider",
+    # A collect-only run never evaluates an assert. Rewriting the asserts of every
+    # test module is most of a cold whole-tree collect (issue #8038).
+    "--assert=plain",
     "--collect-only",
     "-q",
     "--no-header",
