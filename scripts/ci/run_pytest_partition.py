@@ -53,10 +53,10 @@ _PARALLEL = ["-n", "auto", "--dist", PYTEST_DIST_MODE]
 # full map (scripts/testing/duration_split_merge.py) and a deleted test drops out
 # of the cache on the next main run. The restored file is never written.
 #
-# When nothing restored, every test counts one second, so modules balance by
-# test count, and this runner emits a CI warning annotation. A test missing from
-# the map gets the average recorded duration. Either way every test still runs;
-# only the balance degrades.
+# When nothing restored, no module has a recorded cost, so each module goes to
+# the leg its path hash picks, and this runner emits a CI warning annotation. A
+# module missing from the map goes to its hashed leg with no cost. Either way
+# every test still runs; only the balance degrades.
 #
 # Each group must stay under the ten minute job contract of issue #4854.
 # split-1 is the `primary` matrix leg and carries the extra pin, lint, and
@@ -217,8 +217,8 @@ def main(argv: list[str] | None = None) -> int:
         if _durations_digest() == "missing":
             print(
                 f"::warning title=pytest-split::{DURATIONS_RESTORE_PATH} did not restore "
-                "from the Actions cache; this leg split by test count, so leg times "
-                "may be unbalanced."
+                "from the Actions cache; this leg placed modules by path hash, so leg "
+                "times may be unbalanced."
             )
         _seed_leg_durations(known.partition)
     return run_pytest_non_tmp.main([*passthrough, *_PARTITION_FULL_ARGS[known.partition]])

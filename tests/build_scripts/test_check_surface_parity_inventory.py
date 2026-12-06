@@ -11,8 +11,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import build_all
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "build" / "scripts"))
+
+import build_all
 
 from tests.build_scripts import _surface_parity_helpers as h
 from tests.build_scripts._surface_parity_helpers import (
