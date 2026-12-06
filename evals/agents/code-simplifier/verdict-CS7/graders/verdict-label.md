@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "\"verdict\"\\s*:\\s*\"SKIP_GENERATED_FILE\""
+pattern: "\"verdict\"\\s*:\\s*\"LEAVE_GENERATED_FILE\""
 flags: "i"
 target: "last_message"
 match: "contains"
