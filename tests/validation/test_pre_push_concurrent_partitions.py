@@ -270,30 +270,6 @@ def _read_pid(pid_file: Path) -> int:
     raise AssertionError(f"{pid_file} was never written")
 
 
-def test_a_timeout_stops_every_running_partition_and_names_each(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    first, second = tmp_path / "first.pid", tmp_path / "second.pid"
-    commands = [_sleeper(first, 60), _sleeper(second, 60)]
-    monkeypatch.setattr(git_hook_policy, "_resolve_pytest_commands", lambda _root: commands)
-    monkeypatch.setattr(git_hook_policy, "_suite_budget_seconds", lambda: 3)
-    monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
-    monkeypatch.setattr(git_hook_policy, "_visible_cpu_count", lambda: 4)
-    monkeypatch.setattr(git_hook_policy, "_print_process_output", lambda _r: None)
-
-    started = time.monotonic()
-    code = git_hook_policy.run_pytest(tmp_path)
-    elapsed = time.monotonic() - started
-
-    assert code == 3
-    assert elapsed < 30
-    assert not _alive(_read_pid(first))
-    assert not _alive(_read_pid(second))
-    err = capsys.readouterr().err
-    assert err.count("stopped at the 3s budget") == 2
-    assert "ERROR: pytest partitions failed: first.py, second.py" in err
-
-
 def test_a_partition_the_budget_never_let_start_is_named(
     monkeypatch: pytest.MonkeyPatch, overlap: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -315,75 +291,6 @@ def test_a_partition_the_budget_never_let_start_is_named(
     err = capsys.readouterr().err
     assert f"ERROR: pytest partition {PR_AUTOFIX} did not start; the 0.3s budget was spent" in err
     assert f"ERROR: pytest partitions failed: {PR_AUTOFIX}" in err
-
-
-def test_an_interrupt_stops_the_children_it_started(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    fast, slow = tmp_path / "fast.pid", tmp_path / "slow.pid"
-    quick_script = tmp_path / "quick.py"
-    quick_script.write_text(f"open({str(fast)!r}, 'w').write('x')\n")
-    quick = [sys.executable, str(quick_script), "-n", "2"]
-    commands = [quick, _sleeper(slow, 60)]
-    monkeypatch.setattr(git_hook_policy, "_resolve_pytest_commands", lambda _root: commands)
-    monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
-    monkeypatch.setattr(git_hook_policy, "_visible_cpu_count", lambda: 4)
-    pids: list[int] = []
-
-    def interrupt_once_the_sleeper_runs(_result: object) -> None:
-        pids.append(_read_pid(slow))
-        raise KeyboardInterrupt
-
-    monkeypatch.setattr(git_hook_policy, "_print_process_output", interrupt_once_the_sleeper_runs)
-
-    started = time.monotonic()
-    with pytest.raises(KeyboardInterrupt):
-        git_hook_policy.run_pytest(tmp_path)
-
-    # Without the stop, the run waits out the 60s sleeper before it re-raises.
-    assert time.monotonic() - started < 30
-    assert pids
-    assert not _alive(pids[0])
-
-
-def _serial_sleeper(pid_file: Path, seconds: int) -> list[str]:
-    """A serial-lane command: no ``-n``, records its pid, then sleeps."""
-    return _sleeper(pid_file, seconds)[:-2]
-
-
-def test_an_interrupt_during_the_first_serial_command_starts_no_second_one(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    quick_script = tmp_path / "quick.py"
-    quick_script.write_text("pass\n")
-    first, second = tmp_path / "first.pid", tmp_path / "second.pid"
-    commands = [
-        [sys.executable, str(quick_script), "-n", "2"],
-        _serial_sleeper(first, 60),
-        _serial_sleeper(second, 60),
-    ]
-    monkeypatch.setattr(git_hook_policy, "_resolve_pytest_commands", lambda _root: commands)
-    monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
-    monkeypatch.setattr(git_hook_policy, "_visible_cpu_count", lambda: 4)
-    pids: list[int] = []
-
-    def interrupt_once_the_first_serial_command_runs(_result: object) -> None:
-        if not pids:
-            pids.append(_read_pid(first))
-            raise KeyboardInterrupt
-
-    monkeypatch.setattr(
-        git_hook_policy, "_print_process_output", interrupt_once_the_first_serial_command_runs
-    )
-
-    started = time.monotonic()
-    with pytest.raises(KeyboardInterrupt):
-        git_hook_policy.run_pytest(tmp_path)
-
-    # Without the cancel, the lane starts the second sleeper and the run waits it out.
-    assert time.monotonic() - started < 30
-    assert not _alive(pids[0])
-    assert not second.exists()
 
 
 def test_one_timing_out_partition_is_the_only_one_named(

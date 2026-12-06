@@ -286,6 +286,11 @@ def test_abandon_drops_a_live_stream_whose_detach_fails() -> None:
     assert proc.stdout is None
 
 
+# Clock kept: a reader thread blocked in a real read on a real pipe is the behavior. A call that
+# closes the pipe waits until that read ends, which no step count or injected clock sees, and a
+# control would need a second real child. Measured 2026-12-06 over 3 runs of this test: the
+# abandon call took 1.6e-05 s, 1.6e-05 s and 1.8e-05 s. The bound is bound_seconds, 10 s, more
+# than 500,000 times the slowest run. A loaded runner can fail this with correct code.
 def test_abandon_returns_while_another_process_still_holds_the_pipes() -> None:
     """Real pipes and real reader threads: the fakes above can never block.
 
@@ -324,7 +329,9 @@ def test_abandon_returns_while_another_process_still_holds_the_pipes() -> None:
     for byte_stream in byte_streams:
         byte_stream.close()
 
-    assert elapsed < bound_seconds, f"abandoning took {elapsed:.1f}s behind a blocked reader"
+    assert elapsed < bound_seconds, (
+        f"abandoning took {elapsed:.1f}s behind a blocked reader, bound {bound_seconds}s"
+    )
     assert (proc.stdout, proc.stderr) == (None, None)
     assert not any(reader.thread.is_alive() for reader in readers.values())
     assert b"".join(readers["stdout"].chunks) == b"ready\n"
