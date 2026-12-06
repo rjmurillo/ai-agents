@@ -40,7 +40,8 @@ def assert_growth(small: float, large: float, limit: float, label: str) -> None:
     """Fail when ``large`` is more than ``limit`` times ``small``.
 
     A ``small`` below 1 raises ``RuntimeError``, not ``AssertionError``: the meter saw nothing,
-    which no bound can judge. Scale a rate to a count before you pass it.
+    which no bound can judge. A rate is fine when it sits above 1; scale a smaller one to a count
+    first.
 
     Args:
         small: The reading at the small input.

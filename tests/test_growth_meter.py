@@ -20,9 +20,10 @@ def test_assert_growth_passes_inside_the_limit_and_fails_past_it() -> None:
         assert_growth(100, 151, 1.5, "steps at depth (3, 4)")
 
 
-def test_assert_growth_raises_runtime_error_when_the_meter_saw_nothing() -> None:
-    with pytest.raises(RuntimeError, match="the meter read 0, so it sees nothing"):
-        assert_growth(0, 5, 1.5, "steps")
+@pytest.mark.parametrize("small", [0, 0.5])
+def test_assert_growth_raises_runtime_error_when_the_meter_saw_nothing(small: float) -> None:
+    with pytest.raises(RuntimeError, match=f"the meter read {small}, so it sees nothing"):
+        assert_growth(small, 5, 1.5, "steps")
 
 
 def _trace(*, on: bool) -> None:

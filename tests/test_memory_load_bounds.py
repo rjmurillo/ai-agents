@@ -93,11 +93,11 @@ def test_a_scalar_string_tag_still_wraps_and_non_lists_are_empty() -> None:
     assert si._parse_tags(None) == []
 
 
-# Clock kept: one regex call on one hostile line. No count sees it: the meter counts 543 steps
-# for the whole load at 100,000 spaces, and the cost of the old pattern sits inside one regex
-# call. Shipped it takes 0.0131 to 0.0134 s of CPU at 100,000 spaces (5 runs), so the 1.0 s
-# bound leaves about 75 times headroom. With the dated-header test put back as the old whole-line
-# regex `^#\s+(.+?)\s*\((\d{4}-\d{2}-\d{2})\)\s*$`, the load ran past 8 s where an 8 s alarm
+# Clock kept: one regex call on one hostile line. No count sees it: the meter counts 543 steps for
+# the whole load at 100,000 spaces, and the cost of the old pattern sits inside one regex call.
+# Shipped it takes 0.0131 to 0.0134 s of CPU at 100,000 spaces (5 runs), so the 1.0 s bound leaves
+# about 75 times headroom. With the dated-header test put back as the old whole-line regex
+# `^#\s+(.+?)\s*\((\d{4}-\d{2}-\d{2})\)\s*$`, the load ran past 8 s where an 8 s wall-clock alarm
 # stopped it, at 4,000 spaces and at 100,000 (2026-12-06). A loaded runner can fail this with
 # correct code.
 def test_a_whitespace_flooded_h1_line_parses_in_well_under_a_second(tmp_path: Path) -> None:

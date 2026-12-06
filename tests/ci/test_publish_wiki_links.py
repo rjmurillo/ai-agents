@@ -361,17 +361,17 @@ def test_unbalanced_brackets_leave_unpaired_closers_out() -> None:
     assert bracket_pairs("] [x") == {}
 
 
-# Clock kept: the time sits in C calls, and a step count does not see them. Steps in scripts/ci
-# grow in line with the input (nested-alt: 40,777 at 1500, 81,277 at 3000, 2.0 times), while
-# open-images takes 0.31 s of CPU at 1500 and 1.23 s at 3000 (4.0 times). Shipped CPU at 1500 is
-# 0.31 s worst case, 0.17 s for angles, under 0.03 s for the other four. Peak memory does not
-# separate them: shipped peaks at 22,759 bytes at 200 repeats, and the mutants below stay at 8,094
-# or less where they finish. Mutants (2026-12-06): the alt group of IMAGE_REF_RE nested as
-# `(?:[^\]\n]+)+`, the label group of REF_LINK_RE nested the same way, and the dest group of
-# DEST_RE `[^)\s]+` nested the same way each ran past 5 s on at least one of the six lines
-# below, where a 5 s alarm stopped them. Dropping the `^` of REF_LINK_RE took at most 0.318 s,
-# which the bound below does not fail. The bound stays at 5 s: shipped leaves 16 times headroom,
-# under the 30 times I use before tightening it. A loaded runner can fail this with correct code.
+# Clock kept: the time sits in C calls, and a step count does not see them. Steps in scripts/ci grow
+# in line with the input (nested-alt: 40,777 at 1500, 81,277 at 3000, 2.0 times), while open-images
+# takes 0.31 s of CPU at 1500 and 1.23 s at 3000 (4.0 times, shipped growth that this test leaves
+# alone, and the bound below allows). Shipped CPU at 1500 is 0.31 s worst case, 0.17 s for angles,
+# under 0.03 s for the other four. Peak memory does not separate them: shipped peaks at 22,759 bytes
+# at 200 repeats, and the mutants below stay at 8,094 or less where they finish. Mutants
+# (2026-12-06): the alt group of IMAGE_REF_RE nested as `(?:[^\]\n]+)+`, the label group of
+# REF_LINK_RE nested the same way, and the dest group of DEST_RE `[^)\s]+` nested the same way each
+# ran past 5 s on at least one of the six lines below, where a 5 s wall-clock alarm stopped them.
+# Dropping the `^` of REF_LINK_RE took at most 0.318 s, which the bound below does not fail. Shipped
+# leaves 16 times headroom under the 5 s bound. A loaded runner can fail this with correct code.
 @pytest.mark.parametrize(
     "line",
     [

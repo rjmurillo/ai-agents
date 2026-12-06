@@ -25,17 +25,16 @@ class TestClean:
     def test_strips_url_userinfo(self):
         assert common.clean("https://user:tok@dev.azure.com/o") == "https://dev.azure.com/o"
 
-    # Clock kept: a regex in strip_userinfo costs nothing a step count sees. A mutant that cuts
-    # the token with re.sub(r"://[^\s]*@", "://", text) gives the same answer on "a://" values of
-    # 4,000, 16,000 and 50,000 characters, and shipped strip_userinfo counts 12 steps on "a://"
-    # values at 1,000, 2,000, 4,000 and 50,000 characters. Peak memory does not separate them:
-    # the mutant peaks at 1,126 bytes and shipped at 100,155 on 50,000 characters. Shipped clean()
-    # counts 18,026 steps on 1,000 characters of "a://" and 3,600,026 on 200,000, and 49 on the
-    # other two values.
-    # Shipped CPU is 0.0113 s on the "a://" value, 0.0012 s and 0.0009 s on the other two. The
-    # mutant took 0.0072 s at 4,000 characters, 1.11 s at 50,000, and ran past 8 s where an 8 s
-    # alarm stopped it on the 200,000 character "a://" value (2026-12-06), so the 1.0 s bound
-    # fails it. A loaded runner can fail this with correct code.
+    # Clock kept: a regex in strip_userinfo costs nothing a step count sees. A mutant that cuts the
+    # token with re.sub(r"://[^\s]*@", "://", text) gives the same answer on "a://" values of 4,000,
+    # 16,000 and 50,000 characters, and shipped strip_userinfo counts 12 steps on "a://" values at
+    # 1,000, 2,000, 4,000 and 50,000 characters. Peak memory does not separate them: the mutant
+    # peaks at 1,126 bytes and shipped at 100,155 on 50,000 characters. Shipped clean() counts
+    # 18,026 steps on 1,000 characters of "a://" and 3,600,026 on 200,000, and 49 on the other two
+    # values. Shipped CPU is 0.0113 s on the "a://" value, 0.0012 s and 0.0009 s on the other two.
+    # The mutant took 0.0072 s at 4,000 characters, 1.11 s at 50,000, and ran past 8 s where an 8 s
+    # wall-clock alarm stopped it on the 200,000 character "a://" value (2026-12-06), so the 1.0 s
+    # bound fails it. A loaded runner can fail this with correct code.
     def test_long_values_clean_in_linear_time(self):
         import time
 
