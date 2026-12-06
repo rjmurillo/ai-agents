@@ -69,7 +69,7 @@ The branch merged `origin/main` after #8021 fixed the devops byte ceiling. ADR-1
 - The two 2026-12-04 amendments carry subject labels: "Amendment 2026-12-04, world-model-diagnostic" and "Amendment 2026-12-04, Azure DevOps". Main's stale sentence "Owner acceptance of the whole record is still pending" now points to the Status section, and the sentence before it moves to the past tense ("edited", "left"). Three "Amended 2026-12-04:" notes in main's Decision 5 rows and details now read "Amendment 2026-12-04, world-model-diagnostic:". No other edit to main's amendment text.
 - Notice-line trigger: the branch text said "the first removal PR after acceptance" pays the debt. Removal PRs #7966, #8000, and #8012 merged after acceptance and did not, so that text was false. Decision 2, Decision 4, Consequences, Impact, and Implementation Notes now state that no trigger is set. The record sets no new trigger; that is an owner decision.
 - Margin: main registers a margin for `world-model-diagnostic` only. The retire text and both eval reports say no margin is registered for their Disposition and that the harness margin applied.
-- Line budget: the Azure DevOps amendment section is one paragraph, and three short paragraphs or bullets were joined, to keep the file at 300 lines (taste-lints `file-size`).
+- Line budget: the Azure DevOps amendment section is one paragraph; the Decision 4 current-state text joins the as-recorded paragraph; two Consequences bullets are joined. The file stays at 300 lines (taste-lints `file-size`). The Decision 6 paragraphs stay separate: a joined line puts `azure-devops` beside the ADR-115 line 31 citation and fails Citation Freshness.
 - Claims ledger rows 23 to 28 cover the new claims.
 
 ### Merge Round
