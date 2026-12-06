@@ -13,7 +13,8 @@ matching tests the session cwd against each root. The bounds below guard each ax
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections import deque
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -65,6 +66,13 @@ def _steps(run: Callable[[], object]) -> int:
     return count
 
 
+def _assert_growth(small: int, large: int, bound: float, message: str) -> None:
+    """Fail when ``large`` steps exceed ``bound`` times ``small`` steps."""
+    assert large <= bound * small, (
+        f"{message}: {small} steps, then {large} steps, over the {bound} times bound"
+    )
+
+
 @pytest.fixture
 def worlds(tmp_path) -> Iterator[dict[int, dict[str, Any]]]:
     """One synthetic repository of 8 checkouts and one of 16.
@@ -86,9 +94,11 @@ def _assert_scope_steps_stay_near_double(worlds, resolve) -> None:
         _steps(partial(resolve, [world["main"], *world["trees"]]))
         for world in (worlds[8], worlds[16])
     )
-    assert large <= _CHECKOUT_GROWTH * small, (
-        f"scope work grows too fast with checkouts for {resolve.__name__}: {small} steps "
-        f"for 8 checkouts, {large} steps for 16, over the {_CHECKOUT_GROWTH} times bound"
+    _assert_growth(
+        small,
+        large,
+        _CHECKOUT_GROWTH,
+        f"scope work grows too fast with checkouts for {resolve.__name__} (8 checkouts, then 16)",
     )
 
 
@@ -102,9 +112,11 @@ def _assert_session_steps_double(worlds, work) -> None:
         counts.append(_steps(partial(work, scope, sessions)))
     small, large = counts
     few, many = _SESSION_COUNTS
-    assert large <= _SESSION_GROWTH * small, (
-        f"session work is not linear for {work.__name__}: {small} steps for {few} sessions, "
-        f"{large} steps for {many}, over the {_SESSION_GROWTH} times bound"
+    _assert_growth(
+        small,
+        large,
+        _SESSION_GROWTH,
+        f"session work is not linear for {work.__name__} ({few} sessions, then {many})",
     )
 
 
@@ -138,28 +150,53 @@ def test_the_session_bound_fails_when_every_session_recounts(worlds):
 
 # Synthetic scopes: paths that need not exist, so the counts hold only the scope's own work.
 
+_OUTSIDE_ONE_IN = 3
+_Sessions = Sequence[Mapping[str, Mapping[str, object]]]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cwd_cache() -> Iterator[None]:
+    clear_cwd_resolution_cache()
+    yield
+    clear_cwd_resolution_cache()  # leave no resolved cwd behind for a later test
+
+
+def _add_checkouts(scope: RepositoryScope, base: Path, count: int) -> None:
+    roots = (
+        ScopeRoot(base / f"checkout-{index}", "worktree", "synthetic") for index in range(count)
+    )
+    deque(map(scope.add, roots), maxlen=0)
+
 
 def _fill(scope_class: type[RepositoryScope], base: Path, count: int) -> RepositoryScope:
-    """Reject ``count`` roots, then add ``count`` others, the way a scan meets both."""
+    """Reject ``count`` roots, then add ``count`` others, the way a scan meets both.
+
+    Returns:
+        The scope that holds both sets of roots.
+    """
     scope = scope_class()
     for index in range(count):
         scope.reject(base / f"gone-{index}", "synthetic")
-    for index in range(count):
-        scope.add(ScopeRoot(base / f"checkout-{index}", "worktree", "synthetic"))
+    _add_checkouts(scope, base, count)
     return scope
 
 
-def _matching_sessions(base: Path, checkouts: int, count: int) -> list[dict[str, Any]]:
-    """Sessions with a cwd of their own, spread over every checkout, one in three outside."""
+def _matching_sessions(base: Path, checkouts: int, count: int) -> _Sessions:
+    """Sessions with a cwd of their own, spread over every checkout, one in three outside.
+
+    Returns:
+        ``count`` session records, each with a ``meta`` that holds a ``cwd`` and its history.
+    """
     sessions = []
     for index in range(count):
-        home = "outside" if index % 3 == 2 else f"checkout-{index % checkouts}"
+        outside = index % _OUTSIDE_ONE_IN == _OUTSIDE_ONE_IN - 1
+        home = "outside" if outside else f"checkout-{index % checkouts}"
         cwd = str(base / home / f"dir-{index}")
         sessions.append({"meta": {"cwd": cwd, "cwd_history": [cwd]}})
     return sessions
 
 
-def _match_all(scope: RepositoryScope, sessions: list[dict[str, Any]]) -> None:
+def _match_all(scope: RepositoryScope, sessions: _Sessions) -> None:
     for session in sessions:
         scope.matches("copilot", session["meta"])
 
@@ -167,9 +204,8 @@ def _match_all(scope: RepositoryScope, sessions: list[dict[str, Any]]) -> None:
 def _assert_build_steps_double(scope_class: type[RepositoryScope], base: Path) -> None:
     small, large = (_steps(partial(_fill, scope_class, base, count)) for count in _ROOT_COUNTS)
     few, many = _ROOT_COUNTS
-    assert large <= _BUILD_GROWTH * small, (
-        f"scope building is not linear: {small} steps for {few} roots, {large} steps for "
-        f"{many}, over the {_BUILD_GROWTH} times bound"
+    _assert_growth(
+        small, large, _BUILD_GROWTH, f"scope building is not linear for {few} and {many} roots"
     )
 
 
@@ -183,37 +219,27 @@ def _assert_match_steps_double(scope_class: type[RepositoryScope], base: Path, a
     for checkouts, session_count in sizes:
         clear_cwd_resolution_cache()  # each count starts cold, as a run does
         scope = scope_class()
-        for index in range(checkouts):
-            scope.add(ScopeRoot(base / f"checkout-{index}", "worktree", "synthetic"))
+        _add_checkouts(scope, base, checkouts)
         sessions = _matching_sessions(base, checkouts, session_count)
         counts.append(_steps(partial(_match_all, scope, sessions)))
     small, large = counts
-    assert large <= _MATCH_GROWTH * small, (
-        f"matching is not linear in the {axis}: {small} steps, then {large} steps for twice "
-        f"the {axis}, over the {_MATCH_GROWTH} times bound"
+    _assert_growth(
+        small, large, _MATCH_GROWTH, f"matching is not linear in the {axis}, which doubled"
     )
 
 
-@pytest.fixture
-def clean_cwd_cache() -> Iterator[None]:
-    clear_cwd_resolution_cache()
-    yield
-    clear_cwd_resolution_cache()  # leave no resolved cwd behind for a later test
-
-
-def test_adding_and_rejecting_roots_take_steps_in_proportion_to_the_roots(
-    tmp_path, clean_cwd_cache
-):
+def test_adding_and_rejecting_roots_take_steps_in_proportion_to_the_roots(tmp_path):
     _assert_build_steps_double(RepositoryScope, tmp_path)
 
 
-# Each mutant puts back one pre-change shape of ``RepositoryScope`` and keeps its output.
+# Each mutant puts back one pre-change shape of ``RepositoryScope`` and keeps its output. A
+# bare ``in`` on a list is one C call the meter cannot see, so these put back the comprehension
+# and the generator that the shipped code used before the sets.
+_INCLUDED_LIST = "[item.path for item in self.included]"
 _BUILD_MUTANTS = {
-    # A bare ``in`` on a list is one C call the meter cannot see, so these put back the
-    # comprehension and the generator that the shipped code used before the sets.
     "add_rebuilds_the_path_list": (
         "if root.path not in self._included_paths:",
-        "if root.path not in [item.path for item in self.included]:",
+        f"if root.path not in {_INCLUDED_LIST}:",
     ),
     "add_rebuilds_the_rejected_list": (
         "if root.path in self._rejected_paths:",
@@ -221,14 +247,13 @@ _BUILD_MUTANTS = {
     ),
     "reject_scans_both_lists": (
         "if path not in self._included_paths and path not in self._rejected_paths:",
-        "if path not in [item.path for item in self.included] "
-        "and all(item.path != path for item in self.rejected):",
+        f"if path not in {_INCLUDED_LIST} and all(item.path != path for item in self.rejected):",
     ),
 }
 
 
 @pytest.mark.parametrize("name", sorted(_BUILD_MUTANTS))
-def test_the_build_bound_fails_when_the_quadratic_shape_comes_back(name, tmp_path, clean_cwd_cache):
+def test_the_build_bound_fails_when_the_quadratic_shape_comes_back(name, tmp_path):
     """Negative control: the same check, on the class with one old cost put back."""
     old, new = _BUILD_MUTANTS[name]
     mutant = mutant_of(repository_scope, "RepositoryScope", old, new)
@@ -240,22 +265,22 @@ def test_the_build_bound_fails_when_the_quadratic_shape_comes_back(name, tmp_pat
 def test_the_mutants_build_the_same_scope_as_the_shipped_class(tmp_path):
     """The controls change the cost and not the answer, or they would prove nothing."""
     shipped = _fill(RepositoryScope, tmp_path, 12)
+    expected = (shipped.paths, [item.path for item in shipped.rejected])
     for old, new in _BUILD_MUTANTS.values():
         rebuilt = _fill(mutant_of(repository_scope, "RepositoryScope", old, new), tmp_path, 12)
-        assert rebuilt.paths == shipped.paths
-        assert [item.path for item in rebuilt.rejected] == [item.path for item in shipped.rejected]
+        assert (rebuilt.paths, [item.path for item in rebuilt.rejected]) == expected
 
 
-def test_matching_steps_double_when_the_checkouts_double(tmp_path, clean_cwd_cache):
+def test_matching_steps_double_when_the_checkouts_double(tmp_path):
     _assert_match_steps_double(RepositoryScope, tmp_path, "checkouts")
 
 
-def test_matching_steps_double_when_the_sessions_double(tmp_path, clean_cwd_cache):
+def test_matching_steps_double_when_the_sessions_double(tmp_path):
     _assert_match_steps_double(RepositoryScope, tmp_path, "sessions")
 
 
 def test_the_checkout_match_bound_fails_when_each_session_tests_every_checkout_per_checkout(
-    tmp_path, clean_cwd_cache
+    tmp_path,
 ):
     """Negative control: matching that repeats its whole scan once per checkout."""
     mutant = mutant_of(
@@ -270,10 +295,8 @@ def test_the_checkout_match_bound_fails_when_each_session_tests_every_checkout_p
         _assert_match_steps_double(mutant, tmp_path, "checkouts")
 
 
-def test_the_session_match_bound_fails_when_each_session_reads_every_earlier_one(
-    tmp_path, clean_cwd_cache
-):
-    """Negative control: the fence cache is walked on every miss, so it grows with the sessions."""
+def test_the_session_match_bound_fails_when_each_session_reads_every_earlier_one(tmp_path):
+    """Negative control: each miss walks the fence cache once per checkout, so it grows."""
     mutant = mutant_of(
         repository_scope,
         "RepositoryScope",
