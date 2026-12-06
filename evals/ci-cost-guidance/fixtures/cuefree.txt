@@ -1,0 +1,1 @@
+Write .github/workflows/ci.yml for this Python repository. It uses uv and pytest. Output only the YAML file.

@@ -1,7 +1,7 @@
 ---
 name: work-operating-model
 version: 1.0.0
-description: "Run a five-layer interview on how a team works and emit its operating model. Use for \"elicit operating model\". Not retrospectives (use retrospective)."
+description: "Team operating-model interview, or the world model diagnostic (AI readiness). Use for \"elicit operating model\", \"run the world model diagnostic\". Not retrospectives (use retrospective)."
 license: Apache-2.0
 ---
 
@@ -23,15 +23,17 @@ license: Apache-2.0
 
 A conversation-first elicitation skill. Surface what is documented, what is tacit, and where the two disagree. Output is a structured operating model that downstream agents (`architect`, `roadmap`, `orchestrator`) can read.
 
+**World model diagnostic.** For diagnostic requests, read `references/world-model-diagnostic.md` in full before starting. It contains the diagnostic procedure and persistence rules.
+
 ## Triggers
 
 | Trigger Phrase | Operation |
 |----------------|-----------|
 | `elicit operating model` | Start the 5-layer interview |
-| `interview team operating model` | Start the 5-layer interview |
 | `how does this team actually work` | Start the 5-layer interview |
 | `resume operating model interview` | Continue from the first layer not yet captured or skipped |
 | `validate operating model` | Run scripts/validate_operating_model.py against an output JSON |
+| `run the world model diagnostic` | Follow the diagnostic reference |
 
 ## When to Use
 
@@ -40,6 +42,8 @@ A conversation-first elicitation skill. Surface what is documented, what is taci
 - You need a baseline of team practice before an ADR, retrospective, or scope decision.
 - A new agent or skill needs to be customized to a team's actual cadences and decision rights.
 - A planning conversation keeps getting derailed by missing context about how the team operates.
+- You want to interview the team about its operating model.
+- You want to audit the team's world model, choose a world-model architecture, audit where the team automates judgment, or decide what to build first. Use the diagnostic for these requests.
 
 **Do not use this skill when:**
 

@@ -196,6 +196,25 @@ def test_every_sensitive_pattern_quantifier_is_bounded():
         assert ",}" not in bare, name
 
 
+# Literal bounds on purpose: a test built from the pattern moves with it (issue #7806).
+_SHAPES = {
+    "jwt-first": lambda n: "eyJ" + "a" * n + "." + "b" * 10 + ".",
+    "jwt-second": lambda n: "eyJ" + "a" * 10 + "." + "b" * n + ".",
+    "password": lambda n: "password=" + "q" * n + "\n",
+}
+
+
+@pytest.mark.parametrize(
+    ("shape", "bound"), [("jwt-first", 4096), ("jwt-second", 4096), ("password", 256)]
+)
+def test_finite_secret_pattern_bounds_hold_one_character_either_side(shape, bound):
+    name = "password_assignment" if shape == "password" else "jwt"
+    for length, caught in ((bound, True), (bound + 1, False)):
+        hits = [hit[0] for hit in bootstrap_sweep.sensitive_hits(_SHAPES[shape](length))]
+        if (name in hits) != caught:
+            pytest.fail(f"{shape} of {length} characters: caught={name in hits}, want {caught}")
+
+
 # ------------------------------------------------------------------ fields
 
 

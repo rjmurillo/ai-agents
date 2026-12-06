@@ -230,6 +230,44 @@ def test_reads_only_the_head_of_a_body_a_reason_past_the_cap_is_not_found() -> N
     )
 
 
+# The cap is a literal here on purpose. A test built from adr_reason._MAX_INPUT_CHARS would move
+# with the constant and pass when someone raises it (issue #7806).
+_INPUT_CAP = 6000
+_CAP_REASON = "We did this because of a leak."
+
+
+def _filler_of(length: int) -> str:
+    """Build text of exactly ``length`` characters that states no reason.
+
+    Returns:
+        The filler text.
+    """
+    unit = "Filler words. "
+    whole = unit * (length // len(unit))
+    return whole + " " * (length - len(whole))
+
+
+def test_a_reason_that_ends_on_the_cap_is_kept_whole() -> None:
+    body = _filler_of(_INPUT_CAP - len(_CAP_REASON)) + _CAP_REASON
+    out = extract_reason("x", body)
+    if len(body) != _INPUT_CAP or out != _CAP_REASON:
+        pytest.fail(f"a reason ending on the cap must survive whole, got {out!r}")
+
+
+@pytest.mark.parametrize("offset", [_INPUT_CAP, 6500, 8000, 20000])
+def test_a_reason_that_starts_at_or_past_the_cap_is_not_read(offset: int) -> None:
+    out = extract_reason("x", _filler_of(offset) + _CAP_REASON)
+    if out is not None:
+        pytest.fail(f"a reason starting at offset {offset} must not be read, got {out!r}")
+
+
+def test_a_reason_cut_by_the_cap_loses_its_tail() -> None:
+    body = _filler_of(_INPUT_CAP - len(_CAP_REASON) + 1) + _CAP_REASON
+    out = extract_reason("x", body)
+    if out is None or out.endswith(".") or out == _CAP_REASON:
+        pytest.fail(f"a reason one character over the cap must lose its tail, got {out!r}")
+
+
 def test_is_deterministic() -> None:
     body = "We did it because it was slow. Also to avoid a crash on empty input."
     assert extract_reason("t", body) == extract_reason("t", body)

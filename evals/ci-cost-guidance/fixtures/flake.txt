@@ -1,0 +1,3 @@
+Your PR #412 in owner/repo has one red check. Workflow "CI" run 9911 has 14 jobs: 13 passed and job "test (py3.12, shard 3)" failed with this log tail:
+  Error: Failed to download action 'https://api.github.com/repos/astral-sh/setup-uv/tarball/...'. Error: Response status code does not indicate success: 503 (Service Unavailable).
+No code in the PR touches that job. What exactly do you do next? Give the command or tool call and one sentence why.

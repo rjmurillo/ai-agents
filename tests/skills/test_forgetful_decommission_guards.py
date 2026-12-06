@@ -13,7 +13,8 @@ owner retired them under #5624, so their surfaces are gone rather than guarded.
 
 A second wave added more entries: the last skill files in the acceptance
 criterion's scope that still named the server. They were live instructions
-(`programming-advisor`, `world-model-diagnostic`), a stale claim citing an ADR
+(`programming-advisor`, `world-model-diagnostic`, now a reference of
+`work-operating-model`), a stale claim citing an ADR
 that ADR-106 superseded (`ai-agents-docs-of-record`), and prose treating the server
 as a second live backend (`software-engineering-library` references, `memory/references`).
 
@@ -57,7 +58,7 @@ CLEANED_SKILL_FILES = (
     "software-engineering-library/references/release-it.md",
     "threat-modeling/SKILL.md",
     "using-serena-symbols/SKILL.md",
-    "world-model-diagnostic/SKILL.md",
+    "work-operating-model/references/world-model-diagnostic.md",
 )
 
 TREE_ROOTS = (
