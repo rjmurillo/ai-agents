@@ -84,7 +84,9 @@ def test_the_loader_returns_every_archived_scenario_field_for_field() -> None:
     total = 0
     for agent, rows in archived.items():
         loaded = {c["id"]: c for c in load_agent_cases(agent)}
-        _expect(set(loaded), set(rows), f"{agent} case ids")
+        # The archive is frozen v1. Cases authored later live only in the tree, so the
+        # fidelity check is that every archived case is still loaded, not that nothing else is.
+        _expect(sorted(set(rows) - set(loaded)), [], f"{agent} archived case ids missing")
         for sid, row in rows.items():
             total += 1
             case = loaded[sid]
