@@ -54,8 +54,8 @@ override-dependencies = [
     "certifi==2026.10.19",
     "click==8.3.3",
     "cryptography==50.0.0",
-    # filelock 4.1.1 has six CVE-2026-1129xx findings fixed in 4.2.1.
-    "filelock==4.2.1",
+    # filelock 4.3.0 fixes the 30 findings in 4.2.1 reported by pip-audit.
+    "filelock==4.3.0",
     "mcp==1.30.0",
     # 1.45.2 fixes CVE-2026-126360:
     # https://github.com/open-telemetry/opentelemetry-python/security/advisories/GHSA-mf5v-w3w3-f6cg
@@ -91,7 +91,7 @@ click = false
 # 7-day cooldown held the vulnerable release, so opt this package out to make
 # security fixes reachable immediately.
 cryptography = false
-# filelock 4.2.1 fixes six CVE-2026-1129xx findings the cooldown holds back.
+# Keep filelock security fixes reachable during the cooldown.
 filelock = false
 lefthook = false
 mcp = false
