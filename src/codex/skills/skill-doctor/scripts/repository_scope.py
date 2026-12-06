@@ -72,19 +72,32 @@ class RepositoryScope:
     branches: set[str] = field(default_factory=set)
     checkout_parents: set[Path] = field(default_factory=set)
     reftable: list[Path] = field(default_factory=list)
+    # Sets that mirror ``included`` and ``rejected`` so ``add`` and ``reject`` look a path up
+    # without a walk. Change the lists only through ``add`` and ``reject``. ``add`` still scans
+    # ``rejected`` once, and only when it adds a path that was rejected before.
+    _included_paths: set[Path] = field(init=False, default_factory=set, repr=False, compare=False)
+    _rejected_paths: set[Path] = field(init=False, default_factory=set, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        self._included_paths = {root.path for root in self.included}
+        self._rejected_paths = {item.path for item in self.rejected}
 
     @property
     def paths(self) -> list[Path]:
         return [root.path for root in self.included]
 
     def add(self, root: ScopeRoot) -> None:
-        if root.path not in self.paths:
+        if root.path not in self._included_paths:
             self.included.append(root)
-            self.rejected = [item for item in self.rejected if item.path != root.path]
+            self._included_paths.add(root.path)
+            if root.path in self._rejected_paths:
+                self.rejected = [item for item in self.rejected if item.path != root.path]
+                self._rejected_paths.discard(root.path)
 
     def reject(self, path: Path, reason: str) -> None:
-        if path not in self.paths and all(item.path != path for item in self.rejected):
+        if path not in self._included_paths and path not in self._rejected_paths:
             self.rejected.append(RejectedRoot(path, reason))
+            self._rejected_paths.add(path)
 
     def matches(self, harness: str, meta: Any) -> bool:
         """Apply the repository filter, then drop sessions inside a rejected root.
