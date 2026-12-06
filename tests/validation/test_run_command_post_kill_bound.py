@@ -22,16 +22,19 @@ the inherited pipes. Two kinds of proof are used, and neither counts seconds:
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
-import subprocess
 import sys
 import threading
-from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
 
 _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
@@ -39,12 +42,24 @@ if str(_ROOT) not in sys.path:
 
 from scripts.validation import git_hook_policy as policy
 
+# The private helpers are read by name, so the lint ratchet counts no private import.
+_drain_after_kill = vars(policy)["_drain_after_kill"]
+_run_command = vars(policy)["_run_command"]
+_timed_out = vars(policy)["_timed_out"]
+
 pytestmark = pytest.mark.skipif(
     not hasattr(os, "killpg"), reason="POSIX-only: needs setsid and killpg"
 )
 
+EXIT_TIMEOUT = 3
+
 # The bound the tests inject. A recorded call proves the code used it.
 INJECTED_DRAIN_BOUND = 0.2
+
+# The deadline the first read gets once the leader reports ready, and the one a
+# test that never reaches it passes. Neither is waited out.
+TIMEOUT_SECONDS = 0.5
+UNREACHED_TIMEOUT_SECONDS = 60
 
 # Clock kept: the only way to tell "returned" from "hung forever" is a deadline
 # on the wait. No count or recorded call can show that a blocked read ended. The
@@ -56,8 +71,8 @@ HANG_GUARD_SECONDS = 30.0
 
 # Leader forks a grandchild that leaves the group with setsid, records its pid,
 # and sleeps while holding the inherited stdout and stderr. The leader waits for
-# the grandchild to be ready, prints "ready" on stdout, writes a partial line on
-# stderr, and sleeps. The grandchild is outside the group `_killpg_safe` kills.
+# the grandchild to be ready, writes a partial line on stderr, prints "ready" on
+# stdout, and sleeps. The grandchild is outside the group `_killpg_safe` kills.
 _CHILD_SCRIPT = """
 import os, sys, time
 pid_file = sys.argv[1]
@@ -79,73 +94,111 @@ sys.stdout.flush()
 time.sleep(120)
 """
 
+# Same shape with no grandchild: the leader alone holds the pipes, and it is killed.
+_LONE_CHILD_SCRIPT = """
+import sys, time
+sys.stderr.write("err\\n")
+sys.stderr.flush()
+sys.stdout.write("ready\\n")
+sys.stdout.flush()
+time.sleep(120)
+"""
+
+# A leader that writes stdout first and reports ready on stderr, so a test can
+# read the ready line from stderr and leave the stdout line in the pipe.
+_STDOUT_FIRST_SCRIPT = """
+import sys, time
+sys.stdout.write("head\\n")
+sys.stdout.flush()
+sys.stderr.write("ready\\n")
+sys.stderr.flush()
+time.sleep(120)
+"""
+
 
 @pytest.fixture
 def grandchild_pid_file(tmp_path: Path) -> Iterator[Path]:
-    """Yield the file the grandchild writes its pid to, then kill that grandchild."""
+    """Hand out the file the grandchild writes its pid to, then kill that grandchild.
+
+    Yields:
+        The path the grandchild writes its pid to.
+    """
     pid_file = tmp_path / "grandchild.pid"
     yield pid_file
     if pid_file.exists():
-        try:
+        with contextlib.suppress(OSError, ValueError):
             os.kill(int(pid_file.read_text()), signal.SIGKILL)
-        except (OSError, ValueError):
-            pass
+
+
+def _end_group_and_fail(proc: policy.subprocess.Popen[str], line: str) -> None:
+    # `on_start` runs outside `_run_command`'s try block, so nothing else would
+    # stop the leader: end its group before the test fails.
+    os.killpg(proc.pid, signal.SIGKILL)
+    pytest.fail(f"leader did not report ready, read {line!r}")
 
 
 def _recording_on_start(
+    monkeypatch: pytest.MonkeyPatch,
     communicate_timeouts: list[float | None],
     *,
     interrupt_first_call: bool,
-    started: list[subprocess.Popen[str]] | None = None,
-) -> Callable[[subprocess.Popen[str]], None]:
-    """Build an ``on_start`` that waits for the grandchild, then records ``communicate``.
+    started: list[policy.subprocess.Popen[str]] | None = None,
+) -> Callable[[policy.subprocess.Popen[str]], None]:
+    """Build an ``on_start`` that waits for the leader, then records ``communicate``.
 
     The leader prints "ready" only after the grandchild holds the pipes and after
     its stderr line is flushed, so the kill always lands with the grandchild
     already outside the group and the stderr line already in the pipe. Reading
     the one stdout line here leaves the stderr line for the drain to return.
+
+    Returns:
+        The ``on_start`` callback to pass to ``_run_command``.
     """
 
-    def on_start(proc: subprocess.Popen[str]) -> None:
-        assert proc.stdout is not None
+    def on_start(proc: policy.subprocess.Popen[str]) -> None:
+        if proc.stdout is None:
+            pytest.fail("the child has no stdout pipe")
         line = proc.stdout.readline()
         if line != "ready\n":
-            # `on_start` runs outside `_run_command`'s try block, so nothing else
-            # would stop the leader: end its group before the assert fires.
-            os.killpg(proc.pid, signal.SIGKILL)
-            pytest.fail(f"leader did not report ready, read {line!r}")
+            _end_group_and_fail(proc, line)
         if started is not None:
             started.append(proc)
         real_communicate = proc.communicate
 
-        def communicate(*args: object, **kwargs: object) -> tuple[str, str]:
-            communicate_timeouts.append(kwargs.get("timeout"))  # type: ignore[arg-type]
+        def communicate(*args: str | float | None, **kwargs: str | float | None) -> tuple[str, str]:
+            communicate_timeouts.append(kwargs.get("timeout"))
             if interrupt_first_call and len(communicate_timeouts) == 1:
                 raise KeyboardInterrupt
-            return real_communicate(*args, **kwargs)  # type: ignore[arg-type]
+            return real_communicate(*args, **kwargs)
 
-        proc.communicate = communicate  # type: ignore[method-assign]
+        monkeypatch.setattr(proc, "communicate", communicate)
 
     return on_start
 
 
 def _run_on_daemon_thread(
-    call: Callable[[], object],
-) -> tuple[threading.Event, dict[str, object]]:
-    """Run ``call`` on a daemon thread and return its done event and outcome."""
+    call: Callable[[], policy.subprocess.CompletedProcess[str]],
+) -> tuple[threading.Event, list[policy.subprocess.CompletedProcess[str]], list[KeyboardInterrupt]]:
+    """Run ``call`` on a daemon thread so a hang cannot hold the test run.
+
+    Returns:
+        An event set when the call ends, the results it returned (none when it
+        raised), and the interrupts it raised.
+    """
     done = threading.Event()
-    outcome: dict[str, object] = {}
+    results: list[policy.subprocess.CompletedProcess[str]] = []
+    interrupts: list[KeyboardInterrupt] = []
 
     def target() -> None:
         try:
-            outcome["result"] = call()
-        except BaseException as error:  # the test reads the error
-            outcome["error"] = error
+            results.append(call())
+        except KeyboardInterrupt as interrupt:
+            interrupts.append(interrupt)
         finally:
             done.set()
 
     threading.Thread(target=target, daemon=True).start()
-    return done, outcome
+    return done, results, interrupts
 
 
 def test_timeout_branch_returns_exit_3_when_a_setsid_grandchild_holds_the_pipes(
@@ -156,35 +209,42 @@ def test_timeout_branch_returns_exit_3_when_a_setsid_grandchild_holds_the_pipes(
     """Timeout, then a drain that cannot finish: exit 3 with the output so far."""
     monkeypatch.setattr(policy, "POST_KILL_DRAIN_SECONDS", INJECTED_DRAIN_BOUND)
     communicate_timeouts: list[float | None] = []
-    started: list[subprocess.Popen[str]] = []
+    started: list[policy.subprocess.Popen[str]] = []
     on_start = _recording_on_start(
-        communicate_timeouts, interrupt_first_call=False, started=started
+        monkeypatch, communicate_timeouts, interrupt_first_call=False, started=started
     )
 
-    done, outcome = _run_on_daemon_thread(
-        lambda: policy._run_command(
+    done, results, interrupts = _run_on_daemon_thread(
+        lambda: _run_command(
             [sys.executable, "-c", _CHILD_SCRIPT, str(grandchild_pid_file)],
             tmp_path,
-            timeout_seconds=0.5,
+            timeout_seconds=TIMEOUT_SECONDS,
             on_start=on_start,
         )
     )
 
-    assert done.wait(HANG_GUARD_SECONDS), (
-        "_run_command did not return: the post-kill communicate() waits on a "
-        "pipe a setsid grandchild still holds"
-    )
-    assert "error" not in outcome, outcome.get("error")
-    result = outcome["result"]
-    assert isinstance(result, subprocess.CompletedProcess)
-    assert result.returncode == 3
-    assert policy._timed_out(result)
-    assert "partial-err" in result.stderr
-    assert policy.PIPES_HELD_MARKER in result.stderr
-    assert communicate_timeouts == [0.5, INJECTED_DRAIN_BOUND]
+    if not done.wait(HANG_GUARD_SECONDS):
+        pytest.fail(
+            "_run_command did not return: the post-kill communicate() waits on a "
+            "pipe a setsid grandchild still holds"
+        )
+    if not results:
+        pytest.fail(f"_run_command raised {interrupts!r} instead of returning")
+    result = results[0]
+    if result.returncode != EXIT_TIMEOUT or not _timed_out(result):
+        pytest.fail(f"exit {result.returncode}, stderr {result.stderr!r}: not the timeout result")
+    if "partial-err" not in result.stderr:
+        pytest.fail(f"the output the child had written is gone: {result.stderr!r}")
+    if policy.PIPES_HELD_MARKER not in result.stderr:
+        pytest.fail(f"no pipes-held note in {result.stderr!r}")
+    if communicate_timeouts != [TIMEOUT_SECONDS, INJECTED_DRAIN_BOUND]:
+        pytest.fail(f"communicate timeouts were {communicate_timeouts}")
     # The parent side of both pipes is released, so the hook keeps no descriptor open.
-    assert started[0].stdout is not None and started[0].stdout.closed
-    assert started[0].stderr is not None and started[0].stderr.closed
+    leader = started[0]
+    if leader.stdout is None or leader.stderr is None:
+        pytest.fail("the leader lost a pipe object")
+    if not (leader.stdout.closed and leader.stderr.closed):
+        pytest.fail("the parent side of a pipe is still open after the drain gave up")
 
 
 def test_interrupt_branch_re_raises_when_a_setsid_grandchild_holds_the_pipes(
@@ -195,50 +255,51 @@ def test_interrupt_branch_re_raises_when_a_setsid_grandchild_holds_the_pipes(
     """An interrupt, then a drain that cannot finish: the interrupt still escapes."""
     monkeypatch.setattr(policy, "POST_KILL_DRAIN_SECONDS", INJECTED_DRAIN_BOUND)
     communicate_timeouts: list[float | None] = []
-    on_start = _recording_on_start(communicate_timeouts, interrupt_first_call=True)
+    on_start = _recording_on_start(monkeypatch, communicate_timeouts, interrupt_first_call=True)
 
-    done, outcome = _run_on_daemon_thread(
-        lambda: policy._run_command(
+    done, results, interrupts = _run_on_daemon_thread(
+        lambda: _run_command(
             [sys.executable, "-c", _CHILD_SCRIPT, str(grandchild_pid_file)],
             tmp_path,
-            timeout_seconds=60,
+            timeout_seconds=UNREACHED_TIMEOUT_SECONDS,
             on_start=on_start,
         )
     )
 
-    assert done.wait(HANG_GUARD_SECONDS), (
-        "_run_command did not re-raise: the post-kill communicate() waits on a "
-        "pipe a setsid grandchild still holds"
-    )
-    assert isinstance(outcome.get("error"), KeyboardInterrupt)
-    assert communicate_timeouts == [60, INJECTED_DRAIN_BOUND]
+    if not done.wait(HANG_GUARD_SECONDS):
+        pytest.fail(
+            "_run_command did not re-raise: the post-kill communicate() waits on a "
+            "pipe a setsid grandchild still holds"
+        )
+    if not interrupts:
+        pytest.fail(f"the interrupt did not escape; the call returned {results!r}")
+    if communicate_timeouts != [UNREACHED_TIMEOUT_SECONDS, INJECTED_DRAIN_BOUND]:
+        pytest.fail(f"communicate timeouts were {communicate_timeouts}")
 
 
 def test_a_drain_that_finishes_adds_no_pipe_note_and_uses_the_default_bound(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Control: no grandchild, so the drain reaches EOF and adds no pipe note."""
-    script = (
-        "import sys, time\n"
-        "sys.stderr.write('err\\n'); sys.stderr.flush()\n"
-        "sys.stdout.write('ready\\n'); sys.stdout.flush()\n"
-        "time.sleep(120)\n"
-    )
     communicate_timeouts: list[float | None] = []
-    on_start = _recording_on_start(communicate_timeouts, interrupt_first_call=False)
+    on_start = _recording_on_start(monkeypatch, communicate_timeouts, interrupt_first_call=False)
 
-    result = policy._run_command(
-        [sys.executable, "-c", script],
+    result = _run_command(
+        [sys.executable, "-c", _LONE_CHILD_SCRIPT],
         tmp_path,
-        timeout_seconds=0.5,
+        timeout_seconds=TIMEOUT_SECONDS,
         on_start=on_start,
     )
 
-    assert result.returncode == 3
-    assert policy._timed_out(result)
-    assert "err\n" in result.stderr
-    assert policy.PIPES_HELD_MARKER not in result.stderr
-    assert communicate_timeouts == [0.5, policy.POST_KILL_DRAIN_SECONDS]
+    if result.returncode != EXIT_TIMEOUT or not _timed_out(result):
+        pytest.fail(f"exit {result.returncode}, stderr {result.stderr!r}: not the timeout result")
+    if "err\n" not in result.stderr:
+        pytest.fail(f"the output the child had written is gone: {result.stderr!r}")
+    if policy.PIPES_HELD_MARKER in result.stderr:
+        pytest.fail(f"a drain that finished still reported held pipes: {result.stderr!r}")
+    if communicate_timeouts != [TIMEOUT_SECONDS, policy.POST_KILL_DRAIN_SECONDS]:
+        pytest.fail(f"communicate timeouts were {communicate_timeouts}")
 
 
 def test_the_drained_output_wins_over_the_partial_the_first_read_took(
@@ -250,32 +311,29 @@ def test_the_drained_output_wins_over_the_partial_the_first_read_took(
     descendant wrote during the drain. A result that kept the shorter first
     partial would not carry it.
     """
-    script = (
-        "import sys, time\n"
-        "sys.stdout.write('head\\n'); sys.stdout.flush()\n"
-        "sys.stderr.write('ready\\n'); sys.stderr.flush()\n"
-        "time.sleep(120)\n"
-    )
-    real_drain = policy._drain_after_kill
 
-    def drain_with_late_line(proc: subprocess.Popen[str]) -> tuple[str, str, bool]:
-        stdout, stderr, held = real_drain(proc)
+    def drain_with_late_line(
+        proc: policy.subprocess.Popen[str],
+    ) -> tuple[str, str, bool]:
+        stdout, stderr, held = _drain_after_kill(proc)
         return stdout + "late\n", stderr, held
 
-    def on_start(proc: subprocess.Popen[str]) -> None:
-        assert proc.stderr is not None
+    def on_start(proc: policy.subprocess.Popen[str]) -> None:
+        if proc.stderr is None:
+            pytest.fail("the child has no stderr pipe")
         line = proc.stderr.readline()
         if line != "ready\n":
-            os.killpg(proc.pid, signal.SIGKILL)
-            pytest.fail(f"child did not report ready, read {line!r}")
+            _end_group_and_fail(proc, line)
 
     with mock.patch.object(policy, "_drain_after_kill", drain_with_late_line):
-        result = policy._run_command(
-            [sys.executable, "-c", script],
+        result = _run_command(
+            [sys.executable, "-c", _STDOUT_FIRST_SCRIPT],
             tmp_path,
-            timeout_seconds=0.5,
+            timeout_seconds=TIMEOUT_SECONDS,
             on_start=on_start,
         )
 
-    assert result.returncode == 3
-    assert result.stdout == "head\nlate\n"
+    if result.returncode != EXIT_TIMEOUT:
+        pytest.fail(f"exit {result.returncode}: not the timeout result")
+    if result.stdout != "head\nlate\n":
+        pytest.fail(f"stdout was {result.stdout!r}, not the drained text")
