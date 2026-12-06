@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 _TIMEOUT = 4
 _COMMAND = "wrapper"
-_LEADER_PID = 4321
+_LEADER_PID = 2_147_483_647  # no host has this pid, so a missed patch signals nothing
 
 
 class _TimedOutWrapper:

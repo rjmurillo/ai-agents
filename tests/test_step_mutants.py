@@ -24,7 +24,7 @@ class Box:
 _TYPE_VARIABLE_SOURCE = """\
 from typing import TypeVar
 
-T = TypeVar("T")
+T = TypeVar("T", bound=int)
 
 
 def label(value):
@@ -81,7 +81,7 @@ def test_it_refuses_a_name_that_is_not_a_function_or_a_class(tmp_path: Path) -> 
 
 
 def test_it_rebuilds_a_module_that_declares_a_type_variable(tmp_path: Path) -> None:
-    """Regression: ``TypeVar`` reads ``__builtins__`` from the scope and raised ``KeyError``."""
+    """Regression: a bound ``TypeVar`` reads ``__builtins__`` and raised ``KeyError`` without it."""
     module = _load(tmp_path, _TYPE_VARIABLE_SOURCE)
 
     rebuilt = mutant_of(module, "label", '"old "', '"new "')

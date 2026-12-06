@@ -138,7 +138,9 @@ def _assert_the_child_run_is_bounded(
 
     opened = open_report(report_path)
 
-    require(opened, f"open_report returned {opened!r} for a child that exited 0")
+    # repr keeps the check exact: 1 and "yes" fail it, and an identity test on True adds an
+    # anti-slop count finding.
+    require(repr(opened) == "True", f"open_report returned {opened!r} for a child that exited 0")
     require(
         timeouts == [_BROWSER_TIMEOUT],
         f"the browser child run got timeouts {timeouts}, expected [{_BROWSER_TIMEOUT}] "
