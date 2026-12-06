@@ -158,7 +158,7 @@ The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4
 | `pr-comment-responder`, `pr-babysit`, `maintainer-review`, `reviewer-findings`, `takeover`, `modernize` | merge-into(`pr`, a new target) | `pr` | None | Approved in direction, not admitted. No removal in this family merges until a RoutingEval passes. |
 | `pr-autofix` | merge-into(`pr-babysit`) | `pr-babysit` | None | Merged in #7963 (`a17f747a87`, 2026-12-01), before this record merged in #7961. Amended 2026-12-04, see the amendment section. |
 | `negotiation`, `business-strategy`, `work-operating-model`, `slo-designer`, `chaos-experiment` | keep | not applicable | not applicable | Approved. The owner chose to keep these five niche skills. Amended 2026-12-04: `world-model-diagnostic` left this row. |
-| `world-model-diagnostic` | merge-into(`work-operating-model`) | `work-operating-model` | `evals/reports/world-model-diagnostic-fold-routing-2026-12-04.md`: 3 of 3 diagnostic queries reach `work-operating-model` against a 3 of 3 baseline, 2 models, 2 caps. Held-out queries 11 of 12 against a 12 of 12 baseline. Not run: Copilot CLI arm, shown-versus-name-only split. | Owner direction for PR #8012. Admitted 2026-12-05 (owner decision D5): held-out 11 of 12 is within the registered 1-in-12 margin. The Copilot CLI arm and the shown-versus-name-only split are recorded debt. Rollback is a revert of the fold PR plus `build_all.py`. Amended 2026-12-05, see Amendment 2026-12-05. |
+| `world-model-diagnostic` | merge-into(`work-operating-model`) | `work-operating-model` | `evals/reports/world-model-diagnostic-fold-routing-2026-12-04.md`: 3 of 3 diagnostic queries reach `work-operating-model` against a 3 of 3 baseline, 2 models, 2 caps. Held-out queries 11 of 12 against a 12 of 12 baseline. Not run: Copilot CLI arm, shown-versus-name-only split. | Owner direction for PR #8012. Admitted 2026-12-05 (owner decision D5): held-out 11 of 12 is within the registered 1-in-12 margin, on the limit. The Copilot CLI arm and the shown-versus-name-only split are recorded debt. Rollback is a revert of the fold PR plus `build_all.py`. Amended 2026-12-05, see Amendment 2026-12-05 (sonnet at 80000 scored 2 of 3 on held-out). |
 
 Details:
 
@@ -225,14 +225,6 @@ Five folds merged without this record. On 2026-12-01, 8 more skills are on the C
 
 Each cut removes a skill name that a consumer may type. The eval gate lowers the risk of a routing loss but does not remove it. The owner accepts that trade for a catalog that fits the hosts.
 
-## Amendment 2026-12-05
-
-Owner decision D5 of 2026-12-05 (a later decision brief than D1 to D4 of 2026-12-01, not readable from the repository) changed Decision 2 item 2 and the `world-model-diagnostic` CutList row.
-
-1. The margin is registered as 1 query run in 12 (about 10%), scoped as Decision 2 item 2 states.
-2. The `world-model-diagnostic` row is Admitted. The pooled held-out result of 11 of 12 against 12 of 12 sits on the limit. Sonnet at 80000 scored 2 of 3 on the held-out queries.
-3. The Copilot CLI arm (REQ-7) and the shown-versus-name-only split (REQ-5) are recorded debt for this fold. Owner: the repository owner. Trigger: none set. This debt sits outside the Decision 4 debt and its trigger, which name the 12 folded skills at `5523943d45`.
-
 ## Amendment 2026-12-04
 
 Two CutList rows changed. The amendment edits the record in place and leaves `status` at `proposed`. Owner acceptance of the whole record is still pending.
@@ -241,6 +233,14 @@ Two CutList rows changed. The amendment edits the record in place and leaves `st
 2. **`pr-autofix` leaves the keep row.** The 2026-12-01 row kept `pr-autofix` as the many-PR skill. PR #7963 (`a17f747a87`, 2026-12-01) folded it into `pr-babysit` before this record merged in #7961. The row now states that fact and leaves the `pr` family row unchanged. This amendment does not decide where the many-PR capability lives after the `pr` fold.
 
 Decision 4 counts five folds at `5523943d45` (2026-12-01) and stays as written. Folds after commit `5523943d45` (including #7963, #7966, #8000, and #8012) are outside that table, and the Decision 4 debt names 12 folded skills that exclude them. This amendment does not extend or waive the debt.
+
+## Amendment 2026-12-05
+
+Owner decision D5 of 2026-12-05 (a later decision brief than D1 to D4 of 2026-12-01, not readable from the repository) changed Decision 2 item 2 and the `world-model-diagnostic` CutList row.
+
+1. The margin is registered as 1 query run in 12 (about 10%), scoped as Decision 2 item 2 states.
+2. The `world-model-diagnostic` row is Admitted. The pooled held-out result of 11 of 12 against 12 of 12 sits on the limit. Sonnet at 80000 scored 2 of 3 on the held-out queries.
+3. The Copilot CLI arm (REQ-7) and the shown-versus-name-only split (REQ-5) are recorded debt for this fold. Owner: the repository owner. Trigger: none set. This debt sits outside the Decision 4 debt and its trigger, which name the 12 folded skills at `5523943d45`.
 
 ## Consequences
 

@@ -34,6 +34,8 @@
 - A new `## Amendment 2026-12-05` section holds the D5 text, with owner and trigger for the debt. The Consequences list names the debt.
 - The report states the margin as registered after the result, and no longer says the owner accepted the result.
 
+- Final `/review` pass: the two amendment sections now read oldest first, and the row and report say the result is on the limit.
+
 ### Open items, not changed
 
 - The name D5 clashes with Decision 5 of the ADR. The ADR text says "owner decision D5" and "Decision 5" for the CutList. A rename is out of scope.
