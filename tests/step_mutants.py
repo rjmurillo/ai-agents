@@ -1,7 +1,8 @@
-"""Rebuild one function or class of a module with one expression changed.
+"""Rebuild one function or class of a module with one piece of source changed.
 
-A negative control for a step bound runs the bound against a slower copy of the code it guards,
-and expects the bound to fail. The copy keeps the output and changes only the cost.
+A negative control runs a check against a copy of the code it guards and expects the check to
+fail. A step bound uses a slower copy that keeps the output and changes only the cost. A stale
+cache check uses a copy that changes one placement and so changes the answer.
 """
 
 from __future__ import annotations
