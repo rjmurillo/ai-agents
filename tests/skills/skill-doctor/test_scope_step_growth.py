@@ -33,13 +33,8 @@ from repository_scope import (
     resolve_repository_scope,
 )
 from session_discovery import clear_cwd_resolution_cache
-from test_scope_scaling import (
-    assert_equal,
-    build_world,
-    make_sessions,
-    match_and_count,
-    ref_scope,
-)
+from session_test_helpers import assert_equal
+from test_scope_scaling import build_world, make_sessions, match_and_count, ref_scope
 
 from tests.step_meter import steps_in
 from tests.step_mutants import mutant_of
@@ -397,11 +392,13 @@ def test_the_match_mutants_give_the_same_answers_as_the_shipped_class(tmp_path):
     """The match controls change the cost and not the answer, or they would prove nothing."""
     expected = _answers(RepositoryScope, tmp_path)
     answers = [_answers(_mutant(*pair), tmp_path) for pair in _MATCH_MUTANTS.values()]
-    assert all([True in expected, *(found == expected for found in answers)])
+    assert_equal(sorted(set(expected)), [False, True], "the workload lacks an in or out session")
+    for axis, found in zip(_MATCH_MUTANTS, answers, strict=True):
+        assert_equal(found, expected, f"the {axis} mutant changed the answers")
 
 
 def test_the_equivalence_workload_holds_a_session_the_fence_keeps_out(tmp_path):
-    """Without this, ``True in expected`` would hold even if the fence never fired."""
+    """The equivalence workload must hold a session the fence keeps out, and one it keeps in."""
     answers = _answers(RepositoryScope, tmp_path)
     sibling_cwd = _equivalence_sessions(tmp_path)[_SIBLING_OF_FENCED]["meta"]["cwd"]
     assert_equal(Path(sibling_cwd).parent.name, "checkout-1", "the sibling moved out of checkout-1")
