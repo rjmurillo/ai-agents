@@ -9,18 +9,25 @@ missing attribute and signals nobody.
 
 from __future__ import annotations
 
+import importlib
 import tempfile
 import types
 from types import SimpleNamespace
 from typing import NamedTuple
 
-import _skillopt_runner as runner
 import pytest
 
+from tests.require_support import require
 from tests.step_mutants import mutant_of
+
+runner = importlib.import_module("_skillopt_runner")
 
 _TIMEOUT = 0.5
 _REAP_SECONDS = 5
+_GROUP_KILL = (
+    "    # Kill any process the task left in its group, then reap the leader.\n"
+    "    _kill_tree(proc)\n"
+)
 
 
 class _Clock:
@@ -88,10 +95,11 @@ def _assert_the_wait_stops_at_the_timeout(
     waited = _wait_on_a_task_that_never_exits(wait, _TIMEOUT, 0, monkeypatch)
 
     longest_sleep = max(waited.clock.sleeps)
-    assert waited.state == "timeout", f"the wait ended as {waited.state!r}, expected 'timeout'"
-    assert _TIMEOUT <= waited.clock.now < _TIMEOUT + longest_sleep, (
+    require(waited.state == "timeout", f"the wait ended as {waited.state!r}, expected 'timeout'")
+    require(
+        _TIMEOUT <= waited.clock.now < _TIMEOUT + longest_sleep,
         f"the wait ended at {waited.clock.now} fake seconds, expected from {_TIMEOUT} "
-        f"to under {_TIMEOUT + longest_sleep} (timeout plus the longest sleep)"
+        f"to under {_TIMEOUT + longest_sleep} (timeout plus the longest sleep)",
     )
 
 
@@ -100,11 +108,13 @@ def _assert_a_timeout_kills_the_group_and_reaps_the_leader(
 ) -> None:
     waited = _wait_on_a_task_that_never_exits(wait, _TIMEOUT, 0, monkeypatch)
 
-    assert waited.killed == [waited.task], (
-        f"the group kill ran {len(waited.killed)} times, expected once"
+    require(
+        waited.killed == [waited.task],
+        f"the group kill ran {len(waited.killed)} times, expected once",
     )
-    assert waited.task.waits == [_REAP_SECONDS], (
-        f"the leader was reaped with waits {waited.task.waits}, expected [{_REAP_SECONDS}]"
+    require(
+        waited.task.waits == [_REAP_SECONDS],
+        f"the leader was reaped with waits {waited.task.waits}, expected [{_REAP_SECONDS}]",
     )
 
 
@@ -114,15 +124,16 @@ def _assert_oversize_output_ends_the_wait_before_any_sleep(
     cap = wait.__globals__["MAX_STDOUT_BYTES"]
     waited = _wait_on_a_task_that_never_exits(wait, 60, cap + 1, monkeypatch)
 
-    assert waited.state == "oversize", f"the wait ended as {waited.state!r}, expected 'oversize'"
-    assert waited.clock.sleeps == [], f"the wait slept {len(waited.clock.sleeps)} times first"
-    assert waited.killed == [waited.task], (
-        f"the group kill ran {len(waited.killed)} times, expected once"
+    require(waited.state == "oversize", f"the wait ended as {waited.state!r}, expected 'oversize'")
+    require(not waited.clock.sleeps, f"the wait slept {len(waited.clock.sleeps)} times first")
+    require(
+        waited.killed == [waited.task],
+        f"the group kill ran {len(waited.killed)} times, expected once",
     )
 
 
 def test_a_task_that_never_exits_is_stopped_at_its_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    _assert_the_wait_stops_at_the_timeout(runner._wait, monkeypatch)
+    _assert_the_wait_stops_at_the_timeout(vars(runner)["_wait"], monkeypatch)
 
 
 def test_the_timeout_check_fails_when_the_deadline_is_one_hundred_times_longer(
@@ -140,18 +151,13 @@ def test_the_timeout_check_fails_when_the_deadline_is_one_hundred_times_longer(
 def test_a_timed_out_task_has_its_group_killed_and_its_leader_reaped(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _assert_a_timeout_kills_the_group_and_reaps_the_leader(runner._wait, monkeypatch)
+    _assert_a_timeout_kills_the_group_and_reaps_the_leader(vars(runner)["_wait"], monkeypatch)
 
 
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
-        (
-            "    # Kill any process the task left in its group, then reap the leader.\n"
-            "    _kill_tree(proc)\n",
-            "",
-            "the group kill ran",
-        ),
+        (_GROUP_KILL, "", "the group kill ran"),
         ("proc.wait(timeout=5)", "pass", "the leader was reaped"),
     ],
     ids=["no-group-kill", "no-reap"],
@@ -169,7 +175,7 @@ def test_the_kill_check_fails_when_the_wait_skips_the_kill_or_the_reap(
 def test_output_past_the_cap_stops_the_wait_before_the_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _assert_oversize_output_ends_the_wait_before_any_sleep(runner._wait, monkeypatch)
+    _assert_oversize_output_ends_the_wait_before_any_sleep(vars(runner)["_wait"], monkeypatch)
 
 
 def test_the_oversize_check_fails_when_the_cap_check_is_off(

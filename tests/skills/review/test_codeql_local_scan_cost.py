@@ -8,16 +8,20 @@ spawns, and it has no pid, so a missed patch fails on the missing attribute and 
 
 from __future__ import annotations
 
-import subprocess
 import types
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import codeql_local_scan as scan
 import pytest
 
+from tests.require_support import require
 from tests.step_mutants import mutant_of
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 _TIMEOUT = 4
+_COMMAND = "wrapper"
 
 
 class _TimedOutWrapper:
@@ -28,7 +32,7 @@ class _TimedOutWrapper:
 
     def communicate(self, timeout: float | None = None) -> tuple[str, str]:
         self._timeouts.append(timeout)
-        raise subprocess.TimeoutExpired("wrapper", timeout or 0)
+        raise scan.subprocess.TimeoutExpired(_COMMAND, timeout or 0)
 
 
 def _assert_a_timeout_kills_the_group_after_the_bounded_wait(
@@ -40,15 +44,16 @@ def _assert_a_timeout_kills_the_group_after_the_bounded_wait(
     process = _TimedOutWrapper(timeouts)
     monkeypatch.setitem(scope, "LOCAL_TIMEOUT_SECONDS", _TIMEOUT)
     monkeypatch.setitem(scope, "_kill_group", killed.append)
-    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr("subprocess.Popen", lambda *_args, **_kwargs: process)
 
     result = run_wrapper(tmp_path, tmp_path / "wrapper.py", ("python",))
 
-    assert result == (None, ""), f"a timeout returned {result}, expected (None, '')"
-    assert timeouts == [_TIMEOUT], (
-        f"the wait got timeouts {timeouts}, expected [{_TIMEOUT}] (LOCAL_TIMEOUT_SECONDS)"
+    require(result == (None, ""), f"a timeout returned {result}, expected (None, '')")
+    require(
+        timeouts == [_TIMEOUT],
+        f"the wait got timeouts {timeouts}, expected [{_TIMEOUT}] (LOCAL_TIMEOUT_SECONDS)",
     )
-    assert killed == [process], f"the group kill ran {len(killed)} times, expected once"
+    require(killed == [process], f"the group kill ran {len(killed)} times, expected once")
 
 
 def _rebuilt_run_wrapper(old: str, new: str) -> types.FunctionType:

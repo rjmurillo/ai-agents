@@ -109,6 +109,8 @@ import pytest
 import tomllib
 import yaml
 
+from tests.require_support import require
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # tests/e2e is not on sys.path under --import-mode=importlib (no __init__.py), so
 # add it for the sibling copilot_hook_probe import.
@@ -2223,11 +2225,17 @@ def _assert_a_hung_cli_is_probed_once(
         except (pytest.fail.Exception, pytest.skip.Exception) as outcome:
             outcomes.append(f"{type(outcome).__name__}: {outcome}")
 
-    assert probed == ["fakecli"], f"the probe ran {len(probed)} times for 4 gated tests, wanted 1"
+    require(probed == ["fakecli"], f"the probe ran {len(probed)} times for 4 gated tests, wanted 1")
     kinds = [outcome.split(":")[0] for outcome in outcomes]
-    assert kinds == ["Failed", "Skipped", "Skipped", "Skipped"], f"gate outcomes were {kinds}"
-    assert _HUNG_AT_STARTUP in outcomes[0]
-    assert all("hung at startup" in outcome for outcome in outcomes[1:])
+    require(kinds == ["Failed", "Skipped", "Skipped", "Skipped"], f"gate outcomes were {kinds}")
+    require(
+        _HUNG_AT_STARTUP in outcomes[0],
+        f"the first outcome did not carry the hang message: {outcomes[0]}",
+    )
+    require(
+        all("hung at startup" in outcome for outcome in outcomes[1:]),
+        f"a later outcome did not say 'hung at startup': {outcomes[1:]}",
+    )
     assert results["fakecli"] is not None
 
 

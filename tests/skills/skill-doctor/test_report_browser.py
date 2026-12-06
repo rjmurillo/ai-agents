@@ -1,11 +1,17 @@
 """Optional offline smoke test. Install Playwright and its Chromium to run."""
 
 import struct
+import types
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import IO, Any
 
 import pytest
+import render_report
 from render_report import DIFF_CLAMP_PX, render_page
+
+from tests.require_support import require
+from tests.step_mutants import mutant_of
 
 
 def _write_report(directory: Path) -> Path:
@@ -95,3 +101,60 @@ def test_offline_report_diff_expands_and_share_downloads_png(tmp_path: Path) -> 
                 print("network: only local report requested; page/console errors: 0")
         finally:
             browser.close()
+
+
+# Browser child bound of render_report.open_report (issue #8031). The test in test_render_report.py
+# once read a clock around a real browser child, and a loaded runner can stretch that clock with
+# correct code. The checks below hold the same behavior as a recorded argument: the child run gets
+# BROWSER_TIMEOUT_SECONDS. The run is a recorder, so no child spawns.
+_BROWSER_TIMEOUT = 0.5
+
+
+def _assert_the_child_run_is_bounded(
+    open_report: types.FunctionType, report_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    timeouts: list[float | None] = []
+
+    def recorded_run(
+        command: list[str],
+        *,
+        timeout: float | None = None,
+        **_options: IO[str] | str | bool | int | None,
+    ) -> SimpleNamespace:
+        timeouts.append(timeout)
+        return SimpleNamespace(args=command, returncode=0, stdout="", stderr="")
+
+    monkeypatch.setitem(open_report.__globals__, "BROWSER_TIMEOUT_SECONDS", _BROWSER_TIMEOUT)
+    monkeypatch.setattr("subprocess.run", recorded_run)
+
+    opened = open_report(report_path)
+
+    require(
+        repr(opened) == "True",
+        f"open_report returned {opened!r} for a child that exited 0",
+    )
+    require(
+        timeouts == [_BROWSER_TIMEOUT],
+        f"the browser child run got timeouts {timeouts}, expected [{_BROWSER_TIMEOUT}] "
+        "(BROWSER_TIMEOUT_SECONDS)",
+    )
+
+
+def test_the_browser_child_run_gets_the_browser_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _assert_the_child_run_is_bounded(render_report.open_report, tmp_path / "r.html", monkeypatch)
+
+
+def test_the_child_bound_check_fails_when_the_run_has_no_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative control: the same check on a copy that passes no timeout to the child run."""
+    unbounded = mutant_of(
+        render_report, "open_report", "timeout=BROWSER_TIMEOUT_SECONDS,", "timeout=None,"
+    )
+    if not isinstance(unbounded, types.FunctionType):
+        pytest.fail("open_report is not a function in the rebuilt source")
+
+    with pytest.raises(AssertionError, match="the browser child run got timeouts"):
+        _assert_the_child_run_is_bounded(unbounded, tmp_path / "r.html", monkeypatch)

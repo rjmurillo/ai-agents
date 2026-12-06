@@ -187,7 +187,7 @@ def test_a_reply_with_no_content_length_is_not_refused() -> None:
 def test_a_server_that_never_answers_is_cut_off_at_the_deadline(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The join bound is held by test_deadlines_cost.py, so no clock is read here."""
+    """The join bound is held by test_limits.py, so no clock is read here."""
     monkeypatch.setattr(ax, "REQUEST_DEADLINE_SECONDS", 0.4)
     with _serve_raw(_silent) as base, pytest.raises(ax.InputError, match="slower than"):
         ax.send("GET", f"{base}/x", {}, b"")
