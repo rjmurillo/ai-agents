@@ -3,7 +3,9 @@
 The children are stand-in objects with fake pids and the group kill is a recorder, so no real
 process starts or is signalled. An event decides each result: the child was stopped, or it was
 not. A time bound never does. Every check has a negative control that runs the same check
-against a copy of the code with one expression changed and expects the check to fail.
+against a copy of the code with one expression changed and expects the check to fail. Every
+control has an unchanged-copy test beside it, so the check is known to fail only because of
+the change: a copy runs in its own globals, and a recorder on the real module never reaches it.
 
 The real group kill on a timeout is covered by ``test_run_command_proc_group.py``.
 """
@@ -21,11 +23,14 @@ import pytest
 from scripts.validation import git_hook_policy, pytest_lanes
 from tests.step_mutants import mutant_of
 from tests.validation import pre_push_testmon_helpers
-from tests.validation.subprocess_runner_helpers import block_group_signals
+from tests.validation.pre_push_testmon_helpers import FakeChild, arrange_pytest_run
+from tests.validation.subprocess_runner_helpers import block_group_signals, pin_in_rebuilt
+from tests.validation.subprocess_runner_timeout_helpers import _TimedOutPopen
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
+    from types import FunctionType
 
 # The fixture is bound to this module's namespace so pytest finds it, and applied below.
 default_environment = pre_push_testmon_helpers.default_environment
@@ -34,8 +39,8 @@ pytestmark = pytest.mark.usefixtures("default_environment")
 _FIRST_PID = 424242
 _BUDGET_SECONDS = 300  # large, so a stalled runner cannot spend it before a command starts
 _QUICK = "quick.py"
-# A lane waits this long for a stop, then returns. It only frees a lane the code never stopped:
-# the stop is a recorded event, so the wait ending never changes the result.
+# A lane waits this long for a stop, then returns. It only frees a lane the code never stopped,
+# so a failing run ends. Only the recorded kills decide the result.
 _LIVENESS_SECONDS = 30
 _CONTROL_LIVENESS_SECONDS = 2  # a control never stops its lane, so it waits for this cap
 
@@ -51,6 +56,9 @@ _TIMEOUT_READ = (
     "        stdout_raw, stderr_raw = proc.communicate()\n"
     "        stdout = _timeout_text(error.stdout) or stdout_raw"
 )
+_TIMEOUT_ANCHOR = _TIMEOUT_KILL + _TIMEOUT_READ
+_STOP_ANCHOR = "            stop_all()\n"
+_CANCEL_ANCHOR = "if remaining <= 0 or cancel.is_set():"
 
 
 def _pool_command(root: Path, name: str) -> list[str]:
@@ -63,48 +71,45 @@ def _serial_command(root: Path, name: str) -> list[str]:
 
 
 def _arrange(monkeypatch: pytest.MonkeyPatch, commands: list[list[str]]) -> None:
-    monkeypatch.setattr(git_hook_policy, "_resolve_pytest_commands", lambda _root: commands)
-    monkeypatch.setattr(git_hook_policy, "_suite_budget_seconds", lambda: _BUDGET_SECONDS)
-    monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
-    monkeypatch.setattr(git_hook_policy, "_visible_cpu_count", lambda: 4)
+    arrange_pytest_run(monkeypatch, commands, _BUDGET_SECONDS)
     monkeypatch.setattr(git_hook_policy, "_SUPPORTS_PGROUP", True)
     block_group_signals(monkeypatch)  # the fake pids below belong to no real group
 
 
-class _TimedOutChild:
-    """A started child that never answers: its first ``communicate`` times out.
-
-    The product passes ``input`` as a keyword too; it goes into ``_kwargs`` and is not read.
-    """
-
-    def __init__(self, pid: int) -> None:
-        self.pid = pid
-        self.timeouts: list[float | None] = []
-
-    def communicate(self, timeout: float | None = None, **_kwargs: str | None) -> tuple[str, str]:
-        self.timeouts.append(timeout)
-        if len(self.timeouts) == 1:
-            raise git_hook_policy.subprocess.TimeoutExpired(cmd=["fake"], timeout=timeout or 0.0)
-        return "", ""
+def _timeout_copy(replacement: str) -> FunctionType | type:
+    return mutant_of(git_hook_policy, "_run_command", _TIMEOUT_ANCHOR, replacement)
 
 
 def _assert_a_timeout_stops_every_partition(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    run_command_copy: FunctionType | type | None = None,
 ) -> None:
     commands = [_pool_command(tmp_path, "first.py"), _pool_command(tmp_path, "second.py")]
     _arrange(monkeypatch, commands)
     monkeypatch.setattr(git_hook_policy, "_print_process_output", lambda _r: None)
     pids = itertools.count(_FIRST_PID)
-    children: list[_TimedOutChild] = []
+    children: list[_TimedOutPopen] = []
     kills: list[int] = []
 
-    def start_child() -> _TimedOutChild:
-        child = _TimedOutChild(next(pids))
+    def start_child() -> _TimedOutPopen:
+        child = _TimedOutPopen(None, None, pid=next(pids))
         children.append(child)
         return child
 
     monkeypatch.setattr("subprocess.Popen", lambda *_args, **_kwargs: start_child())
     monkeypatch.setattr(git_hook_policy, "_killpg_safe", kills.append)
+    if run_command_copy is not None:
+        # The copy calls its own ``_killpg_safe``, so the recorder goes into its globals.
+        monkeypatch.setattr(git_hook_policy, "_run_command", run_command_copy)
+        pin_in_rebuilt(
+            monkeypatch,
+            run_command_copy,
+            _killpg_safe=kills.append,
+            _SUPPORTS_PGROUP=True,
+            _container_clamped=lambda seconds: seconds,
+        )
 
     code = git_hook_policy.run_pytest(tmp_path)
     err = capsys.readouterr().err
@@ -114,7 +119,9 @@ def _assert_a_timeout_stops_every_partition(
     assert started == [_FIRST_PID, _FIRST_PID + 1], f"{len(children)} children started, not 2"
     assert sorted(kills) == started, f"the timeout stopped {sorted(kills)}, not both of {started}"
     waits = [child.timeouts[0] for child in children]
-    assert all(wait is not None and 0 < wait <= _BUDGET_SECONDS for wait in waits), waits
+    assert all(isinstance(wait, float | int) and 0 < wait <= _BUDGET_SECONDS for wait in waits), (
+        waits
+    )
     assert err.count(f"stopped at the {_BUDGET_SECONDS}s budget") == 2
     assert "ERROR: pytest partitions failed: first.py, second.py" in err
 
@@ -125,32 +132,22 @@ def test_a_timeout_stops_every_running_partition_and_names_each(
     _assert_a_timeout_stops_every_partition(monkeypatch, tmp_path, capsys)
 
 
+def test_the_timeout_check_passes_on_an_unchanged_copy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Identity control: the anchor replaced by itself must pass the check the mutation fails."""
+    unchanged = _timeout_copy(_TIMEOUT_ANCHOR)
+    _assert_a_timeout_stops_every_partition(monkeypatch, tmp_path, capsys, unchanged)
+
+
 def test_the_timeout_check_fails_when_the_timed_out_group_is_not_killed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Negative control: the same check on a copy of ``_run_command`` that sends no kill."""
-    no_kill = mutant_of(
-        git_hook_policy, "_run_command", _TIMEOUT_KILL + _TIMEOUT_READ, _TIMEOUT_READ
-    )
-    monkeypatch.setattr(git_hook_policy, "_run_command", no_kill)
+    no_kill = _timeout_copy(_TIMEOUT_READ)
     message = f"the timeout stopped [], not both of [{_FIRST_PID}, {_FIRST_PID + 1}]"
     with pytest.raises(AssertionError, match=re.escape(message)):
-        _assert_a_timeout_stops_every_partition(monkeypatch, tmp_path, capsys)
-
-
-class _Child:
-    """A started child for the stop logic: it never exits on its own, and has no real pid.
-
-    It has no ``kill``. With group kills on the run must not call it, and a missing method
-    fails that run with an ``AttributeError``.
-    """
-
-    def __init__(self, pid: int) -> None:
-        self.pid = pid
-        self._returncode: int | None = None
-
-    def poll(self) -> int | None:
-        return self._returncode
+        _assert_a_timeout_stops_every_partition(monkeypatch, tmp_path, capsys, no_kill)
 
 
 class _InterruptedRun:
@@ -161,16 +158,29 @@ class _InterruptedRun:
     """
 
     def __init__(self, liveness_seconds: float) -> None:
-        self.started: list[str] = []
-        self.kills: list[int] = []
-        self.unstopped: list[str] = []
+        self._started: list[str] = []
+        self._kills: list[int] = []
+        self._children: list[FakeChild] = []
         self._liveness_seconds = liveness_seconds
         self._pids = itertools.count(_FIRST_PID)
         self._stopped = threading.Event()
         self._running = threading.Event()
 
+    @property
+    def started(self) -> tuple[str, ...]:
+        return tuple(self._started)
+
+    @property
+    def kills(self) -> tuple[int, ...]:
+        return tuple(self._kills)
+
+    @property
+    def killed_directly(self) -> tuple[int, ...]:
+        """The pids of children the run stopped itself instead of through their group."""
+        return tuple(child.pid for child in self._children if child.killed)
+
     def record_kill(self, pid: int) -> None:
-        self.kills.append(pid)
+        self._kills.append(pid)
         self._stopped.set()
 
     def interrupt(self, _result: SimpleNamespace) -> None:
@@ -182,16 +192,17 @@ class _InterruptedRun:
         command: list[str],
         root: Path,
         *,
-        on_start: Callable[[_Child], None] | None = None,
+        on_start: Callable[[FakeChild], None] | None = None,
         **_kwargs: Mapping[str, str] | float,
     ) -> SimpleNamespace:
         label = pytest_lanes.partition_label(command, root)
-        self.started.append(label)
+        self._started.append(label)
         if label != _QUICK and on_start is not None:
-            on_start(_Child(next(self._pids)))
+            child = FakeChild(next(self._pids))
+            self._children.append(child)
+            on_start(child)
             self._running.set()
-            if not self._stopped.wait(self._liveness_seconds):
-                self.unstopped.append(label)
+            self._stopped.wait(self._liveness_seconds)
         return SimpleNamespace(args=command, returncode=0, stdout="", stderr="")
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -213,8 +224,8 @@ def _assert_an_interrupt_stops_the_children(
     with pytest.raises(KeyboardInterrupt):
         git_hook_policy.run_pytest(tmp_path)
 
-    assert run.kills == [_FIRST_PID], f"the interrupt stopped {run.kills}, not the slow child"
-    assert not run.unstopped, f"{run.unstopped} was freed by the wait cap, not by a stop"
+    assert run.kills == (_FIRST_PID,), f"the interrupt stopped {run.kills}, not the slow child"
+    assert not run.killed_directly, f"{run.killed_directly} was killed, not its group"
 
 
 def test_an_interrupt_stops_the_children_it_started(
@@ -223,15 +234,22 @@ def test_an_interrupt_stops_the_children_it_started(
     _assert_an_interrupt_stops_the_children(monkeypatch, tmp_path, _LIVENESS_SECONDS)
 
 
+def test_the_stop_check_passes_on_an_unchanged_copy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Identity control: ``run_lanes`` rebuilt from itself must pass the check."""
+    unchanged = mutant_of(pytest_lanes, "run_lanes", _STOP_ANCHOR, _STOP_ANCHOR)
+    monkeypatch.setattr(pytest_lanes, "run_lanes", unchanged)
+    _assert_an_interrupt_stops_the_children(monkeypatch, tmp_path, _LIVENESS_SECONDS)
+
+
 def test_the_stop_check_fails_when_the_interrupt_does_not_stop_the_children(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Negative control: the same check on a ``run_lanes`` copy that never calls ``stop_all``."""
-    no_stop = mutant_of(pytest_lanes, "run_lanes", "            stop_all()\n", "            pass\n")
+    no_stop = mutant_of(pytest_lanes, "run_lanes", _STOP_ANCHOR, "            pass\n")
     monkeypatch.setattr(pytest_lanes, "run_lanes", no_stop)
-    with pytest.raises(
-        AssertionError, match=re.escape("the interrupt stopped [], not the slow child")
-    ):
+    with pytest.raises(AssertionError, match=re.escape("the interrupt stopped (), not the slow")):
         _assert_an_interrupt_stops_the_children(monkeypatch, tmp_path, _CONTROL_LIVENESS_SECONDS)
 
 
@@ -253,7 +271,7 @@ def _assert_an_interrupt_starts_no_second_serial_command(
         git_hook_policy.run_pytest(tmp_path)
 
     assert "second.py" not in run.started, f"the lane started {run.started} after the interrupt"
-    assert run.kills == [_FIRST_PID], f"the interrupt stopped {run.kills}, not the first command"
+    assert run.kills == (_FIRST_PID,), f"the interrupt stopped {run.kills}, not the first command"
 
 
 def test_an_interrupt_during_the_first_serial_command_starts_no_second_one(
@@ -262,18 +280,22 @@ def test_an_interrupt_during_the_first_serial_command_starts_no_second_one(
     _assert_an_interrupt_starts_no_second_serial_command(monkeypatch, tmp_path)
 
 
+def test_the_cancel_check_passes_on_an_unchanged_copy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Identity control: ``run_lane`` rebuilt from itself must pass the check."""
+    unchanged = mutant_of(pytest_lanes, "run_lane", _CANCEL_ANCHOR, _CANCEL_ANCHOR)
+    monkeypatch.setattr(pytest_lanes, "run_lane", unchanged)
+    _assert_an_interrupt_starts_no_second_serial_command(monkeypatch, tmp_path)
+
+
 def test_the_cancel_check_fails_when_the_lane_ignores_the_interrupt(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Negative control: the same check on a ``run_lane`` copy that never reads ``cancel``."""
-    ignores_cancel = mutant_of(
-        pytest_lanes,
-        "run_lane",
-        "if remaining <= 0 or cancel.is_set():",
-        "if remaining <= 0:",
-    )
+    ignores_cancel = mutant_of(pytest_lanes, "run_lane", _CANCEL_ANCHOR, "if remaining <= 0:")
     monkeypatch.setattr(pytest_lanes, "run_lane", ignores_cancel)
     # The start order of the quick and first commands is a thread race, so the list is a pattern.
-    shape = r"the lane started \[.*'second\.py'.*\] after the interrupt"
+    shape = r"the lane started \(.*'second\.py'.*\) after the interrupt"
     with pytest.raises(AssertionError, match=shape):
         _assert_an_interrupt_starts_no_second_serial_command(monkeypatch, tmp_path)

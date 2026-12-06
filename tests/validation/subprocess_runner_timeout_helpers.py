@@ -10,6 +10,9 @@ import subprocess
 _TIMEOUT_SECONDS = 1
 _CHILD_SLEEP = 30
 
+# One thing the fake saw: ("read", timeout), ("kill",) or ("killpg", pgid, signal).
+_Event = tuple[str | float | None, ...]
+
 
 class _TimedOutPopen:
     """Fake ``Popen`` whose first ``communicate`` times out.
@@ -20,9 +23,13 @@ class _TimedOutPopen:
     ``drained`` is what the post-kill ``communicate`` returns; ``None`` makes
     that second call time out again, as it does when a grandchild escaped the
     group and still holds the pipe.
+
+    Every read, direct kill and group kill lands in one ordered event list, so a test can
+    check what the code did and in what order. A caller that sends ``input=`` as a keyword
+    is accepted. The fake owns no real process: ``pid`` is only a label, and a group kill
+    reaches ``signal_group`` only where the test patched ``os.killpg`` to it.
     """
 
-    pid = 0
     returncode = -9
 
     def __init__(
@@ -30,25 +37,48 @@ class _TimedOutPopen:
         output: bytes | str | None,
         stderr: bytes | str | None,
         drained: tuple[str, str] | None = ("", ""),
+        *,
+        pid: int = 0,
     ) -> None:
         self._output = output
         self._stderr = stderr
         self._drained = drained
-        self.calls = 0
-        self.killed = False
+        self._events: list[_Event] = []
+        self._reads: list[float | None] = []
+        self.pid = pid
         self.stdout = None
         self.stderr = None
 
-    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
-        self.calls += 1
-        if self.calls == 1 or self._drained is None:
+    @property
+    def events(self) -> tuple[_Event, ...]:
+        """Each ``("read", timeout)``, ``("kill",)`` and ``("killpg", pgid, sig)``, in order."""
+        return tuple(self._events)
+
+    @property
+    def timeouts(self) -> tuple[float | None, ...]:
+        """The timeout of each ``communicate`` call, in order."""
+        return tuple(self._reads)
+
+    @property
+    def killed(self) -> bool:
+        return ("kill",) in self._events
+
+    def communicate(self, timeout: float | None = None, **_kwargs: str | None) -> tuple[str, str]:
+        self._reads.append(timeout)
+        first_read = len(self._reads) == 1
+        self._events.append(("read", timeout))
+        if first_read or self._drained is None:
             raise subprocess.TimeoutExpired(
                 cmd=["fake"], timeout=_TIMEOUT_SECONDS, output=self._output, stderr=self._stderr
             )
         return self._drained
 
     def kill(self) -> None:
-        self.killed = True
+        self._events.append(("kill",))
+
+    def signal_group(self, pgid: int, sig: int) -> None:
+        """Stand in for ``os.killpg`` so a test can record a group kill in the same order."""
+        self._events.append(("killpg", pgid, sig))
 
     def wait(self, timeout: float | None = None) -> int:
         return self.returncode

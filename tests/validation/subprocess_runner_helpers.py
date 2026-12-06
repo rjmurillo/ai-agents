@@ -8,10 +8,15 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import FunctionType
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.require_support import require
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 POSIX_ONLY = pytest.mark.skipif(not hasattr(os, "killpg"), reason="process groups are POSIX-only")
 
@@ -31,10 +36,27 @@ def block_group_signals(monkeypatch: pytest.MonkeyPatch) -> None:
 
     ``os.getpgid`` answers one group for every pid, so the caller's own-group guard sees no
     group to signal. ``os.killpg`` fails the test if anything still reaches it. Neither exists
-    on Windows, so both are set with ``raising=False``.
+    on Windows, so both are set with ``raising=False``. Both patches are process wide: they
+    cover the ``os`` module for every caller and thread until ``monkeypatch`` undoes them.
     """
     monkeypatch.setattr("os.getpgid", _group_of_any_pid, raising=False)
     monkeypatch.setattr("os.killpg", _refuse_group_signal, raising=False)
+
+
+def pin_in_rebuilt(
+    monkeypatch: pytest.MonkeyPatch,
+    rebuilt: FunctionType | type,
+    **names: Callable[..., float | None] | float | bool,
+) -> None:
+    """Set module-level names inside a ``mutant_of`` copy.
+
+    The copy runs in its own globals, so a patch on the real module never reaches it. A
+    recorder or a constant the check relies on must be set here too, or the check measures the
+    copy's own fresh names and fails for a reason other than the change under test.
+    """
+    require(isinstance(rebuilt, FunctionType), "the rebuilt object is not a function")
+    for name, value in names.items():
+        monkeypatch.setitem(rebuilt.__globals__, name, value)
 
 
 def child(body: str) -> list[str]:
@@ -109,6 +131,14 @@ def wait_dead(pid: int, seconds: float = 5.0) -> bool:
     return not alive(pid)
 
 
+# Clock kept: this helper polls for a file that a real child process writes, so no count or
+# injected clock can see the wait. Most callers read it after the run ended, and the file
+# exists. The slowest caller, the SIGTERM test in test_subprocess_runner_tree_kill.py, starts
+# the child and waits for it. Measured 2026-12-06 over 5 runs of the test files that call it:
+# 0.0001 s for the callers that read after the run, and 0.1002 s in all 5 runs for the SIGTERM
+# test. The bound is 5 s, which is about 50 times the slowest wait. The real outer gate is the
+# 120 s per-test ``--timeout`` in pyproject.toml. A loaded runner can fail this with correct
+# code.
 def read_pid(pid_file: Path) -> int:
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:

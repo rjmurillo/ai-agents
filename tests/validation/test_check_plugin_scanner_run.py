@@ -1,7 +1,8 @@
 """Guards for the scanner gate's subprocess boundary and time budget.
 
 Split from ``test_check_plugin_scanner_score.py``, which covers the gate's
-verdicts. These tests start real child processes.
+verdicts. Most of these tests start real child processes. The drain check uses a fake child
+and a recorded group kill, so it starts and signals nothing.
 
 Coverage:
 
@@ -11,7 +12,7 @@ Coverage:
   child's whole process group, grandchildren included.
 - edge: a group that exits between the timeout and the kill is tolerated; a
   descendant that left the group (``setsid``) cannot hold the gate past the
-  bounded drain.
+  bounded drain (a fake child stands in for that descendant).
 """
 
 from __future__ import annotations
@@ -28,11 +29,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.step_mutants import mutant_of
+from tests.validation.subprocess_runner_timeout_helpers import _TimedOutPopen
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from types import TracebackType
-    from typing import Self
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -127,31 +127,8 @@ def test_run_timeout_tolerates_a_group_that_already_exited(
         gate._run([sys.executable, "-c", "import time; time.sleep(0.5)"], tmp_path, 0.1)
 
 
-class _EscapedChildPopen:
-    """A started child whose pipes stay open, so every ``communicate`` call times out.
-
-    That is what a descendant in its own session does: the group kill cannot reach it.
-    """
-
-    pid = 424242  # no such process is signalled: ``os.killpg`` is replaced before this is used
-
-    def __init__(self) -> None:
-        self.timeouts: list[float | None] = []
-
-    def communicate(self, timeout: float | None = None) -> tuple[bytes, bytes]:
-        self.timeouts.append(timeout)
-        raise subprocess.TimeoutExpired(cmd=["fake"], timeout=timeout or 0.0)
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(
-        self,
-        _exc_type: type[BaseException] | None,
-        _exc: BaseException | None,
-        _traceback: TracebackType | None,
-    ) -> None:
-        """Nothing to close: the fake owns no pipes."""
+_ESCAPED_PID = 424242  # above 1, so the group kill runs; ``os.killpg`` is recorded, not called
+_DRAIN_ANCHOR = "proc.communicate(timeout=DRAIN_SECONDS)"
 
 
 def _assert_the_drain_after_the_kill_is_bounded(
@@ -159,17 +136,22 @@ def _assert_the_drain_after_the_kill_is_bounded(
     tmp_path: Path,
     run: Callable[[list[str], Path, float], subprocess.CompletedProcess[bytes]],
 ) -> None:
-    child = _EscapedChildPopen()
-    kills: list[tuple[int, int]] = []
+    # A descendant in its own session keeps the pipes open, so every read times out.
+    child = _TimedOutPopen(None, None, drained=None, pid=_ESCAPED_PID)
+    monkeypatch.setattr(gate.os, "killpg", child.signal_group)
     monkeypatch.setattr(subprocess, "Popen", lambda *_args, **_kwargs: child)
-    monkeypatch.setattr(gate.os, "killpg", lambda pid, sig: kills.append((pid, sig)))
 
     with pytest.raises(subprocess.TimeoutExpired):
         run(["fake"], tmp_path, 1)
 
-    assert kills == [(child.pid, signal.SIGKILL)], "the timeout sent no group kill"
-    assert child.timeouts == [1, gate.DRAIN_SECONDS], (
-        f"the waits were {child.timeouts}, not the timeout then the {gate.DRAIN_SECONDS}s drain"
+    expected = (
+        ("read", 1),
+        ("killpg", _ESCAPED_PID, signal.SIGKILL),
+        ("read", gate.DRAIN_SECONDS),
+    )
+    assert child.events == expected, (
+        f"the child saw {child.events}, not a read, the group kill, then a "
+        f"{gate.DRAIN_SECONDS}s drain"
     )
 
 
@@ -182,13 +164,20 @@ def test_run_timeout_does_not_wait_on_a_child_that_left_the_group(
 
 
 @_POSIX_ONLY
+def test_the_drain_check_passes_on_an_unchanged_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Identity control: ``_run`` rebuilt from itself must pass the check the mutation fails."""
+    unchanged = mutant_of(gate, "_run", _DRAIN_ANCHOR, _DRAIN_ANCHOR)
+    _assert_the_drain_after_the_kill_is_bounded(monkeypatch, tmp_path, unchanged)
+
+
+@_POSIX_ONLY
 def test_the_drain_check_fails_when_the_drain_has_no_bound(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Negative control: the same check on a copy whose drain waits for the pipes to close."""
-    unbounded = mutant_of(
-        gate, "_run", "proc.communicate(timeout=DRAIN_SECONDS)", "proc.communicate()"
-    )
-    message = "the waits were [1, None], not the timeout then the 5s drain"
+    unbounded = mutant_of(gate, "_run", _DRAIN_ANCHOR, "proc.communicate()")
+    message = f"('read', None)), not a read, the group kill, then a {gate.DRAIN_SECONDS}s drain"
     with pytest.raises(AssertionError, match=re.escape(message)):
         _assert_the_drain_after_the_kill_is_bounded(monkeypatch, tmp_path, unbounded)

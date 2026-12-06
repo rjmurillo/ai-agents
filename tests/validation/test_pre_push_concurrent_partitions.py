@@ -3,7 +3,8 @@
 Acceptance criteria covered here:
 
 * a failure or timeout in one partition fails the step and names the partition;
-* on deadline expiry every running partition is stopped and the report says so;
+* on deadline expiry every running partition is stopped and the report says so (the group
+  kill is checked in ``test_pre_push_concurrent_partitions_cost.py``);
 * safe-push and pr-autofix stay serial, in one lane, and never get a worker pool;
 * the xdist workers across partitions never exceed the configured budget;
 * all pass, one fails, one times out, and a single-command subset.
@@ -27,10 +28,15 @@ from pathlib import Path
 import pytest
 
 from scripts.validation import git_hook_policy
+from tests.validation import pre_push_testmon_helpers
 from tests.validation.pre_push_testmon_helpers import (
-    default_environment,  # noqa: F401  (fixture, applied by usefixtures below)
+    FakeChild,
+    arrange_pytest_run,
+    stub_pytest_resources,
 )
 
+# The fixture is bound to this module's namespace so pytest finds it, and applied below.
+default_environment = pre_push_testmon_helpers.default_environment
 pytestmark = pytest.mark.usefixtures("default_environment")
 
 BULK = "tests"
@@ -44,8 +50,7 @@ def overlap(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """Run the full-suite partitions with an 8 worker budget on a 48 CPU host."""
     monkeypatch.setenv(git_hook_policy.PYTEST_FULL_SUITE_LOCALLY_ENV, "1")
     monkeypatch.setenv(git_hook_policy.PYTEST_WORKERS_ENV, "8")
-    monkeypatch.setattr(git_hook_policy, "_visible_cpu_count", lambda: 48)
-    monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
+    stub_pytest_resources(monkeypatch, 48)
     return tmp_path
 
 
@@ -260,6 +265,12 @@ def _alive(pid: int) -> bool:
     return True
 
 
+# Clock kept: this helper polls for a file that a real child process writes, so no count or
+# injected clock can see the wait. It runs after ``run_pytest`` returned, so the file already
+# exists. Measured 2026-12-06 over 5 runs of test_one_timing_out_partition_is_the_only_one_named:
+# 0.0000 s, 0.0001 s, 0.0001 s, 0.0001 s and 0.0001 s. The bound is 10 s, which is 100000 times
+# the slowest run. The real outer gate is the 120 s per-test ``--timeout`` in pyproject.toml.
+# A loaded runner can fail this with correct code.
 def _read_pid(pid_file: Path) -> int:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
@@ -300,10 +311,7 @@ def test_one_timing_out_partition_is_the_only_one_named(
     quick_script.write_text("pass\n")
     slow = tmp_path / "slow.pid"
     commands = [[sys.executable, str(quick_script), "-n", "2"], _sleeper(slow, 60)]
-    monkeypatch.setattr(git_hook_policy, "_resolve_pytest_commands", lambda _root: commands)
-    monkeypatch.setattr(git_hook_policy, "_suite_budget_seconds", lambda: 3)
-    monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
-    monkeypatch.setattr(git_hook_policy, "_visible_cpu_count", lambda: 4)
+    arrange_pytest_run(monkeypatch, commands, 3)
     monkeypatch.setattr(git_hook_policy, "_print_process_output", lambda _r: None)
 
     assert git_hook_policy.run_pytest(tmp_path) == 3
@@ -315,32 +323,18 @@ def test_one_timing_out_partition_is_the_only_one_named(
     assert not _alive(_read_pid(slow))
 
 
-class _FakeProcess:
-    """A started child for the stop logic: it never exits on its own."""
-
-    pid = 424242
-    killed = False
-
-    def poll(self) -> None:
-        return None
-
-    def kill(self) -> None:
-        self.killed = True
-
-
 def _interrupted_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pgroup: bool
-) -> tuple[_FakeProcess, list[int]]:
+) -> tuple[FakeChild, list[int]]:
     """Interrupt the run, then let a slower lane register its child after the stop."""
     monkeypatch.setenv(git_hook_policy.PYTEST_FULL_SUITE_LOCALLY_ENV, "1")
     monkeypatch.setenv(git_hook_policy.PYTEST_WORKERS_ENV, "8")
-    monkeypatch.setattr(git_hook_policy, "_visible_cpu_count", lambda: 48)
-    monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
+    stub_pytest_resources(monkeypatch, 48)
     monkeypatch.setattr(git_hook_policy, "_SUPPORTS_PGROUP", pgroup)
     group_kills: list[int] = []
     monkeypatch.setattr(git_hook_policy, "_killpg_safe", group_kills.append)
     interrupted = threading.Event()
-    late = _FakeProcess()
+    late = FakeChild()
 
     def fake(
         command: list[str],
