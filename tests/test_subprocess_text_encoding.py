@@ -5035,6 +5035,11 @@ def test_unwinding_a_wide_container_stays_linear() -> None:
     elapsed = time.process_time() - started
 
     assert len(found) == width, "every element of the container answers"
+    # Clock kept: a front pop or an accumulator that copies per element. No count sees it:
+    # _module_sources lives in this file and its loop is Python (about 23 steps per element, 2.0
+    # times the steps for 2.0 times the elements), but the quadratic is a C-level shift or copy.
+    # A list popping its front took 0.92 s and `found = found + [name]` took 19.5 s at 120,000
+    # elements with the same 2.0 step ratio, so a count and a check for a deque both miss them.
     assert elapsed < 0.3, f"unwinding took {elapsed:.2f}s for {width} elements"
 
 
