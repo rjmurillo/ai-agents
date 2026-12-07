@@ -1,6 +1,6 @@
 # Plain-task description probe: result
 
-Result: the rewrite of the `autoplan`, `build`, and `test` descriptions fired 0 of 5. Per the registered reading (`probe-plan.md`), there is no description PR. Refs #7914.
+Result: the rewrite of the `autoplan`, `build`, and `test` descriptions fired 0 of 5. Per the registered reading (`probe-plan.md`), there is no description PR. Under owner decision D11, activation is recorded as not achievable in-spec on this slice. Refs #7914.
 
 ## Method
 
@@ -44,6 +44,12 @@ Checks on every run:
 - All three arms resolved 5 of 5. The plugin adds about 27,000 tokens per task at the median over base, with or without the rewrite.
 
 The routing eval was not run: the plan sends the rewrite to it only at 1 of 5 or more.
+
+## Decision of record: activation not achievable in-spec on this slice
+
+Owner decision D11 (2026-12-07, relayed by the program coordinator) chose option A only, with no prompt hook hint, and set the outcome for this result: "If it fires 0/5, record activation as not achievable in-spec and move to the cost-parity work." The probe fired 0 of 5. With the diagnosis probe, description changes fired 0 of 10 runs on this slice.
+
+So, on this slice and harness, model-started activation is not achievable through the channels the spec allows (`SPEC-skill-activation-on-plain-tasks.md`). The other options are closed under D11: a prompt hook hint (B) and a change to the `build` tier rule (C). The next phase works on cost parity, not activation.
 
 ## Limits
 
