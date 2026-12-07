@@ -91,7 +91,7 @@ The grader is not affected: it runs the hidden tests in its own containers. The 
 - Thinking text is not recorded, so "did the model consider `Skill`" has no direct answer.
 - The probes cover 5 tasks, one run each, and they are easy tasks: every arm resolved 5 of 5. They test a cause; they give no pass-rate estimate.
 - `probe-desc` changed one description. A rewrite of several descriptions, and a smaller listing, were not tested.
-- The probes ran with the same container fault as package A.
+- The probes ran with the same container fault as package A. All 5 `probe-oracle` runs tried to run tests and failed, against 2 of 5 `probe-desc` runs. Part of the oracle token cost is spent on those failed attempts, so the oracle cost is not a clean measure of a fired `build` run with working tests.
 
 ## Deviations
 
