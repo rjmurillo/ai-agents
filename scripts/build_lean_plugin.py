@@ -4,12 +4,13 @@ The full `project-toolkit` plugin lists every skill name and description to
 the model on each request. The lean copy sets `disable-model-invocation: true`
 in the frontmatter of every `SKILL.md`. Claude Code then leaves the skills out
 of the model's listing, so each request is smaller. Every skill stays in the
-copy and the user can still start it with `/project-toolkit:<skill>`. Agents,
-hooks, and the plugin name do not change.
+copy and the user can still start it with `/project-toolkit:<skill>`. Agents
+and the plugin name do not change. In the hook files, the reinstall hint
+`/plugin install project-toolkit@ai-agents` points to the lean marketplace.
 
-The cost: the model cannot start a skill with the `Skill` tool. A skill whose
-steps tell the model to start another skill stops at that step and asks the
-user to type the command.
+The cost: Claude Code refuses every `Skill` tool call for a toolkit skill. A
+step in a skill or agent prompt that starts another skill gets that refusal,
+so the user must start that skill.
 
 Output layout, under --out:
 
@@ -25,8 +26,9 @@ Usage:
 
     uv run python scripts/build_lean_plugin.py --out <dir> [--source src/claude] [--json]
 
-Exit codes: 0 written; 1 a SKILL.md has no frontmatter (--out stays
-empty); 2 bad arguments (no plugin at --source, or --out is not empty).
+Exit codes: 0 written; 1 a SKILL.md has no frontmatter or is not UTF-8
+(--out stays empty); 2 bad arguments (no plugin manifest with a name at
+--source, or --out is a file or a folder that is not empty).
 """
 
 from __future__ import annotations
@@ -44,10 +46,14 @@ DEFAULT_SOURCE = REPO_ROOT / "src" / "claude"
 MARKETPLACE_NAME = "ai-agents-lean"
 KEY = "disable-model-invocation"
 _KEY_LINE = re.compile(rf"^{re.escape(KEY)}\s*:.*$")
+_SKIP = ("__pycache__", "*.pyc")
+_HINT = re.compile(r"/plugin install project-toolkit@ai-agents(?![-\w])")
+_LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
+_HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
 
 
 class FrontmatterError(ValueError):
-    """A SKILL.md has no YAML frontmatter block."""
+    """A SKILL.md has no YAML frontmatter block, or is not UTF-8."""
 
 
 def set_user_started(text: str) -> str:
@@ -73,9 +79,18 @@ def set_user_started(text: str) -> str:
 
 
 def tree_digest(root: Path) -> str:
-    """SHA-256 over every file's relative path and bytes, in sorted path order."""
+    """SHA-256 over every file's relative path and bytes, in sorted path order.
+
+    Skips `__pycache__` folders and `.pyc` files, as the copy does, so bytecode
+    that a hook writes later does not change the digest.
+    """
     h = hashlib.sha256()
-    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+    files = (
+        p
+        for p in root.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
+    )
+    for path in sorted(files):
         h.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
         h.update(hashlib.sha256(path.read_bytes()).digest())
     return h.hexdigest()
@@ -87,30 +102,37 @@ def build(source: Path, out: Path) -> dict:
     plugin_name = manifest["name"]
     plugin_dir = out / plugin_name
     staging = out / f".{plugin_name}.partial"
-    shutil.copytree(source, staging, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    changed = 0
+    shutil.copytree(source, staging, ignore=shutil.ignore_patterns(*_SKIP))
+    changed = hints = 0
     try:
         for skill_md in sorted((staging / "skills").glob("*/SKILL.md")):
-            raw = skill_md.read_bytes().decode("utf-8")
+            rel = skill_md.relative_to(staging).as_posix()
             try:
+                raw = skill_md.read_bytes().decode("utf-8")
                 skill_md.write_bytes(set_user_started(raw).encode("utf-8"))
+            except UnicodeDecodeError as exc:
+                raise FrontmatterError(f"{rel}: not UTF-8 ({exc.reason})") from None
             except FrontmatterError as exc:
-                raise FrontmatterError(
-                    f"{skill_md.relative_to(staging).as_posix()}: {exc}"
-                ) from None
+                raise FrontmatterError(f"{rel}: {exc}") from None
             changed += 1
-    except FrontmatterError:
-        shutil.rmtree(staging)
+        for rel in _HINT_FILES:
+            path = staging / rel
+            if path.is_file():
+                text, n = _HINT.subn(_LEAN_HINT, path.read_bytes().decode("utf-8"))
+                path.write_bytes(text.encode("utf-8"))
+                hints += n
+        staging.rename(plugin_dir)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
         raise
-    staging.rename(plugin_dir)
     marketplace = {
         "name": MARKETPLACE_NAME,
-        "owner": {"name": "rjmurillo"},
+        "owner": {"name": manifest.get("author", {}).get("name", plugin_name)},
         "plugins": [
             {
                 "name": plugin_name,
                 "description": f"Lean profile of {plugin_name}: every skill is user-started, "
-                "so the model's skill listing is empty. Agents and hooks are unchanged.",
+                "so the model's skill listing is empty. Agents are unchanged.",
                 "source": f"./{plugin_name}",
             }
         ],
@@ -124,6 +146,7 @@ def build(source: Path, out: Path) -> dict:
         "marketplace": MARKETPLACE_NAME,
         "plugin_dir": str(plugin_dir),
         "skills_user_started": changed,
+        "install_hints_rewritten": hints,
         "plugin_tree_sha256": tree_digest(plugin_dir),
     }
 
@@ -139,8 +162,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true", help="Print the summary as JSON.")
     args = ap.parse_args(argv)
 
-    if not (args.source / ".claude-plugin" / "plugin.json").is_file():
+    manifest_path = args.source / ".claude-plugin" / "plugin.json"
+    if not manifest_path.is_file():
         print(f"error: no .claude-plugin/plugin.json under {args.source}", file=sys.stderr)
+        return 2
+    try:
+        name = json.loads(manifest_path.read_text(encoding="utf-8")).get("name")
+    except (ValueError, AttributeError):
+        name = None
+    if not isinstance(name, str) or not name:
+        print(f"error: {manifest_path} has no plugin name", file=sys.stderr)
+        return 2
+    if args.out.exists() and not args.out.is_dir():
+        print(f"error: {args.out} is a file", file=sys.stderr)
         return 2
     if args.out.exists() and any(args.out.iterdir()):
         print(f"error: {args.out} is not empty", file=sys.stderr)

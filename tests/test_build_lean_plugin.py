@@ -142,3 +142,91 @@ def test_real_plugin_every_skill_gets_the_key(tmp_path):
     for skill_md in skills:
         lean_md = out / "project-toolkit" / "skills" / skill_md.parent.name / "SKILL.md"
         assert _frontmatter(lean_md.read_text(encoding="utf-8"))["disable-model-invocation"] is True
+
+
+def test_non_utf8_skill_exits_1_and_leaves_out_empty(tmp_path, capsys):
+    src = _plugin(tmp_path / "src", {"good": "---\nname: good\n---\n"})
+    (src / "skills" / "zbin").mkdir()
+    (src / "skills" / "zbin" / "SKILL.md").write_bytes(b"---\nname: \xff\n---\n")
+    out = tmp_path / "out"
+    assert lean.main(["--source", str(src), "--out", str(out)]) == 1
+    assert "skills/zbin/SKILL.md: not UTF-8" in capsys.readouterr().err
+    assert list(out.iterdir()) == []
+    # A rerun to the same --out is not blocked by a leftover staging folder.
+    (src / "skills" / "zbin" / "SKILL.md").write_bytes(b"---\nname: zbin\n---\n")
+    assert lean.main(["--source", str(src), "--out", str(out)]) == 0
+
+
+def test_out_is_a_file_exits_2(tmp_path):
+    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+    out = tmp_path / "out"
+    out.write_text("x", encoding="utf-8")
+    assert lean.main(["--source", str(src), "--out", str(out)]) == 2
+
+
+def test_digest_ignores_bytecode(tmp_path):
+    a = tmp_path / "a"
+    (a / "pkg").mkdir(parents=True)
+    (a / "pkg" / "m.py").write_text("x = 1\n", encoding="utf-8")
+    before = lean.tree_digest(a)
+    (a / "pkg" / "__pycache__").mkdir()
+    (a / "pkg" / "__pycache__" / "m.cpython-314.pyc").write_bytes(b"\0")
+    (a / "pkg" / "n.pyc").write_bytes(b"\0")
+    assert lean.tree_digest(a) == before
+
+
+def test_owner_comes_from_manifest_author(tmp_path):
+    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+    manifest = {"name": "project-toolkit", "author": {"name": "someone"}}
+    (src / ".claude-plugin" / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
+    out = tmp_path / "out"
+    assert lean.main(["--source", str(src), "--out", str(out)]) == 0
+    market = json.loads((out / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    assert market["owner"] == {"name": "someone"}
+
+
+def test_reinstall_hint_points_to_lean_marketplace(tmp_path, capsys):
+    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+    (src / "hooks").mkdir()
+    hint = "Reinstall: /plugin install project-toolkit@ai-agents"
+    (src / "hooks" / "hooks.json").write_bytes(f'{{"a": "{hint}", "b": "{hint}"}}\r\n'.encode())
+    out = tmp_path / "out"
+    assert lean.main(["--source", str(src), "--out", str(out), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["install_hints_rewritten"] == 2
+    text = (out / "project-toolkit" / "hooks" / "hooks.json").read_bytes().decode("utf-8")
+    assert text.count("project-toolkit@ai-agents-lean") == 2
+    assert text.endswith("\r\n")
+    # A second rewrite does not add another suffix.
+    assert lean._HINT.sub(lean._LEAN_HINT, text) == text
+
+
+def test_real_plugin_has_no_full_install_hint_in_hooks(tmp_path):
+    out = tmp_path / "out"
+    assert lean.main(["--out", str(out)]) == 0
+    for rel in lean._HINT_FILES:
+        path = out / "project-toolkit" / rel
+        assert not lean._HINT.search(path.read_text(encoding="utf-8")), rel
+
+
+def test_existing_true_key_stays_one_line():
+    text = "---\nname: a\ndisable-model-invocation: true\n---\nbody\n"
+    assert lean.set_user_started(text) == text
+
+
+@pytest.mark.parametrize("manifest", ["{}", '{"name": ""}', "[]", "not json"])
+def test_manifest_without_name_exits_2(tmp_path, manifest):
+    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+    (src / ".claude-plugin" / "plugin.json").write_text(manifest, encoding="utf-8")
+    out = tmp_path / "out"
+    assert lean.main(["--source", str(src), "--out", str(out)]) == 2
+    assert not out.exists()
+
+
+def test_plain_text_output_names_install_commands(tmp_path, capsys):
+    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+    out = tmp_path / "out"
+    assert lean.main(["--source", str(src), "--out", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "1 skills set to user-started" in text
+    assert f"claude plugin marketplace add {out}" in text
+    assert "claude plugin install project-toolkit@ai-agents-lean" in text

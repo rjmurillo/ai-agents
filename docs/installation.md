@@ -236,6 +236,7 @@ and the [plugin manifest fields](https://code.claude.com/docs/en/plugins/manifes
 
 ### Lean profile (opt-in)
 
+The lean profile is for evaluations and for users who start skills by name.
 The full plugin lists every skill name and description to the model on each
 request. On 2026-12-07 (Claude Code 2.1.339, `claude-sonnet-5-5`) that added
 9,061 prompt tokens to each request. The lean profile is a local copy of the
@@ -252,12 +253,29 @@ claude plugin install project-toolkit@ai-agents-lean
 What changes:
 
 - Every skill stays installed. You start a skill with `/project-toolkit:<skill>`.
-- The model cannot start a skill with the `Skill` tool. A skill whose steps
-  start another skill stops at that step and asks you to type the command.
-- Agents, hooks, and the plugin name do not change.
+- Claude Code refuses every `Skill` tool call for a toolkit skill. Some steps
+  start another skill that way, so in the lean profile you start those skills
+  yourself. Examples: the `ship` security check (`security-scan`), the `build`
+  exit gates (`code-qualities-assessment`, `review`, `doc-accuracy`,
+  `orphan-ref-validator`), the `review` local axes, and the `architect` agent
+  step that starts `adr-review`. In a direct test, the model reported the
+  refusal and named the command to type. A refusal in the middle of a longer
+  skill was not tested.
+- Agents and the plugin name do not change. In the hook files, the reinstall
+  hint names `project-toolkit@ai-agents-lean`.
 
-Install the lean profile or the full plugin, not both. Rerun the script after
-you update the repository: the copy does not update itself. Evidence:
+Install the lean profile or the full plugin, not both. The copy does not
+update itself, and no check compares it with the repository. To refresh it
+after you update the repository:
+
+```bash
+mv ~/ai-agents-lean ~/ai-agents-lean.old
+uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean
+claude plugin marketplace update ai-agents-lean
+claude plugin update project-toolkit@ai-agents-lean
+```
+
+Then restart Claude Code. Evidence:
 `evals/reports/lean-profile-cost-parity-2026-12-07/design.md`.
 
 ## Uninstallation
