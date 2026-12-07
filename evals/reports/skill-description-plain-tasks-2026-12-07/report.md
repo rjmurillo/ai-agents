@@ -28,6 +28,8 @@ Tokens per task (input plus output plus cache read plus cache creation, from `mo
 | `django__django-11179` | 54,686 | 80,709 | 82,129 |
 | `django__django-12262` | 55,567 | 141,785 | 83,284 |
 
+Turns per task, in the order of the table above: `p2-base` 5, 4, 3, 3, 3; `p2-toolkit` 5, 3, 3, 3, 5; `p2-desc3` 5, 4, 3, 3, 3.
+
 Checks on every run:
 
 - Served model: `claude-sonnet-5-5` only, in all 15 runs. No rerun.
