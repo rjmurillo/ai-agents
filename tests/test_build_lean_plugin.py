@@ -250,3 +250,32 @@ def test_bad_author_falls_back_to_plugin_name(tmp_path, author):
     assert lean.main(["--source", str(src), "--out", str(out)]) == 0
     market = json.loads((out / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     assert market["owner"] == {"name": "project-toolkit"}
+
+
+@pytest.mark.parametrize("name", [".", "..", "../x", "a/b", "a\\b", "-x", "ABS"])
+def test_path_shaped_plugin_name_exits_2_and_deletes_nothing(tmp_path, name):
+    keep = tmp_path / "keep"
+    keep.mkdir()
+    (keep / "f").write_text("x", encoding="utf-8")
+    if name == "ABS":
+        name = str(keep)
+    src = _plugin(tmp_path / "src", {"bad": "no frontmatter\n"})
+    (src / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps({"name": name}), encoding="utf-8"
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    assert lean.main(["--source", str(src), "--out", str(out)]) == 2
+    assert (keep / "f").read_text(encoding="utf-8") == "x"
+    assert out.is_dir() and list(out.iterdir()) == []
+    assert (src / ".claude-plugin" / "plugin.json").is_file()
+
+
+def test_build_rejects_path_shaped_name_before_writing(tmp_path):
+    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+    (src / ".claude-plugin" / "plugin.json").write_text('{"name": ".."}', encoding="utf-8")
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(ValueError):
+        lean.build(src, out)
+    assert list(out.iterdir()) == []

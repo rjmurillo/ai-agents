@@ -30,8 +30,9 @@ Exit codes:
   0  written.
   1  a SKILL.md has no frontmatter or is not UTF-8, or a file cannot be
      copied or written. --out stays empty.
-  2  bad arguments: no plugin manifest with a name at --source, or --out is
-     a file or a folder that is not empty.
+  2  bad arguments: no plugin manifest with a name at --source, a plugin name
+     that is not a single folder name, or --out is a file or a folder that is
+     not empty.
 """
 
 from __future__ import annotations
@@ -50,6 +51,9 @@ MARKETPLACE_NAME = "ai-agents-lean"
 KEY = "disable-model-invocation"
 _KEY_LINE = re.compile(rf"^{re.escape(KEY)}\s*:.*$")
 _SKIP = ("__pycache__", "*.pyc")
+# A plugin name becomes a folder under --out, and cleanup removes that folder.
+# Accept only one plain folder name, so no path can reach outside --out.
+_PLUGIN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 _HINT = re.compile(r"/plugin install project-toolkit@ai-agents(?![-\w])")
 _LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
 _HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
@@ -113,6 +117,8 @@ def build(source: Path, out: Path) -> dict:
     """
     manifest = json.loads((source / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     plugin_name = manifest["name"]
+    if not isinstance(plugin_name, str) or not _PLUGIN_NAME.match(plugin_name):
+        raise ValueError(f"plugin name {plugin_name!r} is not a single folder name")
     plugin_dir = out / plugin_name
     staging = out / f".{plugin_name}.partial"
     market_dir = out / ".claude-plugin"
@@ -187,6 +193,9 @@ def main(argv: list[str] | None = None) -> int:
         name = None
     if not isinstance(name, str) or not name:
         print(f"error: {manifest_path} has no plugin name", file=sys.stderr)
+        return 2
+    if not _PLUGIN_NAME.match(name):
+        print(f"error: plugin name {name!r} is not a single folder name", file=sys.stderr)
         return 2
     if args.out.exists() and not args.out.is_dir():
         print(f"error: {args.out} is a file", file=sys.stderr)
