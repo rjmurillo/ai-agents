@@ -269,7 +269,7 @@ update itself, and no check compares it with the repository. To refresh it
 after you update the repository:
 
 ```bash
-mv ~/ai-agents-lean ~/ai-agents-lean.old
+mv ~/ai-agents-lean ~/ai-agents-lean.$(date +%Y%m%d%H%M%S)
 uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean
 claude plugin marketplace update ai-agents-lean
 claude plugin update project-toolkit@ai-agents-lean

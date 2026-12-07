@@ -26,9 +26,12 @@ Usage:
 
     uv run python scripts/build_lean_plugin.py --out <dir> [--source src/claude] [--json]
 
-Exit codes: 0 written; 1 a SKILL.md has no frontmatter or is not UTF-8
-(--out stays empty); 2 bad arguments (no plugin manifest with a name at
---source, or --out is a file or a folder that is not empty).
+Exit codes:
+  0  written.
+  1  a SKILL.md has no frontmatter or is not UTF-8, or a file cannot be
+     copied or written. --out stays empty.
+  2  bad arguments: no plugin manifest with a name at --source, or --out is
+     a file or a folder that is not empty.
 """
 
 from __future__ import annotations
@@ -96,15 +99,38 @@ def tree_digest(root: Path) -> str:
     return h.hexdigest()
 
 
+def _owner(manifest: dict, default: str) -> str:
+    """The manifest's `author.name` when it is a non-empty string, else `default`."""
+    author = manifest.get("author")
+    name = author.get("name") if isinstance(author, dict) else None
+    return name if isinstance(name, str) and name else default
+
+
 def build(source: Path, out: Path) -> dict:
-    """Write the lean marketplace under `out`. Return a summary dict."""
+    """Write the lean marketplace under `out`. Return a summary dict.
+
+    On any failure, remove what this call wrote, so `out` stays empty.
+    """
     manifest = json.loads((source / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     plugin_name = manifest["name"]
     plugin_dir = out / plugin_name
     staging = out / f".{plugin_name}.partial"
-    shutil.copytree(source, staging, ignore=shutil.ignore_patterns(*_SKIP))
+    market_dir = out / ".claude-plugin"
+    marketplace = {
+        "name": MARKETPLACE_NAME,
+        "owner": {"name": _owner(manifest, plugin_name)},
+        "plugins": [
+            {
+                "name": plugin_name,
+                "description": f"Lean profile of {plugin_name}: every skill is user-started, "
+                "so the model's skill listing is empty. Agents are unchanged.",
+                "source": f"./{plugin_name}",
+            }
+        ],
+    }
     changed = hints = 0
     try:
+        shutil.copytree(source, staging, ignore=shutil.ignore_patterns(*_SKIP))
         for skill_md in sorted((staging / "skills").glob("*/SKILL.md")):
             rel = skill_md.relative_to(staging).as_posix()
             try:
@@ -121,26 +147,15 @@ def build(source: Path, out: Path) -> dict:
                 text, n = _HINT.subn(_LEAN_HINT, path.read_bytes().decode("utf-8"))
                 path.write_bytes(text.encode("utf-8"))
                 hints += n
+        market_dir.mkdir()
+        (market_dir / "marketplace.json").write_text(
+            json.dumps(marketplace, indent=2) + "\n", encoding="utf-8"
+        )
         staging.rename(plugin_dir)
     except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
+        for path in (staging, plugin_dir, market_dir):
+            shutil.rmtree(path, ignore_errors=True)
         raise
-    marketplace = {
-        "name": MARKETPLACE_NAME,
-        "owner": {"name": manifest.get("author", {}).get("name", plugin_name)},
-        "plugins": [
-            {
-                "name": plugin_name,
-                "description": f"Lean profile of {plugin_name}: every skill is user-started, "
-                "so the model's skill listing is empty. Agents are unchanged.",
-                "source": f"./{plugin_name}",
-            }
-        ],
-    }
-    (out / ".claude-plugin").mkdir()
-    (out / ".claude-plugin" / "marketplace.json").write_text(
-        json.dumps(marketplace, indent=2) + "\n", encoding="utf-8"
-    )
     return {
         "plugin": plugin_name,
         "marketplace": MARKETPLACE_NAME,
@@ -182,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     try:
         summary = build(args.source, args.out)
-    except FrontmatterError as exc:
+    except (FrontmatterError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     if args.json:

@@ -31,13 +31,19 @@ Trees: `src/claude` at main `e166159954` (2026-12-07). The first five rows use h
 | both | 16,854 / 16,857 / 16,857 | 16,857 | 21 | 1.001 | 1.004 | 0 | 0 |
 | lean, script output | 19,134 / 19,140 / 19,134 | 19,134 | 2,298 | 1.136 | 1.388 | 0 | 19 |
 
-The skill listing costs about 6,760 tokens per request and the agent listing about 2,290. The dollar ratio is the median CLI-reported cost per run over the base median. It is higher than the token ratio because a one-request run writes its whole prompt to the cache, and a cache write costs more per token than a cache read. R in the paired A/B is a token ratio (`swe-bench-paired-ab-h1-2026-12-06/registration.md`, Measures), so the choice below uses tokens.
+The skill listing costs about 6,760 tokens per request and the agent listing about 2,290. The dollar ratio is the median CLI-reported cost per run over the base median. It is higher than the token ratio; this report does not split the cost by token type. R in the paired A/B is a token ratio (`swe-bench-paired-ab-h1-2026-12-06/registration.md`, Measures), so the choice below uses tokens.
 
 Consumer install check: the output of `scripts/build_lean_plugin.py` at this PR's head (plugin tree digest `a6527fec9e7eb76f2fc877e6f7735f13ff96c67f44ace5831932cafa05d7bd96`), installed in a fresh `HOME` with `claude plugin marketplace add` and `claude plugin install project-toolkit@ai-agents-lean` (both exit 0). One run: 19,143 prompt tokens, `claude-sonnet-5-5` only, 0 skills and 19 agents listed. Script: scratch `lean_install_check.py`, SHA-256 `022cfdd4f07f08c863ee86388707fe84176b7e4fd91fb57d55332ffa6fa15214`. Result line: `lean-install-check.jsonl`, SHA-256 `602e5ceb9bce7b66e44aad26885c242e71575ebfa194dbb4d6ad5d1250927e92`.
 
 ## What the lean profile breaks (2026-12-07)
 
-One run each on the lean tree, same client and model. Script: scratch `lean_breaks.py`, SHA-256 `95b9524775d1957ed6c6a95034a7c41d236f8478e0001433b63390ae9bfa7752`.
+One run each on the hand-made lean tree, same client and model, fresh `HOME`, `--max-turns 3 --dangerously-skip-permissions --plugin-dir <tree>`. The three prompts:
+
+1. `/project-toolkit:prose-self-check Check this sentence: The cat sat.`
+2. `Use the Skill tool to load the project-toolkit:prose-self-check skill, then say DONE.`
+3. `Use the Agent tool with subagent_type project-toolkit:analyst to answer: what is 2+2? Then say DONE.`
+
+Script: scratch `lean_breaks.py`, SHA-256 `95b9524775d1957ed6c6a95034a7c41d236f8478e0001433b63390ae9bfa7752`.
 
 | Test | Result |
 |---|---|
@@ -65,7 +71,7 @@ Predicted task ratio: if each request adds 2,301 tokens and the lean arm makes a
 - `scripts/build_lean_plugin.py`: writes the lean copy of `src/claude` and a local marketplace (`ai-agents-lean`). It also points the reinstall hint in the hook files to `project-toolkit@ai-agents-lean`. It prints a SHA-256 digest of the plugin tree (bytecode excluded) for a registration to record. Tests: `tests/test_build_lean_plugin.py`.
 - `docs/installation.md`, "Lean profile (opt-in)": install steps and what changes.
 
-Trade-off: the lean copy is a snapshot. It does not update itself, and no check compares it with `src/claude`. The docs give the refresh steps (checked 2026-12-07 in a fresh `HOME`: `marketplace update` and `plugin update` both exit 0). This fits an evaluation arm, where the registration records the tree digest, and users who start skills by name.
+Trade-off: the lean copy is a snapshot. It does not update itself, and no check compares it with `src/claude`. The docs give the refresh steps. Checked 2026-12-07 in a fresh `HOME`: build, `marketplace add`, `plugin install`, then the documented refresh twice; all 11 steps exit 0 and the plugin is still listed. Script: scratch `lean_refresh_check.py`, SHA-256 `d3edcea892c8c2bff87660cdebb31d3c9b6b1e8b24968299c58c71d2d076b76e`. Result line: `lean-refresh-check.jsonl`, SHA-256 `b6e635ff4e0443f0c9449fb2a48a8e23b2598605397447d7a9318eee9342cbeb`. This fits an evaluation arm, where the registration records the tree digest, and users who start skills by name.
 
 No `SKILL.md`, budget file, or default install changes. The catalog keeps all 87 skills. ADR-064 decision 5 keeps the shipped skills model-invocable; the lean profile is a separate, opt-in copy and does not change that default.
 

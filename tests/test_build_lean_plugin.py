@@ -230,3 +230,23 @@ def test_plain_text_output_names_install_commands(tmp_path, capsys):
     assert "1 skills set to user-started" in text
     assert f"claude plugin marketplace add {out}" in text
     assert "claude plugin install project-toolkit@ai-agents-lean" in text
+
+
+def test_copy_failure_exits_1_and_leaves_out_empty(tmp_path, capsys):
+    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+    (src / "skills" / "build" / "gone").symlink_to(tmp_path / "missing")
+    out = tmp_path / "out"
+    assert lean.main(["--source", str(src), "--out", str(out)]) == 1
+    assert "error:" in capsys.readouterr().err
+    assert list(out.iterdir()) == []
+
+
+@pytest.mark.parametrize("author", ['"x"', "null", "{}", '{"name": 3}'])
+def test_bad_author_falls_back_to_plugin_name(tmp_path, author):
+    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+    manifest = f'{{"name": "project-toolkit", "author": {author}}}'
+    (src / ".claude-plugin" / "plugin.json").write_text(manifest, encoding="utf-8")
+    out = tmp_path / "out"
+    assert lean.main(["--source", str(src), "--out", str(out)]) == 0
+    market = json.loads((out / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    assert market["owner"] == {"name": "project-toolkit"}
