@@ -49,7 +49,7 @@ The routing eval was not run: the plan sends the rewrite to it only at 1 of 5 or
 
 Owner decision D11 (2026-12-07, relayed by the program coordinator) chose option A only, with no prompt hook hint, and set the outcome for this result: "If it fires 0/5, record activation as not achievable in-spec and move to the cost-parity work." The probe fired 0 of 5. With the diagnosis probe, description changes fired 0 of 10 runs on this slice.
 
-So, on this slice and harness, model-started activation is not achievable through the channels the spec allows (`SPEC-skill-activation-on-plain-tasks.md`). The other options are closed under D11: a prompt hook hint (B) and a change to the `build` tier rule (C). The next phase works on cost parity, not activation.
+So, under D11, model-started activation on this slice and harness is recorded as not achievable in-spec. The evidence covers one lever only: description rewrites (L1 in `SPEC-skill-activation-on-plain-tasks.md`). D11 closes two more options: a prompt hook hint (B) and a change to the `build` tier rule (C). The other spec levers (L2 agent descriptions, L4 the `autoplan` tier table, L5 `disable-model-invocation`) were not tested. The next phase works on cost parity, not activation.
 
 ## Limits
 
