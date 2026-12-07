@@ -3,17 +3,38 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
+import re
+import shlex
+from typing import TYPE_CHECKING
 
 import pytest
 import yaml
 
-_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-if str(_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS))
+from scripts import build_lean_plugin as lean
 
-import build_lean_plugin as lean  # noqa: E402
+if TYPE_CHECKING:
+    from pathlib import Path
+
+EXIT_OK = 0
+EXIT_LOGIC = 1
+EXIT_CONFIG = 2
+DIGEST_HEX_LENGTH = 64
+HINTS_IN_FIXTURE = 2
+KEY = "disable-model-invocation"
+KEY_ON = True
+SKILL_BODY = "---\nname: build\n---\n"
+
+
+def _expect(message: str, *, ok: bool) -> None:
+    if not ok:
+        pytest.fail(message)
+
+
+def _expect_equal(
+    actual: lean.JsonValue | list[Path], expected: lean.JsonValue | list[Path]
+) -> None:
+    if actual != expected:
+        pytest.fail(f"expected {expected!r}, got {actual!r}")
 
 
 def _plugin(root: Path, skills: dict[str, str]) -> Path:
@@ -29,142 +50,205 @@ def _plugin(root: Path, skills: dict[str, str]) -> Path:
     return root
 
 
-def _frontmatter(text: str) -> dict:
+def _frontmatter(text: str) -> dict[str, lean.JsonValue]:
     return yaml.safe_load(text.replace("\r\n", "\n").split("---\n")[1])
+
+
+def _run(src: Path, out: Path, *extra: str) -> int:
+    return lean.main(["--source", str(src), "--out", str(out), *extra])
+
+
+def _read_marketplace(out: Path) -> dict[str, lean.JsonValue]:
+    path = out / ".claude-plugin" / "marketplace.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 # --- set_user_started --------------------------------------------------------
 
 
-def test_adds_key_at_end_of_frontmatter():
+def test_adds_key_at_end_of_frontmatter() -> None:
     out = lean.set_user_started("---\nname: a\ndescription: d\n---\n# A\n")
-    assert out == "---\nname: a\ndescription: d\ndisable-model-invocation: true\n---\n# A\n"
+    _expect_equal(out, "---\nname: a\ndescription: d\ndisable-model-invocation: true\n---\n# A\n")
 
 
-def test_sets_existing_false_key_to_true():
+def test_sets_existing_false_key_to_true() -> None:
     out = lean.set_user_started("---\nname: a\ndisable-model-invocation: false\n---\nbody\n")
-    assert _frontmatter(out)["disable-model-invocation"] is True
-    assert out.count("disable-model-invocation") == 1
+    _expect_equal(_frontmatter(out)[KEY], KEY_ON)
+    _expect_equal(out.count(KEY), 1)
 
 
-def test_keeps_crlf_line_endings():
+def test_keeps_crlf_line_endings() -> None:
     out = lean.set_user_started("---\r\nname: a\r\n---\r\nbody\r\n")
-    assert out == "---\r\nname: a\r\ndisable-model-invocation: true\r\n---\r\nbody\r\n"
+    _expect_equal(out, "---\r\nname: a\r\ndisable-model-invocation: true\r\n---\r\nbody\r\n")
 
 
-def test_body_dashes_do_not_end_frontmatter_search():
+def test_body_dashes_do_not_end_frontmatter_search() -> None:
     out = lean.set_user_started("---\nname: a\n---\ntext\n---\nmore\n")
-    assert out == "---\nname: a\ndisable-model-invocation: true\n---\ntext\n---\nmore\n"
+    _expect_equal(out, "---\nname: a\ndisable-model-invocation: true\n---\ntext\n---\nmore\n")
 
 
-@pytest.mark.parametrize("text", ["# no frontmatter\n", "---\nname: a\nno close\n", ""])
-def test_rejects_missing_frontmatter(text):
-    with pytest.raises(lean.FrontmatterError):
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("# no frontmatter\n", "no opening '---' line"),
+        ("---\nname: a\nno close\n", "no closing '---' line"),
+        ("", "no opening '---' line"),
+    ],
+)
+def test_rejects_missing_frontmatter(text: str, reason: str) -> None:
+    with pytest.raises(lean.FrontmatterError, match=re.escape(reason)):
         lean.set_user_started(text)
+
+
+def test_existing_true_key_stays_one_line() -> None:
+    text = "---\nname: a\ndisable-model-invocation: true\n---\nbody\n"
+    _expect_equal(lean.set_user_started(text), text)
 
 
 # --- build and main ----------------------------------------------------------
 
 
-def test_build_writes_marketplace_and_lean_skills(tmp_path):
+def test_build_writes_marketplace_and_lean_skills(tmp_path: Path) -> None:
     src = _plugin(
         tmp_path / "src",
         {"build": "---\nname: build\n---\nB\n", "test": "---\nname: test\n---\nT\n"},
     )
     out = tmp_path / "out"
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 0
+    _expect_equal(_run(src, out), EXIT_OK)
 
-    market = json.loads((out / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-    assert market["name"] == "ai-agents-lean"
-    assert market["plugins"][0]["name"] == "project-toolkit"
-    assert market["plugins"][0]["source"] == "./project-toolkit"
+    market = _read_marketplace(out)
+    _expect_equal(market["name"], "ai-agents-lean")
+    plugins = market["plugins"]
+    _expect_equal(plugins[0]["name"], "project-toolkit")
+    _expect_equal(plugins[0]["source"], "./project-toolkit")
 
     plugin = out / "project-toolkit"
     for name in ("build", "test"):
         fm = _frontmatter((plugin / "skills" / name / "SKILL.md").read_text(encoding="utf-8"))
-        assert fm == {"name": name, "disable-model-invocation": True}
-    assert (plugin / "agents" / "analyst.md").read_text(
-        encoding="utf-8"
-    ) == "---\nname: analyst\n---\nbody\n"
-    assert (plugin / ".claude-plugin" / "plugin.json").is_file()
+        _expect_equal(fm, {"name": name, KEY: True})
+    analyst = (plugin / "agents" / "analyst.md").read_text(encoding="utf-8")
+    _expect_equal(analyst, "---\nname: analyst\n---\nbody\n")
+    _expect("plugin.json was not copied", ok=(plugin / ".claude-plugin" / "plugin.json").is_file())
     # Source is not changed.
-    assert "disable-model-invocation" not in (src / "skills" / "build" / "SKILL.md").read_text(
-        encoding="utf-8"
+    source_skill = (src / "skills" / "build" / "SKILL.md").read_text(encoding="utf-8")
+    _expect("the source SKILL.md was changed", ok=KEY not in source_skill)
+
+
+def test_build_json_summary_and_stable_digest(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
+    _expect_equal(_run(src, tmp_path / "o1", "--json"), EXIT_OK)
+    first = json.loads(capsys.readouterr().out)
+    _expect_equal(_run(src, tmp_path / "o2", "--json"), EXIT_OK)
+    second = json.loads(capsys.readouterr().out)
+    _expect_equal(first["skills_user_started"], 1)
+    _expect_equal(len(first["plugin_tree_sha256"]), DIGEST_HEX_LENGTH)
+    _expect_equal(first["plugin_tree_sha256"], second["plugin_tree_sha256"])
+
+
+def test_json_summary_keys(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
+    _expect_equal(_run(src, tmp_path / "out", "--json"), EXIT_OK)
+    summary = json.loads(capsys.readouterr().out)
+    _expect_equal(
+        sorted(summary),
+        [
+            "install_hints_rewritten",
+            "marketplace",
+            "plugin",
+            "plugin_dir",
+            "plugin_tree_sha256",
+            "skills_user_started",
+        ],
     )
 
 
-def test_build_json_summary_and_stable_digest(tmp_path, capsys):
-    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\nB\n"})
-    assert lean.main(["--source", str(src), "--out", str(tmp_path / "o1"), "--json"]) == 0
-    first = json.loads(capsys.readouterr().out)
-    assert lean.main(["--source", str(src), "--out", str(tmp_path / "o2"), "--json"]) == 0
-    second = json.loads(capsys.readouterr().out)
-    assert first["skills_user_started"] == 1
-    assert len(first["plugin_tree_sha256"]) == 64
-    assert first["plugin_tree_sha256"] == second["plugin_tree_sha256"]
-
-
-def test_digest_changes_with_content(tmp_path):
+def test_digest_changes_with_content(tmp_path: Path) -> None:
     a = tmp_path / "a"
     a.mkdir()
     (a / "f").write_text("1", encoding="utf-8")
     before = lean.tree_digest(a)
     (a / "f").write_text("2", encoding="utf-8")
-    assert lean.tree_digest(a) != before
+    _expect("the digest did not change with the content", ok=lean.tree_digest(a) != before)
 
 
-def test_bad_skill_exits_1_and_leaves_out_empty(tmp_path, capsys):
+def test_bad_skill_exits_1_and_leaves_out_empty(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     src = _plugin(tmp_path / "src", {"good": "---\nname: good\n---\n", "zbad": "no frontmatter\n"})
     out = tmp_path / "out"
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 1
-    assert "skills/zbad/SKILL.md" in capsys.readouterr().err
-    assert list(out.iterdir()) == []
+    _expect_equal(_run(src, out), EXIT_LOGIC)
+    _expect(
+        "the error does not name the file", ok="skills/zbad/SKILL.md" in capsys.readouterr().err
+    )
+    _expect_equal(list(out.iterdir()), [])
 
 
-def test_non_empty_out_exits_2(tmp_path):
-    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+def test_non_empty_out_exits_2(tmp_path: Path) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
     out = tmp_path / "out"
     out.mkdir()
     (out / "keep").write_text("x", encoding="utf-8")
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 2
-    assert [p.name for p in out.iterdir()] == ["keep"]
+    _expect_equal(_run(src, out), EXIT_CONFIG)
+    _expect_equal([p.name for p in out.iterdir()], ["keep"])
 
 
-def test_missing_plugin_exits_2(tmp_path):
-    assert lean.main(["--source", str(tmp_path / "nope"), "--out", str(tmp_path / "out")]) == 2
+def test_missing_plugin_exits_2(tmp_path: Path) -> None:
+    _expect_equal(_run(tmp_path / "nope", tmp_path / "out"), EXIT_CONFIG)
 
 
-def test_real_plugin_every_skill_gets_the_key(tmp_path):
+def test_real_plugin_every_skill_gets_the_key(tmp_path: Path) -> None:
     out = tmp_path / "out"
-    assert lean.main(["--out", str(out)]) == 0
+    _expect_equal(lean.main(["--out", str(out)]), EXIT_OK)
     skills = sorted((lean.DEFAULT_SOURCE / "skills").glob("*/SKILL.md"))
-    assert skills
+    _expect("the real plugin has no skills", ok=bool(skills))
     for skill_md in skills:
         lean_md = out / "project-toolkit" / "skills" / skill_md.parent.name / "SKILL.md"
-        assert _frontmatter(lean_md.read_text(encoding="utf-8"))["disable-model-invocation"] is True
+        _expect_equal(_frontmatter(lean_md.read_text(encoding="utf-8"))[KEY], KEY_ON)
 
 
-def test_non_utf8_skill_exits_1_and_leaves_out_empty(tmp_path, capsys):
+def test_non_utf8_skill_exits_1_and_leaves_out_empty(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     src = _plugin(tmp_path / "src", {"good": "---\nname: good\n---\n"})
     (src / "skills" / "zbin").mkdir()
     (src / "skills" / "zbin" / "SKILL.md").write_bytes(b"---\nname: \xff\n---\n")
     out = tmp_path / "out"
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 1
-    assert "skills/zbin/SKILL.md: not UTF-8" in capsys.readouterr().err
-    assert list(out.iterdir()) == []
+    _expect_equal(_run(src, out), EXIT_LOGIC)
+    _expect(
+        "the error does not name the file",
+        ok="skills/zbin/SKILL.md: not UTF-8" in capsys.readouterr().err,
+    )
+    _expect_equal(list(out.iterdir()), [])
     # A rerun to the same --out is not blocked by a leftover staging folder.
     (src / "skills" / "zbin" / "SKILL.md").write_bytes(b"---\nname: zbin\n---\n")
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 0
+    _expect_equal(_run(src, out), EXIT_OK)
 
 
-def test_out_is_a_file_exits_2(tmp_path):
-    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+def test_non_utf8_hook_file_exits_1_and_leaves_out_empty(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
+    (src / "hooks").mkdir()
+    (src / "hooks" / "hooks.json").write_bytes(b'{"a": "\xff"}')
+    out = tmp_path / "out"
+    _expect_equal(_run(src, out), EXIT_LOGIC)
+    _expect(
+        "the error does not name the hook file",
+        ok="hooks/hooks.json: not UTF-8" in capsys.readouterr().err,
+    )
+    _expect_equal(list(out.iterdir()), [])
+
+
+def test_out_is_a_file_exits_2(tmp_path: Path) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
     out = tmp_path / "out"
     out.write_text("x", encoding="utf-8")
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 2
+    _expect_equal(_run(src, out), EXIT_CONFIG)
 
 
-def test_digest_ignores_bytecode(tmp_path):
+def test_digest_ignores_bytecode(tmp_path: Path) -> None:
     a = tmp_path / "a"
     (a / "pkg").mkdir(parents=True)
     (a / "pkg" / "m.py").write_text("x = 1\n", encoding="utf-8")
@@ -172,113 +256,130 @@ def test_digest_ignores_bytecode(tmp_path):
     (a / "pkg" / "__pycache__").mkdir()
     (a / "pkg" / "__pycache__" / "m.cpython-314.pyc").write_bytes(b"\0")
     (a / "pkg" / "n.pyc").write_bytes(b"\0")
-    assert lean.tree_digest(a) == before
+    _expect_equal(lean.tree_digest(a), before)
 
 
-def test_owner_comes_from_manifest_author(tmp_path):
-    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+def test_owner_comes_from_manifest_author(tmp_path: Path) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
     manifest = {"name": "project-toolkit", "author": {"name": "someone"}}
     (src / ".claude-plugin" / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
     out = tmp_path / "out"
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 0
-    market = json.loads((out / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-    assert market["owner"] == {"name": "someone"}
+    _expect_equal(_run(src, out), EXIT_OK)
+    _expect_equal(_read_marketplace(out)["owner"], {"name": "someone"})
 
 
-def test_reinstall_hint_points_to_lean_marketplace(tmp_path, capsys):
-    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+def test_reinstall_hint_points_to_lean_marketplace(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
     (src / "hooks").mkdir()
     hint = "Reinstall: /plugin install project-toolkit@ai-agents"
     (src / "hooks" / "hooks.json").write_bytes(f'{{"a": "{hint}", "b": "{hint}"}}\r\n'.encode())
     out = tmp_path / "out"
-    assert lean.main(["--source", str(src), "--out", str(out), "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["install_hints_rewritten"] == 2
+    _expect_equal(_run(src, out, "--json"), EXIT_OK)
+    _expect_equal(json.loads(capsys.readouterr().out)["install_hints_rewritten"], HINTS_IN_FIXTURE)
     text = (out / "project-toolkit" / "hooks" / "hooks.json").read_bytes().decode("utf-8")
-    assert text.count("project-toolkit@ai-agents-lean") == 2
-    assert text.endswith("\r\n")
+    _expect_equal(text.count("project-toolkit@ai-agents-lean"), HINTS_IN_FIXTURE)
+    _expect("the line ending changed", ok=text.endswith("\r\n"))
     # A second rewrite does not add another suffix.
-    assert lean._HINT.sub(lean._LEAN_HINT, text) == text
+    _expect_equal(lean.HINT_PATTERN.sub(lean.LEAN_HINT, text), text)
 
 
-def test_real_plugin_has_no_full_install_hint_in_hooks(tmp_path):
+def test_real_plugin_has_no_full_install_hint_in_hooks(tmp_path: Path) -> None:
     out = tmp_path / "out"
-    assert lean.main(["--out", str(out)]) == 0
-    for rel in lean._HINT_FILES:
+    _expect_equal(lean.main(["--out", str(out)]), EXIT_OK)
+    for rel in lean.HINT_FILES:
         path = out / "project-toolkit" / rel
-        assert not lean._HINT.search(path.read_text(encoding="utf-8")), rel
-
-
-def test_existing_true_key_stays_one_line():
-    text = "---\nname: a\ndisable-model-invocation: true\n---\nbody\n"
-    assert lean.set_user_started(text) == text
+        _expect(rel, ok=not lean.HINT_PATTERN.search(path.read_text(encoding="utf-8")))
 
 
 @pytest.mark.parametrize("manifest", ["{}", '{"name": ""}', "[]", "not json"])
-def test_manifest_without_name_exits_2(tmp_path, manifest):
-    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+def test_manifest_without_name_exits_2(tmp_path: Path, manifest: str) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
     (src / ".claude-plugin" / "plugin.json").write_text(manifest, encoding="utf-8")
     out = tmp_path / "out"
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 2
-    assert not out.exists()
+    _expect_equal(_run(src, out), EXIT_CONFIG)
+    _expect("--out was created", ok=not out.exists())
 
 
-def test_plain_text_output_names_install_commands(tmp_path, capsys):
-    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+def test_plain_text_output_names_install_commands(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
     out = tmp_path / "out"
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 0
+    _expect_equal(_run(src, out), EXIT_OK)
     text = capsys.readouterr().out
-    assert "1 skills set to user-started" in text
-    assert f"claude plugin marketplace add {out}" in text
-    assert "claude plugin install project-toolkit@ai-agents-lean" in text
+    _expect("the skill count is missing", ok="1 skills set to user-started" in text)
+    _expect("the add command is missing", ok=f"claude plugin marketplace add {out}" in text)
+    _expect(
+        "the install command is missing",
+        ok="claude plugin install project-toolkit@ai-agents-lean" in text,
+    )
 
 
-def test_copy_failure_exits_1_and_leaves_out_empty(tmp_path, capsys):
-    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+def test_plain_text_output_quotes_out_path_with_space(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
+    out = tmp_path / "out dir"
+    _expect_equal(_run(src, out), EXIT_OK)
+    text = capsys.readouterr().out
+    _expect(
+        "the add command does not quote the path",
+        ok=f"claude plugin marketplace add {shlex.quote(str(out))}" in text,
+    )
+    _expect("the path is not single-quoted", ok=f"marketplace add '{out}'" in text)
+    _expect("the path is printed unquoted", ok=f"marketplace add {out}\n" not in text)
+
+
+def test_copy_failure_exits_1_and_leaves_out_empty(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
     try:
         (src / "skills" / "build" / "gone").symlink_to(tmp_path / "missing")
-    except OSError:
+    except (OSError, NotImplementedError):
         pytest.skip("this platform cannot create symlinks")
     out = tmp_path / "out"
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 1
-    assert "error:" in capsys.readouterr().err
-    assert list(out.iterdir()) == []
+    _expect_equal(_run(src, out), EXIT_LOGIC)
+    _expect("the error line is missing", ok="error:" in capsys.readouterr().err)
+    _expect_equal(list(out.iterdir()), [])
 
 
 @pytest.mark.parametrize("author", ['"x"', "null", "{}", '{"name": 3}'])
-def test_bad_author_falls_back_to_plugin_name(tmp_path, author):
-    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+def test_bad_author_falls_back_to_plugin_name(tmp_path: Path, author: str) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
     manifest = f'{{"name": "project-toolkit", "author": {author}}}'
     (src / ".claude-plugin" / "plugin.json").write_text(manifest, encoding="utf-8")
     out = tmp_path / "out"
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 0
-    market = json.loads((out / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-    assert market["owner"] == {"name": "project-toolkit"}
+    _expect_equal(_run(src, out), EXIT_OK)
+    _expect_equal(_read_marketplace(out)["owner"], {"name": "project-toolkit"})
 
 
 @pytest.mark.parametrize("name", [".", "..", "../x", "a/b", "a\\b", "-x", "x\n", "ABS"])
-def test_path_shaped_plugin_name_exits_2_and_deletes_nothing(tmp_path, name):
+def test_path_shaped_plugin_name_exits_2_and_deletes_nothing(tmp_path: Path, name: str) -> None:
     keep = tmp_path / "keep"
     keep.mkdir()
     (keep / "f").write_text("x", encoding="utf-8")
-    if name == "ABS":
-        name = str(keep)
+    plugin_name = str(keep) if name == "ABS" else name
     src = _plugin(tmp_path / "src", {"bad": "no frontmatter\n"})
     (src / ".claude-plugin" / "plugin.json").write_text(
-        json.dumps({"name": name}), encoding="utf-8"
+        json.dumps({"name": plugin_name}), encoding="utf-8"
     )
     out = tmp_path / "out"
     out.mkdir()
-    assert lean.main(["--source", str(src), "--out", str(out)]) == 2
-    assert (keep / "f").read_text(encoding="utf-8") == "x"
-    assert out.is_dir() and list(out.iterdir()) == []
-    assert (src / ".claude-plugin" / "plugin.json").is_file()
+    _expect_equal(_run(src, out), EXIT_CONFIG)
+    _expect_equal((keep / "f").read_text(encoding="utf-8"), "x")
+    _expect("--out was removed", ok=out.is_dir())
+    _expect_equal(list(out.iterdir()), [])
+    _expect("the source manifest is gone", ok=(src / ".claude-plugin" / "plugin.json").is_file())
 
 
-def test_build_rejects_path_shaped_name_before_writing(tmp_path):
-    src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
+def test_build_rejects_path_shaped_name_before_writing(tmp_path: Path) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
     (src / ".claude-plugin" / "plugin.json").write_text('{"name": ".."}', encoding="utf-8")
     out = tmp_path / "out"
     out.mkdir()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=re.escape("plugin name '..' is not a single folder name")):
         lean.build(src, out)
-    assert list(out.iterdir()) == []
+    _expect_equal(list(out.iterdir()), [])

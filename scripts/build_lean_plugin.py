@@ -28,8 +28,8 @@ Usage:
 
 Exit codes:
   0  written.
-  1  a SKILL.md has no frontmatter or is not UTF-8, or a file cannot be
-     copied or written. --out stays empty.
+  1  a SKILL.md has no frontmatter, a SKILL.md or a hook file is not UTF-8,
+     or a file cannot be copied or written. --out stays empty.
   2  bad arguments: no plugin manifest with a name at --source, a plugin name
      that is not a single folder name, or --out is a file or a folder that is
      not empty.
@@ -41,10 +41,15 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
 import shutil
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TypeAlias
+
+EXIT_OK = 0
+EXIT_LOGIC = 1
+EXIT_CONFIG = 2
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE = REPO_ROOT / "src" / "claude"
@@ -55,13 +60,33 @@ _SKIP = ("__pycache__", "*.pyc")
 # A plugin name becomes a folder under --out, and cleanup removes that folder.
 # Accept only one plain folder name, so no path can reach outside --out.
 _PLUGIN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
-_HINT = re.compile(r"/plugin install project-toolkit@ai-agents(?![-\w])")
-_LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
-_HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
+HINT_PATTERN = re.compile(r"/plugin install project-toolkit@ai-agents(?![-\w])")
+LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
+HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
+_NO_OPENING_LINE = "no opening '---' line"
+_NO_CLOSING_LINE = "no closing '---' line"
+
+Summary = dict[str, str | int]
+JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
 
 
 class FrontmatterError(ValueError):
-    """A SKILL.md has no YAML frontmatter block, or is not UTF-8."""
+    """A source file has no YAML frontmatter block, or is not UTF-8.
+
+    The message is `<rel>: <reason>` when a path is given, else `<reason>`.
+    """
+
+    def __init__(self, reason: str, rel: str = "") -> None:
+        """Build the message from the reason and the optional relative path."""
+        super().__init__(f"{rel}: {reason}" if rel else reason)
+
+
+class PluginNameError(ValueError):
+    """A plugin name is not a single folder name."""
+
+    def __init__(self, shown_name: str) -> None:
+        """Build the message from the repr of the rejected name."""
+        super().__init__(f"plugin name {shown_name} is not a single folder name")
 
 
 def set_user_started(text: str) -> str:
@@ -69,20 +94,29 @@ def set_user_started(text: str) -> str:
 
     An existing key is set to true. Otherwise the key goes on the last line of
     the frontmatter. The body and the line endings do not change.
+
+    Args:
+        text: The SKILL.md text.
+
+    Returns:
+        The text with the key set to true.
+
+    Raises:
+        FrontmatterError: The text has no opening or no closing `---` line.
     """
     newline = "\r\n" if "\r\n" in text else "\n"
     lines = text.split(newline)
     if not lines or lines[0].strip() != "---":
-        raise FrontmatterError("no opening '---' line")
+        raise FrontmatterError(_NO_OPENING_LINE)
     try:
         end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
     except StopIteration:
-        raise FrontmatterError("no closing '---' line") from None
-    for i in range(1, end):
-        if _KEY_LINE.match(lines[i]):
-            lines[i] = f"{KEY}: true"
-            return newline.join(lines)
-    lines.insert(end, f"{KEY}: true")
+        raise FrontmatterError(_NO_CLOSING_LINE) from None
+    key_index = next((i for i in range(1, end) if _KEY_LINE.match(lines[i])), None)
+    if key_index is None:
+        lines.insert(end, f"{KEY}: true")
+    else:
+        lines[key_index] = f"{KEY}: true"
     return newline.join(lines)
 
 
@@ -91,6 +125,12 @@ def tree_digest(root: Path) -> str:
 
     Skips `__pycache__` folders and `.pyc` files, as the copy does, so bytecode
     that a hook writes later does not change the digest.
+
+    Args:
+        root: The folder to hash.
+
+    Returns:
+        The hex digest.
     """
     h = hashlib.sha256()
     files = (
@@ -99,66 +139,157 @@ def tree_digest(root: Path) -> str:
         if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
     )
     for path in sorted(files):
-        h.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
-        h.update(hashlib.sha256(path.read_bytes()).digest())
+        name = path.relative_to(root).as_posix().encode("utf-8")
+        h.update(name + b"\0" + hashlib.sha256(path.read_bytes()).digest())
     return h.hexdigest()
 
 
-def _owner(manifest: dict[str, Any], default: str) -> str:
-    """The manifest's `author.name` when it is a non-empty string, else `default`."""
+def _owner(manifest: dict[str, JsonValue], default: str) -> str:
+    """Return the manifest's `author.name` when it is a non-empty string, else `default`.
+
+    Args:
+        manifest: The parsed plugin manifest.
+        default: The owner name when the manifest has no usable author name.
+
+    Returns:
+        The owner name.
+    """
     author = manifest.get("author")
     name = author.get("name") if isinstance(author, dict) else None
     return name if isinstance(name, str) and name else default
 
 
-def build(source: Path, out: Path) -> dict[str, Any]:
-    """Write the lean marketplace under `out`. Return a summary dict.
+def _read_utf8(path: Path, rel: str) -> str:
+    """Return the file's text.
+
+    Args:
+        path: The file to read.
+        rel: The path to show in an error message.
+
+    Returns:
+        The decoded text.
+
+    Raises:
+        FrontmatterError: The file is not UTF-8.
+    """
+    try:
+        return path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        reason = f"not UTF-8 ({exc.reason})"
+        raise FrontmatterError(reason, rel) from None
+
+
+def _set_skill_user_started(skill_md: Path, rel: str) -> None:
+    """Rewrite one SKILL.md in place.
+
+    Args:
+        skill_md: The SKILL.md to rewrite.
+        rel: The path to show in an error message.
+
+    Raises:
+        FrontmatterError: The file is not UTF-8 or has no frontmatter.
+    """
+    raw = _read_utf8(skill_md, rel)
+    try:
+        lean_text = set_user_started(raw)
+    except FrontmatterError as exc:
+        raise FrontmatterError(str(exc), rel) from None
+    skill_md.write_bytes(lean_text.encode("utf-8"))
+
+
+def _rewrite_hints(staging: Path) -> int:
+    """Point the reinstall hint in each hook file to the lean marketplace.
+
+    Args:
+        staging: The staged plugin folder.
+
+    Returns:
+        The number of hints rewritten.
+    """
+    hints = 0
+    for rel in HINT_FILES:
+        path = staging / rel
+        if path.is_file():
+            text, count = HINT_PATTERN.subn(LEAN_HINT, _read_utf8(path, rel))
+            path.write_bytes(text.encode("utf-8"))
+            hints += count
+    return hints
+
+
+def _stage(
+    source: Path,
+    staging: Path,
+    plugin_dir: Path,
+    market_dir: Path,
+    marketplace: dict[str, JsonValue],
+) -> tuple[int, int]:
+    """Copy the plugin, rewrite it, write the marketplace file, and move it in place.
+
+    Args:
+        source: The plugin root to copy.
+        staging: The temporary folder for the copy.
+        plugin_dir: The final plugin folder.
+        market_dir: The folder for the marketplace file.
+        marketplace: The marketplace manifest.
+
+    Returns:
+        The count of skills set to user-started and the count of hints rewritten.
+    """
+    shutil.copytree(source, staging, ignore=shutil.ignore_patterns(*_SKIP))
+    skills = sorted((staging / "skills").glob("*/SKILL.md"))
+    for skill_md in skills:
+        _set_skill_user_started(skill_md, skill_md.relative_to(staging).as_posix())
+    hints = _rewrite_hints(staging)
+    market_dir.mkdir()
+    (market_dir / "marketplace.json").write_text(
+        json.dumps(marketplace, indent=2) + "\n", encoding="utf-8"
+    )
+    staging.rename(plugin_dir)
+    return len(skills), hints
+
+
+def build(source: Path, out: Path) -> Summary:
+    """Write the lean marketplace under `out`.
 
     On any failure, remove what this call wrote, so `out` stays empty.
+
+    Args:
+        source: The plugin root.
+        out: The output folder.
+
+    Returns:
+        The summary of what was written.
+
+    Raises:
+        PluginNameError: The plugin name is not a single folder name. Nothing is
+            written.
+
+    A SKILL.md or hook file that is not usable raises `FrontmatterError` from the
+    helpers this function calls.
     """
     manifest = json.loads((source / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     plugin_name = manifest["name"]
     if not isinstance(plugin_name, str) or not _PLUGIN_NAME.fullmatch(plugin_name):
-        raise ValueError(f"plugin name {plugin_name!r} is not a single folder name")
+        raise PluginNameError(repr(plugin_name))
     plugin_dir = out / plugin_name
     staging = out / f".{plugin_name}.partial"
     market_dir = out / ".claude-plugin"
-    marketplace = {
+    description = (
+        f"Lean profile of {plugin_name}: every skill is user-started, "
+        "so the model's skill listing is empty. Agents are unchanged."
+    )
+    plugin_entry: dict[str, JsonValue] = {
+        "name": plugin_name,
+        "description": description,
+        "source": f"./{plugin_name}",
+    }
+    marketplace: dict[str, JsonValue] = {
         "name": MARKETPLACE_NAME,
         "owner": {"name": _owner(manifest, plugin_name)},
-        "plugins": [
-            {
-                "name": plugin_name,
-                "description": f"Lean profile of {plugin_name}: every skill is user-started, "
-                "so the model's skill listing is empty. Agents are unchanged.",
-                "source": f"./{plugin_name}",
-            }
-        ],
+        "plugins": [plugin_entry],
     }
-    changed = hints = 0
     try:
-        shutil.copytree(source, staging, ignore=shutil.ignore_patterns(*_SKIP))
-        for skill_md in sorted((staging / "skills").glob("*/SKILL.md")):
-            rel = skill_md.relative_to(staging).as_posix()
-            try:
-                raw = skill_md.read_bytes().decode("utf-8")
-                skill_md.write_bytes(set_user_started(raw).encode("utf-8"))
-            except UnicodeDecodeError as exc:
-                raise FrontmatterError(f"{rel}: not UTF-8 ({exc.reason})") from None
-            except FrontmatterError as exc:
-                raise FrontmatterError(f"{rel}: {exc}") from None
-            changed += 1
-        for rel in _HINT_FILES:
-            path = staging / rel
-            if path.is_file():
-                text, n = _HINT.subn(_LEAN_HINT, path.read_bytes().decode("utf-8"))
-                path.write_bytes(text.encode("utf-8"))
-                hints += n
-        market_dir.mkdir()
-        (market_dir / "marketplace.json").write_text(
-            json.dumps(marketplace, indent=2) + "\n", encoding="utf-8"
-        )
-        staging.rename(plugin_dir)
+        changed, hints = _stage(source, staging, plugin_dir, market_dir, marketplace)
     except BaseException:
         for path in (staging, plugin_dir, market_dir):
             shutil.rmtree(path, ignore_errors=True)
@@ -173,6 +304,45 @@ def build(source: Path, out: Path) -> dict[str, Any]:
     }
 
 
+def _check_source(source: Path) -> str:
+    """Check the plugin manifest under `source`.
+
+    Args:
+        source: The plugin root.
+
+    Returns:
+        An error message, or an empty string when the manifest has a usable name.
+    """
+    manifest_path = source / ".claude-plugin" / "plugin.json"
+    if not manifest_path.is_file():
+        return f"no .claude-plugin/plugin.json under {source}"
+    try:
+        name = json.loads(manifest_path.read_text(encoding="utf-8")).get("name")
+    except (ValueError, AttributeError):
+        name = None
+    if not isinstance(name, str) or not name:
+        return f"{manifest_path} has no plugin name"
+    if not _PLUGIN_NAME.fullmatch(name):
+        return str(PluginNameError(repr(name)))
+    return ""
+
+
+def _check_out(out: Path) -> str:
+    """Check that `out` is absent or an empty folder.
+
+    Args:
+        out: The output folder.
+
+    Returns:
+        An error message, or an empty string when `out` can be used.
+    """
+    if out.exists() and not out.is_dir():
+        return f"{out} is a file"
+    if out.exists() and any(out.iterdir()):
+        return f"{out} is not empty"
+    return ""
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
@@ -184,32 +354,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true", help="Print the summary as JSON.")
     args = ap.parse_args(argv)
 
-    manifest_path = args.source / ".claude-plugin" / "plugin.json"
-    if not manifest_path.is_file():
-        print(f"error: no .claude-plugin/plugin.json under {args.source}", file=sys.stderr)
-        return 2
-    try:
-        name = json.loads(manifest_path.read_text(encoding="utf-8")).get("name")
-    except (ValueError, AttributeError):
-        name = None
-    if not isinstance(name, str) or not name:
-        print(f"error: {manifest_path} has no plugin name", file=sys.stderr)
-        return 2
-    if not _PLUGIN_NAME.fullmatch(name):
-        print(f"error: plugin name {name!r} is not a single folder name", file=sys.stderr)
-        return 2
-    if args.out.exists() and not args.out.is_dir():
-        print(f"error: {args.out} is a file", file=sys.stderr)
-        return 2
-    if args.out.exists() and any(args.out.iterdir()):
-        print(f"error: {args.out} is not empty", file=sys.stderr)
-        return 2
+    problem = _check_source(args.source) or _check_out(args.out)
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return EXIT_CONFIG
     args.out.mkdir(parents=True, exist_ok=True)
     try:
         summary = build(args.source, args.out)
     except (FrontmatterError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
-        return 1
+        return EXIT_LOGIC
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
@@ -217,9 +371,9 @@ def main(argv: list[str] | None = None) -> int:
             f"Wrote {summary['plugin_dir']}: "
             f"{summary['skills_user_started']} skills set to user-started."
         )
-        print(f"Install: claude plugin marketplace add {args.out}")
+        print(f"Install: claude plugin marketplace add {shlex.quote(str(args.out))}")
         print(f"         claude plugin install {summary['plugin']}@{summary['marketplace']}")
-    return 0
+    return EXIT_OK
 
 
 if __name__ == "__main__":
