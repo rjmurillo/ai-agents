@@ -33,7 +33,7 @@ Checks on every run:
 - Served model: `claude-sonnet-5-5` only, in all 15 runs. No rerun.
 - Listing: 87 `project-toolkit` skills listed in all 10 plugin runs. The rewritten `build` text is in the transcript of all 5 `p2-desc3` runs and in none of the others.
 - Isolation scan: 0 matches.
-- Container fix: 8 runs called `docker exec` (2 base, 3 toolkit, 3 desc3), 11 calls in all. All 11 reached the container. In package A, 0 calls did.
+- Container fix: 7 runs called `docker exec` (2 base, 3 toolkit, 2 desc3), 11 calls in all. All 11 reached the container. In package A, 0 calls did.
 
 ## Reading
 
