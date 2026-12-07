@@ -234,6 +234,32 @@ reads the saved file when it needs the full output. Claude Code sources:
 [`autoCompactWindow`](https://code.claude.com/docs/en/settings-reference#autocompactwindow),
 and the [plugin manifest fields](https://code.claude.com/docs/en/plugins/manifest-reference#fields).
 
+### Lean profile (opt-in)
+
+The full plugin lists every skill name and description to the model on each
+request. On 2026-12-07 (Claude Code 2.1.339, `claude-sonnet-5-5`) that added
+9,061 prompt tokens to each request. The lean profile is a local copy of the
+plugin in which every skill sets `disable-model-invocation: true`. Claude Code
+then leaves the skills out of the model's listing. The same measure gave 2,301
+added tokens per request, all from the 19 agent descriptions.
+
+```bash
+uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean
+claude plugin marketplace add ~/ai-agents-lean
+claude plugin install project-toolkit@ai-agents-lean
+```
+
+What changes:
+
+- Every skill stays installed. You start a skill with `/project-toolkit:<skill>`.
+- The model cannot start a skill with the `Skill` tool. A skill whose steps
+  start another skill stops at that step and asks you to type the command.
+- Agents, hooks, and the plugin name do not change.
+
+Install the lean profile or the full plugin, not both. Rerun the script after
+you update the repository: the copy does not update itself. Evidence:
+`evals/reports/lean-profile-cost-parity-2026-12-07/design.md`.
+
 ## Uninstallation
 
 Use your tool's native uninstall support.
