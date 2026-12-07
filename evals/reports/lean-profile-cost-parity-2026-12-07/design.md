@@ -77,7 +77,7 @@ No `SKILL.md`, budget file, or default install changes. The catalog keeps all 87
 
 ## Next step
 
-Register the paired A/B (base against lean) on fresh ids before the first run, with the fixed runner SHA-256 `08d3dc19d7fd5cfb60eee5bc31b9e5765a20d9fbb5b6ac8c309fd5be5cd325c6` and the lean tree digest.
+Register the paired A/B (base against lean) on fresh ids before the first run, with the fixed runner SHA-256 `08d3dc19d7fd5cfb60eee5bc31b9e5765a20d9fbb5b6ac8c309fd5be5cd325c6` and the lean tree digest. The registration states the rules that govern the verdict before the first run: the D8 decision table of the H1 registration, unchanged (owner decision D8, B2: step 2 has no activation clause), with an entry condition that the lean profile is loaded and lean. The D11 target (R at most 1.25, pass rate not lower than base) is a separate reading. It does not change the D8 grid cell, so an Equal pass rate at R about 1.14 reads "Fail: no net improvement" on the grid and can still meet the D11 target.
 
 ## Limits
 

@@ -29,10 +29,11 @@ Usage:
 Exit codes:
   0  written.
   1  a SKILL.md has no frontmatter, a SKILL.md or a hook file is not UTF-8,
-     or a file cannot be copied or written. --out stays empty.
+     or a file cannot be copied, written, or read for the digest. --out
+     stays empty.
   2  bad arguments: no plugin manifest with a name at --source, a plugin name
-     that is not a single folder name, or --out is a file or a folder that is
-     not empty.
+     that is not a single folder name, --out is inside --source, or --out is
+     a file or a folder that is not empty.
 """
 
 from __future__ import annotations
@@ -104,7 +105,7 @@ def set_user_started(text: str) -> str:
     Raises:
         FrontmatterError: The text has no opening or no closing `---` line.
     """
-    newline = "\r\n" if "\r\n" in text else "\n"
+    newline = "\r\n" if text.split("\n", 1)[0].endswith("\r") else "\n"
     lines = text.split(newline)
     if not lines or lines[0].strip() != "---":
         raise FrontmatterError(_NO_OPENING_LINE)
@@ -290,6 +291,7 @@ def build(source: Path, out: Path) -> Summary:
     }
     try:
         changed, hints = _stage(source, staging, plugin_dir, market_dir, marketplace)
+        digest = tree_digest(plugin_dir)
     except BaseException:
         for path in (staging, plugin_dir, market_dir):
             shutil.rmtree(path, ignore_errors=True)
@@ -300,7 +302,7 @@ def build(source: Path, out: Path) -> Summary:
         "plugin_dir": str(plugin_dir),
         "skills_user_started": changed,
         "install_hints_rewritten": hints,
-        "plugin_tree_sha256": tree_digest(plugin_dir),
+        "plugin_tree_sha256": digest,
     }
 
 
@@ -327,15 +329,20 @@ def _check_source(source: Path) -> str:
     return ""
 
 
-def _check_out(out: Path) -> str:
-    """Check that `out` is absent or an empty folder.
+def _check_out(out: Path, source: Path) -> str:
+    """Check that `out` is absent or an empty folder, and is not inside `source`.
+
+    An `out` inside `source` would make the copy copy itself.
 
     Args:
         out: The output folder.
+        source: The plugin root.
 
     Returns:
         An error message, or an empty string when `out` can be used.
     """
+    if out.resolve().is_relative_to(source.resolve()):
+        return f"{out} is inside {source}"
     if out.exists() and not out.is_dir():
         return f"{out} is a file"
     if out.exists() and any(out.iterdir()):
@@ -354,7 +361,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true", help="Print the summary as JSON.")
     args = ap.parse_args(argv)
 
-    problem = _check_source(args.source) or _check_out(args.out)
+    problem = _check_source(args.source) or _check_out(args.out, args.source)
     if problem:
         print(f"error: {problem}", file=sys.stderr)
         return EXIT_CONFIG

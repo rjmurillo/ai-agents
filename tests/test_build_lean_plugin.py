@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shlex
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 import yaml
@@ -23,6 +23,7 @@ HINTS_IN_FIXTURE = 2
 KEY = "disable-model-invocation"
 KEY_ON = True
 SKILL_BODY = "---\nname: build\n---\n"
+_T = TypeVar("_T")
 
 
 def _expect(message: str, *, ok: bool) -> None:
@@ -30,9 +31,7 @@ def _expect(message: str, *, ok: bool) -> None:
         pytest.fail(message)
 
 
-def _expect_equal(
-    actual: lean.JsonValue | list[Path], expected: lean.JsonValue | list[Path]
-) -> None:
+def _expect_equal(actual: _T, expected: _T) -> None:
     if actual != expected:
         pytest.fail(f"expected {expected!r}, got {actual!r}")
 
@@ -82,6 +81,11 @@ def test_keeps_crlf_line_endings() -> None:
     _expect_equal(out, "---\r\nname: a\r\ndisable-model-invocation: true\r\n---\r\nbody\r\n")
 
 
+def test_line_ending_comes_from_opening_line() -> None:
+    out = lean.set_user_started("---\nname: a\n---\nbody\r\n")
+    _expect_equal(out, "---\nname: a\ndisable-model-invocation: true\n---\nbody\r\n")
+
+
 def test_body_dashes_do_not_end_frontmatter_search() -> None:
     out = lean.set_user_started("---\nname: a\n---\ntext\n---\nmore\n")
     _expect_equal(out, "---\nname: a\ndisable-model-invocation: true\n---\ntext\n---\nmore\n")
@@ -119,6 +123,8 @@ def test_build_writes_marketplace_and_lean_skills(tmp_path: Path) -> None:
     market = _read_marketplace(out)
     _expect_equal(market["name"], "ai-agents-lean")
     plugins = market["plugins"]
+    if not isinstance(plugins, list) or not plugins or not isinstance(plugins[0], dict):
+        pytest.fail(f"marketplace plugins is not a list of objects: {plugins!r}")
     _expect_equal(plugins[0]["name"], "project-toolkit")
     _expect_equal(plugins[0]["source"], "./project-toolkit")
 
@@ -192,6 +198,26 @@ def test_non_empty_out_exits_2(tmp_path: Path) -> None:
     (out / "keep").write_text("x", encoding="utf-8")
     _expect_equal(_run(src, out), EXIT_CONFIG)
     _expect_equal([p.name for p in out.iterdir()], ["keep"])
+
+
+def test_out_inside_source_exits_2(tmp_path: Path) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
+    _expect_equal(_run(src, src / "lean-output"), EXIT_CONFIG)
+    _expect("the output folder was made inside the source", ok=not (src / "lean-output").exists())
+
+
+def test_digest_failure_exits_1_and_leaves_out_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
+    out = tmp_path / "out"
+
+    def _fail(_root: Path) -> str:
+        raise PermissionError(str(_root))
+
+    monkeypatch.setattr(lean, "tree_digest", _fail)
+    _expect_equal(_run(src, out), EXIT_LOGIC)
+    _expect_equal(list(out.iterdir()), [])
 
 
 def test_missing_plugin_exits_2(tmp_path: Path) -> None:

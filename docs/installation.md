@@ -244,6 +244,10 @@ plugin in which every skill sets `disable-model-invocation: true`. Claude Code
 then leaves the skills out of the model's listing. The same measure gave 2,301
 added tokens per request, all from the 19 agent descriptions.
 
+The build script is in this repository and is not part of the installed
+plugin. Run these commands from the root of a clone of this repository, with
+`uv` installed (see Prerequisites).
+
 ```bash
 uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean
 claude plugin marketplace add ~/ai-agents-lean
