@@ -234,7 +234,10 @@ def test_plain_text_output_names_install_commands(tmp_path, capsys):
 
 def test_copy_failure_exits_1_and_leaves_out_empty(tmp_path, capsys):
     src = _plugin(tmp_path / "src", {"build": "---\nname: build\n---\n"})
-    (src / "skills" / "build" / "gone").symlink_to(tmp_path / "missing")
+    try:
+        (src / "skills" / "build" / "gone").symlink_to(tmp_path / "missing")
+    except OSError:
+        pytest.skip("this platform cannot create symlinks")
     out = tmp_path / "out"
     assert lean.main(["--source", str(src), "--out", str(out)]) == 1
     assert "error:" in capsys.readouterr().err
@@ -252,7 +255,7 @@ def test_bad_author_falls_back_to_plugin_name(tmp_path, author):
     assert market["owner"] == {"name": "project-toolkit"}
 
 
-@pytest.mark.parametrize("name", [".", "..", "../x", "a/b", "a\\b", "-x", "ABS"])
+@pytest.mark.parametrize("name", [".", "..", "../x", "a/b", "a\\b", "-x", "x\n", "ABS"])
 def test_path_shaped_plugin_name_exits_2_and_deletes_nothing(tmp_path, name):
     keep = tmp_path / "keep"
     keep.mkdir()

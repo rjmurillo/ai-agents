@@ -44,6 +44,7 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCE = REPO_ROOT / "src" / "claude"
@@ -53,7 +54,7 @@ _KEY_LINE = re.compile(rf"^{re.escape(KEY)}\s*:.*$")
 _SKIP = ("__pycache__", "*.pyc")
 # A plugin name becomes a folder under --out, and cleanup removes that folder.
 # Accept only one plain folder name, so no path can reach outside --out.
-_PLUGIN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+_PLUGIN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 _HINT = re.compile(r"/plugin install project-toolkit@ai-agents(?![-\w])")
 _LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
 _HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
@@ -103,21 +104,21 @@ def tree_digest(root: Path) -> str:
     return h.hexdigest()
 
 
-def _owner(manifest: dict, default: str) -> str:
+def _owner(manifest: dict[str, Any], default: str) -> str:
     """The manifest's `author.name` when it is a non-empty string, else `default`."""
     author = manifest.get("author")
     name = author.get("name") if isinstance(author, dict) else None
     return name if isinstance(name, str) and name else default
 
 
-def build(source: Path, out: Path) -> dict:
+def build(source: Path, out: Path) -> dict[str, Any]:
     """Write the lean marketplace under `out`. Return a summary dict.
 
     On any failure, remove what this call wrote, so `out` stays empty.
     """
     manifest = json.loads((source / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     plugin_name = manifest["name"]
-    if not isinstance(plugin_name, str) or not _PLUGIN_NAME.match(plugin_name):
+    if not isinstance(plugin_name, str) or not _PLUGIN_NAME.fullmatch(plugin_name):
         raise ValueError(f"plugin name {plugin_name!r} is not a single folder name")
     plugin_dir = out / plugin_name
     staging = out / f".{plugin_name}.partial"
@@ -194,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
     if not isinstance(name, str) or not name:
         print(f"error: {manifest_path} has no plugin name", file=sys.stderr)
         return 2
-    if not _PLUGIN_NAME.match(name):
+    if not _PLUGIN_NAME.fullmatch(name):
         print(f"error: plugin name {name!r} is not a single folder name", file=sys.stderr)
         return 2
     if args.out.exists() and not args.out.is_dir():
