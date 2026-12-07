@@ -94,7 +94,8 @@ def set_user_started(text: str) -> str:
     """Return SKILL.md text with `disable-model-invocation: true` in its frontmatter.
 
     An existing key is set to true. Otherwise the key goes on the last line of
-    the frontmatter. The body and the line endings do not change.
+    the frontmatter. The line ending of the opening `---` line (LF or CRLF)
+    splits the text and ends the key line. Every other byte stays the same.
 
     Args:
         text: The SKILL.md text.
