@@ -234,6 +234,91 @@ reads the saved file when it needs the full output. Claude Code sources:
 [`autoCompactWindow`](https://code.claude.com/docs/en/settings-reference#autocompactwindow),
 and the [plugin manifest fields](https://code.claude.com/docs/en/plugins/manifest-reference#fields).
 
+### Lean profile (opt-in)
+
+The lean profile is for evaluations and for users who start skills by name.
+The full plugin lists every skill and every agent to the model on each
+request. On 2026-12-07 (Claude Code 2.1.339, `claude-sonnet-5-5`) the full
+plugin added 9,061 prompt tokens to each request: about 6,760 from the 87
+skill entries and about 2,290 from the 19 agent entries. The lean profile is a
+local copy of the plugin in which every skill sets
+`disable-model-invocation: true`. Claude Code then leaves the skills out of the
+model's listing. The same measure gave 2,301 added tokens per request, all
+from the 19 agent entries.
+
+The build script is in this repository and is not part of the installed
+plugin. Run these commands from the root of a clone of this repository, with
+`uv` installed (see Prerequisites).
+
+```bash
+uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean &&
+  claude plugin marketplace add ~/ai-agents-lean &&
+  claude plugin install project-toolkit@ai-agents-lean
+```
+
+Each command runs only when the one before it exits 0. The build exits 2 when
+`~/ai-agents-lean` is not empty, so the commands never register an older copy.
+
+What changes:
+
+- Every skill stays installed. You start a skill with `/project-toolkit:<skill>`.
+- Claude Code refuses every `Skill` tool call for a toolkit skill. Some steps
+  start another skill that way, so in the lean profile you start those skills
+  yourself. Examples: the `ship` security check (`security-scan`), the `build`
+  `pre-mortem` and `test` steps and its exit gates (`code-qualities-assessment`,
+  `review`, `doc-accuracy`, `orphan-ref-validator`), the `spec` steps that start
+  `adr-generator` and then `adr-review`, the `review` local axes, and the
+  `architect` agent step that starts `adr-review`. The list comes from
+  `grep -rl 'Skill(skill=' src/claude`, which finds 15 files; the full list is
+  in the design report. In a direct test, the model reported the
+  refusal and named the command to type. A refusal in the middle of a longer
+  skill was not tested.
+- A step that needs a refused skill is not done until that skill runs. For
+  `build`, the task stays incomplete until each exit gate passes. Start each
+  refused skill yourself in the same session, then ask Claude to continue
+  the step. If you cannot run a gate, the task stays incomplete.
+- Agents and the plugin name do not change. In the hook files, the reinstall
+  hint names `project-toolkit@ai-agents-lean`.
+
+Install the lean profile or the full plugin, not both. The copy does not
+update itself, and no check compares it with the repository. To refresh it
+after you update the repository:
+
+```bash
+B=~/ai-agents-lean.$(date +%Y%m%d%H%M%S)
+uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean.new &&
+  [ ! -e "$B" ] &&
+  mv ~/ai-agents-lean "$B" &&
+  { mv ~/ai-agents-lean.new ~/ai-agents-lean || { mv "$B" ~/ai-agents-lean; false; }; } &&
+  claude plugin marketplace update ai-agents-lean &&
+  claude plugin update project-toolkit@ai-agents-lean
+```
+
+Each command runs only when the one before it exits 0. The `[ ! -e "$B" ]`
+test stops the block when the backup name is already in use, so the first
+`mv` never moves the copy into an existing folder. If the build fails,
+the installed copy stays as it was. If the second `mv` fails, the block tries
+to move the old copy back and then stops. On success, the old copy stays in
+the timestamped backup folder. The build also exits 2 when
+`~/ai-agents-lean.new` is not empty, for example after an earlier build that
+was not moved into place. Move that folder aside before you try again. Then
+restart Claude Code. Evidence:
+`evals/reports/lean-profile-cost-parity-2026-12-07/design.md`.
+
+Run one refresh at a time, from the build to the last `claude plugin update`.
+A second refresh that starts before the first one ends can move
+`~/ai-agents-lean` while the first one updates from it.
+
+If the block stops, check which copy is in place before you try again:
+
+1. Run `ls -d ~/ai-agents-lean ~/ai-agents-lean.*` to find the folders.
+2. If `~/ai-agents-lean` is missing, move the newest backup folder back to
+   `~/ai-agents-lean`.
+3. If a `claude plugin` command failed after the swap, the new copy is in
+   place. Run the two `claude plugin` commands again. To go back to the old
+   copy, move `~/ai-agents-lean` aside, move the backup folder to
+   `~/ai-agents-lean`, and run the two commands.
+
 ## Uninstallation
 
 Use your tool's native uninstall support.
