@@ -244,3 +244,34 @@ def test_key_inside_a_flow_value_is_not_the_one_set(top: str, inner: str) -> Non
 def test_typed_form_tells_apart_values_that_compare_equal(a: JsonValue, b: JsonValue) -> None:
     _expect("Python == treats these as equal", ok=a == b)
     _expect("typed_form must not", ok=lean.typed_form(a) != lean.typed_form(b))
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["!!omap [{x: [1]}]", "!!pairs [{x: [1]}, {x: {y: 2}}]", "!!omap [{x: !!omap [{y: [1]}]}]"],
+    ids=["omap", "pairs", "nested-omap"],
+)
+def test_ordered_map_values_are_kept(value: str) -> None:
+    text = f"---\nd: {value}\n---\n"
+    _expect_equal(lean.set_user_started(text), f"---\nd: {value}\n{KEY}: true\n---\n")
+
+
+@pytest.mark.parametrize(
+    "brk",
+    ["\N{LINE SEPARATOR}", "\N{PARAGRAPH SEPARATOR}", "\x85", "\r"],
+    ids=["ls", "ps", "nel", "cr"],
+)
+def test_yaml_only_line_breaks_do_not_move_the_key_line(brk: str) -> None:
+    head = f"---\nn: 'a{brk}{brk}b'\n{KEY}: false\nd: !!omap [\n{KEY}: 1\n]\n---\n"
+    body = f"x\n{KEY}: keep\n"
+    out = lean.set_user_started(head + body)
+    _expect_equal(out, head.replace(f"{KEY}: false", f"{KEY}: true") + body)
+
+
+def test_typed_form_tells_apart_tuples_with_equal_values() -> None:
+    # `!!omap` loads as a list of tuples, which JsonValue does not name.
+    _expect(
+        "typed_form must see 1 and True in a tuple",
+        ok=lean.typed_form(yaml.safe_load("!!omap [{d: 1}]"))
+        != lean.typed_form(yaml.safe_load("!!omap [{d: true}]")),
+    )

@@ -76,7 +76,7 @@ def set_user_started(text: str) -> str:
     key_line = f"{indent}{KEY}: true"
     # The final line break keeps a block scalar in the last key the same.
     before = newline.join([*lines[1:end], ""])
-    key_index = _top_level_key_line(before)
+    key_index = _top_level_key_line(before, newline, indent)
     if key_index is not None:
         key_index += 1  # `before` starts after the opening line.
         if not _KEY_LINE.match(lines[key_index].removeprefix(indent)):
@@ -144,19 +144,23 @@ def _load_mapping(text: str) -> dict[str, JsonValue]:
         raise FrontmatterError(_NOT_YAML) from None
 
 
-def _top_level_key_line(frontmatter: str) -> int | None:
+def _top_level_key_line(frontmatter: str, newline: str, indent: str) -> int | None:
     """Return the line of the plain top-level key in the frontmatter, or None.
 
-    The line comes from the composed top-level mapping, so a key-like line
-    inside a flow collection or a multi-line value never matches.
+    The key comes from the composed top-level mapping, so a key-like line
+    inside a flow collection or a multi-line value never matches. The line
+    comes from the key's character index, not PyYAML's line number: PyYAML
+    also counts U+2028, U+2029, U+0085, and a bare CR as line breaks.
 
     Args:
         frontmatter: The frontmatter text.
+        newline: The line ending that splits the text into lines.
+        indent: The indent a top-level key starts at.
 
     Returns:
         The 0-based line of the key, or None when the key is absent, is not
-        a plain string, or the text does not compose. `_check_rewrite` then
-        refuses a result that is wrong.
+        a plain string that starts a line at `indent`, or the text does not
+        compose. `_check_rewrite` then refuses a result that is wrong.
     """
     try:
         root = yaml.compose(frontmatter)
@@ -165,9 +169,16 @@ def _top_level_key_line(frontmatter: str) -> int | None:
     match root:
         case yaml.MappingNode():
             plain = (k for k, _ in root.value if k.tag == _STR_TAG and k.style is None)
-            return next((k.start_mark.line for k in plain if k.value == KEY), None)
+            index = next((k.start_mark.index for k in plain if k.value == KEY), None)
         case _:
             return None
+    if index is None:
+        return None
+    before_key = frontmatter[:index]
+    # The text between the line start and the key must be the indent alone.
+    if before_key.rpartition(newline)[2] != indent:
+        return None
+    return before_key.count(newline)
 
 
 def typed_form(value: JsonValue) -> Hashable:
@@ -185,8 +196,8 @@ def typed_form(value: JsonValue) -> Hashable:
     match value:
         case dict():
             return ("map", frozenset((typed_form(k), typed_form(v)) for k, v in value.items()))
-        case list():
-            return ("seq", tuple(typed_form(v) for v in value))
+        case list() | tuple():  # `!!omap` and `!!pairs` load as tuples in a list.
+            return (type(value).__name__, tuple(typed_form(v) for v in value))
         case set():
             return ("set", frozenset(typed_form(v) for v in value))
         case _:
