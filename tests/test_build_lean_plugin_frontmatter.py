@@ -122,7 +122,7 @@ def test_body_dashes_do_not_end_frontmatter_search() -> None:
         ),
     ],
 )
-def test_rejects_missing_frontmatter(text: str, reason: str) -> None:
+def test_refuses_unsafe_frontmatter(text: str, reason: str) -> None:
     with pytest.raises(lean.FrontmatterError, match=re.escape(reason)):
         lean.set_user_started(text)
 

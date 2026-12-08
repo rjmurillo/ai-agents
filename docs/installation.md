@@ -265,9 +265,12 @@ What changes:
 - Claude Code refuses every `Skill` tool call for a toolkit skill. Some steps
   start another skill that way, so in the lean profile you start those skills
   yourself. Examples: the `ship` security check (`security-scan`), the `build`
-  exit gates (`code-qualities-assessment`, `review`, `doc-accuracy`,
-  `orphan-ref-validator`), the `review` local axes, and the `architect` agent
-  step that starts `adr-review`. In a direct test, the model reported the
+  `pre-mortem` and `test` steps and its exit gates (`code-qualities-assessment`,
+  `review`, `doc-accuracy`, `orphan-ref-validator`), the `spec` steps that start
+  `adr-generator` and then `adr-review`, the `review` local axes, and the
+  `architect` agent step that starts `adr-review`. The list comes from
+  `grep -rl 'Skill(skill=' src/claude`, which finds 15 files; the full list is
+  in the design report. In a direct test, the model reported the
   refusal and named the command to type. A refusal in the middle of a longer
   skill was not tested.
 - A step that needs a refused skill is not done until that skill runs. For
