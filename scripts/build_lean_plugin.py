@@ -29,11 +29,12 @@ Usage:
 Exit codes:
   0  written.
   1  a SKILL.md has no frontmatter, a SKILL.md or a hook file is not UTF-8,
-     or a file cannot be copied, written, or read for the digest. --out
-     stays empty.
+     or --out or a file cannot be made, copied, written, or read for the
+     digest. --out stays empty.
   2  bad arguments: no plugin manifest with a name at --source, a plugin name
-     that is not a single folder name, --out is inside --source, or --out is
-     a file or a folder that is not empty.
+     that is not a single folder name, --out is inside --source, --out is a
+     file or a folder that is not empty, or the manifest or --out cannot be
+     read.
 """
 
 from __future__ import annotations
@@ -253,7 +254,8 @@ def _stage(
 def build(source: Path, out: Path) -> Summary:
     """Write the lean marketplace under `out`.
 
-    On any failure, remove what this call wrote, so `out` stays empty.
+    Make `out` when it is absent. On any failure, remove what this call wrote
+    inside `out`, so `out` stays empty.
 
     Args:
         source: The plugin root.
@@ -273,6 +275,7 @@ def build(source: Path, out: Path) -> Summary:
     plugin_name = manifest["name"]
     if not isinstance(plugin_name, str) or not _PLUGIN_NAME.fullmatch(plugin_name):
         raise PluginNameError(repr(plugin_name))
+    out.mkdir(parents=True, exist_ok=True)
     plugin_dir = out / plugin_name
     staging = out / f".{plugin_name}.partial"
     market_dir = out / ".claude-plugin"
@@ -362,11 +365,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true", help="Print the summary as JSON.")
     args = ap.parse_args(argv)
 
-    problem = _check_source(args.source) or _check_out(args.out, args.source)
+    try:
+        problem = _check_source(args.source) or _check_out(args.out, args.source)
+    except OSError as exc:
+        problem = str(exc)
     if problem:
         print(f"error: {problem}", file=sys.stderr)
         return EXIT_CONFIG
-    args.out.mkdir(parents=True, exist_ok=True)
     try:
         summary = build(args.source, args.out)
     except (FrontmatterError, OSError) as exc:

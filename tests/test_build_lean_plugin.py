@@ -220,6 +220,28 @@ def test_digest_failure_exits_1_and_leaves_out_empty(
     _expect_equal(list(out.iterdir()), [])
 
 
+def test_unreadable_manifest_exits_2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
+    out = tmp_path / "out"
+
+    def _fail(_source: Path) -> str:
+        raise PermissionError(str(_source))
+
+    monkeypatch.setattr(lean, "_check_source", _fail)
+    _expect_equal(_run(src, out), EXIT_CONFIG)
+    _expect("no error line was printed", ok="error:" in capsys.readouterr().err)
+    _expect("--out was made after a read error", ok=not out.exists())
+
+
+def test_out_mkdir_failure_exits_1(tmp_path: Path) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
+    blocker = tmp_path / "file"
+    blocker.write_text("x", encoding="utf-8")
+    _expect_equal(_run(src, blocker / "out"), EXIT_LOGIC)
+
+
 def test_missing_plugin_exits_2(tmp_path: Path) -> None:
     _expect_equal(_run(tmp_path / "nope", tmp_path / "out"), EXIT_CONFIG)
 
