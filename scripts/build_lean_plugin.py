@@ -97,8 +97,9 @@ def set_user_started(text: str) -> str:
 
     An existing key is set to true. Otherwise the key goes on the last line of
     the frontmatter. The key line uses the indent of the first frontmatter
-    line. The line ending of the opening `---` line (LF or CRLF) splits the
-    text and ends the key line. Every other byte stays the same.
+    line that is not blank and not a comment. The line ending of the opening
+    `---` line (LF or CRLF) splits the text and ends the key line. Every other
+    byte stays the same.
 
     Args:
         text: The SKILL.md text.
@@ -117,7 +118,7 @@ def set_user_started(text: str) -> str:
         end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
     except StopIteration:
         raise FrontmatterError(_NO_CLOSING_LINE) from None
-    body = [line for line in lines[1:end] if line.strip()]
+    body = [line for line in lines[1:end] if line.strip() and line.lstrip()[0] != "#"]
     indent = body[0][: len(body[0]) - len(body[0].lstrip())] if body else ""
     key_line = f"{indent}{KEY}: true"
     key_index = next(

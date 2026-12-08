@@ -98,6 +98,13 @@ def test_inserts_key_at_mapping_indent() -> None:
     _expect_equal(out, "---\n  name: a\n  disable-model-invocation: true\n---\nbody\n")
 
 
+def test_indented_comment_does_not_set_the_indent() -> None:
+    text = "---\n  # c\nname: a\ndisable-model-invocation: false\n---\n"
+    out = lean.set_user_started(text)
+    _expect_equal(out, "---\n  # c\nname: a\ndisable-model-invocation: true\n---\n")
+    _expect_equal(_frontmatter(out)[KEY], KEY_ON)
+
+
 def test_nested_key_is_not_the_top_level_key() -> None:
     text = "---\nname: a\nmeta:\n  disable-model-invocation: false\n---\n"
     out = lean.set_user_started(text)

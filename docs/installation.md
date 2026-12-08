@@ -277,16 +277,18 @@ update itself, and no check compares it with the repository. To refresh it
 after you update the repository:
 
 ```bash
-uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean.new
-mv ~/ai-agents-lean ~/ai-agents-lean.$(date +%Y%m%d%H%M%S)
-mv ~/ai-agents-lean.new ~/ai-agents-lean
+uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean.new &&
+  mv ~/ai-agents-lean ~/ai-agents-lean.$(date +%Y%m%d%H%M%S) &&
+  mv ~/ai-agents-lean.new ~/ai-agents-lean
 claude plugin marketplace update ai-agents-lean
 claude plugin update project-toolkit@ai-agents-lean
 ```
 
-Run the two `mv` commands only when the build exits 0. On a failure, the
-installed copy stays as it was; remove the empty `~/ai-agents-lean.new` folder
-before you try again. Then restart Claude Code. Evidence:
+The `&&` runs the two `mv` commands only when the build exits 0. On a
+failure, the installed copy stays as it was. The build also exits 2 when
+`~/ai-agents-lean.new` is not empty, for example after an earlier build that
+was not moved into place. Move that folder aside before you try again. Then
+restart Claude Code. Evidence:
 `evals/reports/lean-profile-cost-parity-2026-12-07/design.md`.
 
 ## Uninstallation
