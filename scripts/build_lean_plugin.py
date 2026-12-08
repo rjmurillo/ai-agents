@@ -28,7 +28,8 @@ Usage:
 
 Exit codes:
   0  written.
-  1  a SKILL.md has no frontmatter, a SKILL.md or a hook file is not UTF-8,
+  1  a SKILL.md has no frontmatter or has the key value on a later line, a
+     SKILL.md or a hook file is not UTF-8,
      or --out or a file cannot be made, copied, written, or read for the
      digest. --out stays empty.
   2  bad arguments: no plugin manifest with a name at --source, a plugin name
@@ -67,6 +68,7 @@ LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
 HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
 _NO_OPENING_LINE = "no opening '---' line"
 _NO_CLOSING_LINE = "no closing '---' line"
+_VALUE_NOT_ON_KEY_LINE = f"the {KEY} value is not on the key line"
 _IN_THE_WAY = "{out} already has {names}; nothing was written"
 
 Summary = dict[str, str | int]
@@ -108,7 +110,8 @@ def set_user_started(text: str) -> str:
         The text with the key set to true.
 
     Raises:
-        FrontmatterError: The text has no opening or no closing `---` line.
+        FrontmatterError: The text has no opening or no closing `---` line, or
+            an existing key has its value on a later line.
     """
     newline = "\r\n" if text.split("\n", 1)[0].endswith("\r") else "\n"
     lines = text.split(newline)
@@ -131,8 +134,11 @@ def set_user_started(text: str) -> str:
     )
     if key_index is None:
         lines.insert(end, key_line)
-    else:
-        lines[key_index] = key_line
+        return newline.join(lines)
+    value = lines[key_index].split(":", 1)[1].split("#", 1)[0].strip()
+    if not value or value[0] in ">|":
+        raise FrontmatterError(_VALUE_NOT_ON_KEY_LINE)
+    lines[key_index] = key_line
     return newline.join(lines)
 
 

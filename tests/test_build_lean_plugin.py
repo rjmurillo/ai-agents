@@ -123,6 +123,8 @@ def test_body_dashes_do_not_end_frontmatter_search() -> None:
         ("# no frontmatter\n", "no opening '---' line"),
         ("---\nname: a\nno close\n", "no closing '---' line"),
         ("", "no opening '---' line"),
+        ("---\ndisable-model-invocation:\n  false\n---\n", "value is not on the key line"),
+        ("---\ndisable-model-invocation: >\n  false\n---\n", "value is not on the key line"),
     ],
 )
 def test_rejects_missing_frontmatter(text: str, reason: str) -> None:
