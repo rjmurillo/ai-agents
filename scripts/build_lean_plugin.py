@@ -71,13 +71,14 @@ HINT_PATTERN = re.compile(r"/plugin install project-toolkit@ai-agents(?![-\w])")
 LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
 HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
 _NO_OPENING_LINE = "no opening '---' line"
-_NO_CLOSING_LINE = "no closing '---' line"
+_NO_CLOSING_LINE = "no closing '---' line with the line ending of the opening line"
 _NOT_YAML = "the frontmatter is not a YAML mapping that PyYAML can load and compare"
 _DUPLICATE_KEY = f"setting {KEY} would leave the key in the frontmatter more than once"
 _REWRITE_CHANGES = f"setting {KEY} would change or break other frontmatter values"
-# A value PyYAML cannot build (an invalid date, `!!int abc`) raises ValueError.
-# Very deep nesting raises RecursionError.
-_LOAD_ERRORS = (yaml.YAMLError, ValueError, RecursionError)
+# PyYAML raises many types for a value it cannot build (`!!bool abc`: KeyError,
+# `!!int ""`: IndexError) or for deep nesting (RecursionError). Each one means
+# the frontmatter cannot be checked.
+_LOAD_ERRORS = Exception
 _IN_THE_WAY = "{out} already has {names}; nothing was written"
 
 Summary = dict[str, str | int]
@@ -203,7 +204,7 @@ def _load_mapping(text: str) -> dict[str, JsonValue]:
                 # anchor that refers to itself; the result is not needed.
                 _ = mapping == yaml.safe_load(text)
                 return mapping
-    except (*_LOAD_ERRORS, TypeError):
+    except _LOAD_ERRORS:
         raise FrontmatterError(_NOT_YAML) from None
 
 

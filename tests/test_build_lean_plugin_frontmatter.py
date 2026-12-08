@@ -163,6 +163,10 @@ def test_existing_true_key_stays_one_line() -> None:
         "[]",
         "x: &a [*a]",
         "x: &a {k: *a}",
+        "x: !!bool abc",
+        'x: !!int ""',
+        'x: !!float ""',
+        "x: !!timestamp abc",
     ],
     ids=[
         "invalid-date",
@@ -173,6 +177,10 @@ def test_existing_true_key_stays_one_line() -> None:
         "empty-list",
         "self-anchor-seq",
         "self-anchor-map",
+        "bad-bool-tag",
+        "empty-int-tag",
+        "empty-float-tag",
+        "bad-timestamp-tag",
     ],
 )
 def test_frontmatter_the_loader_cannot_build_is_refused(frontmatter: str) -> None:
@@ -208,3 +216,8 @@ def test_indented_dashes_inside_a_value_do_not_close_the_frontmatter() -> None:
         "---\nname: a\ndescription: |-\n  x\n  ---\n  y\n"
         "disable-model-invocation: true\n---\nbody\n",
     )
+
+
+def test_crlf_opening_with_lf_closing_names_the_line_ending() -> None:
+    with pytest.raises(lean.FrontmatterError, match="line ending of the opening line"):
+        lean.set_user_started("---\r\nname: a\n---\nbody\n")
