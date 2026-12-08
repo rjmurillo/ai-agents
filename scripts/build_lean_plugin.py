@@ -67,6 +67,7 @@ LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
 HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
 _NO_OPENING_LINE = "no opening '---' line"
 _NO_CLOSING_LINE = "no closing '---' line"
+_IN_THE_WAY = "{out} already has {names}; nothing was written"
 
 Summary = dict[str, str | int]
 JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
@@ -95,8 +96,9 @@ def set_user_started(text: str) -> str:
     """Return SKILL.md text with `disable-model-invocation: true` in its frontmatter.
 
     An existing key is set to true. Otherwise the key goes on the last line of
-    the frontmatter. The line ending of the opening `---` line (LF or CRLF)
-    splits the text and ends the key line. Every other byte stays the same.
+    the frontmatter. The key line uses the indent of the first frontmatter
+    line. The line ending of the opening `---` line (LF or CRLF) splits the
+    text and ends the key line. Every other byte stays the same.
 
     Args:
         text: The SKILL.md text.
@@ -115,11 +117,21 @@ def set_user_started(text: str) -> str:
         end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
     except StopIteration:
         raise FrontmatterError(_NO_CLOSING_LINE) from None
-    key_index = next((i for i in range(1, end) if _KEY_LINE.match(lines[i])), None)
+    body = [line for line in lines[1:end] if line.strip()]
+    indent = body[0][: len(body[0]) - len(body[0].lstrip())] if body else ""
+    key_line = f"{indent}{KEY}: true"
+    key_index = next(
+        (
+            i
+            for i in range(1, end)
+            if lines[i].startswith(indent) and _KEY_LINE.match(lines[i][len(indent) :])
+        ),
+        None,
+    )
     if key_index is None:
-        lines.insert(end, f"{KEY}: true")
+        lines.insert(end, key_line)
     else:
-        lines[key_index] = f"{KEY}: true"
+        lines[key_index] = key_line
     return newline.join(lines)
 
 
@@ -267,6 +279,8 @@ def build(source: Path, out: Path) -> Summary:
     Raises:
         PluginNameError: The plugin name is not a single folder name. Nothing is
             written.
+        FileExistsError: `out` already has the plugin, staging, or marketplace
+            folder. Nothing is written or removed.
 
     A SKILL.md or hook file that is not usable raises `FrontmatterError` from the
     helpers this function calls.
@@ -279,6 +293,9 @@ def build(source: Path, out: Path) -> Summary:
     plugin_dir = out / plugin_name
     staging = out / f".{plugin_name}.partial"
     market_dir = out / ".claude-plugin"
+    existing = [p.name for p in (plugin_dir, staging, market_dir) if p.exists()]
+    if existing:
+        raise FileExistsError(_IN_THE_WAY.format(out=out, names=", ".join(existing)))
     description = (
         f"Lean profile of {plugin_name}: every skill is user-started, "
         "so the model's skill listing is empty. Agents are unchanged."

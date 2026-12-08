@@ -86,6 +86,25 @@ def test_line_ending_comes_from_opening_line() -> None:
     _expect_equal(out, "---\nname: a\ndisable-model-invocation: true\n---\nbody\r\n")
 
 
+def test_keeps_indent_of_indented_mapping() -> None:
+    text = "---\n  name: a\n  disable-model-invocation: false\n---\nbody\n"
+    out = lean.set_user_started(text)
+    _expect_equal(out, "---\n  name: a\n  disable-model-invocation: true\n---\nbody\n")
+    _expect_equal(_frontmatter(out)[KEY], KEY_ON)
+
+
+def test_inserts_key_at_mapping_indent() -> None:
+    out = lean.set_user_started("---\n  name: a\n---\nbody\n")
+    _expect_equal(out, "---\n  name: a\n  disable-model-invocation: true\n---\nbody\n")
+
+
+def test_nested_key_is_not_the_top_level_key() -> None:
+    text = "---\nname: a\nmeta:\n  disable-model-invocation: false\n---\n"
+    out = lean.set_user_started(text)
+    _expect_equal(out.count(KEY), 2)
+    _expect_equal(_frontmatter(out)[KEY], KEY_ON)
+
+
 def test_body_dashes_do_not_end_frontmatter_search() -> None:
     out = lean.set_user_started("---\nname: a\n---\ntext\n---\nmore\n")
     _expect_equal(out, "---\nname: a\ndisable-model-invocation: true\n---\ntext\n---\nmore\n")
@@ -240,6 +259,18 @@ def test_out_mkdir_failure_exits_1(tmp_path: Path) -> None:
     blocker = tmp_path / "file"
     blocker.write_text("x", encoding="utf-8")
     _expect_equal(_run(src, blocker / "out"), EXIT_LOGIC)
+
+
+def test_build_keeps_existing_output_it_did_not_write(tmp_path: Path) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
+    out = tmp_path / "out"
+    (out / "project-toolkit").mkdir(parents=True)
+    (out / ".claude-plugin").mkdir()
+    (out / ".claude-plugin" / "keep").write_text("x", encoding="utf-8")
+    with pytest.raises(FileExistsError, match=re.escape("nothing was written")):
+        lean.build(src, out)
+    _expect("an existing folder was removed", ok=(out / ".claude-plugin" / "keep").is_file())
+    _expect("an existing folder was removed", ok=(out / "project-toolkit").is_dir())
 
 
 def test_missing_plugin_exits_2(tmp_path: Path) -> None:

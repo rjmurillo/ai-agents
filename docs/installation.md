@@ -265,6 +265,10 @@ What changes:
   step that starts `adr-review`. In a direct test, the model reported the
   refusal and named the command to type. A refusal in the middle of a longer
   skill was not tested.
+- A step that needs a refused skill is not done until that skill runs. For
+  `build`, the task stays incomplete until each exit gate passes. Start each
+  refused skill yourself in the same session, then ask Claude to continue
+  the step. If you cannot run a gate, the task stays incomplete.
 - Agents and the plugin name do not change. In the hook files, the reinstall
   hint names `project-toolkit@ai-agents-lean`.
 
@@ -273,13 +277,16 @@ update itself, and no check compares it with the repository. To refresh it
 after you update the repository:
 
 ```bash
+uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean.new
 mv ~/ai-agents-lean ~/ai-agents-lean.$(date +%Y%m%d%H%M%S)
-uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean
+mv ~/ai-agents-lean.new ~/ai-agents-lean
 claude plugin marketplace update ai-agents-lean
 claude plugin update project-toolkit@ai-agents-lean
 ```
 
-Then restart Claude Code. Evidence:
+Run the two `mv` commands only when the build exits 0. On a failure, the
+installed copy stays as it was; remove the empty `~/ai-agents-lean.new` folder
+before you try again. Then restart Claude Code. Evidence:
 `evals/reports/lean-profile-cost-parity-2026-12-07/design.md`.
 
 ## Uninstallation
