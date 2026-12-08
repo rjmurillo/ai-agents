@@ -165,3 +165,28 @@ def test_frontmatter_the_loader_cannot_build_is_refused(frontmatter: str) -> Non
 def test_quoted_key_is_refused_not_duplicated() -> None:
     with pytest.raises(lean.FrontmatterError, match="would change or break"):
         lean.set_user_started('---\n"disable-model-invocation": false\nname: a\n---\n')
+
+
+@pytest.mark.parametrize("indicator", ["|", ">", "|+", "|-"])
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+def test_block_scalar_in_the_last_key_is_kept(indicator: str, newline: str) -> None:
+    text = newline.join(["---", "name: a", f"description: {indicator}", "  text", "---", "b", ""])
+    out = lean.set_user_started(text)
+    before = _frontmatter(text)
+    _expect_equal(_frontmatter(out), {**before, KEY: KEY_ON})
+
+
+def test_quoted_duplicate_key_is_refused_on_the_replace_path() -> None:
+    text = '---\n"disable-model-invocation": false\ndisable-model-invocation: false\n---\n'
+    with pytest.raises(lean.FrontmatterError, match="would change or break"):
+        lean.set_user_started(text)
+
+
+def test_indented_dashes_inside_a_value_do_not_close_the_frontmatter() -> None:
+    text = "---\nname: a\ndescription: |-\n  x\n  ---\n  y\n---\nbody\n"
+    out = lean.set_user_started(text)
+    _expect_equal(
+        out,
+        "---\nname: a\ndescription: |-\n  x\n  ---\n  y\n"
+        "disable-model-invocation: true\n---\nbody\n",
+    )

@@ -121,10 +121,10 @@ def set_user_started(text: str) -> str:
     """
     newline = "\r\n" if text.split("\n", 1)[0].endswith("\r") else "\n"
     lines = text.split(newline)
-    if not lines or lines[0].strip() != "---":
+    if not lines or lines[0].rstrip() != "---":
         raise FrontmatterError(_NO_OPENING_LINE)
     try:
-        end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+        end = next(i for i in range(1, len(lines)) if lines[i].rstrip() == "---")
     except StopIteration:
         raise FrontmatterError(_NO_CLOSING_LINE) from None
     body = [line for line in lines[1:end] if line.strip() and line.lstrip()[0] != "#"]
@@ -138,30 +138,30 @@ def set_user_started(text: str) -> str:
         ),
         None,
     )
-    before = newline.join(lines[1:end])
+    # The final line break keeps a block scalar in the last key the same.
+    before = newline.join([*lines[1:end], ""])
     if key_index is None:
         lines.insert(end, key_line)
         end += 1
     else:
         lines[key_index] = key_line
-    _check_rewrite(before, newline.join(lines[1:end]), appended=key_index is None)
+    _check_rewrite(before, newline.join([*lines[1:end], ""]))
     return newline.join(lines)
 
 
-def _check_rewrite(before: str, after: str, *, appended: bool) -> None:
+def _check_rewrite(before: str, after: str) -> None:
     """Check that the rewrite set the key to true and changed no other value.
 
     Args:
         before: The frontmatter text before the rewrite.
         after: The frontmatter text after the rewrite.
-        appended: True when the rewrite added a key line, False when it
-            replaced one.
 
     Raises:
-        FrontmatterError: `before` is not a YAML mapping, the rewrite added
-            a key line although `before` already has the key in a form the
-            line match does not find (for example, a quoted key), or `after`
-            does not parse to `before` with the key set to true.
+        FrontmatterError: `before` is not a YAML mapping, `after` does not
+            parse to `before` with the key set to true, or `after` has the
+            key more than once (for example, a quoted key the line match does
+            not find). A loader that keeps the first of two keys would read
+            the old value.
     """
     # A value the loader cannot build (an invalid date, `!!int abc`) raises
     # ValueError, and very deep nesting raises RecursionError.
@@ -175,13 +175,15 @@ def _check_rewrite(before: str, after: str, *, appended: bool) -> None:
                 old = {**loaded}
     except (*load_errors, TypeError):
         raise FrontmatterError(_NOT_YAML) from None
-    if appended and KEY in old:
-        raise FrontmatterError(_REWRITE_CHANGES)
     try:
         new = yaml.safe_load(after)
     except load_errors:
         raise FrontmatterError(_REWRITE_CHANGES) from None
     if new != {**old, KEY: True}:
+        raise FrontmatterError(_REWRITE_CHANGES)
+    # `after` parsed to a mapping above, so its root node is a mapping node.
+    keys = [key.value for key, _ in yaml.compose(after).value]
+    if keys.count(KEY) > 1:
         raise FrontmatterError(_REWRITE_CHANGES)
 
 
