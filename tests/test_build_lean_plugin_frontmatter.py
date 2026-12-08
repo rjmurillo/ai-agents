@@ -143,7 +143,7 @@ def test_unclosed_flow_value_is_refused() -> None:
 
 
 def test_frontmatter_that_is_not_a_mapping_is_refused() -> None:
-    with pytest.raises(lean.FrontmatterError, match="not a valid YAML mapping"):
+    with pytest.raises(lean.FrontmatterError, match="not a YAML mapping that PyYAML can load"):
         lean.set_user_started("---\n- a\n- b\n---\n")
 
 
@@ -154,16 +154,34 @@ def test_existing_true_key_stays_one_line() -> None:
 
 @pytest.mark.parametrize(
     "frontmatter",
-    ["name: a\ncreated: 2024-02-30", "x: !!int abc", "[" * 3000 + "]" * 3000, "false", "0", "[]"],
-    ids=["invalid-date", "bad-int-tag", "deep-nesting", "false", "zero", "empty-list"],
+    [
+        "name: a\ncreated: 2024-02-30",
+        "x: !!int abc",
+        "[" * 3000 + "]" * 3000,
+        "false",
+        "0",
+        "[]",
+        "x: &a [*a]",
+        "x: &a {k: *a}",
+    ],
+    ids=[
+        "invalid-date",
+        "bad-int-tag",
+        "deep-nesting",
+        "false",
+        "zero",
+        "empty-list",
+        "self-anchor-seq",
+        "self-anchor-map",
+    ],
 )
 def test_frontmatter_the_loader_cannot_build_is_refused(frontmatter: str) -> None:
-    with pytest.raises(lean.FrontmatterError, match="not a valid YAML mapping"):
+    with pytest.raises(lean.FrontmatterError, match="not a YAML mapping that PyYAML can load"):
         lean.set_user_started(f"---\n{frontmatter}\n---\n")
 
 
 def test_quoted_key_is_refused_not_duplicated() -> None:
-    with pytest.raises(lean.FrontmatterError, match="would change or break"):
+    with pytest.raises(lean.FrontmatterError, match="more than once"):
         lean.set_user_started('---\n"disable-model-invocation": false\nname: a\n---\n')
 
 
@@ -178,7 +196,7 @@ def test_block_scalar_in_the_last_key_is_kept(indicator: str, newline: str) -> N
 
 def test_quoted_duplicate_key_is_refused_on_the_replace_path() -> None:
     text = '---\n"disable-model-invocation": false\ndisable-model-invocation: false\n---\n'
-    with pytest.raises(lean.FrontmatterError, match="would change or break"):
+    with pytest.raises(lean.FrontmatterError, match="more than once"):
         lean.set_user_started(text)
 
 

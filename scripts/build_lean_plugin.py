@@ -28,8 +28,9 @@ Usage:
 
 Exit codes:
   0  written.
-  1  a SKILL.md has no frontmatter, its frontmatter is not a YAML mapping,
-     or setting the key would change another value; a
+  1  a SKILL.md has no frontmatter, its frontmatter is not a YAML mapping
+     that PyYAML can load and compare, or setting the key would change
+     another value or leave the key more than once; a
      SKILL.md or a hook file is not UTF-8,
      or --out or a file cannot be made, copied, written, or read for the
      digest. --out stays empty.
@@ -71,8 +72,12 @@ LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
 HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
 _NO_OPENING_LINE = "no opening '---' line"
 _NO_CLOSING_LINE = "no closing '---' line"
-_NOT_YAML = "the frontmatter is not a valid YAML mapping"
+_NOT_YAML = "the frontmatter is not a YAML mapping that PyYAML can load and compare"
+_DUPLICATE_KEY = f"setting {KEY} would leave the key in the frontmatter more than once"
 _REWRITE_CHANGES = f"setting {KEY} would change or break other frontmatter values"
+# A value PyYAML cannot build (an invalid date, `!!int abc`) raises ValueError.
+# Very deep nesting raises RecursionError.
+_LOAD_ERRORS = (yaml.YAMLError, ValueError, RecursionError)
 _IN_THE_WAY = "{out} already has {names}; nothing was written"
 
 Summary = dict[str, str | int]
@@ -101,11 +106,12 @@ class PluginNameError(ValueError):
 def set_user_started(text: str) -> str:
     """Return SKILL.md text with `disable-model-invocation: true` in its frontmatter.
 
-    An existing key is set to true. Otherwise the key goes on the last line of
-    the frontmatter. The key line uses the indent of the first frontmatter
-    line that is not blank and not a comment. The line ending of the opening
-    `---` line (LF or CRLF) splits the text and ends the key line. Every other
-    byte stays the same.
+    The opening and closing `---` lines start at column 0; trailing spaces
+    are allowed. An existing key line is set to true. Otherwise the key goes
+    on the last line of the frontmatter. The key line uses the indent of the
+    first frontmatter line that is not blank and not a comment. The line
+    ending of the opening `---` line (LF or CRLF) splits the text and ends
+    the key line. Every other byte stays the same.
 
     Args:
         text: The SKILL.md text.
@@ -115,9 +121,7 @@ def set_user_started(text: str) -> str:
 
     Raises:
         FrontmatterError: The text has no opening or no closing `---` line,
-            the frontmatter is not a YAML mapping, or the one-line rewrite
-            would change another value (for example, a key value that
-            continues on a later line).
+            or the rewrite fails a check in `_check_rewrite`.
     """
     newline = "\r\n" if text.split("\n", 1)[0].endswith("\r") else "\n"
     lines = text.split(newline)
@@ -157,34 +161,50 @@ def _check_rewrite(before: str, after: str) -> None:
         after: The frontmatter text after the rewrite.
 
     Raises:
-        FrontmatterError: `before` is not a YAML mapping, `after` does not
-            parse to `before` with the key set to true, or `after` has the
-            key more than once (for example, a quoted key the line match does
-            not find). A loader that keeps the first of two keys would read
-            the old value.
+        FrontmatterError: `before` is not a mapping PyYAML can load and
+            compare; `after` has the key twice (a quoted key, which a loader
+            that keeps the first key reads as the old value); or `after` is
+            not `before` with the key true (a value continued on a later line).
     """
-    # A value the loader cannot build (an invalid date, `!!int abc`) raises
-    # ValueError, and very deep nesting raises RecursionError.
-    load_errors = (yaml.YAMLError, ValueError, RecursionError)
-    try:
-        match yaml.safe_load(before):
-            case None:  # Empty or comment-only frontmatter.
-                old = {}
-            case loaded:
-                # Unpacking a list or a scalar raises TypeError: not a mapping.
-                old = {**loaded}
-    except (*load_errors, TypeError):
-        raise FrontmatterError(_NOT_YAML) from None
+    old = _load_mapping(before)
     try:
         new = yaml.safe_load(after)
-    except load_errors:
+        # `before` is a mapping, so a valid `after` is one too.
+        keys = [key.value for key, _ in yaml.compose(after).value]
+    except _LOAD_ERRORS:
         raise FrontmatterError(_REWRITE_CHANGES) from None
-    if new != {**old, KEY: True}:
-        raise FrontmatterError(_REWRITE_CHANGES)
-    # `after` parsed to a mapping above, so its root node is a mapping node.
-    keys = [key.value for key, _ in yaml.compose(after).value]
     if keys.count(KEY) > 1:
+        raise FrontmatterError(_DUPLICATE_KEY)
+    expected = {**old, KEY: True}
+    if new != expected:
         raise FrontmatterError(_REWRITE_CHANGES)
+
+
+def _load_mapping(text: str) -> dict[str, JsonValue]:
+    """Load frontmatter text as a mapping; empty or comment-only text gives {}.
+
+    Args:
+        text: The frontmatter text.
+
+    Returns:
+        The loaded mapping.
+
+    Raises:
+        FrontmatterError: The text is not a mapping PyYAML can load and compare.
+    """
+    try:
+        match yaml.safe_load(text):
+            case None:
+                return {}
+            case loaded:
+                # Unpacking a list or a scalar raises TypeError: not a mapping.
+                mapping = {**loaded}
+                # Comparing two separate loads raises RecursionError for an
+                # anchor that refers to itself; the result is not needed.
+                _ = mapping == yaml.safe_load(text)
+                return mapping
+    except (*_LOAD_ERRORS, TypeError):
+        raise FrontmatterError(_NOT_YAML) from None
 
 
 def tree_digest(root: Path) -> str:
