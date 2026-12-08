@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts import build_lean_plugin as lean
+from scripts.lean_copy import tree_digest
 from tests.lean_build_helpers import (
     DIGEST_HEX_LENGTH,
     EXIT_CONFIG,
@@ -109,9 +110,9 @@ def test_digest_changes_with_content(tmp_path: Path) -> None:
     a = tmp_path / "a"
     a.mkdir()
     (a / "f").write_text("1", encoding="utf-8")
-    before = lean.tree_digest(a)
+    before = tree_digest(a)
     (a / "f").write_text("2", encoding="utf-8")
-    expect("the digest did not change with the content", ok=lean.tree_digest(a) != before)
+    expect("the digest did not change with the content", ok=tree_digest(a) != before)
 
 
 def test_bad_skill_exits_1_and_leaves_out_empty(

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts import build_lean_plugin as lean
+from scripts.lean_copy import tree_digest
 from tests.lean_build_helpers import (
     EXIT_CONFIG,
     EXIT_LOGIC,
@@ -71,11 +72,11 @@ def test_digest_ignores_bytecode(tmp_path: Path) -> None:
     a = tmp_path / "a"
     (a / "pkg").mkdir(parents=True)
     (a / "pkg" / "m.py").write_text("x = 1\n", encoding="utf-8")
-    before = lean.tree_digest(a)
+    before = tree_digest(a)
     (a / "pkg" / "__pycache__").mkdir()
     (a / "pkg" / "__pycache__" / "m.cpython-314.pyc").write_bytes(b"\0")
     (a / "pkg" / "n.pyc").write_bytes(b"\0")
-    expect_equal(lean.tree_digest(a), before)
+    expect_equal(tree_digest(a), before)
 
 
 def test_owner_comes_from_manifest_author(tmp_path: Path) -> None:
