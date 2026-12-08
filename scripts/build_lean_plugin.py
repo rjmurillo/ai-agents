@@ -43,7 +43,6 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import shlex
@@ -55,11 +54,8 @@ _REPO = Path(__file__).resolve().parents[1]
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
-from scripts.lean_frontmatter import (
-    FrontmatterError,
-    JsonValue,
-    set_user_started,
-)
+from scripts.lean_copy import rewrite_hints, set_skill_user_started, tree_digest
+from scripts.lean_frontmatter import FrontmatterError, JsonValue
 
 EXIT_OK = 0
 EXIT_LOGIC = 1
@@ -88,30 +84,6 @@ class PluginNameError(ValueError):
         super().__init__(f"plugin name {shown_name} is not a single folder name")
 
 
-def tree_digest(root: Path) -> str:
-    """SHA-256 over every file's relative path and bytes, in sorted path order.
-
-    Skips `__pycache__` folders and `.pyc` files, as the copy does, so bytecode
-    that a hook writes later does not change the digest.
-
-    Args:
-        root: The folder to hash.
-
-    Returns:
-        The hex digest.
-    """
-    h = hashlib.sha256()
-    files = (
-        p
-        for p in root.rglob("*")
-        if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
-    )
-    for path in sorted(files):
-        name = path.relative_to(root).as_posix().encode("utf-8")
-        h.update(name + b"\0" + hashlib.sha256(path.read_bytes()).digest())
-    return h.hexdigest()
-
-
 def _owner(manifest: dict[str, JsonValue], default: str) -> str:
     """Return the manifest's `author.name` when it is a non-empty string, else `default`.
 
@@ -125,65 +97,6 @@ def _owner(manifest: dict[str, JsonValue], default: str) -> str:
     author = manifest.get("author")
     name = author.get("name") if isinstance(author, dict) else None
     return name if isinstance(name, str) and name else default
-
-
-def _read_utf8(path: Path, rel: str) -> str:
-    """Return the file's text.
-
-    Args:
-        path: The file to read.
-        rel: The path to show in an error message.
-
-    Returns:
-        The decoded text.
-
-    Raises:
-        FrontmatterError: The file is not UTF-8.
-    """
-    try:
-        return path.read_bytes().decode("utf-8")
-    except UnicodeDecodeError as exc:
-        reason = f"not UTF-8 ({exc.reason})"
-        raise FrontmatterError(reason, rel) from None
-
-
-def _set_skill_user_started(skill_md: Path, rel: str) -> None:
-    """Rewrite one SKILL.md in place.
-
-    Args:
-        skill_md: The SKILL.md to rewrite.
-        rel: The path to show in an error message.
-
-    Raises:
-        FrontmatterError: The file is not UTF-8, or its frontmatter is
-            missing, is not a YAML mapping, or cannot be set with a one-line
-            rewrite.
-    """
-    raw = _read_utf8(skill_md, rel)
-    try:
-        lean_text = set_user_started(raw)
-    except FrontmatterError as exc:
-        raise FrontmatterError(str(exc), rel) from None
-    skill_md.write_bytes(lean_text.encode("utf-8"))
-
-
-def _rewrite_hints(staging: Path) -> int:
-    """Point the reinstall hint in each hook file to the lean marketplace.
-
-    Args:
-        staging: The staged plugin folder.
-
-    Returns:
-        The number of hints rewritten.
-    """
-    hints = 0
-    for rel in HINT_FILES:
-        path = staging / rel
-        if path.is_file():
-            text, count = HINT_PATTERN.subn(LEAN_HINT, _read_utf8(path, rel))
-            path.write_bytes(text.encode("utf-8"))
-            hints += count
-    return hints
 
 
 def _stage(
@@ -219,8 +132,8 @@ def _stage(
     shutil.copytree(source, staging, ignore=shutil.ignore_patterns(*_SKIP), dirs_exist_ok=True)
     skills = sorted((staging / "skills").glob("*/SKILL.md"))
     for skill_md in skills:
-        _set_skill_user_started(skill_md, skill_md.relative_to(staging).as_posix())
-    hints = _rewrite_hints(staging)
+        set_skill_user_started(skill_md, skill_md.relative_to(staging).as_posix())
+    hints = rewrite_hints(staging, HINT_FILES, HINT_PATTERN, LEAN_HINT)
     market_dir.mkdir()
     owned.append(market_dir)
     (market_dir / "marketplace.json").write_text(
