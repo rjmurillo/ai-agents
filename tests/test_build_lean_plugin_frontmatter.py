@@ -1,0 +1,152 @@
+"""Tests for the frontmatter rewrite in scripts/build_lean_plugin.py."""
+
+from __future__ import annotations
+
+import re
+from typing import TypeVar
+
+import pytest
+import yaml
+
+from scripts import build_lean_plugin as lean
+
+KEY = "disable-model-invocation"
+KEY_ON = True
+_T = TypeVar("_T")
+
+
+def _expect_equal(actual: _T, expected: _T) -> None:
+    if actual != expected:
+        pytest.fail(f"expected {expected!r}, got {actual!r}")
+
+
+def _frontmatter(text: str) -> dict[str, lean.JsonValue]:
+    return yaml.safe_load(text.replace("\r\n", "\n").split("---\n")[1])
+
+
+def test_adds_key_at_end_of_frontmatter() -> None:
+    out = lean.set_user_started("---\nname: a\ndescription: d\n---\n# A\n")
+    _expect_equal(out, "---\nname: a\ndescription: d\ndisable-model-invocation: true\n---\n# A\n")
+
+
+def test_sets_existing_false_key_to_true() -> None:
+    out = lean.set_user_started("---\nname: a\ndisable-model-invocation: false\n---\nbody\n")
+    _expect_equal(_frontmatter(out)[KEY], KEY_ON)
+    _expect_equal(out.count(KEY), 1)
+
+
+def test_keeps_crlf_line_endings() -> None:
+    out = lean.set_user_started("---\r\nname: a\r\n---\r\nbody\r\n")
+    _expect_equal(out, "---\r\nname: a\r\ndisable-model-invocation: true\r\n---\r\nbody\r\n")
+
+
+def test_line_ending_comes_from_opening_line() -> None:
+    out = lean.set_user_started("---\nname: a\n---\nbody\r\n")
+    _expect_equal(out, "---\nname: a\ndisable-model-invocation: true\n---\nbody\r\n")
+
+
+def test_keeps_indent_of_indented_mapping() -> None:
+    text = "---\n  name: a\n  disable-model-invocation: false\n---\nbody\n"
+    out = lean.set_user_started(text)
+    _expect_equal(out, "---\n  name: a\n  disable-model-invocation: true\n---\nbody\n")
+    _expect_equal(_frontmatter(out)[KEY], KEY_ON)
+
+
+def test_inserts_key_at_mapping_indent() -> None:
+    out = lean.set_user_started("---\n  name: a\n---\nbody\n")
+    _expect_equal(out, "---\n  name: a\n  disable-model-invocation: true\n---\nbody\n")
+
+
+def test_indented_comment_does_not_set_the_indent() -> None:
+    text = "---\n  # c\nname: a\ndisable-model-invocation: false\n---\n"
+    out = lean.set_user_started(text)
+    _expect_equal(out, "---\n  # c\nname: a\ndisable-model-invocation: true\n---\n")
+    _expect_equal(_frontmatter(out)[KEY], KEY_ON)
+
+
+def test_nested_key_is_not_the_top_level_key() -> None:
+    text = "---\nname: a\nmeta:\n  disable-model-invocation: false\n---\n"
+    out = lean.set_user_started(text)
+    _expect_equal(out.count(KEY), 2)
+    _expect_equal(_frontmatter(out)[KEY], KEY_ON)
+
+
+def test_body_dashes_do_not_end_frontmatter_search() -> None:
+    out = lean.set_user_started("---\nname: a\n---\ntext\n---\nmore\n")
+    _expect_equal(out, "---\nname: a\ndisable-model-invocation: true\n---\ntext\n---\nmore\n")
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("# no frontmatter\n", "no opening '---' line"),
+        ("---\nname: a\nno close\n", "no closing '---' line"),
+        ("", "no opening '---' line"),
+        (
+            "---\ndisable-model-invocation:\n  false\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\ndisable-model-invocation: >\n  false\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\ndisable-model-invocation: >-\n  x\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\ndisable-model-invocation: |2\n  x\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\ndisable-model-invocation: # c\n  false\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\ndisable-model-invocation: !!bool\n  false\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\ndisable-model-invocation: fal\n  se\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\r\ndisable-model-invocation:\r\n  false\r\n---\r\n",
+            "would change or break other frontmatter values",
+        ),
+    ],
+)
+def test_rejects_missing_frontmatter(text: str, reason: str) -> None:
+    with pytest.raises(lean.FrontmatterError, match=re.escape(reason)):
+        lean.set_user_started(text)
+
+
+def test_null_key_before_a_sibling_is_set_to_true() -> None:
+    out = lean.set_user_started("---\ndisable-model-invocation:\nname: a\n---\n")
+    _expect_equal(out, "---\ndisable-model-invocation: true\nname: a\n---\n")
+
+
+def test_inline_value_then_indented_comment_is_set() -> None:
+    text = "---\ndisable-model-invocation: false\n  # note\nname: a\n---\n"
+    out = lean.set_user_started(text)
+    _expect_equal(out, "---\ndisable-model-invocation: true\n  # note\nname: a\n---\n")
+
+
+def test_null_key_then_indented_comment_then_sibling_is_set() -> None:
+    out = lean.set_user_started("---\ndisable-model-invocation:\n  # note\nname: a\n---\n")
+    _expect_equal(_frontmatter(out), {KEY: KEY_ON, "name": "a"})
+
+
+def test_unclosed_flow_value_is_refused() -> None:
+    with pytest.raises(lean.FrontmatterError, match="would change or break"):
+        lean.set_user_started("---\ndisable-model-invocation: [\nfalse]\n---\n")
+
+
+def test_frontmatter_that_is_not_a_mapping_is_refused() -> None:
+    with pytest.raises(lean.FrontmatterError, match="not a valid YAML mapping"):
+        lean.set_user_started("---\n- a\n- b\n---\n")
+
+
+def test_existing_true_key_stays_one_line() -> None:
+    text = "---\nname: a\ndisable-model-invocation: true\n---\nbody\n"
+    _expect_equal(lean.set_user_started(text), text)
