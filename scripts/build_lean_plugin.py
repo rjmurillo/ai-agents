@@ -144,31 +144,44 @@ def set_user_started(text: str) -> str:
         end += 1
     else:
         lines[key_index] = key_line
-    _check_rewrite(before, newline.join(lines[1:end]))
+    _check_rewrite(before, newline.join(lines[1:end]), appended=key_index is None)
     return newline.join(lines)
 
 
-def _check_rewrite(before: str, after: str) -> None:
+def _check_rewrite(before: str, after: str, *, appended: bool) -> None:
     """Check that the rewrite set the key to true and changed no other value.
 
     Args:
         before: The frontmatter text before the rewrite.
         after: The frontmatter text after the rewrite.
+        appended: True when the rewrite added a key line, False when it
+            replaced one.
 
     Raises:
-        FrontmatterError: `before` is not a YAML mapping, or `after` does not
-            parse to `before` with the key set to true.
+        FrontmatterError: `before` is not a YAML mapping, the rewrite added
+            a key line although `before` already has the key in a form the
+            line match does not find (for example, a quoted key), or `after`
+            does not parse to `before` with the key set to true.
     """
+    # A value the loader cannot build (an invalid date, `!!int abc`) raises
+    # ValueError, and very deep nesting raises RecursionError.
+    load_errors = (yaml.YAMLError, ValueError, RecursionError)
     try:
-        # Unpacking a list or a scalar raises TypeError: not a mapping.
-        expected = {**(yaml.safe_load(before) or {}), KEY: True}
-    except (yaml.YAMLError, TypeError):
+        match yaml.safe_load(before):
+            case None:  # Empty or comment-only frontmatter.
+                old = {}
+            case loaded:
+                # Unpacking a list or a scalar raises TypeError: not a mapping.
+                old = {**loaded}
+    except (*load_errors, TypeError):
         raise FrontmatterError(_NOT_YAML) from None
+    if appended and KEY in old:
+        raise FrontmatterError(_REWRITE_CHANGES)
     try:
         new = yaml.safe_load(after)
-    except yaml.YAMLError:
+    except load_errors:
         raise FrontmatterError(_REWRITE_CHANGES) from None
-    if new != expected:
+    if new != {**old, KEY: True}:
         raise FrontmatterError(_REWRITE_CHANGES)
 
 

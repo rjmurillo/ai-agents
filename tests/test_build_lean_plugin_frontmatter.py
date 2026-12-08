@@ -150,3 +150,18 @@ def test_frontmatter_that_is_not_a_mapping_is_refused() -> None:
 def test_existing_true_key_stays_one_line() -> None:
     text = "---\nname: a\ndisable-model-invocation: true\n---\nbody\n"
     _expect_equal(lean.set_user_started(text), text)
+
+
+@pytest.mark.parametrize(
+    "frontmatter",
+    ["name: a\ncreated: 2024-02-30", "x: !!int abc", "[" * 3000 + "]" * 3000, "false", "0", "[]"],
+    ids=["invalid-date", "bad-int-tag", "deep-nesting", "false", "zero", "empty-list"],
+)
+def test_frontmatter_the_loader_cannot_build_is_refused(frontmatter: str) -> None:
+    with pytest.raises(lean.FrontmatterError, match="not a valid YAML mapping"):
+        lean.set_user_started(f"---\n{frontmatter}\n---\n")
+
+
+def test_quoted_key_is_refused_not_duplicated() -> None:
+    with pytest.raises(lean.FrontmatterError, match="would change or break"):
+        lean.set_user_started('---\n"disable-model-invocation": false\nname: a\n---\n')
