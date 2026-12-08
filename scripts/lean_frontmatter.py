@@ -9,10 +9,12 @@ raises `FrontmatterError`, and the build exits 1 with an empty --out.
 from __future__ import annotations
 
 import re
-from collections.abc import Hashable
-from typing import TypeAlias
+from typing import TYPE_CHECKING, TypeAlias
 
 import yaml
+
+if TYPE_CHECKING:
+    from collections.abc import Hashable
 
 KEY = "disable-model-invocation"
 _KEY_LINE = re.compile(rf"^{re.escape(KEY)}\s*:.*$")
