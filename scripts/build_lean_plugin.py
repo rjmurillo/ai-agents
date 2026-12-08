@@ -28,8 +28,8 @@ Usage:
 
 Exit codes:
   0  written.
-  1  a SKILL.md has no frontmatter or a key value that continues past its
-     line, a
+  1  a SKILL.md has no frontmatter, its frontmatter is not a YAML mapping,
+     or setting the key would change another value; a
      SKILL.md or a hook file is not UTF-8,
      or --out or a file cannot be made, copied, written, or read for the
      digest. --out stays empty.
@@ -51,6 +51,8 @@ import sys
 from pathlib import Path
 from typing import TypeAlias
 
+import yaml
+
 EXIT_OK = 0
 EXIT_LOGIC = 1
 EXIT_CONFIG = 2
@@ -69,7 +71,8 @@ LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
 HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
 _NO_OPENING_LINE = "no opening '---' line"
 _NO_CLOSING_LINE = "no closing '---' line"
-_VALUE_CONTINUES = f"the {KEY} value continues past the key line"
+_NOT_YAML = "the frontmatter is not a valid YAML mapping"
+_REWRITE_CHANGES = f"setting {KEY} would change or break other frontmatter values"
 _IN_THE_WAY = "{out} already has {names}; nothing was written"
 
 Summary = dict[str, str | int]
@@ -77,7 +80,7 @@ JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, J
 
 
 class FrontmatterError(ValueError):
-    """A source file is not UTF-8, has no frontmatter, or has a continued key value.
+    """A source file is not UTF-8, or its frontmatter cannot be set safely.
 
     The message is `<rel>: <reason>` when a path is given, else `<reason>`.
     """
@@ -111,8 +114,10 @@ def set_user_started(text: str) -> str:
         The text with the key set to true.
 
     Raises:
-        FrontmatterError: The text has no opening or no closing `---` line, or
-            an existing key's value continues on a more-indented later line.
+        FrontmatterError: The text has no opening or no closing `---` line,
+            the frontmatter is not a YAML mapping, or the one-line rewrite
+            would change another value (for example, a key value that
+            continues on a later line).
     """
     newline = "\r\n" if text.split("\n", 1)[0].endswith("\r") else "\n"
     lines = text.split(newline)
@@ -133,15 +138,38 @@ def set_user_started(text: str) -> str:
         ),
         None,
     )
+    before = newline.join(lines[1:end])
     if key_index is None:
         lines.insert(end, key_line)
-        return newline.join(lines)
-    rest = (line for line in lines[key_index + 1 : end] if line.strip())
-    after = next(rest, "")
-    if len(after) - len(after.lstrip()) > len(indent):
-        raise FrontmatterError(_VALUE_CONTINUES)
-    lines[key_index] = key_line
+        end += 1
+    else:
+        lines[key_index] = key_line
+    _check_rewrite(before, newline.join(lines[1:end]))
     return newline.join(lines)
+
+
+def _check_rewrite(before: str, after: str) -> None:
+    """Check that the rewrite set the key to true and changed no other value.
+
+    Args:
+        before: The frontmatter text before the rewrite.
+        after: The frontmatter text after the rewrite.
+
+    Raises:
+        FrontmatterError: `before` is not a YAML mapping, or `after` does not
+            parse to `before` with the key set to true.
+    """
+    try:
+        # Unpacking a list or a scalar raises TypeError: not a mapping.
+        expected = {**(yaml.safe_load(before) or {}), KEY: True}
+    except (yaml.YAMLError, TypeError):
+        raise FrontmatterError(_NOT_YAML) from None
+    try:
+        new = yaml.safe_load(after)
+    except yaml.YAMLError:
+        raise FrontmatterError(_REWRITE_CHANGES) from None
+    if new != expected:
+        raise FrontmatterError(_REWRITE_CHANGES)
 
 
 def tree_digest(root: Path) -> str:
@@ -211,8 +239,9 @@ def _set_skill_user_started(skill_md: Path, rel: str) -> None:
         rel: The path to show in an error message.
 
     Raises:
-        FrontmatterError: The file is not UTF-8, has no frontmatter, or has a
-            key value that continues past its line.
+        FrontmatterError: The file is not UTF-8, or its frontmatter is
+            missing, is not a YAML mapping, or cannot be set with a one-line
+            rewrite.
     """
     raw = _read_utf8(skill_md, rel)
     try:
@@ -250,9 +279,11 @@ def _stage(
 ) -> tuple[int, int]:
     """Copy the plugin, rewrite it, write the marketplace file, and move it in place.
 
-    Each folder is made with an exclusive create and added to `owned`, so a
-    caller removes only folders this call made, even when another build
-    writes to the same `out` at the same time.
+    The staging and marketplace folders are made with an exclusive create
+    and added to `owned`, so a caller removes only folders this call made,
+    even when another build writes to the same `out` at the same time. The
+    final rename can replace an empty plugin folder that appeared after the
+    caller's check; it fails on a folder that is not empty.
 
     Args:
         source: The plugin root to copy.

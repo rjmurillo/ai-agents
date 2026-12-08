@@ -290,8 +290,8 @@ uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean.new &&
 
 Each command runs only when the one before it exits 0. If the build fails,
 the installed copy stays as it was. If the second `mv` fails, the block moves
-the old copy back, so `~/ai-agents-lean` is always there. The old copy stays
-in the timestamped backup folder. The build also exits 2 when
+the old copy back, so `~/ai-agents-lean` is always there. On success, the old
+copy stays in the timestamped backup folder. The build also exits 2 when
 `~/ai-agents-lean.new` is not empty, for example after an earlier build that
 was not moved into place. Move that folder aside before you try again. Then
 restart Claude Code. Evidence:

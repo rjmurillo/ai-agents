@@ -124,19 +124,37 @@ def test_body_dashes_do_not_end_frontmatter_search() -> None:
         ("# no frontmatter\n", "no opening '---' line"),
         ("---\nname: a\nno close\n", "no closing '---' line"),
         ("", "no opening '---' line"),
-        ("---\ndisable-model-invocation:\n  false\n---\n", "value continues past the key line"),
-        ("---\ndisable-model-invocation: >\n  false\n---\n", "value continues past the key line"),
-        ("---\ndisable-model-invocation: >-\n  x\n---\n", "value continues past the key line"),
-        ("---\ndisable-model-invocation: |2\n  x\n---\n", "value continues past the key line"),
-        ("---\ndisable-model-invocation: # c\n  false\n---\n", "value continues past the key line"),
+        (
+            "---\ndisable-model-invocation:\n  false\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\ndisable-model-invocation: >\n  false\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\ndisable-model-invocation: >-\n  x\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\ndisable-model-invocation: |2\n  x\n---\n",
+            "would change or break other frontmatter values",
+        ),
+        (
+            "---\ndisable-model-invocation: # c\n  false\n---\n",
+            "would change or break other frontmatter values",
+        ),
         (
             "---\ndisable-model-invocation: !!bool\n  false\n---\n",
-            "value continues past the key line",
+            "would change or break other frontmatter values",
         ),
-        ("---\ndisable-model-invocation: fal\n  se\n---\n", "value continues past the key line"),
+        (
+            "---\ndisable-model-invocation: fal\n  se\n---\n",
+            "would change or break other frontmatter values",
+        ),
         (
             "---\r\ndisable-model-invocation:\r\n  false\r\n---\r\n",
-            "value continues past the key line",
+            "would change or break other frontmatter values",
         ),
     ],
 )
@@ -157,8 +175,29 @@ def test_continued_value_exits_1_and_leaves_out_empty(
     src = _plugin(tmp_path / "src", {"a": text})
     out = tmp_path / "out"
     _expect_equal(_run(src, out), EXIT_LOGIC)
-    _expect("the error does not give the reason", ok="continues" in capsys.readouterr().err)
+    _expect("the error does not give the reason", ok="would change" in capsys.readouterr().err)
     _expect_equal(list(out.iterdir()), [])
+
+
+def test_inline_value_then_indented_comment_is_set() -> None:
+    text = "---\ndisable-model-invocation: false\n  # note\nname: a\n---\n"
+    out = lean.set_user_started(text)
+    _expect_equal(out, "---\ndisable-model-invocation: true\n  # note\nname: a\n---\n")
+
+
+def test_null_key_then_indented_comment_then_sibling_is_set() -> None:
+    out = lean.set_user_started("---\ndisable-model-invocation:\n  # note\nname: a\n---\n")
+    _expect_equal(_frontmatter(out), {KEY: KEY_ON, "name": "a"})
+
+
+def test_unclosed_flow_value_is_refused() -> None:
+    with pytest.raises(lean.FrontmatterError, match="would change or break"):
+        lean.set_user_started("---\ndisable-model-invocation: [\nfalse]\n---\n")
+
+
+def test_frontmatter_that_is_not_a_mapping_is_refused() -> None:
+    with pytest.raises(lean.FrontmatterError, match="not a valid YAML mapping"):
+        lean.set_user_started("---\n- a\n- b\n---\n")
 
 
 def test_existing_true_key_stays_one_line() -> None:
