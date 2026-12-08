@@ -12,9 +12,14 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, TextIO, cast
+from typing import TYPE_CHECKING, Any, TextIO, cast
 
 import pytest
+
+from tests.step_mutants import mutant_of
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 EVAL_DIR = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 ORIGINAL_SYS_PATH = sys.path.copy()
@@ -317,6 +322,14 @@ def test_delayed_stderr_is_joined_before_process_failure_is_classified(
     assert exc_info.value.stderr == "authentication failed after delay"
 
 
+# Clock kept: a live child holds the stdout and stderr pipes open for 60 seconds. The cost is
+# how long the run waits on those pipes. A count of join calls cannot tell a join that stopped
+# at the 0.1 second limit from one that blocked on the pipe, and an injected clock cannot make
+# a real pipe stay open. The 3 second timeout marker is the gate for the 60 second case: it stops
+# a run that blocks on the pipe before the elapsed assert runs. The elapsed assert covers only
+# the band from 2.0 to 3.0 seconds. Measured in this session over 3 runs: 0.123, 0.125, and
+# 0.124 seconds. The bound is 2.0 seconds, a headroom of about 16 times.
+# A loaded runner can fail this with correct code.
 @pytest.mark.timeout(3)
 def test_descendant_holding_pipes_cannot_hang_reader_cleanup(
     monkeypatch: pytest.MonkeyPatch,
@@ -352,8 +365,9 @@ def test_descendant_holding_pipes_cannot_hang_reader_cleanup(
         timeout=10.0,
     )
 
+    elapsed = time.monotonic() - started
     assert completed.returncode == 0
-    assert time.monotonic() - started < 2.0
+    assert elapsed < 2.0, f"reader cleanup took {elapsed:.2f}s against a 2.0s bound"
 
 
 def test_stdout_reader_applies_queue_backpressure(
@@ -466,6 +480,13 @@ def test_reader_start_failure_refuses_a_live_reader(
         )
 
 
+# Clock kept: the parent exits while a live child holds the pipes for 60 seconds. The cost is how
+# long the run waits for that child, and no count or injected clock sees a real wait on a real
+# pipe. The 3 second timeout marker is the gate for the 60 second case: it stops a run that waits
+# for the child before the elapsed assert runs. The elapsed assert covers only the band from 2.0
+# to 3.0 seconds. Measured in this session over 3 runs: 0.102, 0.102, and 0.102 seconds. The
+# bound is 2.0 seconds, a headroom of about 20 times. A loaded runner can fail this with correct
+# code.
 @pytest.mark.timeout(3)
 def test_parent_exit_during_request_kills_pipe_holding_descendant(
     tmp_path: Path,
@@ -499,7 +520,8 @@ def test_parent_exit_during_request_kills_pipe_holding_descendant(
             timeout=10.0,
         )
 
-    assert time.monotonic() - started < 2.0
+    elapsed = time.monotonic() - started
+    assert elapsed < 2.0, f"parent exit cleanup took {elapsed:.2f}s against a 2.0s bound"
 
 
 def test_protocol_character_budget_is_cumulative(
@@ -783,49 +805,81 @@ def test_stdin_write_obeys_the_session_deadline() -> None:
     assert tree.terminated is True
 
 
+_PARENT_EXIT_CODE = 7
+
+
+class _BlockingStdin:
+    """A stdin whose write blocks until the shared event is set."""
+
+    def __init__(self, release_writer: threading.Event) -> None:
+        self._release_writer = release_writer
+
+    def write(self, text: str) -> int:
+        self._release_writer.wait(timeout=2.0)
+        return len(text)
+
+    @staticmethod
+    def flush() -> None:
+        return None
+
+    def close(self) -> None:
+        self._release_writer.set()
+
+
+class _ExitedProcess:
+    """A parent process that has already exited with code 7."""
+
+    def __init__(self, stdin: _BlockingStdin) -> None:
+        self._stdin = stdin
+
+    @property
+    def stdin(self) -> _BlockingStdin:
+        return self._stdin
+
+    @property
+    def args(self) -> list[str]:
+        return ["copilot"]
+
+    @property
+    def returncode(self) -> int:
+        return _PARENT_EXIT_CODE
+
+    @staticmethod
+    def poll() -> int:
+        return _PARENT_EXIT_CODE
+
+    @staticmethod
+    def wait(**_options: float) -> int:
+        return _PARENT_EXIT_CODE
+
+
+class _FakeTree:
+    """A process tree that has exited. terminate records its force flag and frees the writer."""
+
+    def __init__(self, release_writer: threading.Event) -> None:
+        self._release_writer = release_writer
+        self.terminated = False
+
+    def terminate(self, *, force: bool) -> None:
+        self.terminated = force
+        self._release_writer.set()
+
+    @staticmethod
+    def has_exited() -> bool:
+        return True
+
+
 @pytest.mark.timeout(3)
 def test_stdin_writer_stops_when_the_parent_has_exited() -> None:
     release_writer = threading.Event()
-
-    class BlockingStdin:
-        def write(self, text: str) -> int:
-            release_writer.wait(timeout=2.0)
-            return len(text)
-
-        def flush(self) -> None:
-            return None
-
-        def close(self) -> None:
-            release_writer.set()
-
-    class ExitedProcess:
-        stdin = BlockingStdin()
-        args = ["copilot"]
-
-        def poll(self) -> int:
-            return 7
-
-        def wait(self, timeout: float) -> int:
-            return 7
-
-    class FakeTree:
-        terminated = False
-
-        def terminate(self, *, force: bool) -> None:
-            self.terminated = force
-            release_writer.set()
-
-        def has_exited(self) -> bool:
-            return True
-
-    tree = FakeTree()
+    tree = _FakeTree(release_writer)
     stderr_thread = threading.Thread(target=lambda: None)
     stderr_thread.start()
     stderr_thread.join()
     streams = cast(
         Any,
         SimpleNamespace(
-            process=ExitedProcess(),
+            process=_ExitedProcess(_BlockingStdin(release_writer)),
             process_tree=tree,
             stderr_chunks=[],
             stderr_thread=stderr_thread,
@@ -845,7 +899,7 @@ def test_stdin_writer_stops_when_the_parent_has_exited() -> None:
     finally:
         release_writer.set()
 
-    assert exc_info.value.returncode == 7
+    assert exc_info.value.returncode == _PARENT_EXIT_CODE
     assert tree.terminated is True
 
 
@@ -853,34 +907,6 @@ def test_stdin_writer_stops_when_the_parent_has_exited() -> None:
 def test_stdin_parent_exit_waits_for_delayed_stderr() -> None:
     release_writer = threading.Event()
     stderr_chunks: list[str] = []
-
-    class BlockingStdin:
-        def write(self, text: str) -> int:
-            release_writer.wait(timeout=2.0)
-            return len(text)
-
-        def flush(self) -> None:
-            return None
-
-        def close(self) -> None:
-            release_writer.set()
-
-    class ExitedProcess:
-        stdin = BlockingStdin()
-        args = ["copilot"]
-
-        def poll(self) -> int:
-            return 7
-
-        def wait(self, timeout: float) -> int:
-            return 7
-
-    class FakeTree:
-        def terminate(self, *, force: bool) -> None:
-            release_writer.set()
-
-        def has_exited(self) -> bool:
-            return True
 
     def delayed_stderr() -> None:
         time.sleep(0.3)
@@ -891,8 +917,8 @@ def test_stdin_parent_exit_waits_for_delayed_stderr() -> None:
     streams = cast(
         Any,
         SimpleNamespace(
-            process=ExitedProcess(),
-            process_tree=FakeTree(),
+            process=_ExitedProcess(_BlockingStdin(release_writer)),
+            process_tree=_FakeTree(release_writer),
             stderr_chunks=stderr_chunks,
             stderr_thread=stderr_thread,
         ),
@@ -915,71 +941,83 @@ def test_stdin_parent_exit_waits_for_delayed_stderr() -> None:
     assert exc_info.value.stderr == "authentication failed after delay"
 
 
-@pytest.mark.timeout(3)
-def test_stdin_parent_exit_bounds_the_stderr_join(
+_STDERR_JOIN_LIMIT = 0.05
+# The deadline is far away, so the join timeout is the limit and not the time left.
+_FAR_DEADLINE_SECONDS = 3600.0
+_BOUNDED_STDERR_JOIN = "streams.stderr_thread.join(min(remaining, _READER_JOIN_SECONDS))"
+_UNBOUNDED_STDERR_JOIN = "streams.stderr_thread.join()"
+
+
+class _AliveReader:
+    """A stderr reader that never finishes. It records the timeout of each join and returns."""
+
+    def __init__(self) -> None:
+        self.joins: list[float | None] = []
+
+    def join(self, timeout: float | None = None) -> None:
+        self.joins.append(timeout)
+
+    @staticmethod
+    def is_alive() -> bool:
+        return True
+
+
+def _assert_stderr_join_bounded(
     monkeypatch: pytest.MonkeyPatch,
+    send_request: Callable[..., None],
 ) -> None:
+    """Send a request whose parent has exited and check the stderr join has a timeout.
+
+    The join timeout is the bound on the wait, so the check reads it and does not read a clock.
+    """
     release_writer = threading.Event()
-    release_stderr = threading.Event()
 
-    class BlockingStdin:
-        def write(self, text: str) -> int:
-            release_writer.wait(timeout=2.0)
-            return len(text)
-
-        def flush(self) -> None:
-            return None
-
-        def close(self) -> None:
-            release_writer.set()
-
-    class ExitedProcess:
-        stdin = BlockingStdin()
-        args = ["copilot"]
-
-        def poll(self) -> int:
-            return 7
-
-        def wait(self, timeout: float) -> int:
-            return 7
-
-    class FakeTree:
-        def terminate(self, *, force: bool) -> None:
-            release_writer.set()
-
-        def has_exited(self) -> bool:
-            return True
-
-    stderr_thread = threading.Thread(target=lambda: release_stderr.wait(timeout=2.0))
-    stderr_thread.start()
+    reader = _AliveReader()
     streams = cast(
         Any,
         SimpleNamespace(
-            process=ExitedProcess(),
-            process_tree=FakeTree(),
+            process=_ExitedProcess(_BlockingStdin(release_writer)),
+            process_tree=_FakeTree(release_writer),
             stderr_chunks=[],
-            stderr_thread=stderr_thread,
+            stderr_thread=reader,
         ),
     )
-    monkeypatch.setattr(acp_module, "_READER_JOIN_SECONDS", 0.05)
-    started = time.monotonic()
+    monkeypatch.setattr(acp_module, "_READER_JOIN_SECONDS", _STDERR_JOIN_LIMIT)
 
     try:
         with pytest.raises(RuntimeError, match="stderr reader cleanup timed out"):
-            acp_module._send_request(
+            send_request(
                 streams,
                 1,
                 "initialize",
                 {},
-                deadline=time.monotonic() + 1.0,
+                deadline=time.monotonic() + _FAR_DEADLINE_SECONDS,
                 timeout=1.0,
             )
     finally:
         release_writer.set()
-        release_stderr.set()
-        stderr_thread.join(timeout=1.0)
 
-    assert time.monotonic() - started < 0.5
+    assert reader.joins == [_STDERR_JOIN_LIMIT], (
+        f"stderr join timeouts were {reader.joins}, wanted [{_STDERR_JOIN_LIMIT}]"
+    )
+
+
+@pytest.mark.timeout(3)
+def test_stdin_parent_exit_bounds_the_stderr_join(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _assert_stderr_join_bounded(monkeypatch, acp_module._send_request)
+
+
+@pytest.mark.timeout(3)
+def test_the_stderr_join_check_fails_when_the_join_has_no_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Negative control: the same check on a copy whose join waits without a limit."""
+    unbounded = mutant_of(acp_module, "_send_request", _BOUNDED_STDERR_JOIN, _UNBOUNDED_STDERR_JOIN)
+
+    with pytest.raises(AssertionError, match="stderr join timeouts"):
+        _assert_stderr_join_bounded(monkeypatch, cast("Callable[..., None]", unbounded))
 
 
 @pytest.mark.timeout(3)
@@ -1031,6 +1069,14 @@ def test_stdin_writer_cleanup_refuses_a_live_thread(
         )
 
 
+# Clock kept: the child sleeps for 60 seconds after session/close, and the session deadline is 0.3
+# seconds. The elapsed time against that deadline is the behavior. A count of terminate calls
+# cannot show that the run stopped at the deadline and did not wait for the sleeping child.
+# The 3 second timeout marker is the gate for the 60 second case: it stops a run that waits for
+# the sleeping child before the elapsed assert runs. The elapsed assert covers only the band from
+# 2.0 to 3.0 seconds. Measured in this session over 3 runs: 0.304, 0.305, and 0.304 seconds. The
+# bound is 2.0 seconds, a headroom of about 6.6 times. A loaded runner can fail this with correct
+# code.
 @pytest.mark.timeout(3)
 def test_process_shutdown_obeys_the_session_deadline(
     monkeypatch: pytest.MonkeyPatch,
@@ -1064,7 +1110,8 @@ def test_process_shutdown_obeys_the_session_deadline(
             timeout=0.3,
         )
 
-    assert time.monotonic() - started < 2.0
+    elapsed = time.monotonic() - started
+    assert elapsed < 2.0, f"shutdown took {elapsed:.2f}s against a 2.0s bound"
 
 
 def test_expired_request_still_force_kills_and_reaps_the_child() -> None:

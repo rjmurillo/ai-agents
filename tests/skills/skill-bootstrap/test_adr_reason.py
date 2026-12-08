@@ -7,11 +7,19 @@ wrong "reason" is worse than none, so every shape that is not a reason must give
 
 from __future__ import annotations
 
-import time
+from pathlib import Path
+from typing import TYPE_CHECKING
 
+import adr_reason
 import pytest
 from adr_reason import extract_reason
 from reason_helpers import full
+
+from tests.step_meter import steps_in
+from tests.step_mutants import mutant_of
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # ---------------------------------------------------------------------------
 # stated reasons
@@ -213,12 +221,53 @@ def test_crlf_in_a_whole_importer_summary_still_strips_the_metadata_block() -> N
     assert extract_reason("fix: parser", crlf) == "We removed it because the old one leaked."
 
 
+# extract_reason reads only the head of a body, so a longer body costs the same steps. Both sizes
+# are far over the 6,000 character cap. Measured on 1,000 and 2,000 filler sentences (14,049 and
+# 28,049 characters): 57,937 steps at both as shipped, and 133,131 then 264,131 (1.98 times) with
+# the cap raised to 10**9. The bound sits between the two.
+_LONG_LINE_SENTENCES = (1_000, 2_000)
+_CAP_GROWTH = 1.5
+_ADR_SCRIPTS = Path(adr_reason.__file__).parent
+
+
+def _long_line_body(sentences: int) -> str:
+    return f"We did this because the old path leaked sockets. {'Filler words. ' * sentences}"
+
+
+def _long_line_steps(extract: Callable[[str, str], str | None], sentences: int) -> int:
+    body = _long_line_body(sentences)
+    return steps_in(lambda: extract("x", body), _ADR_SCRIPTS)
+
+
+def _assert_flat_steps(extract: Callable[[str, str], str | None]) -> None:
+    small, large = (_long_line_steps(extract, count) for count in _LONG_LINE_SENTENCES)
+    if small < 1:
+        pytest.fail("the meter counted no steps: it sees nothing")
+    assert large <= _CAP_GROWTH * small, (
+        f"{small} steps for the shorter body, {large} for the longer one"
+    )
+
+
 def test_a_very_long_single_line_is_bounded_and_still_finds_an_early_reason() -> None:
     body = f"We did this because the old path leaked sockets. {'Filler words. ' * 20000}"
-    started = time.process_time()
-    out = extract_reason("x", body)
-    assert time.process_time() - started < 0.5
-    assert out == "We did this because the old path leaked sockets."
+    assert extract_reason("x", body) == "We did this because the old path leaked sockets."
+    _assert_flat_steps(extract_reason)
+
+
+def test_the_long_line_bound_fails_when_the_input_cap_is_gone() -> None:
+    """Negative control: the same check on the shipped module with its cap raised.
+
+    The mutant gives the same answer as the shipped function, so the check only sees its cost.
+    """
+    uncapped = mutant_of(
+        adr_reason, "extract_reason", "_MAX_INPUT_CHARS = 6000", "_MAX_INPUT_CHARS = 10**9"
+    )
+    body = _long_line_body(_LONG_LINE_SENTENCES[0])  # far over the cap, where the cap matters
+    if uncapped("x", body) != extract_reason("x", body):
+        pytest.fail("the mutant changes the answer, so it is not a cost only control")
+
+    with pytest.raises(AssertionError, match="steps for the shorter body"):
+        _assert_flat_steps(uncapped)
 
 
 def test_reads_only_the_head_of_a_body_a_reason_past_the_cap_is_not_found() -> None:

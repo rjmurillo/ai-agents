@@ -25,7 +25,6 @@ import importlib.util
 import os
 import re
 import sys
-import time
 from pathlib import Path
 
 import frontmatter
@@ -602,22 +601,17 @@ class TestAliasAmplification:
             previous = name
         return "---\n" + "\n".join(rows) + "\ndescription: bomb\n---\n\n# Doc\n"
 
-    def test_a_merge_key_chain_is_rejected_quickly(self, tmp_path):
-        """The payload that cost 21.67 seconds must now cost effectively nothing.
+    def test_a_merge_key_chain_reports_no_agent(self, tmp_path):
+        """The payload that cost 21.67 seconds reports no agent.
 
-        The assertion is on elapsed time, not only on the verdict, because a
-        loader that accepted aliases would also return ``set()`` here, after
-        expanding the chain. Only the clock separates rejection from expansion.
-
-        The depth is capped at 8 on purpose. Each level multiplies the work by
-        nine, so depth 10 runs for roughly half an hour. A regression must fail,
-        not hang: at depth 8 a loader that expands aliases trips this assertion
-        in about 22 seconds and names the cause. Do not raise the depth.
+        Keep the depth at 8 or less: a loader that expands aliases costs about 22 s here, and
+        each level adds a factor of nine. The verdict alone cannot tell a refusal from an
+        expansion. The cost is bounded in
+        ``test_validate_agent_matrix_refs_cost.py``, which counts steps instead
+        of reading a clock, so a loaded runner cannot fail it.
         """
         (tmp_path / "bomb.md").write_text(self._bomb(8), encoding="utf-8")
-        started = time.monotonic()
         assert vamr.known_agents(tmp_path, ".md") == set()
-        assert time.monotonic() - started < 2.0
 
     def test_a_bomb_does_not_hide_a_sibling_agent(self, tmp_path):
         """Rejecting one file must not abort the roster scan for the rest."""

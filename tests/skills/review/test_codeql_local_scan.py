@@ -155,6 +155,10 @@ class TestRunWrapper:
         code, _ = scan.run_wrapper(root, wrapper, ("python",))
         assert code == -signal.SIGTERM
 
+    # The 30 s marker is the only gate here for a kill that spares the grandchild: the grandchild
+    # holds the stderr pipe until its sleep ends, so the liveness check alone would pass. The cost
+    # file checks the group kill itself without a process.
+    @pytest.mark.timeout(30)
     def test_a_timeout_kills_the_whole_process_group(self, root, tmp_path, monkeypatch):
         monkeypatch.setattr(scan, "LOCAL_TIMEOUT_SECONDS", 4)
         wrapper = make_wrapper(
@@ -166,9 +170,7 @@ class TestRunWrapper:
             time.sleep(60)
             """,
         )
-        started = time.monotonic()
         assert scan.run_wrapper(root, wrapper, ("python",)) == (None, "")
-        assert time.monotonic() - started < 30
         pid = int((root / "grandchild.pid").read_text(encoding="utf-8"))
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline and _alive(pid):

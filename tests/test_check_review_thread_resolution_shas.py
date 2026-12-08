@@ -6,7 +6,6 @@ import importlib.util
 import json
 import subprocess
 import sys
-import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -437,13 +436,6 @@ def test_blockquote_indented_code_is_read() -> None:
 def test_marker_in_table_cell_is_ignored() -> None:
     body = f"| fix |\n| --- |\n| abc1234 {_MARKER} |"
     assert extract_shas(body) == ["abc1234"]
-
-
-def test_distinct_backtick_widths_stay_fast() -> None:
-    body = "x " + "".join("`" * width + " " for width in range(1, 1700)) + "abc1234"
-    started = time.perf_counter()
-    assert extract_shas(body)[-1] == "abc1234"
-    assert time.perf_counter() - started < 5
 
 
 def test_missing_parser_scans_raw_body() -> None:

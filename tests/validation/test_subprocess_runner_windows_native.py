@@ -59,6 +59,11 @@ def test_native_windows_job_resumes_and_completes(capsys: pytest.CaptureFixture[
     assert not capsys.readouterr().err
 
 
+# Clock kept: a real Windows job ends a real child and grandchild, and the pipes close with
+# them. The run takes the 10 s timeout plus the time to close the pipes, which no step count or
+# injected clock sees. Shipped elapsed seconds: NOT MEASURED, because this test runs on Windows
+# only and the measuring session ran on Linux. The bound is 25 s, 2.5 times the 10 s timeout
+# that is the least this run takes. A loaded runner can fail this with correct code.
 def test_native_windows_timeout_reaps_owned_child_and_grandchild(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -84,7 +89,7 @@ def test_native_windows_timeout_reaps_owned_child_and_grandchild(
     assert "child ready" in stderr.splitlines()
     assert "grandchild ready" in stderr.splitlines()
     assert not capsys.readouterr().err  # Neither ownership nor termination downgraded.
-    assert elapsed < 25, f"deadline and pipe drain took {elapsed:.1f}s"
+    assert elapsed < 25, f"deadline and pipe drain took {elapsed:.1f}s, bound 25s"
     pids = dict(line.split(":", 1) for line in stdout.splitlines())
     assert set(pids) == {"child", "grandchild"}
     assert pids["child"] != pids["grandchild"]
@@ -92,6 +97,11 @@ def test_native_windows_timeout_reaps_owned_child_and_grandchild(
         _assert_process_exited(int(pid))
 
 
+# Clock kept: a real grandchild holds both pipes for 40 s while the run must end after the 10 s
+# timeout and the 1 s drain. A regression waits for the grandchild, which no step count or
+# injected clock sees. Shipped elapsed seconds: NOT MEASURED, because this test runs on Windows
+# only and the measuring session ran on Linux. The bound is 25 s, 2.3 times the 11 s that the
+# timeout and drain add up to. A loaded runner can fail this with correct code.
 def test_native_windows_partial_output_after_a_failed_drain_has_no_carriage_return(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -125,4 +135,4 @@ def test_native_windows_partial_output_after_a_failed_drain_has_no_carriage_retu
     assert len(abandoned) == 1, "the drain must time out, or this test proves nothing"
     assert stdout == "child out\n"
     assert stderr == "child err\n\nCommand timed out after 10s"
-    assert elapsed < 25, f"abandoning the held pipes took {elapsed:.1f}s"
+    assert elapsed < 25, f"abandoning the held pipes took {elapsed:.1f}s, bound 25s"

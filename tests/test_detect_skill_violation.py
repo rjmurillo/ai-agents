@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from scripts import detect_skill_violation
 from scripts.detect_skill_violation import (
     GH_PATTERNS,
     VALID_EXTENSIONS,
@@ -29,8 +30,14 @@ from scripts.detect_skill_violation import (
     get_staged_files,
     report_violations,
 )
+from tests.growth_meter import assert_growth
+from tests.step_meter import steps_in
+from tests.step_mutants import mutant_of
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import NoReturn
+
     from _pytest.capture import CaptureFixture
 
 
@@ -571,6 +578,85 @@ class TestMainFunction:
         assert "WARNING" in captured.err
 
 
+# Measured on a tree of 10 kept files and 250, then 500, files in each of two skipped
+# directories: 321 steps at both as shipped, and 12,329 then 24,329 (1.97 times) with the
+# pruning line a no-op (2026-12-06). The bound sits between the two.
+_SKIPPED_FILE_COUNTS = (250, 500)
+_WALK_GROWTH = 1.5
+_SCRIPTS_DIR = Path(detect_skill_violation.__file__).parent
+
+
+def _no_git(_command: list[str], **_options: str | bool) -> NoReturn:
+    raise FileNotFoundError
+
+
+def _tree_with_skipped_files(root: Path, skipped: int) -> Path:
+    root.mkdir()
+    for index in range(10):
+        (root / f"kept{index}.py").write_text("# kept", encoding="utf-8")
+    for name in (".venv", "worktrees"):
+        (root / name).mkdir()
+        for index in range(skipped):
+            (root / name / f"f{index}.py").write_text("# skipped", encoding="utf-8")
+    return root
+
+
+def _walk_steps(get_files: Callable[[Path], list[str]], tree: Path) -> int:
+    return steps_in(lambda: get_files(tree), _SCRIPTS_DIR)
+
+
+def _assert_flat_walk(get_files: Callable[[Path], list[str]], tmp_path: Path) -> None:
+    trees = [
+        _tree_with_skipped_files(tmp_path / f"n{count}", count) for count in _SKIPPED_FILE_COUNTS
+    ]
+    small, large = (_walk_steps(get_files, tree) for tree in trees)
+    assert_growth(
+        small,
+        large,
+        _WALK_GROWTH,
+        f"steps with {_SKIPPED_FILE_COUNTS[0]} then {_SKIPPED_FILE_COUNTS[1]} skipped files",
+    )
+
+
+def test_full_scan_cost_does_not_grow_with_skipped_directories(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The walk never enters SKIP_DIRS, so its cost is flat in their size.
+
+    Regression guard for #2047 / #2010, on the `os.walk` fallback only: git is stubbed
+    out, so the `git ls-files` path has no cost guard here and keeps the 60s pytest
+    subprocess timeout of `test_runs_without_error`. The scan walked the whole tree,
+    including .venv and agent worktrees. A step count replaces the clock: the shipped
+    walk takes the same steps with 250 or 500 files in the skipped directories, and
+    the negative control below fails it.
+    """
+    monkeypatch.setattr(subprocess, "run", _no_git)
+
+    _assert_flat_walk(get_all_files, tmp_path)
+
+
+def test_the_walk_bound_fails_when_skipped_directories_are_entered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative control: the same check with the SKIP_DIRS pruning line made a no-op.
+
+    The mutant lists the skipped files too, so it gives another answer than the shipped
+    walk, and the check sees that as cost.
+    """
+    monkeypatch.setattr(subprocess, "run", _no_git)
+    # The rebuilt module runs `sys.path.insert` at import, so keep the path it changes.
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    unpruned = mutant_of(
+        detect_skill_violation,
+        "get_all_files",
+        "dir_names[:] = [d for d in dir_names if d not in SKIP_DIRS]",
+        "dir_names[:] = list(dir_names)",
+    )
+
+    with pytest.raises(AssertionError, match="steps with 250 then 500 skipped files"):
+        _assert_flat_walk(unpruned, tmp_path)
+
+
 class TestScriptIntegration:
     """Integration tests for the script as a CLI tool."""
 
@@ -607,30 +693,6 @@ class TestScriptIntegration:
 
         # Should succeed (exit 0)
         assert result.returncode == 0
-
-    def test_full_scan_completes_within_budget(self, script_path: Path, project_root: Path) -> None:
-        """Full-tree scan finishes well under the 60s subprocess timeout.
-
-        Regression guard for #2047 / #2010. The scan walked the whole tree,
-        including .venv and agent worktrees, and crossed the 60s pytest
-        subprocess timeout (and the 30s new_pr.py budget). SKIP_DIRS pruning
-        keeps the walk bounded. The 30s ceiling is the new_pr.py budget from
-        issue #2047; a regression that re-adds the unbounded walk blows it.
-        """
-        import time
-
-        start = time.monotonic()
-        result = subprocess.run(
-            [sys.executable, str(script_path), "--path", str(project_root), "--quiet"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=60,
-        )
-        elapsed = time.monotonic() - start
-
-        assert result.returncode == 0
-        assert elapsed < 30.0, f"scan took {elapsed:.1f}s, exceeds 30s budget"
 
 
 class TestViolationDataclass:
@@ -674,6 +736,7 @@ class TestGetAllFilesGitPath:
 
         def fake_run(cmd, **kwargs):
             if cmd[:3] == ["git", "-C", str(tmp_path)] and "ls-files" in cmd:
+                assert "--exclude-standard" in cmd, "the listing must skip ignored trees"
                 result = _sp.CompletedProcess(cmd, 0, stdout="tracked.md\n", stderr="")
                 return result
             raise AssertionError(f"unexpected subprocess call: {cmd}")

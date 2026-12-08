@@ -67,10 +67,10 @@ class RejectedRoot:
 class RepositoryScope:
     included: list[ScopeRoot] = field(default_factory=list)
     rejected: list[RejectedRoot] = field(default_factory=list)
-    # Per-cwd cache of ``_deepest_is_rejected``. It is not part of a scope's identity, and ``add``
-    # and ``reject`` clear it whenever they change the roots, so a later ``matches`` never
-    # reads an answer computed from older roots.
-    _fenced: dict[str, bool] = field(default_factory=dict, repr=False, compare=False)
+    # Per-cwd cache of ``_deepest_is_rejected``. It is not an init argument and not part of a
+    # scope's identity. ``add`` and ``reject`` clear it whenever they change the roots, so a later
+    # ``matches`` never reads an answer computed from older roots.
+    _fenced: dict[str, bool] = field(init=False, default_factory=dict, repr=False, compare=False)
     commons: set[Path] = field(default_factory=set)
     branches: set[str] = field(default_factory=set)
     checkout_parents: set[Path] = field(default_factory=set)

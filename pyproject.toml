@@ -7,7 +7,7 @@ requires-python = ">=3.14"
 license = {text = "Apache-2.0"}
 
 dependencies = [
-    "anthropic==2.14.0",
+    "anthropic==2.15.0",
     "jsonschema>=4.25.1",
     "markdown-it-py>=4.2.0",
     "python-frontmatter==1.3.0",
@@ -578,7 +578,6 @@ module = [
     "tests.build_scripts._surface_parity_helpers",
     "tests.build_scripts.test_check_agent_source_parity",
     "tests.ci.pytest_split_group_collection",
-    "tests.ci.shared_once",
     "tests.eval._routing_verdicts_test_support",
     "tests.metrics.test_sg_reference_ab",
     "tests.skills.skillforge.triage_support",

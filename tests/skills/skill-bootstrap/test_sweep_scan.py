@@ -175,16 +175,18 @@ def test_scan_is_cut_to_the_documented_cap():
 
 
 def test_pathological_input_scans_in_bounded_time():
-    # This keeps a clock on purpose. A bounded repeat nested in another one passes the
-    # quantifier test below and still backtracks for minutes here, inside the regex engine
-    # where no count sees it. A loaded runner can fail this with correct code.
+    # Clock kept: backtracking inside one regex call, which no count sees (705 steps in all;
+    # shipped 0.011 s of CPU). A nested bounded repeat passes the quantifier test below. With the
+    # JWT head changed to `eyJ(?:[A-Za-z0-9_-]{1,64}){10,64}` the scans ran past an 8 s alarm.
+    # The email `{1,64}` changed to `+` takes 3.6 s, so the bound is 2 s (2026-12-06). A loaded
+    # runner can fail this with correct code.
     nasty = "eyJ" + "a" * 200000 + " Bearer " + "b" * 200000 + " password:" + " " * 100000
-    started = time.perf_counter()
+    started = time.process_time()
 
     bootstrap_sweep.sensitive_hits(nasty, limit=1000)
     bootstrap_sweep.sensitive_hits(nasty[:70000])
 
-    assert time.perf_counter() - started < 5
+    assert time.process_time() - started < 2
 
 
 def test_every_sensitive_pattern_quantifier_is_bounded():

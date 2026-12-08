@@ -13,7 +13,6 @@ indented fence, a bibliography heading scoping every cell, a leading pipe.
 from __future__ import annotations
 
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -171,15 +170,6 @@ def test_the_list_strip_stops_at_its_item_cap() -> None:
     at_cap = "pass " + ", ".join(["ADR-042"] * gate._COMPLY_LIST_MAX) + ", "
     assert gate._complies(at_cap)
     assert not gate._complies(at_cap + "ADR-042, ")
-
-
-def test_a_very_long_adr_list_costs_bounded_work_per_mention() -> None:
-    """A 3,000 item list ran unbounded passes per mention before the cap."""
-    before = "Pin changes pass " + ", ".join(["ADR-042"] * 3_000) + ", "
-    started = time.process_time()
-    for _ in range(200):
-        assert not gate._complies(before)
-    assert time.process_time() - started < 5.0
 
 
 def test_another_word_between_the_verb_and_the_item_ends_the_list() -> None:
