@@ -8,12 +8,12 @@ the lean marketplace, and hash the finished tree.
 from __future__ import annotations
 
 import hashlib
-import re
 from typing import TYPE_CHECKING
 
 from scripts.lean_frontmatter import FrontmatterError, set_user_started
 
 if TYPE_CHECKING:
+    import re
     from collections.abc import Iterable
     from pathlib import Path
 
