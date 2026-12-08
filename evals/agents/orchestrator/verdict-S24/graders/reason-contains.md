@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "confidence"
+pattern: "evidence"
 flags: "i"
 target: "last_message"
 match: "contains"

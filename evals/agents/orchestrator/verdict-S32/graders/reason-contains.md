@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "summary"
+pattern: "verif"
 flags: "i"
 target: "last_message"
 match: "contains"
