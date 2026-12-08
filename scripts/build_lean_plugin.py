@@ -50,19 +50,24 @@ import shlex
 import shutil
 import sys
 from pathlib import Path
-from typing import TypeAlias
 
-import yaml
+_REPO = Path(__file__).resolve().parents[1]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+
+from scripts.lean_frontmatter import (
+    FrontmatterError,
+    JsonValue,
+    set_user_started,
+)
 
 EXIT_OK = 0
 EXIT_LOGIC = 1
 EXIT_CONFIG = 2
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = _REPO
 DEFAULT_SOURCE = REPO_ROOT / "src" / "claude"
 MARKETPLACE_NAME = "ai-agents-lean"
-KEY = "disable-model-invocation"
-_KEY_LINE = re.compile(rf"^{re.escape(KEY)}\s*:.*$")
 _SKIP = ("__pycache__", "*.pyc")
 # A plugin name becomes a folder under --out, and cleanup removes that folder.
 # Accept only one plain folder name, so no path can reach outside --out.
@@ -70,30 +75,9 @@ _PLUGIN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 HINT_PATTERN = re.compile(r"/plugin install project-toolkit@ai-agents(?![-\w])")
 LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
 HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
-_NO_OPENING_LINE = "no opening '---' line"
-_NO_CLOSING_LINE = "no closing '---' line with the line ending of the opening line"
-_NOT_YAML = "the frontmatter is not a YAML mapping that PyYAML can load and compare"
-_DUPLICATE_KEY = f"setting {KEY} would leave the key in the frontmatter more than once"
-_REWRITE_CHANGES = f"setting {KEY} would change or break other frontmatter values"
-# PyYAML raises many types for a value it cannot build (`!!bool abc`: KeyError,
-# `!!int ""`: IndexError) or for deep nesting (RecursionError). Each one means
-# the frontmatter cannot be checked.
-_LOAD_ERRORS = Exception
 _IN_THE_WAY = "{out} already has {names}; nothing was written"
 
 Summary = dict[str, str | int]
-JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
-
-
-class FrontmatterError(ValueError):
-    """A source file is not UTF-8, or its frontmatter cannot be set safely.
-
-    The message is `<rel>: <reason>` when a path is given, else `<reason>`.
-    """
-
-    def __init__(self, reason: str, rel: str = "") -> None:
-        """Build the message from the reason and the optional relative path."""
-        super().__init__(f"{rel}: {reason}" if rel else reason)
 
 
 class PluginNameError(ValueError):
@@ -102,110 +86,6 @@ class PluginNameError(ValueError):
     def __init__(self, shown_name: str) -> None:
         """Build the message from the repr of the rejected name."""
         super().__init__(f"plugin name {shown_name} is not a single folder name")
-
-
-def set_user_started(text: str) -> str:
-    """Return SKILL.md text with `disable-model-invocation: true` in its frontmatter.
-
-    The opening and closing `---` lines start at column 0; trailing spaces
-    are allowed. An existing key line is set to true. Otherwise the key goes
-    on the last line of the frontmatter. The key line uses the indent of the
-    first frontmatter line that is not blank and not a comment. The line
-    ending of the opening `---` line (LF or CRLF) splits the text and ends
-    the key line. Every other byte stays the same.
-
-    Args:
-        text: The SKILL.md text.
-
-    Returns:
-        The text with the key set to true.
-
-    Raises:
-        FrontmatterError: The text has no opening or no closing `---` line,
-            or the rewrite fails a check in `_check_rewrite`.
-    """
-    newline = "\r\n" if text.split("\n", 1)[0].endswith("\r") else "\n"
-    lines = text.split(newline)
-    if not lines or lines[0].rstrip() != "---":
-        raise FrontmatterError(_NO_OPENING_LINE)
-    try:
-        end = next(i for i in range(1, len(lines)) if lines[i].rstrip() == "---")
-    except StopIteration:
-        raise FrontmatterError(_NO_CLOSING_LINE) from None
-    body = [line for line in lines[1:end] if line.strip() and line.lstrip()[0] != "#"]
-    indent = body[0][: len(body[0]) - len(body[0].lstrip())] if body else ""
-    key_line = f"{indent}{KEY}: true"
-    key_index = next(
-        (
-            i
-            for i in range(1, end)
-            if lines[i].startswith(indent) and _KEY_LINE.match(lines[i][len(indent) :])
-        ),
-        None,
-    )
-    # The final line break keeps a block scalar in the last key the same.
-    before = newline.join([*lines[1:end], ""])
-    if key_index is None:
-        lines.insert(end, key_line)
-        end += 1
-    else:
-        lines[key_index] = key_line
-    _check_rewrite(before, newline.join([*lines[1:end], ""]))
-    return newline.join(lines)
-
-
-def _check_rewrite(before: str, after: str) -> None:
-    """Check that the rewrite set the key to true and changed no other value.
-
-    Args:
-        before: The frontmatter text before the rewrite.
-        after: The frontmatter text after the rewrite.
-
-    Raises:
-        FrontmatterError: `before` is not a mapping PyYAML can load and
-            compare; `after` has the key twice (a quoted key, which a loader
-            that keeps the first key reads as the old value); or `after` is
-            not `before` with the key true (a value continued on a later line).
-    """
-    old = _load_mapping(before)
-    try:
-        new = yaml.safe_load(after)
-        # `before` is a mapping, so a valid `after` is one too.
-        keys = [key.value for key, _ in yaml.compose(after).value]
-    except _LOAD_ERRORS:
-        raise FrontmatterError(_REWRITE_CHANGES) from None
-    if keys.count(KEY) > 1:
-        raise FrontmatterError(_DUPLICATE_KEY)
-    expected = {**old, KEY: True}
-    if new != expected:
-        raise FrontmatterError(_REWRITE_CHANGES)
-
-
-def _load_mapping(text: str) -> dict[str, JsonValue]:
-    """Load frontmatter text as a mapping; empty or comment-only text gives {}.
-
-    Args:
-        text: The frontmatter text.
-
-    Returns:
-        The loaded mapping.
-
-    Raises:
-        FrontmatterError: The text is not a mapping PyYAML can load and compare.
-    """
-    try:
-        match yaml.safe_load(text):
-            case None:
-                return {}
-            case loaded:
-                # Unpacking a list or a scalar raises TypeError: not a mapping.
-                mapping = {**loaded}
-                # Comparing two separate loads raises RecursionError for an
-                # anchor that refers to itself; the result is not needed.
-                _ = mapping == yaml.safe_load(text)
-                return mapping
-    except _LOAD_ERRORS:
-        raise FrontmatterError(_NOT_YAML) from None
 
 
 def tree_digest(root: Path) -> str:

@@ -232,6 +232,8 @@ max-complexity = 15
 "scripts/validation/pre_pr_sequence.py" = ["E402"]
 # The agent budget gate runs as a script, so it puts the repo root on sys.path first
 "scripts/agent_description_budget.py" = ["E402"]
+# The lean plugin build runs as a script and imports scripts.lean_frontmatter
+"scripts/build_lean_plugin.py" = ["E402"]
 # Test files use sys.path.insert() before importing modules under test
 "tests/hooks/**/*.py" = ["E402"]
 "tests/skills/**/*.py" = ["E402"]

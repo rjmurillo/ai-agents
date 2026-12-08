@@ -16,6 +16,8 @@ from scripts import build_lean_plugin as lean
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from scripts.lean_frontmatter import JsonValue
+
 EXIT_OK = 0
 EXIT_LOGIC = 1
 EXIT_CONFIG = 2
@@ -50,7 +52,7 @@ def _plugin(root: Path, skills: dict[str, str]) -> Path:
     return root
 
 
-def _frontmatter(text: str) -> dict[str, lean.JsonValue]:
+def _frontmatter(text: str) -> dict[str, JsonValue]:
     return yaml.safe_load(text.replace("\r\n", "\n").split("---\n")[1])
 
 
@@ -58,7 +60,7 @@ def _run(src: Path, out: Path, *extra: str) -> int:
     return lean.main(["--source", str(src), "--out", str(out), *extra])
 
 
-def _read_marketplace(out: Path) -> dict[str, lean.JsonValue]:
+def _read_marketplace(out: Path) -> dict[str, JsonValue]:
     path = out / ".claude-plugin" / "marketplace.json"
     return json.loads(path.read_text(encoding="utf-8"))
 

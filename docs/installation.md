@@ -284,13 +284,16 @@ after you update the repository:
 ```bash
 B=~/ai-agents-lean.$(date +%Y%m%d%H%M%S)
 uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean.new &&
+  [ ! -e "$B" ] &&
   mv ~/ai-agents-lean "$B" &&
   { mv ~/ai-agents-lean.new ~/ai-agents-lean || { mv "$B" ~/ai-agents-lean; false; }; } &&
   claude plugin marketplace update ai-agents-lean &&
   claude plugin update project-toolkit@ai-agents-lean
 ```
 
-Each command runs only when the one before it exits 0. If the build fails,
+Each command runs only when the one before it exits 0. The `[ ! -e "$B" ]`
+test stops the block when the backup name is already in use, so the first
+`mv` never moves the copy into an existing folder. If the build fails,
 the installed copy stays as it was. If the second `mv` fails, the block tries
 to move the old copy back and then stops. On success, the old copy stays in
 the timestamped backup folder. The build also exits 2 when

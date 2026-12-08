@@ -1,4 +1,4 @@
-"""Tests for the frontmatter rewrite in scripts/build_lean_plugin.py."""
+"""Tests for scripts/lean_frontmatter.py."""
 
 from __future__ import annotations
 
@@ -8,11 +8,17 @@ from typing import TypeVar
 import pytest
 import yaml
 
-from scripts import build_lean_plugin as lean
+from scripts import lean_frontmatter as lean
 
 KEY = "disable-model-invocation"
 KEY_ON = True
 _T = TypeVar("_T")
+JsonValue = lean.JsonValue
+
+
+def _expect(message: str, *, ok: bool) -> None:
+    if not ok:
+        pytest.fail(message)
 
 
 def _expect_equal(actual: _T, expected: _T) -> None:
@@ -221,3 +227,20 @@ def test_indented_dashes_inside_a_value_do_not_close_the_frontmatter() -> None:
 def test_crlf_opening_with_lf_closing_names_the_line_ending() -> None:
     with pytest.raises(lean.FrontmatterError, match="line ending of the opening line"):
         lean.set_user_started("---\r\nname: a\n---\nbody\n")
+
+
+@pytest.mark.parametrize(
+    ("top", "inner"),
+    [("1", "1"), ("true", "1"), ("1.0", "1.0")],
+    ids=["int", "already-true", "float"],
+)
+def test_key_inside_a_flow_value_is_not_the_one_set(top: str, inner: str) -> None:
+    text = f"---\nname: x\nx: [\n{KEY}: {inner}\n]\n{KEY}: {top}\n---\n"
+    out = lean.set_user_started(text)
+    _expect_equal(out, f"---\nname: x\nx: [\n{KEY}: {inner}\n]\n{KEY}: true\n---\n")
+
+
+@pytest.mark.parametrize(("a", "b"), [(1, True), (1, 1.0), ({"x": 0}, {"x": False}), ([1], [True])])
+def test_typed_form_tells_apart_values_that_compare_equal(a: JsonValue, b: JsonValue) -> None:
+    _expect("Python == treats these as equal", ok=a == b)
+    _expect("typed_form must not", ok=lean.typed_form(a) != lean.typed_form(b))
