@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import shutil
 from typing import TYPE_CHECKING, TypeVar
 
 import pytest
@@ -123,13 +124,41 @@ def test_body_dashes_do_not_end_frontmatter_search() -> None:
         ("# no frontmatter\n", "no opening '---' line"),
         ("---\nname: a\nno close\n", "no closing '---' line"),
         ("", "no opening '---' line"),
-        ("---\ndisable-model-invocation:\n  false\n---\n", "value is not on the key line"),
-        ("---\ndisable-model-invocation: >\n  false\n---\n", "value is not on the key line"),
+        ("---\ndisable-model-invocation:\n  false\n---\n", "value continues past the key line"),
+        ("---\ndisable-model-invocation: >\n  false\n---\n", "value continues past the key line"),
+        ("---\ndisable-model-invocation: >-\n  x\n---\n", "value continues past the key line"),
+        ("---\ndisable-model-invocation: |2\n  x\n---\n", "value continues past the key line"),
+        ("---\ndisable-model-invocation: # c\n  false\n---\n", "value continues past the key line"),
+        (
+            "---\ndisable-model-invocation: !!bool\n  false\n---\n",
+            "value continues past the key line",
+        ),
+        ("---\ndisable-model-invocation: fal\n  se\n---\n", "value continues past the key line"),
+        (
+            "---\r\ndisable-model-invocation:\r\n  false\r\n---\r\n",
+            "value continues past the key line",
+        ),
     ],
 )
 def test_rejects_missing_frontmatter(text: str, reason: str) -> None:
     with pytest.raises(lean.FrontmatterError, match=re.escape(reason)):
         lean.set_user_started(text)
+
+
+def test_null_key_before_a_sibling_is_set_to_true() -> None:
+    out = lean.set_user_started("---\ndisable-model-invocation:\nname: a\n---\n")
+    _expect_equal(out, "---\ndisable-model-invocation: true\nname: a\n---\n")
+
+
+def test_continued_value_exits_1_and_leaves_out_empty(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = "---\nname: a\ndisable-model-invocation:\n  false\n---\n"
+    src = _plugin(tmp_path / "src", {"a": text})
+    out = tmp_path / "out"
+    _expect_equal(_run(src, out), EXIT_LOGIC)
+    _expect("the error does not give the reason", ok="continues" in capsys.readouterr().err)
+    _expect_equal(list(out.iterdir()), [])
 
 
 def test_existing_true_key_stays_one_line() -> None:
@@ -280,6 +309,25 @@ def test_build_keeps_existing_output_it_did_not_write(tmp_path: Path) -> None:
         lean.build(src, out)
     _expect("an existing folder was removed", ok=(out / ".claude-plugin" / "keep").is_file())
     _expect("an existing folder was removed", ok=(out / "project-toolkit").is_dir())
+
+
+def test_cleanup_keeps_a_folder_another_build_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = _plugin(tmp_path / "src", {"build": SKILL_BODY})
+    out = tmp_path / "out"
+    other = out / ".claude-plugin" / "other"
+
+    def _race(*_args: str, **_kwargs: str) -> None:
+        other.parent.mkdir()
+        other.write_text("x", encoding="utf-8")
+        raise PermissionError(str(other))
+
+    monkeypatch.setattr(shutil, "copytree", _race)
+    with pytest.raises(PermissionError, match=re.escape(str(other))):
+        lean.build(src, out)
+    _expect("another build's folder was removed", ok=other.is_file())
+    _expect("the staging folder was left", ok=not (out / ".project-toolkit.partial").exists())
 
 
 def test_missing_plugin_exits_2(tmp_path: Path) -> None:

@@ -249,10 +249,13 @@ plugin. Run these commands from the root of a clone of this repository, with
 `uv` installed (see Prerequisites).
 
 ```bash
-uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean
-claude plugin marketplace add ~/ai-agents-lean
-claude plugin install project-toolkit@ai-agents-lean
+uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean &&
+  claude plugin marketplace add ~/ai-agents-lean &&
+  claude plugin install project-toolkit@ai-agents-lean
 ```
+
+Each command runs only when the one before it exits 0. The build exits 2 when
+`~/ai-agents-lean` is not empty, so the commands never register an older copy.
 
 What changes:
 
@@ -277,15 +280,18 @@ update itself, and no check compares it with the repository. To refresh it
 after you update the repository:
 
 ```bash
+B=~/ai-agents-lean.$(date +%Y%m%d%H%M%S)
 uv run python scripts/build_lean_plugin.py --out ~/ai-agents-lean.new &&
-  mv ~/ai-agents-lean ~/ai-agents-lean.$(date +%Y%m%d%H%M%S) &&
-  mv ~/ai-agents-lean.new ~/ai-agents-lean
-claude plugin marketplace update ai-agents-lean
-claude plugin update project-toolkit@ai-agents-lean
+  mv ~/ai-agents-lean "$B" &&
+  { mv ~/ai-agents-lean.new ~/ai-agents-lean || { mv "$B" ~/ai-agents-lean; false; }; } &&
+  claude plugin marketplace update ai-agents-lean &&
+  claude plugin update project-toolkit@ai-agents-lean
 ```
 
-The `&&` runs the two `mv` commands only when the build exits 0. On a
-failure, the installed copy stays as it was. The build also exits 2 when
+Each command runs only when the one before it exits 0. If the build fails,
+the installed copy stays as it was. If the second `mv` fails, the block moves
+the old copy back, so `~/ai-agents-lean` is always there. The old copy stays
+in the timestamped backup folder. The build also exits 2 when
 `~/ai-agents-lean.new` is not empty, for example after an earlier build that
 was not moved into place. Move that folder aside before you try again. Then
 restart Claude Code. Evidence:

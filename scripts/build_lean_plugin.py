@@ -28,7 +28,8 @@ Usage:
 
 Exit codes:
   0  written.
-  1  a SKILL.md has no frontmatter or has the key value on a later line, a
+  1  a SKILL.md has no frontmatter or a key value that continues past its
+     line, a
      SKILL.md or a hook file is not UTF-8,
      or --out or a file cannot be made, copied, written, or read for the
      digest. --out stays empty.
@@ -68,7 +69,7 @@ LEAN_HINT = f"/plugin install project-toolkit@{MARKETPLACE_NAME}"
 HINT_FILES = ("hooks/hooks.json", "hooks/invoke_dispatch_claude.py")
 _NO_OPENING_LINE = "no opening '---' line"
 _NO_CLOSING_LINE = "no closing '---' line"
-_VALUE_NOT_ON_KEY_LINE = f"the {KEY} value is not on the key line"
+_VALUE_CONTINUES = f"the {KEY} value continues past the key line"
 _IN_THE_WAY = "{out} already has {names}; nothing was written"
 
 Summary = dict[str, str | int]
@@ -76,7 +77,7 @@ JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, J
 
 
 class FrontmatterError(ValueError):
-    """A source file has no YAML frontmatter block, or is not UTF-8.
+    """A source file is not UTF-8, has no frontmatter, or has a continued key value.
 
     The message is `<rel>: <reason>` when a path is given, else `<reason>`.
     """
@@ -111,7 +112,7 @@ def set_user_started(text: str) -> str:
 
     Raises:
         FrontmatterError: The text has no opening or no closing `---` line, or
-            an existing key has its value on a later line.
+            an existing key's value continues on a more-indented later line.
     """
     newline = "\r\n" if text.split("\n", 1)[0].endswith("\r") else "\n"
     lines = text.split(newline)
@@ -135,9 +136,10 @@ def set_user_started(text: str) -> str:
     if key_index is None:
         lines.insert(end, key_line)
         return newline.join(lines)
-    value = lines[key_index].split(":", 1)[1].split("#", 1)[0].strip()
-    if not value or value[0] in ">|":
-        raise FrontmatterError(_VALUE_NOT_ON_KEY_LINE)
+    rest = (line for line in lines[key_index + 1 : end] if line.strip())
+    after = next(rest, "")
+    if len(after) - len(after.lstrip()) > len(indent):
+        raise FrontmatterError(_VALUE_CONTINUES)
     lines[key_index] = key_line
     return newline.join(lines)
 
@@ -209,7 +211,8 @@ def _set_skill_user_started(skill_md: Path, rel: str) -> None:
         rel: The path to show in an error message.
 
     Raises:
-        FrontmatterError: The file is not UTF-8 or has no frontmatter.
+        FrontmatterError: The file is not UTF-8, has no frontmatter, or has a
+            key value that continues past its line.
     """
     raw = _read_utf8(skill_md, rel)
     try:
@@ -240,33 +243,45 @@ def _rewrite_hints(staging: Path) -> int:
 
 def _stage(
     source: Path,
-    staging: Path,
-    plugin_dir: Path,
-    market_dir: Path,
+    out: Path,
+    plugin_name: str,
     marketplace: dict[str, JsonValue],
+    owned: list[Path],
 ) -> tuple[int, int]:
     """Copy the plugin, rewrite it, write the marketplace file, and move it in place.
 
+    Each folder is made with an exclusive create and added to `owned`, so a
+    caller removes only folders this call made, even when another build
+    writes to the same `out` at the same time.
+
     Args:
         source: The plugin root to copy.
-        staging: The temporary folder for the copy.
-        plugin_dir: The final plugin folder.
-        market_dir: The folder for the marketplace file.
+        out: The output folder.
+        plugin_name: The plugin folder name under `out`.
         marketplace: The marketplace manifest.
+        owned: The folders this call made; this function adds to it.
 
     Returns:
         The count of skills set to user-started and the count of hints rewritten.
     """
-    shutil.copytree(source, staging, ignore=shutil.ignore_patterns(*_SKIP))
+    plugin_dir = out / plugin_name
+    staging = out / f".{plugin_name}.partial"
+    market_dir = out / ".claude-plugin"
+    staging.mkdir()
+    owned.append(staging)
+    shutil.copytree(source, staging, ignore=shutil.ignore_patterns(*_SKIP), dirs_exist_ok=True)
     skills = sorted((staging / "skills").glob("*/SKILL.md"))
     for skill_md in skills:
         _set_skill_user_started(skill_md, skill_md.relative_to(staging).as_posix())
     hints = _rewrite_hints(staging)
     market_dir.mkdir()
+    owned.append(market_dir)
     (market_dir / "marketplace.json").write_text(
         json.dumps(marketplace, indent=2) + "\n", encoding="utf-8"
     )
     staging.rename(plugin_dir)
+    owned.remove(staging)
+    owned.append(plugin_dir)
     return len(skills), hints
 
 
@@ -317,11 +332,12 @@ def build(source: Path, out: Path) -> Summary:
         "owner": {"name": _owner(manifest, plugin_name)},
         "plugins": [plugin_entry],
     }
+    owned: list[Path] = []
     try:
-        changed, hints = _stage(source, staging, plugin_dir, market_dir, marketplace)
+        changed, hints = _stage(source, out, plugin_name, marketplace, owned)
         digest = tree_digest(plugin_dir)
     except BaseException:
-        for path in (staging, plugin_dir, market_dir):
+        for path in owned:
             shutil.rmtree(path, ignore_errors=True)
         raise
     return {
