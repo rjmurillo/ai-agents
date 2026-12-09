@@ -1,7 +1,7 @@
 ---
 name: decision-critic
 version: 1.0.0
-description: "Stress-test reasoning before you commit: hidden assumptions, claim checks, adversarial views."
+description: "Stress-test reasoning before you commit: hidden assumptions, claim checks, adversarial views. Do NOT use to ask the user (use decision-question)."
 license: Apache-2.0
 ---
 

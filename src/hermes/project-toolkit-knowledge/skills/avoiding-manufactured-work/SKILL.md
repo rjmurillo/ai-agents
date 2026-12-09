@@ -1,7 +1,7 @@
 ---
 name: avoiding-manufactured-work
 version: 1.3.0
-description: "Stop manufactured work after a deliverable is done: check that a real user or criterion demanded a plan, issue, PR, or follow-up."
+description: "Stop manufactured work after a deliverable is done: check that a real user or criterion demanded the follow-up."
 license: Apache-2.0
 ---
 
