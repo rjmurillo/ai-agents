@@ -44,7 +44,7 @@ def _sides(n: int = 8) -> tuple[Sides, Sides]:
     return {f"S{i}": _stats(3) for i in range(n)}, {f"S{i}": _stats(3) for i in range(n)}
 
 
-def _expect(ok: bool, result: object) -> None:
+def _expect(*, ok: bool, result: str) -> None:
     if not ok:
         pytest.fail(f"unexpected result: {result}")
 
@@ -52,7 +52,7 @@ def _expect(ok: bool, result: object) -> None:
 def test_an_unchanged_agent_passes() -> None:
     b, a = _sides()
     result = cs.compare_noise_aware(b, a, 3, FLOOR)
-    _expect((result["verdict"], result["notes"]) == ("PASS", []), result)
+    _expect(ok=(result["verdict"], result["notes"]) == ("PASS", []), result=str(result))
 
 
 def test_a_flaky_baseline_case_that_flakes_again_is_a_note() -> None:
@@ -61,44 +61,44 @@ def test_a_flaky_baseline_case_that_flakes_again_is_a_note() -> None:
     b["S0"], a["S0"] = _stats(2), _stats(1)
     result = cs.compare_noise_aware(b, a, 3, FLOOR)
     notes = " ".join(result["notes"])
-    _expect(result["verdict"] == "PASS", result)
-    _expect("flake above 40%: S0" in notes, result)
-    _expect("S0 fails or is unstable" in notes, result)
+    _expect(ok=result["verdict"] == "PASS", result=str(result))
+    _expect(ok="flake above 40%: S0" in notes, result=str(result))
+    _expect(ok="S0 fails or is unstable" in notes, result=str(result))
 
 
 def test_a_baseline_failing_case_is_a_note() -> None:
     b, a = _sides()
     b["S0"], a["S0"] = _stats(0), _stats(1)
     result = cs.compare_noise_aware(b, a, 3, FLOOR)
-    _expect(result["verdict"] == "PASS", result)
-    _expect(result["regressions"] == [], result)
+    _expect(ok=result["verdict"] == "PASS", result=str(result))
+    _expect(ok=result["regressions"] == [], result=str(result))
 
 
 def test_a_flip_on_a_fully_stable_case_blocks() -> None:
     b, a = _sides()
     a["S0"] = _stats(1)
     result = cs.compare_noise_aware(b, a, 3, FLOOR)
-    _expect(result["verdict"] == "FAIL", result)
-    _expect(result["regressions"] == ["S0"], result)
-    _expect("flip pass to fail: S0" in result["reasons"], result)
+    _expect(ok=result["verdict"] == "FAIL", result=str(result))
+    _expect(ok=result["regressions"] == ["S0"], result=str(result))
+    _expect(ok="flip pass to fail: S0" in result["reasons"], result=str(result))
 
 
 def test_a_drop_to_two_of_three_on_a_stable_case_does_not_flip() -> None:
     b, a = _sides()
     a["S0"] = _stats(2)
     result = cs.compare_noise_aware(b, a, 3, FLOOR)
-    _expect(result["verdict"] == "PASS", result)
+    _expect(ok=result["verdict"] == "PASS", result=str(result))
 
 
 def test_a_mean_drop_above_the_floor_blocks() -> None:
     """Three stable cases at 2 of 3 drop the mean by 1/8; two flaky cases add the rest."""
     b, a = _sides()
     b["S6"], b["S7"] = _stats(2), _stats(2)
-    a.update(dict.fromkeys(("S0", "S1", "S2"), _stats(2)))
+    a |= {c: _stats(2) for c in ("S0", "S1", "S2")}
     a["S6"], a["S7"] = _stats(1), _stats(1)
     result = cs.compare_noise_aware(b, a, 3, FLOOR)
-    _expect(result["verdict"] == "FAIL", result)
-    _expect("above the noise floor 0.1250" in " ".join(result["reasons"]), result)
+    _expect(ok=result["verdict"] == "FAIL", result=str(result))
+    _expect(ok="above the noise floor 0.1250" in " ".join(result["reasons"]), result=str(result))
 
 
 @pytest.mark.parametrize(("floor", "verdict"), [(0.125, "PASS"), (0.12, "FAIL")])
@@ -108,21 +108,21 @@ def test_a_drop_equal_to_the_floor_passes(floor: float, verdict: str) -> None:
     a["S6"], a["S7"] = _stats(0), _stats(1)
     # drop = (2/3 + 2/3 - 0 - 1/3) / 8 = 0.125 exactly
     result = cs.compare_noise_aware(b, a, 3, floor)
-    _expect(result["verdict"] == verdict, result)
+    _expect(ok=result["verdict"] == verdict, result=str(result))
 
 
 def test_too_few_after_runs_block() -> None:
     b, a = _sides()
     a["S0"] = _stats(2, 2)
     result = cs.compare_noise_aware(b, a, 3, FLOOR)
-    _expect("scored fewer than 3 after runs: S0" in result["reasons"], result)
+    _expect(ok="scored fewer than 3 after runs: S0" in result["reasons"], result=str(result))
 
 
 def test_a_majority_unstable_baseline_is_inconclusive() -> None:
     b, a = _sides(4)
-    b.update(dict.fromkeys(("S0", "S1", "S2"), _stats(2)))
+    b |= {c: _stats(2) for c in ("S0", "S1", "S2")}
     result = cs.compare_noise_aware(b, a, 3, FLOOR)
-    _expect("stable baseline" in result["reasons"][0], result)
+    _expect(ok="stable baseline" in result["reasons"][0], result=str(result))
 
 
 def test_the_old_gate_still_blocks_the_same_noise() -> None:
@@ -130,7 +130,7 @@ def test_the_old_gate_still_blocks_the_same_noise() -> None:
     b, a = _sides()
     b["S0"], a["S0"] = _stats(2), _stats(1)
     result = cs.compare(b, a, 3, security=False)
-    _expect(result["verdict"] == "FAIL", result)
+    _expect(ok=result["verdict"] == "FAIL", result=str(result))
 
 
 @pytest.fixture
