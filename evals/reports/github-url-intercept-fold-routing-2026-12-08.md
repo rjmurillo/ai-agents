@@ -48,6 +48,7 @@ Run seconds (sum of rows): sonnet default 86, sonnet 80000 91, opus default 90, 
 
 - Not run: Copilot CLI arm (ADR-131 REQ-7). `route_cli.py` starts `claude --print`. A search found no Copilot CLI routing harness: `git grep -lE "copilot (-p|--prompt)|\"copilot\"," -- 'evals/**/*.py' 'scripts/eval/**/*.py'` returned no file on 2026-12-08.
 - The skills-shown-with-description versus name-only split (REQ-5) is not computed. `route_cli.py` records only `listed`, the entry count (122 before, 121 after in every row), not which skills show a description. The 104 and 103 skill counts in the arms and the `listed` counts are not reconciled.
+- Scoring ran in an inline script, not `score.py`: `score.py` scores against the query's `skill` field, and a before-arm URL query has a different correct target (`github-url-intercept`) than its after-arm row (`github`).
 - 3 first-set and 3 held-out queries per skill is a small sample. Both arms scored 12 of 12, so the eval can show only a drop below 11 of 12, not a gain.
 - `github:url-verbatim` ("analyze this PR") is a phrase the after-arm `github` description quotes, so that query favors the after arm.
 - `extract_arms.py` reads skill names from the after tree only, so it cannot build a before arm that holds a removed skill. The before arm here comes from `git show` at `105e47688`: `.claude/skills/<name>` is a symlink, so the build read the link target and then showed `src/claude/skills/<name>/SKILL.md` (or the repo-local path) at that ref. The after arm reads the working tree.

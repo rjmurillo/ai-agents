@@ -114,7 +114,7 @@ In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run w
 - A reply to a review thread does not resolve it. When the thread is yours to resolve (bot-authored, or explicitly approved), call `resolve_pr_review_thread.py` after the reply. See [`pr-comment-responder`](pr-comment-responder.md).
 - Post several reactions with batch mode in `add_comment_reaction.py`, not one call each.
 - Use `--marker` on `post_issue_comment.py` to avoid duplicate comments.
-- For a pasted URL, `scripts/url/test_url_routing.py --url <url>` parses it and prints the script or `gh api` call to run. It exits 1 for an invalid or unroutable URL. Fragments such as `#discussion_r<id>` go to the single-comment endpoint. Gist URLs go to `gh api gists/<id>`, and a pinned revision stays pinned.
+- For a pasted URL, `references/url-intercept.md` picks the route by URL type: a script for a PR or issue, `gh api` for the rest. Fragments such as `#discussion_r<id>` go to the single-comment endpoint. Gist URLs go to `gh api gists/<id>`, and a pinned revision stays pinned. After routing, `scripts/url/test_url_routing.py --url <url>` checks the route; it exits 1 for an invalid URL or a URL type it does not cover.
 - `mergeStateStatus: blocked` is a cached field. Run `why_pr_blocked.py` first. It names failing or missing required checks, unresolved threads, merge conflicts, and a review requesting changes. It counts that review only when the base branch has a `pull_request` ruleset rule. It does not read classic branch protection or required approval counts.
 
 To test a workflow locally with `act`, the skill bundles `test_workflow_locally.py`:
