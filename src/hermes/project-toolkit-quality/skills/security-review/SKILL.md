@@ -1,7 +1,7 @@
 ---
 name: security-review
 version: 0.2.0
-description: "Security review of a diff or design: CWE/CVE verdict, STRIDE threats and mitigations, CodeQL SARIF scan. Use for a sensitive edit or \"threat model\". Not command injection (use security-scan)."
+description: "Diff or design security review: CWE/CVE verdict, STRIDE threat model and mitigations, run CodeQL static analysis to SARIF. Use for a sensitive edit. Not command injection (use security-scan)."
 license: Apache-2.0
 ---
 

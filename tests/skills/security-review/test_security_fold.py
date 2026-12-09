@@ -49,7 +49,7 @@ _MOVED_FILES = (
 
 def test_description_carries_the_folded_triggers() -> None:
     description = frontmatter_description(read_text(_TEMPLATE))
-    for phrase in ("STRIDE", "CodeQL", "SARIF", '"threat model"', "security-scan"):
+    for phrase in ("STRIDE", "threat model", "CodeQL", "static analysis", "SARIF", "security-scan"):
         require(phrase in description, f"description lost {phrase!r}: {description!r}")
     for retired in _RETIRED:
         require(retired not in description, f"description still names {retired!r}")

@@ -43,7 +43,8 @@ def first(r: Row) -> str | None:
 for pool, folder in (
     ("A first set", R),
     ("B held-out", R / "held-out"),
-    ("C fresh held-out", R / "held-out-2"),
+    ("C held-out 2", R / "held-out-2"),
+    ("D fresh held-out 3", R / "held-out-3"),
 ):
     rs = rows(folder)
     errs = sum(1 for r in rs if r.get("error"))

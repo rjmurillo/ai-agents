@@ -21,3 +21,11 @@ This record replaces the pass rule of the first run (written 2026-12-09T03:25:12
 - Pool B tuned the description, so it stops gating. It is rerun and reported.
 - Pool C, fresh held-out: the 4 `held2:threat-*` and `held2:codeql-*` queries in `held-out-2/queries.json`, written at the time above by the description author, after the round 1 description froze and before any scored run on them. `held2:ctrl-scan-1` is a `security-scan` control, not gating.
 - Admit only if pool A and pool C each meet after count >= baseline count - 1. The arms are rebuilt: before stays `d562b4799`; after is the branch at the round 1 commit.
+
+## Tuning round 2, appended 2026-12-09T04:21:21Z, before any scored run of round 2
+
+- Round 1 result at `1a721f580` (arms rebuilt in `3571264df`): pool A 15 of 16 after against 16 of 16 (PASS); pool B 16 of 16 against 16 of 16 (reported); pool C 13 of 16 against 16 of 16 (FAIL). The three pool C misses are CodeQL queries: `held2:codeql-1` on opus (default cap picked `autoplan`, 80000 picked no skill) and `held2:codeql-2` on sonnet at 80000 (no skill). The description named "CodeQL SARIF scan" but not static analysis or a run verb, which the removed `codeql-scan` description carried ("Run CodeQL scans ... static security analysis").
+- Change: the `security-review` description becomes "Diff or design security review: CWE/CVE verdict, STRIDE threat model and mitigations, run CodeQL static analysis to SARIF. Use for a sensitive edit. Not command injection (use security-scan)." (191 chars, +19 from 172, the same length as round 1).
+- Pool C tuned the description, so it stops gating. It is rerun and reported. Round 1 rows move to `round-1/`.
+- Pool D, fresh held-out: the 4 `held3:threat-*` and `held3:codeql-*` queries in `held-out-3/queries.json`, written at the time above by the description author, after the round 2 description froze and before any scored run on them. `held3:ctrl-scan-1` is a `security-scan` control, not gating.
+- Admit only if pool A and pool D each meet after count >= baseline count - 1. The arms are rebuilt: before stays `d562b4799`; after is the branch at the round 2 commit. This is the last tuning round the brief allows; a failure opens the PR as draft.
