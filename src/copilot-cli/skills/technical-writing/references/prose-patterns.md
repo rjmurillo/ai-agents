@@ -82,7 +82,8 @@ for a key name.
 | Era | Words |
 |---|---|
 | 2023 to mid-2024 | additionally (at a sentence start), boasts, bolstered, crucial, delve, enduring, garner, intricate, interplay, meticulously, pivotal, testament, underscore, tapestry, valuable, vibrant, landscape |
-| Mid-2024 to mid-2026 | align with, emphasizing, enhance, fostering, highlighting, showcasing |
+| Mid-2024 to mid-2025 | align with, emphasizing, enhance, fostering, highlighting, showcasing |
+| Mid-2025 to mid-2026 | emphasizing, enhance, highlighting, showcasing |
 | Mid-2026 on | foster, multifaceted, universally, echoed, dependable, leverage, quietly |
 
 The source tags its mid-2026 list as an unreliable source (December 2026). That
@@ -95,8 +96,8 @@ certainly, paradigm, synergy, load-bearing, and "gated" meaning restricted.
 
 Remove text that speaks as a chatbot to its user. In a shipped page it tells
 the reader that nobody checked the facts. Rate each hit `fix`, and quote the
-fact that replaces it. If you do not have the fact, delete the sentence and
-report the gap.
+fact that replaces it. If you do not have the fact, remove the hedge, preserve
+any verified facts and instructions, and report the missing fact.
 
 - Knowledge-cutoff hedges: "as of my last update", "as of my knowledge cutoff".
 - Source-availability hedges: "not widely documented", "specific details are
