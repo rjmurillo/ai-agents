@@ -167,7 +167,7 @@ See `resources/diff-format.md` for specification.
 
 **Requirements**:
 
-- Update CLAUDE.md index entries for all new/modified files
+- Every new or modified file has an entry in the directory index (CLAUDE.md)
 - Each entry has WHAT (contents) and WHEN (task triggers)
 - If plan's Invisible Knowledge section is non-empty:
   - Create/update README.md with architecture diagrams from plan
