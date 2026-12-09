@@ -37,8 +37,8 @@ Hand-off (ADR-123): Writes `implementation-change` and `validation-record`. Next
 ## Advanced use
 
 Before changing existing behavior, reuse the spec's prior-art evidence when
-it covers the same scope. Use [memory-gate](memory-gate.md) or the
-[memory](memory.md) recall procedure for gaps.
+it covers the same scope. Use the [memory](memory.md) gate operation or its recall procedure for
+gaps.
 
 **Phases.**
 
@@ -73,7 +73,7 @@ On `"decision": "skip"`, record the reason and go to Phase 3. On `"activate"`, t
 
 **Hook work.** If the task touches Claude Code or Copilot CLI hook configuration, the skill first invokes [`agent-harness-reference`](agent-harness-reference.md). In the `rjmurillo/ai-agents` repository it then uses [`ai-agents-portability-campaign`](ai-agents-portability-campaign.md).
 
-Before changing a validator, hook, ADR constraint, or shared infrastructure, it invokes [`memory-gate`](memory-gate.md).
+Before changing a validator, hook, ADR constraint, or shared infrastructure, it invokes [`memory` (gate)](memory.md#memory-first-gate).
 
 ## Where it runs
 
