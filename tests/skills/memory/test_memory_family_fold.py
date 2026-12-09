@@ -14,7 +14,7 @@ memory-first gate.
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -30,6 +30,9 @@ from tests.skills.fold_contract_support import (
 from tests.skills.fold_contract_support import (
     REPO_ROOT as _ROOT,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _TEMPLATE = _ROOT / "templates" / "skills" / "memory.SKILL.md.tmpl"
 _REFERENCES = _ROOT / "src" / "claude" / "skills" / "memory" / "references"
