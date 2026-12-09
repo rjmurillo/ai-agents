@@ -15,7 +15,7 @@ This is the second attempt. The first attempt folded all three skills into `rese
 - Models: `claude-sonnet-5-5`, `claude-opus-5-5`. Every row's `served` equals the requested model. Error rows: 0 of 232.
 - Caps: host default, and `--char-budget 80000`.
 - Runs: each query runs once per arm in each of 4 cells (2 models by 2 caps), so a query contributes 4 runs per arm to a pooled count.
-- Pass rule: pre-registered in [`prereg.md`](context-fold-routing-2026-12-08/prereg.md) before any after-arm run. In each folded pool, after >= before minus floor(runs / 12): at most 2 runs below in the 24-run first set, at most 3 below in the 40-run held-out set. Controls do not gate. One tuning round allowed.
+- Pass rule: pre-registered in [`prereg.md`](context-fold-routing-2026-12-08/prereg.md) before any after-arm run. Git cannot show the order, because `prereg.md` was committed with the rows; its scratch copy was written at 19:55 local time and the first row file at 19:57. In each folded pool, after >= before minus floor(runs / 12): at most 2 runs below in the 24-run first set, at most 3 below in the 40-run held-out set. Controls do not gate. One tuning round allowed.
 - Queries:
   - First set ([`queries.json`](context-fold-routing-2026-12-08/queries.json), 19): the 6 `context-gather` and `context-hub-setup` rows of `evals/skill-description-routing/queries.json`, retargeted to `research`; 3 own `research` rows; 3 `context-optimizer` rows, kept targeted at `context-optimizer` as controls; 7 neighbor controls (`skillforge`, `prompt-engineer`, `memory-search`, `skillopt`, `using-serena-symbols`).
   - Held-out ([`held-out/queries.json`](context-fold-routing-2026-12-08/held-out/queries.json), 10): five gather and five hub-setup queries from an independent writer. A separate sonnet subagent saw only the two pre-fold descriptions, never the new `research` description, and wrote the queries. Its raw output is [`held-out/writer-raw.json`](context-fold-routing-2026-12-08/held-out/writer-raw.json); every query text matches it.
@@ -35,7 +35,9 @@ This is the second attempt. The first attempt folded all three skills into `rese
 
 Both folded pools pass: the first set is 0 runs below baseline (limit 2), and the held-out set is 2 runs above (limit 3 below).
 
-The only held-out miss is `research:held-gather-3` ("Research first, no code yet."). It made no `Skill` call in all 4 before runs and in the 2 opus after runs; the 2 sonnet after runs picked `research`.
+The first set's 6 folded queries were also in the first attempt and were exposed to its 3 tuning rounds; the current `research` description is the last tuned text minus the optimizer clauses. The held-out pool, written by an independent writer, is the clean signal.
+
+The only held-out miss is `research:held-gather-3` ("Research first, no code yet."), and the whole +2 comes from it; its text contains the word "Research". It made no `Skill` call in all 4 before runs and in the 2 opus after runs; the 2 sonnet after runs picked `research`.
 
 ## Controls and own queries
 
