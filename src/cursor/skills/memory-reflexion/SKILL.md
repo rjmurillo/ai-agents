@@ -1,7 +1,7 @@
 ---
 name: memory-reflexion
 version: 0.2.0
-description: "Tier 2 episode extraction. Use if you say `extract episode from session`, `record session`, or `re-extract episode`. Do NOT use for lookups (use memory-search), citations (memory), lessons (retrospective)."
+description: "Tier 2 episode extraction. Use if you say `extract episode from session`, `record session`, or `re-extract episode`. Not for lookups (use memory-search), citations (memory), lessons (retrospective)."
 license: Apache-2.0
 metadata:
   adr: ADR-038, ADR-063, ADR-089, ADR-103, ADR-106
