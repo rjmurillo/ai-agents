@@ -15,41 +15,26 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from tests.require_support import require
-from tests.skills.fold_contract_support import frontmatter_description, read_text
+from tests.require_support import require as _verify
+from tests.skills.fold_contract_support import (
+    DESCRIPTION_CAP as _DESCRIPTION_CAP,
+)
+from tests.skills.fold_contract_support import (
+    RENDERED_SKILL_ROOTS,
+    frontmatter_description,
+    read_text,
+)
+from tests.skills.fold_contract_support import (
+    REPO_ROOT as _ROOT,
+)
 
-# Any value a test checks.
-_Value = Any
-
-
-def _verify(condition: _Value, message: str = "requirement failed") -> None:
-    """Fail the test with message unless condition is truthy.
-
-    Args:
-        condition: The value that must be truthy.
-        message: The failure text.
-    """
-    require(condition, message)
-
-
-_ROOT = Path(__file__).resolve().parents[3]
-_DESCRIPTION_CAP = 200
 _TEMPLATE = _ROOT / "templates" / "skills" / "memory.SKILL.md.tmpl"
 _REFERENCES = _ROOT / "src" / "claude" / "skills" / "memory" / "references"
 _RETIRED = ("memory-gate", "memory-search", "memory-maintenance", "memory-reflexion")
-_RENDERED_ROOTS = [
-    _ROOT / ".claude" / "skills",
-    _ROOT / "src" / "claude" / "skills",
-    _ROOT / "src" / "codex" / "skills",
-    _ROOT / "src" / "copilot-cli" / "skills",
-    _ROOT / "src" / "cursor" / "skills",
-    _ROOT / "src" / "muse" / "skills",
-    _ROOT / "src" / "hermes" / "project-toolkit-knowledge" / "skills",
-]
+_RENDERED_ROOTS = list(RENDERED_SKILL_ROOTS)
 _RETIRED_ROOTS = [*_RENDERED_ROOTS, _ROOT / ".agents" / "skills"]
 # Operation reference, then the script it must run, then concepts it must carry.
 _OPERATIONS = {

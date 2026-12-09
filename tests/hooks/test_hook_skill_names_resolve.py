@@ -35,16 +35,36 @@ _RETIRED = ("memory-gate", "memory-search", "memory-maintenance", "memory-reflex
 
 
 def skill_refs(text: str) -> list[str]:
-    """Return each skill name the text names as "`<name>` skill"."""
+    """Find each skill name the text names as "`<name>` skill".
+
+    Args:
+        text: The hook source text.
+
+    Returns:
+        The skill names, in order of appearance.
+    """
     return _SKILL_REF.findall(text)
 
 
 def missing_skills(names: list[str], skill_trees: tuple[Path, ...]) -> list[str]:
-    """Return the names that no skill tree holds a SKILL.md for."""
+    """Find the names that no skill tree holds a SKILL.md for.
+
+    Args:
+        names: The skill names to look up.
+        skill_trees: The skill roots to search.
+
+    Returns:
+        The names with no SKILL.md in any tree.
+    """
     return [n for n in names if not any((t / n / "SKILL.md").is_file() for t in skill_trees)]
 
 
 def _hook_files() -> list[Path]:
+    """List the hook source files in every hook tree.
+
+    Returns:
+        The files, sorted within each tree.
+    """
     files: list[Path] = []
     for tree in _HOOK_TREES:
         if not tree.is_dir():
@@ -54,6 +74,11 @@ def _hook_files() -> list[Path]:
 
 
 def _refs_by_file() -> dict[str, list[str]]:
+    """Map each hook file that names a skill to the names it uses.
+
+    Returns:
+        Repo-relative path to skill names.
+    """
     found: dict[str, list[str]] = {}
     for path in _hook_files():
         refs = skill_refs(path.read_text(encoding="utf-8", errors="replace"))
@@ -77,7 +102,8 @@ def test_hooks_name_at_least_one_skill() -> None:
     """Guard against a vacuous pass: the context loader names `memory`."""
     found = _refs_by_file()
     loader = "templates/hooks/SessionStart/invoke_context_loader.py"
-    assert "memory" in found.get(loader, []), found
+    assert loader in found, found
+    assert "memory" in found[loader], found
 
 
 @pytest.mark.parametrize("rel", sorted(_refs_by_file()))

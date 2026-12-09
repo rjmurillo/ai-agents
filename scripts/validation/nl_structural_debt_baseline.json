@@ -5,7 +5,6 @@
     "templates/rules/knowledge-persistence.md": 5
   },
   "duplicate_blocks": {
-    ".claude/skills/adr-review/references/issue-resolution.md|.claude/skills/memory/references/agent-integration.md": 1,
     ".claude/skills/adr-review/references/issue-resolution.md|.claude/skills/pr-comment-responder/references/workflow.md": 1,
     ".claude/skills/adr-review/references/issue-resolution.md|.claude/skills/retrospective/references/diagnosis-and-actions.md": 1,
     ".claude/skills/analyze/references/reliability-observability-pillars.md|.claude/skills/observability/references/three-pillars-reference.md": 1,
@@ -18,8 +17,6 @@
     ".claude/skills/autoplan/references/writing-style-and-confusion-protocol.md|templates/skills/partials/writing-style.mustache": 2,
     ".claude/skills/github/references/examples.md|.claude/skills/github/references/patterns.md": 1,
     ".claude/skills/github/references/transport-routing.md|templates/skills/github.SKILL.md.tmpl": 2,
-    ".claude/skills/memory/references/agent-integration.md|.claude/skills/pr-comment-responder/references/workflow.md": 1,
-    ".claude/skills/memory/references/agent-integration.md|.claude/skills/retrospective/references/diagnosis-and-actions.md": 1,
     ".claude/skills/planner/references/strategy-ooda-loop.md|.claude/skills/pre-mortem/references/strategy-ooda-loop.md": 4,
     ".claude/skills/pr-comment-responder/references/workflow.md|.claude/skills/retrospective/references/diagnosis-and-actions.md": 1,
     ".claude/skills/review/references/agent-safety.md|.claude/skills/review/references/analyst.md": 32,
