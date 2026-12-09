@@ -156,7 +156,7 @@ GitHub URL detected in user input
 | `/pull/{n}/checks` | `get_pr_checks.py` | `--pull-request {n} --owner {o} --repo {r}` |
 | `/issues/{n}` | `get_issue_context.py` | `--issue {n} --owner {o} --repo {r}` |
 
-**Script location**: `scripts/` in the `github` skill (`pr/`, `issue/`, `url/`)
+**Script location**: the `pr`, `issue`, and `url` script folders of the `github` skill
 
 ### Fallback: Raw gh Commands
 
