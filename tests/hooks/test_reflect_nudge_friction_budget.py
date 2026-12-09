@@ -24,6 +24,11 @@ from tests.hooks.friction_nudge_support import (
 from tests.hooks.reflect_nudge_support import HOOK_PATH, REPO_ROOT, human, nudge
 from tests.require_support import require, require_equal
 
+# The correction nudge and the friction nudge both name /retrospective; these
+# substrings tell the two messages apart.
+REFLECT = "/retrospective reflect"
+RETRO = "/retrospective to review"
+
 RENDERED_HOOK = REPO_ROOT / ".claude" / "hooks" / "Stop" / "invoke_reflect_nudge.py"
 
 
@@ -56,10 +61,10 @@ class TestTimeBudget:
         code, out, err = run_env(both, tmp_path / "state", clock=clock)
         require_equal(code, 0)
         require(
-            "/reflect" in json.loads(out)["systemMessage"],
-            "'/reflect' in json.loads(out)['systemMessage']",
+            REFLECT in json.loads(out)["systemMessage"],
+            "REFLECT in json.loads(out)['systemMessage']",
         )
-        require("/retrospective" not in out, "'/retrospective' not in out")
+        require(RETRO not in out, "RETRO not in out")
         require_equal(len(err.strip().splitlines()), 1)
         require(
             "time budget" in err and "friction skipped" in err,
@@ -81,8 +86,8 @@ class TestTimeBudget:
     def test_within_budget_the_same_transcript_nudges(both: Path, tmp_path: Path) -> None:
         _, out, err = run_env(both, tmp_path / "state")
         require(
-            "/retrospective" in out and "budget" not in err,
-            "'/retrospective' in out and 'budget' not in err",
+            RETRO in out and "budget" not in err,
+            "RETRO in out and 'budget' not in err",
         )
 
 
@@ -100,9 +105,7 @@ class TestByteBudget:
 
         monkeypatch.setattr(nudge, "open_transcript", open_then_shrink)
         code, out, err = run_env(both, tmp_path / "state")
-        require(
-            code == 0 and "/retrospective" not in out, "code == 0 and '/retrospective' not in out"
-        )
+        require(code == 0 and RETRO not in out, "code == 0 and RETRO not in out")
         require(
             "bytes budget" in err and "friction skipped" in err,
             "'bytes budget' in err and 'friction skipped' in err",
@@ -129,8 +132,8 @@ class TestEventCap:
         total = 1 + len(friction_records(6))
         _, out, err = run_env(both, tmp_path / "state")
         require(
-            "/retrospective" not in out and "/reflect" in out,
-            "'/retrospective' not in out and '/reflect' in out",
+            RETRO not in out and REFLECT in out,
+            "RETRO not in out and REFLECT in out",
         )
         require(
             f"{total - 5} records over event cap" in err,
@@ -150,8 +153,8 @@ class TestEventCap:
         )
         _, out, err = run_env(path, tmp_path / "state")
         require(
-            "3 skipped lines" in err and "/retrospective" in out,
-            "'3 skipped lines' in err and '/retrospective' in out",
+            "3 skipped lines" in err and RETRO in out,
+            "'3 skipped lines' in err and RETRO in out",
         )
 
     @staticmethod
@@ -171,8 +174,8 @@ class TestFailOpen:
         monkeypatch.setattr(nudge, "failure_classifier", None)
         code, out, err = run_env(both, tmp_path / "state")
         require(
-            code == 0 and "/reflect" in out and "/retrospective" not in out,
-            "code == 0 and '/reflect' in out and ('/retrospective' not in out)",
+            code == 0 and REFLECT in out and RETRO not in out,
+            "code == 0 and REFLECT in out and (RETRO not in out)",
         )
         require("classifier unavailable" in err, "'classifier unavailable' in err")
 
@@ -194,8 +197,8 @@ class TestFailOpen:
         monkeypatch.setattr(nudge, "failure_classifier", None)
         code, out, err = run_env(both, tmp_path / "s1", {THRESHOLD_ENV: raw})
         require(
-            code == 0 and "/reflect" in out and "/retrospective" not in out,
-            "code == 0 and '/reflect' in out and ('/retrospective' not in out)",
+            code == 0 and REFLECT in out and RETRO not in out,
+            "code == 0 and REFLECT in out and (RETRO not in out)",
         )
         require("classifier unavailable" in err, "'classifier unavailable' in err")
 
@@ -220,8 +223,8 @@ class TestFailOpen:
         monkeypatch.setattr(nudge.failure_classifier, broken, boom)
         code, out, err = run_env(both, tmp_path / "state")
         require(
-            code == 0 and "/reflect" in out and "/retrospective" not in out,
-            "code == 0 and '/reflect' in out and ('/retrospective' not in out)",
+            code == 0 and REFLECT in out and RETRO not in out,
+            "code == 0 and REFLECT in out and (RETRO not in out)",
         )
         require("friction skipped" in err, "'friction skipped' in err")
 
@@ -248,7 +251,7 @@ class TestFailOpen:
             "friction skipped: classifier error" in captured.err,
             "'friction skipped: classifier error' in captured.err",
         )
-        require("/reflect" in captured.out, "'/reflect' in captured.out")
+        require(REFLECT in captured.out, "REFLECT in captured.out")
 
     @staticmethod
     def test_single_definition_the_hook_holds_no_copy() -> None:
@@ -298,6 +301,6 @@ class TestExitAndNoDecision:
         require_equal(done.returncode, 0)
         require_equal(set(doc), {"systemMessage"})
         require(
-            "/retrospective" in doc["systemMessage"] and "/reflect" in doc["systemMessage"],
-            "'/retrospective' in doc['systemMessage'] and '/reflect' in doc['systemMessage']",
+            RETRO in doc["systemMessage"] and REFLECT in doc["systemMessage"],
+            "RETRO in doc['systemMessage'] and REFLECT in doc['systemMessage']",
         )
