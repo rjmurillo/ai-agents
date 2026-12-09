@@ -20,7 +20,7 @@ One skill for the tiered memory system. It runs the BLOCKING memory-first gate b
 This skill has no short slash command, so the agent usually loads it for you. In Claude Code you can still type `/project-toolkit:memory`. The agent loads it when your request matches. To ask for it by name, say:
 
 ```text
-Use the memory skill to find what we recorded about the retry policy.
+Use the memory skill to run the memory-first gate before I change the retry policy.
 ```
 
 The skill picks an operation with its decision tree and reads that operation's reference. When you are unsure, it starts with a Tier 1 search through `memory-search`.
