@@ -63,8 +63,6 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`context-gather`](context-gather.md) | match | Collect memory, library docs, and web sources before you plan |
-| [`context-hub-setup`](context-hub-setup.md) | `/context-hub-setup` | Check that the Serena and Context7 plugins are installed |
 | [`memory`](memory.md) | match | Gate a change on memory, save facts, record episodes, check health, consolidate, cite, or mark obsolete |
 | [`memory-search`](memory-search.md) | match | Search project memory with a token budget |
 | [`retrospective`](retrospective.md) | `/retrospective` | Run a structured retrospective, capture one lesson (reflect mode), or save a recovery point (checkpoint mode) |
@@ -133,7 +131,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`dx-review`](dx-review.md) | `/dx-review` | Audit developer experience: onboarding, setup, and first run |
 | [`orphan-ref-validator`](orphan-ref-validator.md) | match | Find specs and plans that name skills or scripts that do not exist |
-| [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project |
+| [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project; gather context, check Serena and Context7 setup |
 | [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in one stylebook; write API guides with tested examples; check docs against code; scaffold README and architecture docs; check your own prose for AI tells; repair broken Markdown fences |
 
 ## Skill and agent authoring
