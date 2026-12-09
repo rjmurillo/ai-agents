@@ -102,9 +102,9 @@ Mechanical or deterministic skills. Agent-vs-baseline does not measure their cor
 | observability | Queries JSONL event logs and collects agent metrics from git history. |
 | pipeline-validator | Discovers/triggers/monitors ADO pipelines. |
 | security-detection | File-path classification. |
+| security-scan | Regex scan for CWE-78. |
 | session-end | Validates session logs. |
 | session-init | Creates JSON logs from auto-derived state. |
-| security-scan | Regex scan for CWE-78. |
 | steering-matcher | Glob-pattern matcher. |
 | stuck-detection | Topic-signature similarity check. |
 | taste-lints | Lints with remediation. |

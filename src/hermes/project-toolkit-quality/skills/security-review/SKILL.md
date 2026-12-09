@@ -11,11 +11,9 @@ license: Apache-2.0
 source of this content, which the canonical-source-mirror rule requires.
 The path is upstream-only provenance, not a runtime dependency. -->
 
-This skill carries the same security-review knowledge the `security` agent
-carries in its subagent system prompt, delivered instead as content read into
-the parent's context and reasoned over inline. It is the `skill` form-factor
-counterpart in the agent-vs-skill eval (follow-on to ADR-058): same domain
-content, one model call instead of a parent-to-subagent dispatch.
+This skill carries the `security` agent's review knowledge into the parent's
+context. It is the `skill` form-factor counterpart in the agent-vs-skill eval
+(follow-on to ADR-058): one model call, no subagent dispatch.
 
 Canonical source: `templates/agents/security.shared.md`. The agent template is
 the system of record for security-review behavior. This skill projects its core
@@ -62,10 +60,12 @@ defense. Every security-sensitive change gets reviewed before it ships.
 
 Folded rule: before you edit a workflow, a lefthook config, a secrets or .env file, or an Auth directory, read [security](references/rule-security.md).
 
-## Scripts
+## Scripts and Modes
 
-- STRIDE threat model: [threat-modeling.md](references/threat-modeling.md)
-- CodeQL scan to SARIF: [codeql-scan.md](references/codeql-scan.md)
+Rationale: ADR-131 Decision 2 folds two modes into this skill. For a system
+threat model (STRIDE), read [threat-modeling.md](references/threat-modeling.md)
+first. For a CodeQL scan to SARIF, read [codeql-scan.md](references/codeql-scan.md)
+first. Otherwise, run the diff review below.
 
 ## Process
 

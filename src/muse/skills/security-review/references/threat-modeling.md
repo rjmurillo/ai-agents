@@ -325,7 +325,7 @@ Threat models are living documents. Update when:
 
 ### Threat Model Document
 
-Use the template at: `templates/threat-model-template.md`
+Use the template at `templates/threat-model-template.md` (relative to the skill root, not to this reference)
 
 ### Threat Entry
 
@@ -386,7 +386,7 @@ mcp__serena__write_memory(
 )
 ```
 
-Before any Serena memory write, follow "Serena memory writes: check the checkout first" in this skill's `SKILL.md`. See `universal.md` MUST NOT 11.
+In a linked git worktree, do not call the Serena memory mutation tools: Serena writes to the checkout active at server start, so the edit lands in another checkout. Follow "Serena memory writes: check the checkout first" in this skill's `SKILL.md` (`universal.md` MUST NOT 11).
 
 ---
 

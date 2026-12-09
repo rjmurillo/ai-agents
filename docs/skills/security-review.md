@@ -50,7 +50,7 @@ If the shown diff lets you answer the threat-model questions, the verdict is `ID
 The other modes return their own output:
 
 - Threat model: a threat matrix, a mitigation roadmap, and a validated threat model document from the template `templates/threat-model-template.md`. The scripts exit 0 on success, 1 on failure, 10 when validation finds a missing element.
-- CodeQL scan: SARIF results from the delegate scripts under `.codeql/scripts/` in the consumer repository, with database caching. Exit 0 on success, 1 on findings in CI mode, 3 when the scan failed.
+- CodeQL scan: SARIF results from the delegate scripts under `.codeql/scripts/` in the consumer repository, with database caching. Exit 0 on success (or when `.codeql/` is missing without `--ci`), 1 on findings in CI mode, 2 on invalid configuration (or `.codeql/` missing with `--ci`), 3 when the scan failed.
 
 ## Advanced use
 

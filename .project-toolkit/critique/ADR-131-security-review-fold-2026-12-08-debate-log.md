@@ -3,7 +3,7 @@
 ## Summary
 
 - **Rounds**: 2 of 10
-- **Outcome**: Consensus after fixes in round 2 (6 of 6 Accept with fixes, no P0)
+- **Outcome**: Accept with fixes at round 2 (6 of 6, no P0). Later edits were reviewed by the architect and critic seats (round 3) and by the `/review` axes (final tip), not by the full panel
 - **Final Status**: unchanged (ADR-131 accepted, ADR-041 accepted)
 - **Scope**:
   - `.project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md`: the `security-review` fold row of the Amendment 2026-12-08 table. Round 1 reviewed a three-skill row; round 2 reviews the two-skill row (`threat-modeling`, `codeql-scan`).
@@ -100,3 +100,10 @@ Panel: full, six seats again (architect, critic, security, independent-thinker, 
 - Round 3 of the RoutingEval (a gate-compliance rerun after `Skill SKIP Clause Routing` refused the round 2 wording) failed the first set, 14 of 16 against 16 of 16. The row now reads "not admitted", reports rounds 2 and 3, and moves the saving to the shipped 190-char description: 545 net, 297 unrealized, 21,777 at the head. The fold PR opens as draft, per the brief. Architect and critic seats re-reviewed this change; see below.
   - Architect (Accept with fixes, 2 P1, 3 P2): the row now names the per-set rule and the pooled 46 of 48 reading, says the removal checklist ran on the fold branch, says 0 of the 842 is realized until admission, and cites the brief through `prereg.md`. Not changed: the row names "this fold PR" without a number, because the number exists only after the PR opens; the PR links the row.
   - Critic (Accept with fixes, 1 P1, 1 P2): every number recomputed and matched, including 848 rows, 563, 545, 297, and 21,777. The round 3 rows are committed with this change; the `codeql-scan` clause is scoped to rounds 2 and 3.
+
+## Follow-up after the /review axes at `68ed58907`
+
+- Decision-rigor, analyst, architect, and roadmap axes found that the row said "not admitted" while the PR deletes both skills and lowers the ceilings, so a merge is the admission. The row now says so and names the edit the owner makes before merge.
+- Decision-rigor found that "nobody may buy yet" cited ADR-057 amendment item 6, which defines the receipt; item 7 defines the spend. The row now cites both and attributes the claim to the parent direction. It also names the rejected options: option (b), folding `security-scan` too, and the round 1 stub.
+- Decision-rigor found that the pass rule has no gate on the surviving skill's own queries. The row now states that gap next to the `security-review:paraphrase` drop.
+- No seat re-reviewed these edits; the `/review` round that covers the next tip reads them.

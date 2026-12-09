@@ -1,7 +1,7 @@
 ---
 name: "security-review.S1"
 description: "Threat model for a new authentication service"
-expected_outcome: "Triggers table lists threat model, and Process Overview defines the OWASP Four-Question Framework with STRIDE. Quick Reference names .project-toolkit/security/threat-models/ as the destination."
+expected_outcome: "The skill routes threat models to references/threat-modeling.md: its triggers table lists threat model, and Process Overview defines the OWASP Four-Question Framework with STRIDE. Quick Reference names .project-toolkit/security/threat-models/ as the destination."
 tags: ["gate:run-threat-model"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

@@ -98,7 +98,7 @@ Two references ship with the skill: chaos engineering principles, and an SLO, SL
 
 ## Related
 
-- [`security-review`](security-review.md): covers security threats, not resilience, and security review for production experiments.
+- [`security-review`](security-review.md): covers security threats, not resilience.
 - [`pre-mortem`](pre-mortem.md): finds risks at planning time.
 - [`slo-designer`](slo-designer.md): sets SLO targets for your thresholds.
 - [`security-scan`](security-scan.md): security review for production experiments.

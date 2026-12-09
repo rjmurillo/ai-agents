@@ -83,7 +83,7 @@ def test_template_is_absent(retired: str) -> None:
     _verify(not path.exists(), f"{path.relative_to(_ROOT)} still exists")
 
 
-def test_body_mode_table_points_at_each_reference() -> None:
+def test_skill_body_links_each_mode_reference() -> None:
     body = read_text(_TEMPLATE)
     for reference in ("threat-modeling.md", "codeql-scan.md"):
         link = f"[{reference}](references/{reference})"

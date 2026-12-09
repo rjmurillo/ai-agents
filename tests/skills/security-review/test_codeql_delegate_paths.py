@@ -41,7 +41,7 @@ WRAPPER_RELATIVE_PATHS = (".claude/skills/security-review/scripts/codeql/invoke_
 
 CODEQL_SCRIPTS_DIR = PROJECT_ROOT / ".codeql" / "scripts"
 
-# The documented entry point. SKILL.md, line 19:
+# The documented entry point, from references/codeql-scan.md:
 #   python3 .claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py --operation full
 wrapper = import_skill_script(WRAPPER_RELATIVE_PATHS[0], module_name="codeql_wrapper")
 

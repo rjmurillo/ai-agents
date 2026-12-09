@@ -5,6 +5,7 @@
 - **Scope**: branch `refactor/fold-security-into-security-review` at `bd434b8ce` plus the uncommitted ADR edits, diff against merge base `d562b4799` (116 `diff --git` entries). The generated mirror trees and the eval row data are left out of the diff; the agent read the mirror trees in the working tree. Later commits fix LOW-002 (`fc4677a9d`, then `7c3ccdcf1`), change the `security-review` description to a well-formed SKIP route, merge origin/main `e38367164`, and change eval rows, the report, ADR text, this record, and test files; the `/review` security axis of the merge marker covers the final tip.
 - **Change reviewed**: `threat-modeling` and `codeql-scan` fold into `security-review`. `security-scan` stays its own skill because the eval-gated `security` agent reads `skills/security-scan/references/`. Its references, scripts, and every agent file are unchanged from main; only its `SKILL.md` cross-references are repointed from the two folded names to `security-review`.
 - **Verdict**: PASS WITH FINDINGS. Critical 0, High 0, Medium 0, Low 3: LOW-001 and LOW-002 fixed in this PR, LOW-003 open.
+- **Final-tip review**: the `/review` security axis (the `security` agent, model `claude-opus-5-5`, full diff) reviewed `68ed58907`: PASS, Critical 0, High 0, Medium 0, Low 3. Its lows: LOW-003 below; an inferred gap that predates this PR (a retargeted `.claude/skills/security-review` symlink is not a guarded name, CWE-59, the same as the old `codeql-scan` link); and the stale Hermes table, re-run below. The commit after `68ed58907` changes only the `security-review` body prose, docs, tests, eval rationales, and this record.
 - **Replaces**: the first record of 2026-12-08, which reviewed a three-skill fold at merge base `efdcb043f`. That fold no longer exists, so that verdict and its findings are void.
 
 ## Checks that passed
@@ -18,7 +19,7 @@
 
 ## Hermes guard
 
-Pinned hermes-agent `63d0b94120027d487c9a5235b9ec64b696af1b26` (`hermesCommit`), `scan_plugin(Path(p), source="local")`, run at `fc4677a9d`:
+Pinned hermes-agent `63d0b94120027d487c9a5235b9ec64b696af1b26` (`hermesCommit`), `scan_plugin(Path(p), source="local")`, run at `fc4677a9d` and again on the tree of the commit after `68ed58907`, with the same result both times:
 
 | Target | Verdict | Findings |
 |---|---|---|

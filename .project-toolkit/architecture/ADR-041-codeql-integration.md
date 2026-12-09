@@ -93,7 +93,7 @@ produced a `CLEAN` or findings result. Source 1 stays.
 
 ## Amendment 2026-12-08: CodeQL wrapper moves into security-review
 
-ADR-131 folds the `codeql-scan` skill into `security-review`. The wrapper `invoke_codeql_scan.py` moves to `skills/security-review/scripts/codeql/`, and the scanner-input guard (`GUARDED_SCRIPT_DIR` in the `review` skill's `codeql_scanner_guard.py`) guards that directory.
+ADR-131 folds the `codeql-scan` skill into `security-review`. The CodeQL wrapper script moves to `skills/security-review/scripts/codeql/`, and the scanner-input guard (`GUARDED_SCRIPT_DIR` in the `review` skill's `codeql_scanner_guard.py`) guards that directory.
 
 The guard matches the path segments `skills/security-review/scripts/codeql` under any parent directory, case-insensitively, including the directory entry itself. So every shipped copy of the skill is guarded, and a future file under `codeql/` is guarded too. The rest of `scripts/`, the STRIDE scripts that came from `threat-modeling`, stays unguarded, as it was under `threat-modeling`.
 
