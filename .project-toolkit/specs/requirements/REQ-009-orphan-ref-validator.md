@@ -47,7 +47,8 @@ Original wedge: skill detecting skill-name orphan refs in plugin manifest + skil
 
 ### Q5 Observation
 
-"Failure modes this skill prevents (all 5 surfaced on the source PR `feat/skill-eval-triage`)" -- issue #1939 body table. 5 distinct classes documented with file:line evidence (`tests/evals/skills/triage-prompts.json`, `.project-toolkit/specs/requirements/REQ-006-...:35`, `.project-toolkit/architecture/ADR-040:119`, `.claude/.claude-plugin/plugin.json:3`, `.claude/skills/technical-writing/references/doc-accuracy.md:7`). PR #1942 review-thread record cites these as direct cause of fix-loop iteration.
+<!-- citation-freshness: ignore -- quoted evidence list from issue #1939; the paths name files as they stood then, and doc-accuracy later folded into technical-writing -->
+"Failure modes this skill prevents (all 5 surfaced on the source PR `feat/skill-eval-triage`)" -- issue #1939 body table. 5 distinct classes documented with file:line evidence (`tests/evals/skills/triage-prompts.json`, `.project-toolkit/specs/requirements/REQ-006-...:35`, `.project-toolkit/architecture/ADR-040:119`, `.claude/.claude-plugin/plugin.json:3`, `.claude/skills/doc-accuracy/SKILL.md:7`). PR #1942 review-thread record cites these as direct cause of fix-loop iteration. <!-- orphan-ref-ignore -->
 
 ### Q6 Future-fit
 
