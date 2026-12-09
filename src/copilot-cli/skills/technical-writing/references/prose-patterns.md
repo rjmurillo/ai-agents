@@ -133,9 +133,10 @@ vary the structure, join two related facts, turn a sequence into a numbered
 list, or introduce a list or result with a colon. Never add an em dash or en
 dash.
 
-A join must not bury an action or go past four clauses. A short excerpt, a
-numbered procedure, or a passage that already mixes short and long sentences
-needs no rhythm finding. A Hemingway pass skips this check.
+A join must not bury an action or go past four clauses. A section of fewer
+than six sentences, a numbered procedure, or a passage that already mixes short
+and long sentences needs no rhythm finding. Six or more sentences is not short:
+an excerpt of that size gets the check. A Hemingway pass skips this check.
 
 ## Clusters
 
