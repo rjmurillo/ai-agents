@@ -2,7 +2,7 @@
 
 ## Goal
 
-By the end of this page you will have searched project memory, read one entry by name, and seen the Stop-hook nudge fire on a sample transcript. You will also know when to use `reflect` and when to use `retrospective`. This page is for everyone who runs agents in this repository.
+By the end of this page you will have searched project memory, read one entry by name, and seen the Stop-hook nudge fire on a sample transcript. You will also know when to use the `retrospective` skill's reflect mode and when to run a full `retrospective`. This page is for everyone who runs agents in this repository.
 
 You will know it worked when your output matches the blocks under "Check your result".
 
@@ -113,7 +113,7 @@ These skills do the work:
    Output (the first line is stdout, the second is stderr):
 
    ```text
-   {"systemMessage": "reflect-trigger: this session holds 1 correction and 2 praise or preference signal(s). You can run /reflect to review and approve what to keep."}
+   {"systemMessage": "reflect-trigger: this session holds 1 correction and 2 praise or preference signal(s). You can run /retrospective reflect to review and approve what to keep."}
    reflect-trigger: 3 lines scanned, 3 user records, 3 human turns, 1 HIGH, 2 MED, 0 skipped lines, 0 records over event cap (nudged, friction score 0 tier 0)
    ```
 
@@ -121,18 +121,18 @@ These skills do the work:
 
    A second branch watches for friction: permission denials, Stop-hook feedback, and error streaks. At a score of 10 it adds a line that points to `/retrospective` ([#7073](https://github.com/rjmurillo/ai-agents/pull/7073)). Plugin users get the same hook as an advisory Stop hook ([#7092](https://github.com/rjmurillo/ai-agents/pull/7092)). To turn the nudge off, set `AI_AGENTS_RETRO_NUDGE_THRESHOLD=off` (or `0`).
 
-5. Pick `reflect` or `retrospective`.
+5. Pick reflect mode or a full `retrospective`.
 
    | Situation | Use |
    |---|---|
-   | You corrected the agent, or praised an output. | `reflect` |
-   | You found an edge case in one skill. | `reflect` |
+   | You corrected the agent, or praised an output. | `/retrospective reflect` |
+   | You found an edge case in one skill. | `/retrospective reflect` |
    | `main` went red, or a merge was reverted. | `retrospective` |
    | You want Five Whys on a failed task. | `retrospective` |
    | The friction nudge fired. | `retrospective` |
    | You want a Markdown artifact under `.project-toolkit/retrospective/`. | `retrospective` |
 
-   `reflect` presents findings with HIGH, MED, and LOW confidence. After approval, it saves observations in the project memory scope.
+   Reflect mode presents findings with HIGH, MED, and LOW confidence. After approval, it saves observations in the project memory scope.
 
    `retrospective` is large. It gathers evidence from git, runs root-cause analysis, and scores each learning for atomicity. It writes one artifact. Learnings at or above 70 percent atomicity go to Serena memory.
 
@@ -150,7 +150,7 @@ These skills do the work:
                                [--fill FILL] [--output OUTPUT]
    ```
 
-   Write to Serena only from the checkout where Serena started. A linked worktree must not call `write_memory`. The `reflect` skill states the rule.
+   Write to Serena only from the checkout where Serena started. A linked worktree must not call `write_memory`. The `retrospective` skill's reflect mode states the rule.
 
 ## Check your result
 
@@ -179,5 +179,5 @@ This page relies on these sources. Read them for the full detail:
 - [ADR-106](../../.project-toolkit/architecture/ADR-106-serena-only-memory-architecture.md): the Serena-only decision.
 - [Memory README](../../.serena/memories/README.md): directory layout, index format, and size limits.
 - [memory-search](../../src/claude/skills/memory-search/SKILL.md), [memory-gate](../../src/claude/skills/memory-gate/SKILL.md), and [memory](../../src/claude/skills/memory/SKILL.md) (which carries the consolidation reference): the memory skills.
-- [reflect](../../src/claude/skills/reflect/SKILL.md) and [retrospective](../../src/claude/skills/retrospective/SKILL.md): the two learning skills.
+- [reflect mode](../../src/claude/skills/retrospective/references/reflect.md) and [retrospective](../../src/claude/skills/retrospective/SKILL.md): the learning modes of one skill.
 - [invoke_reflect_nudge.py](../../.claude/hooks/Stop/invoke_reflect_nudge.py): the nudge, with its exit-code contract and patterns.

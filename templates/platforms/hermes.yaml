@@ -65,12 +65,12 @@ artifacts:
         description: "Project Toolkit skills for memory, context, decisions, requirements, strategy, and documentation."
         skills:
           [adr-generator, autoplan, avoiding-manufactured-work,
-           business-strategy, buy-vs-build-framework, checkpoint, chestertons-fence,
+           business-strategy, buy-vs-build-framework, chestertons-fence,
            codebase-documenter, context-gather, context-hub-setup,
            decision-critic, decision-question, domain-design,
            evidence-provenance, memory,
            panning-for-gold, pre-mortem, programming-advisor, prompt-engineer,
-           reflect, retrospective,
+           retrospective,
            software-engineering-library, spec, using-serena-symbols,
            work-operating-model]
       authoring:

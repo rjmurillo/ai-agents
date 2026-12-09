@@ -4,7 +4,7 @@ The `retrospective` agent turns what happened in a task or session into learning
 
 ## When to use it
 
-- A `reflect` pass produced a high-confidence finding.
+- A reflect pass (`/retrospective reflect`) produced a high-confidence finding.
 - `main` went red.
 - A merge was reverted or force-fixed.
 - You corrected the agent's work explicitly.
@@ -16,7 +16,7 @@ There is no calendar entry and no every-session run.
 
 - You want the learnings written to the skill store: use the [`memory`](../skills/memory.md) skill instead. This agent returns batches for it.
 - You want the retrospective as a skill workflow: use the [`retrospective`](../skills/retrospective.md) skill instead.
-- You want a quick reflection on a session: use the [`reflect`](../skills/reflect.md) skill instead.
+- You want a quick reflection on a session: use the [`retrospective`](../skills/retrospective.md) skill's reflect mode instead.
 
 ## Quick start
 
@@ -106,7 +106,7 @@ retrospective: analyze why main went red after PR 123, build the execution trace
 ## Related
 
 - [`retrospective`](../skills/retrospective.md): the skill that holds the references.
-- [`reflect`](../skills/reflect.md): a lighter reflection pass.
+- The [`retrospective`](../skills/retrospective.md) skill's reflect mode: a lighter reflection pass.
 - [`memory`](../skills/memory.md): persists the learnings.
 - [`prose-self-check`](../skills/prose-self-check.md): audits the prose.
 - Source template: [`retrospective.shared.md`](../../templates/agents/retrospective.shared.md)

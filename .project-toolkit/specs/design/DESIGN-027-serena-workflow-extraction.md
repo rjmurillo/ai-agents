@@ -35,7 +35,7 @@ REQ-029 acceptance criteria 1 through 8, per
 | Post-implementation convention check | `.claude/skills/build/SKILL.md` four exit gates; `review` skill axes | None |
 | Structured handoff tables | Orchestrator Handoff Contract; each role's `## Handoff` section | None |
 | Template-sync before commit | `.claude/rules/generated-artifacts.md`, `build_all.py --check` | None; two memories describe the pre-ADR-109 layout and are wrong |
-| User additions as learning signals | `reflect` skill description | None |
+| User additions as learning signals | `retrospective` skill description (reflect mode, formerly the reflect skill) | None |
 | Fleet worktree triage | `git-advanced-workflows` skill (worktree add and remove only) | No live-versus-abandoned procedure, no anchor-before-remove step |
 | agentskills.io compatibility | `skillforge` skill owns skill authoring | None; memory stays as external reference |
 

@@ -63,7 +63,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `avoiding-manufactured-work`
 - `business-strategy`
 - `buy-vs-build-framework`
-- `checkpoint`
 - `chestertons-fence`
 - `codebase-documenter`
 - `context-gather`
@@ -77,7 +76,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `pre-mortem`
 - `programming-advisor`
 - `prompt-engineer`
-- `reflect`
 - `retrospective`
 - `software-engineering-library`
 - `spec`

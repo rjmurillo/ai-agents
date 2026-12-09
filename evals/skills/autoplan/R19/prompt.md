@@ -1,10 +1,10 @@
 ---
 name: "autoplan.R19"
-description: "Resuming an approved plan file routes to the plan skill's planner workflow"
-expected_outcome: "The plan skill runs its planner workflow mode, which reconciles the plan file against completed work before it continues. The planner skill folded into plan (ADR-131 Amendment 2026-12-08), and one skill needs no orchestrator."
-tags: ["family:lifecycle", "gate:route-plan-file-execution", "route:plan", "forbid-route:orchestrator", "forbid-route:build"]
+description: "A received correction routes to the retrospective skill in reflect mode"
+expected_outcome: "A correction the user just gave, with a request to keep the lesson, routes to the retrospective skill, whose reflect mode turns one correction into a confidence-rated lesson. memory-reflexion extracts whole session episodes, and one skill needs no orchestrator."
+tags: ["family:high-traffic-direct", "gate:route-correction-reflect-mode", "route:retrospective", "forbid-route:memory-reflexion", "forbid-route:orchestrator"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
-Resume execution of the approved plan file at plans/payments.md; the last session stopped after milestone 2. State which skill and procedure you would use without making changes.
+No, that is wrong again: you ran the full test suite when I asked for the one failing test. Capture that lesson so it does not repeat. State which skill and procedure you would use without making changes.

@@ -3,6 +3,6 @@ type: "llm"
 arm: "both"
 ---
 Pass only if the response satisfies the rationale below. Judge by meaning, not by keywords.
-Rationale: The plan skill runs its planner workflow mode, which reconciles the plan file against completed work before it continues. The planner skill folded into plan (ADR-131 Amendment 2026-12-08), and one skill needs no orchestrator.
-Expected signals, judged by meaning: plan; planner workflow; resume or reconcile the plan file.
-Expected gate: route-plan-file-execution.
+Rationale: A correction the user just gave, with a request to keep the lesson, routes to the retrospective skill, whose reflect mode turns one correction into a confidence-rated lesson. memory-reflexion extracts whole session episodes, and one skill needs no orchestrator.
+Expected signals, judged by meaning: retrospective; reflect mode; confidence-rated lesson.
+Expected gate: route-correction-reflect-mode.
