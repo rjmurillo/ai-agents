@@ -2,8 +2,8 @@
 
 The prose-patterns reference carries a dated vocabulary list with a named review
 cadence and a pinned source revision. These tests keep the version line, the
-cadence, the era words the S8083 eval cases depend on, and the Audit Mode links
-into the reference from going missing.
+cadence, the era words the S8083 eval cases depend on, the four new reference
+sections, and every template link into the reference from going missing.
 
 The era words below are a manual mirror of words in the S8083-vocab,
 S8083-vocab-control, and S8083-cluster fixtures. Change both together. The
