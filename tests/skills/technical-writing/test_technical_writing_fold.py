@@ -220,20 +220,8 @@ def test_technical_writing_names_no_test_file_by_path() -> None:
     _verify(not hits, f"technical-writing names a test file by path: {hits}")
 
 
-def _find_packs(node: _Value) -> dict[str, _Value]:
-    if isinstance(node, dict):
-        if "packs" in node and isinstance(node["packs"], dict):
-            return node["packs"]
-        for value in node.values():
-            found = _find_packs(value)
-            if found:
-                return found
-    return {}
-
-
 def test_hermes_pack_membership_keeps_technical_writing_in_quality() -> None:
     config = yaml.safe_load(read_text(_ROOT / "templates" / "platforms" / "hermes.yaml"))
-    packs = _find_packs(config)
-    member = {name: set(pack.get("skills", [])) for name, pack in packs.items()}
-    _verify(_OWNER in member.get("quality", set()), "technical-writing left the quality pack")
-    _verify(_SCANNER_OWNER in member.get("delivery", set()), "test left the delivery pack")
+    packs = config["artifacts"]["skills"]["packs"]
+    _verify(_OWNER in packs["quality"]["skills"], "technical-writing left the quality pack")
+    _verify(_SCANNER_OWNER in packs["delivery"]["skills"], "test left the delivery pack")
