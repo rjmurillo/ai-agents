@@ -1,19 +1,21 @@
 # retrospective
 
-Turns a session or task into written learnings. It gathers evidence, runs Five Whys and fishbone diagnosis, scores each learning for atomicity, and writes a retrospective file.
+Turns a session or task into written learnings. It gathers evidence, runs Five Whys and fishbone diagnosis, scores each learning for atomicity, and writes a retrospective file. It also has two light modes: reflect mode captures one lesson, and checkpoint mode saves a recovery point.
 
 ## When to use it
 
-- A `reflect` pass produced a high-confidence finding.
+- A reflect pass (`/retrospective reflect`) produced a high-confidence finding.
 - `main` went red, or a merge was reverted or force-fixed.
 - You corrected the work explicitly and want root-cause analysis.
 - An unfilled auto-retro skeleton exists in `.project-toolkit/retrospective/`.
 - Trigger phrases: `run a retrospective`, `retro fill`, `list pending retros`, `extract learnings from this session`, `diagnose this failure`, `what did we learn`.
+- You corrected or praised the agent ("no", "wrong", "perfect") and want to capture one lesson: use reflect mode.
+- You want a mid-session save point: say `checkpoint this` or `save a recovery point`, or use checkpoint mode. It runs only when you ask.
 
 ## When not to use it
 
-- You want to capture one correction mid-conversation: use [`reflect`](reflect.md).
-- You want a quick save point with no analysis: use [`checkpoint`](checkpoint.md).
+- You want root-cause analysis on a single correction: reflect mode captures the lesson only. Run a full retrospective instead.
+- You want a retrospective from a checkpoint: checkpoint mode is a save point, not an analysis.
 - A session ended and nothing above fired. A calendar is not a trigger.
 
 ## Quick start
@@ -28,11 +30,24 @@ In a Claude Code session inside a checkout of this repository, drop the prefix: 
 
 The argument is the scope. A bare `/retrospective` asks you for one. Use `list` to see pending skeletons, or `fill <YYYY-MM-DD>` to fill one.
 
+Two modes skip the full analysis:
+
+```text
+/retrospective reflect
+/retrospective checkpoint before-refactor
+```
+
+Reflect mode rates each lesson HIGH, MED, or LOW and saves only what you approve. Checkpoint mode (`checkpoint [label]`) writes a timestamped, secret-redacted snapshot. It does not commit or push.
+
 ## What you get
 
 One Markdown file at `.project-toolkit/retrospective/YYYY-MM-DD-[scope].md`, matching the Learning Extraction Template. Each learning carries an atomicity score and an evidence reference. Learnings scoring at least 70 percent are persisted to Serena memory. If the memory write fails, the artifact notes it.
 
 When you fill an auto-retro skeleton, the skill overwrites the placeholders in the existing `YYYY-MM-DD-auto-retro.md` and removes the UNFILLED banner. Nothing writes new skeletons, because the Stop hook that did was deleted. Existing ones are historical but still fillable.
+
+Reflect mode gives confidence-rated lessons (HIGH, MED, LOW) after a correction, praise, or edge case. Approved lessons go to project memory. Nothing is saved before you approve.
+
+Checkpoint mode writes one snapshot file under the resolved checkpoints directory (`checkpoints/` beside the retrospective artifacts) and links it from the active session log. It redacts secrets.
 
 The skill reads evidence and writes one artifact plus memory entries. It does not open PRs or file issues. Actionable items go in the artifact's `Findings for the owner` table, and the owner decides what becomes tracked work.
 
@@ -82,8 +97,8 @@ For a large session log, distill it once with the [`context-optimizer`](context-
 ## Related
 
 - [`retrospective` agent](../agents/retrospective.md): the agent that loads this skill's rubrics.
-- [`reflect`](reflect.md): the mini version for in-conversation corrections.
-- [`checkpoint`](checkpoint.md): redirects retrospective requests here.
+- Reflect mode procedure: [`reflect.md`](../../src/claude/skills/retrospective/references/reflect.md).
+- Checkpoint mode procedure: [`checkpoint.md`](../../src/claude/skills/retrospective/references/checkpoint.md).
 - Source: [`SKILL.md`](../../src/claude/skills/retrospective/SKILL.md)
 - Reference: [`learning-template.md`](../../src/claude/skills/retrospective/references/learning-template.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

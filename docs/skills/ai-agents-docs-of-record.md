@@ -34,7 +34,7 @@ The right record in the right place. The skill's map lists each record's locatio
 
 ## Advanced use
 
-ADR numbers can collide when concurrent PRs pick the same next number, so treat a number as a claim and run the next-number instrument. For retrospectives, `reflect` captures corrections mid-conversation and `retrospective` produces the full artifact. Memory files follow the write conventions in the `memory` skill.
+ADR numbers can collide when concurrent PRs pick the same next number, so treat a number as a claim and run the next-number instrument. For retrospectives, the `retrospective` skill's reflect mode captures corrections mid-conversation and the full `retrospective` run produces the artifact. Memory files follow the write conventions in the `memory` skill.
 
 `instruments.py` lists and runs the linked checks: next ADR number, retro index coverage, session-log validation, and drift. Exit codes: 0 ok, 1 a listed file is missing, 2 bad arguments or unknown id, 3 the run target failed to start.
 
@@ -56,7 +56,7 @@ This skill ships only in a checkout of `rjmurillo/ai-agents`. It is not part of 
 - [`adr-generator`](adr-generator.md): authors an ADR.
 - [`adr-review`](adr-review.md): debates an ADR when it changes.
 - [`retrospective`](retrospective.md): the full retrospective artifact.
-- [`reflect`](reflect.md): mid-conversation learning capture.
+- The [`retrospective`](retrospective.md) skill's reflect mode: mid-conversation learning capture.
 - [`memory`](memory.md): Serena memory write conventions.
 - [`ai-agents-research-methodology`](ai-agents-research-methodology.md): research write-ups.
 - Source: [`SKILL.md`](../../.claude/skills/ai-agents-docs-of-record/SKILL.md)
