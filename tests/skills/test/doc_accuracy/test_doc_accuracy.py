@@ -69,7 +69,7 @@ def test_exit_code_documentation_covers_the_cli_contract() -> None:
     skill_path = test_skill.parent / "technical-writing" / "references" / "doc-accuracy.md"
     skill_docs = skill_path.read_text(encoding="utf-8")
     source_citation = (
-        "Canonical source, in the `test` skill:\n\n```text\nscripts/doc_accuracy.py\n```"
+        "Canonical source: `doc_accuracy.py`, in the `test` skill's scripts directory."
     )
 
     assert contract in (mod.__doc__ or "")

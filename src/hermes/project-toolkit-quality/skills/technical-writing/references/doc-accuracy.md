@@ -65,10 +65,10 @@ Phase 6: Structure         (Sonnet agent, 1-2m)  -> structure-findings.json
 
 ## Scripts
 
-The scanner scripts ship with the `test` skill, in its `scripts/` directory,
-beside its Gate 5 caller. Paths in this procedure are relative to that skill's
-directory. When the `test` skill is not installed, report the scripted phases
-(1 to 3) as `UNAVAILABLE`.
+The scanner scripts ship with the `test` skill, in its scripts directory,
+beside its Gate 5 caller. Run the commands below from that directory. When the
+`test` skill is not installed, report the scripted phases (1 to 3) as
+`UNAVAILABLE`.
 
 | Script | Purpose |
 |--------|---------|
@@ -80,25 +80,25 @@ directory. When the `test` skill is not installed, report the scripted phases
 
 ```bash
 # Full deterministic scan (Phases 1-3)
-python3 scripts/doc_accuracy.py --target /path/to/repo
+python3 doc_accuracy.py --target /path/to/repo
 
 # Compilability only
-python3 scripts/doc_accuracy.py --target /path/to/repo --phases 3
+python3 doc_accuracy.py --target /path/to/repo --phases 3
 
 # Incremental (files changed since HEAD forked from main, as in main...HEAD)
-python3 scripts/doc_accuracy.py --target /path/to/repo --diff-base main
+python3 doc_accuracy.py --target /path/to/repo --diff-base main
 
 # JSON output to specific directory
-python3 scripts/doc_accuracy.py --target /path/to/repo --output-dir .doc-accuracy
+python3 doc_accuracy.py --target /path/to/repo --output-dir .doc-accuracy
 
 # Set severity threshold for exit code
-python3 scripts/doc_accuracy.py --target /path/to/repo --severity-threshold critical
+python3 doc_accuracy.py --target /path/to/repo --severity-threshold critical
 
 # Markdown report output
-python3 scripts/doc_accuracy.py --target /path/to/repo --format markdown
+python3 doc_accuracy.py --target /path/to/repo --format markdown
 
 # Text summary to stdout
-python3 scripts/doc_accuracy.py --target /path/to/repo --format summary
+python3 doc_accuracy.py --target /path/to/repo --format summary
 
 ```
 
@@ -231,11 +231,7 @@ Present proposed fixes for user approval before modifying any file. Categories:
 
 ## Exit Codes
 
-Canonical source, in the `test` skill:
-
-```text
-scripts/doc_accuracy.py
-```
+Canonical source: `doc_accuracy.py`, in the `test` skill's scripts directory.
 
 ```text
 Exit Codes:
