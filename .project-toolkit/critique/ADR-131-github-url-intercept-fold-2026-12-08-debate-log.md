@@ -26,6 +26,7 @@
 ### Fixes applied
 
 - The Status cell names the authority: the owner's 2026-12-08 fold direction, which admits the row on a passing RoutingEval. It cites fold commit `72677928e`.
+- After the PR opened, the Status cell also names fold PR #8077, as architect asked. No other text changed.
 - The debt clause states that it sits outside the Decision 4 debt and its trigger, as Amendment 2026-12-05 item 3 did.
 - The report names one after-arm source, states how the before arm resolved symlinks, narrows the held-out claim, cites the search for a Copilot CLI harness, and lists the 12 of 12 ceiling and the verbatim-query bias.
 
