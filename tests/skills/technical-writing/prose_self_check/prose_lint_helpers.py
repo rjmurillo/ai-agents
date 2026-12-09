@@ -32,5 +32,9 @@ BANNED = {"delve", "robust", "comprehensive", "nuanced", "significant", "landsca
 
 
 def kinds(text: str, banned: set[str] | None = None) -> list[str]:
-    """Return the finding kinds lint_prose reports for text."""
+    """Lint text with the sample banned words, or with banned when given.
+
+    Returns:
+        The kind of each finding, in report order.
+    """
     return [f.kind for f in lint_prose(text, BANNED if banned is None else banned)]
