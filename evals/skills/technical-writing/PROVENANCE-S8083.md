@@ -32,8 +32,11 @@ source of the pattern, not of the wording.
 
 ## Limits
 
-- All ten cases are known-gap regressions, not held-out evidence. The author of
+- All ten cases are regression cases, not held-out evidence. The author of
   the skill change also wrote the cases and the graders.
+- The incumbent skill (d562b4799, baseline 3 on 2026-12-08) already passed
+  `S8083-vocab` and `S8083-structure` 2/2. Those two cases guard against a
+  regression. Only `S8083-cluster`, `S8083-hedging`, and `S8083-rhythm` moved.
 - The mid-2026 vocabulary list in the source carries an "Unreliable source?"
   tag dated December 2026. Two fixture words, "fosters" and "multifaceted",
   come from that list. "Fostering" is also on the mid-2024 to mid-2025 list.

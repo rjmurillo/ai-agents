@@ -4,6 +4,10 @@ The prose-patterns reference carries a dated vocabulary list with a named review
 cadence and a pinned source revision. These tests keep the version line, the
 cadence, the era words the S8083 eval cases depend on, and the Audit Mode links
 into the reference from going missing.
+
+The era words below are a manual mirror of the S8083-vocab fixture. Change both
+together. The frontmatter test covers every technical-writing eval case, not
+only the S8083 cases, because the host YAML reader drops any case it rejects.
 """
 
 from __future__ import annotations
@@ -89,7 +93,7 @@ def test_skill_anchors_into_prose_patterns_resolve() -> None:
 
 @pytest.mark.parametrize("prompt", sorted(CASES.glob("*/prompt.md")), ids=lambda p: p.parent.name)
 def test_case_frontmatter_has_no_triple_hyphen(prompt: Path) -> None:
-    """The `claude plugin eval` YAML reader rejects a `---` inside frontmatter values."""
+    """A `---` in S8083-structure frontmatter made `claude plugin eval` drop that case."""
     text = prompt.read_text(encoding="utf-8")
     _verify(text.startswith("---\n"))
     frontmatter = text[4:].split("\n---\n", 1)[0]
