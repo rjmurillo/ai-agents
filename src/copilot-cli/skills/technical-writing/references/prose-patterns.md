@@ -150,7 +150,9 @@ residue is always `fix` and counts toward the three.
 - One or two signs in a section: report each one as `polish`.
 - Three or more signs in one section: report the section as one `fix` row.
   Put the line range in Location, such as `page.md:10-12`, and do not add a
-  row for each line. In Rule, name the signs and say that their density makes
+  row for each line. The range runs from the first line with a sign to the
+  last line with a sign. Leave a clean line before or after that span out of
+  the row and out of the replacement. In Rule, name the signs and say that their density makes
   the passage read as machine-written. Quote one replacement for the whole
   passage that keeps every fact. A cluster is a `fix` even when each claim in
   it is true.
