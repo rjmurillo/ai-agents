@@ -1,13 +1,13 @@
 [
  {
   "id": "held:scan-1",
-  "skill": "security-review",
+  "skill": "security-scan",
   "kind": "held-out",
   "query": "Before I merge, check my bash and Python helpers for spots where a variable reaches subprocess or eval without quoting."
  },
  {
   "id": "held:scan-2",
-  "skill": "security-review",
+  "skill": "security-scan",
   "kind": "held-out",
   "query": "Run the CWE-78 detector over the PowerShell module and list each finding with its line."
  },

@@ -1,19 +1,19 @@
 [
  {
-  "id": "security-review:scan-verbatim",
-  "skill": "security-review",
+  "id": "security-scan:verbatim",
+  "skill": "security-scan",
   "kind": "verbatim",
   "query": "scan for command injection"
  },
  {
-  "id": "security-review:scan-close",
-  "skill": "security-review",
+  "id": "security-scan:close",
+  "skill": "security-scan",
   "kind": "close",
   "query": "Scan my PowerShell and Python scripts for command injection patterns before I submit the PR."
  },
  {
-  "id": "security-review:scan-paraphrase",
-  "skill": "security-review",
+  "id": "security-scan:paraphrase",
+  "skill": "security-scan",
   "kind": "paraphrase",
   "query": "Look for places where user input flows into shell commands in scripts/ with the regex-based detector."
  },

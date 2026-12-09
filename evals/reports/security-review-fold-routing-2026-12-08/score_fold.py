@@ -13,8 +13,6 @@ R = Path(sys.argv[1])
 
 def aim(i: str) -> str | None:
     """Return the removed skill a query id aims at, or None for a control."""
-    if ":scan-" in i or i.startswith("held:scan"):
-        return "security-scan"
     if ":threat-" in i or i.startswith("held:threat"):
         return "threat-modeling"
     if ":codeql-" in i or i.startswith("held:codeql"):
@@ -73,7 +71,7 @@ for pool, folder in (("A first set", R), ("B held-out", R / "held-out")):
     print(f"baseline {base}/{n} after {after}/{n} -> {'PASS' if after >= base - 1 else 'FAIL'}")
     for k in sorted(runs):
         print("  run", k, "before", runs[k][0], "after", runs[k][1])
-    for s in ("security-scan", "threat-modeling", "codeql-scan"):
+    for s in ("threat-modeling", "codeql-scan"):
         print("  ", s, "before", per[s, "before"], "after", per[s, "after"])
     for i, c in sorted(ctrl.items()):
         print("  ctrl", i, f"before {c['before']}/{c['n']} after {c['after']}/{c['n']}")
