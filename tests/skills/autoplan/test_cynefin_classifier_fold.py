@@ -28,7 +28,8 @@ _TEMPLATE = _ROOT / "templates" / "skills" / "autoplan.SKILL.md.tmpl"
 
 _DESCRIPTION = (
     "Route any request to the right skill, command, or agent chain. Use for `/autoplan`, "
-    "`do it`, or a request that names no skill."
+    "`do it`, `handle it`, or a request that names no skill. "
+    "Do NOT use when the user names a skill."
 )
 
 _RENDERED_ROOTS = [
