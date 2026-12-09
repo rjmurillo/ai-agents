@@ -84,7 +84,8 @@ for pool, folder in (
     ("A first set", R),
     ("B held-out", R / "held-out"),
     ("C held-out 2", R / "held-out-2"),
-    ("D fresh held-out 3", R / "held-out-3"),
+    ("D held-out 3", R / "held-out-3"),
+    ("E fresh held-out 4", R / "held-out-4"),
 ):
     rs = rows(folder)
     if not rs:

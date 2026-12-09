@@ -29,3 +29,10 @@ This record replaces the pass rule of the first run (written 2026-12-09T03:25:12
 - Pool C tuned the description, so it stops gating. It is rerun and reported. Round 1 rows move to `round-1/`.
 - Pool D, fresh held-out: the 4 `held3:threat-*` and `held3:codeql-*` queries in `held-out-3/queries.json`, written at the time above by the description author, after the round 2 description froze and before any scored run on them. `held3:ctrl-scan-1` is a `security-scan` control, not gating.
 - Admit only if pool A and pool D each meet after count >= baseline count - 1. The arms are rebuilt: before stays `d562b4799`; after is the branch at the round 2 commit. This is the last tuning round the brief allows; a failure opens the PR as draft.
+
+## Gate-compliance rerun (round 3), appended 2026-12-09T04:49:11Z, before any scored run of round 3
+
+- Cause: pre-PR `Skill SKIP Clause Routing` (`scripts/validation/check_skill_skip_clauses.py`) failed on the round 2 description: "Not command injection (use security-scan)" is not a well-formed SKIP route. This is a gate fix, not a tuning round; no round 2 miss drove it.
+- Change: the `security-review` description becomes "Diff or design security review: CWE/CVE verdict, STRIDE threat model, mitigations, run CodeQL static analysis to SARIF. Sensitive edits. Do NOT use for command injection (use security-scan)." (190 chars, +18 from 172).
+- Pools run: A, C, D, and E. Pool E, fresh held-out: the 4 `held4:threat-*` and `held4:codeql-*` queries in `held-out-4/queries.json`, written at the time above by the description author, after this description froze and before any scored run on them. `held4:ctrl-scan-1` is a `security-scan` control, not gating. Pool D is no longer fresh: its round 2 rows were read before this change.
+- Admit only if pools A, D, and E each meet after count >= baseline count - 1. Round 2 rows move to `round-2/`. Arms are rebuilt: before stays `d562b4799`; after is the branch at the round 3 commit. A failure opens the PR as draft.
