@@ -249,12 +249,22 @@ def test_a_tier_drop_next_to_an_agent_edit_keeps_the_strict_gate(
         pytest.fail(f"exit {code}\n{out}")
 
 
-def test_an_unknown_tier_blocks(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize(
+    ("tier", "shown"),
+    [("Security", "'Security'"), (["security"], "['security']")],
+)
+def test_an_unknown_tier_blocks(
+    repo: Path,
+    capsys: pytest.CaptureFixture[str],
+    tier: Json,
+    shown: str,
+) -> None:
+    """A typo or a list blocks with a finding; a list does not raise on the set test."""
     ids = [f"verdict-S{i}" for i in range(1, 9)]
-    write(repo, f"{CASES}/split.json", json.dumps({"tier": "Security", "splits": {"all": ids}}))
+    write(repo, f"{CASES}/split.json", json.dumps({"tier": tier, "splits": {"all": ids}}))
     commit(repo, "typo tier")
     _edit_agent(repo, EDITED)
     _evidence(repo, _agg(1))
     code, out = _run(repo, capsys)
-    if code != 1 or "tier must be \"security\" or absent: 'Security'" not in out:
+    if code != 1 or f'tier must be "security" or absent: {shown}' not in out:
         pytest.fail(f"exit {code}\n{out}")
