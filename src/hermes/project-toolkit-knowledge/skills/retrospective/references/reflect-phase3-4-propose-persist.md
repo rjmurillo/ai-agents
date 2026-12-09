@@ -171,15 +171,15 @@ After the user approves the observations:
 
 **Example**:
 
-Learning text: "The bug was in `scripts/health.py` line 45, where we forgot to handle None" <!-- orphan-ref-ignore -->
+Learning text: "The bug was in `app/health.py` line 45, where we forgot to handle None" <!-- orphan-ref-ignore -->
 
-1. Extract: target=scripts/health.py
+1. Extract: target=app/health.py
 2. Append to the memory body:
 
    ```markdown
    ## Citations
 
-   [cite:file](scripts/health.py) - line 45 missed the None case
+   [cite:file](app/health.py) - line 45 missed the None case
    ```
 
 3. Save the observation through `memory`, then verify its citation

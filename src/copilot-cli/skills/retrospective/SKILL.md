@@ -26,6 +26,9 @@ metadata:
     invoker: autoplan
     trigger: autoplan routes a retrospective request, or a received correction or lesson learned (reflect mode), here; checkpoint mode runs only on an explicit user ask
     user-facing: true
+    intents:
+      - checkpoint this
+      - save a recovery point
 ---
 
 # Retrospective

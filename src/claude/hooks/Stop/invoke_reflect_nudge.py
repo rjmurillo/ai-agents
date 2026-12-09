@@ -2,10 +2,9 @@
 """Nudge the operator to run reflect mode when a session holds corrections.
 
 Detection is a deterministic scan of the transcript file the harness already
-wrote. No model call, no network, no SDK. Extraction stays inside the
-`retrospective` skill reflect mode, behind the approval it already requires.
-This hook proposes and stops: it never invokes reflect mode and never writes
-memory.
+wrote. No model call, no network, no SDK. Extraction stays inside reflect mode
+of `retrospective`, behind its approval. This hook proposes and stops: it never
+invokes reflect mode and never writes memory.
 
 Hook Type: Stop (non-blocking, fail-open)
 Exit Codes:

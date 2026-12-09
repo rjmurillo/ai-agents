@@ -35,11 +35,8 @@ Read .serena/memories/github/github-observations.md
 
 When the selected project corpus uses Serena:
 
-> Serena writes to the checkout active at server start, not your current
-> directory. In a linked git worktree, or when you cannot tell, do not call
-> Serena memory mutation tools. Make the same change to this checkout's
-> `.serena/memories/` files, or return it to the parent session
-> (`universal.md` MUST NOT 11, issue #5061).
+> Serena write rule: follow the linked-worktree rule in
+> `diagnosis-and-actions.md` (memory protocol) before any Serena memory write.
 
 ```text
 mcp__serena__read_memory(memory_file_name="github/github-observations")

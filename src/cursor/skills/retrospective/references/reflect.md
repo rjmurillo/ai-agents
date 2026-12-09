@@ -12,13 +12,8 @@ Analyze the current conversation and propose improvements to skill-based memorie
 
 ## Triggers
 
-| Trigger Phrase | Operation |
-|----------------|-----------|
-| `reflect on this session` | Extract learnings from conversation |
-| `learn from this mistake` | Capture correction patterns |
-| `capture what we learned` | Document session insights |
-| `improve skill {name}` | Target specific skill memory |
-| `what did we learn` | Review and store patterns |
+Trigger phrases include `learn from this mistake` and `capture what we learned`;
+the full table is in reflect-triggers.md.
 
 Three priority tiers drive invocation timing: HIGH (corrections and immediate
 fixes, invoke immediately), MEDIUM (praise, preferences, edge cases, and
