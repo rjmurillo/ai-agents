@@ -123,7 +123,7 @@ uv run python .claude/skills/observability/scripts/defect_lineage.py --help
 
 **Defect lineage.** `defect_lineage.py` keeps one JSON record per reviewed defect chain. Subcommands: `check <paths>`, `report <paths>`, and `recheck <record> [--rev REV] [--write]`. `--root` belongs to the top-level parser, so put it before the subcommand. Exit codes: `0` ok, `1` invalid record, `2` bad path, JSON, or argument, `3` git cannot run or the revision does not resolve.
 
-A weekly workflow in the repository, `agent-metrics.yml`, runs collection for the previous 7 days and opens a PR with the report.
+A weekly workflow in the repository, `agent-metrics.yml`, runs collection for the previous 7 days, uploads the report as a workflow artifact, and checks the results against the metric targets.
 
 ### Habits that avoid wasted work
 

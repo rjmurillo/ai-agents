@@ -206,8 +206,8 @@ The workflow:
 
 1. Runs weekly on Sundays
 2. Collects metrics for the previous 7 days
-3. Generates a markdown report
-4. Creates a PR with the report (if significant changes)
+3. Uploads the report as a workflow artifact (7-day retention)
+4. Checks the results against the metric targets
 
 ## Manual Report Generation
 
