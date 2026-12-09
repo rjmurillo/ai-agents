@@ -104,8 +104,9 @@ report the gap.
 - Advice to look elsewhere for the page's own subject: "you may want to consult
   the official documentation".
 
-Keep a scope that names a release or a date, such as "As of version 4.2". Keep
-a link that names a specific page.
+Keep a scope that names a release or a date, such as "As of version 4.2", word
+for word. A rewrite such as "in version 4.2" can change which releases the fact
+covers. Keep a link that names a specific page.
 
 ## Formatting
 
@@ -125,9 +126,12 @@ only commas and periods. That flat rhythm is now a sign of AI writing on its own
 
 Read each section of six or more sentences. If most sentences are within a few
 words of the same length and use the same shape, report one `polish` finding for
-the passage. Quote a replacement that varies the structure and keeps every fact:
-join two related facts, turn a sequence into a numbered list, or introduce a
-list or result with a colon. Never add an em dash or en dash.
+the passage. Its Location runs from the first line of the section to the last.
+Quote one replacement for that whole range that varies the structure and keeps
+every fact. A sentence that already differs can stay as written inside it. To
+vary the structure, join two related facts, turn a sequence into a numbered
+list, or introduce a list or result with a colon. Never add an em dash or en
+dash.
 
 A short excerpt, a numbered procedure, or a passage that already mixes short
 and long sentences needs no rhythm finding.
