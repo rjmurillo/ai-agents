@@ -48,7 +48,6 @@ Project Toolkit skills for security and reliability engineering, code and docume
 - `destructive-change-safety`
 - `fix-markdown-fences`
 - `llm-council`
-- `metrics`
 - `observability`
 - `security-review`
 - `slo-designer`
@@ -65,7 +64,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `avoiding-manufactured-work`
 - `business-strategy`
 - `buy-vs-build-framework`
-- `checkpoint`
 - `chestertons-fence`
 - `codebase-documenter`
 - `decision-critic`
@@ -77,7 +75,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `pre-mortem`
 - `programming-advisor`
 - `prompt-engineer`
-- `reflect`
 - `requirements-interview`
 - `retrospective`
 - `software-engineering-library`

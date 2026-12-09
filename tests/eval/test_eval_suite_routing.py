@@ -348,9 +348,10 @@ def test_negative_control_entrypoints_after_prefixes_recreates_the_shadowing() -
 # cannot resolve; every name below now has one, which is what makes these
 # evaluable for the first time. `test_the_command_tree_is_empty` is the guard
 # that fails if a command comes back and the category is needed again.
+# `checkpoint` left this list when ADR-131 (Amendment 2026-12-08) folded it into
+# `retrospective`, which the list's routing check does not need to name.
 CONVERTED_COMMAND_SKILLS = [
     "build",
-    "checkpoint",
     "plan",
     "push-pr",
     "research",

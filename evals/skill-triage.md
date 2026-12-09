@@ -6,7 +6,7 @@ Per-skill classification for the skills under `.claude/skills/`. Decides which s
 
 This triage covers every `.claude/skills/<name>/SKILL.md` present on `feat/evals-skill-coverage` at 2026-05-26. It extends the prior 15-skill triage (`.serena/memories/skills/triage-eval-2026-05-09.md`) to full skill coverage.
 
-A retired skill has its classification row removed, so the counts below track the surviving classification rather than the 2026-05-26 tree. Six rows have gone this way: `guard-maturity` (#5156), `encode-repo-serena` and `serena-code-architecture` (#5624), `book-to-skill` (#5946), and `exploring-knowledge-graph` and the retired memory-backend skill (#5574).
+A retired skill has its classification row removed, so the counts below track the surviving classification rather than the 2026-05-26 tree. Rows that have gone this way include `guard-maturity` (#5156), `encode-repo-serena` and `serena-code-architecture` (#5624), `book-to-skill` (#5946), `exploring-knowledge-graph` and the retired memory-backend skill (#5574), `world-model-diagnostic` (#8012), `metrics` (#8076), `github-url-intercept` (#8077), and `reflect` (folded into `retrospective`, #8078).
 
 ## Two eval systems
 
@@ -26,9 +26,9 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 | Category | Count | Action |
 |---|---|---|
 | Already covered | 10 | No new artifact. Cross-referenced below. |
-| Eval-worthy (deferred) | 30 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| Utility-skip | 16 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **56** | |
+| Eval-worthy (deferred) | 29 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
+| Utility-skip | 15 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
+| **Total** | **54** | |
 
 ### Decision rule
 
@@ -55,7 +55,7 @@ These skills appear in `tests/evals/skills/triage-prompts.json` with six prompts
 
 Note: prior triage also covered `doc-coverage`, `doc-sync`, `workflow`. Those skill directories were pruned. The `tests/evals/skills/triage-prompts.json` entries remain as deprecation trackers and are not in scope here.
 
-## Eval-worthy (30, scaffold)
+## Eval-worthy (29, scaffold)
 
 Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtures/.gitkeep`. Fixture authoring is left to the operator who owns the skill.
 
@@ -84,7 +84,6 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | programming-advisor | Evaluates existing solutions before custom build. Recommendation varies. |
 | prompt-engineer | Optimizes system prompts. Pattern selection is judgment. |
 | quality-grades | Grades quality per domain with gap tracking. Grading is judgment. |
-| reflect | Extracts HIGH/MED/LOW confidence patterns. Pattern recognition is judgment. |
 | requirements-interview | Adversarial requirements elicitation. Question coverage is judgment. |
 | review | Nine-axis review across six canonical axes plus three chained skills. Pure judgment surface. |
 | slo-designer | Designs SLOs, SLIs, alerting thresholds. Design quality is judgment. |
@@ -92,7 +91,7 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | using-serena-symbols | Guidance for symbol analysis. Output adherence is the eval target. |
 | work-operating-model | Five-layer interview eliciting team operating model. Elicitation depth is judgment. |
 
-## Utility-skip (16, no scaffold)
+## Utility-skip (15, no scaffold)
 
 Mechanical or deterministic skills. Agent-vs-baseline does not measure their correctness. Unit tests under `.claude/skills/<name>/tests/` are the right verification surface.
 
@@ -103,8 +102,7 @@ Mechanical or deterministic skills. Agent-vs-baseline does not measure their cor
 | fix-markdown-fences | Regex repair of malformed fences. |
 | git-advanced-workflows | Guidance document (passive context territory). |
 | github | Wrapper around `gh` operations. |
-| metrics | Collects from git history. |
-| observability | Queries JSONL event logs. |
+| observability | Queries JSONL event logs and collects agent metrics from git history. |
 | pipeline-validator | Discovers/triggers/monitors ADO pipelines. |
 | security-detection | File-path classification. |
 | security-scan | Regex scan for CWE-78. |

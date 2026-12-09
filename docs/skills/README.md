@@ -63,14 +63,12 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`checkpoint`](checkpoint.md) | `/checkpoint` | Save a redacted snapshot of decisions and next steps |
 | [`memory`](memory.md) | match | Find the right memory operation, consolidate, cite, mark obsolete, or write a documentary report |
 | [`memory-gate`](memory-gate.md) | match | Search memory before you change something, as a blocking gate |
 | [`memory-maintenance`](memory-maintenance.md) | match | Run memory health checks and cleanup |
 | [`memory-reflexion`](memory-reflexion.md) | match | Record a session episode for later learning |
 | [`memory-search`](memory-search.md) | match | Search project memory with a token budget |
-| [`reflect`](reflect.md) | match | Capture corrections and patterns so the agent stops repeating mistakes |
-| [`retrospective`](retrospective.md) | `/retrospective` | Run a structured retrospective on a session or task |
+| [`retrospective`](retrospective.md) | `/retrospective` | Run a structured retrospective, capture one lesson (reflect mode), or save a recovery point (checkpoint mode) |
 | [`using-serena-symbols`](using-serena-symbols.md) | match | Find symbols and references with Serena's language server |
 
 ## Security
@@ -113,7 +111,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`adr-review`](adr-review.md) | match | Run a multi-agent debate on an ADR until the agents agree |
 | [`chaos-experiment`](chaos-experiment.md) | `/chaos-experiment` | Design a chaos engineering experiment |
 | [`domain-design`](domain-design.md) | `/domain-design` | Design an API, schema, or module boundary from business behavior |
-| [`observability`](observability.md) | match | Query agent logs and find slow or failing tool calls |
+| [`observability`](observability.md) | match | Query agent logs, find slow or failing tool calls, and measure agent usage from git history |
 | [`programming-advisor`](programming-advisor.md) | match | Check for an existing library or prior art before you build |
 | [`slo-designer`](slo-designer.md) | match | Design SLOs with indicators, targets, and error budgets |
 | [`software-engineering-library`](software-engineering-library.md) | match | Pull the right engineering reference for a design question |
@@ -153,7 +151,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`agent-harness-reference`](agent-harness-reference.md) | match | Look up hook contracts for Claude Code and Copilot CLI |
 | [`benchmark-models`](benchmark-models.md) | match | Run one prompt through several models side by side |
-| [`metrics`](metrics.md) | by name | Measure agent usage from git history |
 | [`prompt-engineer`](prompt-engineer.md) | by name | Improve a system prompt with proven patterns |
 | [`skill-bootstrap`](skill-bootstrap.md) | `/skill-bootstrap` | Mine a repository's history to write its first project skills |
 | [`skill-doctor`](skill-doctor.md) | `/skill-doctor` | Score how skills performed in recent sessions and draft fixes |

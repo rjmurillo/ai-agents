@@ -117,7 +117,10 @@ def test_skill_contract_tests_cli_examines_shipped_skills(
     out = capsys.readouterr().out
     examined = int(out.split(" of ")[1].split(" examined")[0])
     assert rc == 0
-    assert examined > 100
+    # A floor, not a pin. The 17 repo-local skills alone stay far below 50, so a
+    # scan that skips the linked shipped skills fails. Skill folds lower the
+    # total: 100 examined on 2026-12-08 after the reflect and checkpoint fold.
+    assert examined > 50
 
 
 def test_resolver_anchoring_examines_shipped_skill_md() -> None:

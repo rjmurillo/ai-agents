@@ -188,7 +188,7 @@
         0
       ]
     ],
-    "metrics/collect_metrics.py": [
+    "observability/scripts/collect_metrics.py": [
       [
         "result = subprocess.run(",
         0

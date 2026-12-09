@@ -11,7 +11,7 @@ every commit author in the PR's history.
 
 Two confirmed leak sources (issue #2466):
 - tests/skills/adr-review/test_detect_adr_changes.py:127-137
-- tests/skills/metrics/test_collect_metrics.py:133-143
+- tests/skills/observability/test_collect_metrics.py:133-143
 
 This module is the SINGLE SOURCE OF TRUTH for:
 - Which (name, email) pairs are placeholder identities.
