@@ -163,8 +163,8 @@ Read the page by hand for three more signs that lint does not find:
 [chatbot residue](references/prose-patterns.md#chatbot-residue),
 [sentence rhythm](references/prose-patterns.md#sentence-rhythm), and
 [clusters](references/prose-patterns.md#clusters). Rate residue `fix`.
-Rate a section with three or more distinct signs as one `fix` for the passage,
-even when each claim is true. Rate one or two isolated signs `polish`.
+Report a section with three or more distinct signs as one `fix` row for its
+line range, with sign density as the rule, even when each claim is true. Rate one or two isolated signs `polish`.
 
 Return findings:
 
