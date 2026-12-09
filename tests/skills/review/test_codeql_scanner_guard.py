@@ -68,6 +68,7 @@ class TestIsGuardedPath:
             "src/claude/skills/security-review/references/a.md",
             "src/claude/skills/security-review/scripts/validate_threat_model.py",
             "src/claude/skills/other/scripts/codeql.py",
+            "src/claude/skills/codeql-scan/scripts/invoke_codeql_scan.py",
             "docs/security-review/scripts/codeql/a.md",
             ".github/codeqlx",
             ".github/actionsx",

@@ -164,7 +164,7 @@ ADR-041 demonstrates exemplary architecture design and governance. The decision 
 
 ### 4. Implementation Completeness [PASS]
 
-#### Validation Checklist (ADR-041 lines 328-344)
+#### Validation Checklist (ADR-041 lines 471-486)
 
 All 14 items marked complete:
 
@@ -240,7 +240,7 @@ All 14 items marked complete:
 
 **Assessment**: Performance budgets are realistic and documented. Caching strategy makes budgets achievable.
 
-#### Security Considerations (ADR-041 lines 285-289)
+#### Security Considerations (ADR-041 lines 385-391)
 
 1. **Query Pack Trust**: Pin versions, prefer official packs
 2. **SARIF Output**: Gitignored, uploaded only to private Security tab

@@ -2,7 +2,7 @@
 
 - **Date**: 2026-12-09
 - **Reviewer**: the repository `security` agent (model `claude-opus-5-5`), full context.
-- **Scope**: branch `refactor/fold-security-into-security-review` at `bd434b8ce` plus the uncommitted ADR edits, diff against merge base `d562b4799` (116 `diff --git` entries). The generated mirror trees and the eval row data are left out of the diff; the agent read the mirror trees in the working tree.
+- **Scope**: branch `refactor/fold-security-into-security-review` at `bd434b8ce` plus the uncommitted ADR edits, diff against merge base `d562b4799` (116 `diff --git` entries). The generated mirror trees and the eval row data are left out of the diff; the agent read the mirror trees in the working tree. Later commits fix LOW-002 (`fc4677a9d`) and change eval rows, the report, ADR text, this record, and one negative guard test; the `/review` security axis of the merge marker covers the final tip.
 - **Change reviewed**: `threat-modeling` and `codeql-scan` fold into `security-review`. `security-scan` stays its own skill, unchanged from main, because the eval-gated `security` agent reads `skills/security-scan/references/`.
 - **Verdict**: PASS WITH FINDINGS. Critical 0, High 0, Medium 0, Low 3: LOW-001 and LOW-002 fixed in this PR, LOW-003 open.
 - **Replaces**: the first record of 2026-12-08, which reviewed a three-skill fold at merge base `efdcb043f`. That fold no longer exists, so that verdict and its findings are void.

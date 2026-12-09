@@ -18,7 +18,7 @@ Result: PASS at round 2, the last tuning round the brief allows. Gating pools A 
 
 ## Result
 
-| Round | Commit | `security-review` description (chars) | Pool A | Pool B | Pool C | Pool D | Verdict |
+| Round | After-arm commit | `security-review` description (chars) | Pool A | Pool B | Pool C | Pool D | Verdict |
 |---|---|---|---|---|---|---|---|
 | 0 | `5dc3b158b` | 187 | 15/16 vs 16/16 | 14/16 vs 16/16, gating | not written | not written | FAIL (B) |
 | 1 | `1a721f580` | 191 | 15/16 vs 16/16 | 16/16 vs 16/16, reported | 13/16 vs 16/16, gating | not written | FAIL (C) |

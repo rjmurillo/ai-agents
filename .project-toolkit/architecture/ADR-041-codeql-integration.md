@@ -63,7 +63,7 @@ unchanged. In summary:
 1. If the diff (merge-base with the default branch to HEAD, plus uncommitted
    changes) touches `.codeql/**`, `.github/codeql/**`, any file under
    `.github/workflows/`, `.github/actions/**`, or the CodeQL wrapper scripts
-   (`skills/security-review/scripts/codeql/`), the step reads no result and reports `CodeQL: SKIPPED (scanner
+   (`skills/security-review/scripts/codeql/`, in any tree that carries the skill), the step reads no result and reports `CodeQL: SKIPPED (scanner
    inputs modified)`. Debate log 4 widened the workflow entry from one file.
 2. Preferred source: the pull request's Tier 1 alerts, read with GET requests
    only and every page read. Only alerts from `codeql-analysis.yml` analyses
@@ -93,7 +93,13 @@ produced a `CLEAN` or findings result. Source 1 stays.
 
 ## Amendment 2026-12-08: CodeQL wrapper moves into security-review
 
-ADR-131 folds the `codeql-scan` skill into `security-review`. The wrapper `invoke_codeql_scan.py` moves to `skills/security-review/scripts/codeql/`, and the scanner-input guard (`GUARDED_SCRIPT_DIR` in the `review` skill's `codeql_scanner_guard.py`) guards that directory. The guarded set of tracked files is unchanged: the wrapper is the only tracked file in that directory, as it was in `skills/codeql-scan/scripts/`. The guard matches a directory prefix, so a future file under `codeql/` is guarded too; the rest of `scripts/`, including the `scan_*.py` CWE-78 scanner, stays unguarded, as it was under `security-scan`. The guard no longer matches the old `codeql-scan` path, which no longer exists. Item 1 of the 2026-11-09 amendment and the rules file name the new path. Text that names the `codeql-scan` skill as live in the 2026-07-21 amendment and the original decision is history and stays.
+ADR-131 folds the `codeql-scan` skill into `security-review`. The wrapper `invoke_codeql_scan.py` moves to `skills/security-review/scripts/codeql/`, and the scanner-input guard (`GUARDED_SCRIPT_DIR` in the `review` skill's `codeql_scanner_guard.py`) guards that directory.
+
+The guard matches the path segments `skills/security-review/scripts/codeql` under any parent directory, case-insensitively, including the directory entry itself. So every shipped copy of the skill is guarded, and a future file under `codeql/` is guarded too. The rest of `scripts/`, the STRIDE scripts that came from `threat-modeling`, stays unguarded, as it was under `threat-modeling`.
+
+The guarded set of tracked files is unchanged: the wrapper is the only tracked file in that directory, as it was in `skills/codeql-scan/scripts/`. The guard no longer matches the old `codeql-scan` path. A branch that recreates `skills/codeql-scan/scripts/` is not guarded, and nothing runs from that path any more.
+
+Item 1 of the 2026-11-09 amendment, the References list, and the rules file name the new path. Text that names the `codeql-scan` skill as live in the 2026-07-21 amendment and the original decision is history and stays.
 
 ## Context and Problem Statement
 
@@ -271,7 +277,7 @@ Tier 3 (Automatic Scanning)
 **Integration**:
 - `.github/workflows/codeql-analysis.yml` - CI/CD workflow
 - `.vscode/tasks.json` - VSCode tasks
-- `.claude/skills/codeql-scan/` - Claude Code skill (Tier 3 automatic hook retired 2026-07-21; see Amendment)
+- `.claude/skills/security-review/scripts/codeql/` - CodeQL wrapper in the `security-review` skill, the `codeql-scan` skill before Amendment 2026-12-08 (Tier 3 automatic hook retired 2026-07-21; see Amendment)
 
 **Testing**:
 - `tests/Install-CodeQL.Tests.ps1` - CLI installation tests

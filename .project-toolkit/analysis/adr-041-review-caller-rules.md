@@ -30,8 +30,8 @@ Scanner-input guard (applies before either source). The diff is merge-base with
 the default branch to HEAD, plus any uncommitted change. If it touches
 `.codeql/**`, `.github/codeql/**`, any file under `.github/workflows/`
 (`.yml` or `.yaml`), `.github/actions/**` (composite actions the workflows
-call), or the CodeQL wrapper scripts (`skills/security-review/scripts/codeql/`;
-the `codeql-scan` skill held them before ADR-041 Amendment 2026-12-08), the step reports
+call), or the CodeQL wrapper scripts (`skills/security-review/scripts/codeql/` in any
+tree that carries the skill; the `codeql-scan` skill held them before ADR-041 Amendment 2026-12-08), the step reports
 `CodeQL: SKIPPED (scanner inputs modified)` and reads no result. A branch must not
 be able to change the code that scans it, or the config and queries that decide
 what it reports, and then have that result trusted.

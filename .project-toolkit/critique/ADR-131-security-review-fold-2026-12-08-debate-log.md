@@ -1,14 +1,15 @@
-# ADR Debate Log: security-review fold, ADR-131 row with ADR-115 and ADR-041 repoints
+# ADR Debate Log: security-review fold, ADR-131 row with ADR-041 repoints
 
 ## Summary
 
-- **Rounds**: 1 of 10
-- **Outcome**: Consensus after fixes (6 of 6 Accept with fixes)
-- **Final Status**: unchanged (ADR-131 accepted, ADR-115 accepted, ADR-041 accepted)
+- **Rounds**: 2 of 10
+- **Outcome**: Consensus after fixes in round 2 (6 of 6 Accept with fixes, no P0)
+- **Final Status**: unchanged (ADR-131 accepted, ADR-041 accepted)
 - **Scope**:
-  - `.project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md`: the `security-scan`, `threat-modeling`, `codeql-scan` row of the Amendment 2026-12-08 table.
-  - `.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md`: lines 63 and 135, citation repoints after the fold.
+  - `.project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md`: the `security-review` fold row of the Amendment 2026-12-08 table. Round 1 reviewed a three-skill row; round 2 reviews the two-skill row (`threat-modeling`, `codeql-scan`).
+  - `.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md`: round 1 only. Round 2 reverts it to main, because `security-scan` keeps its paths.
   - `.project-toolkit/architecture/ADR-041-codeql-integration.md`: Amendment 2026-12-08 and item 1 of the 2026-11-09 amendment (guarded path), with `.project-toolkit/analysis/adr-041-review-caller-rules.md`.
+  - `.project-toolkit/architecture/reviews/ADR-041-codeql-integration-REVIEW.md`: two line citations (round 2).
   - The generated index `.project-toolkit/architecture/README.md`.
 - **Panel**: full, six seats (architect, critic, security, analyst, independent-thinker, high-level-advisor). The ADR-041 edit documents the path of an executable guard (`codeql_scanner_guard.py`), so the reduced panel did not apply.
 - **Prior debate logs**: `ADR-131-reflect-checkpoint-fold-2026-12-08-debate-log.md`, `ADR-041-debate-log-4.md`, all closed.
@@ -52,3 +53,43 @@
 
 - `docs/training/install-on-every-host.md:347` and `:353` name the old skills in the Hermes migration history; they stay as history.
 - No seat re-reviewed the text after the fixes.
+
+## Round 2 Summary
+
+Trigger: the fold changed after round 1. The eval-gated `security` agent reads `skills/security-scan/references/`, and the ADR-127 agent evidence gate refuses an agent edit without run receipts, so the parent direction of 2026-12-08 chose option (a): `security-scan` stays its own skill, and only `threat-modeling` and `codeql-scan` fold. The round 1 P0 ("Admitted" while the agent gate was red) no longer applies, because every agent file is byte-identical to main. The RoutingEval re-ran on the two-skill fold and passed at round 2 of its tuning.
+
+Panel: full, six seats again (architect, critic, security, independent-thinker, high-level-advisor on `sonnet`; analyst on `haiku`), each given `.project-toolkit/scratch/adr-round2.diff` (ADR text against `d562b4799`) and the evidence paths. All six: Accept with fixes, no P0.
+
+### Key Issues Addressed
+
+- P1 (architect, critic, analyst): the ADR-041 REVIEW citations were wrong on main and the round 1 shift kept them wrong. They now cite the Validation section (ADR-041 lines 471-486) and Security Considerations (lines 385-391), read from the edited file.
+- P1 (architect): ADR-041 References still listed `.claude/skills/codeql-scan/` as live. It now names `.claude/skills/security-review/scripts/codeql/` and the former skill.
+- P1 (security): "the guard matches a directory prefix" misread the code. The amendment now says the guard matches the path segments under any parent directory, case-insensitively, including the directory entry; item 1 and the rules file say "in any tree that carries the skill". It also says a recreated `skills/codeql-scan/scripts/` is unguarded. A negative case for that path is added to `test_does_not_guard_look_alikes`.
+- P1 (independent-thinker, critic): the row now says the first set is reused across rounds, the pass is by the D3 rule only and does not show non-inferiority at 4 queries per set, both gating misses are `threat-modeling` on sonnet at 80000 (pooled 14 of 16), there were three attempts, and the held-out writer also tuned the description. Debt names `threat-modeling` routing.
+- P1 (high-level-advisor, architect): the row now states the gap: `src/copilot-cli/skills` 22,589, 7,589 over 15,000; 298 of the 842 estimate unrealized with no owner or trigger; the 22 amendment entries become 21.
+- P1 (high-level-advisor, security, analyst): the round 2 SHA was ambiguous. The row cites the after arm (`bd434b8ce`) and the rows (`02d3b7560`); the report column is "After-arm commit". The `d562b4799` date is marked UTC.
+- P2 (architect, high-level-advisor): LOW-003 is stated as accepted, with issue #7885 as its trigger.
+- P2 (security): the security record scope names the later commits.
+- P2 (high-level-advisor): the ADR-041 amendment is split into four paragraphs.
+
+### Agent Positions
+
+- **Architect**: Accept with fixes (2 P1, 3 P2). Guard text, option (a) reason, and eval numbers match.
+- **Critic**: Accept with fixes (1 P1, 4 P2). Recounted the JSONL rows and the 563, 19, and 544 arithmetic; every row number matches.
+- **Security**: Accept with fixes (2 P1, 4 P2). Directory, single tracked file, and SR claims verified.
+- **Analyst**: 2 FALSE (the REVIEW citations), 1 SHA conflict and 1 date UNAVAILABLE; all fixed above.
+- **Independent-thinker**: Accept with fixes (3 P1, 1 P2). Strongest counter-argument: the evidence does not show the fold is safe for `threat-modeling` routing. It does not change the verdict: rollback is a revert, D3 admitted other folds the same way, and the debt has an owner and trigger.
+- **High-level-advisor**: Accept with fixes (3 P1, 2 P2). Option (a) is right; the saving is recorded honestly once the gap is stated.
+
+### Not changed
+
+- ADR-131 line 260 and the Decision text keep the 22-entry and 6,205-char estimates; this round edits only the row, which states the 21-entry count.
+- The REVIEW item count ("All 14 items"; the Validation section holds 13 checked items) is review history and stays.
+
+### adr-generator exit gates
+
+- Claims ledger: NOT RUN as a separate file; the analyst seat checked each added path, line, and quote.
+- Documentation accuracy (`doc-accuracy`): NOT RUN.
+- Self-consistency: the architect and critic seats found no contradiction left after the fixes.
+- Refuting seat: the analyst seat ran (haiku); its two FALSE results are fixed.
+- No seat re-reviewed the text after the round 2 fixes.
