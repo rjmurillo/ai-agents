@@ -13,6 +13,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+from tests.require_support import require
+
 # src/claude/skills/<name>/scripts is the hand-maintained source (ADR-119).
 _SCRIPT = (
     Path(__file__).resolve().parents[3]
@@ -27,7 +29,8 @@ _SCRIPT = (
 
 def _load_module():
     spec = importlib.util.spec_from_file_location("skillforge_discover_skills_kw", _SCRIPT)
-    assert spec is not None and spec.loader is not None
+    require(spec is not None, f"cannot load {_SCRIPT}")
+    require(spec.loader is not None, f"no loader for {_SCRIPT}")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = mod
     spec.loader.exec_module(mod)
@@ -42,15 +45,14 @@ def test_hyphenated_purpose_in_body_prose_is_not_a_label() -> None:
 
     keywords = ds.extract_keywords(content, "sample-skill")
 
-    assert "docs" not in keywords
-    assert "current" not in keywords
-    assert "subagent" not in keywords
+    for word in ("docs", "current", "subagent"):
+        require(word not in keywords, f"{word!r} harvested from body prose")
 
 
 def test_word_inside_description_label_is_not_a_label() -> None:
     keywords = ds.extract_keywords("See the nondescription field: zebra quartz\n", "sample")
 
-    assert "zebra" not in keywords
+    require("zebra" not in keywords, "a word inside nondescription matched the label")
 
 
 def test_purpose_and_description_labels_still_yield_keywords() -> None:
@@ -58,6 +60,10 @@ def test_purpose_and_description_labels_still_yield_keywords() -> None:
 
     keywords = ds.extract_keywords(content, "sample-skill")
 
-    assert {"port", "hooks", "across", "hosts"} <= set(keywords)
-    assert {"migrate", "events", "safely"} <= set(keywords)
-    assert {"sample-skill", "sample", "skill"} <= set(keywords)
+    found = set(keywords)
+    for expected in (
+        {"port", "hooks", "across", "hosts"},
+        {"migrate", "events", "safely"},
+        {"sample-skill", "sample", "skill"},
+    ):
+        require(expected <= found, f"missing keywords: {sorted(expected - found)}")

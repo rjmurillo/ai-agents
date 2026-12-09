@@ -17,29 +17,20 @@ from pathlib import Path
 
 import pytest
 
-TESTS_SKILLS_DIR = str(Path(__file__).resolve().parents[2])
-if TESTS_SKILLS_DIR not in sys.path:
-    sys.path.insert(0, TESTS_SKILLS_DIR)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from claude_skills_import import import_skill_script
-
-mod = import_skill_script(".claude/skills/technical-writing/scripts/prose_lint.py")
-lint_prose = mod.lint_prose
-parse_banned_words = mod.parse_banned_words
-discover_rules_file = mod.discover_rules_file
-main = mod.main
-scan_prose = mod.scan_prose
-HIGH = mod.HIGH
-INFO = mod.INFO
-
-PROJECT_ROOT = Path(__file__).resolve().parents[4]
-VOICE_RULE = PROJECT_ROOT / ".claude" / "rules" / "voice.md"
-
-BANNED = {"delve", "robust", "comprehensive", "nuanced", "significant", "landscape"}
-
-
-def kinds(text: str, banned: set[str] | None = None) -> list[str]:
-    return [f.kind for f in lint_prose(text, BANNED if banned is None else banned)]
+from prose_lint_helpers import (
+    BANNED,
+    HIGH,
+    PROJECT_ROOT,
+    VOICE_RULE,
+    discover_rules_file,
+    kinds,
+    lint_prose,
+    main,
+    mod,
+    scan_prose,
+)
 
 
 class TestCoverageReporting:

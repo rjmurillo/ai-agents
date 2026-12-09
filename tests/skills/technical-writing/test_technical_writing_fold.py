@@ -12,6 +12,7 @@ script makes the pre-PR same-PR gate skip, not fail, so only this file sees it.
 
 from __future__ import annotations
 
+import importlib
 import re
 import sys
 from pathlib import Path
@@ -153,13 +154,14 @@ def test_folded_reference_names_its_owner(name: str) -> None:
 def test_pre_pr_same_pr_gate_points_at_the_moved_script() -> None:
     sys.path.insert(0, str(_ROOT / "scripts" / "validation"))
     try:
-        import checks_spec
+        checks_spec = importlib.import_module("checks_spec")
     finally:
         sys.path.pop(0)
-    script = _ROOT / checks_spec._SAME_PR_SCRIPT
+    relative = vars(checks_spec)["_SAME_PR_SCRIPT"]
+    script = _ROOT / relative
     _verify(
-        checks_spec._SAME_PR_SCRIPT.parts[:4] == ("src", "claude", "skills", _OWNER),
-        f"same-PR gate path is {checks_spec._SAME_PR_SCRIPT}",
+        relative.parts[:4] == ("src", "claude", "skills", _OWNER),
+        f"same-PR gate path is {relative}",
     )
     _verify(script.is_file(), f"same-PR gate script missing: {script.relative_to(_ROOT)}")
 

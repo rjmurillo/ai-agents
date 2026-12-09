@@ -14,6 +14,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.require_support import require
+
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SKILL_ROOT = REPO_ROOT / ".claude" / "skills" / "technical-writing"
 TEMPLATES_DIR = SKILL_ROOT / "assets" / "templates"
@@ -77,7 +79,7 @@ class TestSkillFrontmatter:
             f"description must start with an action verb; got '{first_word}'"
         )
         assert fm.get("license") == "MIT"
-        assert "README scaffolds" in description, "description lost the scaffold trigger"
+        require("README scaffolds" in description, "description lost the scaffold trigger")
 
     def test_model_is_optional(self) -> None:
         # ADR-080: model is optional; skills inherit the harness default. When
