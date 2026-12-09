@@ -65,6 +65,11 @@ Phase 6: Structure         (Sonnet agent, 1-2m)  -> structure-findings.json
 
 ## Scripts
 
+The scanner scripts ship with the `test` skill, in its `scripts/` directory,
+beside its Gate 5 caller. Paths in this procedure are relative to that skill's
+directory. When the `test` skill is not installed, report the scripted phases
+(1 to 3) as `UNAVAILABLE`.
+
 | Script | Purpose |
 |--------|---------|
 | `doc_accuracy.py` | Phases 1-3: Assessment, claim extraction, compilability check |
@@ -226,7 +231,7 @@ Present proposed fixes for user approval before modifying any file. Categories:
 
 ## Exit Codes
 
-Canonical source bundled with this skill:
+Canonical source, in the `test` skill:
 
 ```text
 scripts/doc_accuracy.py

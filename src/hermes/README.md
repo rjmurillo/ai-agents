@@ -34,7 +34,6 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `steering-matcher`
 - `sync`
 - `takeover`
-- `technical-writing`
 - `test`
 - `validate-pr-description`
 
@@ -50,6 +49,7 @@ Project Toolkit skills for security and reliability engineering, code and docume
 - `security-review`
 - `slo-designer`
 - `sol-loop`
+- `technical-writing`
 - `threat-modeling`
 
 ## project-toolkit-knowledge

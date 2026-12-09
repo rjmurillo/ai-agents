@@ -42,7 +42,7 @@ taste = import_skill_script(
     module_name="capability_taste_lints",
 )
 doc_accuracy = import_skill_script(
-    ".claude/skills/technical-writing/scripts/doc_accuracy.py",
+    ".claude/skills/test/scripts/doc_accuracy.py",
     module_name="capability_doc_accuracy",
 )
 scan_principles = import_skill_script(

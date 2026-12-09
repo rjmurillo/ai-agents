@@ -261,7 +261,7 @@ MD013:
 |-------|--------------|
 | [style-enforcement](style-enforcement.md) | Enforces style rules that this reference governs |
 | [code-qualities-assessment](../../code-qualities-assessment/SKILL.md) | Quality assessment, not validator config |
-| [doc-accuracy](../../technical-writing/references/doc-accuracy.md) | Detects contradictions between docs/config and behavior |
+| `doc-accuracy` (`technical-writing` procedure; scanner in this skill's `scripts/doc_accuracy.py`) | Detects contradictions between docs/config and behavior |
 
 ## Timelessness: 9/10
 

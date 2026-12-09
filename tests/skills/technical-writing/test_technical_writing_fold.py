@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from tests.require_support import require
 from tests.skills.fold_contract_support import frontmatter_description, read_text
@@ -55,13 +56,24 @@ _RENDERED_ROOTS = [
     _ROOT / "src" / "copilot-cli" / "skills",
     _ROOT / "src" / "cursor" / "skills",
     _ROOT / "src" / "muse" / "skills",
-    _ROOT / "src" / "hermes" / "project-toolkit-delivery" / "skills",
+    _ROOT / "src" / "hermes" / "project-toolkit-quality" / "skills",
 ]
 _RETIRED_ROOTS = [
     *_RENDERED_ROOTS,
     _ROOT / ".agents" / "skills",
-    _ROOT / "src" / "hermes" / "project-toolkit-quality" / "skills",
+    _ROOT / "src" / "hermes" / "project-toolkit-delivery" / "skills",
 ]
+# The doc-accuracy scanner ships with `test`, beside its Gate 5 caller, so
+# the Hermes pack layout stays as on main (ADR-115 Decision 6).
+_SCANNER_OWNER = "test"
+_SCANNER_FILES = (
+    "doc_accuracy.py",
+    "same_pr.py",
+    "pr_snapshot.py",
+    "csharp_holes.py",
+    "csharp_literals.py",
+)
+_CROSS_PACK_PATH = re.compile(r"(?:(?<![\w-])skills/|(?<![\w.-])(?:\.\./)+)test/")
 _MOVED_FILES = (
     *(f"references/{name}.md" for name in _RETIRED),
     "references/diff-scoping.md",
@@ -72,11 +84,6 @@ _MOVED_FILES = (
     "references/visual_aids_guide.md",
     "assets/templates/README.template.md",
     "assets/templates/API.template.md",
-    "scripts/doc_accuracy.py",
-    "scripts/same_pr.py",
-    "scripts/pr_snapshot.py",
-    "scripts/csharp_holes.py",
-    "scripts/csharp_literals.py",
     "scripts/api_examples.py",
     "scripts/doc_examples.py",
     "scripts/prose_lint.py",
@@ -151,7 +158,7 @@ def test_folded_reference_names_its_owner(name: str) -> None:
     )
 
 
-def test_pre_pr_same_pr_gate_points_at_the_moved_script() -> None:
+def test_pre_pr_same_pr_gate_points_at_the_scanner_in_test() -> None:
     sys.path.insert(0, str(_ROOT / "scripts" / "validation"))
     try:
         checks_spec = importlib.import_module("checks_spec")
@@ -160,7 +167,7 @@ def test_pre_pr_same_pr_gate_points_at_the_moved_script() -> None:
     relative = vars(checks_spec)["_SAME_PR_SCRIPT"]
     script = _ROOT / relative
     _verify(
-        relative.parts[:4] == ("src", "claude", "skills", _OWNER),
+        relative.parts[:4] == ("src", "claude", "skills", _SCANNER_OWNER),
         f"same-PR gate path is {relative}",
     )
     _verify(script.is_file(), f"same-PR gate script missing: {script.relative_to(_ROOT)}")
@@ -177,3 +184,44 @@ def test_build_gate_requires_the_owner_skill() -> None:
             re.search(rf"skill\\s\*=\\s\*\[\"'\]{re.escape(name)}\[\"'\]", gate) is None,
             f"check_build_gates.py still requires Skill(skill='{name}')",
         )
+
+
+@pytest.mark.parametrize("root", _RENDERED_ROOTS, ids=lambda p: str(p.relative_to(_ROOT)))
+@pytest.mark.parametrize("name", _SCANNER_FILES)
+def test_scanner_ships_with_test_not_technical_writing(root: Path, name: str) -> None:
+    _verify((root / _SCANNER_OWNER / "scripts" / name).is_file(), f"{name} missing from test")
+    _verify(
+        not (root / _OWNER / "scripts" / name).exists(),
+        f"{name} still ships in technical-writing",
+    )
+
+
+def test_technical_writing_names_no_test_file_by_path() -> None:
+    owner = _ROOT / "src" / "claude" / "skills" / _OWNER
+    hits = [
+        f"{path.relative_to(owner)}:{number}"
+        for path in sorted(owner.rglob("*"))
+        if path.is_file() and path.suffix in {".md", ".py"}
+        for number, line in enumerate(read_text(path).splitlines(), 1)
+        if _CROSS_PACK_PATH.search(line)
+    ]
+    _verify(not hits, f"technical-writing names a test file by path: {hits}")
+
+
+def _find_packs(node: _Value) -> dict[str, _Value]:
+    if isinstance(node, dict):
+        if "packs" in node and isinstance(node["packs"], dict):
+            return node["packs"]
+        for value in node.values():
+            found = _find_packs(value)
+            if found:
+                return found
+    return {}
+
+
+def test_hermes_pack_membership_keeps_technical_writing_in_quality() -> None:
+    config = yaml.safe_load(read_text(_ROOT / "templates" / "platforms" / "hermes.yaml"))
+    packs = _find_packs(config)
+    member = {name: set(pack.get("skills", [])) for name, pack in packs.items()}
+    _verify(_OWNER in member.get("quality", set()), "technical-writing left the quality pack")
+    _verify(_SCANNER_OWNER in member.get("delivery", set()), "test left the delivery pack")

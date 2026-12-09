@@ -53,14 +53,14 @@ artifacts:
            modernize, orphan-ref-validator, plan,
            pr-babysit, pr-comment-responder,
            push-pr, quality-grades, research, reviewer-findings,
-           steering-matcher, sync, takeover, technical-writing, test,
+           steering-matcher, sync, takeover, test,
            validate-pr-description]
       quality:
         description: "Project Toolkit skills for security and reliability engineering, code and documentation standards, metrics, and independent model review."
         skills:
           [chaos-experiment, codeql-scan, destructive-change-safety, llm-council,
            observability, security-review,
-           slo-designer, sol-loop, threat-modeling]
+           slo-designer, sol-loop, technical-writing, threat-modeling]
       knowledge:
         description: "Project Toolkit skills for memory, context, decisions, requirements, strategy, and documentation."
         skills:

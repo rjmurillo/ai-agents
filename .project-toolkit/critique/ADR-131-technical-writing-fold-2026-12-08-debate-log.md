@@ -8,7 +8,6 @@
 - **Scope**: `.project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md`, the `doc-accuracy`, `codebase-documenter`, `api-doc-authoring`, `prose-self-check`, `fix-markdown-fences` row of the Amendment 2026-12-08 table only: Admitting RoutingEval, Estimated listing saving, and Status cells.
 - **Panel**: reduced, architect and critic. The edit changes one table row. It changes no executable enforcement and no rule another gate reads.
 - **Prior debate logs**: `ADR-131-github-url-intercept-fold-2026-12-08-debate-log.md` and the earlier ADR-131 logs, all closed.
-- **Companion record**: `ADR-115-debate-log-11.md` covers the ADR-115 amendment for the Hermes pack move this fold forces.
 
 ## Evidence
 
@@ -44,7 +43,7 @@
 ### Fixes applied
 
 - The ADR-131 row says ADR-115 Amendment 2026-12-08 records the pack move as provisional, with no owner pack decision on record.
-- The ADR-115 amendment carries the provisional wording and the overrule clause (see `ADR-115-debate-log-11.md`).
+- Round 2 also reviewed an ADR-115 amendment for a Hermes pack move. The parent session later withdrew that amendment; see the second post-consensus edit below.
 
 ### Open items, not changed
 
@@ -54,3 +53,9 @@
 ## Post-consensus edit, 2026-12-08
 
 - The parent session reported a constraint from a sibling fold: the ADR-127 agent evidence gate refuses any change to an eval-gated agent without live run receipts. `src/claude/agents/analyst.md:45` keeps "apply the `prose-self-check` rules directly". The row's debt clause now says: "analyst names prose-self-check; rename waits for agent evidence". This adds debt and changes no number, so no new round ran.
+
+## Post-consensus edit 2, 2026-12-08
+
+- Parent decision on PR #8082: do not move `technical-writing` between Hermes packs, because ADR-115 Decision 6 reserves every pack move to the owner and a provisional move is still a move. The ADR-115 amendment and its debate log are removed; ADR-115 matches main.
+- The fix keeps caller and callee in one pack instead. `doc_accuracy.py`, `same_pr.py`, `pr_snapshot.py`, `csharp_holes.py`, and `csharp_literals.py` move to `src/claude/skills/test/scripts/`, beside the `test` Gate 5 caller and the `review` axis classifier, both in delivery. The doc-accuracy procedure text stays in `technical-writing/references/` and names the scanner as the `test` skill's script, with no cross-pack path.
+- The row's Status cell now records unchanged pack membership in place of the pack-move text. The RoutingEval numbers and the saving do not change, so no new round ran.

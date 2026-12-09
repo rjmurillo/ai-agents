@@ -29,7 +29,7 @@ _SCRIPT = str(
     Path(__file__).resolve().parents[1]
     / ".claude"
     / "skills"
-    / "technical-writing"
+    / "test"
     / "scripts"
     / "pr_snapshot.py"
 )

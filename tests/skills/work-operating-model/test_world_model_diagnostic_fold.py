@@ -64,7 +64,6 @@ _CHILD_INTENTS = (
 )
 _CALLERS = (
     "docs/skills/README.md",
-    "docs/skills/codebase-documenter.md",
     "docs/skills/work-operating-model.md",
     "templates/skills/autoplan.SKILL.md.tmpl",
     "src/claude/skills/technical-writing/references/codebase-documenter.md",

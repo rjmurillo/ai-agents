@@ -36,14 +36,13 @@ code examples. Same-PR mode runs when you pass `--same-pr`, which needs
 `--diff-base` (without it the script exits 2). Run it before you open a PR
 whenever the branch changes both prose and code:
 
-```bash
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do
-  if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then
-    exec python3 "$d/lib/ptk_run.py" skills/technical-writing/scripts/doc_accuracy.py \
-      --target . --diff-base origin/main --same-pr
-  fi
-done; exit 2 )
+```text
+doc_accuracy.py --target . --diff-base origin/main --same-pr
 ```
+
+`doc_accuracy.py` ships with the `test` skill. Run it from that skill's
+directory, or through the plugin-root runner the `test` skill's
+`references/doc-accuracy-gate.md` shows.
 
 **What it reads.** The changed hunks of files with a known suffix, up to 1 MB
 each. A changed line is prose when it is a `.md`, `.mdx`, or `.tmpl` line (table

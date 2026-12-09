@@ -96,6 +96,8 @@ uv run python .claude/skills/test/scripts/doc_accuracy_trigger.py --help
 
 Both print a decision of `skip` or `activate` with a reason. On a skip, the gate records `DX REVIEW: SKIPPED` or `DOC ACCURACY: SKIPPED` and quotes the reason. An unknown `--effect` value fails closed.
 
+This skill also ships the doc-accuracy scanner that Gate 5 runs: `doc_accuracy.py`, with `same_pr.py`, `pr_snapshot.py`, `csharp_holes.py`, and `csharp_literals.py` beside it. The [`technical-writing`](technical-writing.md) skill's `references/doc-accuracy.md` documents its phases, flags, and exit codes.
+
 The `dx_trigger.py` effects are `cli-surface`, `public-api`, `onboarding-flow`, `agent-behavior`, `user-task-docs`, and `contributor-workflow`.
 
 ### Check style compliance

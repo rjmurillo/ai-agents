@@ -1,7 +1,7 @@
 ---
 id: ADR-115
 status: accepted
-date: 2026-12-08
+date: 2026-11-24
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -209,14 +209,6 @@ In priority order:
 - **Least change: today's table, plus `azure-devops`, plus the chain restored (proposed amendment 2026-11-25).** It also moves `codeql-scan` and `golden-principles` into delivery, which then projects to 390 of 400 files. It is the owner's fallback option.
 - **A second Codex marketplace name.** Codex reads only the `.agents` file when both exist, so the old `ai-agents` name would disappear, and every existing install and the blocking smoke would break.
 - **Converting the hand-authored `AGENTS.md` files for Codex.** ADR-072 Decision 5 already rejected it.
-
-## Amendment 2026-12-08
-
-Decision 6, Hermes packs, for the ADR-131 `technical-writing` fold. The debate log is `.project-toolkit/critique/ADR-115-debate-log-11.md`.
-
-`technical-writing` moves from the quality pack to the delivery pack. The move follows from a path reference. Decision 6 requires an owner decision for a pack move, and none exists for this one, so the move is provisional until the owner confirms it or orders the reverse.
-
-- `technical-writing` to delivery (amended 2026-12-08, ADR-131 Amendment 2026-12-08 D2 fold direction, fold commit `6f3f0ccd7`): the fold moves `doc-accuracy` and its `doc_accuracy.py` into `technical-writing`. The `test` skill, in delivery, runs `src/claude/skills/technical-writing/scripts/doc_accuracy.py` by path in `src/claude/skills/test/references/doc-accuracy-gate.md`, and `build/scripts/hermes_pack_checks.py` fails the build when path-connected skills sit in two packs. So `technical-writing` moves to delivery; the reverse move would carry `test` and every skill joined to it into quality. The owner directed the fold; the owner gave no separate ruling on this pack move, which is derived from it and does not satisfy the owner-decision requirement above. Pack sizes at `4e3b747cc` (2026-12-08): delivery 347 files and quality 135, against `packMaxFiles` 399 (main at `57ec46508` holds 304 and 159). The owner may overrule this derivation. Rollback is a revert of the fold pull request plus `build_all.py`.
 
 ## Consequences
 

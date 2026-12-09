@@ -43,7 +43,7 @@ def test_prose_alone_without_a_code_path_is_not_a_combination():
 
 def test_same_pr_suffixes_match_the_scanner():
     same_pr = import_skill_script(
-        ".claude/skills/technical-writing/scripts/same_pr.py",
+        ".claude/skills/test/scripts/same_pr.py",
         module_name="route_same_pr",
     )
     expected = same_pr.PROSE_SUFFIXES | same_pr.DATA_SUFFIXES | {".py"}

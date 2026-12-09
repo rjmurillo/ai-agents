@@ -15,7 +15,7 @@ if TESTS_SKILLS_DIR not in sys.path:
 from claude_skills_import import import_skill_script
 
 mod = import_skill_script(
-    ".claude/skills/technical-writing/scripts/doc_accuracy.py",
+    ".claude/skills/test/scripts/doc_accuracy.py",
     module_name="doc_accuracy_python_examples",
 )
 HOOK = (

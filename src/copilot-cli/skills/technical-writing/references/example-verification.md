@@ -76,7 +76,7 @@ Documentation changed by this skill flows through the existing gates:
 
 | Gate | What it adds |
 |------|--------------|
-| `test` Gate 5, `skills/test/references/doc-accuracy-gate.md` | `doc-accuracy` on the changed docs (#5398) |
+| `test` Gate 5, that skill's `references/doc-accuracy-gate.md` | `doc-accuracy` on the changed docs (#5398) |
 | `review` `doc-accuracy` axis (category `docs-and-instructions`) | Claim review of the same diff |
 | This skill's `lint` and `run` | Example structure and execution evidence |
 

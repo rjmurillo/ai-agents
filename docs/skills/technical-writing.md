@@ -2,7 +2,7 @@
 
 Writes, edits, and audits documentation pages: tutorials, how-to guides, concepts, reference pages, troubleshooting, analyzer or lint rule pages, and integration pages. It reads the target site's own conventions first, then picks one content type and one stylebook, drafts, checks the prose, and tests the page before calling it done.
 
-On 2026-12-08 five skills folded into it (ADR-131): `doc-accuracy`, `api-doc-authoring`, `prose-self-check`, `fix-markdown-fences`, and `codebase-documenter`. Each is now a procedure in `references/<old-name>.md`, and their scripts are in `scripts/`. Ask for the job, not the old skill name.
+On 2026-12-08 five skills folded into it (ADR-131): `doc-accuracy`, `api-doc-authoring`, `prose-self-check`, `fix-markdown-fences`, and `codebase-documenter`. Each is now a procedure in `references/<old-name>.md`. Their scripts are in `scripts/`, except the doc-accuracy scanner (`doc_accuracy.py`, `same_pr.py`, `pr_snapshot.py`, and its C# helpers), which ships with the [`test`](test.md) skill beside its Gate 5 caller. Ask for the job, not the old skill name.
 
 ## When to use it
 
@@ -86,7 +86,7 @@ Its depth lives in references under [`references/`](../../src/claude/skills/tech
 Scripts, run from the root of a checkout of this repository:
 
 ```bash
-uv run python .claude/skills/technical-writing/scripts/doc_accuracy.py --target . --output-dir .doc-accuracy
+uv run python .claude/skills/test/scripts/doc_accuracy.py --target . --output-dir .doc-accuracy
 uv run python .claude/skills/technical-writing/scripts/api_examples.py lint docs/orders.md
 uv run python .claude/skills/technical-writing/scripts/api_examples.py run docs/orders.md --base-url http://127.0.0.1:8080 --evidence evidence.json
 uv run python .claude/skills/technical-writing/scripts/prose_lint.py draft.md --json

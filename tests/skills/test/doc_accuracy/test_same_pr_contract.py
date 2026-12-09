@@ -20,7 +20,7 @@ from diff_scope_helpers import edit_files_and_commit, make_repo, mod, run_same_p
 from test_same_pr import EXIT_ROW_RIGHT, EXIT_ROW_WRONG, TOOL, _grammar_repo, _tool_source
 
 _SAME_PR = import_skill_script(
-    ".claude/skills/technical-writing/scripts/same_pr.py",
+    ".claude/skills/test/scripts/same_pr.py",
     module_name="same_pr_doc_contract",
 )
 _DIFF_SCOPING = (

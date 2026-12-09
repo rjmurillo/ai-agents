@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 mod = import_skill_script(
-    ".claude/skills/technical-writing/scripts/doc_accuracy.py",
+    ".claude/skills/test/scripts/doc_accuracy.py",
     module_name="doc_accuracy",
 )
 SourceSymbol = mod.SourceSymbol
@@ -65,15 +65,16 @@ def test_exit_code_documentation_covers_the_cli_contract() -> None:
     2: Configuration error, including an invalid --diff-base
     3: External dependency failure, including unavailable or failed Git
     10: Findings at or above severity threshold"""
-    skill_path = Path(mod.__file__).resolve().parents[1] / "references" / "doc-accuracy.md"
+    test_skill = Path(mod.__file__).resolve().parents[1]
+    skill_path = test_skill.parent / "technical-writing" / "references" / "doc-accuracy.md"
     skill_docs = skill_path.read_text(encoding="utf-8")
     source_citation = (
-        "Canonical source bundled with this skill:\n\n```text\nscripts/doc_accuracy.py\n```"
+        "Canonical source, in the `test` skill:\n\n```text\nscripts/doc_accuracy.py\n```"
     )
 
     assert contract in (mod.__doc__ or "")
     assert source_citation in skill_docs
-    assert (skill_path.parents[1] / "scripts" / "doc_accuracy.py").is_file()
+    assert (test_skill / "scripts" / "doc_accuracy.py").is_file()
     assert f"```text\n{contract}\n```" in skill_docs
 
 

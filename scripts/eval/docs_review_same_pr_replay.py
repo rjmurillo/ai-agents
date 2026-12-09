@@ -15,7 +15,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "evals/docs-review-catch-rate/same-pr/corpus.json"
-CHECK = ROOT / "src/claude/skills/technical-writing/scripts/doc_accuracy.py"
+CHECK = ROOT / "src/claude/skills/test/scripts/doc_accuracy.py"
 _WORKTREES = Path.home() / "worktrees/ai-agents"
 _SHA = re.compile(r"[0-9a-fA-F]{7,40}")
 _PR = re.compile(r"[1-9][0-9]{0,9}")
