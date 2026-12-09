@@ -323,6 +323,6 @@ Store new memories to Serena.
 ## Related Documentation
 
 - [Memory Router](memory-router.md) - Underlying module
-- [Agent Integration](../../memory-gate/references/agent-integration.md) - Agent workflows
+- [Agent Integration](../../memory/references/agent-integration.md) - Agent workflows
 - [API Reference](api-reference.md) - Complete API
 - [Quick Start](quick-start.md) - Common patterns

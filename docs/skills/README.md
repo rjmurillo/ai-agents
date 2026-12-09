@@ -37,7 +37,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`autoplan`](autoplan.md) | match | Route any request to the right skill or agent chain |
 | [`build`](build.md) | `/build` | Implement a planned change in thin, test-first slices |
-| [`plan`](plan.md) | `/plan` | Break a spec into milestones, tasks, and a risk register |
+| [`plan`](plan.md) | `/plan` | Break a spec into milestones and tasks; run a plan file; get grilled on requirements; keep execution plans |
 | [`push-pr`](push-pr.md) | `/push-pr` | Commit, push, and open a pull request from the real diff |
 | [`review`](review.md) | `/review` | Review a branch before merge, across risk-selected axes |
 | [`ship`](ship.md) | `/ship` | Run four pre-flight checks, then open the pull request |
@@ -65,10 +65,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`context-gather`](context-gather.md) | match | Collect memory, library docs, and web sources before you plan |
 | [`context-hub-setup`](context-hub-setup.md) | `/context-hub-setup` | Check that the Serena and Context7 plugins are installed |
-| [`memory`](memory.md) | match | Find the right memory operation, consolidate, cite, mark obsolete, or write a documentary report |
-| [`memory-gate`](memory-gate.md) | match | Search memory before you change something, as a blocking gate |
-| [`memory-maintenance`](memory-maintenance.md) | match | Run memory health checks and cleanup |
-| [`memory-reflexion`](memory-reflexion.md) | match | Record a session episode for later learning |
+| [`memory`](memory.md) | match | Gate a change on memory, save facts, record episodes, check health, consolidate, cite, or mark obsolete |
 | [`memory-search`](memory-search.md) | match | Search project memory with a token budget |
 | [`retrospective`](retrospective.md) | `/retrospective` | Run a structured retrospective, capture one lesson (reflect mode), or save a recovery point (checkpoint mode) |
 | [`using-serena-symbols`](using-serena-symbols.md) | match | Find symbols and references with Serena's language server |
@@ -92,7 +89,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`decision-question`](decision-question.md) | match | Ask the user only when blocked, with a complete decision brief |
 | [`destructive-change-safety`](destructive-change-safety.md) | `/destructive-change-safety` | Prove blast radius and recovery before a delete or overwrite |
 | [`evidence-provenance`](evidence-provenance.md) | `/evidence-provenance` | Check whether evidence is independent, a check really ran, and who owns a file |
-| [`prose-self-check`](prose-self-check.md) | match | Catch AI-sounding phrasing in the agent's own writing |
 | [`stuck-detection`](stuck-detection.md) | match | Detect agent loops and nudge a change of approach |
 
 ## Code quality
@@ -125,12 +121,9 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`business-strategy`](business-strategy.md) | `/business-strategy` | Match a founder problem to the right business framework |
 | [`buy-vs-build-framework`](buy-vs-build-framework.md) | match | Decide whether to build, buy, partner, or wait |
 | [`decision-critic`](decision-critic.md) | match | Stress-test the reasoning behind one decision |
-| [`execution-plans`](execution-plans.md) | match | Keep a versioned plan with progress and a decision log |
 | [`llm-council`](llm-council.md) | `/llm-council` | Ask several models one hard question and get a ranked verdict |
 | [`panning-for-gold`](panning-for-gold.md) | match | Sort a transcript or brain dump into threads worth keeping |
-| [`planner`](planner.md) | match | Draft and run a plan one numbered step at a time |
 | [`pre-mortem`](pre-mortem.md) | match | Imagine the project failed and list the risks that caused it |
-| [`requirements-interview`](requirements-interview.md) | `/requirements-interview` | Get grilled on a design until the requirements are testable |
 | [`sync`](sync.md) | `/sync` | Find specs that point at code that changed or no longer exists |
 | [`work-operating-model`](work-operating-model.md) | match | Interview a team about how it really works |
 
@@ -138,14 +131,10 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`api-doc-authoring`](api-doc-authoring.md) | `/api-doc-authoring` | Write API docs around a developer task, with tested examples |
-| [`codebase-documenter`](codebase-documenter.md) | match | Scaffold README, architecture, and API docs from templates |
-| [`doc-accuracy`](doc-accuracy.md) | match | Check docs against the code and list what is wrong |
 | [`dx-review`](dx-review.md) | `/dx-review` | Audit developer experience: onboarding, setup, and first run |
-| [`fix-markdown-fences`](fix-markdown-fences.md) | match | Repair broken Markdown code fences |
 | [`orphan-ref-validator`](orphan-ref-validator.md) | match | Find specs and plans that name skills or scripts that do not exist |
 | [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project |
-| [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in the site's conventions and one stylebook |
+| [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in one stylebook; write API guides with tested examples; check docs against code; scaffold README and architecture docs; check your own prose for AI tells; repair broken Markdown fences |
 
 ## Skill and agent authoring
 

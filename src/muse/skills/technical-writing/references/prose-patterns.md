@@ -78,7 +78,7 @@ quote the exact replacement in the audit.
 
 ## Automated first pass
 
-The `prose-self-check` skill ships `prose_lint.py`, which flags several of these
+This skill ships `prose_lint.py` ([prose-self-check.md](prose-self-check.md)), which flags several of these
 patterns. Run it on the draft, then read the page yourself: a scanner catches
-words, not a buried point or a missing step. When that skill is not installed,
+words, not a buried point or a missing step. When the script cannot run,
 record the lint as `UNAVAILABLE` and do the manual read.

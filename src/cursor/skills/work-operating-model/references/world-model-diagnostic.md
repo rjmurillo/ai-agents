@@ -286,7 +286,7 @@ Companion skills (when present in this repo):
 
 - The five-layer interview in this skill's parent `SKILL.md`. Use it after the diagnostic to map the internal operating model.
 - `panning-for-gold`. If the diagnostic surfaces unstructured brain dumps, extract threads before retrieval design.
-- `codebase-documenter`. For an engineering-org variant, follow the diagnostic with a documentation pass.
+- `technical-writing` (procedure: `references/codebase-documenter.md`). For an engineering-org variant, follow the diagnostic with a documentation pass.
 
 If a companion is not yet ported, return the diagnostic output and let the operator route follow-on work manually.
 

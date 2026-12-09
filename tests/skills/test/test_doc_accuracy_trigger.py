@@ -431,7 +431,7 @@ def test_gate5_composes_doc_accuracy_instead_of_a_checklist() -> None:
     assert "DOC ACCURACY: SKIPPED" in gate5
     assert "DOC ACCURACY REPORT" in gate5
     reference = GATE_REFERENCE.read_text(encoding="utf-8")
-    assert 'Skill(skill="doc-accuracy")' in reference
+    assert 'Skill(skill="technical-writing")' in reference
     assert "skills/test/scripts/doc_accuracy_trigger.py" in reference
     assert "--diff-base" in reference
     assert "adapt_local_axis_verdict" in reference

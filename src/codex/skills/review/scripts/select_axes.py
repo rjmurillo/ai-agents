@@ -440,7 +440,7 @@ _ASSESS_SUFFIXES = frozenset(
 _TASTE_LINT_SUFFIXES = frozenset(
     {".py", ".ps1", ".psm1", ".sh", ".bash", ".yml", ".yaml", ".md", ".json"}
 )
-# Canonical source: .claude/skills/doc-accuracy/scripts/doc_accuracy.py,
+# Canonical source: .claude/skills/test/scripts/doc_accuracy.py,
 # `DOC_GLOBS = ["docs/**/*.md", "**/*.md"]`, quoted verbatim. Markdown only,
 # and fnmatch applies those globs case-sensitively, so .mdx, .rst, and .txt are
 # never inventoried. Divergence: none. The literal is asserted unchanged in
@@ -450,7 +450,7 @@ _DOC_ACCURACY_SUFFIXES = frozenset({".md"})
 # /review runs doc-accuracy with `--same-pr --diff-base`, which reads the changed
 # hunks of more than DOC_GLOBS: Markdown and `.tmpl` lines, JSON and YAML string
 # values, and Python docstrings and comments. Canonical source:
-# .claude/skills/doc-accuracy/scripts/same_pr.py, `PROSE_SUFFIXES`,
+# .claude/skills/test/scripts/same_pr.py, `PROSE_SUFFIXES`,
 # `DATA_SUFFIXES`, and `.py` (the one code suffix that carries prose). Matched
 # case-sensitively, like DOC_GLOBS. Divergence: none. Parity is asserted against
 # those constants in tests/skills/review/test_select_axes_scanner_capability.py.
@@ -506,7 +506,7 @@ def _doc_accuracy_reads(path: str) -> bool:
     """Return True when `doc_accuracy.py --same-pr` would read *path*.
 
     Mirrors `DOC_GLOBS` and the git-mode `_GIT_EXCLUDE_DIRS` in
-    `.claude/skills/doc-accuracy/scripts/doc_accuracy.py`, widened to the
+    `.claude/skills/test/scripts/doc_accuracy.py`, widened to the
     same-PR suffixes (`_DOC_ACCURACY_SAME_PR_SUFFIXES`) because /review always
     passes `--same-pr`. The suffix alone is not enough: git mode still drops
     `.git/` and `.doc-accuracy/`. A tracked `build/AGENTS.md` is read, because

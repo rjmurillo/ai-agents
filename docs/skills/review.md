@@ -11,7 +11,7 @@ Reviews your branch or pull request before merge. It runs a spec-compliance gate
 
 ## When not to use it
 
-- You want one quality check on its own: use [`code-qualities-assessment`](code-qualities-assessment.md) or [`doc-accuracy`](doc-accuracy.md) directly. For a full review, let `review` select them.
+- You want one quality check on its own: use [`code-qualities-assessment`](code-qualities-assessment.md) or the [`technical-writing`](technical-writing.md) skill's doc accuracy procedure directly. For a full review, let `review` select them.
 - You want to prove the change works: use [`test`](test.md).
 - You want to run pre-flight checks and open the PR: use [`ship`](ship.md).
 - You want to answer reviewer comments on a PR: use [`pr-comment-responder`](pr-comment-responder.md).
@@ -56,7 +56,7 @@ Hand-off (ADR-123): Writes `review-marker`. Next: [`ship`](ship.md). `metadata.i
 
 1. Stage 1 is the `spec-compliance` gate. A Stage-1 `CRITICAL_FAIL` stops the review. Every other axis shows `SKIPPED`. A Stage-1 `UNKNOWN` (no spec found) does not stop it.
 2. Stage 2 runs the axes that `select_axes.py` picks from the changed paths and diff effects. `analyst` always runs. Callers can pin more axes.
-3. Local-only axes run after the canonical axes. `code-qualities-assessment` and `doc-accuracy` run as sibling skills. `golden-principles` and `taste-lints` run from this skill's own scripts and follow [Golden principles](#golden-principles) and [Taste lints](#taste-lints). In a repository without `.agents/governance/golden-principles.md`, a new shell script yields `WARN` on the `golden-principles` axis, not `FAIL`.
+3. Local-only axes run after the canonical axes. `code-qualities-assessment` runs as a sibling skill. The `doc-accuracy` axis runs the `technical-writing` skill's doc accuracy procedure. `golden-principles` and `taste-lints` run from this skill's own scripts and follow [Golden principles](#golden-principles) and [Taste lints](#taste-lints). In a repository without `.agents/governance/golden-principles.md`, a new shell script yields `WARN` on the `golden-principles` axis, not `FAIL`.
 4. A deep review runs every canonical axis. Ask for a "deep" or "full" review, or run it as a pre-merge gate.
 
 The canonical axes are `analyst`, `architect`, `qa`, `security`, `devops`, `roadmap`, `reliability`, `observability`, `agent-safety`, `decision-rigor`, and `code-quality`. Each has a prompt at `references/<axis>.md`.

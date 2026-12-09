@@ -36,9 +36,6 @@
       "plan": [
         "plan how to build this"
       ],
-      "planner": [
-        "run the planner workflow"
-      ],
       "push-pr": [
         "push and open a PR"
       ],

@@ -1,6 +1,7 @@
 # Documentation findings (local axis 2)
 
-Local axis 2 composes `doc-accuracy`. `/review` keeps no accuracy checklist of
+Local axis 2 composes `doc-accuracy`, run as the `technical-writing` skill's
+`references/doc-accuracy.md` procedure. `/review` keeps no accuracy checklist of
 its own (issue #5398).
 
 1. **Select.** `select_axes.py` puts `doc-accuracy` in `local_selected` for a

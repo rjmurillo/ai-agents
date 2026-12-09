@@ -179,7 +179,7 @@ def test_the_scripts_table_lists_the_validator_with_its_exit_codes() -> None:
         require(code in row, f"{code} missing from the validator row")
 
 
-def test_prose_self_check_names_the_parent_as_its_invoker() -> None:
-    template = read_text(_ROOT / "templates" / "skills" / "prose-self-check.SKILL.md.tmpl")
-    require("invoker: spec\n" in template)
-    require("spec-generator" not in template)
+def test_procedure_runs_prose_self_check_through_technical_writing() -> None:
+    procedure = read_text(_PROCEDURE)
+    require("`technical-writing` skill (procedure: `references/prose-self-check.md`)" in procedure)
+    require("`prose-self-check` skill" not in procedure)
