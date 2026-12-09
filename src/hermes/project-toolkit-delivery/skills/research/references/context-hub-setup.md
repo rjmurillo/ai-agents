@@ -48,6 +48,10 @@ Or search for it in the marketplace:
 
 **If Context7 is not installed:**
 
+`pleaseai/claude-code-plugins` is a third-party marketplace, not part of
+this toolkit. Installing from it means you trust that publisher. Say so in
+the status block.
+
 ```text
 For framework documentation in the context gather, install Context7:
 

@@ -63,6 +63,9 @@ Quality gates that block the run: core principles, frameworks, and 3 examples in
 
 **Context hub setup.** [`references/context-hub-setup.md`](../../src/claude/skills/research/references/context-hub-setup.md) checks the Serena and Context7 plugins and prints a status block with an install command for each missing plugin. It changes nothing.
 
+> [!NOTE]
+> `pleaseai/claude-code-plugins` is a third-party marketplace, not part of this toolkit. Installing from it means you trust that publisher.
+
 ## Where it runs
 
 | Host | Available |

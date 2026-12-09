@@ -3,7 +3,7 @@ name: research
 version: 1.0.0
 description: "Use for `research this topic` (analysis, issue); `gather context` before planning (memory, Context7, DeepWiki, web); `set up context hub` (Serena, Context7 MCP prerequisites)."
 license: Apache-2.0
-allowed-tools: WebSearch, WebFetch, Read, Write, Glob, Grep, Bash(python3:*/skills/github/scripts/*), Bash(python3:*/skills/ai-agents-external-claims/scripts/*), serena/*, context7/*, deepwiki/*, Skill
+allowed-tools: WebSearch, WebFetch, Read, Write, Glob, Grep, Bash(python3:*/skills/github/scripts/*), Bash(python3:*/skills/ai-agents-external-claims/scripts/*), serena/*, context7/resolve-library-id, context7/get-library-docs, deepwiki/read_wiki_structure, deepwiki/read_wiki_contents, deepwiki/ask_question, deepwiki/ask_wiki_question, Skill
 argument-hint: topic-and-context
 user-invocable: true
 metadata:
@@ -54,7 +54,10 @@ workflow instead of inside it.
 Security note: the two Bash entries are scoped to script directories. The
 github skill's scripts let this skill reach GitHub discourse without raw
 shell, and file an issue only when the user asked for one. The `ai-agents-external-claims` scripts run
-the claim gate's ledger validator, which reads local files only. Wildcards are Claude Code tool patterns, not shell globs; the
+the claim gate's ledger validator, which reads local files only. The
+Context7 and DeepWiki entries name each read tool the gather procedure uses,
+not a server wildcard. DeepWiki servers name the question tool
+`ask_question` or `ask_wiki_question`, so both are listed. Wildcards are Claude Code tool patterns, not shell globs; the
 Bash tool executor must sanitize arguments to prevent command injection
 (CWE-78).
 

@@ -34,7 +34,10 @@ workflow instead of inside it.
 Security note: the two Bash entries are scoped to script directories. The
 github skill's scripts let this skill reach GitHub discourse without raw
 shell, and file an issue only when the user asked for one. The `ai-agents-external-claims` scripts run
-the claim gate's ledger validator, which reads local files only. Wildcards are Claude Code tool patterns, not shell globs; the
+the claim gate's ledger validator, which reads local files only. The
+Context7 and DeepWiki entries name each read tool the gather procedure uses,
+not a server wildcard. DeepWiki servers name the question tool
+`ask_question` or `ask_wiki_question`, so both are listed. Wildcards are Claude Code tool patterns, not shell globs; the
 Bash tool executor must sanitize arguments to prevent command injection
 (CWE-78).
 
