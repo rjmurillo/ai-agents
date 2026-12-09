@@ -79,7 +79,7 @@ Apply these to every section of the body.
 - **Ask three placement questions per item.** Before an item goes in the skill
   or in always-loaded context, ask: who is it for? Must it load every session,
   or only when this task runs? Is it shared (checked in) or personal (user
-  scope)? Hand the answers to `context-optimizer` placement analysis as
+  scope)? Hand the answers to the `research` skill's placement analysis as
   inputs; they do not replace it. Keep the always-loaded layer short, because
   each line there is paid for on every request.
 - **Feed corrections back.** When a user corrects a run, add the correction to

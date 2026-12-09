@@ -11,7 +11,7 @@ Load this reference in Phases 4 to 6.
 - [Writing standard](#writing-standard)
 - [Advanced campaigns](#advanced-campaigns)
 - [Capability eval](#capability-eval)
-- [context-optimizer then skillopt](#context-optimizer-then-skillopt)
+- [Context optimizer then skillopt](#context-optimizer-then-skillopt)
 - [Review](#review)
 - [Bootstrap report](#bootstrap-report)
 
@@ -252,11 +252,13 @@ When no agent runner is available, freeze the cases anyway and report
 `capability: NOT RUN (no runner)` with the frozen file. The next run scores
 them.
 
-## context-optimizer then skillopt
+## Context optimizer then skillopt
 
 The order is fixed. Each stage reads the previous stage's output.
 
-1. **context-optimizer.** Run it on each authored skill and its composition.
+1. **Context optimizer** (the `research` skill's
+   `references/context-optimizer.md`). Run it on each authored skill and its
+   composition.
    - Inspect duplication, placement, retrieval cost, and the first useful
      action.
    - Delete redundant content before compressing.
@@ -267,7 +269,7 @@ The order is fixed. Each stage reads the previous stage's output.
    - Add no always-on context. Change no instruction outside the boundary.
 2. **skillopt.** Run it only when both preconditions hold. Otherwise
    report `skillopt: NOT RUN` and name the missing precondition.
-   - context-optimizer completed on this skill.
+   - The context optimizer completed on this skill.
    - The capability eval froze this skill's cases. They are the held-out
      set; never tune on them and then report them as held out.
 
@@ -309,7 +311,7 @@ The order is fixed. Each stage reads the previous stage's output.
    supported installation.
 4. Judge the composition by outcome, not by the number of features invoked.
 5. Fix blocking and important findings by returning to Phase 4. Run
-   context-optimizer and the eligible skillopt gate again on changed
+   the context optimizer and the eligible skillopt gate again on changed
    workflows.
 6. Never write an approval marker yourself in place of an independent review.
 7. Offer a human review. The user may read each case's `with_skill` and
@@ -337,7 +339,7 @@ of a guess.
 | Source coverage | Repository, discourse, each session client, memory, and one row per sweep source class: read, partial, declined, not connected, or `UNAVAILABLE`, with items read and what was not read |
 | Friction map | The sweep's `friction-map.md` table by system, `pattern_counts`, incidents used and dropped, `single_reader` and `incomplete` counts; else `NOT RUN` with the reason |
 | Knowledge gaps | Each `knowledge_gaps` row: incident key, disposition, and the skill, document finding, or owner question it became |
-| Stages | skill-doctor, candidates, skillforge, context-optimizer, capability eval, skillopt, description trigger check, review, human review: ran, reused, or skipped, with the reason |
+| Stages | skill-doctor, candidates, skillforge, context optimizer, capability eval, skillopt, description trigger check, review, human review: ran, reused, or skipped, with the reason |
 | Evaluation | Accepted results, human corrections, rejected attempts, recovery, unnecessary discovery; tokens, tool calls, context size, elapsed time where measured, else `UNMEASURED` |
 | Boundary | Output root, authorized names, `bootstrap_boundary.py verify` exit code |
 | Limits | Unresolved disagreements, unmeasured outcomes, smaller-model checks not run |

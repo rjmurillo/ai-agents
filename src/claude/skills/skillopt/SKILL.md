@@ -75,7 +75,7 @@ reproduce its reported gains.
    back. If the harness cannot provide both, do not run skillopt. Report that the gate cannot be
    independent. Replacement holdouts written by the same agent are still
    exposed.
-5. **Right container.** For a skill, run the `research` context optimizer
+5. **Right container.** For a skill, run `research`
    placement analysis on SKILL.md before any rollout. On Passive
    Context and no script actions, stop and report. Never in
    loop or gates.
