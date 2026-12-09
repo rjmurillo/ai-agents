@@ -119,7 +119,7 @@ blocked, red, or unmergeable because the API was unreachable.
 
 ```text
 Which transport? → check_github_transport.py (run once, before the rest)
-github.com or gist URL in the input? → references/url-intercept.md (scripts/url/test_url_routing.py --url <url>)
+github.com or gist URL in the input? → references/url-intercept.md (route by URL type; never fetch HTML)
 
 Need GitHub data?
 ├─ List PRs (filtered), or find the PR number for a branch → get_pull_requests.py --head <branch>
