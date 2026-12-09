@@ -1,7 +1,7 @@
 ---
 name: memory
 version: 0.5.0
-description: "Memory router: `remember this`, BLOCKING memory-first gate before code or rule changes, episodes, store health, benchmarks, citations, consolidation, evidence reports. Not lookups (use memory-search)."
+description: "Memory router: `remember this`, BLOCKING memory-first gate before code or rule edits, episodes, health, benchmark, citations, consolidate, evidence reports. Do NOT use for lookups (use memory-search)."
 license: Apache-2.0
 ---
 # Memory System Skill

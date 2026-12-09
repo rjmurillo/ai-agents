@@ -1,0 +1,58 @@
+[
+ {
+  "id": "held:gate-1",
+  "skill": "memory",
+  "kind": "held-out",
+  "query": "Before I rip out this retry wrapper, check whether we recorded why it was added. I don't want to remove something that was put there on purpose.",
+  "before_skill": "memory-gate"
+ },
+ {
+  "id": "held:gate-2",
+  "skill": "memory",
+  "kind": "held-out",
+  "query": "I found a note that says the opposite of what the code does. Please log that conflict so we can resolve it before I edit the rule.",
+  "before_skill": "memory-gate"
+ },
+ {
+  "id": "held:maintenance-1",
+  "skill": "memory",
+  "kind": "held-out",
+  "query": "How healthy are our memory tiers right now? I want to know if anything is stale, orphaned, or badly linked in the graph.",
+  "before_skill": "memory-maintenance"
+ },
+ {
+  "id": "held:maintenance-2",
+  "skill": "memory",
+  "kind": "held-out",
+  "query": "Tell me how many tokens our stored memory files add up to, and run a benchmark to see how retrieval performs.",
+  "before_skill": "memory-maintenance"
+ },
+ {
+  "id": "held:reflexion-1",
+  "skill": "memory",
+  "kind": "held-out",
+  "query": "Pull an episode out of the session we just finished so the key decisions and outcomes are saved as a Tier 2 record.",
+  "before_skill": "memory-reflexion"
+ },
+ {
+  "id": "held:reflexion-2",
+  "skill": "memory",
+  "kind": "held-out",
+  "query": "The episode we saved for yesterday's debugging session is missing the root cause. Extract it again from the transcript.",
+  "before_skill": "memory-reflexion"
+ },
+ {
+  "id": "held:search-1",
+  "skill": "memory-search",
+  "kind": "held-out",
+  "query": "What do we already know about how the CI cache invalidation works in this repo? Look through memory and tell me.",
+  "before_skill": "memory-search"
+ },
+ {
+  "id": "held:search-2",
+  "skill": "memory-search",
+  "kind": "held-out",
+  "query": "Bring back any earlier context about the auth token refresh bug, and warn me if the results would blow my token budget.",
+  "before_skill": "memory-search"
+ }
+]

@@ -1,7 +1,7 @@
 ---
 name: memory-search
 version: 0.1.0
-description: "Recall memory with token-budget warnings. Use when you say `search memory`, `what do we know about X`, or `recall prior context`."
+description: "Recall memory under a token budget: `search memory`, `what do we know about X`, `recall prior context`. Do NOT use for writes (use memory)."
 license: Apache-2.0
 metadata:
   adr: ADR-038, ADR-063, ADR-103, ADR-106
