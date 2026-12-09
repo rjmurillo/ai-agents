@@ -2687,8 +2687,8 @@
  },
  "after": {
   "adr-generator": {
-   "frontmatter": "name: adr-generator\nversion: 1.1.0\ndescription: \"Create or amend ADRs; invoke before ADR file edits. Use for \\\"draft ADR-NNN\\\". Not reviews (use adr-review).\"\nlicense: Apache-2.0\nuser-invocable: true\nmetadata:\n  domains: [architecture, documentation, governance, decision-records]\n  capability:\n    kind: specialized-implementation\n    status: active\n  inputs:\n    decision-description:\n      source: user\n    decision-context:\n      source: user\n    decision-alternatives:\n      source: user\n  outputs:\n    adr:\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan routes requests to document a decision to adr-generator\n    user-facing: true\n    intents:\n      - write adr\n      - create adr\n      - draft adr\n      - new adr\n      - amend adr\n      - supersede adr\n      - write architecture decision record\n      - create architecture decision record\n      - amend architecture decision record\n      - supersede architecture decision record\n      - document decision\n      - document design choices\n      - record why chose",
-   "description": "Create or amend ADRs; invoke before ADR file edits. Use for \"draft ADR-NNN\". Not reviews (use adr-review).",
+   "frontmatter": "name: adr-generator\nversion: 1.1.0\ndescription: \"Create or amend ADRs; invoke before ADR file edits. Use for \\\"draft ADR-NNN\\\". Do NOT use for reviews (use adr-review).\"\nlicense: Apache-2.0\nuser-invocable: true\nmetadata:\n  domains: [architecture, documentation, governance, decision-records]\n  capability:\n    kind: specialized-implementation\n    status: active\n  inputs:\n    decision-description:\n      source: user\n    decision-context:\n      source: user\n    decision-alternatives:\n      source: user\n  outputs:\n    adr:\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan routes requests to document a decision to adr-generator\n    user-facing: true\n    intents:\n      - write adr\n      - create adr\n      - draft adr\n      - new adr\n      - amend adr\n      - supersede adr\n      - write architecture decision record\n      - create architecture decision record\n      - amend architecture decision record\n      - supersede architecture decision record\n      - document decision\n      - document design choices\n      - record why chose",
+   "description": "Create or amend ADRs; invoke before ADR file edits. Use for \"draft ADR-NNN\". Do NOT use for reviews (use adr-review).",
    "other": {
     "name": "adr-generator",
     "version": "1.1.0",
@@ -2744,8 +2744,8 @@
    }
   },
   "adr-review": {
-   "frontmatter": "name: adr-review\nversion: 1.1.0\ndescription: \"Multi-agent ADR debate review; apply open-debate findings. Use for \\\"review this ADR\\\". Not authoring (use adr-generator).\"\nlicense: Apache-2.0\nmetadata:\n  domains: [architecture, governance, multi-agent, consensus]\n  capability:\n    kind: orchestrator\n    status: active\n  inputs:\n    adr:\n    adr-change-type:\n      source: user\n  outputs:\n    adr-debate-log:\n      path: critique/\n    adr-review-recommendations:\n  file_triggers:\n    patterns:\n      - \".project-toolkit/architecture/ADR-*.md\"\n      - \"docs/adr/ADR-*.md\"\n      - \"docs/architecture/ADR-*.md\"\n      - \"docs/decisions/ADR-*.md\"\n      - \"architecture/decisions/ADR-*.md\"\n    events: [create, update, delete]\n    auto_invoke: true\n  routing:\n    role: conditional-adjunct\n    invoker: ai-agents-change-control\n    trigger: in the ai-agents repository, ai-agents-change-control fires the adr-review debate gate on any ADR create or edit\n    user-facing: false",
-   "description": "Multi-agent ADR debate review; apply open-debate findings. Use for \"review this ADR\". Not authoring (use adr-generator).",
+   "frontmatter": "name: adr-review\nversion: 1.1.0\ndescription: \"Multi-agent ADR debate review; apply open-debate findings. Use for \\\"review this ADR\\\". Do NOT use to author (use adr-generator).\"\nlicense: Apache-2.0\nmetadata:\n  domains: [architecture, governance, multi-agent, consensus]\n  capability:\n    kind: orchestrator\n    status: active\n  inputs:\n    adr:\n    adr-change-type:\n      source: user\n  outputs:\n    adr-debate-log:\n      path: critique/\n    adr-review-recommendations:\n  file_triggers:\n    patterns:\n      - \".project-toolkit/architecture/ADR-*.md\"\n      - \"docs/adr/ADR-*.md\"\n      - \"docs/architecture/ADR-*.md\"\n      - \"docs/decisions/ADR-*.md\"\n      - \"architecture/decisions/ADR-*.md\"\n    events: [create, update, delete]\n    auto_invoke: true\n  routing:\n    role: conditional-adjunct\n    invoker: ai-agents-change-control\n    trigger: in the ai-agents repository, ai-agents-change-control fires the adr-review debate gate on any ADR create or edit\n    user-facing: false",
+   "description": "Multi-agent ADR debate review; apply open-debate findings. Use for \"review this ADR\". Do NOT use to author (use adr-generator).",
    "other": {
     "name": "adr-review",
     "version": "1.1.0",
@@ -2959,8 +2959,8 @@
    }
   },
   "ai-agents-external-claims": {
-   "frontmatter": "name: ai-agents-external-claims\nversion: 1.0.0\nlicense: Apache-2.0\ndescription: \"Check external claims against primary sources. Not experiments (use ai-agents-research-methodology).\"\nmetadata:\n  routing:\n    role: conditional-adjunct\n    invoker: research\n    trigger: the research claim gate finds an external claim about to enter a durable artifact\n    user-facing: true",
-   "description": "Check external claims against primary sources. Not experiments (use ai-agents-research-methodology).",
+   "frontmatter": "name: ai-agents-external-claims\nversion: 1.0.0\nlicense: Apache-2.0\ndescription: \"Check external claims against primary sources. Do NOT use for experiments (use ai-agents-research-methodology).\"\nmetadata:\n  routing:\n    role: conditional-adjunct\n    invoker: research\n    trigger: the research claim gate finds an external claim about to enter a durable artifact\n    user-facing: true",
+   "description": "Check external claims against primary sources. Do NOT use for experiments (use ai-agents-research-methodology).",
    "other": {
     "name": "ai-agents-external-claims",
     "version": "1.0.0",
@@ -3173,8 +3173,8 @@
    }
   },
   "avoiding-manufactured-work": {
-   "frontmatter": "name: avoiding-manufactured-work\nversion: 1.3.0\ndescription: \"Stop manufactured work after a deliverable is done: check that a real user or criterion demanded a plan, issue, PR, or follow-up.\"\nlicense: Apache-2.0\nmetadata:\n  routing:\n    role: conditional-adjunct\n    invoker: ai-agents-external-claims\n    trigger: ai-agents-external-claims points here to stop a deliverable no consumer demanded\n    user-facing: false",
-   "description": "Stop manufactured work after a deliverable is done: check that a real user or criterion demanded a plan, issue, PR, or follow-up.",
+   "frontmatter": "name: avoiding-manufactured-work\nversion: 1.3.0\ndescription: \"Stop manufactured work after a deliverable is done: check that a real user or criterion demanded the follow-up.\"\nlicense: Apache-2.0\nmetadata:\n  routing:\n    role: conditional-adjunct\n    invoker: ai-agents-external-claims\n    trigger: ai-agents-external-claims points here to stop a deliverable no consumer demanded\n    user-facing: false",
+   "description": "Stop manufactured work after a deliverable is done: check that a real user or criterion demanded the follow-up.",
    "other": {
     "name": "avoiding-manufactured-work",
     "version": "1.3.0",
@@ -3190,8 +3190,8 @@
    }
   },
   "benchmark-models": {
-   "frontmatter": "name: benchmark-models\nversion: 1.0.0\ndescription: \"Run one prompt or skill through Claude, GPT, and Gemini side by side; compare latency, tokens, and cost.\"\nlicense: Apache-2.0\nmetadata:\n  domains:\n  - benchmarking\n  - model-evaluation\n  - cost-analysis\n  routing:\n    role: conditional-adjunct\n    invoker: ai-agents-empirical-probe-toolkit\n    trigger: in the ai-agents repository, ai-agents-empirical-probe-toolkit points here for cross-model behavioral comparison\n    user-facing: false\nallowed-tools:\n  - Bash\n  - Read\n  - AskUserQuestion",
-   "description": "Run one prompt or skill through Claude, GPT, and Gemini side by side; compare latency, tokens, and cost.",
+   "frontmatter": "name: benchmark-models\nversion: 1.0.0\ndescription: \"Run one prompt or skill through Claude, GPT, and Gemini; compare latency, tokens, and cost.\"\nlicense: Apache-2.0\nmetadata:\n  domains:\n  - benchmarking\n  - model-evaluation\n  - cost-analysis\n  routing:\n    role: conditional-adjunct\n    invoker: ai-agents-empirical-probe-toolkit\n    trigger: in the ai-agents repository, ai-agents-empirical-probe-toolkit points here for cross-model behavioral comparison\n    user-facing: false\nallowed-tools:\n  - Bash\n  - Read\n  - AskUserQuestion",
+   "description": "Run one prompt or skill through Claude, GPT, and Gemini; compare latency, tokens, and cost.",
    "other": {
     "name": "benchmark-models",
     "version": "1.0.0",
@@ -3254,8 +3254,8 @@
    }
   },
   "business-strategy": {
-   "frontmatter": "name: business-strategy\nversion: 0.1.0\ndescription: \"Route a founder problem to a framework from 14 business books: diagnosis, demand, pricing, sales. Not software design.\"\nlicense: Apache-2.0\nuser-invocable: true\nmetadata:\n  pack: business-strategy\n  jtbd_stages: [Discovery, Validation, Positioning, GoToMarket, Persuasion]\n  source_pattern: getagentseal/founder-playbook (MIT)\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan's long-tail resolver matches a founder business-strategy problem\n    user-facing: true\n    intents:\n      - business strategy\n      - business model\n      - competitive strategy\n      - founder problem\n      - business framework\n      - validate demand\n      - position product\n      - generate leads",
-   "description": "Route a founder problem to a framework from 14 business books: diagnosis, demand, pricing, sales. Not software design.",
+   "frontmatter": "name: business-strategy\nversion: 0.1.0\ndescription: \"Route a founder problem to a business-book framework: diagnosis, demand, pricing, sales. Not software design.\"\nlicense: Apache-2.0\nuser-invocable: true\nmetadata:\n  pack: business-strategy\n  jtbd_stages: [Discovery, Validation, Positioning, GoToMarket, Persuasion]\n  source_pattern: getagentseal/founder-playbook (MIT)\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan's long-tail resolver matches a founder business-strategy problem\n    user-facing: true\n    intents:\n      - business strategy\n      - business model\n      - competitive strategy\n      - founder problem\n      - business framework\n      - validate demand\n      - position product\n      - generate leads",
+   "description": "Route a founder problem to a business-book framework: diagnosis, demand, pricing, sales. Not software design.",
    "other": {
     "name": "business-strategy",
     "version": "0.1.0",
@@ -3545,8 +3545,8 @@
    }
   },
   "decision-critic": {
-   "frontmatter": "name: decision-critic\nversion: 1.0.0\ndescription: \"Stress-test reasoning before you commit: hidden assumptions, claim checks, adversarial views.\"\nlicense: Apache-2.0\nmetadata:\n  routing:\n    role: conditional-adjunct\n    invoker: buy-vs-build-framework\n    trigger: buy-vs-build-framework feeds its Phase 4 rationale to decision-critic for validation\n    user-facing: false",
-   "description": "Stress-test reasoning before you commit: hidden assumptions, claim checks, adversarial views.",
+   "frontmatter": "name: decision-critic\nversion: 1.0.0\ndescription: \"Stress-test reasoning before you commit: hidden assumptions, claim checks, adversarial views. Do NOT use to ask the user (use decision-question).\"\nlicense: Apache-2.0\nmetadata:\n  routing:\n    role: conditional-adjunct\n    invoker: buy-vs-build-framework\n    trigger: buy-vs-build-framework feeds its Phase 4 rationale to decision-critic for validation\n    user-facing: false",
+   "description": "Stress-test reasoning before you commit: hidden assumptions, claim checks, adversarial views. Do NOT use to ask the user (use decision-question).",
    "other": {
     "name": "decision-critic",
     "version": "1.0.0",
@@ -3562,8 +3562,8 @@
    }
   },
   "decision-question": {
-   "frontmatter": "name: decision-question\nversion: 1.0.0\ndescription: \"Ask the user to choose only when a decision they own blocks you. Not to review a made decision (use decision-critic).\"\nlicense: Apache-2.0\nmetadata:\n  capability:\n    kind: reusable-primitive\n    owns:\n      - user-decision-elicitation\n    status: active\n  routing:\n    role: conditional-adjunct\n    invoker: autoplan\n    trigger: autoplan's confusion protocol finds a material decision only the user can make\n    user-facing: false",
-   "description": "Ask the user to choose only when a decision they own blocks you. Not to review a made decision (use decision-critic).",
+   "frontmatter": "name: decision-question\nversion: 1.0.0\ndescription: \"Ask the user to choose only when a decision they own blocks you. Do NOT use to review a decision (use decision-critic).\"\nlicense: Apache-2.0\nmetadata:\n  capability:\n    kind: reusable-primitive\n    owns:\n      - user-decision-elicitation\n    status: active\n  routing:\n    role: conditional-adjunct\n    invoker: autoplan\n    trigger: autoplan's confusion protocol finds a material decision only the user can make\n    user-facing: false",
+   "description": "Ask the user to choose only when a decision they own blocks you. Do NOT use to review a decision (use decision-critic).",
    "other": {
     "name": "decision-question",
     "version": "1.0.0",
@@ -4140,8 +4140,8 @@
    }
   },
   "pipeline-validator": {
-   "frontmatter": "name: pipeline-validator\nversion: 1.0.0\ndescription: \"Run Azure DevOps PR or Buddy Build/Release pipelines; fix failures and retry until green. Not GitHub PRs.\"\nlicense: Apache-2.0\nmetadata:\n  capability:\n    kind: orchestrator\n    depends-on:\n      - untrusted-content-handling\n    status: active\n  routing:\n    role: explicit-only\n    invoker: user\n    trigger: a user, or an Azure DevOps change-making skill listed under Integration with Other Skills, asks to validate Azure DevOps pipelines for a branch or PR\n    user-facing: true\n    rationale: Automatic routing would be unsafe. It defaults to a single Azure DevOps org and commits and pushes fixes without confirmation. The Integration with Other Skills table is the only sanctioned skill-to-skill path. ship checks GitHub CI through get_pr_checks.py instead.",
-   "description": "Run Azure DevOps PR or Buddy Build/Release pipelines; fix failures and retry until green. Not GitHub PRs.",
+   "frontmatter": "name: pipeline-validator\nversion: 1.0.0\ndescription: \"Run Azure DevOps PR, Buddy Build, or Buddy Release pipelines; fix failures and retry until green. Not GitHub PRs.\"\nlicense: Apache-2.0\nmetadata:\n  capability:\n    kind: orchestrator\n    depends-on:\n      - untrusted-content-handling\n    status: active\n  routing:\n    role: explicit-only\n    invoker: user\n    trigger: a user, or an Azure DevOps change-making skill listed under Integration with Other Skills, asks to validate Azure DevOps pipelines for a branch or PR\n    user-facing: true\n    rationale: Automatic routing would be unsafe. It defaults to a single Azure DevOps org and commits and pushes fixes without confirmation. The Integration with Other Skills table is the only sanctioned skill-to-skill path. ship checks GitHub CI through get_pr_checks.py instead.",
+   "description": "Run Azure DevOps PR, Buddy Build, or Buddy Release pipelines; fix failures and retry until green. Not GitHub PRs.",
    "other": {
     "name": "pipeline-validator",
     "version": "1.0.0",
@@ -4771,8 +4771,8 @@
    }
   },
   "skill-bootstrap": {
-   "frontmatter": "name: skill-bootstrap\nversion: 1.0.0\ndescription: \"Mine repo history, reviews, and agent sessions into evaluated project skills.\"\nlicense: Apache-2.0\nuser-invocable: true\nmetadata:\n  domains: [skill-creation, onboarding, workflow, knowledge-handoff]\n  capability:\n    kind: orchestrator\n    owns:\n      - project-workflow-skill-bootstrap\n    depends-on: []\n    status: active\n  inputs:\n    target-repository:\n      source: user\n    output-root:\n      source: user\n    bootstrap-mode:\n      source: user\n    accepted-outcomes:\n      source: user\n    bootstrap-budget:\n      source: user\n  outputs:\n    project-skills:\n    project-skill-scripts:\n    capability-eval:\n    bootstrap-report:\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan's long-tail resolver matches a request to build a project's workflow skill library\n    user-facing: true\n    intents:\n      - bootstrap skills\n      - capture project workflow knowledge\n      - build this repo's skill library\n      - project skill library\n      - audit agent reply friction",
-   "description": "Mine repo history, reviews, and agent sessions into evaluated project skills.",
+   "frontmatter": "name: skill-bootstrap\nversion: 1.0.0\ndescription: \"Mine repo history, reviews, and agent sessions into evaluated project skills. Do NOT use for usage diagnosis (use skill-doctor).\"\nlicense: Apache-2.0\nuser-invocable: true\nmetadata:\n  domains: [skill-creation, onboarding, workflow, knowledge-handoff]\n  capability:\n    kind: orchestrator\n    owns:\n      - project-workflow-skill-bootstrap\n    depends-on: []\n    status: active\n  inputs:\n    target-repository:\n      source: user\n    output-root:\n      source: user\n    bootstrap-mode:\n      source: user\n    accepted-outcomes:\n      source: user\n    bootstrap-budget:\n      source: user\n  outputs:\n    project-skills:\n    project-skill-scripts:\n    capability-eval:\n    bootstrap-report:\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan's long-tail resolver matches a request to build a project's workflow skill library\n    user-facing: true\n    intents:\n      - bootstrap skills\n      - capture project workflow knowledge\n      - build this repo's skill library\n      - project skill library\n      - audit agent reply friction",
+   "description": "Mine repo history, reviews, and agent sessions into evaluated project skills. Do NOT use for usage diagnosis (use skill-doctor).",
    "other": {
     "name": "skill-bootstrap",
     "version": "1.0.0",
@@ -4833,8 +4833,8 @@
    }
   },
   "skill-doctor": {
-   "frontmatter": "name: \"skill-doctor\"\nversion: 1.0.0\nlicense: MIT\ndescription: \"Score skill usage and draft evidence-based edits. Use for `diagnose skill usage` or `check ADR drift`.\"\nuser-invocable: true\nmetadata:\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan matches a request to diagnose installed skills from local sessions\n    user-facing: true\n    intents:\n      - diagnose skill usage from sessions\n      - grade my agent setup\n      - run skill-doctor\n      - diagnose skill usage\n      - check ADR drift",
-   "description": "Score skill usage and draft evidence-based edits. Use for `diagnose skill usage` or `check ADR drift`.",
+   "frontmatter": "name: \"skill-doctor\"\nversion: 1.0.0\nlicense: MIT\ndescription: \"Score skill usage and draft evidence-based edits. Use for `diagnose skill usage` or `check ADR drift`. Do NOT use for mining (use skill-bootstrap).\"\nuser-invocable: true\nmetadata:\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan matches a request to diagnose installed skills from local sessions\n    user-facing: true\n    intents:\n      - diagnose skill usage from sessions\n      - grade my agent setup\n      - run skill-doctor\n      - diagnose skill usage\n      - check ADR drift",
+   "description": "Score skill usage and draft evidence-based edits. Use for `diagnose skill usage` or `check ADR drift`. Do NOT use for mining (use skill-bootstrap).",
    "other": {
     "name": "skill-doctor",
     "version": "1.0.0",
@@ -4994,8 +4994,8 @@
    }
   },
   "software-engineering-library": {
-   "frontmatter": "name: software-engineering-library\nversion: 1.0.0\ndescription: \"Engineering references: architecture boundaries, legacy refactoring, consistency, resilience. Not prior art (use programming-advisor).\"\nlicense: Apache-2.0\nmetadata:\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan routes design-depth and architecture-boundary questions to software-engineering-library\n    user-facing: false\n    intents:\n      - version uplift\n      - runtime upgrade\n      - framework upgrade\n      - upgrade framework\n      - upgrade java\n      - upgrade jdk\n      - upgrade dotnet\n      - upgrade net\n      - upgrade python\n      - upgrade node js",
-   "description": "Engineering references: architecture boundaries, legacy refactoring, consistency, resilience. Not prior art (use programming-advisor).",
+   "frontmatter": "name: software-engineering-library\nversion: 1.0.0\ndescription: \"Engineering references for architecture boundaries, legacy refactoring, consistency, and resilience.\"\nlicense: Apache-2.0\nmetadata:\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan routes design-depth and architecture-boundary questions to software-engineering-library\n    user-facing: false\n    intents:\n      - version uplift\n      - runtime upgrade\n      - framework upgrade\n      - upgrade framework\n      - upgrade java\n      - upgrade jdk\n      - upgrade dotnet\n      - upgrade net\n      - upgrade python\n      - upgrade node js",
+   "description": "Engineering references for architecture boundaries, legacy refactoring, consistency, and resilience.",
    "other": {
     "name": "software-engineering-library",
     "version": "1.0.0",
@@ -5023,8 +5023,8 @@
    }
   },
   "sol-loop": {
-   "frontmatter": "name: sol-loop\nversion: 1.0.0\ndescription: \"GPT Sol review after the fresh critic, at most 2 rounds, logging findings only Sol raised. Not pre-merge review (use review).\"\nlicense: MIT\nargument-hint: \"[pr-number --author-family anthropic|openai|unknown]\"\nuser-invocable: true\nmetadata:\n  source_pattern: t3dotgg/tstack sol-loop (MIT)\n  capability:\n    kind: orchestrator\n    owns: [cross-family-review]\n    status: active\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan's long-tail resolver matches a request for a Sol or cross-family review\n    user-facing: true\n    intents:\n      - sol loop\n      - sol review\n      - cross-family review\n      - second family review",
-   "description": "GPT Sol review after the fresh critic, at most 2 rounds, logging findings only Sol raised. Not pre-merge review (use review).",
+   "frontmatter": "name: sol-loop\nversion: 1.0.0\ndescription: \"GPT Sol review after the fresh critic, at most 2 rounds, logging findings only Sol raised.\"\nlicense: MIT\nargument-hint: \"[pr-number --author-family anthropic|openai|unknown]\"\nuser-invocable: true\nmetadata:\n  source_pattern: t3dotgg/tstack sol-loop (MIT)\n  capability:\n    kind: orchestrator\n    owns: [cross-family-review]\n    status: active\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan's long-tail resolver matches a request for a Sol or cross-family review\n    user-facing: true\n    intents:\n      - sol loop\n      - sol review\n      - cross-family review\n      - second family review",
+   "description": "GPT Sol review after the fresh critic, at most 2 rounds, logging findings only Sol raised.",
    "other": {
     "name": "sol-loop",
     "version": "1.0.0",
@@ -5322,8 +5322,8 @@
    }
   },
   "windows-image-updater": {
-   "frontmatter": "name: windows-image-updater\nversion: 1.0.0\ndescription: \"Migrate OneBranch Windows container images (LTSC2019 to LTSC2022), regenerate ConfigGen output, verify the old image is gone.\"\nlicense: Apache-2.0\nmetadata:\n  routing:\n    role: explicit-only\n    invoker: user\n    trigger: a user asks to migrate a Windows container image for OneBranch pipelines\n    user-facing: true\n    rationale: Automatic routing would be unsafe. It rewrites pipeline images for one platform. pipeline-validator cites it only as an example caller.",
-   "description": "Migrate OneBranch Windows container images (LTSC2019 to LTSC2022), regenerate ConfigGen output, verify the old image is gone.",
+   "frontmatter": "name: windows-image-updater\nversion: 1.0.0\ndescription: \"Migrate OneBranch Windows container images (LTSC2019 to LTSC2022) and regenerate ConfigGen output.\"\nlicense: Apache-2.0\nmetadata:\n  routing:\n    role: explicit-only\n    invoker: user\n    trigger: a user asks to migrate a Windows container image for OneBranch pipelines\n    user-facing: true\n    rationale: Automatic routing would be unsafe. It rewrites pipeline images for one platform. pipeline-validator cites it only as an example caller.",
+   "description": "Migrate OneBranch Windows container images (LTSC2019 to LTSC2022) and regenerate ConfigGen output.",
    "other": {
     "name": "windows-image-updater",
     "version": "1.0.0",

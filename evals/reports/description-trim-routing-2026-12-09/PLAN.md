@@ -13,7 +13,9 @@ This plan was committed before any scored run. It fixes the arms, the queries, a
 `queries.json` holds 488 queries:
 
 - 341 rows copied from `evals/skill-description-routing/queries.json`. Every row runs, not only the rows aimed at the 49 trimmed skills, so a trimmed skill that starts to take a neighbor's queries shows up.
-- 147 held-out rows (`kind: heldout`), 3 per trimmed skill. The author of the new descriptions wrote them after the last description edit (commit `fef5ce67d`) and before any scored run.
+- 147 held-out rows (`kind: heldout`), 3 per trimmed skill. The author of the new descriptions wrote them after commit `fef5ce67d` and before any scored run.
+
+Amendment before any scored run. A first run started at `76d584656` and stopped after 3 minutes, unread, because `pre_pr.py` failed two description gates (Skill SKIP Clause Routing in 4 families, and a path-like `Build/Release` in `pipeline-validator`). The fix changed 8 descriptions, and 6 more got shorter to keep the saving above 2,600. These 14 descriptions changed after the held-out queries were written. The held-out queries stay as committed. The partial rows of the stopped run are not in this folder and never reach a score.
 
 ## Runs
 
