@@ -64,9 +64,9 @@ gate, reflexion, and maintenance operations were separate skills until
 | curate | [curating-memories.md](references/curating-memories.md) | Mark a memory obsolete or superseded, run the sweep |
 | documentary | [memory-documentary.md](references/memory-documentary.md) | Evidence-based cross-system report |
 
-An agent that needs deep multi-source context uses the `context-gather` skill.
-See [its context-retrieval reference](../context-gather/references/context-retrieval.md)
-for the source-priority strategy.
+An agent that needs deep multi-source context uses the context gather in the
+`research` skill. See that skill's `references/context-retrieval.md` for the
+source-priority strategy.
 
 ---
 
@@ -385,9 +385,8 @@ Invoke it through the plugin-root locator:
 | Skill | When to Use Instead |
 |-------|---------------------|
 | `memory-search` | Tier 1 search only; smaller context than the router (ADR-063) |
-| `context-gather` | Multi-source context before planning (memory, docs, web) |
 | `retrospective` | Turn a session's lessons into durable learnings (reflect mode) |
 | `chestertons-fence` | Full four-phase investigation before removing a system |
-| `research` | Research outside this repository's memory |
+| `research` | Multi-source context before planning, or research outside this repository's memory |
 
 <!-- vendor-portability: .project-toolkit/memory/notes and .project-toolkit/memory/episodes belong to the consumer repository. The skills create each directory when saving there. -->

@@ -90,12 +90,12 @@ Do NOT use for [sibling's job]; use [sibling-name] instead.
 - Keep the sibling family's routing graph connected when edges are read without direction. Pairwise reciprocity is not required; it does not fit large families under the description budget.
 - Keep the description under 1024 chars and free of angle brackets (AIP-02).
 
-**Example** (`context-gather` vs `context-optimizer`, which both match "context" but do opposite jobs):
+**Example** (`adr-generator` vs `adr-review`, which both match "ADR" but do different jobs):
 
 ```yaml
-description: Gather context from memory and docs before planning. Use when you say
-  "gather context before planning". Do NOT use for compressing or placing skill
-  text; use context-optimizer instead.
+description: Create or amend ADRs before an ADR file edit. Use when you say
+  "draft ADR-NNN". Do NOT use to review an ADR or apply open-debate findings;
+  use adr-review instead.
 ```
 
 ---

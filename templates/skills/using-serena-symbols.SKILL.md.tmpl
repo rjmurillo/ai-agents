@@ -5,8 +5,8 @@ license: Apache-2.0
 metadata:
   routing:
     role: conditional-adjunct
-    invoker: context-hub-setup
-    trigger: context-hub-setup lists using-serena-symbols as required once Serena is installed
+    invoker: research
+    trigger: the research skill's context hub setup lists using-serena-symbols as required once Serena is installed
     user-facing: false
 version: 1.0.0
 ---
