@@ -13,3 +13,11 @@ This record replaces the pass rule of the first run (written 2026-12-09T03:25:12
 - Also reported, per removed skill: before and after counts.
 - Not gating, reported: the 3 `security-scan` queries and the 2 `held:scan-*` queries, now controls that must reach `security-scan` in both arms; the 2 own `security-review` queries; 7 neighbor controls (`pre-mortem` x2, `review` x3, `chaos-experiment`, `analyze`). A control regression is reported.
 - Models `claude-sonnet-5-5` and `claude-opus-5-5`; caps: host default and `--char-budget 80000`.
+
+## Tuning round 1, appended 2026-12-09T04:12:29Z, before any scored run of round 1
+
+- Round 0 result at `5dc3b158b`: pool A 15 of 16 after against 16 of 16 (PASS); pool B 14 of 16 after against 16 of 16 (FAIL). Both pool B misses are `held:threat-2` on opus (default cap and 80000), no skill picked. The description read "Diff security review", which frames a design-stage threat enumeration out of scope.
+- Change: the `security-review` description becomes "Security review of a diff or design: CWE/CVE verdict, STRIDE threats and mitigations, CodeQL SARIF scan. Use for a sensitive edit or \"threat model\". Not command injection (use security-scan)." (191 chars, +19 from 172).
+- Pool B tuned the description, so it stops gating. It is rerun and reported.
+- Pool C, fresh held-out: the 4 `held2:threat-*` and `held2:codeql-*` queries in `held-out-2/queries.json`, written at the time above by the description author, after the round 1 description froze and before any scored run on them. `held2:ctrl-scan-1` is a `security-scan` control, not gating.
+- Admit only if pool A and pool C each meet after count >= baseline count - 1. The arms are rebuilt: before stays `d562b4799`; after is the branch at the round 1 commit.

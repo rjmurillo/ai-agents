@@ -40,7 +40,11 @@ def first(r: Row) -> str | None:
     return picked[0]
 
 
-for pool, folder in (("A first set", R), ("B held-out", R / "held-out")):
+for pool, folder in (
+    ("A first set", R),
+    ("B held-out", R / "held-out"),
+    ("C fresh held-out", R / "held-out-2"),
+):
     rs = rows(folder)
     errs = sum(1 for r in rs if r.get("error"))
     served_bad = sum(1 for r in rs if r.get("served") != [r["model"]])
