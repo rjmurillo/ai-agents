@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+import yaml
 
 from tests.require_support import require as _verify
 from tests.skills.fold_contract_support import REPO_ROOT as _ROOT
@@ -134,3 +135,26 @@ def test_folded_references_carry_no_frontmatter() -> None:
         )
         _verify(not reference.startswith("---"), f"{name}.md still carries skill frontmatter")
         _verify("{{" not in reference, f"{name}.md holds an unrendered template partial")
+
+
+def _hermes_excluded_skills() -> list[str]:
+    config = yaml.safe_load(read_text(_ROOT / "templates" / "platforms" / "hermes.yaml"))
+    return sorted(config["artifacts"]["skills"]["excluded"])
+
+
+def test_hermes_research_names_no_excluded_skill() -> None:
+    # The Hermes pack checker matches skill paths, not bare names. A bare
+    # `memory-search` in a research reference sent Hermes users to a skill that
+    # ships in no pack (PR #8085 review).
+    excluded = _hermes_excluded_skills()
+    _verify("memory-search" in excluded, f"excluded list changed: {excluded!r}")
+    research = _ROOT / "src" / "hermes" / "project-toolkit-delivery" / "skills" / "research"
+    files = sorted(p for p in research.rglob("*.md") if p.is_file())
+    _verify(len(files) > 1, f"no Hermes research files under {research.relative_to(_ROOT)}")
+    for path in files:
+        text = read_text(path)
+        for name in excluded:
+            _verify(
+                f"`{name}`" not in text,
+                f"{path.relative_to(_ROOT)} names Hermes-excluded skill `{name}`",
+            )

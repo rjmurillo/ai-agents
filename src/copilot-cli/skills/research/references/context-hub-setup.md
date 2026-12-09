@@ -76,10 +76,11 @@ Commands available:
 - research - Multi-source context retrieval (`references/context-gather.md`)
 ```
 
-Memory search reads committed files rather than querying a server. Run the
-`memory-search` skill for a topic. It reads the markdown under
-`.serena/memories/`, so it works whether or not the Serena MCP server is
-reachable.
+Memory search reads committed files rather than querying a server. Follow
+the `memory` skill's "Recall without a sub-skill" procedure for a topic. It
+reads the markdown under `.serena/memories/`, so it works whether or not the
+Serena MCP server is reachable. The `memory` skill ships on every host,
+including the Hermes knowledge pack.
 
 ### Step 3: Quick Test (Optional)
 
