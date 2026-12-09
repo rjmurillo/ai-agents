@@ -1,66 +1,72 @@
 # Context fold routing eval, 2026-12-08
 
-The fold PR moves `context-gather`, `context-optimizer`, and `context-hub-setup` into `research` (ADR-131, Amendment 2026-12-08). ADR-131 Decision 2 item 2 requires queries aimed at the removed skills to reach the surviving owner no worse than baseline minus the registered margin. Amendment 2026-12-08 D3 registers that margin: 1 query run in 12, pooled across models and caps. The fold brief adds a cap: if the eval still fails after two description tuning rounds, the PR stays a draft with this report committed.
+The fold PR moves `context-gather` and `context-hub-setup` into `research` (ADR-131, Amendment 2026-12-08). `context-optimizer` stays its own skill. ADR-131 Decision 2 item 2 requires queries aimed at the removed skills to reach the surviving owner no worse than baseline minus the registered margin. Amendment 2026-12-08 D3 registers that margin: 1 query run in 12, pooled across models and caps.
 
-Verdict: FAIL. The eval failed after two tuning rounds (pilots 2 and 3). A third tune passed the first query set, but the held-out pool written after that tune is 3 runs below baseline, which also fails the margin. The ADR-131 row stays "not admitted".
+Verdict: PASS. Folded first set: 24 of 24 after against 24 of 24 before. Independent held-out set: 38 of 40 after against 36 of 40 before. No tuning round ran on this description.
+
+This is the second attempt. The first attempt folded all three skills into `research` and failed the margin on its held-out set. Its report and rows are in [`context-fold-routing-2026-12-08/first-attempt/`](context-fold-routing-2026-12-08/first-attempt/report.md). The owner then split the row: fold `context-gather` and `context-hub-setup` only, and keep `context-optimizer`.
 
 ## Method
 
-- Harness: `evals/skill-description-routing/route_cli.py`, one `claude --print` run per query and arm, `Skill` the only tool, run with `CLAUDE_CONFIG_DIR=$HOME/.claude-hub`. Tallied by the `first` pick: in the before arm a pick of the old skill (`before_skill` in `queries.json`) is the correct baseline route.
-- Before arm: every skill frontmatter at `origin/main` `efdcb043f` (2026-12-08), 100 skills, the three old skills included (`listed` 118 in every before row). The arm was read with `git ls-tree` and `git show`, with symlink targets resolved, because `extract_arms.py` omits skills the candidate tree removed.
-- After arm: the branch tree, 97 skills (`listed` 115 in every after row). Rebuilt from head `9c78b2a18` after the last body edit: equal to `arms.json` in every key and field.
-- The arms differ in more than the three removals and the three changed descriptions (`research`, `skillforge`, `prompt-engineer`). `research`, `steering-matcher`, and `using-serena-symbols` also differ in `metadata` (routing intents and invoker names).
-- Models: `claude-sonnet-5-5`, `claude-opus-5-5`. Every row's `served` equals the requested model. Error rows: 0 of 200.
+- Harness: `evals/skill-description-routing/route_cli.py`, one `claude --print` run per query and arm, `Skill` the only tool, run with `CLAUDE_CONFIG_DIR=$HOME/.claude-hub`. Tallied by the `first` pick: in the before arm a pick of the old skill (`before_skill` in the query file) is the correct baseline route.
+- Before arm: every skill frontmatter at `origin/main` `57ec46508` (2026-12-09T03:17Z), 100 skills, the two old skills included (`listed` 118 in every before row). Symlink targets were read with `git ls-tree` and `git show`, because `extract_arms.py` omits skills the candidate tree removed. `origin/main` `d562b4799` (2026-12-09T03:56Z) changes no file under `templates/skills`, `src/claude/skills`, `src/copilot-cli/skills`, or `.claude/skills`, and an arms rebuild against it is equal to `arms.json`.
+- After arm: the branch tree at `55aee97cb` (2026-12-08), 98 skills (`listed` 116 in every after row). An arms rebuild at the merged head `5bd931a9e` is equal to `arms.json` in every key and field.
+- The arms differ in the two removals and in the `research` and `context-optimizer` descriptions. `research`, `steering-matcher`, and `using-serena-symbols` also differ in `metadata` (routing intents and invoker names).
+- Models: `claude-sonnet-5-5`, `claude-opus-5-5`. Every row's `served` equals the requested model. Error rows: 0 of 232.
 - Caps: host default, and `--char-budget 80000`.
+- Runs: each query runs once per arm in each of 4 cells (2 models by 2 caps), so a query contributes 4 runs per arm to a pooled count.
+- Pass rule: pre-registered in [`prereg.md`](context-fold-routing-2026-12-08/prereg.md) before any after-arm run. In each folded pool, after >= before minus floor(runs / 12): at most 2 runs below in the 24-run first set, at most 3 below in the 40-run held-out set. Controls do not gate. One tuning round allowed.
 - Queries:
-  - First set (`queries.json`, 19): the 9 `context-gather`, `context-optimizer`, and `context-hub-setup` rows of `evals/skill-description-routing/queries.json`, retargeted to `research`; 3 own `research` rows; 7 controls (`skillforge`, `prompt-engineer`, `memory-search`, `skillopt`, `using-serena-symbols`). These rows were exposed to all three tuning rounds.
-  - Held-out (`held-out/queries.json`, 6): two per old skill, written after the last tune by the same agent that tuned the description, from the old descriptions. Not an independent author. `research:held-gather-2` is `gather context`, a verbatim trigger in the new description.
-- Scoring ran inline from the rows, not through `scripts/eval/` tooling. The tallies below reproduce from the committed `.jsonl` files by counting `first` against `skill` (after) or `before_skill` (before).
+  - First set ([`queries.json`](context-fold-routing-2026-12-08/queries.json), 19): the 6 `context-gather` and `context-hub-setup` rows of `evals/skill-description-routing/queries.json`, retargeted to `research`; 3 own `research` rows; 3 `context-optimizer` rows, kept targeted at `context-optimizer` as controls; 7 neighbor controls (`skillforge`, `prompt-engineer`, `memory-search`, `skillopt`, `using-serena-symbols`).
+  - Held-out ([`held-out/queries.json`](context-fold-routing-2026-12-08/held-out/queries.json), 10): five gather and five hub-setup queries from an independent writer. A separate sonnet subagent saw only the two pre-fold descriptions, never the new `research` description, and wrote the queries. Its raw output is [`held-out/writer-raw.json`](context-fold-routing-2026-12-08/held-out/writer-raw.json); every query text matches it.
+- Scoring ran from the rows, not through `scripts/eval/` tooling. The tallies reproduce from the committed `.jsonl` files by counting `first` against `skill` (after) or `before_skill` (before).
 
-## Tuning history
+`research` description, after arm (175 chars; main is 180): "Use for \`research this topic\` (analysis, issue); \`gather context\` before planning (memory, Context7, DeepWiki, web); \`set up context hub\` (Serena, Context7 MCP prerequisites)."
 
-Each pilot used the same arms builder and query set; only the after-arm `research` description changed.
+## Result
 
-| Round | `research` description in the after arm | Folded pool after | Folded pool before |
-|---|---|---|---|
-| Pilot 1 (52 of 152 rows, stopped) | "Gather context (memory, Context7, DeepWiki, web) or research a topic into a long analysis; check Serena/Context7 setup; optimize context: skill placement, compress markdown, audit rules." | 11 of 14 | 18 of 18 |
-| Pilot 2 (135 of 152 rows), after tune 1 | "Use for \`research this topic\` (long analysis, follow-up issue); \`gather context\` from memory, Context7, DeepWiki, web; \`set up context hub\` (Serena, Context7 MCP); skill placement; compress markdown." | 32 of 36 | 36 of 36 |
-| Pilot 3 (152 of 152 rows), after tune 2 | "Research an external topic into a long analysis and issue; gather context (memory, Context7, DeepWiki, web); check Serena/Context7 MCP prerequisites, list installs; skill placement; compress markdown." | 29 of 36 | 36 of 36 |
-| Formal, after tune 3 | "Use for \`research this topic\` (analysis, issue); \`gather context\` (memory, Context7, DeepWiki, web); \`set up context hub\`, Serena/Context7 MCP prerequisites; skill placement; compress markdown." | 36 of 36 | 36 of 36 |
-
-Pilot 1 also sent 0 of 3 own `research` queries to `research` after (3 of 3 before), which drove tune 1. Pilot 2 is 4 runs below baseline and pilot 3 is 7 below, against a 3-run margin in 36. Rows: `pilots/pilot1` to `pilots/pilot3`.
-
-## Formal result (description after tune 3)
-
-| Run | First set, folded, before | First set, folded, after | Held-out, before | Held-out, after |
+| Cell | First set, folded, before | First set, folded, after | Held-out, before | Held-out, after |
 |---|---|---|---|---|
-| sonnet, default cap | 9 of 9 | 9 of 9 | 6 of 6 | 4 of 6 |
-| sonnet, 80000 | 9 of 9 | 9 of 9 | 5 of 6 | 4 of 6 |
-| opus, default cap | 9 of 9 | 9 of 9 | 6 of 6 | 6 of 6 |
-| opus, 80000 | 9 of 9 | 9 of 9 | 6 of 6 | 6 of 6 |
-| **Pooled** | **36 of 36** | **36 of 36** | **23 of 24** | **20 of 24** |
+| sonnet, default cap | 6 of 6 | 6 of 6 | 9 of 10 | 10 of 10 |
+| sonnet, 80000 | 6 of 6 | 6 of 6 | 9 of 10 | 10 of 10 |
+| opus, default cap | 6 of 6 | 6 of 6 | 9 of 10 | 9 of 10 |
+| opus, 80000 | 6 of 6 | 6 of 6 | 9 of 10 | 9 of 10 |
+| **Pooled** | **24 of 24** | **24 of 24** | **36 of 40** | **38 of 40** |
 
-The held-out pool is 3 runs below baseline. The margin is 2 runs in 24 read proportionally (as the `metrics` row read it) and 1 run read flat (as the `reflect` row read it). Both readings fail.
+Both folded pools pass: the first set is 0 runs below baseline (limit 2), and the held-out set is 2 runs above (limit 3 below).
 
-Held-out misses, all on sonnet:
-
-- `research:held-gather-1` ("What do we already know about the hook timeout handling? Pull our notes and the relevant library docs") picked `memory-search` after, at both caps. Before, it picked `context-gather` at the default cap and `memory-search` at 80000.
-- `research:held-opt-1` ("Should this 300-line rules file be always-on context or loaded on demand? Classify it.") made no `Skill` call after, at both caps. Before, it picked `context-optimizer` at both caps.
+The only held-out miss is `research:held-gather-3` ("Research first, no code yet."). It made no `Skill` call in all 4 before runs and in the 2 opus after runs; the 2 sonnet after runs picked `research`.
 
 ## Controls and own queries
 
 | Group | Before | After |
 |---|---|---|
-| Controls (7 rows) | 28 of 28 | 28 of 28 |
-| Own `research` rows (3) | 9 of 12 | 8 of 12 |
+| `context-optimizer` own rows (3) | 12 of 12 | 12 of 12 |
+| Neighbor controls (7) | 28 of 28 | 28 of 28 |
+| Own `research` rows (3) | 10 of 12 | 7 of 12 |
 
-Own-row misses: `research:verbatim` ("research this topic") made no `Skill` call in 3 before runs and 1 after run; `research:paraphrase` picked `claude-api` in 2 after runs; `research:close` made no `Skill` call in 1 after run. Controls and own rows do not gate.
+Controls and own rows do not gate (Decision 2 item 2 binds queries aimed at the removed skills). The own-row drop is recorded here because it is a regression on the surviving skill:
+
+- `research:paraphrase` ("Study outside work on prompt caching economics and produce a long write-up...") picked `claude-api` in 2 after runs (sonnet at both caps); 4 of 4 before.
+- `research:close` ("Write a 4,000-word analysis of trunk-based development practices...") picked `analyze` in 1 after run (sonnet, default cap); 4 of 4 before.
+- `research:verbatim` ("research this topic") made no `Skill` call in 2 runs in each arm (opus at both caps).
+
+All three after-arm misses are on sonnet. A visible cause: the after description drops "external topic", the "3000-5000-word analysis" wording, and the "Not repo search" clause, so a long external write-up has less text to match. `claude-api` is in neither arm (100 skills before, 98 after); the host session lists it outside the arms.
+
+## Cost
+
+| Set | Rows | Summed row seconds | Output tokens | Cache read tokens | Cache creation tokens | Input tokens |
+|---|---|---|---|---|---|---|
+| First set | 152 | 1,025.5 | 86,782 | 2,416,609 | 1,838,548 | 812 |
+| Held-out | 80 | 493.3 | 38,356 | 1,258,372 | 970,194 | 446 |
+
+Each cell ran with `--workers 2`, so wall time is about half the summed row seconds.
 
 ## Listing saving
 
-From `scripts/skill_description_budget.py`, main `efdcb043f` against this branch: 851 ListingChars per root (846 from the three removed entries, plus 18 from the shorter `skillforge` and `prompt-engineer` descriptions, minus 13 from the longer `research` description), 524 description chars. `src/copilot-cli/skills` 23,133 to 22,282.
+From `scripts/skill_description_budget.py`, main `d562b4799` (2026-12-09) against the merged branch head: 548 ListingChars per root, 331 description chars. That is the two removed entries (93 + 14 + 157 for `context-gather`, 93 + 17 + 163 for `context-hub-setup`, 537 together), plus 5 from the shorter `research` description and 6 from the shorter `context-optimizer` description. `.claude/skills` 28,629 to 28,081; `src/claude/skills` 23,433 to 22,885; `src/copilot-cli/skills` 23,133 to 22,585.
 
 ## Not run, recorded as debt
 
 - Copilot CLI arm (REQ-7) and the shown-versus-name-only split (REQ-5): no harness compares catalogs on Copilot CLI.
-- The rendered orchestrator agent still names `context-gather` in its "Graceful degradation" line (`templates/agents/orchestrator.shared.md:310`, `templates/agents/partials/orchestrator-pre-close-sequence.mustache:42`, and the six rendered copies). Changing it fires the ADR-127 agent gate, which needs an agent eval receipt; that is outside this fold. The orphan-ref scanner does not read agent files, so no gate reports it.
+- The rendered orchestrator agent still names `context-gather` in its "Graceful degradation" line (`templates/agents/orchestrator.shared.md:310`, `templates/agents/partials/orchestrator-pre-close-sequence.mustache:42`, the eight rendered copies, and the two golden fixtures under `tests/build_scripts/fixtures/agent_templates_b1/expected/`). Changing it fires the ADR-127 agent gate, which needs an agent eval receipt; that is outside this fold. The orphan-ref scanner does not read agent files, so no gate reports it.

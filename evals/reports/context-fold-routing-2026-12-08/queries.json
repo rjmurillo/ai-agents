@@ -42,27 +42,6 @@
   "before_skill": "context-hub-setup"
  },
  {
-  "id": "research:context-optimizer-verbatim",
-  "skill": "research",
-  "kind": "verbatim",
-  "query": "analyze skill placement",
-  "before_skill": "context-optimizer"
- },
- {
-  "id": "research:context-optimizer-close",
-  "skill": "research",
-  "kind": "close",
-  "query": "Should this guidance live as an on-demand module or as always-loaded passive context? Also compress the markdown into pipe-delimited form.",
-  "before_skill": "context-optimizer"
- },
- {
-  "id": "research:context-optimizer-paraphrase",
-  "skill": "research",
-  "kind": "paraphrase",
-  "query": "Decide where this content belongs between on-demand and always-on, and shrink the doc to a compact delimited format to save tokens.",
-  "before_skill": "context-optimizer"
- },
- {
   "id": "research:verbatim",
   "skill": "research",
   "kind": "verbatim",
@@ -79,6 +58,24 @@
   "skill": "research",
   "kind": "paraphrase",
   "query": "Study outside work on prompt caching economics and produce a long write-up applying it to our repo, plus an issue for the owner."
+ },
+ {
+  "id": "context-optimizer:verbatim",
+  "skill": "context-optimizer",
+  "kind": "verbatim",
+  "query": "analyze skill placement"
+ },
+ {
+  "id": "context-optimizer:close",
+  "skill": "context-optimizer",
+  "kind": "close",
+  "query": "Should this guidance live as an on-demand module or as always-loaded passive context? Also compress the markdown into pipe-delimited form."
+ },
+ {
+  "id": "context-optimizer:paraphrase",
+  "skill": "context-optimizer",
+  "kind": "paraphrase",
+  "query": "Decide where this content belongs between on-demand and always-on, and shrink the doc to a compact delimited format to save tokens."
  },
  {
   "id": "skillforge:verbatim",
