@@ -117,10 +117,10 @@ def test_skill_contract_tests_cli_examines_shipped_skills(
     out = capsys.readouterr().out
     examined = int(out.split(" of ")[1].split(" examined")[0])
     assert rc == 0
-    # .claude/skills holds 99 skills after the ADR-131 folds of 2026-12-08: 82 links
-    # into src/claude/skills and 17 repo-local directories. A scan that skipped the
-    # links would examine 17.
-    assert examined > 90
+    # A floor, not a pin. The 17 repo-local skills alone stay far below 50, so a
+    # scan that skips the linked shipped skills fails. Skill folds lower the
+    # total: 100 examined on 2026-12-08 after the reflect and checkpoint fold.
+    assert examined > 50
 
 
 def test_resolver_anchoring_examines_shipped_skill_md() -> None:

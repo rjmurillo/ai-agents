@@ -1238,7 +1238,7 @@ For existing Serena memories:
 **Deliverables:**
 - [ ] Confidence calculation based on verification history
 - [ ] `serena.py` - helper to add citations to existing memories
-- [ ] Integration with `reflect` skill for auto-citations
+- [ ] Integration with the `retrospective` skill reflect mode (formerly the reflect skill) for auto-citations
 - [ ] Claude Code skill wrapper (`SKILL.md`)
 
 **Exit Criteria:**

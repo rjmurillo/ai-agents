@@ -66,7 +66,7 @@ _CANONICAL_CONTRACT_PATHS = (
     ".claude/agents/retrospective.md",
     ".claude/rules/universal.md",
     ".claude/skills/build/SKILL.md",
-    ".claude/skills/reflect/references/integration-and-design.md",
+    ".claude/skills/retrospective/references/reflect-integration-and-design.md",
     ".claude/skills/ai-agents-change-control/SKILL.md",
     ".claude/skills/ai-agents-docs-of-record/SKILL.md",
     ".claude/skills/memory-gate/SKILL.md",
@@ -92,7 +92,7 @@ _CANONICAL_CONTRACT_PATHS = (
     "src/copilot-cli/agents/orchestrator.agent.md",
     "src/copilot-cli/agents/retrospective.agent.md",
     "src/copilot-cli/skills/build/SKILL.md",
-    "src/copilot-cli/skills/reflect/references/integration-and-design.md",
+    "src/copilot-cli/skills/retrospective/references/reflect-integration-and-design.md",
     "src/vs-code-agents/critic.agent.md",
     "src/vs-code-agents/implementer.agent.md",
     "src/vs-code-agents/orchestrator.agent.md",
@@ -118,9 +118,9 @@ _MANDATORY_LOG_PATTERNS = (
 
 _GENERAL_WORKFLOW_PATHS = (
     ".claude/skills/build/SKILL.md",
-    ".claude/skills/reflect/references/integration-and-design.md",
+    ".claude/skills/retrospective/references/reflect-integration-and-design.md",
     "src/copilot-cli/skills/build/SKILL.md",
-    "src/copilot-cli/skills/reflect/references/integration-and-design.md",
+    "src/copilot-cli/skills/retrospective/references/reflect-integration-and-design.md",
 )
 
 _RETIRED_SOLE_SINK_PATTERN = re.compile(

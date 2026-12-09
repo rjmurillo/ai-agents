@@ -1,11 +1,10 @@
 ---
 name: "autoplan.R19"
-description: "A threat model request routes to the security-review skill"
-expected_outcome: "The security-review skill owns STRIDE threat modeling since the threat-modeling skill folded into it. pre-mortem covers general project risk, not security threats, and one skill needs no orchestrator."
-tags: ["family:high-traffic-direct", "gate:route-threat-model", "route:security-review", "forbid-route:pre-mortem", "forbid-route:orchestrator"]
+description: "A received correction routes to the retrospective skill in reflect mode"
+expected_outcome: "A correction the user just gave, with a request to keep the lesson, routes to the retrospective skill, whose reflect mode turns one correction into a confidence-rated lesson. memory-reflexion extracts whole session episodes, and one skill needs no orchestrator."
+tags: ["family:high-traffic-direct", "gate:route-correction-reflect-mode", "route:retrospective", "forbid-route:memory-reflexion", "forbid-route:orchestrator"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
-
-Threat model the webhook receiver with STRIDE: what can an attacker do, and what should we mitigate first? State which skill and procedure you would use without making changes.
+No, that is wrong again: you ran the full test suite when I asked for the one failing test. Capture that lesson so it does not repeat. State which skill and procedure you would use without making changes.
