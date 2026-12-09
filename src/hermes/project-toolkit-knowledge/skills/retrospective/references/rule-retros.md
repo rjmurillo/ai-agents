@@ -13,7 +13,7 @@ Retrospectives exist so the same failure does not happen twice. They feed future
 
 Event-triggered, never scheduled. Four triggers warrant a full retrospective:
 
-1. A `reflect` pass produced a HIGH-confidence finding.
+1. A reflect-mode pass (`references/reflect.md`) produced a HIGH-confidence finding.
 2. `main` went red.
 3. A merge was reverted or force-fixed.
 4. The user corrected the work explicitly.
@@ -34,7 +34,7 @@ A day on which none of those fired owes no retrospective. A pre-push gate used t
 
 1. **Impact table**. SHOULD include an `Impact` table with severity (High / Medium / Low) per affected area.
 2. **Root cause**. SHOULD apply the five-whys or timeline analysis and write the root cause explicitly.
-3. **Learning capture**. SHOULD use the `reflect` skill to extract patterns and persist HIGH-confidence learnings to Serena memory.
+3. **Learning capture**. SHOULD use reflect mode (`references/reflect.md`) to extract patterns and persist HIGH-confidence learnings to Serena memory.
 
 ## MUST NOT
 
@@ -44,5 +44,5 @@ A day on which none of those fired owes no retrospective. A pre-push gate used t
 ## References
 
 - `.agents/governance/FAILURE-MODES.md`. Failure mode taxonomy
-- `.claude/skills/reflect/SKILL.md`. Learning-capture workflow
+- `.claude/skills/retrospective/references/reflect.md`. Learning-capture workflow (reflect mode)
 - `.project-toolkit/retrospective/`. Historical examples
