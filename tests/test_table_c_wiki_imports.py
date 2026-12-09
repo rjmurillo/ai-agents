@@ -37,10 +37,10 @@ IMPORTED_REFERENCES: dict[str, str] = {
     ".claude/skills/decision-critic/references/decision-pre-committed-metrics.md": (
         "wiki/concepts/Decision Making/Pre-Committed Metrics Force Honest Evaluation.md"
     ),
-    ".claude/skills/security-scan/references/agent-memory-inference-leakage.md": (
+    ".claude/skills/security-review/references/agent-memory-inference-leakage.md": (
         "wiki/concepts/AI Safety/Agent Unauthorized Memory Inference.md"
     ),
-    ".claude/skills/security-scan/references/agent-guardrails-template.md": (
+    ".claude/skills/security-review/references/agent-guardrails-template.md": (
         "wiki/concepts/AI Safety/Agent Guardrails Template.md"
     ),
     ".claude/skills/observability/references/otel-semantic-conventions.md": (
@@ -63,8 +63,8 @@ AXIS_CITATIONS: dict[str, tuple[str, ...]] = {
         ".claude/skills/decision-critic/references/decision-pre-committed-metrics.md",
     ),
     ".claude/skills/review/references/agent-safety.md": (
-        ".claude/skills/security-scan/references/agent-guardrails-template.md",
-        ".claude/skills/security-scan/references/agent-memory-inference-leakage.md",
+        ".claude/skills/security-review/references/agent-guardrails-template.md",
+        ".claude/skills/security-review/references/agent-memory-inference-leakage.md",
     ),
     ".claude/skills/review/references/observability.md": (
         ".claude/skills/observability/references/otel-semantic-conventions.md",
@@ -82,7 +82,7 @@ REQUIRED_REFERENCE_SECTIONS: dict[str, tuple[str, ...]] = {
         LENS_HEADING,
         "## Source",
     ),
-    ".claude/skills/security-scan/references/agent-memory-inference-leakage.md": (
+    ".claude/skills/security-review/references/agent-memory-inference-leakage.md": (
         "# Agent Unauthorized Memory Inference",
         "## Principle",
         "## The Audited Failure",
@@ -90,7 +90,7 @@ REQUIRED_REFERENCE_SECTIONS: dict[str, tuple[str, ...]] = {
         LENS_HEADING,
         "## Source",
     ),
-    ".claude/skills/security-scan/references/agent-guardrails-template.md": (
+    ".claude/skills/security-review/references/agent-guardrails-template.md": (
         "# Agent Guardrails Template",
         "## Principle",
         "## The Four Laws Of Agent Safety",

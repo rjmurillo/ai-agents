@@ -126,7 +126,7 @@ Output: `VERDICT: PASS|WARN|CRITICAL_FAIL` with findings array.
 
 ## Gate 3: Security Testing
 
-Invoke Skill(skill="security-scan") for CWE pattern detection.
+Invoke Skill(skill="security-review") for CWE pattern detection (its CWE-78 scan).
 
 Delegate to the `security` agent: You are a security auditor performing OWASP Top 10 review. Assume every input is malicious. Reference CWE numbers for every finding. Evaluate:
 

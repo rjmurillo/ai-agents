@@ -250,12 +250,12 @@ def check_local_dev(tracker: ValidationTracker) -> None:
         tracker.print_check(configured, label)
         tracker.add("LocalDev", label, configured, filepath)
 
-    skill_file = ".claude/skills/codeql-scan/SKILL.md"
+    skill_file = ".claude/skills/security-review/SKILL.md"
     skill_exists = os.path.isfile(skill_file)
     tracker.print_check(skill_exists, "Claude Code skill exists")
     tracker.add("LocalDev", "Claude skill", skill_exists, skill_file)
 
-    skill_script = ".claude/skills/codeql-scan/scripts/Invoke-CodeQLScanSkill.ps1"
+    skill_script = ".claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py"
     script_exists = os.path.isfile(skill_script)
     tracker.print_check(script_exists, "Skill script executable")
     tracker.add("LocalDev", "Skill script", script_exists, skill_script)

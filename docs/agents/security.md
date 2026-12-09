@@ -13,9 +13,9 @@ The `security` agent reviews changes with a defense-first mindset. It threat-mod
 ## When not to use it
 
 - You want fixes applied: use [`implementer`](implementer.md) instead.
-- You want a pattern scan for command injection: use the [`security-scan`](../skills/security-scan.md) skill instead.
+- You want a pattern scan for command injection: use the [`security-review`](../skills/security-review.md) skill instead.
 - You want to decide whether a security review is warranted: use the [`review`](../skills/review.md#security-critical-file-detection) skill instead.
-- You want a STRIDE threat model of a system you describe, in your current session: use the [`threat-modeling`](../skills/threat-modeling.md) skill instead.
+- You want a STRIDE threat model of a system you describe, in your current session: use the [`security-review`](../skills/security-review.md) skill instead.
 
 ## Quick start
 
@@ -78,7 +78,7 @@ All pull requests require security review. Changes to workflow files get the hig
 
 PIV is a blocking gate. The orchestrator must route to `security` after implementation when changed files match trigger patterns, and must not create the PR while the agent returns `BLOCKED`.
 
-Reference files in the `security-scan` skill's `references/` folder: `security-cwe-catalog.md`, `security-impact-analysis.md`, `security-piv-ci-checks.md`, `powershell-security-checklist.md`, `dependency-risk-scoring.md`, and `threat-model-template.md`. New dependencies are scored with a weighted matrix of maintenance, popularity, security history, lock-in, and license.
+Reference files in the `security-review` skill's `references/` folder: `security-cwe-catalog.md`, `security-impact-analysis.md`, `security-piv-ci-checks.md`, `powershell-security-checklist.md`, `dependency-risk-scoring.md`, and `threat-model-template.md`. New dependencies are scored with a weighted matrix of maintenance, popularity, security history, lock-in, and license.
 
 External actions, such as disclosure, secret rotation, blocking deploys, or vendor contact, wait for your approval. The agent cannot delegate. Handoffs:
 
@@ -113,7 +113,7 @@ Codex and Muse cannot limit an agent's tools, so the build leaves this agent out
 - [`implementer`](implementer.md): applies the remediation.
 - [`devops`](devops.md): hardens pipelines.
 - [`critic`](critic.md): validates a threat model.
-- [`security-scan`](../skills/security-scan.md): scans for CWE-78 patterns and holds the reference files.
-- [`threat-modeling`](../skills/threat-modeling.md): the skill for threat models.
+- [`security-review`](../skills/security-review.md): scans for CWE-78 patterns and holds the reference files.
+- [`security-review`](../skills/security-review.md): the skill for threat models.
 - Source template: [`security.shared.md`](../../templates/agents/security.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

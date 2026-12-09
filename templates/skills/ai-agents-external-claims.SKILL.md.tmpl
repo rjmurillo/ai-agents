@@ -33,7 +33,7 @@ This skill is the discipline for verifying claims that originate OUTSIDE the rep
 |----------|-------------|
 | Prove a repo-internal idea (probe, eval, ADR debate) | In the ai-agents repository, `ai-agents-research-methodology` |
 | Decide what counts as test evidence for a code change | In the ai-agents repository, `ai-agents-validation-and-qa` |
-| Scan a file for CWE-78 command injection | `security-scan` |
+| Scan a file for CWE-78 command injection | `security-review` |
 | Stop a deliverable that no consumer demanded | `avoiding-manufactured-work` |
 | Gate work before it starts, not after it appears done | `front-gate-before-pipeline` |
 

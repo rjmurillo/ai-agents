@@ -1,9 +1,9 @@
 """Golden-task suite for ADR-107 projection invariants 6 and 8 (issue #5687).
 
 Asserted: invariant 6 (``allowed-tools`` set) for ``push-pr`` and invariant 8
-(``## Exit Codes`` table) for ``security-scan``, comparing the committed
-``.claude/skills`` source with the committed ``src/copilot-cli/skills``
-projection.
+(``## Exit Codes`` table) for ``security-review`` (its
+``references/security-scan.md``), comparing the committed ``.claude/skills``
+source with the committed ``src/copilot-cli/skills`` projection.
 
 Out of scope, on purpose. Invariants 1 (ordered steps), 2 (completion
 criteria), 3 (evidence requirements), 4 (failure states), 5 (approval gates),
@@ -38,18 +38,22 @@ SOURCE = ".claude/skills"
 PROJECTION = "src/copilot-cli/skills"
 
 
+#: The file each pilot reads, relative to its skill directory.
+PILOT_FILES = {"push-pr": "SKILL.md", "security-review": "references/security-scan.md"}
+
+
 def _read_real(root: str, skill: str) -> str:
-    return (REPO_ROOT / root / skill / "SKILL.md").read_text(encoding="utf-8")
+    return (REPO_ROOT / root / skill / PILOT_FILES[skill]).read_text(encoding="utf-8")
 
 
 def _make_repo(
     tmp_path: Path, push_pr_projection: str | None = None, scan_projection: str | None = None
 ) -> Path:
     """Copy the real committed pilot files into tmp_path, optionally mutating."""
-    projections = {"push-pr": push_pr_projection, "security-scan": scan_projection}
+    projections = {"push-pr": push_pr_projection, "security-review": scan_projection}
     for skill, override in projections.items():
         for root in (SOURCE, PROJECTION):
-            target = tmp_path / root / skill / "SKILL.md"
+            target = tmp_path / root / skill / PILOT_FILES[skill]
             target.parent.mkdir(parents=True)
             text = _read_real(root, skill)
             if root == PROJECTION and override is not None:
@@ -258,13 +262,13 @@ class TestRealTree:
     def test_pilot_set_is_the_issue_contract(self) -> None:
         assert {(p.skill, p.invariant) for p in cpi.PILOTS} == {
             ("push-pr", 6),
-            ("security-scan", 8),
+            ("security-review", 8),
         }
 
     def test_pilot_inputs_are_measurable(self) -> None:
         """A pilot whose extractor returns nothing would pass vacuously."""
         assert cpi.parse_allowed_tools(_read_real(SOURCE, "push-pr"))
-        codes = cpi.parse_exit_codes(_read_real(SOURCE, "security-scan"))
+        codes = cpi.parse_exit_codes(_read_real(SOURCE, "security-review"))
         assert set(codes) == {"0", "1", "2", "3", "10"}
 
 
@@ -300,34 +304,34 @@ class TestNegativeControls:
         assert "declares allowed-tools 2 times" in result.stderr
 
     def test_invariant_8_second_exit_codes_heading_fails(self, tmp_path: Path) -> None:
-        text = _read_real(PROJECTION, "security-scan")
+        text = _read_real(PROJECTION, "security-review")
         extra = text + "\n## Exit Codes\n\n| 0 | Scan clean |\n"
         result = _run(_make_repo(tmp_path, scan_projection=extra))
         assert result.returncode == 1
-        assert "security-scan (invariant 8)" in result.stderr
+        assert "security-review (invariant 8)" in result.stderr
         assert "declares 2 Exit Codes sections" in result.stderr
 
     def test_invariant_8_dropped_code_fails(self, tmp_path: Path) -> None:
-        text = _read_real(PROJECTION, "security-scan")
+        text = _read_real(PROJECTION, "security-review")
         row = "| 10 | Vulnerabilities detected | Fail |\n"
         assert row in text
         result = _run(_make_repo(tmp_path, scan_projection=text.replace(row, "", 1)))
         assert result.returncode == 1
-        assert "security-scan (invariant 8): projection dropped exit code 10" in result.stderr
+        assert "security-review (invariant 8): projection dropped exit code 10" in result.stderr
 
     def test_invariant_8_changed_code_fails(self, tmp_path: Path) -> None:
-        text = _read_real(PROJECTION, "security-scan")
+        text = _read_real(PROJECTION, "security-review")
         result = _run(_make_repo(tmp_path, scan_projection=text.replace("| 10 |", "| 11 |", 1)))
         assert result.returncode == 1
 
     def test_invariant_8_changed_ci_behavior_fails(self, tmp_path: Path) -> None:
-        text = _read_real(PROJECTION, "security-scan")
+        text = _read_real(PROJECTION, "security-review")
         row = "| 10 | Vulnerabilities detected | Fail |"
         assert row in text
         changed = text.replace(row, "| 10 | Vulnerabilities detected | Pass |", 1)
         result = _run(_make_repo(tmp_path, scan_projection=changed))
         assert result.returncode == 1
-        assert "security-scan (invariant 8): exit code 10 row changed" in result.stderr
+        assert "security-review (invariant 8): exit code 10 row changed" in result.stderr
 
     def test_missing_projection_fails_closed(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
@@ -338,7 +342,7 @@ class TestNegativeControls:
 
     def test_missing_source_fails_closed(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
-        (repo / SOURCE / "security-scan" / "SKILL.md").unlink()
+        (repo / SOURCE / "security-review" / "references" / "security-scan.md").unlink()
         assert _run(repo).returncode == 1
 
     def test_empty_repo_fails_closed(self, tmp_path: Path) -> None:
@@ -361,7 +365,7 @@ class TestNegativeControls:
 
     def test_symlinked_source_fails_closed(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
-        source = repo / SOURCE / "security-scan" / "SKILL.md"
+        source = repo / SOURCE / "security-review" / "references" / "security-scan.md"
         real = tmp_path / "real-source.md"
         real.write_bytes(source.read_bytes())
         source.unlink()
@@ -373,7 +377,7 @@ class TestNegativeControls:
         result = _run(repo)
 
         assert result.returncode == 1
-        assert "security-scan (invariant 8)" in result.stderr
+        assert "security-review (invariant 8)" in result.stderr
         assert "not a regular file" in result.stderr
 
     def test_hard_linked_projection_is_the_same_file_as_its_source(self, tmp_path: Path) -> None:
@@ -418,11 +422,11 @@ class TestInProcessEntryPoints:
         assert cpi.run(_make_repo(tmp_path)) == []
 
     def test_run_labels_each_finding_with_skill_and_invariant(self, tmp_path: Path) -> None:
-        text = _read_real(PROJECTION, "security-scan")
+        text = _read_real(PROJECTION, "security-review")
         repo = _make_repo(tmp_path, scan_projection=text.replace("| 10 |", "| 11 |", 1))
         findings = cpi.run(repo)
         assert findings
-        assert all(f.startswith("security-scan (invariant 8): ") for f in findings)
+        assert all(f.startswith("security-review (invariant 8): ") for f in findings)
 
     def test_run_reports_unreadable_input(self, tmp_path: Path) -> None:
         findings = cpi.run(tmp_path)

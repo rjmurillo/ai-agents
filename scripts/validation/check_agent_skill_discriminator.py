@@ -404,7 +404,8 @@ def is_agent_path(path: str) -> bool:
 
     Excludes reference documentation under ``agents/*/references/`` (#4813).
     ``.claude/agents/`` holds no such directory since #5493 moved the three
-    security reference docs into ``.claude/skills/security-scan/references/``.
+    security reference docs into a skill ``references/`` directory, now
+    ``.claude/skills/security-review/references/``.
     The clause stays as a guard on the predicate, not as the enforcement:
     ``check_agent_tree_frontmatter.py`` is what fails the build if one returns.
     """

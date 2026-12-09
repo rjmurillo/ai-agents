@@ -191,7 +191,7 @@ Checks a list of changed files against known security-critical patterns. It tell
 
 #### When not to use it
 
-- You want to scan source for injection patterns: use [`security-scan`](security-scan.md).
+- You want to scan source for injection patterns: use [`security-review`](security-review.md).
 - You already know you need a review, or you need threat modeling or in-depth auth review: use the [`security`](../agents/security.md) agent directly.
 
 #### Quick start

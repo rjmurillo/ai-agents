@@ -31,7 +31,7 @@ from types import ModuleType
 #   * Globals are a copy of ``module.__dict__`` plus a patched ``main``;
 #     no caller-controlled names leak in.
 #   * The security-scan vulnerability scanner regex (in
-#     ``.claude/skills/security-scan/scripts/scan_vulnerabilities.py``)
+#     ``.claude/skills/security-review/scripts/scan_vulnerabilities.py``)
 #     only flags ``exec()`` whose first argument matches input-shaped
 #     names (user, input, param, arg, request, cmd, command); this call
 #     site does not match and is intentionally safe.

@@ -42,7 +42,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCANNER_PATH = (
-    REPO_ROOT / ".claude" / "skills" / "security-scan" / "scripts" / "scan_vulnerabilities.py"
+    REPO_ROOT / ".claude" / "skills" / "security-review" / "scripts" / "scan_vulnerabilities.py"
 )
 
 

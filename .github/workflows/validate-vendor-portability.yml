@@ -134,7 +134,7 @@ jobs:
           echo "     plugin-root-interpreter: <reason>"
           echo "   No baseline: every offense fails."
           echo ""
-          echo "6. A Copilot CLI projection of push-pr or security-scan changed the"
+          echo "6. A Copilot CLI projection of push-pr or security-review changed the"
           echo "   allowed-tools set (ADR-107 invariant 6) or the Exit Codes table"
           echo "   (invariant 8) of its Claude source (issue #5687). Fix the source"
           echo "   or the transform, then regenerate:"

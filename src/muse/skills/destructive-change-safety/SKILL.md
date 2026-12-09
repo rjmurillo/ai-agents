@@ -44,7 +44,7 @@ metadata:
 
 Owns one invariant: before a destructive operation runs or ships, the affected
 scope and the recovery path are proven, not discovered after execution. It does
-not replace `security-scan`, deployment tooling, migration tooling, or backups.
+not replace the `security-review` scans, deployment tooling, migration tooling, or backups.
 
 ## Triggers
 
@@ -119,7 +119,7 @@ Choose one: `backup`, `snapshot`, `version`, or `irreversible`.
 - `irreversible`: record the human approval. Per the AGENTS.md Autonomy
   Guardrail (irreversible goes to a human), an agent never invents a rollback
   or approves its own irreversible step. Law 2 in the
-  `security-scan` skill's `agent-guardrails-template.md` is the same boundary.
+  `security-review` skill's `agent-guardrails-template.md` is the same boundary.
 
 #### Snapshot format contract (version 1)
 

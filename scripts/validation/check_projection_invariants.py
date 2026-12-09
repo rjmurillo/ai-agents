@@ -27,7 +27,9 @@ Pilot inputs, because one skill cannot exercise both invariants:
 * ``push-pr`` for invariant 6. Whether Copilot CLI honors argument-scoped
   ``allowed-tools`` entries is the subject of #5691 and is not decided here.
   This check only proves the projection did not change the entries.
-* ``security-scan`` for invariant 8, with exit codes 0, 1, and 10.
+* ``security-review`` for invariant 8, with exit codes 0, 1, and 10. Its exit-code
+  table lives in ``references/security-scan.md`` (the CWE-78 scan), not in
+  ``SKILL.md``, so the pilot names that file.
 
 Out of scope, by design: invariants 1 (ordered steps), 2 (completion criteria),
 3 (evidence requirements), 4 (failure states), 5 (approval gates), and 7
@@ -75,11 +77,12 @@ class Pilot:
 
     skill: str
     invariant: int
+    file: str = SKILL_FILE
 
 
 PILOTS: tuple[Pilot, ...] = (
     Pilot("push-pr", INVARIANT_TOOLS),
-    Pilot("security-scan", INVARIANT_EXIT_CODES),
+    Pilot("security-review", INVARIANT_EXIT_CODES, "references/security-scan.md"),
 )
 
 # A YAML loader reads ``allowed-tools:``, ``"allowed-tools":``, ``'allowed-tools':``
@@ -300,8 +303,8 @@ def run(repo_root: Path) -> list[str]:
     """Check every pilot and return one line per finding."""
     findings: list[str] = []
     for pilot in PILOTS:
-        source_path = repo_root / SOURCE_ROOT / pilot.skill / SKILL_FILE
-        projection_path = repo_root / PROJECTION_ROOT / pilot.skill / SKILL_FILE
+        source_path = repo_root / SOURCE_ROOT / pilot.skill / pilot.file
+        projection_path = repo_root / PROJECTION_ROOT / pilot.skill / pilot.file
         source, source_error = _read(source_path)
         projection, projection_error = _read(projection_path)
         errors = [e for e in (source_error, projection_error) if e]

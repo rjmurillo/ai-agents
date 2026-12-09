@@ -12,7 +12,7 @@ Designs and documents a chaos engineering experiment. You get a scoped plan with
 
 ## When not to use it
 
-- You are analyzing security threats: use [`threat-modeling`](threat-modeling.md) instead.
+- You are analyzing security threats: use [`security-review`](security-review.md) instead.
 - You are identifying project risks before a system exists: use [`pre-mortem`](pre-mortem.md) instead.
 
 ## Quick start
@@ -98,10 +98,9 @@ Two references ship with the skill: chaos engineering principles, and an SLO, SL
 
 ## Related
 
-- [`threat-modeling`](threat-modeling.md): covers security threats, not resilience.
+- [`security-review`](security-review.md): covers security threats, not resilience, and security review for production experiments.
 - [`pre-mortem`](pre-mortem.md): finds risks at planning time.
 - [`slo-designer`](slo-designer.md): sets SLO targets for your thresholds.
-- [`security-scan`](security-scan.md): security review for production experiments.
 - [`review`](review.md): invokes this skill for new failure modes.
 - Source: [`SKILL.md`](../../src/claude/skills/chaos-experiment/SKILL.md)
 - References: [`chaos-engineering-principles.md`](../../src/claude/skills/chaos-experiment/references/chaos-engineering-principles.md), [`slo-sli-sla-reference.md`](../../src/claude/skills/chaos-experiment/references/slo-sli-sla-reference.md)

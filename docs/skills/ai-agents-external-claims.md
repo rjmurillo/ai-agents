@@ -13,7 +13,7 @@ Checks outside claims against their primary source before they land in a repo ar
 
 - You want to prove an idea that started inside the repo: use [`ai-agents-research-methodology`](ai-agents-research-methodology.md).
 - You want to decide what counts as test evidence for a change: use [`ai-agents-validation-and-qa`](ai-agents-validation-and-qa.md).
-- You want to scan for command injection: use [`security-scan`](security-scan.md).
+- You want to scan for command injection: use [`security-review`](security-review.md).
 - You want to stop a deliverable that no consumer asked for: use [`avoiding-manufactured-work`](avoiding-manufactured-work.md).
 
 ## Quick start

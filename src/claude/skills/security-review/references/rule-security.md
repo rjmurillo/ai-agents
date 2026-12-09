@@ -26,9 +26,9 @@ These paths hold threat models, benchmarks, workflows, and hooks that protect th
 
 ## SHOULD
 
-1. **Run security scan locally**. SHOULD run the `security-scan` skill (`scan_vulnerabilities.py`) before pushing. The internal scanner detects CWE-78 (command injection) only; CWE-22 (path traversal) detection is delegated to CodeQL in CI per ADR-054 amendment 2026-05-02.
+1. **Run security scan locally**. SHOULD run the CWE-78 scan of the `security-review` skill (`scan_vulnerabilities.py`) before pushing. The internal scanner detects CWE-78 (command injection) only; CWE-22 (path traversal) detection is delegated to CodeQL in CI per ADR-054 amendment 2026-05-02.
 2. **Use the `security-detection` procedure of the `review` skill**. SHOULD detect security-relevant file changes with `resources/security-detection.md` and route to the security agent.
-3. **Threat modeling**. SHOULD use the `threat-modeling` skill (OWASP STRIDE) for non-trivial changes.
+3. **Threat modeling**. SHOULD use the threat model of the `security-review` skill (OWASP STRIDE) for non-trivial changes.
 
 ## MUST NOT
 
@@ -68,5 +68,5 @@ copy, or an edited one of these three, is a new violation rather than residue.
 - `SECURITY-REVIEW-PROTOCOL.md`. Review gates.
 - `SECURITY-SEVERITY-CRITERIA.md`. Severity thresholds.
 - `security-practices.md`. OWASP patterns.
-- `.claude/skills/security-scan/`. Scanner skill.
-- `.claude/skills/threat-modeling/`. STRIDE workflow.
+- `references/security-scan.md`. CWE-78 scan procedure.
+- `references/threat-modeling.md`. STRIDE workflow.

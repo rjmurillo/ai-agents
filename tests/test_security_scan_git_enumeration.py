@@ -6,9 +6,9 @@ caller (_collect_files_to_scan) exits EXIT_EXTERNAL instead of treating a git
 infrastructure failure as a clean scan.
 
 Canonical source mirrored by these tests:
-`.claude/skills/security-scan/scripts/scan_vulnerabilities.py::get_staged_files`
+`.claude/skills/security-review/scripts/scan_vulnerabilities.py::get_staged_files`
 (byte-identical mirror at
-`src/copilot-cli/skills/security-scan/scripts/scan_vulnerabilities.py`). Loaded
+`src/copilot-cli/skills/security-review/scripts/scan_vulnerabilities.py`). Loaded
 by path, matching the loader in tests/test_security_scan_vulnerabilities.py; the
 scanner imports only stdlib, so a path-based load is safe.
 """
@@ -24,7 +24,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCANNER_PATH = (
-    REPO_ROOT / ".claude" / "skills" / "security-scan" / "scripts" / "scan_vulnerabilities.py"
+    REPO_ROOT / ".claude" / "skills" / "security-review" / "scripts" / "scan_vulnerabilities.py"
 )
 
 

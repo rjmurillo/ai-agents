@@ -68,7 +68,6 @@
  "review",
  "reviewer-findings",
  "security-review",
- "security-scan",
  "skill-bootstrap",
  "skillopt",
  "slo-designer",
@@ -79,7 +78,6 @@
  "sync",
  "takeover",
  "test",
- "threat-modeling",
  "validate-pr-description",
  "windows-image-updater",
  "work-operating-model"

@@ -59,7 +59,6 @@ DEFERRED = frozenset(
         "skillforge",
         "skillopt",
         "test",
-        "threat-modeling",
     }
 )
 

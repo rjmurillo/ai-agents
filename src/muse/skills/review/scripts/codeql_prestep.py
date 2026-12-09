@@ -57,7 +57,7 @@ READER_TIMEOUT_SECONDS = 180
 _SKILLS_DIR = _HERE.parent.parent
 _READER_DIR = _SKILLS_DIR / "github" / "scripts" / "pr"
 _READER = _READER_DIR / "get_pr_code_scanning_alerts.py"
-_WRAPPER = _SKILLS_DIR / "codeql-scan" / "scripts" / "invoke_codeql_scan.py"
+_WRAPPER = _SKILLS_DIR / "security-review" / "scripts" / "codeql" / "invoke_codeql_scan.py"
 _TIER1_OUTCOMES = frozenset({"CURRENT", "STALE", "NOT ANALYZED", "SKIPPED"})
 _UNATTENDED_ENV = ("CI", "GITHUB_ACTIONS")
 

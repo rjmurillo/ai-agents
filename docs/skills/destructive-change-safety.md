@@ -11,7 +11,7 @@ Proves the blast radius and the recovery path before a change deletes, overwrite
 ## When not to use it
 
 - The change is read-only: the scan returns `skip` and the skill ends.
-- You want a security review: use [`security-scan`](security-scan.md).
+- You want a security review: use [`security-review`](security-review.md).
 
 This skill does not replace deployment tooling, migration tooling, or backups.
 
@@ -81,7 +81,7 @@ uv run python .claude/skills/destructive-change-safety/scripts/destructive_gate.
 
 ## Related
 
-- [`security-scan`](security-scan.md): the security review this skill does not replace.
+- [`security-review`](security-review.md): the security review this skill does not replace.
 - [`review`](review.md): its technical-review protocol covers callers outside the scan.
 - [`autoplan`](autoplan.md): routes blast-radius requests here.
 - Source: [`SKILL.md`](../../src/claude/skills/destructive-change-safety/SKILL.md)

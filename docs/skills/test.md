@@ -47,7 +47,7 @@ Every finding cites `file:line`. Security findings also cite a CWE number. At th
 | --- | --- | --- |
 | 1 Functional | [`qa`](../agents/qa.md), plus [`code-qualities-assessment`](code-qualities-assessment.md) | Unit, integration, and acceptance coverage, edge cases, error paths |
 | 2 Non-functional | [`analyst`](../agents/analyst.md) | Performance, scalability, reliability, complexity, maintainability |
-| 3 Security | [`security`](../agents/security.md), plus [`security-scan`](security-scan.md) | Injection, authentication, secrets, input validation, dependencies |
+| 3 Security | [`security`](../agents/security.md), plus [`security-review`](security-review.md) | Injection, authentication, secrets, input validation, dependencies |
 | 4 DevOps | [`devops`](../agents/devops.md) | Pipeline impact, Actions security, shell quality, reproducible builds, artifacts |
 | 5 DX and docs | [`orphan-ref-validator`](orphan-ref-validator.md), [`dx-review`](dx-review.md), [`doc-accuracy`](doc-accuracy.md) | Broken references, developer experience, documentation accuracy |
 | 6 Observability | [`architect`](../agents/architect.md) | Logging, metrics, alerting, tracing, health checks |
@@ -278,7 +278,7 @@ A seventh gate needs a `## Gate 7` section, a row in the Step 0 table, and a row
 - [`evidence-provenance`](evidence-provenance.md): classifies each validation target before the validator procedure decides.
 - [`review`](review.md#taste-lints): file size, naming, logging, and complexity invariants.
 - [`code-qualities-assessment`](code-qualities-assessment.md): design quality rather than style.
-- [`security-scan`](security-scan.md): security findings rather than style.
+- [`security-review`](security-review.md): security findings rather than style.
 - Source: [`SKILL.md`](../../src/claude/skills/test/SKILL.md)
 - Style procedure: [`style-enforcement.md`](../../src/claude/skills/test/references/style-enforcement.md)
 - Validator procedure: [`validation-authority.md`](../../src/claude/skills/test/references/validation-authority.md)

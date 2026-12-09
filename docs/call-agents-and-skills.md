@@ -26,7 +26,7 @@ Inside a checkout of `rjmurillo/ai-agents`, the skills also load from the reposi
 /spec Add rate limiting to the API
 ```
 
-Claude Code accepts a slash command for every plugin skill, not only the ones with a short slash command, because `user-invocable` defaults to `true` there ([Claude Code skills](https://code.claude.com/docs/en/skills)). For example, `/project-toolkit:threat-modeling` starts the `threat-modeling` skill.
+Claude Code accepts a slash command for every plugin skill, not only the ones with a short slash command, because `user-invocable` defaults to `true` there ([Claude Code skills](https://code.claude.com/docs/en/skills)). For example, `/project-toolkit:security-review` starts the `security-review` skill.
 
 ### GitHub Copilot CLI
 
@@ -43,7 +43,7 @@ Run `/skills list` to see the skills Copilot CLI loaded.
 Most skills have no short slash command. The agent reads each skill's description and loads the skill when your request matches. To be sure it loads, name it in your request:
 
 ```text
-Use the threat-modeling skill to threat-model the upload endpoint in src/api/upload.py.
+Use the security-review skill to threat-model the upload endpoint in src/api/upload.py.
 ```
 
 ### Skills you start by name
@@ -114,13 +114,13 @@ orchestrator: add retry with backoff to the webhook sender, with tests and a sec
 Many skills ship Python scripts. The agent runs them for you, but you can run them directly from the root of a checkout of `rjmurillo/ai-agents`. Start with `--help`:
 
 ```bash
-uv run python .claude/skills/security-scan/scripts/scan_vulnerabilities.py --help
+uv run python .claude/skills/security-review/scripts/scan_vulnerabilities.py --help
 ```
 
 Then run the script for real:
 
 ```bash
-uv run python .claude/skills/security-scan/scripts/scan_vulnerabilities.py --directory .claude/skills/security-scan/scripts
+uv run python .claude/skills/security-review/scripts/scan_vulnerabilities.py --directory .claude/skills/security-review/scripts
 ```
 
 ```text

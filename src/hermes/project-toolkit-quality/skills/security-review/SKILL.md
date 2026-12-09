@@ -1,7 +1,7 @@
 ---
 name: security-review
-version: 0.1.1
-description: "Inline diff or snippet review: threat model, CWE/CVE risk, verdict. Use for a sensitive file edit. Do NOT use for STRIDE (use threat-modeling) or scans (use security-scan)."
+version: 0.2.0
+description: "Diff security review: CWE/CVE verdict, STRIDE threat model, CWE-78 command injection scan, CodeQL SARIF scan. Use for a sensitive file edit, \"threat model\", or \"scan for command injection\"."
 license: Apache-2.0
 ---
 
@@ -10,6 +10,16 @@ license: Apache-2.0
 <!-- vendor-portability: cites `templates/agents/security.shared.md` as the canonical
 source of this content, which the canonical-source-mirror rule requires.
 The path is upstream-only provenance, not a runtime dependency. -->
+
+## Modes
+
+Pick the mode the request names. The inline diff review below is the default.
+
+| Request | Read |
+|---|---|
+| Review a diff or snippet for vulnerabilities | This file |
+| Threat model, STRIDE, attack surface, "what can go wrong" | [references/threat-modeling.md](references/threat-modeling.md) |
+| CodeQL static analysis with SARIF output | [references/codeql-scan.md](references/codeql-scan.md) |
 
 This skill carries the same security-review knowledge the `security` agent
 carries in its subagent system prompt, delivered instead as content read into
@@ -44,6 +54,17 @@ Intentional divergence: the canonical security agent ends with
 APPROVED / CONDITIONAL / BLOCKED for PR review. This skill ends with
 IDENTIFY / OK / ESCALATE because the form-factor fixtures score
 the same verdict vocabulary used by `eval-agent-vs-baseline.py`.
+
+## Scripts
+
+The inline review runs no script. The other modes run these, each documented in its reference:
+
+| Script | Mode | Reference |
+|--------|------|-----------|
+| `scripts/generate_threat_matrix.py` | Threat model: STRIDE threat matrix | `references/threat-modeling.md` |
+| `scripts/generate_mitigation_roadmap.py` | Threat model: prioritized mitigation roadmap | `references/threat-modeling.md` |
+| `scripts/validate_threat_model.py` | Threat model: completeness check | `references/threat-modeling.md` |
+| `scripts/codeql/invoke_codeql_scan.py` | CodeQL scan with SARIF output | `references/codeql-scan.md` |
 
 ## Core Identity
 
@@ -217,6 +238,6 @@ that length cap.
 ## References
 
 - `templates/agents/security.shared.md` (canonical source for this content)
-- `.claude/skills/security-scan/` (CWE-78 regex scanner)
-- `.claude/skills/threat-modeling/` (OWASP STRIDE workflow)
+- `references/threat-modeling.md` (OWASP STRIDE workflow)
+- `references/codeql-scan.md` (CodeQL scan with SARIF output)
 - ADR-058 (prompt behavioral evaluation)

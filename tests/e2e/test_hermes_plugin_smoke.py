@@ -78,7 +78,7 @@ SCRIPTS_UNDER_TEST = (
     ),
     ScriptCase(
         "quality",
-        Path("skills/threat-modeling/scripts/validate_threat_model.py"),
+        Path("skills/security-review/scripts/validate_threat_model.py"),
         "usage: validate_threat_model.py",
         "Expected portability helper lib directory not found",
     ),

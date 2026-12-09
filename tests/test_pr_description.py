@@ -519,10 +519,10 @@ class TestInlineCitationStripping:
     def test_eg_citation_not_collected(self):
         extract = self._import_extract()
         body = (
-            "The skill (e.g. `.claude/skills/security-scan/scripts/scan_vulnerabilities.py`)"
+            "The skill (e.g. `.claude/skills/security-review/scripts/scan_vulnerabilities.py`)"
             " is not changed."
         )
-        assert ".claude/skills/security-scan/scripts/scan_vulnerabilities.py" not in extract(body)
+        assert ".claude/skills/security-review/scripts/scan_vulnerabilities.py" not in extract(body)
 
     def test_for_example_citation_not_collected(self):
         extract = self._import_extract()

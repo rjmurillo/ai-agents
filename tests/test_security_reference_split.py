@@ -25,13 +25,13 @@ from tests.agent_reference_helpers import (
     reference_loading_section,
 )
 
-REFERENCE_DIR = REPO_ROOT / "src" / "claude" / "skills" / "security-scan" / "references"
+REFERENCE_DIR = REPO_ROOT / "src" / "claude" / "skills" / "security-review" / "references"
 LOADING_HEADING = "## Reference Loading"
 SHARED_PATH_FORM = (
-    "${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}/skills/security-scan/references/"
+    "${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}/skills/security-review/references/"
 )
-CLAUDE_PATH_FORM = "${CLAUDE_PLUGIN_ROOT}/skills/security-scan/references/"
-COPILOT_PATH_FORM = "${COPILOT_PLUGIN_ROOT}/skills/security-scan/references/"
+CLAUDE_PATH_FORM = "${CLAUDE_PLUGIN_ROOT}/skills/security-review/references/"
+COPILOT_PATH_FORM = "${COPILOT_PLUGIN_ROOT}/skills/security-review/references/"
 UNRESOLVED_RULE = "apply the rules in this file and state that the reference was unavailable"
 
 SECURITY_PATHS = (
