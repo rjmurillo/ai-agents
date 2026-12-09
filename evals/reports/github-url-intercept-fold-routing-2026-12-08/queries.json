@@ -1,0 +1,74 @@
+[
+ {
+  "id": "github:url-verbatim",
+  "skill": "github",
+  "kind": "verbatim",
+  "query": "analyze this PR"
+ },
+ {
+  "id": "github:url-close",
+  "skill": "github",
+  "kind": "close",
+  "query": "Look at https://github.com/acme/widgets/pull/1893 and tell me what it changes."
+ },
+ {
+  "id": "github:url-paraphrase",
+  "skill": "github",
+  "kind": "paraphrase",
+  "query": "Here is a gist link, https://gist.github.com/someone/abc123; explain what the script in it does."
+ },
+ {
+  "id": "github:verbatim",
+  "skill": "github",
+  "kind": "verbatim",
+  "query": "create a PR"
+ },
+ {
+  "id": "github:close",
+  "skill": "github",
+  "kind": "close",
+  "query": "Add the needs-triage label to issue 412 and post a comment asking for repro steps, using the Python scripts."
+ },
+ {
+  "id": "github:paraphrase",
+  "skill": "github",
+  "kind": "paraphrase",
+  "query": "Merge PR 5521 once its checks pass and assign it to the 2.5 milestone through the structured tooling rather than raw CLI."
+ },
+ {
+  "id": "github:verdict-only",
+  "skill": "github",
+  "kind": "boundary",
+  "query": "Don't touch any review threads or push anything. Just tell me whether PR 4521 can merge right now."
+ },
+ {
+  "id": "analyze:verbatim",
+  "skill": "analyze",
+  "kind": "verbatim",
+  "query": "analyze this codebase"
+ },
+ {
+  "id": "analyze:close",
+  "skill": "analyze",
+  "kind": "close",
+  "query": "Do a systematic walkthrough of this codebase and give me prioritized findings with file and line evidence."
+ },
+ {
+  "id": "pr-comment-responder:verbatim",
+  "skill": "pr-comment-responder",
+  "kind": "verbatim",
+  "query": "respond to PR comments"
+ },
+ {
+  "id": "pr-comment-responder:close",
+  "skill": "pr-comment-responder",
+  "kind": "close",
+  "query": "Go through each comment thread on my PR, fix what is valid or reply in-thread, and record the status of every one."
+ },
+ {
+  "id": "review:close",
+  "skill": "review",
+  "kind": "close",
+  "query": "Run the final merge-readiness gate on my branch: confirm it satisfies the requirements first, then run the risk-selected analysis axes."
+ }
+]

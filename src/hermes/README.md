@@ -22,7 +22,6 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `execution-plans`
 - `git-advanced-workflows`
 - `github`
-- `github-url-intercept`
 - `maintainer-review`
 - `merge-resolver`
 - `modernize`
