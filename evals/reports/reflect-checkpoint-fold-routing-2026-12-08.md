@@ -43,7 +43,7 @@ Misses:
 | `memory-reflexion` (3 rows) | 12 of 12 | 12 of 12 |
 | `memory:verbatim`, `memory:paraphrase` | 0 of 8 (no `Skill` call) | 0 of 8 (no `Skill` call) |
 
-`retrospective:systemic-correction` regressed. It asks for the root cause of a repeated agent failure. All 4 after runs, and 2 of 4 before runs, picked `ai-agents-failure-archaeology`, a repo-local skill under `.claude/skills/` that ships in no plugin tree. The new description leads with lesson capture, which can pull this boundary query away from `retrospective`. Controls do not gate under the pre-written rule, so the regression is recorded, not hidden. It is debt on the ADR-131 row.
+`retrospective:systemic-correction` regressed. It asks for the root cause of a repeated agent failure. All 4 after runs, and 2 of 4 before runs, picked `ai-agents-failure-archaeology`, a repo-local skill under `.claude/skills/` that ships in no plugin tree. The tune moved this control from 4 of 4 to 0 of 4 after: the first-run after arm, before the tune, sent all 4 runs to `retrospective`. Controls do not gate under the pre-written rule, so the regression is recorded, not hidden. It is debt on the ADR-131 row.
 
 ## First run and the one tune
 
@@ -64,3 +64,6 @@ Run seconds, sum of rows in the final run: sonnet default 196, sonnet 80000 198,
 - Not run: Copilot CLI arm (ADR-131 REQ-7). `route_cli.py` starts `claude --print`, and the repository holds no Copilot CLI routing harness.
 - Not computed: the split of the correct rate by skills shown with a description and skills shown by name only (REQ-5). `route_cli.py` records only `listed`, the entry count.
 - Sample: 17 queries aimed at the removed skills, 4 runs each.
+- Held-out pool 2 queries share vocabulary with the tuned description, and the baseline is 24 of 24, so the pool cannot discriminate a regression. The tuned pool informed the tune, so it is not independent evidence either.
+- Pass-rule order rests on the `prereg.md` text. The commit history does not timestamp it: the report folder arrived in one commit.
+- Dates are local (UTC-8). `prereg.md` timestamps the final arms at 2026-12-09T01:42Z, which is 2026-12-08 local.
