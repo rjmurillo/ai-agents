@@ -1,7 +1,7 @@
 ---
 name: ship
 version: 1.0.0
-description: "Run four pre-flight checks after review, then hand PR creation to push-pr, or validate a contributor branch untouched."
+description: "Run four pre-flight checks after review, then hand PR creation to push-pr, or validate a contributor branch untouched. Use for `ship it`."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(*)
 argument-hint: target-branch

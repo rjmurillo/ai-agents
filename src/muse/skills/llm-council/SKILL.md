@@ -1,7 +1,7 @@
 ---
 name: llm-council
 version: 1.0.0
-description: "Cross-vendor LLM council for hard judgment calls: parallel answers, Borda ranking, chairman verdict."
+description: "Cross-vendor LLM council for hard judgment calls: parallel answers, Borda ranking, chairman verdict. Use for \"ask the council\"."
 license: MIT
 metadata:
   source_pattern: thevgavini/ghcp-llm-council (MIT); T3 delegate transport from t3dotgg/tstack council (MIT)

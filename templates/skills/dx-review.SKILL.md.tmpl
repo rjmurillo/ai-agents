@@ -1,7 +1,7 @@
 ---
 name: dx-review
 version: 1.0.0
-description: "Developer experience audit with evidence: onboarding, API and CLI ergonomics, errors, docs."
+description: "Developer experience audit with evidence: onboarding, API and CLI ergonomics, errors, docs. Use for \"run a DX audit\"."
 license: MIT
 user-invocable: true
 allowed-tools:

@@ -1,7 +1,7 @@
 ---
 name: skillopt
 version: 1.0.0
-description: "Improve a skill, agent file, or prompt with bounded patches and a held-out acceptance gate."
+description: "Improve a skill, agent file, or prompt with bounded patches and a held-out acceptance gate. Use for `optimize this skill`."
 license: Apache-2.0
 user-invocable: true
 ---
