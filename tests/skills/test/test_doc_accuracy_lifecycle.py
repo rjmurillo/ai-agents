@@ -85,7 +85,7 @@ def _build_composes(text: str) -> bool:
         "test/references/doc-accuracy-gate.md" in line
         and "Build handoff" in line
         and '"activate"' in line
-        and ('Skill(skill="doc-accuracy")' in line or 'skill: "doc-accuracy"' in line)
+        and ('Skill(skill="technical-writing")' in line or 'skill: "technical-writing"' in line)
         and "--diff-base" in line
     )
 

@@ -211,8 +211,8 @@ class TestSkillPluginPathResolution:
         """
         assert skill_scripts_with_lib_imports
         selected = {p.relative_to(SKILLS_DIR).as_posix() for p in skill_scripts_with_lib_imports}
-        assert "fix-markdown-fences/scripts/fix_fences.py" in selected
-        assert "prose-self-check/scripts/prose_lint.py" in selected
+        assert "technical-writing/scripts/fix_fences.py" in selected
+        assert "technical-writing/scripts/prose_lint.py" in selected
 
     def test_no_skip_on_missing_agents_dir(self) -> None:
         """No skill script should skip when .agents/ is missing (ADR-047)."""

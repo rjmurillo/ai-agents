@@ -10,7 +10,8 @@ Searches project memory (Tier 1) for facts, patterns, and rules. It reports rele
 
 ## When not to use it
 
-- You want to extract a session episode: use [`memory-reflexion`](memory-reflexion.md).
+- You want to save a fact or write a memory: use [`memory`](memory.md).
+- You want to extract a session episode: use [`memory`](memory.md) (reflexion operation).
 - You want to add citations: use the [`memory`](memory.md#citations-and-confidence) skill's citations section.
 - You want a multi-source gather across Serena, Context7, DeepWiki, and the web: use [`context-gather`](context-gather.md).
 

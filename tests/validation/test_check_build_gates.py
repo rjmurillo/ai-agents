@@ -74,7 +74,7 @@ Run, in order:
 
 1. {_QUALITY_GATE}
 2. Skill(skill="review"), then follow resources/taste-lints.md against the changed files.
-3. Skill(skill="doc-accuracy") with `--diff-base main`.
+3. Skill(skill="technical-writing") with `--diff-base main`.
 
 ## Guardrails
 
@@ -243,15 +243,15 @@ def test_missing_taste_lints_flagged(fake_repo: Path) -> None:
 
 
 def test_missing_doc_accuracy_flagged(fake_repo: Path) -> None:
-    """Dropping doc-accuracy is a violation."""
+    """Dropping the technical-writing doc accuracy gate is a violation."""
     bad = _VALID_BUILD_MD.replace(
-        'Skill(skill="doc-accuracy") with `--diff-base main`.',
+        'Skill(skill="technical-writing") with `--diff-base main`.',
         "(skipped).",
     )
     _write_build_md(fake_repo, bad)
     violations = cbg.collect_violations(fake_repo)
     skill_names = {v.name for v in violations if v.kind == "skill"}
-    assert "doc-accuracy" in skill_names
+    assert "doc-accuracy" in skill_names  # gate label, pattern requires technical-writing
 
 
 def test_skill_mention_in_prose_does_not_satisfy(fake_repo: Path) -> None:

@@ -1,7 +1,8 @@
 """CommonMark link reference definition grammar, shared by two skill scripts.
 
-`fix-markdown-fences` and `prose-self-check` both need to know when a line is
-a link reference definition, because a definition changes what CommonMark reads
+The `technical-writing` scripts `fix_fences.py` and `prose_lint.py` both need to
+know when a line is a link reference definition, because a definition changes
+what CommonMark reads
 as a paragraph and so where a fence can open. One copy lives here so a defect
 fixed once is fixed for both (issue #5352).
 

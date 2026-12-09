@@ -12,7 +12,7 @@ historical occurrences, not instructions to follow.
 
 Two instances corrected in issue #4238:
 - ``docs/autonomous-pr-monitor.md``: force-push recipe
-- ``.claude/skills/memory-reflexion/references/reflexion-memory.md``: sample
+- ``.claude/skills/memory/references/reflexion-memory.md``: sample
   lesson in the reflexion schema example
 
 Already corrected before #4238:
