@@ -58,9 +58,9 @@ artifacts:
       quality:
         description: "Project Toolkit skills for security and reliability engineering, code and documentation standards, metrics, and independent model review."
         skills:
-          [chaos-experiment, codeql-scan, destructive-change-safety, llm-council,
+          [chaos-experiment, destructive-change-safety, llm-council,
            observability, security-review,
-           slo-designer, sol-loop, technical-writing, threat-modeling]
+           slo-designer, sol-loop, technical-writing]
       knowledge:
         description: "Project Toolkit skills for memory, context, decisions, requirements, strategy, and documentation."
         skills:

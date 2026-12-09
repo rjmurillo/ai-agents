@@ -41,7 +41,6 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 Project Toolkit skills for security and reliability engineering, code and documentation standards, metrics, and independent model review.
 
 - `chaos-experiment`
-- `codeql-scan`
 - `destructive-change-safety`
 - `llm-council`
 - `observability`
@@ -49,7 +48,6 @@ Project Toolkit skills for security and reliability engineering, code and docume
 - `slo-designer`
 - `sol-loop`
 - `technical-writing`
-- `threat-modeling`
 
 ## project-toolkit-knowledge
 

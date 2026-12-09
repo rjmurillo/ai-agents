@@ -21,7 +21,7 @@ Verify all prerequisites before rollout:
   - [ ] Quick config exists: `.github/codeql/codeql-config-quick.yml`
   - [ ] CI workflow exists: `.github/workflows/codeql-analysis.yml`
   - [ ] Integration test workflow exists: `.github/workflows/test-codeql-integration.yml`
-  - [ ] Claude Code skill exists: `.claude/skills/codeql-scan/`
+  - [ ] Claude Code skill exists: `.claude/skills/security-review/`
 
 - [ ] **Tests passing**
   - [ ] CodeQL script unit tests pass.
@@ -30,7 +30,7 @@ Verify all prerequisites before rollout:
   - [ ] Run targeted pytest command:
 
     ```bash
-    uv run pytest tests/test_install_codeql.py tests/test_install_codeql_integration.py tests/test_invoke_codeql_scan_py.py tests/test_test_codeql_config.py tests/test_get_codeql_diagnostics.py tests/test_test_codeql_rollout.py tests/skills/codeql-scan/test_invoke_codeql_scan.py tests/skills/codeql-scan/test_codeql_delegate_paths.py
+    uv run pytest tests/test_install_codeql.py tests/test_install_codeql_integration.py tests/test_invoke_codeql_scan_py.py tests/test_test_codeql_config.py tests/test_get_codeql_diagnostics.py tests/test_test_codeql_rollout.py tests/skills/security-review/test_invoke_codeql_scan.py tests/skills/security-review/test_codeql_delegate_paths.py
     ```
 
 - [ ] **Documentation reviewed**
@@ -151,15 +151,15 @@ Expected result:
 In a Claude Code session:
 
 ```bash
-/codeql-scan
+/security-review run a CodeQL scan
 ```
 
 Direct wrapper checks:
 
 ```bash
-python3 .claude/skills/codeql-scan/scripts/invoke_codeql_scan.py --operation validate
-python3 .claude/skills/codeql-scan/scripts/invoke_codeql_scan.py --operation full
-python3 .claude/skills/codeql-scan/scripts/invoke_codeql_scan.py --operation quick
+python3 .claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py --operation validate
+python3 .claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py --operation full
+python3 .claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py --operation quick
 ```
 
 Expected result:
@@ -307,7 +307,7 @@ Mark rollout successful when all applicable criteria pass.
 - [ ] First production PR shows a CodeQL status check.
 - [ ] SARIF appears in the GitHub Security tab.
 - [ ] At least one developer or agent runs a local scan.
-- [ ] `/codeql-scan` skill loads and reaches the scan path.
+- [ ] `/security-review run a CodeQL scan` loads the skill and reaches the scan path.
 
 ### Performance Criteria
 
@@ -355,7 +355,7 @@ Then open a fix PR for the workflow or config. Keep local scanning available whi
 - [ ] Disable the CodeQL workflow with `gh workflow disable codeql-analysis.yml`.
 - [ ] Keep `.codeql/scripts/` for local scans.
 - [ ] Keep `.github/codeql/` for config validation and local scan consistency.
-- [ ] Keep `.claude/skills/codeql-scan/` for on-demand agent use.
+- [ ] Keep `.claude/skills/security-review/` for on-demand agent use.
 - [ ] Document the reason in the rollback PR.
 
 ### Full Rollback
@@ -370,7 +370,7 @@ Paths involved:
 - `.github/workflows/test-codeql-integration.yml`
 - `.github/codeql/`
 - `.codeql/scripts/`
-- `.claude/skills/codeql-scan/`
+- `.claude/skills/security-review/`
 
 Rollback PR checklist:
 

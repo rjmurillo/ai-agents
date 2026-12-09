@@ -43,7 +43,7 @@
     ".claude/skills/skillforge/references/phase0-triage.md": 6,
     ".claude/skills/slo-designer/SKILL.md": 1,
     ".claude/skills/spec/references/spec-schemas.md": 2,
-    ".claude/skills/threat-modeling/SKILL.md": 3,
+    ".claude/skills/security-review/references/threat-modeling.md": 3,
     "src/copilot-cli/skills/adr-review/SKILL.md": 7,
     "src/copilot-cli/skills/adr-review/references/deletion-workflow.md": 1,
     "src/copilot-cli/skills/analyze/SKILL.md": 4,
@@ -65,7 +65,7 @@
     "src/copilot-cli/skills/skillforge/references/phase0-triage.md": 6,
     "src/copilot-cli/skills/slo-designer/SKILL.md": 1,
     "src/copilot-cli/skills/spec/references/spec-schemas.md": 2,
-    "src/copilot-cli/skills/threat-modeling/SKILL.md": 3
+    "src/copilot-cli/skills/security-review/references/threat-modeling.md": 3
   },
   "marker_files": {
     ".claude/skills/adr-generator/SKILL.md": 2,

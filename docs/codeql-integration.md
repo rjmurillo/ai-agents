@@ -11,7 +11,7 @@ The automatic edit-time hook was retired on 2026-07-21. Quick scans are still av
 CodeQL is a semantic code analysis engine for security findings and code-quality defects. This repository uses it in two live tiers:
 
 - **Tier 1 (CI/CD)**: GitHub's native CodeQL action runs as a blocking PR gate and uploads SARIF to the GitHub Security tab.
-- **Tier 2 (Local, on-demand)**: Developers and agents run the `codeql-scan` skill or `.codeql/scripts/invoke_codeql_scan.py` directly.
+- **Tier 2 (Local, on-demand)**: Developers and agents run the CodeQL scan of the `security-review` skill or `.codeql/scripts/invoke_codeql_scan.py` directly.
 
 **Supported local script languages today**:
 
@@ -41,7 +41,7 @@ This integration installer can install or configure:
 
 - CodeQL CLI.
 - VS Code integration.
-- Claude Code `codeql-scan` skill.
+- Claude Code `security-review` skill (CodeQL scan).
 - Pre-commit verification.
 
 Use skip flags when you only want part of the setup:
@@ -192,15 +192,15 @@ python3 .codeql/scripts/get_codeql_diagnostics.py --output-format markdown
 ### Claude Code Skill
 
 ```bash
-/codeql-scan
+/security-review run a CodeQL scan
 ```
 
 The skill wraps the same local scanning path. Its documented direct wrapper supports full, quick, and validate operations:
 
 ```bash
-python3 .claude/skills/codeql-scan/scripts/invoke_codeql_scan.py --operation full
-python3 .claude/skills/codeql-scan/scripts/invoke_codeql_scan.py --operation quick
-python3 .claude/skills/codeql-scan/scripts/invoke_codeql_scan.py --operation validate
+python3 .claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py --operation full
+python3 .claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py --operation quick
+python3 .claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py --operation validate
 ```
 
 ---
@@ -218,7 +218,7 @@ flowchart TD
     Full --> Upload[SARIF to GitHub Security tab]
     Upload --> Gate[Required PR check]
 
-    Local --> Skill[codeql-scan skill]
+    Local --> Skill[security-review skill]
     Local --> Script[invoke_codeql_scan.py]
     Skill --> Script
     Script --> Mode{Mode}
@@ -255,7 +255,7 @@ flowchart TD
 
 **Entry points**:
 
-- `/codeql-scan` skill.
+- `/security-review` skill (CodeQL scan).
 - `.codeql/scripts/invoke_codeql_scan.py`.
 - Optional editor tasks installed by the integration installer.
 

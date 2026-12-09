@@ -26,9 +26,9 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 | Category | Count | Action |
 |---|---|---|
 | Already covered | 8 | No new artifact. Cross-referenced below. |
-| Eval-worthy (deferred) | 29 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| Utility-skip | 13 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **50** | |
+| Eval-worthy (deferred) | 28 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
+| Utility-skip | 12 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
+| **Total** | **48** | |
 
 ### Decision rule
 
@@ -53,7 +53,7 @@ These skills appear in `tests/evals/skills/triage-prompts.json` with six prompts
 
 Note: prior triage also covered `doc-coverage`, `doc-sync`, `workflow`. Those skill directories were pruned. It also covered `codebase-documenter` and `doc-accuracy`, which folded into `technical-writing` on 2026-12-08 (ADR-131). The `tests/evals/skills/triage-prompts.json` entries remain as deprecation trackers and are not in scope here.
 
-## Eval-worthy (29, scaffold)
+## Eval-worthy (28, scaffold)
 
 Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtures/.gitkeep`. Fixture authoring is left to the operator who owns the skill.
 
@@ -85,17 +85,15 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | quality-grades | Grades quality per domain with gap tracking. Grading is judgment. |
 | review | Nine-axis review across six canonical axes plus three chained skills. Pure judgment surface. |
 | slo-designer | Designs SLOs, SLIs, alerting thresholds. Design quality is judgment. |
-| threat-modeling | OWASP STRIDE matrix generation. Risk-rating accuracy is judgment. |
 | using-serena-symbols | Guidance for symbol analysis. Output adherence is the eval target. |
 | work-operating-model | Five-layer interview eliciting team operating model. Elicitation depth is judgment. |
 
-## Utility-skip (13, no scaffold)
+## Utility-skip (12, no scaffold)
 
 Mechanical or deterministic skills. Agent-vs-baseline does not measure their correctness. Unit tests under `.claude/skills/<name>/tests/` are the right verification surface.
 
 | Skill | Why no scaffold |
 |---|---|
-| codeql-scan | Wraps CodeQL CLI. Output deterministic given the database. |
 | git-advanced-workflows | Guidance document (passive context territory). |
 | github | Wrapper around `gh` operations. |
 | observability | Queries JSONL event logs and collects agent metrics from git history. |

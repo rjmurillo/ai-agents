@@ -74,10 +74,8 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`codeql-scan`](codeql-scan.md) | match | Run CodeQL scans and get SARIF output |
-| [`security-review`](security-review.md) | match | Bring security review knowledge into the current session |
+| [`security-review`](security-review.md) | match | Review a diff for security inline; threat-model with STRIDE, run CodeQL |
 | [`security-scan`](security-scan.md) | match | Scan for command injection patterns before a PR |
-| [`threat-modeling`](threat-modeling.md) | match | Threat-model a system with STRIDE and the OWASP four questions |
 
 ## Safety and evidence
 

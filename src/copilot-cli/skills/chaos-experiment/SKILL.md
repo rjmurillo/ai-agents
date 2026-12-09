@@ -1,7 +1,7 @@
 ---
 name: chaos-experiment
 version: 1.1.0
-description: "Design a chaos experiment: steady state, hypothesis, failure injection. Use for \"design a chaos experiment\" or \"plan a game day\". Not for threats (use threat-modeling)."
+description: "Design a chaos experiment: steady state, hypothesis, failure injection. Use for \"design a chaos experiment\" or \"plan a game day\". Not for threats (use security-review)."
 license: Apache-2.0
 user-invocable: true
 metadata:
@@ -70,7 +70,7 @@ Use this skill when:
 - Investigating whether auto-scaling, circuit breakers, or failover mechanisms work as designed
 - After a real incident, to validate that fixes prevent recurrence
 
-Use [threat-modeling](../threat-modeling/SKILL.md) instead when:
+Use the threat model of [security-review](../security-review/SKILL.md) instead when:
 
 - Identifying security threats (not resilience)
 - Evaluating attack surfaces rather than failure modes
@@ -376,7 +376,7 @@ Domain knowledge for chaos experiment design:
 | Skill | Relationship |
 |-------|--------------|
 | [security-scan](../security-scan/SKILL.md) | Security review for production experiments |
-| [threat-modeling](../threat-modeling/SKILL.md) | Complements with security threat analysis |
+| [security-review](../security-review/SKILL.md) | Its threat model complements with security threat analysis |
 | [pre-mortem](../pre-mortem/SKILL.md) | Risk identification at planning stage |
 | [slo-designer](../slo-designer/SKILL.md) | SLO targets inform tolerance thresholds |
 

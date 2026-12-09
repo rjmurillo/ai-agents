@@ -1,0 +1,32 @@
+[
+ {
+  "id": "held3:threat-1",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "We are adding single sign-on to the admin portal. Walk the trust boundaries and tell me what could go wrong and how to block it."
+ },
+ {
+  "id": "held3:threat-2",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Draft an attacker-centric risk table for the new file upload service, with likelihood, impact, and a countermeasure per row."
+ },
+ {
+  "id": "held3:codeql-1",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Build a CodeQL database for the scripts folder and check it with the security-extended queries."
+ },
+ {
+  "id": "held3:codeql-2",
+  "skill": "security-review",
+  "kind": "held-out",
+  "query": "Do a semantic code analysis of our GitHub Actions workflows for injection and permission issues and save the results as SARIF."
+ },
+ {
+  "id": "held3:ctrl-scan-1",
+  "skill": "security-scan",
+  "kind": "held-out",
+  "query": "Look through the PowerShell modules for Invoke-Expression calls that take values from parameters."
+ }
+]

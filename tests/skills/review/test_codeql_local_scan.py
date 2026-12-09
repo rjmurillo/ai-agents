@@ -233,7 +233,7 @@ class TestPrecheck:
         assert scan.precheck(work, tmp_path / "w.py", HEAD) == "CodeQL CLI not installed"
 
     def test_missing_wrapper(self, root, tmp_path):
-        assert scan.precheck(root, tmp_path / "gone.py", HEAD) == "codeql-scan wrapper not found"
+        assert scan.precheck(root, tmp_path / "gone.py", HEAD) == "CodeQL scan wrapper not found"
 
     @pytest.mark.parametrize("cache", ["missing", "other-head", "bad-json", "not-object"])
     def test_cache_must_be_built_at_head(self, root, tmp_path, cache):

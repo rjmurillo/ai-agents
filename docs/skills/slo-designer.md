@@ -13,7 +13,7 @@ Walks you through designing Service Level Objectives (SLOs): the user journeys t
 ## When not to use it
 
 - Testing whether the system meets its SLOs by injecting failures: use [`chaos-experiment`](chaos-experiment.md) instead.
-- Analyzing security threats: use [`threat-modeling`](threat-modeling.md) instead.
+- Analyzing security threats: use [`security-review`](security-review.md) instead.
 
 ## Quick start
 
