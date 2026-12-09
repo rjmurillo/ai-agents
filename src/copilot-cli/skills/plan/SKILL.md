@@ -22,6 +22,13 @@ metadata:
     role: front-door
     invoker: autoplan
     trigger: autoplan routes lifecycle planning, plan-file execution or resume, requirements interviews, and execution-plan updates to this skill
+    intents:
+      - plan how to build this
+      - run the planner workflow
+      - interview me on this
+      - grill me on the requirements
+      - create execution plan
+      - update plan progress
     user-facing: true
 ---
 

@@ -8,8 +8,8 @@ Three folded modes (ADR-131 Amendment 2026-12-08) also live here: the planner wo
 
 - You have spec output or an issue and need to know what ships in what order.
 - You say `plan how to build this`, `break this into milestones`, `decompose this spec`, or `plan this work`.
-- You want to run, review, or resume a plan file: `run the planner workflow`, `execute the plan at plans/X.md`, or `resume execution`. The skill loads `references/planner.md` and runs `scripts/planner/planner.py` or `scripts/planner/executor.py`.
-- You want to be interviewed on requirements, `interview me on this`, or want a spec audited for ambiguity. The skill loads `references/requirements-interview.md` and runs `scripts/interview/spec_audit.py` for an audit.
+- You want to run, review, or resume a plan file: `run the planner workflow`, `execute the plan at plans/X.md`, or `resume execution`. The skill loads `references/planner.md` and runs `planner.py` or `executor.py` from the skill's planner scripts folder.
+- You want to be interviewed on requirements, `interview me on this`, or want a spec audited for ambiguity. The skill loads `references/requirements-interview.md` and runs `spec_audit.py` from the skill's interview scripts folder for an audit.
 - You want to create or update an execution plan: `create execution plan` or `update plan progress`. The skill loads `references/execution-plans.md`.
 - You have already run [`spec`](spec.md).
 

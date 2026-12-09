@@ -72,3 +72,4 @@ Run seconds are the sum of rows. Token columns are summed from each row's `usage
 - `score.py` scores against the query's `skill` field. A retargeted before-arm query has a different correct target than its after-arm row, so scoring ran inline.
 - 3 queries per removed skill, plus 2 held-out per round, is a small sample. With baselines of 33 of 36 and 24 of 24, the eval can show a drop below the margin, not a gain.
 - `plan:interview-verbatim` ("interview me on this") is a phrase the round-1 description quotes, so that query favors the after arm.
+- After the run, a later commit added `metadata.routing.intents` to the plan template for the trigger phrase resolution gate. The description that the arms read did not change, and the skill listing does not show `metadata`, so the arms stay valid.

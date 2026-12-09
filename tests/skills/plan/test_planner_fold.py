@@ -13,29 +13,13 @@ and the retired skill trees.
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from tests.require_support import require
+from tests.require_support import require as _verify
 from tests.skills.fold_contract_support import frontmatter_description, read_text
-
-# Any value a test checks.
-_Value = Any
-
-
-def _verify(condition: _Value, message: str = "requirement failed") -> None:
-    """Fail the test with message unless condition is truthy.
-
-    Args:
-        condition: The value that must be truthy.
-        message: The failure text.
-    """
-    require(condition, message)
-
+from tests.skills.planner_guidance import planner as _planner_module
 
 _ROOT = Path(__file__).resolve().parents[3]
 _DESCRIPTION_CAP = 200
@@ -51,6 +35,10 @@ _RENDERED_ROOTS = [
     _ROOT / "src" / "muse" / "skills",
     _ROOT / "src" / "hermes" / "project-toolkit-delivery" / "skills",
 ]
+_HERMES_ROOT = _RENDERED_ROOTS[-1]
+# templates/platforms/hermes.yaml excludedFiles keeps the planner scripts out of
+# Hermes, as the planner skill never shipped there.
+_HERMES_EXCLUDED = frozenset({"scripts/planner/planner.py", "scripts/planner/executor.py"})
 _RETIRED_ROOTS = [
     *_RENDERED_ROOTS,
     _ROOT / ".agents" / "skills",
@@ -97,6 +85,9 @@ def test_description_carries_the_folded_triggers() -> None:
 @pytest.mark.parametrize("relative", _MOVED_FILES)
 def test_moved_files_ship_in_every_tree(root: Path, relative: str) -> None:
     path = root / "plan" / relative
+    if root == _HERMES_ROOT and relative in _HERMES_EXCLUDED:
+        _verify(not path.exists(), f"{path.relative_to(_ROOT)} ships to Hermes")
+        return
     _verify(path.is_file(), f"missing {path.relative_to(_ROOT)}")
 
 
@@ -142,21 +133,10 @@ def test_interview_reference_runs_the_moved_script_path() -> None:
 
 
 def test_planner_script_reads_the_moved_plan_format() -> None:
-    done = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-c",
-            "import sys; sys.path.insert(0, sys.argv[1]); import planner;"
-            " print(len(planner.get_plan_format()))",
-            str(_SKILL / "scripts" / "planner"),
-        ],
-        capture_output=True,
-        encoding="utf-8",
-        check=False,
-    )
-    _verify(done.returncode == 0, f"planner.py could not read plan-format.md: {done.stderr}")
-    _verify(int(done.stdout.strip()) > 0, "plan-format.md read back empty")
+    plan_format = _planner_module.get_plan_format()
+    _verify(len(plan_format) > 0, "planner.py read plan-format.md back empty")
+    expected = read_text(_SKILL / "references" / "planner" / "plan-format.md")
+    _verify(plan_format.strip() == expected.strip(), "planner.py read a different plan-format.md")
 
 
 def test_plan_format_carries_no_imperative_agent_config_edit() -> None:
