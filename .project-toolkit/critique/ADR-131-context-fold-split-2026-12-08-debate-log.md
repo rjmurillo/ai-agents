@@ -40,7 +40,7 @@ All three seats saw the final eval numbers; no eval ran after the seats.
 ### adr-generator exit gates
 
 - Claims ledger: VERIFIED, 14 rows.
-- Documentation accuracy (`doc-accuracy`): NOT RUN.
+- Documentation accuracy (`doc-accuracy`): Phases 1 to 3 and same-PR mode (`doc_accuracy.py --target . --diff-base origin/main --same-pr --format gate`) PASS after two count-wording fixes in the eval reports ("7 controls" named 5 skills; now "7 rows across 5 skills"). Phase 4 (behavioral agents): NOT RUN; the critic seat recomputed every number in the row from the raw rows instead.
 - Self-consistency: VERIFIED by the architect seat; the stale aggregates it found are fixed.
 - Refuting seat (`analyst`): VERIFIED after the row 7 fix.
 
@@ -48,3 +48,7 @@ All three seats saw the final eval numbers; no eval ran after the seats.
 
 - The Status cell says "on merge of the fold PR" with no PR number, because the PR does not exist when this log is written. The PR body names it.
 - Debt in the row: no Copilot CLI arm and no shown-versus-name-only split; the rendered orchestrator agent still names `context-gather` (ADR-127 agent gate, outside this fold).
+
+### After the seats ran
+
+The `/review` Stage-1 spec-compliance axis (WARN) found that `origin/main` had moved to `e38367164` (the `plan` fold). The branch merged it; the saving stays 548 per root and the ceilings now match the post-merge measurement (`src/copilot-cli/skills` 22,322 to 21,774). The orphan-scan count in the row now names its command and the current base (63 findings on each side). The same axis asked for the orchestrator `context-gather` line to be fixed or its exception recorded; the Status cell now records it as debt with the gating script, owner, and trigger. No seat re-reviewed these edits; they change citations and counts, not the decision.

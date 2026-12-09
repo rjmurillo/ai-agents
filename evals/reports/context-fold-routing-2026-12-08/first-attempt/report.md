@@ -15,7 +15,7 @@ Verdict: FAIL. The eval failed after two tuning rounds (pilots 2 and 3). A third
 - Models: `claude-sonnet-5-5`, `claude-opus-5-5`. Every row's `served` equals the requested model. Error rows: 0 of 200.
 - Caps: host default, and `--char-budget 80000`.
 - Queries:
-  - First set (`queries.json`, 19): the 9 `context-gather`, `context-optimizer`, and `context-hub-setup` rows of `evals/skill-description-routing/queries.json`, retargeted to `research`; 3 own `research` rows; 7 controls (`skillforge`, `prompt-engineer`, `memory-search`, `skillopt`, `using-serena-symbols`). These rows were exposed to all three tuning rounds.
+  - First set (`queries.json`, 19): the 9 `context-gather`, `context-optimizer`, and `context-hub-setup` rows of `evals/skill-description-routing/queries.json`, retargeted to `research`; 3 own `research` rows; controls, 7 rows across 5 skills (`skillforge`, `prompt-engineer`, `memory-search`, `skillopt`, `using-serena-symbols`). These rows were exposed to all three tuning rounds.
   - Held-out (`held-out/queries.json`, 6): two per old skill, written after the last tune by the same agent that tuned the description, from the old descriptions. Not an independent author. `research:held-gather-2` is `gather context`, a verbatim trigger in the new description.
 - Scoring ran inline from the rows, not through `scripts/eval/` tooling. The tallies below reproduce from the committed `.jsonl` files by counting `first` against `skill` (after) or `before_skill` (before).
 
