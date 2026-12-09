@@ -1,0 +1,20 @@
+[
+ {
+  "id": "pre-mortem:verbatim-rep1",
+  "skill": "pre-mortem",
+  "kind": "verbatim",
+  "query": "run a pre-mortem on"
+ },
+ {
+  "id": "pre-mortem:verbatim-rep2",
+  "skill": "pre-mortem",
+  "kind": "verbatim",
+  "query": "run a pre-mortem on"
+ },
+ {
+  "id": "pre-mortem:verbatim-rep3",
+  "skill": "pre-mortem",
+  "kind": "verbatim",
+  "query": "run a pre-mortem on"
+ }
+]
