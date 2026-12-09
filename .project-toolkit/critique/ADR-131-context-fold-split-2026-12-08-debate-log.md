@@ -52,3 +52,8 @@ All three seats saw the final eval numbers; no eval ran after the seats.
 ### After the seats ran
 
 The `/review` Stage-1 spec-compliance axis (WARN) found that `origin/main` had moved to `e38367164` (the `plan` fold). The branch merged it; the saving stays 548 per root and the ceilings now match the post-merge measurement (`src/copilot-cli/skills` 22,322 to 21,774). The orphan-scan count in the row now names its command and the current base (63 findings on each side). The same axis asked for the orchestrator `context-gather` line to be fixed or its exception recorded; the Status cell now records it as debt with the gating script, owner, and trigger. No seat re-reviewed these edits; they change citations and counts, not the decision.
+
+### Review round 2 (spec-compliance, WARN)
+
+- The orchestrator debt sentences sat inside the removal-checklist parenthetical, which broke the clause. The cell now closes the clause first.
+- The orchestrator `context-gather` line is not accepted on record: no owner text and no brief line covers it, and no merged fold left a retired skill name in agent text (`git grep` of `templates/agents` on `origin/main` for the retired names of #8076, #8077, #8078, #8080: 0 hits). The cell now says the owner has not accepted the debt and decides at merge whether to accept it or fund the orchestrator receipt first.
