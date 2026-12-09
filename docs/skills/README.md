@@ -49,8 +49,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
 | [`git-advanced-workflows`](git-advanced-workflows.md) | match | Rebase, cherry-pick, bisect, and recover with reflog |
-| [`github`](github.md) | match | Do PR, issue, label, and merge work through tested scripts |
-| [`github-url-intercept`](github-url-intercept.md) | match | Read a pasted GitHub URL through the API, not a web page |
+| [`github`](github.md) | match | Do PR, issue, label, and merge work through tested scripts; read pasted GitHub URLs through the API |
 | [`maintainer-review`](maintainer-review.md) | by name | Decide to merge, request changes, supersede, or close |
 | [`merge-resolver`](merge-resolver.md) | by name | Resolve merge conflicts from history and commit intent |
 | [`modernize`](modernize.md) | `/modernize` | Check an old PR still belongs, then rebase, rework, or close it |

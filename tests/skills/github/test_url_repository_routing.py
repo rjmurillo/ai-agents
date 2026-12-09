@@ -16,8 +16,9 @@ CANONICAL_SCRIPT = (
     Path(__file__).parents[3]
     / ".claude"
     / "skills"
-    / "github-url-intercept"
+    / "github"
     / "scripts"
+    / "url"
     / "test_url_routing.py"
 )
 COPILOT_SCRIPT = (
@@ -25,8 +26,9 @@ COPILOT_SCRIPT = (
     / "src"
     / "copilot-cli"
     / "skills"
-    / "github-url-intercept"
+    / "github"
     / "scripts"
+    / "url"
     / "test_url_routing.py"
 )
 

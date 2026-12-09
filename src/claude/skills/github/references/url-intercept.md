@@ -1,31 +1,8 @@
----
-name: github-url-intercept
-version: 2.1.0
-description: "BLOCKING: use for any GitHub or gist URL, or \"analyze this PR\". Read via API calls. Do NOT use to write PRs, comments, or labels (use github)."
-license: Apache-2.0
-metadata:
-  domains:
-  - github
-  - url-parsing
-  - context-optimization
-  capability:
-    kind: cross-cutting-rule
-    status: active
-  complexity: low
-  priority: critical
-  related_skills:
-  - github
-  routing:
-    role: front-door
-    invoker: harness
-    trigger: the harness intercepts any github.com URL in user input before other routing runs
-    user-facing: false
----
 # GitHub URL Intercept
 
-{{> always-on-preamble}}
+The `github` skill owns URL reads. This reference holds its URL routing procedure (folded into `github` on 2026-12-08, ADR-131).
 
-> **CRITICAL**: This skill activates AUTOMATICALLY when you see ANY `github.com` URL.
+> **CRITICAL**: The `github` skill activates AUTOMATICALLY when you see ANY `github.com` URL.
 > Do NOT use `web_fetch`, `curl`, or any browser-based fetch on GitHub URLs.
 > Doing so wastes 1-2.5 MILLION tokens on HTML that provides no useful data.
 
@@ -73,13 +50,13 @@ gh api repos/{owner}/{repo}/pulls/comments/{id}
 
 ## When to Use
 
-Use this skill when:
+Use this reference when:
 
 - Any `github.com` URL appears in user input (automatic activation)
 - User pastes a PR, issue, commit, file, or actions URL
 - User asks to "analyze" or "review" a GitHub link
 
-Use [github](../github/SKILL.md) instead when:
+Use the main `github` workflow ([SKILL.md](../SKILL.md)) instead when:
 
 - Performing mutations (creating PRs, posting comments, adding labels)
 - Operating on the current repository without a URL
@@ -179,7 +156,7 @@ GitHub URL detected in user input
 | `/pull/{n}/checks` | `get_pr_checks.py` | `--pull-request {n} --owner {o} --repo {r}` |
 | `/issues/{n}` | `get_issue_context.py` | `--issue {n} --owner {o} --repo {r}` |
 
-**Script location**: `.claude/skills/github/scripts/`
+**Script location**: `scripts/` in the `github` skill (`pr/`, `issue/`, `url/`)
 
 ### Fallback: Raw gh Commands
 
@@ -247,7 +224,7 @@ https://gist.githubusercontent.com/{owner}/{id}/raw/{revision}/{path}
 3. Be unable to process subsequent user requests
 4. Need to start a new conversation
 
-**ALWAYS use this skill when you see a GitHub URL.**
+**ALWAYS use this reference when you see a GitHub URL.**
 
 ---
 
@@ -345,7 +322,7 @@ Action:
 |----------|----------------------|-------------------|
 | `web_fetch("https://github.com/...")` | 5-10 MB HTML, 1-2.5M tokens WASTED | Parse URL, use script or `gh api` |
 | `curl https://github.com/...` | Same catastrophic result | Use `gh` CLI for authentication + JSON |
-| `fetch` / `requests.get` on GitHub URLs | Same catastrophic result | Route through this skill |
+| `fetch` / `requests.get` on GitHub URLs | Same catastrophic result | Route through this reference |
 | `gh pr view` without `--json` | Unstructured text output | Use `get_pr_context.py` for structured JSON |
 | Fetching full page to find one comment | Fetches 5MB to read 500 bytes | Extract fragment ID (`#discussion_r...`), call specific endpoint |
 | Ignoring GitHub URLs in user input | User expects you to understand the link | ALWAYS parse and route |
@@ -357,7 +334,7 @@ Action:
 - "I'll retrieve the content from that URL..."
 - "Accessing the GitHub page..."
 
-**These indicate you're about to waste millions of tokens. Use this skill instead.**
+**These indicate you're about to waste millions of tokens. Use this reference instead.**
 
 ---
 
@@ -368,7 +345,7 @@ Action:
 Routes GitHub URLs to appropriate API access methods with CWE-78 command injection protection.
 
 ```bash
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github-url-intercept/scripts/test_url_routing.py --url <github-url>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/url/test_url_routing.py --url <github-url>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
 ---
@@ -377,8 +354,8 @@ Routes GitHub URLs to appropriate API access methods with CWE-78 command injecti
 
 | Skill | When to Use |
 |-------|-------------|
-| [github](../github/SKILL.md) | Full PR/issue operations (mutations, reactions, labels) |
-| [pr-comment-responder](../pr-comment-responder/SKILL.md) | Systematic PR review response |
+| [github](../SKILL.md) | Full PR/issue operations (mutations, reactions, labels) |
+| [pr-comment-responder](../../pr-comment-responder/SKILL.md) | Systematic PR review response |
 
 ---
 
@@ -387,7 +364,7 @@ Routes GitHub URLs to appropriate API access methods with CWE-78 command injecti
 After routing a GitHub URL, run the bundled validator and require exit 0:
 
 ```bash
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github-url-intercept/scripts/test_url_routing.py --url "$GITHUB_URL"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/github/scripts/url/test_url_routing.py --url "$GITHUB_URL"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 echo "exit=$?"   # must be 0; exit 1 means invalid URL or no routing available
 ```
 

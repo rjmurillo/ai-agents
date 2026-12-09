@@ -6,10 +6,12 @@ Runs GitHub operations through Python scripts instead of raw `gh`. You get pull 
 
 - You work with pull requests, issues, review comments, CI checks, or milestones.
 - You say `create a PR`, `add label to issue`, `check CI status`, `respond to review comments`, or `close issue`.
+- You paste a `github.com` or gist URL, or say `analyze this PR`. The skill reads the link through the API, never as a web page. The procedure is in `references/url-intercept.md`.
 
 ## When not to use it
 
-- You paste a `github.com` URL and want it read: use [`github-url-intercept`](github-url-intercept.md) instead.
+- You want a code-quality verdict on a PR before merge: use [`review`](review.md).
+- You want to answer every review thread on a PR: use [`pr-comment-responder`](pr-comment-responder.md).
 
 ## Quick start
 
@@ -112,6 +114,7 @@ In a network-restricted sandbox, the read-only scripts under `scripts/pr/` run w
 - A reply to a review thread does not resolve it. When the thread is yours to resolve (bot-authored, or explicitly approved), call `resolve_pr_review_thread.py` after the reply. See [`pr-comment-responder`](pr-comment-responder.md).
 - Post several reactions with batch mode in `add_comment_reaction.py`, not one call each.
 - Use `--marker` on `post_issue_comment.py` to avoid duplicate comments.
+- For a pasted URL, `scripts/url/test_url_routing.py --url <url>` parses it and prints the script or `gh api` call to run. It exits 1 for an invalid or unroutable URL. Fragments such as `#discussion_r<id>` go to the single-comment endpoint. Gist URLs go to `gh api gists/<id>`, and a pinned revision stays pinned.
 - `mergeStateStatus: blocked` is a cached field. Run `why_pr_blocked.py` first. It names failing or missing required checks, unresolved threads, merge conflicts, and a review requesting changes. It counts that review only when the base branch has a `pull_request` ruleset rule. It does not read classic branch protection or required approval counts.
 
 To test a workflow locally with `act`, the skill bundles `test_workflow_locally.py`:
@@ -132,7 +135,6 @@ uv run python .claude/skills/github/scripts/test_workflow_locally.py --help
 
 ## Related
 
-- [`github-url-intercept`](github-url-intercept.md): reads pasted GitHub URLs through the API.
 - [`pr-comment-responder`](pr-comment-responder.md): works review threads using these scripts.
 - [`push-pr`](push-pr.md): commits, pushes, and opens a PR.
 - [`autoplan`](autoplan.md): routes PR, issue, label, and milestone requests here.

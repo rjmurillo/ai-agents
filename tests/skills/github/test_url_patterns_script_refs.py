@@ -1,4 +1,4 @@
-"""Validate that script names in patterns.md resolve to shipped files."""
+"""Validate that script names in url-patterns.md resolve to shipped files."""
 
 from __future__ import annotations
 
@@ -8,9 +8,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).parents[3]
-PATTERNS_MD = (
-    REPO_ROOT / ".claude" / "skills" / "github-url-intercept" / "references" / "patterns.md"
-)
+PATTERNS_MD = REPO_ROOT / ".claude" / "skills" / "github" / "references" / "url-patterns.md"
 GITHUB_SCRIPTS_DIR = REPO_ROOT / ".claude" / "skills" / "github" / "scripts"
 
 

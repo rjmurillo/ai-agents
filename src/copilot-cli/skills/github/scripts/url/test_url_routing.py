@@ -38,8 +38,8 @@ if str(_SCRIPT_DIR) not in sys.path:
 
 # Path-based callers do not add the script directory. Bootstrap it before
 # sibling imports so canonical and generated copies load outside package context.
-from gist_routing import build_gist_command, parse_gist_url  # noqa: E402
-from url_validation import (  # noqa: E402
+from gist_routing import build_gist_command, parse_gist_url
+from url_validation import (
     SAFE_OWNER_REPO_RE,
     SAFE_PATH_RE,
     SAFE_REF_RE,
