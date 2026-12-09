@@ -1,7 +1,7 @@
 ---
 name: software-engineering-library
 version: 1.0.0
-description: "Engineering references: boundaries, legacy refactoring, consistency, resilience."
+description: "Engineering references: boundaries, legacy code, consistency, resilience."
 license: Apache-2.0
 metadata:
   routing:

@@ -1,7 +1,7 @@
 ---
 name: orphan-ref-validator
 version: 1.0.0
-description: "Find stale skill and script references in specs, ADRs, and manifests. Use for \"scan for orphan refs\"."
+description: "Find stale skill and script references in specs, ADRs, manifests. Use for \"scan for orphan refs\"."
 license: Apache-2.0
 ---
 

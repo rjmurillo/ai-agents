@@ -1,7 +1,7 @@
 ---
 name: destructive-change-safety
 version: 1.0.0
-description: "Prove blast radius and rollback before deleting, dropping, or revoking state. Use for `is this delete safe`."
+description: "Prove blast radius and rollback before deleting or revoking state. Use for `is this delete safe`."
 license: Apache-2.0
 user-invocable: true
 ---

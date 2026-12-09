@@ -1,7 +1,7 @@
 ---
 name: autoplan
 version: 0.1.0
-description: "Route a request that names no skill to the right skill, command, or agent chain. Use for `/autoplan`, `do it`, `handle it`."
+description: "Route any request to the right skill, command, or agent chain. Use for `/autoplan`, `do it`, `handle it`, or a request that names no skill. Do NOT use when the user names a skill."
 license: Apache-2.0
 metadata:
   capability:
@@ -150,7 +150,7 @@ evidence (failing tests, widening diff), not on speculation.
 | Intent | Route |
 |--------|-------|
 | Build a feature, "add X" | Lifecycle chain per size tier above |
-| Execute, review, or resume a plan file the planner workflow wrote | Skill: planner (milestone decomposition stays with /plan) |
+| Execute, review, or resume a plan file the planner workflow wrote | Skill: plan, planner workflow mode |
 | New capability (Context, module, scanner, validator, pipeline component) | Skill: programming-advisor prior-art discovery BEFORE /spec; add buy-vs-build-framework only for a strategic build, buy, partner, or defer decision, then the Feature chain |
 | Bug, error, "why is this broken" | Skill: analyze, then /build for the fix |
 | PR, issue, label, milestone ops | Skill: github |

@@ -1,7 +1,7 @@
 ---
 name: business-strategy
 version: 0.1.0
-description: "Business-book frameworks for founder problems: diagnosis, demand, pricing, sales."
+description: "Business-book frameworks for founders: diagnosis, demand, pricing, sales."
 license: Apache-2.0
 metadata:
   pack: business-strategy

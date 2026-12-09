@@ -1,7 +1,7 @@
 ---
 name: git-advanced-workflows
 version: 1.2.0
-description: "Advanced Git: rebase, cherry-pick, bisect, worktrees, reflog. Use for \"rebase my branch\"."
+description: "Advanced Git: rebase, cherry-pick, bisect, worktrees, reflog. Use for \"rebase my branch\" or recovering lost commits."
 license: Apache-2.0
 metadata:
   routing:
