@@ -59,3 +59,8 @@
 - Parent decision on PR #8082: do not move `technical-writing` between Hermes packs, because ADR-115 Decision 6 reserves every pack move to the owner and a provisional move is still a move. The ADR-115 amendment and its debate log are removed; ADR-115 matches main.
 - The fix keeps caller and callee in one pack instead. `doc_accuracy.py`, `same_pr.py`, `pr_snapshot.py`, `csharp_holes.py`, and `csharp_literals.py` move to `src/claude/skills/test/scripts/`, beside the `test` Gate 5 caller and the `review` axis classifier, both in delivery. The doc-accuracy procedure text stays in `technical-writing/references/` and names the scanner as the `test` skill's script, with no cross-pack path.
 - The row's Status cell now records unchanged pack membership in place of the pack-move text. The RoutingEval numbers and the saving do not change, so no new round ran.
+
+## Post-consensus edit 3, 2026-12-08
+
+- Merge of origin/main at `e38367164` (plan fold PR #8080) into the fold branch, merge commit `a69213ee9`. The conflict in this table kept main's planner row and this row unchanged.
+- The row now anchors the removal checklist to `a69213ee9`, where `build_all.py --check` exits 0, and records the `src/copilot-cli/skills` listing ceiling move from 22,322 at `e38367164` to 20,948 at `a69213ee9`, the measured value. The saving, 1,374, does not change, so no new round ran.
