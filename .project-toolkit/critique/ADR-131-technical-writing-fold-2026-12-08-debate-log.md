@@ -50,3 +50,7 @@
 
 - Critic F3 (round 1) notes that the row reads the margin as a pooled floor(runs/12), while the amendment text says "the pooled queries aimed at the removed skill". The pass holds under both readings on the two scored sets, so no text changed.
 - The Status cell names no PR number yet. The PR number goes in after the PR opens, as for the `github-url-intercept` row.
+
+## Post-consensus edit, 2026-12-08
+
+- The parent session reported a constraint from a sibling fold: the ADR-127 agent evidence gate refuses any change to an eval-gated agent without live run receipts. `src/claude/agents/analyst.md:45` keeps "apply the `prose-self-check` rules directly". The row's debt clause now says: "analyst names prose-self-check; rename waits for agent evidence". This adds debt and changes no number, so no new round ran.

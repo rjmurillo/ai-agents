@@ -5,7 +5,7 @@
 - **Rounds**: 1 of 10
 - **Outcome**: Consensus after fixes
 - **Final Status**: unchanged (accepted)
-- **Scope**: `.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md`, the Amended 2026-12-08 preamble paragraph and the Decision 6 bullet "`technical-writing` to delivery". Frontmatter `date` set to 2026-12-08.
+- **Scope**: `.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md`, the `## Amendment 2026-12-08` section before `## Consequences`. Frontmatter `date` set to 2026-12-08.
 - **Panel**: reduced, architect and critic. The edit records one pack move. It changes no executable enforcement; `templates/platforms/hermes.yaml` and `build/scripts/hermes_pack_checks.py` already enforce the layout.
 - **Prior debate logs**: `ADR-115-debate-log.md` through `ADR-115-debate-log-10.md`, all closed.
 - **Trigger**: the critic seat on the ADR-131 `technical-writing` fold row (`ADR-131-technical-writing-fold-2026-12-08-debate-log.md`, round 1) found that the fold moves `technical-writing` from the quality pack to the delivery pack. ADR-115 Decision 6 says a pack move "needs an owner decision recorded as an amendment to this decision".
@@ -37,3 +37,9 @@
 
 - The owner decision itself. Owner: the repository owner. The PR body and the hand-back name it, so the owner sees it before merge.
 - The proposed 2026-11-25 job layout (issue #7591) already lists `technical-writing` under `authoring`. That text is a proposal, not in force, and this amendment leaves it alone.
+
+## Post-consensus edit, 2026-12-08
+
+- Where the text sits. Round 1 reviewed a preamble paragraph in `## Status` and a bullet in the Decision 6 list. Pre-PR `Citation Freshness (reverse pass)` then failed: ADR-131 cites ADR-115 by line number (lines 128, 137, 138, 140, 207, and 209), and the inserted lines shifted them. The same text now sits in a dated `## Amendment 2026-12-08` section before `## Consequences`, the adr-generator Amend-mode shape. No cited line moves.
+- Paths. Pre-PR `ADR Lifecycle Frontmatter` (cited-paths-exist) failed on the short paths `references/doc-accuracy-gate.md` and `skills/technical-writing/scripts/doc_accuracy.py`. The amendment now names `src/claude/skills/test/references/doc-accuracy-gate.md` and `src/claude/skills/technical-writing/scripts/doc_accuracy.py`. The check is back at its baseline, 57 of 57.
+- No claim changed, so no new round ran.
