@@ -13,7 +13,7 @@ One skill for the tiered memory system. It runs the BLOCKING memory-first gate b
 
 - You want a Tier 1 lookup: "what do we know about X", "recall prior context", or "search memory". Use [`memory-search`](memory-search.md).
 - You want lessons from a session's corrections and praise: use reflect mode of [`retrospective`](retrospective.md).
-- You need context from many sources (memory, docs, web) before planning: use [`context-gather`](context-gather.md).
+- You need context from many sources (memory, docs, web) before planning: use the context gather in [`research`](research.md).
 
 ## Quick start
 

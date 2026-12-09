@@ -21,9 +21,6 @@
       "build": [
         "build this"
       ],
-      "context-gather": [
-        "gather context before planning"
-      ],
       "github": [
         "analyze this PR",
         "create a PR"
@@ -41,9 +38,6 @@
       ],
       "quality-grades": [
         "grade quality"
-      ],
-      "research": [
-        "research this topic"
       ],
       "security-scan": [
         "scan for command injection"

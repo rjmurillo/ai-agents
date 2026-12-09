@@ -61,8 +61,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `business-strategy`
 - `buy-vs-build-framework`
 - `chestertons-fence`
-- `context-gather`
-- `context-hub-setup`
 - `decision-critic`
 - `decision-question`
 - `domain-design`
