@@ -96,7 +96,8 @@ past = get_episodes(task="authentication", max_results=5)
 
 For direct MCP tool access:
 
-> In a linked git worktree, do not call Serena memory mutation tools
+> Serena writes to the checkout active at server start, not your current
+> directory. In a linked git worktree, do not call Serena memory mutation tools
 > (`universal.md` MUST NOT 11, issue #5061): edit this checkout's
 > `.serena/memories/` files or return the change to the parent session.
 
