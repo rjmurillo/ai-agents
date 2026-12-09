@@ -1,6 +1,6 @@
 """default-conventions.md uses the dispositions code-reviewer reports.
 
-Executor step 4 sends code-reviewer to resources/default-conventions.md and
+Executor step 4 sends code-reviewer to references/planner/default-conventions.md and
 expects findings marked blocking, non-blocking, or polish. The review skill's
 technical-review contract defines that set. This test reads the set from the
 contract, so a change there flags any convention label it no longer covers.
@@ -61,7 +61,7 @@ def test_contract_defines_three_dispositions() -> None:
 
 def test_executor_step_4_expects_the_contract_dispositions() -> None:
     text = EXECUTOR.read_text(encoding="utf-8")
-    assert "resources/default-conventions.md" in text
+    assert "references/planner/default-conventions.md" in text
     assert "findings marked blocking, non-blocking, or polish" in text
 
 

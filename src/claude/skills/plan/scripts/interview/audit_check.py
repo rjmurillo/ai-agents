@@ -240,14 +240,13 @@ def plan_questions(
     paging = {str(k): v for k, v in brief["paging"].items()}
     result.update({k: base[k] for k in ("deferred", "pruned", "held") if k in base})
     live = [d for d in dq.prune_chain(decisions, answers) if d.id not in answers]
-    return _finish(dq, live, asks, answers, paging, result, (max_options, max_questions))
+    return _finish(dq, live, asks, paging, result, (max_options, max_questions))
 
 
 def _finish(
     dq: Any,
     live: list[Any],
     asks: dict[str, dict[str, Any]],
-    answers: dict[str, str],
     paging: dict[str, int],
     result: dict[str, Any],
     caps: tuple[int, int],

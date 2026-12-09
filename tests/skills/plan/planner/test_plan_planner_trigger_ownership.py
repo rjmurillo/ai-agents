@@ -1,11 +1,12 @@
-"""Plan and planner must not claim the same planning requests.
+"""The plan skill owns every planning request, with no split ownership left.
 
-Issue #5945: planner listed "plan this feature" while plan listed "plan this
-work", so the router picked either skill for the same request, and neither
-description named the other. Plan now owns milestone decomposition, planner
-owns its script-driven review and plan-file execution, and each Do NOT use
-clause names the other. Every check runs on each rendered copy, so a template
-or mirror regression fails here.
+Issue #5945 split plan and planner, then pinned which one owned each trigger.
+ADR-131 Amendment 2026-12-08 folded planner, requirements-interview, and
+execution-plans into plan, so the split no longer exists. These checks protect
+the merged state: the plan description names no retired skill, the plan page
+routes plan-file work to references/planner.md, and the resume triggers still
+make the executor reconcile finished work. Every check runs on each rendered
+copy, so a template or mirror regression fails here.
 """
 
 from __future__ import annotations
@@ -19,21 +20,23 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
-COPY_ROOTS = (".claude/skills", "src/claude/skills", "src/copilot-cli/skills")
+COPY_ROOTS = (
+    ".agents/skills",
+    ".claude/skills",
+    "src/claude/skills",
+    "src/codex/skills",
+    "src/copilot-cli/skills",
+    "src/cursor/skills",
+    "src/muse/skills",
+)
+PLAN_COPIES = ["templates/skills/plan.SKILL.md.tmpl"] + [
+    f"{root}/plan/SKILL.md" for root in COPY_ROOTS
+]
+RETIRED_SKILLS = ("planner", "requirements-interview", "execution-plans")
+RETIRED_SKILL_RE = re.compile(r"(?<![\w/-])(" + "|".join(RETIRED_SKILLS) + r")(?![\w-])")
 RETIRED_PLANNER_TRIGGERS = ("plan this feature", "create implementation plan")
-TRIGGER_PHRASE_RE = re.compile(r'"([^"]+)"|`([^`]+)`')
-BACKTICK_RE = re.compile(r"`([^`]+)`")
-TRIGGERS_SECTION_RE = re.compile(r"^## Triggers\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
-
-
-def _copies(name: str) -> list[str]:
-    """Return every committed copy of one skill: template plus mirrors."""
-    return [f"templates/skills/{name}.SKILL.md.tmpl"] + [
-        f"{root}/{name}/SKILL.md" for root in COPY_ROOTS
-    ]
-
-
-PLAN_PAIRS = list(zip(_copies("plan"), _copies("planner"), strict=True))
+PLANNER_REFERENCE = REPO_ROOT / "src/claude/skills/plan/references/planner.md"
+EXECUTOR = REPO_ROOT / "src/claude/skills/plan/scripts/planner/executor.py"
 
 
 def _read(relative_path: str) -> tuple[str, str]:
@@ -42,49 +45,30 @@ def _read(relative_path: str) -> tuple[str, str]:
     return text, yaml.safe_load(text.split("---", 2)[1])["description"]
 
 
-def _trigger_phrases(relative_path: str) -> set[str]:
-    """Return quoted phrases before Do NOT use, plus Triggers section phrases."""
-    text, description = _read(relative_path)
-    quoted = TRIGGER_PHRASE_RE.findall(description.split("Do NOT use", 1)[0])
-    section = TRIGGERS_SECTION_RE.search(text)
-    listed = BACKTICK_RE.findall(section.group(1)) if section else []
-    return {a or b for a, b in quoted} | set(listed)
+@pytest.mark.parametrize("path", PLAN_COPIES)
+def test_plan_description_names_no_retired_skill(path: str) -> None:
+    """The plan description must not point at a skill that no longer exists."""
+    description = _read(path)[1]
+
+    assert not RETIRED_SKILL_RE.search(description), f"{path}: {description}"
 
 
-@pytest.mark.parametrize("path", _copies("planner"))
-def test_planner_drops_the_triggers_plan_owns(path: str) -> None:
-    """AC2: planner no longer claims generic plan-authoring requests."""
-    text = _read(path)[0].lower()
+@pytest.mark.parametrize("path", PLAN_COPIES)
+def test_plan_does_not_claim_retired_planner_triggers(path: str) -> None:
+    """Generic plan-authoring phrases stay out of the plan description."""
+    description = _read(path)[1].lower()
 
     for trigger in RETIRED_PLANNER_TRIGGERS:
-        assert trigger not in text, f"{path} still claims {trigger!r}"
+        assert trigger not in description, f"{path} claims {trigger!r}"
 
 
-@pytest.mark.parametrize(("plan_path", "planner_path"), PLAN_PAIRS)
-def test_plan_and_planner_redirect_to_each_other(plan_path: str, planner_path: str) -> None:
-    """AC3, AC4: each Do NOT use clause names the other skill."""
-    plan_redirects = _read(plan_path)[1].split("Do NOT use", 1)[-1]
-    planner_redirects = _read(planner_path)[1].split("Do NOT use", 1)[-1]
+@pytest.mark.parametrize("path", PLAN_COPIES)
+def test_plan_routes_plan_file_execution_to_the_planner_reference(path: str) -> None:
+    """A request to execute, review, or resume a plan file loads references/planner.md."""
+    text = _read(path)[0]
+    rows = [line for line in text.splitlines() if line.startswith("| ")]
 
-    assert "(use plan)" in planner_redirects, planner_path
-    assert "(use planner)" in plan_redirects, plan_path
-
-
-@pytest.mark.parametrize(("plan_path", "planner_path"), PLAN_PAIRS)
-def test_plan_and_planner_share_no_trigger_phrase(plan_path: str, planner_path: str) -> None:
-    """AC5: no trigger phrase, and no trigger lead verb, has two owners."""
-    plan_triggers = _trigger_phrases(plan_path)
-    planner_triggers = _trigger_phrases(planner_path)
-
-    assert plan_triggers, f"{plan_path} lists no triggers"
-    assert planner_triggers, f"{planner_path} lists no triggers"
-    shared = plan_triggers & planner_triggers
-    assert not shared, f"{plan_path} and {planner_path} share {sorted(shared)}"
-    # The old overlap was "plan this feature" against "plan this work": same
-    # verb, different object. A shared lead verb is how that collision shows.
-    plan_verbs = {phrase.split()[0].lower() for phrase in plan_triggers}
-    planner_verbs = {phrase.split()[0].lower() for phrase in planner_triggers}
-    assert not plan_verbs & planner_verbs, f"{plan_path} and {planner_path} share a lead verb"
+    assert any("plan file" in row and "references/planner.md" in row for row in rows), path
 
 
 @pytest.mark.parametrize("trigger", ["resume execution", "pick up where the plan left off"])
@@ -94,13 +78,11 @@ def test_resume_triggers_make_the_executor_reconcile(trigger: str) -> None:
     Without reconciliation, step 1 starts milestone execution and can run
     completed milestones again (PR #5965 review).
     """
-    spec = importlib.util.spec_from_file_location(
-        "planner_executor", REPO_ROOT / ".claude/skills/planner/scripts/executor.py"
-    )
+    spec = importlib.util.spec_from_file_location("planner_executor", EXECUTOR)
     assert spec is not None and spec.loader is not None
     executor = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(executor)
 
-    assert f"`{trigger}`" in _read("templates/skills/planner.SKILL.md.tmpl")[0], trigger
+    assert f"`{trigger}`" in PLANNER_REFERENCE.read_text(encoding="utf-8"), trigger
     assert executor.detect_reconciliation_signals(trigger), trigger
     assert not executor.detect_reconciliation_signals("pick up the next plan item")

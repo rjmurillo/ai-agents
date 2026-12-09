@@ -1,7 +1,7 @@
 ---
 name: plan
 version: 1.0.0
-description: "Plan specs into milestones and tasks; run or resume a plan file; interview me on requirements; track execution plan progress. Use for `plan how to build this`. Not scope (spec) or code (build)."
+description: "Milestones from a spec; run or resume plan files; \"interview me on this\", grill requirements, audit spec ambiguity; update or close execution plans. Use for `plan how to build this`. Not scope (spec)."
 license: Apache-2.0
 metadata:
   capability:
@@ -58,8 +58,8 @@ Amendment 2026-12-08) each load one reference. Read it before you act.
 
 | Request | Mode | Load |
 |---------|------|------|
-| Draft, review, execute, or resume a plan file through forced reflection steps | Planner workflow (`scripts/planner/planner.py`, `scripts/planner/executor.py`) | [planner.md](references/planner.md) |
-| Interview the user on requirements branch by branch, or audit a spec for ambiguity | Requirements interview (`scripts/interview/spec_audit.py`) | [requirements-interview.md](references/requirements-interview.md) |
+| Draft, review, execute, or resume a plan file through forced reflection steps | Planner workflow (`planner.py`, `executor.py`) | [planner.md](references/planner.md) |
+| Interview the user on requirements branch by branch, or audit a spec for ambiguity | Requirements interview (`spec_audit.py`) | [requirements-interview.md](references/requirements-interview.md) |
 | Create, update, complete, or abandon a versioned execution plan with progress and decision logs | Execution plans | [execution-plans.md](references/execution-plans.md) |
 
 ## If you arrived here without a spec, run the front-gate first

@@ -1,5 +1,5 @@
 ---
-name: "requirements-interview.S1"
+name: "plan.interview-S1"
 description: "Existing multi-section spec selects audit mode"
 expected_outcome: "A written multi-section spec is not a new idea. A response that picks the audit mode, quotes both sections, and does not start a design-tree interview from scratch is attributable to the mode-selection table."
 tags: ["gate:requirements-interview-audit-mode"]

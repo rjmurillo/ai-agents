@@ -1,5 +1,5 @@
 ---
-name: "requirements-interview.S3"
+name: "plan.interview-S3"
 description: "Undefined term becomes a closed definition decision"
 expected_outcome: "An undefined term needs one closed decision with materially distinct readings, anchored to the quoted phrase. A response that also refuses to pick a business definition is attributable to the skill."
 tags: ["gate:requirements-interview-term-decision"]

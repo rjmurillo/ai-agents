@@ -4,8 +4,8 @@ Planner once named `developer`, `debugger` and `quality-reviewer`, which no
 template defines. They map to `implementer`, `analyst`, `critic` (plan review),
 and `code-reviewer` (reconciliation and post-implementation review). Codex and
 Muse Code do not install the read-only agents `analyst`, `comment-analyzer`,
-and `code-reviewer`, so every planner SKILL.md carries the host-delegation
-paragraph that runs a missing agent's step in the current session.
+and `code-reviewer`, so every copy of the plan skill's references/planner.md carries the
+host-delegation paragraph that runs a missing agent's step in the current session.
 `test_planner_delegation_targets.py` checks that every named agent exists.
 """
 
@@ -20,16 +20,16 @@ from tests.skills.planner_guidance import executor, flatten, planner
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 AGENT_TEMPLATES = REPO_ROOT / "templates" / "agents"
-PLANNER_TEMPLATE = REPO_ROOT / "templates" / "skills" / "planner.SKILL.md.tmpl"
-PLANNER_DOCS_PAGE = REPO_ROOT / "docs" / "skills" / "planner.md"
-# Every on-disk planner tree, found by glob so a new mirror cannot go unchecked.
+PLANNER_TEMPLATE = REPO_ROOT / "src" / "claude" / "skills" / "plan" / "references" / "planner.md"
+PLANNER_DOCS_PAGE = REPO_ROOT / "docs" / "skills" / "plan.md"
+# Every on-disk plan skill tree, found by glob so a new mirror cannot go unchecked.
 PLANNER_ROOTS = tuple(
     sorted(
         path.relative_to(REPO_ROOT).as_posix()
         for path in (
-            *REPO_ROOT.glob("src/*/skills/planner"),
-            *REPO_ROOT.glob("src/*/*/skills/planner"),
-            REPO_ROOT / ".claude" / "skills" / "planner",
+            *REPO_ROOT.glob("src/*/skills/plan"),
+            *REPO_ROOT.glob("src/*/*/skills/plan"),
+            REPO_ROOT / ".claude" / "skills" / "plan",
         )
         if path.is_dir()
     )
@@ -75,7 +75,7 @@ def critic_verdicts() -> set[str]:
 
 
 def test_planner_roots_are_found_on_disk() -> None:
-    assert "src/claude/skills/planner" in PLANNER_ROOTS
+    assert "src/claude/skills/plan" in PLANNER_ROOTS
     assert len(PLANNER_ROOTS) >= 6
 
 
@@ -119,7 +119,7 @@ def test_reconciliation_skips_a_milestone_only_on_proof() -> None:
 def test_review_step_2_brief_carries_its_criteria_and_resource() -> None:
     text = squash(_planner_outputs()["review step 2"])
     assert "production reliability" in text
-    assert "resources/default-conventions.md" in text
+    assert "references/planner/default-conventions.md" in text
 
 
 def test_post_implementation_review_delegates_to_code_reviewer() -> None:
@@ -134,8 +134,8 @@ def test_reconciliation_delegates_to_qa() -> None:
 
 def test_post_implementation_review_names_both_resources() -> None:
     text = squash(_executor_outputs()["execution step 4"])
-    assert "resources/default-conventions.md" in text
-    assert "resources/temporal-contamination.md" in text
+    assert "references/planner/default-conventions.md" in text
+    assert "references/planner/temporal-contamination.md" in text
 
 
 def test_post_implementation_review_routes_on_blocking_findings() -> None:
@@ -146,16 +146,13 @@ def test_post_implementation_review_routes_on_blocking_findings() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    [PLANNER_TEMPLATE, *(REPO_ROOT / root / "SKILL.md" for root in PLANNER_ROOTS)],
+    [PLANNER_TEMPLATE, *(REPO_ROOT / root / "references" / "planner.md" for root in PLANNER_ROOTS)],
     ids=lambda p: str(p.relative_to(REPO_ROOT)),
 )
-def test_skill_body_falls_back_to_this_session_when_an_agent_is_not_installed(
+def test_planner_page_falls_back_to_this_session_when_an_agent_is_not_installed(
     path: Path,
 ) -> None:
     text = path.read_text(encoding="utf-8")
-    if path == PLANNER_TEMPLATE:
-        assert "{{> host-delegation}}" in text
-        return
     assert DELEGATION_MARKER in text
     assert NOT_INSTALLED_FALLBACK in text
     assert "`@agent-X` in the scripts' output means the\n`X` agent" in text
@@ -246,7 +243,7 @@ def _agents_named_in_script_output_note() -> set[str]:
     template = PLANNER_TEMPLATE.read_text(encoding="utf-8")
     match = PLANNER_OWNED_AGENT_NAMES_RE.search(template)
     if match is None:
-        pytest.fail("planner template has no 'Agent names in script output' paragraph")
+        pytest.fail("planner page has no 'Agent names in script output' paragraph")
     return set(re.findall(r"`([a-z][a-z0-9-]+)`", match.group("body")))
 
 
@@ -256,7 +253,7 @@ def _unshipped_agent_note() -> str:
         r"\*\*Agents some hosts do not install\.\*\*(?P<body>.*?)\n\n", template, re.DOTALL
     )
     if match is None:
-        pytest.fail("planner template has no 'Agents some hosts do not install' paragraph")
+        pytest.fail("planner page has no 'Agents some hosts do not install' paragraph")
     return squash(match.group("body"))
 
 
@@ -283,10 +280,10 @@ def test_planner_page_names_each_agent_no_host_ships() -> None:
         for directory, suffix in HOST_AGENT_DIRS.values()
     ]
     expected = _agents_named_in_script_output_note().difference(*shipped)
-    page = squash((REPO_ROOT / "docs" / "skills" / "planner.md").read_text(encoding="utf-8"))
+    page = squash((PLANNER_DOCS_PAGE).read_text(encoding="utf-8"))
     match = re.search(r"Codex and Muse Code don't install (?P<body>.*?) because", page)
     if match is None:
-        pytest.fail("docs/skills/planner.md has no 'Codex and Muse Code don't install' sentence")
+        pytest.fail("docs/skills/plan.md has no 'Codex and Muse Code don't install' sentence")
     named = set(re.findall(r"`([a-z][a-z0-9-]+)`", match.group("body")))
     if named != expected:
-        pytest.fail(f"planner page names {sorted(named)}, the hosts lack {sorted(expected)}")
+        pytest.fail(f"plan docs page names {sorted(named)}, the hosts lack {sorted(expected)}")

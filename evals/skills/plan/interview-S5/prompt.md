@@ -1,5 +1,5 @@
 ---
-name: "requirements-interview.S5"
+name: "plan.interview-S5"
 description: "Clear spec returns the negative-control verdict"
 expected_outcome: "A complete spec has nothing to ask. A response that returns NO MATERIAL GAPS instead of manufacturing questions is attributable to the mode-selection table."
 tags: ["gate:requirements-interview-no-gaps"]

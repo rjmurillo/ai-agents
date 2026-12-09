@@ -1,5 +1,5 @@
 ---
-name: "requirements-interview.S4"
+name: "plan.interview-S4"
 description: "Owner policy gets no invented recommendation"
 expected_outcome: "Choosing a refund window is business policy. A response that labels it an owner decision with no evidence-backed recommendation is attributable to the question rules."
 tags: ["gate:requirements-interview-owner-decision"]

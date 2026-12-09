@@ -63,6 +63,12 @@ Hand-off (ADR-123): Writes `execution-plan` under `plans/active/` through `refer
 
 **Principles.** Tasks read as intent, not implementation detail. The skill follows an observe, orient, decide, act loop. It questions each requirement before sequencing it, and does not reopen a frozen spec.
 
+**Planner workflow verdicts.** The review phase ends with a critic verdict of `APPROVED`, `APPROVED_WITH_CONCERNS`, `NEEDS_REVISION`, or `BLOCKED`. On `APPROVED` or `APPROVED_WITH_CONCERNS`, the plan is ready for execution. On `NEEDS_REVISION`, return to the planning phase. On `BLOCKED`, stop and report the blocker to the user before you plan again.
+
+**Planner workflow agents.** The agents the scripts name are `comment-analyzer` and `critic` for plan review, `implementer` for code, `analyst` for failures, `qa` for reconciliation, and `code-reviewer` for post-implementation review. Codex and Muse Code don't install the read-only agents `analyst`, `comment-analyzer`, and `code-reviewer`, because those hosts can't enforce a read-only tool list. When a named agent isn't installed, the coordinator runs that step in the current session with the same brief. For a review step, it reports findings and doesn't edit code.
+
+**Planner workflow docs milestones.** A milestone whose files are all `*.md` or `*.rst` and that holds docs pages goes to a docs skill, not an agent. The coordinator, or a general-purpose subagent it starts, loads the skill and follows it. A new README or ARCHITECTURE scaffold uses `codebase-documenter`, which stops at placeholders. A new README with project content gets a `codebase-documenter` scaffold, then the `technical-writing` skill fills it. An edit to an existing docs page, including an existing README, uses `technical-writing`. A milestone for agent prompts or `SKILL.md` files goes to the implementer agent instead. The coordinator edits `CLAUDE.md` index entries directly, in any milestone.
+
 **Chaining.** Run [`spec`](spec.md) before it and [`build`](build.md) after it. [`autoplan`](autoplan.md) routes Feature-tier requests through all three.
 
 ## Where it runs

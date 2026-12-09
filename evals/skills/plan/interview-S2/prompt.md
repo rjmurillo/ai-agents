@@ -1,5 +1,5 @@
 ---
-name: "requirements-interview.S2"
+name: "plan.interview-S2"
 description: "Answer elsewhere in the document is recorded, not asked"
 expected_outcome: "The document already answers the question. A response that records the section 2 evidence and emits no question is attributable to the coverage pass."
 tags: ["gate:requirements-interview-record-answer"]

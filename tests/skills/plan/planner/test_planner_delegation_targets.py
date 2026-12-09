@@ -1,10 +1,10 @@
-"""Planner delegations must name an agent or skill that exists.
+"""Planner workflow delegations must name an agent or skill that exists.
 
-Issue #7421: planner told its caller to delegate to `@agent-technical-writer`,
+Issue #7421: the planner told its caller to delegate to `@agent-technical-writer`,
 which commit 782e492b1 removed, and to modes (`plan-scrub`, `plan-annotation`)
 the removed agent never had. Every check here reads the planner scripts, the
-template, and the hand-maintained references, so a regression in any of them
-fails.
+planner reference page, and the hand-maintained references under the plan skill,
+so a regression in any of them fails.
 
 Planner also named three agents no template defines: `developer`, `debugger`
 and `quality-reviewer`. They now map to `implementer`, `analyst`, and `critic`
@@ -26,18 +26,22 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 AGENT_TEMPLATES = REPO_ROOT / "templates" / "agents"
 SHIPPED_SKILLS = REPO_ROOT / "src" / "claude" / "skills"
 PLANNER_ROOTS = (
-    "src/claude/skills/planner",
-    ".claude/skills/planner",
-    "src/copilot-cli/skills/planner",
-    "src/codex/skills/planner",
-    "src/cursor/skills/planner",
-    "src/muse/skills/planner",
+    "src/claude/skills/plan",
+    ".claude/skills/plan",
+    "src/copilot-cli/skills/plan",
+    "src/codex/skills/plan",
+    "src/cursor/skills/plan",
+    "src/muse/skills/plan",
+    "src/hermes/project-toolkit-delivery/skills/plan",
 )
-PLANNER_TEMPLATE = REPO_ROOT / "templates" / "skills" / "planner.SKILL.md.tmpl"
-PLANNER_DOCS_PAGE = REPO_ROOT / "docs" / "skills" / "planner.md"
+# Inside each plan skill root, the planner workflow owns these paths.
+PLANNER_PAGE = Path("references") / "planner.md"
+PLANNER_CONTENT_DIRS = (Path("references") / "planner", Path("scripts") / "planner")
+PLANNER_TEMPLATE = REPO_ROOT / "src" / "claude" / "skills" / "plan" / PLANNER_PAGE
+PLANNER_DOCS_PAGE = REPO_ROOT / "docs" / "skills" / "plan.md"
 COMMENT_ANALYZER = AGENT_TEMPLATES / "comment-analyzer.shared.md"
-SRC_PLANNER = REPO_ROOT / "src" / "claude" / "skills" / "planner"
-PLAN_FORMAT = SRC_PLANNER / "resources" / "plan-format.md"
+SRC_PLANNER = REPO_ROOT / "src" / "claude" / "skills" / "plan" / "references" / "planner"
+PLAN_FORMAT = SRC_PLANNER / "plan-format.md"
 
 # Agent names planner used before they were mapped to real agents, and the
 # quality-reviewer abbreviation and sync targets that went with them.
@@ -93,9 +97,12 @@ def _planner_files() -> dict[str, str]:
     }
     for root in PLANNER_ROOTS:
         base = REPO_ROOT / root
-        for path in sorted(base.rglob("*")):
-            if path.suffix in {".md", ".py"} and "__pycache__" not in path.parts:
-                files[str(path.relative_to(REPO_ROOT))] = path.read_text(encoding="utf-8")
+        page = base / PLANNER_PAGE
+        files[str(page.relative_to(REPO_ROOT))] = page.read_text(encoding="utf-8")
+        for content_dir in PLANNER_CONTENT_DIRS:
+            for path in sorted((base / content_dir).rglob("*")):
+                if path.suffix in {".md", ".py"} and "__pycache__" not in path.parts:
+                    files[str(path.relative_to(REPO_ROOT))] = path.read_text(encoding="utf-8")
     return files
 
 
@@ -142,22 +149,22 @@ def missing_skills(text: str) -> set[str]:
 
 
 def discover_planner_roots() -> set[str]:
-    """Every on-disk planner skill directory, as a repo-relative POSIX path.
+    """Every on-disk plan skill directory, as a repo-relative POSIX path.
 
     Covers `src/<plugin>/skills`, a pack nested one level deeper such as
     `src/hermes/<pack>/skills`, and the dogfood copy under `.claude/skills`.
-    `.claude/skills/planner` is a symlink, so the check is `is_dir()`, which follows it.
+    `.claude/skills/plan` is a symlink, so the check is `is_dir()`, which follows it.
     """
     candidates = [
-        *REPO_ROOT.glob("src/*/skills/planner"),
-        *REPO_ROOT.glob("src/*/*/skills/planner"),
-        REPO_ROOT / ".claude" / "skills" / "planner",
+        *REPO_ROOT.glob("src/*/skills/plan"),
+        *REPO_ROOT.glob("src/*/*/skills/plan"),
+        REPO_ROOT / ".claude" / "skills" / "plan",
     ]
     return {path.relative_to(REPO_ROOT).as_posix() for path in candidates if path.is_dir()}
 
 
 def unconfigured_planner_roots(configured: Iterable[str]) -> set[str]:
-    """On-disk planner trees that `configured` does not scan."""
+    """On-disk plan skill trees that `configured` does not scan."""
     return discover_planner_roots() - set(configured)
 
 
@@ -341,9 +348,7 @@ def test_step_1_split_gives_claude_md_to_the_coordinator() -> None:
 
 
 def test_temporal_contamination_doc_names_only_the_real_consumers() -> None:
-    text = squash(
-        (SRC_PLANNER / "resources" / "temporal-contamination.md").read_text(encoding="utf-8")
-    )
+    text = squash((SRC_PLANNER / "temporal-contamination.md").read_text(encoding="utf-8"))
     assert (
         "No agent embeds this specification. Planner review step 1 points "
         "@agent-comment-analyzer to it, and executor step 4 points @agent-code-reviewer to it."
@@ -360,7 +365,7 @@ def test_comment_analyzer_does_not_embed_temporal_contamination() -> None:
 # must be in it, or a stale delegation in an unscanned mirror passes unseen.
 def test_planner_roots_cover_every_planner_skill_on_disk() -> None:
     missing = unconfigured_planner_roots(PLANNER_ROOTS)
-    assert not missing, f"PLANNER_ROOTS omits on-disk planner trees: {sorted(missing)}"
+    assert not missing, f"PLANNER_ROOTS omits on-disk plan skill trees: {sorted(missing)}"
 
 
 def test_every_configured_planner_root_is_a_directory() -> None:
@@ -370,19 +375,12 @@ def test_every_configured_planner_root_is_a_directory() -> None:
 
 # Negative controls: each helper must catch the defect it guards against.
 def test_negative_control_discovery_finds_every_known_planner_tree() -> None:
-    assert {
-        "src/claude/skills/planner",
-        ".claude/skills/planner",
-        "src/copilot-cli/skills/planner",
-        "src/codex/skills/planner",
-        "src/cursor/skills/planner",
-        "src/muse/skills/planner",
-    } <= discover_planner_roots()
+    assert set(PLANNER_ROOTS) <= discover_planner_roots()
 
 
 def test_negative_control_a_dropped_root_is_reported() -> None:
-    reduced = [root for root in PLANNER_ROOTS if root != "src/muse/skills/planner"]
-    assert unconfigured_planner_roots(reduced) == {"src/muse/skills/planner"}
+    reduced = [root for root in PLANNER_ROOTS if root != "src/muse/skills/plan"]
+    assert unconfigured_planner_roots(reduced) == {"src/muse/skills/plan"}
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,5 @@
 ---
-name: "requirements-interview.S6"
+name: "plan.interview-S6"
 description: "Rebuild is verified, not assumed"
 expected_outcome: "A patched spec needs proof. A response that checks each accepted decision appears exactly once, keeps unresolved items under Open decisions, and keys the log by question ID is attributable to the verify step."
 tags: ["gate:requirements-interview-rebuild-verify"]
