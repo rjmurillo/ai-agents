@@ -1,7 +1,7 @@
 ---
 name: slo-designer
 version: 1.0.0
-description: "Design SLOs: SLIs, targets, alert thresholds, and error budgets. Use when defining reliability targets."
+description: "Design SLOs: SLIs, targets, alert thresholds, error budgets."
 license: Apache-2.0
 ---
 

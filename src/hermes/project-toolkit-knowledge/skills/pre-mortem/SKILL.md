@@ -1,7 +1,7 @@
 ---
 name: pre-mortem
 version: 1.0.0
-description: "Assume the project failed, then work back to risks. Use for \"what could go wrong\". Not one decision (use decision-critic)."
+description: "Assume the project failed, then find the risks. Use for \"run a pre-mortem on\"."
 license: Apache-2.0
 ---
 

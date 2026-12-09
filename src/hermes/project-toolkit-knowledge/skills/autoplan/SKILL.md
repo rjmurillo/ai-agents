@@ -1,7 +1,7 @@
 ---
 name: autoplan
 version: 0.1.0
-description: "Route any request to the right skill, command, or agent chain. Use for `/autoplan`, `do it`, or a request that names no skill."
+description: "Route any request to the right skill, command, or agent chain. Use for `/autoplan`, `do it`, `handle it`, or a request that names no skill. Do NOT use when the user names a skill."
 license: Apache-2.0
 ---
 

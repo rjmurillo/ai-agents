@@ -1,7 +1,7 @@
 ---
 name: software-engineering-library
 version: 1.0.0
-description: "Engineering references for architecture boundaries, legacy refactoring, consistency, and resilience."
+description: "Engineering references: architecture boundaries, legacy refactoring, consistency, resilience."
 license: Apache-2.0
 ---
 

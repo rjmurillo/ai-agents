@@ -1,7 +1,7 @@
 ---
 name: build
 version: 1.0.0
-description: "Implement a planned change in test-first vertical slices. Use for `build this`. Not scope (use spec)."
+description: "Implement a planned change in test-first vertical slices. Use for `build this` after plan."
 license: Apache-2.0
 metadata:
   capability:

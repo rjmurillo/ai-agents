@@ -1,7 +1,7 @@
 ---
 name: programming-advisor
 version: 1.0.0
-description: "Find prior art and libraries before custom code. Use for \"is there a library for this\". Not TCO (use buy-vs-build-framework)."
+description: "Find prior art and libraries before custom code. Use for \"should I build or use existing\". Not TCO (use buy-vs-build-framework)."
 license: Apache-2.0
 metadata:
   version: 1.0.0

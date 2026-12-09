@@ -1,7 +1,7 @@
 ---
 name: spec
 version: 1.0.0
-description: "Turn problems into REQ/DESIGN/TASK specs with first-principles and prior-art gates. Use for `spec this out`. Not plans (use plan)."
+description: "REQ/DESIGN/TASK specs with first-principles and prior-art gates. Use for `spec this out` or `generate spec`."
 license: Apache-2.0
 argument-hint: problem-statement-or-issue-number
 user-invocable: true

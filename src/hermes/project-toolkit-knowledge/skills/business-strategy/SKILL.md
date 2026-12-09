@@ -1,7 +1,7 @@
 ---
 name: business-strategy
 version: 0.1.0
-description: "Route a founder problem to a business-book framework: diagnosis, demand, pricing, sales. Not software design."
+description: "Business-book frameworks for founder problems: diagnosis, demand, pricing, sales."
 license: Apache-2.0
 user-invocable: true
 ---

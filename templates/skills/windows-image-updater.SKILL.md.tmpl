@@ -1,7 +1,7 @@
 ---
 name: windows-image-updater
 version: 1.0.0
-description: "Migrate OneBranch Windows container images (LTSC2019 to LTSC2022) and regenerate ConfigGen output."
+description: "Migrate OneBranch Windows images (LTSC2019 to LTSC2022) and regenerate ConfigGen output."
 license: Apache-2.0
 metadata:
   routing:

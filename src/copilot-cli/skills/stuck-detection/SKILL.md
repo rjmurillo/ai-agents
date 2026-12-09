@@ -1,7 +1,7 @@
 ---
 name: stuck-detection
 version: 1.3.0
-description: "Detect agent loops from repeated topics or tool failures and nudge self-reflection. Use for \"check stuck loop\"."
+description: "Detect agent loops (repeated topics or tool failures) and nudge reflection. Use for \"check stuck loop\"."
 license: Apache-2.0
 metadata:
   routing:

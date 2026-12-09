@@ -1,7 +1,7 @@
 ---
 name: validate-pr-description
 version: 1.0.0
-description: "Check a PR title and body for conventional commits, issue links, and template compliance."
+description: "Check PR title and body: conventional commits, issue links, template. Use for `validate my PR description`."
 license: Apache-2.0
 metadata:
   routing:

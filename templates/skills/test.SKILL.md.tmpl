@@ -1,7 +1,7 @@
 ---
 name: test
 version: 1.0.0
-description: "Prove a change works in six gates, check style (.editorconfig, CRLF), or obey a failing linter. Not a PR (use ship)."
+description: "Prove a change works in six gates, check style (.editorconfig, CRLF), or obey a failing linter. Use for \"prove this works\"."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(*)
 argument-hint: component-or-failure-description

@@ -1,7 +1,7 @@
 ---
 name: skillify
 version: 1.0.0
-description: "Turn a workflow you just finished into a skill. Use for `skillify this`. Not from a goal (use skillforge)."
+description: "Save a workflow you just finished as a skill. Use for `skillify this`."
 license: Apache-2.0
 metadata:
   capability:

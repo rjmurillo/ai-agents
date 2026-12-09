@@ -1,7 +1,7 @@
 ---
 name: skillforge
 version: 4.1.0
-description: "Create, route, or improve skills. Not eval tuning (use skillopt), mining (use skill-bootstrap), or finished work (use skillify)."
+description: "Create, route, or improve skills. Use for `create a skill`. Not eval tuning (use skillopt)."
 license: MIT
 user-invocable: true
 allowed-tools:

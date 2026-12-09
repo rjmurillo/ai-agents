@@ -1,7 +1,7 @@
 ---
 name: sync
 version: 1.0.0
-description: "Detect spec-to-code drift: REQ, DESIGN, and TASK specs that reference missing code. Use for `detect spec drift`. Read-only."
+description: "Detect spec-to-code drift: REQ, DESIGN, TASK specs citing missing code. Use for `detect spec drift`."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(python3 scripts/sync/detect_spec_drift.py*)
 argument-hint: spec-tier-or-empty
