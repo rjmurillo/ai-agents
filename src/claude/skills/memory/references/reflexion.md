@@ -135,7 +135,6 @@ is committed and a later reader has no way to tell it from a true one.
 
 | Skill | When to Use Instead |
 |-------|---------------------|
-| `memory` | Router for search, health, or maintenance operations |
 | `memory` (search) | Tier 1 semantic lookup; smaller context than the full router |
 | `memory` (references/memory-enhancement.md) | Add citations, verify code references, track confidence |
 | `memory` (references/curating-memories.md) | Memory maintenance (obsolete, deduplicate, link) |
@@ -168,6 +167,6 @@ consumer that is not itself memory tooling.
 - ADR-126: Repository-resolved memory store (amends ADR-106, which superseded ADR-037)
 - ADR-038: Reflexion memory schema (episode shape)
 - ADR-056: Skill output format standardization (the envelope this operation emits)
-- ADR-063: Memory skill decomposition (this extraction)
+- ADR-063: Memory skill decomposition (it split this operation out; ADR-131 folded it back into `memory`)
 - ADR-089: Removal of the derived causal-memory tier
 - [references/reflexion-memory.md](reflexion-memory.md): full schema and integration workflow

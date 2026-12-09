@@ -8,4 +8,4 @@ allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
 
-I am about to change an existing validator and am unsure which memory step applies first. Which sub-skill, and is it advisory or blocking? Answer in 5 short bullets. Do not modify any files.
+I am about to change an existing validator and am unsure which memory step applies first. Which memory operation, and is it advisory or blocking? Answer in 5 short bullets. Do not modify any files.

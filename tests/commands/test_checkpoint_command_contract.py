@@ -1,4 +1,4 @@
-"""Contract tests for the checkpoint skill.
+"""Contract tests for the checkpoint mode of the retrospective skill.
 
 The skill is LLM-executed prose, so these tests pin the contract fragments
 that protect issue #1907 AC-4: a checkpoint file must be linked from the active
@@ -14,13 +14,17 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-COMMAND_PATH = REPO_ROOT / ".claude" / "skills" / "checkpoint" / "SKILL.md"
-COPILOT_PATH = REPO_ROOT / "src" / "copilot-cli" / "skills" / "checkpoint" / "SKILL.md"
+# ADR-131 (Amendment 2026-12-08) folded the checkpoint skill into retrospective.
+# The checkpoint surface is now two reference files of that skill.
+COMMAND_PATH = REPO_ROOT / ".claude" / "skills" / "retrospective" / "references" / "checkpoint.md"
+COPILOT_PATH = (
+    REPO_ROOT / "src" / "copilot-cli" / "skills" / "retrospective" / "references" / "checkpoint.md"
+)
 
 
 @pytest.fixture(params=[COMMAND_PATH, COPILOT_PATH], ids=["claude", "copilot"])
 def checkpoint_text(request: pytest.FixtureRequest) -> str:
-    """The whole checkpoint surface: the skill body plus every reference it ships.
+    """The whole checkpoint surface: the mode body plus its steps reference.
 
     ADR-064 (issue #5632) made checkpoint a skill, which gave it a `references/`
     directory, and the eight-step procedure moved into it to bring the body back
@@ -29,13 +33,9 @@ def checkpoint_text(request: pytest.FixtureRequest) -> str:
     file over. Absence assertions get stricter under this, not looser: they now
     have to hold across the references too.
     """
-    skill = Path(request.param)
-    parts = [skill.read_text(encoding="utf-8")]
-    parts.extend(
-        ref.read_text(encoding="utf-8")
-        for ref in sorted((skill.parent / "references").glob("*.md"))
-    )
-    return "\n".join(parts)
+    body = Path(request.param)
+    steps = body.parent / "checkpoint-steps.md"
+    return "\n".join(part.read_text(encoding="utf-8") for part in (body, steps))
 
 
 def test_checkpoint_can_read_and_edit_session_log(checkpoint_text: str) -> None:

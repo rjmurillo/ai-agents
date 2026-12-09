@@ -51,8 +51,8 @@ CLEANED_SKILL_FILES = (
     "memory/references/documentary-execution-protocol.md",
     "memory/references/zettelkasten-memory-agents.md",
     "programming-advisor/SKILL.md",
-    "reflect/SKILL.md",
-    "reflect/references/integration-and-design.md",
+    "retrospective/references/reflect.md",
+    "retrospective/references/reflect-integration-and-design.md",
     "software-engineering-library/references/domain-driven-design.md",
     "software-engineering-library/references/enterprise-patterns.md",
     "software-engineering-library/references/release-it.md",
@@ -184,7 +184,10 @@ def test_using_serena_symbols_routes_memory_guidance_to_a_live_skill(
 @pytest.mark.parametrize("skills_root", TREE_ROOTS)
 @pytest.mark.parametrize(
     "relative_path",
-    ("reflect/SKILL.md", "reflect/references/integration-and-design.md"),
+    (
+        "retrospective/references/reflect.md",
+        "retrospective/references/reflect-integration-and-design.md",
+    ),
 )
 def test_reflect_related_table_drops_the_deleted_skill_row(
     skills_root: Path, relative_path: str

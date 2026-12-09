@@ -218,7 +218,7 @@ is a future duplicate proposal.
   (~1471 commits as of 2026-07-03), so retros and memories, not `git log`,
   are the archaeology surface.
 - **User corrections.** Every "no" or "wrong" is a candidate pattern; the
-  `reflect` skill captures them with confidence levels.
+  `retrospective` skill (reflect mode) captures them with confidence levels.
 - **Incident postmortems.** The `retrospective` skill turns an incident into
   Five-Whys evidence; the guard framework, `pre_pr.py`, and the anchoring
   contract all trace to specific incidents.

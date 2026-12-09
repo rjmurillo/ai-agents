@@ -166,7 +166,7 @@ evidence (failing tests, widening diff), not on speculation.
 | Code quality, health check | Skill: quality-grades (repo-wide) or review (pre-merge) |
 | "Did I touch security-critical files?" | Skill: review (security-detection procedure) |
 | Review a diff or snippet for vulnerabilities | Skill: security-review; injection scan via security-scan |
-| Correction received, lesson learned | Skill: reflect |
+| Correction received, lesson learned | Skill: retrospective (reflect mode) |
 | Document a decision, or a plan needs an ADR | Skill: adr-generator |
 | New skill wanted | Skill: skillforge |
 | Multi-domain, cross-cutting, or requires multiple agents | Agent: orchestrator |
@@ -319,4 +319,4 @@ A routed run is complete when every box checks:
   the `orchestrator` agent with the failure context rather than
   retrying the same route blind. Two consecutive routing misses on one
   request: stop, ask which route the user wanted, and log the miss with the
-  reflect skill.
+  retrospective skill (reflect mode).

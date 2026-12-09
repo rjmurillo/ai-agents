@@ -1,7 +1,7 @@
 ---
 name: memory
 version: 0.5.0
-description: "Memory router: `search memory`, `remember this`, BLOCKING memory-first gate before changing code or rules, session episodes, store health, citations, consolidation, supersession, evidence reports."
+description: "Memory router: `search memory`, `remember this`, BLOCKING memory-first gate before changing code or rules, session episodes, store health and benchmarks, citations, consolidation, evidence reports."
 license: Apache-2.0
 ---
 # Memory System Skill
@@ -58,7 +58,7 @@ Use this skill when the user says:
 - `consolidate memory` for a periodic durable/dated review and index tidy
 - "add a citation", "run the supersession sweep", or "evidence-based report"
 
-Lessons learned from a session go to the reflect skill, not to reflexion.
+Lessons learned from a session go to the retrospective skill (reflect mode), not to reflexion.
 
 ---
 
@@ -364,7 +364,7 @@ Invoke it through the plugin-root locator:
 | Skill | When to Use Instead |
 |-------|---------------------|
 | `context-gather` | Multi-source context before planning (memory, docs, web) |
-| `reflect` | Turn a session's lessons into durable learnings |
+| `retrospective` | Turn a session's lessons into durable learnings (reflect mode) |
 | `chestertons-fence` | Full four-phase investigation before removing a system |
 | `research` | Research outside this repository's memory |
 

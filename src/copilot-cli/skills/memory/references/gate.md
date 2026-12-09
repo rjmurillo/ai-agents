@@ -159,7 +159,6 @@ with equal safety. Never proceed with the change before the search is logged.
 
 | Skill | When to Use Instead |
 |-------|---------------------|
-| `memory` | Router for search, reflexion, or maintenance operations |
 | `memory` (search) | Plain Tier 1 lookup with no pre-change gate semantics |
 | `memory` (reflexion) | Record a completed session as an episode |
 | `chestertons-fence` | The full four-phase investigation framework and matrix |
@@ -168,7 +167,7 @@ with equal safety. Never proceed with the change before the search is logged.
 
 - ADR-106: Memory-first principle, carried forward from ADR-007 (the posture this gate enforces)
 - ADR-126: Repository-resolved memory store (amends ADR-106, which superseded ADR-037)
-- ADR-063: Memory skill decomposition (this extraction)
+- ADR-063: Memory skill decomposition (it split this operation out; ADR-131 folded it back into `memory`)
 - ADR-070: Gate semantics (why the gate is BLOCKING, not advisory)
 - [references/agent-integration.md](agent-integration.md): multi-agent
   integration patterns, including the Memory-First Decision Making workflow this

@@ -12,7 +12,7 @@ One skill for the tiered memory system. It searches project memory, runs the BLO
 
 ## When not to use it
 
-- You want lessons from a session's corrections and praise: use [`reflect`](reflect.md).
+- You want lessons from a session's corrections and praise: use reflect mode of [`retrospective`](retrospective.md).
 - You need context from many sources (memory, docs, web) before planning: use [`context-gather`](context-gather.md).
 
 ## Quick start
@@ -564,7 +564,7 @@ The script always exits 0, because the sweep proposes and never gates.
 
 The skill never merges or deletes memory files and never edits `memory-index.md`. Its process: run the sweep or open the named memory, classify it, verify against the code, present the disposition and wait for confirmation, edit to the healthy-supersession shape, then re-read the file.
 
-[`reflect`](reflect.md) routes conflicting or stale learnings here.
+The [`retrospective`](retrospective.md) skill's reflect mode routes conflicting or stale learnings here.
 
 ## Documentary reports
 
@@ -640,5 +640,5 @@ The source documents an optional time range, written as `--since 2025-12-01` aft
 - Operation references: [`search.md`](../../src/claude/skills/memory/references/search.md), [`gate.md`](../../src/claude/skills/memory/references/gate.md), [`reflexion.md`](../../src/claude/skills/memory/references/reflexion.md), [`maintenance.md`](../../src/claude/skills/memory/references/maintenance.md)
 - Reference: [`tier-selection-guide.md`](../../src/claude/skills/memory/references/tier-selection-guide.md)
 - Folded references: [`memory-consolidate.md`](../../src/claude/skills/memory/references/memory-consolidate.md), [`memory-enhancement.md`](../../src/claude/skills/memory/references/memory-enhancement.md), [`confidence-scoring.md`](../../src/claude/skills/memory/references/confidence-scoring.md), [`enhancement-examples.md`](../../src/claude/skills/memory/references/enhancement-examples.md), [`curating-memories.md`](../../src/claude/skills/memory/references/curating-memories.md), [`memory-documentary.md`](../../src/claude/skills/memory/references/memory-documentary.md)
-- [`reflect`](reflect.md) captures citations and routes stale learnings to the supersession section. [`retrospective`](retrospective.md) extracts learnings. [`doc-accuracy`](doc-accuracy.md) ratifies a supersession proposal.
+- The [`retrospective`](retrospective.md) skill's reflect mode captures citations and routes stale learnings to the supersession section. [`retrospective`](retrospective.md) extracts learnings. [`doc-accuracy`](doc-accuracy.md) ratifies a supersession proposal.
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

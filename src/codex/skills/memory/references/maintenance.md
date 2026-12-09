@@ -76,7 +76,7 @@ know which tiers are readable.
 
 Count tokens before retrieval so the return-on-investment decision is informed.
 A SHA-256 hash-based cache gives a 10x to 100x speedup on repeated queries. See
-[scripts/README-count-tokens.md](../scripts/README-count-tokens.md) for
+[the count-tokens README](../scripts/README-count-tokens.md) for
 the cache layout and flags.
 
 ## Size Validation
@@ -93,7 +93,7 @@ Thresholds (from the `memory-size-001-decomposition-thresholds` memory):
 - Max 15 skills (independent concepts per file)
 - Max 5 categories (domain focus)
 
-See [scripts/README-test-size.md](../scripts/README-test-size.md) for the
+See [the test-size README](../scripts/README-test-size.md) for the
 full threshold rationale.
 
 ## Graph Density and Cross-Reference

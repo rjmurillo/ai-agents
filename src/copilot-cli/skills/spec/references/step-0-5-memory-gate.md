@@ -15,7 +15,7 @@ spec a skill, which gave it a `references/` directory.
 
 ## Step 0.5: Memory-First Gate (blocking, runs after Step 0)
 
-After Step 0 passes, surface the backward-looking context the proposer should have read before drafting requirements. Step 0 asks "is this work demanded?" Step 0.5 asks "do we already know why the current state is the way it is?" Both gates fire, in order. The `memory` (gate) skill declares the gate as BLOCKING under its `## Memory-First Gate (BLOCKING)` section ("Before changing existing systems, you MUST..."); this section wires it into `/spec`.
+After Step 0 passes, surface the backward-looking context the proposer should have read before drafting requirements. Step 0 asks "is this work demanded?" Step 0.5 asks "do we already know why the current state is the way it is?" Both gates fire, in order. The `memory` skill declares the gate as BLOCKING in its gate operation, `references/gate.md`, under the `## Memory-First Gate (BLOCKING)` section ("Before changing existing systems, you MUST..."); this section wires it into `/spec`.
 
 The gate runs `chestertons-fence` to identify rationale and dependencies.
 It then searches project memory for prior decisions. Step 6 carries both
