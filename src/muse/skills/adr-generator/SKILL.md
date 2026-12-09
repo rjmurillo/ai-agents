@@ -282,7 +282,7 @@ invent a correction when evidence is unavailable or a claim remains uncertain.
    read the cited range directly from the working tree and record the observed
    text. Do not use `check_citation_freshness.py` or `citation_reverse_pass.py`;
    both read committed revisions only.
-2. **Documentation accuracy.** Run `Skill(skill="doc-accuracy")` Phase 4 with
+2. **Documentation accuracy.** Run `Skill(skill="technical-writing")` (procedure: `references/doc-accuracy.md`) Phase 4 with
    the saved ADR as the documentation file and its mapped source files as the
    source input. Do not use `--diff-base`; it scans committed changes and cannot
    select this uncommitted ADR.

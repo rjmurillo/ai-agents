@@ -107,3 +107,8 @@ Panel: full, six seats again (architect, critic, security, independent-thinker, 
 - Decision-rigor found that "nobody may buy yet" cited ADR-057 amendment item 6, which defines the receipt; item 7 defines the spend. The row now cites both and attributes the claim to the parent direction. It also names the rejected options: option (b), folding `security-scan` too, and the round 1 stub.
 - Decision-rigor found that the pass rule has no gate on the surviving skill's own queries. The row now states that gap next to the `security-review:paraphrase` drop.
 - No seat re-reviewed these edits; the `/review` round that covers the next tip reads them.
+
+## Follow-up after the merge of `0f422dfe0`
+
+- The branch merged origin/main `0f422dfe0` (the `technical-writing` fold, #8082). The row's post-merge state now reads `src/copilot-cli/skills` 20,403 ListingChars, 5,403 over 15,000, from `scripts/skill_description_budget.py` at the merge (2026-12-09). The ceilings in `scripts/skill_description_budget.json` take main's values minus this fold's saving: listing 25,899, 20,703, and 20,403 (each 545 under main); total 17,367, 14,217, and 14,024 (each 333 under main). Each listing ceiling equals the measured value.
+- No seat re-reviewed this edit; the `/review` round on the post-merge tip reads it.

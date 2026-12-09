@@ -1,0 +1,107 @@
+[
+ {
+  "id": "technical-writing:doc-accuracy:held-out-2-k1",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "Our architecture doc lists five services and their ports; compare it with the deployment manifests and code and tell me which statements are now false.",
+  "removed_skill": "doc-accuracy"
+ },
+ {
+  "id": "technical-writing:doc-accuracy:held-out-2-k2",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "Go through docs/cli-reference.md and confirm every flag and default it lists still exists in the argument parser.",
+  "removed_skill": "doc-accuracy"
+ },
+ {
+  "id": "technical-writing:doc-accuracy:held-out-2-k3",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "Is the troubleshooting page still correct? Cross-check each error message it quotes against the strings the code actually raises.",
+  "removed_skill": "doc-accuracy"
+ },
+ {
+  "id": "technical-writing:api-doc-authoring:held-out-2-k1",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "Write reference docs for the PATCH /v2/users/{id} endpoint, organized around updating a profile, with a sample request and response you executed.",
+  "removed_skill": "api-doc-authoring"
+ },
+ {
+  "id": "technical-writing:api-doc-authoring:held-out-2-k2",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "Produce a getting-started guide for our GraphQL orders API: the first query a developer runs, the real response, and the common auth errors.",
+  "removed_skill": "api-doc-authoring"
+ },
+ {
+  "id": "technical-writing:api-doc-authoring:held-out-2-k3",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "Turn openapi/payments.yaml into a task-focused developer guide for taking a payment, with examples that were run against the sandbox.",
+  "removed_skill": "api-doc-authoring"
+ },
+ {
+  "id": "technical-writing:prose-self-check:held-out-2-k1",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "Lint this paragraph I wrote for the PR description for AI vernacular: dashes, filler words, and signposting openers.",
+  "removed_skill": "prose-self-check"
+ },
+ {
+  "id": "technical-writing:prose-self-check:held-out-2-k2",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "I drafted the session handoff with an agent. Check my own wording for machine-sounding tells and fix them before I save it.",
+  "removed_skill": "prose-self-check"
+ },
+ {
+  "id": "technical-writing:prose-self-check:held-out-2-k3",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "Run the prose self-check on docs/decisions/caching.md and report what reads as AI-generated.",
+  "removed_skill": "prose-self-check"
+ },
+ {
+  "id": "technical-writing:fix-markdown-fences:held-out-2-k1",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "The code fences in README.md are mismatched; a block opened with four backticks closes with three. Repair the fences.",
+  "removed_skill": "fix-markdown-fences"
+ },
+ {
+  "id": "technical-writing:fix-markdown-fences:held-out-2-k2",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "GitHub shows my tutorial with everything after the second code sample as code. Find and fix the malformed fence closings.",
+  "removed_skill": "fix-markdown-fences"
+ },
+ {
+  "id": "technical-writing:fix-markdown-fences:held-out-2-k3",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "Scan docs/**/*.md for closing code fences that carry a language tag or never close, and fix them.",
+  "removed_skill": "fix-markdown-fences"
+ },
+ {
+  "id": "technical-writing:codebase-documenter:held-out-2-k1",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "This library ships with no documentation; set up standard README, ARCHITECTURE, and API doc templates for the team to fill in.",
+  "removed_skill": "codebase-documenter"
+ },
+ {
+  "id": "technical-writing:codebase-documenter:held-out-2-k2",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "Scaffold a documentation set for our new Rust crate: readme, architecture overview, and a code comment standards page.",
+  "removed_skill": "codebase-documenter"
+ },
+ {
+  "id": "technical-writing:codebase-documenter:held-out-2-k3",
+  "skill": "technical-writing",
+  "kind": "held-out-2",
+  "query": "We are open-sourcing an internal tool with no docs. Create the starter documentation files from templates.",
+  "removed_skill": "codebase-documenter"
+ }
+]

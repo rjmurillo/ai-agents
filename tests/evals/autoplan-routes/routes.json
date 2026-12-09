@@ -41,17 +41,17 @@
       "rationale": "Positive dx-review activation."
     },
     {
-      "id": "lt-api-doc-authoring",
+      "id": "lt-technical-writing-api",
       "family": "long-tail-single-domain",
       "request": "Document this API for developers with a quickstart and an API guide.",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring",
+        "route": "technical-writing",
         "routes_absent": [
           "orchestrator"
         ]
       },
-      "rationale": "Positive api-doc-authoring activation (#5414); must not fall through to dx-review or the orchestrator."
+      "rationale": "Positive technical-writing activation through the api documentation intents (#5414); must not fall through to dx-review or the orchestrator."
     },
     {
       "id": "lt-technical-writing",
@@ -61,8 +61,7 @@
         "kind": "specialist",
         "route": "technical-writing",
         "routes_absent": [
-          "orchestrator",
-          "api-doc-authoring"
+          "orchestrator"
         ]
       },
       "rationale": "Positive technical-writing activation through one intent (write a tutorial); a docs page request must not fall through to the orchestrator."
@@ -73,12 +72,12 @@
       "request": "Document this API for developers with a quickstart.",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring",
+        "route": "technical-writing",
         "routes_absent": [
-          "technical-writing"
+          "orchestrator"
         ]
       },
-      "rationale": "Negative control: an endpoint API request stays with api-doc-authoring after technical-writing adds its intents."
+      "rationale": "An endpoint API request routes to technical-writing, which absorbed the api-doc-authoring intents."
     },
     {
       "id": "lt-technical-writing-guide-negative",
@@ -368,7 +367,7 @@
         "routes_absent": [
           "orchestrator",
           "skillforge",
-          "codebase-documenter"
+          "technical-writing"
         ]
       },
       "rationale": "Positive skill-bootstrap activation (#6580); a project library request must not fall through to single-skill authoring, doc scaffolding, or the orchestrator."

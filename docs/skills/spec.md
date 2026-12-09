@@ -106,7 +106,7 @@ Allowed frontmatter values:
 
 IDs use `REQ-NNN`, `DESIGN-NNN`, and `TASK-NNN` with three digits. Design files must set both `status` and `priority`. Task sizes: `XS` is 1 to 2 hours, `S` 2 to 4, `M` 4 to 8, `L` 8 to 16, and `XL` is 16 or more (split it before starting).
 
-When Step 1 passes an OntologyFragment, the skill uses its canonical names for entities and adds an `## Ontology` section to every requirement. It does not invent entity names. For standard features (password reset, CRUD) it writes directly and flags assumptions. For a vague request such as "make it faster", it pushes back and asks for measurable targets first. For external-facing features it asks about auth, scope, rate limits, and schema versioning. It runs the [`prose-self-check`](prose-self-check.md) skill before emitting prose. Reference file: [`spec-schemas.md`](../../src/claude/skills/spec/references/spec-schemas.md).
+When Step 1 passes an OntologyFragment, the skill uses its canonical names for entities and adds an `## Ontology` section to every requirement. It does not invent entity names. For standard features (password reset, CRUD) it writes directly and flags assumptions. For a vague request such as "make it faster", it pushes back and asks for measurable targets first. For external-facing features it asks about auth, scope, rate limits, and schema versioning. It runs the [`technical-writing`](technical-writing.md) skill's prose self-check procedure before emitting prose. Reference file: [`spec-schemas.md`](../../src/claude/skills/spec/references/spec-schemas.md).
 
 **Scripts.** Three helpers ship inside the skill. Run them from the root of a checkout:
 
@@ -139,7 +139,7 @@ The redaction step is blocking: if it fails, do not write. The validator is bloc
 ## Related
 
 - [`plan`](plan.md): the next lifecycle step.
-- [`prose-self-check`](prose-self-check.md): audits prose before Step 6 writes it.
+- [`technical-writing`](technical-writing.md): its prose self-check procedure audits prose before Step 6 writes it.
 - [`critic`](../agents/critic.md): reviews the specs.
 - Source: [`SKILL.md`](../../src/claude/skills/spec/SKILL.md)
 - Reference: [`spec-generator.md`](../../src/claude/skills/spec/references/spec-generator.md)

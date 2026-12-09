@@ -66,9 +66,9 @@ class ScriptCase(NamedTuple):
     missing_lib: str
 
 
-# One script per pack. The delivery and authoring scripts resolve lib/ through
-# skill_bootstrap.py. The quality and knowledge scripts use the inline ADR-047
-# bootstrap, so the cases cover both resolver shapes.
+# One script per pack. The delivery script resolves lib/ through
+# skill_bootstrap.py. The quality, knowledge, and authoring scripts use the
+# inline ADR-047 bootstrap, so the cases cover both resolver shapes.
 SCRIPTS_UNDER_TEST = (
     ScriptCase(
         "delivery",
@@ -90,9 +90,9 @@ SCRIPTS_UNDER_TEST = (
     ),
     ScriptCase(
         "authoring",
-        Path("skills/prose-self-check/scripts/prose_lint.py"),
-        "usage: prose_lint.py",
-        "Plugin lib directory not found",
+        Path("skills/skillforge/scripts/quick_validate.py"),
+        "Usage: python quick_validate.py",
+        "Expected portability helper lib directory not found",
     ),
 )
 NEGATIVE_CONTROL_PACK = "project-toolkit-negctl"

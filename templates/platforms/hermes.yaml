@@ -46,9 +46,9 @@ artifacts:
       delivery:
         description: "Project Toolkit skills for GitHub pull request work, planning, build, test, and review gates."
         skills:
-          [agent-harness-reference, ai-agents-external-claims, analyze, api-doc-authoring,
-           benchmark-models, build, code-qualities-assessment,
-           doc-accuracy, dx-review, git-advanced-workflows,
+          [agent-harness-reference, ai-agents-external-claims, analyze, benchmark-models,
+           build, code-qualities-assessment,
+           dx-review, git-advanced-workflows,
            github, maintainer-review, merge-resolver,
            modernize, orphan-ref-validator, plan,
            pr-babysit, pr-comment-responder,
@@ -58,15 +58,15 @@ artifacts:
       quality:
         description: "Project Toolkit skills for security and reliability engineering, code and documentation standards, metrics, and independent model review."
         skills:
-          [chaos-experiment, destructive-change-safety, fix-markdown-fences,
-           llm-council, observability, security-review,
+          [chaos-experiment, destructive-change-safety, llm-council,
+           observability, security-review,
            slo-designer, sol-loop, technical-writing]
       knowledge:
         description: "Project Toolkit skills for memory, context, decisions, requirements, strategy, and documentation."
         skills:
           [adr-generator, autoplan, avoiding-manufactured-work,
            business-strategy, buy-vs-build-framework, chestertons-fence,
-           codebase-documenter, context-gather, context-hub-setup,
+           context-gather, context-hub-setup,
            decision-critic, decision-question, domain-design,
            evidence-provenance, memory,
            panning-for-gold, pre-mortem, programming-advisor, prompt-engineer,
@@ -76,7 +76,7 @@ artifacts:
       authoring:
         description: "Project Toolkit skills for creating, measuring, and tuning skills, context placement, and agent prose."
         skills:
-          [context-optimizer, prose-self-check, skill-bootstrap, skillforge, skillify, skillopt]
+          [context-optimizer, skill-bootstrap, skillforge, skillify, skillopt]
       azure-devops:
         description: "Project Toolkit skills for Azure DevOps pipeline validation and OneBranch pipeline image updates."
         skills: [pipeline-validator, windows-image-updater]

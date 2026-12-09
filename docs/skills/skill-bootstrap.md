@@ -15,7 +15,7 @@ Mines a repository's git history, review rounds, and agent sessions, then author
 - You want scored tuning of a skill: use [`skillopt`](skillopt.md) instead.
 - You want to know how installed skills performed in sessions: use [`skill-doctor`](skill-doctor.md) instead.
 - You want to save a workflow you just finished: use [`skillify`](skillify.md) instead.
-- You want README or architecture templates: use [`codebase-documenter`](codebase-documenter.md) instead.
+- You want README or architecture templates: use the [`technical-writing`](technical-writing.md) skill's codebase documenter procedure instead.
 
 ## Quick start
 
