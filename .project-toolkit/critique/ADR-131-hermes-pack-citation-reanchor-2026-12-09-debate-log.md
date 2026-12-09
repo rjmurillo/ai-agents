@@ -4,7 +4,7 @@
 
 - **Rounds**: 1 of 10
 - **Outcome**: Consensus
-- **Final Status**: unchanged (proposed)
+- **Final Status**: unchanged (accepted)
 - **Scope**: one line-number citation in line 171 of `.project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md`.
 - **Panel**: reduced panel, architect and critic. The edit changes no executable enforcement and no rule another gate reads.
 
@@ -34,4 +34,4 @@ Branch `refactor/fold-context-into-research` (PR #8085) folds `context-gather` a
 
 ## Final Disposition
 
-Consensus: accept the re-anchor. ADR status stays proposed.
+Consensus: accept the re-anchor. ADR status stays accepted.
