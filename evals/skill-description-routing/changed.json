@@ -47,7 +47,6 @@
  "memory-reflexion",
  "memory-search",
  "merge-resolver",
- "metrics",
  "orphan-ref-validator",
  "panning-for-gold",
  "pipeline-validator",

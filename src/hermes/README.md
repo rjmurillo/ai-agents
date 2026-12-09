@@ -48,7 +48,6 @@ Project Toolkit skills for security and reliability engineering, code and docume
 - `destructive-change-safety`
 - `fix-markdown-fences`
 - `llm-council`
-- `metrics`
 - `observability`
 - `security-review`
 - `slo-designer`

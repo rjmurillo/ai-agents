@@ -57,7 +57,7 @@ Match the worry to the row in the Instrument Index. Two routing rules:
 | Prove a runtime hypothesis with a probe | `ai-agents-empirical-probe-toolkit` |
 | Regenerate after a drift red | `ai-agents-generation-and-release` |
 | Query agent JSONL event logs | `observability` skill (do not duplicate it) |
-| Get adoption metrics from git history | `metrics` skill (`collect_metrics.py`) |
+| Get adoption metrics from git history | `observability` skill (`collect_metrics.py`, see its metrics reference) |
 
 ### Phase 2: Run it correctly
 

@@ -3,17 +3,17 @@
   "roots": {
     ".claude/skills": {
       "max_total_chars": 15706,
-      "max_listing_chars": 27179,
+      "max_listing_chars": 26350,
       "max_over_cap_descriptions": 0
     },
     "src/claude/skills": {
       "max_total_chars": 12556,
-      "max_listing_chars": 21983,
+      "max_listing_chars": 21154,
       "max_over_cap_descriptions": 0
     },
     "src/copilot-cli/skills": {
       "max_total_chars": 12363,
-      "max_listing_chars": 21683,
+      "max_listing_chars": 20854,
       "max_over_cap_descriptions": 0
     }
   },
