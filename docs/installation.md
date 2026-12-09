@@ -266,7 +266,7 @@ What changes:
   start another skill that way, so in the lean profile you start those skills
   yourself. Examples: the `ship` security check (`security-scan`), the `build`
   `pre-mortem` and `test` steps and its exit gates (`code-qualities-assessment`,
-  `review`, `doc-accuracy`, `orphan-ref-validator`), the `spec` steps that start
+  `review`, `technical-writing`, `orphan-ref-validator`), the `spec` steps that start
   `adr-generator` and then `adr-review`, the `review` local axes, and the
   `architect` agent step that starts `adr-review`. The list comes from
   `grep -rl 'Skill(skill=' src/claude`, which finds 15 files; the full list is

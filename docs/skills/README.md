@@ -92,7 +92,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`decision-question`](decision-question.md) | match | Ask the user only when blocked, with a complete decision brief |
 | [`destructive-change-safety`](destructive-change-safety.md) | `/destructive-change-safety` | Prove blast radius and recovery before a delete or overwrite |
 | [`evidence-provenance`](evidence-provenance.md) | `/evidence-provenance` | Check whether evidence is independent, a check really ran, and who owns a file |
-| [`prose-self-check`](prose-self-check.md) | match | Catch AI-sounding phrasing in the agent's own writing |
 | [`stuck-detection`](stuck-detection.md) | match | Detect agent loops and nudge a change of approach |
 
 ## Code quality
@@ -135,14 +134,10 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`api-doc-authoring`](api-doc-authoring.md) | `/api-doc-authoring` | Write API docs around a developer task, with tested examples |
-| [`codebase-documenter`](codebase-documenter.md) | match | Scaffold README, architecture, and API docs from templates |
-| [`doc-accuracy`](doc-accuracy.md) | match | Check docs against the code and list what is wrong |
 | [`dx-review`](dx-review.md) | `/dx-review` | Audit developer experience: onboarding, setup, and first run |
-| [`fix-markdown-fences`](fix-markdown-fences.md) | match | Repair broken Markdown code fences |
 | [`orphan-ref-validator`](orphan-ref-validator.md) | match | Find specs and plans that name skills or scripts that do not exist |
 | [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project |
-| [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in the site's conventions and one stylebook |
+| [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in one stylebook; write API guides with tested examples; check docs against code; scaffold README and architecture docs; check your own prose for AI tells; repair broken Markdown fences |
 
 ## Skill and agent authoring
 

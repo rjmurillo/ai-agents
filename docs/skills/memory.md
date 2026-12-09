@@ -285,7 +285,7 @@ An edited file strikes through the obsolete content, adds a dated banner that sa
 
 ### Supersession: advanced use
 
-The sweep proposes and never edits. Treat each bucket as a routing signal, not a verdict. Verify a proposal against the code with the [`doc-accuracy`](doc-accuracy.md) discipline: archive a memory only after you confirm the artifacts it cites are gone and no live path depends on it. A human or a second independent check confirms before any content is removed. Strikethrough density alone is never a reason to archive.
+The sweep proposes and never edits. Treat each bucket as a routing signal, not a verdict. Verify a proposal against the code with the [`technical-writing`](technical-writing.md) skill's doc accuracy discipline: archive a memory only after you confirm the artifacts it cites are gone and no live path depends on it. A human or a second independent check confirms before any content is removed. Strikethrough density alone is never a reason to archive.
 
 Run the sweep from the root of a checkout of this repository:
 
@@ -376,5 +376,5 @@ The source documents an optional time range, written as `--since 2025-12-01` aft
 - Source: [`SKILL.md`](../../src/claude/skills/memory/SKILL.md)
 - Reference: [`tier-selection-guide.md`](../../src/claude/skills/memory/references/tier-selection-guide.md)
 - Folded references: [`memory-consolidate.md`](../../src/claude/skills/memory/references/memory-consolidate.md), [`memory-enhancement.md`](../../src/claude/skills/memory/references/memory-enhancement.md), [`confidence-scoring.md`](../../src/claude/skills/memory/references/confidence-scoring.md), [`enhancement-examples.md`](../../src/claude/skills/memory/references/enhancement-examples.md), [`curating-memories.md`](../../src/claude/skills/memory/references/curating-memories.md), [`memory-documentary.md`](../../src/claude/skills/memory/references/memory-documentary.md)
-- The [`retrospective`](retrospective.md) skill's reflect mode captures citations and routes stale learnings to the supersession section. [`retrospective`](retrospective.md) extracts learnings. [`doc-accuracy`](doc-accuracy.md) ratifies a supersession proposal.
+- The [`retrospective`](retrospective.md) skill's reflect mode captures citations and routes stale learnings to the supersession section. [`retrospective`](retrospective.md) extracts learnings. The [`technical-writing`](technical-writing.md) skill's doc accuracy procedure ratifies a supersession proposal.
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
