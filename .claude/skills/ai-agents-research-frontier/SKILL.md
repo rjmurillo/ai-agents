@@ -206,7 +206,7 @@ Thesis: a correction seen once should become a gated guard, not a memory that
 decays. ADR-097 retired every tool-call hook, and ADR-084 retired the `EVENT=`
 telemetry emitter and the guard classifier. No producer or consumer exists today.
 Live parts: Detect via `reflect`, Log via Serena memories, retrieval via
-`memory` and `memory` (search). Graduate has no producer since the `skillbook`
+the `memory` skill (search operation). Graduate has no producer since the `skillbook`
 agent was removed (owner decision D4). The `skillbook` CLI only retiers policies
 already in the registry from eval evidence (`confirm`, `contradict`, `promote`).
 A new guard becomes a policy entry or an always-on rule by hand.

@@ -40,7 +40,8 @@ GUARDED_IMPORT_ALLOWANCES: dict[GuardedKey, str] = {
         "autoplan (1 site). Without PyYAML, main() exits 2 and names the module."
     ),
     (".claude/skills/memory/scripts/count_memory_tokens.py", "tiktoken"): (
-        "memory, maintenance operation (1 site). Without tiktoken, main() exits 1 and names the module."
+        "memory, maintenance operation (1 site). Without tiktoken, main() exits 1 and "
+        "names the module."
     ),
     (".claude/skills/skillforge/scripts/quick_validate.py", "yaml"): (
         "skillforge (2 sites). Without PyYAML, frontmatter is parsed by a stdlib reader."
