@@ -149,14 +149,14 @@ def test_out_of_scope_paths_are_excluded(path: str) -> None:
     "path",
     [
         ".claude/agents/qa.md",
-        ".claude/skills/planner/scripts/planner.py",
+        ".claude/skills/plan/scripts/planner/planner.py",
         ".claude/hooks/invoke_dispatch_claude.py",
         ".claude/lib/paths.py",
         ".claude/skills/ship/SKILL.md",
         ".claude/rules/universal.md",
         "src/claude/agents/qa.md",
         ".serena/memories/github/github-observations.md",
-        "src/copilot-cli/skills/planner/scripts/planner.py",
+        "src/copilot-cli/skills/plan/scripts/planner/planner.py",
     ],
 )
 def test_shipped_paths_are_scanned(path: str) -> None:

@@ -1,8 +1,9 @@
 # Ambiguity Audit Reference
 
-Detail for the ambiguity-audit mode of `requirements-interview`. Load it when the
-input is an existing multi-section specification. The engine is the
-`spec_audit.py` script beside `SKILL.md`. It composes `decision-question`'s
+Detail for the ambiguity-audit mode of the `plan` skill's requirements interview
+(`references/requirements-interview.md`). Load it when the input is an existing
+multi-section specification. The engine is the `spec_audit.py` script in the
+skill's interview scripts folder. It composes `decision-question`'s
 `decision_question.py` for option, question, recommendation, hold, and dependency
 bounds, so none of those rules are restated here.
 
