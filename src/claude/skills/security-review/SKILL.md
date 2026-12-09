@@ -83,8 +83,9 @@ Folded rule: before you edit a workflow, a lefthook config, a secrets or .env fi
 
 ## Scripts and Modes
 
-Rationale: ADR-131 Decision 2 folds two modes into this skill. For a system
-threat model (STRIDE), read [threat-modeling.md](references/threat-modeling.md)
+Rationale: ADR-131 Decision 2 folds two modes into this skill.
+
+For a system threat model (STRIDE), read [threat-modeling.md](references/threat-modeling.md)
 first. For a CodeQL scan to SARIF, read [codeql-scan.md](references/codeql-scan.md)
 first. Otherwise, run the diff review below.
 

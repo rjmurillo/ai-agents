@@ -31,6 +31,8 @@ if str(_LIB_DIR) not in sys.path:
 
 from hook_utilities.path_safety import validate_path_no_traversal  # noqa: E402
 
+RISK_ORDER = {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}
+
 
 @dataclass
 class Threat:
@@ -46,8 +48,6 @@ class Threat:
     status: str = "Planned"
     mitigations: list[str] = field(default_factory=list)
 
-
-RISK_ORDER = {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}
 
 ROADMAP_TEMPLATE = """# Mitigation Roadmap: {scope}
 

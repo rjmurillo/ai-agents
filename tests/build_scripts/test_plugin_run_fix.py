@@ -247,8 +247,7 @@ def test_fix_reports_a_write_failure(
 
 def test_every_render_target_of_the_build_is_refused() -> None:
     targets = fix._generated_targets(REPO_ROOT)
-    # A sanity floor, not a count: each skill fold removes render targets.
-    assert len(targets) > 100, "the build lists far more render targets than this"
+    assert len(targets) > 140, "the build lists far more render targets than this"
     leaked = sorted(rel for rel in targets if fix.generated_reason(rel, targets) is None)
     assert leaked == []
 

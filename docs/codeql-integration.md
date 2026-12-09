@@ -192,7 +192,7 @@ python3 .codeql/scripts/get_codeql_diagnostics.py --output-format markdown
 ### Claude Code Skill
 
 ```bash
-/security-review
+/security-review run a CodeQL scan
 ```
 
 The skill wraps the same local scanning path. Its documented direct wrapper supports full, quick, and validate operations:

@@ -151,7 +151,7 @@ Expected result:
 In a Claude Code session:
 
 ```bash
-/security-review
+/security-review run a CodeQL scan
 ```
 
 Direct wrapper checks:
@@ -307,7 +307,7 @@ Mark rollout successful when all applicable criteria pass.
 - [ ] First production PR shows a CodeQL status check.
 - [ ] SARIF appears in the GitHub Security tab.
 - [ ] At least one developer or agent runs a local scan.
-- [ ] `/security-review` skill (CodeQL scan) loads and reaches the scan path.
+- [ ] `/security-review run a CodeQL scan` loads the skill and reaches the scan path.
 
 ### Performance Criteria
 
