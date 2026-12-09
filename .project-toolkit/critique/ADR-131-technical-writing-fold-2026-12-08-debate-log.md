@@ -49,7 +49,7 @@
 ### Open items, not changed
 
 - Critic F3 (round 1) notes that the row reads the margin as a pooled floor(runs/12), while the amendment text says "the pooled queries aimed at the removed skill". The pass holds under both readings on the two scored sets, so no text changed.
-- The Status cell names no PR number yet. The PR number goes in after the PR opens, as for the `github-url-intercept` row.
+- The Status cell named no PR number at review time. After the PR opened, it names fold PR #8082, as the `github-url-intercept` row does. No other text changed.
 
 ## Post-consensus edit, 2026-12-08
 
