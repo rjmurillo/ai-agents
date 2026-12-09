@@ -11,15 +11,6 @@ license: Apache-2.0
 source of this content, which the canonical-source-mirror rule requires.
 The path is upstream-only provenance, not a runtime dependency. -->
 
-## Scripts and Modes
-
-The inline diff review below is the default. For another mode, read its reference first:
-
-| Request | Reference | Scripts |
-|---|---|---|
-| STRIDE threat model, "what can go wrong" | [references/threat-modeling.md](references/threat-modeling.md) | `generate_threat_matrix.py`, `generate_mitigation_roadmap.py`, `validate_threat_model.py` |
-| CodeQL scan, SARIF output | [references/codeql-scan.md](references/codeql-scan.md) | `codeql/invoke_codeql_scan.py` |
-
 This skill carries the same security-review knowledge the `security` agent
 carries in its subagent system prompt, delivered instead as content read into
 the parent's context and reasoned over inline. It is the `skill` form-factor
@@ -70,6 +61,11 @@ defense. Every security-sensitive change gets reviewed before it ships.
 | `check CWE risk` | Map a suspected vulnerability to CWE and impact. |
 
 Folded rule: before you edit a workflow, a lefthook config, a secrets or .env file, or an Auth directory, read [security](references/rule-security.md).
+
+## Scripts
+
+- STRIDE threat model: [threat-modeling.md](references/threat-modeling.md)
+- CodeQL scan to SARIF: [codeql-scan.md](references/codeql-scan.md)
 
 ## Process
 
@@ -239,6 +235,4 @@ that length cap.
 
 - `templates/agents/security.shared.md` (canonical source for this content)
 - `.claude/skills/security-scan/` (CWE-78 regex scanner)
-- `references/threat-modeling.md` (OWASP STRIDE workflow)
-- `references/codeql-scan.md` (CodeQL scan with SARIF output)
 - ADR-058 (prompt behavioral evaluation)
