@@ -28,9 +28,9 @@
 - The Admitting RoutingEval cell says "tuned pool", states that the description author wrote the held-out set after round 0, and states that the 3-run margin equals one query that misses in all 4 runs.
 - The saving cell anchors 22,322 to `0a807c707` (2026-12-08).
 - The Status cell cites the evaluated description at `21dff6d49` and the removal checklist result (`build_all.py --check` exit 0, no retired tree in any mirror, the notice in `docs/training/install-on-every-host.md`). It states that the `pre-mortem:verbatim` drop sits outside Decision 2 item 2, which binds queries aimed at a removed skill.
+- After the PR opened, the Status cell also names fold PR #8080, as architect asked. No other text changed.
 - The report dates `670cdb8d2` as 2026-12-08 and adds two Limits bullets: held-out leakage and the tuned pool.
 
 ### Open items, not changed
 
-- Architect asked that the Status cell name the fold PR. The PR number exists only after the PR opens; a follow-up commit on the same PR adds it to the Status cell, as the `github-url-intercept` row did with PR #8077.
 - Critic noted that the 3 of 16 control drop has no stated significance test. Not applied: the report records the observed counts and the repeat run, and Decision 2 item 2 sets no control threshold.
