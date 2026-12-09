@@ -62,9 +62,11 @@ def test_description_carries_the_folded_triggers() -> None:
     _verify(len(description) <= _DESCRIPTION_CAP, f"description over cap: {len(description)}")
     for phrase in (
         "`remember this`",
-        "BLOCKING memory-first gate",
+        "BLOCKING gate before you edit",
+        "protocols",
         "episodes",
         "health",
+        "graph density",
     ):
         _verify(phrase in description, f"memory description lost {phrase!r}: {description!r}")
     for name in _RETIRED:
