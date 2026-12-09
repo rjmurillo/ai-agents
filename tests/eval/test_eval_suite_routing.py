@@ -362,9 +362,7 @@ CONVERTED_COMMAND_SKILLS = [
 ]
 
 
-@pytest.mark.parametrize(
-    "name", ["analyze", "github", "review", "planner", *CONVERTED_COMMAND_SKILLS]
-)
+@pytest.mark.parametrize("name", ["analyze", "github", "review", *CONVERTED_COMMAND_SKILLS])
 def test_mirrored_claude_skills_still_route_as_skills(name: str) -> None:
     """The narrowing must not capture ordinary mirrored skills."""
     assert (REPO_ROOT / ".claude" / "skills" / name).is_dir()

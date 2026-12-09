@@ -1,0 +1,38 @@
+[
+ {
+  "id": "plan:held-planner-execute",
+  "skill": "plan",
+  "kind": "close",
+  "query": "Execute the approved plan at plans/billing-migration.md milestone by milestone, delegating each one."
+ },
+ {
+  "id": "plan:held-planner-review",
+  "skill": "plan",
+  "kind": "paraphrase",
+  "query": "Before anyone starts coding, put the plan file I just drafted through its review step and tell me if it passes."
+ },
+ {
+  "id": "plan:held-interview-grill",
+  "skill": "plan",
+  "kind": "paraphrase",
+  "query": "Grill me with hard questions on the requirements for the webhook retry feature, one branch of decisions at a time."
+ },
+ {
+  "id": "plan:held-interview-audit",
+  "skill": "plan",
+  "kind": "close",
+  "query": "Audit this requirements spec for ambiguous terms and give me a ledger of questions anchored to its sections."
+ },
+ {
+  "id": "plan:held-exec-abandon",
+  "skill": "plan",
+  "kind": "paraphrase",
+  "query": "We are dropping the search rewrite; move its execution plan to abandoned and log the decision."
+ },
+ {
+  "id": "plan:held-exec-progress",
+  "skill": "plan",
+  "kind": "close",
+  "query": "Update plan progress: task 3 of the cache plan is complete and we decided to keep Redis."
+ }
+]

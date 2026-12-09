@@ -78,7 +78,7 @@ Decomposes specs into milestones with dependencies and risk mitigations.
 2. Maps sub-problems to existing code
 3. Breaks work into independently shippable milestones
 4. Creates atomic tasks with done definitions (sized S/M/L)
-5. Persists the plan as a versioned artifact via execution-plans skill
+5. Persists the plan as a versioned artifact with the `plan` skill's execution-plans procedure
 6. Runs analyst pre-mortem and critic validation
 
 **Output:** Milestones with exit criteria, tasks per milestone, dependency graph, risk register, and deferred items.
