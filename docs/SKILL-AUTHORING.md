@@ -398,8 +398,8 @@ negative example pair to each; `programming-advisor` and
    implementation detail). A redirect such as "Do NOT use for X (use
    your-skill)" counts as a conditional route: the trigger is X.
 2. If the skill exists to intercept requests automatically (its own
-   description says it triggers on a pattern, as `autoplan` and
-   `github-url-intercept` do), use `front-door` with `invoker: harness`.
+   description says it triggers on a pattern, as `autoplan` does), use
+   `front-door` with `invoker: harness`.
    Plain description matching does not qualify, since every skill has it.
 3. If nothing names it and the harness does not select it either, but the
    skill answers one clear question in the user's own words, use

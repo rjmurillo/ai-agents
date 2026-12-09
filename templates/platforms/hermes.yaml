@@ -49,7 +49,7 @@ artifacts:
           [agent-harness-reference, ai-agents-external-claims, analyze, api-doc-authoring,
            benchmark-models, build, code-qualities-assessment,
            doc-accuracy, dx-review, execution-plans, git-advanced-workflows,
-           github, github-url-intercept, maintainer-review, merge-resolver,
+           github, maintainer-review, merge-resolver,
            modernize, orphan-ref-validator, plan,
            pr-babysit, pr-comment-responder,
            push-pr, quality-grades, research, reviewer-findings,

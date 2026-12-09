@@ -27,8 +27,8 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 |---|---|---|
 | Already covered | 10 | No new artifact. Cross-referenced below. |
 | Eval-worthy (deferred) | 31 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| Utility-skip | 17 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **58** | |
+| Utility-skip | 16 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
+| **Total** | **57** | |
 
 ### Decision rule
 
@@ -93,7 +93,7 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | using-serena-symbols | Guidance for symbol analysis. Output adherence is the eval target. |
 | work-operating-model | Five-layer interview eliciting team operating model. Elicitation depth is judgment. |
 
-## Utility-skip (17, no scaffold)
+## Utility-skip (16, no scaffold)
 
 Mechanical or deterministic skills. Agent-vs-baseline does not measure their correctness. Unit tests under `.claude/skills/<name>/tests/` are the right verification surface.
 
@@ -104,7 +104,6 @@ Mechanical or deterministic skills. Agent-vs-baseline does not measure their cor
 | fix-markdown-fences | Regex repair of malformed fences. |
 | git-advanced-workflows | Guidance document (passive context territory). |
 | github | Wrapper around `gh` operations. |
-| github-url-intercept | Blocking intercept rule; routing decision, no judgment surface. |
 | metrics | Collects from git history. |
 | observability | Queries JSONL event logs. |
 | pipeline-validator | Discovers/triggers/monitors ADO pipelines. |

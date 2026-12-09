@@ -132,7 +132,7 @@ def test_allowlist_is_frozen(url_validation) -> None:
 # would assert nothing. Absence of the HTTP machinery is the stronger
 # invariant: it fails if an outbound call returns, with or without the
 # validator. `validate_http_url` itself stays; `memory_core/__init__.py` and
-# the github-url-intercept scripts still consume it.
+# the github skill URL scripts (`github/scripts/url/`) still consume it.
 
 
 def test_memory_router_makes_no_outbound_request() -> None:
