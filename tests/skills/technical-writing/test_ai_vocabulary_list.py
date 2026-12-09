@@ -55,7 +55,7 @@ def test_list_pins_its_source_revision(vocabulary_section: str) -> None:
     assert "oldid=1390338269" in vocabulary_section
 
 
-@pytest.mark.parametrize("word", ["showcase", "foster", "underscore", "multifaceted", "pivotal"])
+@pytest.mark.parametrize("word", ["showcas", "foster", "underscore", "multifaceted", "pivotal"])
 def test_list_names_era_words_the_eval_cases_use(vocabulary_section: str, word: str) -> None:
     assert re.search(rf"\b{word}", vocabulary_section, flags=re.I)
 

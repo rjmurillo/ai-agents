@@ -138,13 +138,20 @@ Leave clear exclusions, prerequisites, and warnings as written when the
 negative itself states a restriction.
 "Do not X until Y" sets a prerequisite. It does not require X afterward.
 
+Read the page by hand for three more signs that lint does not find:
+[chatbot residue](references/prose-patterns.md#chatbot-residue),
+[sentence rhythm](references/prose-patterns.md#sentence-rhythm), and
+[clusters](references/prose-patterns.md#clusters). Rate residue `fix`.
+Rate a section with three or more distinct signs as one `fix` for the passage,
+even when each claim is true. Rate one or two isolated signs `polish`.
+
 Return findings:
 
 | Field | Content |
 |-------|---------|
 | Location | `file:line` |
 | Rule | The reference and rule it breaks, or the site convention |
-| Severity | `fix` (wrong, broken, or misleading) or `polish` (style) |
+| Severity | `fix` (wrong, broken, misleading, chatbot residue, or a cluster of signs) or `polish` (style) |
 | Change | The exact replacement text |
 
 Verify a finding before you report it: open the link target, read the code the

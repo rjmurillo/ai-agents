@@ -49,10 +49,9 @@ quote the exact replacement in the audit.
   cutting-edge, unprecedented. Describe what the feature does.
 - Do not inflate stakes, such as "... changes how you build software forever".
 - Cut empty intensifiers: quietly, deeply, remarkably, arguably, truly.
-- Cut stock AI vocabulary: delve, harness, utilize, leverage as a verb (write
-  "use"), streamline, certainly, tapestry, landscape, paradigm, synergy,
-  load-bearing, and "gated" meaning restricted. Use "ecosystem" and "framework"
-  only in their literal technical sense.
+- Cut stock AI vocabulary. The [AI vocabulary](#ai-vocabulary) section lists
+  the words by era. Use "ecosystem" and "framework" only in their literal
+  technical sense.
 - Do not coin labels such as "the configuration trap" and then use them as if
   they were established terms.
 - Do not repeat a distinctive phrase from earlier in the page as a callback.
@@ -66,6 +65,48 @@ quote the exact replacement in the audit.
 - Avoid performative candor such as "And yes, ..." or "To be honest, ...".
 - Say where something is defined, stored, or configured, not "where it actually lives".
 
+## AI vocabulary
+
+List version: 2026-12-08.
+Review cadence: quarterly, and also when the source page changes its era lists.
+Next review: 2027-03-08.
+Source: Wikipedia, [Signs of AI writing](https://en.wikipedia.org/w/index.php?title=Wikipedia:Signs_of_AI_writing&oldid=1390338269),
+section "High density of AI vocabulary words", oldid=1390338269 (2026-12-08).
+
+The words that models overuse change by era and by model. Check the page for
+each word below. Flag a figurative use as `polish` and quote a replacement that
+states the plain fact. Keep a literal use: "underscore" for the `_` character,
+"highlighting" for syntax highlighting, "priority" for a config value, "key"
+for a key name.
+
+| Era | Words |
+|---|---|
+| 2023 to mid-2024 | additionally (at a sentence start), boasts, bolstered, crucial, delve, enduring, garner, intricate, interplay, meticulously, pivotal, testament, underscore, tapestry, valuable, vibrant, landscape |
+| Mid-2024 to mid-2026 | align with, emphasizing, enhance, fostering, highlighting, showcasing |
+| Mid-2026 on | foster, multifaceted, universally, echoed, dependable, leverage, quietly |
+
+The source tags its mid-2026 list as an unreliable source (December 2026). That
+list also names plain docs words, such as "practical", "clearer", "challenge",
+and "matters". Do not flag those words alone. These older stock words stay on
+the list: harness, utilize, leverage as a verb (write "use"), streamline,
+certainly, paradigm, synergy, load-bearing, and "gated" meaning restricted.
+
+## Chatbot residue
+
+Remove text that speaks as a chatbot to its user. In a shipped page it tells
+the reader that nobody checked the facts. Rate each hit `fix`, and quote the
+fact that replaces it. If you do not have the fact, delete the sentence and
+report the gap.
+
+- Knowledge-cutoff hedges: "as of my last update", "as of my knowledge cutoff".
+- Source-availability hedges: "not widely documented", "specific details are
+  limited", "based on available information", "in the provided sources".
+- Advice to look elsewhere for the page's own subject: "you may want to consult
+  the official documentation".
+
+Keep a scope that names a release or a date, such as "As of version 4.2". Keep
+a link that names a specific page.
+
 ## Formatting
 
 - Do not use em dashes or parentheses for asides or dramatic pauses. Use commas,
@@ -75,6 +116,33 @@ quote the exact replacement in the audit.
   glossary-style definition lists.
 - Do not use Unicode arrows or curly quotes in prose. Write "then" or "to", or
   use numbered steps. Arrows are fine inside code and diagrams.
+
+## Sentence rhythm
+
+The dash ban stays. Without dashes, a page can drift into one flat rhythm:
+every sentence about the same length, the same subject-verb-object shape, and
+only commas and periods. That flat rhythm is now a sign of AI writing on its own.
+
+Read each section of six or more sentences. If most sentences are within a few
+words of the same length and use the same shape, report one `polish` finding for
+the passage. Quote a replacement that varies the structure and keeps every fact:
+join two related facts, turn a sequence into a numbered list, or introduce a
+list or result with a colon. Never add an em dash or en dash.
+
+A short excerpt, a numbered procedure, or a passage that already mixes short
+and long sentences needs no rhythm finding.
+
+## Clusters
+
+One sign is weak evidence. A cluster is the tell. Count the distinct signs from
+this file in each section: stock vocabulary, filler transitions, inflated
+significance, marketing words, trailing "-ing" clauses, and the rest.
+
+- One or two signs in a section: report each one as `polish`.
+- Three or more signs in one section: report the section as one `fix` finding.
+  Name the signs and say that their density makes the passage read as
+  machine-written. Quote one replacement for the whole passage that keeps every
+  fact. A cluster is a `fix` even when each claim in it is true.
 
 ## Automated first pass
 
