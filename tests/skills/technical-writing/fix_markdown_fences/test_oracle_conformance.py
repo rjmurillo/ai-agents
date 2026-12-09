@@ -58,7 +58,8 @@ UPSTREAM_SPEC_SHA256 = "d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe76
 SPEC_EXAMPLES = 652
 
 # Re-measure with:
-#   uv run pytest tests/skills/technical-writing/fix_markdown_fences/test_oracle_conformance.py -k pass_count
+#   uv run pytest -k pass_count \
+#     tests/skills/technical-writing/fix_markdown_fences/test_oracle_conformance.py
 HTML_EXACT = 649
 # All three are an empty block quote: the spec writes `<blockquote>\n</blockquote>`
 # and the oracle writes `<blockquote></blockquote>`. The spec's own test harness

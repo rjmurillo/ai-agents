@@ -266,12 +266,6 @@ Each example mirrors the frontmatter that ships in the named skill today
 name: steering-matcher
 description: "Match file paths against steering glob patterns to find applicable steering guidance. Use for \"match steering for these files\". Not when the steering file is already known."
 license: Apache-2.0
-metadata:
-  routing:
-    role: nested-helper
-    invoker: context-gather
-    trigger: context-gather runs steering-matcher as a sibling preflight skill in the build chain
-    user-facing: false
 version: 1.0.0
 model: haiku
 model-rationale: cost. The 'haiku' rolling alias resolves via the platform model_tiers map to a tier priced below the sonnet-tier harness default; this unit is routing/mechanical work where the cheaper tier suffices (ADR-080 rule 3).
@@ -289,12 +283,6 @@ name: reviewer-findings
 version: 1.0.0
 description: "Verify a review finding before acting: verdict, diagnosis, and prescribed fix each need evidence. Use for \"address this review comment\". Not producing reviews (use review)."
 license: Apache-2.0
-metadata:
-  routing:
-    role: nested-helper
-    invoker: pr-comment-responder
-    trigger: pr-comment-responder verifies every actionable finding through reviewer-findings
-    user-facing: false
 ---
 ```
 
