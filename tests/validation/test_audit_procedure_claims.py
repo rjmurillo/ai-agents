@@ -5,7 +5,12 @@ from __future__ import annotations
 from tests.validation.always_on_corpus_helpers import REPO_ROOT
 
 AUDIT_PROCEDURE = (
-    REPO_ROOT / ".claude" / "skills" / "research" / "references" / "rule-audit-procedure.md"
+    REPO_ROOT
+    / ".claude"
+    / "skills"
+    / "context-optimizer"
+    / "references"
+    / "rule-audit-procedure.md"
 )
 
 

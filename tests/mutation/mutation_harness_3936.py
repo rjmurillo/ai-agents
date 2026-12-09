@@ -29,7 +29,9 @@ from scripts.testing.mutation_workspace import (
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_TARGET_REL = Path(".claude") / "skills" / "research" / "scripts" / "analyze_skill_placement.py"
+_TARGET_REL = (
+    Path(".claude") / "skills" / "context-optimizer" / "scripts" / "analyze_skill_placement.py"
+)
 _TESTS = [
     "tests/context-optimizer/test_analyze_skill_placement.py",
     "tests/context-optimizer/test_analyze_skill_placement_classification.py",

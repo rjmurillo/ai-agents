@@ -82,7 +82,7 @@ uv run python .claude/skills/retrospective/scripts/score_atomicity.py "Run pre_p
 
 The `fill` and `list` argument handling is in [`references/skeleton-fill.md`](../../src/claude/skills/retrospective/references/skeleton-fill.md). The rubrics live in [`frameworks.md`](../../src/claude/skills/retrospective/references/frameworks.md) and [`diagnosis-and-actions.md`](../../src/claude/skills/retrospective/references/diagnosis-and-actions.md). The [`retrospective` agent](../agents/retrospective.md) loads these references.
 
-For a large session log, distill it once with the context optimizer in the [`research`](research.md) skill and search the raw source for any detail the digest lacks.
+For a large session log, distill it once with the [`context-optimizer`](context-optimizer.md) skill and search the raw source for any detail the digest lacks.
 
 ## Where it runs
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 repo_root = Path(__file__).parent.parent.parent
-scripts_dir = repo_root / ".claude" / "skills" / "research" / "scripts"
+scripts_dir = repo_root / ".claude" / "skills" / "context-optimizer" / "scripts"
 sys.path.insert(0, str(scripts_dir))
 
 from test_skill_passive_compliance import (  # noqa: E402
@@ -124,24 +124,18 @@ def test_repository_removes_false_vendor_attribution_from_both_skill_trees():
         repo_root
         / ".claude"
         / "skills"
-        / "research"
+        / "context-optimizer"
         / "scripts"
         / "test_skill_passive_compliance.py",
-        repo_root / ".claude" / "skills" / "research" / "references" / "context-optimizer.md",
+        repo_root / ".claude" / "skills" / "context-optimizer" / "SKILL.md",
         repo_root
         / "src"
         / "copilot-cli"
         / "skills"
-        / "research"
+        / "context-optimizer"
         / "scripts"
         / "test_skill_passive_compliance.py",
-        repo_root
-        / "src"
-        / "copilot-cli"
-        / "skills"
-        / "research"
-        / "references"
-        / "context-optimizer.md",
+        repo_root / "src" / "copilot-cli" / "skills" / "context-optimizer" / "SKILL.md",
     ]
 
     contents = [path.read_text() for path in files]

@@ -1,6 +1,6 @@
 # Context Gather
 
-Folded into the `research` skill from the former `context-gather` skill (ADR-131 Amendment 2026-12-08). Commands below run from the `research` skill directory.
+Folded into the `research` skill as its context gather procedure (ADR-131 Amendment 2026-12-08). Commands below run from the `research` skill directory.
 
 Collect multi-source context before planning or implementation. Searches Serena, Context7, DeepWiki, and web sources, then returns a focused summary. The closing `CONTEXT_LOADED:` marker is read only by this procedure's own Phase 1 scan, which skips a repeat fetch for the same topic in one conversation.
 

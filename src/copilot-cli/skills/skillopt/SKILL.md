@@ -53,7 +53,7 @@ reproduce its reported gains.
 | Need | Owner |
 |------|-------|
 | Create a skill, find one, or route a request to one | `skillforge` |
-| Decide skill vs passive context, or compress markdown with no eval | `research` (context optimizer) |
+| Decide skill vs passive context, or compress markdown with no eval | `context-optimizer` |
 | Measured improvement of an existing skill, agent file, or prompt | this skill |
 | Held-out optimization of agents, rules, and hooks inside the `rjmurillo/ai-agents` checkout | `optimize-artifact.py` in that repo's eval tooling (not shipped) |
 
@@ -75,7 +75,7 @@ reproduce its reported gains.
    back. If the harness cannot provide both, do not run skillopt. Report that the gate cannot be
    independent. Replacement holdouts written by the same agent are still
    exposed.
-5. **Right container.** For a skill, run `research`
+5. **Right container.** For a skill, run `context-optimizer`
    placement analysis on SKILL.md before any rollout. On Passive
    Context and no script actions, stop and report. Never in
    loop or gates.

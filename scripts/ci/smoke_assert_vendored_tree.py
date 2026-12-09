@@ -26,7 +26,7 @@ from pathlib import Path
 # github_core. `--help` reaches the import bootstrap before argparse exits.
 PROBE_SCRIPTS: tuple[str, ...] = (
     "skills/chestertons-fence/scripts/investigate.py",
-    "skills/research/scripts/distill_artifact.py",
+    "skills/context-optimizer/scripts/distill_artifact.py",
     "skills/merge-resolver/scripts/resolve_pr_conflicts.py",
 )
 

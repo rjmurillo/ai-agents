@@ -8,8 +8,8 @@ of prior decisions and relevant documentation.
 
 This reference covers the multi-source strategy, the synthesis discipline, and
 the citation rules. It moved here from the retired knowledge-graph skill during
-the memory-backend decommission (#5574); the former `context-gather` skill (now
-`references/context-gather.md` in `research`) was its only live consumer, and only one of its five sources used the retired backend.
+the memory-backend decommission (#5574); the context gather procedure
+(`references/context-gather.md` in `research`) is its only live consumer, and only one of its five sources used the retired backend.
 
 ## Core Behavior
 

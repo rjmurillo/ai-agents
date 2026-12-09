@@ -24,6 +24,7 @@
     "chestertons-fence",
     "codebase-documenter",
     "codeql-scan",
+    "context-optimizer",
     "cva-analysis",
     "execution-plans",
     "fix-markdown-fences",

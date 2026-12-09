@@ -44,7 +44,7 @@ Exit code `0` means success and `1` means findings that need action, for every s
 
 **Modes.** `workflow` (default) writes a skill only for verified friction: corrections, reverts, long review rounds, review failures, and missed items. `knowledge` requires verified content plus a frozen baseline case where a model without the skill gets it wrong. Neither mode has a quota.
 
-**Six phases.** Scope and boundary snapshot; diagnose and mine; select and sort by tool form; author through [`skillforge`](skillforge.md); run the context optimizer in [`research`](research.md), then the capability eval, then [`skillopt`](skillopt.md); independent review, then verify and deliver. A missing prerequisite skill is recorded as `UNAVAILABLE` and the dependent stage as `NOT RUN`.
+**Six phases.** Scope and boundary snapshot; diagnose and mine; select and sort by tool form; author through [`skillforge`](skillforge.md); run [`context-optimizer`](context-optimizer.md), then the capability eval, then [`skillopt`](skillopt.md); independent review, then verify and deliver. A missing prerequisite skill is recorded as `UNAVAILABLE` and the dependent stage as `NOT RUN`.
 
 **Write boundary.** The skill writes only inside the output root and paths you authorized. It runs no mutating git command, publication, or tracker change. If the repository generates skills from templates, it stops and asks you which canonical paths to authorize.
 
@@ -86,7 +86,7 @@ The skill's own Limits section says the instrument-first rule has not yet shown 
 ## Related
 
 - [`skillforge`](skillforge.md): authors each skill (Phase 4).
-- the context optimizer in [`research`](research.md): runs on each authored skill (Phase 5).
+- [`context-optimizer`](context-optimizer.md): runs on each authored skill (Phase 5).
 - [`skill-doctor`](skill-doctor.md): diagnoses existing skills (Phase 2).
 - [`skillopt`](skillopt.md): tunes scored skills (Phase 5).
 - Source: [`SKILL.md`](../../src/claude/skills/skill-bootstrap/SKILL.md)

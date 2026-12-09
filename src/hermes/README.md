@@ -84,8 +84,9 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 
 ## project-toolkit-authoring
 
-Project Toolkit skills for creating, measuring, and tuning skills, and agent prose.
+Project Toolkit skills for creating, measuring, and tuning skills, context placement, and agent prose.
 
+- `context-optimizer`
 - `prose-self-check`
 - `skill-bootstrap`
 - `skillforge`

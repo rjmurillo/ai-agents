@@ -28,7 +28,7 @@ def test_capability_eval_runs_between_context_optimizer_and_skillopt() -> None:
     heading = re.search(r"^### Phase 5: .*$", text, re.MULTILINE)
     assert heading is not None
     title = heading.group(0)
-    assert title.index("context optimizer") < title.index("capability eval")
+    assert title.index("context-optimizer") < title.index("capability eval")
     assert title.index("capability eval") < title.index("skillopt")
 
 

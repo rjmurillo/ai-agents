@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 repo_root = Path(__file__).parent.parent.parent
-scripts_dir = repo_root / ".claude" / "skills" / "research" / "scripts"
+scripts_dir = repo_root / ".claude" / "skills" / "context-optimizer" / "scripts"
 sys.path.insert(0, str(scripts_dir))
 
 import distill_artifact as da  # noqa: E402

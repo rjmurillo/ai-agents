@@ -1,6 +1,6 @@
 ---
 name: prompt-engineer
-description: "Optimize system prompts and agent instructions. Use for \"optimize this prompt\" or \"review my agent prompt\". Not eval-gated tuning (use skillopt) or placement (use research)."
+description: "Optimize system prompts and agent instructions. Use for \"optimize this prompt\" or \"review my agent prompt\". Not eval-gated tuning (use skillopt) or placement (use context-optimizer)."
 license: Apache-2.0
 version: 1.0.0
 ---

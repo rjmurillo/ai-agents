@@ -41,13 +41,13 @@ skill does nothing; only an explicit request starts a run.
 | Create or improve one skill | `skillforge` |
 | Save a workflow you just finished as a skill | `skillify` |
 | Improve a skill against a scored eval set | `skillopt` |
-| Decide placement or compress a skill without an eval | `research` (context optimizer) |
+| Decide placement or compress a skill without an eval | `context-optimizer` |
 | Scaffold README or architecture templates | `codebase-documenter` |
 | Refresh an existing library | This skill: run [drift](#maintenance-drift-loop) and Phase 2 diagnosis; pass verified improvements as `--update` |
 
 ## Prerequisites
 
-`skillforge` (Phase 4) and `research` with its context optimizer (Phase 5) are required.
+`skillforge` (Phase 4) and `context-optimizer` (Phase 5) are required.
 `skill-doctor` diagnoses existing skills (Phase 2). `skillopt` tunes scored
 skills (Phase 5); its `mine_sessions.py` also probes session sources.
 Record each missing one as `UNAVAILABLE` in the report.
@@ -59,7 +59,7 @@ flowchart TD
     A[1. Scope, mode, outcomes, boundary snapshot] --> B[2. Diagnose existing skills, mine, discover]
     B --> C[3. Select skills and sort each item by tool form]
     C --> D[4. skillforge authors scripts and prose, claims check]
-    D --> E[5. context optimizer, capability eval, then skillopt]
+    D --> E[5. context-optimizer, capability eval, then skillopt]
     E --> I[6. Independent review]
     I --> K{Blocking or important findings?}
     K -->|Yes| D
@@ -158,9 +158,9 @@ Invoke `skillforge` once per selected skill with the brief in [references/author
 
 Pass each skill this run wrote or updated with `--authored`, so its uncommitted files count. A `claims` finding with context `current` is a defect to fix. A `historical` one is a hint: read the line and decide.
 
-### Phase 5: context optimizer, capability eval, then skillopt
+### Phase 5: context-optimizer, capability eval, then skillopt
 
-1. Run the `research` context optimizer (`references/context-optimizer.md`) on each authored skill and its composition. If it is unavailable, report `context-optimizer: UNAVAILABLE` and `skillopt: NOT RUN`.
+1. Run `context-optimizer` on each authored skill and its composition. If it is unavailable, report `context-optimizer: UNAVAILABLE` and `skillopt: NOT RUN`.
 2. Build and run the capability eval, per [references/authoring-and-gates.md](references/authoring-and-gates.md#capability-eval). Score against the same frozen file that was frozen before the knowledge-mode baseline run (for any other mode, freeze before the first run). Run each case without the skill (`baseline`) and with it (`with_skill`), then score:
 
    ```bash
@@ -238,7 +238,7 @@ Add a discovery lens in `references/discovery.md`, the plan-file lens table in `
 - [ ] `bootstrap_forms.py check` exited 0 on the final plan with `--require-scripts`: no computable item is scaffold-only.
 - [ ] `bootstrap_mine.py claims` reports no `current` finding in authored skills.
 - [ ] `bootstrap_eval.py score` ran on frozen cases; the report gives each skill's capability delta, and no case is `regression` or `incomplete`, and no skill has every case `flat`.
-- [ ] The context optimizer ran before `skillopt`, or the report names the skipped stage.
+- [ ] `context-optimizer` ran before `skillopt`, or the report names the skipped stage.
 - [ ] Independent factual, doctrine, and usability reviews ran on the final text.
 - [ ] `bootstrap_drift.py check --require` and `bootstrap_boundary.py verify` exited 0. The verify examined count is above zero unless the run wrote only proposals.
 - [ ] The report separates authored, evaluated, and installed states, and lists unmeasured results.

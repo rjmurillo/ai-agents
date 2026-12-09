@@ -74,9 +74,9 @@ artifacts:
            software-engineering-library, spec, using-serena-symbols,
            work-operating-model]
       authoring:
-        description: "Project Toolkit skills for creating, measuring, and tuning skills, and agent prose."
+        description: "Project Toolkit skills for creating, measuring, and tuning skills, context placement, and agent prose."
         skills:
-          [prose-self-check, skill-bootstrap, skillforge, skillify, skillopt]
+          [context-optimizer, prose-self-check, skill-bootstrap, skillforge, skillify, skillopt]
       azure-devops:
         description: "Project Toolkit skills for Azure DevOps pipeline validation and OneBranch pipeline image updates."
         skills: [pipeline-validator, windows-image-updater]

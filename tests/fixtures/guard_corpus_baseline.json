@@ -25,6 +25,16 @@
         0
       ]
     ],
+    "context-optimizer/scripts/path_validation.py": [
+      [
+        "result = subprocess.run(",
+        0
+      ],
+      [
+        "result = subprocess.run(",
+        1
+      ]
+    ],
     "evidence-provenance/scripts/check_provenance.py": [
       [
         "result = subprocess.run(",
@@ -202,16 +212,6 @@
       [
         "completed = subprocess.run(",
         0
-      ]
-    ],
-    "research/scripts/path_validation.py": [
-      [
-        "result = subprocess.run(",
-        0
-      ],
-      [
-        "result = subprocess.run(",
-        1
       ]
     ],
     "retrospective/scripts/extract_evidence.py": [

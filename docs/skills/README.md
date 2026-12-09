@@ -142,7 +142,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`dx-review`](dx-review.md) | `/dx-review` | Audit developer experience: onboarding, setup, and first run |
 | [`fix-markdown-fences`](fix-markdown-fences.md) | match | Repair broken Markdown code fences |
 | [`orphan-ref-validator`](orphan-ref-validator.md) | match | Find specs and plans that name skills or scripts that do not exist |
-| [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project; gather context, check Serena and Context7 setup, decide skill placement, compress markdown |
+| [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project; gather context, check Serena and Context7 setup |
 | [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in the site's conventions and one stylebook |
 
 ## Skill and agent authoring
@@ -151,6 +151,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`agent-harness-reference`](agent-harness-reference.md) | match | Look up hook contracts for Claude Code and Copilot CLI |
 | [`benchmark-models`](benchmark-models.md) | match | Run one prompt through several models side by side |
+| [`context-optimizer`](context-optimizer.md) | `/context-optimizer` | Decide where skill content should live and compress it |
 | [`prompt-engineer`](prompt-engineer.md) | by name | Improve a system prompt with proven patterns |
 | [`skill-bootstrap`](skill-bootstrap.md) | `/skill-bootstrap` | Mine a repository's history to write its first project skills |
 | [`skill-doctor`](skill-doctor.md) | `/skill-doctor` | Score how skills performed in recent sessions and draft fixes |

@@ -1,13 +1,13 @@
-"""Contract tests for the context-gather, context-optimizer, and context-hub-setup fold.
+"""Contract tests for the context-gather and context-hub-setup fold.
 
-The three skills folded into `research` (ADR-131 Amendment 2026-12-08). Their
-procedures live in `references/context-gather.md`,
-`references/context-optimizer.md`, and `references/context-hub-setup.md`, the
-optimizer references beside them, and the optimizer scripts in `scripts/`.
-These tests pin what a later edit can break without another gate noticing:
-the folded triggers in the `research` description, the Context procedures
-table, the gate exemption, the moved files in every rendered tree, the
-repointed script paths, and the retired skill trees.
+The two skills folded into `research` (ADR-131 Amendment 2026-12-08). Their
+procedures live in `references/context-gather.md` and
+`references/context-hub-setup.md`, with the gather's source strategy in
+`references/context-retrieval.md`. `context-optimizer` stays its own skill: its
+fold failed the RoutingEval. These tests pin what a later edit can break
+without another gate noticing: the folded triggers in the `research`
+description, the Context procedures table, the gate exemption, the moved files
+in every rendered tree, the retired skill trees, and the kept optimizer.
 """
 
 from __future__ import annotations
@@ -23,11 +23,13 @@ from tests.skills.fold_contract_support import frontmatter_description, read_tex
 if TYPE_CHECKING:
     from pathlib import Path
 
-# The description grew from 180 chars by at most 20 and stays at or under the
-# 200-char cap (fold brief, 2026-12-08).
+# The fold brief (2026-12-08) caps the description at 200 chars and at 20 chars
+# over main's 180.
 _DESCRIPTION_CAP = 200
+_MAIN_DESCRIPTION_CHARS = 180
+_MAX_GROWTH = 20
 _TEMPLATE = _ROOT / "templates" / "skills" / "research.SKILL.md.tmpl"
-_RETIRED = ("context-gather", "context-optimizer", "context-hub-setup")
+_RETIRED = ("context-gather", "context-hub-setup")
 _RENDERED_ROOTS = [
     _ROOT / ".claude" / "skills",
     _ROOT / "src" / "claude" / "skills",
@@ -41,21 +43,11 @@ _RETIRED_ROOTS = [
     *_RENDERED_ROOTS,
     _ROOT / ".agents" / "skills",
     _ROOT / "src" / "hermes" / "project-toolkit-knowledge" / "skills",
-    _ROOT / "src" / "hermes" / "project-toolkit-authoring" / "skills",
 ]
 _MOVED_FILES = (
     "references/context-gather.md",
-    "references/context-optimizer.md",
     "references/context-hub-setup.md",
     "references/context-retrieval.md",
-    "references/model-context-doctrine.md",
-    "references/rule-audit-procedure.md",
-    "scripts/analyze_skill_placement.py",
-    "scripts/compress_markdown_content.py",
-    "scripts/distill_artifact.py",
-    "scripts/extract_and_index.py",
-    "scripts/path_validation.py",
-    "scripts/test_skill_passive_compliance.py",
 )
 
 
@@ -66,14 +58,12 @@ def test_description_carries_the_folded_triggers() -> None:
         "`gather context`",
         "`set up context hub`",
         "Context7",
-        "skill placement",
-        "compress markdown",
     ):
         _verify(phrase in description, f"research description lost {phrase!r}: {description!r}")
     for name in _RETIRED:
         _verify(name not in description, f"research description names retired {name}")
     _verify(
-        len(description) <= _DESCRIPTION_CAP,
+        len(description) <= min(_DESCRIPTION_CAP, _MAIN_DESCRIPTION_CHARS + _MAX_GROWTH),
         f"description is {len(description)} chars, cap {_DESCRIPTION_CAP}",
     )
 
@@ -85,8 +75,6 @@ def test_context_procedures_table_routes_each_trigger_to_its_reference() -> None
     for trigger, reference in (
         ("`gather context before planning`", "references/context-gather.md"),
         ("`set up context hub`", "references/context-hub-setup.md"),
-        ("`analyze skill placement`", "references/context-optimizer.md"),
-        ("`audit always-on rules`", "references/context-optimizer.md"),
     ):
         row = next((line for line in section.splitlines() if trigger in line), "")
         _verify(reference in row, f"{trigger} row does not point at {reference}: {row!r}")
@@ -128,12 +116,15 @@ def test_template_and_docs_page_are_absent(name: str) -> None:
         _verify(not path.exists(), f"{path.relative_to(_ROOT)} still exists")
 
 
-def test_optimizer_reference_runs_the_moved_script_path() -> None:
-    reference = read_text(
-        _ROOT / "src" / "claude" / "skills" / "research" / "references" / "context-optimizer.md"
-    )
-    _verify("skills/research/scripts/" in reference, "script path not repointed")
-    _verify("skills/context-optimizer/" not in reference, "reference runs the retired path")
+def test_context_optimizer_stays_a_separate_skill() -> None:
+    template = _ROOT / "templates" / "skills" / "context-optimizer.SKILL.md.tmpl"
+    description = frontmatter_description(read_text(template))
+    _verify("gathering (use research)" in description, f"gathering pointer: {description!r}")
+    for root in _RENDERED_ROOTS[:-1]:
+        path = root / "context-optimizer" / "SKILL.md"
+        _verify(path.is_file(), f"missing {path.relative_to(_ROOT)}")
+    research = read_text(_TEMPLATE)
+    _verify("references/context-optimizer.md" not in research, "research still routes optimizer")
 
 
 def test_folded_references_carry_no_frontmatter() -> None:

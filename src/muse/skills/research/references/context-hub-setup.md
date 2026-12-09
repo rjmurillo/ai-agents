@@ -1,6 +1,6 @@
 # Context Hub Setup
 
-Folded into the `research` skill from the former `context-hub-setup` skill (ADR-131 Amendment 2026-12-08). Commands below run from the `research` skill directory.
+Folded into the `research` skill as its context hub setup check (ADR-131 Amendment 2026-12-08). Commands below run from the `research` skill directory.
 
 Check the plugins the context procedures depend on, and report what is missing.
 

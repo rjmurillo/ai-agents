@@ -56,7 +56,7 @@ Every skill should have an Anti-Patterns section first.
 
 ## Context Optimization Relevance
 
-The 7-step protocol applies at the prompt level (every message), while project workflows apply it at the project level (issues, PRs). The context optimization procedure in `research` (`references/context-optimizer.md`) can use this framework to evaluate whether context placement decisions follow the clarify-gather-verify pattern.
+The 7-step protocol applies at the prompt level (every message), while project workflows apply it at the project level (issues, PRs). The context-optimizer skill can use this framework to evaluate whether context placement decisions follow the clarify-gather-verify pattern.
 
 | Vibe Engineering Step | Context Optimization Equivalent |
 |---|---|

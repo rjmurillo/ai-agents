@@ -1,7 +1,7 @@
 ---
 name: research
 version: 1.0.0
-description: "Use for `research this topic` (analysis, issue); `gather context` (memory, Context7, DeepWiki, web); `set up context hub`, Serena/Context7 MCP prerequisites; skill placement; compress markdown."
+description: "Use for `research this topic` (analysis, issue); `gather context` before planning (memory, Context7, DeepWiki, web); `set up context hub` (Serena, Context7 MCP prerequisites)."
 license: Apache-2.0
 metadata:
   capability:
@@ -48,10 +48,10 @@ the single user-invocable surface. The move gains a `references/` directory, so
 the three document skeletons and the degraded-mode rules now sit beside the
 workflow instead of inside it.
 
-Security note: the three Bash entries are scoped to script directories. The
+Security note: the two Bash entries are scoped to script directories. The
 github skill's scripts let this skill reach GitHub discourse without raw
 shell, and file an issue only when the user asked for one. The `ai-agents-external-claims` scripts run
-the claim gate's ledger validator, which reads local files only. This skill's own scripts directory holds the context optimization tools, which read and write local files only. Wildcards are Claude Code tool patterns, not shell globs; the
+the claim gate's ledger validator, which reads local files only. Wildcards are Claude Code tool patterns, not shell globs; the
 Bash tool executor must sanitize arguments to prevent command injection
 (CWE-78).
 
@@ -62,7 +62,7 @@ Bash tool executor must sanitize arguments to prevent command injection
 
 ## Context procedures
 
-Three context procedures folded into this skill (ADR-131 Amendment 2026-12-08).
+Two context procedures folded into this skill (ADR-131 Amendment 2026-12-08).
 Each one is a separate job. When a request matches one, read its reference and
 follow it in place of the research workflow. The Arguments check, the front
 gate, the claim gate, the five phases, the quality gates, and the budget below
@@ -73,21 +73,6 @@ step of Phase 1 of that workflow.
 |---|---|
 | `gather context before planning`, `what do we know about X`: collect memory, Context7, DeepWiki, and web context into a summary | [context-gather.md](references/context-gather.md), with the source strategy in [context-retrieval.md](references/context-retrieval.md) |
 | `set up context hub`, `check my plugin prerequisites`: check Serena and Context7, list missing parts with install commands | [context-hub-setup.md](references/context-hub-setup.md) |
-| `analyze skill placement`, `compress markdown`, `optimize context`, `extract and index`, `audit always-on rules` | [context-optimizer.md](references/context-optimizer.md), which runs the tools in the Scripts table |
-
-## Scripts
-
-The context optimizer tools in the Scripts table run only for the context
-optimization procedure. [context-optimizer.md](references/context-optimizer.md)
-gives the usage, flags, and exit codes of each one.
-
-| Script | Purpose |
-|---|---|
-| `analyze_skill_placement.py` | Classify content as Skill, Passive Context, or Hybrid |
-| `compress_markdown_content.py` | Compress markdown to cut context overhead |
-| `extract_and_index.py` | Split markdown into detail files with a compact index |
-| `distill_artifact.py` | Distill a large log or diff once into a digest |
-| `test_skill_passive_compliance.py` | Check skills and passive context for compliance |
 
 ## Arguments
 
@@ -301,5 +286,4 @@ the stop conditions. Every rule there degrades the run rather than halting it.
 
 - `spec` for the front gate when a consumer exists but no spec captures the work
 - `memory` for retrieving incorporated knowledge
-- `skillforge` for structural skill edits; placement and compression stay here
 - `ai-agents-external-claims` for the claim gate's verification and ledger

@@ -39,7 +39,7 @@ The changes demonstrate clean architectural patterns:
 
 ### Design Quality: [PASS]
 
-**File**: `.claude/skills/research/scripts/path_validation.py`
+**File**: `.claude/skills/context-optimizer/scripts/path_validation.py`
 
 **Pattern**: Extract reusable security logic into shared module
 
@@ -150,7 +150,7 @@ test_skill_passive_compliance.py ─┘
 
 ### Design Quality: [PASS]
 
-**File**: `.claude/skills/research/scripts/compress_markdown_content.py`
+**File**: `.claude/skills/context-optimizer/scripts/compress_markdown_content.py`
 
 **Pattern**: Extract helper functions for testability and separation of concerns
 
@@ -658,7 +658,7 @@ None. All changes are ready to merge.
 ### Long-Term (Architectural)
 
 1. **Evaluate extracting path_validation to shared utilities**:
-   Current: `.claude/skills/research/scripts/path_validation.py`
+   Current: `.claude/skills/context-optimizer/scripts/path_validation.py`
    Potential: `scripts/utils/path_validation.py` (repo-wide reuse)
 
    Benefit: Other skills could use same CWE-22 protection.

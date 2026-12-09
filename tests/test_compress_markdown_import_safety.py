@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 _SCRIPTS_DIR = (
-    Path(__file__).resolve().parent.parent / ".claude" / "skills" / "research" / "scripts"
+    Path(__file__).resolve().parent.parent / ".claude" / "skills" / "context-optimizer" / "scripts"
 )
 sys.path.insert(0, str(_SCRIPTS_DIR))
 

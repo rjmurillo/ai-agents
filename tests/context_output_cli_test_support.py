@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(
     0,
-    str(Path(__file__).parent.parent / ".claude" / "skills" / "research" / "scripts"),
+    str(Path(__file__).parent.parent / ".claude" / "skills" / "context-optimizer" / "scripts"),
 )
 
 import context_output_cli as cli
