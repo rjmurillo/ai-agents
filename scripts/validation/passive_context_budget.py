@@ -228,7 +228,8 @@ def main(argv: list[str] | None = None) -> int:
             print()
             print("Action Required:")
             print(
-                "  1. Compress content using pipe-delimited format (see the research skill, references/context-optimizer.md)"
+                "  1. Compress content using pipe-delimited format "
+                "(see the research skill, references/context-optimizer.md)"
             )
             print("  2. Move detailed content to skills or @-imported references")
             print("  3. Use --budget PATH:TOKENS to adjust if the default is too restrictive")

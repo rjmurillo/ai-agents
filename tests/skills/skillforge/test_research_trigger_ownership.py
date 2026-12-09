@@ -79,10 +79,10 @@ def test_research_body_lists_every_context_trigger(
     _skillforge_path: str, research_path: str
 ) -> None:
     """The Context procedures table keeps all five triggers routable."""
-    body = _text(research_path).split("## Context procedures", 1)
-    assert len(body) == 2, f"{research_path} has no Context procedures section"
+    _, heading, section = _text(research_path).partition("## Context procedures")
+    assert heading, f"{research_path} has no Context procedures section"
     for trigger in CONTEXT_OPTIMIZER_TRIGGERS:
-        assert f"`{trigger}`" in body[1], f"{research_path} body lost {trigger!r}"
+        assert f"`{trigger}`" in section, f"{research_path} body lost {trigger!r}"
 
 
 @pytest.mark.parametrize(("skillforge_path", "_research_path"), SKILL_PAIR_COPIES)

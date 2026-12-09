@@ -42,7 +42,7 @@ workflow instead of inside it.
 Security note: the three Bash entries are scoped to script directories. The
 github skill's scripts let this skill reach GitHub discourse without raw
 shell, and file an issue only when the user asked for one. The `ai-agents-external-claims` scripts run
-the claim gate's ledger validator, which reads local files only. This skill's own `scripts/` hold the context optimization tools, which read and write local files only. Wildcards are Claude Code tool patterns, not shell globs; the
+the claim gate's ledger validator, which reads local files only. This skill's own scripts directory holds the context optimization tools, which read and write local files only. Wildcards are Claude Code tool patterns, not shell globs; the
 Bash tool executor must sanitize arguments to prevent command injection
 (CWE-78).
 
@@ -64,11 +64,11 @@ step of Phase 1 of that workflow.
 |---|---|
 | `gather context before planning`, `what do we know about X`: collect memory, Context7, DeepWiki, and web context into a summary | [context-gather.md](references/context-gather.md), with the source strategy in [context-retrieval.md](references/context-retrieval.md) |
 | `set up context hub`, `check my plugin prerequisites`: check Serena and Context7, list missing parts with install commands | [context-hub-setup.md](references/context-hub-setup.md) |
-| `analyze skill placement`, `compress markdown`, `optimize context`, `extract and index`, `audit always-on rules` | [context-optimizer.md](references/context-optimizer.md), which runs the tools in `scripts/` |
+| `analyze skill placement`, `compress markdown`, `optimize context`, `extract and index`, `audit always-on rules` | [context-optimizer.md](references/context-optimizer.md), which runs the tools in the Scripts table |
 
 ## Scripts
 
-The context optimizer tools in `scripts/` run only for the context
+The context optimizer tools in the Scripts table run only for the context
 optimization procedure. [context-optimizer.md](references/context-optimizer.md)
 gives the usage, flags, and exit codes of each one.
 

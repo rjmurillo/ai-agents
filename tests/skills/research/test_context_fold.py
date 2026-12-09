@@ -13,31 +13,16 @@ repointed script paths, and the retired skill trees.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from tests.require_support import require
+from tests.require_support import require as _verify
+from tests.skills.fold_contract_support import REPO_ROOT as _ROOT
 from tests.skills.fold_contract_support import frontmatter_description, read_text
 
-# Any value a test checks.
-_Value = Any
-
-
-def _verify(condition: _Value, message: str = "requirement failed") -> None:
-    """Fail the test with message unless condition is truthy.
-
-    Args:
-        condition: The value that must be truthy.
-        message: The failure text.
-    """
-    require(condition, message)
-
-
-_ROOT = Path(__file__).resolve().parents[3]
+# The description grew from 180 chars by at most 20 and stays at or under the
+# 200-char cap (fold brief, 2026-12-08).
 _DESCRIPTION_CAP = 200
-# The description grew from 180 chars by at most 20 (fold brief, 2026-12-08).
-_DESCRIPTION_MAX = 200
 _TEMPLATE = _ROOT / "templates" / "skills" / "research.SKILL.md.tmpl"
 _RETIRED = ("context-gather", "context-optimizer", "context-hub-setup")
 _RENDERED_ROOTS = [
@@ -85,7 +70,7 @@ def test_description_carries_the_folded_triggers() -> None:
     for name in _RETIRED:
         _verify(name not in description, f"research description names retired {name}")
     _verify(
-        len(description) <= min(_DESCRIPTION_CAP, _DESCRIPTION_MAX),
+        len(description) <= _DESCRIPTION_CAP,
         f"description is {len(description)} chars, cap {_DESCRIPTION_CAP}",
     )
 
