@@ -35,8 +35,9 @@ Read .serena/memories/github/github-observations.md
 
 When the selected project corpus uses Serena:
 
-> Serena write rule: follow the linked-worktree rule in
-> `diagnosis-and-actions.md` (memory protocol) before any Serena memory write.
+> The call below writes to the checkout active at server start. From a linked
+> worktree, or if unsure, skip it: edit `.serena/memories/` here instead, or
+> hand the observation back to the parent (`universal.md` MUST NOT 11).
 
 ```text
 mcp__serena__read_memory(memory_file_name="github/github-observations")

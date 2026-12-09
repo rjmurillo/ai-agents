@@ -1,6 +1,6 @@
 # Checkpoint: save a recovery point
 
-Folded into `retrospective` from the former `checkpoint` skill (ADR-131,
+Folded into `retrospective` from the former checkpoint skill (ADR-131,
 Amendment 2026-12-08). A checkpoint is a mid-session save, not a
 retrospective: it writes a snapshot and does no analysis. Run it only when a
 user asks for a checkpoint; never route to it automatically, because it writes

@@ -1,6 +1,6 @@
 # Reflect: capture one lesson
 
-Folded into `retrospective` from the former `reflect` skill (ADR-131,
+Folded into `retrospective` from the former reflect skill (ADR-131,
 Amendment 2026-12-08). Use this mode for a single correction, praise, or edge
 case. Use the full `retrospective` workflow for a session or incident.
 

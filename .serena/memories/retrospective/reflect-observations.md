@@ -5,7 +5,7 @@
 
 ## Purpose
 
-This memory captures learnings from using the `reflect` skill across sessions.
+This memory captures learnings from using reflect mode of the `retrospective` skill (formerly the reflect skill) across sessions.
 
 ## Constraints (HIGH confidence)
 
