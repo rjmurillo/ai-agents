@@ -142,6 +142,8 @@ Read the page by hand for three more signs that lint does not find:
 [chatbot residue](references/prose-patterns.md#chatbot-residue),
 [sentence rhythm](references/prose-patterns.md#sentence-rhythm), and
 [clusters](references/prose-patterns.md#clusters). Rate residue `fix`.
+Report flat rhythm as one `polish` row whose range covers the whole section,
+with one replacement for that range.
 Report a section with three or more distinct signs as one `fix` row for its
 line range, with sign density as the rule, even when each claim is true. Rate one or two isolated signs `polish`.
 

@@ -32,7 +32,11 @@ def _slug(heading: str) -> str:
 
 
 def test_skill_anchors_into_prose_patterns_resolve() -> None:
-    anchors = set(re.findall(r"references/prose-patterns\.md#([a-z0-9-]+)", TEMPLATE.read_text()))
+    anchors = set(
+        re.findall(
+            r"references/prose-patterns\.md#([a-z0-9-]+)", TEMPLATE.read_text(encoding="utf-8")
+        )
+    )
     headings = re.findall(r"^## (.+)$", PATTERNS.read_text(encoding="utf-8"), flags=re.M)
     slugs = {_slug(h) for h in headings}
     assert {"ai-vocabulary", "chatbot-residue", "sentence-rhythm", "clusters"} <= slugs
