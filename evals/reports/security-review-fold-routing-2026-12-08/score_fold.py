@@ -47,6 +47,9 @@ for pool, folder in (
     ("D fresh held-out 3", R / "held-out-3"),
 ):
     rs = rows(folder)
+    if not rs:
+        print(f"== {pool}: no rows in this round")
+        continue
     errs = sum(1 for r in rs if r.get("error"))
     served_bad = sum(1 for r in rs if r.get("served") != [r["model"]])
     print(f"== {pool}: rows {len(rs)} errors {errs} served-mismatch {served_bad}")

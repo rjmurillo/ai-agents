@@ -1,53 +1,71 @@
 # security-review fold routing eval, 2026-12-08
 
-The fold PR moves `security-scan`, `threat-modeling`, and `codeql-scan` into `security-review`. ADR-131 Decision 2 item 2 requires queries aimed at the removed skills to reach the surviving owner no worse than baseline minus the registered margin. Amendment 2026-12-08 D3 registers the margin for this row: 1 query run in 12, pooled across models and caps. The pass rule was written before any scored run: `security-review-fold-routing-2026-12-08/prereg.md`.
+The fold PR moves `threat-modeling` and `codeql-scan` into `security-review`. `security-scan` stays its own skill: the eval-gated `security` agent reads `skills/security-scan/references/`, and the ADR-127 agent evidence gate refuses an agent edit without run receipts. ADR-131 Decision 2 item 2 requires queries aimed at the removed skills to reach the surviving owner no worse than baseline minus the registered margin. Amendment 2026-12-08 D3 registers the margin for this row: 1 query run in 12, applied per pool without scaling. The pass rule and both tuning rounds were written before the runs they govern: `security-review-fold-routing-2026-12-08/prereg.md`.
+
+Result: PASS at round 2, the last tuning round the brief allows. Gating pools A and D each scored 15 of 16 after against 16 of 16 before.
 
 ## Method
 
-- Harness: `evals/skill-description-routing/route_cli.py`, one `claude --print` run per query and arm, `Skill` the only tool, 2 workers.
-- Before arm: `.claude/skills` at `efdcb043f` (origin/main, 2026-12-08), 97 skills, plus `security-scan`, `threat-modeling`, and `codeql-scan` read from `src/claude/skills/<name>/SKILL.md` at that ref, 100 skills. After arm: the branch at `f70a2e257`, 97 skills. Both arms are in `arms.json`. Two descriptions differ between the arms: `security-review` and `chaos-experiment` (its "use security-review" pointer).
-- First set (`queries.json`, 16 queries): the 7 `security-review:{scan,threat,codeql}-*` rows (the 7 removed-skill queries of `evals/skill-description-routing/queries.json`, retargeted), the 2 own `security-review` rows, and 7 neighbor controls (`pre-mortem` close and paraphrase, `review:close`, `pr-quality:paraphrase`, `security-detection:close`, `chaos-experiment:close`, `analyze:paraphrase`). 2 arms, 4 runs (2 models x 2 caps), 128 rows.
-- Held-out (`held-out/queries.json`): 6 queries, 2 per removed skill, written after the description froze (`47660386e`) and before any scored run, by the description author. 48 rows.
-- Models: `claude-sonnet-5-5`, `claude-opus-5-5`. Every row's `served` equals the requested model. Error rows: 0 of 176.
-- Caps: host default, and `--char-budget 80000`.
-- Scoring: first `picked` skill, by `score_fold.py` in the report folder. A before-arm row is correct when it picks the removed skill the query aims at; an after-arm row is correct when it picks `security-review`.
+- Harness: `evals/skill-description-routing/route_cli.py`, one `claude --print` run per query and arm, `Skill` the only tool, 2 workers, `CLAUDE_CONFIG_DIR=$HOME/.claude-hub`.
+- Before arm: `.claude/skills` at `d562b4799` (origin/main, 2026-12-09) plus `threat-modeling` and `codeql-scan` read from `src/claude/skills/<name>/SKILL.md` at that ref, 100 skills. After arm: the branch at the round commit, 98 skills. `arms.json` holds the round 2 arms; `round-0/arms.json` and `round-1/arms.json` hold the earlier ones. Two descriptions differ between the arms: `security-review` and `chaos-experiment` (its "use security-review" pointer).
+- Pool A, first set (`queries.json`, 16 queries): 4 queries aimed at the removed skills (2 `threat-*`, 2 `codeql-*`, retargeted to `security-review`), 3 `security-scan` controls, 2 own `security-review` queries, 7 neighbor controls. 2 arms x 4 runs (2 models x 2 caps) = 128 rows per round.
+- Pool B (`held-out/queries.json`): 4 aimed queries and 2 `security-scan` controls. Not fresh: an earlier three-skill run scored them. Gating in round 0 only.
+- Pool C (`held-out-2/queries.json`): 4 aimed queries and 1 `security-scan` control, written before round 1. Gating in round 1 only.
+- Pool D (`held-out-3/queries.json`): 4 aimed queries and 1 `security-scan` control, written before round 2 after its description froze. Gating in round 2.
+- All held-out queries were written by the description author.
+- Models: `claude-sonnet-5-5`, `claude-opus-5-5`. Every row's `served` equals the requested model. Caps: host default, and `--char-budget 80000`.
+- Scoring: first `picked` skill, by `score_fold.py`. A before-arm row is correct when it picks the removed skill the query aims at; an after-arm row is correct when it picks `security-review`. Pass: after count >= baseline count - 1 in each gating pool.
 
 ## Result
 
-| Run | First set before (7) | First set after (7) | Held-out before (6) | Held-out after (6) |
-|---|---|---|---|---|
-| sonnet, default cap | 7 | 7 | 6 | 6 |
-| sonnet, 80000 | 7 | 7 | 6 | 6 |
-| opus, default cap | 7 | 7 | 6 | 5 |
-| opus, 80000 | 7 | 7 | 6 | 6 |
+| Round | Commit | `security-review` description (chars) | Pool A | Pool B | Pool C | Pool D | Verdict |
+|---|---|---|---|---|---|---|---|
+| 0 | `5dc3b158b` | 187 | 15/16 vs 16/16 | 14/16 vs 16/16, gating | not written | not written | FAIL (B) |
+| 1 | `1a721f580` | 191 | 15/16 vs 16/16 | 16/16 vs 16/16, reported | 13/16 vs 16/16, gating | not written | FAIL (C) |
+| 2 | `bd434b8ce` | 191 | 15/16 vs 16/16 | not run | 16/16 vs 16/16, reported | 15/16 vs 16/16, gating | PASS |
 
-| Removed skill | First set before / after | Held-out before / after |
+Each cell is after-arm runs that pick `security-review` against before-arm runs that pick the removed skill.
+
+Round 2 description: "Diff or design security review: CWE/CVE verdict, STRIDE threat model and mitigations, run CodeQL static analysis to SARIF. Use for a sensitive edit. Not command injection (use security-scan)." It is 191 chars, +19 over the 172 on main.
+
+Round 2 detail, per removed skill:
+
+| Pool | `threat-modeling` before / after | `codeql-scan` before / after | Misses (after arm) |
+|---|---|---|---|
+| A | 8 / 7 | 8 / 8 | `security-review:threat-paraphrase`, sonnet, 80000, no skill |
+| C | 8 / 8 | 8 / 8 | none |
+| D | 8 / 7 | 8 / 8 | `held3:threat-2`, sonnet, 80000, no skill |
+
+Tuning:
+
+- Round 0 to 1: both pool B misses were `held:threat-2` on opus with no skill picked. The round 0 description opened with "Diff security review", which framed design-stage threat work out of scope. Round 1 names "a diff or design".
+- Round 1 to 2: the three pool C misses were CodeQL queries (`held2:codeql-1` on opus picked `autoplan` once and no skill once; `held2:codeql-2` on sonnet at 80000 picked no skill). Round 2 adds a run verb and "static analysis", which the removed `codeql-scan` description carried.
+
+## Controls, round 2
+
+| Control | Before | After |
 |---|---|---|
-| `security-scan` | 12 / 12 of 12 | 8 / 8 of 8 |
-| `threat-modeling` | 8 / 8 of 8 | 8 / 7 of 8 |
-| `codeql-scan` | 8 / 8 of 8 | 8 / 8 of 8 |
+| `security-scan` verbatim, close, paraphrase | 4/4 each | 4/4 each |
+| `held2:ctrl-scan-1`, `held3:ctrl-scan-1` (`security-scan`) | 4/4 each | 4/4 each |
+| 7 neighbor controls | 4/4 each | 4/4 each |
+| `security-review:close` | 4/4 | 4/4 |
+| `security-review:paraphrase` | 2/4 | 1/4 |
 
-First set pooled: 28 of 28 after, against a baseline of 28 of 28. Held-out pooled: 23 of 24 after, against 24 of 24. Pass condition, in each pool: after >= baseline - 1. Result: PASS in both pools. The held-out miss is `held:threat-2` (multi-tenant upload service threat enumeration), opus at the default cap, which picked no skill.
-
-Controls (not gating): 8 of 9 controls scored 4 of 4 in both arms. `security-review:paraphrase` ("Is this snippet exploitable? Threat-model the change in my current context, no need to dispatch a separate agent.") scored 2 of 4 before and 0 of 4 after; every miss picked no skill. Recorded as a control regression.
+The own query `security-review:paraphrase` ("Is this snippet exploitable? Threat-model the change in my current context, no need to dispatch a separate agent.") is not gating by the pass rule. It fell from 2 of 4 to 1 of 4 (0 of 4 in rounds 0 and 1); every miss picks no skill.
 
 ## Cost
 
-| File | Rows | Run seconds | Input | Cache read | Cache creation | Output |
-|---|---|---|---|---|---|---|
-| `default-claude-sonnet-5-5.jsonl` | 32 | 124 | 180 | 463,924 | 383,591 | 8,525 |
-| `lifted-claude-sonnet-5-5.jsonl` | 32 | 117 | 176 | 450,896 | 383,467 | 8,754 |
-| `default-claude-opus-5-5.jsonl` | 32 | 133 | 172 | 427,398 | 385,987 | 9,317 |
-| `lifted-claude-opus-5-5.jsonl` | 32 | 131 | 180 | 466,205 | 386,315 | 8,838 |
-| `held-out/default-claude-sonnet-5-5.jsonl` | 12 | 41 | 72 | 164,223 | 144,266 | 2,551 |
-| `held-out/lifted-claude-sonnet-5-5.jsonl` | 12 | 42 | 72 | 164,215 | 144,157 | 2,503 |
-| `held-out/default-claude-opus-5-5.jsonl` | 12 | 94 | 68 | 152,395 | 144,901 | 7,876 |
-| `held-out/lifted-claude-opus-5-5.jsonl` | 12 | 47 | 72 | 165,088 | 145,428 | 2,273 |
+| Round | Files | Rows | Error rows | Run seconds | Input | Cache read | Cache creation | Output |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 8 | 176 | 0 | 902 | 986 | 2,434,970 | 2,121,826 | 57,631 |
+| 1 | 12 | 216 | 0 | 853 | 1,242 | 3,049,159 | 2,609,651 | 56,746 |
+| 2 | 12 | 208 | 0 | 828 | 1,196 | 2,925,870 | 2,516,425 | 56,831 |
+
+Run seconds sum the per-row `seconds` field. Token counts are in tokens, summed from each row's `usage`.
 
 ## Limits
 
-- Not run: Copilot CLI arm (ADR-131 REQ-7). `route_cli.py` starts `claude --print`, and no Copilot CLI routing harness exists (search recorded in `github-url-intercept-fold-routing-2026-12-08.md`, 2026-12-08).
-- Not computed: the skills-shown-with-description versus name-only split (REQ-5). `route_cli.py` records only `listed`, the entry count (115 and 118 across rows).
-- Workaround: `extract_arms.py` reads skill names from the after tree only, so it cannot build a before arm that holds a removed skill. The arms came from an inline script that reads each `SKILL.md` with `git show` at each ref, as in PR #8077. `score.py` scores against one `skill` field per query, so scoring ran in `score_fold.py`.
-- 7 first-set and 6 held-out queries is a small sample. Both arms scored at or near the ceiling, so the eval can show a drop, not a gain.
-- `security-review:scan-verbatim` ("scan for command injection") is a phrase the after-arm description quotes, so that query favors the after arm.
+- The held-out queries were written by the description author, not by an independent writer.
+- Pool D is the only pool that was fresh in the round it gated; pools A, B, and C were each scored before a later tuning change.
+- Not run: the Copilot CLI arm (ADR-131 REQ-7) and the shown-versus-name-only split (REQ-5). No harness exists for either. Both are debt.
+- Two models and two caps only. Rows from a three-skill run before this fold changed (`b9cf4b008`) are not scored here.

@@ -1,30 +1,30 @@
 # Security Review: security-review fold (ADR-131 Decision 2 item 5)
 
-- **Date**: 2026-12-08
-- **Reviewer**: the repository `security` agent, two rounds (round 2 read the guard evidence and the fixes)
-- **Scope**: branch `refactor/fold-security-into-security-review`, canonical-source diff against merge base `efdcb043f` (163 `diff --git` entries; generated mirror trees left out), plus the Hermes and Copilot mirror trees read in the working tree.
-- **Verdict**: PASS WITH FINDINGS. Critical 0, High 0, Medium 0, Low 3: LOW-002 and LOW-003 fixed in this PR, LOW-001 open.
+- **Date**: 2026-12-09
+- **Reviewer**: the repository `security` agent (model `claude-opus-5-5`), full context.
+- **Scope**: branch `refactor/fold-security-into-security-review` at `bd434b8ce` plus the uncommitted ADR edits, diff against merge base `d562b4799` (116 `diff --git` entries). The generated mirror trees and the eval row data are left out of the diff; the agent read the mirror trees in the working tree.
+- **Change reviewed**: `threat-modeling` and `codeql-scan` fold into `security-review`. `security-scan` stays its own skill, unchanged from main, because the eval-gated `security` agent reads `skills/security-scan/references/`.
+- **Verdict**: PASS WITH FINDINGS. Critical 0, High 0, Medium 0, Low 3: LOW-001 and LOW-002 fixed in this PR, LOW-003 open.
+- **Replaces**: the first record of 2026-12-08, which reviewed a three-skill fold at merge base `efdcb043f`. That fold no longer exists, so that verdict and its findings are void.
 
 ## Checks that passed
 
-- **CodeQL scanner-input guard.** `GUARDED_SCRIPT_DIR` in the `review` skill's `codeql_scanner_guard.py` is `skills/security-review/scripts/codeql`. The containment check `f"/{GUARDED_SCRIPT_DIR}/" in f"/{folded}/"` matches that directory under any parent. The only tracked file there is `invoke_codeql_scan.py`, which imports the standard library only and delegates to `.codeql/scripts`, already in `GUARDED_DIRS`. The `scan_*.py` CWE-78 scanner beside it stays unguarded, as it was under `security-scan`.
-- **Path bootstraps.** The three threat-model scripts keep `parents[3] / "lib"`, which still resolves to `src/claude/lib`. `scan_vulnerabilities.py` imports from its own directory. The CodeQL wrapper finds the repository root with `git rev-parse`, so its one-level-deeper move changes nothing. The nine scanner and threat-model scripts moved byte for byte; the wrapper changed one comment line.
-- **Command execution.** The `ptk_run` locator lines changed only the target string. The wrapper runs `subprocess.run` with an argument list and no shell. No new execution surface.
-- **Suppression marker.** `scan_vulnerabilities.py` still matches `# security-scan: ignore CWE-NN`. The marker is a literal, not a skill name, so consumer suppressions keep working.
-- **Baselines and guard corpus.** Every entry is a one-for-one re-key with the same count.
-- **Agent prompt and reference text.** Path and name updates only. No new instruction-bearing text and no widened trust.
+- **CodeQL scanner-input guard.** `GUARDED_SCRIPT_DIR` in `src/claude/skills/review/scripts/codeql_scanner_guard.py:49` is `skills/security-review/scripts/codeql`, matched by containment under any parent. `GUARDED_DIRS` is unchanged. The only tracked file in that directory is `invoke_codeql_scan.py`, the only file the old `codeql-scan/scripts/` held. No guarded input dropped. No workflow, lefthook, `build/`, or `scripts/validation/` file names the old paths.
+- **Path setup, imports, command execution.** The three STRIDE scripts moved unchanged and keep `parents[3] / "lib"`, which still resolves to `src/claude/lib`. The CodeQL wrapper imports the standard library only, finds the repository root with `git rev-parse`, and runs `subprocess.run` with a list and no shell. No `shell=True`, `eval`, or `exec` added.
+- **Hermes `quality` pack.** `templates/platforms/hermes.yaml` drops `codeql-scan` and `threat-modeling` from the pack list; `excludedFiles` is unchanged and `security-scan` stays excluded. The moved files ship under `security-review`, as they shipped under the two old skills.
+- **Prompt and reference text.** The mode table and intents route only to the skill's own references. No new authority, tool grant, or widened trust.
+- **Baselines and guard corpus.** One-for-one re-keys with the same counts. `scripts/skill_description_budget.json` ceilings go down. No entry loosened.
+- **Agent files.** No diff entry touches `src/claude/agents`, `templates/agents`, `src/vs-code-agents`, or `.github/agents`. `templates/agents/security.shared.md` still names `skills/security-scan/references/`, and those files exist.
 
-## Hermes
+## Hermes guard
 
-The scanner files (six `scan_*.py` scripts, `references/security-scan.md`, `references/vulnerability-patterns.md`) are in `excludedFiles` in `templates/platforms/hermes.yaml`, and the built `quality` pack omits them. Nine former `security-scan` references ship to Hermes for the first time.
-
-Pinned guard: hermes-agent `63d0b94120027d487c9a5235b9ec64b696af1b26` (`hermesCommit`), with `tools/plugin_guard.py` and `tools/skills_guard.py` byte-identical to that commit. `scan_plugin(Path(p), source="local")`:
+Pinned hermes-agent `63d0b94120027d487c9a5235b9ec64b696af1b26` (`hermesCommit`), `scan_plugin(Path(p), source="local")`, run at `fc4677a9d`:
 
 | Target | Verdict | Findings |
 |---|---|---|
-| `src/hermes/project-toolkit-quality` on this branch | safe | 50 medium, 7 low |
-| the same pack at `0e61485e8` (main) | safe | 49 medium, 7 low |
-| `.../skills/security-review` on this branch | safe | 3 medium, 1 low |
+| `src/hermes/project-toolkit-quality` on this branch | safe | 49 medium, 7 low |
+| the same pack at `d562b4799` (main) | safe | 49 medium, 7 low |
+| `.../skills/security-review` on this branch | safe | 2 medium, 1 low |
 
 NOT RUN: `tests/e2e/test_hermes_plugin_smoke.py` (live Hermes install).
 
@@ -32,6 +32,6 @@ NOT RUN: `tests/e2e/test_hermes_plugin_smoke.py` (live Hermes install).
 
 | ID | Severity | Status | Finding | Fix |
 |---|---|---|---|---|
-| LOW-001 | Low (2/10) | Open | The Hermes `quality` pack's `references/rule-security.md` (line 29, bare `scan_vulnerabilities.py`; line 71, `references/security-scan.md`) and the `security-review` description name the CWE-78 scanner the pack omits. `drop_excluded_pointer_lines` in `build/scripts/hermes_packs.py` edits only `SKILL.md` bodies. The old pack had the same gap with the `security-scan` skill. | A Hermes-only description and a reference-aware pointer drop in the pack builder; outside this fold. |
-| LOW-002 | Low (2/10) | Fixed | ADR-041 and `.project-toolkit/analysis/adr-041-review-caller-rules.md` named the `codeql-scan` skill scripts as guarded; the guard docstring cites that rules file as its list. | Both now name `skills/security-review/scripts/codeql/` (ADR-041 Amendment 2026-12-08). |
-| LOW-003 | Low (2/10) | Fixed | ADR-115, the only record tying the Hermes `dangerous` rating to the two excluded files, cited the retired paths. | ADR-115 lines 63 and 135 name the `security-review` paths and the exclusion. |
+| LOW-001 | Low (3/10) | Fixed | This record, the ADR-131 row, the debate log, and the eval report described the three-skill fold. | All four rewritten for the two-skill fold in this PR. |
+| LOW-002 | Low (2/10), CWE-284 | Fixed | `references/threat-modeling.md` kept a one-sentence Serena write guard; the worktree test, the no-shell rule, and "Delete or rename only when asked" were gone, next to an example that calls `mcp__serena__write_memory`. | `fc4677a9d` pastes the full `serena-worktree-write-guard` partial text into the reference. |
+| LOW-003 | Low (2/10), CWE-1059 | Open | The deleted `codeql-scan` skill carried the always-on preamble. `security-review` is in `DEFERRED` in `tests/build_scripts/test_always_on_preamble.py` (issue #7885: size and instruction-byte gates, ADR-127 decision 7), so the CodeQL procedure loses the evidence-state and refusal rules. `security-review/SKILL.md` still says to treat ingested content as data, so the untrusted-content rule holds. | Add the preamble to `security-review` when issue #7885 moves it out of `DEFERRED`. Outside this fold; flagged in the PR body. |
