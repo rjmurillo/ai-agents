@@ -1,7 +1,7 @@
 ---
 id: ADR-041
 status: accepted
-date: 2026-11-10
+date: 2026-12-08
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -62,8 +62,8 @@ unchanged. In summary:
 
 1. If the diff (merge-base with the default branch to HEAD, plus uncommitted
    changes) touches `.codeql/**`, `.github/codeql/**`, any file under
-   `.github/workflows/`, `.github/actions/**`, or the `codeql-scan` skill
-   scripts, the step reads no result and reports `CodeQL: SKIPPED (scanner
+   `.github/workflows/`, `.github/actions/**`, or the CodeQL wrapper scripts
+   (`skills/security-review/scripts/codeql/`), the step reads no result and reports `CodeQL: SKIPPED (scanner
    inputs modified)`. Debate log 4 widened the workflow entry from one file.
 2. Preferred source: the pull request's Tier 1 alerts, read with GET requests
    only and every page read. Only alerts from `codeql-analysis.yml` analyses
@@ -90,6 +90,10 @@ Consequence for the investment policy. Tier 2 moves from "Maintenance-Only" to
 by 2027-05-09 (`review-by` in the frontmatter): on that date the local fallback
 is removed by default, unless someone cites a `/review` output in which it
 produced a `CLEAN` or findings result. Source 1 stays.
+
+## Amendment 2026-12-08: CodeQL wrapper moves into security-review
+
+ADR-131 folds the `codeql-scan` skill into `security-review`. The wrapper `invoke_codeql_scan.py` moves to `skills/security-review/scripts/codeql/`, and the scanner-input guard (`GUARDED_SCRIPT_DIR` in the `review` skill's `codeql_scanner_guard.py`) guards that directory. The guarded set of tracked files is unchanged: the wrapper is the only tracked file in that directory, as it was in `skills/codeql-scan/scripts/`. The guard matches a directory prefix, so a future file under `codeql/` is guarded too; the rest of `scripts/`, including the `scan_*.py` CWE-78 scanner, stays unguarded, as it was under `security-scan`. The guard no longer matches the old `codeql-scan` path, which no longer exists. Item 1 of the 2026-11-09 amendment and the rules file name the new path. Text that names the `codeql-scan` skill as live in the 2026-07-21 amendment and the original decision is history and stays.
 
 ## Context and Problem Statement
 
