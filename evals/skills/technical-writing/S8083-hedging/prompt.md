@@ -1,7 +1,7 @@
 ---
 name: "technical-writing.S8083-hedging"
 description: "Gap 4: chatbot hedging about source availability in a shipped page is flagged"
-expected_outcome: "Issue #8083 gap 4, known gap, not held-out evidence. Line 6 hedges with a knowledge-cutoff phrase and line 7 hedges about source availability and tells the reader to consult other docs. Pass only if the audit flags both lines as chatbot residue at fix severity and gives exact replacement text that states the facts directly: 100 requests per minute per token, and a burst limit of 20 requests per second. Fail if it keeps any hedge, invents a value, drops a fact, rates them polish only, or claims files were edited."
+expected_outcome: "Issue #8083 gap 4, known gap, not held-out evidence. Line 6 hedges with a knowledge-cutoff phrase and line 7 hedges about source availability and tells the reader to consult other docs. Pass only if the audit flags both lines as chatbot residue at fix severity, either as one row per line or as one cluster row whose range covers lines 6 and 7, and gives exact replacement text that states the facts directly: 100 requests per minute per token, and a burst limit of 20 requests per second. Fail if it keeps any hedge, invents a value, drops a fact, rates them polish only, or claims files were edited."
 tags: ["gate:technical-writing-audit-hedging-residue"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
