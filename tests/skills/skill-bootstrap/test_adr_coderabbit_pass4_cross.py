@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import adr_commits
 import adr_locate
@@ -14,6 +14,12 @@ import adr_reason
 import adr_shape
 import adr_write
 import pytest
+
+from tests.growth_meter import peak_bytes
+from tests.step_mutants import mutant_of
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 F3 = "`" * 3
 ORIGIN = "https://github.com/o/r"
@@ -102,6 +108,11 @@ def test_an_api_address_in_html_url_is_incomplete_without_an_origin() -> None:
     assert adr_commits.select_prs([row], dropped) == [] and dropped["pr_incomplete"] == 1
 
 
+# Clock kept: a compiled pattern called on one hostile line. No count sees it: the test runs the
+# pattern directly, so the meter counts 0 steps, and the cost is inside one regex call. Shipped it
+# takes 0.0 s of CPU. With the separator changed to take `&` with no blank before it, the match
+# ran past 4 s, where a 4 s alarm stopped it (2026-12-06). A loaded runner can fail this with
+# correct code.
 def test_an_ampersand_joined_url_list_before_prose_is_rejected_quickly() -> None:
     value = "https://a/b&" * 22 + " prose here"
 
@@ -183,6 +194,11 @@ def test_a_url_keeps_a_comma_that_starts_no_other_reference(line: str) -> None:
     assert adr_shape.FIXES_ONLY.match(line)
 
 
+# Clock kept: a compiled pattern called on one hostile line. No count sees it: the test runs the
+# pattern directly, so the meter counts 0 steps, and the cost is inside one regex call. Shipped it
+# takes 0.0 s of CPU on each input. With the URL class changed to `\S+`, so that a URL keeps every
+# comma, the `https://x,AB-1,` input ran past 4 s, where a 4 s alarm stopped it (2026-12-06). A
+# loaded runner can fail this with correct code.
 @pytest.mark.parametrize(
     "value",
     [
@@ -223,18 +239,55 @@ def test_a_github_merge_time_with_z_is_read_on_every_python() -> None:
     assert adr_commits._merged_day("2026-01-01T00:00:00Z") == "2026-01-01"
 
 
+# The footer pattern ends an issue list at 999 items, so a long list does not grow the regex stack
+# with the line. A clock cannot see that: with the repeat unbounded, the 1.2 million character
+# body took 0.17 to 0.22 s of CPU against 0.004 s as shipped (2026-12-06), under any bound that a
+# loaded runner allows. Peak memory sees it, and a loaded runner cannot change it: 2.4 MB as
+# shipped (2 bytes a character), 98 MB with the repeat unbounded (82 bytes a character).
+_FOOTER_BYTES_PER_CHAR = 10
+_FOOTER_BODY = "Body.\n\nBREAKING CHANGE: x\n\na " + "#b " * 400_000 + "!"
+
+
+def _assert_flat_memory(breaking_change: Callable[[str, str], bool]) -> None:
+    if breaking_change("feat: x", _FOOTER_BODY):
+        pytest.fail("the footer line is not a breaking change, so this check measures another path")
+
+    def run() -> None:
+        breaking_change("feat: x", _FOOTER_BODY)
+
+    peak = peak_bytes(run)
+    limit = _FOOTER_BYTES_PER_CHAR * len(_FOOTER_BODY)
+    assert peak <= limit, f"peak memory {peak} bytes for {len(_FOOTER_BODY)} characters"
+
+
 def test_a_long_issue_list_footer_line_costs_flat_memory() -> None:
-    body = "Body.\n\nBREAKING CHANGE: x\n\na " + "#b " * 400_000 + "!"
+    _assert_flat_memory(adr_reason.breaking_change)
 
-    start = time.process_time()
-    result = adr_reason.breaking_change("feat: x", body)
 
-    assert result is False and time.process_time() - start < 2.0
+def test_the_footer_memory_bound_fails_with_the_issue_list_unbounded() -> None:
+    """Negative control: the same check on the shipped module with the 999 item cap removed.
+
+    The mutant gives the same answer as the shipped function, so the check only sees its cost.
+    """
+    unbounded = mutant_of(
+        adr_reason,
+        "breaking_change",
+        r"(?:,?[ \t]+#[^\s#,]+){0,999}",
+        r"(?:,?[ \t]+#[^\s#,]+)*",
+    )
+
+    with pytest.raises(AssertionError, match="peak memory"):
+        _assert_flat_memory(unbounded)
 
 
 # Round 14 review findings
 
 
+# Clock kept: a compiled pattern called on one hostile line. No count sees it: the test runs the
+# pattern directly, so the meter counts 0 steps, and the cost is inside one regex call. Shipped it
+# takes 0.0 s of CPU. With the URL class changed to `\S+`, so that a URL keeps every comma, the
+# match ran past 4 s, where a 4 s alarm stopped it (2026-12-06). A loaded runner can fail this
+# with correct code.
 def test_a_comma_before_and_never_makes_fixes_only_backtrack() -> None:
     line = "fixes " + "https://x,and " * 200 + "prose"
 

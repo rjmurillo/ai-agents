@@ -35,6 +35,9 @@ def collect_with_code(args: list[str]) -> tuple[list[str], int, str]:
         "no:cacheprovider",
         "-o",
         "addopts=--import-mode=importlib",
+        # A collect-only run executes no test body, so assertion rewriting buys nothing, and
+        # rewriting every test module is most of a cold whole-tree collect (issue #8038).
+        "--assert=plain",
         "--collect-only",
         "-q",
         *args,

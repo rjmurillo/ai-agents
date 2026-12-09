@@ -97,7 +97,6 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -106,6 +105,9 @@ from typing import NoReturn, Protocol, TypeVar
 import pytest
 import tomllib
 import yaml
+
+from tests.require_support import require
+from tests.step_mutants import function_mutant_of
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # tests/e2e is not on sys.path under --import-mode=importlib (no __init__.py), so
@@ -2173,23 +2175,70 @@ def test_startup_probe_returns_none_when_the_cli_is_not_installed() -> None:
     assert _probe_cli_startup("no-such-cli-6000") is None
 
 
-@_posix_only
-def test_a_hung_cli_costs_one_probe_not_one_timeout_per_test(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+_HUNG_AT_STARTUP = "fakecli CLI did not answer `--version` within 1s."
+_PROBE_CACHE_LOOKUP = "    if cli in results:\n        if results[cli] is not None:"
+_NO_PROBE_CACHE = "    if False:\n        if results[cli] is not None:"
+
+
+def _assert_a_hung_cli_is_probed_once(
+    monkeypatch: pytest.MonkeyPatch,
+    gate: Callable[[str, dict[str, str | None]], None],
 ) -> None:
-    """Issue #6000: the first test fails naming the path, the rest skip at once."""
-    exe = _fake_cli(tmp_path, monkeypatch, "exec sleep 30")
+    """Gate four tests on a CLI that hangs and check the probe ran once.
+
+    The probe is a counting stand-in, so a count of its calls is the cost: a probe that runs
+    again costs one more startup timeout, and the check does not read a clock.
+    """
+    probed: list[str] = []
+
+    def hung_probe(cli: str) -> str | None:
+        probed.append(cli)
+        return _HUNG_AT_STARTUP
+
+    monkeypatch.setitem(gate.__globals__, "_probe_cli_startup", hung_probe)
     results: dict[str, str | None] = {}
+    outcomes: list[str] = []
+    for _ in range(4):
+        try:
+            gate("fakecli", results)
+        except (pytest.fail.Exception, pytest.skip.Exception) as outcome:
+            outcomes.append(f"{type(outcome).__name__}: {outcome}")
 
-    with pytest.raises(pytest.fail.Exception, match=re.escape(str(exe))):
-        _gate_on_startup_probe("fakecli", results)
-    started = time.monotonic()
-    for _ in range(3):
-        with pytest.raises(pytest.skip.Exception, match="hung at startup"):
-            _gate_on_startup_probe("fakecli", results)
-
-    assert time.monotonic() - started < 1
+    require(probed == ["fakecli"], f"the probe ran {len(probed)} times for 4 gated tests, wanted 1")
+    kinds = [outcome.split(":")[0] for outcome in outcomes]
+    require(kinds == ["Failed", "Skipped", "Skipped", "Skipped"], f"gate outcomes were {kinds}")
+    require(
+        _HUNG_AT_STARTUP in outcomes[0],
+        f"the first outcome did not carry the hang message: {outcomes[0]}",
+    )
+    require(
+        all("hung at startup" in outcome for outcome in outcomes[1:]),
+        f"a later outcome did not say 'hung at startup': {outcomes[1:]}",
+    )
     assert results["fakecli"] is not None
+
+
+def test_a_hung_cli_costs_one_probe_not_one_timeout_per_test(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #6000: the first test fails with the hang message, the rest skip at once."""
+    _assert_a_hung_cli_is_probed_once(monkeypatch, _gate_on_startup_probe)
+
+
+def test_the_one_probe_check_fails_when_the_gate_keeps_no_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Negative control: the same check on a gate that looks nothing up and probes every time."""
+    with pytest.raises(AssertionError, match="the probe ran 4 times"):
+        _assert_a_hung_cli_is_probed_once(
+            monkeypatch,
+            function_mutant_of(
+                sys.modules[__name__],
+                "_gate_on_startup_probe",
+                _PROBE_CACHE_LOOKUP,
+                _NO_PROBE_CACHE,
+            ),
+        )
 
 
 def test_a_healthy_cli_is_probed_once_per_session(monkeypatch: pytest.MonkeyPatch) -> None:

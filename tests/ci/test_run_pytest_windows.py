@@ -13,6 +13,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 import tomllib
@@ -31,6 +33,9 @@ _COLLECT_BASE = [
     "addopts=--import-mode=importlib",
     "-p",
     "no:cacheprovider",
+    # A collect-only run executes no test body, so assertion rewriting buys nothing, and
+    # rewriting every test module is most of a cold whole-tree collect (issue #8038).
+    "--assert=plain",
     "--collect-only",
     "-q",
     "--no-header",
@@ -70,6 +75,24 @@ def _collect(extra: list[str], timeout: float = _COLLECT_TIMEOUT_SECONDS) -> set
         timeout=timeout,
     )
     return {line.strip() for line in result.stdout.splitlines() if "::" in line}
+
+
+def test_the_gate_collects_without_assertion_rewriting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The command `_collect` runs skips assertion rewriting (issue #8038).
+
+    Measurements and cause are in the issue. The stub keeps this test from starting a
+    child process.
+    """
+    stub = Mock(return_value=SimpleNamespace(stdout="tests/test_a.py::test_one\n"))
+    monkeypatch.setattr(subprocess, "run", stub)
+
+    node_ids = _collect(["tests/test_a.py"])
+
+    command = stub.call_args.args[0]
+    if node_ids != {"tests/test_a.py::test_one"}:
+        pytest.fail(f"the stub result was not passed through: {node_ids!r}")
+    if "--assert=plain" not in command:
+        pytest.fail(f"--assert=plain is missing from {command!r}")
 
 
 def test_marked_files_returns_repo_relative_test_modules() -> None:

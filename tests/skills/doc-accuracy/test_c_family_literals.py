@@ -207,13 +207,21 @@ def test_readable_snippet_still_declares_its_types() -> None:
     assert "FakeWidget" not in declared
 
 
+# Clock kept: the time sits in one regex call, and a step count does not see it. At 40,000 repeats
+# of the line the shipped function counts 360,107 steps. A mutant with `\Z` removed from the block
+# comment pattern counts 360,070. Its output equals the shipped output at 1,000, 2,500 and 5,000
+# repeats, and peak memory does not separate them (mutant 307,066 bytes, shipped 368,481 at 5,000).
+# Shipped CPU is 0.016 s at 40,000. The mutant took 1.29 s at 10,000 repeats, 5.17 s at 20,000, and
+# ran past 8 s where an 8 s wall-clock alarm stopped it at 40,000 (2026-12-06), so the 2 s bound
+# below fails it. A loaded runner can fail this with correct code.
 def test_open_block_comments_strip_in_linear_time() -> None:
     code = "/* BlockNote */ " + '$"{/*\n' * 40000 + "Real.Go(); // TrailNote"
-    started = time.monotonic()
+    started = time.process_time()
 
     stripped = mod._strip_csharp_comments(code)
+    elapsed = time.process_time() - started
 
-    assert time.monotonic() - started < 2
+    assert elapsed < 2, f"{elapsed:.3f} s CPU, bound 2 s"
     assert "BlockNote" not in stripped
     assert stripped.count("/*") == 40000
     assert "Real.Go();" in stripped

@@ -29,6 +29,9 @@ from pathlib import Path
 
 import pytest
 
+from scripts.ci.count_ratchet import tracked_files
+from tests.ci.count_ratchet_git_harness import git_checked, init_repo
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 MAIN_GUARD = '__name__ == "__main__"'
@@ -72,11 +75,26 @@ def _import_as_script(script: Path, repo_root: Path) -> subprocess.CompletedProc
     )
 
 
-def _entry_points() -> list[Path]:
+def _entry_points(repo_root: Path = REPO_ROOT) -> list[Path]:
+    """List the tracked scripts of ``repo_root`` that carry a main guard.
+
+    The list comes from the git index. The anti-slop tests build
+    ``scripts/ci/anti_slop_rules/.venv`` in the checkout while a pytest split runs, so a
+    walk of the file tree listed its third-party files in a later collection and not in
+    an earlier one (issue #8060: 49 extra ``rich`` cases in ``test_pytest_split_pool.py``).
+
+    Returns:
+        The sorted paths of the tracked scripts that carry a main guard.
+    """
+    tracked = tracked_files(repo_root, ["scripts/*.py"])
+    if tracked is None:
+        pytest.fail("git could not list the tracked files under scripts/")
     return sorted(
         path
-        for path in SCRIPTS_DIR.rglob("*.py")
-        if path not in MODULE_ONLY_ENTRY_POINTS and MAIN_GUARD in path.read_text(encoding="utf-8")
+        for path in (repo_root / name for name in tracked)
+        if path.is_file()
+        and path not in MODULE_ONLY_ENTRY_POINTS
+        and MAIN_GUARD in path.read_text(encoding="utf-8")
     )
 
 
@@ -90,6 +108,30 @@ def test_the_scan_finds_entry_points() -> None:
 
     assert len(entry_points) >= 250
     assert SCRIPTS_DIR / "validation" / "pre_pr.py" in entry_points
+
+
+def test_the_scan_skips_a_python_file_git_does_not_track(tmp_path: Path) -> None:
+    """An ignored virtualenv under ``scripts/`` adds no entry point (issue #8060).
+
+    A tracked script in a subdirectory must still be found, and an untracked script
+    stays out, because the scan reads the index and not the file tree.
+    """
+    init_repo(tmp_path)
+    (tmp_path / ".gitignore").write_text(".venv/\n", encoding="utf-8")
+    guarded = f"if {MAIN_GUARD}:\n    pass\n"
+    tracked = tmp_path / "scripts" / "tracked.py"
+    nested = tmp_path / "scripts" / "ci" / "nested.py"
+    ignored = tmp_path / "scripts" / "tool" / ".venv" / "lib" / "site-packages" / "rich" / "tree.py"
+    stray = tmp_path / "scripts" / "stray.py"
+    for path in (tracked, nested, ignored, stray):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(guarded, encoding="utf-8")
+    git_checked(tmp_path, "add", ".gitignore", "scripts/tracked.py", "scripts/ci/nested.py")
+
+    found = _entry_points(tmp_path)
+
+    if found != [nested, tracked]:
+        pytest.fail(f"expected {[nested, tracked]}, found {found}")
 
 
 @pytest.mark.parametrize("script", _entry_points(), ids=_entry_point_ids())
