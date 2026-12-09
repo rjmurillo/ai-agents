@@ -168,7 +168,7 @@ Details:
 
 ### 6. Effect on the proposed ADR-115 amendment (issue #7591)
 
-ADR-115 line 31 states a proposed amendment of 2026-11-25 for issue #7591, "not in force". Issue #7591 is open at 2026-12-01 ("task(hermes): decide delivery pack capacity and Azure DevOps migration"). The proposed layout names an `azure-devops` pack at ADR-115 line 128. Lines 137, 138, 140, 207, and 209 also name it. The pack is not an accepted part of ADR-115. It ships in `templates/platforms/hermes.yaml:80-82` since #7628. #7628 added the `azure-devops` pack before the owner ruled on #7591; ADR-115 line 31 still states the four-pack table.
+ADR-115 line 31 states a proposed amendment of 2026-11-25 for issue #7591, "not in force". Issue #7591 is open at 2026-12-01 ("task(hermes): decide delivery pack capacity and Azure DevOps migration"). The proposed layout names an `azure-devops` pack at ADR-115 line 128. Lines 137, 138, 140, 207, and 209 also name it. The pack is not an accepted part of ADR-115. It ships in `templates/platforms/hermes.yaml:79-81` since #7628. #7628 added the `azure-devops` pack before the owner ruled on #7591; ADR-115 line 31 still states the four-pack table.
 
 In Amendment 2026-12-04, Azure DevOps, Decision 5 keeps both skills, so the `azure-devops` pack stays in `templates/platforms/hermes.yaml` and this record withdraws nothing from the #7591 proposal. Whether the pack is part of ADR-115 is the #7591 question, and the owner rules on it. This record does not amend accepted ADR-115, and it does not edit ADR-115. Hermes users who installed the pack take no step.
 
