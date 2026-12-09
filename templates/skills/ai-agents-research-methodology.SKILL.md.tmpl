@@ -59,7 +59,7 @@ invent a new review ritual; route into these:
 | Strategic build/buy/defer | `buy-vs-build-framework` (Quick tier: 1-2 hours) | Required gate for new capabilities, see Phase 3 |
 | "Why does this constraint exist" | `chestertons-fence` | Before proposing removal of anything settled |
 | Behavioral claim about a prompt or rule | Eval harness (ADR-057) | See Predict Numbers Before Running |
-| Prose claims in the write-up | `prose-self-check`, `doc-accuracy` | Before emitting the artifact |
+| Prose claims in the write-up | `technical-writing` (procedures: `references/prose-self-check.md`, `references/doc-accuracy.md`) | Before emitting the artifact |
 
 ## Predict Numbers Before Running
 
@@ -239,7 +239,7 @@ for templates and house style). Non-negotiables for research prose:
   `.agents/governance/FAILURE-MODES.md`; one round-cap PR paid 7 fix commits for
   paraphrases).
 - Include the prediction AND the measured number, even when they disagree.
-- Run `prose-self-check` before emitting.
+- Run `technical-writing` (procedure: `references/prose-self-check.md`) before emitting.
 
 ## Anti-Patterns
 

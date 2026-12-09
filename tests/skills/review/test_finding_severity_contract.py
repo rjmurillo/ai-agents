@@ -29,7 +29,7 @@ if _TESTS_SKILLS_DIR not in sys.path:
 from claude_skills_import import import_skill_script
 
 doc_accuracy = import_skill_script(
-    ".claude/skills/doc-accuracy/scripts/doc_accuracy.py",
+    ".claude/skills/test/scripts/doc_accuracy.py",
     module_name="severity_contract_doc_accuracy",
 )
 REVIEW = PROJECT_ROOT / ".claude" / "skills" / "review"

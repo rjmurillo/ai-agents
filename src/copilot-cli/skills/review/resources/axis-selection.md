@@ -94,7 +94,8 @@ contributes its axes.
 | `executable-code` | a source file in a supported language | `code-quality` | `code-qualities-assessment`, `taste-lints`, each only where its own scanner reads the file |
 | `toolkit-governance` | a file at least one golden-principle rule can fire on: `.sh` or `.bash` anywhere (GP-001), `SKILL.md` under `.claude/skills/` (GP-003), `.md` under `.claude/agents/` except `CLAUDE.md` (GP-004), or `.yml`/`.yaml` under `.github/workflows/` (GP-005, GP-006) | | `golden-principles` |
 
-`docs-and-instructions` routes to the `doc-accuracy` skill, which verifies
+`docs-and-instructions` routes to the `doc-accuracy` axis, which the
+`technical-writing` skill runs (`references/doc-accuracy.md`) to verify
 documentation claims against the code they describe. A docs-only change still
 runs far fewer axes than a code change: `spec-compliance`, the always-on
 `analyst`, and `doc-accuracy`, which is the "low-risk changes run fewer axes"

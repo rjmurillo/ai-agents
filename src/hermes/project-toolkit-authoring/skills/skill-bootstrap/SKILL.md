@@ -42,7 +42,7 @@ skill does nothing; only an explicit request starts a run.
 | Save a workflow you just finished as a skill | `skillify` |
 | Improve a skill against a scored eval set | `skillopt` |
 | Decide placement or compress a skill without an eval | `context-optimizer` |
-| Scaffold README or architecture templates | `codebase-documenter` |
+| Scaffold README or architecture templates | `technical-writing` (procedure: `references/codebase-documenter.md`) |
 | Refresh an existing library | This skill: run [drift](#maintenance-drift-loop) and Phase 2 diagnosis; pass verified improvements as `--update` |
 
 ## Prerequisites
