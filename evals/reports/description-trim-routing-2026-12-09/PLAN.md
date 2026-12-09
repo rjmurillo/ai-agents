@@ -17,8 +17,8 @@ The owner raised the target to 3,800 ListingChars, because three more folds save
 The run file is `evals/skill-description-routing/queries.json` at `d562b4799` (347 rows) followed by `heldout-queries.json` (295 rows), 642 rows in all:
 
 - 147 round 1 held-out rows (`kind: heldout`). They are first-set rows here.
-- 52 round 2 held-out rows for the 26 skills that changed again in round 3 (`kind: heldout-r2-prior`). They are first-set rows here.
-- 96 held-out rows written after the final text of their skill (`kind: heldout-final`): 44 round 2 rows for the 23 skills whose text did not change after round 2 (including `ai-agents-external-claims` and its round 2 queries), and 52 round 3 rows for the 26 skills that changed. The description author wrote each set after the text it tests and before any run on that text.
+- 50 round 2 held-out rows for the 25 skills that changed again in round 3 and had round 2 rows (`kind: heldout-r2-prior`; `autoplan` had none). They are first-set rows here.
+- 98 held-out rows written after the final text of their skill (`kind: heldout-final`): 46 round 2 rows for the 23 skills whose text did not change after round 2, and 52 round 3 rows for the 26 skills that changed in round 3. The description author wrote each set after the text it tests and before any run on that text.
 
 ## Runs
 
