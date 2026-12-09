@@ -6,5 +6,4 @@ ai-agents-debugging-playbook
 ai-agents-diagnostics-toolkit
 ai-agents-validation-and-qa
 benchmark-models
-memory-maintenance
 prose-self-check

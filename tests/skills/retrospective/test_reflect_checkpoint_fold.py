@@ -53,7 +53,7 @@ _CALLERS = (
     "docs/skills/README.md",
     "docs/skills/retrospective.md",
     "templates/skills/autoplan.SKILL.md.tmpl",
-    "templates/skills/memory-reflexion.SKILL.md.tmpl",
+    "templates/skills/memory.SKILL.md.tmpl",
     "templates/skills/retrospective.SKILL.md.tmpl",
     "templates/platforms/hermes.yaml",
 )
