@@ -93,3 +93,7 @@ Panel: full, six seats again (architect, critic, security, independent-thinker, 
 - Self-consistency: the architect and critic seats found no contradiction left after the fixes.
 - Refuting seat: the analyst seat ran (haiku); its two FALSE results are fixed.
 - No seat re-reviewed the text after the round 2 fixes.
+
+### Follow-up after the round 2 fixes
+
+- The branch merged origin/main `e38367164` (the `plan` fold). The row keeps the `d562b4799` measurement and adds the post-merge state: `src/copilot-cli/skills` 21,778 ListingChars, 6,778 over 15,000, read from `scripts/skill_description_budget.py` at the merge. The ceilings in `scripts/skill_description_budget.json` are main's values at `e38367164` minus 544 listing and 332 description chars; the gate passes at exactly those values. No seat reviewed this factual update.

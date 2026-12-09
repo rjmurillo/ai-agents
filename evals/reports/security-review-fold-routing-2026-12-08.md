@@ -26,7 +26,7 @@ Result: PASS at round 2, the last tuning round the brief allows. Gating pools A 
 
 Each cell is after-arm runs that pick `security-review` against before-arm runs that pick the removed skill.
 
-Round 2 description: "Diff or design security review: CWE/CVE verdict, STRIDE threat model and mitigations, run CodeQL static analysis to SARIF. Use for a sensitive edit. Not command injection (use security-scan)." It is 191 chars, +19 over the 172 on main.
+Round 2 description: "Diff or design security review: CWE/CVE verdict, STRIDE threat model and mitigations, run CodeQL static analysis to SARIF. Use for a sensitive edit. Not command injection (use security-scan)." It is 191 chars, +19 over the 172 at `d562b4799` (2026-12-09).
 
 Round 2 detail, per removed skill:
 
