@@ -244,7 +244,7 @@ def owned_targets(repo_root: Path) -> set[Path]:
 # A private copy of SPLIT_REFERENCE_SKILLS in build/generate_agents_common.py, kept
 # here so this module gains no import; test_split_reference_roots.py pins parity.
 _SPLIT_REFERENCE_SKILLS = tuple(
-    "adr-review decision-critic build autoplan test security-review".split()
+    "adr-review decision-critic build autoplan test security-scan".split()
 )
 _SHARED_ROOT = "${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}"
 _MARKER_END = re.compile(r"(<!-- vendor-portability:.*?)(\s*-->)", re.DOTALL)

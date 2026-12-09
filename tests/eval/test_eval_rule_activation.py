@@ -1020,15 +1020,15 @@ class TestSkillPathResolution:
     """
 
     def test_accepts_valid_skill_under_skills_dir(self, tmp_path: Path):
-        target = REPO_ROOT / ".claude" / "skills" / "security-review" / "SKILL.md"
+        target = REPO_ROOT / ".claude" / "skills" / "security-scan" / "SKILL.md"
         if not target.is_file():
-            pytest.skip("security-review/SKILL.md not present in this checkout")
+            pytest.skip("security-scan/SKILL.md not present in this checkout")
         f = tmp_path / "ok.json"
         f.write_text(
             json.dumps(
                 {
-                    "skill_path": ".claude/skills/security-review/SKILL.md",
-                    "skill_id": "security-review",
+                    "skill_path": ".claude/skills/security-scan/SKILL.md",
+                    "skill_id": "security-scan",
                     "scenarios": _valid_scenarios("flag-injection-sink"),
                 }
             ),
@@ -1076,7 +1076,7 @@ class TestSkillPathResolution:
         f.write_text(
             json.dumps(
                 {
-                    "skill_path": ".claude/skills/security-review/README.md",
+                    "skill_path": ".claude/skills/security-scan/README.md",
                     "scenarios": [{"id": "S1", "input": "x"}],
                 }
             ),
@@ -1103,7 +1103,7 @@ class TestSkillPathResolution:
             json.dumps(
                 {
                     "rule_path": ".claude/rules/universal.md",
-                    "skill_path": ".claude/skills/security-review/SKILL.md",
+                    "skill_path": ".claude/skills/security-scan/SKILL.md",
                     "scenarios": [{"id": "S1", "input": "x"}],
                 }
             ),
@@ -1122,9 +1122,9 @@ class TestSkillPathResolution:
     def test_process_one_rule_derives_skill_id_from_dir(self):
         import types
 
-        target = REPO_ROOT / ".claude" / "skills" / "security-review" / "SKILL.md"
+        target = REPO_ROOT / ".claude" / "skills" / "security-scan" / "SKILL.md"
         if not target.is_file():
-            pytest.skip("security-review/SKILL.md not present in this checkout")
+            pytest.skip("security-scan/SKILL.md not present in this checkout")
         scenarios_data = {"scenarios": [{"id": "S1", "input": "x"}]}
         args = types.SimpleNamespace(
             dry_run=True,
@@ -1136,7 +1136,7 @@ class TestSkillPathResolution:
         rule_id, result, _n = eval_mod._process_one_rule(
             "key", scenarios_data, (target, None), args
         )
-        assert rule_id == "security-review"
+        assert rule_id == "security-scan"
         assert result is None
 
 

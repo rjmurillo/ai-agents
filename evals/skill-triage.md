@@ -27,8 +27,8 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 |---|---|---|
 | Already covered | 10 | No new artifact. Cross-referenced below. |
 | Eval-worthy (deferred) | 30 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| Utility-skip | 13 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **53** | |
+| Utility-skip | 14 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
+| **Total** | **54** | |
 
 ### Decision rule
 
@@ -92,7 +92,7 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | using-serena-symbols | Guidance for symbol analysis. Output adherence is the eval target. |
 | work-operating-model | Five-layer interview eliciting team operating model. Elicitation depth is judgment. |
 
-## Utility-skip (13, no scaffold)
+## Utility-skip (14, no scaffold)
 
 Mechanical or deterministic skills. Agent-vs-baseline does not measure their correctness. Unit tests under `.claude/skills/<name>/tests/` are the right verification surface.
 
@@ -107,6 +107,7 @@ Mechanical or deterministic skills. Agent-vs-baseline does not measure their cor
 | security-detection | File-path classification. |
 | session-end | Validates session logs. |
 | session-init | Creates JSON logs from auto-derived state. |
+| security-scan | Regex scan for CWE-78. |
 | steering-matcher | Glob-pattern matcher. |
 | stuck-detection | Topic-signature similarity check. |
 | taste-lints | Lints with remediation. |

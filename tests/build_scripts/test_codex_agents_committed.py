@@ -55,7 +55,7 @@ SPLIT_REFERENCE_SKILLS = (
     "build",
     "autoplan",
     "test",
-    "security-review",
+    "security-scan",
 )
 SHARED_ROOT = "${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}"
 _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n(.*)\Z", re.DOTALL)

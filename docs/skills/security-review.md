@@ -1,21 +1,21 @@
 # security-review
 
-Reviews a diff or snippet for vulnerabilities inside your current session. It threat-models the change, maps findings to CWEs, and ends with one verdict: `IDENTIFY`, `OK`, or `ESCALATE`. It also holds three more security modes: a CWE-78 command injection scan, a STRIDE threat model of a system, and a CodeQL scan with SARIF output. On 2026-12-08 the `security-scan`, `threat-modeling`, and `codeql-scan` skills folded into this skill (ADR-131).
+Reviews a diff or snippet for vulnerabilities inside your current session. It threat-models the change, maps findings to CWEs, and ends with one verdict: `IDENTIFY`, `OK`, or `ESCALATE`. It also holds two more security modes: a STRIDE threat model of a system, and a CodeQL scan with SARIF output. On 2026-12-08 the `threat-modeling` and `codeql-scan` skills folded into this skill (ADR-131).
 
 ## When to use it
 
 - You want to review a diff, file, or snippet for exploitable risk, with the security knowledge inline instead of in a subagent.
 - You want a CWE-mapped risk assessment before merge.
-- You want to scan staged or named files for CWE-78 command injection before a PR.
 - You want a STRIDE threat model, an attack surface analysis, or an answer to "what can go wrong".
 - You want a CodeQL static analysis of Python or GitHub Actions code with SARIF output.
-- Trigger phrases: `security review`, `review this diff for security`, `check CWE risk`, `threat model`, `STRIDE analysis`, `scan for command injection`, `run CodeQL`.
+- Trigger phrases: `security review`, `review this diff for security`, `check CWE risk`, `threat model`, `STRIDE analysis`, `run CodeQL`.
 
 ## When not to use it
 
 - You want general project risks, not security threats: use [`pre-mortem`](pre-mortem.md).
 - You want to decide whether a review is needed at all: use [`review`](review.md#security-critical-file-detection).
 - You want a dispatched subagent with its own context: use the [`security`](../agents/security.md) agent.
+- You want to scan staged or named files for CWE-78 command injection: use [`security-scan`](security-scan.md).
 
 ## Quick start
 
@@ -30,7 +30,6 @@ The skill reads the change as untrusted data, threat-models it, and returns find
 | Request | Mode | Procedure |
 | --- | --- | --- |
 | Review a diff or snippet | Inline review | `SKILL.md` |
-| Scan for CWE-78 command injection | CWE-78 scan | `references/security-scan.md`, script `scan_vulnerabilities.py` |
 | Threat model, STRIDE, attack surface | Threat model | `references/threat-modeling.md`, scripts `generate_threat_matrix.py`, `generate_mitigation_roadmap.py`, `validate_threat_model.py` |
 | CodeQL static analysis | CodeQL scan | `references/codeql-scan.md`, script `codeql/invoke_codeql_scan.py` |
 
@@ -50,7 +49,6 @@ If the shown diff lets you answer the threat-model questions, the verdict is `ID
 
 The other modes return their own output:
 
-- CWE-78 scan: findings as JSON and a console summary. Exit 0 means no finding (or `files_scanned: 0`), 1 a scan error, 2 bad arguments, 3 git could not list staged files, 10 a finding. A line can carry `# security-scan: ignore CWE-78 - <reason>` to suppress one finding. CWE-22 path traversal is left to CodeQL.
 - Threat model: a threat matrix, a mitigation roadmap, and a validated threat model document from the template `templates/threat-model-template.md`. The scripts exit 0 on success, 1 on failure, 10 when validation finds a missing element.
 - CodeQL scan: SARIF results from the delegate scripts under `.codeql/scripts/` in the consumer repository, with database caching. Exit 0 on success, 1 on findings in CI mode, 3 when the scan failed.
 
@@ -79,11 +77,12 @@ The agent template [`templates/agents/security.shared.md`](../../templates/agent
 | Codex | Yes |
 | Cursor | Yes |
 | Muse | Yes |
-| Hermes | Yes, without the CWE-78 scan: the Hermes guard rates that scanner dangerous, so the pack leaves it out |
+| Hermes | Yes |
 
 ## Related
 
 - [`security`](../agents/security.md): the subagent form of the same review.
+- [`security-scan`](security-scan.md): regex scanner for CWE-78 command injection.
 - [`pre-mortem`](pre-mortem.md): general project risk, not security threats.
 - [`review`](review.md#security-critical-file-detection): decides whether review is warranted.
 - Source: [`SKILL.md`](../../src/claude/skills/security-review/SKILL.md)

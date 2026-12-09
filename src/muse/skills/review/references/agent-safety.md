@@ -48,10 +48,10 @@ Apply the focus areas below when the diff modifies an agent prompt or template, 
 
 Ground findings in the project's agent-safety artifacts. All paths are under `.claude/` and ship with vendored installs:
 
-- `security-review` skill, CWE-78 scan (`references/security-scan.md`): detects CWE-78 (command injection) regex patterns in Python, PowerShell, Bash, and C# before submission. Invoke when a skill script or hook builds a shell command from input.
-- `.claude/skills/security-review/references/autonomous-execution-guardrails.md`: the autonomous-execution guardrails reference. Use it to check that a change does not let an agent skip validation, make autonomous "won't fix" dismissals, or treat thread resolution as addressing a concern.
-- `.claude/skills/security-review/references/agent-guardrails-template.md`: the Four Laws of agent safety (declared scope, verify before destructive ops, preserve audit trail, escalate when uncertain). Use it to name which law a change that widens agent capability fails to honor.
-- `.claude/skills/security-review/references/agent-memory-inference-leakage.md`: the unauthorized-memory-inference reference. Use it on memory write paths to check that a write is factual capture, not a behavioral inference or a standing order the user did not authorize.
+- `security-scan` skill: detects CWE-78 (command injection) regex patterns in Python, PowerShell, Bash, and C# before submission. Invoke when a skill script or hook builds a shell command from input.
+- `.claude/skills/security-scan/references/autonomous-execution-guardrails.md`: the autonomous-execution guardrails reference. Use it to check that a change does not let an agent skip validation, make autonomous "won't fix" dismissals, or treat thread resolution as addressing a concern.
+- `.claude/skills/security-scan/references/agent-guardrails-template.md`: the Four Laws of agent safety (declared scope, verify before destructive ops, preserve audit trail, escalate when uncertain). Use it to name which law a change that widens agent capability fails to honor.
+- `.claude/skills/security-scan/references/agent-memory-inference-leakage.md`: the unauthorized-memory-inference reference. Use it on memory write paths to check that a write is factual capture, not a behavioral inference or a standing order the user did not authorize.
 - `security-review` skill, threat model (`references/threat-modeling.md`): OWASP four-question framework and STRIDE. Invoke when a change adds attack surface to an agent path (new tool access, a new input the agent acts on, a new external call).
 
 ## Analysis Focus Areas
@@ -66,7 +66,7 @@ Ground findings in the project's agent-safety artifacts. All paths are under `.c
 
 - Does a new or changed skill script or hook build a shell command from agent or user input?
 - Is the input passed as separate arguments rather than interpolated into a command string?
-- Would the CWE-78 scan of the `security-review` skill flag this path? If you cannot tell, recommend running it.
+- Would the `security-scan` skill flag this path? If you cannot tell, recommend running it.
 
 ### 3. Autonomous-Execution Guardrails
 
@@ -109,7 +109,7 @@ Provide your analysis in this format:
 
 ### Recommendations
 
-1. [Specific safety improvements; cite the autonomous-execution guardrails reference, or the CWE-78 scan or threat model of `security-review`, where relevant]
+1. [Specific safety improvements; cite the autonomous-execution guardrails reference, `security-scan`, or the threat model of `security-review` where relevant]
 
 ### Verdict
 

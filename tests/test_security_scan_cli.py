@@ -34,9 +34,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SCANNER = (
-    REPO_ROOT / ".claude" / "skills" / "security-review" / "scripts" / "scan_vulnerabilities.py"
-)
+SCANNER = REPO_ROOT / ".claude" / "skills" / "security-scan" / "scripts" / "scan_vulnerabilities.py"
 
 
 def _scanner(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:

@@ -403,7 +403,7 @@ echo "exit=$?"   # 0 = clean, 10 = violations found, 1 = tool error
 |-------|--------------|
 | [code-qualities-assessment](../../code-qualities-assessment/SKILL.md) | Design quality vs style |
 | [analyze](../../analyze/SKILL.md) | Broad codebase investigation |
-| [security-review](../../security-review/SKILL.md) | Security vs style violations |
+| [security-scan](../../security-scan/SKILL.md) | Security vs style violations |
 
 ---
 

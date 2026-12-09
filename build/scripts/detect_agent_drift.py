@@ -307,20 +307,20 @@ _HANDOFF_PATTERNS = (
 # this stdlib-only script gains no import; test_split_reference_roots.py pins parity.
 _REFERENCE_ROOT_PATTERN = re.compile(
     r"\$\{(?:CLAUDE_PLUGIN_ROOT|COPILOT_PLUGIN_ROOT)\}"
-    r"(/skills/(?:adr-review|decision-critic|build|autoplan|test|security-review)/references/)"
+    r"(/skills/(?:adr-review|decision-critic|build|autoplan|test|security-scan)/references/)"
 )
 _SHARED_REFERENCE_ROOT = r"${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}\1"
 # The same renders add a checkout clause after that path; drop it first.
 _CHECKOUT_CLAUSE_PATTERN = re.compile(
     r"(\$\{(?:CLAUDE_PLUGIN_ROOT|COPILOT_PLUGIN_ROOT)\}"
-    r"/skills/(adr-review|decision-critic|build|autoplan|test|security-review)/references/`\.)"
+    r"/skills/(adr-review|decision-critic|build|autoplan|test|security-scan)/references/`\.)"
     r" In a checkout that loads this agent with no plugin root, read"
     r" `\.claude/skills/\2/references/` instead\."
 )
 # They also declare that path in an existing vendor-portability marker; drop it too.
 _MARKER_DECLARATION_PATTERN = re.compile(
     r" Checkout fallback path: \.claude/skills/"
-    r"(?:adr-review|decision-critic|build|autoplan|test|security-review)/references\."
+    r"(?:adr-review|decision-critic|build|autoplan|test|security-scan)/references\."
 )
 
 _CODE_BLOCK_LANG = re.compile(r"```(bash|powershell|text|markdown|python)")

@@ -57,7 +57,7 @@ AGENT_SKILL = {
     "implementer": "build",
     "orchestrator": "autoplan",
     "qa": "test",
-    "security": "security-review",
+    "security": "security-scan",
 }
 
 

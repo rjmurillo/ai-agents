@@ -82,48 +82,18 @@ def test_every_shipped_skill_is_packed_or_excluded(real_config: cfg.HermesConfig
     assert checks.check_assignment(shipped, real_config) == []
 
 
-def test_the_guard_dangerous_skills_are_excluded(real_config: cfg.HermesConfig) -> None:
+def test_the_seven_guard_dangerous_skills_are_excluded(real_config: cfg.HermesConfig) -> None:
     dangerous = {
         "adr-review",
         "cva-analysis",
         "memory-maintenance",
         "memory-search",
         "planner",
+        "security-scan",
         "stuck-detection",
     }
 
     assert dangerous <= set(real_config.excluded)
-
-
-def test_the_guard_dangerous_cwe78_scanner_stays_out_of_hermes(
-    real_config: cfg.HermesConfig,
-) -> None:
-    """The seventh dangerous skill, the CWE-78 scanner, now lives in security-review.
-
-    ADR-131 folded it there on 2026-12-08. Hermes still never ships the scanner:
-    its procedure, its pattern reference (the line the pinned guard rates
-    dangerous, ADR-115), and every scanner script are `excludedFiles` entries.
-    """
-    scanner = {
-        "security-review/references/security-scan.md",
-        "security-review/references/vulnerability-patterns.md",
-        "security-review/scripts/scan_vulnerabilities.py",
-        "security-review/scripts/scan_patterns.py",
-        "security-review/scripts/scan_bash_heredoc.py",
-        "security-review/scripts/scan_bash_lexer.py",
-        "security-review/scripts/scan_constants.py",
-        "security-review/scripts/scan_format.py",
-    }
-    shipped_scripts = {
-        f"security-review/scripts/{path.name}"
-        for path in (_REPO_ROOT / real_config.source_dir / "security-review" / "scripts").glob(
-            "scan_*.py"
-        )
-    }
-
-    assert shipped_scripts <= scanner
-    assert scanner <= set(real_config.excluded_files)
-    assert "security-scan" not in real_config.excluded
 
 
 def test_the_exclusion_table_is_closed_over_references(real_config: cfg.HermesConfig) -> None:

@@ -30,7 +30,7 @@ This rule applies when you emit free-text that originated from a user answer, an
 ## MUST NOT
 
 1. MUST NOT emit a raw `answer`/`evidence` field that was copied from an untrusted paste without the redaction pass.
-2. MUST NOT treat redaction as scanning of committed code. Use CodeQL or the scans of the security-review skill for repository secret scanning; this rule is only the emit-time backstop for agent-authored free-text.
+2. MUST NOT treat redaction as scanning of committed code. Use CodeQL / the security-scan skill for repository secret scanning; this rule is only the emit-time backstop for agent-authored free-text.
 
 ## References
 

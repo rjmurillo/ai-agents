@@ -66,7 +66,7 @@ class TestIsGuardedPath:
             ".github/actionsx/a.yml",
             "src/claude/skills/security-review/SKILL.md",
             "src/claude/skills/security-review/references/a.md",
-            "src/claude/skills/security-review/scripts/scan_vulnerabilities.py",
+            "src/claude/skills/security-review/scripts/validate_threat_model.py",
             "src/claude/skills/other/scripts/codeql.py",
             "docs/security-review/scripts/codeql/a.md",
             ".github/codeqlx",

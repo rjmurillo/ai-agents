@@ -114,13 +114,13 @@ orchestrator: add retry with backoff to the webhook sender, with tests and a sec
 Many skills ship Python scripts. The agent runs them for you, but you can run them directly from the root of a checkout of `rjmurillo/ai-agents`. Start with `--help`:
 
 ```bash
-uv run python .claude/skills/security-review/scripts/scan_vulnerabilities.py --help
+uv run python .claude/skills/security-scan/scripts/scan_vulnerabilities.py --help
 ```
 
 Then run the script for real:
 
 ```bash
-uv run python .claude/skills/security-review/scripts/scan_vulnerabilities.py --directory .claude/skills/security-review/scripts
+uv run python .claude/skills/security-scan/scripts/scan_vulnerabilities.py --directory .claude/skills/security-scan/scripts
 ```
 
 ```text

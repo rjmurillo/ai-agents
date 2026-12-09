@@ -245,8 +245,8 @@ def test_argparse_help_text_is_not_an_offender(fake_repo: Path) -> None:
 def test_argparse_epilog_text_is_not_an_offender(fake_repo: Path) -> None:
     """An argparse `epilog=` value (often a concatenated string) is prose.
 
-    Evidence: the CWE-78 scanner of the `security-review` skill once referenced
-    `.project-toolkit/architecture/ADR-054-...` only inside the parser's
+    Evidence: .claude/skills/security-scan/scripts/scan_vulnerabilities.py:337
+    references `.project-toolkit/architecture/ADR-054-...` only inside the parser's
     `epilog=` tuple. Both `description=` and `metavar=` follow the same
     prose-not-IO contract.
     """

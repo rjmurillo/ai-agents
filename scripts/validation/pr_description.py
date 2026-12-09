@@ -193,7 +193,7 @@ FILE_MENTION_PATTERNS: list[re.Pattern[str]] = [
 #
 #   see `.claude/skills/spec/SKILL.md`
 #   per `.project-toolkit/architecture/ADR-035-exit-code-standardization.md`
-#   e.g. `.claude/skills/security-review/scripts/scan_vulnerabilities.py`
+#   e.g. `.claude/skills/security-scan/scripts/scan_vulnerabilities.py`
 #   for example `scripts/validate_session_json.py`
 #   as documented in `scripts/ai_review_common/cache_guard.py`
 #   see `scripts/validation/checks_ratchet.py:74`

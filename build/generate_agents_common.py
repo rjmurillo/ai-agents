@@ -592,7 +592,7 @@ SPLIT_REFERENCE_SKILLS: tuple[str, ...] = (
     "build",
     "autoplan",
     "test",
-    "security-review",
+    "security-scan",
 )
 
 SHARED_ROOT = "${COPILOT_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-.claude}}"

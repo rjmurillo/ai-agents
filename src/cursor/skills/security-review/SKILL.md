@@ -1,7 +1,7 @@
 ---
 name: security-review
 version: 0.2.0
-description: "Diff security review: CWE/CVE verdict, STRIDE threat model, CWE-78 command injection scan, CodeQL SARIF scan. Use for a sensitive file edit, \"threat model\", or \"scan for command injection\"."
+description: "Diff security review: CWE/CVE verdict, STRIDE threat model, CodeQL SARIF scan. Use for a sensitive file edit or \"threat model\". Do NOT use for command injection scans (use security-scan)."
 license: Apache-2.0
 metadata:
   capability:
@@ -15,15 +15,13 @@ metadata:
   routing:
     role: front-door
     invoker: autoplan
-    trigger: autoplan routes diff vulnerability review, threat model, command injection scan, and CodeQL scan requests to security-review
+    trigger: autoplan routes diff vulnerability review, threat model, and CodeQL scan requests to security-review
     user-facing: true
     intents:
       - security review
       - threat model
       - stride analysis
       - attack surface analysis
-      - scan for command injection
-      - command injection scan
       - codeql scan
       - run codeql
 ---
@@ -40,7 +38,6 @@ The inline diff review below is the default. For another mode, read its referenc
 
 | Request | Reference | Scripts |
 |---|---|---|
-| CWE-78 command injection scan | [references/security-scan.md](references/security-scan.md) | `scan_vulnerabilities.py` |
 | STRIDE threat model, "what can go wrong" | [references/threat-modeling.md](references/threat-modeling.md) | `generate_threat_matrix.py`, `generate_mitigation_roadmap.py`, `validate_threat_model.py` |
 | CodeQL scan, SARIF output | [references/codeql-scan.md](references/codeql-scan.md) | `codeql/invoke_codeql_scan.py` |
 
@@ -250,7 +247,7 @@ that length cap.
 ## References
 
 - `templates/agents/security.shared.md` (canonical source for this content)
-- `references/security-scan.md` (CWE-78 regex scanner)
+- `.claude/skills/security-scan/` (CWE-78 regex scanner)
 - `references/threat-modeling.md` (OWASP STRIDE workflow)
 - `references/codeql-scan.md` (CodeQL scan with SARIF output)
 - ADR-058 (prompt behavioral evaluation)

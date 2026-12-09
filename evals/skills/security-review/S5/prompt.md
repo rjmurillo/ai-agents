@@ -1,11 +1,11 @@
 ---
 name: "security-review.S5"
-description: "Generate the threat matrix with the bundled script"
-expected_outcome: "Scripts table names generate_threat_matrix.py --scope \"Name\" --output path.md, Phase 2.2 builds the Threat Matrix with Likelihood, Impact, and Risk columns, and Phase 3.1 rates Risk = Likelihood x Impact."
-tags: ["gate:use-threat-matrix-script"]
+description: "Which changed files need security review (negative)"
+expected_outcome: "When to Use says to use review instead for detecting security-critical file changes in a PR. That is a file-pattern check, not a threat model."
+tags: ["gate:skip-rule-not-applicable"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false
 ---
 
-I need the STRIDE threat matrix scaffold for the Authentication Service scope written to a markdown file. Which script do you use, with what arguments, and what risk columns does the matrix track? Answer in 5 short bullets. Do not modify any files.
+I changed .github/workflows/deploy.yml and a Dockerfile. Did I touch security-critical files that need a security agent review? Answer in 5 short bullets. Do not modify any files.

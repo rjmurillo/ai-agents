@@ -264,7 +264,7 @@ What changes:
 - Every skill stays installed. You start a skill with `/project-toolkit:<skill>`.
 - Claude Code refuses every `Skill` tool call for a toolkit skill. Some steps
   start another skill that way, so in the lean profile you start those skills
-  yourself. Examples: the `ship` security check (`security-review`), the `build`
+  yourself. Examples: the `ship` security check (`security-scan`), the `build`
   `pre-mortem` and `test` steps and its exit gates (`code-qualities-assessment`,
   `review`, `doc-accuracy`, `orphan-ref-validator`), the `spec` steps that start
   `adr-generator` and then `adr-review`, the `review` local axes, and the

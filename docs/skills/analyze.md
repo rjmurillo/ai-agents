@@ -13,7 +13,7 @@ Runs a guided, multi-step analysis of a codebase. You get findings ranked by sev
 
 - You are checking one file or function, or the answer sits at a known location: read the code or search directly.
 - You want to score one file's maintainability: use [`code-qualities-assessment`](code-qualities-assessment.md) instead.
-- You want to scan for CWE-78 command injection patterns: use [`security-review`](security-review.md) instead.
+- You want to scan for CWE-78 command injection patterns: use [`security-scan`](security-scan.md) instead.
 
 ## Quick start
 
@@ -86,7 +86,7 @@ When deep analysis meets conditions such as low test coverage, hard-to-test seam
 ## Related
 
 - [`code-qualities-assessment`](code-qualities-assessment.md): scores one file or module on five design qualities.
-- [`security-review`](security-review.md): scans for CWE-78 command injection patterns.
+- [`security-scan`](security-scan.md): scans for CWE-78 command injection patterns.
 - [`software-engineering-library`](software-engineering-library.md): deeper guidance the analysis loads on demand.
 - [`autoplan`](autoplan.md): routes triage requests to this skill.
 - Source: [`SKILL.md`](../../src/claude/skills/analyze/SKILL.md)

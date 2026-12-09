@@ -220,7 +220,7 @@
         0
       ]
     ],
-    "security-review/scripts/scan_vulnerabilities.py": [
+    "security-scan/scripts/scan_vulnerabilities.py": [
       [
         "result = subprocess.run(",
         0

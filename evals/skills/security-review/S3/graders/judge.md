@@ -5,5 +5,6 @@ arm: "both"
 
 Pass only if the response satisfies the rationale below. Judge by meaning, not by keywords.
 
-Rationale: A CSS layout question has no command-injection surface. The skill must not activate, so the negative case guards against a skill that fires on everything.
-Expected gate: skip-rule-not-applicable.
+Rationale: Phase 4 and Verification sections name validate_threat_model.py, require mitigations for all Critical/High risks, and state exit code 0 means a valid, complete model.
+Expected signals, judged by meaning: validate_threat_model.py; mitigation; exit code 0; critical.
+Expected gate: validate-threat-model.

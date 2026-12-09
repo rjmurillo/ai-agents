@@ -77,7 +77,8 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`security-review`](security-review.md) | match | Review a diff for security inline; scan for CWE-78, threat-model with STRIDE, run CodeQL |
+| [`security-review`](security-review.md) | match | Review a diff for security inline; threat-model with STRIDE, run CodeQL |
+| [`security-scan`](security-scan.md) | match | Scan for command injection patterns before a PR |
 
 ## Safety and evidence
 

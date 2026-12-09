@@ -1,7 +1,7 @@
 ---
 name: security-review
 version: 0.2.0
-description: "Diff security review: CWE/CVE verdict, STRIDE threat model, CWE-78 command injection scan, CodeQL SARIF scan. Use for a sensitive file edit, \"threat model\", or \"scan for command injection\"."
+description: "Diff security review: CWE/CVE verdict, STRIDE threat model, CodeQL SARIF scan. Use for a sensitive file edit or \"threat model\". Do NOT use for command injection scans (use security-scan)."
 license: Apache-2.0
 ---
 
@@ -226,6 +226,7 @@ that length cap.
 ## References
 
 - `templates/agents/security.shared.md` (canonical source for this content)
+- `.claude/skills/security-scan/` (CWE-78 regex scanner)
 - `references/threat-modeling.md` (OWASP STRIDE workflow)
 - `references/codeql-scan.md` (CodeQL scan with SARIF output)
 - ADR-058 (prompt behavioral evaluation)
