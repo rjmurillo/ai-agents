@@ -46,12 +46,12 @@
       "request": "Give this endpoint API guide a Hemingway audit",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring",
+        "route": "technical-writing",
         "routes_absent": [
           "orchestrator"
         ]
       },
-      "rationale": "The API guide audit intent routes to its documented owner."
+      "rationale": "The API guide audit intent routes to technical-writing."
     },
     {
       "id": "lt-hemingway-audit-api-guide-named-endpoint",
@@ -59,9 +59,9 @@
       "request": "Give this API guide for the /users endpoint a Hemingway audit",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring"
+        "route": "technical-writing"
       },
-      "rationale": "The audit routes to the API owner when the endpoint follows the page type."
+      "rationale": "The audit routes to technical-writing when the endpoint follows the page type."
     },
     {
       "id": "lt-hemingway-audit-api-guide-audit-first",
@@ -69,9 +69,9 @@
       "request": "Do a Hemingway audit of this API guide",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring"
+        "route": "technical-writing"
       },
-      "rationale": "The API owner also wins when the audit comes before the page type."
+      "rationale": "technical-writing also wins when the audit comes before the page type."
     },
     {
       "id": "lt-hemingway-pass-endpoint-api-guide-audit",
@@ -79,9 +79,9 @@
       "request": "Audit this endpoint API guide using a Hemingway pass",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring"
+        "route": "technical-writing"
       },
-      "rationale": "An audit phrased as a Hemingway pass retains API guide ownership."
+      "rationale": "An audit phrased as a Hemingway pass routes to technical-writing."
     },
     {
       "id": "lt-hemingway-pass-api-guide-pass-first",
@@ -89,9 +89,9 @@
       "request": "Do a Hemingway pass on this API guide",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring"
+        "route": "technical-writing"
       },
-      "rationale": "The API owner also wins when the pass comes before the page type."
+      "rationale": "technical-writing also wins when the pass comes before the page type."
     },
     {
       "id": "lt-hemingway-audit-api-documentation",
@@ -99,9 +99,9 @@
       "request": "Give this API documentation a Hemingway audit",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring"
+        "route": "technical-writing"
       },
-      "rationale": "The API owner also handles requests that say API documentation."
+      "rationale": "technical-writing also handles requests that say API documentation."
     },
     {
       "id": "lt-hemingway-audit-api-guide-far-apart",
@@ -109,9 +109,9 @@
       "request": "Give this endpoint API guide for users of our billing service a Hemingway audit",
       "expect": {
         "kind": "specialist",
-        "route": "api-doc-authoring"
+        "route": "technical-writing"
       },
-      "rationale": "API ownership holds when the document type and audit phrase are far apart."
+      "rationale": "technical-writing owns the request when the document type and audit phrase are far apart."
     }
   ]
 }
