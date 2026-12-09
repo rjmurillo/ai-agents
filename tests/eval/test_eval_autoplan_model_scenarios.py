@@ -332,7 +332,7 @@ def test_runner_accepts_the_scenario_file_without_a_model() -> None:
         timeout=60,
     )
     assert proc.returncode == 0, proc.stderr
-    assert "autoplan: 19 scenarios" in proc.stdout
+    assert "autoplan: 20 scenarios" in proc.stdout
 
 
 def _runner() -> Any:

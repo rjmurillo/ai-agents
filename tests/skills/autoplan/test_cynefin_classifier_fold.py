@@ -46,11 +46,11 @@ _RETIRED_ROOTS = [*_RENDERED_ROOTS, _ROOT / ".agents" / "skills"]
 
 _CALLERS = (
     "templates/skills/buy-vs-build-framework.SKILL.md.tmpl",
-    "templates/skills/requirements-interview.SKILL.md.tmpl",
+    "src/claude/skills/plan/references/requirements-interview.md",
     "templates/skills/spec.SKILL.md.tmpl",
     "src/claude/skills/spec/references/spec-prior-art-schema.md",
     "docs/skills/buy-vs-build-framework.md",
-    "docs/skills/requirements-interview.md",
+    "docs/skills/plan.md",
     "docs/skills/spec.md",
 )
 

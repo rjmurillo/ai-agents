@@ -177,22 +177,23 @@ def test_ide_retire_list_contains_the_four_agents_and_the_tree_ships_none() -> N
 
 
 def _plan_folder() -> str:
-    """Return the folder the plan skill saves to, read from the execution-plans template.
+    """Return the folder the plan skill saves to, read from its execution-plans reference.
 
     Returns:
-        The folder path that the template copies TEMPLATE.md into.
+        The folder path that the reference copies TEMPLATE.md into.
     """
-    template = (REPO_ROOT / "templates" / "skills" / "execution-plans.SKILL.md.tmpl").read_text(
-        encoding="utf-8"
+    reference = (
+        REPO_ROOT / "src" / "claude" / "skills" / "plan" / "references" / "execution-plans.md"
     )
+    template = reference.read_text(encoding="utf-8")
     saved = re.search(r"Copy TEMPLATE\.md to `([^`{]+)\{slug\}\.md`", template)
     if saved is None:
-        pytest.fail("execution-plans no longer names the folder in the expected form")
+        pytest.fail("the plan skill's execution-plans reference no longer names the folder")
     return saved.group(1)
 
 
 def test_ideation_workflow_puts_the_plan_skill_output_where_plan_saves_it() -> None:
-    """The plan skill persists through execution-plans, which names the folder."""
+    """The plan skill persists through its execution-plans reference, which names the folder."""
     folder = _plan_folder()
 
     doc = (REPO_ROOT / "docs" / "ideation-workflow.md").read_text(encoding="utf-8")
