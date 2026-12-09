@@ -1,9 +1,9 @@
 ---
 name: retrospective
 version: 0.1.0
-description: "Extract session learnings into a retrospective: gather evidence, find root causes, score atomicity. Use for \"run a retrospective\" or pending retros. Not one-off corrections (use reflect)."
+description: "Run a retrospective (root causes, atomicity), capture a lesson after a correction or praise (\"no\", \"wrong\", \"perfect\"), or write a checkpoint for `checkpoint this` or `save a recovery point`."
 license: Apache-2.0
-argument-hint: "[fill <YYYY-MM-DD> | list | <scope>]"
+argument-hint: "[fill <YYYY-MM-DD> | list | reflect | checkpoint [label] | <scope>]"
 user-invocable: true
 metadata:
   domains: [retrospective, learning-extraction, root-cause-analysis, continuous-improvement]
@@ -22,9 +22,9 @@ metadata:
       path: retrospective/
   adr: ADR-008, ADR-017, ADR-106
   routing:
-    role: conditional-adjunct
-    invoker: checkpoint
-    trigger: checkpoint redirects writing a retrospective here
+    role: front-door
+    invoker: autoplan
+    trigger: autoplan routes a retrospective request, or a received correction or lesson learned (reflect mode), here; checkpoint mode runs only on an explicit user ask
     user-facing: true
 ---
 
@@ -57,7 +57,9 @@ It is callable from `Skill("retrospective")` and from `/retrospective fill <date
 **Argument dispatch.** The request is $ARGUMENTS. When its first word is exactly
 `fill` or `list`, follow references/skeleton-fill.md instead of treating it as a
 scope. It lists pending skeletons, or fills one dated skeleton by running the
-Phase 0..5 workflow below on that file. Any other argument is the scope.
+Phase 0..5 workflow below on that file. When the first word is `reflect`, follow
+references/reflect.md. When it is `checkpoint`, follow references/checkpoint.md;
+the words after it are the checkpoint label. Any other argument is the scope.
 A bare `/retrospective` with no arguments asks for that scope; it does not list
 skeletons, which the retired `/retro` did. Use `/retrospective list` for that.
 The Stop hook that once invoked it automatically was deleted, so a
@@ -67,11 +69,11 @@ retrospective is written when someone asks for one.
 
 | Trigger Phrase | Operation |
 |----------------|-----------|
-| `run a retrospective` | Full Phase 0..5 workflow over the given scope |
+| `run a retrospective` | Full Phase 0..5 workflow over the given scope; "extract learnings from this session" runs Phase 0..4, "what did we learn" runs Phase 4 |
 | `retro fill` | Fill a dated auto-retro skeleton, or list pending ones; arguments and procedure in references/skeleton-fill.md |
-| `extract learnings from this session` | Phase 0..4 over the current session |
 | `diagnose this failure` | Phase 0..2 root-cause analysis, then stop |
-| `what did we learn` | Phase 4 atomicity-scored learning extraction |
+| `learn from this mistake` | Reflect mode: one confidence-rated lesson; references/reflect.md |
+| `checkpoint this` | Checkpoint mode: a redacted snapshot, no analysis; references/checkpoint.md |
 
 ---
 
@@ -79,14 +81,20 @@ retrospective is written when someone asks for one.
 
 | Situation | Use This Skill? |
 |-----------|-----------------|
-| A `reflect` pass produced a HIGH-confidence finding | Yes |
+| A reflect-mode pass produced a HIGH-confidence finding | Yes |
 | `main` went red, or a merge was reverted or force-fixed | Yes |
 | A correction exposed a systemic failure | Yes |
 | A session ended and nothing above fired | No, a calendar is not a trigger |
 | An unfilled auto-retro skeleton exists in `.project-toolkit/retrospective/` | Yes (fill it) |
 | Diagnosing why a task failed (Five Whys, fishbone) | Yes |
-| Capturing a single in-conversation correction ("no", "wrong") | No, use `reflect` |
-| Saving a quick checkpoint with no analysis | No, use `/checkpoint` |
+| Capturing a single in-conversation correction ("no", "wrong") | Yes, reflect mode (references/reflect.md), not the full workflow |
+| Saving a quick checkpoint with no analysis | Yes, checkpoint mode (references/checkpoint.md), only on an explicit ask |
+
+**Reflect mode.** After a correction ("no", "wrong"), praise ("perfect", "exactly"), or a
+found edge case, run references/reflect.md, proactively. It proposes confidence-rated lessons
+and persists them only after approval. **Checkpoint mode.** When the user asks to checkpoint
+or save a recovery point, run references/checkpoint.md. It writes a redacted snapshot and does
+not commit or push. Neither mode runs the Phase 0..5 workflow below.
 
 The output artifact is a Markdown file. The Learning Extraction Template in
 `references/learning-template.md` defines the exact structure. Save to
@@ -274,5 +282,12 @@ Before the retrospective is complete, confirm:
   structured handoff block.
 - [skeleton-fill.md](references/skeleton-fill.md): the `fill` and `list` operations for
   auto-retro skeletons, including the untrusted-data rules for their filenames and bodies.
+- [reflect.md](references/reflect.md): reflect mode, folded from the former `reflect` skill.
+  One correction, praise, or edge case becomes a confidence-rated lesson, persisted after
+  approval. Its detail files are `references/reflect-*.md`.
+- [checkpoint.md](references/checkpoint.md): checkpoint mode, folded from the former
+  `checkpoint` skill. A timestamped, secret-redacted snapshot of decisions, progress, and next
+  actions. It is a mid-session save, not a retrospective, and runs only on an explicit ask.
+  Its steps are in `references/checkpoint-steps.md`.
 - `.claude/agents/retrospective.md`: the agent that loads these references. The references
   are the canonical home of the rubrics; the agent keeps only the gates and load conditions.
