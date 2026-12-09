@@ -9,7 +9,7 @@ Planning skill with resources that the scripts and `SKILL.md` name by path.
 | File/Directory                        | Contents                                       | Read When                                          |
 | ------------------------------------- | ---------------------------------------------- | -------------------------------------------------- |
 | `SKILL.md`                            | Planning workflow, phases                      | Using the planner skill                            |
-| `scripts/planner.py`                  | Step-by-step planning orchestration            | Debugging planner behavior                         |
+| `planner.py`                          | Step-by-step planning orchestration            | Debugging planner behavior                         |
 | `resources/plan-format.md`            | Plan template (injected by script)             | Editing plan structure                             |
 | `resources/temporal-contamination.md` | Detection heuristic for contaminated comments  | Updating the temporal contamination rules          |
 | `resources/diff-format.md`            | Unified diff spec for code changes             | Updating how plans write code changes              |
@@ -26,7 +26,7 @@ Editing a resource takes effect on the next run. There is no copy to keep in syn
 
 ### plan-format.md
 
-Plan template injected by `scripts/planner.py` at planning phase completion. The script reads the file and prints its content.
+Plan template injected by `planner.py` at planning phase completion. The script reads the file and prints its content.
 
 ### temporal-contamination.md
 

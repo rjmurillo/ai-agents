@@ -67,10 +67,12 @@ Skip the planner skill when the task is:
 
 ## Scripts
 
+Both scripts sit in the `planner` folder of this skill's scripts folder.
+
 | Script | Purpose |
 |--------|---------|
-| `scripts/planner/planner.py` | Planning and review workflow, one numbered step per call |
-| `scripts/planner/executor.py` | Execution workflow for approved plans with milestone delegation |
+| `planner.py` | Planning and review workflow, one numbered step per call |
+| `executor.py` | Execution workflow for approved plans with milestone delegation |
 
 ## Triggers
 
@@ -298,7 +300,7 @@ Step 4 may loop back through step 5 until no blocking finding remains.
 | `references/planner/temporal-contamination.md` | Detecting/fixing temporally contaminated comments  |
 | `references/planner/default-conventions.md`    | Default conventions when project docs are silent   |
 
-Note: Execution guidance is embedded directly in `scripts/planner/executor.py` (not in
+Note: Execution guidance is embedded directly in `executor.py` (not in
 separate resource files) since it's only used by that script.
 
 ---

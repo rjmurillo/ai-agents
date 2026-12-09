@@ -134,7 +134,7 @@ def test_interview_reference_runs_the_moved_script_path() -> None:
 
 def test_planner_script_reads_the_moved_plan_format() -> None:
     plan_format = _planner_module.get_plan_format()
-    _verify(len(plan_format) > 0, "planner.py read plan-format.md back empty")
+    _verify(plan_format.strip() != "", "planner.py read plan-format.md back empty")
     expected = read_text(_SKILL / "references" / "planner" / "plan-format.md")
     _verify(plan_format.strip() == expected.strip(), "planner.py read a different plan-format.md")
 
