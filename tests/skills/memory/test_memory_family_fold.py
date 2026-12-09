@@ -131,7 +131,12 @@ def test_moved_references_do_not_link_a_retired_tree(name: str) -> None:
 
 @pytest.mark.parametrize(
     "rule",
-    [_ROOT / "templates" / "rules" / "core.md", _ROOT / "AGENTS.md"],
+    [
+        _ROOT / "templates" / "rules" / "core.md",
+        _ROOT / "AGENTS.md",
+        _ROOT / ".github" / "copilot-instructions.md",
+        _ROOT / "src" / "copilot-cli" / "docs" / "copilot-instructions.md",
+    ],
     ids=lambda p: str(p.relative_to(_ROOT)),
 )
 def test_always_on_routing_names_memory_operations(rule: Path) -> None:

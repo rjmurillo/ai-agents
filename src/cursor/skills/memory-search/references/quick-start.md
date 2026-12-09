@@ -377,7 +377,7 @@ past_reviews = [ep for ep in get_episodes() if "review" in ep["task"] and len(ep
 
 - [Full API Reference](api-reference.md) - Complete function signatures
 - [Memory Router Documentation](memory-router.md) - Detailed Router usage
-- [Reflexion Memory Documentation](reflexion-memory.md) - Detailed Reflexion usage
+- [Reflexion Memory Documentation](../../memory/references/reflexion-memory.md) - Detailed Reflexion usage
 - [Benchmarking Guide](../../memory/references/benchmarking.md) - Performance measurement
 - ADR-037 - Memory Router Architecture
 - ADR-038 - Reflexion Memory Schema
