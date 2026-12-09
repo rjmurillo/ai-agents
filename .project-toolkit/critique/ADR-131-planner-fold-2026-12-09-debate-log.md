@@ -2,8 +2,8 @@
 
 ## Summary
 
-- **Rounds**: 1 of 10
-- **Outcome**: Consensus after fixes
+- **Rounds**: 2 of 10
+- **Outcome**: Consensus after fixes (critic READY in round 2)
 - **Final Status**: unchanged (accepted)
 - **Scope**: `.project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md`, the `planner`, `requirements-interview`, `execution-plans` row of the Amendment 2026-12-08 table only: Admitting RoutingEval, Estimated listing saving, and Status cells, plus the frontmatter `date`.
 - **Panel**: reduced, architect and critic. The edit changes one table row. It changes no executable enforcement and no rule another gate reads.
@@ -34,3 +34,13 @@
 ### Open items, not changed
 
 - Critic noted that the 3 of 16 control drop has no stated significance test. Not applied: the report records the observed counts and the repeat run, and Decision 2 item 2 sets no control threshold.
+
+## Round 2 Summary
+
+The critic re-read the row and the report Limits section at `20327b3c7` (2026-12-08) after the round 1 fixes. Architect accepted in round 1 with fixes, and every fix it named is in the row.
+
+| Agent | Position | Rationale |
+|---|---|---|
+| critic | Ready (verdict: READY) | The tuned-pool label, the held-out leakage, the small-sample margin, the control drop outside Decision 2 item 2, and both date anchors are in the row and the report. The ADR diff has 2 hunks: the row and the frontmatter date. The declined significance test is acceptable because the row records the counts and the repeat run. |
+
+The critic did not check the PR number, the `build_all.py --check` result, the mirror scan, or the 22,322 figure. The PR body carries the command evidence for those.
