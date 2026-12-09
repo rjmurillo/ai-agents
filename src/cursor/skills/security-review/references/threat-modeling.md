@@ -305,6 +305,8 @@ Threat models are living documents. Update when:
 
 ## Scripts
 
+The paths in this section are relative to the skill root, not to this reference.
+
 | Script | Purpose | Usage |
 |--------|---------|-------|
 | `generate_threat_matrix.py` | Create structured threat matrix | `python scripts/generate_threat_matrix.py --scope "Name" --output path.md` |
@@ -444,6 +446,8 @@ Exit code 0 indicates a valid, complete threat model.
 ---
 
 ## Extension Points
+
+The paths below are relative to the skill root.
 
 | Extension | How to Add |
 |-----------|------------|
