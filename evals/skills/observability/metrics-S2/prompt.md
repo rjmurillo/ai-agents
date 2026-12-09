@@ -1,5 +1,5 @@
 ---
-name: "metrics.S2"
+name: "observability.metrics-S2"
 description: "Defect lineage recheck rejects relative revisions"
 expected_outcome: "Defect Lineage section: `--rev` must be a branch, tag, or SHA, `HEAD~1` and `main^` are rejected as unsafe with exit 2, and an unresolved revision exits 3."
 tags: ["gate:metrics-defect-lineage"]

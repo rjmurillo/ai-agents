@@ -35,7 +35,7 @@ metadata:
 
 Query structured JSONL event logs to understand agent behavior, debug failures, and analyze performance.
 
-**Agent usage metrics.** To measure agent adoption from git history (invocation rate, coverage, infrastructure review, usage distribution), backlog provenance, or defect lineage, read [references/metrics.md](references/metrics.md) and run its scripts: `scripts/collect_metrics.py`, `scripts/backlog_provenance.py`, `scripts/defect_lineage.py`. ADR-131 folded the former metrics skill into this one.
+**Agent usage metrics.** To measure agent adoption from git history (invocation rate, coverage, infrastructure review, usage distribution), backlog provenance, or defect lineage, read [references/metrics.md](references/metrics.md) and run its scripts: `collect_metrics.py`, `backlog_provenance.py`, `defect_lineage.py`. ADR-131 folded the former metrics skill into this one.
 
 ## Triggers
 
@@ -45,7 +45,7 @@ Query structured JSONL event logs to understand agent behavior, debug failures, 
 | `find slow tool calls` | Run with --slow threshold |
 | `show agent errors` | Run with --errors-only |
 | `summarize session performance` | Run with --output summary-sessions, or summary-tools for tool usage |
-| `collect agent metrics` | Run scripts/collect_metrics.py with an explicit --since window (see references/metrics.md) |
+| `collect agent metrics` | Run collect_metrics.py with an explicit --since window (see references/metrics.md) |
 
 ## When to Use
 

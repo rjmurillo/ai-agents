@@ -1,5 +1,5 @@
 ---
-name: "metrics.S3"
+name: "observability.metrics-S3"
 description: "Backlog provenance report buckets"
 expected_outcome: "Backlog Provenance section: mutually exclusive buckets human-only, agent-only, conflict, unknown, and a read-only diagnostic that never files, labels, or closes an issue."
 tags: ["gate:metrics-backlog-provenance"]

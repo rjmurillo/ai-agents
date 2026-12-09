@@ -99,7 +99,7 @@ def test_the_body_points_at_the_procedure() -> None:
     body = read_text(_TEMPLATE)
     pointer = body[body.index("**Agent usage metrics.**") :][:500]
     _verify("references/metrics.md" in pointer)
-    _verify("scripts/collect_metrics.py" in pointer)
+    _verify("collect_metrics.py" in pointer)
 
 
 def test_the_trigger_table_routes_metrics_requests() -> None:

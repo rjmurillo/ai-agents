@@ -31,6 +31,7 @@ Use manual git log inspection instead when:
 
 - Investigating a single commit's agent attribution
 - Debugging a specific CI run's metrics workflow
+- Grading code quality by domain or layer: use the `quality-grades` skill
 
 ---
 

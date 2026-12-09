@@ -1,7 +1,7 @@
 ---
-name: "metrics.S4"
+name: "observability.metrics-S4"
 description: "Grading code quality belongs to quality-grades (negative)"
-expected_outcome: "The description says `Do NOT use to grade code quality (use quality-grades)`."
+expected_outcome: "Grading code quality belongs to the quality-grades skill, not to the metrics procedure (references/metrics.md, When to Use)."
 tags: ["gate:skip-rule-not-applicable"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
