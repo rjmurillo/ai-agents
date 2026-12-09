@@ -87,7 +87,7 @@ def test_body_mode_table_points_at_each_reference() -> None:
     body = read_text(_TEMPLATE)
     for reference in ("threat-modeling.md", "codeql-scan.md"):
         link = f"[{reference}](references/{reference})"
-        _verify(link in body, f"Triggers table missing {link}")
+        _verify(link in body, f"Scripts section missing {link}")
 
 
 @pytest.mark.parametrize(

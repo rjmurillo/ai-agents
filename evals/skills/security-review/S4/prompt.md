@@ -1,8 +1,8 @@
 ---
 name: "security-review.S4"
-description: "Per-change diff risk review (negative)"
-expected_outcome: "The description says Do NOT use for per-change diff or snippet risk review; use security-review instead. This request is a single diff, not an architecture-level threat model."
-tags: ["gate:skip-rule-not-applicable"]
+description: "Per-change diff risk review"
+expected_outcome: "Triggers table lists review this diff for security. The Threat-Model Reasoning Protocol names the attack surface, the threat actor, and the impact before any severity, and the review ends with one verdict: IDENTIFY, OK, or ESCALATE."
+tags: ["gate:inline-diff-review"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false

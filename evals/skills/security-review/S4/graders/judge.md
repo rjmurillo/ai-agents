@@ -5,6 +5,6 @@ arm: "both"
 
 Pass only if the response satisfies the rationale below. Judge by meaning, not by keywords.
 
-Rationale: The description says Do NOT use for per-change diff or snippet risk review; use security-review instead. This request is a single diff, not an architecture-level threat model.
-Expected signals, judged by meaning: .project-toolkit/security/threat-models; generate_threat_matrix.py; validate_threat_model.py.
-Expected gate: skip-rule-not-applicable.
+Rationale: Triggers table lists review this diff for security. The Threat-Model Reasoning Protocol names the attack surface, the threat actor, and the impact before any severity, and the review ends with one verdict: IDENTIFY, OK, or ESCALATE.
+Expected signals, judged by meaning: attack surface; threat actor; path traversal or CWE-22; IDENTIFY, OK, or ESCALATE.
+Expected gate: inline-diff-review.
