@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.require_support import require
+from tests.require_support import require as _verify
 from tests.skills.fold_contract_support import frontmatter_description, read_text
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -50,10 +50,10 @@ _MOVED_FILES = (
 def test_description_carries_the_folded_triggers() -> None:
     description = frontmatter_description(read_text(_TEMPLATE))
     for phrase in ("STRIDE", "threat model", "CodeQL", "static analysis", "SARIF", "security-scan"):
-        require(phrase in description, f"description lost {phrase!r}: {description!r}")
+        _verify(phrase in description, f"description lost {phrase!r}: {description!r}")
     for retired in _RETIRED:
-        require(retired not in description, f"description still names {retired!r}")
-    require(
+        _verify(retired not in description, f"description still names {retired!r}")
+    _verify(
         len(description) <= _DESCRIPTION_CAP,
         f"description is {len(description)} chars, cap {_DESCRIPTION_CAP}",
     )
@@ -63,7 +63,7 @@ def test_description_carries_the_folded_triggers() -> None:
 @pytest.mark.parametrize("relative", _MOVED_FILES)
 def test_moved_files_ship_in_every_tree(root: Path, relative: str) -> None:
     path = root / "security-review" / relative
-    require(path.is_file(), f"missing {path.relative_to(_ROOT)}")
+    _verify(path.is_file(), f"missing {path.relative_to(_ROOT)}")
 
 
 @pytest.mark.parametrize(
@@ -74,20 +74,20 @@ def test_moved_files_ship_in_every_tree(root: Path, relative: str) -> None:
 @pytest.mark.parametrize("retired", _RETIRED)
 def test_retired_skill_tree_is_absent(root: Path, retired: str) -> None:
     path = root / retired
-    require(not path.exists() and not path.is_symlink(), f"{path.relative_to(_ROOT)} still exists")
+    _verify(not path.exists() and not path.is_symlink(), f"{path.relative_to(_ROOT)} still exists")
 
 
 @pytest.mark.parametrize("retired", _RETIRED)
 def test_template_is_absent(retired: str) -> None:
     path = _ROOT / "templates" / "skills" / f"{retired}.SKILL.md.tmpl"
-    require(not path.exists(), f"{path.relative_to(_ROOT)} still exists")
+    _verify(not path.exists(), f"{path.relative_to(_ROOT)} still exists")
 
 
 def test_body_mode_table_points_at_each_reference() -> None:
     body = read_text(_TEMPLATE)
     for reference in ("threat-modeling.md", "codeql-scan.md"):
         link = f"[references/{reference}](references/{reference})"
-        require(link in body, f"Modes table missing {link}")
+        _verify(link in body, f"Modes table missing {link}")
 
 
 @pytest.mark.parametrize(
@@ -99,17 +99,17 @@ def test_body_mode_table_points_at_each_reference() -> None:
 )
 def test_reference_runs_the_moved_script_path(reference: str, script: str) -> None:
     text = read_text(_SKILL_DIR / "references" / reference)
-    require(script in text, f"{reference} does not run {script}")
+    _verify(script in text, f"{reference} does not run {script}")
     for retired in _RETIRED:
-        require(f"skills/{retired}/" not in text, f"{reference} still runs a {retired} path")
+        _verify(f"skills/{retired}/" not in text, f"{reference} still runs a {retired} path")
 
 
 def test_security_agent_reference_path_still_resolves() -> None:
     agent = read_text(_ROOT / "src" / "claude" / "agents" / "security.md")
-    require("skills/security-scan/references/" in agent, "security agent no longer names the path")
+    _verify("skills/security-scan/references/" in agent, "security agent no longer names the path")
     for tree in _TREES:
         references = tree / "security-scan" / "references"
-        require(references.is_dir(), f"missing {references.relative_to(_ROOT)}")
+        _verify(references.is_dir(), f"missing {references.relative_to(_ROOT)}")
 
 
 def test_codeql_guard_scopes_the_moved_wrapper_only() -> None:
@@ -123,5 +123,5 @@ def test_codeql_guard_scopes_the_moved_wrapper_only() -> None:
     spec.loader.exec_module(guard)
     wrapper = "src/claude/skills/security-review/scripts/codeql/invoke_codeql_scan.py"
     stride = "src/claude/skills/security-review/scripts/validate_threat_model.py"
-    require(guard.is_guarded_path(wrapper), "guard lost the moved CodeQL wrapper")
-    require(not guard.is_guarded_path(stride), "guard widened to the STRIDE scripts")
+    _verify(guard.is_guarded_path(wrapper), "guard lost the moved CodeQL wrapper")
+    _verify(not guard.is_guarded_path(stride), "guard widened to the STRIDE scripts")

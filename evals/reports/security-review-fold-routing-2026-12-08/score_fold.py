@@ -4,29 +4,50 @@ import collections
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
-Row = dict[str, Any]
+
+class Row(TypedDict, total=False):
+    """One route_cli.py result row; only the fields this scorer reads."""
+
+    model: str
+    char_budget: int | None
+    arm: str
+    id: str
+    skill: str
+    served: list[str]
+    picked: list[str]
+    error: str | None
+
 
 R = Path(sys.argv[1])
 
 
 def aim(i: str) -> str | None:
-    """Return the removed skill a query id aims at, or None for a control."""
+    """Name the removed skill a query id aims at.
+
+    Returns:
+        The removed skill name, or None for a control query.
+    """
+    target = None
     if ":threat-" in i or i.startswith("held:threat"):
-        return "threat-modeling"
-    if ":codeql-" in i or i.startswith("held:codeql"):
-        return "codeql-scan"
-    return None
+        target = "threat-modeling"
+    elif ":codeql-" in i or i.startswith("held:codeql"):
+        target = "codeql-scan"
+    return target
 
 
 def rows(folder: Path) -> list[Row]:
-    """Read every result row in folder, keeping the last non-error row per key."""
+    """Read every result row in folder, keeping the last non-error row per key.
+
+    Returns:
+        One row per model, cap, arm, and query id.
+    """
     out: list[Row] = []
     for f in sorted(folder.glob("*-claude-*.jsonl")):
         with f.open(encoding="utf-8") as handle:
             out.extend(json.loads(line) for line in handle)
-    last: dict[tuple[str, Any, str, str], Row] = {}
+    last: dict[tuple[str, int | None, str, str], Row] = {}
     for r in out:
         k = (r["model"], r["char_budget"], r["arm"], r["id"])
         if r.get("error") is None or k not in last:
@@ -35,9 +56,28 @@ def rows(folder: Path) -> list[Row]:
 
 
 def first(r: Row) -> str | None:
-    """Return the first skill a row picked, or None."""
-    picked: list[str] = r.get("picked") or [None]
-    return picked[0]
+    """Name the first skill a row picked.
+
+    Returns:
+        The first picked skill, or None when the row picked none.
+    """
+    picked = r.get("picked") or []
+    return picked[0] if picked else None
+
+
+def expected(r: Row) -> str:
+    """Name the skill a row must pick to count as correct.
+
+    Returns:
+        The control's own skill, the removed skill in the before arm, or
+        security-review in the after arm.
+    """
+    target = aim(r["id"])
+    if target is None:
+        return r["skill"]
+    if r["arm"] == "before":
+        return target
+    return "security-review"
 
 
 for pool, folder in (
@@ -84,11 +124,7 @@ for pool, folder in (
     for i, c in sorted(ctrl.items()):
         print("  ctrl", i, f"before {c['before']}/{c['n']} after {c['after']}/{c['n']}")
     for r in rs:
-        target = aim(r["id"])
-        expected = (
-            r["skill"] if target is None else target if r["arm"] == "before" else "security-review"
-        )
-        if first(r) != expected:
+        if first(r) != expected(r):
             print(
                 "  miss", (r["arm"], r["model"].split("-")[1], r["char_budget"], r["id"], first(r))
             )
