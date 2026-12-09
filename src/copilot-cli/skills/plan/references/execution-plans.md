@@ -86,7 +86,7 @@ Add row to Decision Log table:
 ## Integration
 
 - Session logs reference active plans when relevant
-- Planner skill creates plans here when executing complex work
+- The `plan` skill's planner workflow (`references/planner.md`) creates plans here when executing complex work
 - Retrospectives link back to completed plans
 
 ## Anti-Patterns

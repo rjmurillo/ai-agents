@@ -1,4 +1,4 @@
-# Planner Skill
+# Planner Workflow
 
 ## Purpose
 
@@ -48,7 +48,7 @@ this session: diagnose the failure, review the code, or review the plan.
 
 ## When to Use
 
-Use the planner skill when the task has:
+Use the planner workflow when the task has:
 
 - An approved plan file whose milestones need delegated execution
 - Architectural decisions requiring documentation
@@ -57,7 +57,7 @@ Use the planner skill when the task has:
 
 ## When to Skip
 
-Skip the planner skill when the task is:
+Skip the planner workflow when the task is:
 
 - Single-step with obvious implementation
 - A quick fix or minor change
