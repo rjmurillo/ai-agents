@@ -1,7 +1,7 @@
 ---
 name: github
 version: 4.0.0
-description: "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. Use for \"create a PR\" or \"check CI status\". Do NOT use to read a github.com URL (use github-url-intercept)."
+description: "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. BLOCKING for any github.com or gist URL or \"analyze this PR\": read via API, never fetch HTML. Use for \"create a PR\"."
 license: Apache-2.0
 size-exception: true
 metadata:
@@ -13,6 +13,7 @@ metadata:
     - milestones
     - comments
     - reactions
+    - url-parsing
   capability:
     kind: specialized-implementation
     status: active
@@ -27,7 +28,7 @@ metadata:
   routing:
     role: front-door
     invoker: autoplan
-    trigger: autoplan routes PR, issue, label, and milestone operations to github
+    trigger: autoplan routes PR, issue, label, and milestone operations to github; any github.com or gist URL in user input routes here before other routing runs
     user-facing: true
 ---
 # GitHub Skill
@@ -77,6 +78,8 @@ Use these scripts instead of raw `gh` commands for consistent error handling and
 | `close issue` | close_issue.py |
 | `add label to issue` | set_issue_labels.py |
 
+A github.com or gist URL in the input routes here too: read it through the API, never as HTML (references/url-intercept.md).
+
 ---
 
 ## Transport Preflight
@@ -117,6 +120,7 @@ blocked, red, or unmergeable because the API was unreachable.
 
 ```text
 Which transport? → check_github_transport.py (run once, before the rest)
+github.com or gist URL in the input? → references/url-intercept.md (route by URL type; never fetch HTML)
 
 Need GitHub data?
 ├─ List PRs (filtered), or find the PR number for a branch → get_pull_requests.py --head <branch>
@@ -490,6 +494,8 @@ author gets `source:human`. It only labels.
 | [api-reference.md](references/api-reference.md) | Exit codes, endpoints, body-file rule, troubleshooting |
 | [transport-routing.md](references/transport-routing.md) | Picking gh or the MCP tools, and the script-to-tool map |
 | [issue-relationships.md](references/issue-relationships.md) | Choosing parent, sub-issue, blocked-by, blocking, or relates-to |
+| [url-intercept.md](references/url-intercept.md) | Reading a github.com or gist URL through the API, never as HTML |
+| [url-patterns.md](references/url-patterns.md) | URL-to-script and URL-to-endpoint examples |
 | `scripts/github_core/` | Shared Python helper functions |
 
 ---
