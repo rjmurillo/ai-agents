@@ -61,7 +61,7 @@ Use `memory` skill instead when:
 
 ## Process
 
-Find project records through `memory-search` or the `memory` skill's recall
+Find project records through `memory` (search) or the `memory` skill's recall
 procedure. Use timeline and
 documentation tools when their project scope is clear. Choose sources that
 answer the question and record coverage gaps.

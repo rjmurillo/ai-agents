@@ -9,7 +9,7 @@ every search that touches it.
 This reference owns in-file supersession markers on `.serena/memories/**`. It never
 merges or deletes Serena files and never edits Serena index files. Use
 `memory-consolidate.md` for cross-file Serena merges, deletions, and index cleanup, and
-`memory-maintenance` for health, token, and size checks.
+`memory` (maintenance) for health, token, and size checks.
 
 ## Triggers
 
@@ -32,7 +32,7 @@ rather than because a backend hides it.
 | Strike-through and dated banners inside one memory file | Merging two Serena memory files (`memory-consolidate.md`) |
 | Collapsing a resolved investigation to a changelog footer | Deleting a memory file (`memory-consolidate.md`) |
 | Adding a dated-snapshot banner to a point-in-time doc | Editing `memory-index.md` (`memory-consolidate.md`) |
-| Running and verifying the supersession sweep | Store health, token, and size checks (`memory-maintenance`) |
+| Running and verifying the supersession sweep | Store health, token, and size checks (`memory` (maintenance)) |
 
 ## When to Supersede
 
@@ -135,6 +135,6 @@ After curation operations:
 | Artifact | Relationship |
 |----------|-------------|
 | `memory-consolidate.md` | Owns cross-file merges, deletions, and index cleanup |
-| `.claude/skills/memory-maintenance/SKILL.md` | Owns store health, token, and size checks |
+| `.claude/skills/memory/references/maintenance.md` | Owns store health, token, and size checks |
 | `.claude/skills/doc-accuracy/SKILL.md` | Code-as-source-of-truth discipline used to ratify a proposal |
 | `.claude/skills/memory/scripts/supersession_sweep.py` | The proposal-only classifier this skill drives |

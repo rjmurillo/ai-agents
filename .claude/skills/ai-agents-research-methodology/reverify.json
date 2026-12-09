@@ -37,12 +37,12 @@
   {
    "id": "R7",
    "kind": "path_exists",
-   "path": "src/claude/skills/memory-gate/references/contradiction-log.md"
+   "path": "src/claude/skills/memory/references/contradiction-log.md"
   },
   {
    "id": "R8",
    "kind": "contains",
-   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "path": "src/claude/skills/memory/references/contradiction-log.md",
    "text": "decision-"
   },
   {

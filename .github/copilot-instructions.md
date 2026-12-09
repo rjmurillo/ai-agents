@@ -59,7 +59,7 @@ runtime scripts shared by Claude Code and Copilot CLI, load
 
 ## Project Memory
 
-Use `memory-search` to recall prior work and `memory-gate` before changing
+Use `memory` (search) to recall prior work and `memory` (gate) before changing
 existing behavior. Use `memory` to save durable findings. These skills use
 available project-scoped tools and repository files. This checkout keeps
 its project corpus in `.serena/memories/`.

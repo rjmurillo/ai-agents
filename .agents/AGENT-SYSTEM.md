@@ -1048,7 +1048,7 @@ See section 2.6 and `.claude/skills/memory/SKILL.md`.
 
 ```text
 # Search for context (before work)
-memory-search skill, or mcp__serena__read_memory for a known memory name
+memory skill (search operation), or mcp__serena__read_memory for a known memory name
 
 # Store learnings (after work)
 memory skill, or mcp__serena__write_memory for a direct write

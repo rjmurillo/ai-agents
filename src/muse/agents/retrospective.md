@@ -42,7 +42,7 @@ You have direct access to:
 
 - **Read/Grep/Glob**: Analyze execution artifacts
 - **Bash**: `git log`, `gh pr view` for context
-- **Memory search** (ADR-126): the `memory-search` skill over the repository memory folder
+- **Memory search** (ADR-126): the `memory` (search) skill over the repository memory folder
   - `( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/memory/scripts/search_memory.py "topic"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
   - Keyword match on memory filenames; no semantic or graph search
 - **Memory writes**: the `memory` skill; Serena write tools when Serena is active
@@ -193,14 +193,14 @@ Evaluate the retrospective itself. Write the results into the artifact's closing
 
 ## Memory Protocol
 
-Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active.
+Use the `memory` (search) skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active.
 
 - **Search before you create**: `( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/memory/scripts/search_memory.py "{domain} {description} skill patterns"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
 - **Create a skill**: `mcp__serena__write_memory` with `memory_file_name: "skills/{domain}-{description}"` and content of statement, evidence, and details.
 - **Create a root cause pattern**: `mcp__serena__write_memory` with `memory_file_name: "retrospective/rootcause-{category}-{nnn}"`. The template is in `diagnosis-and-actions.md`.
 - **Add an observation**: `mcp__serena__edit_memory` on the existing memory.
 
-> **Fallback**: If Serena is unavailable, read the repository memory folder the `memory-search` skill resolves (ADR-126) directly with the Read tool.
+> **Fallback**: If Serena is unavailable, read the repository memory folder the `memory` (search) skill resolves (ADR-126) directly with the Read tool.
 
 ### Serena memory writes: check the checkout first
 

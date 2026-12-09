@@ -69,7 +69,7 @@ _CANONICAL_CONTRACT_PATHS = (
     ".claude/skills/reflect/references/integration-and-design.md",
     ".claude/skills/ai-agents-change-control/SKILL.md",
     ".claude/skills/ai-agents-docs-of-record/SKILL.md",
-    ".claude/skills/memory-gate/SKILL.md",
+    ".claude/skills/memory/references/gate.md",
     ".claude/skills/merge-resolver/SKILL.md",
     ".claude/skills/pr-comment-responder/references/gates.md",
     ".claude/skills/security-scan/references/autonomous-execution-guardrails.md",

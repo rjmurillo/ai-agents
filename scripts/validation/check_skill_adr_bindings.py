@@ -22,7 +22,7 @@
 A skill names the decision records it depends on in nested frontmatter::
 
     ---
-    name: memory-search
+    name: memory
     metadata:
       adr: ADR-007, ADR-037, ADR-038, ADR-056, ADR-063
     ---

@@ -11,7 +11,7 @@ Checks whether the Serena and Context7 plugins are installed. It reports each on
 ## When not to use it
 
 - You want to gather context for a task: use [`context-gather`](context-gather.md).
-- You want to search memory: use [`memory-search`](memory-search.md).
+- You want to search memory: use [`memory` (search)](memory.md#memory-search).
 
 ## Quick start
 
@@ -45,7 +45,7 @@ Each missing plugin appears with its install line. The task is complete once thi
 
 Serena supplies symbol-level code analysis and the `.serena/memories/` store. The `using-serena-symbols` skill and the memory skills depend on it. Context7 supplies framework documentation and is recommended for [`context-gather`](context-gather.md).
 
-Memory search reads committed markdown under `.serena/memories/`, so it keeps working when the Serena MCP server is down. A missing Serena does not block [`memory-search`](memory-search.md). The skill reports the gap and notes this.
+Memory search reads committed markdown under `.serena/memories/`, so it keeps working when the Serena MCP server is down. A missing Serena does not block [`memory` (search)](memory.md#memory-search). The skill reports the gap and notes this.
 
 Serena and Context7 install as plugins, not MCP servers. Use `claude plugins install <name>`, and `claude plugins search <name>` to look in the marketplace.
 
@@ -69,7 +69,7 @@ The install commands belong to Claude Code. A harness with a different plugin ma
 ## Related
 
 - [`context-gather`](context-gather.md): uses Context7 once it is installed.
-- [`memory-search`](memory-search.md): reads `.serena/memories/` without the MCP layer.
+- [`memory` (search)](memory.md#memory-search): reads `.serena/memories/` without the MCP layer.
 - [`using-serena-symbols`](using-serena-symbols.md): depends on the Serena plugin.
 - Source: [`SKILL.md`](../../src/claude/skills/context-hub-setup/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

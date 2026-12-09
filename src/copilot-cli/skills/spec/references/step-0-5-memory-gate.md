@@ -15,7 +15,7 @@ spec a skill, which gave it a `references/` directory.
 
 ## Step 0.5: Memory-First Gate (blocking, runs after Step 0)
 
-After Step 0 passes, surface the backward-looking context the proposer should have read before drafting requirements. Step 0 asks "is this work demanded?" Step 0.5 asks "do we already know why the current state is the way it is?" Both gates fire, in order. The `memory-gate` skill declares the gate as BLOCKING under its `## Memory-First Gate (BLOCKING)` section ("Before changing existing systems, you MUST..."); this section wires it into `/spec`.
+After Step 0 passes, surface the backward-looking context the proposer should have read before drafting requirements. Step 0 asks "is this work demanded?" Step 0.5 asks "do we already know why the current state is the way it is?" Both gates fire, in order. The `memory` (gate) skill declares the gate as BLOCKING under its `## Memory-First Gate (BLOCKING)` section ("Before changing existing systems, you MUST..."); this section wires it into `/spec`.
 
 The gate runs `chestertons-fence` to identify rationale and dependencies.
 It then searches project memory for prior decisions. Step 6 carries both
@@ -77,7 +77,7 @@ The agent lists the derived topics explicitly in the Step 0.5 preamble before ru
 Invoke the two skills in order. Each emits content into a named subsection of the PriorArtBlock.
 
 1. **chestertons-fence (frame)**. Invoke `skill: "chestertons-fence"` with `target` set to the Q3 system path and `change` set to the Q4 wedge description. The skill runs git archaeology, PR/ADR search, and dependency analysis on the target. Output (PRESERVE | MODIFY | REPLACE | REMOVE recommendation plus rationale) feeds the `### Direct prior art from memory` subsection.
-2. **Project memory (point search).** Use `memory-search`, or the `memory`
+2. **Project memory (point search).** Use `memory` (search), or the `memory`
    skill's recall procedure through `skill: "memory"`. When neither is available, try a scoped recall tool.
    Check repository memory with the helper or file tools for missing context.
    Use at least three distinct query variants per topic. Cite relevant

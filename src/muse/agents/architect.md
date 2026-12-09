@@ -33,7 +33,7 @@ You have direct access to:
 - **Read/Grep/Glob**: Analyze codebase architecture
 - **Write/Edit**: Create/update `.project-toolkit/architecture/` files only
 - **WebSearch**: Research architectural patterns
-- **Memory search** (ADR-126): the `memory-search` skill over the repository memory folder
+- **Memory search** (ADR-126): the `memory` (search) skill over the repository memory folder
   - `( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/memory/scripts/search_memory.py "topic"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
   - Keyword match on memory filenames; no semantic or graph search
 - **Memory writes**: the `memory` skill; Serena write tools when Serena is active
@@ -416,7 +416,7 @@ When reviewing PRs that add new directories or relocate files, assess structural
 
 ## Memory Protocol
 
-Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active:
+Use the `memory` (search) skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active:
 
 **Before design (retrieve context):**
 

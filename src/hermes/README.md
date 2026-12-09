@@ -111,10 +111,6 @@ These skills ship in no pack.
 
 - `adr-review`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `cva-analysis`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `memory-gate`: Refers to excluded skill(s): memory-search.
-- `memory-maintenance`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `memory-reflexion`: Refers to excluded skill(s): memory-maintenance and memory-search.
-- `memory-search`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `planner`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `review`: Refers to excluded skill(s): security-scan.
 - `security-scan`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).

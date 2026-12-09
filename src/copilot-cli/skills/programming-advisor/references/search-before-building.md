@@ -22,11 +22,11 @@ Trigger a search when any of the following is true:
 | 2. New and popular | Blog posts, ecosystem trends, fresh libraries | Scrutinize. Crowd can be wrong. Inputs to thinking, not answers. |
 | 3. First principles | Reasoning from the specific problem | Prize above the other two. Where the leverage lives. |
 
-**Layer interaction.** Layer 3 prizes _reasoning_ over the other two, not _skipping_ them. The order is: collect Layer 1 (what exists), check Layer 2 (what is current), then apply Layer 3 to the specific constraint. Layer 3 reasoning that contradicts Layers 1-2 is the eureka moment; log it (see the `memory-gate` skill's contradiction log). Layer 3 reasoning that bypasses Layers 1-2 because you "already know" is a hallucination shaped like confidence.
+**Layer interaction.** Layer 3 prizes _reasoning_ over the other two, not _skipping_ them. The order is: collect Layer 1 (what exists), check Layer 2 (what is current), then apply Layer 3 to the specific constraint. Layer 3 reasoning that contradicts Layers 1-2 is the eureka moment; log it (see the `memory` (gate) skill's contradiction log). Layer 3 reasoning that bypasses Layers 1-2 because you "already know" is a hallucination shaped like confidence.
 
 **When layers disagree.** If the codebase pattern (Layer 1) contradicts current library docs (Layer 2), prefer the current docs. The codebase pattern may be frozen against an older version of the library. Log the discrepancy as a contradiction.
 
-**When search tools fail.** If a search tool (Serena, Context7, DeepWiki, web) is unavailable, errors, or returns empty, drop to the next source in the order (see the `memory-search` skill's "Where To Search" reference) and note the failure in your response so the user knows what was not searched. Do not retry a failed tool more than once per task.
+**When search tools fail.** If a search tool (Serena, Context7, DeepWiki, web) is unavailable, errors, or returns empty, drop to the next source in the order (see the `memory` (search) skill's "Where To Search" reference) and note the failure in your response so the user knows what was not searched. Do not retry a failed tool more than once per task.
 
 ## Quick Self-Review
 
@@ -39,4 +39,4 @@ Before writing the first line of code on an unfamiliar task:
 
 If any answer is "no" or "not sure," go back and search before you build.
 
-**Layer 3 short-circuit.** The checklist does not block you from acting on first-principles reasoning when Layers 1 and 2 came back empty or stale. The checklist demands you LOOKED, not that you found anything. "No" because you skipped the search is a problem. "No" because you searched and the codebase has no precedent is a finding; record it in the `memory-gate` skill's contradiction log and proceed.
+**Layer 3 short-circuit.** The checklist does not block you from acting on first-principles reasoning when Layers 1 and 2 came back empty or stale. The checklist demands you LOOKED, not that you found anything. "No" because you skipped the search is a problem. "No" because you searched and the codebase has no precedent is a finding; record it in the `memory` (gate) skill's contradiction log and proceed.

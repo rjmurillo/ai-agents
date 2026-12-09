@@ -66,11 +66,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`checkpoint`](checkpoint.md) | `/checkpoint` | Save a redacted snapshot of decisions and next steps |
 | [`context-gather`](context-gather.md) | match | Collect memory, library docs, and web sources before you plan |
 | [`context-hub-setup`](context-hub-setup.md) | `/context-hub-setup` | Check that the Serena and Context7 plugins are installed |
-| [`memory`](memory.md) | match | Find the right memory operation, consolidate, cite, mark obsolete, or write a documentary report |
-| [`memory-gate`](memory-gate.md) | match | Search memory before you change something, as a blocking gate |
-| [`memory-maintenance`](memory-maintenance.md) | match | Run memory health checks and cleanup |
-| [`memory-reflexion`](memory-reflexion.md) | match | Record a session episode for later learning |
-| [`memory-search`](memory-search.md) | match | Search project memory with a token budget |
+| [`memory`](memory.md) | match | Search memory, gate a change on it, save facts, record episodes, check health, consolidate, cite, or mark obsolete |
 | [`reflect`](reflect.md) | match | Capture corrections and patterns so the agent stops repeating mistakes |
 | [`retrospective`](retrospective.md) | `/retrospective` | Run a structured retrospective on a session or task |
 | [`using-serena-symbols`](using-serena-symbols.md) | match | Find symbols and references with Serena's language server |

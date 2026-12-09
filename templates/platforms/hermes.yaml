@@ -87,13 +87,9 @@ artifacts:
       skill-doctor: "The bundled renderer asset exceeds Hermes' 1 MiB per-file limit."
       adr-review: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       cva-analysis: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
-      memory-maintenance: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
-      memory-search: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       planner: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       security-scan: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       stuck-detection: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
-      memory-gate: "Refers to excluded skill(s): memory-search."
-      memory-reflexion: "Refers to excluded skill(s): memory-maintenance and memory-search."
       review: "Refers to excluded skill(s): security-scan."
       ship: "Refers to excluded skill(s): review."
     # A file of a packed skill that no pack carries. The key is

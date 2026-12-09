@@ -1,7 +1,7 @@
 ---
 name: reflect
 version: 1.0.0
-description: "Extract confidence-rated lessons after corrections, praise, or edge cases. Use proactively after \"no\", \"wrong\", \"perfect\", or \"exactly\". Not session episodes (use memory-reflexion)."
+description: "Extract confidence-rated lessons after corrections, praise, or edge cases. Use proactively after \"no\", \"wrong\", \"perfect\", or \"exactly\". Not session episodes (use memory)."
 license: Apache-2.0
 ---
 
@@ -56,7 +56,7 @@ Use this skill when:
 - User praises specific output ("perfect", "exactly")
 - Edge cases are discovered during work
 - A measured result contradicts a memory, ADR, skill, or common guidance. Log
-  it with the `memory-gate` skill's contradiction log, or, when that skill is
+  it with the `memory` (gate) skill's contradiction log, or, when that skill is
   not installed, as a `decision-<slug>` entry through the `memory` skill's
   Write a Durable Project Fact procedure with the same five fields, even when
   the task ends at "do not ship". The log skips the Phase 2 threshold: one measured result is enough.
@@ -76,7 +76,7 @@ Use [retrospective](../retrospective/SKILL.md) instead when:
 ### Phase 1: Identify the Target Skill
 
 Identify the skill used in the conversation. Find its observations through
-`memory-search` or the `memory` skill's recall procedure. Use the project
+`memory` (search) or the `memory` skill's recall procedure. Use the project
 scope. Propose a descriptive sidecar name when no record exists.
 
 ### Phase 2: Analyze the Conversation

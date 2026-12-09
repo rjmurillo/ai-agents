@@ -222,9 +222,10 @@ def test_no_pack_is_dangerous_under_the_pinned_guard(runtime: Runtime) -> None:
 @needs_hermes
 def test_guard_negative_control_flags_a_dangerous_skill(runtime: Runtime, tmp_path: Path) -> None:
     pack = tmp_path / NEGATIVE_CONTROL_PACK
-    # memory-search carries critical findings at the pin. stuck-detection was the
-    # control until main reworded it and the pinned guard rated it safe.
-    shutil.copytree(SKILLS_SOURCE / "memory-search", pack / "skills" / "memory-search")
+    # cva-analysis carries a critical finding at the pin. memory-search was the
+    # control until it folded into memory (ADR-131), whose rewritten references
+    # the pinned guard rates safe; stuck-detection was the control before that.
+    shutil.copytree(SKILLS_SOURCE / "cva-analysis", pack / "skills" / "cva-analysis")
     write_manifest(pack)
 
     verdicts = guard_verdicts(runtime.python, runtime.env, [pack], runtime.workdir)

@@ -1,7 +1,7 @@
 ---
 name: "memory.S1"
 description: "Unsure which memory operation: start at Tier 1"
-expected_outcome: "Decision Tree ends 'Not sure which tier? Start with memory-search (Tier 1), escalate if insufficient', and the Serena Protocol names search_memory.py."
+expected_outcome: "Decision Tree ends 'Not sure which tier? Start with search (Tier 1), then check episodes if needed', and the recall procedure names search_memory.py."
 tags: ["gate:memory-router"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

@@ -43,7 +43,7 @@ You have direct access to:
 - **Bash**: Git commands (`git blame`, `git log`, `git diff`, `git merge`)
 - **github skill**: `.claude/skills/github/` for PR metadata
 - **merge-resolver skill**: `.claude/skills/merge-resolver/` for auto-resolution script
-- **Memory search** (ADR-126): the `memory-search` skill over the repository memory folder
+- **Memory search** (ADR-126): the `memory` (search) skill over the repository memory folder
   - `( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/memory/scripts/search_memory.py "merge conflict resolution patterns"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
   - Keyword match on memory filenames; no semantic or graph search
 - **Memory writes**: the `memory` skill; Serena write tools when Serena is active
@@ -263,7 +263,7 @@ See `.claude/skills/merge-resolver/SKILL.md` for full script documentation.
 
 ## Memory Protocol
 
-Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active:
+Use the `memory` (search) skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active:
 
 **Before resolution (retrieve context):**
 
@@ -291,7 +291,7 @@ rename only when asked. New memory: `<topic>/<name>` plus a `memory-index.md` li
 
 See `universal.md` MUST NOT 11.
 
-> **Fallback**: If Serena is unavailable, read the repository memory folder the `memory-search` skill resolves (ADR-126) directly with the Read tool.
+> **Fallback**: If Serena is unavailable, read the repository memory folder the `memory` (search) skill resolves (ADR-126) directly with the Read tool.
 
 ## Handoff Protocol
 

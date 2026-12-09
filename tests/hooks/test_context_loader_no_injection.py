@@ -242,6 +242,6 @@ def test_guide_names_the_lookup_tools() -> None:
     """The guide is useful only if it names where to look and what to call."""
     assert ".project-toolkit/retrospective/" in GUIDE
     assert "grep -rli" in GUIDE
-    assert "memory-search" in GUIDE
+    assert "`memory` skill (search operation)" in GUIDE
     assert "read_memory" in GUIDE
-    assert GUIDE.index("memory-search") < GUIDE.index("read_memory")
+    assert GUIDE.index("`memory` skill") < GUIDE.index("read_memory")
