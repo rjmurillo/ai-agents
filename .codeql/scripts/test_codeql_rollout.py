@@ -50,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 class ValidationTracker:
     def __init__(self) -> None:
-        self.results: dict[str, list[dict]] = {
+        self.results: dict[str, list[dict[str, object]]] = {
             "CLI": [],
             "Configuration": [],
             "Scripts": [],

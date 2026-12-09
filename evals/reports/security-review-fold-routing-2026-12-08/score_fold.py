@@ -1,33 +1,34 @@
 """Score the security-review fold RoutingEval rows: before arm against the removed skill, after arm against security-review."""
 
 import collections
-import glob
 import json
 import sys
+from pathlib import Path
+from typing import Any
 
-R = sys.argv[1]
+Row = dict[str, Any]
 
-
-def aim(i):
-    return (
-        "security-scan"
-        if ":scan-" in i or i.startswith("held:scan")
-        else "threat-modeling"
-        if ":threat-" in i or i.startswith("held:threat")
-        else "codeql-scan"
-        if ":codeql-" in i or i.startswith("held:codeql")
-        else None
-    )
+R = Path(sys.argv[1])
 
 
-def rows(pattern):
-    out = []
-    for f in sorted(glob.glob(pattern)):
-        for line in open(f):
-            r = json.loads(line)
-            out.append(r)
-    # keep the last non-error row per (model, cap, arm, id)
-    last = {}
+def aim(i: str) -> str | None:
+    """Return the removed skill a query id aims at, or None for a control."""
+    if ":scan-" in i or i.startswith("held:scan"):
+        return "security-scan"
+    if ":threat-" in i or i.startswith("held:threat"):
+        return "threat-modeling"
+    if ":codeql-" in i or i.startswith("held:codeql"):
+        return "codeql-scan"
+    return None
+
+
+def rows(folder: Path) -> list[Row]:
+    """Read every result row in folder, keeping the last non-error row per key."""
+    out: list[Row] = []
+    for f in sorted(folder.glob("*-claude-*.jsonl")):
+        with f.open(encoding="utf-8") as handle:
+            out.extend(json.loads(line) for line in handle)
+    last: dict[tuple[str, Any, str, str], Row] = {}
     for r in out:
         k = (r["model"], r["char_budget"], r["arm"], r["id"])
         if r.get("error") is None or k not in last:
@@ -35,57 +36,53 @@ def rows(pattern):
     return list(last.values())
 
 
-def first(r):
-    return (r.get("picked") or [None])[0]
+def first(r: Row) -> str | None:
+    """Return the first skill a row picked, or None."""
+    picked: list[str] = r.get("picked") or [None]
+    return picked[0]
 
 
-for pool, pat in (
-    ("A first set", f"{R}/*-claude-*.jsonl"),
-    ("B held-out", f"{R}/held-out/*-claude-*.jsonl"),
-):
-    rs = rows(pat)
+for pool, folder in (("A first set", R), ("B held-out", R / "held-out")):
+    rs = rows(folder)
     errs = sum(1 for r in rs if r.get("error"))
     served_bad = sum(1 for r in rs if r.get("served") != [r["model"]])
     print(f"== {pool}: rows {len(rs)} errors {errs} served-mismatch {served_bad}")
     base = after = 0
-    per = collections.Counter()
-    runs = collections.defaultdict(lambda: [0, 0])
-    ctrl = collections.defaultdict(lambda: {"before": 0, "after": 0, "n": 0})
+    per: collections.Counter[tuple[str, str]] = collections.Counter()
+    runs: dict[tuple[str, str], list[int]] = collections.defaultdict(lambda: [0, 0])
+    ctrl: dict[str, dict[str, int]] = collections.defaultdict(
+        lambda: {"before": 0, "after": 0, "n": 0}
+    )
     for r in rs:
         a = aim(r["id"])
         run = (r["model"].split("-")[1], str(r["char_budget"] or "default"))
         if a:
             if r["arm"] == "before" and first(r) == a:
                 base += 1
-                per[(a, "before")] += 1
+                per[a, "before"] += 1
                 runs[run][0] += 1
             if r["arm"] == "after" and first(r) == "security-review":
                 after += 1
-                per[(a, "after")] += 1
+                per[a, "after"] += 1
                 runs[run][1] += 1
         else:
             c = ctrl[r["id"]]
-            c[r["arm"]] += first(r) == r["skill"]
-            c["n"] += r["arm"] == "before"
+            c[r["arm"]] += int(first(r) == r["skill"])
+            c["n"] += int(r["arm"] == "before")
     n = sum(1 for r in rs if aim(r["id"]) and r["arm"] == "after")
     print(f"baseline {base}/{n} after {after}/{n} -> {'PASS' if after >= base - 1 else 'FAIL'}")
     for k in sorted(runs):
         print("  run", k, "before", runs[k][0], "after", runs[k][1])
     for s in ("security-scan", "threat-modeling", "codeql-scan"):
-        print("  ", s, "before", per[(s, "before")], "after", per[(s, "after")])
+        print("  ", s, "before", per[s, "before"], "after", per[s, "after"])
     for i, c in sorted(ctrl.items()):
         print("  ctrl", i, f"before {c['before']}/{c['n']} after {c['after']}/{c['n']}")
-    misses = [
-        (r["arm"], r["model"].split("-")[1], r["char_budget"], r["id"], first(r))
-        for r in rs
-        if (
-            aim(r["id"])
-            and (
-                (r["arm"] == "before" and first(r) != aim(r["id"]))
-                or (r["arm"] == "after" and first(r) != "security-review")
-            )
+    for r in rs:
+        target = aim(r["id"])
+        expected = (
+            r["skill"] if target is None else target if r["arm"] == "before" else "security-review"
         )
-        or (not aim(r["id"]) and first(r) != r["skill"])
-    ]
-    for m in misses:
-        print("  miss", m)
+        if first(r) != expected:
+            print(
+                "  miss", (r["arm"], r["model"].split("-")[1], r["char_budget"], r["id"], first(r))
+            )
