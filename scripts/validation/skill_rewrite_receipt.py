@@ -187,10 +187,11 @@ def _noise_aware(
     """
     block = deciding.receipt["trust"].get("floor")
     floor = block.get("floor") if isinstance(block, dict) else None
-    if isinstance(floor, bool) or not isinstance(floor, (int, float)) or not 0 < floor <= FLOOR_MAX:
+    # JSON numbers with a fraction parse as float; bool, int, str and None are not floats.
+    if not isinstance(floor, float) or not 0 < floor <= FLOOR_MAX:
         where = f"pass {deciding.name}: trust.floor.floor"
         return [f"{where} is not a number in (0, {FLOOR_MAX}]: {floor!r}"]
-    result = compare_noise_aware(before, after, required, float(floor))
+    result = compare_noise_aware(before, after, required, floor)
     if report:
         for note in result["notes"]:
             report(f"note (does not block): {note}")
@@ -317,10 +318,12 @@ def verify_passes(
         ]
     required = SECURITY_RUNS if security else DEFAULT_RUNS
     problems += floor_findings(before, required)
-    if expected.agent and not security:
-        problems += _noise_aware(before, after, required, d, report)
-    else:
-        problems += compare(before, after, required, security)["reasons"]
+    noise_aware = expected.agent and not security
+    problems += (
+        _noise_aware(before, after, required, d, report)
+        if noise_aware
+        else compare(before, after, required, security)["reasons"]
+    )
     if expected.agent and report:
         log_coverage(
             report, skill, (before, after), fallback=not b.receipt["served_model_verified"]

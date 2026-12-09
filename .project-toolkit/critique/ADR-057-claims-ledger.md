@@ -171,9 +171,9 @@ Rows marked "session" were produced in the A3 session from session evidence outs
 | ADR-127 decision 7 item 7 says "Each scenario of either kind must pass every scored run on the after side." Its purpose is at lines 192 to 194. | quote | read `ADR-127-workflow-skills-are-script-drivers.md:192-195` | VERIFIED. |
 | The Noise floor row measures the fraction of scored runs passing the declared deterministic grader set. | quote | read `ADR-057-prompt-behavioral-evaluation.md:437` | VERIFIED. |
 | The stable-base fraction comes from Amendment 2026-09-30. | path | read `ADR-057-prompt-behavioral-evaluation.md:286` heading | VERIFIED. |
-| `required_passes` is at `skill_rewrite_case_stats.py:43`; `compare_noise_aware` at 226; the flip line at 242; the after-runs line at 243; the floor test `drop > floor + EPSILON` at 248. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
+| `required_passes` is at `skill_rewrite_case_stats.py:43`; `compare_noise_aware` at 233; the flip line at 249; the after-runs line at 250; the floor test `drop > floor + EPSILON` at 255. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
 | The old reason text is "after score X is below baseline Y". | quote | read `skill_rewrite_case_stats.py:204` | VERIFIED. |
-| `FLOOR_MAX = 0.1` at `skill_rewrite_receipt.py:68`; the floor check at 190; `floor_findings` at 319; the routing at 320. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
+| `FLOOR_MAX = 0.1` at `skill_rewrite_receipt.py:68`; the floor check at 191; `floor_findings` at 320; the routing at 321. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
 | The tier check is at `skill_rewrite_cases.py:287` and the merge-base tier override at 291. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
 | The agent tier uses 3 runs and the security tier 5. | behavior | `skill_rewrite_receipt.py:64-65` | VERIFIED. |
 | The only `tier` value in `evals/` is `"security"`. | absence | `grep -rho '"tier": *"[^"]*"' evals/`, 2026-12-08 | VERIFIED. One hit. |

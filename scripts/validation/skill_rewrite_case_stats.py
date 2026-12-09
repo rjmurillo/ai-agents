@@ -24,7 +24,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from skill_rewrite_agent_stats import agent_counts
 
@@ -219,13 +219,20 @@ def compare(
     }
 
 
+class NoiseAwareResult(TypedDict):
+    verdict: str
+    reasons: list[str]
+    regressions: list[str]
+    notes: list[str]
+
+
 def _mean_rate(stats: dict[str, CaseStats]) -> float:
     return sum(s.pass_rate for s in stats.values()) / max(1, len(stats))
 
 
 def compare_noise_aware(
     before: dict[str, CaseStats], after: dict[str, CaseStats], required: int, floor: float
-) -> dict[str, Any]:
+) -> NoiseAwareResult:
     """The agent regression gate of ADR-057 Amendment 2026-12-08, for the non-security tier.
 
     `compare` blocks a pair of passes of an unchanged agent on run noise alone. This gate keeps

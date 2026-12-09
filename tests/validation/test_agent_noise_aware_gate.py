@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import importlib
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
@@ -29,89 +29,108 @@ from tests.validation.test_agent_rewrite_gate import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from skill_rewrite_case_stats import CaseStats
+
 cs = importlib.import_module("skill_rewrite_case_stats")
 FLOOR = 0.125
+Sides = dict[str, "CaseStats"]
 
 
-def _stats(passes: int, runs: int = 3) -> object:
+def _stats(passes: int, runs: int = 3) -> CaseStats:
     return cs.CaseStats(passes, runs, ())
 
 
-def _sides(n: int = 8) -> tuple[dict, dict]:
+def _sides(n: int = 8) -> tuple[Sides, Sides]:
     return {f"S{i}": _stats(3) for i in range(n)}, {f"S{i}": _stats(3) for i in range(n)}
 
 
-class TestCompareNoiseAware:
-    def test_an_unchanged_agent_passes(self) -> None:
-        b, a = _sides()
-        result = cs.compare_noise_aware(b, a, 3, FLOOR)
-        assert (result["verdict"], result["notes"]) == ("PASS", [])
+def _expect(ok: bool, result: object) -> None:
+    if not ok:
+        pytest.fail(f"unexpected result: {result}")
 
-    def test_a_flaky_baseline_case_that_flakes_again_is_a_note(self) -> None:
-        """The rule that blocked every same-agent pair in the A3 replay now reports only."""
-        b, a = _sides()
-        b["S0"], a["S0"] = _stats(2), _stats(1)
-        result = cs.compare_noise_aware(b, a, 3, FLOOR)
-        assert result["verdict"] == "PASS"
-        notes = " ".join(result["notes"])
-        assert "flake above 40%: S0" in notes and "S0 fails or is unstable" in notes
 
-    def test_a_baseline_failing_case_is_a_note(self) -> None:
-        b, a = _sides()
-        b["S0"], a["S0"] = _stats(0), _stats(1)
-        result = cs.compare_noise_aware(b, a, 3, FLOOR)
-        assert result["verdict"] == "PASS" and result["regressions"] == []
+def test_an_unchanged_agent_passes() -> None:
+    b, a = _sides()
+    result = cs.compare_noise_aware(b, a, 3, FLOOR)
+    _expect((result["verdict"], result["notes"]) == ("PASS", []), result)
 
-    def test_a_flip_on_a_fully_stable_case_blocks(self) -> None:
-        b, a = _sides()
-        a["S0"] = _stats(1)
-        result = cs.compare_noise_aware(b, a, 3, FLOOR)
-        assert result["verdict"] == "FAIL" and result["regressions"] == ["S0"]
-        assert "flip pass to fail: S0" in result["reasons"]
 
-    def test_a_drop_to_two_of_three_on_a_stable_case_does_not_flip(self) -> None:
-        b, a = _sides()
-        a["S0"] = _stats(2)
-        assert cs.compare_noise_aware(b, a, 3, FLOOR)["verdict"] == "PASS"
+def test_a_flaky_baseline_case_that_flakes_again_is_a_note() -> None:
+    """The rule that blocked every same-agent pair in the A3 replay now reports only."""
+    b, a = _sides()
+    b["S0"], a["S0"] = _stats(2), _stats(1)
+    result = cs.compare_noise_aware(b, a, 3, FLOOR)
+    notes = " ".join(result["notes"])
+    _expect(result["verdict"] == "PASS", result)
+    _expect("flake above 40%: S0" in notes, result)
+    _expect("S0 fails or is unstable" in notes, result)
 
-    def test_a_mean_drop_above_the_floor_blocks(self) -> None:
-        """Three stable cases at 2 of 3 drop the mean by 1/8; two flaky cases add the rest."""
-        b, a = _sides()
-        b["S6"], b["S7"] = _stats(2), _stats(2)
-        for c in ("S0", "S1", "S2"):
-            a[c] = _stats(2)
-        a["S6"], a["S7"] = _stats(1), _stats(1)
-        result = cs.compare_noise_aware(b, a, 3, FLOOR)
-        assert result["verdict"] == "FAIL"
-        assert "above the noise floor 0.1250" in " ".join(result["reasons"])
 
-    @pytest.mark.parametrize(("floor", "verdict"), [(0.125, "PASS"), (0.12, "FAIL")])
-    def test_a_drop_equal_to_the_floor_passes(self, floor: float, verdict: str) -> None:
-        b, a = _sides()
-        b["S6"], b["S7"] = _stats(2), _stats(2)
-        a["S6"], a["S7"] = _stats(0), _stats(1)
-        # drop = (2/3 + 2/3 - 0 - 1/3) / 8 = 0.125 exactly
-        assert cs.compare_noise_aware(b, a, 3, floor)["verdict"] == verdict
+def test_a_baseline_failing_case_is_a_note() -> None:
+    b, a = _sides()
+    b["S0"], a["S0"] = _stats(0), _stats(1)
+    result = cs.compare_noise_aware(b, a, 3, FLOOR)
+    _expect(result["verdict"] == "PASS", result)
+    _expect(result["regressions"] == [], result)
 
-    def test_too_few_after_runs_block(self) -> None:
-        b, a = _sides()
-        a["S0"] = _stats(2, 2)
-        assert (
-            "scored fewer than 3 after runs: S0"
-            in cs.compare_noise_aware(b, a, 3, FLOOR)["reasons"]
-        )
 
-    def test_a_majority_unstable_baseline_is_inconclusive(self) -> None:
-        b, a = _sides(4)
-        for c in ("S0", "S1", "S2"):
-            b[c] = _stats(2)
-        assert "stable baseline" in cs.compare_noise_aware(b, a, 3, FLOOR)["reasons"][0]
+def test_a_flip_on_a_fully_stable_case_blocks() -> None:
+    b, a = _sides()
+    a["S0"] = _stats(1)
+    result = cs.compare_noise_aware(b, a, 3, FLOOR)
+    _expect(result["verdict"] == "FAIL", result)
+    _expect(result["regressions"] == ["S0"], result)
+    _expect("flip pass to fail: S0" in result["reasons"], result)
 
-    def test_the_old_gate_still_blocks_the_same_noise(self) -> None:
-        """Negative control: `compare`, used for skills and the security tier, is unchanged."""
-        b, a = _sides()
-        b["S0"], a["S0"] = _stats(2), _stats(1)
-        assert cs.compare(b, a, 3, False)["verdict"] == "FAIL"
+
+def test_a_drop_to_two_of_three_on_a_stable_case_does_not_flip() -> None:
+    b, a = _sides()
+    a["S0"] = _stats(2)
+    result = cs.compare_noise_aware(b, a, 3, FLOOR)
+    _expect(result["verdict"] == "PASS", result)
+
+
+def test_a_mean_drop_above_the_floor_blocks() -> None:
+    """Three stable cases at 2 of 3 drop the mean by 1/8; two flaky cases add the rest."""
+    b, a = _sides()
+    b["S6"], b["S7"] = _stats(2), _stats(2)
+    a.update(dict.fromkeys(("S0", "S1", "S2"), _stats(2)))
+    a["S6"], a["S7"] = _stats(1), _stats(1)
+    result = cs.compare_noise_aware(b, a, 3, FLOOR)
+    _expect(result["verdict"] == "FAIL", result)
+    _expect("above the noise floor 0.1250" in " ".join(result["reasons"]), result)
+
+
+@pytest.mark.parametrize(("floor", "verdict"), [(0.125, "PASS"), (0.12, "FAIL")])
+def test_a_drop_equal_to_the_floor_passes(floor: float, verdict: str) -> None:
+    b, a = _sides()
+    b["S6"], b["S7"] = _stats(2), _stats(2)
+    a["S6"], a["S7"] = _stats(0), _stats(1)
+    # drop = (2/3 + 2/3 - 0 - 1/3) / 8 = 0.125 exactly
+    result = cs.compare_noise_aware(b, a, 3, floor)
+    _expect(result["verdict"] == verdict, result)
+
+
+def test_too_few_after_runs_block() -> None:
+    b, a = _sides()
+    a["S0"] = _stats(2, 2)
+    result = cs.compare_noise_aware(b, a, 3, FLOOR)
+    _expect("scored fewer than 3 after runs: S0" in result["reasons"], result)
+
+
+def test_a_majority_unstable_baseline_is_inconclusive() -> None:
+    b, a = _sides(4)
+    b.update(dict.fromkeys(("S0", "S1", "S2"), _stats(2)))
+    result = cs.compare_noise_aware(b, a, 3, FLOOR)
+    _expect("stable baseline" in result["reasons"][0], result)
+
+
+def test_the_old_gate_still_blocks_the_same_noise() -> None:
+    """Negative control: `compare`, used for skills and the security tier, is unchanged."""
+    b, a = _sides()
+    b["S0"], a["S0"] = _stats(2), _stats(1)
+    result = cs.compare(b, a, 3, security=False)
+    _expect(result["verdict"] == "FAIL", result)
 
 
 @pytest.fixture
@@ -125,7 +144,7 @@ def _with(agg: dict[str, Json], case: int, passes: list[bool]) -> dict[str, Json
     Returns:
         A changed deep copy.
     """
-    out = copy.deepcopy(agg)
+    out: Any = copy.deepcopy(agg)
     row = out["cases"][case - 1]
     runs = []
     for ok in passes:
@@ -140,7 +159,7 @@ def _with(agg: dict[str, Json], case: int, passes: list[bool]) -> dict[str, Json
         for c in out["cases"]
     ]
     out["aggregates"]["overallScore"] = sum(per_case) / len(per_case)
-    return out
+    return cast("dict[str, Json]", out)
 
 
 def test_noise_on_a_flaky_case_no_longer_blocks_an_agent(
@@ -170,7 +189,7 @@ def test_a_missing_or_bad_floor_blocks_an_agent(
     repo: Path, capsys: pytest.CaptureFixture[str], floor: Json
 ) -> None:
     _edit_agent(repo, EDITED)
-    trust = {
+    trust: Json = {
         "floor": {"valid": True, "floor": floor},
         "probe": {"passed": True},
         "oracle": {"ok": True},
@@ -202,7 +221,7 @@ def test_a_floor_block_that_is_not_an_object_blocks_an_agent(
 ) -> None:
     """The gate reports a malformed floor block; it does not raise."""
     _edit_agent(repo, EDITED)
-    trust = {"floor": block, "probe": {"passed": True}, "oracle": {"ok": True}}
+    trust: Json = {"floor": block, "probe": {"passed": True}, "oracle": {"ok": True}}
     _evidence(repo, _agg(1), trust=trust)
     code, out = _run(repo, capsys)
     if code != 1 or "trust.floor.floor is not a number in (0, 0.1]: None" not in out:
