@@ -5,9 +5,10 @@ cadence and a pinned source revision. These tests keep the version line, the
 cadence, the era words the S8083 eval cases depend on, and the Audit Mode links
 into the reference from going missing.
 
-The era words below are a manual mirror of the S8083-vocab fixture. Change both
-together. The frontmatter test covers every technical-writing eval case, not
-only the S8083 cases, because the host YAML reader drops any case it rejects.
+The era words below are a manual mirror of words in the S8083-vocab,
+S8083-vocab-control, and S8083-cluster fixtures. Change both together. The
+frontmatter test covers every technical-writing eval case, not only the S8083
+cases, because the host YAML reader drops any case it rejects.
 """
 
 from __future__ import annotations
