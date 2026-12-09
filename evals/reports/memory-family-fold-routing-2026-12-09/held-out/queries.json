@@ -1,0 +1,44 @@
+[
+ {
+  "id": "memory:gate-heldout-1",
+  "skill": "memory",
+  "kind": "close",
+  "query": "Before I delete the retry wrapper in sync.py, check what our recorded project notes say about why it exists.",
+  "before_skill": "memory-gate"
+ },
+ {
+  "id": "memory:gate-heldout-2",
+  "skill": "memory",
+  "kind": "paraphrase",
+  "query": "My benchmark disproves our saved note that testmon halves CI time; log that contradiction as a decision record.",
+  "before_skill": "memory-gate"
+ },
+ {
+  "id": "memory:search-heldout-3",
+  "skill": "memory",
+  "kind": "close",
+  "query": "Do we have anything saved about the flaky Windows runner? Look it up before I start.",
+  "before_skill": "memory-search"
+ },
+ {
+  "id": "memory:search-heldout-4",
+  "skill": "memory",
+  "kind": "paraphrase",
+  "query": "What did we decide earlier about pinning action SHAs? Check the stored project knowledge.",
+  "before_skill": "memory-search"
+ },
+ {
+  "id": "memory:reflexion-heldout-5",
+  "skill": "memory",
+  "kind": "close",
+  "query": "The session just ended; turn its log into an episode record for later sessions.",
+  "before_skill": "memory-reflexion"
+ },
+ {
+  "id": "memory:maintenance-heldout-6",
+  "skill": "memory",
+  "kind": "close",
+  "query": "How many tokens does our biggest memory file cost, and is any memory over the size limit?",
+  "before_skill": "memory-maintenance"
+ }
+]

@@ -83,124 +83,41 @@ Run any script with `--help` for the exact flags.
 
 ## Memory search
 
-Searches project memory (Tier 1) for facts, patterns, and rules. It reports relevant entries with their sources and any coverage gaps.
+Searches project memory (Tier 1) for facts, patterns, and rules. It reports relevant entries with their sources and any coverage gaps. A search that finds zero entries still completes successfully.
 
 ### Search: when to use it
 
-- You want to recall what the project already knows about a topic.
-- You want prior context before you change existing code or architecture.
-- Trigger phrases: `search memory`, `what do we know about X`, `recall prior context`.
-
-### Search: when not to use it
-
-- You want to extract a session episode: use the [reflexion operation](#session-episodes).
-- You want to add citations: use the [`memory`](#citations-and-confidence) skill's citations section.
-- You want a multi-source gather across Serena, Context7, DeepWiki, and the web: use [`context-gather`](context-gather.md).
+- Use it to recall what the project already knows about a topic, or to get prior context before you change existing code. Trigger phrases: `search memory`, `what do we know about X`, `recall prior context`.
+- Do not use it to extract a session episode (use the [reflexion operation](#session-episodes)), to add citations (use [citations](#citations-and-confidence)), or for a multi-source gather (use [`context-gather`](context-gather.md)).
 
 ### Search: quick start
 
-The `memory` skill has no short slash command, so the agent usually loads it for you. In Claude Code you can type `/project-toolkit:memory search`. The agent loads it when your request matches, and [`autoplan`](autoplan.md) routes "what do we know about X" requests here. To ask for it by name, say:
+In Claude Code you can type `/project-toolkit:memory search`. [`autoplan`](autoplan.md) routes "what do we know about X" requests here. To ask by name:
 
 ```text
 Use the memory skill's search operation to find what we know about git hooks.
 ```
 
-Read the matching entries and verify their claims against current sources.
-
-### Search: what you get
-
-The skill can use a project-scoped recall tool already available to your agent.
-It checks local memory when the tool is unavailable or returns no relevant hits.
-
-The bundled script ranks Markdown filenames and episode names by keyword.
-Use the repository's established corpus or `.project-toolkit/memory/notes/`.
-A search that finds zero entries still completes successfully.
-
-### Search: advanced use
-
-Run the script from the root of a checkout of this repository:
-
-```bash
-uv run python .claude/skills/memory/scripts/search_memory.py "git hooks" --max-results 5 --format json
-```
-
-| Flag | Meaning |
-| --- | --- |
-| `query` | Search query, 1 to 500 characters. |
-| `--max-results` | 1 to 100. Default 10. |
-| `--format` | `json` (default) or `table`. |
-| `--serena-path` | Memory folder to search. Overrides the resolved repository store. |
-| `--episodes-path` | Path to the Tier 2 episode store directory. |
-
-Without the script, search the corpus by filename or consult its index.
-
-| Symptom | Cause | Recovery |
-| --- | --- | --- |
-| Zero results | Query too narrow, or the index is empty | Broaden the terms and check the index. |
-| Slow response | Large corpus | Lower `--max-results`. Every matched file is read for its preview. |
-| Partial results | Token budget hit mid-retrieval | Read the coverage note and decide whether to continue. |
-
-To add citations or confidence scoring, chain the output through the [`memory`](#citations-and-confidence) skill's citations section. The script is shared with the [`memory`](#memory) router, and the operation does not reimplement it. More detail is in [`references/skill-reference.md`](../../src/claude/skills/memory/references/skill-reference.md) and [`references/where-to-search.md`](../../src/claude/skills/memory/references/where-to-search.md).
+Read the matching entries and verify their claims against current sources. The bundled script ranks Markdown filenames and episode names by keyword. Flags, symptoms, and recovery steps are in [`references/search.md`](../../src/claude/skills/memory/references/search.md), [`references/skill-reference.md`](../../src/claude/skills/memory/references/skill-reference.md), and [`references/where-to-search.md`](../../src/claude/skills/memory/references/where-to-search.md).
 
 ## Memory-first gate
 
-Forces a memory search before you change something that already exists. You recover why it exists, then decide to preserve, modify, or replace it. The gate is blocking, not advisory.
+Forces a memory search before you change something that already exists. You recover why it exists, then decide to preserve, modify, or replace it. The gate is blocking, not advisory: advisory "check memory first" guidance had under 50% compliance.
 
 ### Gate: when to use it
 
-- You are about to change existing code, a constraint, or a protocol.
-- You want the "why" behind a system before you remove it.
-- Trigger phrases: `memory-first gate`, `search memory before changing`, `chesterton fence check`, `log this contradiction`.
-
-### Gate: when not to use it
-
-- You want a plain lookup with no pre-change gate: use the [search operation](#memory-search).
-- You want to record a finished session: use the [reflexion operation](#session-episodes).
+- Use it before you change existing code, a constraint, or a protocol, or when you want the "why" behind a system before you remove it. Trigger phrases: `memory-first gate`, `search memory before changing`, `chesterton fence check`, `log this contradiction`.
+- Do not use it for a plain lookup with no pre-change gate (use the [search operation](#memory-search)) or to record a finished session (use the [reflexion operation](#session-episodes)).
 
 ### Gate: quick start
 
-The `memory` skill has no short slash command, so the agent usually loads it for you. In Claude Code you can type `/project-toolkit:memory gate`. The agent loads it when your request matches, and [`spec`](spec.md) routes to it in Step 0. To ask for it by name, say:
+In Claude Code you can type `/project-toolkit:memory gate`. [`spec`](spec.md) routes to it in Step 0. To ask by name:
 
 ```text
 Use the memory skill's gate operation to check memory for why the retry limit in scripts/sync.py exists before I change it.
 ```
 
-The skill uses project memory tools or repository files. It records the sources, results, and coverage gaps before the change proceeds.
-
-### Gate: what you get
-
-A recorded search that appears before the change decision, and a decision rationale that cites the memory findings. The skill's checks:
-
-| Check | Evidence |
-| --- | --- |
-| Gate search ran | Result count is above 0, or "no results" was logged. |
-| Ordering correct | The search appears before the change in the transcript, PR, handoff, or memory. |
-| Escalation justified | Tier 2 was used only after Tier 1 came back thin. |
-| Rationale recorded | The decision rationale cites the memory findings. |
-
-The gate is blocking because advisory "check memory first" guidance had under 50% compliance. A skipped search is a failure.
-
-### Gate: advanced use
-
-Match the change type to the search you need:
-
-| Change type | Search |
-| --- | --- |
-| Remove an ADR constraint | `search_memory.py "[constraint name]"` |
-| Bypass a protocol | `search_memory.py "[protocol name] why"` |
-| Delete more than 100 lines | `search_memory.py "[component] purpose"` |
-| Refactor complex code | `search_memory.py "[component] edge case"` |
-| Change a workflow | `search_memory.py "[workflow] rationale"` |
-
-Run the search from the root of a checkout of this repository:
-
-```bash
-uv run python .claude/skills/memory/scripts/search_memory.py "validation logic edge case"
-```
-
-The script belongs to the [`memory`](#memory) router. The operation delegates to it and does not reimplement search. Start at Tier 1 (facts, patterns, constraints, ADR rationale). Escalate to Tier 2 (past session episodes) only when Tier 1 is not enough. Most checks resolve at Tier 1.
-
-The skill applies the Chesterton's Fence idea: do not remove a fence until you know why it was put up. For the full four-phase investigation and decision matrix, use [`chestertons-fence`](chestertons-fence.md). Two references go deeper: [`agent-integration.md`](../../src/claude/skills/memory/references/agent-integration.md) covers multi-agent patterns, and [`contradiction-log.md`](../../src/claude/skills/memory/references/contradiction-log.md) covers logging a finding that contradicts conventional wisdom, including a measured result that disproves a memory or ADR. It writes a `decision-<slug>` entry to the repository memory store, Serena or not (ADR-126), then copies it to a host-configured memory service only when that service is confirmed bound to this checkout.
+You get a recorded search that appears before the change decision, and a decision rationale that cites the memory findings. A skipped search is a failure. The checks, the escalation rule, and the contradiction log are in [`references/gate.md`](../../src/claude/skills/memory/references/gate.md) and [`references/contradiction-log.md`](../../src/claude/skills/memory/references/contradiction-log.md).
 
 ## Session episodes
 
@@ -208,61 +125,18 @@ Extracts an episode record from a completed session log. Later sessions can repl
 
 ### Reflexion: when to use it
 
-- A session reached a terminal outcome and you want a durable record of it.
-- You need to refresh an episode record that already exists.
-- Trigger phrases: `extract episode from session`, `record what happened this session`, `re-extract this episode`.
-
-### Reflexion: when not to use it
-
-- You want a Tier 1 lookup: use the [search operation](#memory-search).
-- You want to add citations: use the [`memory`](#citations-and-confidence) skill's citations section.
+- Use it when a session reached a terminal outcome and you want a durable record, or to refresh an existing episode. Trigger phrases: `extract episode from session`, `record what happened this session`, `re-extract this episode`.
+- Do not use it for a Tier 1 lookup (use the [search operation](#memory-search)) or to add citations (use [citations](#citations-and-confidence)).
 
 ### Reflexion: quick start
 
-The `memory` skill has no short slash command, so the agent usually loads it for you. In Claude Code you can type `/project-toolkit:memory reflexion`. The [`memory`](#memory) router loads it when your request matches. To ask for it by name, say:
+In Claude Code you can type `/project-toolkit:memory reflexion`. To ask by name:
 
 ```text
 Use the memory skill's reflexion operation to extract an episode from the finished session log at .project-toolkit/sessions/2026-11-01-session-04.json.
 ```
 
-The skill runs the extractor, then you confirm the episode file exists and its outcome matches how the session ended.
-
-### Reflexion: what you get
-
-An episode JSON record in the repository episode store. The extractor reports the episode ID and outcome. The new file shows up in `git status`, because episodes are committed. The schema comes from ADR-038 and is described in [`references/reflexion-memory.md`](../../src/claude/skills/memory/references/reflexion-memory.md).
-
-Only extract from completed sessions. A partial session yields an incomplete episode, which is a falsified record that outlives the session. An episode that records `success` for an abandoned session is worse than none. To fix a wrong record, fix the session log and re-extract. Do not hand-edit an episode.
-
-The search operation is the reader of episodes today. Whether episodes earn their keep is an open question that ADR-089 declined to settle.
-
-### Reflexion: advanced use
-
-Run the extractor from the root of a checkout of this repository:
-
-```bash
-uv run python .claude/skills/memory/scripts/extract_session_episode.py .project-toolkit/sessions/2026-11-01-session-04.json --preserve
-```
-
-| Flag | Meaning |
-| --- | --- |
-| `session_log_path` | Path to the session log. Required. |
-| `--output-path` | Output directory for episode JSON. |
-| `--force` | Overwrite an existing episode file. |
-| `--preserve` | Merge a fresh extraction over the existing record without dropping richer existing data. |
-| `--validate` | Validate an episode JSON file, or every `*.json` under a directory, instead of extracting. Exit 2 on a duplicate, missing, or non-contiguous event id, or a backwards commit edge. |
-| `--fix` | With `--validate`, repair backwards commit order in place. |
-| `--dry-run` | Run extraction and every refusal check, print what would be written, and write nothing. Not valid with `--validate`. |
-| `--pending-stage` | Add 1 to the staged files count for the episode file about to be staged (pre-commit context). |
-
-`--force` and `--preserve` are mutually exclusive. If an episode file already exists and you pass neither, choose one deliberately.
-
-| Symptom | Cause | Recovery |
-| --- | --- | --- |
-| Episode not found | Wrong session log path, or session incomplete | Check the path and the session's terminal outcome. |
-| Episode file already exists | A prior extraction wrote it | Use `--force` to replace or `--preserve` to merge. |
-| Outcome reads wrong | The session log's terminal state is ambiguous | Fix the session log first. |
-
-The write path is local-only. It needs no network store. The earlier causal-graph step that folded episodes into a Tier 3 layer was removed by ADR-089.
+You get an episode JSON record in the repository episode store, which shows up in `git status`. Only extract from completed sessions: a partial session yields an incomplete episode, a falsified record that outlives the session. The schema (ADR-038) and the extractor flags are in [`references/reflexion.md`](../../src/claude/skills/memory/references/reflexion.md) and [`references/reflexion-memory.md`](../../src/claude/skills/memory/references/reflexion-memory.md).
 
 ## Memory maintenance
 
@@ -270,75 +144,25 @@ Runs health, size, and speed checks on the memory stores. It counts tokens, vali
 
 ### Maintenance: when to use it
 
-- You want to know which memory tiers are readable before a maintenance batch.
-- You want the token cost of a memory before you retrieve it.
-- You want to check that memory files stay small and focused.
-- Trigger phrases: `check memory tier health`, `count memory tokens`, `benchmark memory performance`.
-
-### Maintenance: when not to use it
-
-- You want a Tier 1 search: use the [search operation](#memory-search).
-- You want to record a session: use the [reflexion operation](#session-episodes).
-- You want to mark content obsolete, deduplicate, or link: use the [`memory`](#in-file-supersession) skill's supersession section.
+- Use it to see which memory tiers are readable, to get the token cost of a memory before you retrieve it, or to check that memory files stay small. Trigger phrases: `check memory tier health`, `count memory tokens`, `benchmark memory performance`.
+- Do not use it for a Tier 1 search (use the [search operation](#memory-search)), to record a session (use the [reflexion operation](#session-episodes)), or to mark content obsolete (use [supersession](#in-file-supersession)).
 
 ### Maintenance: quick start
 
-The `memory` skill has no short slash command, so the agent usually loads it for you. In Claude Code you can type `/project-toolkit:memory maintenance`. The agent loads it when your request matches, and the [`memory`](#in-file-supersession) skill's supersession section routes store checks here. To ask for it by name, say:
+In Claude Code you can type `/project-toolkit:memory maintenance`. To ask by name:
 
 ```text
 Use the memory skill's maintenance operation to run a health check on the memory tiers and count tokens in .serena/memories/memory-index.md.
 ```
 
-The skill runs the matching script and reports the result.
-
-### Maintenance: what you get
-
 | Operation | Result |
 | --- | --- |
-| Health check | `available: true` for each readable tier. `false` means a missing or unreadable directory. Every tier is local files, so it is not a service outage. |
+| Health check | `available: true` for each readable tier. `false` means a missing or unreadable directory, not a service outage. |
 | Token count | The file name and a token total. |
 | Size validation | Exit 0 (pass) or 1 (fail) with a decomposition recommendation. |
 | Benchmark | A latency report split into listing, matching, and reading phases. |
-| Density dry run | Proposed links print and nothing is written. |
 
-### Maintenance: advanced use
-
-Every operation calls a shared script from the [`memory`](#memory) router. Run them from the root of a checkout of this repository:
-
-```bash
-uv run python .claude/skills/memory/scripts/test_memory_health.py --format table
-uv run python .claude/skills/memory/scripts/count_memory_tokens.py .serena/memories/memory-index.md
-uv run python .claude/skills/memory/scripts/test_memory_size.py .serena/memories --pattern "*.md"
-uv run python .claude/skills/memory/scripts/measure_memory_performance.py --format console --iterations 5 --warmup 2
-uv run python .claude/skills/memory/scripts/improve_memory_graph_density.py --dry-run
-```
-
-> [!WARNING]
-> `invoke_memory_cross_reference.py` rewrites memory files and has no dry-run mode. It exits `0` even when a step fails, so read the `Errors` array in its JSON output. It exits `1` only when it finds no project root or the memories path is outside the project. A density dry run previews only one of its three steps, the related-links step. Run it only after a density dry run, then review its edits with `git diff --stat .serena/memories`.
-
-| Script | Flags from `--help` |
-| --- | --- |
-| `test_memory_health.py` | `--format` (`json` or `table`), `--base-path` |
-| `count_memory_tokens.py` | `-r`, `-c`, `-f`, `--pattern`, `--total`, `--limit` |
-| `test_memory_size.py` | `-r`, `--pattern`, `--max-chars`, `--max-skills`, `--max-categories`, `-v`, `--fail-fast` |
-| `measure_memory_performance.py` | `--queries`, `--iterations`, `--warmup`, `--format` (`console`, `markdown`, `json`), `--serena-path` |
-| `improve_memory_graph_density.py` | `--dry-run`, `--memories-path`, `--files`, `--output-json` |
-| `invoke_memory_cross_reference.py` | `--files`, `--memories-path`, `--output-json` |
-
-Size thresholds for an atomic memory: at most 10,000 characters (about 2,500 tokens), 15 skills, and 5 categories. The token counter uses a SHA-256 hash cache, so the first run is slow and later runs are fast.
-
-Density work is advisory. Run it with `--dry-run`, review the proposed links, then apply. Denser links help multi-hop retrieval, and over-dense linking adds noise.
-
-Work in three steps: assess with the health check, measure with the operation you need, then act only after a dry run confirms the change and re-run the check.
-
-| Symptom | Cause | Recovery |
-| --- | --- | --- |
-| A tier shows down | Store directory missing or unreadable | Verify the path exists. |
-| Token count is slow | Cold cache on first run | Re-run. |
-| Size validation fails | A memory passed the thresholds | Decompose it into atomic files. |
-| Benchmark latency is high | Large corpus or many matched files | Read the per-phase split. |
-
-Details are in [`references/benchmarking.md`](../../src/claude/skills/memory/references/benchmarking.md) and [`references/troubleshooting.md`](../../src/claude/skills/memory/references/troubleshooting.md).
+The scripts, their flags, and troubleshooting are in [`references/maintenance.md`](../../src/claude/skills/memory/references/maintenance.md), [`references/benchmarking.md`](../../src/claude/skills/memory/references/benchmarking.md), and [`references/troubleshooting.md`](../../src/claude/skills/memory/references/troubleshooting.md).
 
 ## Periodic consolidation
 

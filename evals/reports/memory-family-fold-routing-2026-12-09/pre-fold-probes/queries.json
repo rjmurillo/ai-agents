@@ -1,0 +1,23 @@
+[
+ {
+  "id": "memory:obsolete-probe",
+  "skill": "memory",
+  "kind": "paraphrase",
+  "query": "A newer note replaces our saved note on deploy cadence. Mark the old one as obsolete and point it at the replacement.",
+  "before_skill": "memory"
+ },
+ {
+  "id": "memory:trace-probe",
+  "skill": "memory",
+  "kind": "paraphrase",
+  "query": "Trace how we reached the retry-policy decision across the ADRs, saved project notes, and past sessions, and write it up with evidence.",
+  "before_skill": "memory"
+ },
+ {
+  "id": "memory:citation-probe",
+  "skill": "memory",
+  "kind": "close",
+  "query": "Add citations to the saved note on hook timeouts so its file and line references can be verified later.",
+  "before_skill": "memory"
+ }
+]

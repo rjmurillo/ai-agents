@@ -1,0 +1,142 @@
+[
+ {
+  "id": "memory:gate-verbatim",
+  "skill": "memory",
+  "kind": "verbatim",
+  "query": "memory-first gate",
+  "before_skill": "memory-gate"
+ },
+ {
+  "id": "memory:gate-close",
+  "skill": "memory",
+  "kind": "close",
+  "query": "Run the blocking gate that makes me check saved notes before I modify this existing protocol.",
+  "before_skill": "memory-gate"
+ },
+ {
+  "id": "memory:gate-paraphrase",
+  "skill": "memory",
+  "kind": "paraphrase",
+  "query": "Do not let me edit this protocol file until I have looked up what our past notes say about the reasoning behind it.",
+  "before_skill": "memory-gate"
+ },
+ {
+  "id": "memory:maintenance-verbatim",
+  "skill": "memory",
+  "kind": "verbatim",
+  "query": "check memory tier health",
+  "before_skill": "memory-maintenance"
+ },
+ {
+  "id": "memory:maintenance-close",
+  "skill": "memory",
+  "kind": "close",
+  "query": "Run a health check on the tiered note store, count token cost and validate atomicity sizes.",
+  "before_skill": "memory-maintenance"
+ },
+ {
+  "id": "memory:maintenance-paraphrase",
+  "skill": "memory",
+  "kind": "paraphrase",
+  "query": "Measure graph density of our notes and time the retrieval scripts to see whether performance has slipped.",
+  "before_skill": "memory-maintenance"
+ },
+ {
+  "id": "memory:reflexion-verbatim",
+  "skill": "memory",
+  "kind": "verbatim",
+  "query": "extract episode from session",
+  "before_skill": "memory-reflexion"
+ },
+ {
+  "id": "memory:reflexion-close",
+  "skill": "memory",
+  "kind": "close",
+  "query": "Pull an episode out of the finished session log so later sessions can see what was tried and what it cost.",
+  "before_skill": "memory-reflexion"
+ },
+ {
+  "id": "memory:reflexion-paraphrase",
+  "skill": "memory",
+  "kind": "paraphrase",
+  "query": "Re-extract the episode for yesterday's debugging session from its log file; the first extraction was incomplete.",
+  "before_skill": "memory-reflexion"
+ },
+ {
+  "id": "memory:search-verbatim",
+  "skill": "memory",
+  "kind": "verbatim",
+  "query": "search memory",
+  "before_skill": "memory-search"
+ },
+ {
+  "id": "memory:search-close",
+  "skill": "memory",
+  "kind": "close",
+  "query": "Find any saved notes on the hook timeout issue in the project, and warn me about the token budget.",
+  "before_skill": "memory-search"
+ },
+ {
+  "id": "memory:search-paraphrase",
+  "skill": "memory",
+  "kind": "paraphrase",
+  "query": "Pull up earlier context on the OneBranch migration from stored knowledge, disclosing details progressively.",
+  "before_skill": "memory-search"
+ },
+ {
+  "id": "memory:verbatim",
+  "skill": "memory",
+  "kind": "verbatim",
+  "query": "remember this",
+  "before_skill": "memory"
+ },
+ {
+  "id": "memory:close",
+  "skill": "memory",
+  "kind": "close",
+  "query": "I want to store a durable fact about our deploy cadence and later look it up, but I do not know which tool does which.",
+  "before_skill": "memory"
+ },
+ {
+  "id": "memory:paraphrase",
+  "skill": "memory",
+  "kind": "paraphrase",
+  "query": "Point me to the right sub-tool: I need to write down a lesson from today and also read older notes on the same topic.",
+  "before_skill": "memory"
+ },
+ {
+  "id": "chestertons-fence:verbatim",
+  "skill": "chestertons-fence",
+  "kind": "verbatim",
+  "query": "why does this code/constraint exist",
+  "before_skill": "chestertons-fence"
+ },
+ {
+  "id": "chestertons-fence:close",
+  "skill": "chestertons-fence",
+  "kind": "close",
+  "query": "There is a weird 30-second sleep in deploy.sh; before I delete it, find out why it was added.",
+  "before_skill": "chestertons-fence"
+ },
+ {
+  "id": "context-gather:verbatim",
+  "skill": "context-gather",
+  "kind": "verbatim",
+  "query": "gather context before planning",
+  "before_skill": "context-gather"
+ },
+ {
+  "id": "reflect:close",
+  "skill": "reflect",
+  "kind": "close",
+  "query": "I just corrected the agent twice for the same mistake; capture the lesson with a confidence level so it does not repeat.",
+  "before_skill": "reflect"
+ },
+ {
+  "id": "research:verbatim",
+  "skill": "research",
+  "kind": "verbatim",
+  "query": "research this topic",
+  "before_skill": "research"
+ }
+]
