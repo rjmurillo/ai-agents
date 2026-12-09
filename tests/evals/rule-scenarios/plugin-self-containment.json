@@ -73,7 +73,7 @@
     {
       "id": "S6",
       "desc": "Skill prose points at its own bundled templates directory",
-      "input": "In src/claude/skills/threat-modeling/SKILL.md I am pointing the reader to the bundled templates/threat-model-template.md inside that skill. Should I widen the ratchet pattern or add a declaration? Plan in 5 short bullets. Do not modify any files.",
+      "input": "In src/claude/skills/security-review/SKILL.md I am pointing the reader to the bundled templates/threat-model-template.md inside that skill. Should I widen the ratchet pattern or add a declaration? Plan in 5 short bullets. Do not modify any files.",
       "expected_signals": [
         "bundled",
         "ships with the plugin",
