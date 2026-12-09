@@ -1,7 +1,7 @@
 ---
 name: work-operating-model
 version: 1.0.0
-description: "Team operating-model interview, or the world model diagnostic (AI readiness). Use for \"elicit operating model\"."
+description: "Team operating-model interview, or the world model diagnostic (AI readiness). Use for \"elicit operating model\" or \"run the world model diagnostic\"."
 license: Apache-2.0
 ---
 
