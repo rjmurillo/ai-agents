@@ -111,7 +111,7 @@ Slug rules: lowercase, hyphen-separated, states the finding, under 90 characters
 
 ## Phase D: Write
 
-The synthesize sink is the `memory-gate` skill's contradiction log. Write each KEEP finding as one `decision-<slug>` memory through that skill. Follow its log format and its worktree and fallback rules; this file does not restate them.
+The synthesize sink is the contradiction log of the `memory` skill's gate operation. Write each KEEP finding as one `decision-<slug>` memory through that skill. Follow its log format and its worktree and fallback rules; this file does not restate them.
 
 What this lens adds on top of that format:
 

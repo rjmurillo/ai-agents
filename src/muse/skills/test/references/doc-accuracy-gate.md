@@ -1,6 +1,7 @@
 # Gate 5 Documentation Accuracy Procedure
 
-`/test` Gate 5 composes `doc-accuracy` instead of keeping a documentation
+`/test` Gate 5 composes `doc-accuracy` (the `technical-writing` skill's
+`references/doc-accuracy.md` procedure) instead of keeping a documentation
 checklist. `doc-accuracy` owns the phases, the issue taxonomy, and the exit
 codes. This file owns only when the check runs, what is passed to it, and how
 its result becomes a gate verdict.
@@ -40,10 +41,10 @@ On `"decision": "skip"`, do not invoke `doc-accuracy`. Record
 
 ## 3. Scan the changed documents
 
-When `changed_documents` is not empty, invoke `Skill(skill="doc-accuracy")` and
-run its incremental scan:
+When `changed_documents` is not empty, invoke `Skill(skill="technical-writing")` and
+follow its `references/doc-accuracy.md` incremental scan:
 
-`( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/doc-accuracy/scripts/doc_accuracy.py --target . --diff-base "origin/<base-branch>" --format gate; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
+`( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/test/scripts/doc_accuracy.py --target . --diff-base "origin/<base-branch>" --format gate; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
 
 Normalize its output and exit code with
 `adapt_local_axis_verdict("doc-accuracy", output, exit_code)`, the same adapter
@@ -62,11 +63,11 @@ When `coupled_documents_needed` is true a cause other than a changed document
 is present (a verified effect, an agent artifact, a public API, an unreadable or
 unclassified path). Documents the diff never touched can be stale, and the scan
 in step 3 covers only the changed ones. Run
-`( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/doc-accuracy/scripts/doc_accuracy.py --target . --phases 1 --output-dir <dir>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
+`( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/test/scripts/doc_accuracy.py --target . --phases 1 --output-dir <dir>; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
 and take the documents in `<dir>/assessment.json` whose `mapped_source_files`
 include a changed path. `--diff-base` inventories only changed documents, so it
 cannot scan an unchanged one. Scan the coupled documents with a full run instead, with `--phases 1,2,3` and no `--diff-base`:
-`( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/doc-accuracy/scripts/doc_accuracy.py --target . --phases 1,2,3 --format gate; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
+`( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/test/scripts/doc_accuracy.py --target . --phases 1,2,3 --format gate; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )`
 A full run reports
 every line and downgrades none. Keep only findings whose claim file is a mapped
 coupled document. A blocking one (severity at or above the scan threshold) is a

@@ -9,8 +9,8 @@ deletes anything.
 The classification is a routing signal into verification, never a verdict.
 A memory is only archived after a separate, human-confirmed ratification
 step that checks the referenced artifacts are actually gone (the
-`doc-accuracy` code-as-source-of-truth discipline). A mis-flag on a
-load-bearing entry is the exact loss this proposal-only design prevents.
+`technical-writing` skill's doc-accuracy code-as-source-of-truth discipline). A
+mis-flag on a load-bearing entry is the exact loss this proposal-only design prevents.
 
 Buckets:
   live                                current guidance, leave alone

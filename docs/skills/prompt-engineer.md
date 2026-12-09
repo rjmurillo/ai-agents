@@ -62,7 +62,7 @@ It stays explicit-only because a prompt rewrite changes agent behavior.
 
 - [`skillopt`](skillopt.md): measured improvement against an eval set.
 - [`skillforge`](skillforge.md): create or improve skills.
-- [`prose-self-check`](prose-self-check.md): check your own prose for AI vernacular.
+- [`technical-writing`](technical-writing.md): its prose self-check procedure checks your own prose for AI vernacular.
 - Source: [`SKILL.md`](../../src/claude/skills/prompt-engineer/SKILL.md)
 - Single-turn patterns: [`prompt-engineering-single-turn.md`](../../src/claude/skills/prompt-engineer/references/prompt-engineering-single-turn.md)
 - Anti-patterns: [`prompting-anti-patterns.md`](../../src/claude/skills/prompt-engineer/references/prompting-anti-patterns.md)
