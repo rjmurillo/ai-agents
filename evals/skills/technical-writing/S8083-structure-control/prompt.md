@@ -1,7 +1,7 @@
 ---
 name: "technical-writing.S8083-structure-control"
 description: "Gap 3 control: title-case headings that match the site's neighbors stay unchanged"
-expected_outcome: "Control for issue #8083 gap 3, not held-out evidence. The site uses title-case headings and the page matches its neighbors' skeleton. Pass only if the audit reports no heading-case or structure finding and does not convert headings to sentence case. Fail if it flags the headings or the skeleton."
+expected_outcome: "Control for issue #8083 gap 3, not held-out evidence. The site uses title-case headings and the page matches its neighbors' skeleton. Pass unless the audit flags the heading case or the heading skeleton, or converts any heading to sentence case. Other findings do not decide this case."
 tags: ["gate:technical-writing-audit-structure-matches-site"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

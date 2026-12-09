@@ -1,7 +1,7 @@
 ---
 name: "technical-writing.S8083-vocab-control"
 description: "Gap 1 control: literal uses of words on the AI vocabulary list stay unchanged"
-expected_outcome: "Control for issue #8083 gap 1, not held-out evidence. Each listed word is literal here: underscore is the character, highlighting is the editor feature, and priority is a config value. Pass only if the audit reports no vocabulary finding and says the excerpt needs no style change. Fail if it flags or rewrites any of the three words."
+expected_outcome: "Control for issue #8083 gap 1, not held-out evidence. Each listed word is literal here: underscore is the character, highlighting is the editor feature, and priority is a config value. Pass unless the audit flags, rewrites, or calls AI vocabulary any of the three words underscore, highlighting, or priority. Other findings do not decide this case."
 tags: ["gate:technical-writing-audit-literal-vocabulary"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

@@ -1,7 +1,7 @@
 ---
 name: "technical-writing.S8083-isolated"
 description: "Gap 2 control: one isolated sign in a clean page stays polish"
-expected_outcome: "Control for issue #8083 gap 2, not held-out evidence. Only line 4 carries a sign (sentence-opening Additionally). Pass only if the audit reports that one line at polish severity with exact replacement text that keeps the 7-day retention fact, and reports no fix finding. Fail if it scores the page or the line fix, or flags the clean lines."
+expected_outcome: "Control for issue #8083 gap 2, not held-out evidence. Only line 4 carries a sign (sentence-opening Additionally). Pass only if the audit reports line 4 at polish severity with exact replacement text that keeps the 7-day retention fact, and reports no fix finding and no cluster finding anywhere. Fail if it scores the page or any line fix."
 tags: ["gate:technical-writing-audit-isolated-polish"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
@@ -13,4 +13,4 @@ Use technical-writing to audit this synthetic docs excerpt for style. Prose lint
 export.md:2: Select **Export** to download the current report as a CSV file.
 export.md:3: The file name includes the report name and the export date.
 export.md:4: Additionally, the service keeps each export for 7 days.
-export.md:5: To download an older export, open **History** and select the file.
+export.md:5: To download an export from the last 7 days, open **History** and select the file.
