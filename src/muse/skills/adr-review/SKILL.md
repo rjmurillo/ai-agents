@@ -1,7 +1,7 @@
 ---
 name: adr-review
 version: 1.1.0
-description: "Multi-agent ADR debate review; apply open-debate findings. Use for \"review this ADR\" or when an ADR changes. Do NOT use to author/amend outside a debate (use adr-generator)."
+description: "Multi-agent ADR debate review; apply open-debate findings. Use for \"review this ADR\". Not authoring (use adr-generator)."
 license: Apache-2.0
 metadata:
   domains: [architecture, governance, multi-agent, consensus]

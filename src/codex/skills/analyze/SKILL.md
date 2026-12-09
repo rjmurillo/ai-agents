@@ -1,7 +1,7 @@
 ---
 name: analyze
 version: 1.1.0
-description: "Multi-file codebase analysis with file-line findings. Use for \"analyze this codebase\" or \"find code smells\". Not for one file (use code-qualities-assessment)."
+description: "Multi-file codebase analysis with file-line findings. Use for \"find code smells\". Not one file."
 license: Apache-2.0
 user-invocable: true
 allowed-tools:

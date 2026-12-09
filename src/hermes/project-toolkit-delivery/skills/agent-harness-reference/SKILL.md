@@ -1,6 +1,6 @@
 ---
 name: agent-harness-reference
-description: "Claude Code and Copilot CLI hook contracts: events, payloads, exit codes, plugin roots. Use for `harness contract` or before you change cross-harness hooks."
+description: "Claude Code and Copilot CLI hook contracts: events, payloads, exit codes, plugin roots."
 version: 1.1.0
 license: Apache-2.0
 ---

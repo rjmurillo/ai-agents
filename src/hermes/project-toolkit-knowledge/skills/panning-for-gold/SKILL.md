@@ -1,7 +1,7 @@
 ---
 name: panning-for-gold
 version: 1.0.0
-description: "Triage transcripts or brain dumps into thread inventories and a gold-found file. Use for \"pan for gold\" or \"triage transcript\". Not structured specs or ADRs (use spec)."
+description: "Triage transcripts or brain dumps into thread inventories and a gold-found file. Use for \"pan for gold\"."
 license: Apache-2.0
 ---
 

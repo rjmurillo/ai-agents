@@ -1,6 +1,6 @@
 ---
 name: code-qualities-assessment
-description: "Score source code maintainability with rubrics. Use for \"assess maintainability\" or \"score cohesion/coupling/testability\". Not for a pre-merge review (use review)."
+description: "Score code maintainability with rubrics: cohesion, coupling, testability. Not pre-merge review."
 version: 1.2.0
 license: Apache-2.0
 metadata:

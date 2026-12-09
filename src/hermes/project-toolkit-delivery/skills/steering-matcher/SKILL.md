@@ -1,6 +1,6 @@
 ---
 name: steering-matcher
-description: "Match file paths against steering glob patterns to find applicable steering guidance. Use for \"match steering for these files\". Not when the steering file is already known."
+description: "Match file paths against steering glob patterns to find the steering guidance that applies."
 license: Apache-2.0
 version: 1.0.0
 ---

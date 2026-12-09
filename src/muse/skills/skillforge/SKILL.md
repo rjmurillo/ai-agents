@@ -1,7 +1,7 @@
 ---
 name: skillforge
 version: 4.1.0
-description: "Route/create/improve skills. Do NOT use: context placement/compression/optimization/indexing/audits (use context-optimizer), eval; use skillopt, mine; use skill-bootstrap, finished work; use skillify."
+description: "Create, route, or improve skills. Not eval tuning (use skillopt), mining (use skill-bootstrap), or finished work (use skillify)."
 license: MIT
 metadata:
   domains: [meta-skill, automation, skill-creation, orchestration, agentic, routing]

@@ -1,7 +1,7 @@
 ---
 name: cva-analysis
 version: 1.0.0
-description: "Commonality Variability Analysis: a matrix of what varies and what stays constant. Use when multiple similar requirements need a natural abstraction."
+description: "Commonality Variability Analysis: map what varies and what stays constant to find a natural abstraction."
 license: Apache-2.0
 metadata:
   tier: 3

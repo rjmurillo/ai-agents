@@ -1,7 +1,7 @@
 ---
 name: business-strategy
 version: 0.1.0
-description: "Route a founder problem to a business framework from 14 books. Use when you say diagnose my business problem, validate demand, price this, or close deals. Not for software design."
+description: "Route a founder problem to a framework from 14 business books: diagnosis, demand, pricing, sales. Not software design."
 license: Apache-2.0
 user-invocable: true
 metadata:

@@ -2,7 +2,7 @@
 name: ai-agents-external-claims
 version: 1.0.0
 license: Apache-2.0
-description: "Check external claims against primary sources. Use for `verify an external claim`. Do NOT use for experiments (use ai-agents-research-methodology)."
+description: "Check external claims against primary sources. Not experiments (use ai-agents-research-methodology)."
 metadata:
   routing:
     role: conditional-adjunct

@@ -1,6 +1,6 @@
 ---
 name: using-serena-symbols
-description: "Use Serena LSP symbols for definitions, references, and file structure. Use for \"how do I find a symbol\" or trace references for this method. Not for memory guidance (use memory)."
+description: "Serena LSP symbols: definitions, references, file structure. Use for \"how do I find a symbol\". Not memory (use memory)."
 license: Apache-2.0
 metadata:
   routing:

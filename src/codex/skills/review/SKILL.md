@@ -1,7 +1,7 @@
 ---
 name: review
 version: 1.0.0
-description: "Merge gate after /test: spec, risk axes. For merge-readiness, pre-push quality, taste lints (too long/complex), golden principles, did I touch security paths. Not PR comments (pr-comment-responder)."
+description: "Merge gate after /test: spec, risk axes, pre-push quality, taste lints (too long/complex), golden principles, did I touch security paths."
 argument-hint: branch-or-pr-number
 allowed-tools: Task, Skill, Read, Glob, Grep, Bash(*)
 user-invocable: true

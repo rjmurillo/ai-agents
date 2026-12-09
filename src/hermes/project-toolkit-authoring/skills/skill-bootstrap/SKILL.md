@@ -1,7 +1,7 @@
 ---
 name: skill-bootstrap
 version: 1.0.0
-description: "Mine repo history, reviews, and agent sessions into evaluated project skills. Use for `bootstrap skills`. Do NOT use for usage diagnosis (use skill-doctor)."
+description: "Mine repo history, reviews, and agent sessions into evaluated project skills."
 license: Apache-2.0
 user-invocable: true
 ---

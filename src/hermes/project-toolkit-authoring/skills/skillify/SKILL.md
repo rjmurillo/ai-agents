@@ -1,7 +1,7 @@
 ---
 name: skillify
 version: 1.0.0
-description: Extract a reusable skill from a workflow you just finished. Use when you say `skillify this`, `save this as a skill`, or `make this proper`. Do NOT use to design a skill from a goal (use skillforge).
+description: "Turn a workflow you just finished into a skill. Use for `skillify this`. Not from a goal (use skillforge)."
 license: Apache-2.0
 user-invocable: true
 ---

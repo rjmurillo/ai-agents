@@ -1,7 +1,7 @@
 ---
 name: sync
 version: 1.0.0
-description: "Detect spec-to-code drift: scan REQ, DESIGN, and TASK specs for references to missing code. Use for `detect spec drift`. Not writing specs (use spec); it never edits."
+description: "Detect spec-to-code drift: REQ, DESIGN, and TASK specs that reference missing code. Read-only."
 license: Apache-2.0
 metadata:
   routing:

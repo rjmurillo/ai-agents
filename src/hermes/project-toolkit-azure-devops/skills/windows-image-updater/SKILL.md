@@ -1,7 +1,7 @@
 ---
 name: windows-image-updater
 version: 1.0.0
-description: "Migrate Windows container images for OneBranch pipelines, regenerate ConfigGen output, and verify removal. Use for LTSC2019 to LTSC2022 migration. Not pipeline validation (use pipeline-validator)."
+description: "Migrate OneBranch Windows container images (LTSC2019 to LTSC2022), regenerate ConfigGen output, verify the old image is gone."
 license: Apache-2.0
 ---
 
