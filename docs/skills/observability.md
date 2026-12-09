@@ -12,7 +12,7 @@ Queries and analyzes agent JSONL event logs. You use it to find errors and slow 
 - You are deciding which operational events new code must emit, and which it must leave out.
 - You want to measure agent adoption or system health over a time window, or produce a weekly or monthly metrics dashboard.
 - You want to check whether infrastructure changes got a security review, or where new issues came from.
-- You say `query agent logs`, `find slow tool calls`, `show agent errors`, `what to log`, `summarize session performance`, `analyze tool usage`, `collect agent metrics`, or `weekly metrics report`.
+- You say `query agent logs`, `find slow tool calls`, `show agent errors`, `what to log`, `summarize session performance`, or `collect agent metrics`.
 
 ## When not to use it
 

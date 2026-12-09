@@ -1,0 +1,2 @@
+[{"id": "observability:what-to-log-verbatim", "skill": "observability", "kind": "verbatim", "query": "what to log"},
+ {"id": "observability:what-to-log-paraphrase", "skill": "observability", "kind": "paraphrase", "query": "I am adding a new background job. Which operational events must it emit, and what must it never put in the logs?"}]

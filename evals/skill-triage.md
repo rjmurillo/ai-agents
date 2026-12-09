@@ -6,7 +6,7 @@ Per-skill classification for the skills under `.claude/skills/`. Decides which s
 
 This triage covers every `.claude/skills/<name>/SKILL.md` present on `feat/evals-skill-coverage` at 2026-05-26. It extends the prior 15-skill triage (`.serena/memories/skills/triage-eval-2026-05-09.md`) to full skill coverage.
 
-A retired skill has its classification row removed, so the counts below track the surviving classification rather than the 2026-05-26 tree. Six rows have gone this way: `guard-maturity` (#5156), `encode-repo-serena` and `serena-code-architecture` (#5624), `book-to-skill` (#5946), and `exploring-knowledge-graph` and the retired memory-backend skill (#5574).
+A retired skill has its classification row removed, so the counts below track the surviving classification rather than the 2026-05-26 tree. Rows that have gone this way include `guard-maturity` (#5156), `encode-repo-serena` and `serena-code-architecture` (#5624), `book-to-skill` (#5946), `exploring-knowledge-graph` and the retired memory-backend skill (#5574), `world-model-diagnostic` (#8012), and `metrics` (#8076).
 
 ## Two eval systems
 

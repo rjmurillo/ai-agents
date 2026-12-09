@@ -39,7 +39,7 @@ _TEMPLATE = _ROOT / "templates" / "skills" / "observability.SKILL.md.tmpl"
 _DESCRIPTION = (
     "Query agent JSONL event logs and collect agent usage metrics from git history. "
     "Use for `query agent logs`, `find slow tool calls`, `show agent errors`, "
-    "or `collect agent metrics`."
+    "`what to log`, or `collect agent metrics`."
 )
 _SCRIPTS = (
     "collect_metrics.py",

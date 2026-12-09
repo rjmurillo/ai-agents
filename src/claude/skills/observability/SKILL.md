@@ -3,7 +3,7 @@ name: observability
 version: 1.0.0
 model: haiku
 model-rationale: cost. The 'haiku' rolling alias resolves via the platform model_tiers map to a tier priced below the sonnet-tier harness default; this unit is routing/mechanical work where the cheaper tier suffices (ADR-080 rule 3).
-description: Query agent JSONL event logs and collect agent usage metrics from git history. Use for `query agent logs`, `find slow tool calls`, `show agent errors`, or `collect agent metrics`.
+description: Query agent JSONL event logs and collect agent usage metrics from git history. Use for `query agent logs`, `find slow tool calls`, `show agent errors`, `what to log`, or `collect agent metrics`.
 license: Apache-2.0
 metadata:
   capability:
