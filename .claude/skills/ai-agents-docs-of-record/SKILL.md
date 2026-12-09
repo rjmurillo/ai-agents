@@ -47,7 +47,7 @@ and pull request evidence remain valid, and the ~1,500 historical logs under
 | Architectural or irreversible decision | ADR | Fires `adr-review` multi-agent debate |
 | Incident, failure, or "what went wrong" | Retrospective | Feeds the failure canon; see `ai-agents-failure-archaeology` |
 | Reusable pattern, correction, gotcha | Serena memory | Only memories are read by future sessions at start |
-| User corrected you mid-session | `reflect` skill, then memory | Corrections not persisted are lost |
+| User corrected you mid-session | `retrospective` skill reflect mode, then memory | Corrections not persisted are lost |
 | A doc you touched is stale | Fix on contact (Phase 7) | Broken-windows rule |
 
 One fact can need two records: an incident gets a retrospective AND a memory
@@ -117,8 +117,8 @@ Workflow:
 
 ### Phase 4: Retrospectives
 
-Two skills, different jobs. `reflect` captures corrections and praise
-mid-conversation while context is hot. `retrospective` produces the full
+One skill, two jobs. Reflect mode of `retrospective` captures corrections and
+praise mid-conversation while context is hot. The full `retrospective` workflow produces the
 artifact (timeline, Five Whys, learning matrix) in `.project-toolkit/retrospective/`.
 
 Retrospectives are written on demand with `/retrospective`. The Post-PR Retrospective

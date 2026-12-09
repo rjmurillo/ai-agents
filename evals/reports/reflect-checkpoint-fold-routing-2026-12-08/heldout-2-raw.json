@@ -1,0 +1,8 @@
+[
+  {"aimed_at": "reflect", "query": "I told you no, the Go service should return wrapped errors with %w, not strings. That is the second time. Pull a lesson out of this and say how confident you are in it."},
+  {"aimed_at": "reflect", "query": "Great, running the migration inside a transaction with the lock timeout set first was spot on. Learn from that approach and record it as a lesson with a confidence rating."},
+  {"aimed_at": "reflect", "query": "The Terraform plan broke because the variable defaulted to null on the first apply. Turn that surprise into a rated learning so future sessions check for it."},
+  {"aimed_at": "checkpoint", "query": "I have to jump into a meeting and will lose this terminal. Write a dated snapshot of what we chose, what is finished, and the next steps, with API keys blanked out. Leave git alone."},
+  {"aimed_at": "checkpoint", "query": "Before I let the agent rewrite the Kubernetes manifests, make me a recovery point file listing our decisions so far and what remains. Redact any secrets and do not stage or commit it."},
+  {"aimed_at": "checkpoint", "query": "We are halfway through the React to Svelte port and I want a stamped save of the current plan, completed components, and outstanding work so tomorrow's session can pick up cleanly. Strip tokens from it."}
+]

@@ -203,8 +203,9 @@ def test_predicate_covers_the_argument_scoped_skills() -> None:
     # until the seven pr-quality skills became one on 2026-11-19 (11 since), and
     # 10 once pr-quality, security-detection, taste-lints and golden-principles
     # folded into review on 2026-11-30, and 9 once pr-review folded into
-    # pr-comment-responder on 2026-12-01, which declares no allowed-tools.
-    assert len(scoped) >= 9
+    # pr-comment-responder on 2026-12-01, which declares no allowed-tools, and
+    # 8 once checkpoint folded into retrospective on 2026-12-08.
+    assert len(scoped) >= 8
 
 
 @pytest.mark.parametrize("skill", _skills_with_allowed_tools())

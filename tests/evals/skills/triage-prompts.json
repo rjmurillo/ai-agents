@@ -249,7 +249,7 @@
       },
       {
         "prompt": "What triggers a memory health check?",
-        "expected": "Periodic curation, manual audit, or reflect skill output. Skill scans citations, validates code refs, surfaces low-confidence entries."
+        "expected": "Periodic curation, manual audit, or retrospective reflect-mode output. Skill scans citations, validates code refs, surfaces low-confidence entries."
       }
     ],
     "curating-memories": [
