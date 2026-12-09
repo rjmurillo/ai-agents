@@ -1,7 +1,7 @@
 ---
 name: benchmark-models
 version: 1.0.0
-description: "Run one prompt on Claude, GPT, and Gemini; compare latency, tokens, cost. Use for \"benchmark models\"."
+description: "Run one prompt on Claude, GPT, and Gemini; compare latency, tokens, cost."
 license: Apache-2.0
 ---
 

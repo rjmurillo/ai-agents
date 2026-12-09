@@ -27,9 +27,8 @@ _SCRIPT = _PARENT / "scripts" / "classify.py"
 _TEMPLATE = _ROOT / "templates" / "skills" / "autoplan.SKILL.md.tmpl"
 
 _DESCRIPTION = (
-    "Route any request to the right skill, command, or agent chain. Use for `/autoplan`, "
-    "`do it`, `handle it`, or a request that names no skill. "
-    "Do NOT use when the user names a skill."
+    "Route a request that names no skill to the right skill, command, or agent chain. "
+    "Use for `/autoplan`, `do it`, `handle it`."
 )
 
 _RENDERED_ROOTS = [

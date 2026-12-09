@@ -1,7 +1,7 @@
 ---
 name: domain-design
 version: 1.0.0
-description: "Design an API, schema, or module boundary from business behavior, not CRUD. Use for `design this schema`."
+description: "Design an API, schema, or module boundary from business behavior. Use for `design this schema`."
 license: Apache-2.0
 metadata:
   capability:

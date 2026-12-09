@@ -1,7 +1,7 @@
 ---
 name: validate-pr-description
 version: 1.0.0
-description: "Check PR title and body: conventional commits, issue links, template. Use for `validate my PR description`."
+description: "Check PR title and body: conventional commits, issue links, template."
 license: Apache-2.0
 allowed-tools:
   - Bash(python3:*)

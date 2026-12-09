@@ -1,7 +1,7 @@
 ---
 name: spec
 version: 1.0.0
-description: "REQ/DESIGN/TASK specs with first-principles and prior-art gates. Use for `spec this out` or `generate spec`."
+description: "REQ/DESIGN/TASK specs with first-principles and prior-art gates. Use for `spec this out`."
 license: Apache-2.0
 allowed-tools: Task, Skill, Read, Write, Glob, Grep
 argument-hint: problem-statement-or-issue-number

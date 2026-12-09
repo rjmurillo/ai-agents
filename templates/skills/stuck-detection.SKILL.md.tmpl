@@ -3,7 +3,7 @@ name: stuck-detection
 version: 1.3.0
 model: haiku
 model-rationale: cost. The 'haiku' rolling alias resolves via the platform model_tiers map to a tier priced below the sonnet-tier harness default; this unit is routing/mechanical work where the cheaper tier suffices (ADR-080 rule 3).
-description: "Detect agent loops (repeated topics or tool failures) and nudge reflection. Use for \"check stuck loop\"."
+description: "Detect agent loops (repeated topics or tool failures); nudge reflection. Use for \"check stuck loop\"."
 license: Apache-2.0
 metadata:
   routing:

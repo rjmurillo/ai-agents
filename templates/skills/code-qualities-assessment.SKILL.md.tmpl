@@ -1,6 +1,6 @@
 ---
 name: code-qualities-assessment
-description: "Score code maintainability with rubrics: cohesion, coupling, testability. Use for \"assess maintainability\"."
+description: "Score code maintainability: cohesion, coupling, testability. Use for \"assess maintainability\"."
 version: 1.2.0
 license: Apache-2.0
 metadata:

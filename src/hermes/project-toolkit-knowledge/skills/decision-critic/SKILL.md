@@ -1,7 +1,7 @@
 ---
 name: decision-critic
 version: 1.0.0
-description: "Stress-test reasoning: assumptions, claims, counterarguments. Do NOT use to ask the user (use decision-question)."
+description: "Stress-test reasoning and claims with counterarguments. Do NOT use to ask the user (use decision-question)."
 license: Apache-2.0
 ---
 

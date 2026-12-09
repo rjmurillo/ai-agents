@@ -1,7 +1,7 @@
 ---
 name: llm-council
 version: 1.0.0
-description: "Cross-vendor LLM council with Borda ranking and a chairman verdict. Use for \"ask the council\"."
+description: "Cross-vendor LLM council: ranked answers, chairman verdict. Use for \"ask the council\"."
 license: MIT
 argument-hint: "<question> [--mode general|design|plan|research|review --models m1,m2 --cheap]"
 user-invocable: true
