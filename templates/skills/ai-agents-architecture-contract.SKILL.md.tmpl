@@ -146,7 +146,7 @@ State these plainly when working near them; do not design as if they were sound.
 - Deleting a hook, skill, or script because "nothing references it". Dispatch is name-based; check string references and `orphan-ref-validator` first.
 - Copying a failure policy across hook families. Push-guard fail-open reasoning does not transfer to released hook artifacts (ADR-066), and vice versa.
 - Citing a proposed ADR (069, 089, 119) as settled architecture, or dismissing a live enforcement mechanism because an older ADR status is stale.
-- Treating `.serena/memories/` as inert docs. Explicit retrieval through the `memory` or `memory` (search) skill makes memories load-bearing; the auto-injection hooks were deleted.
+- Treating `.serena/memories/` as inert docs. Explicit retrieval through the `memory` skill (search operation) makes memories load-bearing; the auto-injection hooks were deleted.
 - Adding a rule without a gate. Verification-based governance means prose without enforcement is dead on arrival (route new rules through `ai-agents-change-control`).
 - Adding a `version` back to a plugin.json or marketplace entry. ADR-092 deleted it; the gate fails on its presence.
 

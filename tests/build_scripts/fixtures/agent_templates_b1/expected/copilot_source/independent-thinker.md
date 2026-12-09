@@ -110,7 +110,7 @@ The precondition: you have to want to think for yourself. The techniques are dow
 
 ## Memory Protocol
 
-Use the `memory` (search) skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active:
+Use the `memory` skill for search (its search operation) and for persistence (ADR-126). Serena tools apply when Serena is active:
 
 **Before analysis (retrieve context):**
 
