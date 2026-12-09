@@ -34,9 +34,9 @@ def _anchor() -> tuple[Path, Path]:
 
 REPO_ROOT, SKILLS_ROOT = _anchor()
 
-# The search, gate, reflexion, and maintenance skills folded into memory on
+# The gate, reflexion, and maintenance skills folded into memory on
 # 2026-12-09 (ADR-131); their docs now live under memory/references/.
-MEMORY_SKILLS = ("memory",)
+MEMORY_SKILLS = ("memory", "memory-search")
 
 DOC_SUFFIXES = (".md", ".xml")
 

@@ -54,7 +54,7 @@ Use the full `retrospective` workflow (its `SKILL.md`) instead when:
 ### Phase 1: Identify the Target Skill
 
 Identify the skill used in the conversation. Find its observations through
-the `memory` skill's search operation or its recall procedure. Use the project
+`memory-search` or the `memory` skill's recall procedure. Use the project
 scope. Propose a descriptive sidecar name when no record exists.
 
 ### Phase 2: Analyze the Conversation

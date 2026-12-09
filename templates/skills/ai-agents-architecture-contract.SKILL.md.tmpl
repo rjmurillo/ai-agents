@@ -84,8 +84,8 @@ Why the split fails loud on shipped artifacts (the 33-day silent-no-op incident)
 ### Phase 4: Understand the memory architecture
 
 - Single store (ADR-106, which superseded ADR-007; a later change deleted the supplementary store): `.serena/memories/` markdown files are the source of truth and the only memory backend. The supplementary graph store and the sync engine that mirrored Serena into it are deleted; nothing replaced them, so there is no second store to reconcile and no sync direction to know.
-- Tiers (ADR-063, amended by ADR-089, which is proposed): Tier 1 semantic search, Tier 2 episodic session replay. The Tier 3 causal graph shipped by ADR-063 was deleted because it was a derived cache with no reader. The front door is the `memory` skill and its search operation.
-- Observation loop: the `retrospective` skill (reflect mode) detects corrections, observations land in Serena memories, and a human graduates a pattern into a policy entry or an always-on rule (the `skillbook` CLI only retiers policies already in the registry). The advisory correction-applier and topical-memory-injection PreToolUse hooks were deleted after being deregistered from both Claude source manifests. Retrieve corrections and topical memories explicitly through the `memory` skill (search operation). No test guards the absence; the `hook-counts` instrument shows zero events in the vendored and Copilot manifests, and for `.claude/settings.json` inspect the event keys, since counts alone do not name events.
+- Tiers (ADR-063, amended by ADR-089, which is proposed): Tier 1 semantic search, Tier 2 episodic session replay. The Tier 3 causal graph shipped by ADR-063 was deleted because it was a derived cache with no reader. Front doors are the `memory` and `memory-search` skills.
+- Observation loop: the `retrospective` skill (reflect mode) detects corrections, observations land in Serena memories, and a human graduates a pattern into a policy entry or an always-on rule (the `skillbook` CLI only retiers policies already in the registry). The advisory correction-applier and topical-memory-injection PreToolUse hooks were deleted after being deregistered from both Claude source manifests. Retrieve corrections and topical memories explicitly through the `memory` or `memory-search` skill. No test guards the absence; the `hook-counts` instrument shows zero events in the vendored and Copilot manifests, and for `.claude/settings.json` inspect the event keys, since counts alone do not name events.
 
 Architectural consequence: memories are load-bearing runtime inputs, not documentation. Deleting or renaming a `.serena/memories/` file changes hook behavior in live sessions.
 
@@ -146,7 +146,7 @@ State these plainly when working near them; do not design as if they were sound.
 - Deleting a hook, skill, or script because "nothing references it". Dispatch is name-based; check string references and `orphan-ref-validator` first.
 - Copying a failure policy across hook families. Push-guard fail-open reasoning does not transfer to released hook artifacts (ADR-066), and vice versa.
 - Citing a proposed ADR (069, 089, 119) as settled architecture, or dismissing a live enforcement mechanism because an older ADR status is stale.
-- Treating `.serena/memories/` as inert docs. Explicit retrieval through the `memory` skill (search operation) makes memories load-bearing; the auto-injection hooks were deleted.
+- Treating `.serena/memories/` as inert docs. Explicit retrieval through the `memory` or `memory-search` skill makes memories load-bearing; the auto-injection hooks were deleted.
 - Adding a rule without a gate. Verification-based governance means prose without enforcement is dead on arrival (route new rules through `ai-agents-change-control`).
 - Adding a `version` back to a plugin.json or marketplace entry. ADR-092 deleted it; the gate fails on its presence.
 

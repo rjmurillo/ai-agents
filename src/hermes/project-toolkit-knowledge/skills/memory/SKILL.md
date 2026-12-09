@@ -1,7 +1,7 @@
 ---
 name: memory
 version: 0.5.0
-description: "Memory router: `search memory`, `remember this`, BLOCKING memory-first gate before changing code or rules, session episodes, store health and benchmarks, citations, consolidation, evidence reports."
+description: "Memory router: `remember this`, BLOCKING memory-first gate before code or rule changes, episodes, store health, benchmarks, citations, consolidation, evidence reports. Not lookups (use memory-search)."
 license: Apache-2.0
 ---
 # Memory System Skill
@@ -22,8 +22,8 @@ license: Apache-2.0
 
 One skill for the tiered memory system. Each operation has its procedure in a
 reference under `references/`. Read only the reference the request needs. The
-search, gate, reflexion, and maintenance operations were separate skills until
-2026-12-09 (ADR-131 fold).
+gate, reflexion, and maintenance operations were separate skills until
+2026-12-09 (ADR-131 fold). Tier 1 search stays in the `memory-search` skill.
 
 ---
 
@@ -31,7 +31,6 @@ search, gate, reflexion, and maintenance operations were separate skills until
 
 | Operation | Procedure | Load when |
 |-----------|-----------|-----------|
-| search | [search.md](references/search.md) | You need facts, patterns, or rules (Tier 1 recall) |
 | gate (BLOCKING) | [gate.md](references/gate.md) | You are about to change existing code, a constraint, or a protocol |
 | retain | Write procedure below | You keep a durable project fact |
 | reflexion | [reflexion.md](references/reflexion.md) | You record a completed session as a Tier 2 episode |
@@ -51,7 +50,6 @@ for the source-priority strategy.
 
 Use this skill when the user says:
 
-- `search memory`, "what do we know about X", or "recall prior context" (search)
 - `memory-first gate`, "memory gate", "chesterton fence check", or "log this contradiction" (gate)
 - `remember this` (retain)
 - `extract episode from session`, "record session", "check memory tier health", or "count memory tokens" (reflexion, maintenance)
@@ -59,6 +57,7 @@ Use this skill when the user says:
 - "add a citation", "run the supersession sweep", or "evidence-based report"
 
 Lessons learned from a session go to the retrospective skill (reflect mode), not to reflexion.
+A lookup ("search memory", "what do we know about X") goes to the memory-search skill.
 
 ---
 
@@ -68,7 +67,7 @@ Lessons learned from a session go to the retrospective skill (reflect mode), not
 What do you need?
 │
 ├─► Current facts, patterns, or rules?
-│   └─► references/search.md, or the recall procedure below
+│   └─► the `memory-search` skill, or the recall procedure below
 │
 ├─► About to change existing code, a constraint, or a protocol?
 │   └─► references/gate.md (BLOCKING): search the why first, then change
@@ -168,9 +167,8 @@ See `universal.md` MUST NOT 11.
 ## Progressive Disclosure
 
 List names, read matching details, and follow relevant cross-references. This prevents loading a large memory when a small slice
-answers the query (up to an 87% token reduction). The search operation
-([references/search.md](references/search.md)) owns the Tier 1 index-then-read
-flow; start there.
+answers the query (up to an 87% token reduction). The `memory-search` skill
+owns the Tier 1 index-then-read flow; start there.
 
 Use descriptive filenames for repository notes. In an indexed Serena corpus,
 update the domain `*-index` when adding a note.
@@ -280,7 +278,6 @@ Supporting references. The operation procedures are in the Operations table.
 | [documentary-execution-protocol.md](references/documentary-execution-protocol.md) | Five-phase documentary execution protocol |
 | [contradiction-log.md](references/contradiction-log.md) | The `decision-<slug>` contradiction log the gate operation writes |
 | [agent-integration.md](references/agent-integration.md) | Gate integration patterns for agents |
-| [api-reference.md](references/api-reference.md), [memory-router.md](references/memory-router.md), [quick-start.md](references/quick-start.md), [skill-reference.md](references/skill-reference.md), [where-to-search.md](references/where-to-search.md) | Search API, router internals, and where to search |
 | [reflexion-memory.md](references/reflexion-memory.md) | Episode schema and integration |
 | [benchmarking.md](references/benchmarking.md), [troubleshooting.md](references/troubleshooting.md) | Maintenance benchmarks and troubleshooting |
 
@@ -314,7 +311,7 @@ Match the request to an operation using the decision tree.
 Use the write procedure above to retain facts. For any other operation, follow
 the procedure in its reference.
 
-### Recall without the search reference
+### Recall without memory-search
 
 Query an available recall capability when its project scope is clear.
 Search the established repository corpus or notes if that query has no
@@ -363,6 +360,7 @@ Invoke it through the plugin-root locator:
 
 | Skill | When to Use Instead |
 |-------|---------------------|
+| `memory-search` | Tier 1 search only; smaller context than the router (ADR-063) |
 | `context-gather` | Multi-source context before planning (memory, docs, web) |
 | `retrospective` | Turn a session's lessons into durable learnings (reflect mode) |
 | `chestertons-fence` | Full four-phase investigation before removing a system |

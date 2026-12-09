@@ -37,7 +37,7 @@ mcp__serena__read_memory("ci-infrastructure-observations")
 ### Alternative: Slash Command
 
 ```text
-/memory search
+/memory-search
 ```
 
 Interactive search across all memory tiers. Good for exploratory queries.

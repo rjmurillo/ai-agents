@@ -135,7 +135,7 @@ Memory is plain markdown under `.serena/memories/`. A memory's identity is its f
 - This change does not read or move data in a server of that backend you ran yourself. If you want those notes, export them before you remove the server, and save what you keep as `.serena/memories/` files.
 - If your own `.mcp.json` or user settings still list the retired server, remove that entry. Nothing in the plugin starts it.
 
-The `memory` skill and its search operation still exist. They work from the Serena memory files.
+The `memory` and `memory-search` skills still exist. They work from the Serena memory files.
 
 ### 5. Stop using session skills
 

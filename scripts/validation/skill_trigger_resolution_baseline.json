@@ -36,6 +36,11 @@
         "analyze this PR",
         "create a PR"
       ],
+      "memory-search": [
+        "recall prior context",
+        "search memory",
+        "what do we know about X"
+      ],
       "plan": [
         "plan how to build this"
       ],

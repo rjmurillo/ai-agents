@@ -23,7 +23,7 @@ Create an explicit search plan BEFORE executing queries:
 
 ### Memory and Sources
 
-Use `memory` (search) or the `memory` skill's recall procedure for project
+Use `memory-search` or the `memory` skill's recall procedure for project
 records. Use an available timeline capability when sequence matters.
 Look up documentation when it helps verify a claim.
 Capture the record ID or path, date, and relevant excerpt.

@@ -59,7 +59,6 @@ KNOWN_RETIRED_KEBAB_SKILLS: frozenset[str] = frozenset(
         "memory-gate",
         "memory-maintenance",
         "memory-reflexion",
-        "memory-search",
         "research-and-incorporate",
         "session-end",
         "session-init",

@@ -1,14 +1,15 @@
 """Contract tests for the memory family fold into memory.
 
-The `memory-gate`, `memory-search`, `memory-maintenance`, and
-`memory-reflexion` skills folded into `memory` (ADR-131 Amendment
-2026-12-08, row `memory-gate`, admitted 2026-12-09). Each procedure lives in
-`references/<operation>.md`, and their own references moved beside it. These
+The `memory-gate`, `memory-maintenance`, and `memory-reflexion` skills folded
+into `memory` (ADR-131 Amendment 2026-12-08, row `memory-gate`, admitted
+2026-12-09). Each procedure lives in `references/<operation>.md`, and their
+own references moved beside it. `memory-search` stays its own skill, because
+eval-gated agents route to it by name. These
 tests pin what a later edit can break without another gate noticing: the
 triggers in the `memory` description, the operation table in the body, the
 moved files in every rendered tree, the operation concepts each reference
-carries, the retired skill trees, and the always-on rule that routes the
-memory-first gate.
+carries, the retired skill trees, the kept `memory-search` skill, and the
+always-on rule that routes the memory-first gate.
 """
 
 from __future__ import annotations
@@ -36,12 +37,12 @@ if TYPE_CHECKING:
 
 _TEMPLATE = _ROOT / "templates" / "skills" / "memory.SKILL.md.tmpl"
 _REFERENCES = _ROOT / "src" / "claude" / "skills" / "memory" / "references"
-_RETIRED = ("memory-gate", "memory-search", "memory-maintenance", "memory-reflexion")
+_RETIRED = ("memory-gate", "memory-maintenance", "memory-reflexion")
+_KEPT = "memory-search"
 _RENDERED_ROOTS = list(RENDERED_SKILL_ROOTS)
 _RETIRED_ROOTS = [*_RENDERED_ROOTS, _ROOT / ".agents" / "skills"]
 # Operation reference, then the script it must run, then concepts it must carry.
 _OPERATIONS = {
-    "search": ("search_memory.py", ("progressive disclosure", "serena", "episode", "token")),
     "gate": ("search_memory.py", ("blocking", "chesterton", "investigation")),
     "reflexion": ("extract_session_episode.py", ("episode", "session", "completed")),
     "maintenance": ("test_memory_health.py", ("health", "token", "benchmark")),
@@ -49,11 +50,6 @@ _OPERATIONS = {
 _MOVED_FILES = (
     "references/agent-integration.md",
     "references/contradiction-log.md",
-    "references/api-reference.md",
-    "references/memory-router.md",
-    "references/quick-start.md",
-    "references/skill-reference.md",
-    "references/where-to-search.md",
     "references/benchmarking.md",
     "references/troubleshooting.md",
     "references/reflexion-memory.md",
@@ -65,7 +61,6 @@ def test_description_carries_the_folded_triggers() -> None:
     description = frontmatter_description(read_text(_TEMPLATE))
     _verify(len(description) <= _DESCRIPTION_CAP, f"description over cap: {len(description)}")
     for phrase in (
-        "`search memory`",
         "`remember this`",
         "BLOCKING memory-first gate",
         "episodes",
@@ -74,6 +69,7 @@ def test_description_carries_the_folded_triggers() -> None:
         _verify(phrase in description, f"memory description lost {phrase!r}: {description!r}")
     for name in _RETIRED:
         _verify(name not in description, f"memory description still names {name}")
+    _verify(_KEPT in description, "memory description lost its lookup pointer to memory-search")
 
 
 @pytest.mark.parametrize("operation", sorted(_OPERATIONS))
@@ -144,3 +140,17 @@ def test_always_on_routing_names_memory_operations(rule: Path) -> None:
             f"{rule.name} still names {name}",
         )
     _verify("`memory` (gate)" in text, f"{rule.name} lost the gate operation route")
+
+
+# Hermes excludes memory-search: plugin_guard rates it dangerous (templates/platforms/hermes.yaml).
+_KEPT_ROOTS = [root for root in _RENDERED_ROOTS if "hermes" not in root.parts]
+
+
+@pytest.mark.parametrize("root", _KEPT_ROOTS, ids=lambda p: str(p.relative_to(_ROOT)))
+def test_memory_search_stays_a_skill(root: Path) -> None:
+    skill = root / _KEPT / "SKILL.md"
+    _verify(skill.is_file(), f"{skill} is missing; eval-gated agents route to {_KEPT}")
+    description = frontmatter_description(read_text(skill))
+    _verify(len(description) <= 140, f"{_KEPT} description over 140: {len(description)}")
+    _verify("`search memory`" in description, f"{_KEPT} description lost `search memory`")
+    _verify("memory-reflexion" not in description, f"{_KEPT} description names a folded skill")

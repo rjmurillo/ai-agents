@@ -352,9 +352,9 @@ git commit -m "session: Extract episode and update memory"
 ## Related Documentation
 
 - [Skill overview](gate.md) - Memory gate operation guide
-- [Quick Start](quick-start.md) - Common patterns
-- [API Reference](api-reference.md) - Complete function signatures
-- [Skill Reference](skill-reference.md) - Skill script documentation
+- Quick Start (the `memory-search` skill's `quick-start.md`) - Common patterns
+- API Reference (the `memory-search` skill's `api-reference.md`) - Complete function signatures
+- Skill Reference (the `memory-search` skill's `skill-reference.md`) - Skill script documentation
 - ADR-007 - Memory-First Architecture
 - ADR-037 - Memory Router Architecture
 - ADR-038 - Reflexion Memory Schema

@@ -29,7 +29,7 @@ Key routing:
 
 | Scenario | Tool |
 |----------|------|
-| Quick search | /memory search |
+| Quick search | /memory-search |
 | Deep exploration | context-retrieval agent |
 | Direct MCP | mcp__serena__read_memory |
 

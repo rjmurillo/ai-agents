@@ -65,7 +65,8 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`context-gather`](context-gather.md) | match | Collect memory, library docs, and web sources before you plan |
 | [`context-hub-setup`](context-hub-setup.md) | `/context-hub-setup` | Check that the Serena and Context7 plugins are installed |
-| [`memory`](memory.md) | match | Search memory, gate a change on it, save facts, record episodes, check health, consolidate, cite, or mark obsolete |
+| [`memory`](memory.md) | match | Gate a change on memory, save facts, record episodes, check health, consolidate, cite, or mark obsolete |
+| [`memory-search`](memory-search.md) | match | Search project memory with a token budget |
 | [`retrospective`](retrospective.md) | `/retrospective` | Run a structured retrospective, capture one lesson (reflect mode), or save a recovery point (checkpoint mode) |
 | [`using-serena-symbols`](using-serena-symbols.md) | match | Find symbols and references with Serena's language server |
 

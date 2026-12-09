@@ -1,17 +1,17 @@
 # memory
 
-One skill for the tiered memory system. It searches project memory, runs the BLOCKING memory-first gate before a change, saves verified facts to an authorized project store, extracts session episodes, and runs store health checks. It also carries periodic consolidation, citation management, in-file supersession, and documentary reports. Each operation has its procedure in a reference under `references/`. The search, gate, reflexion, and maintenance operations were separate skills (`memory-search`, `memory-gate`, `memory-reflexion`, `memory-maintenance`) until they folded into `memory` on 2026-12-09 (ADR-131).
+One skill for the tiered memory system. It runs the BLOCKING memory-first gate before a change, saves verified facts to an authorized project store, extracts session episodes, and runs store health checks. It also carries periodic consolidation, citation management, in-file supersession, and documentary reports. Each operation has its procedure in a reference under `references/`. The gate, reflexion, and maintenance operations were separate skills (`memory-gate`, `memory-reflexion`, `memory-maintenance`) until they folded into `memory` on 2026-12-09 (ADR-131). Tier 1 search stays in [`memory-search`](memory-search.md).
 
 ## When to use it
 
-- You ask "what do we know about X", "recall prior context", or "search memory".
 - You are about to change existing code, a constraint, or a protocol, and need the memory-first gate.
 - You want to retain a verified decision, result, or reusable lesson.
 - You want to record a finished session as an episode, or check memory health, token cost, or size.
-- Trigger phrases include `remember this`, `search memory`, `memory-first gate`, `log this contradiction`, `check memory tier health`, `extract episode from session`, `consolidate memory`, `add a citation`, `run the supersession sweep`, `evidence-based report`. A measured result that contradicts a memory routes to the gate operation's contradiction log. That procedure records five fields, writes the repository store first, and writes to a memory service only when it is bound to this checkout.
+- Trigger phrases include `remember this`, `memory-first gate`, `log this contradiction`, `check memory tier health`, `extract episode from session`, `consolidate memory`, `add a citation`, `run the supersession sweep`, `evidence-based report`. A measured result that contradicts a memory routes to the gate operation's contradiction log. That procedure records five fields, writes the repository store first, and writes to a memory service only when it is bound to this checkout.
 
 ## When not to use it
 
+- You want a Tier 1 lookup: "what do we know about X", "recall prior context", or "search memory". Use [`memory-search`](memory-search.md).
 - You want lessons from a session's corrections and praise: use reflect mode of [`retrospective`](retrospective.md).
 - You need context from many sources (memory, docs, web) before planning: use [`context-gather`](context-gather.md).
 
@@ -23,7 +23,7 @@ This skill has no short slash command, so the agent usually loads it for you. In
 Use the memory skill to find what we recorded about the retry policy.
 ```
 
-The skill picks an operation with its decision tree and reads that operation's reference. When you are unsure, it starts with a Tier 1 search.
+The skill picks an operation with its decision tree and reads that operation's reference. When you are unsure, it starts with a Tier 1 search through `memory-search`.
 
 ## What you get
 
@@ -31,7 +31,6 @@ The result of one operation:
 
 | You want to | Operation |
 | --- | --- |
-| Find facts, patterns, or rules | [Memory search](#memory-search) (`references/search.md`) |
 | Check memory before changing an existing system (blocking) | [Memory-first gate](#memory-first-gate) (`references/gate.md`) |
 | Record a completed session as an episode | [Session episodes](#session-episodes) (`references/reflexion.md`) |
 | Check health, count tokens, benchmark, or improve graph density | [Memory maintenance](#memory-maintenance) (`references/maintenance.md`) |
@@ -81,25 +80,6 @@ The helper is internal, not another conversion command.
 
 Run any script with `--help` for the exact flags.
 
-## Memory search
-
-Searches project memory (Tier 1) for facts, patterns, and rules. It reports relevant entries with their sources and any coverage gaps. A search that finds zero entries still completes successfully.
-
-### Search: when to use it
-
-- Use it to recall what the project already knows about a topic, or to get prior context before you change existing code. Trigger phrases: `search memory`, `what do we know about X`, `recall prior context`.
-- Do not use it to extract a session episode (use the [reflexion operation](#session-episodes)), to add citations (use [citations](#citations-and-confidence)), or for a multi-source gather (use [`context-gather`](context-gather.md)).
-
-### Search: quick start
-
-In Claude Code you can type `/project-toolkit:memory search`. [`autoplan`](autoplan.md) routes "what do we know about X" requests here. To ask by name:
-
-```text
-Use the memory skill's search operation to find what we know about git hooks.
-```
-
-Read the matching entries and verify their claims against current sources. The bundled script ranks Markdown filenames and episode names by keyword. Flags, symptoms, and recovery steps are in [`references/search.md`](../../src/claude/skills/memory/references/search.md), [`references/skill-reference.md`](../../src/claude/skills/memory/references/skill-reference.md), and [`references/where-to-search.md`](../../src/claude/skills/memory/references/where-to-search.md).
-
 ## Memory-first gate
 
 Forces a memory search before you change something that already exists. You recover why it exists, then decide to preserve, modify, or replace it. The gate is blocking, not advisory: advisory "check memory first" guidance had under 50% compliance.
@@ -107,7 +87,7 @@ Forces a memory search before you change something that already exists. You reco
 ### Gate: when to use it
 
 - Use it before you change existing code, a constraint, or a protocol, or when you want the "why" behind a system before you remove it. Trigger phrases: `memory-first gate`, `search memory before changing`, `chesterton fence check`, `log this contradiction`.
-- Do not use it for a plain lookup with no pre-change gate (use the [search operation](#memory-search)) or to record a finished session (use the [reflexion operation](#session-episodes)).
+- Do not use it for a plain lookup with no pre-change gate (use [`memory-search`](memory-search.md)) or to record a finished session (use the [reflexion operation](#session-episodes)).
 
 ### Gate: quick start
 
@@ -126,7 +106,7 @@ Extracts an episode record from a completed session log. Later sessions can repl
 ### Reflexion: when to use it
 
 - Use it when a session reached a terminal outcome and you want a durable record, or to refresh an existing episode. Trigger phrases: `extract episode from session`, `record what happened this session`, `re-extract this episode`.
-- Do not use it for a Tier 1 lookup (use the [search operation](#memory-search)) or to add citations (use [citations](#citations-and-confidence)).
+- Do not use it for a Tier 1 lookup (use [`memory-search`](memory-search.md)) or to add citations (use [citations](#citations-and-confidence)).
 
 ### Reflexion: quick start
 
@@ -145,7 +125,7 @@ Runs health, size, and speed checks on the memory stores. It counts tokens, vali
 ### Maintenance: when to use it
 
 - Use it to see which memory tiers are readable, to get the token cost of a memory before you retrieve it, or to check that memory files stay small. Trigger phrases: `check memory tier health`, `count memory tokens`, `benchmark memory performance`.
-- Do not use it for a Tier 1 search (use the [search operation](#memory-search)), to record a session (use the [reflexion operation](#session-episodes)), or to mark content obsolete (use [supersession](#in-file-supersession)).
+- Do not use it for a Tier 1 search (use [`memory-search`](memory-search.md)), to record a session (use the [reflexion operation](#session-episodes)), or to mark content obsolete (use [supersession](#in-file-supersession)).
 
 ### Maintenance: quick start
 
@@ -252,12 +232,12 @@ Manages citations in Serena memories. It checks that the code a memory points to
 
 ### Citations: when not to use it
 
-- You want to search or create memories: use the search and write sections of this page.
+- You want to search memories: use [`memory-search`](memory-search.md). To create one, use the write section of this page.
 - You want a narrative report across memory systems: use the documentary section below.
 
 ### Citations: quick start
 
-The agent loads it when your request matches, and the [search operation](#memory-search) chains results through it. To ask for it by name, say:
+The agent loads it when your request matches, and [`memory-search`](memory-search.md) chains results through it. To ask for it by name, say:
 
 ```text
 Use the memory skill's memory-enhancement reference to verify the citations in the testing/foo memory.
@@ -403,7 +383,7 @@ Builds a cited, evidence-based report on a topic by searching all your memory sy
 
 ### Documentary: when not to use it
 
-- You want one fact or pattern from a single memory tier: use the search and write sections of this page.
+- You want one fact or pattern from a single memory tier: use [`memory-search`](memory-search.md) or the write section of this page.
 - You want citation hygiene on existing memories: use the citations section above.
 
 ### Documentary: quick start
@@ -459,9 +439,10 @@ The source documents an optional time range, written as `--since 2025-12-01` aft
 - [`chestertons-fence`](chestertons-fence.md): the full four-phase investigation the gate operation points to.
 - [`spec`](spec.md): its Step 0 runs the gate operation before changing an existing system.
 - [`research`](research.md): redirects a search of this repository here.
-- [`autoplan`](autoplan.md): routes recall, retain, gate, episode, and health requests here.
+- [`autoplan`](autoplan.md): routes retain, gate, episode, and health requests here.
+- [`memory-search`](memory-search.md): Tier 1 search, kept as its own skill.
 - Source: [`SKILL.md`](../../src/claude/skills/memory/SKILL.md)
-- Operation references: [`search.md`](../../src/claude/skills/memory/references/search.md), [`gate.md`](../../src/claude/skills/memory/references/gate.md), [`reflexion.md`](../../src/claude/skills/memory/references/reflexion.md), [`maintenance.md`](../../src/claude/skills/memory/references/maintenance.md)
+- Operation references: [`gate.md`](../../src/claude/skills/memory/references/gate.md), [`reflexion.md`](../../src/claude/skills/memory/references/reflexion.md), [`maintenance.md`](../../src/claude/skills/memory/references/maintenance.md)
 - Reference: [`tier-selection-guide.md`](../../src/claude/skills/memory/references/tier-selection-guide.md)
 - Folded references: [`memory-consolidate.md`](../../src/claude/skills/memory/references/memory-consolidate.md), [`memory-enhancement.md`](../../src/claude/skills/memory/references/memory-enhancement.md), [`confidence-scoring.md`](../../src/claude/skills/memory/references/confidence-scoring.md), [`enhancement-examples.md`](../../src/claude/skills/memory/references/enhancement-examples.md), [`curating-memories.md`](../../src/claude/skills/memory/references/curating-memories.md), [`memory-documentary.md`](../../src/claude/skills/memory/references/memory-documentary.md)
 - The [`retrospective`](retrospective.md) skill's reflect mode captures citations and routes stale learnings to the supersession section. [`retrospective`](retrospective.md) extracts learnings. [`doc-accuracy`](doc-accuracy.md) ratifies a supersession proposal.

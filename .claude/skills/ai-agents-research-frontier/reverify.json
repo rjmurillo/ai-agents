@@ -83,7 +83,7 @@
   {
    "id": "R16",
    "kind": "path_exists",
-   "path": "src/claude/skills/memory/references/search.md"
+   "path": "src/claude/skills/memory-search/SKILL.md"
   },
   {
    "id": "R17",

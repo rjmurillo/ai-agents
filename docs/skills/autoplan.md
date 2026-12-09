@@ -65,7 +65,7 @@ Before classification, Autoplan reads the decision procedure and establishes the
 
 When unsure, it starts one tier down and escalates on evidence.
 
-**Routing table.** Phase 2 maps intents to destinations, for example: bugs go to [`analyze`](analyze.md) then [`build`](build.md); PR and issue operations go to [`github`](github.md); review threads go to [`pr-comment-responder`](pr-comment-responder.md); merge conflicts go to the [`merge-resolver`](../agents/merge-resolver.md) agent; "push, ship, open a PR" goes to [`ship`](ship.md) or [`push-pr`](push-pr.md); "what do we know about X" goes to [`memory` (search)](memory.md#memory-search). Multi-domain work goes to the [`orchestrator`](../agents/orchestrator.md) agent. The full table is in the source file.
+**Routing table.** Phase 2 maps intents to destinations, for example: bugs go to [`analyze`](analyze.md) then [`build`](build.md); PR and issue operations go to [`github`](github.md); review threads go to [`pr-comment-responder`](pr-comment-responder.md); merge conflicts go to the [`merge-resolver`](../agents/merge-resolver.md) agent; "push, ship, open a PR" goes to [`ship`](ship.md) or [`push-pr`](push-pr.md); "what do we know about X" goes to [`memory-search`](memory-search.md). Multi-domain work goes to the [`orchestrator`](../agents/orchestrator.md) agent. The full table is in the source file.
 
 **Long-tail resolver.** When a single-domain request matches no table row, Phase 2b runs `resolve_route.py`. It reads local `SKILL.md` frontmatter and prints one JSON line. It opens no network connection. Run it from the root of a checkout:
 

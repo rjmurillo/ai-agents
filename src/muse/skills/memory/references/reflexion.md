@@ -6,7 +6,7 @@ Tier 2 episodic write operation: the reflexion write path.
 
 Reflexion is one operation: extract an episode from a completed session log.
 The episode record is the durable artifact. It is committed to the repository
-and can be queried through `memory` (search). No non-memory downstream consumer
+and can be queried through `memory-search`. No non-memory downstream consumer
 reads it today.
 
 > [!NOTE]
@@ -49,7 +49,7 @@ record without dropping richer data already there.
 
 ## Who Reads Episodes
 
-`memory` (search) reads episodes today. Outside memory tooling, its own tests,
+`memory-search` reads episodes today. Outside memory tooling, its own tests,
 and documentation examples, no code calls `get_episodes`, `get_episode`, or
 `get_decision_sequence`. Verify before you rely on the opposite:
 
@@ -135,7 +135,7 @@ is committed and a later reader has no way to tell it from a true one.
 
 | Skill | When to Use Instead |
 |-------|---------------------|
-| `memory` (search) | Tier 1 semantic lookup; smaller context than the full router |
+| `memory-search` | Tier 1 semantic lookup; smaller context than the full router |
 | `memory` (references/memory-enhancement.md) | Add citations, verify code references, track confidence |
 | `memory` (references/curating-memories.md) | Memory maintenance (obsolete, deduplicate, link) |
 
@@ -155,7 +155,7 @@ troubleshooting table and the retrospective integration workflow.
 | Extension | How to Add |
 |-----------|------------|
 | New episode field | Extend the ADR-038 episode schema; update `extract_session_episode.py` and the reference |
-| Downstream consumer | Read episode records directly; chain through `memory` (search) for retrieval |
+| Downstream consumer | Read episode records directly; chain through `memory-search` for retrieval |
 
 Before adding a derived aggregation over episodes, read ADR-089. The last one
 was deleted for having no reader and producing noise. A new one needs a named

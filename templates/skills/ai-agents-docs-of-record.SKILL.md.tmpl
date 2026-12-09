@@ -102,7 +102,7 @@ the next free ADR number. It does not check that a cited ADR says what you claim
 
 Workflow:
 
-1. Search first: `memory` (search) for prior decisions, then read neighbors in
+1. Search first: `memory-search` for prior decisions, then read neighbors in
    `.project-toolkit/architecture/` (ADR-007 memory-first: retrieval precedes reasoning).
 2. Generate with `adr-generator` against `.project-toolkit/architecture/ADR-TEMPLATE.md`.
 3. Claim the number from `--print-next` at the last moment before commit.
@@ -154,7 +154,7 @@ Write Conventions"):
   map read at session start) will find them.
 
 Curation (marking obsolete, dedupe, bidirectional links) is the
-`memory` skill's references/curating-memories.md. Search is `memory` (search) (Tier 1). ADR-063 split the
+`memory` skill's references/curating-memories.md. Search is `memory-search` (Tier 1). ADR-063 split the
 memory skill by operation; ADR-089 removed Tier 3, so the live tiers are Tier 1
 and Tier 2.
 

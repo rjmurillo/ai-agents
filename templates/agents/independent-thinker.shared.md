@@ -110,7 +110,7 @@ The precondition: you have to want to think for yourself. The techniques are dow
 
 ## Memory Protocol
 
-Use the `memory` skill for search (its search operation) and for persistence (ADR-126). Serena tools apply when Serena is active:
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active:
 
 **Before analysis (retrieve context):**
 
@@ -138,7 +138,7 @@ rename only when asked. New memory: `<topic>/<name>` plus a `memory-index.md` li
 
 See `universal.md` MUST NOT 11.
 
-> **Fallback**: If Serena is unavailable, read the repository memory folder the `memory` (search) skill resolves (ADR-126) directly with the Read tool.
+> **Fallback**: If Serena is unavailable, read the repository memory folder the `memory-search` skill resolves (ADR-126) directly with the Read tool.
 
 ## Analysis Framework
 

@@ -38,7 +38,7 @@ At 10x skills and cases, one case directory per scenario scales, and the ledger 
 
 ## Step 0.5 Prior Art Block
 
-Sources searched: `git grep` over `.serena/memories/eval/*` and `.serena/memories/decisions/*`, ADR-057, ADR-058, ADR-087, ADR-127, and the `skillopt` skill and scripts. The Hindsight bank was not queried (the memory search was `git grep`, not `memory` (search)). That is a coverage gap.
+Sources searched: `git grep` over `.serena/memories/eval/*` and `.serena/memories/decisions/*`, ADR-057, ADR-058, ADR-087, ADR-127, and the `skillopt` skill and scripts. The Hindsight bank was not queried (the memory search was `git grep`, not `memory-search`). That is a coverage gap.
 
 Prior art found:
 - ADR-057 owns the Core Pattern, the Acceptance Gate, Scenario Storage, and Cost Expectations.

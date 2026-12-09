@@ -103,7 +103,7 @@ Invariants: every id resolves; every path stays inside the run directory; the ru
 ## Integrations
 
 - MCP servers: read through harness tools by the agent only. The script never touches the network.
-- Skills: the plan lists installed skills that route collection for a class (for example `memory` (search), `github`).
+- Skills: the plan lists installed skills that route collection for a class (for example `memory-search`, `github`).
 - skill-doctor: unchanged; its inventory still enters through `--sessions-json`.
 - `bootstrap_mine.py candidates --sweep-json <sweep.json>`: adds seeds of kind `cross_source_incident`.
 

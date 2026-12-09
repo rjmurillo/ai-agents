@@ -26,7 +26,7 @@ Trigger a search when any of the following is true:
 
 **When layers disagree.** If the codebase pattern (Layer 1) contradicts current library docs (Layer 2), prefer the current docs. The codebase pattern may be frozen against an older version of the library. Log the discrepancy as a contradiction.
 
-**When search tools fail.** If a search tool (Serena, Context7, DeepWiki, web) is unavailable, errors, or returns empty, drop to the next source in the order (see the `memory` (search) skill's "Where To Search" reference) and note the failure in your response so the user knows what was not searched. Do not retry a failed tool more than once per task.
+**When search tools fail.** If a search tool (Serena, Context7, DeepWiki, web) is unavailable, errors, or returns empty, drop to the next source in the order (see the `memory-search` skill's "Where To Search" reference) and note the failure in your response so the user knows what was not searched. Do not retry a failed tool more than once per task.
 
 ## Quick Self-Review
 

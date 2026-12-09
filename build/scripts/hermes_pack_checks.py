@@ -15,7 +15,7 @@ either form below with a shipped skill's name in the ``<name>`` slot:
 
 where ``<sub>`` is ``scripts``, ``references``, ``lib``, ``templates``,
 ``assets``, or ``resources``. ADR-115 measured the first form (43 edges). The
-second form finds 10 more real links, such as ``memory` (gate)` linking to
+second form finds 10 more real links, such as ``memory-search`` linking to
 ``../../memory/references/``, which the first form misses. A bare
 ``name/scripts`` is not matched: ``build/scripts`` names a repository folder and
 a skill at once, so it would fire on every path into the build tree. A reference

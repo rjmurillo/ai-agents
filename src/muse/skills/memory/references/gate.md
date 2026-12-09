@@ -3,9 +3,9 @@
 The `memory` skill owns this operation. This procedure was a separate skill until it folded into `memory` on 2026-12-09 (ADR-131).
 
 The Memory-First Gate and its investigation protocol. An agent about to change an
-existing system runs this operation. It uses the search operation
-([search.md](search.md)) to recover the rationale, and owns enforcement and the
-Chesterton's Fence investigation.
+existing system runs this operation. It uses the `memory-search` skill to
+recover the rationale, and owns enforcement and the Chesterton's Fence
+investigation.
 
 ## Triggers
 
@@ -21,7 +21,7 @@ Use this operation when the user says:
 
 Before changing existing systems, you MUST:
 
-1. Run `memory` (search) for the topic you are about to change.
+1. Run `memory-search` for the topic you are about to change.
 2. Review results for historical context.
 3. If Tier 1 is insufficient, check episodes and current repository evidence.
 4. Document findings in your decision rationale.
@@ -147,7 +147,7 @@ row in the Investigation Protocol table.
 
 ### Phase 2: Search
 
-Use `memory` (search) for the topic. Check episodes and git history when
+Use `memory-search` for the topic. Check episodes and git history when
 Tier 1 is insufficient.
 
 ### Phase 3: Decide
@@ -159,7 +159,7 @@ with equal safety. Never proceed with the change before the search is logged.
 
 | Skill | When to Use Instead |
 |-------|---------------------|
-| `memory` (search) | Plain Tier 1 lookup with no pre-change gate semantics |
+| `memory-search` | Plain Tier 1 lookup with no pre-change gate semantics |
 | `memory` (reflexion) | Record a completed session as an episode |
 | `chestertons-fence` | The full four-phase investigation framework and matrix |
 

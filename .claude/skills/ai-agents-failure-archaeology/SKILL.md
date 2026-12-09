@@ -107,7 +107,7 @@ When the tables above do not answer the question:
    `.project-toolkit/retrospective/INDEX.md`: it indexes a small fraction of the retro
    files. `corpus_index.py` prints both numbers (Scripts section).
 2. **Search memories**: `grep -rli "<term>" .serena/memories/` or the
-   `memory` (search) skill. Decision memories (`decision-*.md`) record settled
+   `memory-search` skill. Decision memories (`decision-*.md`) record settled
    contracts; `root-cause-*.md` record why gates exist;
    `*-observations.md` record per-domain corrections.
 3. **Resolve ADR references by content, never by number.** Numbers collided

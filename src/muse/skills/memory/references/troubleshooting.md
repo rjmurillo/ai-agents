@@ -442,14 +442,14 @@ If issues persist after trying these solutions:
 
 1. **Check Logs**: Review session logs for error context
 2. **Verify Configuration**: Ensure ADR-037 and ADR-038 guidelines are followed
-3. **Review Documentation**: See [API Reference](api-reference.md) for function details
+3. **Review Documentation**: See API Reference (the `memory-search` skill's `api-reference.md`) for function details
 4. **Report**: Send the owner the logs and the failing step. Do not file an issue unless asked
 
 ## Related Documentation
 
 - [Skill overview](maintenance.md) - Memory maintenance operation guide
-- [API Reference](api-reference.md) - Complete function signatures
-- [Quick Start](quick-start.md) - Common patterns
+- API Reference (the `memory-search` skill's `api-reference.md`) - Complete function signatures
+- Quick Start (the `memory-search` skill's `quick-start.md`) - Common patterns
 - [Benchmarking](benchmarking.md) - Performance measurement
 
 <!-- vendor-portability: declared. This guide tells the user to create .project-toolkit/memory/episodes/ when the episode directory is missing. The path is the memory store's data dir, created by the fix the doc describes; it is not a read precondition. Issue #2050. -->

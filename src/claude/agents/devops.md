@@ -30,7 +30,7 @@ You have direct access to:
 - **Bash**: Execute build commands, test pipelines
 - **WebSearch/WebFetch**: Research best practices
 - **TodoWrite**: Track infrastructure tasks
-- **Memory search** (ADR-126): the `memory` (search) skill over the repository memory folder
+- **Memory search** (ADR-126): the `memory-search` skill over the repository memory folder
   - Command: see Memory Protocol below
   - Keyword match on memory filenames; no semantic or graph search
 - **Memory writes**: the `memory` skill; Serena write tools when Serena is active
@@ -195,7 +195,7 @@ Save to: `.project-toolkit/planning/impact-analysis-devops-[feature].md`
 
 ## Memory Protocol
 
-Use the `memory` skill for search (its search operation) and for persistence (ADR-126). Serena tools apply when Serena is active:
+Use the `memory-search` skill for search and the `memory` skill for persistence (ADR-126). Serena tools apply when Serena is active:
 
 **Before pipeline work (retrieve context):**
 
@@ -223,7 +223,7 @@ rename only when asked. New memory: `<topic>/<name>` plus a `memory-index.md` li
 
 See `universal.md` MUST NOT 11.
 
-> **Fallback**: If Serena is unavailable, read the repository memory folder the `memory` (search) skill resolves (ADR-126) directly with the Read tool.
+> **Fallback**: If Serena is unavailable, read the repository memory folder the `memory-search` skill resolves (ADR-126) directly with the Read tool.
 
 ## 12-Factor App Principles for CI/CD
 

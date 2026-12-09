@@ -111,7 +111,7 @@ Skipping a stage is how the recursive-failure PR happened.
 ### Phase 1: Hunch, Then Search, Then Contradiction Log
 
 Before building anything, search: this codebase, Serena memories
-(`memory` (search)), ADRs, then external docs
+(`memory-search`), ADRs, then external docs
 (the `programming-advisor` skill's `references/search-before-building.md`). Most
 hunches die here because the answer already exists; that is a cheap success.
 

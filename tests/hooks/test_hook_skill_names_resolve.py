@@ -3,8 +3,8 @@
 A hook that tells the agent to use a skill by name keeps working only while
 that skill exists. ADR-131 folds skills into others, so a fold that leaves a
 hook naming the removed skill sends the agent to nothing. The SessionStart
-context loader named `memory-search` until that skill folded into `memory`
-(2026-12-09).
+context loader names `memory-search`, which stays a skill after the memory
+family fold of 2026-12-09.
 
 The scan reads every hook source tree: the templates, the shipped Claude render,
 the repository-only Claude copy, and the Copilot render. It extracts each
@@ -31,7 +31,7 @@ _SUFFIXES = frozenset({".py", ".json", ".sh", ".ps1", ".md", ".tmpl"})
 # A backticked kebab-case name, then the word "skill": "the `memory` skill".
 _SKILL_REF = re.compile(r"`([a-z][a-z0-9]*(?:-[a-z0-9]+)*)` skill\b")
 # The names ADR-131 removed from the memory family on 2026-12-09.
-_RETIRED = ("memory-gate", "memory-search", "memory-maintenance", "memory-reflexion")
+_RETIRED = ("memory-gate", "memory-maintenance", "memory-reflexion")
 
 
 def skill_refs(text: str) -> list[str]:
@@ -88,8 +88,8 @@ def _refs_by_file() -> dict[str, list[str]]:
 
 
 def test_extractor_finds_a_backticked_skill_name() -> None:
-    text = "search with the `memory` skill (search operation), then `read_memory`"
-    assert skill_refs(text) == ["memory"]
+    text = "search with the `memory-search` skill, then `read_memory`"
+    assert skill_refs(text) == ["memory-search"]
 
 
 def test_missing_skill_is_reported(tmp_path: Path) -> None:
@@ -99,11 +99,11 @@ def test_missing_skill_is_reported(tmp_path: Path) -> None:
 
 
 def test_hooks_name_at_least_one_skill() -> None:
-    """Guard against a vacuous pass: the context loader names `memory`."""
+    """Guard against a vacuous pass: the context loader names `memory-search`."""
     found = _refs_by_file()
     loader = "templates/hooks/SessionStart/invoke_context_loader.py"
     assert loader in found, found
-    assert "memory" in found[loader], found
+    assert "memory-search" in found[loader], found
 
 
 @pytest.mark.parametrize("rel", sorted(_refs_by_file()))

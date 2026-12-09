@@ -411,8 +411,8 @@ Not currently supported. Configuration is hardcoded in script.
 
 ## Related Documentation
 
-- [Memory Router](memory-router.md) - Understanding what's being benchmarked
-- [API Reference](api-reference.md) - Function signatures
+- Memory Router (the `memory-search` skill's `memory-router.md`) - Understanding what's being benchmarked
+- API Reference (the `memory-search` skill's `api-reference.md`) - Function signatures
 - ADR-037 - Memory Router Architecture
 - Task M-008 - Memory Search Benchmarks
 

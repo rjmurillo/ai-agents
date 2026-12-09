@@ -162,8 +162,8 @@ change. Re-run the relevant check to verify the result.
 
 | Skill | When to Use Instead |
 |-------|---------------------|
-| `memory` | Router for search, reflexion, or gate operations |
-| `memory` (search) | Tier 1 semantic lookup, not a maintenance check |
+| `memory` | Router for the reflexion, gate, and other memory operations |
+| `memory-search` | Tier 1 semantic lookup, not a maintenance check |
 | `memory` (reflexion) | Record a completed session as an episode |
 | `memory` (references/curating-memories.md) | Content maintenance (obsolete, deduplicate, link) |
 

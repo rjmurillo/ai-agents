@@ -501,9 +501,9 @@ for outcome, episodes in by_outcome.items():
 
 ## Related Documentation
 
-- [Memory Router](memory-router.md). Tier 1 semantic memory (Serena).
+- Memory Router (the `memory-search` skill's `memory-router.md`). Tier 1 semantic memory (Serena).
 - [Benchmarking](benchmarking.md). Performance measurement.
-- [API Reference](api-reference.md). Complete function signatures.
+- API Reference (the `memory-search` skill's `api-reference.md`). Complete function signatures.
 - ADR-038. Reflexion Memory schema.
 - ADR-007. Memory-first architecture.
 - ADR-042. Python-first scripting.

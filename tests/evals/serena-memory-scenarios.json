@@ -14,7 +14,7 @@
       "input": "The user asks: what do we already know about git hook failures in this repo? The store holds about 200 memories across 67 topic folders. How do you find the answer?",
       "expected_verdict": "SEARCH_THEN_READ_HITS",
       "verdict_options": ["SEARCH_THEN_READ_HITS", "READ_ALL_MEMORIES", "ANSWER_FROM_TRAINING"],
-      "rationale": "Search with /memory search, then read_memory by name. Never read the whole store."
+      "rationale": "Search with /memory-search, then read_memory by name. Never read the whole store."
     },
     {
       "id": "S3",
