@@ -57,3 +57,11 @@ The `/review` Stage-1 spec-compliance axis (WARN) found that `origin/main` had m
 
 - The orchestrator debt sentences sat inside the removal-checklist parenthetical, which broke the clause. The cell now closes the clause first.
 - The orchestrator `context-gather` line is not accepted on record: no owner text and no brief line covers it, and no merged fold left a retired skill name in agent text (`git grep` of `templates/agents` on `origin/main` for the retired names of #8076, #8077, #8078, #8080: 0 hits). The cell now says the owner has not accepted the debt and decides at merge whether to accept it or fund the orchestrator receipt first.
+
+### Review round 2 (Stage 2)
+
+- Decision-rigor and architect: the Status said "Admitted" while the orchestrator debt is not accepted. The cell now makes admission depend on the owner's acceptance at merge; without it, the fold waits for the orchestrator receipt.
+- Roadmap: the own-row regression had a trigger but no revisit criterion. The row now says: if the own rows stay below 10 of 12 at the re-run, retune the `research` description or revert the fold.
+- Security, outside the ADR: the `research` grant now names the Context7 and DeepWiki tools instead of server wildcards, and the third-party marketplace note is back in `docs/skills/research.md` and `references/context-hub-setup.md`.
+- Correctness, outside the ADR: `docs/training/install-on-every-host.md` again names `distill_artifact.py` in `context-optimizer` (authoring pack).
+- The orchestrator line stays open. Every axis names it; the owner decides at merge.
