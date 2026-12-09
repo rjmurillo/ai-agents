@@ -33,11 +33,8 @@
         "gather context before planning"
       ],
       "github": [
-        "check CI status",
+        "analyze this PR",
         "create a PR"
-      ],
-      "github-url-intercept": [
-        "analyze this PR"
       ],
       "memory-search": [
         "recall prior context",
