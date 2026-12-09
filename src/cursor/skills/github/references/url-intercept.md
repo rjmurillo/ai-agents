@@ -56,7 +56,7 @@ Use this reference when:
 - User pastes a PR, issue, commit, file, or actions URL
 - User asks to "analyze" or "review" a GitHub link
 
-Use the main `github` workflow ([SKILL.md](../SKILL.md)) instead when:
+Use the other operations in [SKILL.md](../SKILL.md) instead when:
 
 - Performing mutations (creating PRs, posting comments, adding labels)
 - Operating on the current repository without a URL
