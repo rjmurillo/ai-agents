@@ -1,7 +1,7 @@
 ---
 id: ADR-131
 status: accepted
-date: 2026-12-05
+date: 2026-12-08
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -13,7 +13,7 @@ review-by: 2027-03-01
 
 ## Status
 
-Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01 (an owner decision relayed in a work session not readable from the repository), after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5. The next review is due by 2027-03-01 (`review-by`). In Amendment 2026-12-04, Azure DevOps, the owner reversed the retire of `windows-image-updater` and `pipeline-validator` after its RoutingEval failed. Both skills are keep. Decisions 4 to 7 and the sections after them state the current record; the Amendment 2026-12-04, Azure DevOps section states the change and its evidence. Amendment 2026-12-05 changed Decision 2 item 2.
+Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01 (an owner decision relayed in a work session not readable from the repository), after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5. The next review is due by 2027-03-01 (`review-by`). In Amendment 2026-12-04, Azure DevOps, the owner reversed the retire of `windows-image-updater` and `pipeline-validator` after its RoutingEval failed. Both skills are keep. Decisions 4 to 7 and the sections after them state the current record; the Amendment 2026-12-04, Azure DevOps section states the change and its evidence. Amendment 2026-12-05 changed Decision 2 item 2. Amendment 2026-12-08, Copilot listing folds, adds eight fold rows to the Decision 5 CutList, registers the 1-in-12 margin for them and the `pr` family row, and makes the Copilot CLI 15,000-char listing the design point for `src/copilot-cli/skills`.
 
 ## Context
 
@@ -149,7 +149,7 @@ Debt, as recorded at acceptance on 2026-12-01 (the end of this paragraph states 
 
 ### 5. CutList and keep decisions as of 2026-12-01
 
-The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4) of an owner work session. That session is not readable from the repository. Owner acceptance of this record is the durable approval record. This record is the one CutList of record. Amendments to it carry a date. The two rows for `windows-image-updater` and `pipeline-validator` changed by Amendment 2026-12-04, Azure DevOps.
+The owner approved these entries on 2026-12-01 in four decision briefs (D1 to D4) of an owner work session. That session is not readable from the repository. Owner acceptance of this record is the durable approval record. This record is the one CutList of record. Amendments to it carry a date. The two rows for `windows-image-updater` and `pipeline-validator` changed by Amendment 2026-12-04, Azure DevOps. Amendment 2026-12-08, Copilot listing folds, adds eight merge-into rows in its own table; those rows are part of this CutList.
 
 | Skill or family | Disposition | Replacement | Admitting RoutingEval | Status |
 |---|---|---|---|---|
@@ -244,6 +244,36 @@ Owner decision D5 of 2026-12-05 (a later decision brief than D1 to D4 of 2026-12
 2. The `world-model-diagnostic` row is Admitted. The pooled held-out result of 11 of 12 against 12 of 12 sits on the limit. Sonnet at 80000 scored 2 of 3 on the held-out queries.
 3. The Copilot CLI arm (REQ-7) and the shown-versus-name-only split (REQ-5) are recorded debt for this fold. Owner: the repository owner. Trigger: none set. This debt sits outside the Decision 4 debt and its trigger, which name the 12 folded skills at `5523943d45`.
 
+## Amendment 2026-12-08, Copilot listing folds
+
+Owner decisions 2026-12-08 D1, D2, and D3 (rjmurillo), given as decision briefs in a work session not readable from the repository. These labels are not the D1 to D5 of 2026-12-01 and 2026-12-05. This amendment is their durable record.
+
+Trigger, observed on the owner's machine only (not reproducible from this repository). Copilot CLI 1.0.123 printed: "301 of 318 skills exceeded the 15,000-character skill prompt budget and were partially or completely redacted. Set SKILL_CHAR_BUDGET to adjust (too many skills can degrade model performance)." The text `of <N> skills exceeded the <N>-character skill prompt budget` (the binary holds placeholders where `<N>` stands) is in `~/.cache/copilot/pkg/linux-x64/1.0.123/prebuilds/linux-x64/runtime.node` on that machine on 2026-12-08, and a search of the 1.0.122 runtime found no match. On 2026-12-08 a `copilot -p` run from an ai-agents worktree at the default budget sent 52 skills with a description (14,909 chars of entries) and the rest by name only. With `SKILL_CHAR_BUDGET=1000000` the same run sent all 227 skills it found (88,647 chars), which include the owner's personal and other plugin skills. Both runs read the request `instructions` from `~/.copilot/logs` at `--log-level all`.
+
+1. **D1: no budget raise.** The owner rejected a raised `SKILL_CHAR_BUDGET`. ubuntu-machine-config PR #496 (`a053a204c9`, 2026-12-08) reverted PR #495, which had set it to 200,000. Owner direction: the fix is part of the folding effort, "fold agents and fold skills, otherwise the budget per skill is too small to be effective". The 15,000-char Copilot CLI listing becomes the design point for `src/copilot-cli/skills` under spec criterion 3. The 2026-12-08 observation supports 15,000 as the 1.0.123 default on one machine; the Decision 1 rows and their INFERRED and DISPUTED states stay as written for earlier versions, and the budget stays reported, not gated, until the gate PR below.
+2. **D2: eight new merge-into rows.** The rows below join the Decision 5 CutList as approved in direction, not admitted. Decision 2 binds each: a RoutingEval that passes its gates, the removal checklist, and a notice line in `docs/training/install-on-every-host.md`. Decision 3 binds the order: one parent per PR. The security row also needs the security-agent review of Decision 2. Each fold PR runs the Copilot CLI arm and the shown-versus-name-only split of Decision 2 item 2 if a harness exists by then; otherwise the PR records both as debt, as Amendment 2026-12-05 did for `world-model-diagnostic`.
+3. **D2 rejections.** The owner declined four proposed families on 2026-12-08. They stay keep: `skillforge` with `skillify`, `skillopt`, `skill-bootstrap`, `skill-doctor`, `prompt-engineer`; `decision-critic` with `decision-question`, `pre-mortem`, `buy-vs-build-framework`, `programming-advisor`; `analyze` with `code-qualities-assessment`, `quality-grades`, `cva-analysis`, `domain-design`; `ship` with `push-pr`, `validate-pr-description`.
+4. **D3: margin.** The 1-in-12 margin of Amendment 2026-12-05 (1 query run in 12, pooled across models and caps) is registered for the eight rows below and the `pr` family row. This extends the Decision 2 item 2 scope, which named `world-model-diagnostic` only.
+
+Measured state at `dd00f7956` (2026-12-08), from `scripts/skill_description_budget.py` with `scripts/skill_description_budget.json`: `src/copilot-cli/skills` holds 86 skills at 24,199 ListingChars (93 chars of markup per entry, Decision 1 item 4), which is 9,199 over 15,000. `.claude/skills` holds 104 skills at 29,695.
+
+Estimated savings are the ListingChars of the entries each fold removes, with the target entry unchanged. The eight new rows remove 22 entries, 6,205 chars. The `pr` family row keeps `pr-babysit` as the many-PR skill (Decision 5 Detail 2), removes the five other entries (1,437 chars), and adds a new `pr` entry of about 280 chars, so it saves about 1,157. About 1,837 chars must still come from shorter descriptions, gated by RoutingEval as Decision 2 states. If a fold grows its target description, the fold PR reports the net saving, and the remaining trim grows by the same amount.
+
+| Skill or family | Disposition | Replacement | Admitting RoutingEval | Estimated listing saving | Status |
+|---|---|---|---|---|---|
+| `memory-gate`, `memory-search`, `memory-maintenance`, `memory-reflexion` | merge-into(`memory`) | `memory` | None yet | 1,227 | Approved in direction 2026-12-08, not admitted. |
+| `planner`, `requirements-interview`, `execution-plans` | merge-into(`plan`) | `plan` (`spec` stays) | None yet | 830 | Approved in direction 2026-12-08, not admitted. |
+| `doc-accuracy`, `codebase-documenter`, `api-doc-authoring`, `prose-self-check`, `fix-markdown-fences` | merge-into(`technical-writing`) | `technical-writing` | None yet | 1,386 | Approved in direction 2026-12-08, not admitted. |
+| `context-gather`, `context-optimizer`, `context-hub-setup` | merge-into(`research`) | `research` | None yet | 846 | Approved in direction 2026-12-08, not admitted. |
+| `security-scan`, `threat-modeling`, `codeql-scan` | merge-into(`security-review`) | `security-review` | None yet | 842 | Approved in direction 2026-12-08, not admitted. Needs the security-agent review. |
+| `metrics` | merge-into(`observability`) | `observability` | None yet | 271 | Approved in direction 2026-12-08, not admitted. |
+| `github-url-intercept` | merge-into(`github`) | `github` | None yet | 255 | Approved in direction 2026-12-08, not admitted. |
+| `reflect`, `checkpoint` | merge-into(`retrospective`) | `retrospective` | None yet | 548 | Approved in direction 2026-12-08, not admitted. |
+
+Order. The folds run smallest first, one parent per PR: `observability`, `github`, `retrospective`, `plan`, `research`, `security-review`, `memory`, `technical-writing`, then the `pr` family. Each fold PR states its measured saving and lowers the `src/copilot-cli/skills` ceiling by it, per the ratchet rule in Decision 1. After the folds, one more PR shortens descriptions until `src/copilot-cli/skills` is at or below 15,000 ListingChars, sets its `max_listing_chars` ceiling at that value, and so turns the 15,000 design point into a gate. A RoutingEval gates that PR too.
+
+Scope limit. The target covers the `src/copilot-cli/skills` listing only. `.claude/skills`, which Copilot CLI also reads inside this repository, gets the same folds through its symlinks and drops to about 22,333 ListingChars by the estimates above. Its 17 repo-local skills keep it over 15,000, so a Copilot CLI session inside this repository still sends some skills by name only. Personal and other plugin skills share the same budget on any machine. This amendment does not decide the `.claude/skills` design point.
+
 ## Consequences
 
 ### Positive
@@ -256,7 +286,8 @@ Owner decision D5 of 2026-12-05 (a later decision brief than D1 to D4 of 2026-12
 
 - The `world-model-diagnostic` fold ran no Copilot CLI arm and no shown-versus-name-only split. Owner: the repository owner. Trigger: none set (Amendment 2026-12-05).
 - 3 of 5 recorded folds ran no RoutingEval, and the other 2 ran none at the default cap (Decision 4, `5523943d45`, 2026-12-01). PR #8013 cleared that RoutingEval debt on 2026-12-04. 9 of 12 folded skills have no notice line in `docs/training/install-on-every-host.md` (`9fb483dff6`, 2026-12-05), and no PR is set to add the missing lines (Decision 4).
-- `src/copilot-cli/skills` is at 25,632 ListingChars against a 15,000-char target, 10,632 over (`5523943d45`, 2026-12-01). The Copilot CLI target is not met.
+- `src/copilot-cli/skills` is at 25,632 ListingChars against a 15,000-char target, 10,632 over (`5523943d45`, 2026-12-01). At `dd00f7956` (2026-12-08) it is at 24,199, 9,199 over (Amendment 2026-12-08). The Copilot CLI target is not met.
+- The 2026-12-08 folds remove 22 skill names from every host, Claude Code included, which has room under its own gate. Routing can regress within the 1-in-12 margin per fold, and target `SKILL.md` files grow. Callers that name a folded skill (for example `AGENTS.md`, which names `memory-gate` and `memory-search`) need repair under the removal checklist.
 - Keeping `windows-image-updater` and `pipeline-validator` (Amendment 2026-12-04, Azure DevOps) keeps their listing cost in every tree. The 2026-12-01 retire would have freed it. The keep is reversible: a new retire entry with a passing RoutingEval reopens it.
 
 ### Neutral
