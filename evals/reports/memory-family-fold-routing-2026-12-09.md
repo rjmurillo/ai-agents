@@ -13,7 +13,7 @@ The fold PR moves `memory-gate`, `memory-maintenance`, and `memory-reflexion` in
   - 5 neighbor controls: `chestertons-fence` verbatim and close, `context-gather` verbatim, `retrospective:reflect-close`, `research` verbatim.
   - 20 queries, 2 arms, 4 runs (2 models x 2 caps), 160 rows.
 - Held-out queries (`held-out/queries.json`): 8 queries, written by a separate sonnet subagent that saw only the pre-fold descriptions of the five memory skills, before any scored run. 2 per removed skill (6 retargeted) and 2 for `memory-search` (kept). 8 queries, 2 arms, 4 runs, 64 rows.
-- Models: `claude-sonnet-5-5`, `claude-opus-5-5`. Every row's `served` equals the requested model. Error rows: 0 of 224 in the scored files, 0 of 224 in `first-run/`.
+- Models: `claude-sonnet-5-5`, `claude-opus-5-5`. Every row's `served` equals the requested model. No row in the scored files or in `first-run/` has an error.
 - Caps: host default, and `--char-budget 80000`.
 - Scoring is by the first `picked` skill, with an inline script. `score.py` scores against the query's `skill` field, and a retargeted before-arm row has a different correct target than its after-arm row.
 
@@ -83,3 +83,4 @@ Run seconds and token usage, summed over the rows of each file. The scored files
 - The verbatim retargeted queries (`memory-first gate`, `check memory tier health`, `extract episode from session`) are trigger phrases. The after-arm `memory` description does not quote them. The `memory` body Triggers section does, but each arm in `arms.json` holds only frontmatter, so the model never sees the body.
 - A partial run started before the SKIP-clause fix in `c5c697d76` changed both descriptions. It was stopped and its rows were discarded unscored. The first run above started after that commit.
 - `memory-search` stays its own skill, so this eval does not test a lookup routed to `memory`.
+- After the eval, the branch merged `origin/main` `e38367164` (2026-12-08), which folds `planner`, `requirements-interview`, and `execution-plans` into `plan` (#8080). No memory skill description changed in that merge. The arms were not rebuilt, so they still list those three skills.
