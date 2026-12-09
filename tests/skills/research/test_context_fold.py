@@ -12,13 +12,16 @@ repointed script paths, and the retired skill trees.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.require_support import require as _verify
 from tests.skills.fold_contract_support import REPO_ROOT as _ROOT
 from tests.skills.fold_contract_support import frontmatter_description, read_text
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # The description grew from 180 chars by at most 20 and stays at or under the
 # 200-char cap (fold brief, 2026-12-08).
