@@ -140,28 +140,19 @@ over execution guidance in the rest of this skill.
 ## Audit Mode
 
 When asked to review or audit a page, do not rewrite it unasked. Read
-[prose patterns](references/prose-patterns.md) before you report a finding;
-its severity and keep rules decide each row. Check for
-[negative contrast](references/prose-patterns.md#negative-contrast) by hand,
+[prose patterns](references/prose-patterns.md) before you report a finding.
+Check for [negative contrast](references/prose-patterns.md#negative-contrast) by hand,
 even when prose lint finds nothing: look for a trailing `, not ...`. Flag an
 accurate but rhetorical contrast as `polish` when direct wording keeps every
 fact. Leave a negative that states an exclusion, prerequisite, or warning.
 "Do not X until Y" sets a prerequisite. It does not require X afterward.
 
-Read the page by hand for three more signs that lint does not find:
-[chatbot residue](references/prose-patterns.md#chatbot-residue),
-[sentence rhythm](references/prose-patterns.md#sentence-rhythm), and
-[clusters](references/prose-patterns.md#clusters). Rate residue `fix`.
-Report flat rhythm as one `polish` row whose range covers the whole section,
-with one replacement for that range.
-Report a section with three or more distinct signs as one `fix` row for its
-line range, with sign density as the rule, even when each claim is true.
-Rate one or two isolated signs `polish`.
+Check by hand: chatbot residue (`fix`), flat rhythm (one `polish` row per
+section), and clusters of three or more signs (one `fix` row per line range).
 
-Give each finding a Location (`file:line`, or `file:start-end` for a passage),
-a Rule (reference rule or site convention), a Severity (`fix` for wrong,
-broken, misleading, chatbot residue, or a cluster of signs; `polish` for
-style), and a Change (exact replacement text). Verify it first: open the link
+Give each finding a Location (`file:line` or `file:start-end`), a Rule
+(reference rule or site convention), a Severity (`fix` for wrong, broken, or
+misleading; `polish` for style), and a Change (exact replacement text). Verify it first: open the link
 target, read the code the sentence describes, run the sample when safe. Report
 the count per severity, and say plainly when a page needs no change.
 
