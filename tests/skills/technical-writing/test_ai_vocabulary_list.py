@@ -24,6 +24,20 @@ PATTERNS = (
     / "prose-patterns.md"
 )
 CASES = REPO_ROOT / "evals" / "skills" / "technical-writing"
+TEMPLATE = REPO_ROOT / "templates" / "skills" / "technical-writing.SKILL.md.tmpl"
+
+
+def _slug(heading: str) -> str:
+    return re.sub(r"[^a-z0-9 -]", "", heading.lower()).replace(" ", "-")
+
+
+def test_skill_anchors_into_prose_patterns_resolve() -> None:
+    anchors = set(re.findall(r"references/prose-patterns\.md#([a-z0-9-]+)", TEMPLATE.read_text()))
+    headings = re.findall(r"^## (.+)$", PATTERNS.read_text(encoding="utf-8"), flags=re.M)
+    slugs = {_slug(h) for h in headings}
+    assert {"ai-vocabulary", "chatbot-residue", "sentence-rhythm", "clusters"} <= slugs
+    assert anchors, "the template links no prose-patterns anchors"
+    assert anchors <= slugs, f"unresolved anchors: {sorted(anchors - slugs)}"
 
 
 @pytest.fixture(scope="module")

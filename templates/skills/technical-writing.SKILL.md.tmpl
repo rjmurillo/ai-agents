@@ -82,7 +82,7 @@ over execution guidance in the rest of this skill.
 - Compare the result with the original. Check what the reader does before,
   during, and after the task, including what happens if it fails.
 - Keep needed detail. Avoid sentence-length quotas, invented steps, and
-  literary imitation.
+  literary imitation. Skip the sentence-rhythm check.
 
 ## Process
 
@@ -158,7 +158,7 @@ Return findings:
 
 | Field | Content |
 |-------|---------|
-| Location | `file:line` |
+| Location | `file:line`, or `file:start-end` for a passage |
 | Rule | The reference and rule it breaks, or the site convention |
 | Severity | `fix` (wrong, broken, misleading, chatbot residue, or a cluster of signs) or `polish` (style) |
 | Change | The exact replacement text |

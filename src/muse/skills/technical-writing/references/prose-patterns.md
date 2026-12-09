@@ -101,8 +101,8 @@ report the gap.
 - Knowledge-cutoff hedges: "as of my last update", "as of my knowledge cutoff".
 - Source-availability hedges: "not widely documented", "specific details are
   limited", "based on available information", "in the provided sources".
-- Advice to look elsewhere for the page's own subject: "you may want to consult
-  the official documentation".
+- A pointer to unnamed official documentation in place of the fact: "you may
+  want to consult the official documentation".
 
 Keep a scope that names a release or a date, such as "As of version 4.2", word
 for word. A rewrite such as "in version 4.2" can change which releases the fact
@@ -133,14 +133,18 @@ vary the structure, join two related facts, turn a sequence into a numbered
 list, or introduce a list or result with a colon. Never add an em dash or en
 dash.
 
-A short excerpt, a numbered procedure, or a passage that already mixes short
-and long sentences needs no rhythm finding.
+A join must not bury an action or go past four clauses. A short excerpt, a
+numbered procedure, or a passage that already mixes short and long sentences
+needs no rhythm finding. A Hemingway pass skips this check.
 
 ## Clusters
 
 One sign is weak evidence. A cluster is the tell. Count the distinct signs from
 this file in each section: stock vocabulary, filler transitions, inflated
-significance, marketing words, trailing "-ing" clauses, and the rest.
+significance, marketing words, trailing "-ing" clauses, and the rest. A sign is
+one category, so two stock words count once. A section is the text under one
+heading, or a run of adjacent lines when the excerpt has no heading. Chatbot
+residue is always `fix` and counts toward the three.
 
 - One or two signs in a section: report each one as `polish`.
 - Three or more signs in one section: report the section as one `fix` row.

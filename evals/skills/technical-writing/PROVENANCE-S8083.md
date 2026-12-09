@@ -19,7 +19,7 @@ source of the pattern, not of the wording.
 
 | Case | Kind | Pattern source (section at revision `1390338269`) |
 |---|---|---|
-| `S8083-vocab` | gap 1 | High density of "AI vocabulary" words: the mid-2024 to mid-2025 and mid-2026 era lists ("showcasing", "foster") |
+| `S8083-vocab` | gap 1 | High density of "AI vocabulary" words: the mid-2024 to mid-2026 era lists ("showcasing") and the mid-2026 list ("foster") |
 | `S8083-vocab-control` | control | Same section: "keep context in mind", the literal underscore example |
 | `S8083-cluster` | gap 2 | Same section: "One or two of these words appearing in an edit may be coincidental", and the lead's note that the signs are potential signs only |
 | `S8083-isolated` | control | Same section: one isolated hit ("Additionally" at a sentence start) |
@@ -35,7 +35,8 @@ source of the pattern, not of the wording.
 - All ten cases are known-gap regressions, not held-out evidence. The author of
   the skill change also wrote the cases and the graders.
 - The mid-2026 vocabulary list in the source carries an "Unreliable source?"
-  tag dated December 2026. The cases use only words that also appear in an
-  older era list or in the issue text.
+  tag dated December 2026. Two fixture words, "fosters" and "multifaceted",
+  come from that list. "Fostering" is also on the mid-2024 to mid-2025 list.
+  The cases still pass or fail on each word in its sentence, not on the era.
 - The cases grade the skill's audit of docs prose. They do not grade detection
   of AI authorship.
