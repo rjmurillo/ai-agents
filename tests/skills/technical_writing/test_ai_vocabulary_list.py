@@ -82,7 +82,7 @@ def test_skill_anchors_into_prose_patterns_resolve() -> None:
     anchors = set(re.findall(r"references/prose-patterns\.md#([a-z0-9-]+)", template))
     headings = re.findall(r"^## (.+)$", PATTERNS.read_text(encoding="utf-8"), flags=re.MULTILINE)
     slugs = {_slug(h) for h in headings}
-    _verify(NEW_SECTIONS <= slugs, f"missing sections: {sorted(NEW_SECTIONS - slugs)}")
+    _verify(slugs >= NEW_SECTIONS, f"missing sections: {sorted(NEW_SECTIONS - slugs)}")
     _verify(anchors, "the template links no prose-patterns anchors")
     _verify(anchors <= slugs, f"unresolved anchors: {sorted(anchors - slugs)}")
 
