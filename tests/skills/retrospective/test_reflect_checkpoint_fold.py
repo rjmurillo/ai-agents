@@ -13,26 +13,11 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from tests.require_support import require
+from tests.require_support import require as _verify
 from tests.skills.fold_contract_support import frontmatter_description, read_text
-
-# Any value a test checks.
-_Value = Any
-
-
-def _verify(condition: _Value, message: str = "requirement failed") -> None:
-    """Fail the test with message unless condition is truthy.
-
-    Args:
-        condition: The value that must be truthy.
-        message: The failure text.
-    """
-    require(condition, message)
-
 
 _ROOT = Path(__file__).resolve().parents[3]
 _PARENT = _ROOT / "src" / "claude" / "skills" / "retrospective"
