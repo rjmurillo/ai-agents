@@ -104,17 +104,15 @@ def test_reference_runs_its_script_and_carries_its_concepts(operation: str) -> N
 
 
 @pytest.mark.parametrize("root", _RENDERED_ROOTS, ids=lambda p: str(p.relative_to(_ROOT)))
-@pytest.mark.parametrize("relative", _MOVED_FILES)
-def test_moved_files_ship_in_every_tree(root: Path, relative: str) -> None:
-    path = root / "memory" / relative
-    _verify(path.is_file(), f"missing {path.relative_to(_ROOT)}")
+def test_moved_files_ship_in_every_tree(root: Path) -> None:
+    missing = [rel for rel in _MOVED_FILES if not (root / "memory" / rel).is_file()]
+    _verify(not missing, f"{root.relative_to(_ROOT)}/memory lacks {missing}")
 
 
 @pytest.mark.parametrize("root", _RETIRED_ROOTS, ids=lambda p: str(p.relative_to(_ROOT)))
-@pytest.mark.parametrize("name", _RETIRED)
-def test_retired_skill_tree_is_absent(root: Path, name: str) -> None:
-    path = root / name
-    _verify(not path.exists() and not path.is_symlink(), f"{path.relative_to(_ROOT)} still exists")
+def test_retired_skill_trees_are_absent(root: Path) -> None:
+    left = [n for n in _RETIRED if (root / n).exists() or (root / n).is_symlink()]
+    _verify(not left, f"{root.relative_to(_ROOT)} still holds {left}")
 
 
 @pytest.mark.parametrize("name", _RETIRED)
