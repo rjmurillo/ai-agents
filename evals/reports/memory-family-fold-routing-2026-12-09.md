@@ -5,7 +5,7 @@ The fold PR moves `memory-gate`, `memory-maintenance`, and `memory-reflexion` in
 ## Method
 
 - Harness: `evals/skill-description-routing/route_cli.py`, one `claude --print` run per query and arm, `Skill` the only tool, 2 workers, `CLAUDE_CONFIG_DIR` set to the hub config.
-- Before arm: every `.claude/skills` frontmatter at `origin/main` `d562b4799` (2026-12-09), 100 skills, holds the three removed skills and `memory-search`. After arm: the working tree at tune commit `fc112ca5c` (2026-12-08), 97 skills. Both arms are in `arms.json` in the report folder. The two arms differ only in the three removed entries and the `memory` and `memory-search` descriptions.
+- Before arm: every `.claude/skills` frontmatter at `origin/main` `d562b4799` (2026-12-09), 100 skills, holds the three removed skills and `memory-search`. After arm: the working tree at tune commit `fc112ca5c` (2026-12-08), 97 skills. Both arms are in `arms.json` in the report folder. The two arms differ only in the three removed entries, the `memory` and `memory-search` descriptions, and the `chestertons-fence` metadata, whose `invoker` field named `memory-gate`. The `chestertons-fence` description is the same in both arms.
 - Queries (`queries.json`), 20 in total:
   - 9 retargeted: the `memory-gate`, `memory-maintenance`, and `memory-reflexion` rows of `evals/skill-description-routing/queries.json` (verbatim, close, paraphrase each), now with ids `memory:<operation>-<kind>`. The correct pick is the removed skill in the before arm and `memory` in the after arm.
   - 3 kept controls: the `memory-search` rows. The correct pick is `memory-search` in both arms.
