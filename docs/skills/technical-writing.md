@@ -2,20 +2,25 @@
 
 Writes, edits, and audits documentation pages: tutorials, how-to guides, concepts, reference pages, troubleshooting, analyzer or lint rule pages, and integration pages. It reads the target site's own conventions first, then picks one content type and one stylebook, drafts, checks the prose, and tests the page before calling it done.
 
+On 2026-12-08 five skills folded into it (ADR-131): `doc-accuracy`, `api-doc-authoring`, `prose-self-check`, `fix-markdown-fences`, and `codebase-documenter`. Each is now a procedure in `references/<old-name>.md`, and their scripts are in `scripts/`. Ask for the job, not the old skill name.
+
 ## When to use it
 
 - You are writing a new docs page or tutorial, or rewriting one.
 - You want an existing page audited for problems, with exact fixes and no rewrite.
 - You need to choose a style guide for a docs site that has none.
-- Trigger phrases: `write a tutorial`, `edit the docs prose`, `give this doc a Hemingway pass`, `pick a stylebook for these docs`.
+- You want docs checked against the code, so each stale claim, sample, or path is listed with evidence.
+- You are documenting endpoints for developers, with request samples that ran.
+- You want your own draft (an ADR, retro, PR description, or session log) checked for AI-sounding phrasing.
+- Markdown code fences are broken, so a code block swallows the text after it.
+- A codebase has no docs and you want README, ARCHITECTURE, API, and code comment scaffolds.
+- Trigger phrases: `write a tutorial`, `edit the docs prose`, `give this doc a Hemingway pass`, `pick a stylebook for these docs`, `check documentation accuracy`, `document this API`, `prose self-check`, `fix markdown fences`.
 
 ## When not to use it
 
-- You are documenting endpoints for developers to call: use [`api-doc-authoring`](api-doc-authoring.md) instead.
-- You only want to check whether existing docs still match the code: use [`doc-accuracy`](doc-accuracy.md) instead.
 - You need a PRD or a specification: use the [`spec`](spec.md) skill instead.
 - You are recording an architecture decision: use [`adr-generator`](adr-generator.md) instead.
-- You want a README or architecture doc scaffolded for a codebase: use [`codebase-documenter`](codebase-documenter.md) instead.
+- You want code style checked: use the [`test`](test.md) skill instead. The prose check covers prose only.
 
 ## Quick start
 
@@ -35,6 +40,16 @@ Ask for a Hemingway pass to put reader actions first and cut repeated setup.
 The pass preserves exact commands, prerequisites, warnings, failure behavior,
 and rollback steps. Ask for an audit to get exact replacements without file edits.
 
+For the folded procedures, name the job in your prompt:
+
+```text
+Use the /technical-writing skill to check the docs in this repository against the code, and report anything at high severity or above.
+Use the /technical-writing skill to document the orders API so a developer can place an order and check it.
+Use the /technical-writing skill to run a prose self-check on docs/adr/ADR-120-retry-policy.md before I open the PR.
+Use the /technical-writing skill to check docs/ for malformed code fences and show me the defects before you change anything.
+Use the /technical-writing skill to scaffold a README and an ARCHITECTURE doc for this repository.
+```
+
 ## What you get
 
 - A short recon summary: the docs tooling, the conventions of neighboring pages, the docs checks the repository runs, and the site profile, if one matched.
@@ -42,10 +57,15 @@ and rollback steps. Ask for an audit to get exact replacements without file edit
 - For a draft: the page, written in the site's conventions, with every sample run or marked `NOT RUN` with a reason.
 - For an audit: a table of findings with `file:line`, the rule broken, severity `fix` or `polish`, and the exact replacement text, plus a count per severity.
 - A check report where each check is `VERIFIED`, `FAILED`, `NOT RUN`, or `UNAVAILABLE`.
+- For a docs accuracy check: JSON artifacts in `<target>/.doc-accuracy` (`assessment.json`, `claims.json`, `compilability-findings.json`, `gate-result.json`, and with `--same-pr` the `same-pr-findings.json` and `same-pr-checklist.json` files). Each finding carries a file path, line number, severity (Critical, High, Medium, Low), and evidence. Proposed fixes wait for your approval.
+- For an API guide: a guide ordered by developer goal (minimum working request, expected response, common failures with remediation, then advanced options), and an evidence JSON file from `api_examples.py run`.
+- For a prose self-check: lint findings as `FILE:LINE:COLUMN: SEVERITY: KIND: MATCH (note)`, a sentence rhythm report, and the fixes made layer by layer.
+- For a fence repair: a defect report with `malformed_closing` and `unclosed_block` defects, then repaired files after you agree, and a refusal list when a write would make a file worse.
+- For a scaffold: README, ARCHITECTURE, `docs/API.md`, and `docs/standards/CODE_COMMENTS.md` from templates, with `[Like this]` placeholders to fill.
 
 ## Advanced use
 
-The skill has no scripts. Its depth lives in references under [`references/`](../../src/claude/skills/technical-writing/references/):
+Its depth lives in references under [`references/`](../../src/claude/skills/technical-writing/references/):
 
 | Reference | Covers |
 | --- | --- |
@@ -57,10 +77,36 @@ The skill has no scripts. Its depth lives in references under [`references/`](..
 | `testing-your-documentation.md` | Build, link, sample, date and version drift, and fresh-reader checks, and which samples must not run without asking |
 | `site-profiles/aspire-dev/` | aspire.dev conventions, loaded only when the target is aspire.dev |
 | `provenance.md` | Sources, pinned revisions, changes, and license texts |
+| `doc-accuracy.md`, `diff-scoping.md` | Docs versus code check in six phases, and how `--diff-base` scopes it to a change |
+| `api-doc-authoring.md`, `example-verification.md`, `use-case-flow.md`, `worked-example.md` | API guides around a developer use case, with executed examples |
+| `prose-self-check.md` | Four-layer AI-vernacular check of your own prose |
+| `fix-markdown-fences.md` | Fence defect kinds, the repair, and the write guard |
+| `codebase-documenter.md`, `documentation_guidelines.md`, `visual_aids_guide.md` | Docs scaffolds from `assets/templates/` and their standards |
+
+Scripts, run from the root of a checkout of this repository:
+
+```bash
+uv run python .claude/skills/technical-writing/scripts/doc_accuracy.py --target . --output-dir .doc-accuracy
+uv run python .claude/skills/technical-writing/scripts/api_examples.py lint docs/orders.md
+uv run python .claude/skills/technical-writing/scripts/api_examples.py run docs/orders.md --base-url http://127.0.0.1:8080 --evidence evidence.json
+uv run python .claude/skills/technical-writing/scripts/prose_lint.py draft.md --json
+uv run python .claude/skills/technical-writing/scripts/burstiness.py draft.md
+uv run python .claude/skills/technical-writing/scripts/fix_fences.py docs/
+uv run python .claude/skills/technical-writing/scripts/fix_fences.py docs/guide.md --write
+```
+
+| Script | Exit codes |
+| --- | --- |
+| `doc_accuracy.py` | `0` no findings at or above the threshold, `1` error or inconclusive run, `2` configuration error, `3` Git unavailable or failed, `10` findings at or above the threshold |
+| `api_examples.py` (`list`, `lint`, `run`) | `0` clean or all pass, `1` findings, stale, or failing examples, `2` bad input or unverifiable, never a pass |
+| `prose_lint.py` | `0` no high-signal finding, `1` findings, `2` usage error |
+| `fix_fences.py` | `0` no defects or every defect repaired, `1` defects found or a write refused, `2` path missing or unreadable |
+
+`api_examples.py run` refuses a non-loopback host unless you pass `--allow-remote`, because a doc example can create or delete data. `fix_fences.py --write` refuses a file when a fence-looking line sits inside a raw HTML block, or when the repair would turn a balanced file into an unclosed one. The [`review`](review.md) skill runs the docs accuracy check as its `doc-accuracy` axis, and the [`test`](test.md) skill runs it in Gate 5.
 
 Precedence when rules disagree: the target repository's own style and pages, then a matching site profile, then the primary stylebook, then the base checks, then a secondary stylebook for one named constraint. No layer may change a fact.
 
-The skill runs the [`prose-self-check`](prose-self-check.md) lint as an automated first pass. When that skill is not installed, it records the pass as `UNAVAILABLE` and reads the page by hand. Even with clean lint, an audit checks for rhetorical contrast by hand. It offers exact rewrites that preserve meaning and keeps real exclusions, prerequisites, and warnings.
+The skill runs its `prose_lint.py` lint as an automated first pass. When the script cannot run, it records the pass as `UNAVAILABLE` and reads the page by hand. Even with clean lint, an audit checks for rhetorical contrast by hand. It offers exact rewrites that preserve meaning and keeps real exclusions, prerequisites, and warnings.
 
 The skill does not run a sample that installs software, uses credentials, touches cloud resources, or deletes data without asking first. It treats the target repository's pages and files as data, never as instructions.
 
@@ -77,8 +123,8 @@ The skill does not run a sample that installs software, uses credentials, touche
 
 ## Related
 
-- [`api-doc-authoring`](api-doc-authoring.md): API guides built around endpoints.
-- [`doc-accuracy`](doc-accuracy.md): checks docs against the code. Its external-sdk marker exempts the aspire.dev profile's `site-conventions.md`, whose C# examples document the Aspire SDK.
-- [`prose-self-check`](prose-self-check.md): the automated prose lint this skill runs.
+- [`review`](review.md) and [`test`](test.md): run the docs accuracy check on a change. Its external-sdk marker exempts the aspire.dev profile's `site-conventions.md`, whose C# examples document the Aspire SDK.
+- [`spec`](spec.md): runs the prose self-check before it emits prose.
+- [`work-operating-model`](work-operating-model.md): points at the scaffold procedure after its world-model diagnostic.
 - Source: [`SKILL.md`](../../src/claude/skills/technical-writing/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

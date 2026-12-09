@@ -57,7 +57,8 @@ SKILL_RUNNER_PHRASE = (
 # A new README that must hold project content is scaffolded, then filled. Every
 # site that states the docs split uses this wording (backticks stripped).
 POPULATED_README_RE = re.compile(
-    r"codebase-documenter scaffold, then (?:the )?technical-writing skill fills it"
+    r"technical-writing skill,? (?:which )?scaffolds it from references/codebase-documenter\.md, "
+    r"then fills it"
 )
 
 AGENT_REF_RE = re.compile(r"@agent-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)")
@@ -234,11 +235,15 @@ def test_documentation_milestone_loads_technical_writing_skill() -> None:
 
 def test_step_1_splits_docs_skills_and_keeps_prompts_with_implementer() -> None:
     text = squash(_executor_outputs()["execution step 1"])
-    assert skill_targets(text) == {"technical-writing", "codebase-documenter"}
-    assert "New README or ARCHITECTURE scaffold: codebase-documenter skill" in text
+    assert skill_targets(text) == {"technical-writing"}
+    assert (
+        "New README or ARCHITECTURE scaffold: technical-writing skill, from "
+        "references/codebase-documenter.md"
+    ) in text
     assert "Edits to existing docs pages, including an existing README: technical-writing" in text
     assert (
-        "Agent prompts and SKILL.md files: out of scope for both skills; @agent-implementer" in text
+        "Agent prompts and SKILL.md files: out of scope for the docs skill; @agent-implementer"
+        in text
     )
 
 
@@ -258,13 +263,18 @@ def test_technical_writing_owner_row_covers_only_new_scaffolds() -> None:
     row = (REPO_ROOT / "templates/skills/technical-writing.SKILL.md.tmpl").read_text(
         encoding="utf-8"
     )
-    assert "| New repository README and architecture doc scaffolds | `codebase-documenter` |" in row
-    assert "Edits to an existing README are a docs page edit this skill owns." in row
+    assert (
+        "| New README, ARCHITECTURE, API, and CODE_COMMENTS scaffolds | "
+        "[codebase-documenter.md](references/codebase-documenter.md) |"
+    ) in row
+    assert (
+        "Edits to an existing README are a docs page edit that the general Process covers." in row
+    )
 
 
 def test_step_6_splits_docs_docstrings_and_comment_checks_by_owner() -> None:
     text = _executor_outputs()["execution step 6"]
-    assert skill_targets(text) == {"technical-writing", "codebase-documenter"}
+    assert skill_targets(text) == {"technical-writing"}
     assert agent_targets(text) == {"implementer", "comment-analyzer"}
 
 
@@ -287,7 +297,6 @@ def test_docs_page_states_the_current_delegation_targets() -> None:
     text = PLANNER_DOCS_PAGE.read_text(encoding="utf-8")
     assert "comment-analyzer" in text
     assert "`technical-writing`" in text
-    assert "`codebase-documenter`" in text
     assert find_removed_writer(text) == []
 
 
@@ -334,8 +343,8 @@ def test_mixed_milestones_send_skill_md_and_agent_prompts_to_implementer() -> No
 def test_step_1_split_gives_claude_md_to_the_coordinator() -> None:
     text = squash(_executor_outputs()["execution step 1"])
     assert (
-        "CLAUDE.md index entries: out of scope for both skills; the coordinator edits them directly"
-        in text
+        "CLAUDE.md index entries: out of scope for the docs skill; "
+        "the coordinator edits them directly" in text
     )
     assert "The coordinator edits CLAUDE.md index entries in any milestone" in text
 

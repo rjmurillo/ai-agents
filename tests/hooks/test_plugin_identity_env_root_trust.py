@@ -61,7 +61,7 @@ def _load_by_path(name: str, path: Path) -> ModuleType:
 bootstrap = _load_by_path("bootstrap_5793", CLAUDE_DIR / "hooks" / "PreToolUse" / "_bootstrap.py")
 paths_mod = _load_by_path("paths_5793", CLAUDE_DIR / "lib" / "paths.py")
 prose_lint = _load_by_path(
-    "prose_lint_5793", CLAUDE_DIR / "skills" / "prose-self-check" / "scripts" / "prose_lint.py"
+    "prose_lint_5793", CLAUDE_DIR / "skills" / "technical-writing" / "scripts" / "prose_lint.py"
 )
 
 

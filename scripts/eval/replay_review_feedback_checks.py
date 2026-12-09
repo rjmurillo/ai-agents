@@ -31,7 +31,7 @@ WINDOW = 3
 SHA = re.compile(r"[a-f0-9]{40}")
 HUNK = re.compile(r"^@@ .*? \+(\d+)(?:,(\d+))? @@", re.M)
 BASELINE_DIGESTS = {
-    "src/claude/skills/doc-accuracy/scripts/same_pr.py": (
+    "src/claude/skills/technical-writing/scripts/same_pr.py": (
         "f8b2789974ad6a351ae0780fc9392d8ea0456f8b162d4ac80e5b20b1508e3969"
     ),
     "scripts/validation/io_portability_rules.py": (
@@ -51,7 +51,7 @@ def _doc_checker() -> ModuleType:
     """Use the same-pr checker from this checkout, never from a reviewed revision."""
     import importlib
 
-    return importlib.import_module("src.claude.skills.doc-accuracy.scripts.same_pr")
+    return importlib.import_module("src.claude.skills.technical-writing.scripts.same_pr")
 
 
 def git(*args: str) -> str:

@@ -387,7 +387,7 @@ def validate_model_pins(repo_root: Path) -> bool:
     return bool(exit_code == 0)
 
 
-_SAME_PR_SCRIPT = Path("src/claude/skills/doc-accuracy/scripts/doc_accuracy.py")
+_SAME_PR_SCRIPT = Path("src/claude/skills/technical-writing/scripts/doc_accuracy.py")
 _SAME_PR_CODE_SUFFIXES = (
     ".py",
     ".cs",

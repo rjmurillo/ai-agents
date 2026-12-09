@@ -67,7 +67,7 @@ _CALLERS = (
     "docs/skills/codebase-documenter.md",
     "docs/skills/work-operating-model.md",
     "templates/skills/autoplan.SKILL.md.tmpl",
-    "templates/skills/codebase-documenter.SKILL.md.tmpl",
+    "src/claude/skills/technical-writing/references/codebase-documenter.md",
     "templates/platforms/hermes.yaml",
 )
 

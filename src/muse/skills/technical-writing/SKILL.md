@@ -1,18 +1,21 @@
 ---
 name: technical-writing
 version: 1.0.0
-description: "Write, edit, or audit docs pages in site conventions and one stylebook. Use for docs edits or fact-preserving Hemingway passes. Not endpoint API guides (use api-doc-authoring)."
+description: "Write, edit, or audit docs in one stylebook. Use for Hemingway passes, \"document this API\", docs vs code accuracy, README scaffolds, AI-prose self-check, or broken markdown fences."
 license: MIT
 metadata:
   capability:
     kind: reusable-primitive
     owns:
       - documentation-authoring
+      - api-documentation-authoring
+    depends-on:
+      - artifact-neutral-code-quality
     status: active
   routing:
     role: front-door
     invoker: autoplan
-    trigger: autoplan's long-tail resolver matches a request to write a documentation page or tutorial, edit docs prose, or pick a stylebook
+    trigger: autoplan's long-tail resolver matches a request to write a documentation page, tutorial, or API guide, edit docs prose, check docs against code, or pick a stylebook
     user-facing: true
     intents:
       - write a tutorial
@@ -24,6 +27,11 @@ metadata:
       - hemingway audit
       - pick a stylebook
       - choose a stylebook
+      - api documentation
+      - document this api
+      - api quickstart
+      - api guide
+      - endpoint documentation
 ---
 
 # Technical Writing
@@ -52,19 +60,32 @@ own these:
 
 | Concern | Owner | How this skill uses it |
 |---------|-------|------------------------|
-| Behavioral and cross-document claim checks | `doc-accuracy` | Run it when a page makes behavioral claims about code. |
-| Endpoint-driven API guides | `api-doc-authoring` | Hand off. This skill covers the surrounding guides and concepts. |
-| AI-vernacular scan of prose | `prose-self-check` | Its lint is the automated first pass in step 4. |
 | PRDs and specifications | `spec` | Hand off. |
 | Architecture decision records | `adr-generator` | Hand off. |
-| New repository README and architecture doc scaffolds | `codebase-documenter` | Hand off. Edits to an existing README are a docs page edit this skill owns. |
+
+## Scripts and Folded Procedures
+
+Five skills folded into this one on 2026-12-08 (ADR-131). Each procedure is a
+reference file here, and its scripts are in `scripts/`. Read the reference
+before you run its scripts: it gives the usage and the exit codes.
+
+| Request | Procedure | Scripts |
+|---------|-----------|---------|
+| Check docs against code, `check documentation accuracy` | [doc-accuracy.md](references/doc-accuracy.md) | `doc_accuracy.py`, `same_pr.py`, `pr_snapshot.py` |
+| Endpoint API guide with executed examples, `document this API` | [api-doc-authoring.md](references/api-doc-authoring.md) | `api_examples.py`, `doc_examples.py` |
+| AI-vernacular check of your own prose, `prose self-check` | [prose-self-check.md](references/prose-self-check.md) | `prose_lint.py`, `docs_style.py`, `burstiness.py` |
+| Broken code fence closings, `fix markdown fences` | [fix-markdown-fences.md](references/fix-markdown-fences.md) | `fix_fences.py`, `fence_write_guard.py` |
+| New README, ARCHITECTURE, API, and CODE_COMMENTS scaffolds | [codebase-documenter.md](references/codebase-documenter.md) | none; templates in `assets/templates/` |
+
+Edits to an existing README are a docs page edit that the general Process covers.
 
 ## Triggers
 
-`write a tutorial`, `edit the docs prose`, `pick a stylebook for these docs`,
-`give this doc a Hemingway pass`.
-A named Hemingway audit routes here automatically. For a general audit,
-name the skill with `/technical-writing audit docs/x.md`.
+`write a tutorial`, `give this doc a Hemingway pass`,
+`check documentation accuracy`, `document this API`, `fix markdown fences`.
+Docs prose edits, stylebook choice, and a prose self-check of your own draft
+route here too. A named Hemingway audit routes here automatically. For a
+general audit, name the skill: /technical-writing audit docs/x.md.
 
 ## When It Applies
 
@@ -133,9 +154,10 @@ Follow [writing process](references/writing-process.md). The rules that matter m
 Check the draft against [prose patterns](references/prose-patterns.md),
 [common documentation issues](references/common-documentation-issues.md), and
 [cross-referencing](references/cross-referencing.md). Then run the
-`prose-self-check` skill's lint on the page as the automated pass. Fix each
-high-severity finding or state why it is a false positive. When that skill is
-not installed, record the pass as `UNAVAILABLE` and rely on the manual check.
+`scripts/prose_lint.py` lint on the page as the automated pass (see
+[prose-self-check.md](references/prose-self-check.md)). Fix each
+high-severity finding or state why it is a false positive. When the script
+cannot run, record the pass as `UNAVAILABLE` and rely on the manual check.
 
 ### 5. Test
 
@@ -143,7 +165,7 @@ Follow [testing your documentation](references/testing-your-documentation.md):
 build or preview, check links, run samples, run the site's gates, and do a
 fresh-reader pass. Run the repository's link check with no file arguments so it
 also catches inbound links broken by renames, and run `prose_lint.py` with
-`--docs-style` from the `prose-self-check` skill on every page you edited.
+`--docs-style` from `scripts/` on every page you edited.
 Report each check as `VERIFIED`, `FAILED`, `NOT RUN`, or `UNAVAILABLE`.
 
 ## Audit Mode

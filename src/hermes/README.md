@@ -13,11 +13,9 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `agent-harness-reference`
 - `ai-agents-external-claims`
 - `analyze`
-- `api-doc-authoring`
 - `benchmark-models`
 - `build`
 - `code-qualities-assessment`
-- `doc-accuracy`
 - `dx-review`
 - `execution-plans`
 - `git-advanced-workflows`
@@ -36,6 +34,7 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `steering-matcher`
 - `sync`
 - `takeover`
+- `technical-writing`
 - `test`
 - `validate-pr-description`
 
@@ -46,13 +45,11 @@ Project Toolkit skills for security and reliability engineering, code and docume
 - `chaos-experiment`
 - `codeql-scan`
 - `destructive-change-safety`
-- `fix-markdown-fences`
 - `llm-council`
 - `observability`
 - `security-review`
 - `slo-designer`
 - `sol-loop`
-- `technical-writing`
 - `threat-modeling`
 
 ## project-toolkit-knowledge
@@ -66,7 +63,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `buy-vs-build-framework`
 - `checkpoint`
 - `chestertons-fence`
-- `codebase-documenter`
 - `context-gather`
 - `context-hub-setup`
 - `decision-critic`
@@ -91,7 +87,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 Project Toolkit skills for creating, measuring, and tuning skills, context placement, and agent prose.
 
 - `context-optimizer`
-- `prose-self-check`
 - `skill-bootstrap`
 - `skillforge`
 - `skillify`

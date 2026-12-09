@@ -25,10 +25,10 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 
 | Category | Count | Action |
 |---|---|---|
-| Already covered | 10 | No new artifact. Cross-referenced below. |
+| Already covered | 8 | No new artifact. Cross-referenced below. |
 | Eval-worthy (deferred) | 32 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| Utility-skip | 15 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **57** | |
+| Utility-skip | 14 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
+| **Total** | **54** | |
 
 ### Decision rule
 
@@ -36,15 +36,13 @@ A skill is **eval-worthy** when its output is an agent-generated **judgment, fin
 
 This rule does not say utility skills are unimportant. It says agent-vs-baseline is the wrong measurement; their correctness is verified by unit tests, not by comparing two model variants.
 
-## Already covered (10)
+## Already covered (8)
 
 These skills appear in `tests/evals/skills/triage-prompts.json` with six prompts each. The 2026-05-09 triage scored them against a no-context baseline. No new artifact required.
 
 | Skill | Prior triage action (2026-05-09) |
 |---|---|
-| codebase-documenter | KEEP |
 | curating-memories | INVESTIGATE |
-| doc-accuracy | KEEP |
 | memory | DECOMPOSE |
 | memory-documentary | KEEP |
 | memory-enhancement | KEEP |
@@ -53,7 +51,7 @@ These skills appear in `tests/evals/skills/triage-prompts.json` with six prompts
 | session-migration | SUNSET (legacy migration) |
 | session-qa-eligibility | FOLD (into `session` umbrella) |
 
-Note: prior triage also covered `doc-coverage`, `doc-sync`, `workflow`. Those skill directories were pruned. The `tests/evals/skills/triage-prompts.json` entries remain as deprecation trackers and are not in scope here.
+Note: prior triage also covered `doc-coverage`, `doc-sync`, `workflow`. Those skill directories were pruned. It also covered `codebase-documenter` and `doc-accuracy`, which folded into `technical-writing` on 2026-12-08 (ADR-131). The `tests/evals/skills/triage-prompts.json` entries remain as deprecation trackers and are not in scope here.
 
 ## Eval-worthy (32, scaffold)
 
@@ -94,7 +92,7 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | using-serena-symbols | Guidance for symbol analysis. Output adherence is the eval target. |
 | work-operating-model | Five-layer interview eliciting team operating model. Elicitation depth is judgment. |
 
-## Utility-skip (15, no scaffold)
+## Utility-skip (14, no scaffold)
 
 Mechanical or deterministic skills. Agent-vs-baseline does not measure their correctness. Unit tests under `.claude/skills/<name>/tests/` are the right verification surface.
 
@@ -102,7 +100,6 @@ Mechanical or deterministic skills. Agent-vs-baseline does not measure their cor
 |---|---|
 | codeql-scan | Wraps CodeQL CLI. Output deterministic given the database. |
 | execution-plans | CRUD on versioned plan artifacts. |
-| fix-markdown-fences | Regex repair of malformed fences. |
 | git-advanced-workflows | Guidance document (passive context territory). |
 | github | Wrapper around `gh` operations. |
 | observability | Queries JSONL event logs and collects agent metrics from git history. |

@@ -42,7 +42,7 @@ You investigate before implementation. Surface root causes, unknowns, and depend
 ## Prose Self-Check
 
 This agent cannot invoke skills. Before emitting prose, apply the
-`prose-self-check` rules directly. Check
+`technical-writing` skill's `references/prose-self-check.md` rules directly. Check
 structural and semantic problems before lexical ones. Remove AI-default
 phrasing, but do not reject a useful word on presence alone.
 

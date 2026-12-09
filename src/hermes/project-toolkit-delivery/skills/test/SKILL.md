@@ -162,7 +162,7 @@ Time-to-Hello-World (TTHW) contract. Keep no DX checklist here.
    TTHW or N/A with reason, severity-ranked findings, and skipped dimensions
    with rationale. A missing report is `VERDICT: ERROR`.
 
-Then compose `doc-accuracy` per `references/doc-accuracy-gate.md`, which owns the
+Then compose `technical-writing` (procedure: `references/doc-accuracy.md`) per `references/doc-accuracy-gate.md`, which owns the
 procedure, the effect list, and the `DOC ACCURACY REPORT` block. Run
 `doc_accuracy_trigger.py`; on a skip record `DOC ACCURACY: SKIPPED` with its
 `reason`. `UNKNOWN`, `DID_NOT_RUN`, or an unrun required phase is `ERROR`.

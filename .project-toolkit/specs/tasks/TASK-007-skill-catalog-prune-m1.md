@@ -39,7 +39,7 @@ Remove three deprecated skill directories, update one cross-reference, delete fo
 - Delete `src/copilot-cli/skills/doc-coverage/` (published copy)
 - Delete `src/copilot-cli/skills/doc-sync/` (published copy)
 - Update `codebase-documenter/SKILL.md` "when NOT to use" section (replace `doc-coverage`/`doc-sync` references with `doc-accuracy`)
-- Update `src/copilot-cli/skills/codebase-documenter/SKILL.md` (same edit, published copy)
+- Update `src/copilot-cli/skills/technical-writing/references/codebase-documenter.md` (same edit, published copy)
 - Delete four `doc-sync` routing test cases from `tests/test_invoke_skill_learning.py` (lines 370-394)
 
 ## Out of Scope
@@ -75,8 +75,8 @@ Both changes are remediations driven by the adversarial review and the merge wit
 | `.claude/skills/workflow/` | DELETE | Source skill directory (SKILL.md + modules/ + scripts/) |
 | `src/copilot-cli/skills/doc-coverage/` | DELETE | Published copy (auto-generated mirror) |
 | `src/copilot-cli/skills/doc-sync/` | DELETE | Published copy (auto-generated mirror) |
-| `.claude/skills/codebase-documenter/SKILL.md` | UPDATE | Replace doc-coverage/doc-sync refs with doc-accuracy in "when NOT to use" section (lines 40-41) |
-| `src/copilot-cli/skills/codebase-documenter/SKILL.md` | UPDATE | Same edit as above on the published copy |
+| `.claude/skills/technical-writing/references/codebase-documenter.md` | UPDATE | Replace doc-coverage/doc-sync refs with doc-accuracy in "when NOT to use" section (lines 40-41) |
+| `src/copilot-cli/skills/technical-writing/references/codebase-documenter.md` | UPDATE | Same edit as above on the published copy |
 | `tests/test_invoke_skill_learning.py` | UPDATE | Delete 4 doc-sync routing test cases (lines 370-394) |
 
 ## Implementation Notes
@@ -95,7 +95,7 @@ Both changes are remediations driven by the adversarial review and the merge wit
 
 - Commit 1: Delete `.claude/skills/doc-coverage/`, `.claude/skills/doc-sync/`, `.claude/skills/workflow/` (3 dirs = multiple files; split if >5 files total).
 - Commit 2: Delete `src/copilot-cli/skills/doc-coverage/`, `src/copilot-cli/skills/doc-sync/`.
-- Commit 3: Update `codebase-documenter/SKILL.md` (source) + `src/copilot-cli/skills/codebase-documenter/SKILL.md` (published copy).
+- Commit 3: Update `codebase-documenter/SKILL.md` (source) + `src/copilot-cli/skills/technical-writing/references/codebase-documenter.md` (published copy).
 - Commit 4: Delete dead test cases in `tests/test_invoke_skill_learning.py`.
 
 **Skill pattern cache:** `.claude/hooks/Stop/.skill_pattern_cache.json` auto-regenerates on next hook invocation. No manual step needed.
@@ -110,7 +110,7 @@ Both changes are remediations driven by the adversarial review and the merge wit
 |---|---|---|
 | Source dirs absent | `ls .claude/skills/` | No doc-coverage, doc-sync, workflow |
 | Published dirs absent | `ls src/copilot-cli/skills/` | No doc-coverage, doc-sync |
-| Cross-ref correct | `grep -r "doc-coverage\|doc-sync" .claude/skills/codebase-documenter/` | Zero matches |
+| Cross-ref correct | `grep -r "doc-coverage\|doc-sync" .claude/skills/technical-writing/` | Zero matches |
 | Build clean | `python3 build/scripts/build_all.py --platform copilot-cli` | Exit 0 |
 | Routing tests pass | `uv run pytest tests/test_invoke_skill_learning.py` | Exit 0 |
 | Pre-PR validation | `python3 scripts/validation/pre_pr.py` | No BLOCKING items |

@@ -90,7 +90,7 @@ SCRIPTS_UNDER_TEST = (
     ),
     ScriptCase(
         "authoring",
-        Path("skills/prose-self-check/scripts/prose_lint.py"),
+        Path("skills/technical-writing/scripts/prose_lint.py"),
         "usage: prose_lint.py",
         "Plugin lib directory not found",
     ),

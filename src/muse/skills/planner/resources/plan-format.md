@@ -62,7 +62,7 @@ The plan reviewer (critic) excludes these from findings but will challenge unver
 
 ## Invisible Knowledge
 
-This section captures information NOT visible from reading the code. README.md documentation during post-implementation uses this: a new README gets a codebase-documenter scaffold, then the technical-writing skill fills it from this section. An edit to an existing README goes to the technical-writing skill.
+This section captures information NOT visible from reading the code. README.md documentation during post-implementation uses this: a new README goes to the technical-writing skill, which scaffolds it from references/codebase-documenter.md, then fills it from this section. An edit to an existing README goes to the technical-writing skill.
 
 ### Architecture
 ```

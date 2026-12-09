@@ -81,7 +81,7 @@ trap. The classification is a **routing signal into verification, never a
 verdict**:
 
 - The sweep proposes a disposition. It does not edit or delete.
-- Ratify with the [doc-accuracy](../../doc-accuracy/SKILL.md) code-as-source-of-truth
+- Ratify with the [technical-writing](../../technical-writing/SKILL.md) doc accuracy code-as-source-of-truth
   discipline: archive a memory only after confirming the artifacts it
   references are actually gone and no live path depends on it.
 - A human or a second independent check confirms before any content is
@@ -136,5 +136,5 @@ After curation operations:
 |----------|-------------|
 | `memory-consolidate.md` | Owns cross-file merges, deletions, and index cleanup |
 | `.claude/skills/memory-maintenance/SKILL.md` | Owns store health, token, and size checks |
-| `.claude/skills/doc-accuracy/SKILL.md` | Code-as-source-of-truth discipline used to ratify a proposal |
+| `.claude/skills/technical-writing/SKILL.md` (doc accuracy procedure) | Code-as-source-of-truth discipline used to ratify a proposal |
 | `.claude/skills/memory/scripts/supersession_sweep.py` | The proposal-only classifier this skill drives |

@@ -655,7 +655,7 @@ An agent writes output that breaks a rule already loaded in its context. It runs
 
 ### Enforcement Pattern
 
-None new (ADR-116 Decision item 6). The class is detection-only: the gates above catch the violation one round late. A checker exists: the [`prose-self-check`](../../.claude/skills/prose-self-check/SKILL.md) skill runs `prose_lint.py`, which fails on any em or en dash, on a draft before it is submitted. Nothing runs it automatically before staging, so it helps only when the agent invokes it. The missing control is automatic pre-stage enforcement. ADR-116 recorded on 2026-10-13 that no pre-stage dash check exists. PR #6398 closed issue #5288, the check's former owner, without building one. The retrospectives propose a pre-stage check as a learning. No gate backs that proposal. An open-issue search on 2026-11-25 found no owner.
+None new (ADR-116 Decision item 6). The class is detection-only: the gates above catch the violation one round late. A checker exists: the [`prose-self-check`](../../.claude/skills/technical-writing/references/prose-self-check.md) skill runs `prose_lint.py`, which fails on any em or en dash, on a draft before it is submitted. Nothing runs it automatically before staging, so it helps only when the agent invokes it. The missing control is automatic pre-stage enforcement. ADR-116 recorded on 2026-10-13 that no pre-stage dash check exists. PR #6398 closed issue #5288, the check's former owner, without building one. The retrospectives propose a pre-stage check as a learning. No gate backs that proposal. An open-issue search on 2026-11-25 found no owner.
 
 ### Why this is FM-14, not FM-1, FM-3, or FM-9
 
