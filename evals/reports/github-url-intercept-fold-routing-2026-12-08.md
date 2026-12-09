@@ -5,9 +5,9 @@ The fold PR moves `github-url-intercept` into `github`. ADR-131 Decision 2 item 
 ## Method
 
 - Harness: `evals/skill-description-routing/route_cli.py`, one `claude --print` run per query and arm, `Skill` the only tool, 2 workers.
-- Before arm: every `.claude/skills` frontmatter at `105e47688` (2026-12-08), 104 skills, includes `github-url-intercept`. After arm: the fold branch tree after commit `72677928e`, 103 skills. The `github` description in the after arm names the URL trigger: "BLOCKING for any github.com or gist URL or \"analyze this PR\": read via API, never fetch HTML." Both arms are in `arms.json` in the report folder.
+- Before arm: every `.claude/skills` frontmatter at `105e47688` (2026-12-08), 104 skills, includes `github-url-intercept`. After arm: the working tree at fold commit `72677928e` (no skill file changed between that commit and the arm build), 103 skills. The `github` description in the after arm names the URL trigger: "BLOCKING for any github.com or gist URL or \"analyze this PR\": read via API, never fetch HTML." Both arms are in `arms.json` in the report folder.
 - Queries (`queries.json`): the 3 `github:url-*` rows (the three removed `github-url-intercept:*` queries, retargeted), the 4 original `github` rows, and 5 neighbor controls (`analyze` verbatim and close, `pr-comment-responder` verbatim and close, `review:close`). 12 queries, 2 arms, 4 runs (2 models x 2 caps), 96 rows.
-- Held-out queries (`held-out/queries.json`): 3 URL queries (an issue comment fragment, an Actions job URL, a compare URL), written after the description was set and before any scored run. 3 queries, 2 arms, 4 runs, 24 rows.
+- Held-out queries (`held-out/queries.json`): 3 URL queries (an issue comment fragment, an Actions job URL, a compare URL), written after fold commit `72677928e` and before any scored run, by the same author as the description. 3 queries, 2 arms, 4 runs, 24 rows.
 - Models: `claude-sonnet-5-5`, `claude-opus-5-5`. Every row's `served` equals the requested model. Error rows: 0 of 120.
 - Caps: host default, and `--char-budget 80000`.
 - Scoring is by the first `picked` skill. For a URL query the correct pick is `github-url-intercept` in the before arm and `github` in the after arm. The rows' `outcome` column is relative to `github`, so a correct before-arm URL pick scores `wrong` there.
@@ -27,7 +27,7 @@ Pooled URL queries: 12 of 12 after, against a baseline of 12 of 12. Pass conditi
 
 ## Held-out queries
 
-The description was written once, before any scored run, and not tuned. The 3 held-out queries still test it on URL shapes the tuned set does not hold. Baseline: 3 of 3 to `github-url-intercept` in all 4 runs. After arm: 3 of 3 to `github` in all 4 runs. Pooled: 12 of 12 against 12 of 12. PASS.
+The description changed only in fold commit `72677928e`, before any scored run; no description edit followed a scored run. The same author wrote the description and the held-out queries. The 3 held-out queries test it on URL shapes the first set does not hold. Baseline: 3 of 3 to `github-url-intercept` in all 4 runs. After arm: 3 of 3 to `github` in all 4 runs. Pooled: 12 of 12 against 12 of 12. PASS.
 
 ## Cost
 
@@ -46,7 +46,8 @@ Run seconds (sum of rows): sonnet default 86, sonnet 80000 91, opus default 90, 
 
 ## Limits
 
-- Not run: Copilot CLI arm (ADR-131 REQ-7). `route_cli.py` starts `claude --print`, and the repository holds no Copilot CLI routing harness.
+- Not run: Copilot CLI arm (ADR-131 REQ-7). `route_cli.py` starts `claude --print`. A search found no Copilot CLI routing harness: `git grep -lE "copilot (-p|--prompt)|\"copilot\"," -- 'evals/**/*.py' 'scripts/eval/**/*.py'` returned no file on 2026-12-08.
 - The skills-shown-with-description versus name-only split (REQ-5) is not computed. `route_cli.py` records only `listed`, the entry count (122 before, 121 after in every row), not which skills show a description. The 104 and 103 skill counts in the arms and the `listed` counts are not reconciled.
-- 3 tuned and 3 held-out queries per skill is a small sample.
-- `extract_arms.py` reads skill names from the after tree only, so it cannot build a before arm that holds a removed skill. The arms here come from `git show` of each `.claude/skills/<name>/SKILL.md` at the before ref (symlinks resolved) and from the after working tree.
+- 3 first-set and 3 held-out queries per skill is a small sample. Both arms scored 12 of 12, so the eval can show only a drop below 11 of 12, not a gain.
+- `github:url-verbatim` ("analyze this PR") is a phrase the after-arm `github` description quotes, so that query favors the after arm.
+- `extract_arms.py` reads skill names from the after tree only, so it cannot build a before arm that holds a removed skill. The before arm here comes from `git show` at `105e47688`: `.claude/skills/<name>` is a symlink, so the build read the link target and then showed `src/claude/skills/<name>/SKILL.md` (or the repo-local path) at that ref. The after arm reads the working tree.
