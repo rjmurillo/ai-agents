@@ -19,12 +19,6 @@
         1
       ]
     ],
-    "codeql-scan/scripts/invoke_codeql_scan.py": [
-      [
-        "result = subprocess.run(",
-        0
-      ]
-    ],
     "context-optimizer/scripts/path_validation.py": [
       [
         "result = subprocess.run(",
@@ -220,7 +214,13 @@
         0
       ]
     ],
-    "security-scan/scripts/scan_vulnerabilities.py": [
+    "security-review/scripts/codeql/invoke_codeql_scan.py": [
+      [
+        "result = subprocess.run(",
+        0
+      ]
+    ],
+    "security-review/scripts/scan_vulnerabilities.py": [
       [
         "result = subprocess.run(",
         0

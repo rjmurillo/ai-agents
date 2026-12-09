@@ -117,7 +117,10 @@ def test_skill_contract_tests_cli_examines_shipped_skills(
     out = capsys.readouterr().out
     examined = int(out.split(" of ")[1].split(" examined")[0])
     assert rc == 0
-    assert examined > 100
+    # .claude/skills holds 99 skills after the ADR-131 folds of 2026-12-08: 82 links
+    # into src/claude/skills and 17 repo-local directories. A scan that skipped the
+    # links would examine 17.
+    assert examined > 90
 
 
 def test_resolver_anchoring_examines_shipped_skill_md() -> None:

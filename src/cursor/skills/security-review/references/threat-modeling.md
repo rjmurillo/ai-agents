@@ -386,7 +386,7 @@ mcp__serena__write_memory(
 )
 ```
 
-Before any Serena memory write, follow "Serena memory writes: check the checkout first" in this skill's `SKILL.md`.
+Before any Serena memory write, check the checkout: Serena writes to the checkout active at server start, never a linked worktree. See `universal.md` MUST NOT 11.
 
 ---
 

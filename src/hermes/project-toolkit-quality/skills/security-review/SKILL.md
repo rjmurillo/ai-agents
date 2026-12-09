@@ -11,15 +11,14 @@ license: Apache-2.0
 source of this content, which the canonical-source-mirror rule requires.
 The path is upstream-only provenance, not a runtime dependency. -->
 
-## Modes
+## Scripts and Modes
 
-Pick the mode the request names. The inline diff review below is the default.
+The inline diff review below is the default. For another mode, read its reference first:
 
-| Request | Read |
-|---|---|
-| Review a diff or snippet for vulnerabilities | This file |
-| Threat model, STRIDE, attack surface, "what can go wrong" | [references/threat-modeling.md](references/threat-modeling.md) |
-| CodeQL static analysis with SARIF output | [references/codeql-scan.md](references/codeql-scan.md) |
+| Request | Reference | Scripts |
+|---|---|---|
+| STRIDE threat model, "what can go wrong" | [references/threat-modeling.md](references/threat-modeling.md) | `generate_threat_matrix.py`, `generate_mitigation_roadmap.py`, `validate_threat_model.py` |
+| CodeQL scan, SARIF output | [references/codeql-scan.md](references/codeql-scan.md) | `codeql/invoke_codeql_scan.py` |
 
 This skill carries the same security-review knowledge the `security` agent
 carries in its subagent system prompt, delivered instead as content read into
@@ -54,17 +53,6 @@ Intentional divergence: the canonical security agent ends with
 APPROVED / CONDITIONAL / BLOCKED for PR review. This skill ends with
 IDENTIFY / OK / ESCALATE because the form-factor fixtures score
 the same verdict vocabulary used by `eval-agent-vs-baseline.py`.
-
-## Scripts
-
-The inline review runs no script. The other modes run these scripts from this skill's scripts folder, each documented in its reference:
-
-| Script | Mode | Reference |
-|--------|------|-----------|
-| `generate_threat_matrix.py` | Threat model: STRIDE threat matrix | `references/threat-modeling.md` |
-| `generate_mitigation_roadmap.py` | Threat model: prioritized mitigation roadmap | `references/threat-modeling.md` |
-| `validate_threat_model.py` | Threat model: completeness check | `references/threat-modeling.md` |
-| `invoke_codeql_scan.py` (in `codeql/`) | CodeQL scan with SARIF output | `references/codeql-scan.md` |
 
 ## Core Identity
 
@@ -228,20 +216,6 @@ and ESCALATE. A verdict is reachable when the shown diff answers the three
 threat-model questions, even if surface, actor, and impact are all absent; in
 that case apply IDENTIFY or OK and never ESCALATE. ESCALATE is never triggered
 by the mere absence of coverage data when the diff is complete.
-
-## Memory Writes
-
-### Serena memory writes: check the checkout first
-
-Serena writes to the checkout active at server start (`--project` root),
-not your cwd. Call `mcp__serena__write_memory`, `edit_memory`,
-`delete_memory`, or `rename_memory` only from that checkout. A linked worktree
-(`git rev-parse --git-dir` differs from `--git-common-dir`) never qualifies.
-In one, unsure, or without a shell, do not call them: edit the repository memory
-files in your own checkout, or return the change to the parent session. Delete or
-rename only when asked. New memory: `<topic>/<name>` plus a `memory-index.md` line.
-
-See `universal.md` MUST NOT 11.
 
 ## Finding Format
 
