@@ -35,7 +35,7 @@ After that merge, on the working tree of the commit that follows `937b54120` (20
 | the same pack at `0f422dfe0` (main) | safe | 50 medium, 9 low |
 | `.../skills/security-review` on this branch | safe | 2 medium, 1 low |
 
-The pack counts rose on main with the `technical-writing` fold, not with this branch: branch and main match at both points.
+The pack counts rose on main with the `technical-writing` fold, not with this branch: branch and main match at both points. A third run after the merge of origin/main `824ea71ee` (the `memory` fold, 2026-12-09) gave the same counts: the pack at 50 medium, 9 low on both the branch and `824ea71ee`, and `security-review` at 2 medium, 1 low.
 
 NOT RUN: `tests/e2e/test_hermes_plugin_smoke.py` (live Hermes install).
 
