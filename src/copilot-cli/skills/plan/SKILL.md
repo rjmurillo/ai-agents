@@ -1,9 +1,9 @@
 ---
 name: plan
 version: 1.0.0
-description: "Decompose specs into milestones and tasks with risk, order and sizing. Use for `plan how to build this`. Do NOT use to define scope (spec), code (build), or run plans (use planner)."
+description: "Plan specs into milestones and tasks; run or resume a plan file; interview me on requirements; track execution plan progress. Use for `plan how to build this`. Not scope (spec) or code (build)."
 license: Apache-2.0
-allowed-tools: Task, Skill, Read, Write, Glob, Grep
+allowed-tools: Task, Skill, Read, Write, Edit, Glob, Grep, Bash
 argument-hint: spec-output-or-issue-number
 user-invocable: true
 metadata:
@@ -15,10 +15,13 @@ metadata:
   inputs:
     requirements-spec:
       required: false
+  outputs:
+    execution-plan:
+      path: plans/active/
   routing:
     role: front-door
     invoker: autoplan
-    trigger: autoplan routes lifecycle requests to this skill
+    trigger: autoplan routes lifecycle planning, plan-file execution or resume, requirements interviews, and execution-plan updates to this skill
     user-facing: true
 ---
 
@@ -48,8 +51,19 @@ single user-invocable surface.
 
 ## Triggers
 
-`plan how to build this`, `break this into milestones`, `decompose this spec`,
-`plan this work`
+`plan how to build this`, `break this into milestones`, `run the planner workflow`,
+`interview me on this`, `create execution plan`
+
+## Modes
+
+The default mode below decomposes a spec. Three folded modes (ADR-131
+Amendment 2026-12-08) each load one reference. Read it before you act.
+
+| Request | Mode | Load |
+|---------|------|------|
+| Draft, review, execute, or resume a plan file through forced reflection steps | Planner workflow (`scripts/planner/planner.py`, `scripts/planner/executor.py`) | [planner.md](references/planner.md) |
+| Interview the user on requirements branch by branch, or audit a spec for ambiguity | Requirements interview (`scripts/interview/spec_audit.py`) | [requirements-interview.md](references/requirements-interview.md) |
+| Create, update, complete, or abandon a versioned execution plan with progress and decision logs | Execution plans | [execution-plans.md](references/execution-plans.md) |
 
 ## If you arrived here without a spec, run the front-gate first
 
@@ -86,7 +100,8 @@ none is found, ask what to plan rather than inferring it.
 4. Decompose each milestone into atomic tasks. Each task is independently
    verifiable with a clear done definition. Size by complexity (S/M/L), not
    time. Do this step yourself.
-5. `skill: "execution-plans"` to persist the plan as a versioned artifact.
+5. Persist the plan as a versioned artifact with the procedure in
+   [execution-plans.md](references/execution-plans.md).
 6. Delegate to the `analyst` agent: You are a risk analyst. Run a pre-mortem on
    this plan. What fails first? What dependencies are fragile? What assumptions
    are untested?
@@ -290,7 +305,7 @@ Writes: `execution-plan`. Next: `/build`.
 - [ ] Sub-problems mapped against real code, verified with Grep or Glob
 - [ ] Every milestone has exit criteria and is independently shippable
 - [ ] Every task has a done definition and an S/M/L size, never a time estimate
-- [ ] Plan persisted through `execution-plans`, not left in the conversation
+- [ ] Plan persisted per `references/execution-plans.md`, not left in the conversation
 - [ ] Pre-mortem run, and every P0 risk carries a mitigation
 - [ ] Deferred items listed explicitly rather than left unstated
 
@@ -308,7 +323,7 @@ Writes: `execution-plan`. Next: `/build`.
 
 - **New evaluation axis.** Add a row to the axes table and a matching
   Verification checkbox, so the axis is both stated and checked.
-- **Different persistence.** Step 5 delegates to `execution-plans`. A project
-  that tracks plans elsewhere swaps that one call, not the process.
+- **Different persistence.** Step 5 follows `references/execution-plans.md`. A
+  project that tracks plans elsewhere swaps that one step, not the process.
 - **Parallel decomposition.** Steps 3 and 4 run per milestone. For a large spec
   they can fan out per milestone rather than running once over all of them.

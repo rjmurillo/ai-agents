@@ -1,4 +1,4 @@
-"""Load the planner skill's planner.py and executor.py, and flatten their guidance.
+"""Load the plan skill's planner.py and executor.py, and flatten their guidance.
 
 The planner delegation tests read the text both scripts emit, so they share
 one copy of each loaded script and one way to join a guidance dict.
@@ -10,7 +10,15 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "src" / "claude" / "skills" / "planner" / "scripts"
+SCRIPTS = (
+    Path(__file__).resolve().parents[2]
+    / "src"
+    / "claude"
+    / "skills"
+    / "plan"
+    / "scripts"
+    / "planner"
+)
 
 
 def _load(name: str) -> ModuleType:

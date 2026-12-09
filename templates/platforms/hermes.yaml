@@ -48,7 +48,7 @@ artifacts:
         skills:
           [agent-harness-reference, ai-agents-external-claims, analyze, api-doc-authoring,
            benchmark-models, build, code-qualities-assessment,
-           doc-accuracy, dx-review, execution-plans, git-advanced-workflows,
+           doc-accuracy, dx-review, git-advanced-workflows,
            github, maintainer-review, merge-resolver,
            modernize, orphan-ref-validator, plan,
            pr-babysit, pr-comment-responder,
@@ -70,7 +70,7 @@ artifacts:
            decision-critic, decision-question, domain-design,
            evidence-provenance, memory,
            panning-for-gold, pre-mortem, programming-advisor, prompt-engineer,
-           reflect, requirements-interview, retrospective,
+           reflect, retrospective,
            software-engineering-library, spec, using-serena-symbols,
            work-operating-model]
       authoring:
@@ -89,7 +89,6 @@ artifacts:
       cva-analysis: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       memory-maintenance: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       memory-search: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
-      planner: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       security-scan: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       stuck-detection: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       memory-gate: "Refers to excluded skill(s): memory-search."

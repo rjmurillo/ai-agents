@@ -2,17 +2,21 @@
 
 Turns a spec into milestones and atomic tasks. You get dependency ordering, a risk register, S/M/L sizing, and a list of what is out of scope. The plan is saved as a versioned artifact.
 
+Three folded modes (ADR-131 Amendment 2026-12-08) also live here: the planner workflow, which drafts, reviews, executes, or resumes a plan file one numbered step at a time; the requirements interview, which grills you on a design or audits a spec for ambiguity; and execution plans, which keep a versioned plan with progress and a decision log. They were the `planner`, `requirements-interview`, and `execution-plans` skills.
+
 ## When to use it
 
 - You have spec output or an issue and need to know what ships in what order.
 - You say `plan how to build this`, `break this into milestones`, `decompose this spec`, or `plan this work`.
+- You want to run, review, or resume a plan file: `run the planner workflow`, `execute the plan at plans/X.md`, or `resume execution`. The skill loads `references/planner.md` and runs `scripts/planner/planner.py` or `scripts/planner/executor.py`.
+- You want to be interviewed on requirements, `interview me on this`, or want a spec audited for ambiguity. The skill loads `references/requirements-interview.md` and runs `scripts/interview/spec_audit.py` for an audit.
+- You want to create or update an execution plan: `create execution plan` or `update plan progress`. The skill loads `references/execution-plans.md`.
 - You have already run [`spec`](spec.md).
 
 ## When not to use it
 
 - You have not decided what to build: use [`spec`](spec.md).
 - You are ready to write code: use [`build`](build.md).
-- You have an approved plan file to run or resume through script-driven delegation: use [`planner`](planner.md).
 
 ## Quick start
 
@@ -39,9 +43,9 @@ With no argument, it looks for recent spec output in the conversation. If it fin
 | Risk register | Risk, likelihood, impact, mitigation |
 | Deferred items | Explicitly out of scope for this plan |
 
-Sizing is by complexity (S, M, L), never by time. The plan is persisted through [`execution-plans`](execution-plans.md) instead of staying in the conversation.
+Sizing is by complexity (S, M, L), never by time. The plan is persisted with the execution-plans procedure in `references/execution-plans.md` instead of staying in the conversation.
 
-Hand-off (ADR-123): Writes `execution-plan` under `plans/active/` through `execution-plans`. Next: [`build`](build.md). `metadata.inputs` and `metadata.outputs` in the skill's frontmatter declare the same data.
+Hand-off (ADR-123): Writes `execution-plan` under `plans/active/` through `references/execution-plans.md`. Next: [`build`](build.md). `metadata.inputs` and `metadata.outputs` in the skill's frontmatter declare the same data.
 
 ## Advanced use
 
@@ -51,7 +55,7 @@ Hand-off (ADR-123): Writes `execution-plan` under `plans/active/` through `execu
 2. Map sub-problems to existing code with Grep and Glob. If three tool calls surface nothing useful, it stops searching, reasons from first principles, and documents what it tried.
 3. The skill breaks the spec into independently shippable milestones, sequenced by dependency, with parallel opportunities flagged.
 4. The skill splits each milestone into atomic, verifiable tasks with done definitions.
-5. [`execution-plans`](execution-plans.md) persists the plan.
+5. The execution-plans procedure (`references/execution-plans.md`) persists the plan.
 6. The `analyst` agent runs a pre-mortem: what fails first, which dependencies are fragile, which assumptions are untested.
 7. The `critic` agent validates the plan.
 

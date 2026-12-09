@@ -404,12 +404,12 @@ Muse has no plugin manifest in this repository. ADR-115 planned a generated `.mu
 
 Update: the step 2 loop never replaces a folder that exists, so running it again does not refresh your copy. Delete the folders named in `src/muse/skills/` from `~/workspace/custom-skills/`, and delete `~/workspace/lib`. Pull the clone and repeat steps 2 and 3.
 
-Retired folders: `style-enforcement` and `validation-authority` are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill, which also holds its `pr-review-config.yaml`. `pr-autofix` is now part of the `pr-babysit` skill. `world-model-diagnostic` is now part of the `work-operating-model` skill, which holds its procedure in `references/world-model-diagnostic.md`. `github-url-intercept` is now part of the `github` skill, which holds its procedure in `references/url-intercept.md` and its scripts in `scripts/url/`. `negotiation` left the toolkit as a skill. The tree no longer holds these folders, so no step above removes your old copies, and they stay active. Move them out of the skills folder. The command keeps a copy, so any local edit survives:
+Retired folders: `style-enforcement` and `validation-authority` are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill, which also holds its `pr-review-config.yaml`. `pr-autofix` is now part of the `pr-babysit` skill. `world-model-diagnostic` is now part of the `work-operating-model` skill, which holds its procedure in `references/world-model-diagnostic.md`. `github-url-intercept` is now part of the `github` skill, which holds its procedure in `references/url-intercept.md` and its scripts in `scripts/url/`. `planner`, `requirements-interview`, and `execution-plans` are now part of the `plan` skill, which holds their procedures in `references/planner.md`, `references/requirements-interview.md`, and `references/execution-plans.md`, and their scripts in `scripts/planner/` and `scripts/interview/`. `negotiation` left the toolkit as a skill. The tree no longer holds these folders, so no step above removes your old copies, and they stay active. Move them out of the skills folder. The command keeps a copy, so any local edit survives:
 
 ```bash
 retired=~/workspace/retired-skills
 mkdir -p "$retired"
-for name in style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic github-url-intercept negotiation; do
+for name in style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic github-url-intercept planner requirements-interview execution-plans negotiation; do
   if [ -e ~/workspace/custom-skills/"$name" ]; then
     mv ~/workspace/custom-skills/"$name" "$retired"/"$name"
   fi
@@ -440,7 +440,7 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
    else
      echo "backup failed, kept $root/lib" >&2
    fi
-   for name in style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic github-url-intercept negotiation; do
+   for name in style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic github-url-intercept planner requirements-interview execution-plans negotiation; do
      if [ -e "$root/skills/$name" ] || [ -L "$root/skills/$name" ]; then
        mkdir -p "$backup/skills" && mv "$root/skills/$name" "$backup/skills/$name" \
          || echo "backup failed, kept $root/skills/$name" >&2
@@ -476,7 +476,7 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
 
 Update: pull the clone and run step 2 again. It moves the old copies aside.
 
-Step 2 also moves the retired `style-enforcement`, `validation-authority`, `pr-review`, `pr-autofix`, `world-model-diagnostic`, `github-url-intercept`, and `negotiation` skill folders aside. The first two are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill. `pr-autofix` is now part of the `pr-babysit` skill. `world-model-diagnostic` is now part of the `work-operating-model` skill, which holds its procedure in `references/world-model-diagnostic.md`. `github-url-intercept` is now part of the `github` skill, which holds its procedure in `references/url-intercept.md` and its scripts in `scripts/url/`. `negotiation` left the toolkit as a skill. A tree that no longer holds a folder would otherwise leave your old copy active. The folders go to the backup folder, so a local edit survives. If you wrote your own skill under one of these names, move it back from the `skills` folder inside the newest `install-backup-*` folder next to it.
+Step 2 also moves the retired `style-enforcement`, `validation-authority`, `pr-review`, `pr-autofix`, `world-model-diagnostic`, `github-url-intercept`, `planner`, `requirements-interview`, `execution-plans`, and `negotiation` skill folders aside. The first two are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill. `pr-autofix` is now part of the `pr-babysit` skill. `world-model-diagnostic` is now part of the `work-operating-model` skill, which holds its procedure in `references/world-model-diagnostic.md`. `github-url-intercept` is now part of the `github` skill, which holds its procedure in `references/url-intercept.md` and its scripts in `scripts/url/`. `planner`, `requirements-interview`, and `execution-plans` are now part of the `plan` skill, which holds their procedures in `references/planner.md`, `references/requirements-interview.md`, and `references/execution-plans.md`, and their scripts in `scripts/planner/` and `scripts/interview/`. `negotiation` left the toolkit as a skill. A tree that no longer holds a folder would otherwise leave your old copy active. The folders go to the backup folder, so a local edit survives. If you wrote your own skill under one of these names, move it back from the `skills` folder inside the newest `install-backup-*` folder next to it.
 
 Step 2 also moves the retired `janitor`, `debug`, `skillbook`, `quality-auditor`, `dependency-auditor`, `milestone-planner`, `task-decomposer`, `explainer`, `issue-feature-review`, and `negotiation` agent files aside. The toolkit removed those ten agents on 2026-12-01 (owner decision D4). The copy loop only visits agents the tree still ships, so an old copy would stay active and Muse Code would keep listing it. The files go to the `agents` folder inside the backup folder. If you wrote your own agent under one of these names, move it back from there.
 

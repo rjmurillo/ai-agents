@@ -19,7 +19,6 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `code-qualities-assessment`
 - `doc-accuracy`
 - `dx-review`
-- `execution-plans`
 - `git-advanced-workflows`
 - `github`
 - `maintainer-review`
@@ -80,7 +79,6 @@ Project Toolkit skills for memory, context, decisions, requirements, strategy, a
 - `programming-advisor`
 - `prompt-engineer`
 - `reflect`
-- `requirements-interview`
 - `retrospective`
 - `software-engineering-library`
 - `spec`
@@ -115,7 +113,6 @@ These skills ship in no pack.
 - `memory-maintenance`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `memory-reflexion`: Refers to excluded skill(s): memory-maintenance and memory-search.
 - `memory-search`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `planner`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `review`: Refers to excluded skill(s): security-scan.
 - `security-scan`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `ship`: Refers to excluded skill(s): review.
