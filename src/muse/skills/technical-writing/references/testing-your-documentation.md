@@ -34,7 +34,7 @@ Passing paths still reports an inbound link broken by a rename, a deletion, or a
 Use `--tree` to audit existing debt, including baseline entries.
 Markdownlint checks same-file anchors and vague text such as "click here".
 
-Run `prose_lint.py --docs-style` from this skill's `scripts/` on every page you edited.
+Run this skill's `prose_lint.py --docs-style` on every page you edited.
 It reports advisory findings for headings, link text, openers, emails, and credentials.
 Review changed lines when evaluating an existing page.
 

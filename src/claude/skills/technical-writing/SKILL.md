@@ -138,7 +138,7 @@ Follow [writing process](references/writing-process.md). The rules that matter m
 Check the draft against [prose patterns](references/prose-patterns.md),
 [common documentation issues](references/common-documentation-issues.md), and
 [cross-referencing](references/cross-referencing.md). Then run the
-`scripts/prose_lint.py` lint on the page as the automated pass (see
+`prose_lint.py` lint on the page as the automated pass (see
 [prose-self-check.md](references/prose-self-check.md)). Fix each
 high-severity finding or state why it is a false positive. When the script
 cannot run, record the pass as `UNAVAILABLE` and rely on the manual check.
@@ -149,7 +149,7 @@ Follow [testing your documentation](references/testing-your-documentation.md):
 build or preview, check links, run samples, run the site's gates, and do a
 fresh-reader pass. Run the repository's link check with no file arguments so it
 also catches inbound links broken by renames, and run `prose_lint.py` with
-`--docs-style` from `scripts/` on every page you edited.
+`--docs-style` on every page you edited.
 Report each check as `VERIFIED`, `FAILED`, `NOT RUN`, or `UNAVAILABLE`.
 
 ## Audit Mode
