@@ -11,13 +11,7 @@ from pathlib import Path
 
 sys.path.insert(
     0,
-    str(
-        Path(__file__).resolve().parent.parent
-        / ".claude"
-        / "skills"
-        / "context-optimizer"
-        / "scripts"
-    ),
+    str(Path(__file__).resolve().parent.parent / ".claude" / "skills" / "research" / "scripts"),
 )
 from compress_markdown_content import CompressionLevel, remove_redundant_words
 

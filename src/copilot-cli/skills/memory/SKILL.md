@@ -56,14 +56,13 @@ reference the request needs.
 | Add or verify citations, track confidence | Yes | [references/memory-enhancement.md](references/memory-enhancement.md) |
 | Mark a memory obsolete, run the supersession sweep | Yes | [references/curating-memories.md](references/curating-memories.md) |
 | Evidence-based cross-system report | Yes | [references/memory-documentary.md](references/memory-documentary.md) |
-| Agent needs deep multi-source context | No | `context-gather` skill |
+| Agent needs deep multi-source context | No | `research` skill (context gather) |
 | Human at CLI | No | `/memory-search` command |
 
-See the [context-gather skill](../context-gather/SKILL.md) for the
-multi-source pre-work gather and its
-[references/context-retrieval.md](../context-gather/references/context-retrieval.md)
+See the `research` skill's `references/context-gather.md` for the
+multi-source pre-work gather and its `references/context-retrieval.md`
 for the source-priority strategy (the former
-context-retrieval agent folded into that reference, which moved here from the
+context-retrieval agent folded into that reference, which moved there from the
 retired knowledge-graph skill).
 
 ---

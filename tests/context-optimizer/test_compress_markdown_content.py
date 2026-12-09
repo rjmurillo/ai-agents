@@ -31,12 +31,7 @@ import pytest
 # Path to script (tests moved to root tests/, scripts remain in skill)
 REPO_ROOT = Path(__file__).parent.parent.parent
 SCRIPT_PATH = (
-    REPO_ROOT
-    / ".claude"
-    / "skills"
-    / "context-optimizer"
-    / "scripts"
-    / "compress_markdown_content.py"
+    REPO_ROOT / ".claude" / "skills" / "research" / "scripts" / "compress_markdown_content.py"
 )
 
 

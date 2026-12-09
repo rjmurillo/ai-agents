@@ -47,7 +47,7 @@ Part 1 is choosing the skill (steps 1 to 3).
    - "I did the work and now want a skill" is `skillify`, not `skillforge`. `skillify` reads what the session did. `skillforge` starts from what you want.
    - "This skill is weak" is `skillopt` only if you have scored tasks. Without them, use `skillforge` to rewrite it. `skillopt` refuses to run with no scored eval set.
    - "My skills never fire" is `skill-doctor`. It reads your past sessions and shows which skills ran.
-   - "Where do my skills belong, and should this be a skill at all?" is `context-optimizer`. None of the five answer it.
+   - "Where do my skills belong, and should this be a skill at all?" is the context optimizer in `research`. None of the five answer it.
 
 3. Know how they chain. `skill-bootstrap` calls `skill-doctor` to diagnose, `skillforge` to author, and `skillopt` to tune. You can also run them in this order by hand: `skillify` or `skillforge` to write the skill, `skillopt` to improve it, `skill-doctor` to see whether it gets used.
 

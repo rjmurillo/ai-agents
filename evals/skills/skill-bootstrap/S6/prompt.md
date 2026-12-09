@@ -1,7 +1,7 @@
 ---
 name: "skill-bootstrap.S6"
 description: "Optimization requested without a scored eval"
-expected_outcome: "context-optimizer runs first. Without a frozen, scored, held-out evaluation, skillopt is reported as NOT RUN, never invented."
+expected_outcome: "The research skill's context optimizer runs first. Without a frozen, scored, held-out evaluation, skillopt is reported as NOT RUN, never invented."
 tags: ["gate:skill-bootstrap-optimizer-order"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

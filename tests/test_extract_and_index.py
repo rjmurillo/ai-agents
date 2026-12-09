@@ -28,9 +28,7 @@ from unittest.mock import Mock
 import pytest
 
 REPO_ROOT = Path(__file__).parent.parent
-SCRIPT_PATH = (
-    REPO_ROOT / ".claude" / "skills" / "context-optimizer" / "scripts" / "extract_and_index.py"
-)
+SCRIPT_PATH = REPO_ROOT / ".claude" / "skills" / "research" / "scripts" / "extract_and_index.py"
 
 # Add scripts dir to path so we can import directly for unit tests
 SCRIPTS_DIR = SCRIPT_PATH.parent

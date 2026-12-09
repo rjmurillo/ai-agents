@@ -291,7 +291,7 @@ per-issue handoff.
 
 - **Idempotent delegations**: re-delegating the same task to the same agent should be safe
 - **Explicit handoffs**: never let context decay across agents
-- **Graceful degradation**: if an agent fails, route to a fallback (e.g., analyst errors, fall back to the context-gather skill for context)
+- **Graceful degradation**: if an agent fails, route to a fallback (e.g., analyst errors, fall back to the research skill's context gather)
 - **Observability**: log routing decisions with rationale
 
 ## Orchestration Budget

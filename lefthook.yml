@@ -27,7 +27,7 @@ pre-merge-commit:
         PYTHONDONTWRITEBYTECODE: "1"
       run: >-
         uv run --frozen python
-        .claude/skills/context-optimizer/scripts/extract_and_index.py
+        .claude/skills/research/scripts/extract_and_index.py
         --check --staged --manifest .project-toolkit/context-output-manifest.json
 
 pre-commit:
@@ -450,7 +450,7 @@ pre-commit:
               PYTHONDONTWRITEBYTECODE: "1"
             run: >-
               uv run --frozen python
-              .claude/skills/context-optimizer/scripts/extract_and_index.py
+              .claude/skills/research/scripts/extract_and_index.py
               --check --staged --manifest .project-toolkit/context-output-manifest.json
             skip:
               - merge

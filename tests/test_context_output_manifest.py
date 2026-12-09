@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(
     0,
-    str(Path(__file__).parent.parent / ".claude" / "skills" / "context-optimizer" / "scripts"),
+    str(Path(__file__).parent.parent / ".claude" / "skills" / "research" / "scripts"),
 )
 
 from extract_and_index import Section, check_generated_files, extract_and_index, summarize_section

@@ -26,9 +26,9 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 | Category | Count | Action |
 |---|---|---|
 | Already covered | 10 | No new artifact. Cross-referenced below. |
-| Eval-worthy (deferred) | 32 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
+| Eval-worthy (deferred) | 30 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
 | Utility-skip | 16 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **58** | |
+| **Total** | **56** | |
 
 ### Decision rule
 
@@ -55,7 +55,7 @@ These skills appear in `tests/evals/skills/triage-prompts.json` with six prompts
 
 Note: prior triage also covered `doc-coverage`, `doc-sync`, `workflow`. Those skill directories were pruned. The `tests/evals/skills/triage-prompts.json` entries remain as deprecation trackers and are not in scope here.
 
-## Eval-worthy (32, scaffold)
+## Eval-worthy (30, scaffold)
 
 Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtures/.gitkeep`. Fixture authoring is left to the operator who owns the skill.
 
@@ -70,8 +70,6 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | chaos-experiment | Designs chaos experiments. Hypothesis and injection-plan quality vary. |
 | chestertons-fence | Historical-context investigation. Conclusions depend on archaeology depth. |
 | code-qualities-assessment | Scores cohesion, coupling, encapsulation, testability, non-redundancy. Judgment-bearing rubric. |
-| context-gather | Delegates to context-retrieval. Coverage breadth is the eval target. |
-| context-optimizer | Decides Skill vs Passive Context vs Hybrid placement. Pure judgment. |
 | cva-analysis | Abstraction discovery via commonality/variability matrix. Pattern emergence is judgment. |
 | cynefin-classifier | Classifies problems into Cynefin domains. Classification accuracy is the eval target. |
 | decision-critic | Stress-tests reasoning. Surface quality of adversarial perspectives is judgment. |

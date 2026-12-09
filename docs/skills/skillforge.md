@@ -10,7 +10,7 @@ Takes any input (a goal, a question, an error message, a URL) and decides what t
 
 ## When not to use it
 
-- Context optimization, placement analysis, markdown compression, extraction and indexing, or rule audits: use [`context-optimizer`](context-optimizer.md) instead.
+- Context optimization, placement analysis, markdown compression, extraction and indexing, or rule audits: use the context optimizer in [`research`](research.md) instead.
 - Eval-gated optimization of an existing skill: use [`skillopt`](skillopt.md) instead.
 - Saving a workflow you just finished as a skill: use [`skillify`](skillify.md) instead.
 
@@ -56,7 +56,7 @@ A change to a safety control, a permission boundary, a shipped default, or anyth
 
 **Phases.** Triage, analysis, specification, generation, then a synthesis panel of 3 to 4 independent evaluators who must all approve (required at the Full tier and for consequential changes). The skill scores timelessness and requires 7 or more at Standard and Full tiers.
 
-**Placement check.** A new skill or an edit that adds or moves standing knowledge triggers this check. The skill runs [`context-optimizer`](context-optimizer.md) on the whole `SKILL.md` draft before moving detail to `references/`. The analyzer reads only `SKILL.md`. The skill weighs planned or existing script actions before following a Passive Context or Hybrid result. Mechanics-only edits (scripts, tests, wording) skip it.
+**Placement check.** A new skill or an edit that adds or moves standing knowledge triggers this check. The skill runs the context optimizer in [`research`](research.md) on the whole `SKILL.md` draft before moving detail to `references/`. The analyzer reads only `SKILL.md`. The skill weighs planned or existing script actions before following a Passive Context or Hybrid result. Mechanics-only edits (scripts, tests, wording) skip it.
 
 **External skill catalogs.** To adapt a third-party skill source, it requires a commit-pinned source, reuses local skills over duplicating, and rejects skills coupled to one product. It compares techniques, not skill names: a method an existing local skill lacks is added to that skill, not shipped as a new one.
 
@@ -95,7 +95,7 @@ That internal helper handles scalar typing and unquoting for their fallback pars
 
 - [`skillify`](skillify.md): extracts a skill from a finished workflow.
 - [`skillopt`](skillopt.md): measured improvement with a held-out gate.
-- [`context-optimizer`](context-optimizer.md): placement and compression.
+- the context optimizer in [`research`](research.md): placement and compression.
 - [`skill-bootstrap`](skill-bootstrap.md): builds a whole project skill library.
 - Source: [`SKILL.md`](../../src/claude/skills/skillforge/SKILL.md)
 - Content rules: [`skill-content-rules.md`](../../src/claude/skills/skillforge/references/skill-content-rules.md)

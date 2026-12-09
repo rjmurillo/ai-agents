@@ -15,12 +15,7 @@ if str(REPO_ROOT) not in sys.path:
 MIRROR_DIR = REPO_ROOT / ".github" / "instructions"
 PLUGIN_DIR = REPO_ROOT / "src" / "copilot-cli" / "instructions"
 DOCTRINE = (
-    REPO_ROOT
-    / ".claude"
-    / "skills"
-    / "context-optimizer"
-    / "references"
-    / "model-context-doctrine.md"
+    REPO_ROOT / ".claude" / "skills" / "research" / "references" / "model-context-doctrine.md"
 )
 LIBRARY_SKILL = REPO_ROOT / ".claude" / "skills" / "software-engineering-library" / "SKILL.md"
 CANONICAL_MIRROR_RULE = REPO_ROOT / "templates" / "rules" / "canonical-source-mirror.md"

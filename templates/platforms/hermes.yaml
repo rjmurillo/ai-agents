@@ -66,7 +66,7 @@ artifacts:
         skills:
           [adr-generator, autoplan, avoiding-manufactured-work,
            business-strategy, buy-vs-build-framework, checkpoint, chestertons-fence,
-           codebase-documenter, context-gather, context-hub-setup,
+           codebase-documenter,
            decision-critic, decision-question, domain-design,
            evidence-provenance, memory,
            panning-for-gold, pre-mortem, programming-advisor, prompt-engineer,
@@ -74,9 +74,9 @@ artifacts:
            software-engineering-library, spec, using-serena-symbols,
            work-operating-model]
       authoring:
-        description: "Project Toolkit skills for creating, measuring, and tuning skills, context placement, and agent prose."
+        description: "Project Toolkit skills for creating, measuring, and tuning skills, and agent prose."
         skills:
-          [context-optimizer, prose-self-check, skill-bootstrap, skillforge, skillify, skillopt]
+          [prose-self-check, skill-bootstrap, skillforge, skillify, skillopt]
       azure-devops:
         description: "Project Toolkit skills for Azure DevOps pipeline validation and OneBranch pipeline image updates."
         skills: [pipeline-validator, windows-image-updater]

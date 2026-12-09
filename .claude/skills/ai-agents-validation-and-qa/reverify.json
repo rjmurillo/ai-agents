@@ -195,7 +195,7 @@
   },
   {
    "kind": "path_exists",
-   "path": ".claude/skills/context-optimizer/scripts/distill_artifact.py",
+   "path": ".claude/skills/research/scripts/distill_artifact.py",
    "id": "R35"
   },
   {

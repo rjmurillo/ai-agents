@@ -8,7 +8,7 @@ import pytest
 
 # Add scripts directory to path (tests moved to root tests/, scripts remain in skill)
 repo_root = Path(__file__).parent.parent.parent
-scripts_dir = repo_root / ".claude" / "skills" / "context-optimizer" / "scripts"
+scripts_dir = repo_root / ".claude" / "skills" / "research" / "scripts"
 sys.path.insert(0, str(scripts_dir))
 
 from test_skill_passive_compliance import (  # noqa: E402

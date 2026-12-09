@@ -11,7 +11,7 @@ Improves a skill, agent file, or prompt through small patches and a held-out, pe
 ## When not to use it
 
 - You want to create or route skills: use [`skillforge`](skillforge.md) instead.
-- You want to decide skill placement or compress markdown with no eval: use [`context-optimizer`](context-optimizer.md) instead.
+- You want to decide skill placement or compress markdown with no eval: use the context optimizer in [`research`](research.md) instead.
 - You have no scored eval set. The skill stops and says so.
 
 ## Quick start
@@ -24,7 +24,7 @@ In Claude Code, after a plugin install, run:
 
 In a Claude Code session inside a checkout of this repository, drop the prefix: `/skillopt`. In GitHub Copilot CLI, name the skill with a slash in your prompt, such as `Use the /skillopt skill to ...`.
 
-The skill checks five preconditions: a target file, a scored eval set with a held-out `sel` split, a named canonical owner, two isolated runners, and, for a skill target, a [`context-optimizer`](context-optimizer.md) placement check. The analyzer reads `SKILL.md` only. If it returns Passive Context and `scripts/` holds no actions, the skill stops and reports it before any rollout. The author of the candidate must not see the `sel` tasks, verifiers, or results. If your harness cannot give you two isolated runners, do not run this skill.
+The skill checks five preconditions: a target file, a scored eval set with a held-out `sel` split, a named canonical owner, two isolated runners, and, for a skill target, a the context optimizer in [`research`](research.md) placement check. The analyzer reads `SKILL.md` only. If it returns Passive Context and `scripts/` holds no actions, the skill stops and reports it before any rollout. The author of the candidate must not see the `sel` tasks, verifiers, or results. If your harness cannot give you two isolated runners, do not run this skill.
 
 ## What you get
 
@@ -107,7 +107,7 @@ The gate compares incumbent against candidate. It never measures skill against n
 - [`skillforge`](skillforge.md): creates and routes skills; hand back a first draft here.
 - [`skill-bootstrap`](skill-bootstrap.md): measures a skill against no skill.
 - [`skill-doctor`](skill-doctor.md): produces candidates for skillopt to evaluate.
-- [`context-optimizer`](context-optimizer.md): placement and compression with no eval.
+- the context optimizer in [`research`](research.md): placement and compression with no eval.
 - Source: [`SKILL.md`](../../src/claude/skills/skillopt/SKILL.md)
 - Eval set format: [`eval-set-format.md`](../../src/claude/skills/skillopt/references/eval-set-format.md)
 - Moving to plugin eval: [`migrating-to-plugin-eval.md`](../../src/claude/skills/skillopt/references/migrating-to-plugin-eval.md)

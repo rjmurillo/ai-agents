@@ -64,8 +64,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
 | [`checkpoint`](checkpoint.md) | `/checkpoint` | Save a redacted snapshot of decisions and next steps |
-| [`context-gather`](context-gather.md) | match | Collect memory, library docs, and web sources before you plan |
-| [`context-hub-setup`](context-hub-setup.md) | `/context-hub-setup` | Check that the Serena and Context7 plugins are installed |
 | [`memory`](memory.md) | match | Find the right memory operation, consolidate, cite, mark obsolete, or write a documentary report |
 | [`memory-gate`](memory-gate.md) | match | Search memory before you change something, as a blocking gate |
 | [`memory-maintenance`](memory-maintenance.md) | match | Run memory health checks and cleanup |
@@ -146,7 +144,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`dx-review`](dx-review.md) | `/dx-review` | Audit developer experience: onboarding, setup, and first run |
 | [`fix-markdown-fences`](fix-markdown-fences.md) | match | Repair broken Markdown code fences |
 | [`orphan-ref-validator`](orphan-ref-validator.md) | match | Find specs and plans that name skills or scripts that do not exist |
-| [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project |
+| [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project; gather context, check Serena and Context7 setup, decide skill placement, compress markdown |
 | [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in the site's conventions and one stylebook |
 
 ## Skill and agent authoring
@@ -155,7 +153,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`agent-harness-reference`](agent-harness-reference.md) | match | Look up hook contracts for Claude Code and Copilot CLI |
 | [`benchmark-models`](benchmark-models.md) | match | Run one prompt through several models side by side |
-| [`context-optimizer`](context-optimizer.md) | `/context-optimizer` | Decide where skill content should live and compress it |
 | [`metrics`](metrics.md) | by name | Measure agent usage from git history |
 | [`prompt-engineer`](prompt-engineer.md) | by name | Improve a system prompt with proven patterns |
 | [`skill-bootstrap`](skill-bootstrap.md) | `/skill-bootstrap` | Mine a repository's history to write its first project skills |

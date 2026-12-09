@@ -23,7 +23,7 @@ SCRIPTS_DIR = str(
     Path(__file__).resolve().parent.parent.parent.parent.parent
     / ".claude"
     / "skills"
-    / "context-optimizer"
+    / "research"
     / "scripts"
 )
 sys.path.insert(0, SCRIPTS_DIR)
@@ -93,7 +93,7 @@ class TestValidatePathWithinRepo:
     def test_accepts_nested_relative_path(self, repo_root: Path) -> None:
         """Nested relative paths within repo are accepted."""
         result = validate_path_within_repo(
-            Path(".claude/skills/context-optimizer/scripts/path_validation.py"),
+            Path(".claude/skills/research/scripts/path_validation.py"),
             repo_root=repo_root,
         )
         assert result.is_relative_to(repo_root)

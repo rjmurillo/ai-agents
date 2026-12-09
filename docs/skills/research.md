@@ -2,14 +2,21 @@
 
 Turns an external topic into an analysis document of 3000 to 5000 words, maps it onto this project, writes a memory, and drafts the follow-up issue for the owner. Every claim that comes from an outside source passes a claim check before it is written.
 
+It also holds three context procedures that were separate skills until ADR-131 Amendment 2026-12-08 folded them in: a multi-source context gather (formerly `context-gather`), a Serena and Context7 setup check (formerly `context-hub-setup`), and context optimization tools for skill placement, markdown compression, extraction and indexing, distilling large logs, and always-on rule audits (formerly `context-optimizer`).
+
 ## When to use it
 
 - You need a sourced analysis of an outside practice, and a spec, issue, or artifact is waiting to consume it.
 - Trigger phrases: `research this topic`, `what does the literature say about X`, `analyze this external practice for us`, `research and incorporate`.
+- You want context before you plan: `gather context before planning`, `what do we know about X`. The skill searches memory, Context7, DeepWiki, and the web and returns a summary that ends with a `CONTEXT_LOADED: <topic>` line.
+- You want to check the context plugins: `set up context hub`, `check my plugin prerequisites`. The skill reports whether Serena and Context7 are installed and gives the install command for each missing one.
+- You want to optimize context: `analyze skill placement`, `compress markdown`, `optimize context`, `extract and index`, `audit always-on rules`.
 
 ## When not to use it
 
 - You want to search this repository: use [`memory`](memory.md) or grep instead.
+- You want to change a skill's structure: use [`skillforge`](skillforge.md). Placement and compression stay here.
+- You want measured, eval-gated tuning of a skill: use [`skillopt`](skillopt.md).
 - No spec, issue, or artifact will consume the result. The skill halts at its front gate when you cannot name a consumer.
 - A consumer exists but no spec captures the work: run [`spec`](spec.md) first, then return.
 
@@ -55,6 +62,22 @@ Quality gates that block the run: core principles, frameworks, and 3 examples in
 
 **No dashes.** Everything the skill writes avoids em and en dashes.
 
+**Context gather.** For a context request the skill follows [`references/context-gather.md`](../../src/claude/skills/research/references/context-gather.md), not the five phases. It checks the conversation for an earlier `CONTEXT_LOADED:` line on the same topic and stops if it finds one. Otherwise it searches Serena memory, then Context7 for known libraries, then DeepWiki for repository docs, then the web, per [`references/context-retrieval.md`](../../src/claude/skills/research/references/context-retrieval.md).
+
+**Context hub setup.** [`references/context-hub-setup.md`](../../src/claude/skills/research/references/context-hub-setup.md) checks the Serena and Context7 plugins and prints a status block with an install command for each missing plugin. It changes nothing.
+
+**Context optimization.** [`references/context-optimizer.md`](../../src/claude/skills/research/references/context-optimizer.md) runs the tools in `scripts/`. Run them from a checkout of this repository:
+
+```bash
+uv run python .claude/skills/research/scripts/analyze_skill_placement.py -p .claude/skills/github -d
+uv run python .claude/skills/research/scripts/compress_markdown_content.py -i README.md -l medium
+uv run python .claude/skills/research/scripts/extract_and_index.py -i AGENTS.md -d .agents-details -o AGENTS-INDEX.md
+uv run python .claude/skills/research/scripts/distill_artifact.py build.log --format json
+uv run python .claude/skills/research/scripts/test_skill_passive_compliance.py --path .claude --format table
+```
+
+The always-on rule audit follows [`references/rule-audit-procedure.md`](../../src/claude/skills/research/references/rule-audit-procedure.md) and the doctrine in [`references/model-context-doctrine.md`](../../src/claude/skills/research/references/model-context-doctrine.md). The audit commands need a full checkout of this repository, because they run its eval harness and rule generator.
+
 ## Where it runs
 
 | Host | Available |
@@ -71,6 +94,9 @@ Quality gates that block the run: core principles, frameworks, and 3 examples in
 - [`memory`](memory.md): retrieve incorporated knowledge.
 - [`panning-for-gold`](panning-for-gold.md): the front gate procedure.
 - [`ai-agents-external-claims`](ai-agents-external-claims.md): checks external claims for the ledger.
+- [`skillforge`](skillforge.md): structural skill edits; it sends placement and compression here.
+- [`using-serena-symbols`](using-serena-symbols.md): the Serena symbol skill that the setup check lists.
+- [`steering-matcher`](steering-matcher.md): runs as a sibling preflight with the context gather in the build chain.
 - Source: [`SKILL.md`](../../src/claude/skills/research/SKILL.md)
 - Degraded mode: [`degraded-mode.md`](../../src/claude/skills/research/references/degraded-mode.md)
 - Document skeletons: [`templates.md`](../../src/claude/skills/research/references/templates.md)

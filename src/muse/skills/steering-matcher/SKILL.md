@@ -5,8 +5,8 @@ license: Apache-2.0
 metadata:
   routing:
     role: nested-helper
-    invoker: context-gather
-    trigger: context-gather runs steering-matcher as a sibling preflight skill in the build chain
+    invoker: research
+    trigger: the research skill's context gather runs steering-matcher as a sibling preflight skill in the build chain
     user-facing: false
 version: 1.0.0
 ---

@@ -112,9 +112,9 @@ def test_context_optimizer_stage_precedes_skillopt_in_process() -> None:
     heading = re.search(r"^### Phase 5: .*$", process, re.MULTILINE)
     assert heading is not None
     title = heading.group(0)
-    assert "context-optimizer" in title
+    assert "context optimizer" in title
     assert "skillopt" in title
-    assert title.index("context-optimizer") < title.index("skillopt")
+    assert title.index("context optimizer") < title.index("skillopt")
 
 
 def test_skill_md_documents_exit_codes_in_a_table_with_one_row_per_script() -> None:

@@ -227,7 +227,9 @@ def main(argv: list[str] | None = None) -> int:
             print("FAIL: One or more passive context files exceed their token budget.")
             print()
             print("Action Required:")
-            print("  1. Compress content using pipe-delimited format (see context-optimizer skill)")
+            print(
+                "  1. Compress content using pipe-delimited format (see the research skill, references/context-optimizer.md)"
+            )
             print("  2. Move detailed content to skills or @-imported references")
             print("  3. Use --budget PATH:TOKENS to adjust if the default is too restrictive")
         else:

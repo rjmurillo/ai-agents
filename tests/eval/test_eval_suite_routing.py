@@ -67,17 +67,18 @@ suite = _load_suite()
 # ---------------------------------------------------------------------------
 
 # The four paths the issue measured as misrouted, plus one representative per
-# supported category. Keep the issue's paths verbatim.
+# supported category. Keep the issue's path shapes; the ADR-131 fold of
+# context-optimizer into research (2026-12-08) moved its paths under research.
 ROUTING_CASES = [
     # Misrouted by the pre-fix table (issue #4882 reproduction).
     ("src/copilot-cli/instructions/canonical-source-mirror.instructions.md", "instructions"),
     ("src/copilot-cli/instructions/lsp-first.instructions.md", "instructions"),
     (
-        "src/copilot-cli/skills/context-optimizer/references/model-context-doctrine.md",
+        "src/copilot-cli/skills/research/references/model-context-doctrine.md",
         "skill_references",
     ),
     (
-        "src/copilot-cli/skills/context-optimizer/references/rule-audit-procedure.md",
+        "src/copilot-cli/skills/research/references/rule-audit-procedure.md",
         "skill_references",
     ),
     # Silently dropped into `other` by the pre-fix table.
@@ -86,7 +87,7 @@ ROUTING_CASES = [
     (".github/instructions/canonical-source-mirror.instructions.md", "instructions"),
     (".github/instructions/lsp-first.instructions.md", "instructions"),
     # Skills.
-    ("src/copilot-cli/skills/context-optimizer/SKILL.md", "skills"),
+    ("src/copilot-cli/skills/research/SKILL.md", "skills"),
     (".claude/skills/analyze/SKILL.md", "skills"),
     (".claude/skills/analyze/references/deep-dive.md", "skill_references"),
     # Agents, which must keep routing as agents.
@@ -168,8 +169,8 @@ NAIVE_AGENT_PREFIXES = (
 
 MISROUTED_BY_NAIVE_PREFIX = [
     "src/copilot-cli/instructions/canonical-source-mirror.instructions.md",
-    "src/copilot-cli/skills/context-optimizer/references/model-context-doctrine.md",
-    "src/copilot-cli/skills/context-optimizer/SKILL.md",
+    "src/copilot-cli/skills/research/references/model-context-doctrine.md",
+    "src/copilot-cli/skills/research/SKILL.md",
     "src/claude/security/references/threat-model-template.md",
 ]
 
@@ -350,7 +351,6 @@ def test_negative_control_entrypoints_after_prefixes_recreates_the_shadowing() -
 CONVERTED_COMMAND_SKILLS = [
     "build",
     "checkpoint",
-    "context-hub-setup",
     "plan",
     "push-pr",
     "research",
@@ -1291,13 +1291,13 @@ def test_run_evals_sends_skill_references_to_the_skill_evaluator(
     classified = suite.classify_changes(
         [
             ".claude/skills/analyze/SKILL.md",
-            "src/copilot-cli/skills/context-optimizer/references/model-context-doctrine.md",
+            "src/copilot-cli/skills/research/references/model-context-doctrine.md",
         ]
     )
     suite._run_evals(classified, _Args("all"))
     assert seen["skills"] == [
         ".claude/skills/analyze/SKILL.md",
-        "src/copilot-cli/skills/context-optimizer/references/model-context-doctrine.md",
+        "src/copilot-cli/skills/research/references/model-context-doctrine.md",
     ]
     assert "agents" not in seen
 

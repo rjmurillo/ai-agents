@@ -120,7 +120,7 @@ def test_skill_md_documents_every_verdict_and_boundary() -> None:
     text = _skill_md()
     for verdict in VERDICTS:
         assert verdict in text
-    for term in ("ACCEPTED_NOT_DEPLOYED", "skillforge", "context-optimizer", "py -3"):
+    for term in ("ACCEPTED_NOT_DEPLOYED", "skillforge", "context optimizer", "py -3"):
         assert term in text
     assert "~/Documents" not in text
     assert "SOUL.md" not in text

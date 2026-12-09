@@ -1,7 +1,7 @@
 ---
 name: skillforge
 version: 4.1.0
-description: "Route/create/improve skills. Do NOT use: context placement/compression/optimization/indexing/audits (use context-optimizer), eval; use skillopt, mine; use skill-bootstrap, finished work; use skillify."
+description: "Route/create/improve skills. Do NOT use: context placement/compression/optimization/indexing/audits (use research), eval; use skillopt, mine; use skill-bootstrap, finished work; use skillify."
 license: MIT
 user-invocable: true
 allowed-tools:
@@ -247,7 +247,7 @@ native tool rules. Create the directory structure, then draft `SKILL.md`.
 ### Placement Check
 
 For a new skill or an edit that adds or moves standing knowledge, run
-`context-optimizer` placement analysis on the whole `SKILL.md` draft before
+the `research` skill's context optimizer placement analysis on the whole `SKILL.md` draft before
 moving detail to `references/`. Weigh planned or existing script actions,
 then follow a Passive Context or Hybrid result. Mechanics-only edits
 (scripts, tests, wording) skip the check.
@@ -329,7 +329,7 @@ Read [references/scripts-and-validation.md](references/scripts-and-validation.md
 | Invalid frontmatter | Cannot package | Use allowed properties only |
 | Restating pre-trained knowledge | The model already knows SOLID, Clean Code, and the refactoring catalog. Restating it adds tokens and buys no behavior change. | Write only what the model cannot know: repo gotchas, local conventions, post-cutoff APIs |
 | Body loaded when the description would do | The description is always visible; the body is not. If the body only elaborates the description, it is never the reason the skill worked. | Put the decision rule in the description, the depth in `references/` |
-| Adding to always-on context | Passive context is billed on every request, whether or not the task needs it | Use progressive disclosure by default. Read `../context-optimizer/references/model-context-doctrine.md` and `../context-optimizer/references/rule-audit-procedure.md` before proposing always-on text. |
+| Adding to always-on context | Passive context is billed on every request, whether or not the task needs it | Use progressive disclosure by default. Read the `research` skill's `references/model-context-doctrine.md` and `references/rule-audit-procedure.md` before proposing always-on text. |
 | Negative rule pileup | Long "never do X" lists cause overconstraint; the model optimizes for the prohibitions over the task | State the goal and the one costly failure to avoid; keep hard rules for genuinely expensive mistakes |
 
 ---

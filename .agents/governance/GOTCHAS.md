@@ -75,11 +75,11 @@ Directory scanning is supported, but only through the flag:
 ```
 # works: 4 files scanned
 uv run --frozen python .claude/skills/review/scripts/taste_lints.py \
-  --rules file-size --directory .claude/skills/context-optimizer/references
+  --rules file-size --directory .claude/skills/research/references
 
 # silent no-op: 0 files scanned, exit 0
 uv run --frozen python .claude/skills/review/scripts/taste_lints.py \
-  --rules file-size .claude/skills/context-optimizer/references
+  --rules file-size .claude/skills/research/references
 ```
 
 Also available: `--git-staged` and `--diff-scope BASE_BRANCH`. Explicit file
@@ -546,7 +546,7 @@ entries, and `git rev-list --count HEAD..origin/main` for staleness.
 ## Eval harness
 
 These matter only when running `scripts/eval/`. Full detail lives in
-`.claude/skills/context-optimizer/references/rule-audit-procedure.md`.
+`.claude/skills/research/references/rule-audit-procedure.md`.
 
 - Run without an API key using `EVAL_PROVIDER=copilot-cli`. The provider must
   run in an empty working directory, because the Copilot CLI loads `AGENTS.md`,
@@ -972,7 +972,7 @@ uv run --frozen python -m pytest tests/validation/test_always_on_corpus_claims.p
 When it fails, update the source of every membership statement the test
 reads:
 
-- the table in `.claude/skills/context-optimizer/references/model-context-doctrine.md`;
+- the table in `.claude/skills/research/references/model-context-doctrine.md`;
 - the membership table in `templates/rules/canonical-source-mirror.md`;
 - `.serena/memories/architecture/always-on-membership-lives-in-the-mirror.md`;
 - the loading sentence in `templates/skills/software-engineering-library.SKILL.md.tmpl`

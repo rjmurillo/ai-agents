@@ -36,7 +36,7 @@ A pointer to one of these sub-skills, then the sub-skill's result:
 | Add or verify citations, score confidence | [Citations and confidence](#citations-and-confidence) (`memory-enhancement.md`) |
 | Mark in-file content obsolete, run the supersession sweep | [In-file supersession](#in-file-supersession) (`curating-memories.md`) |
 | Build an evidence-based report across memory systems | [Documentary reports](#documentary-reports) (`memory-documentary.md`) |
-| Gather deep multi-source context | [`context-gather`](context-gather.md) |
+| Gather deep multi-source context | the context gather in [`research`](research.md) |
 
 Episode extraction writes JSON files to `.project-toolkit/memory/episodes/`.
 

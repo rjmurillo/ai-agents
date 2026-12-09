@@ -222,7 +222,7 @@
   },
   {
    "kind": "path_exists",
-   "path": "src/claude/skills/context-optimizer/scripts/distill_artifact.py",
+   "path": "src/claude/skills/research/scripts/distill_artifact.py",
    "id": "R40"
   },
   {

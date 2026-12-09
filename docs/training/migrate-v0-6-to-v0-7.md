@@ -79,7 +79,7 @@ If `Version` is an older SHA, `main` has moved since your update. Run the two up
 | `pr-quality/roadmap` | `run the pre-push quality gate, roadmap axis only` |
 | `build` | `build` (unchanged) |
 | `checkpoint` | `checkpoint` (unchanged) |
-| `context-hub-setup` | `context-hub-setup` (unchanged) |
+| `context-hub-setup` | `research` (`context-hub-setup` has since folded into it: a prompt that says `set up context hub` matches this skill by its description, and the procedure is in `references/context-hub-setup.md`). The `/project-toolkit:context-hub-setup` slash form is gone |
 | `plan` | `plan` (unchanged) |
 | `pr-autofix` | `pr-babysit` (`pr-autofix` has since folded into it: a prompt that says `pr-autofix` or `monitor open prs` matches this skill by its description). The `/project-toolkit:pr-autofix` slash form is gone: call `/project-toolkit:pr-babysit pr-autofix`. `pr-babysit` declares no tool grant, so session permissions decide each tool |
 | `pr-review` | `pr-comment-responder` (`pr-review` has since folded into it, and the `/pr-review` slash command is gone: a prompt that says `/pr-review 1234` matches this skill by its description) |

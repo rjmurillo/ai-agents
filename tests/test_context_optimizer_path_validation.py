@@ -17,13 +17,7 @@ import pytest
 
 sys.path.insert(
     0,
-    str(
-        Path(__file__).resolve().parent.parent
-        / ".claude"
-        / "skills"
-        / "context-optimizer"
-        / "scripts"
-    ),
+    str(Path(__file__).resolve().parent.parent / ".claude" / "skills" / "research" / "scripts"),
 )
 from path_validation import get_repo_root, validate_path_within_repo
 
@@ -67,7 +61,7 @@ class TestValidatePathWithinRepo:
     def test_valid_nested_path(self, repo_root: Path) -> None:
         """Nested relative path within repo is accepted."""
         result = validate_path_within_repo(
-            Path(".claude/skills/context-optimizer/SKILL.md"), repo_root=repo_root
+            Path(".claude/skills/research/SKILL.md"), repo_root=repo_root
         )
         assert result.is_relative_to(repo_root)
 
