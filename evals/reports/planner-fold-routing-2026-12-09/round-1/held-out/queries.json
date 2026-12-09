@@ -1,0 +1,38 @@
+[
+ {
+  "id": "plan:held-planner-continue",
+  "skill": "plan",
+  "kind": "paraphrase",
+  "query": "Pick up the plan file at plans/onboarding.md where the last session stopped and carry on with the next milestone."
+ },
+ {
+  "id": "plan:held-planner-draft",
+  "skill": "plan",
+  "kind": "close",
+  "query": "Draft a plan file for the rate limiter with the step-by-step planner, then send it through plan review."
+ },
+ {
+  "id": "plan:held-interview-question",
+  "skill": "plan",
+  "kind": "paraphrase",
+  "query": "Question me about the requirements for the CSV export until nothing is ambiguous; propose an answer for each question."
+ },
+ {
+  "id": "plan:held-interview-gaps",
+  "skill": "plan",
+  "kind": "close",
+  "query": "This design doc for SSO is written already; find the ambiguous terms and ask me about each one, anchored to its section."
+ },
+ {
+  "id": "plan:held-exec-close",
+  "skill": "plan",
+  "kind": "paraphrase",
+  "query": "The logging cleanup is shipped; move its execution plan to completed and record the final decisions."
+ },
+ {
+  "id": "plan:held-exec-log",
+  "skill": "plan",
+  "kind": "close",
+  "query": "Add a decision log entry to the active execution plan: we chose Postgres over SQLite."
+ }
+]

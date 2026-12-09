@@ -384,15 +384,15 @@ Opens dashboard showing:
 <details>
 <summary><strong>Deep Dive: Integration with Other Skills</strong></summary>
 
-### With planner
+### With plan
 
 ```bash
 # Identify refactoring targets
 python3 scripts/assess.py --target src/ --format json | \
   jq '.files | sort_by(.overall) | .[0:5]' > low-quality-files.json
 
-# Feed to planner
-planner --input low-quality-files.json --goal "Refactor lowest quality files"
+# Feed to the plan skill: pass low-quality-files.json as the input
+# and "Refactor lowest quality files" as the goal
 ```
 
 ### With adr-review
