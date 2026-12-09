@@ -186,10 +186,22 @@ def test_build_gate_requires_the_owner_skill() -> None:
         )
 
 
+# Hermes ships `test` in the delivery pack and `technical-writing` in quality.
+_SCANNER_ROOTS = [
+    *_RENDERED_ROOTS[:-1],
+    _ROOT / "src" / "hermes" / "project-toolkit-delivery" / "skills",
+]
+
+
+@pytest.mark.parametrize("root", _SCANNER_ROOTS, ids=lambda p: str(p.relative_to(_ROOT)))
+@pytest.mark.parametrize("name", _SCANNER_FILES)
+def test_scanner_ships_with_test(root: Path, name: str) -> None:
+    _verify((root / _SCANNER_OWNER / "scripts" / name).is_file(), f"{name} missing from test")
+
+
 @pytest.mark.parametrize("root", _RENDERED_ROOTS, ids=lambda p: str(p.relative_to(_ROOT)))
 @pytest.mark.parametrize("name", _SCANNER_FILES)
-def test_scanner_ships_with_test_not_technical_writing(root: Path, name: str) -> None:
-    _verify((root / _SCANNER_OWNER / "scripts" / name).is_file(), f"{name} missing from test")
+def test_scanner_does_not_ship_with_technical_writing(root: Path, name: str) -> None:
     _verify(
         not (root / _OWNER / "scripts" / name).exists(),
         f"{name} still ships in technical-writing",

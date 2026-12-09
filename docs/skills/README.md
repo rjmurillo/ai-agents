@@ -37,7 +37,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`autoplan`](autoplan.md) | match | Route any request to the right skill or agent chain |
 | [`build`](build.md) | `/build` | Implement a planned change in thin, test-first slices |
-| [`plan`](plan.md) | `/plan` | Break a spec into milestones, tasks, and a risk register |
+| [`plan`](plan.md) | `/plan` | Break a spec into milestones and tasks; run a plan file; get grilled on requirements; keep execution plans |
 | [`push-pr`](push-pr.md) | `/push-pr` | Commit, push, and open a pull request from the real diff |
 | [`review`](review.md) | `/review` | Review a branch before merge, across risk-selected axes |
 | [`ship`](ship.md) | `/ship` | Run four pre-flight checks, then open the pull request |
@@ -124,12 +124,9 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`business-strategy`](business-strategy.md) | `/business-strategy` | Match a founder problem to the right business framework |
 | [`buy-vs-build-framework`](buy-vs-build-framework.md) | match | Decide whether to build, buy, partner, or wait |
 | [`decision-critic`](decision-critic.md) | match | Stress-test the reasoning behind one decision |
-| [`execution-plans`](execution-plans.md) | match | Keep a versioned plan with progress and a decision log |
 | [`llm-council`](llm-council.md) | `/llm-council` | Ask several models one hard question and get a ranked verdict |
 | [`panning-for-gold`](panning-for-gold.md) | match | Sort a transcript or brain dump into threads worth keeping |
-| [`planner`](planner.md) | match | Draft and run a plan one numbered step at a time |
 | [`pre-mortem`](pre-mortem.md) | match | Imagine the project failed and list the risks that caused it |
-| [`requirements-interview`](requirements-interview.md) | `/requirements-interview` | Get grilled on a design until the requirements are testable |
 | [`sync`](sync.md) | `/sync` | Find specs that point at code that changed or no longer exists |
 | [`work-operating-model`](work-operating-model.md) | match | Interview a team about how it really works |
 

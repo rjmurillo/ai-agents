@@ -124,7 +124,7 @@ uv run python .claude/skills/spec/scripts/validate_spec_frontmatter.py specs/REQ
 
 The redaction step is blocking: if it fails, do not write. The validator is blocking too: Step 6 does not report completion until it exits 0.
 
-**Chaining.** The skill calls [`requirements-interview`](requirements-interview.md), [`threat-modeling`](threat-modeling.md), [`slo-designer`](slo-designer.md), the Cynefin classification in [`autoplan`](autoplan.md), and [`pre-mortem`](pre-mortem.md) at named steps. It calls [`adr-generator`](adr-generator.md) at Tier 4 and 5, and [`work-operating-model`](work-operating-model.md) at Tier 5. Run [`plan`](plan.md) next.
+**Chaining.** The skill calls the requirements interview mode of [`plan`](plan.md), [`threat-modeling`](threat-modeling.md), [`slo-designer`](slo-designer.md), the Cynefin classification in [`autoplan`](autoplan.md), and [`pre-mortem`](pre-mortem.md) at named steps. It calls [`adr-generator`](adr-generator.md) at Tier 4 and 5, and [`work-operating-model`](work-operating-model.md) at Tier 5. Run [`plan`](plan.md) next.
 
 ## Where it runs
 

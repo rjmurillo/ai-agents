@@ -82,13 +82,12 @@ def test_every_shipped_skill_is_packed_or_excluded(real_config: cfg.HermesConfig
     assert checks.check_assignment(shipped, real_config) == []
 
 
-def test_the_seven_guard_dangerous_skills_are_excluded(real_config: cfg.HermesConfig) -> None:
+def test_the_six_guard_dangerous_skills_are_excluded(real_config: cfg.HermesConfig) -> None:
     dangerous = {
         "adr-review",
         "cva-analysis",
         "memory-maintenance",
         "memory-search",
-        "planner",
         "security-scan",
         "stuck-detection",
     }

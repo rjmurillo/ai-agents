@@ -79,7 +79,6 @@ src/claude/skills/memory/scripts/migrate_causal_version.py: ARG001 events in _ap
 src/claude/skills/memory/scripts/test_memory_size.py: ARG001 verbose in format_result
 src/claude/skills/merge-resolver/scripts/resolve_pr_conflicts.py: ARG001 owner in resolve_pr_conflicts
 src/claude/skills/merge-resolver/scripts/resolve_pr_conflicts.py: ARG001 repo in resolve_pr_conflicts
-src/claude/skills/requirements-interview/scripts/audit_check.py: ARG001 answers in _finish
 src/claude/skills/retrospective/scripts/run_retrospective.py: ARG001 project_dir in _require_fill_path
 src/claude/skills/review/scripts/taste_lints.py: ARG001 cwd in _git_root_for_cwd
 src/claude/skills/skillforge/assets/templates/script-template.py: ARG001 options in process

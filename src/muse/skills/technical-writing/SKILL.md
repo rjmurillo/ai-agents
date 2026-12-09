@@ -64,7 +64,9 @@ Read the procedure before you run its scripts: it gives usage and exit codes.
 | Endpoint API guide with executed examples, `document this API` | [api-doc-authoring.md](references/api-doc-authoring.md) |
 | AI-vernacular check of your own prose, `prose self-check` | [prose-self-check.md](references/prose-self-check.md) |
 | Broken code fence closings, `fix markdown fences` | [fix-markdown-fences.md](references/fix-markdown-fences.md) |
-| README, ARCHITECTURE, API, and CODE_COMMENTS scaffolds | [codebase-documenter.md](references/codebase-documenter.md) |
+| New README, ARCHITECTURE, API, and CODE_COMMENTS scaffolds | [codebase-documenter.md](references/codebase-documenter.md) |
+
+Edits to an existing README are a docs page edit that the general Process covers.
 
 Scripts: `api_examples.py`, `doc_examples.py`, `prose_lint.py`, `docs_style.py`,
 `burstiness.py`, `fix_fences.py`, `fence_write_guard.py`. The doc-accuracy
