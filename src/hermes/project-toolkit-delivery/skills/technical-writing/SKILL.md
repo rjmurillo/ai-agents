@@ -1,7 +1,7 @@
 ---
 name: technical-writing
 version: 1.0.0
-description: "Write, edit, or audit docs in one stylebook. Use for Hemingway passes, \"document this API\", docs vs code accuracy, README scaffolds, AI-prose self-check, or broken markdown fences."
+description: "Write, edit, or audit docs in one stylebook. Use for Hemingway passes, \"document this API\", stale-doc checks against code, README scaffolds, AI-prose self-check, or broken markdown fences."
 license: MIT
 user-invocable: true
 ---
