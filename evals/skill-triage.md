@@ -6,7 +6,7 @@ Per-skill classification for the skills under `.claude/skills/`. Decides which s
 
 This triage covers every `.claude/skills/<name>/SKILL.md` present on `feat/evals-skill-coverage` at 2026-05-26. It extends the prior 15-skill triage (`.serena/memories/skills/triage-eval-2026-05-09.md`) to full skill coverage.
 
-A retired skill has its classification row removed, so the counts below track the surviving classification rather than the 2026-05-26 tree. Six rows have gone this way: `guard-maturity` (#5156), `encode-repo-serena` and `serena-code-architecture` (#5624), `book-to-skill` (#5946), and `exploring-knowledge-graph` and the retired memory-backend skill (#5574).
+A retired skill has its classification row removed, so the counts below track the surviving classification rather than the 2026-05-26 tree. Rows that have gone this way include `guard-maturity` (#5156), `encode-repo-serena` and `serena-code-architecture` (#5624), `book-to-skill` (#5946), `exploring-knowledge-graph` and the retired memory-backend skill (#5574), `world-model-diagnostic` (#8012), `metrics` (#8076), and `github-url-intercept` (#8077).
 
 ## Two eval systems
 
@@ -27,8 +27,8 @@ A skill can carry both kinds of eval. Adding an `evals/<skill>-spike/` does not 
 |---|---|---|
 | Already covered | 10 | No new artifact. Cross-referenced below. |
 | Eval-worthy (deferred) | 30 | Original plan was to scaffold per-skill spikes; reverted (see baseline-report.md). Real fixture authoring will happen one spike at a time. |
-| Utility-skip | 15 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
-| **Total** | **55** | |
+| Utility-skip | 14 | No scaffold. Mechanical or deterministic skill; agent-vs-baseline shape is wrong. |
+| **Total** | **54** | |
 
 ### Decision rule
 
@@ -92,7 +92,7 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | using-serena-symbols | Guidance for symbol analysis. Output adherence is the eval target. |
 | work-operating-model | Five-layer interview eliciting team operating model. Elicitation depth is judgment. |
 
-## Utility-skip (15, no scaffold)
+## Utility-skip (14, no scaffold)
 
 Mechanical or deterministic skills. Agent-vs-baseline does not measure their correctness. Unit tests under `.claude/skills/<name>/tests/` are the right verification surface.
 
@@ -102,8 +102,7 @@ Mechanical or deterministic skills. Agent-vs-baseline does not measure their cor
 | fix-markdown-fences | Regex repair of malformed fences. |
 | git-advanced-workflows | Guidance document (passive context territory). |
 | github | Wrapper around `gh` operations. |
-| metrics | Collects from git history. |
-| observability | Queries JSONL event logs. |
+| observability | Queries JSONL event logs and collects agent metrics from git history. |
 | pipeline-validator | Discovers/triggers/monitors ADO pipelines. |
 | security-detection | File-path classification. |
 | security-scan | Regex scan for CWE-78. |

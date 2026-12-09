@@ -27,7 +27,6 @@ _OUT = Path("/nonexistent/skills")
 _KEYS = frozenset({"model", "model-rationale"})
 _PINNED_SKILLS = {
     "fix-markdown-fences",
-    "metrics",
     "observability",
     "steering-matcher",
     "stuck-detection",
