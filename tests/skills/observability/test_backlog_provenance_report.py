@@ -13,14 +13,14 @@ import pytest
 TESTS_SKILLS_DIR = str(Path(__file__).resolve().parents[1])
 if TESTS_SKILLS_DIR not in sys.path:
     sys.path.insert(0, TESTS_SKILLS_DIR)
-TESTS_METRICS_DIR = str(Path(__file__).resolve().parent)
-if TESTS_METRICS_DIR not in sys.path:
-    sys.path.insert(0, TESTS_METRICS_DIR)
+TESTS_DIR = str(Path(__file__).resolve().parent)
+if TESTS_DIR not in sys.path:
+    sys.path.insert(0, TESTS_DIR)
 
 from backlog_test_helpers import ENDPOINT, NOW, record
 from claude_skills_import import import_skill_script
 
-rep = import_skill_script(".claude/skills/metrics/backlog_provenance_report.py")
+rep = import_skill_script(".claude/skills/observability/scripts/backlog_provenance_report.py")
 
 
 def issue(number, at, login="owner", title="t", labels=()):

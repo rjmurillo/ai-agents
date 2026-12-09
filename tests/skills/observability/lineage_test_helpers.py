@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-SKILL_DIR = PROJECT_ROOT / ".claude" / "skills" / "metrics"
+SKILL_DIR = PROJECT_ROOT / ".claude" / "skills" / "observability" / "scripts"
 if str(SKILL_DIR) not in sys.path:
     sys.path.insert(0, str(SKILL_DIR))
 

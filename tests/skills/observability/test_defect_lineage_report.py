@@ -9,9 +9,11 @@ from pathlib import Path
 
 import pytest
 
-TESTS_METRICS_DIR = str(Path(__file__).resolve().parent)
-SKILL_METRICS_DIR = str(Path(__file__).resolve().parents[3] / ".claude" / "skills" / "metrics")
-for _entry in (TESTS_METRICS_DIR, SKILL_METRICS_DIR):
+TESTS_DIR = str(Path(__file__).resolve().parent)
+SKILL_SCRIPTS_DIR = str(
+    Path(__file__).resolve().parents[3] / ".claude" / "skills" / "observability" / "scripts"
+)
+for _entry in (TESTS_DIR, SKILL_SCRIPTS_DIR):
     if _entry not in sys.path:
         sys.path.insert(0, _entry)
 

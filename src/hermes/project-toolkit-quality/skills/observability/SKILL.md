@@ -1,7 +1,7 @@
 ---
 name: observability
 version: 1.0.0
-description: Use when you say `query agent logs`, `find slow tool calls`, `show agent errors`, or `what to log`. Query and analyze agent JSONL event logs for debugging, performance analysis, and decision tracing.
+description: Query agent JSONL event logs and collect agent usage metrics from git history. Use for `query agent logs`, `find slow tool calls`, `show agent errors`, or `collect agent metrics`.
 license: Apache-2.0
 ---
 
@@ -23,6 +23,8 @@ license: Apache-2.0
 
 Query structured JSONL event logs to understand agent behavior, debug failures, and analyze performance.
 
+**Agent usage metrics.** To measure agent adoption from git history (invocation rate, coverage, infrastructure review, usage distribution), backlog provenance, or defect lineage, read [references/metrics.md](references/metrics.md) and run its scripts: `scripts/collect_metrics.py`, `scripts/backlog_provenance.py`, `scripts/defect_lineage.py`. ADR-131 folded the former metrics skill into this one.
+
 ## Triggers
 
 | Trigger Phrase | Operation |
@@ -30,8 +32,8 @@ Query structured JSONL event logs to understand agent behavior, debug failures, 
 | `query agent logs` | Run query_logs.py with filters |
 | `find slow tool calls` | Run with --slow threshold |
 | `show agent errors` | Run with --errors-only |
-| `summarize session performance` | Run with --output summary-sessions |
-| `analyze tool usage` | Run with --output summary-tools |
+| `summarize session performance` | Run with --output summary-sessions, or summary-tools for tool usage |
+| `collect agent metrics` | Run scripts/collect_metrics.py with an explicit --since window (see references/metrics.md) |
 
 ## When to Use
 
@@ -161,9 +163,10 @@ Domain knowledge for observability analysis:
 | [event-logging-contract.md](references/event-logging-contract.md) | Canonical contract for which operational events code emits and omits: decision test, MUST and MUST NOT tables, log vs metric vs trace, worked example |
 | [three-pillars-reference.md](references/three-pillars-reference.md) | Logs, metrics, traces definitions, correlation matrix, OpenTelemetry |
 | [prometheus-recording-rules.md](references/prometheus-recording-rules.md) | Recording rule patterns, CPU throttling, disk I/O, PSI, TCP metrics |
+| [metrics.md](references/metrics.md) | Agent usage metrics from git history, backlog provenance, defect lineage: scripts, exit codes, detection patterns |
 | [otel-migration-reference.md](references/otel-migration-reference.md) | IFx to OTel migration phases, instrumentation best practices, standard metrics |
 
 ## Related Documents
 
 - [Event Schema](schema.json)
-- [Agent Metrics Skill](../metrics/SKILL.md)
+- [Agent Metrics](references/metrics.md)

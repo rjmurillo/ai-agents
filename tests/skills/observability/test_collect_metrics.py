@@ -17,7 +17,7 @@ if TESTS_SKILLS_DIR not in sys.path:
 
 from claude_skills_import import import_skill_script
 
-mod = import_skill_script(".claude/skills/metrics/collect_metrics.py")
+mod = import_skill_script(".claude/skills/observability/scripts/collect_metrics.py")
 find_agents_in_text = mod.find_agents_in_text
 get_commits_since = mod.get_commits_since
 get_commit_files = mod.get_commit_files
