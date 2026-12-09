@@ -1,7 +1,7 @@
 ---
 name: retrospective
 version: 0.1.0
-description: "Run a retrospective (root causes, atomicity), capture a lesson after a correction or praise (\"no\", \"wrong\", \"perfect\"), or write a checkpoint for `checkpoint this` or `save a recovery point`."
+description: "Extract confidence-rated lessons after a correction or praise (\"no\", \"wrong\", \"perfect\"), save a redacted snapshot of decisions and next steps (`checkpoint this`), or run a full retrospective."
 license: Apache-2.0
 metadata:
   domains: [retrospective, learning-extraction, root-cause-analysis, continuous-improvement]

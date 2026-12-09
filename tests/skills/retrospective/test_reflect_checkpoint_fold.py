@@ -39,9 +39,9 @@ _PARENT = _ROOT / "src" / "claude" / "skills" / "retrospective"
 _REFS = _PARENT / "references"
 _TEMPLATE = _ROOT / "templates" / "skills" / "retrospective.SKILL.md.tmpl"
 _DESCRIPTION = (
-    "Run a retrospective (root causes, atomicity), capture a lesson after a correction "
-    'or praise ("no", "wrong", "perfect"), or write a checkpoint for `checkpoint this` '
-    "or `save a recovery point`."
+    "Extract confidence-rated lessons after a correction or praise "
+    '("no", "wrong", "perfect"), save a redacted snapshot of decisions and next steps '
+    "(`checkpoint this`), or run a full retrospective."
 )
 _RETIRED = ("reflect", "checkpoint")
 _MOVED = (
