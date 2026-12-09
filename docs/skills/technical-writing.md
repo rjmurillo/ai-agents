@@ -75,7 +75,6 @@ Its depth lives in references under [`references/`](../../src/claude/skills/tech
 | `stylebooks/` | 16 stylebooks, such as `microsoft-writing-style`, `google-developer-docs`, and `w3c-technical-reports` |
 | `prose-patterns.md`, `common-documentation-issues.md`, `cross-referencing.md` | The base checks every draft and audit uses |
 | `testing-your-documentation.md` | Build, link, sample, date and version drift, and fresh-reader checks, and which samples must not run without asking |
-| `audit-mode.md` | The audit findings table and severities, the precedence of style sources, and how to add a site profile or stylebook |
 | `site-profiles/aspire-dev/` | aspire.dev conventions, loaded only when the target is aspire.dev |
 | `provenance.md` | Sources, pinned revisions, changes, and license texts |
 | `doc-accuracy.md`, `diff-scoping.md` | Docs versus code check in six phases, and how `--diff-base` scopes it to a change |
