@@ -43,6 +43,7 @@ from skill_rewrite_case_stats import (
     Record,
     aggregate_stats,
     compare,
+    compare_noise_aware,
     headline_findings,
     unstable,
     whole_corpus,
@@ -62,6 +63,9 @@ MIN_GATED = 8
 MIN_CARRIED = 6
 DEFAULT_RUNS = 3
 SECURITY_RUNS = 5
+# Ceiling on the attested noise floor of an agent receipt (ADR-057 Amendment 2026-12-08 item 4).
+# The measured orchestrator floors were 0.0286 and 0.0438; a larger floor disables the drop test.
+FLOOR_MAX = 0.1
 TRUST_PASS_KEYS = (("floor", "valid"), ("probe", "passed"), ("oracle", "ok"))
 _SHA1 = re.compile(r"^[0-9a-f]{40}$")
 _IDENTITY_KEYS = ("cases_sha256", "split_fingerprint")
@@ -167,6 +171,30 @@ def _trust_findings(receipt: dict[str, Any], where: str) -> list[str]:
         if not (isinstance(block, dict) and block.get(key) is True):
             problems.append(f"{where}: trust.{section}.{key} is not true")
     return problems
+
+
+def _noise_aware(
+    before: dict[str, CaseStats],
+    after: dict[str, CaseStats],
+    required: int,
+    deciding: Pass,
+    report: Callable[[str], None] | None,
+) -> list[str]:
+    """The ADR-057 Amendment 2026-12-08 agent gate, with the floor from the deciding receipt.
+
+    Returns:
+        The blocking reasons; a floor that is not a number in (0, FLOOR_MAX] blocks the pass.
+    """
+    block = deciding.receipt["trust"].get("floor")
+    floor = block.get("floor") if isinstance(block, dict) else None
+    if isinstance(floor, bool) or not isinstance(floor, (int, float)) or not 0 < floor <= FLOOR_MAX:
+        where = f"pass {deciding.name}: trust.floor.floor"
+        return [f"{where} is not a number in (0, {FLOOR_MAX}]: {floor!r}"]
+    result = compare_noise_aware(before, after, required, float(floor))
+    if report:
+        for note in result["notes"]:
+            report(f"note (does not block): {note}")
+    return result["reasons"]
 
 
 def _scoring(expected: Expected) -> dict[str, bool]:
@@ -289,7 +317,10 @@ def verify_passes(
         ]
     required = SECURITY_RUNS if security else DEFAULT_RUNS
     problems += floor_findings(before, required)
-    problems += compare(before, after, required, security)["reasons"]
+    if expected.agent and not security:
+        problems += _noise_aware(before, after, required, d, report)
+    else:
+        problems += compare(before, after, required, security)["reasons"]
     if expected.agent and report:
         log_coverage(
             report, skill, (before, after), fallback=not b.receipt["served_model_verified"]

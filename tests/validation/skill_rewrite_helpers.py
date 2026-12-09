@@ -227,7 +227,7 @@ def pass_receipt(
         "aggregate_sha256": canonical_sha256(agg),
         "gate": {"verdict": "PASS"},
         "trust": {
-            "floor": {"valid": True},
+            "floor": {"valid": True, "floor": 0.1},
             "probe": {"passed": True},
             "oracle": {"ok": True},
         },

@@ -159,3 +159,30 @@ Round 2 revision, 2026-12-01 (after round 2 of `.project-toolkit/critique/ADR-05
 | The owner approved the expanded scope and revised refusal policy on 2026-12-02. | behavior | Owner answers to decisions D1 and D2 in the A2 session. | VERIFIED, user-stated decision. |
 
 The new Decision items specify intended behavior, not current implementation claims.
+
+## Amendment 2026-12-08 (noise-aware agent regression gate)
+
+Rows marked "session" were produced in the A3 session from session evidence outside Git (`~/src/scratch/a3-iso/`); a reviewer cannot re-run it from the repository. Round 1 of `ADR-057-debate-log-8.md` deferred committing the script and aggregates (see that log).
+
+| Claim | Kind | Check | Result |
+|---|---|---|---|
+| Amendment 2026-11-28 item 5 says "The floor binds the keep decision of a hillclimb, not the regression gate." | quote | read `ADR-057-prompt-behavioral-evaluation.md:437` | VERIFIED. The Noise floor row ends with that sentence, now followed by a supersession pointer. |
+| Amendment 2026-11-28 says "A null edit can still be blocked or kept by chance, and no override flag exists." | quote | read `ADR-057-prompt-behavioral-evaluation.md:455` | VERIFIED. |
+| ADR-127 decision 7 item 7 says "Each scenario of either kind must pass every scored run on the after side." Its purpose is at lines 192 to 194. | quote | read `ADR-127-workflow-skills-are-script-drivers.md:192-195` | VERIFIED. |
+| The Noise floor row measures the fraction of scored runs passing the declared deterministic grader set. | quote | read `ADR-057-prompt-behavioral-evaluation.md:437` | VERIFIED. |
+| The stable-base fraction comes from Amendment 2026-09-30. | path | read `ADR-057-prompt-behavioral-evaluation.md:286` heading | VERIFIED. |
+| `required_passes` is at `skill_rewrite_case_stats.py:43`; `compare_noise_aware` at 226; the flip line at 242; the after-runs line at 243; the floor test `drop > floor + EPSILON` at 248. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
+| The old reason text is "after score X is below baseline Y". | quote | read `skill_rewrite_case_stats.py:204` | VERIFIED. |
+| `FLOOR_MAX = 0.1` at `skill_rewrite_receipt.py:68`; the floor check at 190; `floor_findings` at 319; the routing at 320. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
+| The tier check is at `skill_rewrite_cases.py:287` and the merge-base tier override at 291. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
+| The agent tier uses 3 runs and the security tier 5. | behavior | `skill_rewrite_receipt.py:64-65` | VERIFIED. |
+| The only `tier` value in `evals/` is `"security"`. | absence | `grep -rho '"tier": *"[^"]*"' evals/`, 2026-12-08 | VERIFIED. One hit. |
+| Receipt floors are 0.04378634673444751 (`50d3bb4824`) and 0.02857142857142857 (`aa8d78c8d4`). | count | `trust.floor.floor` of the baseline and candidate receipts on local branches `a3-orchestrator-receipts` and `a3-orchestrator-receipts-o3` | VERIFIED in session; the branches are not pushed. |
+| The orchestrator tree has 35 gated cases at both commits. | count | `aggregate_stats` over `read_tree` at each commit | VERIFIED in session. |
+| `compare` failed 12 of 12 ordered same-agent pairs; with verdict-S24 removed, 3 of 6 failed at `aa8d78c8d4` on verdict-S2 and verdict-S19. | count | session script calling `aggregate_stats` and `compare` | VERIFIED in session. |
+| Plug-in replay at 3 runs: shipped 90.2% and 86.6%; r2 98.1% and 97.0%, two-case catch 63.6% and 72.4%; shipped two-case catch 95.0% and 95.7%; probe and forced-zero 100%; `compare` 0.0%. | count | `replay_rules.py`, 4000 trials, seed 7 | VERIFIED in session, 2026-12-08 run. |
+| At 5 runs: shipped 85.1% and 85.2%, two-case catch 99.9%; `compare` 0.0%. | count | `replay_rules.py`, `for n in (3, 5)`, seed 7 | VERIFIED in session, 2026-12-08 run. |
+| Flake block kept blocking: 47.5% and 49.9% at 3 runs. Per-case Jeffreys: 62.1% and 61.4%. | count | `replay_rules.py`, seed 11 block | VERIFIED in session, 2026-12-08 run. |
+| Pooled-class model: fail 13.1% and 12.8% (PASS 86.9% and 87.2%); 270 and 288 stable runs; failures with a flip 95% to 99% across plug-in and pooled-class. | count | `why_fail.py`, 4000 trials, seeds 11 and 13 | VERIFIED in session, 2026-12-08 run. |
+| Fit check: all 6 ordered pairs PASS at `50d3bb4824`; 4 of 6 at `aa8d78c8d4`, with baseline to candidate FAIL on a verdict-S19 flip and rerun to candidate FAIL on verdict-S19 and verdict-S2 flips; 10 of 12 overall. | count | `all_pairs.py` over the stored aggregates | VERIFIED in session, 2026-12-08 run. |
+| Owner decisions D9 = B and D10 = A on 2026-12-08. | behavior | owner answers in the A3 session | VERIFIED, user-stated decision. |

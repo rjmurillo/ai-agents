@@ -219,6 +219,55 @@ def compare(
     }
 
 
+def _mean_rate(stats: dict[str, CaseStats]) -> float:
+    return sum(s.pass_rate for s in stats.values()) / max(1, len(stats))
+
+
+def compare_noise_aware(
+    before: dict[str, CaseStats], after: dict[str, CaseStats], required: int, floor: float
+) -> dict[str, Any]:
+    """The agent regression gate of ADR-057 Amendment 2026-12-08, for the non-security tier.
+
+    `compare` blocks a pair of passes of an unchanged agent on run noise alone. This gate keeps
+    the structural rules and the stable-case flip block, replaces the exact score test with the
+    measured noise floor, and reports, without blocking, the rules that sample noise trips.
+
+    Returns:
+        The verdict, its blocking reasons, the flipped cases, and the report-only notes.
+    """
+    ids = sorted(before)
+    unstable_ids = [c for c in ids if unstable(before[c], required)]
+    stable = [c for c in ids if c not in unstable_ids]
+    # A flip needs a case that passed every baseline run, so a 2-of-3 case cannot flip on noise.
+    regressions = [c for c in stable if before[c].passed and not after[c].passed]
+    insufficient = [c for c in ids if after[c].runs < required]
+    drop = _mean_rate(before) - _mean_rate(after)
+    reasons = []
+    if len(stable) < max(1, -(-len(ids) // 2)):
+        reasons.append(f"only {len(stable)} of {len(ids)} gated cases have a stable baseline")
+    if drop > floor + EPSILON:
+        reasons.append(f"mean pass rate drops {drop:.4f}, above the noise floor {floor:.4f}")
+    reasons += [f"flip pass to fail: {c}" for c in regressions]
+    reasons += [f"scored fewer than {required} after runs: {c}" for c in insufficient]
+    flaky = [
+        c
+        for c in ids
+        if after[c].flaky and after[c].runs > 1 and 1 - after[c].pass_rate > FLAKE_BLOCK
+    ]
+    notes = [f"flake above {FLAKE_BLOCK:.0%}: {c}" for c in flaky]
+    notes += [
+        f"{c} fails or is unstable on the baseline and does not pass every after run"
+        for c in ids
+        if (c in unstable_ids or not before[c].passed) and after[c].passes != after[c].runs
+    ]
+    return {
+        "verdict": "FAIL" if reasons else "PASS",
+        "reasons": reasons,
+        "regressions": regressions,
+        "notes": notes,
+    }
+
+
 def whole_corpus(agg: object, skill: str, tree: CaseTree) -> bool:
     if not isinstance(agg, dict) or _partial(agg) is not False:
         return False

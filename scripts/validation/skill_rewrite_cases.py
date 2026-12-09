@@ -284,4 +284,11 @@ def load_cases(ctx: Context, name: str) -> tuple[CaseTree | None, list[str]]:
     problems = list(head.problems) + freeze_findings(ctx, name)
     base = read_tree(ctx.git, ctx.merge_base, name, root)
     problems += retired_findings(ctx, name, changed_case_ids(base, head))
+    if head.tier not in (None, "security"):
+        problems.append(
+            f'{root}/{name}/{SPLIT_FILE} tier must be "security" or absent: {head.tier!r}'
+        )
+    if base.tier == "security":
+        # A tier drop lands in its own PR; next to a gated change the strict gate still applies.
+        head.tier = "security"
     return head, problems
