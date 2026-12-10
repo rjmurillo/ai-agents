@@ -1,7 +1,7 @@
 ---
 name: retrospective
 version: 0.1.0
-description: "Extract confidence-rated lessons after a correction or praise (\"no\", \"wrong\", \"perfect\"), save a redacted snapshot of decisions and next steps (`checkpoint this`), or run a full retrospective."
+description: "Extract confidence-rated lessons after correction or praise (\"no\", \"wrong\", \"perfect\"), save a redacted decision/next-step snapshot (`checkpoint this`), or run a full retrospective."
 license: Apache-2.0
 metadata:
   domains: [retrospective, learning-extraction, root-cause-analysis, continuous-improvement]

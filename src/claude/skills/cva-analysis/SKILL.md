@@ -1,7 +1,7 @@
 ---
 name: cva-analysis
 version: 1.0.0
-description: "Commonality Variability Analysis: what varies and what stays constant."
+description: "Commonality Variability Analysis: what varies and stays constant."
 license: Apache-2.0
 metadata:
   tier: 3
