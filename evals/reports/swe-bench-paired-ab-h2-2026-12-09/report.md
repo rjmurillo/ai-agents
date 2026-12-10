@@ -54,7 +54,7 @@ medians, as registered. Pass rates are the median of three run rates after
 applying the registered isolation rule within each cohort.
 
 | Cohort | Tasks per run | Base median tokens | Lean median tokens | R | Base pass rate | Lean pass rate | Delta (pp) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Registered Claude | 28 | 75,357.5 | 85,304.5 | 1.1320 | 100.0% | 100.0% | 0.0 |
 | Codex completion | 12 | 215,318 | 183,944.5 | 0.8543 | 83.3% | 83.3% | 0.0 |
 | Pooled observations | 40 | 92,395 | 103,626 | 1.1216 | 95.0% | 95.0% | 0.0 |
