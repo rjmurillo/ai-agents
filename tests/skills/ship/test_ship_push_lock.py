@@ -18,6 +18,7 @@ import pytest
 from tests.skills.ship.ship_helpers import (
     alive,
     assert_dead,
+    default_signal_handlers,
     publish,
     reap,
     remote_has_branch,
@@ -175,41 +176,45 @@ class TestPushLock:
         self, owner, scripts, capsys, tmp_path, sig, cause
     ):
         """Ctrl-C, Ctrl-backslash, SIGTERM, or a hangup must not leave the push running unlocked."""
-        repo, body = owner
-        pid_file = tmp_path / "hook-child.pid"
-        trapped = (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
-        before = [signal.getsignal(each) for each in trapped]
-        script = f"sleep 60 &\necho $! > '{pid_file}'\nkill -{sig.name[3:]} {os.getpid()}\nwait\n"
-        _hook(repo, script)
-        try:
-            code, lines = publish(scripts, capsys, body)
-            assert code == 3, lines
-            assert lines[-1] == (
-                f"STOP: push-interrupted {cause}; check the remote, then rerun publish"
-            ), lines
-            assert_dead(pid_file)
-            _assert_lock_free()
-            assert not remote_has_branch(tmp_path)
-            assert [signal.getsignal(each) for each in trapped] == before
-        finally:
-            reap(pid_file)
+        with default_signal_handlers(sig):
+            repo, body = owner
+            pid_file = tmp_path / "hook-child.pid"
+            trapped = (signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+            before = [signal.getsignal(each) for each in trapped]
+            script = (
+                f"sleep 60 &\necho $! > '{pid_file}'\nkill -{sig.name[3:]} {os.getpid()}\nwait\n"
+            )
+            _hook(repo, script)
+            try:
+                code, lines = publish(scripts, capsys, body)
+                assert code == 3, lines
+                assert lines[-1] == (
+                    f"STOP: push-interrupted {cause}; check the remote, then rerun publish"
+                ), lines
+                assert_dead(pid_file)
+                _assert_lock_free()
+                assert not remote_has_branch(tmp_path)
+                assert [signal.getsignal(each) for each in trapped] == before
+            finally:
+                reap(pid_file)
 
     def test_a_signal_mid_unlocked_push_still_kills_the_hook_tree(
         self, owner, scripts, capsys, monkeypatch, tmp_path
     ):
         """PUSH_LOCK: unavailable is no reason to orphan the push's hooks."""
-        repo, body = owner
-        monkeypatch.delenv("HOME")
-        pid_file = tmp_path / "hook-child.pid"
-        _hook(repo, f"sleep 60 &\necho $! > '{pid_file}'\nkill -TERM {os.getpid()}\nwait\n")
-        try:
-            code, lines = publish(scripts, capsys, body)
-            assert code == 3, lines
-            assert values(lines, "PUSH_LOCK") == ["unavailable"]
-            assert lines[-1].startswith("STOP: push-interrupted signal exit 143"), lines
-            assert_dead(pid_file)
-        finally:
-            reap(pid_file)
+        with default_signal_handlers(signal.SIGTERM):
+            repo, body = owner
+            monkeypatch.delenv("HOME")
+            pid_file = tmp_path / "hook-child.pid"
+            _hook(repo, f"sleep 60 &\necho $! > '{pid_file}'\nkill -TERM {os.getpid()}\nwait\n")
+            try:
+                code, lines = publish(scripts, capsys, body)
+                assert code == 3, lines
+                assert values(lines, "PUSH_LOCK") == ["unavailable"]
+                assert lines[-1].startswith("STOP: push-interrupted signal exit 143"), lines
+                assert_dead(pid_file)
+            finally:
+                reap(pid_file)
 
     def test_an_ignored_hangup_stays_ignored_and_the_push_lands(
         self, owner, scripts, capsys, tmp_path

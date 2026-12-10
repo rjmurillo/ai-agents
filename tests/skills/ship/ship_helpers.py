@@ -11,14 +11,31 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 SCRIPTS = Path(__file__).resolve().parents[3] / "src" / "claude" / "skills" / "ship" / "scripts"
 
 
 _ORDER = ("_ship_common", "ship_detect", "ship_preflight", "ship_pr")
+
+
+@contextlib.contextmanager
+def default_signal_handlers(*signums: int) -> Generator[None, None, None]:
+    """Enable the signals a test sends, even when its runner inherited SIG_IGN."""
+    previous = {}
+    try:
+        for signum in signums:
+            handler = signal.default_int_handler if signum == signal.SIGINT else signal.SIG_DFL
+            previous[signum] = signal.signal(signum, handler)
+        yield
+    finally:
+        for signum, previous_handler in previous.items():
+            signal.signal(signum, previous_handler)
 
 
 def load_scripts():
