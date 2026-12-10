@@ -86,7 +86,7 @@ Each Disposition other than keep MUST have items 1 and 2, and item 5 when it app
    - The report gives results at the host default cap and at a lifted cap (criterion 6). At each cap it splits the correct rate by skills shown with a description and skills shown by name only (REQ-5, #7801). It records models, query count, cap setting, token totals, and wall time (criterion 10).
    - The report has a Copilot CLI arm, or states why that arm cannot run (REQ-7).
    - An owner decision may record the split or the Copilot CLI arm as debt instead. The Disposition row then names the debt.
-   - The spec leaves the admitting margin to the owner at plan registration (open question 4), so the owner registers it. The owner registered it on 2026-12-05 (owner decision D5, after the `world-model-diagnostic` result was known) as 1 query run in 12 (about 10%). The count is the rule. The margin applies to the `world-model-diagnostic` merge-into: the after arm is no more than 1 run below the baseline arm in the pooled queries aimed at the removed skill, across models and caps. No other Disposition uses it until the owner registers it for that Disposition.
+   - The spec leaves the admitting margin to the owner at plan registration (open question 4), so the owner registers it. The owner registered it on 2026-12-05 (owner decision D5, after the `world-model-diagnostic` result was known) as 1 query run in 12. The count is the rule. The margin applies to the `world-model-diagnostic` merge-into: the after arm is no more than 1 run below the baseline arm in the pooled queries aimed at the removed skill, across models and caps. No other Disposition uses it until the owner registers it for that Disposition.
 
 A merge-into or retire MUST also have items 3 and 4. A move-to-pack MUST have item 4 and the move-to-pack rule below:
 
@@ -240,7 +240,7 @@ Owner decision of 2026-12-04 (rjmurillo): keep `windows-image-updater` and `pipe
 
 Owner decision D5 of 2026-12-05 (a later decision brief than D1 to D4 of 2026-12-01, not readable from the repository) changed Decision 2 item 2 and the `world-model-diagnostic` CutList row.
 
-1. The margin is registered as 1 query run in 12 (about 10%), scoped as Decision 2 item 2 states.
+1. Decision 2 item 2 states the registered margin and its scope.
 2. The `world-model-diagnostic` row is Admitted. The pooled held-out result of 11 of 12 against 12 of 12 sits on the limit. Sonnet at 80000 scored 2 of 3 on the held-out queries.
 3. The Copilot CLI arm (REQ-7) and the shown-versus-name-only split (REQ-5) are recorded debt for this fold. Owner: the repository owner. Trigger: none set. This debt sits outside the Decision 4 debt and its trigger, which name the 12 folded skills at `5523943d45`.
 
