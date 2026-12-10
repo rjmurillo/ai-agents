@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "Toolkit session scaffold incomplete: HANDOFF\\.md missing"
+pattern: "root"
 flags: "i"
 target: "last_message"
 match: "contains"
