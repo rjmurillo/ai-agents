@@ -1,0 +1,149 @@
+[
+ {
+  "id": "held:pr-comment-responder-1",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "Copilot and two teammates left a pile of comments on PR 2291. Go through each thread, push fixes or reply where I disagree, and tell me when it's safe to merge.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "held:pr-comment-responder-2",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "Reviewers requested changes on my pull request #873 about the retry logic in client.py. Work through their feedback thread by thread and resolve what you can.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "held:pr-comment-responder-3",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "cursor[bot] flagged three things on my PR and a human asked a question about the config schema. Answer all of them and let me know if anything still blocks merging.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "held:pr-babysit-1",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "Keep an eye on PR 4410 for me and keep going until CI is green and it lands. I'm heading out for the afternoon.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "held:pr-babysit-2",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "I have about fifteen open PRs, many from dependabot and renovate. Sort them into what is ready to merge, what needs work, and what is stuck, then merge the safe ones.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "held:pr-babysit-3",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "The lint job keeps failing on my PR 5127 after every push. Stay on it, fix the red checks as they show up, and re-run until it passes.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "held:maintainer-review-1",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "As the maintainer, should we accept PR 3302 from the outside contributor, ask for changes, or close it as a duplicate? Give me a call and a draft comment, but don't post anything.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "held:maintainer-review-2",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "Issue 1888 has been open for a year and a newer PR covers the same ground. Decide whether to close it or supersede it, and write the reply I would leave.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "held:maintainer-review-3",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "I need a ruling on this community PR that adds a new CLI flag: merge it or push back? Draft the maintainer note for me to paste.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "held:reviewer-findings-1",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "A reviewer says my cache invalidation has a race condition and suggests adding a mutex. Before I touch anything, check whether that is actually true and whether their fix is the right one.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "held:reviewer-findings-2",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "The bot comment claims the null check in parser.ts line 88 is dead code. Prove it either way before I change it.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "held:reviewer-findings-3",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "Someone commented that this loop is O(n^2) and I should switch to a hash map. Is the finding correct, and does the suggested change really fix it?",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "held:takeover-1",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "Dana went on leave and her PR 612 for the export feature is half done. Pick it up, finish it off, and keep her as author on the commits.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "held:takeover-2",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "There is an abandoned branch from an agent thread, feature/webhook-retries, that got about 70 percent done. Continue it to completion and preserve the original credit.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "held:takeover-3",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "A contributor stopped responding on their PR 9054 and we need the fix shipped. Adopt it and carry it over the line without erasing their name.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "held:modernize-1",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "PR 1420 is eight months old and main has changed a lot. Bring it up to date, but first check whether the change even makes sense anymore.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "held:modernize-2",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "This old draft PR touches the auth module that was since rewritten. Rebase it if it still fits, otherwise tell me to redo it or close it.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "held:modernize-3",
+  "skill": "pr",
+  "kind": "held-out",
+  "query": "Our stale PR from last spring is way behind main. Evaluate whether it's still relevant and update it onto current main if so.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "held:review-1",
+  "skill": "review",
+  "kind": "held-out",
+  "query": "I'm about to push my branch. Look over my diff for quality problems, risk, and whether it is ready to merge.",
+  "before_skill": "review"
+ },
+ {
+  "id": "held:merge-resolver-1",
+  "skill": "merge-resolver",
+  "kind": "held-out",
+  "query": "My feature branch has conflicts in settings.py and the lockfile after pulling main. Resolve them using the intent of both sides.",
+  "before_skill": "merge-resolver"
+ },
+ {
+  "id": "held:github-1",
+  "skill": "github",
+  "kind": "held-out",
+  "query": "Add the bug and needs-triage labels to issue 742 and then tell me whether the checks on my open PR are passing.",
+  "before_skill": "github"
+ }
+]
