@@ -155,6 +155,24 @@ percentage points under the range rule (registration, Detectable effect).
 Neither the smaller cohorts nor the mixed-model pool establish this
 registered detection capability.
 
+## Registered failure classes
+
+Under REQ-12 and the ADR-057 failure taxonomy, the 308 original executions
+are `genuine`, including their unresolved and empty-patch outcomes. The
+132 substitute-model executions are `harness_or_serving` for the registered
+H2 window because they used a foreign model. Grader outcomes and isolation
+flags remain separate fields.
+
+| Arm | genuine | harness_or_serving |
+| --- | ---: | ---: |
+| Base | 84 | 36 |
+| Lean | 84 | 36 |
+| A/A | 84 | 36 |
+| Everything | 28 | 12 |
+| Degraded | 28 | 12 |
+
+No registered task execution was a timeout, refusal, or grader error.
+
 ## Execution and grading evidence
 
 - The interrupted window held 308 completed results and 132 missing slots

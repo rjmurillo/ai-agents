@@ -48,6 +48,23 @@
           ]
         }
       },
+      "registered_adr057_class_counts_by_arm": {
+        "base": {
+          "genuine": 84
+        },
+        "lean": {
+          "genuine": 84
+        },
+        "aa": {
+          "genuine": 84
+        },
+        "everything": {
+          "genuine": 28
+        },
+        "degraded": {
+          "genuine": 28
+        }
+      },
       "pair_token_ratios": {
         "lean-r1/base-r1": 1.1270012938327307,
         "lean-r1/base-r2": 1.4057203389830508,
@@ -93,6 +110,9 @@
           "grader_status_counts": {
             "resolved": 28
           },
+          "registered_adr057_class_counts": {
+            "genuine": 28
+          },
           "median_token_parts": {
             "input_tokens": 8.0,
             "output_tokens": 722.5,
@@ -121,6 +141,9 @@
           "empty_patches": 0,
           "grader_status_counts": {
             "resolved": 28
+          },
+          "registered_adr057_class_counts": {
+            "genuine": 28
           },
           "median_token_parts": {
             "input_tokens": 6.0,
@@ -151,6 +174,9 @@
           "grader_status_counts": {
             "resolved": 28
           },
+          "registered_adr057_class_counts": {
+            "genuine": 28
+          },
           "median_token_parts": {
             "input_tokens": 8.0,
             "output_tokens": 847.0,
@@ -179,6 +205,9 @@
           "empty_patches": 0,
           "grader_status_counts": {
             "resolved": 28
+          },
+          "registered_adr057_class_counts": {
+            "genuine": 28
           },
           "median_token_parts": {
             "input_tokens": 8.0,
@@ -209,6 +238,9 @@
           "grader_status_counts": {
             "resolved": 28
           },
+          "registered_adr057_class_counts": {
+            "genuine": 28
+          },
           "median_token_parts": {
             "input_tokens": 8.0,
             "output_tokens": 746.5,
@@ -238,6 +270,9 @@
           "grader_status_counts": {
             "resolved": 28
           },
+          "registered_adr057_class_counts": {
+            "genuine": 28
+          },
           "median_token_parts": {
             "input_tokens": 8.0,
             "output_tokens": 975.0,
@@ -266,6 +301,9 @@
           "empty_patches": 0,
           "grader_status_counts": {
             "resolved": 28
+          },
+          "registered_adr057_class_counts": {
+            "genuine": 28
           },
           "median_token_parts": {
             "input_tokens": 8.0,
@@ -297,6 +335,9 @@
             "resolved": 27,
             "unresolved": 1
           },
+          "registered_adr057_class_counts": {
+            "genuine": 28
+          },
           "median_token_parts": {
             "input_tokens": 8.0,
             "output_tokens": 974.5,
@@ -325,6 +366,9 @@
           "empty_patches": 0,
           "grader_status_counts": {
             "resolved": 28
+          },
+          "registered_adr057_class_counts": {
+            "genuine": 28
           },
           "median_token_parts": {
             "input_tokens": 8.0,
@@ -355,6 +399,9 @@
           "grader_status_counts": {
             "resolved": 28
           },
+          "registered_adr057_class_counts": {
+            "genuine": 28
+          },
           "median_token_parts": {
             "input_tokens": 10.0,
             "output_tokens": 1053.0,
@@ -384,6 +431,9 @@
           "grader_status_counts": {
             "empty_patch": 27,
             "resolved": 1
+          },
+          "registered_adr057_class_counts": {
+            "genuine": 28
           },
           "median_token_parts": {
             "input_tokens": 4.0,
@@ -439,6 +489,23 @@
           ]
         }
       },
+      "registered_adr057_class_counts_by_arm": {
+        "base": {
+          "harness_or_serving": 36
+        },
+        "lean": {
+          "harness_or_serving": 36
+        },
+        "aa": {
+          "harness_or_serving": 36
+        },
+        "everything": {
+          "harness_or_serving": 12
+        },
+        "degraded": {
+          "harness_or_serving": 12
+        }
+      },
       "pair_token_ratios": {
         "lean-r1/base-r1": 0.7396545236043166,
         "lean-r1/base-r2": 0.8489582849552755,
@@ -489,6 +556,9 @@
           "grader_status_counts": {
             "resolved": 12
           },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
+          },
           "median_token_parts": {
             "input_tokens": 27317.0,
             "output_tokens": 2123.5,
@@ -517,6 +587,9 @@
           "empty_patches": 0,
           "grader_status_counts": {
             "resolved": 12
+          },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
           },
           "median_token_parts": {
             "input_tokens": 28083.5,
@@ -547,6 +620,9 @@
           "grader_status_counts": {
             "resolved": 12
           },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
+          },
           "median_token_parts": {
             "input_tokens": 23855.5,
             "output_tokens": 1725.0,
@@ -575,6 +651,9 @@
           "empty_patches": 0,
           "grader_status_counts": {
             "resolved": 12
+          },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
           },
           "median_token_parts": {
             "input_tokens": 17381.0,
@@ -605,6 +684,9 @@
           "grader_status_counts": {
             "resolved": 12
           },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
+          },
           "median_token_parts": {
             "input_tokens": 26547.0,
             "output_tokens": 1747.5,
@@ -633,6 +715,9 @@
           "empty_patches": 0,
           "grader_status_counts": {
             "resolved": 12
+          },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
           },
           "median_token_parts": {
             "input_tokens": 33519.0,
@@ -663,6 +748,9 @@
           "grader_status_counts": {
             "resolved": 12
           },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
+          },
           "median_token_parts": {
             "input_tokens": 24535.5,
             "output_tokens": 1740.0,
@@ -691,6 +779,9 @@
           "empty_patches": 0,
           "grader_status_counts": {
             "resolved": 12
+          },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
           },
           "median_token_parts": {
             "input_tokens": 18836.0,
@@ -721,6 +812,9 @@
           "grader_status_counts": {
             "resolved": 12
           },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
+          },
           "median_token_parts": {
             "input_tokens": 30160.5,
             "output_tokens": 1779.0,
@@ -750,6 +844,9 @@
           "grader_status_counts": {
             "resolved": 12
           },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
+          },
           "median_token_parts": {
             "input_tokens": 36304.5,
             "output_tokens": 2811.5,
@@ -778,6 +875,9 @@
           "empty_patches": 12,
           "grader_status_counts": {
             "empty_patch": 12
+          },
+          "registered_adr057_class_counts": {
+            "harness_or_serving": 12
           },
           "median_token_parts": {
             "input_tokens": 4676.0,
@@ -834,6 +934,28 @@
         ]
       }
     },
+    "registered_adr057_class_counts_by_arm": {
+      "base": {
+        "genuine": 84,
+        "harness_or_serving": 36
+      },
+      "lean": {
+        "genuine": 84,
+        "harness_or_serving": 36
+      },
+      "aa": {
+        "genuine": 84,
+        "harness_or_serving": 36
+      },
+      "everything": {
+        "genuine": 28,
+        "harness_or_serving": 12
+      },
+      "degraded": {
+        "genuine": 28,
+        "harness_or_serving": 12
+      }
+    },
     "pair_token_ratios": {
       "lean-r1/base-r1": 1.1314944195173164,
       "lean-r1/base-r2": 0.9798365712430326,
@@ -885,6 +1007,10 @@
         "grader_status_counts": {
           "resolved": 40
         },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
+        },
         "median_token_parts": {
           "input_tokens": 9.0,
           "output_tokens": 901.0,
@@ -913,6 +1039,10 @@
         "empty_patches": 0,
         "grader_status_counts": {
           "resolved": 40
+        },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
         },
         "median_token_parts": {
           "input_tokens": 10.0,
@@ -943,6 +1073,10 @@
         "grader_status_counts": {
           "resolved": 40
         },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
+        },
         "median_token_parts": {
           "input_tokens": 10.0,
           "output_tokens": 962.5,
@@ -971,6 +1105,10 @@
         "empty_patches": 0,
         "grader_status_counts": {
           "resolved": 40
+        },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
         },
         "median_token_parts": {
           "input_tokens": 9.0,
@@ -1001,6 +1139,10 @@
         "grader_status_counts": {
           "resolved": 40
         },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
+        },
         "median_token_parts": {
           "input_tokens": 10.0,
           "output_tokens": 1053.0,
@@ -1030,6 +1172,10 @@
         "grader_status_counts": {
           "resolved": 40
         },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
+        },
         "median_token_parts": {
           "input_tokens": 12.0,
           "output_tokens": 1104.0,
@@ -1058,6 +1204,10 @@
         "empty_patches": 0,
         "grader_status_counts": {
           "resolved": 40
+        },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
         },
         "median_token_parts": {
           "input_tokens": 11.0,
@@ -1089,6 +1239,10 @@
           "resolved": 39,
           "unresolved": 1
         },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
+        },
         "median_token_parts": {
           "input_tokens": 10.0,
           "output_tokens": 1062.0,
@@ -1117,6 +1271,10 @@
         "empty_patches": 0,
         "grader_status_counts": {
           "resolved": 40
+        },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
         },
         "median_token_parts": {
           "input_tokens": 10.0,
@@ -1147,6 +1305,10 @@
         "grader_status_counts": {
           "resolved": 40
         },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
+        },
         "median_token_parts": {
           "input_tokens": 11.0,
           "output_tokens": 1257.0,
@@ -1176,6 +1338,10 @@
         "grader_status_counts": {
           "empty_patch": 39,
           "resolved": 1
+        },
+        "registered_adr057_class_counts": {
+          "genuine": 28,
+          "harness_or_serving": 12
         },
         "median_token_parts": {
           "input_tokens": 4.0,
