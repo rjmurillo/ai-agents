@@ -228,10 +228,11 @@ def test_a_floor_block_that_is_not_an_object_blocks_an_agent(
         pytest.fail(f"exit {code}\n{out}")
 
 
-def test_a_tier_drop_next_to_an_agent_edit_keeps_the_strict_gate(
-    repo: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("passes", [4, 5])
+def test_a_tier_drop_next_to_an_agent_edit_is_blocked(
+    repo: Path, capsys: pytest.CaptureFixture[str], passes: int
 ) -> None:
-    """The merge base tier binds: removing it in the PR does not route to the lenient gate."""
+    """Bundled tier removal blocks even when the strict comparison passes."""
     ids = [f"verdict-S{i}" for i in range(1, 9)]
     git(repo, "checkout", "-q", "main")
     write(repo, f"{CASES}/split.json", json.dumps({"tier": "security", "splits": {"all": ids}}))
@@ -241,12 +242,13 @@ def test_a_tier_drop_next_to_an_agent_edit_keeps_the_strict_gate(
     write(repo, f"{CASES}/split.json", json.dumps({"splits": {"all": ids}}))
     commit(repo, "drop the tier")
     _edit_agent(repo, EDITED)
-    base = _with(_agg(0, 5), 1, [True] * 4 + [False])
-    cand = _with(_agg(1, 5), 1, [True] * 4 + [False])
+    outcomes = [True] * passes + [False] * (5 - passes)
+    base = _with(_agg(0, 5), 1, outcomes)
+    cand = _with(_agg(1, 5), 1, outcomes)
     _evidence(repo, cand, base=base)
     code, out = _run(repo, capsys)
-    if code != 1 or "security tier needs 100% passes: verdict-S1" not in out:
-        pytest.fail(f"exit {code}\n{out}")
+    _expect(ok=code == 1 and "security tier removal requires a separate PR" in out, result=out)
+    _expect(ok=("security tier needs 100% passes: verdict-S1" in out) == (passes == 4), result=out)
 
 
 @pytest.mark.parametrize(

@@ -174,7 +174,7 @@ Rows marked "session" were produced in the A3 session from session evidence outs
 | `required_passes` is at `skill_rewrite_case_stats.py:43`; `compare_noise_aware` at 233; the flip line at 249; the after-runs line at 250; the floor test `drop > floor + EPSILON` at 255. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
 | The old reason text is "after score X is below baseline Y". | quote | read `skill_rewrite_case_stats.py:204` | VERIFIED. |
 | `FLOOR_MAX = 0.1` at `skill_rewrite_receipt.py:68`; the floor check at 191; `floor_findings` at 320; the routing at 321. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
-| The tier checks run for agent case trees only; the tier check is at `skill_rewrite_cases.py:290` and the merge-base tier override at 294. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
+| The tier checks run for agent case trees only; the tier check is at `skill_rewrite_cases.py:290` and the merge-base tier removal block and override at 294-296. | path | `grep -n` on the working tree, 2026-12-08 | VERIFIED. |
 | The agent tier uses 3 runs and the security tier 5. | behavior | `skill_rewrite_receipt.py:64-65` | VERIFIED. |
 | The only `tier` value in `evals/` is `"security"`. | absence | `grep -rho '"tier": *"[^"]*"' evals/`, 2026-12-08 | VERIFIED. One hit. |
 | Receipt floors are 0.04378634673444751 (`50d3bb4824`) and 0.02857142857142857 (`aa8d78c8d4`). | count | `trust.floor.floor` of the baseline and candidate receipts on local branches `a3-orchestrator-receipts` and `a3-orchestrator-receipts-o3` | VERIFIED in session; the branches are not pushed. |

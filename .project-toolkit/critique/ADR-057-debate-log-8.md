@@ -76,3 +76,7 @@ Not changed, recorded for the owner:
 - A two-PR tier drop (security P2). `load_cases` runs only for a gated subject, so a PR that only edits `split.json` is not checked. Blocking a tier drop in every PR needs a new check outside this gate.
 - A numeric revert trigger for the holdout (high-level advisor P2). Item 6 leaves the decision with the owner, as D10 states.
 - The PR body flags the ADR-127 line 195 pointer as follow-up.
+
+## PR #8087 review follow-up (2026-12-09)
+
+CodeRabbit identified that a gated change could remove the security tier while its strict comparison passed. `load_cases` now rejects bundled tier removal at lines 294-296 and retains strict scoring. The separate-PR rule in the amendment is enforced for gated changes. The end-to-end test covers both an otherwise passing strict comparison and a strict scoring failure. A tier-only PR remains subject to normal repository review.

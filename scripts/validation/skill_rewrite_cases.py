@@ -291,7 +291,7 @@ def load_cases(ctx: Context, name: str) -> tuple[CaseTree | None, list[str]]:
         problems.append(
             f'{root}/{name}/{SPLIT_FILE} tier must be "security" or absent: {head.tier!r}'
         )
-    if base.tier == "security":
-        # A tier drop lands in its own PR; next to a gated change the strict gate still applies.
+    if base.tier == "security" and head.tier != "security":
+        problems.append(f"{root}/{name}/{SPLIT_FILE}: security tier removal requires a separate PR")
         head.tier = "security"
     return head, problems
