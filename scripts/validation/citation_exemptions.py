@@ -28,8 +28,9 @@ _EVAL_RUN_RECORD = re.compile(
     # marker, so a later fix that moves the cited code would block the branch.
     r"|^\.project-toolkit/metrics/sol-loop/[^/]+\.json$"
     # ADR-057 agent receipt aggregates hold the raw host result, model replies
-    # included. skillopt receipt-write hashes the file and the evidence check
-    # keeps it append-only, so no citation inside can be corrected.
+    # included. skillopt receipt-write hashes the parsed JSON (canonical form)
+    # and the evidence check keeps the file append-only, so no citation inside
+    # can be corrected.
     r"|^evals/agent-rewrites/[^/]+/[^/]+/aggregate-result\.json$"
 )
 
