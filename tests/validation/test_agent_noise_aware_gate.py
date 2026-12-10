@@ -248,7 +248,9 @@ def test_a_tier_drop_next_to_an_agent_edit_is_blocked(
     _evidence(repo, cand, base=base)
     code, out = _run(repo, capsys)
     _expect(ok=code == 1 and "security tier removal requires a separate PR" in out, result=out)
-    _expect(ok=("security tier needs 100% passes: verdict-S1" in out) == (passes == 4), result=out)
+    _expect(
+        ok=("security tier needs 100% passes: verdict-S1" in out) == (False in outcomes), result=out
+    )
 
 
 @pytest.mark.parametrize(
