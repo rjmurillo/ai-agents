@@ -1,7 +1,7 @@
 ---
 name: pr-comment-responder
 version: 2.0.0
-description: "Respond to PR review comments: fix or reply per thread, tell me if it can merge. For `/pr-review 1234`. Do NOT use for CI fixes (use pr-babysit) or pre-merge review (use review)."
+description: "Respond to PR review comments on pull requests: fix or reply per thread, tell me if it can merge. For `/pr-review 1234`. Do NOT use for CI fixes (use pr-babysit) or pre-merge review (use review)."
 license: Apache-2.0
 metadata:
   capability:

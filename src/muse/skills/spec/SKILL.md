@@ -1,7 +1,7 @@
 ---
 name: spec
 version: 1.0.0
-description: "REQ/DESIGN/TASK specs with first-principles and prior-art gates. Use for `spec this out`."
+description: "Turn problems into requirements, REQ/DESIGN/TASK specs, with first-principles/prior-art gates. Use for `spec this out`, define requirements, generate spec. Do NOT use for plans (use plan)."
 license: Apache-2.0
 metadata:
   outputs:

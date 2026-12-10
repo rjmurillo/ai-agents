@@ -1,7 +1,7 @@
 ---
 name: skillforge
 version: 4.1.0
-description: "Create, route, or improve skills. Not eval tuning (use skillopt)."
+description: "Route/create/improve skills. Do NOT use: context placement/compression/optimization/indexing/audits (use context-optimizer), eval; use skillopt, mine; use skill-bootstrap, finished work; use skillify."
 license: MIT
 user-invocable: true
 allowed-tools:

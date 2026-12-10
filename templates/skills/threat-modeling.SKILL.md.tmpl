@@ -1,7 +1,7 @@
 ---
 name: threat-modeling
 version: 1.0.0
-description: "OWASP four questions and STRIDE: threat matrices, risk ratings, mitigations. Use for attack surface analysis or \"what can go wrong\". Not per-change review (use security-review)."
+description: "Analyze systems with OWASP four questions and STRIDE: threat matrices, risk ratings, mitigations. Use for attack surface analysis or \"what can go wrong\". Not per-change review (use security-review)."
 license: Apache-2.0
 metadata:
   routing:
