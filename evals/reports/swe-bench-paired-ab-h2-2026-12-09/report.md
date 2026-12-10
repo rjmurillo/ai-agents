@@ -34,6 +34,18 @@ completion retained the client, effort, arm configuration, runner, grader,
 and task selection. It changed the model to GPT-6.2-Sol and ran only the
 12 remaining tasks per run.
 
+The original window ran from 2026-12-09 05:33:10 to 06:22:02 UTC. The
+completion window ran from 2026-12-10 07:28:33 to 08:15:22 UTC. The hub
+logs for the original model and window show 12,223 successful Claude
+OAuth requests, six successful Claude API-key requests (one failover),
+one API-key error (HTTP 400), and 203 requests with no provider or auth
+record (HTTP 503). These are window totals that can include other
+sessions. The report cannot attribute the API-key requests or failover
+to this evaluation. For the completion model on the Messages endpoint,
+the hub recorded 1,710 successful Codex OAuth requests, zero failovers,
+and zero errors. The task records independently establish the model for
+each execution.
+
 ## Results
 
 Tokens are input, output, cache creation, and cache read from the final
@@ -49,7 +61,9 @@ applying the registered isolation rule within each cohort.
 
 The numerical D11 thresholds are met in each row (R at most 1.25 and no
 lower median pass rate). The registered D11 reading remains Not read under
-step 1. The Codex cohort also fails its descriptive A/A range-overlap check.
+step 1. Each descriptive D8 grid cell is Equal at comparable R, which
+reads "Fail: no net improvement" before validity and control checks. The
+Codex cohort also fails its descriptive A/A range-overlap check.
 
 The grader resolved all 120 base executions and all 120 lean executions
 before the isolation rule. The isolation scanner flagged six base and five
@@ -203,7 +217,7 @@ The [per-task results](per-task-results.csv) record the model, raw grader
 outcome, isolation-adjusted outcome, token counts, availability fields,
 registered-model validity, and patch digest for every run and task.
 [Machine-readable summary](runs.json) contains cohort and combined metrics,
-registration and runner digests, and the 22 grader report and prediction
-digests. The per-run files contain the full metrics for the
+registration and runner digests. The [grader receipts](grader-receipts.json)
+contain the 22 grader report and prediction digests. The per-run files contain the full metrics for the
 [Claude cohort](runs-claude.json), [Codex cohort](runs-codex.json), and
 [pooled observations](runs-pooled.json). The original 40 task IDs are in [ids_h2.json](ids_h2.json).
