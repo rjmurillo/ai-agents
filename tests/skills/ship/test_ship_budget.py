@@ -127,18 +127,19 @@ class TestChildDeadline:
         assert done.returncode == 124
         assert started == []
 
-    def test_deadline_expires_during_command_resolution(self, scripts, monkeypatch, clock):
+    @pytest.mark.parametrize("left", [0.25, 120.25])
+    def test_deadline_expires_during_command_resolution(self, scripts, monkeypatch, clock, left):
         common = scripts[0]
-        clock.now = common.RUN_BUDGET_SECONDS - 0.25
+        clock.now = common.RUN_BUDGET_SECONDS - left
         real_command = common._windows.command
 
         def command(argv):
-            clock.now = common.RUN_BUDGET_SECONDS
+            clock.now += 0.25
             return real_command(argv)
 
         monkeypatch.setattr(common._windows, "command", command)
         started = _refuse_children(monkeypatch, common)
-        done = common.run(_NOOP)
+        done = common.run(_NOOP, timeout=0.25)
         assert done.returncode == 124
         assert started == []
 
@@ -154,15 +155,16 @@ class TestChildDeadline:
         assert done.returncode == 0, done.stderr
         assert waits == [expected]
 
-    def test_wait_is_clamped_again_after_spawn(self, scripts, monkeypatch, clock):
+    @pytest.mark.parametrize("left", [0.25, 120.25])
+    def test_wait_is_clamped_again_after_spawn(self, scripts, monkeypatch, clock, left):
         common = scripts[0]
-        clock.now = common.RUN_BUDGET_SECONDS - 0.25
+        clock.now = common.RUN_BUDGET_SECONDS - left
         waits: list[float | None] = []
 
         def started() -> None:
-            clock.now = common.RUN_BUDGET_SECONDS - 0.125
+            clock.now += 0.125
 
         monkeypatch.setattr(common.subprocess, "Popen", _recording_popen(waits, started))
-        done = common.run(_NOOP, timeout=180)
+        done = common.run(_NOOP, timeout=0.25)
         assert done.returncode == 0, done.stderr
         assert waits == [0.125]

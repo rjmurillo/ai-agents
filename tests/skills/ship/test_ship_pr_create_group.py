@@ -108,13 +108,15 @@ class TestCreateBudgetClamp:
         real_spawn = common._spawn
         seen: list[float] = []
 
-        def spy(argv, cwd, timeout, *args):
+        def spy(argv, cwd, timeout, stdin_text, env, cancel, _deadline):
             if target.token in argv:
                 seen.append(timeout)
             # Give the fake helpers real time after recording the clamped value.
             with monkeypatch.context() as patch:
                 patch.setattr(common, "remaining_seconds", lambda: 540.0)
-                return real_spawn(argv, cwd, 60, *args)
+                return real_spawn(
+                    argv, cwd, 60, stdin_text, env, cancel, common.time.monotonic() + 60
+                )
 
         monkeypatch.setattr(common, "_spawn", spy)
         code, lines = publish(scripts, capsys, target.body)
