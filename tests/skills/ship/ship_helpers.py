@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -243,3 +244,55 @@ def reap(pid_file: Path) -> None:
     if pid_file.exists():
         with contextlib.suppress(ProcessLookupError, ValueError):
             os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGKILL)
+
+
+# The fake create starts a grandchild in its group with detached pipes.
+_GRANDCHILD = """\
+import os, subprocess, sys
+if {token!r} in sys.argv:
+    quiet = subprocess.DEVNULL
+    grandchild = subprocess.Popen(["sleep", "60"], stdin=quiet, stdout=quiet, stderr=quiet)
+    with open({pid_file!r}, "w", encoding="utf-8") as handle:
+        handle.write(str(grandchild.pid))
+    if {sig} and os.getppid() == {ppid}:
+        os.kill({ppid}, {sig})
+    if {wait}:
+        grandchild.wait()
+"""
+
+
+class CreateTarget(NamedTuple):
+    """One host's PR create: the repo, the body file, the fake helper, and its create token."""
+
+    repo: Path
+    body: Path
+    helper: Path
+    token: str
+
+    def grandchild_on_create(self, pid_file: Path, signum: int = 0, wait: bool = True) -> None:
+        """Make the helper start a grandchild when its argv holds the create token."""
+        shebang, rest = self.helper.read_text(encoding="utf-8").split("\n", 1)
+        prefix = _GRANDCHILD.format(
+            token=self.token, pid_file=str(pid_file), sig=int(signum), wait=wait, ppid=os.getpid()
+        )
+        self.helper.write_text(f"{shebang}\n{prefix}{rest}", encoding="utf-8")
+
+
+def recording_popen(waits: list[float | None], on_start=None):
+    """Record the runner's requested wait using a real child.
+
+    Returns:
+        A Popen subclass that waits without a timeout for a short-lived child.
+    """
+
+    class RecordingPopen(subprocess.Popen):
+        def __init__(self, command, **kwargs):
+            super().__init__(command, **kwargs)
+            if on_start is not None:
+                on_start()
+
+        def communicate(self, stdin_text=None, timeout=None):
+            waits.append(timeout)
+            return super().communicate(stdin_text)
+
+    return RecordingPopen
