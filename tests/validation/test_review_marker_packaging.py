@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from tests.require_support import require as verify
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_SCRIPT = REPO_ROOT / "scripts" / "validation" / "validate_review_marker.py"
 SKILL_SCRIPT = REPO_ROOT / ".claude" / "skills" / "review" / "scripts" / "validate_review_marker.py"
@@ -61,8 +63,8 @@ def test_ship_docs_use_review_skill_validator_paths() -> None:
             in text
         )
         assert '--repo-root "$(pwd)"' in text
-        assert "git status --porcelain" in text
-        assert "must not create a new commit after this check passes" in text
+        verify("--check tree --check reviewed" in text)
+        verify("the marker must bind the tip you push" in text)
         assert "scripts/validation/validate_review_marker.py --ref HEAD" not in text
 
 

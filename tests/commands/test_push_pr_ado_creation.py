@@ -1,19 +1,4 @@
-"""Contract for the `/ship` and `/push-pr` split: `/push-pr` is the only PR creator.
-
-`/ship` used to inline Azure DevOps PR creation (`az repos pr create`) and ran
-`/validate-pr-description` before `/push-pr`, when no body file existed yet. Both
-overlapped with `/push-pr`, which already validates title and body. These tests pin the
-split in both rendered copies (Claude and Copilot):
-
-- `/push-pr` owns the ADO branch and the clean-tree contract. It grants no `az`
-  entry, so each ADO create prompts the user.
-- `/ship` step 3 calls `/push-pr` for both hosts and creates nothing itself.
-- `/ship` still discharges the ADO deferred pipeline with `pullRequestId` from `/push-pr`.
-
-Inverse failure modes pinned: any `az` or `Bash(*)` grant on `/push-pr`, an ADO create
-with no description check or no `@`-fallback check, and a ship step 4 that no longer
-reads the PR id from `/push-pr`.
-"""
+"""Contract for the still-shipped push-only skill and the ship driver (#7586)."""
 
 from __future__ import annotations
 
@@ -26,10 +11,12 @@ from tests.commands.test_ship_first_pr_ordering import (
     COMMAND_MIRROR_PATH,
     COMMAND_PATH,
     REPO_ROOT,
-    numbered_item,
+    driver_calls,
     numbered_items,
+    phases,
     section,
 )
+from tests.require_support import require as verify
 
 PUSH_PR_PATH = REPO_ROOT / ".claude" / "skills" / "push-pr" / "SKILL.md"
 PUSH_PR_MIRROR_PATH = REPO_ROOT / "src" / "copilot-cli" / "skills" / "push-pr" / "SKILL.md"
@@ -77,18 +64,15 @@ class TestPushPrOwnsAdoCreation:
         assert "no PR was created" in ado
         assert "`az` stderr" in ado
 
-    def test_host_detection_matches_ship(self, push_pr_text: str, ship_text: str) -> None:
-        """Both skills classify the origin URL with the same case arms and error exit."""
+    def test_push_pr_keeps_its_host_detection(self, push_pr_text: str) -> None:
         detection = section(push_pr_text, "Host Detection")
-        ship_detection = section(ship_text, "Mode Detection")
         for fragment in (
             "*dev.azure.com*|*visualstudio.com*) host=ado ;;",
             "*) host=github ;;",
             "git remote get-url origin",
             "exit 2",
         ):
-            assert fragment in detection
-            assert fragment in ship_detection
+            verify(fragment in detection)
 
     def test_ado_steps_push_before_create(self, push_pr_text: str) -> None:
         items = numbered_items(section(push_pr_text, "Process"))
@@ -195,60 +179,15 @@ class TestPushPrGrantIsNotBroadened:
         assert "Bash(az:*)" in grants
 
 
-class TestShipCreatesNothing:
-    def test_step_3_calls_push_pr_for_both_hosts(self, ship_text: str) -> None:
-        step = numbered_item(section(ship_text, "Process"), "If no blocking check failed")
-        owner = next(ln for ln in step.splitlines() if "`mode=owner`" in ln)
-        assert "both hosts" in owner
-        assert "/push-pr" in owner
-        assert "`host=github`" in owner
-        assert "`host=ado`" in owner
+class TestShipUsesItsOwnDriver:
+    def test_ship_publish_uses_driver_for_both_hosts(self, ship_text: str) -> None:
+        workflow = phases(ship_text)
+        verify(" publish " in driver_calls(workflow["Publish"])[0][1])
+        verify("/push-pr" not in workflow["Publish"])
+        verify("az repos pr create" not in workflow["Publish"])
 
-    def test_ship_no_longer_validates_pr_description(self, ship_text: str) -> None:
-        assert "/validate-pr-description" not in ship_text
-
-    def test_ship_no_longer_creates_a_pr(self, ship_text: str) -> None:
-        assert "az repos pr create" not in ship_text
-
-    def test_ship_no_longer_restates_commit_rule(self, ship_text: str) -> None:
-        assert "Commit messages MUST follow" not in ship_text
-        assert "Co-Authored-By" not in ship_text
-
-    def test_ship_references_clean_tree_contract(self, ship_text: str) -> None:
-        check = numbered_item(section(ship_text, "Pre-flight Checks"), "**Reviewed on this SHA**")
-        assert "`/push-pr` must only push the existing marker commit" in check
-        assert "clean-tree contract" in check
-
-    def test_ship_failure_names_an_existing_ado_pr(self, ship_text: str) -> None:
-        """The `@` fallback FAIL arrives after a PR exists, so ship must not say none was made."""
-        step = numbered_item(section(ship_text, "Process"), "If no blocking check failed")
-        owner = next(ln for ln in step.splitlines() if "`mode=owner`" in ln)
-        assert "no PR was created" not in owner
-        assert "that PR exists" in owner
-
-    def test_ship_keeps_pipeline_policy_scripts(self, ship_text: str) -> None:
-        """Inverse guard: pipeline checks stay in ship when PR creation moves out."""
-        assert "az repos pr policy list" in ship_text
-        assert "references/ado-policy-wait.md" in ship_text
-
-
-class TestAdoDischargeUsesPushPrOutput:
-    def test_discharge_reads_pull_request_id_from_push_pr(self, ship_text: str) -> None:
-        discharge = numbered_item(section(ship_text, "Process"), "Discharge a deferred")
-        ado = discharge.split("For `host=ado`", 1)[1]
-        assert "`pullRequestId`" in ado
-        assert "`/push-pr` output" in ado
-        assert "`pr_id`" in ado
-        assert "references/ado-policy-wait.md" in ado
-        assert "DEFERRED->FAIL" in ado
-
-    def test_step_3_names_pull_request_id_capture(self, ship_text: str) -> None:
-        step = numbered_item(section(ship_text, "Process"), "If no blocking check failed")
-        assert "`pullRequestId`" in step
-        assert "`pr_id`" in step
-
-    def test_contributor_mode_still_creates_nothing(self, ship_text: str) -> None:
-        step = numbered_item(section(ship_text, "Process"), "If no blocking check failed")
-        contributor = next(ln for ln in step.splitlines() if "`mode=contributor`" in ln)
-        assert "do NOT create a PR" in contributor
-        assert "/push-pr" not in contributor
+    def test_ship_discharge_uses_the_published_pr_number(self, ship_text: str) -> None:
+        discharge = phases(ship_text)["Discharge"]
+        verify("--check pipeline --pr <number>" in discharge)
+        verify("publish `PR:` line" in discharge)
+        verify("DEFERRED->FAIL" in discharge)
