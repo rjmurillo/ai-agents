@@ -1,44 +1,87 @@
-# Description trim routing eval plan, round 4 (deciding), 2026-12-09
+# Final routing evaluation plan, 2026-12-10
 
-This plan was committed before any round 4 run. It fixes the arms, the queries, and the pass rule. Earlier rounds are diagnostic data: `round1/` (complete), `round2-partial/` (stopped at 302 rows when the target rose), and `round3/` (complete, 7 skills failed). None of them admits the final descriptions.
+This file replaces the round 4 root plan. Round 4 used the stale base `824ea71ee`, and its `arms.json` did not match the branch after the `llm-council` and `stuck-detection` reverts. Treat round 4 as diagnostic history. Do not use it as evidence for this catalog. Its files remain in Git history before this report replacement.
 
-## Why a fourth round
+## Candidate and base
 
-Round 3 failed 7 skills. The brief allows a retune and a rerun with new held-out queries. Round 4 restores the text each miss points at:
+- Candidate: branch `refactor/trim-skill-descriptions-copilot-15k`, commit `505e14b8c`, with every generated skill output regenerated.
+- Before arm: `origin/main` at `bfa03762d`, the merge base in use for [PR #8105](https://github.com/rjmurillo/ai-agents/pull/8105).
+- Catalog source: `.claude/skills`, extracted by `evals/skill-description-routing/extract_arms.py`.
+- Final extraction: 87 skills in each arm, 55 changed descriptions, and no non-description frontmatter diffs.
+- The catalog represents all 69 `src/copilot-cli/skills` descriptions. Every Copilot description that differs from `origin/main` appears in `changed.json`.
+- Current `origin/main` folds `context-gather` and `context-hub-setup` into `research`, so both arms omit those skills. The canonical query file retargets their old rows to `research`.
+- `llm-council` and `stuck-detection` match byte for byte between arms and do not appear in `changed.json`.
 
-- `adr-review` and `adr-generator`: their round 1 text, which passed round 1 and keeps "apply open-debate findings" and the cross-pointers.
-- `decision-question`: "ask the user to choose".
-- `git-advanced-workflows`: "or recovering lost commits".
-- `skill-doctor`: `check ADR drift`.
-- `autoplan`: main's text. Round 3's shorter text sent `autoplan` queries to `analyze`, which caused the `analyze` failure; `analyze` keeps its round 3 text.
+## Final round 5 trims
 
-To hold the saving above 3,800, round 4 also trims 12 skills that passed round 3 with no own-route loss beyond the margin.
+The round 5 trim set closes 115 ListingChars beyond the round 4 branch measurement. It keeps the named high-value triggers in the descriptions and keeps negative routing clauses in compressed form:
 
-## Arms
+| skill | delta | change |
+|---|---:|---|
+| `plan` | -6 | compress `run or resume` and `update or close` |
+| `threat-modeling` | -21 | drop the leading action verb while keeping OWASP and STRIDE |
+| `review` | -4 | drop the connector `For` |
+| `pr-comment-responder` | -17 | remove repeated `on pull requests` |
+| `observability` | -15 | remove repeated `agent usage` |
+| `modernize` | -13 | compress the merge-resolver negative target while keeping `agent` for the Copilot exclusion gate |
+| `cva-analysis` | -5 | remove the repeated `what` in the summary phrase |
+| `takeover` | -6 | compress the article before `contributor` |
+| `retrospective` | -11 | compress noun phrases while keeping `checkpoint this` |
+| `technical-writing` | -17 | compress stale-doc checks to `doc accuracy` |
 
-- Before: every `.claude/skills` frontmatter at `824ea71ee` (origin/main, 2026-12-09), 89 skills. Main gained the plan, technical-writing, and memory folds after round 3; none of them changed a description this PR edits.
-- After: the branch head that holds this plan. 48 descriptions differ (`changed.json`). `autoplan` matches main.
-- `arms.json` holds both arms. The stock `extract_arms.py` built it.
+Measured Copilot totals after generation: 8,235 description chars and 15,614 ListingChars. A blob-level measurement of current `origin/main` gives 69 entries, 12,038 description chars, and 19,417 ListingChars. The measured saving is 3,803.
 
-## Queries
+## Query corpus
 
-The run file is `evals/skill-description-routing/queries.json` at `824ea71ee` (347 rows) followed by `heldout-queries.json` (329 rows), 676 rows in all:
+The final `queries.json` concatenates:
 
-- 233 earlier held-out rows written before the final text of their skill: 147 round 1 (`heldout`), 50 round 2 (`heldout-r2-prior`), and 36 round 3 (`heldout-r3-prior`). They are first-set rows here.
-- 96 held-out rows written after the final text of their skill (`heldout-final`): 62 earlier rows for the 31 skills whose text did not change after the round they came from, and 34 round 4 rows for the 17 skills that changed in round 4. The description author wrote each set after the text it tests and before any run on that text.
+1. the 347 canonical verbatim, close, paraphrase, and boundary rows in `evals/skill-description-routing/queries.json`;
+2. the 233 prior independent heldout rows from rounds 1 to 3. This set excludes the 96 round 4 `heldout-final` rows because the description author wrote those rows;
+3. 21 deterministic `exact-trigger` rows. Each row quotes a positive trigger present in the before description, absent from the after description, and absent from existing exact queries. Example: `write an ADR`;
+4. 110 replacement `heldout-final` rows, two per final changed skill. An independent Claude Sonnet 5.5 delegate wrote them from `before-descriptions.json` and `changed.json` only. Its instructions barred candidate descriptions, current skill files, diffs, eval outputs, and the contaminated round 4 rows. The parent did not read the replacement query text while writing the candidate descriptions.
+
+The corpus has 711 rows. Validation passed: no duplicate ids, no missing targets, exact independent-row key sets, two independent rows per changed skill, and 343 rows in `heldout-queries.json`. After those rows landed, the deterministic Copilot routing-exclusion gate required the `modernize` agent wording and a two-character compensating trim in `cva-analysis`. Those edits used no eval score or replacement query text.
 
 ## Runs
 
-`route_cli.py`, models `claude-sonnet-5-5` and `claude-opus-5-5`, host default cap and `--char-budget 80000`, 2 workers per invocation, every call through the owner's hub (`CLAUDE_CONFIG_DIR=$HOME/.claude-hub`). That is 4 runs of 1,352 rows each.
+Run the registered harness fresh. Do not resume round 4 JSONL rows because their catalog is stale.
 
-## Pass rule, per changed skill X
+```bash
+uv run python evals/skill-description-routing/route_cli.py \
+  --arms evals/reports/description-trim-routing-2026-12-09/arms.json \
+  --queries evals/reports/description-trim-routing-2026-12-09/queries.json \
+  --out evals/reports/description-trim-routing-2026-12-09/<file>.jsonl \
+  --models <full-model-id> --workers 2 [--char-budget 80000]
+```
 
-- Pool: every query whose target is X, in all 4 runs. N is the run count of the pool. k = floor(N / 12), the registered margin of 1 query run in 12 (ADR-131 Amendment 2026-12-08 D3), rounded down.
-- Gate 1, own routes: after-arm correct runs >= before-arm correct runs - k.
-- Gate 2, intrusions: after-arm runs where a query aimed at another skill first picks X <= before-arm count + k.
-- The `heldout-final` subset is also reported on its own. It does not gate.
-- `score.py` G1 to G4 on the 80000-cap runs are reported for each model.
+Planned cells:
 
-## Failure rule
+- `claude-sonnet-5-5`, default cap
+- `claude-opus-5-5`, default cap
+- `claude-sonnet-5-5`, `--char-budget 80000`
+- `claude-opus-5-5`, `--char-budget 80000`
 
-This is the second tuning round. A skill that fails gets main's text back, with no further rewording in this PR. If the reverts drop the saving below 3,800 ListingChars, the report gives the gap, and the PR stays a draft per the brief.
+Each cell has 1,422 arm rows: 711 queries times before and after. Rows are append-only. The harness may retry an error row once in a second invocation; the last non-error row for a run wins. Rows whose serving model differs from the requested model are errors and do not score.
+
+Credential plan: the local Claude gateway pair from the operator's Claude hub settings. The report records only the step and endpoint host, never the token.
+
+A partial first attempt ran against the catalog before the deterministic Copilot routing-exclusion fix. That attempt stopped before completion, moved out of the report inputs, and contributes no rows. The evidence run starts after the final extraction and uses the full 711-row corpus from its first row.
+
+## Per-skill pass rule
+
+Pool all scored query pairs targeting a changed skill across the four cells. Let `N` be the number of scored pairs for that skill and `k = floor(N / 12)`.
+
+- Own-route gate: `after` correct rows must be at least `before` correct rows minus `k`.
+- Intrusion gate: in rows for other queries, `after` routes into the skill must be no more than the `before` count plus `k`.
+- A skill with zero scored pairs fails the evidence requirement as unscored.
+- Report `heldout-final` on its own; it does not gate.
+
+A failed changed skill must revert to its before description, or the PR cannot claim the routing evidence passes. Do not reword after reading heldout rows; that would contaminate the evidence.
+
+## Aggregate evidence
+
+Run `score.py` on the two default-cap files and again on the two lifted-cap files. Report G1 to G4, served-model counts, excluded error pairs, listing counts, token totals, and wall time for each model. Keep the default and lifted results apart.
+
+Claude Code writes the model-visible `skill_listing` attachment in its session transcript when session persistence stays on. The routing rows use `--no-session-persistence`, so after the routing runs finish, run `observe_listing.py` for four small observer probes with persistence on: before and after, at default and lifted caps. It parses the attachment into a skill visibility map. Then split scored rows by whether the target skill appeared with a description or by name only in each arm. These observer probes do not change the preregistered gates.
+
+The registered harness drives Claude Code only. It has no Copilot CLI arm. `score.txt` must record Copilot-arm debt rather than claiming host evidence.
