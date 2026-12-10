@@ -12,8 +12,6 @@ if str(_VALIDATION) not in sys.path:
 
 import check_skill_routing_roles as gate
 
-from tests.require_support import require
-
 
 def test_the_real_repository_passes_the_gate() -> None:
     """A gate must eventually be green against the corpus it ships with
@@ -23,7 +21,7 @@ def test_the_real_repository_passes_the_gate() -> None:
     to every `templates/skills/*.SKILL.md.tmpl`) is being done in a parallel
     change and has not landed on this branch yet. That is expected here, not
     a defect in this test; issue #5384 tracks the classification work. This
-    test is written as a hard requirement, not skipped or marked xfail, so CI
+    test is written as a plain assertion, not skipped or marked xfail, so CI
     shows the true state of the catalog once both changes land together.
     """
-    require(gate.validate_skill_routing_roles(_REPO_ROOT) is True)
+    assert gate.validate_skill_routing_roles(_REPO_ROOT) is True

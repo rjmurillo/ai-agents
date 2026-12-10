@@ -23,8 +23,8 @@ from tests.require_support import require
 from tests.skills.fold_contract_support import (
     frontmatter_description,
     read_text,
-    require_retired_skill_sources_absent,
-    require_retired_skill_tree_absent,
+    verify_retired_skill_sources_absent,
+    verify_retired_skill_tree_absent,
 )
 
 # Any value a test checks.
@@ -175,12 +175,12 @@ def test_moved_files_ship_in_every_tree(root: Path, relative: str) -> None:
 @pytest.mark.parametrize("root", _RETIRED_ROOTS, ids=lambda p: str(p.relative_to(_ROOT)))
 @pytest.mark.parametrize("name", _RETIRED)
 def test_retired_skill_tree_is_absent(root: Path, name: str) -> None:
-    require_retired_skill_tree_absent(root, name)
+    verify_retired_skill_tree_absent(root, name)
 
 
 @pytest.mark.parametrize("name", _RETIRED)
 def test_retired_template_page_and_cases_are_absent(name: str) -> None:
-    require_retired_skill_sources_absent(name)
+    verify_retired_skill_sources_absent(name)
 
 
 def test_routing_queries_target_pr_and_no_retired_skill() -> None:

@@ -6,7 +6,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from tests.require_support import require
 from tests.skills.cluster_threads_support import load_cluster_module as _load_module
 
 
@@ -123,10 +122,7 @@ class TestResolveLibDir:
         monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
         monkeypatch.delenv("GITHUB_WORKSPACE", raising=False)
         monkeypatch.setattr(os.path, "isdir", lambda path: path == "copilot-root/lib")
-        require(
-            mod._resolve_lib_dir() == "copilot-root/lib",
-            "Copilot plugin root lib did not win",
-        )
+        assert mod._resolve_lib_dir() == "copilot-root/lib"
 
     def test_resolve_lib_dir_failure_names_every_candidate(self, monkeypatch, capsys):
         mod = _load_module()

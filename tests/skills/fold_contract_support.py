@@ -46,7 +46,7 @@ def frontmatter_description(template: str) -> str:
     return line[len(prefix) : -1].replace('\\"', '"')
 
 
-def require_retired_skill_tree_absent(root: Path, name: str) -> None:
+def verify_retired_skill_tree_absent(root: Path, name: str) -> None:
     """Require that no rendered or agent skill tree still ships a retired skill.
 
     Args:
@@ -60,7 +60,7 @@ def require_retired_skill_tree_absent(root: Path, name: str) -> None:
     )
 
 
-def require_retired_skill_sources_absent(name: str) -> None:
+def verify_retired_skill_sources_absent(name: str) -> None:
     """Require that a retired skill left no template, page, or eval case tree.
 
     Args:
