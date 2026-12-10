@@ -70,7 +70,7 @@ def scored_pairs(
     rows: dict[tuple[str, str, str], dict[str, Any]], query_ids: list[str], model: str
 ) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], dict[str, int]]:
     pairs = []
-    excluded = collections.Counter()
+    excluded: collections.Counter[str] = collections.Counter()
     for qid in query_ids:
         before = rows.get((model, "before", qid))
         after = rows.get((model, "after", qid))

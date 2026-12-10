@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 CELLS = (
     "default-claude-sonnet-5-5",
@@ -24,8 +25,8 @@ CELLS = (
 )
 
 
-def load(path: Path) -> dict[tuple[str, str], dict]:
-    rows: dict[tuple[str, str], dict] = {}
+def load(path: Path) -> dict[tuple[str, str], dict[str, Any]]:
+    rows: dict[tuple[str, str], dict[str, Any]] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
         key = (row["arm"], row["id"])
@@ -38,7 +39,7 @@ def load(path: Path) -> dict[tuple[str, str], dict]:
 def main() -> int:
     base = Path(sys.argv[1])
     changed = sorted(json.loads((base / "changed.json").read_text(encoding="utf-8")))
-    pairs: list[tuple[dict, dict]] = []
+    pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
     dropped = 0
     for cell in CELLS:
         rows = load(base / f"{cell}.jsonl")
