@@ -17,7 +17,7 @@
 | Gate | Result | Evidence |
 |---|---|---|
 | Claims ledger | VERIFIED | Every repository row was read from the working tree on 2026-12-08. Session rows are marked as evidence outside Git. |
-| Documentation accuracy | VERIFIED | Each cited line (case_stats 43, 226, 242, 243, 248; receipt 68, 190, 319, 320; cases 287, 291; ADR-057 437 and 455; ADR-127 192 to 195) holds the cited text. |
+| Documentation accuracy | VERIFIED | Each cited line (case_stats 43, 233, 249, 250, 255; receipt 68, 191, 320, 321; cases 290, 294; ADR-057 437 and 455; ADR-127 192 to 195) holds the cited text. |
 | Self-consistency | VERIFIED after round 1 | Round 1 found that item 2 used "required" for two quantities. Item 2 now defines n and `ceil(2n/3)` separately. |
 | Refuting seat | VERIFIED | Before the panel, an analyst seat found that a `trust.floor` block that is not an object raised `AttributeError`. Fixed with an `isinstance` guard and 4 tests; a mutation run without the guard fails 4 tests. |
 
