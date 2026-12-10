@@ -117,8 +117,8 @@ reply evidence, and any required auto-merge guard.
   [references/workflow.md](references/workflow.md)). A transport failure is an
   unknown, never a verdict.
 - **Queue reads.** Before you list review threads, comments, issues, or
-- **Prose.** Run the `prose-self-check` skill before you emit any reply,
-  summary, or PR text.
+- **Prose.** Run the `technical-writing` prose-self-check procedure before you
+  emit any reply, summary, or PR text.
 
 ## Scripts
 
