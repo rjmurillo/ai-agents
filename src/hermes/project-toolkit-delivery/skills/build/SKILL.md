@@ -1,7 +1,7 @@
 ---
 name: build
 version: 1.0.0
-description: "Implement a planned change in test-first vertical slices. Use for `build this` after plan."
+description: "Implement a planned change in test-first vertical slices. Use for `build this` or `write the code for this task` after plan. Not deciding scope (use spec) or review (use review)."
 license: Apache-2.0
 argument-hint: plan-step-or-task-description
 user-invocable: true

@@ -1,7 +1,7 @@
 ---
 name: push-pr
 version: 1.0.0
-description: "Commit, push, and open a PR with a diff-derived body. Use for `push and open a PR`."
+description: "Commit, push, and open a PR on GitHub or ADO with a diff-derived body. Use for `push and open a PR` or `push this branch`. Not pre-ship gates (use ship) or validation (use validate-pr-description)."
 license: Apache-2.0
 metadata:
   routing:

@@ -1,7 +1,7 @@
 ---
 name: push-pr
 version: 1.0.0
-description: "Commit, push, and open a PR with a diff-derived body. Use for `push and open a PR`."
+description: "Commit, push, and open a PR on GitHub or ADO with a diff-derived body. Use for `push and open a PR` or `push this branch`. Not pre-ship gates (use ship) or validation (use validate-pr-description)."
 license: Apache-2.0
 allowed-tools: Bash(git checkout -b:*), Bash(git switch -c:*), Bash(git add:*), Bash(git status:*), Bash(git push:*), Bash(git commit:*), Bash(python3:-I */pr/new_pr.py*), Bash(uv run --frozen python -I scripts/validation/pr_description.py*), Bash(git diff:*), Bash(git branch:*), Bash(python3:-I */pr/validate_pr_description.py*), Bash(mkdir:-p .project-toolkit/scratch), Edit(.project-toolkit/scratch/pr-body-*.md)
 # Security note: python3 -I is the identity-hardened form.
