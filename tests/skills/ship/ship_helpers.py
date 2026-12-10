@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -243,3 +244,42 @@ def reap(pid_file: Path) -> None:
     if pid_file.exists():
         with contextlib.suppress(ProcessLookupError, ValueError):
             os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGKILL)
+
+
+# Prepended to a fake helper. On the create call it starts a grandchild in the
+# helper's own process group, which holds none of the helper's pipes. With
+# ``wait`` the helper then blocks on it, as new_pr.py blocks on gh.
+_GRANDCHILD = """\
+import os, subprocess, sys
+if {token!r} in sys.argv:
+    quiet = subprocess.DEVNULL
+    grandchild = subprocess.Popen(["sleep", "60"], stdin=quiet, stdout=quiet, stderr=quiet)
+    with open({pid_file!r}, "w", encoding="utf-8") as handle:
+        handle.write(str(grandchild.pid))
+    if {signum} and os.getppid() == {parent}:
+        os.kill({parent}, {signum})
+    if {wait}:
+        grandchild.wait()
+"""
+
+
+@dataclass(frozen=True)
+class CreateTarget:
+    """One host's PR create: the repo, the body file, the fake helper, and its create token."""
+
+    repo: Path
+    body: Path
+    helper: Path
+    token: str
+
+    def grandchild_on_create(self, pid_file: Path, signum: int = 0, wait: bool = True) -> None:
+        """Make the helper start a grandchild when its argv holds the create token."""
+        shebang, rest = self.helper.read_text(encoding="utf-8").split("\n", 1)
+        prefix = _GRANDCHILD.format(
+            token=self.token,
+            pid_file=str(pid_file),
+            signum=int(signum),
+            wait=wait,
+            parent=os.getpid(),
+        )
+        self.helper.write_text(f"{shebang}\n{prefix}{rest}", encoding="utf-8")

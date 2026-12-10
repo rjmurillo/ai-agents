@@ -113,6 +113,13 @@ def _raise(signum: int) -> None:
     raise SystemExit(128 + signum)
 
 
+def cancel_cause(exc: KeyboardInterrupt | SystemExit) -> str:
+    """Name the cancel that ``_raise`` raised: ``interrupted`` or ``signal exit <code>``."""
+    if isinstance(exc, KeyboardInterrupt):
+        return "interrupted"
+    return f"signal exit {exc.code}"
+
+
 def _is_signalable(pid: object) -> bool:
     """True for a real int pid above 1: pid 1, 0, negatives and non-ints never take a signal."""
     return type(pid) is int and pid > 1

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.skills.ship.ship_helpers import load_scripts
+from tests.skills.ship.ship_helpers import ADO, CreateTarget, ado_created, load_scripts
 
 _FAKE = """\
 import json, os, sys
@@ -242,6 +242,32 @@ def owner(make_repo, fakes, body_file):
         },
     )
     return repo, body_file(repo)
+
+
+@pytest.fixture
+def ado(make_repo, fakes, body_file):
+    """An Azure DevOps repo with no PR, a valid marker, a passing validator, and a body file."""
+    repo = make_repo(ADO)
+    fakes.no_pr_ado()
+    fakes.marker(0)
+    fakes.rule(
+        "validate_pr_description",
+        [],
+        {"stdout": json.dumps({"ErrorCount": 0, "WarningCount": 1, "Validations": {}})},
+    )
+    return repo, body_file(repo)
+
+
+@pytest.fixture(params=["github", "ado"])
+def target(request, fakes):
+    """The PR create on each host: GitHub through ``new_pr.py``, Azure DevOps through ``az``."""
+    if request.param == "github":
+        repo, body = request.getfixturevalue("owner")
+        helper = fakes.skills / "github" / "scripts" / "pr" / "new_pr.py"
+        return CreateTarget(repo, body, helper, "--title")
+    repo, body = request.getfixturevalue("ado")
+    fakes.rule("az", ["repos", "pr", "create"], ado_created())
+    return CreateTarget(repo, body, fakes.root / "bin" / "az", "create")
 
 
 @pytest.fixture
