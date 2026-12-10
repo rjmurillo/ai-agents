@@ -1,6 +1,6 @@
 # Fold-debt routing eval, 2026-12-04
 
-ADR-131 Decision 4 makes the next removal PR run one RoutingEval for the 12 folded skills. Each folded skill must reach its surviving owner at no worse than before minus margin, at both caps. The first run (draft PR #8001, closed 2026-12-04) passed at the default cap and failed at the 80000 cap: `review` lost routes for `security-detection` and `taste-lints`, and `test` lost routes for `style-enforcement` and `validation-authority`.
+Draft PR #8001 ran the first RoutingEval for the 12 folded skills listed in [ADR-131 Decision 4](../../.project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md#4-record-of-merged-folds-and-shorten-batches). To pass, each folded skill had to reach its surviving owner at no worse than before minus margin, at both caps. The first run passed at the default cap and failed at the 80000 cap. At 80000, `review` lost routes for `security-detection` and `taste-lints`, and `test` lost routes for `style-enforcement` and `validation-authority`. Draft PR #8001 closed on 2026-12-04.
 
 This report measures the `review` and `test` descriptions changed to restore those routes.
 

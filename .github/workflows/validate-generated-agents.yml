@@ -107,7 +107,7 @@ jobs:
           python-version: '3.15'
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Build-all staleness check (REQ-003-005)
         # Fails (exit 2) if any generator output is stale relative to its
@@ -173,7 +173,7 @@ jobs:
 
       - name: Set up uv
         if: steps.should-run.outputs.skip != 'true'
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Validate script reachability
         if: steps.should-run.outputs.skip != 'true'

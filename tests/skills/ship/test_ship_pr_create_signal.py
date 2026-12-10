@@ -15,7 +15,13 @@ import pytest
 
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
-from tests.skills.ship.ship_helpers import assert_dead, publish, reap, values
+from tests.skills.ship.ship_helpers import (
+    assert_dead,
+    default_signal_handlers,
+    publish,
+    reap,
+    values,
+)
 
 posix_only = pytest.mark.skipif(os.name == "nt", reason="process groups are POSIX only")
 _RERUN = "rerun publish; it detects an existing PR"
@@ -27,28 +33,40 @@ _STOP_EXIT = 3
 @pytest.mark.parametrize(
     "cancel",
     [
-        ("SIGINT", "interrupted"),
-        ("SIGTERM", "signal exit 143"),
-        ("SIGHUP", "signal exit 129"),
-        ("SIGQUIT", "signal exit 131"),
+        ("SIGINT", "interrupted", False),
+        ("SIGTERM", "signal exit 143", False),
+        ("SIGHUP", "signal exit 129", False),
+        ("SIGQUIT", "signal exit 131", False),
+        pytest.param(("SIGINT", "interrupted", True), id="ignored-SIGINT"),
+        pytest.param(("SIGTERM", "signal exit 143", True), id="ignored-SIGTERM"),
+        pytest.param(("SIGHUP", "signal exit 129", True), id="ignored-SIGHUP"),
+        pytest.param(("SIGQUIT", "signal exit 131", True), id="ignored-SIGQUIT"),
     ],
 )
 def test_a_signal_kills_the_grandchild_and_ends_on_a_stop_line(
     target, scripts, capsys, tmp_path, cancel
 ):
-    name, cause = cancel
+    name, cause, initially_ignored = cancel
+    signum = getattr(signal, name)
     pid_file = tmp_path / "grandchild.pid"
-    target.grandchild_on_create(pid_file, getattr(signal, name))
-    handlers = [signal.getsignal(getattr(signal, each)) for each in _CANCEL_SIGNALS]
+    target.grandchild_on_create(pid_file, signum)
+    previous = signal.getsignal(signum)
     try:
-        code, lines = publish(scripts, capsys, target.body)
-        verify(code == _STOP_EXIT, str(lines))
-        verify_equal(values(lines, "PUSH"), ["pushed"])
-        verify_equal(lines[-1], f"STOP: pr-create-failed {cause}; {_RERUN}")
-        assert_dead(pid_file)
-        restored = [signal.getsignal(getattr(signal, each)) for each in _CANCEL_SIGNALS]
-        verify_equal(restored, handlers)
+        if initially_ignored:
+            signal.signal(signum, signal.SIG_IGN)
+        inherited = signal.getsignal(signum)
+        with default_signal_handlers(signum):
+            handlers = [signal.getsignal(getattr(signal, each)) for each in _CANCEL_SIGNALS]
+            code, lines = publish(scripts, capsys, target.body)
+            verify(code == _STOP_EXIT, str(lines))
+            verify_equal(values(lines, "PUSH"), ["pushed"])
+            verify_equal(lines[-1], f"STOP: pr-create-failed {cause}; {_RERUN}")
+            assert_dead(pid_file)
+            restored = [signal.getsignal(getattr(signal, each)) for each in _CANCEL_SIGNALS]
+            verify_equal(restored, handlers)
+        verify_equal(signal.getsignal(signum), inherited)
     finally:
+        signal.signal(signum, previous)
         reap(pid_file)
 
 
