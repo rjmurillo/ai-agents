@@ -31,7 +31,7 @@ Requires the `rjmurillo/ai-agents` checkout and its contributor-only sibling ski
 Use this shortcut to select the smallest legitimate recovery action.
 Inputs: PR number, requested outcome, and authority to diagnose or change.
 Apply the [common execution contract](references/library.md#common-execution-contract).
-Reuse `github`, `reviewer-findings`, and `pr-comment-responder` only when their branch applies.
+Reuse `github` and `pr` (respond and reviewer findings) only when their branch applies.
 
 ## Triggers
 
@@ -125,8 +125,8 @@ For a check rename, require evidence that both old and new names are emitted.
 Route policy edits to the authorized owner after the new check actually runs.
 Retain the old name until its requirement is removed through approved change control.
 See the overlap rule, MUST 22, in the repo-local `ai-agents-validation-and-qa` skill's `references/rule-ci-scripts.md`.
-For review findings, invoke [reviewer-findings](../../../.claude/skills/reviewer-findings/SKILL.md)
-before [pr-comment-responder](../../../.claude/skills/pr-comment-responder/SKILL.md).
+For review findings, follow [pr reviewer findings](../../../.claude/skills/pr/references/reviewer-findings.md)
+before [pr](../../../.claude/skills/pr/references/respond.md).
 Verify the reported defect before changing code or resolving a thread.
 For inherited failures outside the requested branch, identify the owner without fixing unrelated scope.
 For requested code changes, use existing build, test, review, and ship features.

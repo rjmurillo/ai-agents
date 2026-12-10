@@ -358,5 +358,5 @@ Agent: Checking PR status for current branch...
 | Skill | Relationship |
 |-------|--------------|
 | github | Parent skill with get_pr_check_logs.py |
-| pr-comment-responder | Handle CI failure comments on PRs |
+| pr | Handle review comments on PRs |
 | code-review | Review fixes before committing |

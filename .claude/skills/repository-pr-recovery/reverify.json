@@ -87,12 +87,12 @@
     {
       "id": "R16",
       "kind": "path_exists",
-      "path": ".claude/skills/reviewer-findings/SKILL.md"
+      "path": ".claude/skills/pr/references/reviewer-findings.md"
     },
     {
       "id": "R17",
       "kind": "path_exists",
-      "path": ".claude/skills/pr-comment-responder/SKILL.md"
+      "path": ".claude/skills/pr/references/respond.md"
     },
     {
       "id": "R18",

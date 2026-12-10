@@ -49,11 +49,10 @@ artifacts:
           [agent-harness-reference, ai-agents-external-claims, analyze, benchmark-models,
            build, code-qualities-assessment,
            dx-review, git-advanced-workflows,
-           github, maintainer-review, merge-resolver,
-           modernize, orphan-ref-validator, plan,
-           pr-babysit, pr-comment-responder,
-           push-pr, quality-grades, research, reviewer-findings,
-           steering-matcher, sync, takeover, test,
+           github, merge-resolver,
+           orphan-ref-validator, plan, pr,
+           push-pr, quality-grades, research,
+           steering-matcher, sync, test,
            validate-pr-description]
       quality:
         description: "Project Toolkit skills for security and reliability engineering, code and documentation standards, metrics, and independent model review."
@@ -94,7 +93,7 @@ artifacts:
     # A file of a packed skill that no pack carries. The key is
     # `<skill>/<path inside the skill>`. A key that matches no file fails the build.
     excludedFiles:
-      pr-comment-responder/references/rule-lossless-queue-reads.md: "Folded path rule kept out of Hermes pack budget (PR #7541)."
+      pr/references/rule-lossless-queue-reads.md: "Folded path rule kept out of Hermes pack budget (PR #7541)."
       build/references/rule-code-quality.md: "Folded path rule; references observability in the quality pack."
       build/references/rule-powershell.md: "Folded path rule kept out of Hermes pack budget (PR #7541)."
       build/references/rule-csharp.md: "Folded path rule kept out of Hermes pack budget (PR #7541)."

@@ -38,7 +38,7 @@ flowchart TD
 
 ## Concrete Example: PR Comment Responder
 
-`pr-comment-responder` once existed as an agent, a `.prompt.md` slash command, and a shared template. It is now a skill (`src/claude/skills/pr-comment-responder/`). ADR-064 makes skills the single user-invocable surface, so the skill replaces the slash command, and the skill delegates each comment to the orchestrator agent. Use a skill, not a new `.prompt.md` pair, for a user-invocable workflow that owns its own references and scripts.
+`pr-comment-responder` once existed as an agent, a `.prompt.md` slash command, and a shared template. It became a skill, which later folded into the `pr` skill (`src/claude/skills/pr/`). ADR-064 makes skills the single user-invocable surface, so the skill replaces the slash command, and the skill delegates each comment to the orchestrator agent. Use a skill, not a new `.prompt.md` pair, for a user-invocable workflow that owns its own references and scripts.
 
 ## Generation Pipeline
 

@@ -14,7 +14,7 @@ Reviews your branch or pull request before merge. It runs a spec-compliance gate
 - You want one quality check on its own: use [`code-qualities-assessment`](code-qualities-assessment.md) or the [`technical-writing`](technical-writing.md) skill's doc accuracy procedure directly. For a full review, let `review` select them.
 - You want to prove the change works: use [`test`](test.md).
 - You want to run pre-flight checks and open the PR: use [`ship`](ship.md).
-- You want to answer reviewer comments on a PR: use [`pr-comment-responder`](pr-comment-responder.md).
+- You want to answer reviewer comments on a PR: use [pr](pr.md).
 
 ## Quick start
 
@@ -174,7 +174,7 @@ Merge rules (canonical source: `merge_verdicts` in [`.claude/lib/ai_review_commo
 | All `PASS` or `COMPLIANT` | `PASS` |
 | No input | `UNKNOWN` |
 
-[`pr-comment-responder`](pr-comment-responder.md) points local quality gates here before a push. `review` stays the pre-merge gate and writes the marker that [`ship`](ship.md) validates.
+[pr](pr.md) points local quality gates here before a push. `review` stays the pre-merge gate and writes the marker that [`ship`](ship.md) validates.
 
 To add a seventh axis, add its criteria file to the `review` skill's references. Then, in `src/claude/skills/review/resources/pr-quality.md`, add one row to the Axes table and one to the summary table, and run `uv run python build/scripts/build_all.py`.
 
@@ -467,7 +467,7 @@ Cost: `pr-quality` ran under a read-only `allowed-tools` list of five git comman
 
 - [`test`](test.md): run it before `review`.
 - [`ship`](ship.md): runs pre-flight checks and requires the review marker.
-- [`pr-comment-responder`](pr-comment-responder.md): answers review comments and gives a completion-gate verdict.
+- [pr](pr.md): answers review comments and gives a completion-gate verdict.
 - [`analyst`](../agents/analyst.md): the axis that always runs.
 - Source: [`SKILL.md`](../../src/claude/skills/review/SKILL.md)
 - Axis prompts: [`spec-compliance.md`](../../src/claude/skills/review/references/spec-compliance.md)

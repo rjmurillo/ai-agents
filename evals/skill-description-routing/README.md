@@ -41,7 +41,7 @@ The `verbatim` kind favors the `before` arm by design, since it quotes that arm.
 
 | Boundary row | Expected skill | What it checks |
 |---|---|---|
-| `github:verdict-only` | `github` | A merge verdict with no thread work stays out of `pr-comment-responder`, which works threads and can push fixes |
+| `github:verdict-only` | `github` | A merge verdict with no thread work stays out of `pr`, which works threads and can push fixes |
 | `retrospective:systemic-correction` | `retrospective` | A correction that shows a repeated, systemic failure goes to a retro, not to `reflect` |
 
 ## Files

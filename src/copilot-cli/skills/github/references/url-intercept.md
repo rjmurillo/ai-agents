@@ -355,7 +355,7 @@ Routes GitHub URLs to appropriate API access methods with CWE-78 command injecti
 | Skill | When to Use |
 |-------|-------------|
 | [github](../SKILL.md) | Full PR/issue operations (mutations, reactions, labels) |
-| [pr-comment-responder](../../pr-comment-responder/SKILL.md) | Systematic PR review response |
+| [pr](../../pr/SKILL.md) | Systematic PR review response |
 
 ---
 

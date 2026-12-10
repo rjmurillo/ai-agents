@@ -192,7 +192,7 @@ def test_discovery_excludes_the_folded_lossless_queue_reads_rule() -> None:
         / "src"
         / "claude"
         / "skills"
-        / "pr-comment-responder"
+        / "pr"
         / "references"
         / "rule-lossless-queue-reads.md"
     )

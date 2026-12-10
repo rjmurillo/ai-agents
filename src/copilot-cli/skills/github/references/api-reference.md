@@ -229,6 +229,6 @@ Starts a new review thread on a diff line. Use `post_pr_comment_reply.py` to rep
 
 ## Related
 
-- **Agent**: `pr-comment-responder` - Full PR comment handling workflow
+- **Skill**: `pr` - Full PR comment handling workflow
 - **Module**: `.github/scripts/AIReviewCommon.psm1` - Simple wrappers for workflows
 - **Memory**: `usage-mandatory` - Enforcement rules for using skills

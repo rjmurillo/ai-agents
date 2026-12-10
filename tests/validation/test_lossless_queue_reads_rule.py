@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-SKILL_DIR = REPO_ROOT / "src" / "claude" / "skills" / "pr-comment-responder"
+SKILL_DIR = REPO_ROOT / "src" / "claude" / "skills" / "pr"
 RULE = SKILL_DIR / "references" / "rule-lossless-queue-reads.md"
 CLUSTER = SKILL_DIR / "scripts" / "cluster_threads.py"
 MAX_BYTES = 2200

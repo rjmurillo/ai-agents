@@ -85,16 +85,16 @@ PYTHON3 = shutil.which("python3")
 # Every carrier that publishes the status greps AND the vocabulary table that
 # defines them. Hardcoded, never discovered from file content: a carrier that
 # loses its table must fail this suite, not quietly drop out of it.
-CANONICAL_CARRIER = REPO_ROOT / "src/claude/skills/pr-comment-responder/references/gates.md"
+CANONICAL_CARRIER = REPO_ROOT / "src/claude/skills/pr/references/gates.md"
 VOCABULARY_CARRIERS: tuple[Path, ...] = (
     CANONICAL_CARRIER,
-    REPO_ROOT / ".claude/skills/pr-comment-responder/references/gates.md",
-    REPO_ROOT / "src/copilot-cli/skills/pr-comment-responder/references/gates.md",
+    REPO_ROOT / ".claude/skills/pr/references/gates.md",
+    REPO_ROOT / "src/copilot-cli/skills/pr/references/gates.md",
 )
 
 # Every other reference and script doc in the skill. They cite the vocabulary and
 # must never restate it.
-SKILL_DIR = REPO_ROOT / "src/claude/skills/pr-comment-responder"
+SKILL_DIR = REPO_ROOT / "src/claude/skills/pr"
 NON_VOCABULARY_SKILL_DOCS: tuple[Path, ...] = tuple(
     sorted(path for path in (SKILL_DIR / "references").glob("*.md") if path != CANONICAL_CARRIER)
 )
@@ -106,8 +106,8 @@ CARRIER_PATHS: tuple[Path, ...] = VOCABULARY_CARRIERS
 # still what an agent reads first, so a stale copy hands out criteria narrower
 # than the gates enforce.
 SKILL_ENTRYPOINTS: tuple[Path, ...] = (
-    REPO_ROOT / ".claude/skills/pr-comment-responder/SKILL.md",
-    REPO_ROOT / "src/copilot-cli/skills/pr-comment-responder/SKILL.md",
+    REPO_ROOT / ".claude/skills/pr/references/respond.md",
+    REPO_ROOT / "src/copilot-cli/skills/pr/references/respond.md",
 )
 
 # The four terminal status tokens the vocabulary table publishes. Spelled with

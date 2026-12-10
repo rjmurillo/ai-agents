@@ -11,7 +11,7 @@ Spec the open-ended version. This document is a spec only. It changes no code.
 
 `scripts/update_reviewer_signal_stats.py` scores PR review comments as actionable or not.
 It writes the reviewer signal table in `.serena/memories/pr-review/pr-comment-responder-skills.md`.
-The `pr-comment-responder` skill reads that table to rank reviewers.
+The `pr` skill reads that table to rank reviewers.
 A wrong score there misranks reviewers for every agent that triages PR comments.
 
 ### Q2 Status Quo

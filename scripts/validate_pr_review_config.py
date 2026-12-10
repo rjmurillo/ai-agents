@@ -321,11 +321,8 @@ def main() -> int:
     parser.add_argument(
         "config_path",
         nargs="?",
-        default=".claude/skills/pr-comment-responder/pr-review-config.yaml",
-        help=(
-            "Path to config file "
-            "(default: .claude/skills/pr-comment-responder/pr-review-config.yaml)"
-        ),
+        default=".claude/skills/pr/pr-review-config.yaml",
+        help=("Path to config file (default: .claude/skills/pr/pr-review-config.yaml)"),
     )
     args = parser.parse_args()
 

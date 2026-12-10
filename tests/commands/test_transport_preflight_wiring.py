@@ -14,20 +14,20 @@ import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-AUTOFIX = REPO_ROOT / ".claude" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
-_REVIEW_REF = Path("skills") / "pr-comment-responder" / "references" / "pr-review.md"
+AUTOFIX = REPO_ROOT / ".claude" / "skills" / "pr" / "references" / "pr-autofix.md"
+_REVIEW_REF = Path("skills") / "pr" / "references" / "pr-review.md"
 REVIEW = REPO_ROOT / ".claude" / _REVIEW_REF
-CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+CONFIG = REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml"
 COPILOT_AUTOFIX = (
-    REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
+    REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr" / "references" / "pr-autofix.md"
 )
 COPILOT_REVIEW = REPO_ROOT / "src" / "copilot-cli" / _REVIEW_REF
 # The pr-review procedure folded into pr-comment-responder. The parent declares
 # no `allowed-tools`, so the old pr-review grant did not carry over.
-PARENT = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "SKILL.md"
-# The pr-autofix procedure folded into pr-babysit. The parent declares no
+PARENT = REPO_ROOT / ".claude" / "skills" / "pr" / "SKILL.md"
+# The pr-autofix procedure folded into pr. The parent declares no
 # `allowed-tools`, so the old pr-autofix MCP read grant did not carry over.
-BABYSIT = REPO_ROOT / ".claude" / "skills" / "pr-babysit" / "SKILL.md"
+BABYSIT = REPO_ROOT / ".claude" / "skills" / "pr" / "SKILL.md"
 
 
 def _bash_blocks(body):
@@ -191,9 +191,9 @@ class TestMcpGrantsAreEnumerated:
         import yaml
 
         config = yaml.safe_load(
-            (
-                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
-            ).read_text(encoding="utf-8")
+            (REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml").read_text(
+                encoding="utf-8"
+            )
         )
         missing = []
         for key, command in config["scripts"][harness].items():
@@ -219,9 +219,9 @@ class TestMcpGrantsAreEnumerated:
         import yaml
 
         config = yaml.safe_load(
-            (
-                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
-            ).read_text(encoding="utf-8")
+            (REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml").read_text(
+                encoding="utf-8"
+            )
         )
         claude_keys = set(config["scripts"]["claude_code"])
         copilot_keys = set(config["scripts"]["copilot"])
@@ -234,8 +234,8 @@ class TestMcpGrantsAreEnumerated:
     @pytest.mark.parametrize(
         "consumer",
         [
-            (".claude/skills/pr-comment-responder/references/pr-review.md", "claude_code"),
-            ("src/copilot-cli/skills/pr-comment-responder/references/pr-review.md", "copilot"),
+            (".claude/skills/pr/references/pr-review.md", "claude_code"),
+            ("src/copilot-cli/skills/pr/references/pr-review.md", "copilot"),
         ],
         ids=lambda value: value[0],
     )
@@ -247,9 +247,9 @@ class TestMcpGrantsAreEnumerated:
 
         path, harness = consumer
         config = yaml.safe_load(
-            (
-                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
-            ).read_text(encoding="utf-8")
+            (REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml").read_text(
+                encoding="utf-8"
+            )
         )
         available = set(config["scripts"][harness])
         text = (REPO_ROOT / path).read_text(encoding="utf-8")

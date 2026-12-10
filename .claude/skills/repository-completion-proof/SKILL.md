@@ -28,7 +28,7 @@ Requires the `rjmurillo/ai-agents` checkout and its contributor-only sibling ski
 
 Inputs: PR number, intended acceptance criteria, and authorized task scope.
 Apply the [common execution contract](../repository-pr-recovery/references/library.md#common-execution-contract).
-Reuse the review config, `pr-comment-responder`, and the existing completion dispatcher.
+Reuse the review config, `pr`, and the existing completion dispatcher.
 This shortcut joins execution trust, criterion results, and platform acceptance.
 
 ## Triggers
@@ -41,7 +41,7 @@ This shortcut joins execution trust, criterion results, and platform acceptance.
 
 ### Phase 1: Prove execution trust before dispatching review commands
 
-Read config resolution in [pr-review](../../../.claude/skills/pr-comment-responder/references/pr-review.md).
+Read config resolution in [pr-review](../../../.claude/skills/pr/references/pr-review.md).
 Use that documentation without invoking its standalone orchestration workflow.
 Use its command map for that host rather than inventing a launcher.
 Resolve the selected config's absolute path through that maintained resolution procedure.
@@ -81,7 +81,7 @@ First read the current merged state through the verified `test_pr_merged.py` pro
 Use the selected config's launcher with `--output-format json`.
 Inspect its JSON `merged` field, rather than treating exit zero as unmerged.
 When `merged` is true, inspect the merged artifact and the requested downstream result, then stop Phase 2.
-Do not invoke `pr-comment-responder` or the open-PR completion gate on that branch.
+Do not invoke `pr` or the open-PR completion gate on that branch.
 Continue only with Phase 3.
 
 When the merged-state read is unavailable, stop Phase 2 and report the decision unresolved.
@@ -89,9 +89,9 @@ Do not dispatch open-PR criteria while `merged` is unknown.
 
 When `merged` is false, continue with the open-PR steps below.
 
-Pass trust evidence and the selected config to `pr-comment-responder`.
-For actual findings, let `reviewer-findings` verify claims before responder changes.
-Reconcile outcomes per comment ID through `pr-comment-responder`.
+Pass trust evidence and the selected config to `pr`.
+For actual findings, let the `pr` reviewer findings procedure verify claims before responder changes.
+Reconcile outcomes per comment ID through `pr`.
 An acknowledged thread or local reviewer verdict is an intermediate result.
 
 After the final push or resolution, run the selected config's `wait_for_settled_zero`.
@@ -99,7 +99,7 @@ Require three consecutive complete-and-zero readings before trusting thread comp
 Use its configured interval; a one-shot completion gate does not settle bot scans.
 Skip settling only when no live bot reviewer can reopen threads.
 Record that condition explicitly, rather than assuming a current zero is stable.
-See [the settling contract](../../../.claude/skills/pr-comment-responder/references/pr-review.md#process).
+See [the settling contract](../../../.claude/skills/pr/references/pr-review.md#process).
 
 Then execute the same dispatcher without verify-only:
 
@@ -118,7 +118,7 @@ Use an existing authorized evidence destination if persistence is required.
 Require successful execution, `all_passed: true`, and every configured criterion's result.
 Inspect fail-open criteria and dispatch errors before claiming measured completion.
 Check pagination completeness, suppressed-finding dispositions, and reachable resolution SHAs.
-The [executable criteria](../../../.claude/skills/pr-comment-responder/pr-review-config.yaml)
+The [executable criteria](../../../.claude/skills/pr/pr-review-config.yaml)
 currently require zero unresolved threads, including security threads.
 Its nearby exemption comment does not override that predicate or platform policy.
 Preserve unresolved security work for the responsible owner; do not force-resolve it.
@@ -171,7 +171,7 @@ Each question below has a runnable instrument. The dispatcher lists them and run
 Ids: `verify-config` (Phase 1), `merged-state`, `settled-zero`, `completion-gate`, `resolution-shas`, `suppressed-findings` (Phase 2), `merge-ready`, `live-state` (Phase 3).
 It answers which script computes each fact and passes the child exit code through.
 It does not choose the PR, the config, or what to claim. Those stay in the phases above.
-No script resolves the config path. The maintained procedure in [pr-review](../../../.claude/skills/pr-comment-responder/references/pr-review.md) owns it.
+No script resolves the config path. The maintained procedure in [pr-review](../../../.claude/skills/pr/references/pr-review.md) owns it.
 Whether `live-state` and `merge-ready` join the check event to the head revision is not proven. Confirm that in Phase 3.
 
 ## Provenance and Maintenance
