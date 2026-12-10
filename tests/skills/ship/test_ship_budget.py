@@ -13,7 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 from tests.skills.ship.ship_helpers import publish, recording_popen, remote_has_branch, values
 
 _NOOP = [sys.executable, "-c", "pass"]
@@ -103,12 +104,12 @@ def test_push_does_not_start_inside_the_create_reserve(
     target, publish_at_budget, tmp_path, fakes, left
 ):
     code, lines, started = publish_at_budget(left, before_create=False)
-    require_equal(started, [])
-    require(code == _STOP_EXIT, str(lines))
-    require(lines[-1].startswith("STOP: push-failed git: no time left in the call budget"))
-    require(not remote_has_branch(tmp_path))
-    require(not any(target.token in call for call in fakes.calls()))
-    require(not values(lines, "PUSH"))
+    verify_equal(started, [])
+    verify(code == _STOP_EXIT, str(lines))
+    verify(lines[-1].startswith("STOP: push-failed git: no time left in the call budget"))
+    verify(not remote_has_branch(tmp_path))
+    verify(not any(target.token in call for call in fakes.calls()))
+    verify(not values(lines, "PUSH"))
 
 
 @pytest.mark.parametrize("left", [0.0, -0.25])
@@ -116,13 +117,13 @@ def test_create_does_not_start_after_the_run_deadline(
     target, publish_at_budget, tmp_path, fakes, left
 ):
     code, lines, started = publish_at_budget(left, before_create=True)
-    require_equal(started, [])
-    require(code == _STOP_EXIT, str(lines))
-    require(lines[-1].startswith("STOP: pr-create-failed"))
-    require("no time left in the call budget" in lines[-1])
-    require_equal(values(lines, "PUSH"), ["pushed"])
-    require(remote_has_branch(tmp_path))
-    require(not any(target.token in call for call in fakes.calls()))
+    verify_equal(started, [])
+    verify(code == _STOP_EXIT, str(lines))
+    verify(lines[-1].startswith("STOP: pr-create-failed"))
+    verify("no time left in the call budget" in lines[-1])
+    verify_equal(values(lines, "PUSH"), ["pushed"])
+    verify(remote_has_branch(tmp_path))
+    verify(not any(target.token in call for call in fakes.calls()))
 
 
 @pytest.mark.parametrize("left", [0.0, -0.25])
@@ -132,9 +133,9 @@ def test_spent_budget_refuses_child(scripts, monkeypatch, clock, left, group):
     clock.now = common.RUN_BUDGET_SECONDS - left
     started = _refuse_children(monkeypatch, common)
     done = common.run(_NOOP, group=group)
-    require_equal(common.remaining_seconds(), 0.0)
-    require_equal(done.returncode, _TIMEOUT_EXIT)
-    require_equal(started, [])
+    verify_equal(common.remaining_seconds(), 0.0)
+    verify_equal(done.returncode, _TIMEOUT_EXIT)
+    verify_equal(started, [])
 
 
 @pytest.mark.parametrize("left", [0.25, 120.25])
@@ -151,8 +152,8 @@ def test_deadline_expires_during_command_resolution(scripts, monkeypatch, clock,
     monkeypatch.setattr(windows, "command", command)
     started = _refuse_children(monkeypatch, common)
     done = common.run(_NOOP, timeout=_CALL_BUDGET)
-    require_equal(done.returncode, _TIMEOUT_EXIT)
-    require_equal(started, [])
+    verify_equal(done.returncode, _TIMEOUT_EXIT)
+    verify_equal(started, [])
 
 
 @pytest.mark.parametrize("budget", [(0.25, 180, 0.25), (540, 180, 180)])
@@ -163,8 +164,8 @@ def test_positive_budget_clamps_child_wait(scripts, monkeypatch, clock, budget):
     waits: list[float | None] = []
     monkeypatch.setattr(common.subprocess, "Popen", recording_popen(waits))
     done = common.run(_NOOP, timeout=cap)
-    require(done.returncode == 0, done.stderr)
-    require_equal(waits, [expected])
+    verify(done.returncode == 0, done.stderr)
+    verify_equal(waits, [expected])
 
 
 @pytest.mark.parametrize("left", [0.25, 120.25])
@@ -178,5 +179,5 @@ def test_wait_is_clamped_again_after_spawn(scripts, monkeypatch, clock, left):
 
     monkeypatch.setattr(common.subprocess, "Popen", recording_popen(waits, started))
     done = common.run(_NOOP, timeout=_CALL_BUDGET)
-    require(done.returncode == 0, done.stderr)
-    require_equal(waits, [_CALL_BUDGET - _SPAWN_TIME])
+    verify(done.returncode == 0, done.stderr)
+    verify_equal(waits, [_CALL_BUDGET - _SPAWN_TIME])

@@ -13,7 +13,8 @@ import signal
 
 import pytest
 
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 from tests.skills.ship.ship_helpers import assert_dead, publish, reap, values
 
 posix_only = pytest.mark.skipif(os.name == "nt", reason="process groups are POSIX only")
@@ -41,12 +42,12 @@ def test_a_signal_kills_the_grandchild_and_ends_on_a_stop_line(
     handlers = [signal.getsignal(getattr(signal, each)) for each in _CANCEL_SIGNALS]
     try:
         code, lines = publish(scripts, capsys, target.body)
-        require(code == _STOP_EXIT, str(lines))
-        require_equal(values(lines, "PUSH"), ["pushed"])
-        require_equal(lines[-1], f"STOP: pr-create-failed {cause}; {_RERUN}")
+        verify(code == _STOP_EXIT, str(lines))
+        verify_equal(values(lines, "PUSH"), ["pushed"])
+        verify_equal(lines[-1], f"STOP: pr-create-failed {cause}; {_RERUN}")
         assert_dead(pid_file)
         restored = [signal.getsignal(getattr(signal, each)) for each in _CANCEL_SIGNALS]
-        require_equal(restored, handlers)
+        verify_equal(restored, handlers)
     finally:
         reap(pid_file)
 
@@ -65,14 +66,14 @@ def test_an_interrupt_ends_on_a_stop_line_on_windows(target, scripts, capsys, mo
     monkeypatch.setattr(common, "on_windows", lambda: True)
     monkeypatch.setattr(common, "run", run)
     code, lines = publish(scripts, capsys, target.body)
-    require(code == _STOP_EXIT, str(lines))
-    require_equal(created, [False])
-    require_equal(lines[-1], f"STOP: pr-create-failed interrupted; {_RERUN}")
+    verify(code == _STOP_EXIT, str(lines))
+    verify_equal(created, [False])
+    verify_equal(lines[-1], f"STOP: pr-create-failed interrupted; {_RERUN}")
 
 
 def test_an_interrupt_is_named_interrupted(scripts):
-    require_equal(scripts[3].signals_mod.cancel_cause(KeyboardInterrupt()), "interrupted")
+    verify_equal(scripts[3].signals_mod.cancel_cause(KeyboardInterrupt()), "interrupted")
 
 
 def test_a_system_exit_names_its_code(scripts):
-    require_equal(scripts[3].signals_mod.cancel_cause(SystemExit(143)), "signal exit 143")
+    verify_equal(scripts[3].signals_mod.cancel_cause(SystemExit(143)), "signal exit 143")

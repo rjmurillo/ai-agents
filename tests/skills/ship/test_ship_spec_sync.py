@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = ROOT / ".project-toolkit" / "specs" / "SPEC-ship-driver.md"
@@ -65,19 +66,19 @@ def push_lock_causes() -> set[str]:
 )
 def test_every_push_lock_cause_is_documented(scripts, document):
     causes = push_lock_causes()
-    require({"no-flock", "no-home", "mkdir-failed", "open-failed", "flock-failed"} <= causes)
+    verify({"no-flock", "no-home", "mkdir-failed", "open-failed", "flock-failed"} <= causes)
     texts = {
         "spec": SPEC.read_text(encoding="utf-8"),
         "page": PAGE.read_text(encoding="utf-8"),
         "docstring": scripts[0].push_lock.__doc__,
     }
-    require_equal(missing_from(texts[document], causes), [])
+    verify_equal(missing_from(texts[document], causes), [])
 
 
 @pytest.mark.parametrize("document", [SPEC, PAGE], ids=["spec", "reference-page"])
 def test_the_cause_key_is_documented(document):
-    require("PUSH_LOCK_CAUSE" in document.read_text(encoding="utf-8"))
+    verify("PUSH_LOCK_CAUSE" in document.read_text(encoding="utf-8"))
 
 
 def test_a_cause_the_documents_omit_is_reported():
-    require_equal(missing_from("only `no-flock` is named", {"no-flock", "no-home"}), ["no-home"])
+    verify_equal(missing_from("only `no-flock` is named", {"no-flock", "no-home"}), ["no-home"])
