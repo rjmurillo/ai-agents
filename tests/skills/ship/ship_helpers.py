@@ -134,7 +134,6 @@ def symlink_or_skip(link: Path, target: Path) -> None:
 VALIDATOR_PASS = """\
 import json, os, sys
 from pathlib import Path
-from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import scripts.github_core  # the base closure must be importable
 probe = os.environ.get("SHIP_VALIDATOR_PROBE")
@@ -162,7 +161,6 @@ raise SystemExit(1)
 VALIDATOR_BRANCH_EDIT = """\
 import os
 from pathlib import Path
-from typing import NamedTuple
 Path(os.environ["SHIP_BRANCH_SENTINEL"]).write_text("branch validator ran")
 print("CRITICAL: branch copy")
 raise SystemExit(1)
