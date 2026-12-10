@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Observe which skill entries reach Claude Code with descriptions.
 
 The routing runner uses `--no-session-persistence`, so its rows cannot carry the
@@ -18,15 +19,20 @@ import re
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, TypeAlias
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "eval"))
-sys.path.insert(0, str(REPO_ROOT / "evals" / "skill-description-routing"))
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
-import route_cli  # noqa: E402
-from _claude_cli import PROVIDER_LABEL, _ClaudeCLIProvider  # noqa: E402
-from _cli_transport import run_cli  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "eval"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import route_cli
+
+JsonValue: TypeAlias = (
+    "str | int | float | bool | Sequence[JsonValue] | Mapping[str, JsonValue] | None"
+)
+JsonObject = dict[str, JsonValue]
 
 ENTRY_RE = re.compile(r"^- ([a-z0-9][a-z0-9-]{0,63})(?:: |$)")
 
@@ -38,6 +44,12 @@ def parse_listing_content(content: str) -> dict[str, bool]:
     with the entry marker start a new entry, so those continuations do not
     matter here. A bare entry is exactly `- <name>` after trailing whitespace
     is removed; an entry with a description starts `- <name>: `.
+
+    Args:
+        content: The text of the `skill_listing` attachment.
+
+    Returns:
+        A map from skill name to True when the entry carries a description.
     """
     visibility: dict[str, bool] = {}
     for raw_line in content.splitlines():
@@ -50,8 +62,8 @@ def parse_listing_content(content: str) -> dict[str, bool]:
     return visibility
 
 
-def transcript_rows(profile: Path) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = []
+def transcript_rows(profile: Path) -> list[JsonObject]:
+    rows: list[JsonObject] = []
     for path in sorted(profile.glob("projects/**/*.jsonl")):
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
@@ -63,12 +75,13 @@ def transcript_rows(profile: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def listing_attachment(profile: Path) -> dict[str, Any]:
+def listing_attachment(profile: Path) -> JsonObject:
     for row in transcript_rows(profile):
         attachment = row.get("attachment")
         if isinstance(attachment, dict) and attachment.get("type") == "skill_listing":
             return attachment
-    raise RuntimeError("Claude CLI transcript held no skill_listing attachment")
+    message = "Claude CLI transcript held no skill_listing attachment"
+    raise RuntimeError(message)
 
 
 def observe_one(
@@ -77,32 +90,22 @@ def observe_one(
     model: str,
     char_budget: int | None,
     timeout: float,
-) -> dict[str, Any]:
-    provider = _ClaudeCLIProvider(executable="claude", timeout=timeout)
+) -> JsonObject:
     with tempfile.TemporaryDirectory(prefix="eval-listing-profile-") as profile_text:
         profile = Path(profile_text)
-        credential = provider._resolve_credential("claude")
-        env = provider._build_env(profile, credential, inherit=False)
-        if char_budget:
-            env["SLASH_COMMAND_TOOL_CHAR_BUDGET"] = str(char_budget)
+        env = route_cli.cli_env(profile, timeout, char_budget)
         argv = [part for part in route_cli.argv(model) if part != "--no-session-persistence"]
-        done = run_cli(
-            argv,
-            "ping",
-            provider_label=PROVIDER_LABEL,
-            env=env,
-            timeout=timeout,
-            prepare=route_cli.installer(catalog),
-        )
+        stdout = route_cli.run_turn(argv, "ping", env, timeout, catalog)
         attachment = listing_attachment(profile)
     content = attachment.get("content")
     if not isinstance(content, str) or not content:
-        raise RuntimeError("skill_listing attachment carried no content")
+        message = "skill_listing attachment carried no content"
+        raise RuntimeError(message)
     visibility = parse_listing_content(content)
     missing = sorted(name for name in catalog if name not in visibility)
     init_events = [
         event
-        for event in route_cli.stream_events(done.stdout)
+        for event in route_cli.stream_events(stdout)
         if event.get("type") == "system" and event.get("subtype") == "init"
     ]
     version = str(init_events[0].get("claude_code_version") or "") if init_events else ""
@@ -135,15 +138,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    arms = json.load(open(args.arms, encoding="utf-8"))
-    result: dict[str, Any] = {
-        "schema": "skill-listing-visibility-v1",
-        "model": args.model,
-        "observer": "claude-code skill_listing transcript attachment",
-        "arms": {},
-    }
+    arms = json.loads(Path(args.arms).read_text(encoding="utf-8"))
+    arms_result: dict[str, dict[str, JsonObject]] = {}
     for arm_name in sorted(arms):
-        arm_result: dict[str, Any] = {}
+        arm_result: dict[str, JsonObject] = {}
         for budget in args.char_budgets:
             label = "default" if budget == 0 else str(budget)
             arm_result[label] = observe_one(
@@ -152,7 +150,13 @@ def main() -> int:
                 char_budget=None if budget == 0 else budget,
                 timeout=args.timeout,
             )
-        result["arms"][arm_name] = arm_result
+        arms_result[arm_name] = arm_result
+    result: JsonObject = {
+        "schema": "skill-listing-visibility-v1",
+        "model": args.model,
+        "observer": "claude-code skill_listing transcript attachment",
+        "arms": arms_result,
+    }
     out = Path(args.out)
     out.write_text(
         json.dumps(result, ensure_ascii=False, separators=(",", ":"), sort_keys=True) + "\n",

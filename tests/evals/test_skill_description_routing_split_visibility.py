@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import json
 import sys
 from pathlib import Path
-from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
+
+from tests.require_support import require_equal as _verify_equal
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+Entries = dict[str, bool]
+Cell = dict[str, Entries]
+Arms = dict[str, dict[str, Cell]]
 
 REPO = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO / "evals" / "skill-description-routing"
@@ -17,15 +25,9 @@ EVAL_DIR = REPO / "evals" / "skill-description-routing"
 
 def _load() -> ModuleType:
     before = list(sys.path)
-    sys.path.insert(0, str(REPO / "scripts" / "eval"))
+    sys.path.insert(0, str(EVAL_DIR))
     try:
-        spec = importlib.util.spec_from_file_location(
-            "skill_description_routing_split_visibility", EVAL_DIR / "split_visibility.py"
-        )
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
+        return importlib.import_module("split_visibility")
     finally:
         sys.path[:] = before
 
@@ -33,7 +35,7 @@ def _load() -> ModuleType:
 split = _load()
 
 
-def _row(arm: str, outcome: str, budget: int | None = None) -> dict[str, Any]:
+def _row(arm: str, outcome: str, budget: int | None = None) -> dict[str, str | int | None]:
     return {
         "model": "claude-sonnet-5-5",
         "arm": arm,
@@ -44,7 +46,7 @@ def _row(arm: str, outcome: str, budget: int | None = None) -> dict[str, Any]:
     }
 
 
-def _visibility() -> dict[str, Any]:
+def _visibility() -> dict[str, Arms]:
     return {
         "arms": {
             arm: {"default": {"entries": {"alpha": arm == "before"}}} for arm in ("before", "after")
@@ -61,12 +63,13 @@ def test_split_file_groups_rows_by_arm_and_pair_visibility(tmp_path: Path) -> No
         str(path), [{"id": "q1", "skill": "alpha", "kind": "verbatim", "query": "x"}], _visibility()
     )
 
-    assert report["scored_pairs"] == 1
-    assert report["by_arm_visibility"]["before"]["description"]["correct_rate"] == 1.0
-    assert report["by_arm_visibility"]["after"]["name_only"]["correct_rate"] == 0.0
+    by_arm = report["by_arm_visibility"]
+    _verify_equal(report["scored_pairs"], 1)
+    _verify_equal(by_arm["before"]["description"]["correct_rate"], pytest.approx(1.0))
+    _verify_equal(by_arm["after"]["name_only"]["correct_rate"], pytest.approx(0.0))
     pair = report["by_pair_visibility"]["before_only_description"]
-    assert pair["before"]["correct"] == 1
-    assert pair["after"]["wrong"] == 1
+    _verify_equal(pair["before"]["correct"], 1)
+    _verify_equal(pair["after"]["wrong"], 1)
 
 
 def test_split_file_rejects_mixed_caps(tmp_path: Path) -> None:
