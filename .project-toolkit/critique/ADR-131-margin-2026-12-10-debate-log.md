@@ -21,3 +21,9 @@
 | --- | --- | --- |
 | Architect | Accept | Decision 2 item 2 retains the binding count, pooled scope, and owner registration rule. The December 5 amendment points to that item. |
 | Critic | Accept | The cross-reference preserves the December 8 extension and the diff leaves the debt trigger intact. |
+
+## PR follow-up
+
+Bugbot flagged the last-updated date on PR #8098. ADR-073 defines that date,
+and the doc date check reproduced the warning. The follow-up updates the
+frontmatter date to 2026-12-10 and regenerates the matching index entry.
