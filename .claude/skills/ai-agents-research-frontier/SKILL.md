@@ -39,7 +39,7 @@ build on it.
 |------|---------|------------------|---------------------------|-------------------------------------|
 | 1 | Verified governance | ADR-069, `scripts/eval/eval-rule-activation.py` | ADR-069 ACCEPTED (2026-11-20) as a principle, effect not established; eval tool and rule scenario fixtures exist (count: `corpus-counts`) | Controlled eval shows gated-corpus sessions beat ungated on N scenarios with defensible stats |
 | 2 | Cross-harness abstraction | ADR-072, ADR-068, `build/generate_agents.py`, `tests/build_scripts/test_generate_hooks_runtime_contract.py` | ADR-072 and ADR-068 ACCEPTED; generators and contract tests exist and run | New harness target added with zero hand-edits to generated trees, contract suite green |
-| 3 | Self-improving loop | `reflect`, `memory-search`; hooks and `EVENT=` telemetry retired (ADR-097, ADR-084) | Tool-call hooks retired; no producer or consumer pipeline | A correction observed once auto-proposes a guard that survives calibration |
+| 3 | Self-improving loop | `retrospective` (reflect mode), `memory-search`; hooks and `EVENT=` telemetry retired (ADR-097, ADR-084) | Tool-call hooks retired; no producer or consumer pipeline | A correction observed once auto-proposes a guard that survives calibration |
 
 ## Process
 
@@ -205,7 +205,7 @@ generated output or a contract row that cannot be expressed in the spec.
 Thesis: a correction seen once should become a gated guard, not a memory that
 decays. ADR-097 retired every tool-call hook, and ADR-084 retired the `EVENT=`
 telemetry emitter and the guard classifier. No producer or consumer exists today.
-Live parts: Detect via `reflect`, Log via Serena memories, retrieval via
+Live parts: Detect via `retrospective` (reflect mode), Log via Serena memories, retrieval via
 `memory` and `memory-search`. Graduate has no producer since the `skillbook`
 agent was removed (owner decision D4). The `skillbook` CLI only retiers policies
 already in the registry from eval evidence (`confirm`, `contradict`, `promote`).
@@ -272,7 +272,7 @@ Sources and re-verification:
 - ADR-068 status and measurements (3/197 kills, ~246 ms cold start, 40 shims): `.project-toolkit/architecture/ADR-068-consolidated-hook-dispatcher.md`. Re-verify: `sed -n '1,10p' .project-toolkit/architecture/ADR-068-consolidated-hook-dispatcher.md; grep -n -A1 -e "Three of" -e "246" -e "N=40" .project-toolkit/architecture/ADR-068-consolidated-hook-dispatcher.md`.
 - Rule-activation eval mechanisms, judge dimensions, exit codes: `scripts/eval/eval-rule-activation.py` docstring. Re-verify: `sed -n '1,40p' scripts/eval/eval-rule-activation.py`.
 - FM-1 95.8% evidence: `.agents/governance/FAILURE-MODES.md:48`. Re-verify: `grep -n "95.8" .agents/governance/FAILURE-MODES.md`.
-- Detect-Log-Graduate and explicit retrieval: the `reflect` skill, `.claude/skills/memory/SKILL.md`, and `.claude/skills/memory-search/SKILL.md`. Re-verify the deleted advisory hooks' absence with `ls .claude/hooks/PreToolUse/`.
+- Detect-Log-Graduate and explicit retrieval: the `retrospective` skill (reflect mode, `references/reflect.md`), `.claude/skills/memory/SKILL.md`, and `.claude/skills/memory-search/SKILL.md`. Re-verify the deleted advisory hooks' absence with `ls .claude/hooks/PreToolUse/`.
 - Retired EVENT telemetry and guard classifier: see `references/program3-self-improving-loop.md`.
 - Runtime contract test and anchoring validator: `tests/build_scripts/test_generate_hooks_runtime_contract.py`, `scripts/validation/validate_hook_anchoring.py`. Re-verify: `ls tests/build_scripts/test_generate_hooks_runtime_contract.py scripts/validation/validate_hook_anchoring.py`.
 - Env-anchor decision memory: `.serena/memories/decision-copilot-cli-hook-plugin-root-contract.md`. Re-verify: `ls .serena/memories/decision-copilot-cli-hook-plugin-root-contract.md`.

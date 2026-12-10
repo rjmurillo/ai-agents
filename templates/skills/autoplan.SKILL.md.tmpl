@@ -150,7 +150,7 @@ evidence (failing tests, widening diff), not on speculation.
 | Intent | Route |
 |--------|-------|
 | Build a feature, "add X" | Lifecycle chain per size tier above |
-| Execute, review, or resume a plan file the planner workflow wrote | Skill: planner (milestone decomposition stays with /plan) |
+| Execute, review, or resume a plan file the planner workflow wrote | Skill: plan, planner workflow mode |
 | New capability (Context, module, scanner, validator, pipeline component) | Skill: programming-advisor prior-art discovery BEFORE /spec; add buy-vs-build-framework only for a strategic build, buy, partner, or defer decision, then the Feature chain |
 | Bug, error, "why is this broken" | Skill: analyze, then /build for the fix |
 | PR, issue, label, milestone ops | Skill: github |
@@ -159,14 +159,14 @@ evidence (failing tests, widening diff), not on speculation.
 | Push, ship, "open a PR" | /ship (or /push-pr for push-only) |
 | "what do we know about X", "recall prior context" | Skill: memory-search when installed, otherwise the `memory` skill's recall procedure |
 | "remember this", "retain a decision" | Skill: memory |
-| Research an unfamiliar topic | Skill: context-gather, then Skill: research (its claim gate composes ai-agents-external-claims before any durable write) |
+| Research an unfamiliar topic | Skill: research (it gathers context first; its claim gate composes ai-agents-external-claims before any durable write) |
 | Ask about Claude Code or Copilot CLI hook contracts | Skill: agent-harness-reference |
 | Port, implement, or change cross-harness hooks | Skill: agent-harness-reference, then /build (in the ai-agents repository: ai-agents-portability-campaign) |
 | Software design depth, architecture boundaries, domain modeling, refactoring, legacy code, low coverage, old files, external APIs, queues, retries, transactions, event ordering, schema evolution, resilience | Skill: software-engineering-library, then the routed reference |
 | Code quality, health check | Skill: quality-grades (repo-wide) or review (pre-merge) |
 | "Did I touch security-critical files?" | Skill: review (security-detection procedure) |
 | Review a diff or snippet for vulnerabilities | Skill: security-review; injection scan via security-scan |
-| Correction received, lesson learned | Skill: reflect |
+| Correction received, lesson learned | Skill: retrospective (reflect mode) |
 | Document a decision, or a plan needs an ADR | Skill: adr-generator |
 | New skill wanted | Skill: skillforge |
 | Multi-domain, cross-cutting, or requires multiple agents | Agent: orchestrator |
@@ -319,4 +319,4 @@ A routed run is complete when every box checks:
   the `orchestrator` agent with the failure context rather than
   retrying the same route blind. Two consecutive routing misses on one
   request: stop, ask which route the user wanted, and log the miss with the
-  reflect skill.
+  retrospective skill (reflect mode).

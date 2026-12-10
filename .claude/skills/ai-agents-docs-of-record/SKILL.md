@@ -47,7 +47,7 @@ and pull request evidence remain valid, and the ~1,500 historical logs under
 | Architectural or irreversible decision | ADR | Fires `adr-review` multi-agent debate |
 | Incident, failure, or "what went wrong" | Retrospective | Feeds the failure canon; see `ai-agents-failure-archaeology` |
 | Reusable pattern, correction, gotcha | Serena memory | Only memories are read by future sessions at start |
-| User corrected you mid-session | `reflect` skill, then memory | Corrections not persisted are lost |
+| User corrected you mid-session | `retrospective` skill reflect mode, then memory | Corrections not persisted are lost |
 | A doc you touched is stale | Fix on contact (Phase 7) | Broken-windows rule |
 
 One fact can need two records: an incident gets a retrospective AND a memory
@@ -117,8 +117,8 @@ Workflow:
 
 ### Phase 4: Retrospectives
 
-Two skills, different jobs. `reflect` captures corrections and praise
-mid-conversation while context is hot. `retrospective` produces the full
+One skill, two jobs. Reflect mode of `retrospective` captures corrections and
+praise mid-conversation while context is hot. The full `retrospective` workflow produces the
 artifact (timeline, Five Whys, learning matrix) in `.project-toolkit/retrospective/`.
 
 Retrospectives are written on demand with `/retrospective`. The Post-PR Retrospective
@@ -197,7 +197,7 @@ Prose rules (canonical: `.claude/rules/voice.md`, `.claude/rules/universal.md`):
 - Block-style YAML arrays only in frontmatter
   (`.agents/governance/PROJECT-CONSTRAINTS.md`, Frontmatter constraints table;
   ADR-040 Amendment). Inline `['a', 'b']` breaks Copilot CLI parsing.
-- Run `prose-self-check` before emitting any session-log narrative, ADR
+- Run `technical-writing` (procedure: `references/prose-self-check.md`) before emitting any session-log narrative, ADR
   context section, retro, or PR description.
 
 The following text defines these rules:
@@ -234,7 +234,7 @@ Fix stale docs on contact. Worked example from before commit b320f4ac1:
 repointed it to `build/generate_agents.py`. Zero `.ps1` build scripts
 exist (ADR-042 Python migration). When you touch a stale doc: fix the lines on
 your path, quote the canonical source per FM-9, and flag (do not silently expand
-into) the rest. Behavioral claims in docs are verified with `doc-accuracy`.
+into) the rest. Behavioral claims in docs are verified with `technical-writing` (procedure: `references/doc-accuracy.md`).
 
 ## Anti-Patterns
 

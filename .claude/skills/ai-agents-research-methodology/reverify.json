@@ -37,12 +37,12 @@
   {
    "id": "R7",
    "kind": "path_exists",
-   "path": "src/claude/skills/memory-gate/references/contradiction-log.md"
+   "path": "src/claude/skills/memory/references/contradiction-log.md"
   },
   {
    "id": "R8",
    "kind": "contains",
-   "path": "src/claude/skills/memory-gate/references/contradiction-log.md",
+   "path": "src/claude/skills/memory/references/contradiction-log.md",
    "text": "decision-"
   },
   {
@@ -103,12 +103,12 @@
   {
    "id": "R19",
    "kind": "path_exists",
-   "path": "src/claude/skills/prose-self-check/SKILL.md"
+   "path": "src/claude/skills/technical-writing/references/prose-self-check.md"
   },
   {
    "id": "R20",
    "kind": "path_exists",
-   "path": "src/claude/skills/doc-accuracy/SKILL.md"
+   "path": "src/claude/skills/technical-writing/references/doc-accuracy.md"
   },
   {
    "id": "R21",

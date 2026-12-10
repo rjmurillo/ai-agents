@@ -10,7 +10,7 @@ Scans specs, ADRs, eval fixtures, plugin manifests, and rules for references to 
 
 ## When not to use it
 
-- You want to verify that doc claims match code behavior: use [`doc-accuracy`](doc-accuracy.md) instead.
+- You want to verify that doc claims match code behavior: use the [`technical-writing`](technical-writing.md) skill's doc accuracy procedure instead.
 
 ## Quick start
 
@@ -99,6 +99,6 @@ Missing targets, unreadable files, broken or outside-repo symlinks, symlink loop
 
 - [`test`](test.md): invokes this skill as part of its gates.
 - [`build`](build.md): lists this skill as a Mandatory Exit Gate.
-- [`doc-accuracy`](doc-accuracy.md): checks doc claims against code.
+- [`technical-writing`](technical-writing.md): its doc accuracy procedure checks doc claims against code.
 - Source: [`SKILL.md`](../../src/claude/skills/orphan-ref-validator/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

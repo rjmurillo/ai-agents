@@ -55,8 +55,6 @@ scripts/validation/memory_index.py: ARG001 all_indices in find_orphaned_files
 scripts/validation/pre_pr_headroom.py: ARG001 on_error in headroom_stage
 scripts/validation/promotion_fetch.py: ARG001 ctx in _artifact_problem
 scripts/validation/testmon_scoped_sync.py: ARG002 session in _SelectionBroadcast.pytest_sessionstart
-src/claude/skills/api-doc-authoring/scripts/api_examples.py: ARG002 args in _NoRedirect.redirect_request
-src/claude/skills/api-doc-authoring/scripts/api_examples.py: ARG002 kwargs in _NoRedirect.redirect_request
 src/claude/skills/autoplan/scripts/classify.py: ARG001 problem in _generate_actions
 src/claude/skills/autoplan/scripts/classify.py: ARG001 text in _generate_rationale
 src/claude/skills/buy-vs-build-framework/scripts/calculate_tco.py: ARG001 base_result in sensitivity_analysis
@@ -69,7 +67,6 @@ src/claude/skills/destructive-change-safety/scripts/gate_verdict.py: ARG001 scan
 src/claude/skills/destructive-change-safety/scripts/gate_verdict.py: ARG001 scanned in rule_checks
 src/claude/skills/destructive-change-safety/scripts/gate_verdict.py: ARG001 scanned in rule_preflight
 src/claude/skills/destructive-change-safety/scripts/gate_verdict.py: ARG001 scanned in rule_rollback
-src/claude/skills/doc-accuracy/scripts/doc_accuracy.py: ARG001 doc_path in _map_doc_to_source
 src/claude/skills/github/scripts/issue/redact_secrets.py: ARG001 match in redact._sub
 src/claude/skills/github/scripts/pr/get_pr_check_logs.py: ARG001 fmt in _write_merge_ref_warning
 src/claude/skills/github/scripts/pr/set_pr_auto_merge.py: ARG001 owner in disable_auto_merge
@@ -82,8 +79,10 @@ src/claude/skills/memory/scripts/migrate_causal_version.py: ARG001 events in _ap
 src/claude/skills/memory/scripts/test_memory_size.py: ARG001 verbose in format_result
 src/claude/skills/merge-resolver/scripts/resolve_pr_conflicts.py: ARG001 owner in resolve_pr_conflicts
 src/claude/skills/merge-resolver/scripts/resolve_pr_conflicts.py: ARG001 repo in resolve_pr_conflicts
-src/claude/skills/requirements-interview/scripts/audit_check.py: ARG001 answers in _finish
 src/claude/skills/retrospective/scripts/run_retrospective.py: ARG001 project_dir in _require_fill_path
 src/claude/skills/review/scripts/taste_lints.py: ARG001 cwd in _git_root_for_cwd
 src/claude/skills/skillforge/assets/templates/script-template.py: ARG001 options in process
 src/claude/skills/spec/scripts/redact_secrets.py: ARG001 match in redact._sub
+src/claude/skills/technical-writing/scripts/api_examples.py: ARG002 args in _NoRedirect.redirect_request
+src/claude/skills/technical-writing/scripts/api_examples.py: ARG002 kwargs in _NoRedirect.redirect_request
+src/claude/skills/test/scripts/doc_accuracy.py: ARG001 doc_path in _map_doc_to_source

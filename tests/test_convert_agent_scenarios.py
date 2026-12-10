@@ -26,12 +26,13 @@ _SPEC.loader.exec_module(conv)
 
 _T = TypeVar("_T")
 
-SOURCE_FILES = 15
-SCENARIO_TOTAL = 121
+MAPPED_FILES = 15
+SOURCE_FILES = 18
+SCENARIO_TOTAL = 134
 AGENT_COUNT = 11
 
 PER_AGENT = {
-    "analyst": 4, "architect": 5, "code-reviewer": 20, "code-simplifier": 2, "critic": 8,
+    "analyst": 8, "architect": 8, "code-reviewer": 20, "code-simplifier": 8, "critic": 8,
     "implementer": 16, "orchestrator": 35, "pr-test-analyzer": 2, "qa": 15, "security": 11,
     "silent-failure-hunter": 3,
 }  # fmt: skip
@@ -229,7 +230,7 @@ def test_a_file_outside_the_map_is_never_read(tmp_path: Path) -> None:
     (repo / "tests/evals/other-team-scenarios.json").write_text("not json", encoding="utf-8")
     cases, _, failures = conv.convert_all(repo)
     _expect(failures, [], "failures")
-    _expect(len(cases), SOURCE_FILES, "case count")
+    _expect(len(cases), MAPPED_FILES, "case count")
 
 
 def test_write_then_check_round_trips_and_ignores_non_case_entries(tmp_path: Path) -> None:
@@ -247,7 +248,7 @@ def test_dry_run_writes_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[st
     repo, out = make_repo(tmp_path), tmp_path / "out"
     code = conv.main(["--repo-root", str(repo), "--out", str(out), "--dry-run"])
     _expect(code, conv.EXIT_OK, "exit code")
-    _expect_in(f"TOTAL ({SOURCE_FILES} files)", capsys.readouterr().out, "stdout")
+    _expect_in(f"TOTAL ({MAPPED_FILES} files)", capsys.readouterr().out, "stdout")
     _expect_absent(out)
 
 
@@ -416,8 +417,8 @@ def test_a_half_archived_repo_still_converts_every_file(tmp_path: Path) -> None:
     archive_sources(repo, ["analyst-scenarios.json", "qa-scenarios.json"])
     cases, rows, failures = conv.convert_all(repo)
     _expect(failures, [], "failures")
-    _expect(len(rows), SOURCE_FILES, "table rows")
-    _expect(len(cases), SOURCE_FILES, "case count")
+    _expect(len(rows), MAPPED_FILES, "table rows")
+    _expect(len(cases), MAPPED_FILES, "case count")
 
 
 def test_an_archived_repo_writes_then_checks_clean(tmp_path: Path) -> None:

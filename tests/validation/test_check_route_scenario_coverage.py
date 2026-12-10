@@ -286,8 +286,8 @@ def test_orchestrator_row_target_is_extracted() -> None:
 def test_slash_command_targets_apply_only_without_prefixed_targets() -> None:
     assert gate.extract_targets("/ship (or /push-pr for push-only)") == ("ship", "push-pr")
     assert gate.extract_targets("Skill: analyze, then /build for the fix") == ("analyze",)
-    assert gate.extract_targets("Skill: context-gather, then Skill: research") == (
-        "context-gather",
+    assert gate.extract_targets("Skill: memory-search, then Skill: research") == (
+        "memory-search",
         "research",
     )
 

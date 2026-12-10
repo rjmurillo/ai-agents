@@ -17,7 +17,7 @@ Flag XL as a blocker. Request decomposition before proceeding.
 ## Before Estimating
 
 1. **Write down the overall approach** first
-2. **Explore the code**, read documentation, read memories. Use the `context-gather` skill
+2. **Explore the code**, read documentation, read memories. Use the `research` skill's context gather
 3. **Break down the task** into steps, update TODO list so you don't lose track
 4. **Find similar tasks** in same domain or involving similar technologies
 

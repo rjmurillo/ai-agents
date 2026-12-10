@@ -4,7 +4,7 @@ The `retrospective` agent turns what happened in a task or session into learning
 
 ## When to use it
 
-- A `reflect` pass produced a high-confidence finding.
+- A reflect pass (`/retrospective reflect`) produced a high-confidence finding.
 - `main` went red.
 - A merge was reverted or force-fixed.
 - You corrected the agent's work explicitly.
@@ -16,7 +16,7 @@ There is no calendar entry and no every-session run.
 
 - You want the learnings written to the skill store: use the [`memory`](../skills/memory.md) skill instead. This agent returns batches for it.
 - You want the retrospective as a skill workflow: use the [`retrospective`](../skills/retrospective.md) skill instead.
-- You want a quick reflection on a session: use the [`reflect`](../skills/reflect.md) skill instead.
+- You want a quick reflection on a session: use the [`retrospective`](../skills/retrospective.md) skill's reflect mode instead.
 
 ## Quick start
 
@@ -77,7 +77,7 @@ Long rubrics live in the `retrospective` skill's `references/` folder: `framewor
 
 Root cause patterns are stored under categories: Cross-Cutting Concerns, Fail-Safe Design, Test-Implementation Drift, Premature Validation, Context Loss, and Skill Gap. If a similar pattern exists with more than 70 percent similarity, the agent updates it instead of creating a new one.
 
-The agent runs the `prose-self-check` skill on prose artifacts. It cannot delegate. Its handoff options:
+The agent runs the `technical-writing` skill on prose artifacts. It cannot delegate. Its handoff options:
 
 | Target | When | Purpose |
 | --- | --- | --- |
@@ -106,8 +106,8 @@ retrospective: analyze why main went red after PR 123, build the execution trace
 ## Related
 
 - [`retrospective`](../skills/retrospective.md): the skill that holds the references.
-- [`reflect`](../skills/reflect.md): a lighter reflection pass.
+- The [`retrospective`](../skills/retrospective.md) skill's reflect mode: a lighter reflection pass.
 - [`memory`](../skills/memory.md): persists the learnings.
-- [`prose-self-check`](../skills/prose-self-check.md): audits the prose.
+- [`technical-writing`](../skills/technical-writing.md): audits the prose with its prose self-check procedure.
 - Source template: [`retrospective.shared.md`](../../templates/agents/retrospective.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

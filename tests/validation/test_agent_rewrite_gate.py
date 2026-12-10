@@ -134,7 +134,11 @@ def _receipt(
         "runs": 24,
         "aggregate_sha256": writer.canonical_sha256(agg),
         "gate": {"verdict": "PASS"},
-        "trust": {"floor": {"valid": True}, "probe": {"passed": True}, "oracle": {"ok": True}},
+        "trust": {
+            "floor": {"valid": True, "floor": 0.1},
+            "probe": {"passed": True},
+            "oracle": {"ok": True},
+        },
         "cost_usd": 1.0,
         "judge_model": JUDGE,
         "pass_kind": kind,

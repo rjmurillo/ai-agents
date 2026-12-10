@@ -23,7 +23,7 @@ Derive and record the smallest task contract per `avoiding-manufactured-work` (F
 
 ### Eureka deliverable
 
-Inside the task contract, a measured contradiction of memory, ADR, skill, or common guidance requires a `Surprise:` line with numbers and a committed `decision-<slug>` record, even on do-not-ship. Follow `memory-gate` (contradiction log); report a blocked record for forbidden or failed writes/commits. Gitignored scratch does not count. No contradiction, nothing owed.
+Inside the task contract, a measured contradiction of memory, ADR, skill, or common guidance requires a `Surprise:` line with numbers and a committed `decision-<slug>` record, even on do-not-ship. Follow `memory` (gate) contradiction log; report a blocked record for forbidden or failed writes/commits. Gitignored scratch does not count. No contradiction, nothing owed.
 
 ### Precedence
 

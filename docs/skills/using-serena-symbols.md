@@ -17,7 +17,7 @@ Shows how to use Serena's language-server tools to find symbols, trace reference
 
 ## Quick start
 
-This skill has no short slash command, so the agent usually loads it for you. In Claude Code you can still type `/project-toolkit:using-serena-symbols`. The agent loads it when your request matches, and [`context-hub-setup`](context-hub-setup.md) lists it as required once Serena is installed. To ask for it by name, say:
+This skill has no short slash command, so the agent usually loads it for you. In Claude Code you can still type `/project-toolkit:using-serena-symbols`. The agent loads it when your request matches, and the context hub setup in [`research`](research.md) lists it as required once Serena is installed. To ask for it by name, say:
 
 ```text
 Use the using-serena-symbols skill to find every caller of AuthService.validate_token in src/services/auth.py.
@@ -75,7 +75,7 @@ Serena works with any language that has a configured language server, such as Py
 
 ## Related
 
-- [`context-hub-setup`](context-hub-setup.md): checks that the Serena plugin is installed.
+- the context hub setup in [`research`](research.md): checks that the Serena plugin is installed.
 - [`memory`](memory.md): the guidance for Serena memories.
 - [`analyze`](analyze.md): broad codebase investigation.
 - Source: [`SKILL.md`](../../src/claude/skills/using-serena-symbols/SKILL.md)

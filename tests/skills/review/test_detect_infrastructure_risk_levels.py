@@ -88,7 +88,7 @@ class TestAuthFilenamePattern:
             "lib/authorise.js",
             "authentication/login.py",
             "scripts/ci/check_claude_authorization.py",
-            ".claude/skills/api-doc-authoring/scripts/auth_helper.py",
+            ".claude/skills/technical-writing/scripts/auth_helper.py",
             "src\\AuthService.cs",
             "src/AuthOrchestrator.py",
             "src/authOrchestrator.py",
@@ -107,9 +107,9 @@ class TestAuthFilenamePattern:
     @pytest.mark.parametrize(
         "path",
         [
-            ".claude/skills/api-doc-authoring/scripts/api_examples.py",
-            ".claude/skills/api-doc-authoring/scripts/doc_examples.py",
-            "tests/skills/api-doc-authoring/test_cli.py",
+            ".claude/skills/technical-writing/scripts/api_examples.py",
+            ".claude/skills/technical-writing/scripts/doc_examples.py",
+            "tests/skills/technical-writing/api_doc_authoring/test_cli.py",
             "lib/author.py",
             "lib/AuthorInfo.cs",
             "lib/authors.ts",

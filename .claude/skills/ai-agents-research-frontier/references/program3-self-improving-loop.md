@@ -11,9 +11,9 @@ Facts checked at 42e409325 on 2026-10-31. Issue #1345 is the origin.
 
 ## Live parts
 
-- Detect via the `reflect` skill. Log via Serena observation memories. Graduate has no producer since the `skillbook` agent was removed (owner decision D4). The `skillbook` CLI only retiers policies already in the registry from eval evidence (`confirm`, `contradict`, `promote`). A new guard becomes a policy entry or an always-on rule by hand.
-- Retrieve corrections and topical memories explicitly through `memory` or `memory-search`. The advisory correction-applier and topical-memory-injection hooks were deleted (issue #3184).
-- `memory-reflexion` (ADR-063) extracts episodes. ADR-089 removed its derived causal graph for having no reader.
+- Detect via reflect mode of the `retrospective` skill. Log via Serena observation memories. Graduate has no producer since the `skillbook` agent was removed (owner decision D4). The `skillbook` CLI only retiers policies already in the registry from eval evidence (`confirm`, `contradict`, `promote`). A new guard becomes a policy entry or an always-on rule by hand.
+- Retrieve corrections and topical memories explicitly through the `memory` skill (search operation). The advisory correction-applier and topical-memory-injection hooks were deleted (issue #3184).
+- `memory` (reflexion) (ADR-063) extracts episodes. ADR-089 removed its derived causal graph for having no reader.
 
 ## Retired surfaces
 

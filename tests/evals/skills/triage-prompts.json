@@ -249,7 +249,7 @@
       },
       {
         "prompt": "What triggers a memory health check?",
-        "expected": "Periodic curation, manual audit, or reflect skill output. Skill scans citations, validates code refs, surfaces low-confidence entries."
+        "expected": "Periodic curation, manual audit, or retrospective reflect-mode output. Skill scans citations, validates code refs, surfaces low-confidence entries."
       }
     ],
     "curating-memories": [
@@ -330,7 +330,7 @@
         "expected": "doc-sync deleted; doc-accuracy now handles top-level CLAUDE.md, subdirectory CLAUDE.md files, README.md navigation sections. Atomic commit per ADR-008."
       }
     ],
-    "doc-accuracy": [
+    "technical-writing": [
       {
         "prompt": "Run a pre-release documentation audit. What does doc-accuracy do?",
         "expected": "Multi-phase verification treating code as source of truth. Consolidates incoherence, doc-coverage, doc-sync, comment-analyzer. Verifies code examples compile, behavioral claims match implementation."
@@ -354,9 +354,7 @@
       {
         "prompt": "When is doc-accuracy most useful?",
         "expected": "Pre-release audits, cross-cutting documentation reviews, confirming docs survived a refactor. More thorough than individual sub-skills."
-      }
-    ],
-    "codebase-documenter": [
+      },
       {
         "prompt": "Bootstrap docs for a new project with no README. What does the skill produce?",
         "expected": "Scaffolds README.md, ARCHITECTURE.md, API.md, CODE_COMMENTS standards from templates. One-time bootstrap. Documented standards for ongoing maintenance."
@@ -370,7 +368,7 @@
         "expected": "README, ARCHITECTURE, API, CODE_COMMENTS. Each with documented standards section explaining the template's intent."
       },
       {
-        "prompt": "Difference between codebase-documenter and doc-accuracy?",
+        "prompt": "Difference between the codebase-documenter and doc-accuracy procedures of technical-writing?",
         "expected": "codebase-documenter creates initial docs. doc-accuracy verifies existing docs. Different lifecycle phases: bootstrap vs maintenance."
       },
       {

@@ -101,7 +101,7 @@ def test_expected_routes_are_signals_the_judge_looks_for() -> None:
 def test_composition_scenarios_carry_the_issue_orders() -> None:
     orders = {s.id: s.expected_order for s in ev.load_model_scenarios(SCENARIO_FILE)}
     assert orders["R7"] == ("evidence-provenance", "test")
-    assert orders["R8"] == ("context-gather", "ai-agents-external-claims", "incorporation")
+    assert orders["R8"] == ("research", "ai-agents-external-claims", "incorporation")
 
 
 def test_issue_named_skills_appear_in_scenarios() -> None:
@@ -187,7 +187,7 @@ def test_layers_are_counted_apart() -> None:
     }
     model = ev.evaluate_model(scenarios, results)
     htd = model["families"]["high-traffic-direct"]
-    assert (htd["scenarios"], htd["exercised"], htd["scored"], htd["passed"]) == (8, 2, 2, 1)
+    assert (htd["scenarios"], htd["exercised"], htd["scored"], htd["passed"]) == (9, 2, 2, 1)
     assert htd["accuracy"] == 0.5
     adj = model["families"]["conditional-adjunct"]
     assert (adj["exercised"], adj["scored"], adj["passed"]) == (2, 0, 0)
@@ -242,7 +242,7 @@ def test_unreachable_route_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
         {"id": "R2", "routes": ["github"]},
         {"id": "R13", "routes": ["github"]},
     ]
-    assert model["families"]["high-traffic-direct"]["reachable"] == 5
+    assert model["families"]["high-traffic-direct"]["reachable"] == 6
 
 
 def test_route_exists_covers_skills_and_agents() -> None:
@@ -286,7 +286,7 @@ def test_model_miss_is_advisory_and_exit_stays_zero(
     code = ev.main(["--model-results", str(run)])
     out = capsys.readouterr().out
     assert code == ev.EXIT_OK
-    line = "model family high-traffic-direct: scenarios=8 reachable=8 exercised=2 scored=2"
+    line = "model family high-traffic-direct: scenarios=9 reachable=9 exercised=2 scored=2"
     assert f"{line} passed=1 accuracy=50%" in out
     assert "MODEL-MISS R2 [high-traffic-direct] score=1.00 (advisory)" in out
     assert "not scored: pass --model-results" not in out
@@ -332,7 +332,7 @@ def test_runner_accepts_the_scenario_file_without_a_model() -> None:
         timeout=60,
     )
     assert proc.returncode == 0, proc.stderr
-    assert "autoplan: 18 scenarios" in proc.stdout
+    assert "autoplan: 20 scenarios" in proc.stdout
 
 
 def _runner() -> Any:

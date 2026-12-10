@@ -445,8 +445,8 @@ Latencies assume SSD storage and a hot filesystem cache.
 ## Related Documentation
 
 - [Memory Router](memory-router.md). Detailed router usage.
-- [Reflexion Memory](../../memory-reflexion/references/reflexion-memory.md). Detailed episode usage.
-- [Benchmarking](../../memory-maintenance/references/benchmarking.md). Performance measurement.
+- [Reflexion Memory](../../memory/references/reflexion-memory.md). Detailed episode usage.
+- [Benchmarking](../../memory/references/benchmarking.md). Performance measurement.
 - [Quick Start Guide](quick-start.md). Common usage patterns.
 - ADR-037. Memory Router architecture.
 - ADR-038. Reflexion Memory schema.

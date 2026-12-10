@@ -99,8 +99,8 @@ EXEMPTIONS: dict[str, tuple[str, int, str]] = {
     ),
     "tests/commands/test_research_command_contract.py": (NEEDLE, 19, "names no retired tool"),
     "tests/commands/test_spec_step0_5.py": (NEEDLE, 3, "Step 0.5 names no retired backend"),
-    "tests/skills/context-gather/test_context_gather.py": (NEEDLE, 20, "names no retired tier"),
-    "tests/skills/context-gather/test_fold_context_retrieval.py": (
+    "tests/skills/research/test_context_gather.py": (NEEDLE, 20, "names no retired tier"),
+    "tests/skills/research/test_fold_context_retrieval.py": (
         NEEDLE,
         6,
         "reference names no retired tool",

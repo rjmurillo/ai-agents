@@ -59,7 +59,7 @@ invent a new review ritual; route into these:
 | Strategic build/buy/defer | `buy-vs-build-framework` (Quick tier: 1-2 hours) | Required gate for new capabilities, see Phase 3 |
 | "Why does this constraint exist" | `chestertons-fence` | Before proposing removal of anything settled |
 | Behavioral claim about a prompt or rule | Eval harness (ADR-057) | See Predict Numbers Before Running |
-| Prose claims in the write-up | `prose-self-check`, `doc-accuracy` | Before emitting the artifact |
+| Prose claims in the write-up | `technical-writing` (procedures: `references/prose-self-check.md`, `references/doc-accuracy.md`) | Before emitting the artifact |
 
 ## Predict Numbers Before Running
 
@@ -218,7 +218,7 @@ is a future duplicate proposal.
   (~1471 commits as of 2026-07-03), so retros and memories, not `git log`,
   are the archaeology surface.
 - **User corrections.** Every "no" or "wrong" is a candidate pattern; the
-  `reflect` skill captures them with confidence levels.
+  `retrospective` skill (reflect mode) captures them with confidence levels.
 - **Incident postmortems.** The `retrospective` skill turns an incident into
   Five-Whys evidence; the guard framework, `pre_pr.py`, and the anchoring
   contract all trace to specific incidents.
@@ -239,7 +239,7 @@ for templates and house style). Non-negotiables for research prose:
   `.agents/governance/FAILURE-MODES.md`; one round-cap PR paid 7 fix commits for
   paraphrases).
 - Include the prediction AND the measured number, even when they disagree.
-- Run `prose-self-check` before emitting.
+- Run `technical-writing` (procedure: `references/prose-self-check.md`) before emitting.
 
 ## Anti-Patterns
 
@@ -277,7 +277,7 @@ volatile facts:
 | buy-vs-build gate for new capabilities | `AGENTS.md:14` (`new cap buy-vs-build`) | `grep -n "buy-vs-build" AGENTS.md` |
 | buy-vs-build Quick tier ends in a Go/No-go | `.claude/skills/buy-vs-build-framework/SKILL.md:92` (`Go/No-go`) | verified directly against the cited line; no command needed that would read a sibling skill's directory <!-- citation-freshness: ignore -- symlinked shipped skill; tracked at src/claude/skills/buy-vs-build-framework/SKILL.md --> |
 | eval scripts and `--dry-run` | `scripts/eval/eval-prompt-change.py:986` (`Validate inputs, no API calls`); `scripts/eval/` listing | `ls scripts/eval/ && grep -n "dry-run" scripts/eval/eval-prompt-change.py` |
-| Contradiction log format | `.claude/skills/memory-gate/references/contradiction-log.md` | `grep -n "decision-" .claude/skills/memory-gate/references/contradiction-log.md` |
+| Contradiction log format | `.claude/skills/memory/references/contradiction-log.md` | `grep -n "decision-" .claude/skills/memory/references/contradiction-log.md` |
 | ADR-069 accepted, effect not established | `.project-toolkit/architecture/ADR-069-context-corpus-is-the-product.md:3` (`status: accepted`) | `head -5 .project-toolkit/architecture/ADR-069-context-corpus-is-the-product.md` |
 | Retro corpus size | `.project-toolkit/retrospective/` | `( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/ai-agents-failure-archaeology/scripts/corpus_index.py --repo .; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )` (`retro_files`; exits 1 while INDEX.md covers 11 of 241 retros at 42e409325, so read the JSON, not the exit code) |
 

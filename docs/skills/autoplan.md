@@ -13,7 +13,7 @@ Routes a request that names no skill to the right skill, lifecycle command, or a
 
 - You name a specific skill or lifecycle command: invoke that skill directly. An explicitly named, installed skill always wins.
 - You want multi-agent coordination for work you already know spans several domains: use the [`orchestrator`](../agents/orchestrator.md) agent. Autoplan routes to it, and it never routes back.
-- You have an approved plan file to run or resume: use [`planner`](planner.md).
+- You have an approved plan file to run or resume: use the planner workflow mode of [`plan`](plan.md).
 
 ## Quick start
 

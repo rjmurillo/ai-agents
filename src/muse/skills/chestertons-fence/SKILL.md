@@ -11,8 +11,8 @@ metadata:
     status: active
   routing:
     role: conditional-adjunct
-    invoker: memory-gate
-    trigger: memory-gate points here for the full four-phase investigation framework
+    invoker: memory
+    trigger: the memory skill's gate operation points here for the full four-phase investigation framework
     user-facing: true
 ---
 

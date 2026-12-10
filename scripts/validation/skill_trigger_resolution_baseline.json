@@ -29,15 +29,9 @@
         "build this",
         "write the code for this task"
       ],
-      "context-gather": [
-        "gather context before planning"
-      ],
       "github": [
-        "check CI status",
+        "analyze this PR",
         "create a PR"
-      ],
-      "github-url-intercept": [
-        "analyze this PR"
       ],
       "memory-search": [
         "recall prior context",
@@ -47,9 +41,6 @@
       "plan": [
         "plan how to build this"
       ],
-      "planner": [
-        "run the planner workflow"
-      ],
       "push-pr": [
         "push and open a PR",
         "push this branch"
@@ -57,9 +48,6 @@
       "quality-grades": [
         "grade quality",
         "run quality grades"
-      ],
-      "research": [
-        "research this topic"
       ],
       "security-scan": [
         "scan for command injection"

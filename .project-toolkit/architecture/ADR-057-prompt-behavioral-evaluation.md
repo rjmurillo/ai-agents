@@ -1,7 +1,7 @@
 ---
 id: ADR-057
 status: accepted
-date: 2026-12-02
+date: 2026-12-08
 decision-makers: [architect, user]
 supersedes: []
 superseded-by: null
@@ -434,7 +434,7 @@ The Core Pattern runner picks one verdict label per scenario. ADR-127 decision 7
    | Check | Rule | Effect |
    |---|---|---|
    | Headline recompute | The gate reproduces the host aggregate over all scored graders by weight and compares it with the reported aggregate within 1e-9. It computes the deterministic ratio separately for gating. | Mismatch fails the pass. |
-   | Noise floor | Rerun the unchanged skill once. Use the fraction of scored runs passing the declared deterministic grader set in the with-skill arm for each gated case. The candidate gain is the change in the mean of these fractions on sel. Let s be the standard deviation of the paired differences from two unchanged baseline samples over gated train and sel cases, and m the number of gated sel cases. Fewer than two valid pairs refuses improvement. Floor = max(t(0.975, df) times s divided by sqrt(m), 1/m), with df one less than the pooled case count. | A gain at or below the floor is noise and is not kept. The floor binds the keep decision of a hillclimb, not the regression gate. |
+   | Noise floor | Rerun the unchanged skill once. Use the fraction of scored runs passing the declared deterministic grader set in the with-skill arm for each gated case. The candidate gain is the change in the mean of these fractions on sel. Let s be the standard deviation of the paired differences from two unchanged baseline samples over gated train and sel cases, and m the number of gated sel cases. Fewer than two valid pairs refuses improvement. Floor = max(t(0.975, df) times s divided by sqrt(m), 1/m), with df one less than the pooled case count. | A gain at or below the floor is noise and is not kept. The floor binds the keep decision of a hillclimb, not the regression gate (for agents off the security tier, Amendment 2026-12-08 supersedes this sentence). |
    | Mechanism probe | Rerun the baseline skill against a scratch plugin copy without the skill, once per skill and freshness key. For both probe arms use the same frozen deterministic grader subset applicable to both, excluding route and forbidden-route graders. Recompute per-case pass fractions on that subset as above; compare the mean difference over the same cases to a floor computed on that subset by the same formula. An empty subset or insufficient scored pairs refuses the probe. | With-skill must beat the no-skill run by more than the floor, otherwise the gate refuses the skill's result. |
    | Oracle and known-bad | One case any correct harness satisfies must score 1.0 and its inverted copy 0.0. They live outside the skill case trees, so they never enter a floor or a corpus hash. Run once per `claudeVersion` and judge model pair. | A failure refuses every later pass until a rerun passes on the same pair. |
    | Failure taxonomy | Class each run `genuine`, `timeout`, `harness_or_serving`, `refusal`, or `grader_error`, per item 3. | Counts of every class print. |
@@ -452,7 +452,7 @@ The Core Pattern runner picks one verdict label per scenario. ADR-127 decision 7
 **Consequences.** Positive: skill cases can require a tool call or file change; recomputation detects inconsistent headlines; the ledger records spend. Negative:
 - The gate depends on the host result schema. The adapter is specified to check `claudeVersion` and `schemaVersion` and exit 3 on a mismatch (PR B, not yet written). A host schema change breaks the gate until the adapter moves.
 - Cases with no deterministic grader are not gated, so a skill whose cases all lack one has no gate. A skill below the floor of 8 gated cases cannot be rewritten under the carried-over floor.
-- With 4 `sel` cases, the noise floor and the flip block are coarse. A null edit can still be blocked or kept by chance, and no override flag exists.
+- With 4 `sel` cases, the noise floor and the flip block are coarse. A null edit can still be blocked or kept by chance, and no override flag exists. Amendment 2026-12-08 replaces the exact gate for agents off the security tier.
 - Until PR C1 merges the repository has two skill eval contracts on paper, and the 2026-11-25 text is the one in force.
 - Migration cost: every consumer of the retired paths changes, which is a breaking change the owner accepted.
 - Each future gated change pays for its runs plus the noise floor and the probe under the $50 line. The per-run rate is unmeasured.
@@ -494,6 +494,7 @@ Residual limits, stated so no reader assumes more: the trust checks bound noise 
 - [Issue #1688](https://github.com/rjmurillo/ai-agents/issues/1688): Source issue requesting this methodology formalization
 - [Amendment 2026-12-01 (agent corpus migration)](../analysis/ADR-057-amendment-2026-12-01-agent-corpus-migration.md): `claude plugin eval` runs agent cases; the owner decisions of 2026-12-01 and the PR A1, A2, and A3 contract. Its text moved out of this record to keep it under the 500-line cap.
 - [Amendment 2026-12-02 (agent evidence safety and provenance)](../analysis/ADR-057-amendment-2026-12-02-agent-evidence-safety.md): revised agent-only refusal scoring and evidence requirements for PR A2.
+- [Amendment 2026-12-08 (noise-aware agent regression gate)](../analysis/ADR-057-amendment-2026-12-08-noise-aware-agent-regression.md): agent receipts on the non-security tier block on a mean pass-rate drop above the measured noise floor or a flip of a fully stable case, as well as the structural rules; skills and the security tier keep the exact gate.
 - [`.project-toolkit/testing/prompt-eval-methodology.md`](/.project-toolkit/testing/prompt-eval-methodology.md): Detailed methodology document (source material for this ADR)
 - [`.project-toolkit/security/benchmarks/test_agent_review_quality.py`](/.project-toolkit/security/benchmarks/test_agent_review_quality.py): Scenario-based test template
 - [`.agents/steering/testing-approach.md`](/.agents/steering/testing-approach.md): Pester testing conventions with cross-reference to behavioral evals

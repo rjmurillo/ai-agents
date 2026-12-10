@@ -37,8 +37,8 @@ Hand-off (ADR-123): Writes `implementation-change` and `validation-record`. Next
 ## Advanced use
 
 Before changing existing behavior, reuse the spec's prior-art evidence when
-it covers the same scope. Use [memory-gate](memory-gate.md) or the
-[memory](memory.md) recall procedure for gaps.
+it covers the same scope. Use the [memory](memory.md) gate operation or its recall procedure for
+gaps.
 
 **Phases.**
 
@@ -66,14 +66,14 @@ On `"decision": "skip"`, record the reason and go to Phase 3. On `"activate"`, t
 
 1. [`code-qualities-assessment`](code-qualities-assessment.md) with `--changed-only --base origin/main --gate-mode regression`.
 2. [`review`](review.md#taste-lints), following its taste lints procedure, against the changed files. Error-level violations reject the build. A host that ships no `review` skill (Hermes) reports `taste lints NOT RUN` and goes on.
-3. The documentation gate: the `test` skill's `doc_accuracy_trigger.py`, then [`doc-accuracy`](doc-accuracy.md) when it activates.
+3. The documentation gate: the `test` skill's `doc_accuracy_trigger.py`, then the [`technical-writing`](technical-writing.md) skill's doc accuracy procedure when it activates.
 4. [`orphan-ref-validator`](orphan-ref-validator.md). `VERDICT: CRITICAL_FAIL` or `VERDICT: ERROR` rejects the build.
 
 **Gate failure disposition.** A finding caused by this diff, or inside the allowed paths, is repaired in the same cycle. A pre-existing finding outside the allowed paths is recorded, not edited. If that finding blocks delivery, the branch stops and the gate is reported FAILED with the owner named. A failed gate stays FAILED: the skill never weakens a gate, adds suppression directives, or changes baselines to pass.
 
 **Hook work.** If the task touches Claude Code or Copilot CLI hook configuration, the skill first invokes [`agent-harness-reference`](agent-harness-reference.md). In the `rjmurillo/ai-agents` repository it then uses [`ai-agents-portability-campaign`](ai-agents-portability-campaign.md).
 
-Before changing a validator, hook, ADR constraint, or shared infrastructure, it invokes [`memory-gate`](memory-gate.md).
+Before changing a validator, hook, ADR constraint, or shared infrastructure, it invokes [`memory` (gate)](memory.md#memory-first-gate).
 
 ## Where it runs
 
