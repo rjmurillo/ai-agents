@@ -1,0 +1,424 @@
+ROUND 4 PER-SKILL PASS RULE
+
+rows 5408 errors 1153 served-mismatch 1153
+  default-claude-opus-5-5.jsonl: 1352 rows, listed [('after', 107), ('before', 107)]
+  default-claude-sonnet-5-5.jsonl: 1352 rows, listed [('after', 107), ('after', None), ('before', 107), ('before', None)]
+  lifted-claude-opus-5-5.jsonl: 1352 rows, listed [('after', 107), ('after', None), ('before', 107), ('before', None)]
+  lifted-claude-sonnet-5-5.jsonl: 1352 rows, listed [('after', 107), ('after', None), ('before', 107), ('before', None)]
+scored-pair-rows 4254 dropped-error-pairs 577 incomplete-pairs 0
+skill | runs | k | own before | own after | intr before | intr after | heldout before | heldout after | result
+adr-generator | 31 | 2 | 31 | 31 | 0 | 0 | 4/4 | 4/4 | PASS
+adr-review | 35 | 2 | 35 | 35 | 0 | 0 | 4/4 | 4/4 | PASS
+agent-harness-reference | 27 | 2 | 27 | 26 | 4 | 2 | 6/6 | 6/6 | PASS
+ai-agents-external-claims | 31 | 2 | 29 | 28 | 0 | 1 | 4/4 | 4/4 | PASS
+analyze | 27 | 2 | 27 | 27 | 0 | 2 | 6/6 | 6/6 | PASS
+avoiding-manufactured-work | 21 | 1 | 21 | 21 | 0 | 0 | 4/4 | 4/4 | PASS
+benchmark-models | 31 | 2 | 31 | 31 | 0 | 0 | 4/4 | 4/4 | PASS
+build | 25 | 2 | 25 | 24 | 0 | 0 | 4/4 | 4/4 | PASS
+business-strategy | 23 | 1 | 23 | 23 | 0 | 0 | 2/2 | 2/2 | PASS
+buy-vs-build-framework | 29 | 2 | 25 | 25 | 1 | 1 | 4/4 | 4/4 | PASS
+chaos-experiment | 25 | 2 | 25 | 25 | 0 | 0 | 4/4 | 4/4 | PASS
+chestertons-fence | 25 | 2 | 25 | 25 | 2 | 0 | 4/4 | 4/4 | PASS
+code-qualities-assessment | 31 | 2 | 30 | 31 | 0 | 0 | 2/2 | 2/2 | PASS
+cva-analysis | 23 | 1 | 23 | 23 | 0 | 0 | 2/2 | 2/2 | PASS
+decision-critic | 25 | 2 | 19 | 19 | 0 | 0 | 4/4 | 4/4 | PASS
+decision-question | 27 | 2 | 24 | 23 | 0 | 0 | 2/2 | 2/2 | PASS
+destructive-change-safety | 31 | 2 | 31 | 31 | 0 | 0 | 2/2 | 2/2 | PASS
+domain-design | 31 | 2 | 31 | 31 | 0 | 0 | 2/2 | 2/2 | PASS
+dx-review | 29 | 2 | 29 | 29 | 0 | 0 | 4/4 | 4/4 | PASS
+evidence-provenance | 37 | 3 | 34 | 33 | 0 | 0 | 4/4 | 4/4 | PASS
+git-advanced-workflows | 27 | 2 | 27 | 27 | 0 | 0 | 2/2 | 2/2 | PASS
+llm-council | 29 | 2 | 25 | 22 | 0 | 0 | 4/4 | 2/4 | FAIL
+orphan-ref-validator | 27 | 2 | 27 | 27 | 0 | 0 | 2/2 | 2/2 | PASS
+panning-for-gold | 29 | 2 | 27 | 28 | 0 | 0 | 4/4 | 4/4 | PASS
+pipeline-validator | 23 | 1 | 23 | 23 | 0 | 0 | 2/2 | 2/2 | PASS
+pre-mortem | 25 | 2 | 23 | 23 | 0 | 0 | 4/4 | 4/4 | PASS
+programming-advisor | 29 | 2 | 29 | 28 | 4 | 0 | 4/4 | 4/4 | PASS
+prompt-engineer | 25 | 2 | 25 | 25 | 0 | 0 | 4/4 | 4/4 | PASS
+push-pr | 25 | 2 | 25 | 25 | 1 | 0 | 4/4 | 4/4 | PASS
+quality-grades | 25 | 2 | 25 | 25 | 0 | 0 | 4/4 | 4/4 | PASS
+ship | 29 | 2 | 29 | 29 | 0 | 0 | 4/4 | 4/4 | PASS
+skill-bootstrap | 29 | 2 | 29 | 29 | 0 | 0 | 4/4 | 4/4 | PASS
+skill-doctor | 31 | 2 | 31 | 31 | 0 | 0 | 2/2 | 2/2 | PASS
+skillforge | 29 | 2 | 25 | 25 | 0 | 0 | 4/4 | 4/4 | PASS
+skillify | 25 | 2 | 25 | 25 | 0 | 0 | 4/4 | 4/4 | PASS
+skillopt | 27 | 2 | 27 | 27 | 0 | 0 | 2/2 | 2/2 | PASS
+slo-designer | 21 | 1 | 21 | 21 | 0 | 0 | 4/4 | 4/4 | PASS
+software-engineering-library | 27 | 2 | 26 | 27 | 0 | 0 | 2/2 | 2/2 | PASS
+sol-loop | 25 | 2 | 25 | 25 | 0 | 0 | 4/4 | 4/4 | PASS
+spec | 37 | 3 | 37 | 37 | 0 | 0 | 4/4 | 4/4 | PASS
+steering-matcher | 24 | 2 | 24 | 24 | 0 | 0 | 2/2 | 2/2 | PASS
+stuck-detection | 28 | 2 | 28 | 25 | 0 | 0 | 2/2 | 2/2 | FAIL
+sync | 24 | 2 | 24 | 24 | 0 | 0 | 2/2 | 2/2 | PASS
+test | 41 | 3 | 41 | 41 | 1 | 0 | 4/4 | 4/4 | PASS
+using-serena-symbols | 26 | 2 | 24 | 23 | 0 | 0 | 2/4 | 2/4 | PASS
+validate-pr-description | 26 | 2 | 26 | 26 | 0 | 0 | 4/4 | 4/4 | PASS
+windows-image-updater | 23 | 1 | 23 | 23 | 0 | 0 | 4/4 | 4/4 | PASS
+work-operating-model | 44 | 3 | 44 | 44 | 0 | 0 | 4/4 | 4/4 | PASS
+FAILS ['llm-council', 'stuck-detection']
+UNSCORED []
+pooled own: before 1310/1344 after 1300/1344
+
+ROUND 4 SCORE.PY G1-G4, 80000-CHAR CAP
+
+{
+ "models": {
+  "claude-opus-5-5": {
+   "run": {
+    "rows": 1352,
+    "served": {
+     "claude-opus-5-5": 1292,
+     "not recorded": 60
+    },
+    "char_budget": {
+     "80000": 1352
+    },
+    "tokens": {
+     "input_tokens": 7114,
+     "cache_read_input_tokens": 15881460,
+     "cache_creation_input_tokens": 13862350,
+     "output_tokens": 372129
+    },
+    "run_seconds": 5573.7
+   },
+   "all": {
+    "n": 646,
+    "before": {
+     "correct": 0.9551,
+     "wrong": 0.017,
+     "none": 0.0279
+    },
+    "after": {
+     "correct": 0.9582,
+     "wrong": 0.0139,
+     "none": 0.0279
+    },
+    "d_correct": 0.0031,
+    "d_wrong": -0.0031,
+    "before_wins": 3,
+    "after_wins": 5,
+    "sign_p": 0.7266,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "excluded": 30,
+   "excluded_kinds": {
+    "error": 30
+   },
+   "listed": {
+    "107": 1292,
+    "None": 60
+   },
+   "changed_skills_only": {
+    "n": 446,
+    "before": {
+     "correct": 0.9776,
+     "wrong": 0.0022,
+     "none": 0.0202
+    },
+    "after": {
+     "correct": 0.9776,
+     "wrong": 0.0022,
+     "none": 0.0202
+    },
+    "d_correct": 0.0,
+    "d_wrong": 0.0,
+    "before_wins": 2,
+    "after_wins": 2,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "unchanged_skills_only": {
+    "n": 200,
+    "before": {
+     "correct": 0.905,
+     "wrong": 0.05,
+     "none": 0.045
+    },
+    "after": {
+     "correct": 0.915,
+     "wrong": 0.04,
+     "none": 0.045
+    },
+    "d_correct": 0.01,
+    "d_wrong": -0.01,
+    "before_wins": 1,
+    "after_wins": 3,
+    "sign_p": 0.625,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "no_name_bearing_verbatim": {
+    "n": 628,
+    "before": {
+     "correct": 0.9586,
+     "wrong": 0.0175,
+     "none": 0.0239
+    },
+    "after": {
+     "correct": 0.9618,
+     "wrong": 0.0143,
+     "none": 0.0239
+    },
+    "d_correct": 0.0032,
+    "d_wrong": -0.0032,
+    "before_wins": 3,
+    "after_wins": 5,
+    "sign_p": 0.7266,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "verbatim": {
+    "n": 98,
+    "before": {
+     "correct": 0.9286,
+     "wrong": 0.0204,
+     "none": 0.051
+    },
+    "after": {
+     "correct": 0.9388,
+     "wrong": 0.0,
+     "none": 0.0612
+    },
+    "d_correct": 0.0102,
+    "d_wrong": -0.0204,
+    "before_wins": 0,
+    "after_wins": 1,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "close": {
+    "n": 120,
+    "before": {
+     "correct": 0.9667,
+     "wrong": 0.025,
+     "none": 0.0083
+    },
+    "after": {
+     "correct": 0.9667,
+     "wrong": 0.025,
+     "none": 0.0083
+    },
+    "d_correct": 0.0,
+    "d_wrong": 0.0,
+    "before_wins": 0,
+    "after_wins": 0,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "paraphrase": {
+    "n": 127,
+    "before": {
+     "correct": 0.9291,
+     "wrong": 0.0394,
+     "none": 0.0315
+    },
+    "after": {
+     "correct": 0.937,
+     "wrong": 0.0315,
+     "none": 0.0315
+    },
+    "d_correct": 0.0079,
+    "d_wrong": -0.0079,
+    "before_wins": 1,
+    "after_wins": 2,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   }
+  },
+  "claude-sonnet-5-5": {
+   "run": {
+    "rows": 1352,
+    "served": {
+     "claude-sonnet-5-5": 598,
+     "not recorded": 754
+    },
+    "char_budget": {
+     "80000": 1352
+    },
+    "tokens": {
+     "input_tokens": 3424,
+     "cache_read_input_tokens": 7728050,
+     "cache_creation_input_tokens": 6354346,
+     "output_tokens": 135605
+    },
+    "run_seconds": 2429.6
+   },
+   "all": {
+    "n": 299,
+    "before": {
+     "correct": 0.9197,
+     "wrong": 0.0401,
+     "none": 0.0401
+    },
+    "after": {
+     "correct": 0.903,
+     "wrong": 0.0368,
+     "none": 0.0602
+    },
+    "d_correct": -0.0167,
+    "d_wrong": -0.0033,
+    "before_wins": 8,
+    "after_wins": 3,
+    "sign_p": 0.2266,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "excluded": 377,
+   "excluded_kinds": {
+    "error": 377
+   },
+   "listed": {
+    "107": 598,
+    "None": 754
+   },
+   "changed_skills_only": {
+    "n": 114,
+    "before": {
+     "correct": 0.9561,
+     "wrong": 0.0088,
+     "none": 0.0351
+    },
+    "after": {
+     "correct": 0.9298,
+     "wrong": 0.0,
+     "none": 0.0702
+    },
+    "d_correct": -0.0263,
+    "d_wrong": -0.0088,
+    "before_wins": 4,
+    "after_wins": 1,
+    "sign_p": 0.375,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "unchanged_skills_only": {
+    "n": 185,
+    "before": {
+     "correct": 0.8973,
+     "wrong": 0.0595,
+     "none": 0.0432
+    },
+    "after": {
+     "correct": 0.8865,
+     "wrong": 0.0595,
+     "none": 0.0541
+    },
+    "d_correct": -0.0108,
+    "d_wrong": 0.0,
+    "before_wins": 4,
+    "after_wins": 2,
+    "sign_p": 0.6875,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "no_name_bearing_verbatim": {
+    "n": 282,
+    "before": {
+     "correct": 0.9255,
+     "wrong": 0.0426,
+     "none": 0.0319
+    },
+    "after": {
+     "correct": 0.9078,
+     "wrong": 0.039,
+     "none": 0.0532
+    },
+    "d_correct": -0.0177,
+    "d_wrong": -0.0035,
+    "before_wins": 8,
+    "after_wins": 3,
+    "sign_p": 0.2266,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "verbatim": {
+    "n": 86,
+    "before": {
+     "correct": 0.907,
+     "wrong": 0.0233,
+     "none": 0.0698
+    },
+    "after": {
+     "correct": 0.8953,
+     "wrong": 0.0233,
+     "none": 0.0814
+    },
+    "d_correct": -0.0116,
+    "d_wrong": 0.0,
+    "before_wins": 2,
+    "after_wins": 1,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "close": {
+    "n": 104,
+    "before": {
+     "correct": 0.9423,
+     "wrong": 0.0385,
+     "none": 0.0192
+    },
+    "after": {
+     "correct": 0.9423,
+     "wrong": 0.0288,
+     "none": 0.0288
+    },
+    "d_correct": 0.0,
+    "d_wrong": -0.0096,
+    "before_wins": 2,
+    "after_wins": 2,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "paraphrase": {
+    "n": 107,
+    "before": {
+     "correct": 0.9159,
+     "wrong": 0.0467,
+     "none": 0.0374
+    },
+    "after": {
+     "correct": 0.8785,
+     "wrong": 0.0467,
+     "none": 0.0748
+    },
+    "d_correct": -0.0374,
+    "d_wrong": 0.0,
+    "before_wins": 4,
+    "after_wins": 0,
+    "sign_p": 0.125,
+    "G1": false,
+    "G2": true,
+    "G3": true
+   }
+  }
+ },
+ "G4_failing_skills": {},
+ "changed_skills_unscored": [],
+ "skills_after_better_by_2": [
+  "decision-critic"
+ ],
+ "verdict": {
+  "claude-opus-5-5": true,
+  "claude-sonnet-5-5": true
+ }
+}
