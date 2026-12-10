@@ -118,14 +118,13 @@ def test_description_names_each_procedure_and_the_exclusion() -> None:
     for phrase in (
         "/pr-review 1234",
         "review comments",
-        "verify findings",
-        "pr_wait.py",
-        "babysit/watch",
+        "finding",
+        "babysit",
+        "keep an eye on",
         "pr-autofix",
         "take over",
         "modernize",
         "maintainer",
-        "supersede/close",
     ):
         _verify(phrase in description, f"pr description lost {phrase!r}: {description!r}")
     for name in _RETIRED:

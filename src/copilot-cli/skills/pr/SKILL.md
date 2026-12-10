@@ -1,7 +1,7 @@
 ---
 name: pr
 version: 1.0.0
-description: "Work a pull request: answer review comments (/pr-review 1234), check a reviewer's claim, watch CI until merge, pr-autofix, take over someone's PR, modernize an old PR, maintainer merge/close verdict."
+description: "Work one PR: address review comments (/pr-review 1234), verify a bot or reviewer finding, babysit or keep an eye on it to merge, pr-autofix, take over a PR, modernize an old PR, maintainer verdict."
 license: Apache-2.0
 argument-hint: '<PR number or URL> [respond | babysit | pr-autofix | takeover | modernize | maintainer decision --parallel --cleanup --dry-run]'
 user-invocable: true

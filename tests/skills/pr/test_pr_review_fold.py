@@ -99,7 +99,7 @@ def test_the_parent_keeps_both_triggers_and_both_exclusions() -> None:
     description = _description(_text(_TEMPLATE))
     _require("review comments" in description)
     _require("/pr-review 1234" in description)
-    _require("verify findings" in description)
+    _require("finding" in description)
     _require("use pr-review" not in description, "the description still names the retired skill")
 
 

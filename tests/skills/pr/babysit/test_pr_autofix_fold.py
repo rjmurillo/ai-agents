@@ -111,7 +111,7 @@ def test_the_parent_description_stays_within_the_caps() -> None:
 
 def test_the_parent_description_keeps_the_exclusion_and_names_the_triage() -> None:
     description = frontmatter_description(read_text(_TEMPLATE))
-    require("babysit/watch" in description)
+    require("babysit" in description)
     require("pr-autofix" in description)
     require("maintainer" in description)
 
