@@ -1,14 +1,14 @@
 # H2 paired A/B evaluation results (2026-12-10)
 
+**Registered D8 grid: Inconclusive. D11 cost-parity reading: Not read.**
+The measurements cover bug-fix tasks only.
+
 Refs #7914. Registration: [registration.md](registration.md), originally
 committed and pushed at `1537b31003f190a5f93164e0d13b29c73369fb18`
 on 2026-12-09 (UTC). Registration SHA-256:
 `fea956695f685b91f985e8f4da8dfc96052faa5040d5b3e327367ba99c3e638a`.
 
-## Verdict
-
-**Registered D8 grid: Inconclusive. D11 cost-parity reading: Not read.**
-The measurements cover bug-fix tasks only.
+## Verdict basis
 
 All 440 execution slots have results and official SWE-bench grades. The first
 308 executions (28 tasks in each of 11 runs) used the registered model,
@@ -135,8 +135,8 @@ $29.8703 Codex, and $44.7791 pooled.
 
 The per-run JSON files record each run's four median token parts, total tokens,
 median turns per task, calls to `Skill` and `Agent`, and `docker exec`
-calls and missing-container responses. It gives the token and pass-rate
-ranges across the three runs per arm. Across the two cohorts, the scanner
+calls and missing-container responses. The summary `runs.json` gives the
+token and pass-rate ranges across the three runs per arm. Across the two cohorts, the scanner
 counted 18 `Skill` calls, one `Agent` call, and 670 `docker exec` calls,
 with zero missing-container responses. The observed share of executions
 with at least one `Skill` call is 0 of 120 for lean and 9 of 40 for the
@@ -169,7 +169,8 @@ directory. The lean tree digest after the window matches the registered
 - The window was interrupted after 308 executions and resumed as a separate
   132-execution completion window.
 - GPT-6.2-Sol served the remaining 12 tasks per run on the owner's direction;
-  each is foreign to the registered Claude model.
+  each is foreign to the registered Claude model. The 132 foreign-model
+  slots did not receive the registered same-model rerun.
 - The completion configuration used separate source run labels.
 - The original window's hub aggregate includes API-key requests and an
   account failover that cannot be attributed to the evaluation.
