@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared loaders and thread fixtures for cluster_threads tests."""
 
 from __future__ import annotations

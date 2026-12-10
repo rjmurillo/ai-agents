@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for cluster_threads.py fetch and library-path resolution."""
 
 from __future__ import annotations
