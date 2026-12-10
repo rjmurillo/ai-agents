@@ -104,7 +104,7 @@ over execution guidance in the rest of this skill.
 - Compare the result with the original. Check what the reader does before,
   during, and after the task, including what happens if it fails.
 - Keep needed detail. Avoid sentence-length quotas, invented steps, and
-  literary imitation.
+  literary imitation. Skip the sentence-rhythm check.
 
 ## Process
 
@@ -139,17 +139,21 @@ over execution guidance in the rest of this skill.
 
 ## Audit Mode
 
-When asked to review or audit a page, do not rewrite it unasked. Check for
-[negative contrast](references/prose-patterns.md#negative-contrast) by hand,
+To audit a page, do not rewrite it unasked. Read
+[prose patterns](references/prose-patterns.md) before you report a finding.
+Check for [negative contrast](references/prose-patterns.md#negative-contrast) by hand,
 even when prose lint finds nothing: look for a trailing `, not ...`. Flag an
 accurate but rhetorical contrast as `polish` when direct wording keeps every
 fact. Leave a negative that states an exclusion, prerequisite, or warning.
 "Do not X until Y" sets a prerequisite. It does not require X afterward.
 
-Give each finding a Location (`file:line`), a Rule (reference rule or site
-convention), a Severity (`fix` for wrong, broken, or misleading; `polish` for
-style), and a Change (exact replacement text). Verify it first: open the link
-target, read the code the sentence describes, run the sample when safe. Report
+Check by hand: chatbot residue (`fix`), flat rhythm (one `polish` row per
+section), and clusters of three or more distinct signs (one `fix` row per line range).
+
+Give each finding a Location (`file:line` or `file:start-end`), a Rule
+(reference rule or site convention), a Severity (`fix` for wrong, broken, or
+misleading, or per the checks above; `polish` for style), and a Change (exact replacement text). Verify it first: open the link
+target, read the code the sentence describes, run a safe sample. Report
 the count per severity, and say plainly when a page needs no change.
 
 ## Unified Precedence
