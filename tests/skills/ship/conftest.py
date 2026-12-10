@@ -131,6 +131,15 @@ def scripts():
     return load_scripts()
 
 
+@pytest.fixture(autouse=True)
+def fresh_run_budget(scripts, monkeypatch):
+    """Give every test a new deadline, even when the module was loaded at collection."""
+    common = scripts[0]
+    monkeypatch.setattr(
+        common, "_RUN_DEADLINE", common.time.monotonic() + common.RUN_BUDGET_SECONDS
+    )
+
+
 @pytest.fixture
 def fakes(tmp_path, monkeypatch, scripts) -> Fakes:
     common = scripts[0]
@@ -151,10 +160,6 @@ def fakes(tmp_path, monkeypatch, scripts) -> Fakes:
     # publish takes the shared push lock under HOME; keep it off the real one.
     monkeypatch.setenv("HOME", str(root / "home"))
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-    # Each test gets a full run budget, as each real script run does.
-    monkeypatch.setattr(
-        common, "_RUN_DEADLINE", common.time.monotonic() + common.RUN_BUDGET_SECONDS
-    )
     monkeypatch.setattr(
         common, "skill_script", lambda skill, *parts: skills.joinpath(skill, "scripts", *parts)
     )
