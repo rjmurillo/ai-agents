@@ -32,3 +32,7 @@
 Not run. The author applied each finding above and re-read the row against the report. No reviewer confirmed the fixes. The decision is the owner's, per the row's own owner options.
 
 Optional finding not applied: the 2026-12-08 amendment heading holds the 2026-12-10 sentence. Moving it is a style choice (architect P3). The diff stays on the row.
+
+## Citation fix
+
+The Citation Freshness gate flagged the row's `pr-test-analyzer.md:111` citation: the row's anchors name four predecessors that sit on different lines of that file. The author replaced the line citation with a section citation (Failure modes and handoff, and the Recommended next line). The decision of the row is unchanged. Outcome: concluded, no reviewer round needed for a citation form change.
