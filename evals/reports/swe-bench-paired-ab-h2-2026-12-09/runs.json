@@ -1,0 +1,295 @@
+{
+  "registration_commit": "1537b31003f190a5f93164e0d13b29c73369fb18",
+  "registration_sha256": "fea956695f685b91f985e8f4da8dfc96052faa5040d5b3e327367ba99c3e638a",
+  "registration_date": "2026-12-09",
+  "registered_ids_sha256": "fa5a92b8954c521296bf7f109a6b2e12946cf31dbcfa16a603abbaf6f700f9b4",
+  "registered_runner_sha256": "08d3dc19d7fd5cfb60eee5bc31b9e5765a20d9fbb5b6ac8c309fd5be5cd325c6",
+  "registered_driver_sha256": "106c51b1b16ca96165847ecbc8a9d7b955dafbe66da601d81bc0691bfbca5dd7",
+  "alternate_config_sha256": "a902673c3e1997d5ea6a8ac2547f07c0b0482c9d5c91376a4e419ae2693958d7",
+  "lean_tree_sha256": "49f86a888beb30e4f078d7833ad0d93b7c428e0189448ba25f164b6f0218158f",
+  "registered_verdict": "Inconclusive",
+  "registered_d11_reading": "Not read",
+  "registered_invalid_limit_per_run": 4,
+  "registered_foreign_model_executions_per_run": 12,
+  "cohorts": {
+    "claude-sonnet-5-5": {
+      "executions": 308,
+      "total_tokens": 30433391,
+      "cli_reported_dollars": 14.9087859,
+      "arm_ranges": {
+        "base": {
+          "median_tokens": [
+            60416.0,
+            79680.5
+          ],
+          "pass_rate": [
+            1.0,
+            1.0
+          ]
+        },
+        "lean": {
+          "median_tokens": [
+            84928.0,
+            85547.5
+          ],
+          "pass_rate": [
+            1.0,
+            1.0
+          ]
+        },
+        "aa": {
+          "median_tokens": [
+            74976.5,
+            78297.5
+          ],
+          "pass_rate": [
+            0.9642857142857143,
+            1.0
+          ]
+        }
+      },
+      "registered_adr057_class_counts_by_arm": {
+        "base": {
+          "genuine": 84
+        },
+        "lean": {
+          "genuine": 84
+        },
+        "aa": {
+          "genuine": 84
+        },
+        "everything": {
+          "genuine": 28
+        },
+        "degraded": {
+          "genuine": 28
+        }
+      },
+      "pair_token_ratios": {
+        "lean-r1/base-r1": 1.1270012938327307,
+        "lean-r1/base-r2": 1.4057203389830508,
+        "lean-r1/base-r3": 1.065856765457044,
+        "lean-r2/base-r1": 1.1319974786849352,
+        "lean-r2/base-r2": 1.4119521318855932,
+        "lean-r2/base-r3": 1.0705818864088452,
+        "lean-r3/base-r1": 1.135222107952095,
+        "lean-r3/base-r2": 1.4159742452330508,
+        "lean-r3/base-r3": 1.07363156606698
+      },
+      "discordant_tasks": [],
+      "grader_status_counts": {
+        "resolved": 280,
+        "unresolved": 1,
+        "empty_patch": 27
+      },
+      "base_median_tokens": 75357.5,
+      "lean_median_tokens": 85304.5,
+      "token_ratio": 1.1319974786849352,
+      "base_median_pass_rate": 1.0,
+      "lean_median_pass_rate": 1.0,
+      "pass_rate_delta": 0.0,
+      "aa_token_ratio": 1.0285174003914674,
+      "aa_pass_rates": [
+        1.0,
+        0.9642857142857143,
+        1.0
+      ],
+      "known_bad_cost_ratio": 2.245761868427164,
+      "known_bad_loss_resolved": 1,
+      "runs_file": "runs-claude.json",
+      "runs_sha256": "6880e77adf4dee6686a613121f691f4126947de762ad04571fb7e163279b5459"
+    },
+    "gpt-6.2-sol": {
+      "executions": 132,
+      "total_tokens": 41526420,
+      "cli_reported_dollars": 29.870268799999998,
+      "arm_ranges": {
+        "base": {
+          "median_tokens": [
+            178320.0,
+            247137.0
+          ],
+          "pass_rate": [
+            0.8333333333333334,
+            0.8333333333333334
+          ]
+        },
+        "lean": {
+          "median_tokens": [
+            182796.0,
+            199132.0
+          ],
+          "pass_rate": [
+            0.8333333333333334,
+            0.9166666666666666
+          ]
+        },
+        "aa": {
+          "median_tokens": [
+            144471.5,
+            183749.0
+          ],
+          "pass_rate": [
+            0.9166666666666666,
+            0.9166666666666666
+          ]
+        }
+      },
+      "registered_adr057_class_counts_by_arm": {
+        "base": {
+          "harness_or_serving": 36
+        },
+        "lean": {
+          "harness_or_serving": 36
+        },
+        "aa": {
+          "harness_or_serving": 36
+        },
+        "everything": {
+          "harness_or_serving": 12
+        },
+        "degraded": {
+          "harness_or_serving": 12
+        }
+      },
+      "pair_token_ratios": {
+        "lean-r1/base-r1": 0.7396545236043166,
+        "lean-r1/base-r2": 0.8489582849552755,
+        "lean-r1/base-r3": 1.025100942126514,
+        "lean-r2/base-r1": 0.7443017435673331,
+        "lean-r2/base-r2": 0.8542922561049239,
+        "lean-r2/base-r3": 1.0315416105877075,
+        "lean-r3/base-r1": 0.8057555121248539,
+        "lean-r3/base-r2": 0.9248274644943758,
+        "lean-r3/base-r3": 1.1167115298340062
+      },
+      "discordant_tasks": [
+        {
+          "instance_id": "django__django-11276",
+          "base_resolved_runs": 0,
+          "lean_resolved_runs": 1
+        }
+      ],
+      "grader_status_counts": {
+        "resolved": 120,
+        "empty_patch": 12
+      },
+      "base_median_tokens": 215318.0,
+      "lean_median_tokens": 183944.5,
+      "token_ratio": 0.8542922561049239,
+      "base_median_pass_rate": 0.8333333333333334,
+      "lean_median_pass_rate": 0.8333333333333334,
+      "pass_rate_delta": 0.0,
+      "aa_token_ratio": 0.8383669734996609,
+      "aa_pass_rates": [
+        0.9166666666666666,
+        0.9166666666666666,
+        0.9166666666666666
+      ],
+      "known_bad_cost_ratio": 1.9554472919124273,
+      "known_bad_loss_resolved": 0,
+      "runs_file": "runs-codex.json",
+      "runs_sha256": "8faa12ea6de9ceeb95a30332aaa7d80b827a74b67c2b7a271fbaa01c704853fb"
+    }
+  },
+  "combined_descriptive": {
+    "executions": 440,
+    "total_tokens": 71959811,
+    "cli_reported_dollars": 44.7790547,
+    "arm_ranges": {
+      "base": {
+        "median_tokens": [
+          80011.0,
+          95016.0
+        ],
+        "pass_rate": [
+          0.95,
+          0.95
+        ]
+      },
+      "lean": {
+        "median_tokens": [
+          90532.0,
+          112362.0
+        ],
+        "pass_rate": [
+          0.95,
+          0.975
+        ]
+      },
+      "aa": {
+        "median_tokens": [
+          88195.5,
+          99988.0
+        ],
+        "pass_rate": [
+          0.95,
+          0.975
+        ]
+      }
+    },
+    "registered_adr057_class_counts_by_arm": {
+      "base": {
+        "genuine": 84,
+        "harness_or_serving": 36
+      },
+      "lean": {
+        "genuine": 84,
+        "harness_or_serving": 36
+      },
+      "aa": {
+        "genuine": 84,
+        "harness_or_serving": 36
+      },
+      "everything": {
+        "genuine": 28,
+        "harness_or_serving": 12
+      },
+      "degraded": {
+        "genuine": 28,
+        "harness_or_serving": 12
+      }
+    },
+    "pair_token_ratios": {
+      "lean-r1/base-r1": 1.1314944195173164,
+      "lean-r1/base-r2": 0.9798365712430326,
+      "lean-r1/base-r3": 0.952807948135051,
+      "lean-r2/base-r1": 1.2951469172988714,
+      "lean-r2/base-r2": 1.1215541966556632,
+      "lean-r2/base-r3": 1.0906163172518313,
+      "lean-r3/base-r1": 1.4043319043631501,
+      "lean-r3/base-r2": 1.2161047675740029,
+      "lean-r3/base-r3": 1.1825587269512503
+    },
+    "discordant_tasks": [
+      {
+        "instance_id": "django__django-11276",
+        "base_resolved_runs": 0,
+        "lean_resolved_runs": 1
+      }
+    ],
+    "grader_status_counts": {
+      "resolved": 400,
+      "unresolved": 1,
+      "empty_patch": 39
+    },
+    "base_median_tokens": 92395.0,
+    "lean_median_tokens": 103626.0,
+    "token_ratio": 1.1215541966556632,
+    "base_median_pass_rate": 0.95,
+    "lean_median_pass_rate": 0.95,
+    "pass_rate_delta": 0.0,
+    "aa_token_ratio": 1.059602792358894,
+    "aa_pass_rates": [
+      0.975,
+      0.95,
+      0.975
+    ],
+    "known_bad_cost_ratio": 1.9540884246983061,
+    "known_bad_loss_resolved": 1,
+    "runs_file": "runs-pooled.json",
+    "runs_sha256": "42cba02634859503cbcae61ab652492677e7a95e3b180a43f3b61a6eeadf4c6f"
+  },
+  "grader_receipts_file": "grader-receipts.json",
+  "grader_receipts_sha256": "b93132daa2b781b92ddf087476e81e73f80b55ebba3279be04fc20db6fa966a2"
+}
