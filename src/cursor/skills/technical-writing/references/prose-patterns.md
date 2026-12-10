@@ -95,10 +95,12 @@ certainly, paradigm, synergy, load-bearing, and "gated" meaning restricted.
 ## Chatbot residue
 
 Remove text that speaks as a chatbot to its user. In a shipped page it tells
-the reader that nobody checked the facts. Rate each hit `fix`, and quote the
-fact that replaces it. If you do not have the fact, preserve verified facts
-and instructions, and report the missing fact. Keep the qualification on any
-unverified instruction or withhold its replacement until verified.
+the reader that nobody checked the facts. Rate each hit `fix` and report one
+row per affected line, unless the section meets the distinct-sign cluster rule.
+Quote the fact that replaces it. If you do not have the fact, preserve
+verified facts and instructions, and report the missing fact. Keep the
+qualification on any unverified instruction or withhold its replacement until
+verified.
 
 - Knowledge-cutoff hedges: "as of my last update", "as of my knowledge cutoff".
 - Source-availability hedges: "not widely documented", "specific details are

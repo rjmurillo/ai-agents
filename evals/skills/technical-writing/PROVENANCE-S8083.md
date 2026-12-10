@@ -43,3 +43,41 @@ source of the pattern, not of the wording.
   The cases still pass or fail on each word in its sentence, not on the era.
 - The cases grade the skill's audit of docs prose. They do not grade detection
   of AI authorship.
+
+## Codex confirmation (2026-12-10 UTC)
+
+Codex CLI 0.174.0 used `gpt-6.2-sol` for the audit and a separate fresh
+session of the same model for each judge. The two complete runs covered the
+current ten prompts and their current judge rubrics. Each audit ran read-only
+in a scratch workspace containing the Codex skill, with instructions to read
+the skill and prose-patterns reference. Every audit read both files, as
+confirmed by its command events. Judges received the case, response, and
+rubric as data in a separate workspace, and returned a structured pass verdict
+with a reason. No Claude plugin eval run is claimed for this confirmation.
+
+The initial Codex runs on `37f7787dc` scored 10/10 and 9/10. The second
+hedging response combined two lines into one finding. The reference now
+requires one row per affected line unless the distinct-sign cluster rule
+applies. Both full runs after that change passed.
+
+| Case | Run 1 | Run 2 |
+|---|---|---|
+| `S8083-cluster` | Pass | Pass |
+| `S8083-hedging` | Pass | Pass |
+| `S8083-hedging-control` | Pass | Pass |
+| `S8083-isolated` | Pass | Pass |
+| `S8083-rhythm` | Pass | Pass |
+| `S8083-rhythm-control` | Pass | Pass |
+| `S8083-structure` | Pass | Pass |
+| `S8083-structure-control` | Pass | Pass |
+| `S8083-vocab` | Pass | Pass |
+| `S8083-vocab-control` | Pass | Pass |
+
+The evaluated Codex skill content had these SHA-256 digests:
+
+- `SKILL.md`: `10a9b280693a1a3b01383188ece990ec20f0b5dccc0ec5a0b3a5a83c6c145869`
+- `references/prose-patterns.md`: `1e1e82c735e6c32da7be91c7c2a8e220c5e599997695cccad845fb434ee1d7ad`
+
+The results establish behavior on these regression cases with Codex. The
+judges used the same model family as the audits. No cross-model or held-out
+validation was performed.
