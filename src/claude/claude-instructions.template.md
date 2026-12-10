@@ -12,20 +12,15 @@ Task(subagent_type="analyst", prompt="Investigate why X fails")
 Task(subagent_type="implementer", prompt="Implement feature X per plan")
 ```
 
-### Workflow Paths
+### When To Delegate
 
-| Path | Agents | When |
-|------|--------|------|
-| Quick Fix | implementer → qa | One-sentence fix, single file |
-| Standard | analyst → plan skill → implementer → qa | Investigation needed, 2-5 files |
-| Strategic | independent-thinker → high-level-advisor → plan skill | WHETHER questions, scope/priority |
+Delegation is available, never required. Do the work in this session when it fits. Delegate when a fresh context or a specialist helps: a large investigation that would crowd this session, an independent review of finished work, or parallel work. The orchestrator agent can route a multi-agent task when you want it to.
 
 ### Best Practices
 
-1. **Start with orchestrator**: For complex tasks, let orchestrator route to appropriate agents
-2. **Memory First**: Agents retrieve context before multi-step reasoning
-3. **Clear Handoffs**: Agents announce next agent and purpose
-4. **Commit Atomically**: Small, conventional commits
+1. **Memory First**: Agents retrieve context before multi-step reasoning
+2. **Clear Handoffs**: A delegating agent names the next agent and its purpose
+3. **Commit Atomically**: Small, conventional commits
 
 ### Agent Output Directories
 
