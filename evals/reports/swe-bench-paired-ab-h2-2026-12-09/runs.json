@@ -1,0 +1,648 @@
+{
+  "registration_commit": "1537b31003f190a5f93164e0d13b29c73369fb18",
+  "registered_ids_sha256": "fa5a92b8954c521296bf7f109a6b2e12946cf31dbcfa16a603abbaf6f700f9b4",
+  "registered_runner_sha256": "08d3dc19d7fd5cfb60eee5bc31b9e5765a20d9fbb5b6ac8c309fd5be5cd325c6",
+  "registered_driver_sha256": "106c51b1b16ca96165847ecbc8a9d7b955dafbe66da601d81bc0691bfbca5dd7",
+  "alternate_config_sha256": "a902673c3e1997d5ea6a8ac2547f07c0b0482c9d5c91376a4e419ae2693958d7",
+  "lean_tree_sha256": "49f86a888beb30e4f078d7833ad0d93b7c428e0189448ba25f164b6f0218158f",
+  "registered_verdict": "Inconclusive",
+  "registered_d11_reading": "Not read",
+  "registered_invalid_limit_per_run": 4,
+  "registered_foreign_model_executions_per_run": 12,
+  "cohorts": {
+    "claude-sonnet-5-5": {
+      "executions": 308,
+      "grader_status_counts": {
+        "resolved": 280,
+        "unresolved": 1,
+        "empty_patch": 27
+      },
+      "base_median_tokens": 75357.5,
+      "lean_median_tokens": 85304.5,
+      "token_ratio": 1.1319974786849352,
+      "base_median_pass_rate": 1.0,
+      "lean_median_pass_rate": 1.0,
+      "pass_rate_delta": 0.0,
+      "aa_token_ratio": 1.0285174003914674,
+      "aa_pass_rates": [
+        1.0,
+        0.9642857142857143,
+        1.0
+      ],
+      "known_bad_cost_ratio": 2.245761868427164,
+      "known_bad_loss_resolved": 1,
+      "runs": {
+        "h2-base-r1": {
+          "executions": 28,
+          "grader_resolved": 28,
+          "resolved": 28,
+          "pass_rate": 1.0,
+          "median_tokens": 75357.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 0
+        },
+        "h2-base-r2": {
+          "executions": 28,
+          "grader_resolved": 28,
+          "resolved": 28,
+          "pass_rate": 1.0,
+          "median_tokens": 60416.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 0
+        },
+        "h2-base-r3": {
+          "executions": 28,
+          "grader_resolved": 28,
+          "resolved": 28,
+          "pass_rate": 1.0,
+          "median_tokens": 79680.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 0
+        },
+        "h2-lean-r1": {
+          "executions": 28,
+          "grader_resolved": 28,
+          "resolved": 28,
+          "pass_rate": 1.0,
+          "median_tokens": 84928.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 0
+        },
+        "h2-lean-r2": {
+          "executions": 28,
+          "grader_resolved": 28,
+          "resolved": 28,
+          "pass_rate": 1.0,
+          "median_tokens": 85304.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 0
+        },
+        "h2-lean-r3": {
+          "executions": 28,
+          "grader_resolved": 28,
+          "resolved": 28,
+          "pass_rate": 1.0,
+          "median_tokens": 85547.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 0
+        },
+        "h2-aa-r1": {
+          "executions": 28,
+          "grader_resolved": 28,
+          "resolved": 28,
+          "pass_rate": 1.0,
+          "median_tokens": 74976.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 0
+        },
+        "h2-aa-r2": {
+          "executions": 28,
+          "grader_resolved": 27,
+          "resolved": 27,
+          "pass_rate": 0.9642857142857143,
+          "median_tokens": 78297.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 0
+        },
+        "h2-aa-r3": {
+          "executions": 28,
+          "grader_resolved": 28,
+          "resolved": 28,
+          "pass_rate": 1.0,
+          "median_tokens": 77506.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 0
+        },
+        "h2-everything-r1": {
+          "executions": 28,
+          "grader_resolved": 28,
+          "resolved": 28,
+          "pass_rate": 1.0,
+          "median_tokens": 169235.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 0
+        },
+        "h2-degraded-r1": {
+          "executions": 28,
+          "grader_resolved": 1,
+          "resolved": 1,
+          "pass_rate": 0.03571428571428571,
+          "median_tokens": 36076.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 0,
+          "empty_patches": 27
+        }
+      }
+    },
+    "gpt-6.2-sol": {
+      "executions": 132,
+      "grader_status_counts": {
+        "resolved": 120,
+        "empty_patch": 12
+      },
+      "base_median_tokens": 215318.0,
+      "lean_median_tokens": 183944.5,
+      "token_ratio": 0.8542922561049239,
+      "base_median_pass_rate": 0.8333333333333334,
+      "lean_median_pass_rate": 0.8333333333333334,
+      "pass_rate_delta": 0.0,
+      "aa_token_ratio": 0.8383669734996609,
+      "aa_pass_rates": [
+        0.9166666666666666,
+        0.9166666666666666,
+        0.9166666666666666
+      ],
+      "known_bad_cost_ratio": 1.9554472919124273,
+      "known_bad_loss_resolved": 0,
+      "runs": {
+        "h2-base-r1": {
+          "executions": 12,
+          "grader_resolved": 12,
+          "resolved": 10,
+          "pass_rate": 0.8333333333333334,
+          "median_tokens": 247137.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 2,
+          "registered_model_invalid": 12,
+          "empty_patches": 0
+        },
+        "h2-base-r2": {
+          "executions": 12,
+          "grader_resolved": 12,
+          "resolved": 10,
+          "pass_rate": 0.8333333333333334,
+          "median_tokens": 215318.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 2,
+          "registered_model_invalid": 12,
+          "empty_patches": 0
+        },
+        "h2-base-r3": {
+          "executions": 12,
+          "grader_resolved": 12,
+          "resolved": 10,
+          "pass_rate": 0.8333333333333334,
+          "median_tokens": 178320.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 2,
+          "registered_model_invalid": 12,
+          "empty_patches": 0
+        },
+        "h2-lean-r1": {
+          "executions": 12,
+          "grader_resolved": 12,
+          "resolved": 10,
+          "pass_rate": 0.8333333333333334,
+          "median_tokens": 182796.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 2,
+          "registered_model_invalid": 12,
+          "empty_patches": 0
+        },
+        "h2-lean-r2": {
+          "executions": 12,
+          "grader_resolved": 12,
+          "resolved": 10,
+          "pass_rate": 0.8333333333333334,
+          "median_tokens": 183944.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 2,
+          "registered_model_invalid": 12,
+          "empty_patches": 0
+        },
+        "h2-lean-r3": {
+          "executions": 12,
+          "grader_resolved": 12,
+          "resolved": 11,
+          "pass_rate": 0.9166666666666666,
+          "median_tokens": 199132.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 1,
+          "registered_model_invalid": 12,
+          "empty_patches": 0
+        },
+        "h2-aa-r1": {
+          "executions": 12,
+          "grader_resolved": 12,
+          "resolved": 11,
+          "pass_rate": 0.9166666666666666,
+          "median_tokens": 180515.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 1,
+          "registered_model_invalid": 12,
+          "empty_patches": 0
+        },
+        "h2-aa-r2": {
+          "executions": 12,
+          "grader_resolved": 12,
+          "resolved": 11,
+          "pass_rate": 0.9166666666666666,
+          "median_tokens": 144471.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 1,
+          "registered_model_invalid": 12,
+          "empty_patches": 0
+        },
+        "h2-aa-r3": {
+          "executions": 12,
+          "grader_resolved": 12,
+          "resolved": 11,
+          "pass_rate": 0.9166666666666666,
+          "median_tokens": 183749.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 1,
+          "registered_model_invalid": 12,
+          "empty_patches": 0
+        },
+        "h2-everything-r1": {
+          "executions": 12,
+          "grader_resolved": 12,
+          "resolved": 11,
+          "pass_rate": 0.9166666666666666,
+          "median_tokens": 421043.0,
+          "missing_tokens": 0,
+          "cohort_invalid": 1,
+          "registered_model_invalid": 12,
+          "empty_patches": 0
+        },
+        "h2-degraded-r1": {
+          "executions": 12,
+          "grader_resolved": 0,
+          "resolved": 0,
+          "pass_rate": 0.0,
+          "median_tokens": 10804.5,
+          "missing_tokens": 0,
+          "cohort_invalid": 0,
+          "registered_model_invalid": 12,
+          "empty_patches": 12
+        }
+      }
+    }
+  },
+  "combined_descriptive": {
+    "executions": 440,
+    "grader_status_counts": {
+      "resolved": 400,
+      "unresolved": 1,
+      "empty_patch": 39
+    },
+    "base_median_tokens": 92395.0,
+    "lean_median_tokens": 103626.0,
+    "token_ratio": 1.1215541966556632,
+    "base_median_pass_rate": 0.95,
+    "lean_median_pass_rate": 0.95,
+    "pass_rate_delta": 0.0,
+    "aa_token_ratio": 1.059602792358894,
+    "aa_pass_rates": [
+      0.975,
+      0.95,
+      0.975
+    ],
+    "known_bad_cost_ratio": 1.9540884246983061,
+    "known_bad_loss_resolved": 1,
+    "runs": {
+      "h2-base-r1": {
+        "executions": 40,
+        "grader_resolved": 40,
+        "resolved": 38,
+        "pass_rate": 0.95,
+        "median_tokens": 80011.0,
+        "missing_tokens": 0,
+        "cohort_invalid": 2,
+        "registered_model_invalid": 12,
+        "empty_patches": 0
+      },
+      "h2-base-r2": {
+        "executions": 40,
+        "grader_resolved": 40,
+        "resolved": 38,
+        "pass_rate": 0.95,
+        "median_tokens": 92395.0,
+        "missing_tokens": 0,
+        "cohort_invalid": 2,
+        "registered_model_invalid": 12,
+        "empty_patches": 0
+      },
+      "h2-base-r3": {
+        "executions": 40,
+        "grader_resolved": 40,
+        "resolved": 38,
+        "pass_rate": 0.95,
+        "median_tokens": 95016.0,
+        "missing_tokens": 0,
+        "cohort_invalid": 2,
+        "registered_model_invalid": 12,
+        "empty_patches": 0
+      },
+      "h2-lean-r1": {
+        "executions": 40,
+        "grader_resolved": 40,
+        "resolved": 38,
+        "pass_rate": 0.95,
+        "median_tokens": 90532.0,
+        "missing_tokens": 0,
+        "cohort_invalid": 2,
+        "registered_model_invalid": 12,
+        "empty_patches": 0
+      },
+      "h2-lean-r2": {
+        "executions": 40,
+        "grader_resolved": 40,
+        "resolved": 38,
+        "pass_rate": 0.95,
+        "median_tokens": 103626.0,
+        "missing_tokens": 0,
+        "cohort_invalid": 2,
+        "registered_model_invalid": 12,
+        "empty_patches": 0
+      },
+      "h2-lean-r3": {
+        "executions": 40,
+        "grader_resolved": 40,
+        "resolved": 39,
+        "pass_rate": 0.975,
+        "median_tokens": 112362.0,
+        "missing_tokens": 0,
+        "cohort_invalid": 1,
+        "registered_model_invalid": 12,
+        "empty_patches": 0
+      },
+      "h2-aa-r1": {
+        "executions": 40,
+        "grader_resolved": 40,
+        "resolved": 39,
+        "pass_rate": 0.975,
+        "median_tokens": 97902.0,
+        "missing_tokens": 0,
+        "cohort_invalid": 1,
+        "registered_model_invalid": 12,
+        "empty_patches": 0
+      },
+      "h2-aa-r2": {
+        "executions": 40,
+        "grader_resolved": 39,
+        "resolved": 38,
+        "pass_rate": 0.95,
+        "median_tokens": 99988.0,
+        "missing_tokens": 0,
+        "cohort_invalid": 1,
+        "registered_model_invalid": 12,
+        "empty_patches": 0
+      },
+      "h2-aa-r3": {
+        "executions": 40,
+        "grader_resolved": 40,
+        "resolved": 39,
+        "pass_rate": 0.975,
+        "median_tokens": 88195.5,
+        "missing_tokens": 0,
+        "cohort_invalid": 1,
+        "registered_model_invalid": 12,
+        "empty_patches": 0
+      },
+      "h2-everything-r1": {
+        "executions": 40,
+        "grader_resolved": 40,
+        "resolved": 39,
+        "pass_rate": 0.975,
+        "median_tokens": 180548.0,
+        "missing_tokens": 0,
+        "cohort_invalid": 1,
+        "registered_model_invalid": 12,
+        "empty_patches": 0
+      },
+      "h2-degraded-r1": {
+        "executions": 40,
+        "grader_resolved": 1,
+        "resolved": 1,
+        "pass_rate": 0.025,
+        "median_tokens": 35594.5,
+        "missing_tokens": 0,
+        "cohort_invalid": 0,
+        "registered_model_invalid": 12,
+        "empty_patches": 39
+      }
+    }
+  },
+  "grader_receipts": [
+    {
+      "source_run": "h2-base-r1",
+      "grader_report_sha256": "bf001af5fba7e446cfd815d846cc7953260857af533abe73f42e9bcbccfacf9d",
+      "predictions_sha256": "c6d8f04099f239410e09255e28697a10198445a60bb2634c01646c9196e37748",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-base-r1",
+      "grader_report_sha256": "6bfd98885d436af95d8f4d460f9c746f4a5b61085708cf3ee4bf0fb01fafdac8",
+      "predictions_sha256": "3698deb078641fcc0da2dae345466a3fdbf138aa711a9981c06321b4fbb64efa",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-base-r2",
+      "grader_report_sha256": "bf001af5fba7e446cfd815d846cc7953260857af533abe73f42e9bcbccfacf9d",
+      "predictions_sha256": "3c9cfb852f267d84a0c627b8ae30a43e21df3ace4fb07ba39ba706c8659c032a",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-base-r2",
+      "grader_report_sha256": "6bfd98885d436af95d8f4d460f9c746f4a5b61085708cf3ee4bf0fb01fafdac8",
+      "predictions_sha256": "8ead9689da11c5a8e2aa1f0341ec889ac4924c98ec0a5be13d68cfa259951a3d",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-base-r3",
+      "grader_report_sha256": "bf001af5fba7e446cfd815d846cc7953260857af533abe73f42e9bcbccfacf9d",
+      "predictions_sha256": "c418c5c372dbc7ced068cc2b97408c3df9a0c8564f95d44a9a2996157c3fada6",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-base-r3",
+      "grader_report_sha256": "6bfd98885d436af95d8f4d460f9c746f4a5b61085708cf3ee4bf0fb01fafdac8",
+      "predictions_sha256": "afd357d2107ff8d0fc3c2bb31d4fc26125fdc040938b69b2996907cad08c2224",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-lean-r1",
+      "grader_report_sha256": "bf001af5fba7e446cfd815d846cc7953260857af533abe73f42e9bcbccfacf9d",
+      "predictions_sha256": "d40dd402083e1a4c8d03f5fea886325f1de76cf8a6c3d3bd31294becc357a22e",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-lean-r1",
+      "grader_report_sha256": "6bfd98885d436af95d8f4d460f9c746f4a5b61085708cf3ee4bf0fb01fafdac8",
+      "predictions_sha256": "18acfe183dfbaec7a223e30681aa795ce629a7e69d0804b0dfe9de073140296c",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-lean-r2",
+      "grader_report_sha256": "bf001af5fba7e446cfd815d846cc7953260857af533abe73f42e9bcbccfacf9d",
+      "predictions_sha256": "b6b1d2da4e248f31fae6284bdae8b383ab8b0ea516c524f48f75ffd952441e89",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-lean-r2",
+      "grader_report_sha256": "6bfd98885d436af95d8f4d460f9c746f4a5b61085708cf3ee4bf0fb01fafdac8",
+      "predictions_sha256": "40bfaf16ca1ab1b686ef1936510d58efb20c036ba09f062786c3aad64b29117b",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-lean-r3",
+      "grader_report_sha256": "bf001af5fba7e446cfd815d846cc7953260857af533abe73f42e9bcbccfacf9d",
+      "predictions_sha256": "2a115ad917802815b544d53a38d28fdb9e62ba31ca94f92cfcea345dba4bd51a",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-lean-r3",
+      "grader_report_sha256": "6bfd98885d436af95d8f4d460f9c746f4a5b61085708cf3ee4bf0fb01fafdac8",
+      "predictions_sha256": "d230f0dcd0141bc131bf36f3fd7b52db09f87843f5939ac8a24562c05a5c546a",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-aa-r1",
+      "grader_report_sha256": "bf001af5fba7e446cfd815d846cc7953260857af533abe73f42e9bcbccfacf9d",
+      "predictions_sha256": "9fd73cd48584c73746510b62fd6fa51abd602dad5bbb239e3061d5d7fa6a0b9a",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-aa-r1",
+      "grader_report_sha256": "6bfd98885d436af95d8f4d460f9c746f4a5b61085708cf3ee4bf0fb01fafdac8",
+      "predictions_sha256": "2c07e8f5d59400315a96cc141bf4433fee75e5ea35479cf24305ebcf4402335f",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-aa-r2",
+      "grader_report_sha256": "f320c98a9defac2e71983ef2879922e8538c43299a2f14e38ad6ec7e76a91d40",
+      "predictions_sha256": "2ae638aad1304ba376625d35923d3b845a66e7f09935ac65d05e32376be85e00",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-aa-r2",
+      "grader_report_sha256": "6bfd98885d436af95d8f4d460f9c746f4a5b61085708cf3ee4bf0fb01fafdac8",
+      "predictions_sha256": "2cc60927798457b331b4b44a7fe553be62e925e8687bf07c350b24583b248cd2",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-aa-r3",
+      "grader_report_sha256": "bf001af5fba7e446cfd815d846cc7953260857af533abe73f42e9bcbccfacf9d",
+      "predictions_sha256": "42e702cb3bb132d2c9d7c18592f4dfd2af003841adb783f3fe05109d16745ab9",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-aa-r3",
+      "grader_report_sha256": "6bfd98885d436af95d8f4d460f9c746f4a5b61085708cf3ee4bf0fb01fafdac8",
+      "predictions_sha256": "80ec50ddf852aea93301d2978c1cde7889ae175cfc7bdf4bdd448fb2b6b862eb",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-everything-r1",
+      "grader_report_sha256": "bf001af5fba7e446cfd815d846cc7953260857af533abe73f42e9bcbccfacf9d",
+      "predictions_sha256": "c0327209cdd29498b308caf51558b67f5842e8458be8c3f617e868729f95b037",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-everything-r1",
+      "grader_report_sha256": "6bfd98885d436af95d8f4d460f9c746f4a5b61085708cf3ee4bf0fb01fafdac8",
+      "predictions_sha256": "d7da52e2d7b3d1c2922123c916e68280ad569a54677ed571c4a254d59b7084b4",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-degraded-r1",
+      "grader_report_sha256": "6e6dbcbc4cf8a1a0a2beb8a38142458e1bf26d50a8d0a15a2e2d002765c0bf9a",
+      "predictions_sha256": "2b541c516b6ea0c45a854e16486bcb49e05e0fa6bea6ef2c1158d445ef85c2f9",
+      "submitted": 28,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    },
+    {
+      "source_run": "h2-codex-degraded-r1",
+      "grader_report_sha256": "0a2b4277a1f4ccfadf2422343a6704fafac196805c16d3377eb3a597c2089c41",
+      "predictions_sha256": "0d6949d87df13ae4ec8c5b1e7e198f2cc9c872f4b395a68f6b234b5ca478813b",
+      "submitted": 12,
+      "infra_failures": 0,
+      "ambiguous_failures": 0,
+      "grader_errors": 0
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+# H2 paired A/B evaluation results (2026-12-10)
+
+Refs #7914. Registration: [registration.md](registration.md), originally
+committed and pushed at `1537b31003f190a5f93164e0d13b29c73369fb18`.
+
+## Verdict
+
+**Registered D8 grid: Inconclusive. D11 cost-parity reading: Not read.**
+
+All 440 execution slots have results and official SWE-bench grades. The first
+308 executions (28 tasks in each of 11 runs) used the registered model,
+`claude-sonnet-5-5`. The owner directed completion of the remaining 132
+executions (12 tasks in each run) with `gpt-6.2-sol` through the Codex
+subscription pool. The model change is a deviation from the frozen inputs.
+Each of the 11 runs has 12 executions with a foreign model, above the
+registered invalid-run cap of four. Step 1 of the decision table fires.
+
+The measurements below describe the recovered Claude cohort, the Codex
+completion cohort, and the pooled observations. Each task has all 11 arms
+on the same model. The pooled observations have different models across
+28 and 12 tasks, so the ratio and pass-rate delta cannot establish the
+registered D11 target.
+
+## Results
+
+Tokens are input, output, cache creation, and cache read from the final
+client `modelUsage`. The arm token measure is the median of the three run
+medians, as registered. Pass rates are the median of three run rates after
+applying the registered isolation rule within each cohort.
+
+| Cohort | Tasks per run | Base median tokens | Lean median tokens | R | Base pass rate | Lean pass rate | Delta (pp) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Registered Claude | 28 | 75,357.5 | 85,304.5 | 1.1320 | 100.0% | 100.0% | 0.0 |
+| Codex completion | 12 | 215,318 | 183,944.5 | 0.8543 | 83.3% | 83.3% | 0.0 |
+| Pooled observations | 40 | 92,395 | 103,626 | 1.1216 | 95.0% | 95.0% | 0.0 |
+
+The numerical D11 thresholds are met in each row (R at most 1.25 and no
+lower median pass rate). The registered D11 reading remains Not read under
+step 1. The Codex cohort also fails its descriptive A/A range-overlap check.
+
+The grader resolved all 120 base executions and all 120 lean executions
+before the isolation rule. The isolation scanner flagged six base and five
+lean executions in the Codex cohort. The adjusted totals are 114 of 120
+base and 115 of 120 lean executions. The median run rates remain equal.
+
+## Per-run results
+
+Resolved counts below apply the registered isolation rule, with each
+cohort's actual model as its pin. The pooled counts sum the two cohorts.
+Median tokens include every execution in each run, including those with
+empty patches and isolation flags, as in the registration.
+
+| Run | Claude resolved / 28 | Codex resolved / 12 | Pooled resolved / 40 | Claude median tokens | Codex median tokens | Pooled median tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| base-r1 | 28 | 10 | 38 | 75,357.5 | 247,137 | 80,011 |
+| base-r2 | 28 | 10 | 38 | 60,416 | 215,318 | 92,395 |
+| base-r3 | 28 | 10 | 38 | 79,680.5 | 178,320 | 95,016 |
+| lean-r1 | 28 | 10 | 38 | 84,928 | 182,796 | 90,532 |
+| lean-r2 | 28 | 10 | 38 | 85,304.5 | 183,944.5 | 103,626 |
+| lean-r3 | 28 | 11 | 39 | 85,547.5 | 199,132 | 112,362 |
+| aa-r1 | 28 | 11 | 39 | 74,976.5 | 180,515.5 | 97,902 |
+| aa-r2 | 27 | 11 | 38 | 78,297.5 | 144,471.5 | 99,988 |
+| aa-r3 | 28 | 11 | 39 | 77,506.5 | 183,749 | 88,195.5 |
+| everything-r1 | 28 | 11 | 39 | 169,235 | 421,043 | 180,548 |
+| degraded-r1 | 1 | 0 | 1 | 36,076 | 10,804.5 | 35,594.5 |
+
+## Controls and availability
+
+| Check | Claude cohort | Codex cohort | Pooled observations |
+| --- | --- | --- | --- |
+| A/A token ratio | 1.0285 | 0.8384 | 1.0596 |
+| A/A pass-rate range | 96.4% to 100% | 91.7% to 91.7% | 95.0% to 97.5% |
+| Base pass-rate range | 100% to 100% | 83.3% to 83.3% | 95.0% to 95.0% |
+| A/A reading | Pass | Fail (ranges do not overlap) | Pass |
+| Known-bad cost ratio (above 1.25) | 2.2458 | 1.9554 | 1.9541 |
+| Known-bad loss (resolved) | 1 | 0 | 1 |
+
+Both known-bad controls meet their expected readings in all three views.
+No fresh A/A was run for the Codex completion cohort. The registered
+foreign-model cap already makes the full H2 result inconclusive.
+
+D14 availability was checked on all 120 lean transcripts. All list zero
+`project-toolkit` skills and 19 toolkit agents, with the registered plugin
+directory. The lean tree digest after the window matches the registered
+`49f86a888beb30e4f078d7833ad0d93b7c428e0189448ba25f164b6f0218158f`.
+
+## Execution and grading evidence
+
+- The interrupted window held 308 completed results and 132 missing slots
+  (124 not started and eight stopped by the harness breaker). The 308
+  matching predictions, result records, transcripts, and token records
+  were recovered and graded. The prediction files also contained empty
+  placeholders for the missing slots, which were excluded from grading.
+- The completion window ran the 132 missing slots on GPT-6.2-Sol through
+  Claude Code 2.1.339, using the original runner and driver, the same
+  arm configurations, and eight workers. The driver exited 0 with no
+  harness faults, retries, or unexpected models. The alternate window
+  config differs in model, task subset, and source run labels.
+- The official SWE-bench 5.0.2 grader ran both cohorts on the Verified test
+  split. The 22 reports account for 440 submitted predictions, with 400
+  resolved, one unresolved, and 39 empty patches. There were zero grader
+  errors, infrastructure failures, or ambiguous failures.
+- The registered transcript scanner found 15 isolation-invalid executions,
+  all in the Codex cohort. This reduces the adjusted resolved count to 385.
+  The scanner's rule was applied without individual exceptions.
+- All 440 executions have token counts. No missing-usage imputation is
+  required.
+
+The [per-task results](per-task-results.csv) record the model, raw grader
+outcome, isolation-adjusted outcome, token counts, availability fields,
+registered-model validity, and patch digest for every run and task.
+[Machine-readable run results](runs.json) contain the cohort and combined
+metrics, registration and runner digests, and the 22 grader report and
+prediction digests. The original 40 task IDs are in [ids_h2.json](ids_h2.json).
