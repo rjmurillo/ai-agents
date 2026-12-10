@@ -154,6 +154,8 @@ everything control. D8 treats this activity as data only.
 | Known-bad loss (resolved) | 1 | 0 | 1 |
 
 Both known-bad controls meet their expected readings in all three views.
+The registered pre-run oracle resolved 40 of 40 gold patches and zero
+of 40 empty patches (registration, Slice H2).
 No fresh A/A was run for the Codex completion cohort. The registered
 foreign-model cap already makes the full H2 result inconclusive.
 
@@ -161,6 +163,16 @@ D14 availability was checked on all 120 lean transcripts. All list zero
 `project-toolkit` skills and 19 toolkit agents, with the registered plugin
 directory. The lean tree digest after the window matches the registered
 `49f86a888beb30e4f078d7833ad0d93b7c428e0189448ba25f164b6f0218158f`.
+
+## Deviations from the registered plan
+
+- The window was interrupted after 308 executions and resumed as a separate
+  132-execution completion window.
+- GPT-6.2-Sol served the remaining 12 tasks per run on the owner's direction;
+  each is foreign to the registered Claude model.
+- The completion configuration used separate source run labels.
+- The original window's hub aggregate includes API-key requests and an
+  account failover that cannot be attributed to the evaluation.
 
 ## Limits
 
