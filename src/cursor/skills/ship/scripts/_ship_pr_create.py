@@ -12,13 +12,14 @@ Stdlib only, Python 3.10 floor.
 
 from __future__ import annotations
 
-import argparse
 import re
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    import argparse
+    from pathlib import Path
+
     import _ship_common as common
     import _ship_signals as signals_mod
     import ship_detect as detect_mod
@@ -39,7 +40,11 @@ def new_pr() -> Path:
 
 
 def _create_halt(done: common.Completed) -> Halt:
-    """The halt for a failed PR create; a timeout says the PR may already exist."""
+    """Get the halt for a failed PR create.
+
+    Returns:
+        The mapped halt, with the rerun note for a timeout.
+    """
     halt = detect_mod.query_halt("pr-create-failed", done)
     if done.returncode != 124:
         return halt
@@ -47,7 +52,11 @@ def _create_halt(done: common.Completed) -> Halt:
 
 
 def _run_create(argv: list[str], ctx: Context) -> common.Completed | Halt:
-    """Run the create in its own process group off Windows; a Halt after a cancel."""
+    """Run the create in its own process group off Windows.
+
+    Returns:
+        The child result or a Halt after cancellation.
+    """
     try:
         return common.run(
             argv, cwd=ctx.root, timeout=PR_TIMEOUT_SECONDS, group=not common.on_windows()
@@ -135,7 +144,11 @@ def _create_ado(
 def create_pr(
     ctx: Context, args: argparse.Namespace, body: Path, result: common.Result
 ) -> common.Result:
-    """Create the PR on the context's host and return the result."""
+    """Create the PR on the context's host.
+
+    Returns:
+        The updated result with the PR or a STOP.
+    """
     if ctx.host == "github":
         return _create_github(ctx, args, body, result)
     return _create_ado(ctx, args, body, result)

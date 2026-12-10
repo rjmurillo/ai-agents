@@ -10,8 +10,8 @@ import signal
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -134,6 +134,7 @@ def symlink_or_skip(link: Path, target: Path) -> None:
 VALIDATOR_PASS = """\
 import json, os, sys
 from pathlib import Path
+from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import scripts.github_core  # the base closure must be importable
 probe = os.environ.get("SHIP_VALIDATOR_PROBE")
@@ -161,6 +162,7 @@ raise SystemExit(1)
 VALIDATOR_BRANCH_EDIT = """\
 import os
 from pathlib import Path
+from typing import NamedTuple
 Path(os.environ["SHIP_BRANCH_SENTINEL"]).write_text("branch validator ran")
 print("CRITICAL: branch copy")
 raise SystemExit(1)
@@ -263,8 +265,7 @@ if {token!r} in sys.argv:
 """
 
 
-@dataclass(frozen=True)
-class CreateTarget:
+class CreateTarget(NamedTuple):
     """One host's PR create: the repo, the body file, the fake helper, and its create token."""
 
     repo: Path
@@ -283,3 +284,23 @@ class CreateTarget:
             parent=os.getpid(),
         )
         self.helper.write_text(f"{shebang}\n{prefix}{rest}", encoding="utf-8")
+
+
+def recording_popen(waits: list[float | None], on_start=None):
+    """Record the runner's requested wait using a real child.
+
+    Returns:
+        A Popen subclass that waits without a timeout for a short-lived child.
+    """
+
+    class RecordingPopen(subprocess.Popen):
+        def __init__(self, command, **kwargs):
+            super().__init__(command, **kwargs)
+            if on_start is not None:
+                on_start()
+
+        def communicate(self, stdin_text=None, timeout=None):
+            waits.append(timeout)
+            return super().communicate(stdin_text)
+
+    return RecordingPopen

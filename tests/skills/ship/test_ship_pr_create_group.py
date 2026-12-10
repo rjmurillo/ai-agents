@@ -11,10 +11,18 @@ the create is in ``test_ship_pr_create_signal.py``.
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 
 import pytest
 
-from tests.skills.ship.ship_helpers import alive, assert_dead, publish, reap, values
+from tests.skills.ship.ship_helpers import (
+    alive,
+    assert_dead,
+    publish,
+    reap,
+    recording_popen,
+    values,
+)
 
 posix_only = pytest.mark.skipif(os.name == "nt", reason="process groups are POSIX only")
 
@@ -102,23 +110,21 @@ class TestCreateBudgetClamp:
         self, target, scripts, capsys, monkeypatch, remaining, expected
     ):
         common = scripts[0]
-        # The push reads remaining_seconds too; skip it so a 1s budget cannot time it out.
-        monkeypatch.setattr(scripts[3], "_push", lambda _ctx, _result: True)
-        monkeypatch.setattr(common, "remaining_seconds", lambda: remaining)
-        real_spawn = common._spawn
-        seen: list[float] = []
+        real_run = common.run
+        seen: list[float | None] = []
 
-        def spy(argv, cwd, timeout, stdin_text, env, cancel, _deadline):
-            if target.token in argv:
-                seen.append(timeout)
-            # Give the fake helpers real time after recording the clamped value.
+        def run(argv, *args, **kwargs):
+            if target.token not in argv:
+                return real_run(argv, *args, **kwargs)
+            # Freeze the budget only during create. The real child waits without a limit,
+            # so the recorded timeout can be tested without depending on machine speed.
             with monkeypatch.context() as patch:
-                patch.setattr(common, "remaining_seconds", lambda: 540.0)
-                return real_spawn(
-                    argv, cwd, 60, stdin_text, env, cancel, common.time.monotonic() + 60
-                )
+                patch.setattr(common, "time", SimpleNamespace(monotonic=lambda: 0.0))
+                patch.setattr(common, "remaining_seconds", lambda: remaining)
+                patch.setattr(common.subprocess, "Popen", recording_popen(seen))
+                return real_run(argv, *args, **kwargs)
 
-        monkeypatch.setattr(common, "_spawn", spy)
+        monkeypatch.setattr(common, "run", run)
         code, lines = publish(scripts, capsys, target.body)
         assert code == 0, lines
         assert seen == [expected]

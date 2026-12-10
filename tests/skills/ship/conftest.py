@@ -246,7 +246,11 @@ def owner(make_repo, fakes, body_file):
 
 @pytest.fixture
 def ado(make_repo, fakes, body_file):
-    """An Azure DevOps repo with no PR, a valid marker, a passing validator, and a body file."""
+    """Set up an Azure DevOps repo with no PR and valid checks.
+
+    Returns:
+        The repo and its body file.
+    """
     repo = make_repo(ADO)
     fakes.no_pr_ado()
     fakes.marker(0)
@@ -260,7 +264,11 @@ def ado(make_repo, fakes, body_file):
 
 @pytest.fixture(params=["github", "ado"])
 def target(request, fakes):
-    """The PR create on each host: GitHub through ``new_pr.py``, Azure DevOps through ``az``."""
+    """Set up the PR create on GitHub or Azure DevOps.
+
+    Returns:
+        The target containing the repo, body, and fake host helper.
+    """
     if request.param == "github":
         repo, body = request.getfixturevalue("owner")
         helper = fakes.skills / "github" / "scripts" / "pr" / "new_pr.py"
