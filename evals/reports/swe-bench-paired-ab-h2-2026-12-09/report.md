@@ -119,12 +119,14 @@ Total tokens: 30,433,391 Claude, 41,526,420 Codex, and
 71,959,811 pooled. Total CLI dollars: $14.9088 Claude,
 $29.8703 Codex, and $44.7791 pooled.
 
-`runs.json` records each run’s four median token parts, total tokens,
+The per-run JSON files record each run's four median token parts, total tokens,
 median turns per task, calls to `Skill` and `Agent`, and `docker exec`
 calls and missing-container responses. It gives the token and pass-rate
 ranges across the three runs per arm. Across the two cohorts, the scanner
 counted 18 `Skill` calls, one `Agent` call, and 670 `docker exec` calls,
-with zero missing-container responses.
+with zero missing-container responses. The observed share of executions
+with at least one `Skill` call is 0 of 120 for lean and 9 of 40 for the
+everything control. D8 treats this activity as data only.
 
 ## Controls and availability
 
@@ -150,8 +152,10 @@ directory. The lean tree digest after the window matches the registered
 
 One pinned client, high effort, headless use, one fixed prompt, and
 bug-fix tasks only. Two models served the pooled window. The registered
-40-task, 3-repeat design targets a detectable effect of about 8.6
-percentage points under the range rule (registration, Detectable effect).
+40-task, 3-repeat design has a registered standard error of 2.7 percentage
+points, a mean-test detectable effect of 7.6 points (2.8 x 2.7), and
+about 8.6 points at 80% power under the range-rule simulation. See the
+[spec detection arithmetic](../../../.project-toolkit/specs/SPEC-paired-ab-eval-gate.md#detectable-effect).
 Neither the smaller cohorts nor the mixed-model pool establish this
 registered detection capability.
 
@@ -198,6 +202,8 @@ No registered task execution was a timeout, refusal, or grader error.
 The [per-task results](per-task-results.csv) record the model, raw grader
 outcome, isolation-adjusted outcome, token counts, availability fields,
 registered-model validity, and patch digest for every run and task.
-[Machine-readable run results](runs.json) contain the cohort and combined
-metrics, registration and runner digests, and the 22 grader report and
-prediction digests. The original 40 task IDs are in [ids_h2.json](ids_h2.json).
+[Machine-readable summary](runs.json) contains cohort and combined metrics,
+registration and runner digests, and the 22 grader report and prediction
+digests. The per-run files contain the full metrics for the
+[Claude cohort](runs-claude.json), [Codex cohort](runs-codex.json), and
+[pooled observations](runs-pooled.json). The original 40 task IDs are in [ids_h2.json](ids_h2.json).
