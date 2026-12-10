@@ -1,11 +1,14 @@
 # H2 paired A/B evaluation results (2026-12-10)
 
 Refs #7914. Registration: [registration.md](registration.md), originally
-committed and pushed at `1537b31003f190a5f93164e0d13b29c73369fb18`.
+committed and pushed at `1537b31003f190a5f93164e0d13b29c73369fb18`
+on 2026-12-09 (UTC). Registration SHA-256:
+`fea956695f685b91f985e8f4da8dfc96052faa5040d5b3e327367ba99c3e638a`.
 
 ## Verdict
 
 **Registered D8 grid: Inconclusive. D11 cost-parity reading: Not read.**
+The measurements cover bug-fix tasks only.
 
 All 440 execution slots have results and official SWE-bench grades. The first
 308 executions (28 tasks in each of 11 runs) used the registered model,
@@ -20,6 +23,16 @@ completion cohort, and the pooled observations. Each task has all 11 arms
 on the same model. The pooled observations have different models across
 28 and 12 tasks, so the ratio and pass-rate delta cannot establish the
 registered D11 target.
+
+## Method
+
+The registered inputs use base commit `e3836716466cd8933c936c8281309ff78e52450c`,
+Claude Code 2.1.339 with high effort, SWE-bench 5.0.2, and the pinned lean
+plugin tree. There are 40 H2 tasks, 3 repeats per comparison arm, 3 A/A
+repeats, and 2 single-run controls. Both windows used eight workers. The
+completion retained the client, effort, arm configuration, runner, grader,
+and task selection. It changed the model to GPT-6.2-Sol and ran only the
+12 remaining tasks per run.
 
 ## Results
 
@@ -64,6 +77,55 @@ empty patches and isolation flags, as in the registration.
 | everything-r1 | 28 | 11 | 39 | 169,235 | 421,043 | 180,548 |
 | degraded-r1 | 1 | 0 | 1 | 36,076 | 10,804.5 | 35,594.5 |
 
+## Run-pair token ratios
+
+All nine lean/base run-median ratios, grouped by cohort.
+
+| Lean run / base run | Claude | Codex | Pooled |
+| --- | ---: | ---: | ---: |
+| lean-r1/base-r1 | 1.1270 | 0.7397 | 1.1315 |
+| lean-r1/base-r2 | 1.4057 | 0.8490 | 0.9798 |
+| lean-r1/base-r3 | 1.0659 | 1.0251 | 0.9528 |
+| lean-r2/base-r1 | 1.1320 | 0.7443 | 1.2951 |
+| lean-r2/base-r2 | 1.4120 | 0.8543 | 1.1216 |
+| lean-r2/base-r3 | 1.0706 | 1.0315 | 1.0906 |
+| lean-r3/base-r1 | 1.1352 | 0.8058 | 1.4043 |
+| lean-r3/base-r2 | 1.4160 | 0.9248 | 1.2161 |
+| lean-r3/base-r3 | 1.0736 | 1.1167 | 1.1826 |
+
+The only discordant task by number of resolved runs is
+`django__django-11276` (Codex and pooled: base 0 of 3, lean 1 of 3).
+The Claude cohort has no discordant tasks.
+
+## Tokens, dollars, and activity
+
+CLI dollars are reported estimates. All 440 executions have cost records.
+
+| Run | Claude dollars | Codex dollars | Pooled dollars |
+| --- | ---: | ---: | ---: |
+| base-r1 | 1.3197 | 2.8211 | 4.1408 |
+| base-r2 | 1.2376 | 2.7445 | 3.9821 |
+| base-r3 | 1.2138 | 2.4943 | 3.7081 |
+| lean-r1 | 1.3619 | 2.5891 | 3.9510 |
+| lean-r2 | 1.3546 | 2.9148 | 4.2694 |
+| lean-r3 | 1.4624 | 2.8860 | 4.3483 |
+| aa-r1 | 1.2249 | 2.5302 | 3.7550 |
+| aa-r2 | 1.2825 | 2.3084 | 3.5909 |
+| aa-r3 | 1.2352 | 2.8856 | 4.1208 |
+| everything-r1 | 2.5742 | 5.4164 | 7.9906 |
+| degraded-r1 | 0.6421 | 0.2799 | 0.9221 |
+
+Total tokens: 30,433,391 Claude, 41,526,420 Codex, and
+71,959,811 pooled. Total CLI dollars: $14.9088 Claude,
+$29.8703 Codex, and $44.7791 pooled.
+
+`runs.json` records each run’s four median token parts, total tokens,
+median turns per task, calls to `Skill` and `Agent`, and `docker exec`
+calls and missing-container responses. It gives the token and pass-rate
+ranges across the three runs per arm. Across the two cohorts, the scanner
+counted 18 `Skill` calls, one `Agent` call, and 670 `docker exec` calls,
+with zero missing-container responses.
+
 ## Controls and availability
 
 | Check | Claude cohort | Codex cohort | Pooled observations |
@@ -83,6 +145,15 @@ D14 availability was checked on all 120 lean transcripts. All list zero
 `project-toolkit` skills and 19 toolkit agents, with the registered plugin
 directory. The lean tree digest after the window matches the registered
 `49f86a888beb30e4f078d7833ad0d93b7c428e0189448ba25f164b6f0218158f`.
+
+## Limits
+
+One pinned client, high effort, headless use, one fixed prompt, and
+bug-fix tasks only. Two models served the pooled window. The registered
+40-task, 3-repeat design targets a detectable effect of about 8.6
+percentage points under the range rule (registration, Detectable effect).
+Neither the smaller cohorts nor the mixed-model pool establish this
+registered detection capability.
 
 ## Execution and grading evidence
 

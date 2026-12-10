@@ -1,5 +1,7 @@
 {
   "registration_commit": "1537b31003f190a5f93164e0d13b29c73369fb18",
+  "registration_sha256": "fea956695f685b91f985e8f4da8dfc96052faa5040d5b3e327367ba99c3e638a",
+  "registration_date": "2026-12-09",
   "registered_ids_sha256": "fa5a92b8954c521296bf7f109a6b2e12946cf31dbcfa16a603abbaf6f700f9b4",
   "registered_runner_sha256": "08d3dc19d7fd5cfb60eee5bc31b9e5765a20d9fbb5b6ac8c309fd5be5cd325c6",
   "registered_driver_sha256": "106c51b1b16ca96165847ecbc8a9d7b955dafbe66da601d81bc0691bfbca5dd7",
@@ -12,6 +14,52 @@
   "cohorts": {
     "claude-sonnet-5-5": {
       "executions": 308,
+      "total_tokens": 30433391,
+      "cli_reported_dollars": 14.9087859,
+      "arm_ranges": {
+        "base": {
+          "median_tokens": [
+            60416.0,
+            79680.5
+          ],
+          "pass_rate": [
+            1.0,
+            1.0
+          ]
+        },
+        "lean": {
+          "median_tokens": [
+            84928.0,
+            85547.5
+          ],
+          "pass_rate": [
+            1.0,
+            1.0
+          ]
+        },
+        "aa": {
+          "median_tokens": [
+            74976.5,
+            78297.5
+          ],
+          "pass_rate": [
+            0.9642857142857143,
+            1.0
+          ]
+        }
+      },
+      "pair_token_ratios": {
+        "lean-r1/base-r1": 1.1270012938327307,
+        "lean-r1/base-r2": 1.4057203389830508,
+        "lean-r1/base-r3": 1.065856765457044,
+        "lean-r2/base-r1": 1.1319974786849352,
+        "lean-r2/base-r2": 1.4119521318855932,
+        "lean-r2/base-r3": 1.0705818864088452,
+        "lean-r3/base-r1": 1.135222107952095,
+        "lean-r3/base-r2": 1.4159742452330508,
+        "lean-r3/base-r3": 1.07363156606698
+      },
+      "discordant_tasks": [],
       "grader_status_counts": {
         "resolved": 280,
         "unresolved": 1,
@@ -41,7 +89,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 28
+          },
+          "median_token_parts": {
+            "input_tokens": 8.0,
+            "output_tokens": 722.5,
+            "cache_read_tokens": 66273.0,
+            "cache_creation_tokens": 8411.0
+          },
+          "total_tokens": 2732205,
+          "cli_reported_dollars": 1.3196585,
+          "missing_cost_records": 0,
+          "median_turns": 4.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 30,
+          "docker_exec_no_container": 0
         },
         "h2-base-r2": {
           "executions": 28,
@@ -52,7 +118,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 28
+          },
+          "median_token_parts": {
+            "input_tokens": 6.0,
+            "output_tokens": 818.0,
+            "cache_read_tokens": 50370.5,
+            "cache_creation_tokens": 8439.0
+          },
+          "total_tokens": 2593633,
+          "cli_reported_dollars": 1.2376066,
+          "missing_cost_records": 0,
+          "median_turns": 3.5,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 26,
+          "docker_exec_no_container": 0
         },
         "h2-base-r3": {
           "executions": 28,
@@ -63,7 +147,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 28
+          },
+          "median_token_parts": {
+            "input_tokens": 8.0,
+            "output_tokens": 847.0,
+            "cache_read_tokens": 69489.0,
+            "cache_creation_tokens": 8330.5
+          },
+          "total_tokens": 2610420,
+          "cli_reported_dollars": 1.2137556999999999,
+          "missing_cost_records": 0,
+          "median_turns": 4.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 30,
+          "docker_exec_no_container": 0
         },
         "h2-lean-r1": {
           "executions": 28,
@@ -74,7 +176,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 28
+          },
+          "median_token_parts": {
+            "input_tokens": 8.0,
+            "output_tokens": 665.0,
+            "cache_read_tokens": 73823.0,
+            "cache_creation_tokens": 10856.0
+          },
+          "total_tokens": 2737756,
+          "cli_reported_dollars": 1.3619407,
+          "missing_cost_records": 0,
+          "median_turns": 4.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 22,
+          "docker_exec_no_container": 0
         },
         "h2-lean-r2": {
           "executions": 28,
@@ -85,7 +205,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 28
+          },
+          "median_token_parts": {
+            "input_tokens": 8.0,
+            "output_tokens": 746.5,
+            "cache_read_tokens": 73556.0,
+            "cache_creation_tokens": 10982.5
+          },
+          "total_tokens": 2714974,
+          "cli_reported_dollars": 1.3545961,
+          "missing_cost_records": 0,
+          "median_turns": 4.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 23,
+          "docker_exec_no_container": 0
         },
         "h2-lean-r3": {
           "executions": 28,
@@ -96,7 +234,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 28
+          },
+          "median_token_parts": {
+            "input_tokens": 8.0,
+            "output_tokens": 975.0,
+            "cache_read_tokens": 74342.0,
+            "cache_creation_tokens": 11020.5
+          },
+          "total_tokens": 2972220,
+          "cli_reported_dollars": 1.4623577,
+          "missing_cost_records": 0,
+          "median_turns": 4.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 28,
+          "docker_exec_no_container": 0
         },
         "h2-aa-r1": {
           "executions": 28,
@@ -107,7 +263,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 28
+          },
+          "median_token_parts": {
+            "input_tokens": 8.0,
+            "output_tokens": 735.0,
+            "cache_read_tokens": 66120.0,
+            "cache_creation_tokens": 8619.5
+          },
+          "total_tokens": 2584197,
+          "cli_reported_dollars": 1.2248666,
+          "missing_cost_records": 0,
+          "median_turns": 4.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 23,
+          "docker_exec_no_container": 0
         },
         "h2-aa-r2": {
           "executions": 28,
@@ -118,7 +292,26 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 27,
+            "unresolved": 1
+          },
+          "median_token_parts": {
+            "input_tokens": 8.0,
+            "output_tokens": 974.5,
+            "cache_read_tokens": 68677.0,
+            "cache_creation_tokens": 8701.5
+          },
+          "total_tokens": 2753020,
+          "cli_reported_dollars": 1.2824883,
+          "missing_cost_records": 0,
+          "median_turns": 4.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 28,
+          "docker_exec_no_container": 0
         },
         "h2-aa-r3": {
           "executions": 28,
@@ -129,7 +322,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 28
+          },
+          "median_token_parts": {
+            "input_tokens": 8.0,
+            "output_tokens": 846.0,
+            "cache_read_tokens": 67631.5,
+            "cache_creation_tokens": 8687.0
+          },
+          "total_tokens": 2739253,
+          "cli_reported_dollars": 1.2351552000000001,
+          "missing_cost_records": 0,
+          "median_turns": 4.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 30,
+          "docker_exec_no_container": 0
         },
         "h2-everything-r1": {
           "executions": 28,
@@ -140,7 +351,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 28
+          },
+          "median_token_parts": {
+            "input_tokens": 10.0,
+            "output_tokens": 1053.0,
+            "cache_read_tokens": 144940.0,
+            "cache_creation_tokens": 24679.0
+          },
+          "total_tokens": 5062463,
+          "cli_reported_dollars": 2.5742134,
+          "missing_cost_records": 0,
+          "median_turns": 4.5,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 39,
+          "docker_exec_no_container": 0
         },
         "h2-degraded-r1": {
           "executions": 28,
@@ -151,12 +380,83 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 0,
-          "empty_patches": 27
+          "empty_patches": 27,
+          "grader_status_counts": {
+            "empty_patch": 27,
+            "resolved": 1
+          },
+          "median_token_parts": {
+            "input_tokens": 4.0,
+            "output_tokens": 221.0,
+            "cache_read_tokens": 29042.5,
+            "cache_creation_tokens": 7029.5
+          },
+          "total_tokens": 933250,
+          "cli_reported_dollars": 0.6421471,
+          "missing_cost_records": 0,
+          "median_turns": 2.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 0,
+          "docker_exec_no_container": 0
         }
       }
     },
     "gpt-6.2-sol": {
       "executions": 132,
+      "total_tokens": 41526420,
+      "cli_reported_dollars": 29.870268799999998,
+      "arm_ranges": {
+        "base": {
+          "median_tokens": [
+            178320.0,
+            247137.0
+          ],
+          "pass_rate": [
+            0.8333333333333334,
+            0.8333333333333334
+          ]
+        },
+        "lean": {
+          "median_tokens": [
+            182796.0,
+            199132.0
+          ],
+          "pass_rate": [
+            0.8333333333333334,
+            0.9166666666666666
+          ]
+        },
+        "aa": {
+          "median_tokens": [
+            144471.5,
+            183749.0
+          ],
+          "pass_rate": [
+            0.9166666666666666,
+            0.9166666666666666
+          ]
+        }
+      },
+      "pair_token_ratios": {
+        "lean-r1/base-r1": 0.7396545236043166,
+        "lean-r1/base-r2": 0.8489582849552755,
+        "lean-r1/base-r3": 1.025100942126514,
+        "lean-r2/base-r1": 0.7443017435673331,
+        "lean-r2/base-r2": 0.8542922561049239,
+        "lean-r2/base-r3": 1.0315416105877075,
+        "lean-r3/base-r1": 0.8057555121248539,
+        "lean-r3/base-r2": 0.9248274644943758,
+        "lean-r3/base-r3": 1.1167115298340062
+      },
+      "discordant_tasks": [
+        {
+          "instance_id": "django__django-11276",
+          "base_resolved_runs": 0,
+          "lean_resolved_runs": 1
+        }
+      ],
       "grader_status_counts": {
         "resolved": 120,
         "empty_patch": 12
@@ -185,7 +485,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 2,
           "registered_model_invalid": 12,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 27317.0,
+            "output_tokens": 2123.5,
+            "cache_read_tokens": 213120.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 3905515,
+          "cli_reported_dollars": 2.8211064,
+          "missing_cost_records": 0,
+          "median_turns": 14.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 36,
+          "docker_exec_no_container": 0
         },
         "h2-base-r2": {
           "executions": 12,
@@ -196,7 +514,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 2,
           "registered_model_invalid": 12,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 28083.5,
+            "output_tokens": 1633.5,
+            "cache_read_tokens": 187776.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 3622132,
+          "cli_reported_dollars": 2.7444896,
+          "missing_cost_records": 0,
+          "median_turns": 10.5,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 37,
+          "docker_exec_no_container": 0
         },
         "h2-base-r3": {
           "executions": 12,
@@ -207,7 +543,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 2,
           "registered_model_invalid": 12,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 23855.5,
+            "output_tokens": 1725.0,
+            "cache_read_tokens": 155008.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 3293825,
+          "cli_reported_dollars": 2.4943176,
+          "missing_cost_records": 0,
+          "median_turns": 11.5,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 28,
+          "docker_exec_no_container": 0
         },
         "h2-lean-r1": {
           "executions": 12,
@@ -218,7 +572,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 2,
           "registered_model_invalid": 12,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 17381.0,
+            "output_tokens": 1776.5,
+            "cache_read_tokens": 164736.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 4009290,
+          "cli_reported_dollars": 2.5890639999999996,
+          "missing_cost_records": 0,
+          "median_turns": 10.5,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 42,
+          "docker_exec_no_container": 0
         },
         "h2-lean-r2": {
           "executions": 12,
@@ -229,7 +601,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 2,
           "registered_model_invalid": 12,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 26547.0,
+            "output_tokens": 1747.5,
+            "cache_read_tokens": 159488.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 4169459,
+          "cli_reported_dollars": 2.914844,
+          "missing_cost_records": 0,
+          "median_turns": 8.5,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 43,
+          "docker_exec_no_container": 0
         },
         "h2-lean-r3": {
           "executions": 12,
@@ -240,7 +630,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 1,
           "registered_model_invalid": 12,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 33519.0,
+            "output_tokens": 1664.5,
+            "cache_read_tokens": 166016.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 3798750,
+          "cli_reported_dollars": 2.8859567999999998,
+          "missing_cost_records": 0,
+          "median_turns": 9.5,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 36,
+          "docker_exec_no_container": 0
         },
         "h2-aa-r1": {
           "executions": 12,
@@ -251,7 +659,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 1,
           "registered_model_invalid": 12,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 24535.5,
+            "output_tokens": 1740.0,
+            "cache_read_tokens": 154240.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 3735219,
+          "cli_reported_dollars": 2.5301624,
+          "missing_cost_records": 0,
+          "median_turns": 10.5,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 40,
+          "docker_exec_no_container": 0
         },
         "h2-aa-r2": {
           "executions": 12,
@@ -262,7 +688,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 1,
           "registered_model_invalid": 12,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 18836.0,
+            "output_tokens": 1313.5,
+            "cache_read_tokens": 125952.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 3111092,
+          "cli_reported_dollars": 2.3083744,
+          "missing_cost_records": 0,
+          "median_turns": 8.5,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 35,
+          "docker_exec_no_container": 0
         },
         "h2-aa-r3": {
           "executions": 12,
@@ -273,7 +717,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 1,
           "registered_model_invalid": 12,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 30160.5,
+            "output_tokens": 1779.0,
+            "cache_read_tokens": 158592.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 3779370,
+          "cli_reported_dollars": 2.8856464,
+          "missing_cost_records": 0,
+          "median_turns": 12.5,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 40,
+          "docker_exec_no_container": 0
         },
         "h2-everything-r1": {
           "executions": 12,
@@ -284,7 +746,25 @@
           "missing_tokens": 0,
           "cohort_invalid": 1,
           "registered_model_invalid": 12,
-          "empty_patches": 0
+          "empty_patches": 0,
+          "grader_status_counts": {
+            "resolved": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 36304.5,
+            "output_tokens": 2811.5,
+            "cache_read_tokens": 372608.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 7970567,
+          "cli_reported_dollars": 5.4163704,
+          "missing_cost_records": 0,
+          "median_turns": 17.5,
+          "skill_calls": 18,
+          "skill_call_runs": 9,
+          "agent_calls": 1,
+          "docker_exec_calls": 54,
+          "docker_exec_no_container": 0
         },
         "h2-degraded-r1": {
           "executions": 12,
@@ -295,13 +775,83 @@
           "missing_tokens": 0,
           "cohort_invalid": 0,
           "registered_model_invalid": 12,
-          "empty_patches": 12
+          "empty_patches": 12,
+          "grader_status_counts": {
+            "empty_patch": 12
+          },
+          "median_token_parts": {
+            "input_tokens": 4676.0,
+            "output_tokens": 56.0,
+            "cache_read_tokens": 6144.0,
+            "cache_creation_tokens": 0.0
+          },
+          "total_tokens": 131201,
+          "cli_reported_dollars": 0.2799368,
+          "missing_cost_records": 0,
+          "median_turns": 2.0,
+          "skill_calls": 0,
+          "skill_call_runs": 0,
+          "agent_calls": 0,
+          "docker_exec_calls": 0,
+          "docker_exec_no_container": 0
         }
       }
     }
   },
   "combined_descriptive": {
     "executions": 440,
+    "total_tokens": 71959811,
+    "cli_reported_dollars": 44.7790547,
+    "arm_ranges": {
+      "base": {
+        "median_tokens": [
+          80011.0,
+          95016.0
+        ],
+        "pass_rate": [
+          0.95,
+          0.95
+        ]
+      },
+      "lean": {
+        "median_tokens": [
+          90532.0,
+          112362.0
+        ],
+        "pass_rate": [
+          0.95,
+          0.975
+        ]
+      },
+      "aa": {
+        "median_tokens": [
+          88195.5,
+          99988.0
+        ],
+        "pass_rate": [
+          0.95,
+          0.975
+        ]
+      }
+    },
+    "pair_token_ratios": {
+      "lean-r1/base-r1": 1.1314944195173164,
+      "lean-r1/base-r2": 0.9798365712430326,
+      "lean-r1/base-r3": 0.952807948135051,
+      "lean-r2/base-r1": 1.2951469172988714,
+      "lean-r2/base-r2": 1.1215541966556632,
+      "lean-r2/base-r3": 1.0906163172518313,
+      "lean-r3/base-r1": 1.4043319043631501,
+      "lean-r3/base-r2": 1.2161047675740029,
+      "lean-r3/base-r3": 1.1825587269512503
+    },
+    "discordant_tasks": [
+      {
+        "instance_id": "django__django-11276",
+        "base_resolved_runs": 0,
+        "lean_resolved_runs": 1
+      }
+    ],
     "grader_status_counts": {
       "resolved": 400,
       "unresolved": 1,
@@ -331,7 +881,25 @@
         "missing_tokens": 0,
         "cohort_invalid": 2,
         "registered_model_invalid": 12,
-        "empty_patches": 0
+        "empty_patches": 0,
+        "grader_status_counts": {
+          "resolved": 40
+        },
+        "median_token_parts": {
+          "input_tokens": 9.0,
+          "output_tokens": 901.0,
+          "cache_read_tokens": 67767.5,
+          "cache_creation_tokens": 7633.0
+        },
+        "total_tokens": 6637720,
+        "cli_reported_dollars": 4.1407649,
+        "missing_cost_records": 0,
+        "median_turns": 4.0,
+        "skill_calls": 0,
+        "skill_call_runs": 0,
+        "agent_calls": 0,
+        "docker_exec_calls": 66,
+        "docker_exec_no_container": 0
       },
       "h2-base-r2": {
         "executions": 40,
@@ -342,7 +910,25 @@
         "missing_tokens": 0,
         "cohort_invalid": 2,
         "registered_model_invalid": 12,
-        "empty_patches": 0
+        "empty_patches": 0,
+        "grader_status_counts": {
+          "resolved": 40
+        },
+        "median_token_parts": {
+          "input_tokens": 10.0,
+          "output_tokens": 980.0,
+          "cache_read_tokens": 80896.0,
+          "cache_creation_tokens": 8090.5
+        },
+        "total_tokens": 6215765,
+        "cli_reported_dollars": 3.9820962,
+        "missing_cost_records": 0,
+        "median_turns": 5.0,
+        "skill_calls": 0,
+        "skill_call_runs": 0,
+        "agent_calls": 0,
+        "docker_exec_calls": 63,
+        "docker_exec_no_container": 0
       },
       "h2-base-r3": {
         "executions": 40,
@@ -353,7 +939,25 @@
         "missing_tokens": 0,
         "cohort_invalid": 2,
         "registered_model_invalid": 12,
-        "empty_patches": 0
+        "empty_patches": 0,
+        "grader_status_counts": {
+          "resolved": 40
+        },
+        "median_token_parts": {
+          "input_tokens": 10.0,
+          "output_tokens": 962.5,
+          "cache_read_tokens": 85086.0,
+          "cache_creation_tokens": 7926.0
+        },
+        "total_tokens": 5904245,
+        "cli_reported_dollars": 3.7080733,
+        "missing_cost_records": 0,
+        "median_turns": 5.0,
+        "skill_calls": 0,
+        "skill_call_runs": 0,
+        "agent_calls": 0,
+        "docker_exec_calls": 58,
+        "docker_exec_no_container": 0
       },
       "h2-lean-r1": {
         "executions": 40,
@@ -364,7 +968,25 @@
         "missing_tokens": 0,
         "cohort_invalid": 2,
         "registered_model_invalid": 12,
-        "empty_patches": 0
+        "empty_patches": 0,
+        "grader_status_counts": {
+          "resolved": 40
+        },
+        "median_token_parts": {
+          "input_tokens": 9.0,
+          "output_tokens": 881.0,
+          "cache_read_tokens": 77606.0,
+          "cache_creation_tokens": 9898.0
+        },
+        "total_tokens": 6747046,
+        "cli_reported_dollars": 3.9510047,
+        "missing_cost_records": 0,
+        "median_turns": 4.0,
+        "skill_calls": 0,
+        "skill_call_runs": 0,
+        "agent_calls": 0,
+        "docker_exec_calls": 64,
+        "docker_exec_no_container": 0
       },
       "h2-lean-r2": {
         "executions": 40,
@@ -375,7 +997,25 @@
         "missing_tokens": 0,
         "cohort_invalid": 2,
         "registered_model_invalid": 12,
-        "empty_patches": 0
+        "empty_patches": 0,
+        "grader_status_counts": {
+          "resolved": 40
+        },
+        "median_token_parts": {
+          "input_tokens": 10.0,
+          "output_tokens": 1053.0,
+          "cache_read_tokens": 86912.0,
+          "cache_creation_tokens": 10161.5
+        },
+        "total_tokens": 6884433,
+        "cli_reported_dollars": 4.2694401,
+        "missing_cost_records": 0,
+        "median_turns": 5.0,
+        "skill_calls": 0,
+        "skill_call_runs": 0,
+        "agent_calls": 0,
+        "docker_exec_calls": 66,
+        "docker_exec_no_container": 0
       },
       "h2-lean-r3": {
         "executions": 40,
@@ -386,7 +1026,25 @@
         "missing_tokens": 0,
         "cohort_invalid": 1,
         "registered_model_invalid": 12,
-        "empty_patches": 0
+        "empty_patches": 0,
+        "grader_status_counts": {
+          "resolved": 40
+        },
+        "median_token_parts": {
+          "input_tokens": 12.0,
+          "output_tokens": 1104.0,
+          "cache_read_tokens": 92870.0,
+          "cache_creation_tokens": 10498.5
+        },
+        "total_tokens": 6770970,
+        "cli_reported_dollars": 4.3483145,
+        "missing_cost_records": 0,
+        "median_turns": 6.0,
+        "skill_calls": 0,
+        "skill_call_runs": 0,
+        "agent_calls": 0,
+        "docker_exec_calls": 64,
+        "docker_exec_no_container": 0
       },
       "h2-aa-r1": {
         "executions": 40,
@@ -397,7 +1055,25 @@
         "missing_tokens": 0,
         "cohort_invalid": 1,
         "registered_model_invalid": 12,
-        "empty_patches": 0
+        "empty_patches": 0,
+        "grader_status_counts": {
+          "resolved": 40
+        },
+        "median_token_parts": {
+          "input_tokens": 11.0,
+          "output_tokens": 1032.0,
+          "cache_read_tokens": 87114.0,
+          "cache_creation_tokens": 7861.5
+        },
+        "total_tokens": 6319416,
+        "cli_reported_dollars": 3.755029,
+        "missing_cost_records": 0,
+        "median_turns": 5.0,
+        "skill_calls": 0,
+        "skill_call_runs": 0,
+        "agent_calls": 0,
+        "docker_exec_calls": 63,
+        "docker_exec_no_container": 0
       },
       "h2-aa-r2": {
         "executions": 40,
@@ -408,7 +1084,26 @@
         "missing_tokens": 0,
         "cohort_invalid": 1,
         "registered_model_invalid": 12,
-        "empty_patches": 0
+        "empty_patches": 0,
+        "grader_status_counts": {
+          "resolved": 39,
+          "unresolved": 1
+        },
+        "median_token_parts": {
+          "input_tokens": 10.0,
+          "output_tokens": 1062.0,
+          "cache_read_tokens": 87134.0,
+          "cache_creation_tokens": 7905.0
+        },
+        "total_tokens": 5864112,
+        "cli_reported_dollars": 3.5908627,
+        "missing_cost_records": 0,
+        "median_turns": 4.5,
+        "skill_calls": 0,
+        "skill_call_runs": 0,
+        "agent_calls": 0,
+        "docker_exec_calls": 63,
+        "docker_exec_no_container": 0
       },
       "h2-aa-r3": {
         "executions": 40,
@@ -419,7 +1114,25 @@
         "missing_tokens": 0,
         "cohort_invalid": 1,
         "registered_model_invalid": 12,
-        "empty_patches": 0
+        "empty_patches": 0,
+        "grader_status_counts": {
+          "resolved": 40
+        },
+        "median_token_parts": {
+          "input_tokens": 10.0,
+          "output_tokens": 1030.0,
+          "cache_read_tokens": 77123.0,
+          "cache_creation_tokens": 7898.5
+        },
+        "total_tokens": 6518623,
+        "cli_reported_dollars": 4.1208016,
+        "missing_cost_records": 0,
+        "median_turns": 5.0,
+        "skill_calls": 0,
+        "skill_call_runs": 0,
+        "agent_calls": 0,
+        "docker_exec_calls": 70,
+        "docker_exec_no_container": 0
       },
       "h2-everything-r1": {
         "executions": 40,
@@ -430,7 +1143,25 @@
         "missing_tokens": 0,
         "cohort_invalid": 1,
         "registered_model_invalid": 12,
-        "empty_patches": 0
+        "empty_patches": 0,
+        "grader_status_counts": {
+          "resolved": 40
+        },
+        "median_token_parts": {
+          "input_tokens": 11.0,
+          "output_tokens": 1257.0,
+          "cache_read_tokens": 153268.0,
+          "cache_creation_tokens": 23384.5
+        },
+        "total_tokens": 13033030,
+        "cli_reported_dollars": 7.9905838000000005,
+        "missing_cost_records": 0,
+        "median_turns": 5.5,
+        "skill_calls": 18,
+        "skill_call_runs": 9,
+        "agent_calls": 1,
+        "docker_exec_calls": 93,
+        "docker_exec_no_container": 0
       },
       "h2-degraded-r1": {
         "executions": 40,
@@ -441,7 +1172,26 @@
         "missing_tokens": 0,
         "cohort_invalid": 0,
         "registered_model_invalid": 12,
-        "empty_patches": 39
+        "empty_patches": 39,
+        "grader_status_counts": {
+          "empty_patch": 39,
+          "resolved": 1
+        },
+        "median_token_parts": {
+          "input_tokens": 4.0,
+          "output_tokens": 168.5,
+          "cache_read_tokens": 28855.5,
+          "cache_creation_tokens": 6759.0
+        },
+        "total_tokens": 1064451,
+        "cli_reported_dollars": 0.9220839,
+        "missing_cost_records": 0,
+        "median_turns": 2.0,
+        "skill_calls": 0,
+        "skill_call_runs": 0,
+        "agent_calls": 0,
+        "docker_exec_calls": 0,
+        "docker_exec_no_container": 0
       }
     }
   },
