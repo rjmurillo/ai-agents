@@ -10,6 +10,7 @@ Before arm for every round: the 87 skills of `.claude/skills` at `origin/main` `
 |---|---|---|---|---|
 | 1 | shape 1, all six folded, new 197 character text | 85 of 96 (84) PASS | 59 of 72 (61) FAIL | FAIL by 2 rows |
 | 2 | shape 2, four folded, `reviewer-findings` and `pr-babysit` kept | 60 of 60 (51) PASS | 72 of 96 (83) FAIL | FAIL by 11 rows |
+| 3 | shape 2, three folded, `reviewer-findings`, `pr-babysit`, `maintainer-review` kept | 47 of 48 (40) PASS | 88 of 96 (87) PASS | PASS, 1 row over the held-out floor |
 
 ## Round 1
 
@@ -61,3 +62,26 @@ Held-out by member, pooled over 24 rows, before then after: `maintainer-review` 
 Held-out misses after, folded members: `h2:maintainer-review-6` 4 (`github`), `h2:maintainer-review-2` 4 (`github` 3, no call 1), `h2:maintainer-review-5` 4 (no call), `h2:takeover-3` 4 (`autoplan`), `h2:pr-comment-responder-6` 4 (`github` 3, no call 1), `h2:modernize-6` 2 (no call), `h2:modernize-3` 2. Controls, not gating: held-out 53 of 60 after against 54 of 60 before; main 78 of 84 after against 82 of 84 before (`pr:babysit-autofix-close` went to `pr` in 2 runs, `pr:babysit-paraphrase` no call in 2, `review:paraphrase` is the plugin skill `code-review`).
 
 The failure is `maintainer-review`: 9 rows of the 19 lost. Requests to rule on, close, or supersede a PR or issue go to `github` or make no call, in the before arm too (3 rows), and the shortened `pr` clause "maintainer verdict" does not carry them.
+
+## Round 3
+
+Registration: `tuning-3/preregistration.md`. Shape 2: `pr-comment-responder`, `takeover`, and `modernize` fold into `pr`. `reviewer-findings`, `pr-babysit`, and `maintainer-review` stay as skills. Text, 186 characters (`tuning-3/description.txt`):
+
+> PR work: address review comments (/pr-review 1234); take over another person's or agent's PR, fork or branch keeping credit; modernize an aging PR: still wanted? rebase, redo or close it
+
+The kept `pr-babysit` description points to `pr` instead of `pr-comment-responder`. The held-out pool is 48 fold queries (8 per predecessor) and 3 controls from a third new sonnet subagent, written after the text froze and not told which members stay. Gating rows are the 24 queries aimed at the three folded members. The main before rows are the round 1 before rows.
+
+| Pool | Before | After | Floor | Result |
+|---|---:|---:|---:|---|
+| Main, 12 gating queries, 48 rows | 44 | 47 | 40 | PASS |
+| Held-out, 24 gating queries, 96 rows | 95 | 88 | 87 | PASS |
+
+The held-out pool passes with 1 row to spare. By model and cap, after: sonnet 22 of 24 and opus 22 of 24 at both caps. Held-out by member, pooled over 32 rows, before then after: `modernize` 31 then 32, `pr-comment-responder` 32 then 28, `takeover` 32 then 28.
+
+Held-out misses after, folded members: `h3:pr-comment-responder-7` 4 (`github`), `h3:takeover-3` 4 (`autoplan` 3, no call 1). Main misses after, gating: `pr:respond-pr-review-verbatim` 1 (no call).
+
+Kept members and neighbors, not gating: held-out 95 of 108 after against 93 of 108 before. The kept-member misses were `h3:pr-babysit-6` 4 (`pr` 3, `github` 1), `h3:pr-babysit-7` 2, `h3:reviewer-findings-5` 2, `h3:reviewer-findings-7` 3, and `h3:maintainer-review-6` 2 (no call). One kept-member query set the largest leak: `pr` took `h3:pr-babysit-6` in 3 of 4 runs. Main controls 93 of 96 after against 94 of 96 before (`pr:babysit-autofix-close` went to `pr` in 1 run, `review:paraphrase` picked the plugin skill `code-review` in 2).
+
+Dev work before the freeze, unscored: five texts of this shape scored 96, 92, 91, 96, and 99 of 108 on the dev pool (floor 95), and the text of this round scored 99. The dev pool held the round 2 held-out queries, which the text was tuned against.
+
+Not run: the Copilot CLI arm and the shown-versus-name-only split (no harness), as in the first report.
