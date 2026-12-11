@@ -57,11 +57,16 @@ For richard-work `ai-agents2/.beads`, then hermes `moq.analyzers/.beads`:
 1. Pre-migration list with the old bd. Copy `.beads` and the old bd binary to `~/backups/beads-v140-20261210/`. sha256 manifest.
 2. Restore proof: copy the backup into a scratch directory, list with the old bd, compare.
 3. Rehearse: bd 1.4.0 `migrate schema` on the scratch copy, list, compare.
-4. Install bd 1.4.0 over `~/.local/bin/bd`. Migrate the original. List, compare.
+4. Install bd 1.4.0 over `~/.local/bin/bd`. Migrate the original with `bd migrate schema`, bare `bd migrate`, and `bd recompute-blocked`. List, compare.
 
 If bd 1.4.0 cannot migrate a store whose schema the notes do not cover (hermes, bd 0.52.0), keep the store unchanged and report it as deferred.
 
 Change made during execution: on hermes the old bd 0.52.0 could not open its own store (`built without CGO support`), and bd 1.4.0 refuses that store before it opens storage. So bd 1.4.0 replaced the old binary on hermes. The old binary is kept in the backup directory for the upstream cross-era export.
+
+## Names used during execution
+
+- An extra live baseline went to `$B/baseline-pre/` during inventory, before Phase 1. `baseline-final/` is the reference for every comparison.
+- Scratch containers: `beads-rehearsal` (old image, restore proof, renamed `beads-rehearsal-bd132` after it stopped), `beads-rehearsal-migrate` (rehearsal migration), `beads-rehearsal-bd140` (new stack on the copy), and `beads-migrate` (original migration).
 
 ## Phase 6: Report
 

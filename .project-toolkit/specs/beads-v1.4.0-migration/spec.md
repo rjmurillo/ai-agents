@@ -8,7 +8,7 @@ Every fleet-owned Beads store and client runs bd v1.4.0. Each store has a cold b
 
 ## Upstream facts (checked against the v1.4.0 release notes and CHANGELOG)
 
-Source: the `v1.4.0` release and `CHANGELOG.md` at tag `v1.4.0`. The `steveyegge/beads` repository now resolves to `gastownhall/beads`.
+Source: the `v1.4.0` release and `CHANGELOG.md` at tag `v1.4.0`. Publish timestamps come from the GitHub releases API. The API reports `steveyegge/beads` as `gastownhall/beads`.
 
 | Brief claim | Upstream | Result |
 |---|---|---|
@@ -149,10 +149,11 @@ The old pilot image `beads-router:b322a6349835-pr249` and the stopped container 
 
 - Pilot: the backup, copied to `rehearsal/` and opened by the old image in a container with no network, matched the final baseline in all 9 databases (count, sorted ID set, and id, title, status, priority, type, created_at per issue). The same copy then migrated with bd 1.4.0, started healthy on the new image, answered `/healthz` with 200, and matched the baseline again, plus 9 of 9 sampled `bd show` records.
 - richard-work: the backup copy read by bd 1.3.0 matched the baseline (17 of 17). bd 1.4.0 then migrated the copy, and it matched again. The original stayed byte-identical during the rehearsal.
+- hermes: no restore proof by the old bd was possible, because bd 0.52.0 cannot open the store. A copy of the backup was read with Dolt 2.6.0 instead (0 issues, see Deferred). The store was not migrated, so the rule "no migration before a proven restore" held.
 
 ### Pilot downtime
 
-Stopped 04:52:55Z, healthy on bd 1.4.0 at 04:56:30Z: 3 minutes 35 seconds.
+Stopped 04:52:55Z (plan Phase 1 step 2), healthy on bd 1.4.0 at 04:56:30Z: 3 minutes 35 seconds. That window covers the cold backup, the restore proof, the full rehearsal, and the migration of the original. The spec estimate was 15 to 20 minutes. The new container reached `healthy` 15 seconds after start, so the health-check rollback trigger did not apply.
 
 ### Smoke tests after migration
 
@@ -169,7 +170,7 @@ Stopped 04:52:55Z, healthy on bd 1.4.0 at 04:56:30Z: 3 minutes 35 seconds.
 - Gateway `beads` upstream: the `beads-mcp` container's own tool handler, with its own credential, returned live `beads_list` results for the pilot, `rjmurillo/ai-agents`, and `rjmurillo/ubuntu-machine-config`, and `beads_show pilot-zvp`. This path skips only the gateway's Cloudflare Access check. A call through the MCP gateway from this session was not possible: the session's gateway connection needs OAuth, and the local beads MCP could not read its token from a locked 1Password.
 - Relay: all 3 event watches (root and both repositories) returned to `streaming` by 04:57:59Z on bd 1.4.0's `events:watch`.
 - hermes services `beads-hermes-consumer`, `beads-escalation`, `beads-hermes-wake`: active, no errors logged after the cutover.
-- richard-work: 17 of 17 issues match after migration. `bd show aa-76g` and `bd show aa-y4u` read.
+- richard-work: `bd migrate schema`, bare `bd migrate`, and `bd recompute-blocked` ran on the original (`is_blocked already consistent`). 17 of 17 issues match after migration. `bd show aa-76g` and `bd show aa-y4u` read.
 
 ### Deferred
 
