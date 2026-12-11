@@ -25,7 +25,7 @@ from tests.skills.github.same_repository_helpers import (
     write,
 )
 
-CONFIG_REL = ".claude/skills/pr-comment-responder/pr-review-config.yaml"
+CONFIG_REL = ".claude/skills/pr/pr-review-config.yaml"
 
 
 @pytest.fixture(autouse=True)

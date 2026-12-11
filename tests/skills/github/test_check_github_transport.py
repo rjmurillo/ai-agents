@@ -550,7 +550,7 @@ class TestConfiguredLaunchersRun:
     exercise is the Windows `py` launcher itself.
     """
 
-    CONFIG = _project_root / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+    CONFIG = _project_root / ".claude" / "skills" / "pr" / "pr-review-config.yaml"
     PLUGIN_ROOT = _project_root / "src" / "copilot-cli"
 
     @staticmethod

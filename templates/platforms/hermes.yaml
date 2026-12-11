@@ -51,7 +51,7 @@ artifacts:
            dx-review, git-advanced-workflows,
            github, maintainer-review, merge-resolver,
            modernize, orphan-ref-validator, plan,
-           pr-babysit, pr-comment-responder,
+           pr, pr-babysit, pr-comment-responder,
            push-pr, quality-grades, research, reviewer-findings,
            steering-matcher, sync, takeover, test,
            validate-pr-description]

@@ -254,7 +254,7 @@ cluster (see `.project-toolkit/retrospective/2026-05-08-pr-1897-confident-incorr
 
 ```bash
 # Owner and repo are optional; the script infers them from git when omitted.
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/pr-comment-responder/scripts/cluster_threads.py --pull-request "$PR_NUMBER"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/pr/scripts/cluster_threads.py --pull-request "$PR_NUMBER"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
 The script fetches unresolved threads, clusters them by load-bearing token
@@ -329,10 +329,10 @@ Invoke:
 
 ```bash
 # --owner and --repo are optional; inferred from git when omitted.
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/pr-comment-responder/scripts/cluster_threads.py --pull-request "$PR_NUMBER"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/pr/scripts/cluster_threads.py --pull-request "$PR_NUMBER"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 
 # Offline: cluster threads from a repository-relative JSON file (skips the fetch).
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/pr-comment-responder/scripts/cluster_threads.py --pull-request "$PR_NUMBER" --threads-file path/to/threads.json; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 "$d/lib/ptk_run.py" skills/pr/scripts/cluster_threads.py --pull-request "$PR_NUMBER" --threads-file path/to/threads.json; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
 Exit codes (per ADR-035, copied from the script docstring):
@@ -392,7 +392,7 @@ Read a reference only when its condition holds.
 
 | Script | Purpose | Exit codes |
 |--------|---------|------------|
-| `scripts/cluster_threads.py` | Groups unresolved PR review threads by shared gist before per-thread fixes | 0 = clustered or no clusters, 1 = operational failure, 2 = invalid arguments |
+| `skills/pr/scripts/cluster_threads.py` | Groups unresolved PR review threads by shared gist before per-thread fixes | 0 = clustered or no clusters, 1 = operational failure, 2 = invalid arguments |
 
 ## Extension Points
 

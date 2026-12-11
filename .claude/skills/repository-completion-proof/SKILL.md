@@ -118,7 +118,7 @@ Use an existing authorized evidence destination if persistence is required.
 Require successful execution, `all_passed: true`, and every configured criterion's result.
 Inspect fail-open criteria and dispatch errors before claiming measured completion.
 Check pagination completeness, suppressed-finding dispositions, and reachable resolution SHAs.
-The [executable criteria](../../../.claude/skills/pr-comment-responder/pr-review-config.yaml)
+The [executable criteria](../../../.claude/skills/pr/pr-review-config.yaml)
 currently require zero unresolved threads, including security threads.
 Its nearby exemption comment does not override that predicate or platform policy.
 Preserve unresolved security work for the responsible owner; do not force-resolve it.

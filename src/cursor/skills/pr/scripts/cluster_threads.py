@@ -2,7 +2,7 @@
 # taste-lint: ignore file-size -- pre-existing debt, unlinted before the ADR-119 source classification
 """Cluster unresolved PR review threads by shared gist before the fix loop.
 
-Phase 0 of the pr-comment-responder workflow. When a bot rescan surfaces many
+Phase 0 of the pr skill's respond workflow. When a bot rescan surfaces many
 unresolved threads, several are often the same root cause stated on different
 files. PR #1897 round 7 surfaced 17 unresolved threads; 8 were the same
 "model_tier=opus contradicts cheaper-tier reviewer claim" framing on different
