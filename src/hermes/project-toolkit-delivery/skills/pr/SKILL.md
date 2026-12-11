@@ -1,7 +1,7 @@
 ---
 name: pr
 version: 1.0.0
-description: "Files for the PR dispatch closure."
+description: "Inspect the PR dispatch closure files. Do NOT use for review threads (use pr-comment-responder)."
 license: Apache-2.0
 user-invocable: false
 ---
@@ -20,7 +20,7 @@ completion criteria. Use the existing PR skills for review, replies, and merge p
 
 | Script | Usage | Exit codes |
 | --- | --- | --- |
-| [cluster_threads.py](scripts/cluster_threads.py) | Use `--pull-request` to group review threads by shared gist. Add `--threads-file` to read a saved response. | 0 report returned, 1 operational failure, 2 invalid arguments |
+| `cluster_threads.py` | Use `--pull-request` to group review threads by shared gist. Add `--threads-file` to read a saved response. | 0 report returned, 1 operational failure, 2 invalid arguments |
 
 ## Verification
 

@@ -19,8 +19,10 @@ when the user asks to answer comments.
 
 ## Config
 
-Load `skills/pr/pr-review-config.yaml` from the plugin root for scripts,
-completion criteria, error recovery, and failure handling tables.
+Load `pr-review-config.yaml` for scripts, completion criteria, error recovery,
+and failure handling tables. Its plugin-relative path is
+`skills/pr/pr-review-config.yaml`. The resolver, dispatcher default, and
+shipped copy all use that path.
 
 The bundled copy IS runnable from an installed plugin.
 When `resolve_pr_review_config` lands on a config inside a host-declared plugin

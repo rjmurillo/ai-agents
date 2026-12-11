@@ -53,6 +53,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`maintainer-review`](maintainer-review.md) | by name | Decide to merge, request changes, supersede, or close |
 | [`merge-resolver`](merge-resolver.md) | by name | Resolve merge conflicts from history and commit intent |
 | [`modernize`](modernize.md) | `/modernize` | Check an old PR still belongs, then rebase, rework, or close it |
+| [`pr`](pr.md) | support files | Inspect the PR dispatch config and clustering script |
 | [`pr-babysit`](pr-babysit.md) | `/pr-babysit` | Watch one PR until it is ready, or fix many open PRs by tier (`pr-autofix`) |
 | [`pr-comment-responder`](pr-comment-responder.md) | `/pr-comment-responder` | Work every review thread on one PR to a final status |
 | [`reviewer-findings`](reviewer-findings.md) | match | Verify a review finding before you act on it |
