@@ -4,11 +4,14 @@ After three first whole-corpus passes the owner decides. The owner records the d
 ``evals/skill-rewrites/<name>/owner-decision.json``::
 
     {"decisions": [{"tree_key": "<64 hex>", "date": "YYYY-MM-DD", "decision_id": "D6",
-                    "reason": "...", "pass": "<pass directory name>"}]}
+                    "reason": "...", "pass": "<pass directory name>",
+                    "aggregate_sha256": "<64 hex>"}]}
 
 The gate honors an entry only when the cap is reached, the entry names the head tree key, and
-its ``pass`` is the head tree's first whole-corpus candidate pass. The normal floor and baseline
-checks still run on that pass. Any other entry added by the branch is a finding (fail closed).
+its ``pass`` is the head tree's first whole-corpus candidate pass, and its
+``aggregate_sha256`` is that pass's recorded aggregate hash. The hash binds the approval to
+the evidence instance the owner saw, so a rewritten pass under the same name fails. The
+normal floor and baseline checks still run on that pass. Any other entry added by the branch is a finding (fail closed).
 
 The file is append-only: entries that exist at the merge base are history, not judged again,
 and must stay unchanged at head.
@@ -31,7 +34,7 @@ from typing import NamedTuple, TypeAlias
 JsonValue: TypeAlias = "dict[str, JsonValue] | list[JsonValue] | str | int | float | bool | None"
 
 OWNER_DECISION_FILE = "owner-decision.json"
-FIELDS = frozenset({"tree_key", "date", "decision_id", "reason", "pass"})
+FIELDS = frozenset({"tree_key", "date", "decision_id", "reason", "pass", "aggregate_sha256"})
 _KEY = re.compile(r"[0-9a-f]{64}")
 _ID = re.compile(r"D[0-9]{1,6}")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -48,6 +51,7 @@ class Entry(NamedTuple):
     decision_id: str
     reason: str
     pass_name: str
+    aggregate_sha256: str
 
 
 class Decisions(NamedTuple):
@@ -129,9 +133,11 @@ def _text_findings(fields: dict[str, JsonValue]) -> list[str]:
 def _entry_findings(fields: JsonValue) -> list[str]:
     if isinstance(fields, dict) and set(fields) == FIELDS:
         problems = _text_findings(fields)
-        key = fields["tree_key"]
-        if not (isinstance(key, str) and _KEY.fullmatch(key)):
-            problems.append("tree_key must be 64 lowercase hex characters")
+        problems += [
+            f"{name} must be 64 lowercase hex characters"
+            for name in ("tree_key", "aggregate_sha256")
+            if not (isinstance(fields[name], str) and _KEY.fullmatch(str(fields[name])))
+        ]
         return problems + [f for f in (_date_finding(fields["date"]),) if f]
     if isinstance(fields, dict):
         return [f"must hold exactly the fields {', '.join(sorted(FIELDS))}"]
@@ -166,6 +172,7 @@ def parse_decisions(doc: JsonValue) -> Decisions:
             decision_id=str(row["decision_id"]),
             reason=str(row["reason"]),
             pass_name=str(row["pass"]),
+            aggregate_sha256=str(row["aggregate_sha256"]),
         )
         for row in rows
         if isinstance(row, dict)
@@ -205,7 +212,12 @@ def _cap_finding(first_passes: int) -> str:
 
 
 def decision_findings(
-    added: list[Entry], *, first_passes: int, tree_key: str, deciding_pass: str | None
+    added: list[Entry],
+    *,
+    first_passes: int,
+    tree_key: str,
+    deciding_pass: str | None,
+    deciding_aggregate: str | None,
 ) -> Judgment:
     """Judge the entries this branch adds against the cap and the head tree.
 
@@ -229,5 +241,11 @@ def decision_findings(
             f"{OWNER_DECISION_FILE} decision {matching[0].decision_id} approves pass "
             f"{matching[0].pass_name!r}, but the head tree's first whole-corpus pass is "
             f"{deciding_pass!r}"
+        )
+    elif matching and matching[0].aggregate_sha256 != deciding_aggregate:
+        problems.append(
+            f"{OWNER_DECISION_FILE} decision {matching[0].decision_id} approves aggregate "
+            f"{matching[0].aggregate_sha256}, but pass {deciding_pass!r} records "
+            f"{deciding_aggregate}"
         )
     return Judgment(bool(matching) and not problems, problems)

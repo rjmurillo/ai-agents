@@ -47,6 +47,7 @@ def _entry(
         "decision_id": "D6",
         "reason": "Approve the round 4 tree.",
         "pass": approves or directory,
+        "aggregate_sha256": receipt["aggregate_sha256"],
         **over,
     }
 
@@ -64,6 +65,7 @@ def _old_entry() -> dict[str, str | int]:
         "decision_id": "D1",
         "reason": "An earlier approval.",
         "pass": "old-1-candidate",
+        "aggregate_sha256": "5" * 64,
     }
 
 
@@ -102,6 +104,15 @@ def test_an_owner_decision_for_another_tree_fails(
     _decide(repo, _entry(repo, tree_key="3" * 64))
     code, out = run(repo, capsys)
     expect_findings(code, out, "not the head tree", "the owner decides")
+
+
+def test_an_owner_decision_for_other_evidence_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _capped(repo)
+    _decide(repo, _entry(repo, aggregate_sha256="6" * 64))
+    code, out = run(repo, capsys)
+    expect_findings(code, out, "approves aggregate", "the owner decides")
 
 
 def test_an_owner_decision_naming_another_pass_fails(

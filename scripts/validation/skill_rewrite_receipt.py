@@ -285,6 +285,7 @@ def verify_passes(
         first_passes=len(verdict["verdicts"]),
         tree_key=expected.tree_key,
         deciding_pass=deciding["pass"].name if deciding else None,
+        deciding_aggregate=deciding["aggregate_sha256"] if deciding else None,
     )
     problems += judgment.findings
     if verdict["owner_decides"] and not judgment.approved:

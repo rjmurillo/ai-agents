@@ -28,7 +28,7 @@
 - Skills only. `_KEY` is exactly 64 lowercase hex. The amendment says a capped agent rewrite stays a hard stop.
 - The record loads through a duplicate-key-rejecting parser. `decision_id` must look like `D6`; `reason` is one line of at most 500 characters.
 - Amendment text now: gated skills only; audit trail, not an authorization; per-branch cap limit; merged-result limit; ADR-057 item 6 governed by this amendment (no edit to ADR-057).
-- Ten more tests in `tests/validation/test_check_skill_rewrite_receipt.py`.
+- Ten more tests in `tests/validation/test_skill_rewrite_owner_decision.py`.
 
 ### Agent Positions
 | Agent | Position |
@@ -51,3 +51,10 @@ The independent-thinker re-read the revised diff and voted Accept: no P0 left. R
 
 ### Next Steps
 The fold PR (#8106) adds `evals/skill-rewrites/pr/owner-decision.json` after this change merges, and cites owner decision D6 in its PR body.
+
+## Review follow-up, 2026-12-11
+
+CodeRabbit (PR #8118 review 6306133942) found that an entry bound a tree key and a pass directory name, not the evidence instance. A history rewrite could put a different valid pass under the same directory name and reuse the decision. Change: each entry adds `aggregate_sha256`, and the gate fails an entry whose hash differs from the deciding pass's recorded hash. The change only adds a fail-closed condition, so it narrows what the record can approve. New test: `test_an_owner_decision_for_other_evidence_fails`. Disposition: accepted as a tightening of the panel-accepted design; no panel re-vote, because no accepted invariant changes.
+
+CodeRabbit's second finding (a malformed record that lands with a new, ungated skill blocks later rewrites) is not changed here: the repair path is a PR that replaces the record and carries an owner decision, which reviewers check like any other record edit. Devin's finding (the ruleset requires no approving review, so a contributor can write a record) is the limit item 5 already states; the gate cannot prove human authorship (universal rule 8).
+
