@@ -2,7 +2,7 @@
 
 Status: Draft, 2026-12-10. Owner: Richard Murillo.
 Scope: what the ai-agents factory produces, how consumers pin and register a release, the self-improvement loop that improves the factory from friction it finds itself, the model router, and the autonomy boundary. It does not design harness code. [Implementation plan](plan.md)
-Repository state cited here is from commit `c185c60300` (2026-12-10) unless a line says otherwise.
+Repository state cited here is from commit `c185c60300` (2026-12-11) unless a line says otherwise.
 Related: [SPEC-paired-ab-eval-gate](../SPEC-paired-ab-eval-gate.md), [PRD-toolkit-net-improvement-over-base-model](../PRD-toolkit-net-improvement-over-base-model.md), [SPEC-plugin-eval-migration](../SPEC-plugin-eval-migration.md), [ADR-112](../../architecture/ADR-112-risk-tiered-action-boundaries.md), [ADR-127](../../architecture/ADR-127-workflow-skills-are-script-drivers.md), [ADR-111](../../architecture/ADR-111-skill-model-pins-project-per-harness.md), [ADR-092](../../architecture/ADR-092-omit-plugin-manifest-version.md).
 
 ## Direction of record
@@ -66,7 +66,7 @@ At 10 times the run volume, hand review of sessions stops working. The recorded 
 |---|---|---|
 | Skills, agents, rules, hooks | Present. Source in `templates/` and `src/claude/`, with generated trees per harness. | Plugin marketplaces: `.claude-plugin/marketplace.json` (plugin `project-toolkit`, source `./src/claude`), `.github/plugin`, `.agents/plugins`, `.cursor-plugin`, `.grok-plugin`. |
 | CLI vendoring | Present. `packages/ai-agents-cli` publishes npm `@rjmurillo/ai-agents` (0.7.0 on 2026-12-10). | npm, through `publish.yml` (see `RELEASING.md`). |
-| Eval suites | Present. `evals/skills/<skill>/<case-id>/`, `evals/agents/`, `evals/routing-benchmark/`. | In repo. Not shipped to consumers today. |
+| Eval suites | Present. `evals/skills/<skill>/<case-id>/`, `evals/agents/`, `evals/routing-benchmark/`. | In repo. Outside the plugin source `src/claude`, whose top level holds agents, hooks, lib, rules and skills, so marketplace installs do not receive them. |
 | Factory components | Absent: recorder, schema, observers, judges, labelers, measurement views, router policy. | New. Sections 3 to 9. |
 
 ### 2.2 Versions and pins
@@ -122,7 +122,9 @@ Observers, judges, labelers, measurement and the router all read recorded runs. 
 | Config snapshot | toolkit commit SHA, component digests, settings hash, model selection, effort, harness version, routing decision ID |
 | Outcome | run ID, verifier results, PR and merge state, revert within window, human interventions, final status |
 
-Every record carries a correlation set: session, run, attempt, agent, skill, model, tool, MCP server and external operation IDs. Model calls also carry the proxy request ID, so a run joins to the existing request log (section 4.1).
+Every record carries a correlation set: session, run, attempt, agent, skill, model, tool, MCP server and external operation IDs. The primary join to the request log (section 4.1) is `session_id` plus a time window. The documented hub columns hold `file`, `session_id` and `ts`, and no request ID that transcripts also carry. A shared request ID is a dependency (section 14).
+
+The base is the observability skill's event schema, `src/claude/skills/observability/schema.json`. It requires `timestamp`, `event_type` and `session_id`, and its event types are `tool_call`, `decision`, `metric`, `error`, `session_start` and `session_end`. The factory schema extends it with run, attempt, outcome and config snapshot records and with the event types above. A valid observability line stays valid factory input.
 
 ### 3.3 Sources and adapters
 
@@ -135,6 +137,7 @@ The recorder reads what harnesses already write. It does not change harness beha
 | Copilot CLI transcripts | `scripts/eval/_copilot_cli_transcript.py` |
 | T3 Code orchestration records (runs, attempts, subagents, handoffs) | `src/claude/skills/skill-doctor/scripts/session_corpus_sources.py` reads T3 state read-only today |
 | LLM proxy request log | The reference deployment's ClickHouse `hub` database (section 4.1) |
+| Cross-source session mining | `src/claude/skills/skillopt/scripts/mine_sessions.py` (`sources`, `rank`, `tasks`, `collect`, `merge`: per-skill invocation and user-correction rates from transcripts), `src/claude/skills/skill-doctor/scripts/collect_sessions.py`, REQ-049 cross-source friction mining |
 
 ### 3.4 Replay
 
@@ -185,7 +188,7 @@ Put factory tables in a separate database so the proxy's write path stays untouc
 | `routing_decisions` | One row per router decision | Section 9.5. |
 | `releases` | One row per release manifest | Section 2.2. |
 
-Join `factory.attempts` to `hub.requests_meta` on the proxy request ID. When that ID is absent, join on `session_id` plus a time window. Count total prompt size as `input_tokens + cache_read_tokens + cache_write_tokens`. That matches the hub-logs rule.
+Join `factory.attempts` to `hub.requests_meta` on `session_id` plus a time window. If a later harness release writes a request ID that the proxy also logs, use it as the primary key. Count total prompt size as `input_tokens + cache_read_tokens + cache_write_tokens`. That matches the hub-logs rule.
 
 ### 4.3 Query surfaces for improvement work
 
@@ -282,6 +285,8 @@ Reuse the thresholds in `SPEC-paired-ab-eval-gate.md`. They are provisional defa
 - A pass needs a higher pass rate at comparable cost, or an equal pass rate at materially lower cost.
 - Parity at about 2 times the cost is a fail.
 
+This rule governs component changes: skills, agents, rules and hooks. Those changes usually add cost. A router policy version is cheaper by design, so section 9.5 sets its rule. The owner can merge the two rules under D1.
+
 A difference must clear the noise floor before anyone reads it. Use the A/A control and `noise_floor` in `src/claude/skills/skillopt/scripts/_skillopt_trust.py`.
 
 ### 7.3 Per component and per model
@@ -301,8 +306,8 @@ This is the friction-reduction cycle, mechanized. The brief says cycle 1 ran by 
 ### 8.1 Flow
 
 1. **Cluster.** A recurring cluster from section 5.1 becomes a proposal. The proposal names the target file, the predicted fix, the predicted regression, and the evidence IDs.
-2. **Freeze.** The loop freezes an eval before it writes any fix. The eval has two parts: cases that reproduce the finding (they fail on baseline) and a held-out set. The eval is pinned read-only (`skillopt pin`, `pin-check`).
-3. **Candidate.** The proposer writes the candidate change in a worktree. It fills one evidence entry per patch (`skillopt manifesto-check`).
+2. **Freeze.** The loop freezes an eval before it writes any fix. The eval has two parts: cases that reproduce the finding (they fail on baseline) and a held-out set. The eval is pinned read-only (`_skillopt_evidence_cli.py pin`, then `pin-check`).
+3. **Candidate.** The proposer writes the candidate change in a worktree. It fills one evidence entry per patch (`_skillopt_evidence_cli.py manifesto-check`).
 4. **Paired run.** Run baseline and candidate on the frozen eval, with repeats (`evals/skills/run.py`, `skillopt pair-gate`).
 5. **Gate.** Accept only if the candidate fixes the predicted cases, adds at least one held-out pass, has zero held-out regressions, passes all policy checks, and meets the rule in 7.2.
 6. **PR.** A PR carries before and after numbers, the schema-2 receipt, and the finding IDs. The ADR-127 gate in `pre_pr.py` and `Validate PR` checks the receipt.
@@ -351,6 +356,8 @@ Opus and Fable together are 76.3% of runs. Opus ran at medium effort in 3,264 ru
 
 The same file also says: "Derive the route from discovered context (stack, tests, verifier, harness controls, local evals)." This spec reads the router as a measured, versioned, revertible output of local evals. It is not a static table. That reading still needs an ADR or an amendment that the owner approves before the router acts on live runs. Until then, the router runs in shadow only (section 9.7).
 
+**Prior art.** `scripts/eval/eval_model_routing.py` writes `evals/model-routing/REPORT.md` and `routing.json`. That report picks, per agent and skill, the "lightest sufficient" model: the cheapest model whose mean recall trails the best model by at most 0.10 on fixture corpora. Policy v1 (section 9.5) keeps that shape. It changes the evidence from fixture recall to cost per accepted outcome on recorded and replayed runs, and the scope from agent to task class.
+
 ### 9.3 Training data
 
 - **Inputs:** `factory.runs`, `attempts`, `outcomes`, `labels` and the task class, joined to `hub.requests_meta` for tokens and cost.
@@ -391,6 +398,8 @@ Each decision writes a `routing_decisions` row:
 
 **Policy v1** is a table per task class. Each row holds a candidate arm (model, effort) with its measured success rate and cost per accepted outcome. The router picks the cheapest arm that is non-inferior on success to the incumbent. Non-inferior means the lower bound of the interval is no worse than the incumbent minus a tolerance. The tolerance is 0 by default, and the owner sets it.
 
+**Rule for a policy version.** A new policy version ships for a class only when two things hold on replay and in shadow. First, its pass rate is non-inferior to the incumbent: the lower bound is no worse than the incumbent minus the tolerance. Second, its cost per accepted outcome is lower than the incumbent's beyond the noise floor. Section 7.2 does not apply to router policy versions.
+
 **Exploration.** A budgeted share of eligible tasks goes to a challenger arm. That applies only to reversible task classes. A learned classifier replaces the table only when the table stops improving the number. No abstraction comes before a present use case.
 
 ### 9.6 Fallback is a separate layer
@@ -409,7 +418,7 @@ The recorder writes fallback as its own event type. Measurement attributes a fal
 
 ### 9.7 Handoff contract
 
-A mid-flight model change must carry enough state for the receiving model to continue without a re-read of the whole thread. T3 Code already has the substrate. It has three handoff strategies (full thread summary, delta since the target last saw the thread, manual context) and context transfers typed as provider handoff, subagent spawn, subagent result and fork. Its summary is free text. The contract adds a structured envelope:
+A mid-flight model change must carry enough state for the receiving model to continue without a re-read of the whole thread. T3 Code already has the substrate. Three handoff strategies appear in the owner's T3 records (full thread summary, delta since the target last saw the thread, manual context) and context transfers typed as provider handoff, subagent spawn, subagent result and fork. Its summary is free text. The contract adds a structured envelope:
 
 | Field | Content |
 |---|---|
@@ -517,12 +526,15 @@ Any SQL dashboard tool over ClickHouse can build these. This spec does not choos
 | The routing benchmark the pilot thread found | It exists. It compares skill and agent orchestration strategies, and model mixes inside them, on 6 scenarios. It is not a task-start model router. | Reused for replay patterns and arms, not as the router. |
 | Router decides starting model per task type | The orchestrator policy says no model/task table is authoritative | Shadow only until an ADR decision (9.2). |
 | The How I AI note at the named vault path | Not found at that path | Views come from the Warp talk and article (11). |
+| The loop may make reversible, eval-gated changes inside the toolkit on its own | ADR-092 omits manifest versions, so a merge to `main` reaches every consumer that does not pin a SHA. A merge is therefore outbound. ADR-112 puts push and PR in the shared-repository tier, which needs a user task request. | The loop works on its own up to a local commit with a receipt. Push and PR need standing authorization D4. Merge stays with the owner until written auto-merge criteria exist (D6). A revert is possible, but unpinned consumers receive the change first. |
+| The instance-one pilot is the first workload the loop observes | The pilot has no recorded runs yet. Its own first milestone still has to select a service. | The loop observes the owner's fleet first. Plan step M4.5 adds the pilot when it records runs. |
+| No model routing exists | `eval_model_routing.py` and `evals/model-routing/REPORT.md` already pick the lightest sufficient model per agent and skill on fixtures | Policy v1 builds on that rule (9.2). |
 
 ## 14. Infrastructure this design depends on that does not exist yet
 
 1. The ClickHouse `factory` database and an ingest identity. Agents hold read-only access today.
 2. Recorder adapters that write the section 3.2 records. Parsers exist. A writer does not.
-3. A config snapshot per run. No harness stamps toolkit SHA and component digests on a run today.
+3. A config snapshot per run. No live-session record in this repository carries the toolkit SHA or component digests. Searched: `git grep -l skill_tree_sha256 -- scripts src/claude` finds only eval receipt and rewrite-gate code.
 4. Outcome joins: verifier receipts, merge state and revert detection per run.
 5. A replay runner for recorded sessions. Today's replays cover PR diffs and corpora, not sessions.
 6. A task classifier and taxonomy.
@@ -533,7 +545,9 @@ Any SQL dashboard tool over ClickHouse can build these. This spec does not choos
 11. A release manifest generator.
 12. Dashboards over the `factory` views.
 13. A durable copy of the fallback rule. Today it exists only in the owner's steering note.
-14. Hub reachability from agent sessions when 1Password is locked. This session could not reach the hub for that reason.
+14. Hub reachability from agent sessions when the operator's secret store is locked. This session could not reach the hub for that reason.
+15. A request ID that both harness transcripts and the proxy log carry. Without it, joins use `session_id` plus a time window.
+16. Recorded runs from the instance-one pilot. It has none yet.
 
 ## 15. Decisions the owner holds
 
@@ -545,4 +559,4 @@ Any SQL dashboard tool over ClickHouse can build these. This spec does not choos
 | D4 | Standing authorization for the loop to push branches and open PRs | Not granted. The loop stops at a local commit until approved. |
 | D5 | Budget lines: daily judge spend, weekly batch ceiling, router exploration share | None. Each milestone asks for its line. |
 | D6 | Written criteria for any auto-merge | None. Every merge stays human. |
-| D7 | Where operator-private payloads and private datasets live, and their retention | Operator-private storage on the owner's tailnet |
+| D7 | Where operator-private payloads and private datasets live, and their retention | Operator-private storage on the owner's private network |
