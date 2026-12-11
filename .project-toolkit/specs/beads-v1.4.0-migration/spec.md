@@ -117,16 +117,16 @@ Each path below names the failure point. "Restore the backup" always means: `mv`
 2. Restore the backup.
 3. `docker start beads-pilot`. Check the baseline.
 
-**C. Failure in Phase 3 step 3 before clients reach the new container** (`docker run` fails, or the new container never becomes healthy). The old container is `beads-pilot-bd132`.
+**C. `docker run` in Phase 3 step 3 fails and no new container starts.** The old container is `beads-pilot-bd132`. No client reached the new store. If a new container started at all, even one that never became healthy, it published the HTTP port and clients may have written to it: use path D.
 
-1. If a new `beads-pilot` exists, stop it and rename it `beads-pilot-bd140-failed`.
+1. If `docker run` left a created but never-started `beads-pilot`, rename it `beads-pilot-bd140-failed`.
 2. Restore the backup.
 3. `docker rename beads-pilot-bd132 beads-pilot`, then `docker start beads-pilot`. Check the baseline.
 
-**D. Failure after cutover** (Phase 4). Clients may have written to the new store.
+**D. Failure after the new container started** (it never became healthy, or Phase 4 failed). Clients may have written to the new store.
 
 1. Stop the new `beads-pilot` and rename it `beads-pilot-bd140-failed`.
-2. Capture writes made after cutover. Run a new scratch container on the new image with `--network none`, the migrated store mounted at `/data`, and the entrypoint overridden to start `dolt sql-server` (as in plan Phase 3 step 1). Run the baseline command into `$B/rollback-capture/`. List every ID that is new or changed compared with `baseline-final/`, and save `bd show --json` for each. This capture must succeed before step 3. If it fails, keep the pilot stopped and the migrated store in place, and report.
+2. Capture writes made after cutover. Run a new scratch container on the new image with `--network none`, the migrated store mounted at `/data`, and the entrypoint overridden to start `dolt sql-server` (as in plan Phase 3 step 1). Run the baseline command into `$B/rollback-capture/`. List every ID that is new or changed compared with `baseline-final/`, and save `bd show --json` for each. Stop the capture container, and check with `docker ps` that no container mounts `appdata/beads`, before step 3. This capture must succeed before step 3. If it fails, keep the pilot stopped and the migrated store in place, and report.
 3. Restore the backup.
 4. Replay on an isolated instance: run a scratch container on the old image with `--network none` against the restored store. Replay the captured records with bd 1.3.2. Check that the baseline plus the captured IDs are present. Stop the scratch container.
 5. `docker rename beads-pilot-bd132 beads-pilot`, then `docker start beads-pilot`. Clients reach the store only after the replay is complete.
