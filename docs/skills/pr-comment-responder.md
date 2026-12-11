@@ -143,7 +143,7 @@ The fold moved two files from the retired `pr-review` skill into this skill. Upd
 
 | Old path | New path |
 | --- | --- |
-| `src/claude/skills/pr-review/pr-review-config.yaml` | `src/claude/skills/pr-comment-responder/pr-review-config.yaml` |
+| `src/claude/skills/pr-review/pr-review-config.yaml` | `src/claude/skills/pr/pr-review-config.yaml` |
 | `src/claude/skills/pr-review/references/trust-boundary.md` | `src/claude/skills/pr-comment-responder/references/trust-boundary.md` |
 | `src/claude/skills/pr-review/SKILL.md` | [`references/pr-review.md`](../../src/claude/skills/pr-comment-responder/references/pr-review.md) |
 
@@ -174,7 +174,7 @@ Add completion criteria as entries in `completion_criteria`. Each names a comman
 Run these from the root of a checkout of this repository:
 
 ```bash
-uv run python .claude/skills/pr-comment-responder/scripts/cluster_threads.py --help
+uv run python .claude/skills/pr/scripts/cluster_threads.py --help
 uv run python .claude/skills/pr-comment-responder/scripts/check_publication.py --help
 ```
 

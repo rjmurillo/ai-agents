@@ -33,6 +33,21 @@ from tests.ci.dispatch_closure_helpers import (  # noqa: F401
 )
 
 
+def test_the_live_closure_pins_the_relocated_pr_assets() -> None:
+    gate = vdc._load_gate(REPO_ROOT)
+    config = vdc._base_config(REPO_ROOT)
+    links = vdc._REF_LINKS.link_table(REPO_ROOT, "HEAD")
+    assert links is not None
+    with vdc._following(gate, REPO_ROOT, links):
+        roots = {GATE, CONFIG, *vdc._named_files(gate, config, REPO_ROOT)}
+
+    assert {
+        "src/claude/skills/pr/pr-review-config.yaml",
+        "src/claude/skills/pr/scripts/cluster_threads.py",
+    } <= roots
+    assert not any("pr-comment-responder" in Path(path).parts for path in roots)
+
+
 class TestVerify:
     def test_an_identical_head_is_clean_and_reports_what_it_examined(
         self, trees: tuple[Path, Path]
