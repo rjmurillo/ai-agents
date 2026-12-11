@@ -315,12 +315,13 @@ def extra_pass(
 
 def expect_findings(code: int, out: str, *needles: str, absent: tuple[str, ...] = ()) -> None:
     """The gate exited 1, printed every needle, and printed none of *absent*."""
-    assert code == 1, out
     missing = [n for n in needles if n not in out]
-    assert not missing, f"missing {missing} in {out}"
-    assert not [a for a in absent if a in out], out
+    present = [a for a in absent if a in out]
+    if code != 1 or missing or present:
+        pytest.fail(f"exit {code}, missing {missing}, unexpected {present}:\n{out}")
 
 
 def expect_clean(code: int, out: str) -> None:
     """The gate exited 0."""
-    assert code == 0, out
+    if code != 0:
+        pytest.fail(out)

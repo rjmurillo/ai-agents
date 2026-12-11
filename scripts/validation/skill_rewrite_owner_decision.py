@@ -26,9 +26,9 @@ from __future__ import annotations
 import json
 import re
 from datetime import date
-from typing import NamedTuple
+from typing import NamedTuple, TypeAlias
 
-JsonValue = dict | list | str | int | float | bool | None
+JsonValue: TypeAlias = "dict[str, JsonValue] | list[JsonValue] | str | int | float | bool | None"
 
 OWNER_DECISION_FILE = "owner-decision.json"
 FIELDS = frozenset({"tree_key", "date", "decision_id", "reason", "pass"})
@@ -94,7 +94,8 @@ def load_record(blob: bytes) -> JsonValue:
     Returns:
         The parsed JSON value.
     """
-    return json.loads(blob, object_pairs_hook=_unique_pairs)
+    record: JsonValue = json.loads(blob, object_pairs_hook=_unique_pairs)
+    return record
 
 
 def _date_finding(day: JsonValue) -> str:
@@ -107,11 +108,15 @@ def _date_finding(day: JsonValue) -> str:
     return ""
 
 
+def _is_text(value: JsonValue) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _text_findings(fields: dict[str, JsonValue]) -> list[str]:
     problems = [
         f"{name} must be a nonempty string"
         for name in ("decision_id", "reason", "pass")
-        if not (isinstance(fields[name], str) and fields[name].strip())
+        if not _is_text(fields[name])
     ]
     ident, reason = fields["decision_id"], fields["reason"]
     if isinstance(ident, str) and ident.strip() and not _ID.fullmatch(ident):
@@ -133,18 +138,20 @@ def _entry_findings(fields: JsonValue) -> list[str]:
     return ["is not a JSON object"]
 
 
+def _rows(doc: JsonValue) -> list[JsonValue] | None:
+    rows = doc.get("decisions") if isinstance(doc, dict) and set(doc) == {"decisions"} else None
+    return rows if isinstance(rows, list) else None
+
+
 def parse_decisions(doc: JsonValue) -> Decisions:
     """Validate a parsed record file.
 
     Returns:
         The entries, or the findings. A malformed file yields no entries.
     """
-    shaped = (
-        isinstance(doc, dict) and set(doc) == {"decisions"} and isinstance(doc["decisions"], list)
-    )
-    if not shaped:
+    rows = _rows(doc)
+    if rows is None:
         return Decisions([], [f'{OWNER_DECISION_FILE} must be {{"decisions": [...]}}'])
-    rows = doc["decisions"]
     findings = [
         f"{OWNER_DECISION_FILE} decision {index} {finding}"
         for index, row in enumerate(rows)
@@ -180,7 +187,11 @@ def new_decisions(head: list[Entry], base: list[Entry]) -> Decisions:
 
 
 def _cap_finding(first_passes: int) -> str:
-    """The reason no record can clear the cap, or an empty string at exactly three."""
+    """Say why no record can clear the cap.
+
+    Returns:
+        The reason, or an empty string at exactly three first passes.
+    """
     if first_passes < FIRST_PASS_CAP:
         return (
             f"{OWNER_DECISION_FILE} adds a decision, but fewer than {FIRST_PASS_CAP} "
@@ -203,7 +214,7 @@ def decision_findings(
     """
     cap_finding = _cap_finding(first_passes)
     if not added or cap_finding:
-        return Judgment(False, [cap_finding] if added else [])
+        return Judgment(approved=False, findings=[cap_finding] if added else [])
     matching = [e for e in added if e.tree_key == tree_key]
     problems = [
         f"{OWNER_DECISION_FILE} decision {e.decision_id} names tree {e.tree_key}, "

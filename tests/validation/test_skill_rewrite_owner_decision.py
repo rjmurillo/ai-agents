@@ -298,4 +298,5 @@ def test_a_merged_owner_decision_is_history_and_is_not_judged_again(
 
 def test_the_cap_matches_the_adapter_cap() -> None:
     adapter = importlib.import_module("_skillopt_evidence_receipt")
-    assert FIRST_PASS_CAP == adapter.MAX_FIRST_PASSES
+    if FIRST_PASS_CAP != adapter.MAX_FIRST_PASSES:
+        pytest.fail(f"{FIRST_PASS_CAP} != {adapter.MAX_FIRST_PASSES}")

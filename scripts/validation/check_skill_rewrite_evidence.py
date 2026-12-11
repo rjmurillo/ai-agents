@@ -223,7 +223,11 @@ def _load_passes(ctx: Context, results_dir: str) -> tuple[list[history.Pass], li
 
 
 def _read_record(ctx: Context, ref: str, path: str) -> Decisions:
-    """Parse the owner-decision record at *ref*, naming *ref* in each finding."""
+    """Parse the owner-decision record at *ref*, naming *ref* in each finding.
+
+    Returns:
+        The entries, or the findings.
+    """
     try:
         doc = load_record(ctx.git.blob(ref, path))
     except (ValueError, UnicodeDecodeError) as exc:
