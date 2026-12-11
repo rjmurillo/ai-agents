@@ -35,7 +35,8 @@ def test_dispatch_config_names_an_executable_clustering_script(plugin: str, tmp_
         cwd=tmp_path,
         env={**os.environ, "GITHUB_WORKSPACE": str(tmp_path)},
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
         timeout=30,
     )
