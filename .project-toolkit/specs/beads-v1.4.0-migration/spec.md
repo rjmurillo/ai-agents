@@ -126,9 +126,20 @@ Each path below names the failure point. "Restore the backup" always means: `mv`
 **D. Failure after the new container started** (it never became healthy, or Phase 4 failed). Clients may have written to the new store.
 
 1. Stop the new `beads-pilot` and rename it `beads-pilot-bd140-failed`.
-2. Capture writes made after cutover. Run a new scratch container on the new image with `--network none`, the migrated store mounted at `/data`, and the entrypoint overridden to start `dolt sql-server` (as in plan Phase 3 step 1). Run the baseline command into `$B/rollback-capture/`. List every ID that is new or changed compared with `baseline-final/`, and save `bd show --json` for each. Stop the capture container, and check with `docker ps` that no container mounts `appdata/beads`, before step 3. This capture must succeed before step 3. If it fails, keep the pilot stopped and the migrated store in place, and report.
+2. Capture writes made after cutover.
+   - `mkdir -p $B/rollback-capture`.
+   - Run a new scratch container named `beads-rollback-capture` on the new image, with `--network none`, the migrated store mounted at `/data`, and the entrypoint overridden to start `dolt sql-server` (as in plan Phase 3 step 1).
+   - Run the baseline command with `beads-rollback-capture` as the container and `$B/rollback-capture` as the output directory.
+   - Compare with `baseline-final/` and record three lists: new IDs, changed IDs, and deleted IDs (in `baseline-final/` but missing from the capture).
+   - For each new or changed ID, save `bd show --json --include-comments` (without that flag bd 1.4.0 omits comment bodies).
+   - Stop `beads-rollback-capture`, and check with `docker ps` that no container mounts `appdata/beads`.
+   - This capture must succeed before step 3. If it fails, keep the pilot stopped and the migrated store in place, and report.
 3. Restore the backup.
-4. Replay on an isolated instance: run a scratch container on the old image with `--network none` against the restored store. Replay the captured records with bd 1.3.2. Check that every baseline ID is present, and that `bd show --json` for each captured ID returns the same field values (title, status, priority, type, description, assignee, closed_at, comments) as the captured record. Stop the scratch container.
+4. Replay on an isolated instance: run a scratch container on the old image with `--network none` against the restored store.
+   - Replay the new and changed records with bd 1.3.2, including their comments.
+   - Re-apply each recorded deletion with `bd delete <id> --force`. Deletions are part of the client writes being preserved.
+   - Check: every baseline ID that is not in the deleted list is present; every deleted ID is absent; and `bd show --json --include-comments` for each new or changed ID returns the same field values (title, status, priority, type, description, assignee, closed_at, comment bodies) as the captured record.
+   - Stop the scratch container.
 5. `docker rename beads-pilot-bd132 beads-pilot`, then `docker start beads-pilot`. Clients reach the store only after the replay is complete.
 
 Local stores: `mv` the migrated `.beads` aside, `cp -a` the backup back, restore the old bd binary.
