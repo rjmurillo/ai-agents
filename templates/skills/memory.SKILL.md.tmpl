@@ -1,7 +1,7 @@
 ---
 name: memory
 version: 0.5.0
-description: "`remember this`, BLOCKING gate before you edit code, rules, protocols; episodes; health, graph density, benchmarks; citations; consolidate; reports. Do NOT use for plain lookups (use memory-search)."
+description: "`remember this`, BLOCKING gate before you edit code, rules, protocols; episodes; health, graph density, benchmarks; citations; consolidate; reports. Do NOT use for lookups (use memory-search)."
 license: Apache-2.0
 metadata:
   capability:

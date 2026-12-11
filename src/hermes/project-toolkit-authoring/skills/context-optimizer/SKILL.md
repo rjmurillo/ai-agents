@@ -1,7 +1,7 @@
 ---
 name: context-optimizer
 version: 1.2.0
-description: "Use: \"analyze skill placement\" \"compress markdown\" \"optimize context\" \"extract and index\" \"audit always-on rules\". Do NOT use: structural skill edits (use skillforge); gathering (use research)."
+description: "Use: \"analyze skill placement\" \"compress markdown\" \"optimize context\" \"extract and index\" \"audit always-on rules\". Do NOT use: skill edits (use skillforge); gathering (use research)."
 license: Apache-2.0
 user-invocable: true
 ---
