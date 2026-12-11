@@ -139,7 +139,7 @@ After a failure, the skill does not re-run the gate for a different answer. It f
 
 #### Where the files moved
 
-The fold moved two files from the retired `pr-review` skill into this skill. Update any script, doc, or install step that names the old path.
+The fold retired the `pr-review` skill. Its config now lives in the `pr` skill, and its other files moved into this skill. Update any script, doc, or install step that names the old path.
 
 | Old path | New path |
 | --- | --- |
@@ -147,7 +147,7 @@ The fold moved two files from the retired `pr-review` skill into this skill. Upd
 | `src/claude/skills/pr-review/references/trust-boundary.md` | `src/claude/skills/pr-comment-responder/references/trust-boundary.md` |
 | `src/claude/skills/pr-review/SKILL.md` | [`references/pr-review.md`](../../src/claude/skills/pr-comment-responder/references/pr-review.md) |
 
-The config keeps its file name. `run_completion_gate.py` now looks for it under `skills/pr-comment-responder/`, and the plugin-root install-trust check keys on that path.
+The config keeps its file name. `run_completion_gate.py` now looks for it under `skills/pr/`, and the plugin-root install-trust check keys on that path.
 
 #### Trust boundary
 
