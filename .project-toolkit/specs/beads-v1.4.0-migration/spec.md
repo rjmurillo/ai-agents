@@ -142,7 +142,7 @@ Local stores: `mv` the migrated `.beads` aside, `cp -a` the backup back, restore
 
 ## Results (2026-12-11 UTC)
 
-No abort condition fired. No rollback trigger fired. No Beads issue was created or closed. No store was deleted or cleared. The final baseline and the `docker stop` ran in one command, and the restore proof found 0 differences, so no write landed in that gap.
+No abort condition fired. No rollback trigger fired. No Beads issue was created or closed. No store was deleted or cleared. The final baseline and the `docker stop` ran in one command. The cold backup was taken after the stop, so it holds every write, including any in that gap. The restore proof found 0 differences in issue count, ID set, and the compared fields (id, title, status, priority, type, created_at). That comparison does not cover other fields, comments, or events, so it does not prove that no write landed in the gap.
 
 ### Corrections to the brief's fleet facts
 
