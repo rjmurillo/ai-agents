@@ -129,7 +129,7 @@ Each path below names the failure point. "Restore the backup" always means: `mv`
 2. Take a cold copy of the migrated store (everything in `appdata/beads/` except `sync-evidence/`) to `$B/migrated-after-cutover/`, with a sha256 manifest. Run a scratch container on the new image with `--network none` against that copy, run `bd export --all -o <workspace>.jsonl` for each workspace, and stop it. Nothing is moved or restored yet.
 3. The store owner chooses, with the export in hand:
    - **Fix forward** on bd 1.4.0 from the migrated store, which holds every client write. Restart `beads-pilot-bd140-failed` under its old name after the fix.
-   - **Roll back** to bd 1.3.2: follow path B steps 2 and 3, then re-enter the client writes by hand from the export.
+   - **Roll back** to bd 1.3.2: follow path C steps 2 and 3 (restore the backup, then `docker rename beads-pilot-bd132 beads-pilot` and start it). Before clients reconnect, re-enter the client writes by hand from the export.
 
 This spec does not automate the roll-back replay. Snapshot comparison misses a write that sets a field back to its old value, the journal can be disabled or pruned, and bd has no comment delete. So no automatic replay can show that it reproduced every client write. The cold copy and the export keep every write available for the owner's decision.
 
