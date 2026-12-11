@@ -1,0 +1,57 @@
+rows 5136 errors 0 served-mismatch 0
+  default-claude-opus-5-5.jsonl: 1284 rows, listed [('after', 118), ('before', 118)]
+  default-claude-sonnet-5-5.jsonl: 1284 rows, listed [('after', 118), ('before', 118)]
+  lifted-claude-opus-5-5.jsonl: 1284 rows, listed [('after', 118), ('before', 118)]
+  lifted-claude-sonnet-5-5.jsonl: 1284 rows, listed [('after', 118), ('before', 118)]
+skill | runs | k | own before | own after | intr before | intr after | heldout before | heldout after | result
+adr-generator | 32 | 2 | 32 | 32 | 0 | 10 | 8/8 | 8/8 | FAIL
+adr-review | 40 | 3 | 40 | 28 | 0 | 0 | 8/8 | 4/8 | FAIL
+agent-harness-reference | 32 | 2 | 32 | 32 | 4 | 2 | 8/8 | 8/8 | PASS
+ai-agents-external-claims | 40 | 3 | 38 | 37 | 0 | 0 | 8/8 | 8/8 | PASS
+analyze | 32 | 2 | 32 | 32 | 0 | 3 | 8/8 | 8/8 | FAIL
+autoplan | 32 | 2 | 27 | 24 | 3 | 2 | 8/8 | 8/8 | FAIL
+avoiding-manufactured-work | 28 | 2 | 28 | 27 | 0 | 0 | 8/8 | 8/8 | PASS
+benchmark-models | 40 | 3 | 40 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+build | 32 | 2 | 31 | 30 | 1 | 1 | 8/8 | 8/8 | PASS
+business-strategy | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+buy-vs-build-framework | 40 | 3 | 36 | 36 | 0 | 0 | 8/8 | 8/8 | PASS
+chaos-experiment | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+chestertons-fence | 32 | 2 | 32 | 32 | 0 | 1 | 8/8 | 8/8 | PASS
+code-qualities-assessment | 40 | 3 | 40 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+cva-analysis | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+decision-critic | 36 | 3 | 30 | 29 | 0 | 0 | 8/8 | 8/8 | PASS
+decision-question | 32 | 2 | 25 | 20 | 0 | 0 | 8/8 | 6/8 | FAIL
+destructive-change-safety | 40 | 3 | 40 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+domain-design | 40 | 3 | 40 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+dx-review | 40 | 3 | 40 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+evidence-provenance | 48 | 4 | 44 | 44 | 0 | 0 | 8/8 | 8/8 | PASS
+git-advanced-workflows | 32 | 2 | 32 | 29 | 0 | 0 | 8/8 | 7/8 | FAIL
+llm-council | 40 | 3 | 34 | 32 | 0 | 0 | 8/8 | 7/8 | PASS
+orphan-ref-validator | 32 | 2 | 31 | 31 | 0 | 0 | 7/8 | 7/8 | PASS
+panning-for-gold | 40 | 3 | 38 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+pipeline-validator | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+pre-mortem | 32 | 2 | 31 | 30 | 0 | 0 | 8/8 | 8/8 | PASS
+programming-advisor | 40 | 3 | 40 | 39 | 4 | 0 | 8/8 | 7/8 | PASS
+prompt-engineer | 32 | 2 | 32 | 31 | 0 | 0 | 8/8 | 8/8 | PASS
+push-pr | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+quality-grades | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+ship | 40 | 3 | 40 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+skill-bootstrap | 40 | 3 | 40 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+skill-doctor | 40 | 3 | 40 | 36 | 0 | 0 | 8/8 | 8/8 | FAIL
+skillforge | 40 | 3 | 36 | 36 | 0 | 0 | 8/8 | 8/8 | PASS
+skillify | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+skillopt | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+slo-designer | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+software-engineering-library | 36 | 3 | 34 | 34 | 0 | 0 | 8/8 | 8/8 | PASS
+sol-loop | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+spec | 52 | 4 | 52 | 50 | 0 | 0 | 8/8 | 8/8 | PASS
+steering-matcher | 32 | 2 | 32 | 32 | 0 | 1 | 8/8 | 8/8 | PASS
+stuck-detection | 40 | 3 | 38 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+sync | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+test | 60 | 5 | 60 | 59 | 2 | 0 | 8/8 | 8/8 | PASS
+using-serena-symbols | 40 | 3 | 37 | 36 | 0 | 0 | 5/8 | 4/8 | PASS
+validate-pr-description | 40 | 3 | 40 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+windows-image-updater | 36 | 3 | 36 | 36 | 0 | 0 | 8/8 | 8/8 | PASS
+work-operating-model | 64 | 5 | 64 | 63 | 0 | 0 | 8/8 | 8/8 | PASS
+FAILS ['adr-generator', 'adr-review', 'analyze', 'autoplan', 'decision-question', 'git-advanced-workflows', 'skill-doctor']
+pooled own: before 1750/1800 after 1713/1800

@@ -171,6 +171,56 @@ def judge(model: str, target: str, facts: dict[str, Any]) -> dict[str, object]:
     return verdict
 
 
+def cli_env(profile: Path, timeout: float, char_budget: int | None) -> dict[str, str]:
+    """Build the Claude CLI environment for one run in an isolated profile.
+
+    Args:
+        profile: The temporary profile directory the CLI treats as its home.
+        timeout: The provider timeout in seconds.
+        char_budget: The skill listing character cap, or None for the host default.
+
+    Returns:
+        The environment mapping to pass to the CLI.
+    """
+    provider = _ClaudeCLIProvider(executable="claude", timeout=timeout)
+    credential = provider._resolve_credential("claude")
+    env: dict[str, str] = provider._build_env(profile, credential, inherit=False)
+    if char_budget:
+        env["SLASH_COMMAND_TOOL_CHAR_BUDGET"] = str(char_budget)
+    return env
+
+
+def run_turn(
+    cli_argv: list[str],
+    prompt: str,
+    env: dict[str, str],
+    timeout: float,
+    catalog: dict[str, dict[str, str]],
+) -> str:
+    """Run one CLI turn with the catalog installed as skills and return its stdout.
+
+    Args:
+        cli_argv: The CLI argument vector.
+        prompt: The text sent on stdin.
+        env: The environment from `cli_env`.
+        timeout: The run timeout in seconds.
+        catalog: The skills to install in the run directory before the CLI starts.
+
+    Returns:
+        The stream-json stdout of the run.
+    """
+    done = run_cli(
+        cli_argv,
+        prompt,
+        provider_label=PROVIDER_LABEL,
+        env=env,
+        timeout=timeout,
+        prepare=installer(catalog),
+    )
+    stdout: str = done.stdout
+    return stdout
+
+
 def run_one(
     model: str,
     arm: str,
@@ -192,21 +242,10 @@ def run_one(
     }
     started = time.time()
     try:
-        provider = _ClaudeCLIProvider(executable="claude", timeout=timeout)
         with tempfile.TemporaryDirectory(prefix="eval-route-") as profile:
-            credential = provider._resolve_credential("claude")
-            env = provider._build_env(Path(profile), credential, inherit=False)
-            if char_budget:
-                env["SLASH_COMMAND_TOOL_CHAR_BUDGET"] = str(char_budget)
-            done = run_cli(
-                argv(model),
-                query["query"],
-                provider_label=PROVIDER_LABEL,
-                env=env,
-                timeout=timeout,
-                prepare=installer(catalog),
-            )
-        facts = read_stream(done.stdout)
+            env = cli_env(Path(profile), timeout, char_budget)
+            stdout = run_turn(argv(model), query["query"], env, timeout, catalog)
+        facts = read_stream(stdout)
         record.update(facts)
         record.update(judge(model, query["skill"], facts))
     except Exception as exc:

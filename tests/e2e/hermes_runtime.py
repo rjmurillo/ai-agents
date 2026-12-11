@@ -56,7 +56,7 @@ FORCE_ALLOWED_FINDINGS: dict[str, frozenset[ReviewedFinding]] = {
             (
                 "context_exfil",
                 "skills/build/SKILL.md",
-                28,
+                26,
                 "044b7a3d3ee253b9b88f48fae33d24cf00de3ec6aef3582e05d6b7a096354b81",
             ),
             (

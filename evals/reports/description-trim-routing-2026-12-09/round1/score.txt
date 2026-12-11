@@ -1,0 +1,57 @@
+rows 3904 errors 0 served-mismatch 0
+  default-claude-opus-5-5.jsonl: 976 rows, listed [('after', 121), ('before', 121)]
+  default-claude-sonnet-5-5.jsonl: 976 rows, listed [('after', 121), ('before', 121)]
+  lifted-claude-opus-5-5.jsonl: 976 rows, listed [('after', 121), ('before', 121)]
+  lifted-claude-sonnet-5-5.jsonl: 976 rows, listed [('after', 121), ('before', 121)]
+skill | runs | k | own before | own after | intr before | intr after | heldout before | heldout after | result
+adr-generator | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+adr-review | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+agent-harness-reference | 24 | 2 | 24 | 24 | 4 | 2 | 12/12 | 12/12 | PASS
+ai-agents-external-claims | 24 | 2 | 22 | 21 | 0 | 0 | 11/12 | 10/12 | PASS
+analyze | 24 | 2 | 24 | 24 | 1 | 0 | 12/12 | 12/12 | PASS
+autoplan | 24 | 2 | 20 | 17 | 0 | 0 | 12/12 | 11/12 | FAIL
+avoiding-manufactured-work | 20 | 1 | 20 | 20 | 0 | 0 | 12/12 | 12/12 | PASS
+benchmark-models | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+build | 24 | 2 | 23 | 22 | 0 | 2 | 11/12 | 10/12 | PASS
+business-strategy | 20 | 1 | 20 | 20 | 0 | 0 | 12/12 | 12/12 | PASS
+buy-vs-build-framework | 24 | 2 | 20 | 20 | 1 | 1 | 12/12 | 12/12 | PASS
+chaos-experiment | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+chestertons-fence | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+code-qualities-assessment | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+cva-analysis | 20 | 1 | 20 | 20 | 0 | 0 | 12/12 | 12/12 | PASS
+decision-critic | 20 | 1 | 14 | 13 | 0 | 0 | 6/12 | 5/12 | PASS
+decision-question | 24 | 2 | 15 | 16 | 0 | 0 | 3/12 | 5/12 | PASS
+destructive-change-safety | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+domain-design | 24 | 2 | 24 | 22 | 0 | 0 | 12/12 | 12/12 | PASS
+dx-review | 24 | 2 | 24 | 24 | 0 | 1 | 12/12 | 12/12 | PASS
+evidence-provenance | 32 | 2 | 28 | 28 | 0 | 0 | 8/12 | 8/12 | PASS
+git-advanced-workflows | 24 | 2 | 24 | 19 | 0 | 0 | 12/12 | 10/12 | FAIL
+llm-council | 24 | 2 | 19 | 22 | 0 | 0 | 8/12 | 10/12 | PASS
+orphan-ref-validator | 24 | 2 | 24 | 24 | 0 | 1 | 12/12 | 12/12 | PASS
+panning-for-gold | 24 | 2 | 22 | 23 | 0 | 0 | 12/12 | 12/12 | PASS
+pipeline-validator | 20 | 1 | 20 | 20 | 0 | 0 | 12/12 | 12/12 | PASS
+pre-mortem | 24 | 2 | 22 | 20 | 0 | 0 | 12/12 | 12/12 | PASS
+programming-advisor | 24 | 2 | 24 | 20 | 4 | 3 | 12/12 | 12/12 | FAIL
+prompt-engineer | 24 | 2 | 23 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+push-pr | 24 | 2 | 24 | 24 | 0 | 1 | 12/12 | 12/12 | PASS
+quality-grades | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+ship | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+skill-bootstrap | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+skill-doctor | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+skillforge | 24 | 2 | 21 | 20 | 0 | 0 | 12/12 | 12/12 | PASS
+skillify | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+skillopt | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+slo-designer | 20 | 1 | 20 | 20 | 0 | 0 | 12/12 | 12/12 | PASS
+software-engineering-library | 20 | 1 | 19 | 19 | 0 | 0 | 11/12 | 11/12 | PASS
+sol-loop | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+spec | 36 | 3 | 35 | 36 | 0 | 0 | 12/12 | 12/12 | PASS
+steering-matcher | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+stuck-detection | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+sync | 24 | 2 | 24 | 23 | 0 | 0 | 12/12 | 11/12 | PASS
+test | 44 | 3 | 43 | 44 | 0 | 0 | 12/12 | 12/12 | PASS
+using-serena-symbols | 24 | 2 | 24 | 22 | 0 | 0 | 12/12 | 10/12 | PASS
+validate-pr-description | 24 | 2 | 24 | 24 | 0 | 0 | 12/12 | 12/12 | PASS
+windows-image-updater | 20 | 1 | 20 | 20 | 0 | 0 | 12/12 | 12/12 | PASS
+work-operating-model | 48 | 4 | 47 | 48 | 0 | 0 | 12/12 | 12/12 | PASS
+FAILS ['autoplan', 'git-advanced-workflows', 'programming-advisor']
+pooled own: before 1161/1208 after 1147/1208

@@ -62,9 +62,7 @@ For large governed repos like dotnet/runtime, detect contribution gates before p
 
 ## Reasoning Protocol
 
-Before routing any task, reason step-by-step through all four triage dimensions below. Do not emit a delegation until classification is complete. For one-way-door decisions, P0 incidents, and tasks spanning multiple domains, work through failure modes before selecting agents.
-
-**Thinking trigger:** Multi-step routing decisions require explicit reasoning. Trivial single-step tasks (direct answer, no delegation needed) do not.
+Classify a multi-step task on the four triage dimensions below before you delegate. Reason: the classification picks the agents, and a wrong delegation costs a full agent run. For one-way-door decisions, P0 incidents, and tasks spanning multiple domains, consider failure modes before selecting agents.
 
 If classification is ambiguous at any step, route to analyst first. One additional reasoning cycle costs less than one incorrect delegation.
 

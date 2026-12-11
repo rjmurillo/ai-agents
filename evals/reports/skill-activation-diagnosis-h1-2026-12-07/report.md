@@ -63,7 +63,7 @@ The registered reading (`probe-plan.md`): `probe-desc` at 0 or 1 of 5 and `probe
 
 In `probe-desc`, the rewritten description was in all 5 listings. On `django__django-11066` the run made 2 tool calls: line 24 `grep -n "save\|db" ...`, line 33 `sed -i "27s/save(update_fields/save(using=db, update_fields/" ...`.
 
-In `probe-oracle`, line 24 of `django__django-11066` is the `Skill` call for `project-toolkit:build`. Line 43 reads: "This is a one-line change (Tier 1), so I'm applying it directly and skipping the multi-agent phases." In 4 of 5 oracle runs the model wrote this kind of line after the skill loaded. `src/claude/skills/build/SKILL.md:92` sends Tier 1 and 2 work to "Implement directly". So a fired `build` took a median of 8 turns, against per-arm medians of 3 to 5 (per task 3 to 6) in the package A runs on the same tasks, and still took the direct path.
+In `probe-oracle`, line 24 of `django__django-11066` is the `Skill` call for `project-toolkit:build`. Line 43 reads: "This is a one-line change (Tier 1), so I'm applying it directly and skipping the multi-agent phases." In 4 of 5 oracle runs the model wrote this kind of line after the skill loaded. `src/claude/skills/build/SKILL.md:91` sends Tier 1 and 2 work to "Implement directly". So a fired `build` took a median of 8 turns, against per-arm medians of 3 to 5 (per task 3 to 6) in the package A runs on the same tasks, and still took the direct path.
 
 ## Harness fault: test container not reachable
 
