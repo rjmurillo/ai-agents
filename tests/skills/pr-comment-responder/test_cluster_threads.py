@@ -29,7 +29,7 @@ _SCRIPT = str(
     Path(__file__).resolve().parents[3]
     / ".claude"
     / "skills"
-    / "pr-comment-responder"
+    / "pr"
     / "scripts"
     / "cluster_threads.py"
 )
@@ -642,7 +642,7 @@ class TestResolveLibDir:
             Path(__file__).resolve().parents[3]
             / ".claude"
             / "skills"
-            / "pr-comment-responder"
+            / "pr"
             / "scripts"
             / "cluster_threads.py"
         )

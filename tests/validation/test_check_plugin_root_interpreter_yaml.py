@@ -208,7 +208,7 @@ def test_shipped_config_offenses_are_all_allowed() -> None:
     # The verifier lives in the pr-review SKILL.md, not the config (issue #5520),
     # so no config command may invoke run_completion_gate.py.
     assert not any("run_completion_gate" in tail for _, _, _, tail in used)
-    assert {path for path, _, _, _ in used} == {"skills/pr-comment-responder/pr-review-config.yaml"}
+    assert {path for path, _, _, _ in used} == {"skills/pr/pr-review-config.yaml"}
 
 
 def test_shipped_config_is_reported_without_the_allowance(
@@ -302,7 +302,7 @@ def test_allowance_does_not_cover_a_new_key_for_the_same_script(
     # new key is reported, so an allowance cannot absorb a new regression.
     script = ".claude/skills/github/scripts/pr/get_pr_context.py"
     key = (
-        "skills/pr-comment-responder/pr-review-config.yaml",
+        "skills/pr/pr-review-config.yaml",
         "scripts.claude_code.get_pr_context",
         "bare-path",
         "skills/github/scripts/pr/get_pr_context.py",
@@ -315,7 +315,7 @@ def test_allowance_does_not_cover_a_new_key_for_the_same_script(
         "  copilot:\n"
         f'    new_check: "python3 {script}"\n'
     )
-    config_path = ".claude/skills/pr-comment-responder/pr-review-config.yaml"
+    config_path = ".claude/skills/pr/pr-review-config.yaml"
     files = {script: "import json\n", config_path: config}
     [offense] = checker.scan(make_repo(tmp_path, files))
     assert offense.startswith(f"{config_path}:{5}: ")
