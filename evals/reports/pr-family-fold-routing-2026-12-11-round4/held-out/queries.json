@@ -1,0 +1,23 @@
+[
+{"id":"h4:pr-comment-responder-1","skill":"pr","kind":"close","query":"Go through the reviewer threads on PR 1893, fix the ones that are valid, reply to the rest, and tell me whether it's ready to merge.","before_skill":"pr-comment-responder"},
+{"id":"h4:pr-comment-responder-2","skill":"pr","kind":"close","query":"Copilot left about nine comments on my PR #412. Handle them.","before_skill":"pr-comment-responder"},
+{"id":"h4:pr-comment-responder-3","skill":"pr","kind":"close","query":"Can you work through the open review threads on my pull request and resolve each one, either with a code change or a reply? At the end, say if it's mergeable.","before_skill":"pr-comment-responder"},
+{"id":"h4:pr-babysit-1","skill":"pr","kind":"close","query":"Keep an eye on PR 5120 until CI goes green and fix whatever breaks along the way.","before_skill":"pr-babysit"},
+{"id":"h4:pr-babysit-2","skill":"pr","kind":"close","query":"Watch #7788 for me and merge it once it lands clean.","before_skill":"pr-babysit"},
+{"id":"h4:pr-babysit-3","skill":"pr","kind":"close","query":"Triage all the open PRs in this repo, sort them into tiers, and merge the ones that are ready.","before_skill":"pr-babysit"},
+{"id":"h4:maintainer-review-1","skill":"pr","kind":"close","query":"As the maintainer, should we merge, bounce, or close this external PR #3301? Draft me a comment but don't post it.","before_skill":"maintainer-review"},
+{"id":"h4:maintainer-review-2","skill":"pr","kind":"close","query":"Issue 2987 looks superseded by a newer one. Decide whether to close it and draft the reply.","before_skill":"maintainer-review"},
+{"id":"h4:maintainer-review-3","skill":"pr","kind":"close","query":"Give me a maintainer call on PR 6410: accept, ask for changes, or close? Just write the reply text.","before_skill":"maintainer-review"},
+{"id":"h4:reviewer-findings-1","skill":"pr","kind":"close","query":"A reviewer says this function leaks a file handle. Before I change anything, check whether that's actually true.","before_skill":"reviewer-findings"},
+{"id":"h4:reviewer-findings-2","skill":"pr","kind":"close","query":"Address this review comment: \"this loop is O(n^2), use a set\". Verify the claim and the suggested fix first.","before_skill":"reviewer-findings"},
+{"id":"h4:reviewer-findings-3","skill":"pr","kind":"close","query":"The bot flagged a null deref at parser.py:88 and proposed a patch. Is its diagnosis correct, and does the patch actually fix it?","before_skill":"reviewer-findings"},
+{"id":"h4:takeover-1","skill":"pr","kind":"close","query":"The contributor went quiet on PR 1450. Finish it for them and keep their authorship.","before_skill":"takeover"},
+{"id":"h4:takeover-2","skill":"pr","kind":"close","query":"Pick up where the other agent left off on branch feat/retry-logic and get it over the line, preserving credit.","before_skill":"takeover"},
+{"id":"h4:takeover-3","skill":"pr","kind":"close","query":"take over PR #902","before_skill":"takeover"},
+{"id":"h4:modernize-1","skill":"pr","kind":"close","query":"PR 811 has been sitting for months. Rebase it onto main, but first check it's still relevant.","before_skill":"modernize"},
+{"id":"h4:modernize-2","skill":"pr","kind":"close","query":"Is this old PR still worth landing? Bring it up to date, or tell me to rework or close it.","before_skill":"modernize"},
+{"id":"h4:modernize-3","skill":"pr","kind":"close","query":"modernize PR 300","before_skill":"modernize"},
+{"id":"h4:ctrl-github","skill":"github","kind":"close","query":"List all open issues labeled needs-triage in this repo and add the 'p2' label to issue 4410.","before_skill":"github"},
+{"id":"h4:ctrl-review","skill":"review","kind":"close","query":"Run the merge gate on my branch: does it meet the spec, and did I touch any security-sensitive paths?","before_skill":"review"},
+{"id":"h4:ctrl-merge-resolver","skill":"merge-resolver","kind":"close","query":"My branch has conflicts in config.yaml and utils.py against main. Resolve them using the history of both sides.","before_skill":"merge-resolver"}
+]
