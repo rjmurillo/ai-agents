@@ -27,8 +27,8 @@ CONVERSATION = SKILL_DIR / "references" / "review-conversation.md"
 SKILL = SKILL_DIR / "SKILL.md"
 GITHUB_SCRIPTS = REPO_ROOT / ".claude" / "skills" / "github" / "scripts"
 ROUTING = REPO_ROOT / ".claude" / "skills" / "github" / "references" / "transport-routing.md"
-CLUSTER_SCRIPT = SKILL_DIR / "scripts" / "cluster_threads.py"
-CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+CONFIG = REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml"
+CLUSTER_SCRIPT = CONFIG.parent / "scripts" / "cluster_threads.py"
 
 REVIEW_SURFACES = [
     SKILL_DIR / "references" / "pr-review.md",

@@ -398,7 +398,7 @@ except ImportError:  # pragma: no cover - exercised when PyYAML missing
 # _PROJECT_ROOT resolves to the user's repository (see _resolve_project_root
 # above), so this reads a file the installing repository owns. That is the
 # consumer-workspace case in .claude/rules/plugin-self-containment.md, not an
-# upstream-only dependency, and the resolver in the pr-comment-responder skill reaches
+# upstream-only dependency, and the resolver in the pr skill reaches
 # every plugin root before falling back here.
 #
 # check_skill_portability.py counts it as an upstream reference anyway: its
@@ -406,9 +406,7 @@ except ImportError:  # pragma: no cover - exercised when PyYAML missing
 # which that rule states outright. The reference is not new. It moved here from
 # ``.claude/commands/pr-review-config.yaml`` under ADR-064, a directory the
 # pattern set does not cover, so the count rose without the dependency changing.
-_DEFAULT_CONFIG_PATH = (
-    _PROJECT_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
-)
+_DEFAULT_CONFIG_PATH = _PROJECT_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml"
 
 
 class ConfigError(Exception):
@@ -514,7 +512,7 @@ TRUST_MALFORMED_REF = "malformed-ref"
 TRUST_INSTALL_TRUSTED = "install-trusted"
 
 # Host-declared plugin roots, in the order resolve_pr_review_config() in
-# .claude/skills/pr-comment-responder/references/pr-review.md consults them. Quoted verbatim from that
+# .claude/skills/pr/references/pr-review.md consults them. Quoted verbatim from that
 # function per .claude/rules/canonical-source-mirror.md, first two list
 # entries only (the rest are the in-repo and installed-plugin fallbacks,
 # which this constant deliberately does not cover):
@@ -523,7 +521,7 @@ TRUST_INSTALL_TRUSTED = "install-trusted"
 #       "${COPILOT_PLUGIN_ROOT:-}" \
 #       "${CLAUDE_PLUGIN_ROOT:-}" \
 #       ...
-#       if [ -n "$root" ] && [ -f "$root/skills/pr-comment-responder/pr-review-config.yaml" ]; then
+#       if [ -n "$root" ] && [ -f "$root/skills/pr/pr-review-config.yaml" ]; then
 #
 # The loop CONTINUES when a root is set but does not hold the config, so
 # COPILOT_PLUGIN_ROOT being set does not by itself exclude
@@ -545,7 +543,7 @@ _PLUGIN_ROOT_ENV_VARS = ("COPILOT_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT")
 #
 # Being a directory the host named is not evidence the root belongs to us.
 # This repository already documents that it may not: _resolve_lib_dir in
-# pr-comment-responder/scripts/cluster_threads.py says COPILOT_PLUGIN_ROOT is
+# pr/scripts/cluster_threads.py says COPILOT_PLUGIN_ROOT is
 # "set by the Copilot CLI host, may point to whichever plugin triggered the
 # context-mode hook, not this one", and resolve_pr_conflicts.py records the
 # same for CLAUDE_PLUGIN_ROOT under issue #4961. Both defend by validating
@@ -4319,7 +4317,7 @@ def _install_trusted_root(config_arg: str) -> InstallTrust | None:
     and trusted-ref verification unchanged).
 
     Issue #5112: ``resolve_pr_review_config()`` in
-    ``.claude/skills/pr-comment-responder/references/pr-review.md`` offers plugin roots as config
+    ``.claude/skills/pr/references/pr-review.md`` offers plugin roots as config
     sources, but containment refused any ``--config`` outside
     ``_PROJECT_ROOT``, so an installed ``/pr-review`` whose config
     resolved to the bundled copy could not dispatch at all. Option 1 of

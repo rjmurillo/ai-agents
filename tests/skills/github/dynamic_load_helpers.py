@@ -50,9 +50,7 @@ def closure(tmp_path: Path, *named: str) -> list[str]:
 
 
 SHIPPED_PLUGIN_ROOT = "src/claude"
-SHIPPED_CONFIG = (
-    REPO_ROOT / SHIPPED_PLUGIN_ROOT / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
-)
+SHIPPED_CONFIG = REPO_ROOT / SHIPPED_PLUGIN_ROOT / "skills" / "pr" / "pr-review-config.yaml"
 
 
 def shipped_verifier_closure() -> tuple[list[str], list[str]]:

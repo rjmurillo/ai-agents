@@ -30,6 +30,7 @@ The **Slash command** column tells you how the skill is meant to start:
 - A command such as `/spec` marks a skill you start by typing it. Its `SKILL.md` sets `user-invocable: true`. Claude Code takes it as `/project-toolkit:spec` after a plugin install. In Copilot CLI, name it with a slash in your prompt: `Use the /spec skill to ...`.
 - `by name` marks a skill with explicit-only routing and no short slash command: the `autoplan` router never picks it, so you start it by name. Say `Use the <name> skill to ...`, or in Claude Code type `/project-toolkit:<name>`.
 - `match` marks a skill the agent loads on its own when your request matches. To ask for it on any host, say `Use the <name> skill to ...`. In Claude Code you can also type `/project-toolkit:<name>`.
+- `support files` marks a nested helper that holds files another skill reads. The PR responder uses the `pr` helper to inspect dispatch dependencies.
 
 ## Lifecycle
 
@@ -53,6 +54,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`maintainer-review`](maintainer-review.md) | by name | Decide to merge, request changes, supersede, or close |
 | [`merge-resolver`](merge-resolver.md) | by name | Resolve merge conflicts from history and commit intent |
 | [`modernize`](modernize.md) | `/modernize` | Check an old PR still belongs, then rebase, rework, or close it |
+| [`pr`](pr.md) | support files | Inspect the PR dispatch config and clustering script |
 | [`pr-babysit`](pr-babysit.md) | `/pr-babysit` | Watch one PR until it is ready, or fix many open PRs by tier (`pr-autofix`) |
 | [`pr-comment-responder`](pr-comment-responder.md) | `/pr-comment-responder` | Work every review thread on one PR to a final status |
 | [`reviewer-findings`](reviewer-findings.md) | match | Verify a review finding before you act on it |

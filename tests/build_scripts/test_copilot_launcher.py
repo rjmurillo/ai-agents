@@ -42,7 +42,7 @@ from copilot_launcher import (  # noqa: E402
     split_launcher,
 )
 
-CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+CONFIG = REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml"
 PLUGIN_ROOT = REPO_ROOT / "src" / "copilot-cli"
 PLACEHOLDERS = {"{number}": "1", "{thread_id}": "t1", "{body}": "x", "{pr}": "1"}
 
@@ -188,7 +188,7 @@ class TestShippedMap:
         assert claude <= set(config["scripts"]["copilot"])
 
     def test_the_shipped_copy_carries_the_same_map(self):
-        shipped = PLUGIN_ROOT / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+        shipped = PLUGIN_ROOT / "skills" / "pr" / "pr-review-config.yaml"
         source = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))["scripts"]["copilot"]
         copy = yaml.safe_load(shipped.read_text(encoding="utf-8"))["scripts"]["copilot"]
         assert copy == source

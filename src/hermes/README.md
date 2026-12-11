@@ -24,6 +24,7 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `modernize`
 - `orphan-ref-validator`
 - `plan`
+- `pr`
 - `pr-babysit`
 - `pr-comment-responder`
 - `push-pr`

@@ -19,10 +19,10 @@ when the user asks to answer comments.
 
 ## Config
 
-Load configuration from `pr-review-config.yaml` for scripts, completion criteria,
-error recovery, and failure handling tables. It sits at the root of the
-`pr-comment-responder` skill directory, one level above this file. The resolver,
-the dispatcher default, and the shipped copy all agree on that location.
+Load `pr-review-config.yaml` for scripts, completion criteria, error recovery,
+and failure handling tables. Its plugin-relative path is
+`skills/pr/pr-review-config.yaml`. The resolver, dispatcher default, and
+shipped copy all use that path.
 
 The bundled copy IS runnable from an installed plugin.
 When `resolve_pr_review_config` lands on a config inside a host-declared plugin
@@ -113,12 +113,12 @@ resolve_pr_review_config() {
     "${HOME:-}/.copilot/installed-plugins/_direct/project-toolkit" \
     "${HOME:-}/.copilot/installed-plugins"/*/project-toolkit \
     "${HOME:-}/.claude/plugins/cache"/*/project-toolkit; do
-    if [ -n "$root" ] && [ -f "$root/skills/pr-comment-responder/pr-review-config.yaml" ]; then
-      printf '%s\n' "$root/skills/pr-comment-responder/pr-review-config.yaml"
+    if [ -n "$root" ] && [ -f "$root/skills/pr/pr-review-config.yaml" ]; then
+      printf '%s\n' "$root/skills/pr/pr-review-config.yaml"
       return 0
     fi
   done
-  printf '%s\n' ".claude/skills/pr-comment-responder/pr-review-config.yaml"
+  printf '%s\n' ".claude/skills/pr/pr-review-config.yaml"
 }
 SCRIPTS_DIR="$(resolve_pr_scripts_dir)"
 PR_REVIEW_CONFIG="$(resolve_pr_review_config)"
@@ -254,12 +254,12 @@ resolve_pr_review_config() {
     "${HOME:-}/.copilot/installed-plugins/_direct/project-toolkit" \
     "${HOME:-}/.copilot/installed-plugins"/*/project-toolkit \
     "${HOME:-}/.claude/plugins/cache"/*/project-toolkit; do
-    if [ -n "$root" ] && [ -f "$root/skills/pr-comment-responder/pr-review-config.yaml" ]; then
-      printf '%s\n' "$root/skills/pr-comment-responder/pr-review-config.yaml"
+    if [ -n "$root" ] && [ -f "$root/skills/pr/pr-review-config.yaml" ]; then
+      printf '%s\n' "$root/skills/pr/pr-review-config.yaml"
       return 0
     fi
   done
-  printf '%s\n' ".claude/skills/pr-comment-responder/pr-review-config.yaml"
+  printf '%s\n' ".claude/skills/pr/pr-review-config.yaml"
 }
 SCRIPTS_DIR="$(resolve_pr_scripts_dir)"
 PR_REVIEW_CONFIG="$(resolve_pr_review_config)"
