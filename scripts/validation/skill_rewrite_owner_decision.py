@@ -23,118 +23,201 @@ CODEOWNERS routes the file to the owner for review.
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import date
+from typing import NamedTuple
+
+JsonValue = dict | list | str | int | float | bool | None
 
 OWNER_DECISION_FILE = "owner-decision.json"
 FIELDS = frozenset({"tree_key", "date", "decision_id", "reason", "pass"})
 _KEY = re.compile(r"[0-9a-f]{64}")
 _ID = re.compile(r"D[0-9]{1,6}")
-MAX_REASON = 500
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
-_STRING_FIELDS = ("decision_id", "reason", "pass")
+MAX_REASON = 500
+# Pinned to ``MAX_FIRST_PASSES`` of the skillopt adapter by a test.
+FIRST_PASS_CAP = 3
 
 
-def _entry_findings(index: int, entry: object) -> list[str]:
-    where = f"{OWNER_DECISION_FILE} decision {index}"
-    if not isinstance(entry, dict):
-        return [f"{where} is not a JSON object"]
-    if set(entry) != FIELDS:
-        return [f"{where} must hold exactly the fields {', '.join(sorted(FIELDS))}"]
-    problems = []
-    key = entry["tree_key"]
-    if not (isinstance(key, str) and _KEY.fullmatch(key)):
-        problems.append(f"{where} tree_key must be 64 lowercase hex characters")
-    problems += [
-        f"{where} {name} must be a nonempty string"
-        for name in _STRING_FIELDS
-        if not (isinstance(entry[name], str) and entry[name].strip())
-    ]
-    if isinstance(entry["decision_id"], str) and not _ID.fullmatch(entry["decision_id"]):
-        problems.append(f"{where} decision_id must look like D6")
-    reason = entry["reason"]
-    if isinstance(reason, str) and (len(reason) > MAX_REASON or "\n" in reason or "\r" in reason):
-        problems.append(f"{where} reason must be one line of at most {MAX_REASON} characters")
-    day = entry["date"]
+class Entry(NamedTuple):
+    """One owner decision. ``pass_name`` is the ``pass`` field: the approved pass directory."""
+
+    tree_key: str
+    date: str
+    decision_id: str
+    reason: str
+    pass_name: str
+
+
+class Decisions(NamedTuple):
+    """Entries read from a record, or the findings that stopped the read."""
+
+    entries: list[Entry]
+    findings: list[str]
+
+
+class Judgment(NamedTuple):
+    """Whether the head tree's first pass stands as the owner-approved verdict."""
+
+    approved: bool
+    findings: list[str]
+
+
+class DuplicateKeyError(ValueError):
+    """A JSON object repeats a key."""
+
+    def __init__(self) -> None:
+        super().__init__("an object repeats a key")
+
+
+def _unique_pairs(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
+    """Build an object from its pairs.
+
+    Returns:
+        The object.
+
+    Raises:
+        DuplicateKeyError: A key repeats, so the diff and the gate could read different values.
+    """
+    seen: set[str] = set()
+    for key, _ in pairs:
+        if key in seen:
+            raise DuplicateKeyError
+        seen.add(key)
+    return dict(pairs)
+
+
+def load_record(blob: bytes) -> JsonValue:
+    """Parse a record file and refuse a repeated key.
+
+    Returns:
+        The parsed JSON value.
+    """
+    return json.loads(blob, object_pairs_hook=_unique_pairs)
+
+
+def _date_finding(day: JsonValue) -> str:
     if not isinstance(day, str) or not _DAY.fullmatch(day):
-        problems.append(f"{where} date must be YYYY-MM-DD")
-    else:
-        try:
-            date.fromisoformat(day)
-        except ValueError:
-            problems.append(f"{where} date is not a calendar date")
+        return "date must be YYYY-MM-DD"
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        return "date is not a calendar date"
+    return ""
+
+
+def _text_findings(fields: dict[str, JsonValue]) -> list[str]:
+    problems = [
+        f"{name} must be a nonempty string"
+        for name in ("decision_id", "reason", "pass")
+        if not (isinstance(fields[name], str) and fields[name].strip())
+    ]
+    ident, reason = fields["decision_id"], fields["reason"]
+    if isinstance(ident, str) and ident.strip() and not _ID.fullmatch(ident):
+        problems.append("decision_id must look like D6")
+    if isinstance(reason, str) and (len(reason) > MAX_REASON or "\n" in reason or "\r" in reason):
+        problems.append(f"reason must be one line of at most {MAX_REASON} characters")
     return problems
 
 
-def parse_decisions(doc: object) -> tuple[list[dict[str, str]], list[str]]:
+def _entry_findings(fields: JsonValue) -> list[str]:
+    if isinstance(fields, dict) and set(fields) == FIELDS:
+        problems = _text_findings(fields)
+        key = fields["tree_key"]
+        if not (isinstance(key, str) and _KEY.fullmatch(key)):
+            problems.append("tree_key must be 64 lowercase hex characters")
+        return problems + [f for f in (_date_finding(fields["date"]),) if f]
+    if isinstance(fields, dict):
+        return [f"must hold exactly the fields {', '.join(sorted(FIELDS))}"]
+    return ["is not a JSON object"]
+
+
+def parse_decisions(doc: JsonValue) -> Decisions:
     """Validate a parsed record file.
 
     Returns:
-        The entries and the findings. A malformed file yields no entries.
+        The entries, or the findings. A malformed file yields no entries.
     """
-    if (
-        not isinstance(doc, dict)
-        or set(doc) != {"decisions"}
-        or not isinstance(doc["decisions"], list)
-    ):
-        return [], [f'{OWNER_DECISION_FILE} must be {{"decisions": [...]}}']
-    problems: list[str] = []
-    for index, entry in enumerate(doc["decisions"]):
-        problems += _entry_findings(index, entry)
-    return ([] if problems else list(doc["decisions"])), problems
+    shaped = (
+        isinstance(doc, dict) and set(doc) == {"decisions"} and isinstance(doc["decisions"], list)
+    )
+    if not shaped:
+        return Decisions([], [f'{OWNER_DECISION_FILE} must be {{"decisions": [...]}}'])
+    rows = doc["decisions"]
+    findings = [
+        f"{OWNER_DECISION_FILE} decision {index} {finding}"
+        for index, row in enumerate(rows)
+        for finding in _entry_findings(row)
+    ]
+    if findings:
+        return Decisions([], findings)
+    entries = [
+        Entry(
+            tree_key=str(row["tree_key"]),
+            date=str(row["date"]),
+            decision_id=str(row["decision_id"]),
+            reason=str(row["reason"]),
+            pass_name=str(row["pass"]),
+        )
+        for row in rows
+        if isinstance(row, dict)
+    ]
+    return Decisions(entries, [])
 
 
-def new_decisions(
-    head: list[dict[str, str]], base: list[dict[str, str]]
-) -> tuple[list[dict[str, str]], list[str]]:
+def new_decisions(head: list[Entry], base: list[Entry]) -> Decisions:
     """Split the entries this branch adds from the merge-base history.
 
     Returns:
-        The added entries, and a finding when head does not keep the base entries unchanged.
+        The added entries, or a finding when head does not keep the base entries unchanged.
     """
     if head[: len(base)] != base:
-        return [], [f"{OWNER_DECISION_FILE} is append-only: an entry at the merge base changed"]
-    return head[len(base) :], []
+        return Decisions(
+            [], [f"{OWNER_DECISION_FILE} is append-only: an entry at the merge base changed"]
+        )
+    return Decisions(head[len(base) :], [])
+
+
+def _cap_finding(first_passes: int) -> str:
+    """The reason no record can clear the cap, or an empty string at exactly three."""
+    if first_passes < FIRST_PASS_CAP:
+        return (
+            f"{OWNER_DECISION_FILE} adds a decision, but fewer than {FIRST_PASS_CAP} "
+            "skill trees have a first whole-corpus pass: there is no cap to decide"
+        )
+    if first_passes == FIRST_PASS_CAP:
+        return ""
+    return (
+        f"{OWNER_DECISION_FILE} cannot clear the cap: {first_passes} skill trees have a "
+        f"first whole-corpus pass, and a decision covers exactly {FIRST_PASS_CAP}"
+    )
 
 
 def decision_findings(
-    added: list[dict[str, str]],
-    *,
-    first_passes: int,
-    cap: int,
-    tree_key: str,
-    deciding_pass: str | None,
-) -> tuple[bool, list[str]]:
+    added: list[Entry], *, first_passes: int, tree_key: str, deciding_pass: str | None
+) -> Judgment:
     """Judge the entries this branch adds against the cap and the head tree.
 
     Returns:
-        Whether the head tree's first pass stands as the owner-approved verdict, and findings.
+        The judgment: approved only for exactly one entry that names the head tree and its pass.
     """
-    if not added:
-        return False, []
-    if first_passes < cap:
-        return False, [
-            f"{OWNER_DECISION_FILE} adds a decision, but fewer than {cap} skill trees have "
-            "a first whole-corpus pass: there is no cap to decide"
-        ]
-    if first_passes > cap:
-        return False, [
-            f"{OWNER_DECISION_FILE} cannot clear the cap: {first_passes} skill trees have a "
-            f"first whole-corpus pass, and a decision covers exactly {cap}"
-        ]
-    matching = [e for e in added if e["tree_key"] == tree_key]
+    cap_finding = _cap_finding(first_passes)
+    if not added or cap_finding:
+        return Judgment(False, [cap_finding] if added else [])
+    matching = [e for e in added if e.tree_key == tree_key]
     problems = [
-        f"{OWNER_DECISION_FILE} decision {e['decision_id']} names tree {e['tree_key']}, "
+        f"{OWNER_DECISION_FILE} decision {e.decision_id} names tree {e.tree_key}, "
         f"not the head tree {tree_key}"
         for e in added
-        if e["tree_key"] != tree_key
+        if e.tree_key != tree_key
     ]
     if len(matching) > 1:
         problems.append(f"{OWNER_DECISION_FILE} holds {len(matching)} decisions for the head tree")
-    elif matching and matching[0]["pass"] != deciding_pass:
+    elif matching and matching[0].pass_name != deciding_pass:
         problems.append(
-            f"{OWNER_DECISION_FILE} decision {matching[0]['decision_id']} approves pass "
-            f"{matching[0]['pass']!r}, but the head tree's first whole-corpus pass is "
+            f"{OWNER_DECISION_FILE} decision {matching[0].decision_id} approves pass "
+            f"{matching[0].pass_name!r}, but the head tree's first whole-corpus pass is "
             f"{deciding_pass!r}"
         )
-    return bool(matching) and not problems, problems
+    return Judgment(bool(matching) and not problems, problems)

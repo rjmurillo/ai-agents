@@ -40,6 +40,9 @@ __all__ = [
     "commit",
     "commit_evidence",
     "driver_change",
+    "expect_clean",
+    "expect_findings",
+    "extra_pass",
     "git",
     "on_main",
     "receipt_mod",
@@ -294,3 +297,30 @@ def run_gated(
     if evidence:
         commit_evidence(root)
     return run(root, capsys)
+
+
+def extra_pass(
+    root: Path,
+    name: str,
+    after: dict[str, str] | None = None,
+    kind: str = "candidate",
+    agg_over: dict[str, Any] | None = None,
+    **over: Any,
+) -> None:
+    git_ = skills_mod.Git(root)
+    agg = aggregate(after, 8, **(agg_over or {}))
+    write_pass(root, name, agg, pass_receipt(root, git_, "HEAD", agg, kind, **over))
+    commit(root, f"add {name}")
+
+
+def expect_findings(code: int, out: str, *needles: str, absent: tuple[str, ...] = ()) -> None:
+    """The gate exited 1, printed every needle, and printed none of *absent*."""
+    assert code == 1, out
+    missing = [n for n in needles if n not in out]
+    assert not missing, f"missing {missing} in {out}"
+    assert not [a for a in absent if a in out], out
+
+
+def expect_clean(code: int, out: str) -> None:
+    """The gate exited 0."""
+    assert code == 0, out
