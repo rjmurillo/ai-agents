@@ -9,7 +9,7 @@ Owner decision D4 (2026-12-10): more tuning rounds, keep the 1-in-12 margin, no 
 - Catalog source: `.claude/skills`, extracted by `evals/skill-description-routing/extract_arms.py`.
 - Extraction result: 87 skills in each arm, 22 changed descriptions, no non-description frontmatter diffs, description chars 12,842 before and 12,031 after.
 - Changed skills: adr-generator, adr-review, build, context-optimizer, evidence-provenance, github, llm-council, memory, orphan-ref-validator, pipeline-validator, programming-advisor, push-pr, research, security-scan, skill-doctor, skillforge, skillify, software-engineering-library, spec, stuck-detection, technical-writing, using-serena-symbols.
-- Copilot listing: 16,878 ListingChars on main, 16,067 on the candidate, saving 811 before any revert.
+- Copilot listing at 3748fe103: 16,878 ListingChars on main (20bc3a8eb), 16,067 on the candidate, saving 811 before any revert.
 - Skills left alone on purpose: the PR-family fold set (pr-comment-responder, pr-babysit, maintainer-review, reviewer-findings, takeover, modernize), threat-modeling, codeql-scan, security-review (parked fold #8086), and every skill with an exact-literal description pin (retrospective, observability, autoplan, work-operating-model).
 - `security-scan` and `spec` appear in the parked #8086 diff. That diff changes neither description line, so the trims do not conflict.
 
