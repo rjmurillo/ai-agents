@@ -38,7 +38,7 @@ __all__ = ["repo"]
 
 
 def _entry(
-    root: Path, directory: str = "pass-1-candidate", **over: str | int
+    root: Path, directory: str = "pass-1-candidate", approves: str = "", **over: str | int
 ) -> dict[str, str | int]:
     receipt = json.loads((root / EVID / directory / "receipt.json").read_text("utf-8"))
     return {
@@ -46,7 +46,7 @@ def _entry(
         "date": "2026-12-11",
         "decision_id": "D6",
         "reason": "Approve the round 4 tree.",
-        "pass": directory,
+        "pass": approves or directory,
         **over,
     }
 
@@ -108,7 +108,7 @@ def test_an_owner_decision_naming_another_pass_fails(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _capped(repo)
-    _decide(repo, _entry(repo, **{"pass": "pass-2-other"}))
+    _decide(repo, _entry(repo, approves="pass-2-other"))
     code, out = run(repo, capsys)
     expect_findings(code, out, "first whole-corpus pass is 'pass-1-candidate'")
 
