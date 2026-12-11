@@ -9,6 +9,7 @@ Before arm for every round: the 87 skills of `.claude/skills` at `origin/main` `
 | Round | Shape | Main pool (floor) | Held-out pool (floor) | Result |
 |---|---|---|---|---|
 | 1 | shape 1, all six folded, new 197 character text | 85 of 96 (84) PASS | 59 of 72 (61) FAIL | FAIL by 2 rows |
+| 2 | shape 2, four folded, `reviewer-findings` and `pr-babysit` kept | 60 of 60 (51) PASS | 72 of 96 (83) FAIL | FAIL by 11 rows |
 
 ## Round 1
 
@@ -41,3 +42,22 @@ Main pool misses after: `pr:babysit-paraphrase` 4 (no call), `pr:babysit-autofix
 Controls, not gating: main 46 of 48 before and 45 of 48 after (`github:verdict-only` went to `pr` in 1 run, the `review:paraphrase` pick of `code-review` is the plugin skill); held-out 12 of 12 in both arms.
 
 Dev work before the freeze, unscored, default cap, 72 fold queries (24 main, 18 first held-out, 30 from a separate subagent), both models: before arm 135 of 144 (floor 123). Seven texts scored 122 (this text), 121, 120, 118, 115, 112, and 110. Trade-offs were zero-sum across members: front-loading the claim check lifted `reviewer-findings` from 13 to 17 of 22 and cost `maintainer-review`, `pr-babysit`, and `takeover` 3 to 5 rows each.
+
+## Round 2
+
+Registration: `tuning-2/preregistration.md`. Shape 2: `pr-comment-responder`, `maintainer-review`, `takeover`, and `modernize` fold into `pr`. `reviewer-findings` and `pr-babysit` stay as skills, the two worst members of the failed run. Text, 199 characters (`tuning-2/description.txt`):
+
+> PRs: address review comments (/pr-review 1234), take over or finish someone else's PR, fork, branch or agent thread keeping credit, modernize an old PR, maintainer verdict (merge, close or supersede)
+
+The kept `pr-babysit` description points to `pr` instead of `pr-comment-responder`. The held-out pool is 36 fold queries (6 per predecessor) and 3 controls from a second new sonnet subagent, written after the text froze and not told which members stay. Gating rows are the 24 queries aimed at the four folded members. The main before rows are the round 1 before rows (same catalog, same queries).
+
+| Pool | Before | After | Floor | Result |
+|---|---:|---:|---:|---|
+| Main, 15 gating queries, 60 rows | 56 | 60 | 51 | PASS |
+| Held-out, 24 gating queries, 96 rows | 91 | 72 | 83 | FAIL |
+
+Held-out by member, pooled over 24 rows, before then after: `maintainer-review` 21 then 12, `modernize` 22 then 20, `pr-comment-responder` 24 then 20, `takeover` 24 then 20. Kept members, non-gating: `reviewer-findings` and `pr-babysit` rows were 48 in total; the misses were `h2:reviewer-findings-3` 2, `h2:reviewer-findings-5` 2, `h2:pr-babysit-4` 2, `h2:pr-babysit-5` 1, and no kept query went to `pr`.
+
+Held-out misses after, folded members: `h2:maintainer-review-6` 4 (`github`), `h2:maintainer-review-2` 4 (`github` 3, no call 1), `h2:maintainer-review-5` 4 (no call), `h2:takeover-3` 4 (`autoplan`), `h2:pr-comment-responder-6` 4 (`github` 3, no call 1), `h2:modernize-6` 2 (no call), `h2:modernize-3` 2. Controls, not gating: held-out 53 of 60 after against 54 of 60 before; main 78 of 84 after against 82 of 84 before (`pr:babysit-autofix-close` went to `pr` in 2 runs, `pr:babysit-paraphrase` no call in 2, `review:paraphrase` is the plugin skill `code-review`).
+
+The failure is `maintainer-review`: 9 rows of the 19 lost. Requests to rule on, close, or supersede a PR or issue go to `github` or make no call, in the before arm too (3 rows), and the shortened `pr` clause "maintainer verdict" does not carry them.
