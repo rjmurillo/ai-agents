@@ -1,7 +1,7 @@
 ---
 name: pipeline-validator
 version: 1.0.0
-description: "Run Azure DevOps PR, Buddy Build or Buddy Release pipelines; diagnose and fix failures, retry until green or retry cap. Invoke explicitly; Azure DevOps only, not for GitHub PRs."
+description: "Run Azure DevOps PR, Buddy Build or Buddy Release pipelines until green. Invoke explicitly; not for GitHub PRs."
 license: Apache-2.0
 metadata:
   capability:
