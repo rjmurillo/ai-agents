@@ -1,7 +1,7 @@
 ---
 name: quality-grades
 version: 1.0.0
-description: "Grade repository domains and layers A-F with gap tracking. Use for \"grade quality\" or \"run quality grades\". Not one-file scores (code-qualities-assessment) or pre-merge review."
+description: "Grade repo domains and layers A-F with gaps. Use for \"grade quality\"."
 license: Apache-2.0
 metadata:
   routing:

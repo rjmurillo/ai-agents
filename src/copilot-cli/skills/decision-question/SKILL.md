@@ -1,7 +1,7 @@
 ---
 name: decision-question
 version: 1.0.0
-description: "Ask the user to choose only when a decision they own blocks you. Use for `ask the user to choose`. Do NOT use to review a made decision (use decision-critic)."
+description: "Ask the user to choose only when a decision they own blocks you. Do NOT use to review a decision (use decision-critic)."
 license: Apache-2.0
 metadata:
   capability:

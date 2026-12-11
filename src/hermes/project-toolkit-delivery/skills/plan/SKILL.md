@@ -1,7 +1,7 @@
 ---
 name: plan
 version: 1.0.0
-description: "Milestones from a spec; run or resume plan files; \"interview me on this\", grill requirements, audit spec ambiguity; update or close execution plans. Use for `plan how to build this`. Not scope (spec)."
+description: "Milestones from a spec; run/resume plan files; \"interview me on this\", grill requirements, audit spec ambiguity; update/close execution plans. Use for `plan how to build this`. Not scope (spec)."
 license: Apache-2.0
 argument-hint: spec-output-or-issue-number
 user-invocable: true

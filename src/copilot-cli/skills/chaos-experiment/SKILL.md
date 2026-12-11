@@ -1,7 +1,7 @@
 ---
 name: chaos-experiment
 version: 1.1.0
-description: "Design a chaos experiment: steady state, hypothesis, failure injection. Use for \"design a chaos experiment\" or \"plan a game day\". Not for threats (use threat-modeling)."
+description: "Design a chaos experiment or game day: steady state, hypothesis, failure injection."
 license: Apache-2.0
 user-invocable: true
 metadata:

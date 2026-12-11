@@ -1,0 +1,883 @@
+FINAL ROUTING RUN 2026-12-10, base bfa03762d, candidate bd5a32806
+wall time (two model chains in parallel, default then lifted): 6185s
+rows per cell 1422 (711 queries x 2 arms), error rows 0 in all four cells, hub CLAUDE_CONFIG_DIR, workers 2
+
+## Per-skill pass rule (PLAN.md), per_skill_gate.py, heldout-final excluded from the gates
+scored-pairs 2844 dropped-error-or-missing-pairs 0
+skill | runs | k | own before | own after | intr before | intr after | heldout-final before | heldout-final after | result
+adr-generator | 36 | 3 | 36 | 36 | 0 | 0 | 8/8 | 8/8 | PASS
+adr-review | 40 | 3 | 40 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+agent-harness-reference | 24 | 2 | 24 | 24 | 4 | 1 | 8/8 | 8/8 | PASS
+ai-agents-external-claims | 32 | 2 | 29 | 27 | 0 | 1 | 8/8 | 8/8 | PASS
+analyze | 28 | 2 | 28 | 28 | 2 | 2 | 8/8 | 8/8 | PASS
+avoiding-manufactured-work | 20 | 1 | 20 | 20 | 0 | 0 | 8/8 | 7/8 | PASS
+benchmark-models | 36 | 3 | 36 | 36 | 0 | 0 | 7/8 | 6/8 | PASS
+build | 28 | 2 | 26 | 22 | 0 | 0 | 8/8 | 8/8 | FAIL
+business-strategy | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+buy-vs-build-framework | 32 | 2 | 28 | 28 | 0 | 1 | 8/8 | 8/8 | PASS
+chaos-experiment | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+chestertons-fence | 24 | 2 | 24 | 24 | 2 | 1 | 8/8 | 8/8 | PASS
+code-qualities-assessment | 44 | 3 | 44 | 44 | 0 | 0 | 8/8 | 8/8 | PASS
+cva-analysis | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+decision-critic | 28 | 2 | 21 | 19 | 0 | 0 | 5/8 | 4/8 | PASS
+decision-question | 32 | 2 | 26 | 26 | 0 | 0 | 7/8 | 8/8 | PASS
+destructive-change-safety | 40 | 3 | 40 | 40 | 0 | 0 | 8/8 | 8/8 | PASS
+domain-design | 44 | 3 | 44 | 43 | 0 | 0 | 8/8 | 8/8 | PASS
+dx-review | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+evidence-provenance | 48 | 4 | 44 | 36 | 0 | 0 | 8/8 | 8/8 | FAIL
+git-advanced-workflows | 44 | 3 | 43 | 42 | 0 | 0 | 8/8 | 8/8 | PASS
+modernize | 12 | 1 | 12 | 12 | 0 | 0 | 8/8 | 8/8 | PASS
+observability | 48 | 4 | 39 | 37 | 0 | 0 | 8/8 | 8/8 | PASS
+orphan-ref-validator | 36 | 3 | 36 | 31 | 0 | 1 | 8/8 | 8/8 | FAIL
+panning-for-gold | 36 | 3 | 34 | 36 | 0 | 0 | 7/8 | 8/8 | PASS
+pipeline-validator | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+plan | 48 | 4 | 46 | 45 | 0 | 0 | 8/8 | 8/8 | PASS
+pr-comment-responder | 24 | 2 | 23 | 22 | 0 | 0 | 8/8 | 8/8 | PASS
+pre-mortem | 28 | 2 | 23 | 24 | 0 | 0 | 8/8 | 8/8 | PASS
+programming-advisor | 36 | 3 | 36 | 32 | 4 | 0 | 8/8 | 6/8 | FAIL
+prompt-engineer | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 6/8 | PASS
+push-pr | 28 | 2 | 28 | 25 | 0 | 1 | 8/8 | 8/8 | FAIL
+quality-grades | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+retrospective | 36 | 3 | 29 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+review | 52 | 4 | 50 | 49 | 0 | 0 | 8/8 | 8/8 | PASS
+ship | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+skill-bootstrap | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+skill-doctor | 40 | 3 | 40 | 40 | 0 | 0 | 6/8 | 8/8 | PASS
+skillforge | 32 | 2 | 29 | 28 | 0 | 0 | 7/8 | 6/8 | PASS
+skillify | 32 | 2 | 32 | 28 | 0 | 0 | 8/8 | 8/8 | FAIL
+skillopt | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+slo-designer | 20 | 1 | 20 | 20 | 0 | 0 | 8/8 | 7/8 | PASS
+software-engineering-library | 36 | 3 | 35 | 36 | 0 | 0 | 8/8 | 8/8 | PASS
+sol-loop | 24 | 2 | 24 | 24 | 0 | 0 | 8/8 | 8/8 | PASS
+spec | 44 | 3 | 43 | 42 | 0 | 0 | 8/8 | 8/8 | PASS
+steering-matcher | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+sync | 32 | 2 | 32 | 31 | 0 | 0 | 8/8 | 8/8 | PASS
+takeover | 12 | 1 | 12 | 12 | 0 | 0 | 8/8 | 8/8 | PASS
+technical-writing | 64 | 5 | 64 | 64 | 0 | 1 | 8/8 | 8/8 | PASS
+test | 52 | 4 | 52 | 52 | 0 | 0 | 8/8 | 8/8 | PASS
+threat-modeling | 8 | 0 | 8 | 8 | 0 | 0 | 8/8 | 8/8 | PASS
+using-serena-symbols | 32 | 2 | 31 | 32 | 0 | 0 | 5/8 | 5/8 | PASS
+validate-pr-description | 32 | 2 | 32 | 32 | 0 | 0 | 8/8 | 8/8 | PASS
+windows-image-updater | 28 | 2 | 28 | 28 | 0 | 0 | 8/8 | 8/8 | PASS
+work-operating-model | 56 | 4 | 55 | 55 | 0 | 0 | 8/8 | 8/8 | PASS
+failed 6 of 55: build, evidence-provenance, orphan-ref-validator, programming-advisor, push-pr, skillify
+
+## Aggregate score.py, default cap (G1 to G4)
+{
+ "models": {
+  "claude-opus-5-5": {
+   "run": {
+    "rows": 1422,
+    "served": {
+     "claude-opus-5-5": 1422
+    },
+    "char_budget": {
+     "None": 1422
+    },
+    "tokens": {
+     "input_tokens": 7842,
+     "cache_read_input_tokens": 17386673,
+     "cache_creation_input_tokens": 15108203,
+     "output_tokens": 413717
+    },
+    "run_seconds": 6149.0
+   },
+   "all": {
+    "n": 711,
+    "before": {
+     "correct": 0.9606,
+     "wrong": 0.0169,
+     "none": 0.0225
+    },
+    "after": {
+     "correct": 0.9508,
+     "wrong": 0.0155,
+     "none": 0.0338
+    },
+    "d_correct": -0.0098,
+    "d_wrong": -0.0014,
+    "before_wins": 11,
+    "after_wins": 4,
+    "sign_p": 0.1185,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "excluded": 0,
+   "excluded_kinds": {},
+   "listed": {
+    "105": 1422
+   },
+   "changed_skills_only": {
+    "n": 569,
+    "before": {
+     "correct": 0.9736,
+     "wrong": 0.0088,
+     "none": 0.0176
+    },
+    "after": {
+     "correct": 0.9578,
+     "wrong": 0.0105,
+     "none": 0.0316
+    },
+    "d_correct": -0.0158,
+    "d_wrong": 0.0018,
+    "before_wins": 10,
+    "after_wins": 1,
+    "sign_p": 0.0117,
+    "G1": true,
+    "G2": true,
+    "G3": false
+   },
+   "unchanged_skills_only": {
+    "n": 142,
+    "before": {
+     "correct": 0.9085,
+     "wrong": 0.0493,
+     "none": 0.0423
+    },
+    "after": {
+     "correct": 0.9225,
+     "wrong": 0.0352,
+     "none": 0.0423
+    },
+    "d_correct": 0.0141,
+    "d_wrong": -0.0141,
+    "before_wins": 1,
+    "after_wins": 3,
+    "sign_p": 0.625,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "no_name_bearing_verbatim": {
+    "n": 693,
+    "before": {
+     "correct": 0.9625,
+     "wrong": 0.0173,
+     "none": 0.0202
+    },
+    "after": {
+     "correct": 0.9509,
+     "wrong": 0.0159,
+     "none": 0.0332
+    },
+    "d_correct": -0.0115,
+    "d_wrong": -0.0014,
+    "before_wins": 11,
+    "after_wins": 3,
+    "sign_p": 0.0574,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "verbatim": {
+    "n": 98,
+    "before": {
+     "correct": 0.949,
+     "wrong": 0.0204,
+     "none": 0.0306
+    },
+    "after": {
+     "correct": 0.9592,
+     "wrong": 0.0102,
+     "none": 0.0306
+    },
+    "d_correct": 0.0102,
+    "d_wrong": -0.0102,
+    "before_wins": 0,
+    "after_wins": 1,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "close": {
+    "n": 120,
+    "before": {
+     "correct": 0.9667,
+     "wrong": 0.025,
+     "none": 0.0083
+    },
+    "after": {
+     "correct": 0.9667,
+     "wrong": 0.025,
+     "none": 0.0083
+    },
+    "d_correct": 0.0,
+    "d_wrong": 0.0,
+    "before_wins": 0,
+    "after_wins": 0,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "paraphrase": {
+    "n": 127,
+    "before": {
+     "correct": 0.937,
+     "wrong": 0.0472,
+     "none": 0.0157
+    },
+    "after": {
+     "correct": 0.9449,
+     "wrong": 0.0315,
+     "none": 0.0236
+    },
+    "d_correct": 0.0079,
+    "d_wrong": -0.0157,
+    "before_wins": 1,
+    "after_wins": 2,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   }
+  },
+  "claude-sonnet-5-5": {
+   "run": {
+    "rows": 1422,
+    "served": {
+     "claude-sonnet-5-5": 1422
+    },
+    "char_budget": {
+     "None": 1422
+    },
+    "tokens": {
+     "input_tokens": 8280,
+     "cache_read_input_tokens": 19274450,
+     "cache_creation_input_tokens": 14982505,
+     "output_tokens": 358625
+    },
+    "run_seconds": 5810.5
+   },
+   "all": {
+    "n": 711,
+    "before": {
+     "correct": 0.9466,
+     "wrong": 0.0211,
+     "none": 0.0323
+    },
+    "after": {
+     "correct": 0.9297,
+     "wrong": 0.0239,
+     "none": 0.0464
+    },
+    "d_correct": -0.0169,
+    "d_wrong": 0.0028,
+    "before_wins": 22,
+    "after_wins": 10,
+    "sign_p": 0.0501,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "excluded": 0,
+   "excluded_kinds": {},
+   "listed": {
+    "105": 1422
+   },
+   "changed_skills_only": {
+    "n": 569,
+    "before": {
+     "correct": 0.9631,
+     "wrong": 0.0123,
+     "none": 0.0246
+    },
+    "after": {
+     "correct": 0.942,
+     "wrong": 0.0193,
+     "none": 0.0387
+    },
+    "d_correct": -0.0211,
+    "d_wrong": 0.007,
+    "before_wins": 19,
+    "after_wins": 7,
+    "sign_p": 0.029,
+    "G1": true,
+    "G2": true,
+    "G3": false
+   },
+   "unchanged_skills_only": {
+    "n": 142,
+    "before": {
+     "correct": 0.8803,
+     "wrong": 0.0563,
+     "none": 0.0634
+    },
+    "after": {
+     "correct": 0.8803,
+     "wrong": 0.0423,
+     "none": 0.0775
+    },
+    "d_correct": 0.0,
+    "d_wrong": -0.0141,
+    "before_wins": 3,
+    "after_wins": 3,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "no_name_bearing_verbatim": {
+    "n": 693,
+    "before": {
+     "correct": 0.9495,
+     "wrong": 0.0216,
+     "none": 0.0289
+    },
+    "after": {
+     "correct": 0.9307,
+     "wrong": 0.0245,
+     "none": 0.0447
+    },
+    "d_correct": -0.0188,
+    "d_wrong": 0.0029,
+    "before_wins": 22,
+    "after_wins": 9,
+    "sign_p": 0.0294,
+    "G1": true,
+    "G2": true,
+    "G3": false
+   },
+   "verbatim": {
+    "n": 98,
+    "before": {
+     "correct": 0.9286,
+     "wrong": 0.0306,
+     "none": 0.0408
+    },
+    "after": {
+     "correct": 0.9388,
+     "wrong": 0.0102,
+     "none": 0.051
+    },
+    "d_correct": 0.0102,
+    "d_wrong": -0.0204,
+    "before_wins": 1,
+    "after_wins": 2,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "close": {
+    "n": 120,
+    "before": {
+     "correct": 0.9583,
+     "wrong": 0.025,
+     "none": 0.0167
+    },
+    "after": {
+     "correct": 0.95,
+     "wrong": 0.025,
+     "none": 0.025
+    },
+    "d_correct": -0.0083,
+    "d_wrong": 0.0,
+    "before_wins": 2,
+    "after_wins": 1,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "paraphrase": {
+    "n": 127,
+    "before": {
+     "correct": 0.9134,
+     "wrong": 0.0472,
+     "none": 0.0394
+    },
+    "after": {
+     "correct": 0.8976,
+     "wrong": 0.0472,
+     "none": 0.0551
+    },
+    "d_correct": -0.0157,
+    "d_wrong": 0.0,
+    "before_wins": 3,
+    "after_wins": 1,
+    "sign_p": 0.625,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   }
+  }
+ },
+ "G4_failing_skills": {
+  "build": [
+   17,
+   15,
+   18
+  ],
+  "decision-critic": [
+   12,
+   10,
+   18
+  ],
+  "evidence-provenance": [
+   26,
+   22,
+   28
+  ],
+  "orphan-ref-validator": [
+   22,
+   19,
+   22
+  ],
+  "programming-advisor": [
+   22,
+   19,
+   22
+  ],
+  "skillify": [
+   20,
+   18,
+   20
+  ]
+ },
+ "changed_skills_unscored": [],
+ "skills_after_better_by_2": [],
+ "verdict": {
+  "claude-opus-5-5": true,
+  "claude-sonnet-5-5": true
+ }
+}
+
+## Aggregate score.py, lifted cap 80000 (G1 to G4)
+{
+ "models": {
+  "claude-opus-5-5": {
+   "run": {
+    "rows": 1422,
+    "served": {
+     "claude-opus-5-5": 1422
+    },
+    "char_budget": {
+     "80000": 1422
+    },
+    "tokens": {
+     "input_tokens": 7808,
+     "cache_read_input_tokens": 17312424,
+     "cache_creation_input_tokens": 15099318,
+     "output_tokens": 427770
+    },
+    "run_seconds": 5886.3
+   },
+   "all": {
+    "n": 711,
+    "before": {
+     "correct": 0.9578,
+     "wrong": 0.0155,
+     "none": 0.0267
+    },
+    "after": {
+     "correct": 0.9437,
+     "wrong": 0.0127,
+     "none": 0.0436
+    },
+    "d_correct": -0.0141,
+    "d_wrong": -0.0028,
+    "before_wins": 15,
+    "after_wins": 5,
+    "sign_p": 0.0414,
+    "G1": true,
+    "G2": true,
+    "G3": false
+   },
+   "excluded": 0,
+   "excluded_kinds": {},
+   "listed": {
+    "105": 1422
+   },
+   "changed_skills_only": {
+    "n": 569,
+    "before": {
+     "correct": 0.9736,
+     "wrong": 0.0088,
+     "none": 0.0176
+    },
+    "after": {
+     "correct": 0.9525,
+     "wrong": 0.0088,
+     "none": 0.0387
+    },
+    "d_correct": -0.0211,
+    "d_wrong": 0.0,
+    "before_wins": 14,
+    "after_wins": 2,
+    "sign_p": 0.0042,
+    "G1": true,
+    "G2": true,
+    "G3": false
+   },
+   "unchanged_skills_only": {
+    "n": 142,
+    "before": {
+     "correct": 0.8944,
+     "wrong": 0.0423,
+     "none": 0.0634
+    },
+    "after": {
+     "correct": 0.9085,
+     "wrong": 0.0282,
+     "none": 0.0634
+    },
+    "d_correct": 0.0141,
+    "d_wrong": -0.0141,
+    "before_wins": 1,
+    "after_wins": 3,
+    "sign_p": 0.625,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "no_name_bearing_verbatim": {
+    "n": 693,
+    "before": {
+     "correct": 0.961,
+     "wrong": 0.0159,
+     "none": 0.0231
+    },
+    "after": {
+     "correct": 0.9466,
+     "wrong": 0.013,
+     "none": 0.0404
+    },
+    "d_correct": -0.0144,
+    "d_wrong": -0.0029,
+    "before_wins": 15,
+    "after_wins": 5,
+    "sign_p": 0.0414,
+    "G1": true,
+    "G2": true,
+    "G3": false
+   },
+   "verbatim": {
+    "n": 98,
+    "before": {
+     "correct": 0.9388,
+     "wrong": 0.0102,
+     "none": 0.051
+    },
+    "after": {
+     "correct": 0.9286,
+     "wrong": 0.0102,
+     "none": 0.0612
+    },
+    "d_correct": -0.0102,
+    "d_wrong": 0.0,
+    "before_wins": 1,
+    "after_wins": 0,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "close": {
+    "n": 120,
+    "before": {
+     "correct": 0.9667,
+     "wrong": 0.025,
+     "none": 0.0083
+    },
+    "after": {
+     "correct": 0.9667,
+     "wrong": 0.025,
+     "none": 0.0083
+    },
+    "d_correct": 0.0,
+    "d_wrong": 0.0,
+    "before_wins": 0,
+    "after_wins": 0,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "paraphrase": {
+    "n": 127,
+    "before": {
+     "correct": 0.9291,
+     "wrong": 0.0472,
+     "none": 0.0236
+    },
+    "after": {
+     "correct": 0.9528,
+     "wrong": 0.0236,
+     "none": 0.0236
+    },
+    "d_correct": 0.0236,
+    "d_wrong": -0.0236,
+    "before_wins": 0,
+    "after_wins": 3,
+    "sign_p": 0.25,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   }
+  },
+  "claude-sonnet-5-5": {
+   "run": {
+    "rows": 1422,
+    "served": {
+     "claude-sonnet-5-5": 1422
+    },
+    "char_budget": {
+     "80000": 1422
+    },
+    "tokens": {
+     "input_tokens": 8330,
+     "cache_read_input_tokens": 19545471,
+     "cache_creation_input_tokens": 14993007,
+     "output_tokens": 366942
+    },
+    "run_seconds": 5379.4
+   },
+   "all": {
+    "n": 711,
+    "before": {
+     "correct": 0.948,
+     "wrong": 0.0197,
+     "none": 0.0323
+    },
+    "after": {
+     "correct": 0.9339,
+     "wrong": 0.0197,
+     "none": 0.0464
+    },
+    "d_correct": -0.0141,
+    "d_wrong": 0.0,
+    "before_wins": 16,
+    "after_wins": 6,
+    "sign_p": 0.0525,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "excluded": 0,
+   "excluded_kinds": {},
+   "listed": {
+    "105": 1422
+   },
+   "changed_skills_only": {
+    "n": 569,
+    "before": {
+     "correct": 0.9596,
+     "wrong": 0.0123,
+     "none": 0.0281
+    },
+    "after": {
+     "correct": 0.942,
+     "wrong": 0.0141,
+     "none": 0.0439
+    },
+    "d_correct": -0.0176,
+    "d_wrong": 0.0018,
+    "before_wins": 13,
+    "after_wins": 3,
+    "sign_p": 0.0213,
+    "G1": true,
+    "G2": true,
+    "G3": false
+   },
+   "unchanged_skills_only": {
+    "n": 142,
+    "before": {
+     "correct": 0.9014,
+     "wrong": 0.0493,
+     "none": 0.0493
+    },
+    "after": {
+     "correct": 0.9014,
+     "wrong": 0.0423,
+     "none": 0.0563
+    },
+    "d_correct": 0.0,
+    "d_wrong": -0.007,
+    "before_wins": 3,
+    "after_wins": 3,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "no_name_bearing_verbatim": {
+    "n": 693,
+    "before": {
+     "correct": 0.9495,
+     "wrong": 0.0202,
+     "none": 0.0303
+    },
+    "after": {
+     "correct": 0.9351,
+     "wrong": 0.0202,
+     "none": 0.0447
+    },
+    "d_correct": -0.0144,
+    "d_wrong": 0.0,
+    "before_wins": 16,
+    "after_wins": 6,
+    "sign_p": 0.0525,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "verbatim": {
+    "n": 98,
+    "before": {
+     "correct": 0.9388,
+     "wrong": 0.0204,
+     "none": 0.0408
+    },
+    "after": {
+     "correct": 0.9388,
+     "wrong": 0.0204,
+     "none": 0.0408
+    },
+    "d_correct": 0.0,
+    "d_wrong": 0.0,
+    "before_wins": 2,
+    "after_wins": 2,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "close": {
+    "n": 120,
+    "before": {
+     "correct": 0.9583,
+     "wrong": 0.025,
+     "none": 0.0167
+    },
+    "after": {
+     "correct": 0.9667,
+     "wrong": 0.025,
+     "none": 0.0083
+    },
+    "d_correct": 0.0083,
+    "d_wrong": 0.0,
+    "before_wins": 0,
+    "after_wins": 1,
+    "sign_p": 1.0,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   },
+   "paraphrase": {
+    "n": 127,
+    "before": {
+     "correct": 0.8976,
+     "wrong": 0.0551,
+     "none": 0.0472
+    },
+    "after": {
+     "correct": 0.8819,
+     "wrong": 0.0394,
+     "none": 0.0787
+    },
+    "d_correct": -0.0157,
+    "d_wrong": -0.0157,
+    "before_wins": 3,
+    "after_wins": 1,
+    "sign_p": 0.625,
+    "G1": true,
+    "G2": true,
+    "G3": true
+   }
+  }
+ },
+ "G4_failing_skills": {
+  "build": [
+   17,
+   15,
+   18
+  ],
+  "evidence-provenance": [
+   26,
+   22,
+   28
+  ],
+  "orphan-ref-validator": [
+   22,
+   20,
+   22
+  ],
+  "pr-comment-responder": [
+   16,
+   14,
+   16
+  ],
+  "programming-advisor": [
+   22,
+   19,
+   22
+  ],
+  "push-pr": [
+   18,
+   16,
+   18
+  ],
+  "skillify": [
+   20,
+   18,
+   20
+  ]
+ },
+ "changed_skills_unscored": [],
+ "skills_after_better_by_2": [
+  "ai-agents-portability-campaign",
+  "memory",
+  "panning-for-gold"
+ ],
+ "verdict": {
+  "claude-opus-5-5": false,
+  "claude-sonnet-5-5": true
+ }
+}
+
+## Visibility split
+### default-claude-sonnet-5-5
+wrote evals/reports/description-trim-routing-2026-12-09/visibility-split-default-claude-sonnet-5-5.json
+### default-claude-opus-5-5
+wrote evals/reports/description-trim-routing-2026-12-09/visibility-split-default-claude-opus-5-5.json
+### lifted-claude-sonnet-5-5
+wrote evals/reports/description-trim-routing-2026-12-09/visibility-split-lifted-claude-sonnet-5-5.json
+### lifted-claude-opus-5-5
+wrote evals/reports/description-trim-routing-2026-12-09/visibility-split-lifted-claude-opus-5-5.json
+
+## Copilot-arm debt
+The harness drives Claude Code only. No Copilot CLI arm ran. No host evidence for Copilot routing is claimed.
+
+## Disposition
+Per-skill rule failures: build, evidence-provenance, orphan-ref-validator, programming-advisor, push-pr, skillify.
+Per the PLAN.md failure rule, each of the six got the description from origin/main bfa03762d back
+(templates/skills/<skill>.SKILL.md.tmpl, regenerated mirrors). No rewording. The other 49 changed skills pass.
+The aggregate score.py blocks above scored the candidate bd5a32806, which still held the six trimmed descriptions.
+The lifted-cap claude-opus-5-5 aggregate verdict is false (G3). The aggregate numbers are reported, not gating, under PLAN.md.
+Measured after the reverts: copilot-cli 16,162 ListingChars (main 19,417), src/claude 16,462, .claude 21,658.
+
+## Disposition, second pass (pinned contracts and review findings)
+Twelve more skills got the description from origin/main bfa03762d back, with no rewording, because
+their trimmed text broke a pinned contract test or a review finding:
+- adr-generator and adr-review: tests/skills/adr-generator/test_skill_md_contract.py pins the redirect pair.
+- retrospective: tests/skills/retrospective/test_reflect_checkpoint_fold.py pins the folded triggers.
+- pipeline-validator: tests/commands/test_ship_first_pr_ordering.py needs the explicit-invoke sentence.
+- technical-writing: tests/skills/technical-writing/test_technical_writing_fold.py pins the folded triggers.
+- spec: tests/skills/plan/planner/test_planning_cluster_routing.py needs the plan redirect, and
+  tests/skills/spec/test_spec_generator_fold.py pins the generation route.
+- skillforge: tests/skills/skillforge/test_context_optimizer_trigger_ownership.py needs the context-optimizer redirect.
+- observability: tests/skills/observability/test_metrics_fold.py pins the metrics trigger.
+- using-serena-symbols: the retired-backend guard test in tests/skills needs the memory redirect.
+- software-engineering-library: tests/eval/test_eval_rule_activation.py routes the architecture boundary request to it.
+- pr-comment-responder: review finding, `/pr-review 1234` routed to no skill after the trim at the lifted cap, both models.
+- threat-modeling: review finding, ADR-131 requires a security review of that skill's text.
+Measured after these reverts: copilot-cli 16,878 ListingChars (main 19,417), src/claude 17,178, .claude 22,374.
+
+## Known limitation, visibility split
+listing-visibility.json holds probes from one model (claude-sonnet-5-5). The visibility-split files for
+claude-opus-5-5 reuse that map, so their description and name-only groups describe the Sonnet listing.
+The split is a diagnostic report and gates nothing. Per-model probes need a new observation run.
