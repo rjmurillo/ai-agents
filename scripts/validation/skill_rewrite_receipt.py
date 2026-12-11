@@ -50,6 +50,7 @@ from skill_rewrite_case_stats import (
 )
 from skill_rewrite_cases import CaseTree
 from skill_rewrite_history import Pass, order_findings, pass_key
+from skill_rewrite_owner_decision import Entry, decision_findings
 from skill_rewrite_passes import comparable_findings, log_coverage
 
 _SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"
@@ -237,12 +238,14 @@ def verify_passes(
     ancestor: Callable[[str], bool | None],
     *,
     report: Callable[[str], None] | None = None,
+    owner_decisions: list[Entry] | None = None,
 ) -> list[str]:
     """Findings for new passes; merge-base passes are append-only history.
 
     ADR-127 decision 9 limits first passes to three. The aggregate hash binds
     the recorded start time. The first whole-corpus candidate for the head tree
-    decides, through the adapter's ``verdict_pass``.
+    decides, through the adapter's ``verdict_pass``. ``owner_decisions`` holds the
+    owner-decision entries this change adds (``skill_rewrite_owner_decision.py``).
     """
     passes = [p for p in passes if p.new]
     if not passes:
@@ -273,12 +276,20 @@ def verify_passes(
         for p in passes
     ]
     verdict = verdict_pass(history)
-    if verdict["owner_decides"]:
-        problems.append("three skill trees have a first whole-corpus pass: the owner decides")
     deciding = next(
         (e for e in verdict["verdicts"] if e["skill_tree_sha256"] == expected.tree_key),
         None,
     )
+    judgment = decision_findings(
+        owner_decisions or [],
+        first_passes=len(verdict["verdicts"]),
+        tree_key=expected.tree_key,
+        deciding_pass=deciding["pass"].name if deciding else None,
+        deciding_aggregate=deciding["aggregate_sha256"] if deciding else None,
+    )
+    problems += judgment.findings
+    if verdict["owner_decides"] and not judgment.approved:
+        problems.append("three skill trees have a first whole-corpus pass: the owner decides")
     baseline = next(
         (
             e
