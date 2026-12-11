@@ -1,7 +1,7 @@
 ---
 name: research
 version: 1.0.0
-description: "Use for `research this topic`; `gather context` before planning (memory, Context7, DeepWiki, web); `set up context hub` (Serena, Context7 MCP prerequisites)."
+description: "Use for `research this topic` (analysis, issue); `gather context` before planning (memory, Context7, DeepWiki, web); `set up context hub` (Serena, Context7 MCP prerequisites)."
 license: Apache-2.0
 allowed-tools: WebSearch, WebFetch, Read, Write, Glob, Grep, Bash(python3:*/skills/github/scripts/*), Bash(python3:*/skills/ai-agents-external-claims/scripts/*), serena/*, context7/resolve-library-id, context7/get-library-docs, deepwiki/read_wiki_structure, deepwiki/read_wiki_contents, deepwiki/ask_question, deepwiki/ask_wiki_question, Skill
 argument-hint: topic-and-context

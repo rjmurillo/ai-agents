@@ -1,7 +1,7 @@
 ---
 name: research
 version: 1.0.0
-description: "Use for `research this topic`; `gather context` before planning (memory, Context7, DeepWiki, web); `set up context hub` (Serena, Context7 MCP prerequisites)."
+description: "Use for `research this topic` (analysis, issue); `gather context` before planning (memory, Context7, DeepWiki, web); `set up context hub` (Serena, Context7 MCP prerequisites)."
 license: Apache-2.0
 argument-hint: topic-and-context
 user-invocable: true
