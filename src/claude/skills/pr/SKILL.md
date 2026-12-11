@@ -1,7 +1,7 @@
 ---
 name: pr
 version: 1.0.0
-description: "Work one PR: address review comments (/pr-review 1234), verify a bot or reviewer finding, babysit or keep an eye on it to merge, pr-autofix, take over a PR, modernize an old PR, maintainer verdict."
+description: "PR work: address review comments (/pr-review 1234), is a reviewer or bot claim true (dead code, race)?, babysit or triage PRs to merge, take over a PR, modernize old PR, maintainer PR/issue verdict"
 license: Apache-2.0
 argument-hint: '<PR number or URL> [respond | babysit | pr-autofix | takeover | modernize | maintainer decision --parallel --cleanup --dry-run]'
 user-invocable: true
