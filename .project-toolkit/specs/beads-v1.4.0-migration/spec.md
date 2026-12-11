@@ -1,0 +1,119 @@
+# SPEC: Beads v1.4.0 fleet migration
+
+Status: approved by the owner's brief on 2026-12-10. Inventory observed on 2026-12-10 (UTC 2026-12-11) at repository commit `c185c60300`.
+
+## Goal
+
+Every fleet-owned Beads store and client runs bd v1.4.0. Each store has a cold backup and one proven restore before its migration. The run ends with before and after versions and smoke-test evidence per store.
+
+## Upstream facts (checked against the v1.4.0 release notes and CHANGELOG)
+
+Source: the `v1.4.0` release and `CHANGELOG.md` at tag `v1.4.0`. The `steveyegge/beads` repository now resolves to `gastownhall/beads`.
+
+| Brief claim | Upstream | Result |
+|---|---|---|
+| v1.4.0 stable released 2026-12-10 | Published 2026-12-10T20:14:03Z, not a prerelease | Confirmed |
+| First stable of 1.4, replaces v1.3.4 (2026-11-04) | v1.3.4 published 2026-11-04T09:22:51Z. 1.4.0 ships the same code as 1.4.0-rc.4 | Confirmed |
+| One-way. 1.4.0 refuses 1.3.x stores until `bd migrate schema`, v66 to v74, undo only by restore | Same text. Also: a 1.2.2 or 1.1.x store goes from v53 to v74 in one run | Confirmed, with the v53 path added |
+| Dolt 2.6.0+ outside embedded mode | Every `dolt sql-server` that bd talks to and the `dolt` CLI on `PATH` must be 2.6.0+. Embedded mode links the 2.6.0 engine | Confirmed, with the CLI detail added |
+| "Gas City requires Beads 1.5.2 first" | Gas City (`gc`) must be at Gas City 1.5.2 before bd moves to 1.4.0. There is no Beads 1.5.2 | **Corrected**: the 1.5.2 is a Gas City version |
+
+Other upstream rules that bind this run:
+
+1. Back up with the old bd, outside `.beads/`. After 1.4.0 is installed, an unmigrated store refuses `bd export` and `bd backup`.
+2. Do not set `BD_ALLOW_MIGRATE` or `BD_ALLOW_REMOTE_MIGRATE`. Upstream reserves the migrate decision for the operator. The owner's brief for this run is that consent. Each `bd migrate schema` run in this plan is the explicit consent step.
+3. Upgrade every bd that uses a store together. Stop long-running `bd serve` processes, then migrate. On an external Dolt server an upgraded client cannot read or write until the migration, so do it in one sitting.
+4. After migration, run bare `bd migrate` once per database to record the new version (upstream issue 7283), and `bd recompute-blocked` once per workspace (issue 7037).
+5. Never use an older bd on a migrated store. Do not rely on it to refuse.
+6. Upgrade `bd serve` together with its HTTP clients that use bd's own http backend.
+
+None of these contradicts the one-way claim. The sequencing in this spec follows from it.
+
+## Inventory
+
+| Host | Store or client | Install | bd | Dolt version and mode | Store path and size | How agents reach it |
+|---|---|---|---|---|---|---|
+| newtower (Unraid) | `beads-pilot` container, 9 databases | Image `beads-router:b322a6349835-pr249`, bd and dolt in `/usr/local/bin` | 1.3.2 | 2.6.0, one external `dolt sql-server` on container loopback | Host `/mnt/user/appdata/beads` (container `/data`). Store: `dolt/` (9 databases, about 140 MB), workspaces `workspace/` and `repos/`, `registry.json`. Whole dir 11 GB, of which 9.8 GB is `sync-evidence/` | Router with one `bd serve` per repository, published over HTTPS. MCP gateway `beads` upstream, Hermes services, relay |
+| newtower | `beads-mcp` container | Python, no bd | none | none | none | HTTPS client of the pilot. It is the gateway `beads` upstream |
+| newtower | `beads-relay`, `beads-relay-receiver` | Python, no bd | none | none | none | HTTPS clients of the pilot |
+| richard-work | `~/src/GitHub/rjmurillo/ai-agents2/.beads` | `~/.local/bin/bd` (`beads` is a symlink to it) | 1.3.0 | Embedded, database `aa` | 5.9 MB | Local CLI in sessions that set `BEADS_DIR` |
+| hermes | `~/src/GitHub/rjmurillo/moq.analyzers/.beads` | `~/.local/bin/bd` | 0.52.0 | Old embedded layout `.beads/dolt/beads_moq.analyzers`, no `metadata.json` | 168 KB, last change 2026-02-16 | Local CLI only |
+| hermes | `beads-escalation`, `beads-hermes-consumer`, `beads-hermes-wake`, `beads-relay-reverse-tunnel` services | Python and ssh, no bd calls | none | none | none | HTTPS clients of the pilot |
+
+Pilot databases and issue counts (bd 1.3.2, `bd --readonly --json list --all --flat --limit 0`):
+
+| Database | Workspace | Issues |
+|---|---|---|
+| `pilot` | `/data/workspace` | 162 |
+| `bd_rjmurillo__ai_agents` | `/data/repos/rjmurillo/ai-agents` | 2910 |
+| `bd_rjmurillo__ubuntu_machine_config` | `/data/repos/rjmurillo/ubuntu-machine-config` | 5 |
+| `bd_m2cap_17b50db808__repo01` to `repo06` | `/data/repos/m2cap-17b50db808/repoNN` | 0 each |
+
+Not stores: `~/.beads` on richard-work and hermes holds only `eventsData` and `machine-id`. `~/backups/ai-agents-beads-2026-10-07` on richard-work is an earlier backup, left as is. No database has a Dolt remote.
+
+Gas City: no `gc` binary on richard-work, hermes, newtower, or in the pilot image. No Gas City sequencing is needed for the inventoried hosts.
+
+Not inventoried:
+
+- richard-game: SSH refused the available keys (`Permission denied (publickey,password)`).
+- Muse VM: SSH port 22 refused the connection.
+
+The pilot's Dolt server listens only on container loopback, and the container publishes only its HTTP port. So no bd on those two hosts can open the pilot store directly. Any local store on them stays unmigrated and is reported as deferred.
+
+## Backup method
+
+- **Pilot**: stop `beads-pilot` (`docker stop -t 60`) so Dolt flushes and nothing writes. Copy `dolt/`, `workspace/`, `repos/`, `registry.json`, `snapshots/`, `home/`, and the top-level scripts and metadata with `cp -a` to a dated directory under `/mnt/cache/backups/` on newtower, outside `appdata/beads`. Write a sha256 manifest. `sync-evidence/` (9.8 GB of sync audit records, not issue data) is excluded.
+- **richard-work** and **hermes**: copy `.beads/` with `cp -a` to `~/backups/beads-v140-<date>/` on the same host while no bd process runs. Write a sha256 manifest. Also keep the old bd binary there.
+
+## Restore proof
+
+A restore is proven when a copy of the backup, opened by the old bd, returns the same issue count and the same sorted ID set as the live baseline.
+
+- **Pilot**: copy the backup to a rehearsal directory. Start the old image on it in a scratch container with `--network none` and no published port. Run the baseline command and compare. Then rehearse the migration on the same copy with the new image (next section) and compare again, and check `/healthz` on the full new stack.
+- **Local stores**: copy the backup to a scratch directory, run the old bd there, compare. Then run bd 1.4.0 `migrate schema` on that copy and compare.
+
+## Migration sequence
+
+Order: pilot first (it holds the live fleet data and its rehearsal checks the wrapper), then richard-work, then hermes. Each store is independent. No store shares a Dolt server or remote with another.
+
+Pilot (one sitting, pilot down for the whole window, estimate 15 to 20 minutes):
+
+1. Build `beads-router:b322a6349835-pr249-bd140` `FROM` the running image with only `/usr/local/bin/bd` replaced by bd 1.4.0 (release asset `beads_1.4.0_linux_amd64.tar.gz`, sha256 `aa15ed06...81c5d`, matches the GitHub asset digest). Dolt stays at 2.6.0. The wrapper scripts stay byte-identical. Every bd flag the wrapper uses exists in 1.4.0 (`serve --addr --auth-token-file --allowed-host`, `init --server --external ...`, `list --all --flat --limit --max-rows`).
+2. Capture the final baseline with bd 1.3.2 while live.
+3. Stop `beads-pilot`. This stops every `bd serve` with it.
+4. Cold backup and manifest.
+5. Restore proof and migration rehearsal on a copy.
+6. Migrate the original: scratch container on the new image, `--network none`, entrypoint overridden to start `dolt sql-server`, then per workspace `bd migrate schema`, `bd migrate`, `bd recompute-blocked`.
+7. Rename the old container to `beads-pilot-bd132` (kept, stopped). Start `beads-pilot` on the new image with the same mounts, ports, limits, and environment.
+
+All-clients-together: every bd that opens the pilot store is inside the pilot container, so swapping the image upgrades all of them at once. The HTTP clients (beads-mcp, relay, Hermes services) use plain REST, not bd's http backend, so they need no upgrade.
+
+Local stores: install bd 1.4.0 on the host and migrate in the same step. No other bd uses those stores.
+
+## Verification
+
+- Every pilot database: count and sorted ID set equal the final baseline. Sample `bd show` on 3 IDs per non-empty database returns the same id, title, and status as before.
+- `bd version` in the container prints 1.4.0. `bd doctor` shows no schema or version mismatch.
+- Container health check passes. `/healthz` answers.
+- The gateway `beads` upstream code (`beads-mcp`) answers a live `beads_list` for the pilot and two repository databases.
+- Local stores: count and IDs equal the pre-migration list.
+
+## Rollback
+
+Triggers: `bd migrate schema` fails on any database; any count or ID mismatch; the container health check fails for more than 3 minutes; the gateway call fails with a server error.
+
+Steps (pilot):
+
+1. Stop the new `beads-pilot` and rename it `beads-pilot-bd140-failed`.
+2. `mv` the migrated `dolt/`, `workspace/`, `repos/`, `registry.json` to `appdata/beads-migrated-<timestamp>/`. Never delete them.
+3. `cp -a` the backup members back into `appdata/beads/` and check the manifest.
+4. Rename `beads-pilot-bd132` back to `beads-pilot` and start it. Check the baseline.
+
+Local stores: `mv` the migrated `.beads` aside, `cp -a` the backup back, restore the old bd binary.
+
+## Hard rules
+
+- Never delete or clear a store. Moves go aside, never to removal.
+- No migration before that store's backup and restore proof exist.
+- No Beads issues are created or closed.
+- Abort if a store has no restorable backup, or a store is not fleet-owned.
