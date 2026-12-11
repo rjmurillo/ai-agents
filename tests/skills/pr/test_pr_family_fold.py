@@ -118,10 +118,9 @@ def test_description_names_each_procedure_and_the_exclusion() -> None:
     for phrase in (
         "/pr-review 1234",
         "review comments",
-        "finding",
+        "reviewer or bot claim",
         "babysit",
-        "keep an eye on",
-        "pr-autofix",
+        "triage PRs",
         "take over",
         "modernize",
         "maintainer",
