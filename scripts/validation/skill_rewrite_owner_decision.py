@@ -186,12 +186,11 @@ def _cap_finding(first_passes: int) -> str:
             f"{OWNER_DECISION_FILE} adds a decision, but fewer than {FIRST_PASS_CAP} "
             "skill trees have a first whole-corpus pass: there is no cap to decide"
         )
-    if first_passes == FIRST_PASS_CAP:
-        return ""
-    return (
+    too_many = (
         f"{OWNER_DECISION_FILE} cannot clear the cap: {first_passes} skill trees have a "
         f"first whole-corpus pass, and a decision covers exactly {FIRST_PASS_CAP}"
     )
+    return "" if first_passes == FIRST_PASS_CAP else too_many
 
 
 def decision_findings(
