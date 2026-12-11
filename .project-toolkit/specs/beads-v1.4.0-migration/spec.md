@@ -137,7 +137,8 @@ Each path below names the failure point. "Restore the backup" always means: `mv`
    - This capture must succeed before step 3. If it fails, keep the pilot stopped and the migrated store in place, and report.
 3. Restore the backup.
 4. Reconcile by hand on an isolated instance: run a scratch container on the old image with `--network none` against the restored store.
-   - Replay each client write from the captured events, in order, with bd 1.3.2: creates, field updates, comment additions and removals, and deletions.
+   - Replay each client write from the captured events, in order, with bd 1.3.2: creates (with their comments), field updates, comment additions (`bd comments add`), and issue deletions. Replay each event once; a create already carries its own comments.
+   - bd has no command that deletes a comment, so a client cannot remove one through bd. If the events show a comment removal, stop and report it instead of guessing.
    - Do not delete or overwrite migration losses: the restore brought them back, and no client write touched them.
    - Check each touched ID against its last captured event state, check that every deleted ID is absent, and check that every other ID in the backup is unchanged.
    - Stop the scratch container.
