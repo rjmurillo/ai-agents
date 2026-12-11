@@ -1,7 +1,7 @@
 ---
 name: github
 version: 4.0.0
-description: "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. BLOCKING for github.com or gist URLs and \"analyze this PR\": read via API, never fetch HTML. Use for \"create a PR\"."
+description: "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. BLOCKING for github.com or gist URLs and \"analyze this PR\": never fetch HTML. Use for \"create a PR\"."
 license: Apache-2.0
 metadata:
   domains:

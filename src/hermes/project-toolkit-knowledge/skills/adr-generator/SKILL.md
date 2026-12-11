@@ -1,7 +1,7 @@
 ---
 name: adr-generator
 version: 1.1.0
-description: "Create or amend ADRs; invoke before ADR file edits. Use for \"draft ADR-NNN\" or \"write an ADR\". Do NOT use for open-debate findings (use adr-review)."
+description: "Create or amend ADRs; invoke before ADR edits. Use for \"draft ADR-NNN\" or \"write an ADR\". Do NOT use for open-debate findings (use adr-review)."
 license: Apache-2.0
 user-invocable: true
 ---
