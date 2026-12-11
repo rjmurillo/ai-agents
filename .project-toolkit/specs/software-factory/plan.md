@@ -1,0 +1,131 @@
+# ai-agents software factory | Implementation plan
+
+Status: Proposed, 2026-12-10. Owner: Richard Murillo. [Specification and acceptance tests](spec.md)
+Scope: build the recording, storage, observer, judge, labeler, measurement, improvement and router components, in dependency order. Then attach release evidence and consumer registration. Instance one (the private enterprise pilot) is the first consumer workload the loop observes. Its data stays outside this repository.
+
+Recording and the ClickHouse schema come first. Observers, judges, labelers, measurement and the router all read recorded runs. The harvest and the schema land before any router training.
+
+## Delivery sequence
+
+| Milestone | Depends on | Exit evidence | Acceptance |
+|---|---|---|---|
+| M0. Decide and measure today | Owner decisions D1, D2, D5 | Signed thresholds and budget lines. A token-weighted model mix from the hub. | none (baseline) |
+| M1. Event schema and `factory` database | M0 (D2) | Schema committed. Database and ingest identity live. Idempotent ingest of a fixture day. | AC01 |
+| M2. Harvest and recorder adapters | M1 | One week of real runs from Claude Code, Codex, Copilot CLI and T3 in `factory`, joined to proxy rows, with redaction proven | AC01, AC02 |
+| M3. Outcomes, task classes, measurement v1 | M2 | Cost per accepted outcome by task class and model, from real runs, with denominators | AC09 |
+| M4. Observers and the first views | M2. Uses M3 for clustering by class. | Deterministic findings on live runs. Run explorer and improvement queue views. | AC04 |
+| M5. Judges, labelers, datasets | M3, M4 | Calibrated judge identities. Gold and silver labels. One private dataset with a hidden held-out split. | AC05, AC06 |
+| M6. Session replay | M2. Uses M5 datasets. | Paired replay report for one recorded case under two models | AC03 |
+| M7. Improvement loop, cycle 1 mechanized | M4, M5, M6. Needs D4 to push. | One finding taken through eval, candidate, gate and PR with before and after numbers. One rejected proposal logged. | AC07, AC08, AC09 |
+| M8. Model router | M3 (training data), M5 (judge triggers), M6 (arm comparison). Live steps need D3. | Shadow week, then one canary class, graded by the loop | AC10, AC11, AC12, AC13 |
+| M9. Release evidence and consumer registration | M3. Uses M7 and M8 numbers when present. | A release manifest with digests and evidence. Instance one registers and upgrades. | AC14, AC15 |
+
+M4 and M6 can run in parallel after M2. Router inventory and envelope work (M8.1, M8.2) can start after M1, because neither one trains on data. M9 can start after M3 and fill in numbers as later milestones produce them.
+
+Size labels describe integration complexity. S is bounded to one interface. M crosses one component boundary. L needs end-to-end proof across systems. These are not calendar estimates.
+
+## M0. Decide and measure today
+
+1. **Owner (S).** Record decisions D1 (thresholds), D2 (`factory` database and ingest identity) and D5 (budget lines) from spec section 15. **Done when** each value has a dated record.
+2. **Agent with hub access (S).** Measure the token-weighted model mix for the last 30 days from `hub.usage_daily`, split by provider and model. Use total prompt plus output tokens. Repeat the run-count mix from T3 records on every machine that runs T3. **Done when** the spec section 9.1 table has a token column and a machine count, with the query and date. This step needs 1Password unlocked, because the hub reader password comes from it.
+3. **Agent (S).** Write the task taxonomy v1 file and the price table file, both versioned. **Done when** both files exist and every model in the M0 mix has a price row.
+
+## M1. Event schema and `factory` database
+
+1. **Agent (M).** Write the event schema for the records in spec section 3.2 as JSON Schema under `.agents/schemas/`. Include the correlation set and the config snapshot. **Done when** a schema test accepts one fixture per record type and rejects one malformed fixture per type.
+2. **Owner (S).** Create the `factory` database and the ingest identity on the ClickHouse host. Agents keep read-only `reader` access to `hub`. **Done when** the ingest identity can insert into `factory` and cannot write to `hub`.
+3. **Agent (M).** Write the DDL for the tables in spec section 4.2. Use `ReplacingMergeTree` with version columns and monthly partitions on `events`. Write the views in section 4.3 as stubs that return zero rows. **Done when** the DDL applies cleanly and a double ingest of a fixture day leaves one row per entity.
+
+Reuse: the hub-logs query conventions (always `LIMIT` or an aggregate, never select payload text) apply to every `factory` view.
+
+## M2. Harvest and recorder adapters
+
+1. **Agent (M).** Write one adapter per source. Wrap the existing parsers: `scripts/eval/_claude_stream.py`, `scripts/eval/_codex_rollout.py`, `scripts/eval/_copilot_cli_transcript.py`, and the read-only T3 reader in `src/claude/skills/skill-doctor/scripts/session_corpus_sources.py`. Each adapter emits schema records and never changes the source. **Done when** each adapter passes on a fixture from its harness.
+2. **Agent (M).** Add redaction at the capture boundary (the `spec` skill's `redact_secrets.py`). Route payload text to operator-private storage. Put pointers in `events`. **Done when** AC02 passes: a synthetic secret fixture is absent from every table and view.
+3. **Agent (M).** Add the config snapshot. Read the toolkit commit SHA and component digests from the installed plugin, and model and effort from the harness record. **Done when** every ingested run has a snapshot ID, or is flagged "no snapshot" with a count.
+4. **Agent (M).** Backfill history with the same idempotency rules as the operator's history importer: skip a call already present by session ID or call ID. **Done when** a census reports runs per source and month, and a second backfill adds zero rows.
+5. **Agent (S).** Join attempts to `hub.requests_meta` on the proxy request ID, else on `session_id` plus a time window. **Done when** AC01 passes and the unjoined share is reported per source.
+6. **Instance one (M).** Point the recorder at the pilot's own private store, under the pilot's redaction profile. **Done when** the pilot's runs land in its store and none land in the owner's `factory` database.
+
+## M3. Outcomes, task classes, measurement v1
+
+1. **Agent (M).** Join outcomes per run: verifier receipts where they exist, PR and merge state through the `github` skill scripts, and revert detection inside the observation window. **Done when** each run has an outcome or an explicit "unknown" with a reason.
+2. **Agent (M).** Build the task classifier, with deterministic signals first (skill invoked, files touched, PR labels). Label a sample of 100 runs by hand to measure its accuracy. **Done when** the accuracy and its denominator are recorded and the classifier fills `runs.task_class`.
+3. **Agent (M).** Fill `v_cost_per_accepted` and `v_component_effectiveness`. Show all three cost units, the pass rate, and n. **Done when** the view reproduces one known case by hand. The H2 registered cohort must read as "no gain at higher cost" (AC09).
+
+This milestone produces the baseline that M7 and M8 compare against.
+
+## M4. Observers and the first views
+
+1. **Agent (M).** Port the deterministic signals from `scripts/failure_classifier/friction.py` and `friction_report.py` into observer jobs that write `findings`. Add the stall, retry-loop and refusal-repeat detectors. **Done when** AC04 passes.
+2. **Agent (M).** Measure each detector's precision on a human-labeled sample. Start from the REQ-048 labels in `.project-toolkit/analysis/req-048-friction-v2-labels.csv`. **Done when** each detector has a recorded precision, and detectors below the floor run in shadow.
+3. **Agent (M).** Build the run explorer and improvement queue views over `factory`. **Done when** the owner can open one finding and reach its run and events. The private payload path must stay behind the operator-private access.
+4. **Agent (S).** Schedule observers. Their spend counts against the D5 budget line. **Done when** observers run unattended for one week and write findings without a human request.
+
+## M5. Judges, labelers, datasets
+
+1. **Agent (M).** Add judge identity (digest of rubric, model ID, template, effort and reducer) and the verdict record to the grader path used by `evals/skills/run.py`. **Done when** AC05 passes: a model ID change produces a new identity, and gating blocks until calibration exists.
+2. **Owner and agent (M).** Label a calibration set per gating criterion by hand. Record agreement with its denominator. **Done when** each gating criterion has a judge above its agreement floor, or is marked diagnostic only.
+3. **Agent (M).** Write the labeler, which turns findings, verdicts and verifier results into `labels` with gold and silver grades. **Done when** labels exist for the M4 week and only gold labels are marked gate-eligible.
+4. **Agent (M).** Build one private dataset from a recurring cluster. Partition by task, then select failing and held-out cases with a seeded split. **Done when** AC06 passes: the proposer identity cannot read the held-out cases, and no private case is in the public tree.
+
+## M6. Session replay
+
+1. **Agent (L).** Write the replay runner for frozen cases (spec section 3.4). Reuse the fail-closed credential check, the version pins and the per-row version stamp from `scripts/eval/eval_routing_benchmark.py`. Use tool fixtures for side-effecting tools. **Done when** AC03 passes.
+2. **Agent (M).** Run one recorded case under two models with repeats. Report paired pass rate, tokens and variance. **Done when** the report exists and its numbers reproduce on a second run within the noise floor.
+
+## M7. Improvement loop, cycle 1 mechanized
+
+1. **Agent (M).** Wire proposal creation from eligible clusters to the SkillOpt evidence path: `weakness-check`, `manifesto-check`, `pin`, `pin-check`, `pair-gate` and the known-bad buffer. **Done when** one proposal carries its target file, predicted fix, predicted regression and evidence IDs.
+2. **Agent (M).** Add the path check for spec section 8.2. Protected paths reject before any run. **Done when** AC08 passes.
+3. **Agent (L).** Run one full cycle: freeze the eval, write the candidate, run the paired comparison, apply the gate, write the receipt. Open the PR only after D4. Before D4, stop at a local commit and report. **Done when** the cycle shows one accepted or rejected change with before and after numbers, and AC07 passes on a deliberately bad candidate.
+4. **Agent (M).** Add the post-merge live check and the revert proposal. **Done when** a merged change has a live-window result recorded against its cluster.
+5. **Agent (S).** Add the loop kill criteria from spec section 10. **Done when** a simulated protected-path write and a simulated ceiling hit each stop the loop and produce a report.
+
+## M8. Model router
+
+1. **Agent (M), after M1.** Write the inventory file schema and a loader. The loader reads the harness provider settings, proxy account usage and the price table. Keep instance values in operator-local configuration. **Done when** the loader lists every model in the M0 mix with tier, pool and price.
+2. **Agent (M), after M1.** Write the handoff envelope schema (spec section 9.7) and a validator. **Done when** the validator accepts a complete envelope and rejects one with a missing workspace field.
+3. **Agent (M).** Write policy v1 (a table per task class with a non-inferiority pick) and the decision script. Train it from M3 data. **Done when** the script returns a decision with candidates and scores for each task class that has the minimum runs, and returns "incumbent" for the rest.
+4. **Owner (S).** Decide D3 (the ADR or amendment on measured routing policy). **Done when** the decision is recorded. Without it, the router stays in shadow.
+5. **T3 Code maintainer (L).** Add the run-start selection hook and the escalation action that carries the envelope. This work is outside this repository. **Done when** a T3 run can read a decision before start, and an escalation creates a provider handoff with a valid envelope (AC12).
+6. **Agent (M).** Run shadow mode for one week. **Done when** AC10 and AC11 pass: every run has a decision row, and a 429 produces a fallback event with no decision row.
+7. **Owner, then agent (M).** Canary one reversible task class after D3. The loop grades it. **Done when** the router view shows before and after cost per accepted outcome for that class, and AC13 passes on a simulated regressing policy.
+
+## M9. Release evidence and consumer registration
+
+1. **Agent (M).** Write the release manifest generator: commit SHA, component digests, harness versions and evidence pointers. **Done when** AC14 passes.
+2. **Agent (M).** Write the consumer catalog entry schema and its validator (spec section 2.4). **Done when** the validator rejects an unmerged entry, a duplicate key and a missing readiness receipt.
+3. **Instance one (M).** Register a release, replay the pilot's own cases on an upgrade, then enable it. **Done when** AC15 passes in the pilot's environment.
+4. **Owner (S).** Approve the first published manifest. Publishing is outbound. **Done when** the manifest ships with a release.
+
+## Reuse map
+
+| Need | Existing component |
+|---|---|
+| Transcript parsing | `scripts/eval/_claude_stream.py`, `_codex_rollout.py`, `_copilot_cli_transcript.py`, `skill-doctor/scripts/session_corpus_sources.py` |
+| Friction signals | `scripts/failure_classifier/friction.py`, `avoiding-manufactured-work/scripts/friction_report.py`, `scripts/metrics/friction_calibration.py` |
+| Labeled friction data | `.project-toolkit/analysis/req-048-friction-v2-labels.csv` |
+| Eval cases and runner | `evals/skills/<skill>/<case-id>/`, `evals/skills/run.py`, `evals/agents/run.py` |
+| Gating and evidence | SkillOpt (`src/claude/skills/skillopt/scripts/`), `scripts/validation/check_skill_rewrite_evidence.py`, schema-2 receipts |
+| Trust checks | `_skillopt_trust.py` (`noise_floor`, `mechanism_probe`, `oracle_check`, `served_model`), `_skillopt_taxonomy.py` |
+| Spend ledger | `evals/skills/ledger.jsonl` and `_skillopt_ledger.py` |
+| Fail-closed comparison runs | `scripts/eval/eval_routing_benchmark.py`, `scripts/eval/eval_model_routing.py` |
+| Decision thresholds | `SPEC-paired-ab-eval-gate.md` |
+| Action tiers | ADR-112 |
+| Request log | ClickHouse `hub` database and its history importer (operator deployment, outside this repository) |
+| Handoff substrate | T3 Code context handoffs and transfers (outside this repository) |
+
+## Risks
+
+| Risk | Likelihood and impact | Trigger, owner and response |
+|---|---|---|
+| Too few labeled runs per task class for the router | Likely, high | The agent reports n per class from M3. Classes under the minimum stay on the incumbent. |
+| Judges disagree with humans | Plausible, high | The M5 calibration shows low agreement. The criterion stays diagnostic. Gates use verifiers only. |
+| Payload text leaks into a public file or PR | Plausible, high | AC02 and a pre-commit scan catch it. Quarantine the record, rewrite the file, and report to the owner. |
+| The loop proposes changes that pass evals but do not hold live | Plausible, medium | The M7 live check fails. The loop proposes a revert. Four failed batches stop the loop. |
+| T3 Code hooks are not available | Plausible, medium | M8.5 blocks. The router stays in shadow and logs its decisions. Measurement still runs. |
+| Hub unreachable from agent sessions | Observed 2026-12-10, medium | 1Password is locked. M0.2 waits. The owner unlocks it, or an operator runs the query. |
+| A cheaper route loses quality without detection | Plausible, high | The M8 live check reads pass rate first. A regression reverts even when cost fell. |
+
+**Deferred until evidence warrants it:** a learned router model beyond the policy table, a Splunk adapter, auto-merge of loop PRs, shipping consumer telemetry back to the factory, and phase-level model switching inside one task.
