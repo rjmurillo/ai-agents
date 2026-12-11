@@ -6,7 +6,7 @@ Implements [spec.md](spec.md). Each phase lists its exit check. A failed exit ch
 
 ## Phase 0: Prepare (no downtime)
 
-1. Download `beads_1.4.0_linux_amd64.tar.gz` with `gh release download v1.4.0 --repo gastownhall/beads`. Check sha256 against the GitHub asset digest.
+1. Download `beads_1.4.0_linux_amd64.tar.gz` from the official `gastownhall/beads` v1.4.0 release. Check its sha256 against the digest that the release lists for the asset.
 2. Build the new image on newtower:
 
    ```text
@@ -20,8 +20,8 @@ Exit check: `docker run --rm --entrypoint bd <new> version` prints 1.4.0. `dolt 
 
 ## Phase 1: Pilot baseline and cold backup
 
-1. Final baseline, live, with bd 1.3.2: for each of the 9 workspaces, `docker exec -w <ws> beads-pilot bd --readonly --json list --all --flat --limit 0 > $B/baseline-final/list_<ws>.json`. Also save `bd show --json` for 3 IDs per non-empty database.
-2. `docker stop -t 60 beads-pilot`.
+1. Final baseline, live, with bd 1.3.2: `mkdir -p $B/baseline-final`. For each of the 9 workspace paths `<ws>`, set `<name>` to `<ws>` with each `/` changed to `_` (for example `_data_workspace`), then run `docker exec -w <ws> beads-pilot bd --readonly --json list --all --flat --limit 0 > $B/baseline-final/list<name>.json`. Also save `bd show --json` for 3 IDs per non-empty database.
+2. `docker stop -t 60 beads-pilot`, in the same shell command as step 1, so the gap is seconds. REST clients can still write in that gap. The restore proof in Phase 2 detects such a write as a mismatch against `baseline-final/`. On a mismatch, stop the writers (`beads-mcp`, `beads-relay`, and the hermes services), start the old pilot, and repeat Phase 1.
 3. `cp -a` from `$A` to `$B/appdata-beads/`: `dolt workspace repos registry.json snapshots home` and the top-level files. Exclude `sync-evidence/`.
 4. `find . -type f -exec sha256sum {} +` into `$B/appdata-beads.sha256`.
 

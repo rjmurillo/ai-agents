@@ -102,12 +102,20 @@ Local stores: install bd 1.4.0 on the host and migrate in the same step. No othe
 
 Triggers: `bd migrate schema` fails on any database; any count or ID mismatch; the container health check fails for more than 3 minutes; the gateway call fails with a server error.
 
-Steps (pilot):
+Steps (pilot), failure before cutover (plan Phase 2 or Phase 3 step 1, the old container is still named `beads-pilot`):
+
+1. Stop the `beads-migrate` container if it still runs.
+2. Do steps 3 and 4 of the next list.
+3. `docker start beads-pilot` (the old container on the old image). Check the baseline.
+
+Steps (pilot), failure after cutover (plan Phase 3 step 3 or Phase 4):
 
 1. Stop the new `beads-pilot` and rename it `beads-pilot-bd140-failed`.
-2. `mv` the migrated `dolt/`, `workspace/`, `repos/`, `registry.json` to `appdata/beads-migrated-<timestamp>/`. Never delete them.
-3. `cp -a` the backup members back into `appdata/beads/` and check the manifest.
-4. Rename `beads-pilot-bd132` back to `beads-pilot` and start it. Check the baseline.
+2. Reconcile writes made after cutover: start `beads-pilot-bd140-failed` with `--network none`, run the baseline command into `$B/rollback-capture/`, and list every ID that is new or changed compared with `baseline-final/`. Save `bd show --json` for each one. Stop the container. These records are replayed by hand onto the restored store after step 6.
+3. `mv` every member that the backup holds (everything in `appdata/beads/` except `sync-evidence/`) to `appdata/beads-migrated-<timestamp>/`. Never delete them.
+4. `cp -a` the backup members back into `appdata/beads/` and run `sha256sum -c` on the manifest.
+5. Rename `beads-pilot-bd132` back to `beads-pilot`.
+6. Start it. Check the baseline.
 
 Local stores: `mv` the migrated `.beads` aside, `cp -a` the backup back, restore the old bd binary.
 
@@ -120,7 +128,7 @@ Local stores: `mv` the migrated `.beads` aside, `cp -a` the backup back, restore
 
 ## Results (2026-12-11 UTC)
 
-No abort condition fired. No Beads issue was created or closed. No store was deleted or cleared.
+No abort condition fired. No rollback trigger fired. No Beads issue was created or closed. No store was deleted or cleared. The final baseline and the `docker stop` ran in one command, and the restore proof found 0 differences, so no write landed in that gap.
 
 ### Corrections to the brief's fleet facts
 
