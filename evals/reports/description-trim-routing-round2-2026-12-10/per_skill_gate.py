@@ -13,11 +13,10 @@ Exit codes: 0 when every changed skill passes, 1 when any fails.
 
 from __future__ import annotations
 
-import importlib.util
 import json
+import runpy
 import sys
 from pathlib import Path
-from types import ModuleType
 from typing import TypeAlias
 
 JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
@@ -27,28 +26,37 @@ Pair = tuple[Row, Row]
 _PRIOR = Path(__file__).resolve().parent.parent / "description-trim-routing-2026-12-09"
 
 
-def _load_prior() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("prior_gate", _PRIOR / "per_skill_gate.py")
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {_PRIOR}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-prior = _load_prior()
+prior = runpy.run_path(str(_PRIOR / "per_skill_gate.py"))
+PRIOR_CELLS = prior["CELLS"]
+load_cell = prior["load"]
+scored_pairs = prior["scored_pairs"]
 
 
 def tally(pairs: list[Pair], pick: str) -> int:
-    """Count pairs whose chosen arm routed correctly."""
+    """Count pairs whose chosen arm routed correctly.
+
+    Args:
+        pairs: Scored (before, after) rows.
+        pick: Either `before` or `after`.
+
+    Returns:
+        The number of correct rows in the chosen arm.
+    """
     return sum(
         row["outcome"] == "correct" for row in (p[0 if pick == "before" else 1] for p in pairs)
     )
 
 
 def evaluate(skill: str, pairs: list[Pair]) -> tuple[str, bool]:
-    """Return the table line and pass flag for one changed skill."""
+    """Apply the own and intrusion gates to one changed skill.
+
+    Args:
+        skill: The changed skill name.
+        pairs: Every scored pair pooled across the four cells.
+
+    Returns:
+        The table line and whether the skill passed.
+    """
     aimed = [p for p in pairs if p[0]["skill"] == skill]
     fresh = [p for p in aimed if p[0]["kind"] == "heldout-r2"]
     elsewhere = [p for p in pairs if p[0]["skill"] != skill]
@@ -71,8 +79,8 @@ def main() -> int:
     changed = sorted(json.loads((base / "changed.json").read_text(encoding="utf-8")))
     pairs: list[Pair] = []
     dropped = 0
-    for cell in prior.CELLS:
-        cell_pairs, cell_dropped = prior.scored_pairs(prior.load(base / f"{cell}.jsonl"))
+    for cell in PRIOR_CELLS:
+        cell_pairs, cell_dropped = scored_pairs(load_cell(base / f"{cell}.jsonl"))
         pairs.extend(cell_pairs)
         dropped += cell_dropped
     print(f"scored-pairs {len(pairs)} dropped-error-or-missing-pairs {dropped}")
