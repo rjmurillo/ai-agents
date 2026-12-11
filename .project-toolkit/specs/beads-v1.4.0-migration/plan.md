@@ -39,8 +39,7 @@ Exit check: restore-proof equals baseline-final; rehearsal-post equals baseline-
 ## Phase 3: Pilot migration
 
 1. Same as Phase 2 step 3, on `$A`, container `beads-migrate`.
-   `beads-migrate` is one-shot. Its script also saves the cutover reference, before it stops its Dolt server: the baseline command (`bd list` and `bd show --json --include-comments` for every ID) and the last events-journal sequence number (`bd events export`, last record) per workspace, against the migrated store, written to `$B/cutover-ref/` (created with `mkdir -p` before the container starts) through an extra bind mount. The script exits non-zero if any workspace's list or show fails. Rollback path D in the spec measures client writes against this reference.
-   Exit check: `docker ps -a --filter name=^beads-migrate$` shows `beads-migrate` exited with code 0, and `$B/cutover-ref/` holds one list file per workspace. Only then go to step 2, so no two containers run Dolt on `$A` at the same time.
+   Exit check: `docker ps -a --filter name=^beads-migrate$` shows `beads-migrate` exited with code 0. Only then go to step 2, so no two containers run Dolt on `$A` at the same time.
 2. `docker rename beads-pilot beads-pilot-bd132`.
 3. `docker run -d --name beads-pilot` with the new image and the same settings as the old container: bridge network, `--init`, `--restart unless-stopped`, user 1000:1000, workdir `/data`, the 5 environment values, the published HTTP port on the same host address, both bind mounts (secrets read-only), 2 GiB memory, 2 CPUs, 256 pids, 64 MiB shm, `--cap-drop ALL`, `no-new-privileges`, json-file logs with one file.
 
