@@ -1,0 +1,11 @@
+{
+  "decisions": [
+    {
+      "tree_key": "e7008679073a8d54c9627a71ce86cd41f3c2a9f3b4f4a5bb221a955e9f3ff284",
+      "date": "2026-12-11",
+      "decision_id": "D6",
+      "reason": "Approve the round 4 pr skill tree after the third first pass: RoutingEval round 4 passed, main pool 87 of 96 against floor 83, held-out 72 of 72 against floor 66.",
+      "pass": "2026-12-11-candidate"
+    }
+  ]
+}
