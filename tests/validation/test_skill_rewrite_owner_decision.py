@@ -152,7 +152,7 @@ def test_an_owner_decision_with_a_bad_field_fails(
     repo: Path, capsys: pytest.CaptureFixture[str], over: dict[str, str | int]
 ) -> None:
     _capped(repo)
-    _decide(repo, _entry(repo, **over))
+    _decide(repo, {**_entry(repo), **over})
     code, out = run(repo, capsys)
     expect_findings(code, out, "owner-decision.json")
 
