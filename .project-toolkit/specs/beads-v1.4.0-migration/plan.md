@@ -39,6 +39,7 @@ Exit check: restore-proof equals baseline-final; rehearsal-post equals baseline-
 ## Phase 3: Pilot migration
 
 1. Same as Phase 2 step 3, on `$A`, container `beads-migrate`.
+   Before that container stops, save the cutover reference: the baseline command (`bd list` and `bd show --json --include-comments` for every ID) against the migrated store, into `$B/cutover-ref/`. Rollback path D in the spec measures client writes against this reference.
 2. `docker rename beads-pilot beads-pilot-bd132`.
 3. `docker run -d --name beads-pilot` with the new image and the same settings as the old container: bridge network, `--init`, `--restart unless-stopped`, user 1000:1000, workdir `/data`, the 5 environment values, the published HTTP port on the same host address, both bind mounts (secrets read-only), 2 GiB memory, 2 CPUs, 256 pids, 64 MiB shm, `--cap-drop ALL`, `no-new-privileges`, json-file logs with one file.
 

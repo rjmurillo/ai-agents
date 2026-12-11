@@ -130,7 +130,8 @@ Each path below names the failure point. "Restore the backup" always means: `mv`
    - `mkdir -p $B/rollback-capture`.
    - Run a new scratch container named `beads-rollback-capture` on the new image, with `--network none`, the migrated store mounted at `/data`, and the entrypoint overridden to start `dolt sql-server` (as in plan Phase 3 step 1).
    - Run the baseline command with `beads-rollback-capture` as the container and `$B/rollback-capture` as the output directory.
-   - Compare with `baseline-final/` and record three lists: new IDs, changed IDs, and deleted IDs (in `baseline-final/` but missing from the capture).
+   - Compare with `$B/cutover-ref/` (the migrated store just before cutover, plan Phase 3 step 1) and record three lists: new IDs, changed IDs, and deleted IDs (in `cutover-ref/` but missing from the capture). `cutover-ref/` already holds any write from the baseline gap, so later client changes to those issues are counted too.
+   - Also compare `cutover-ref/` with the backup's own content. An ID in the backup but missing from `cutover-ref/` was lost by the migration, not deleted by a client. Record it as a migration loss. The restore brings it back, and step 4 never deletes it.
    - For each new or changed ID, save `bd show --json --include-comments` (without that flag bd 1.4.0 omits comment bodies).
    - Stop `beads-rollback-capture`, and check with `docker ps` that no container mounts `appdata/beads`.
    - This capture must succeed before step 3. If it fails, keep the pilot stopped and the migrated store in place, and report.
@@ -138,7 +139,7 @@ Each path below names the failure point. "Restore the backup" always means: `mv`
 4. Replay on an isolated instance: run a scratch container on the old image with `--network none` against the restored store.
    - Replay the new and changed records with bd 1.3.2, including their comments.
    - Re-apply each recorded deletion with `bd delete <id> --force`. Deletions are part of the client writes being preserved.
-   - Check: every baseline ID that is not in the deleted list is present; every deleted ID is absent; and `bd show --json --include-comments` for each new or changed ID returns the same field values (title, status, priority, type, description, assignee, closed_at, comment bodies) as the captured record.
+   - Check: every ID in `cutover-ref/` that is not in the deleted list is present, and every recorded migration loss is present; every deleted ID is absent; and `bd show --json --include-comments` for each new or changed ID returns the same field values (title, status, priority, type, description, assignee, closed_at, comment bodies) as the captured record.
    - Stop the scratch container.
 5. `docker rename beads-pilot-bd132 beads-pilot`, then `docker start beads-pilot`. Clients reach the store only after the replay is complete.
 
