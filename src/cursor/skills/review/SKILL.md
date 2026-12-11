@@ -1,7 +1,7 @@
 ---
 name: review
 version: 1.0.0
-description: "Merge gate after /test: spec, risk axes. Merge-readiness, pre-push quality, taste lints (too long/complex), golden principles, did I touch security paths. Not PR comments (pr-comment-responder)."
+description: "Merge gate after /test: spec, risk axes. Merge-readiness, pre-push quality, taste lints (too long/complex), golden principles, did I touch security paths. Not PR comments (pr)."
 license: Apache-2.0
 metadata:
   inputs:

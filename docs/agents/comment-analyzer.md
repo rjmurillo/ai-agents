@@ -11,7 +11,7 @@ The `comment-analyzer` agent checks code comments against the code they describe
 
 ## When not to use it
 
-- You want the changes applied: use [`implementer`](implementer.md) or the [`pr-comment-responder`](../skills/pr-comment-responder.md) skill instead.
+- You want the changes applied: use [`implementer`](implementer.md) or the [pr](../skills/pr.md) skill instead.
 - You want a general review of code correctness: use [`code-reviewer`](code-reviewer.md) instead.
 - You want license headers or copyright notices reviewed: they are out of scope for this agent.
 
@@ -71,11 +71,11 @@ Status words:
 
 | Status | Meaning |
 | --- | --- |
-| `[COMPLETE]` | Findings produced. Hand off to the `pr-comment-responder` skill for a PR thread, or to `implementer` for direct edits. |
+| `[COMPLETE]` | Findings produced. Hand off to the `pr` skill for a PR thread, or to `implementer` for direct edits. |
 | `[BLOCKED]` | Intent cannot be determined without the author. It flags and routes to the author. |
 | `[NEEDS_DECOMPOSITION]` | More than 10 findings. It returns the top 10, ranked Update, then Remove, then Preserve. |
 
-When an orchestrator delegated the task, a `[COMPLETE]` response ends with a recommendation to run `pr-comment-responder` to confirm the final diff.
+When an orchestrator delegated the task, a `[COMPLETE]` response ends with a recommendation to run `pr` to confirm the final diff.
 
 A multi-step prompt:
 
@@ -99,7 +99,7 @@ Codex and Muse cannot limit an agent's tools, so the build leaves this agent out
 ## Related
 
 - [`implementer`](implementer.md): applies the proposed comment changes.
-- [`pr-comment-responder`](../skills/pr-comment-responder.md): applies changes when the findings come from a PR thread, and confirms the final diff after edits.
+- [pr](../skills/pr.md): applies changes when the findings come from a PR thread, and confirms the final diff after edits.
 - [`code-reviewer`](code-reviewer.md): reviews code correctness and conventions.
 - Source template: [`comment-analyzer.shared.md`](../../templates/agents/comment-analyzer.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

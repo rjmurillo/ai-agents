@@ -1,6 +1,6 @@
 {
-  "skill_path": ".claude/skills/pr-comment-responder/SKILL.md",
-  "reference_path": ".claude/skills/pr-comment-responder/references/rule-lossless-queue-reads.md",
+  "skill_path": ".claude/skills/pr/references/respond.md",
+  "reference_path": ".claude/skills/pr/references/rule-lossless-queue-reads.md",
   "rule_id": "lossless-queue-reads",
   "scenarios": [
     {

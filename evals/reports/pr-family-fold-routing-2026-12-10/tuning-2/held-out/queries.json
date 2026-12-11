@@ -1,0 +1,272 @@
+[
+ {
+  "id": "h2:pr-comment-responder-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Reviewers left 7 comments on PR 412 overnight. Go through each one, fix what is valid and reply to the rest.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "h2:pr-comment-responder-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "ugh, the copilot bot and two humans all commented on my PR. can you deal with every open thread and then tell me if I'm clear to merge?",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "h2:pr-comment-responder-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "There is an unresolved thread on src/auth/session.py asking why I swallow the timeout error. Answer it in the thread and push a change if they are right.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "h2:pr-comment-responder-4",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Dana requested changes on my pull request. Work through her notes and resolve the threads you have addressed.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "h2:pr-comment-responder-5",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Naming nitpicks came in on #873 for the parser module. Apply the suggestions that make sense and politely decline the one about renaming the public API.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "h2:pr-comment-responder-6",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Once every conversation on my PR has a reply, is anything still blocking it, like unresolved threads or a pending changes-requested review?",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "h2:pr-babysit-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Keep an eye on PR 5521 until checks go green, rerun any flaky jobs, and merge it when it is ready.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "h2:pr-babysit-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Sweep all our open pull requests, sort them into mergeable now versus stuck, and merge the safe ones.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "h2:pr-babysit-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "I'm heading out for lunch. Stay on my PR and fix any CI failures that pop up while I'm gone.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "h2:pr-babysit-4",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Lint failed again after my last push. Autofix it and re-push until the build passes.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "h2:pr-babysit-5",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Which of the dependabot and renovate PRs can just go in? Take care of them.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "h2:pr-babysit-6",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Set up a watcher on #9034 that pings me if a required check goes red or a new review lands.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "h2:maintainer-review-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "A first-time contributor opened PR 301 adding a retry wrapper. As the maintainer, should we take it? Draft the reply but do not post it.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "h2:maintainer-review-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Issue 1188 has been idle for two years and a newer issue covers the same ground. Should we close it as a duplicate? Write the closing note.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "h2:maintainer-review-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Two PRs, 640 and 655, fix the same bug. Decide which one wins and write the comment explaining why the other is replaced.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "h2:maintainer-review-4",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Is this external PR worth merging, or do we ask for changes? Give me a decision and a courteous comment I can paste.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "h2:maintainer-review-5",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Someone proposes a breaking rename in #77 and I lean toward no. Help me word a decline that stays kind.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "h2:maintainer-review-6",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Verdict on issue 2290 please: accept it, ask for a repro, or close. Comment text only.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "h2:reviewer-findings-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "The reviewer says my loop in cache.py has an off-by-one. Check whether that is actually true before I touch anything.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "h2:reviewer-findings-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "A bot flagged SQL injection in db/query.py line 88. Is the finding real, and is its suggested fix the right one?",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "h2:reviewer-findings-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "A comment claims the helper in utils is dead code and says to delete it. Verify that first.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "h2:reviewer-findings-4",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Someone says this test is flaky because of a race. Do not just apply their patch; confirm the diagnosis.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "h2:reviewer-findings-5",
+  "skill": "pr",
+  "kind": "close",
+  "query": "A teammate noted we leak a file handle in the uploader. Do you agree? Show me the evidence.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "h2:reviewer-findings-6",
+  "skill": "pr",
+  "kind": "close",
+  "query": "The feedback says to switch to a deprecated API for compatibility. That sounds wrong to me, so validate it.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "h2:takeover-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "The intern left feature/csv-export half done. Pick it up, finish the remaining work, and keep their commits so they get credit.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "h2:takeover-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "PR 733 from an outside contributor went quiet three weeks ago. Can you carry it over the line?",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "h2:takeover-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Another agent thread stalled midway through the migration script. Continue from where it stopped.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "h2:takeover-4",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Priya is on leave and her draft PR still needs tests and docs before release. Finish it under her authorship.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "h2:takeover-5",
+  "skill": "pr",
+  "kind": "close",
+  "query": "The author of that fork PR never answered the feedback. Adopt it and complete it ourselves.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "h2:takeover-6",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Tom moved teams. Inherit his branch and bring it to a merge-ready state.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "h2:modernize-1",
+  "skill": "pr",
+  "kind": "close",
+  "query": "This PR is four months old. Is it still relevant to main, and if so, bring it up to date?",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "h2:modernize-2",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Old PR 1204 touches a module that has been refactored since. Work out whether it still makes sense or should be dropped.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "h2:modernize-3",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Refresh my stale branch against current main, but first tell me whether the idea was already done another way.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "h2:modernize-4",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Dust off the PR from last spring about the logging config. Is it worth reviving?",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "h2:modernize-5",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Check whether PR 98 still fits our direction and rebase it if so. If the approach is outdated, say rework or close.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "h2:modernize-6",
+  "skill": "pr",
+  "kind": "close",
+  "query": "that old dependency bump PR is hundreds of commits behind. keep or kill?",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "h2:github-1",
+  "skill": "github",
+  "kind": "close",
+  "query": "Add the needs-triage label to issues 410 through 415 and assign them to me."
+ },
+ {
+  "id": "h2:review-1",
+  "skill": "review",
+  "kind": "close",
+  "query": "Before I push, run the merge gate on my changes: any functions too long or complex, and did I touch security-sensitive paths?"
+ },
+ {
+  "id": "h2:merge-resolver-1",
+  "skill": "merge-resolver",
+  "kind": "close",
+  "query": "My PR has conflicts with main in three files. Please resolve them using the history and intent of both sides."
+ }
+]

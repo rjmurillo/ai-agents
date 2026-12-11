@@ -160,7 +160,7 @@ path sits inside a quoted payload, so every Copilot run stopped.
   A caller cannot believe it narrowed a full gate run.
 - The stop is in the skill text. Step 0 proceeds only on exit 0 with an
   empty `blocking_unverifiable_command_tokens` list
-  (`src/claude/skills/pr-comment-responder/references/pr-review.md:133-135`). The config table
+  (`src/claude/skills/pr/references/pr-review.md:133-135`). The config table
   `verify_config_only_exits` summarizes it; the template governs
   (`src/claude/skills/pr/pr-review-config.yaml:103-109`).
 - So R1 has two strengths. Exit 2 is enforced by the gate. A blocking
@@ -300,7 +300,7 @@ is verified.**
   tree: containment refuses the config (exit 2; a git failure exits 3).
 - Step 0 cannot verify the gate it runs. Its resolvers try plugin-root
   variables before `$repo_root/.claude`
-  (`src/claude/skills/pr-comment-responder/references/pr-review.md:89-122`), so a root naming a
+  (`src/claude/skills/pr/references/pr-review.md:89-122`), so a root naming a
   sibling serves the gate and the skill text from that tree. On
   2026-11-02, from the main clone with `CLAUDE_PLUGIN_ROOT=<this work
   tree>/.claude` and the Step 0 command, this branch's gate compared its
@@ -337,7 +337,7 @@ is verified.**
 
 **Step 0 text (D11).** Exit 0 says tracked scripts match; an untracked
 in-tree script is skipped and an installed plugin install-trusted, not
-compared. Exit 3 names the cwd check and git failure (`src/claude/skills/pr-comment-responder/references/pr-review.md:135`), <!-- citation-freshness: ignore -- the commit hash on the next line names a commit, not the cited line -->
+compared. Exit 3 names the cwd check and git failure (`src/claude/skills/pr/references/pr-review.md:135`), <!-- citation-freshness: ignore -- the commit hash on the next line names a commit, not the cited line -->
 and the config table carries both. `0d89522f8` (2026-11-02) did IT4; log 3 the rest.
 
 ### Alternatives considered
@@ -463,7 +463,7 @@ Negative:
   human-approved. The Copilot copy gets `--harness copilot` at build time
   (`build/scripts/copilot_body_translation.py:392`). Other copies rely on
   the agent to fill `{harness}`
-  (`src/claude/skills/pr-comment-responder/references/pr-review.md:129`, guidance at `:133`).
+  (`src/claude/skills/pr/references/pr-review.md:129`, guidance at `:133`).
   The `claude_code` map has no unverifiable token, so the launcher exposure
   today is the Copilot map under a wrong `--harness claude_code`.
 - An agent that ignores a non-empty blocking list proceeds on exit 0, and

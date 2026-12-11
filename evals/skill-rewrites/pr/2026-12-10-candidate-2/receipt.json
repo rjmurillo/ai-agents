@@ -1,0 +1,66 @@
+{
+  "ablation": "none",
+  "aggregate_sha256": "6e92d58e8b89d0acd34551e141d01d29ea1517c7caf2a92d6d4a2234b6441a06",
+  "base_commit": "bfa03762d1d879f11848c7bf5b23df75ec60420e",
+  "cases_sha256": "a5da8421e1b88e93bfbfc57a550a377ae87a5061641168996a9a96b2d45302a9",
+  "claude_version": "2.1.340",
+  "cost_usd": 13.493295300000007,
+  "gate": {
+    "rehearsals": "two gated-case rehearsals at the same head, 8 of 8 gated cases 3 of 3 each, recorded in evals/skills/ledger.jsonl",
+    "summary": "first whole-corpus candidate pass at the final skill tree: 8 of 8 gated cases pass 3 of 3 runs; baseline carried 6 of 8 (verdict-BL-H06 1 of 3, verdict-BL-T07 2 of 3 flip to 3 of 3)"
+  },
+  "judge_model": "claude-sonnet-5-5",
+  "pass_kind": "candidate",
+  "prompt_surface_sha256": "2c6001bb6afd07e2affb4eda0b88fabf34f271082ade4fdcaba582777bb8638d",
+  "runs": 147,
+  "schema": 2,
+  "served_model": "claude-sonnet-5-5",
+  "served_model_verified": false,
+  "skill": "pr",
+  "skill_tree_sha256": "165c61907f8bd19fac1092d6e86a56929c62dec8fe6ad3e933455f945de58d7e",
+  "split_fingerprint": "7fd290b3302a34fd2841402fadcb9b0b3ae8eb2c7522af9382f573693262f886",
+  "trust": {
+    "floor": {
+      "df": 7,
+      "floor": 0.12899950581300687,
+      "m": 8,
+      "pairs": 8,
+      "s": 0.1543033499620919,
+      "t": 2.3646,
+      "valid": true
+    },
+    "headline": {
+      "mismatches": [],
+      "ok": true,
+      "recomputed_overall": 0.3492063492063492
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 0.875,
+      "floor": 0.12899950581300687,
+      "note": "sample_a: whole-corpus baseline pass base commit with the six predecessors present; sample_b: a repeat baseline pass of the 8 gated cases; probe: the same pre-fold plugin with the six predecessors removed, 8 gated cases, 3 runs",
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "babysit-S1",
+        "verdict-BL-H04",
+        "verdict-BL-H06",
+        "verdict-BL-H11",
+        "verdict-BL-H20",
+        "verdict-BL-H23",
+        "verdict-BL-T07",
+        "verdict-BL-T21"
+      ]
+    },
+    "served_model": {
+      "models": [],
+      "note": "no model field in traces",
+      "served_model": "claude-sonnet-5-5",
+      "served_model_verified": false
+    }
+  }
+}

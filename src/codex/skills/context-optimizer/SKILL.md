@@ -110,7 +110,7 @@ The first question is not "skill or passive context." It is: **does the model al
 
 - Knowledge in passive context (routing, classification)
 - Actions in skill (script execution, state changes)
-- Example: pr-comment-responder is routed from the always-on AGENTS.md skill table, and its scripts stay in the skill
+- Example: pr is routed from the always-on AGENTS.md skill table, and its scripts stay in the skill
 
 ## Why This Matters
 

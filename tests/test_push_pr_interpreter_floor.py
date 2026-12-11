@@ -74,7 +74,7 @@ FLOOR_MODULES = (
 #
 # `test_pr_merge_ready.py` is invoked with a bare `python3` by both
 # `.claude/skills/pr/pr-review-config.yaml` and
-# `.claude/skills/pr-babysit/references/pr-autofix.md`, so it runs on the host interpreter
+# `.claude/skills/pr/references/pr-autofix.md`, so it runs on the host interpreter
 # exactly as `new_pr.py` does, and a draft of PR #5481 shipped `from datetime import UTC`
 # into it.
 # The syntax gate

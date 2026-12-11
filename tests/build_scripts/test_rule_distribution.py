@@ -256,7 +256,7 @@ _FOLDED_RULES = {
     "code-quality": "build",
     "csharp": "build",
     "efficiency": "programming-advisor",
-    "lossless-queue-reads": "pr-comment-responder",
+    "lossless-queue-reads": "pr",
     "lsp-first": "using-serena-symbols",
     "powershell": "build",
     "push-lock": "push-pr",

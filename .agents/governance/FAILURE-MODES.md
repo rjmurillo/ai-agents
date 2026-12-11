@@ -155,7 +155,7 @@ Success is reported in prose instead of verified against an artifact. The agent 
 |----------|----------|----------|
 | Test pass | CI status check | Yes |
 | Coverage threshold | Coverage gate in CI | Yes |
-| Review comment response | `pr-comment-responder` skill emits reply per thread | Yes |
+| Review comment response | `pr` skill emits reply per thread | Yes |
 | Commit linkage | Pre-PR script asserts todo IDs map to commits | Yes |
 
 ---

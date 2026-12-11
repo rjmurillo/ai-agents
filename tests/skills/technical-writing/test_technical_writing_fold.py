@@ -22,7 +22,12 @@ import pytest
 import yaml
 
 from tests.require_support import require
-from tests.skills.fold_contract_support import frontmatter_description, read_text
+from tests.skills.fold_contract_support import (
+    frontmatter_description,
+    read_text,
+    verify_retired_skill_sources_absent,
+    verify_retired_skill_tree_absent,
+)
 
 # Any value a test checks.
 _Value = Any
@@ -122,17 +127,12 @@ def test_moved_files_ship_in_every_tree(root: Path, relative: str) -> None:
 @pytest.mark.parametrize("root", _RETIRED_ROOTS, ids=lambda p: str(p.relative_to(_ROOT)))
 @pytest.mark.parametrize("name", _RETIRED)
 def test_retired_skill_tree_is_absent(root: Path, name: str) -> None:
-    path = root / name
-    _verify(not path.exists() and not path.is_symlink(), f"{path.relative_to(_ROOT)} still exists")
+    verify_retired_skill_tree_absent(root, name)
 
 
 @pytest.mark.parametrize("name", _RETIRED)
-def test_retired_template_and_page_are_absent(name: str) -> None:
-    for path in (
-        _ROOT / "templates" / "skills" / f"{name}.SKILL.md.tmpl",
-        _ROOT / "docs" / "skills" / f"{name}.md",
-    ):
-        _verify(not path.exists(), f"{path.relative_to(_ROOT)} still exists")
+def test_retired_template_page_and_cases_are_absent(name: str) -> None:
+    verify_retired_skill_sources_absent(name)
 
 
 @pytest.mark.parametrize("name", _RETIRED)

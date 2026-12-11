@@ -38,13 +38,13 @@ and an optional check is failing or pending. `UNSTABLE` is mergeable.
 | Optional check in the advisory list | A workflow in `advisory_agent_workflows` | No, in any state, failed included | Read the result as review input |
 | Optional check, failed, not in the advisory list | Any other non-required check | No wait. Needs a recorded disposition | Fix it, or record why in the dispositions file the readiness gate reads |
 | Review bot, has not posted | Copilot, CodeRabbit, Cursor, Devin, and others | No | Never wait for it |
-| Review bot, posted threads or `CHANGES_REQUESTED` | Same | Threads count like any reviewer's | Work them with `pr-comment-responder` |
+| Review bot, posted threads or `CHANGES_REQUESTED` | Same | Threads count like any reviewer's | Work them with `pr` |
 
-The advisory list is `advisory_agent_workflows` in the pr-comment-responder skill's
+The advisory list is `advisory_agent_workflows` in the pr skill's
 `pr-review-config.yaml`. `test_pr_merge_ready.py` reads it from the trusted
 ref, never from the PR branch, so a PR cannot exempt its own check.
 
-The only bounded wait for bots is the 180-second settle in `pr-babysit`'s
+The only bounded wait for bots is the 180-second settle in `pr`'s
 `pr_wait.py`. It exists because bots often post 30 to 120 seconds after a
 push. After it, a bot that has not posted holds nothing.
 

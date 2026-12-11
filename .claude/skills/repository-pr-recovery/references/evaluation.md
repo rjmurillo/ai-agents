@@ -93,7 +93,7 @@ For merged PRs, the completion shortcut inspects the merged artifact instead.
 
 Independent factual and doctrine review found incorrect links and two routing mistakes.
 The links were corrected before promotion to templates.
-Finding handling now uses `pr-comment-responder`, respecting `pr-review`'s composition boundary.
+Finding handling now uses `pr`, respecting `pr-review`'s composition boundary.
 QA evidence routes through `ai-agents-validation-and-qa`.
 Settings are described as generated, rather than binplaced.
 Already-merged PRs now branch before executing open-PR completion criteria.

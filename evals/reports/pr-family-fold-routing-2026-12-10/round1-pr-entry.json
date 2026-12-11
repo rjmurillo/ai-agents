@@ -1,0 +1,57 @@
+{
+ "round": 1,
+ "arm": "after",
+ "skill": "pr",
+ "entry": {
+  "frontmatter": "name: pr\nversion: 1.0.0\ndescription: \"Work a pull request: answer review comments (/pr-review 1234), check a reviewer's claim, watch CI until merge, pr-autofix, take over someone's PR, modernize an old PR, maintainer merge/close verdict.\"\nlicense: Apache-2.0\nargument-hint: '<PR number or URL> [respond | babysit | pr-autofix | takeover | modernize | maintainer decision --parallel --cleanup --dry-run]'\nuser-invocable: true\nmetadata:\n  source_pattern: t3dotgg/tstack babysit-pr and takeover (MIT)\n  capability:\n    kind: orchestrator\n    owns: [review-conversation, review-thread-closure]\n    depends-on:\n      - untrusted-content-handling\n    status: active\n  routing:\n    role: front-door\n    invoker: autoplan\n    trigger: autoplan routes a request about one or more pull requests to pr, which picks the respond, babysit, pr-autofix, takeover, modernize, or maintainer decision procedure; reviewer findings run inside respond\n    user-facing: true\n    intents:\n      - respond to pr comments\n      - address the review feedback\n      - address this review comment\n      - babysit this pr\n      - watch this pr\n      - wait for checks\n      - wait for ci\n      - pr-autofix\n      - autofix this pr\n      - monitor open prs\n      - auto-merge ready prs\n      - address pr feedback\n      - take over this PR\n      - take over this branch\n      - take over this thread\n      - take over an agent thread\n      - finish someone else's PR\n      - modernize this pr\n      - maintainer decision",
+  "description": "Work a pull request: answer review comments (/pr-review 1234), check a reviewer's claim, watch CI until merge, pr-autofix, take over someone's PR, modernize an old PR, maintainer merge/close verdict.",
+  "other": {
+   "name": "pr",
+   "version": "1.0.0",
+   "license": "Apache-2.0",
+   "argument-hint": "<PR number or URL> [respond | babysit | pr-autofix | takeover | modernize | maintainer decision --parallel --cleanup --dry-run]",
+   "user-invocable": true,
+   "metadata": {
+    "source_pattern": "t3dotgg/tstack babysit-pr and takeover (MIT)",
+    "capability": {
+     "kind": "orchestrator",
+     "owns": [
+      "review-conversation",
+      "review-thread-closure"
+     ],
+     "depends-on": [
+      "untrusted-content-handling"
+     ],
+     "status": "active"
+    },
+    "routing": {
+     "role": "front-door",
+     "invoker": "autoplan",
+     "trigger": "autoplan routes a request about one or more pull requests to pr, which picks the respond, babysit, pr-autofix, takeover, modernize, or maintainer decision procedure; reviewer findings run inside respond",
+     "user-facing": true,
+     "intents": [
+      "respond to pr comments",
+      "address the review feedback",
+      "address this review comment",
+      "babysit this pr",
+      "watch this pr",
+      "wait for checks",
+      "wait for ci",
+      "pr-autofix",
+      "autofix this pr",
+      "monitor open prs",
+      "auto-merge ready prs",
+      "address pr feedback",
+      "take over this PR",
+      "take over this branch",
+      "take over this thread",
+      "take over an agent thread",
+      "finish someone else's PR",
+      "modernize this pr",
+      "maintainer decision"
+     ]
+    }
+   }
+  }
+ }
+}

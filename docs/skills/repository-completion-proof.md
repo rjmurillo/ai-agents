@@ -56,8 +56,8 @@ This skill ships only in a checkout of `rjmurillo/ai-agents`. It is not part of 
 
 - [`repository-pr-recovery`](repository-pr-recovery.md): attributes a blocked PR or missing check.
 - [`repository-consumer-proof`](repository-consumer-proof.md): proves consumer behavior and releases.
-- [`pr-comment-responder`](pr-comment-responder.md): config resolution, the settling contract, and reconciling each review thread.
-- [`reviewer-findings`](reviewer-findings.md): verifies findings before changes.
+- [pr](pr.md): config resolution, the settling contract, and reconciling each review thread.
+- [pr](pr.md) (reviewer findings): verifies findings before changes.
 - [`ship`](ship.md): authorized shipping handoff.
 - Source: [`SKILL.md`](../../.claude/skills/repository-completion-proof/SKILL.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

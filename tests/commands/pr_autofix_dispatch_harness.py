@@ -28,8 +28,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DISPATCH_DOCS = (
-    ".claude/skills/pr-babysit/references/pr-autofix.md",
-    "src/copilot-cli/skills/pr-babysit/references/pr-autofix.md",
+    ".claude/skills/pr/references/pr-autofix.md",
+    "src/copilot-cli/skills/pr/references/pr-autofix.md",
 )
 _START = "# tier-dispatch:start"
 _END = "# tier-dispatch:end"

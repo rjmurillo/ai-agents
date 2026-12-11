@@ -82,7 +82,7 @@ Ten agents are removed. Nine of them had 0 or 1 invocations in the 60 days to 20
 - `milestone-planner`: use the [`plan`](../skills/plan.md) skill to break an epic into milestones.
 - `task-decomposer`: use the [`plan`](../skills/plan.md) skill to split a milestone or PRD into atomic tasks.
 - `explainer`: use the [`technical-writing`](../skills/technical-writing.md) skill for explainers and documentation, or the [`spec`](../skills/spec.md) skill for a PRD or spec.
-- `issue-feature-review`: use the [`maintainer-review`](../skills/maintainer-review.md) skill on the issue.
+- `issue-feature-review`: use the [pr maintainer decision](../skills/pr.md) skill on the issue.
 - `negotiation`: moved out of this repository to the `ubuntu-machine-config` repository, where it installs as a personal agent for Claude Code and Copilot CLI. No agent here replaces it.
 
 ## Related
