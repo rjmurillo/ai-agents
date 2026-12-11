@@ -301,6 +301,263 @@ def test_three_trees_with_first_passes_hand_the_decision_to_the_owner(
     assert code == 1 and "the owner decides" in out
 
 
+def _entry(root: Path, directory: str = "pass-1-candidate", **over: Any) -> dict[str, Any]:
+    receipt = json.loads((root / EVID / directory / "receipt.json").read_text("utf-8"))
+    return {
+        "tree_key": receipt["skill_tree_sha256"],
+        "date": "2026-12-11",
+        "decision_id": "D6",
+        "reason": "Approve the round 4 tree.",
+        "pass": directory,
+        **over,
+    }
+
+
+def _decide(root: Path, *entries: dict[str, Any]) -> None:
+    """Commit an owner-decision record, by default one that approves the head tree's pass."""
+    write(root, f"{EVID}/owner-decision.json", json.dumps({"decisions": entries or [_entry(root)]}))
+    commit(root, "record the owner decision")
+
+
+def _old_entry() -> dict[str, Any]:
+    return {
+        "tree_key": "4" * 64,
+        "date": "2026-11-01",
+        "decision_id": "D1",
+        "reason": "An earlier approval.",
+        "pass": "old-1-candidate",
+    }
+
+
+def _capped(root: Path) -> None:
+    driver_change(root)
+    commit_evidence(root)
+    _extra_pass(root, "pass-2-other", skill_tree_sha256="1" * 64)
+    _extra_pass(root, "pass-3-other", skill_tree_sha256="2" * 64)
+
+
+def test_an_owner_decision_for_the_head_tree_clears_the_cap(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _capped(repo)
+    _decide(repo)
+    code, out = run(repo, capsys)
+    assert code == 0, out
+
+
+def test_an_owner_decision_still_meets_the_floor_and_baseline_checks(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    commit_evidence(repo, after={"S1": "FFF"})
+    _extra_pass(repo, "pass-2-other", skill_tree_sha256="1" * 64)
+    _extra_pass(repo, "pass-3-other", skill_tree_sha256="2" * 64)
+    _decide(repo)
+    code, out = run(repo, capsys)
+    assert code == 1 and "flip pass to fail: S1" in out and "the owner decides" not in out
+
+
+def test_an_owner_decision_for_another_tree_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _capped(repo)
+    _decide(repo, _entry(repo, tree_key="3" * 64))
+    code, out = run(repo, capsys)
+    assert code == 1 and "not the head tree" in out and "the owner decides" in out
+
+
+def test_an_owner_decision_naming_another_pass_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _capped(repo)
+    _decide(repo, _entry(repo, **{"pass": "pass-2-other"}))
+    code, out = run(repo, capsys)
+    assert code == 1 and "first whole-corpus pass is 'pass-1-candidate'" in out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not json",
+        "[]",
+        '{"decisions": {}}',
+        '{"decisions": [1]}',
+        '{"decisions": [], "extra": 1}',
+        '{"decisions": [{"tree_key": "x"}]}',
+    ],
+)
+def test_a_malformed_owner_decision_fails_closed(
+    repo: Path, capsys: pytest.CaptureFixture[str], text: str
+) -> None:
+    _capped(repo)
+    write(repo, f"{EVID}/owner-decision.json", text)
+    commit(repo, "malformed record")
+    code, out = run(repo, capsys)
+    assert code == 1 and "owner-decision.json" in out and "the owner decides" in out
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"date": "2026-13-40"},
+        {"date": "12/11/2026"},
+        {"reason": " "},
+        {"decision_id": 6},
+        {"decision_id": "D6\nFAIL forged"},
+        {"reason": "one\ntwo"},
+        {"reason": "x" * 501},
+        {"tree_key": "A" * 64},
+        {"unknown": "field"},
+    ],
+)
+def test_an_owner_decision_with_a_bad_field_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str], over: dict[str, Any]
+) -> None:
+    _capped(repo)
+    _decide(repo, _entry(repo, **over))
+    code, out = run(repo, capsys)
+    assert code == 1 and "owner-decision.json" in out
+
+
+def test_a_fourth_tree_cannot_reuse_the_approval(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _capped(repo)
+    _extra_pass(repo, "pass-4-other", skill_tree_sha256="3" * 64)
+    _decide(repo)
+    code, out = run(repo, capsys)
+    assert code == 1 and "a decision covers exactly 3" in out and "the owner decides" in out
+
+
+def test_two_decisions_for_the_head_tree_fail(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _capped(repo)
+    _decide(repo, _entry(repo), _entry(repo, decision_id="D7"))
+    code, out = run(repo, capsys)
+    assert code == 1 and "holds 2 decisions for the head tree" in out
+
+
+def test_a_decision_without_a_whole_corpus_head_pass_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    git_ = skills_mod.Git(repo)
+    base, partial = aggregate(), aggregate({"S1": "FFF"}, skilloptPartial=True)
+    write_pass(repo, "pass-0-baseline", base, pass_receipt(repo, git_, "main", base, "baseline"))
+    write_pass(
+        repo, "pass-1-partial", partial, pass_receipt(repo, git_, "HEAD", partial, "candidate")
+    )
+    commit(repo, "baseline and a partial pass")
+    _extra_pass(repo, "pass-2-other", skill_tree_sha256="1" * 64)
+    _extra_pass(repo, "pass-3-other", skill_tree_sha256="2" * 64)
+    _extra_pass(repo, "pass-4-other", skill_tree_sha256="3" * 64)
+    _decide(repo, _entry(repo, "pass-1-partial"))
+    code, out = run(repo, capsys)
+    assert code == 1 and "first whole-corpus pass is None" in out
+
+
+def test_a_duplicate_key_in_the_record_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _capped(repo)
+    entry = json.dumps(_entry(repo))
+    text = '{"decisions": [' + entry[:-1] + ', "reason": "other"}]}'
+    write(repo, f"{EVID}/owner-decision.json", text)
+    commit(repo, "duplicate key")
+    code, out = run(repo, capsys)
+    assert code == 1 and "repeats a key" in out and "the owner decides" in out
+
+
+def test_a_changed_merge_base_decision_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = {**_old_entry(), "reason": "Original."}
+    on_main(repo, {f"{EVID}/owner-decision.json": json.dumps({"decisions": [old]})}, "merged")
+    _capped(repo)
+    _decide(repo, {**old, "reason": "Rewritten."}, _entry(repo))
+    code, out = run(repo, capsys)
+    assert code == 1 and "an entry at the merge base changed" in out
+
+
+def test_a_malformed_merge_base_record_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    on_main(repo, {f"{EVID}/owner-decision.json": "not json"}, "merged")
+    _capped(repo)
+    _decide(repo)
+    code, out = run(repo, capsys)
+    assert code == 1 and "at the merge base is not readable JSON" in out
+
+
+def test_an_appended_decision_is_judged_beside_a_merged_one(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old = _old_entry()
+    on_main(repo, {f"{EVID}/owner-decision.json": json.dumps({"decisions": [old]})}, "merged")
+    _capped(repo)
+    _decide(repo, old, _entry(repo))
+    code, out = run(repo, capsys)
+    assert code == 0, out
+
+
+def test_an_owner_decision_without_the_cap_is_a_finding(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    commit_evidence(repo)
+    _decide(repo)
+    code, out = run(repo, capsys)
+    assert code == 1 and "there is no cap to decide" in out
+
+
+def test_three_trees_without_an_owner_decision_still_fail(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _capped(repo)
+    code, out = run(repo, capsys)
+    assert code == 1 and "the owner decides" in out
+
+
+def test_an_owner_decision_record_cannot_be_deleted(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _capped(repo)
+    _decide(repo)
+    on_main(
+        repo,
+        {f"{EVID}/owner-decision.json": (repo / EVID / "owner-decision.json").read_text("utf-8")},
+        "merged",
+    )
+    (repo / EVID / "owner-decision.json").unlink()
+    commit(repo, "drop the record")
+    code, out = run(repo, capsys)
+    assert code == 1 and "append-only" in out
+
+
+def test_a_merged_owner_decision_is_history_and_is_not_judged_again(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    driver_change(repo)
+    commit_evidence(repo)
+    _decide(repo)
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "merge", "feature")
+    git(repo, "checkout", "-q", "-B", "next")
+    write(repo, SKILL, skill_md("driver", body="\n".join(MOVED) + "\nmore"))
+    commit(repo, "edit the skill again")
+    git_ = skills_mod.Git(repo)
+    for name, ref, kind in (
+        ("next-0-baseline", "main", "baseline"),
+        ("next-1-candidate", "HEAD", "candidate"),
+    ):
+        agg = aggregate(None, 8)
+        write_pass(repo, name, agg, pass_receipt(repo, git_, ref, agg, kind))
+    commit(repo, "fresh evidence")
+    code, out = run(repo, capsys)
+    assert code == 0, out
+
+
 def test_editing_a_receipt_after_it_was_committed_fails(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

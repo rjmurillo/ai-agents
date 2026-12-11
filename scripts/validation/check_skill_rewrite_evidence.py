@@ -93,6 +93,7 @@ from skill_rewrite_agent_rows import read_agent, rows_digest
 from skill_rewrite_cases import CaseTree, corpus_sha256, load_cases, split_fingerprint
 from skill_rewrite_context import Context
 from skill_rewrite_expected import agent_expected, lacks_case_tree, run_subject, surface_reasons
+from skill_rewrite_owner_decision import OWNER_DECISION_FILE, new_decisions, parse_decisions
 from skill_rewrite_receipt import MIN_GATED, Expected, verify_passes
 from skill_rewrite_skills import (
     MOVE_MIN_LINES,
@@ -215,6 +216,46 @@ def _load_passes(ctx: Context, results_dir: str) -> tuple[list[history.Pass], li
     return sorted(found, key=lambda p: p.name), problems
 
 
+def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build an object and refuse a repeated key, so the diff and the gate read one value."""
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise ValueError("an object repeats a key")
+    return dict(pairs)
+
+
+def _owner_decisions(ctx: Context, results_dir: str) -> tuple[list[dict[str, str]], list[str]]:
+    """The owner-decision entries this branch adds, and the findings of the record file.
+
+    The file is append-only: entries at the merge base are history, kept unchanged at head.
+    A record that vanishes at head, or is not readable JSON of the fixed shape, is a finding.
+    """
+    path = f"{results_dir}{OWNER_DECISION_FILE}"
+    at_base = path in ctx.git.files(ctx.merge_base, path)
+    if path not in ctx.git.files(ctx.head, path):
+        return [], [f"{path} was deleted: the record is append-only"] if at_base else []
+    try:
+        doc = json.loads(ctx.git.blob(ctx.head, path), object_pairs_hook=_unique_pairs)
+    except (ValueError, UnicodeDecodeError) as exc:
+        return [], [f"{path} is not readable JSON: {exc}"]
+    head_entries, problems = parse_decisions(doc)
+    if problems:
+        return [], [f"{path}: {p}" for p in problems]
+    base_entries: list[dict[str, str]] = []
+    if at_base:
+        try:
+            base_doc = json.loads(
+                ctx.git.blob(ctx.merge_base, path), object_pairs_hook=_unique_pairs
+            )
+        except (ValueError, UnicodeDecodeError) as exc:
+            return [], [f"{path} at the merge base is not readable JSON: {exc}"]
+        base_entries, base_problems = parse_decisions(base_doc)
+        if base_problems:
+            return [], [f"{path} at the merge base: {p}" for p in base_problems]
+    added, order_problems = new_decisions(head_entries, base_entries)
+    return added, [f"{path}: {p}" for p in order_problems]
+
+
 def _skill_expected(ctx: Context, name: str, head: SkillSide, tree: CaseTree) -> Expected:
     skill_dir = str(head.skill_md_path).rsplit("/", 1)[0]
     return Expected(
@@ -253,11 +294,17 @@ def verify_skill(ctx: Context, name: str, head: SkillSide) -> list[str]:
     results_dir = f"{ctx.subject.evidence_root}/{name}/"
     passes, load_problems = _load_passes(ctx, results_dir)
     problems += load_problems
+    decisions: list[dict[str, str]] = []
     if not agent:
-        problems += history.aggregate_history(ctx, results_dir)
+        decisions, decision_problems = _owner_decisions(ctx, results_dir)
+        problems += decision_problems + history.aggregate_history(ctx, results_dir)
     expected = agent_expected(ctx, name, tree) if agent else _skill_expected(ctx, name, head, tree)
     problems += verify_passes(
-        passes, expected, lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref), report=_log
+        passes,
+        expected,
+        lambda sha: ctx.git.is_ancestor(sha, ctx.base_ref),
+        report=_log,
+        owner_decisions=decisions,
     )
     return problems
 
