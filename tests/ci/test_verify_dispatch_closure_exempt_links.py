@@ -473,7 +473,12 @@ def test_the_live_closure_stays_clear_of_every_exempt_install_tree() -> None:
     overlap = sorted(
         (tree, path) for tree in trees for path in reach if within(path, tree) or within(tree, path)
     )
-    assert overlap == []
+    retired = [path for path in roots if "pr-comment-responder" in Path(path).parts]
+    missing = {
+        "src/claude/skills/pr/pr-review-config.yaml",
+        "src/claude/skills/pr/scripts/cluster_threads.py",
+    }.difference(roots)
+    assert (overlap, retired, missing) == ([], [], set())
 
 
 def test_a_real_file_in_an_exempt_tree_is_never_exempt(skill_trees: tuple[Path, Path]) -> None:

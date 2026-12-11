@@ -15,7 +15,7 @@ Step 4 of `pr-review.md` sends it after its Step 0 preflight. When the line is
 absent, run the preflight once before Phase -1 and use its verdict. The command
 below assumes a POSIX shell and `python3`. On Windows, or a host with only
 `python.exe` or the `py` launcher, run the `check_transport` entry of the
-Copilot map in the skill's `pr-review-config.yaml` instead: it resolves the
+Copilot map in `skills/pr/pr-review-config.yaml` instead. It resolves the
 interpreter and the plugin root.
 
 ```bash

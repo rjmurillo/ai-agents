@@ -151,15 +151,31 @@ After a failure, the skill does not re-run the gate for a different answer. It f
 
 #### Where the files moved
 
-The fold moved two files from the retired `pr-review` skill into this skill. Update any script, doc, or install step that names the old path.
+The fold retired the `pr-review` skill. Its config now lives in the `pr` skill, and its other files moved into this skill. Update any script, doc, or install step that names the old path.
 
 | Old path | New path |
 | --- | --- |
+<<<<<<<< HEAD:docs/skills/pr.md
 | `src/claude/skills/pr-review/pr-review-config.yaml` | `src/claude/skills/pr/pr-review-config.yaml` |
 | `src/claude/skills/pr-review/references/trust-boundary.md` | `src/claude/skills/pr/references/trust-boundary.md` |
 | `src/claude/skills/pr-review/SKILL.md` | [`references/pr-review.md`](../../src/claude/skills/pr/references/pr-review.md) |
+|||||||| 20bc3a8eb6:docs/skills/pr-comment-responder.md
+| `src/claude/skills/pr-review/pr-review-config.yaml` | `src/claude/skills/pr-comment-responder/pr-review-config.yaml` |
+| `src/claude/skills/pr-review/references/trust-boundary.md` | `src/claude/skills/pr-comment-responder/references/trust-boundary.md` |
+| `src/claude/skills/pr-review/SKILL.md` | [`references/pr-review.md`](../../src/claude/skills/pr-comment-responder/references/pr-review.md) |
+========
+| `src/claude/skills/pr-review/pr-review-config.yaml` | `src/claude/skills/pr/pr-review-config.yaml` |
+| `src/claude/skills/pr-review/references/trust-boundary.md` | `src/claude/skills/pr-comment-responder/references/trust-boundary.md` |
+| `src/claude/skills/pr-review/SKILL.md` | [`references/pr-review.md`](../../src/claude/skills/pr-comment-responder/references/pr-review.md) |
+>>>>>>>> origin/main:docs/skills/pr-comment-responder.md
 
+<<<<<<<< HEAD:docs/skills/pr.md
 The config keeps its file name. `run_completion_gate.py` now looks for it under `skills/pr/`, and the plugin-root install-trust check keys on that path.
+|||||||| 20bc3a8eb6:docs/skills/pr-comment-responder.md
+The config keeps its file name. `run_completion_gate.py` now looks for it under `skills/pr-comment-responder/`, and the plugin-root install-trust check keys on that path.
+========
+The config keeps its file name. `run_completion_gate.py` defaults to `skills/pr/pr-review-config.yaml`. The plugin-root resolver uses the same relative path.
+>>>>>>>> origin/main:docs/skills/pr-comment-responder.md
 
 #### Trust boundary
 
@@ -202,9 +218,17 @@ A PR is ready only when it has no conflict, every required check passes, every c
 Run these from the root of a checkout of this repository:
 
 ```bash
+<<<<<<<< HEAD:docs/skills/pr.md
 uv run python .claude/skills/pr/scripts/cluster_threads.py --help
 uv run python .claude/skills/pr/scripts/check_publication.py --help
 uv run python .claude/skills/pr/scripts/pr_wait.py --help
+|||||||| 20bc3a8eb6:docs/skills/pr-comment-responder.md
+uv run python .claude/skills/pr-comment-responder/scripts/cluster_threads.py --help
+uv run python .claude/skills/pr-comment-responder/scripts/check_publication.py --help
+========
+uv run python .claude/skills/pr/scripts/cluster_threads.py --help
+uv run python .claude/skills/pr-comment-responder/scripts/check_publication.py --help
+>>>>>>>> origin/main:docs/skills/pr-comment-responder.md
 ```
 
 | Script | Purpose | Flags | Exit codes |

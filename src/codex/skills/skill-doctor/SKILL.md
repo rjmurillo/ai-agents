@@ -2,7 +2,7 @@
 name: "skill-doctor"
 version: 1.0.0
 license: MIT
-description: "Score skill usage; draft evidence-based edits. Use for `diagnose skill usage` or `check ADR drift`. Do NOT use for mining (use skill-bootstrap)."
+description: "Score skill usage; draft edits. Use for `diagnose skill usage` or `check ADR drift`. Do NOT use for mining (use skill-bootstrap)."
 user-invocable: true
 metadata:
   routing:

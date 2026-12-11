@@ -1,7 +1,7 @@
 ---
 name: security-scan
 version: 2.0.0
-description: "Detect CWE-78 command injection patterns in Python, PowerShell, Bash, C# before PR. Use for \"scan for command injection\". Do NOT use for threat review (use security-review)."
+description: "Detect CWE-78 command injection in Python, PowerShell, Bash, C#. Use for \"scan for command injection\". Do NOT use for threat review (use security-review)."
 license: Apache-2.0
 metadata:
   routing:

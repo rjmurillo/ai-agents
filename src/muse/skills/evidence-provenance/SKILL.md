@@ -1,7 +1,7 @@
 ---
 name: evidence-provenance
 version: 1.0.0
-description: "Decide if evidence is independent, a check ran, or code is upstream, vendored, or local. Use for `closed loop` or `who owns this file`. Do NOT use to pick a validator (use test)."
+description: "Is evidence independent, did a check run, is code upstream, vendored, or local? Use for `closed loop` or `who owns this file`."
 license: Apache-2.0
 metadata:
   capability:
