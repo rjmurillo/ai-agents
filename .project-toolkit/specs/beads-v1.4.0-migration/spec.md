@@ -117,3 +117,67 @@ Local stores: `mv` the migrated `.beads` aside, `cp -a` the backup back, restore
 - No migration before that store's backup and restore proof exist.
 - No Beads issues are created or closed.
 - Abort if a store has no restorable backup, or a store is not fleet-owned.
+
+## Results (2026-12-11 UTC)
+
+No abort condition fired. No Beads issue was created or closed. No store was deleted or cleared.
+
+### Corrections to the brief's fleet facts
+
+- The pilot runs bd **1.3.2**, not 1.3.4.
+- The pilot store is not `/data/workspace`. It is the Dolt data directory `/data/dolt` with 9 databases. `/data/workspace` holds only the root workspace configuration for the `pilot` database.
+
+### Versions per store
+
+| Store | Before | After | Schema |
+|---|---|---|---|
+| newtower pilot, 9 databases | bd 1.3.2, Dolt 2.6.0 | bd 1.4.0, Dolt 2.6.0 | 8 pending migrations applied per database, now v74. `bd doctor`: 0 errors per database |
+| richard-work `ai-agents2/.beads` | bd 1.3.0, embedded | bd 1.4.0, embedded | Migrated, now v74 |
+| hermes `moq.analyzers/.beads` | bd 0.52.0 (cannot open it) | bd 1.4.0 binary. Store unchanged | **Deferred**, see below |
+
+### Backups
+
+| Store | Location | Check |
+|---|---|---|
+| Pilot | newtower `/mnt/cache/backups/beads-v140-20261210/appdata-beads/` with `appdata-beads.sha256` (85,188 files) | Manifest passes. `diff -rq` against the stopped source: `dolt/`, `workspace/`, `repos/` identical. Apparent sizes equal |
+| richard-work | `~/backups/beads-v140-20261210/ai-agents2-beads/` and `bd-1.3.0`, with `manifest.sha256` | Manifest passes, `diff -rq` identical |
+| hermes | `~/backups/beads-v140-20261210/moq-beads/` and `bd-0.52.0`, with `manifest.sha256` | Manifest passes, `diff -rq` identical |
+
+The old pilot image `beads-router:b322a6349835-pr249` and the stopped container `beads-pilot-bd132` remain on newtower for rollback.
+
+### Restore proof
+
+- Pilot: the backup, copied to `rehearsal/` and opened by the old image in a container with no network, matched the final baseline in all 9 databases (count, sorted ID set, and id, title, status, priority, type, created_at per issue). The same copy then migrated with bd 1.4.0, started healthy on the new image, answered `/healthz` with 200, and matched the baseline again, plus 9 of 9 sampled `bd show` records.
+- richard-work: the backup copy read by bd 1.3.0 matched the baseline (17 of 17). bd 1.4.0 then migrated the copy, and it matched again. The original stayed byte-identical during the rehearsal.
+
+### Pilot downtime
+
+Stopped 04:52:55Z, healthy on bd 1.4.0 at 04:56:30Z: 3 minutes 35 seconds.
+
+### Smoke tests after migration
+
+- `bd list` per database against the live pilot, compared with the final baseline:
+
+  | Database | Before | After | ID set |
+  |---|---|---|---|
+  | `pilot` | 162 | 162 | same |
+  | `bd_rjmurillo__ai_agents` | 2910 | 2910 | same |
+  | `bd_rjmurillo__ubuntu_machine_config` | 5 | 5 | same |
+  | `bd_m2cap_17b50db808__repo01` to `repo06` | 0 | 0 | same |
+
+- `bd show` on 9 sample IDs (`pilot-0l0`, `pilot-dsk`, `pilot-zvp`, `AIAGENTS-1792966016290-1-97c7952a`, `AIAGENTS-1792968357522-1456-71f9649d`, `AIAGENTS-i2t`, `UBUNTUMACHINECONFIG-059`, `UBUNTUMACHINECONFIG-8hn`, `UBUNTUMACHINECONFIG-r9v`): id, title, status, priority, type, description, assignee, created_at, and closed_at equal the pre-migration values.
+- Gateway `beads` upstream: the `beads-mcp` container's own tool handler, with its own credential, returned live `beads_list` results for the pilot, `rjmurillo/ai-agents`, and `rjmurillo/ubuntu-machine-config`, and `beads_show pilot-zvp`. This path skips only the gateway's Cloudflare Access check. A call through the MCP gateway from this session was not possible: the session's gateway connection needs OAuth, and the local beads MCP could not read its token from a locked 1Password.
+- Relay: all 3 event watches (root and both repositories) returned to `streaming` by 04:57:59Z on bd 1.4.0's `events:watch`.
+- hermes services `beads-hermes-consumer`, `beads-escalation`, `beads-hermes-wake`: active, no errors logged after the cutover.
+- richard-work: 17 of 17 issues match after migration. `bd show aa-76g` and `bd show aa-y4u` read.
+
+### Deferred
+
+- **hermes `moq.analyzers/.beads`**. Created 2026-02-16 by bd 0.52.0. Upstream classifies it as a historical Dolt layout (`.beads/dolt/` with no metadata). `bd migrate schema` refuses it. The upstream path is an export with a working historical binary and an import into a new project (upgrading guide, "Historical Dolt server mode"). The installed 0.52.0 binary was built without CGO and cannot open the store. A read of a copy with Dolt 2.6.0 found 0 issues, 0 dependencies, 0 comments, and 2 Dolt commits (init and auto-migrate). There is no data to carry forward. The store stays unchanged, with its backup. Making a new store there is outside this brief.
+- **richard-game**: not inventoried. SSH refused the available keys.
+- **Muse VM**: not inventoried. SSH port 22 refused the connection.
+
+### Left in place
+
+- Stopped scratch containers on newtower: `beads-rehearsal-bd132`, `beads-rehearsal-migrate`, `beads-rehearsal-bd140`, `beads-migrate`. The migrated rehearsal copy is at `/mnt/cache/backups/beads-v140-20261210/rehearsal/`.
+- Baselines and comparison inputs: `baseline-pre/`, `baseline-final/`, `restore-proof/`, `rehearsal-post/`, `post/`, and `migrate-original.log` under the pilot backup directory.
