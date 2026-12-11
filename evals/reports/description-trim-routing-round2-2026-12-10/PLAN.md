@@ -51,7 +51,7 @@ Pool all scored pairs across the four cells. For each changed skill, `N` is the 
 - Every row gates, including the `heldout-r2` pool, which is also printed as its own column. This is stricter than the 2026-12-09 plan, which left `heldout-final` report-only.
 - A failing skill reverts to its before text. No second rewording in this PR.
 
-`per_skill_gate.py` in this directory derives from the main copy at `608ad5b40`, keeps its exit code 1 on any failure, and applies the gate rules above.
+`per_skill_gate.py` in this directory loads and pairs rows through the 2026-12-09 script on main (`608ad5b40`), applies the gate rules above, and exits 1 on any failure.
 
 ## Out of scope
 

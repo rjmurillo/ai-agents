@@ -1,94 +1,69 @@
 #!/usr/bin/env python3
-"""Apply the PLAN.md per-skill pass rule to the four final result files.
+"""Apply the round 2 PLAN.md per-skill pass rule to the four result files.
 
 Usage: python3 per_skill_gate.py <report-dir>
 
-Pools scored (before, after) pairs across the four cells. For each changed
-skill: N = scored pairs targeting it, k = N // 12.
-  own gate:       after correct >= before correct - k
-  intrusion gate: after routes into the skill from other queries <= before + k
-  unscored:       N == 0 fails
-Every row gates, including the fresh `heldout-r2` pool. The `heldout-r2` split is also printed.
+Loading and pairing come from the 2026-12-09 gate script. This script differs in
+one rule: every row gates, including the fresh `heldout-r2` pool, whose split is
+printed beside the gate columns. For each changed skill, N is the count of scored
+pairs aimed at it and k = N // 12.
 
 Exit codes: 0 when every changed skill passes, 1 when any fails.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 from pathlib import Path
+from types import ModuleType
 from typing import TypeAlias
 
 JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
 Row = dict[str, JsonValue]
 Pair = tuple[Row, Row]
 
-CELLS = (
-    "default-claude-sonnet-5-5",
-    "default-claude-opus-5-5",
-    "lifted-claude-sonnet-5-5",
-    "lifted-claude-opus-5-5",
-)
+_PRIOR = Path(__file__).resolve().parent.parent / "description-trim-routing-2026-12-09"
 
 
-def load(path: Path) -> dict[tuple[str, str], Row]:
-    rows: dict[tuple[str, str], Row] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        row = json.loads(line)
-        key = (row["arm"], row["id"])
-        if key in rows and rows[key]["outcome"] != "error" and row["outcome"] == "error":
-            continue
-        rows[key] = row
-    return rows
+def _load_prior() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("prior_gate", _PRIOR / "per_skill_gate.py")
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {_PRIOR}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def scored_pairs(rows: dict[tuple[str, str], Row]) -> tuple[list[Pair], int]:
-    """Pair the before and after rows of every query in one cell.
-
-    Args:
-        rows: The deduplicated rows of one result file, keyed by arm and query id.
-
-    Returns:
-        The pairs with a non-error row in both arms, and the count of queries dropped.
-    """
-    ids = {key[1] for key in rows}
-    both = [
-        (rows["before", qid], rows["after", qid])
-        for qid in ids
-        if ("before", qid) in rows and ("after", qid) in rows
-    ]
-    pairs = [(b, a) for b, a in both if "error" not in {str(b["outcome"]), str(a["outcome"])}]
-    return pairs, len(ids) - len(pairs)
+prior = _load_prior()
 
 
-def gate_row(skill: str, pairs: list[Pair]) -> tuple[str, bool]:
-    """Apply the own and intrusion gates to one changed skill.
-
-    Args:
-        skill: The changed skill name.
-        pairs: Every scored pair pooled across the four cells.
-
-    Returns:
-        The table line for the skill and whether it passed.
-    """
-    own = [p for p in pairs if p[0]["skill"] == skill]
-    held = [p for p in own if p[0]["kind"] == "heldout-r2"]
-    n = len(own)
-    k = n // 12
-    ob = sum(b["outcome"] == "correct" for b, _ in own)
-    oa = sum(a["outcome"] == "correct" for _, a in own)
-    other = [p for p in pairs if p[0]["skill"] != skill]
-    ib = sum(b.get("first") == skill for b, _ in other)
-    ia = sum(a.get("first") == skill for _, a in other)
-    hb = sum(b["outcome"] == "correct" for b, _ in held)
-    ha = sum(a["outcome"] == "correct" for _, a in held)
-    ok = n > 0 and oa >= ob - k and ia <= ib + k
-    line = (
-        f"{skill} | {n} | {k} | {ob} | {oa} | {ib} | {ia} | {hb}/{len(held)} "
-        f"| {ha}/{len(held)} | {'PASS' if ok else 'FAIL'}"
+def tally(pairs: list[Pair], pick: str) -> int:
+    """Count pairs whose chosen arm routed correctly."""
+    return sum(
+        row["outcome"] == "correct" for row in (p[0 if pick == "before" else 1] for p in pairs)
     )
-    return line, ok
+
+
+def evaluate(skill: str, pairs: list[Pair]) -> tuple[str, bool]:
+    """Return the table line and pass flag for one changed skill."""
+    aimed = [p for p in pairs if p[0]["skill"] == skill]
+    fresh = [p for p in aimed if p[0]["kind"] == "heldout-r2"]
+    elsewhere = [p for p in pairs if p[0]["skill"] != skill]
+    margin = len(aimed) // 12
+    own_before, own_after = tally(aimed, "before"), tally(aimed, "after")
+    into_before = sum(p[0].get("first") == skill for p in elsewhere)
+    into_after = sum(p[1].get("first") == skill for p in elsewhere)
+    passed = bool(aimed) and own_after >= own_before - margin and into_after <= into_before + margin
+    verdict = "PASS" if passed else "FAIL"
+    split = f"{tally(fresh, 'before')}/{len(fresh)} | {tally(fresh, 'after')}/{len(fresh)}"
+    line = (
+        f"{skill} | {len(aimed)} | {margin} | {own_before} | {own_after} "
+        f"| {into_before} | {into_after} | {split} | {verdict}"
+    )
+    return line, passed
 
 
 def main() -> int:
@@ -96,9 +71,8 @@ def main() -> int:
     changed = sorted(json.loads((base / "changed.json").read_text(encoding="utf-8")))
     pairs: list[Pair] = []
     dropped = 0
-    for cell in CELLS:
-        rows = load(base / f"{cell}.jsonl")
-        cell_pairs, cell_dropped = scored_pairs(rows)
+    for cell in prior.CELLS:
+        cell_pairs, cell_dropped = prior.scored_pairs(prior.load(base / f"{cell}.jsonl"))
         pairs.extend(cell_pairs)
         dropped += cell_dropped
     print(f"scored-pairs {len(pairs)} dropped-error-or-missing-pairs {dropped}")
@@ -106,12 +80,10 @@ def main() -> int:
         "skill | runs | k | own before | own after | intr before | intr after "
         "| heldout-r2 before | heldout-r2 after | result"
     )
-    failed = []
-    for skill in changed:
-        line, ok = gate_row(skill, pairs)
-        if not ok:
-            failed.append(skill)
+    results = [evaluate(skill, pairs) for skill in changed]
+    for line, _ in results:
         print(line)
+    failed = [skill for skill, (_, ok) in zip(changed, results, strict=True) if not ok]
     print(f"failed {len(failed)} of {len(changed)}: {', '.join(failed) if failed else 'none'}")
     return 1 if failed else 0
 
