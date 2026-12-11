@@ -138,9 +138,12 @@ Each path below names the failure point. "Restore the backup" always means: `mv`
 3. Restore the backup.
 4. Replay on an isolated instance: run a scratch container on the old image with `--network none` against the restored store.
    - Replay new records whole, with bd 1.3.2, including their comments.
-   - Replay changed records as deltas: for each changed ID, apply only the fields and comments that differ between `cutover-ref/` and the capture. Fields the client did not change keep the restored backup value, so a field that the migration lost comes back from the backup and is not overwritten.
+   - Replay changed records as deltas: for each changed ID, apply only the fields that differ between `cutover-ref/` and the capture. Fields the client did not change keep the restored backup value, so a field that the migration lost comes back from the backup and is not overwritten.
+   - Replay comments per comment, keyed by comment ID: add each comment that is in the capture but not in `cutover-ref/`, and remove each comment that is in `cutover-ref/` but not in the capture. Backup comments that the client did not touch stay.
    - Re-apply each recorded deletion with `bd delete <id> --force`. Deletions are part of the client writes being preserved.
-   - Check: every ID in `cutover-ref/` that is not in the deleted list is present, and every recorded migration loss is present; every deleted ID is absent; and `bd show --json --include-comments` for each new or changed ID returns the client-changed fields and comment bodies from the capture, and the backup value for every other field.
+   - Check presence: every ID in `cutover-ref/` that is not in the deleted list is present, every recorded migration loss is present, and every deleted ID is absent.
+   - Check new IDs: `bd show --json --include-comments` returns every field and comment as captured.
+   - Check changed IDs: each field the client changed equals the capture, and each other field equals the backup. The comments equal the backup comments, plus the comments added after cutover, minus the comments removed after cutover.
    - Stop the scratch container.
 5. `docker rename beads-pilot-bd132 beads-pilot`, then `docker start beads-pilot`. Clients reach the store only after the replay is complete.
 
