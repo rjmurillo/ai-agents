@@ -132,15 +132,16 @@ Each path below names the failure point. "Restore the backup" always means: `mv`
    - Run the baseline command with `beads-rollback-capture` as the container and `$B/rollback-capture` as the output directory.
    - Find the IDs touched after cutover from the events journal: `bd events tail` after the sequence number recorded in `$B/cutover-ref/`, per workspace. For a workspace without `events-journal` enabled, run `bd history <id> --events` for every ID and keep the events after the cutover time. A snapshot comparison alone cannot see a write that set a field back to its cutover value, so the events, not the snapshot diff, define the touched IDs and the replay.
    - For every touched ID, save `bd show --json --include-comments` and `bd history <id> --events` into `$B/rollback-capture/`.
-   - List IDs in the backup but missing from `cutover-ref/`: those are migration losses, not client deletes.
+   - Record migration losses at two levels, by comparing the backup content (opened by the old image on a copy) with `cutover-ref/`: IDs in the backup but missing from `cutover-ref/`, and for IDs in both, every field, label, and comment whose backup value is absent or different in `cutover-ref/`. Save them as `$B/rollback-capture/migration-losses.json`.
    - Stop `beads-rollback-capture`, and check with `docker ps` that no container mounts `appdata/beads`.
    - This capture must succeed before step 3. If it fails, keep the pilot stopped and the migrated store in place, and report.
 3. Restore the backup.
 4. Reconcile by hand on an isolated instance: run a scratch container on the old image with `--network none` against the restored store.
    - Replay each client write from the captured events, in order, with bd 1.3.2: creates (with their comments), field updates, comment additions (`bd comments add`), and issue deletions. Replay each event once; a create already carries its own comments.
    - bd has no command that deletes a comment, so a client cannot remove one through bd. If the events show a comment removal, stop and report it instead of guessing.
-   - Do not delete or overwrite migration losses: the restore brought them back, and no client write touched them.
+   - Do not delete or overwrite migration losses: the restore brought them back. Where a client event after cutover changed a field that also has a field-level migration loss, merge by hand: keep the backup value unless the events show the client removed that exact value. Record each merge decision in `$B/rollback-capture/merges.md`.
    - Check each touched ID against its last captured event state, check that every deleted ID is absent, and check that every other ID in the backup is unchanged.
+   - Check every entry in `migration-losses.json`: its backup value is present in the restored store, or `merges.md` records why the client's events removed it. An entry with neither fails the rollback.
    - Stop the scratch container.
 5. `docker rename beads-pilot-bd132 beads-pilot`, then `docker start beads-pilot`. Clients reach the store only after the replay is complete.
 
