@@ -140,7 +140,8 @@ Each path below names the failure point. "Restore the backup" always means: `mv`
    - Replay each client write from the captured events, in order, with bd 1.3.2: creates (with their comments), field updates, comment additions (`bd comments add`), and issue deletions. Replay each event once; a create already carries its own comments.
    - bd has no command that deletes a comment, so a client cannot remove one through bd. If the events show a comment removal, stop and report it instead of guessing.
    - Do not delete or overwrite migration losses: the restore brought them back. Where a client event after cutover changed a field that also has a field-level migration loss, merge by hand: keep the backup value unless the events show the client removed that exact value. Record each merge decision in `$B/rollback-capture/merges.md`.
-   - Check each touched ID against its last captured event state, check that every deleted ID is absent, and check that every other ID in the backup is unchanged.
+   - Check each touched ID field by field. A field that a client event changed equals that event's last value, or the merge recorded in `merges.md`. Every other field, label, and comment equals the backup value, not the captured state, which can hold a migration loss.
+   - Check that every deleted ID is absent, and that every other ID in the backup is unchanged.
    - Check every entry in `migration-losses.json`: its backup value is present in the restored store, or `merges.md` records why the client's events removed it. An entry with neither fails the rollback.
    - Stop the scratch container.
 5. `docker rename beads-pilot-bd132 beads-pilot`, then `docker start beads-pilot`. Clients reach the store only after the replay is complete.
