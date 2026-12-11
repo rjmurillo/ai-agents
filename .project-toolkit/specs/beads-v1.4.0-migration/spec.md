@@ -102,20 +102,34 @@ Local stores: install bd 1.4.0 on the host and migrate in the same step. No othe
 
 Triggers: `bd migrate schema` fails on any database; any count or ID mismatch; the container health check fails for more than 3 minutes; the gateway call fails with a server error.
 
-Steps (pilot), failure before cutover (plan Phase 2 or Phase 3 step 1, the old container is still named `beads-pilot`):
+Each path below names the failure point. "Restore the backup" always means: `mv` every member that the backup holds (everything in `appdata/beads/` except `sync-evidence/`) to `appdata/beads-migrated-<timestamp>/`, never delete them, then `cp -a` the backup members back and run `sha256sum -c` on the manifest.
 
-1. Stop the `beads-migrate` container if it still runs.
-2. Do steps 3 and 4 of the next list.
-3. `docker start beads-pilot` (the old container on the old image). Check the baseline.
+**A. Failure in Phase 2** (restore proof or rehearsal). The original store is untouched. Do not restore the backup.
 
-Steps (pilot), failure after cutover (plan Phase 3 step 3 or Phase 4):
+1. Stop the scratch containers and rename each one with a `-failed-<timestamp>` suffix.
+2. `mv $B` to `$B-failed-<timestamp>`.
+3. `docker start beads-pilot` (the old container, original store). Check the baseline.
+4. Find the cause. Then repeat from Phase 1 with an empty `$B`, with the writers stopped if the cause was a write in the baseline gap.
+
+**B. Failure in Phase 3 step 1** (`bd migrate schema` on the original). The old container is still named `beads-pilot`.
+
+1. Stop `beads-migrate` if it still runs.
+2. Restore the backup.
+3. `docker start beads-pilot`. Check the baseline.
+
+**C. Failure in Phase 3 step 3 before clients reach the new container** (`docker run` fails, or the new container never becomes healthy). The old container is `beads-pilot-bd132`.
+
+1. If a new `beads-pilot` exists, stop it and rename it `beads-pilot-bd140-failed`.
+2. Restore the backup.
+3. `docker rename beads-pilot-bd132 beads-pilot`, then `docker start beads-pilot`. Check the baseline.
+
+**D. Failure after cutover** (Phase 4). Clients may have written to the new store.
 
 1. Stop the new `beads-pilot` and rename it `beads-pilot-bd140-failed`.
-2. Reconcile writes made after cutover: start `beads-pilot-bd140-failed` with `--network none`, run the baseline command into `$B/rollback-capture/`, and list every ID that is new or changed compared with `baseline-final/`. Save `bd show --json` for each one. Stop the container. These records are replayed by hand onto the restored store after step 6.
-3. `mv` every member that the backup holds (everything in `appdata/beads/` except `sync-evidence/`) to `appdata/beads-migrated-<timestamp>/`. Never delete them.
-4. `cp -a` the backup members back into `appdata/beads/` and run `sha256sum -c` on the manifest.
-5. Rename `beads-pilot-bd132` back to `beads-pilot`.
-6. Start it. Check the baseline.
+2. Capture writes made after cutover. Run a new scratch container on the new image with `--network none`, the migrated store mounted at `/data`, and the entrypoint overridden to start `dolt sql-server` (as in plan Phase 3 step 1). Run the baseline command into `$B/rollback-capture/`. List every ID that is new or changed compared with `baseline-final/`, and save `bd show --json` for each. This capture must succeed before step 3. If it fails, keep the pilot stopped and the migrated store in place, and report.
+3. Restore the backup.
+4. Replay on an isolated instance: run a scratch container on the old image with `--network none` against the restored store. Replay the captured records with bd 1.3.2. Check that the baseline plus the captured IDs are present. Stop the scratch container.
+5. `docker rename beads-pilot-bd132 beads-pilot`, then `docker start beads-pilot`. Clients reach the store only after the replay is complete.
 
 Local stores: `mv` the migrated `.beads` aside, `cp -a` the backup back, restore the old bd binary.
 
