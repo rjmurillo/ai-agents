@@ -127,11 +127,13 @@ Each path below names the failure point. "Restore the backup" always means: `mv`
 
 1. Stop the new `beads-pilot` and rename it `beads-pilot-bd140-failed`. Clients now get errors and cannot write.
 2. Take a cold copy of the migrated store (everything in `appdata/beads/` except `sync-evidence/`) to `$B/migrated-after-cutover/`, with a sha256 manifest. Run a scratch container on the new image with `--network none` against that copy, run `bd export --all -o <workspace>.jsonl` for each workspace, and stop it. Nothing is moved or restored yet.
-3. The store owner chooses, with the export in hand:
+3. The store owner chooses, with the cold copy and the export in hand:
    - **Fix forward** on bd 1.4.0 from the migrated store, which holds every client write. Restart `beads-pilot-bd140-failed` under its old name after the fix.
-   - **Roll back** to bd 1.3.2: follow path C steps 2 and 3 (restore the backup, then `docker rename beads-pilot-bd132 beads-pilot` and start it). Before clients reconnect, re-enter the client writes by hand from the export.
+   - **Roll back** to bd 1.3.2: restore the backup (path C step 2). Re-enter the client writes on a scratch container on the old image with `--network none` against the restored store, check them, and stop it. Only then `docker rename beads-pilot-bd132 beads-pilot` and start it, so clients see no partial state.
 
-This spec does not automate the roll-back replay. Snapshot comparison misses a write that sets a field back to its old value, the journal can be disabled or pruned, and bd has no comment delete. So no automatic replay can show that it reproduced every client write. The cold copy and the export keep every write available for the owner's decision.
+The cold copy is the complete record: it is the whole migrated Dolt store with its commit history. The export is a convenience. An ID that is in the backup but missing from the export is either a client delete after cutover or a migration loss. Tell them apart with the Dolt history in the cold copy (`dolt log` and `dolt diff` on the issues table after the migration commit). If the history cannot settle an ID, roll-back can lose that client change. Report it to the owner, and prefer fix forward.
+
+This spec does not automate the roll-back replay. Snapshot comparison misses a write that sets a field back to its old value, the journal can be disabled or pruned, and bd has no comment delete. So no automatic replay can show that it reproduced every client write.
 
 Local stores: `mv` the migrated `.beads` aside, `cp -a` the backup back, restore the old bd binary.
 
@@ -178,6 +180,10 @@ The old pilot image `beads-router:b322a6349835-pr249` and the stopped container 
 ### Pilot downtime
 
 Stopped 04:52:55Z (plan Phase 1 step 2), healthy on bd 1.4.0 at 04:56:30Z: 3 minutes 35 seconds. That window covers the cold backup, the restore proof, the full rehearsal, and the migration of the original. The spec estimate was 15 to 20 minutes. The new container reached `healthy` 15 seconds after start, so the health-check rollback trigger did not apply.
+
+### Gap in the executed migration script
+
+The script that ran piped `bd migrate schema` into `tail` and read `tail`'s exit status, so a failed migration command would not have stopped it. Only the per-workspace `bd list` gated the run. The outcome was checked independently: `migrate-original.log` shows `applying 8 pending schema migration(s)` and `bd doctor` with 0 errors for all 9 databases, every `bd list` succeeded, and bd 1.4.0 refuses reads on an unmigrated server database. The plan now requires each command's own exit status.
 
 ### Smoke tests after migration
 

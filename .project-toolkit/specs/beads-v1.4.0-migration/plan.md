@@ -32,6 +32,7 @@ Exit check: `sha256sum -c` passes on the backup.
 1. `cp -a $B/appdata-beads $B/rehearsal`.
 2. Old image on the copy: `docker run -d --name beads-rehearsal --network none -v $B/rehearsal:/data -v <secrets>:/run/secrets:ro --user 1000:1000 beads-router:b322a6349835-pr249`. Run the baseline command into `$B/restore-proof/`. Compare with `baseline-final`.
 3. Stop it. Migrate the copy with the new image, entrypoint overridden: start `dolt sql-server --host=127.0.0.1 --port=3307 --data-dir=/data/dolt`, then for each workspace `bd migrate schema`, `bd migrate`, `bd recompute-blocked`.
+   Check each command's own exit status, not through a pipe: every `bd migrate schema`, `bd migrate`, `bd recompute-blocked`, and the per-workspace `bd list` must exit 0. The first failure stops the script with a non-zero exit, and the exit checks below then block the next step.
 4. Start the full new stack on the copy (`--network none`). Check `/healthz` from inside the container. Run the baseline command into `$B/rehearsal-post/`. Compare.
 
 Exit check: restore-proof equals baseline-final; rehearsal-post equals baseline-final; `/healthz` returns 200.
