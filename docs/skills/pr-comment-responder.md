@@ -147,7 +147,7 @@ The fold retired the `pr-review` skill. Its config now lives in the `pr` skill, 
 | `src/claude/skills/pr-review/references/trust-boundary.md` | `src/claude/skills/pr-comment-responder/references/trust-boundary.md` |
 | `src/claude/skills/pr-review/SKILL.md` | [`references/pr-review.md`](../../src/claude/skills/pr-comment-responder/references/pr-review.md) |
 
-The config keeps its file name. `run_completion_gate.py` now looks for it under `skills/pr/`, and the plugin-root install-trust check keys on that path.
+The config keeps its file name. `run_completion_gate.py` defaults to `skills/pr/pr-review-config.yaml`. The plugin-root resolver uses the same relative path.
 
 #### Trust boundary
 
