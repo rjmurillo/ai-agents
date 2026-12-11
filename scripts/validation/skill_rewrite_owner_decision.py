@@ -11,7 +11,8 @@ The gate honors an entry only when the cap is reached, the entry names the head 
 its ``pass`` is the head tree's first whole-corpus candidate pass, and its
 ``aggregate_sha256`` is that pass's recorded aggregate hash. The hash binds the approval to
 the evidence instance the owner saw, so a rewritten pass under the same name fails. The
-normal floor and baseline checks still run on that pass. Any other entry added by the branch is a finding (fail closed).
+normal floor and baseline checks still run on that pass. Any other entry added by the
+branch is a finding (fail closed).
 
 The file is append-only: entries that exist at the merge base are history, not judged again,
 and must stay unchanged at head.
@@ -211,6 +212,33 @@ def _cap_finding(first_passes: int) -> str:
     return "" if first_passes == FIRST_PASS_CAP else too_many
 
 
+def _match_finding(
+    matching: list[Entry], deciding_pass: str | None, deciding_aggregate: str | None
+) -> str:
+    """Say why the head tree's entries do not approve its deciding pass.
+
+    Returns:
+        The reason, or an empty string when there is no entry or one entry matches.
+    """
+    if len(matching) > 1:
+        return f"{OWNER_DECISION_FILE} holds {len(matching)} decisions for the head tree"
+    if not matching:
+        return ""
+    entry = matching[0]
+    if entry.pass_name != deciding_pass:
+        return (
+            f"{OWNER_DECISION_FILE} decision {entry.decision_id} approves pass "
+            f"{entry.pass_name!r}, but the head tree's first whole-corpus pass is "
+            f"{deciding_pass!r}"
+        )
+    if entry.aggregate_sha256 != deciding_aggregate:
+        return (
+            f"{OWNER_DECISION_FILE} decision {entry.decision_id} approves aggregate "
+            f"{entry.aggregate_sha256}, but pass {deciding_pass!r} records {deciding_aggregate}"
+        )
+    return ""
+
+
 def decision_findings(
     added: list[Entry],
     *,
@@ -234,18 +262,7 @@ def decision_findings(
         for e in added
         if e.tree_key != tree_key
     ]
-    if len(matching) > 1:
-        problems.append(f"{OWNER_DECISION_FILE} holds {len(matching)} decisions for the head tree")
-    elif matching and matching[0].pass_name != deciding_pass:
-        problems.append(
-            f"{OWNER_DECISION_FILE} decision {matching[0].decision_id} approves pass "
-            f"{matching[0].pass_name!r}, but the head tree's first whole-corpus pass is "
-            f"{deciding_pass!r}"
-        )
-    elif matching and matching[0].aggregate_sha256 != deciding_aggregate:
-        problems.append(
-            f"{OWNER_DECISION_FILE} decision {matching[0].decision_id} approves aggregate "
-            f"{matching[0].aggregate_sha256}, but pass {deciding_pass!r} records "
-            f"{deciding_aggregate}"
-        )
+    mismatch = _match_finding(matching, deciding_pass, deciding_aggregate)
+    if mismatch:
+        problems.append(mismatch)
     return Judgment(bool(matching) and not problems, problems)
