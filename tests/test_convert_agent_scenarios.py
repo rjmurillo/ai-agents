@@ -26,14 +26,14 @@ _SPEC.loader.exec_module(conv)
 
 _T = TypeVar("_T")
 
-MAPPED_FILES = 14
-SOURCE_FILES = 17
-SCENARIO_TOTAL = 132
+MAPPED_FILES = 15
+SOURCE_FILES = 18
+SCENARIO_TOTAL = 134
 AGENT_COUNT = 11
 
 PER_AGENT = {
     "analyst": 8, "architect": 8, "code-reviewer": 20, "code-simplifier": 8, "critic": 8,
-    "implementer": 16, "orchestrator": 33, "pr-test-analyzer": 2, "qa": 15, "security": 11,
+    "implementer": 16, "orchestrator": 35, "pr-test-analyzer": 2, "qa": 15, "security": 11,
     "silent-failure-hunter": 3,
 }  # fmt: skip
 
@@ -53,6 +53,7 @@ EXPECTED_SOURCES = {
     "qa-approval-parity-scenarios.json": "qa",
     "qa-target-repo-verification-scenarios.json": "qa",
     "security-target-repo-verification-scenarios.json": "security",
+    "hook-feedback-scenarios.json": "orchestrator",
 }
 
 
