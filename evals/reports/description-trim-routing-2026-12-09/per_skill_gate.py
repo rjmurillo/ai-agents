@@ -9,6 +9,8 @@ skill: N = scored pairs targeting it, k = N // 12.
   intrusion gate: after routes into the skill from other queries <= before + k
   unscored:       N == 0 fails
 The `heldout-final` rows are reported on their own and excluded from both gates.
+
+Exit codes: 0 when every changed skill passes, 1 when any fails.
 """
 
 from __future__ import annotations
@@ -111,7 +113,7 @@ def main() -> int:
             failed.append(skill)
         print(line)
     print(f"failed {len(failed)} of {len(changed)}: {', '.join(failed) if failed else 'none'}")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
