@@ -30,7 +30,9 @@ RENDERED = (
     ROOT / "src" / "copilot-cli" / "skills" / "ship" / "SKILL.md",
 )
 BUDGET_LINE = re.compile(r"^Call budget: (\d+) script calls for one clean owner pass", re.MULTILINE)
-LOCATOR_CALL = re.compile(r"ptk_run\.py\" skills/ship/scripts/ship_\w+\.py ")
+CONTRIBUTOR_LINE = re.compile(r"A clean contributor pass makes (\d+): detect and preflight\.")
+LOCATOR_CALL = re.compile(r"ptk_run\.py\" skills/ship/scripts/(ship_\w+\.py) ")
+SCRIPTS = ROOT / "src" / "claude" / "skills" / "ship" / "scripts"
 
 
 def _partial_tags(text: str) -> list[tuple[str, re.Match[str]]]:
@@ -53,7 +55,13 @@ def _shared_partials() -> set[str]:
 
 
 def _skill_owned_bytes(text: str, shared: set[str], scratch: Path) -> int:
-    """Measure skill-owned bytes as Amendment 2026-12-12 item 2 defines them."""
+    """Measure skill-owned bytes as Amendment 2026-12-12 item 2 defines them.
+
+    ``iter_tags`` reports offsets in escape-protected text. The cut below uses
+    them on the raw text, which is the same text only when no ``\\{{`` escape
+    is present, so the function refuses a template that holds one.
+    """
+    verify("\\{{" not in text, "the line cut needs a template with no \\{{ escape")
     cut = []
     for slug, match in _partial_tags(text):
         if slug in shared:
@@ -74,8 +82,8 @@ def _stated_budget(text: str) -> int:
 
 
 def _phase_calls(text: str) -> int:
-    process = text.split("\n## Process\n", 1)[1].split("\n## ", 1)[0]
-    return len(LOCATOR_CALL.findall(process))
+    """Count every script call in the driver, not only those under Process."""
+    return len(LOCATOR_CALL.findall(text))
 
 
 def test_skill_owned_bytes_are_within_the_warning_cap(tmp_path):
@@ -109,7 +117,10 @@ def test_rendered_host_files_are_within_the_target_ceiling():
 def test_no_size_exception_no_duplicate_and_no_nested_partial():
     text = TEMPLATE.read_text(encoding="utf-8")
     for path in (TEMPLATE, *RENDERED):
-        verify(not skill_size.has_size_exception(path.read_text(encoding="utf-8")), str(path))
+        content = path.read_text(encoding="utf-8")
+        verify(not skill_size.has_size_exception(content), str(path))
+        frontmatter = content.split("\n---\n", 1)[0]
+        verify("size-exception" not in frontmatter, f"{path} declares a size-exception key")
     slugs = [slug for slug, _ in _partial_tags(text)]
     verify(len(slugs) == len(set(slugs)), f"a partial is named twice: {slugs}")
     for slug in slugs:
@@ -120,8 +131,36 @@ def test_no_size_exception_no_duplicate_and_no_nested_partial():
 def test_phase_list_stays_within_the_stated_call_budget():
     text = TEMPLATE.read_text(encoding="utf-8")
     calls = _phase_calls(text)
-    verify(calls > 0, "no locator call found in Process")
-    verify(calls <= _stated_budget(text), f"{calls} calls > budget {_stated_budget(text)}")
+    verify(calls > 0, "no locator call found in the driver")
+    verify_equal(calls, _stated_budget(text))
+
+
+def test_contributor_budget_matches_the_detect_and_preflight_phases():
+    text = TEMPLATE.read_text(encoding="utf-8")
+    stated = CONTRIBUTOR_LINE.findall(text)
+    verify(len(stated) == 1, f"the driver states {len(stated)} contributor budgets")
+    first_two = text.split("\n### 1. Detect\n", 1)[1].split("\n### 3. ", 1)[0]
+    verify_equal(len(LOCATOR_CALL.findall(first_two)), int(stated[0]))
+
+
+def test_every_called_script_exists_and_is_granted():
+    text = TEMPLATE.read_text(encoding="utf-8")
+    grants = next(line for line in text.splitlines() if line.startswith("allowed-tools:"))
+    called = set(LOCATOR_CALL.findall(text))
+    verify(called, "no script call found")
+    for script in called:
+        verify((SCRIPTS / script).is_file(), f"{script} does not exist")
+        verify(f"skills/ship/scripts/{script}*" in grants, f"{script} has no grant")
+
+
+def test_substituted_values_are_single_quoted():
+    text = TEMPLATE.read_text(encoding="utf-8")
+    titles = re.findall(r"--title (.)", text)
+    verify(titles, "no --title in the driver")
+    verify(set(titles) == {"'"}, f"a --title value opens with {set(titles)}, not a single quote")
+    for value in re.findall(r"--body-file (\S+)", text):
+        verify(value.startswith("'"), f"--body-file {value} is not single-quoted")
+    verify("`'\\''` in bash" in text, "the driver states no bash rule for a quote in a value")
 
 
 def test_call_budget_check_fails_when_a_phase_adds_a_call():
