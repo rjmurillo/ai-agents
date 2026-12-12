@@ -78,7 +78,11 @@ def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict:
     assert code == 0, frozen_out
     assert frozen_out["corpus_mode"] == "gated"
     assert frozen_out["splits"] == {"sel": 7, "train": 14}
-    return {"repo": repo, "out": out, "record": json.loads((out / "frozen.json").read_text())}
+    return {
+        "repo": repo,
+        "out": out,
+        "record": json.loads((out / "frozen.json").read_text(encoding="utf-8")),
+    }
 
 
 def _prompts(capsys, frozen: dict, condition: str, skill: Path | None = None) -> list[dict]:

@@ -102,7 +102,7 @@ Measured directly on this repository at `9e5b10e408` (2026-12-12) and compared w
 | Under 110,000-char reviewable-diff cap | 121 (37 Pool A + 84 Pool B) | ~138 projected |
 | Vetted behavioral defects accepted | **32** (26.4% vetting survival; 89 rejected) | ~36-40 projected |
 
-**Key design consequence:** Relying solely on `bootstrap_review.py`'s existing `_INTRODUCER_RE` yields only **5 resolved pairs** across 4,572 commits in this repo, far below the 20-pair floor. Mining MUST use broad fix-to-ref extraction combined with mechanical `git blame` verification, plus optional `--prs-json` host signals.
+**Key design consequence:** Relying solely on `bootstrap_review.py`'s existing `_INTRODUCER_RE` yields only **5 resolved pairs** across 4,572 commits in this repo at `9e5b10e408` (2026-12-12), far below the 20-pair floor. Mining MUST use broad fix-to-ref extraction combined with mechanical `git blame` verification, plus optional `--prs-json` host signals.
 
 ### 2.2 Deterministic Mining Pipeline (`replay_mine.py` / `bootstrap_replay.py mine`)
 
@@ -440,7 +440,7 @@ Projected spend per `skill-bootstrap` replay eval run:
 | R2 | **`diff_only` mode understates tool-using skills** (PR #7302 floor was 9% because reviewer lacked repo context) | High | Medium | Both `baseline` and `with_skill` run in the same mode so deltas stay valid; support optional `worktree_at_introducer` (history-stripped checkout) when a skill relies on scripts or cross-file reads. |
 | R3 | **Finding-spam gaming** (skill tells reviewer to emit 5 findings per PR to inflate top-5 recall) | Medium | High | Enforce `TOP_N = 5`, compute `precision_proxy` + `spam_warning`, and support `clean_controls` false-positive rate gating. |
 | R4 | **Data leakage via mutable PR bodies, correlated fixes, or author peeking at `sel`** | Medium | High | Use immutable git commit subjects/diffs; cluster-group same-introducer fixes before split; emit redacted `train_view.json`; run 3-layer `validate` leak check; refuse `exposed` IDs in `sel`. |
-| R5 | **Low pair yield on consumer repos** (strict keywords found only 5 pairs in this repo) | High | Medium | Widen mining to all `fix:` + `#N`/SHA refs + `--prs-json` bridges with mechanical `git blame` confirmation; degrade cleanly below `N=20` (`advisory` for 6-19, `not_run` for 0-5). |
+| R5 | **Low pair yield on consumer repos** (strict keywords found only 5 pairs in this repo at `9e5b10e408`, 2026-12-12) | High | Medium | Widen mining to all `fix:` + `#N`/SHA refs + `--prs-json` bridges with mechanical `git blame` confirmation; degrade cleanly below `N=20` (`advisory` for 6-19, `not_run` for 0-5). |
 | R6 | **Wide confidence intervals at `sel = 7`** | High | Medium | Treat `N=20` (`sel=7`) as a Pareto smoke-gate for generalization/memorization, not precision rate estimation; always print 95% Wilson CI and recommend `N>=30` + `null_control` for small deltas. |
 | R7 | **Repo CI budget breaches (`SKILL.md` >24,576 B, Python >500 lines, Hermes pack >399 files)** | Low | Medium | Keep `SKILL.md` delta <500 B; split into 4 scripts <450 lines each; verify `build_all.py --check`, `skill_size.py --ci`, and `pre_pr.py` in M4. |
 

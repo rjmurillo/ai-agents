@@ -95,7 +95,9 @@ class Usage:
         self.lock = threading.Lock()
 
 
-def _call(api_key: str, model: str, system: str, user: str, max_tokens: int) -> tuple[str, dict]:
+def _call(
+    api_key: str, model: str, system: str, user: str, max_tokens: int
+) -> tuple[str, dict[str, object]]:
     metadata: dict[str, object] = {}
     text = call_api(
         api_key,
