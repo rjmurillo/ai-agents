@@ -247,3 +247,25 @@ def test_a_security_tier_skill_needs_a_boolean_outcome(repo: Path, outcome: Any)
     _, loose = stats_mod.aggregate_stats(agg, "demo", tree)
     if any("explicit" in p for p in loose):
         pytest.fail(f"the default tier refused it: {loose}")
+
+
+def test_a_security_tier_added_at_the_head_keeps_the_strict_gate(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The tier counts at the head as well as at the merge base."""
+    write(repo, f"{CASES}/split.json", json.dumps({"tier": "security", "splits": {"all": IDS}}))
+    commit(repo, "tier at the head")
+    driver_change(repo)
+    commit_evidence(repo, before={"S1": "PPF"}, after={"S1": "PFP"})
+    code, out = run(repo, capsys)
+    expect_findings(
+        code, out, "scored fewer than 5 after runs: S1", absent=("note (does not block)",)
+    )
+
+
+def test_an_owner_decision_at_the_cap_does_not_clear_a_mean_drop(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _capped_with_decision(repo, {"S1": "PFP", "S2": "PPF", "S3": "PFP", "S4": "FPP"})
+    code, out = run(repo, capsys)
+    expect_findings(code, out, "above the noise floor 0.1000", absent=("the owner decides", "flip"))

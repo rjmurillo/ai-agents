@@ -196,6 +196,7 @@ The prompt surface is the rendered `SKILL.md` plus every `references/*.md` besid
    A base is unstable when it passes some runs and fails others, or has fewer than three scored runs.
    Each scenario of either kind must pass every scored run on the after side. Otherwise the change does not merge.
    The runner does not compute this floor. The decision 9 check recomputes it from the after results.
+   Off the security tier, ADR-057 Amendments 2026-12-08 (agents) and 2026-12-12 (skills, `../analysis/ADR-057-amendment-2026-12-12-noise-aware-skill-regression.md`) make this item a report-only note.
 8. **Scenario commit.** Scenarios land in their own commit, before any template edit.
    The author runs the scenarios against `origin/main` first. A scenario with an unstable base is rewritten or removed before the freeze.
    That base run's output is committed with the scenario commit.
