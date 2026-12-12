@@ -1,7 +1,7 @@
 """The noise-aware agent regression gate (ADR-057 Amendment 2026-12-08).
 
 Unit tests drive `compare_noise_aware` with case counts. End-to-end tests run the repository
-check on a throwaway repository, so the routing (agent non-security tier only) and the floor
+check on a throwaway repository, so the routing (agent non-security tier) and the floor
 read from the deciding receipt are tested through the real entry point.
 """
 
@@ -126,7 +126,7 @@ def test_a_majority_unstable_baseline_is_inconclusive() -> None:
 
 
 def test_the_old_gate_still_blocks_the_same_noise() -> None:
-    """Negative control: `compare`, used for skills and the security tier, is unchanged."""
+    """Negative control: `compare`, used for the security tier, is unchanged."""
     b, a = _sides()
     b["S0"], a["S0"] = _stats(2), _stats(1)
     result = cs.compare(b, a, 3, security=False)

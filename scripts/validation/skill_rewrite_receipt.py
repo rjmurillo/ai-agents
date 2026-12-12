@@ -181,7 +181,9 @@ def _noise_aware(
     deciding: Pass,
     report: Callable[[str], None] | None,
 ) -> list[str]:
-    """The ADR-057 Amendment 2026-12-08 agent gate, with the floor from the deciding receipt.
+    """The noise-aware gate for non-security trees, with the floor from the deciding receipt.
+
+    ADR-057 Amendment 2026-12-08 sets it for agents; Amendment 2026-12-12 extends it to skills.
 
     Returns:
         The blocking reasons; a floor that is not a number in (0, FLOOR_MAX] blocks the pass.
@@ -200,7 +202,7 @@ def _noise_aware(
 
 
 def _scoring(expected: Expected) -> dict[str, bool]:
-    security = expected.agent and expected.tree.tier == "security"
+    security = expected.tree.tier == "security"
     return {"strict_scoring": security, "agent": expected.agent}
 
 
@@ -329,11 +331,10 @@ def verify_passes(
         ]
     required = SECURITY_RUNS if security else DEFAULT_RUNS
     problems += floor_findings(before, required)
-    noise_aware = expected.agent and not security
     problems += (
-        _noise_aware(before, after, required, d, report)
-        if noise_aware
-        else compare(before, after, required, security)["reasons"]
+        compare(before, after, required, security)["reasons"]
+        if security
+        else _noise_aware(before, after, required, d, report)
     )
     if expected.agent and report:
         log_coverage(

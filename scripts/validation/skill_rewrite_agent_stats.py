@@ -13,7 +13,7 @@ from typing import Any
 _SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"
 if str(_SKILLOPT_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SKILLOPT_SCRIPTS))
-from _skillopt_agent_classes import agent_arm_stats  # noqa: E402
+from _skillopt_agent_classes import agent_arm_stats, explicit_scoring  # noqa: E402
 from _skillopt_agent_receipt import check_agent_receipt  # noqa: E402
 from _skillopt_evidence_receipt import check_receipt  # noqa: E402
 
@@ -35,6 +35,19 @@ def arm_findings(case_id: str, arm: Record, *, strict_scoring: bool) -> list[str
             f"unknown of {arm['attempted']} runs; agent evidence cannot certify a pass"
         )
     return found
+
+
+def strict_skill_findings(case_id: str, runs: list[Any], expected: set[str]) -> list[str]:
+    """The strict scoring finding for one skill case arm (ADR-057 Amendment 2026-12-12).
+
+    Skill aggregates store no run class, so only the agent explicit-scoring check applies.
+
+    Returns:
+        The missing explicit scoring finding, or nothing.
+    """
+    if all(isinstance(r, dict) and explicit_scoring(r.get("graders"), expected) for r in runs):
+        return []
+    return [f"case {case_id} lacks explicit deterministic scoring evidence"]
 
 
 def agent_counts(
