@@ -242,10 +242,9 @@ def verify_passes(
 ) -> list[str]:
     """Findings for new passes; merge-base passes are append-only history.
 
-    ADR-127 decision 9 limits first passes to three. The aggregate hash binds
-    the recorded start time. The first whole-corpus candidate for the head tree
-    decides, through the adapter's ``verdict_pass``. ``owner_decisions`` holds the
-    owner-decision entries this change adds (``skill_rewrite_owner_decision.py``).
+    ADR-127 limits first passes, subject to ``owner_decisions`` this change adds.
+    The aggregate hash binds the start time. The first whole-corpus candidate
+    for the head tree decides through the adapter's ``verdict_pass``.
     """
     passes = [p for p in passes if p.new]
     if not passes:
