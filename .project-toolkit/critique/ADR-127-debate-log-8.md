@@ -85,3 +85,13 @@ All six seats re-read the revised diff.
 ### Next Steps
 
 After this amendment merges, issue #7586 rebases, adds the decision 8 byte-budget and call-budget tests to `tests/skills/ship/`, and runs its final candidate pass.
+
+## Review follow-up, 2026-12-12
+
+`/review` round 1 on the panel-accepted tip returned PASS on spec-compliance, analyst, decision-rigor, roadmap, and doc-accuracy, and WARN on correctness (no defect; that seat could not run `git show` on `b532302996`). Three low findings were applied as wording fixes that narrow claims and change no accepted invariant:
+
+- The introduction scopes "the cap cannot be met" to `ship`, the only driver measured so far (analyst, decision-rigor).
+- Item 6 says the first decision 8 byte-budget test lands with the `ship` driver (issue #7586), and that review enforces items 3 to 5 until a driver has it (decision-rigor, roadmap).
+- Spec R5.4 says "names each partial at most once", matching item 5 (correctness).
+
+Not changed: the frontmatter `date` moves to 2026-12-12 because the `adr-generator` Amend mode updates it; earlier amendments did not. No panel re-vote: no accepted invariant changes.
