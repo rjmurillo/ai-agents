@@ -16,9 +16,13 @@ Yes. The plan priced 4 passes per agent for all 6 and expected one receipt pair 
 
 The mechanism probe stages the same plugin root with the `agent` key removed from
 `settings.json`. A receipt needs the probe score to drop by more than the noise floor. The floor
-is `max(t * s / sqrt(m), 1 / m)` (`_skillopt_trust.py`, `noise_floor`), and the agent gate caps
-it at 0.1 (`FLOOR_MAX`, `scripts/validation/skill_rewrite_receipt.py`). So an agent needs at
-least 10 gated cases, and a probe drop above 1/m before any variance counts. The drop is the
+is `max(t * s / sqrt(m), 1 / m)` (`_skillopt_trust.py`, `noise_floor`). For agents outside the
+security tier, the gate also caps the deciding floor at 0.1 (`FLOOR_MAX`, checked only in
+`_noise_aware`, `scripts/validation/skill_rewrite_receipt.py`). So such an agent needs at least
+10 gated cases. The security tier (`evals/agents/security/split.json`) skips `_noise_aware` and
+uses strict `compare` with 5 runs (line 332), so the cap does not apply to it; its receipt still
+needs `probe.passed` (`_trust_findings`). Every agent needs a probe drop above 1/m before any
+variance counts. The drop is the
 baseline mean minus the probe mean (`mechanism_probe`); the rerun sample enters only the floor.
 So a rerun cannot change the drop, and it can only raise the floor above 1/m.
 
@@ -91,9 +95,10 @@ Consequence: `check_skill_rewrite_evidence.py` runs on every PR and gates any ch
 `src/claude/agents/<agent>.md` for an agent with a case tree. No passing receipt exists for these
 5 agents, so a prompt change to one of them cannot merge today. The block has two kinds:
 
-- Structural, for agents with fewer than 10 gated cases: critic, and also analyst, architect, and
-  code-simplifier (m = 8 since 2026-12-08). Their floor is at least 1/8 = 0.125, above the 0.1
-  cap, so no sample can pass. Only more cases can unblock them.
+- Structural, for gated agents outside the security tier at m = 8 or 9: critic, and also analyst,
+  architect, and code-simplifier (m = 8 since 2026-12-08). Their floor is at least 1/8 = 0.125,
+  above the 0.1 cap, so no sample can pass. Under the current gate, only more cases can unblock
+  them.
 - Measured, for code-reviewer, implementer, qa, and security: no passing receipt exists now. A new
   sample could move a drop (implementer went from 0.125 at one run on 2026-12-06 to -0.021 at
   three runs on 2026-12-12). This record recommends a case change before any new measurement;
