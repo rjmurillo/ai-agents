@@ -64,7 +64,7 @@ MIN_GATED = 8
 MIN_CARRIED = 6
 DEFAULT_RUNS = 3
 SECURITY_RUNS = 5
-# Ceiling on the attested noise floor of an agent receipt (ADR-057 Amendment 2026-12-08 item 4).
+# Ceiling on the attested floor of an agent or skill receipt (ADR-057 Amendments 12-08, 12-12).
 # The measured orchestrator floors were 0.0286 and 0.0438; a larger floor disables the drop test.
 FLOOR_MAX = 0.1
 TRUST_PASS_KEYS = (("floor", "valid"), ("probe", "passed"), ("oracle", "ok"))
