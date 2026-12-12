@@ -18,6 +18,7 @@ metadata:
     user-facing: true
     intents:
       - respond to pr comments
+      - respond to review comments
       - address the review feedback
       - address this review comment
       - babysit this pr
@@ -33,6 +34,7 @@ metadata:
       - take over this branch
       - take over this thread
       - take over an agent thread
+      - takeover
       - finish someone else's PR
       - modernize this pr
       - maintainer decision

@@ -19,7 +19,7 @@ The six procedures were the `pr-comment-responder`, `pr-babysit`, `reviewer-find
 - You want each comment triaged by domain and reviewer, not answered ad hoc, and each finding checked before you change code.
 - You have comments on several PRs, or you want a merge verdict at the end.
 - You want one PR watched through checks and review, or open PRs triaged by tier.
-- You want to finish someone else's PR, branch, or agent thread.
+- You want to finish someone else's PR, branch, or agent thread. Start the request with `takeover` to select this procedure.
 - You have an old PR and want to know whether it still belongs before you rebase it.
 - You are the repository owner and want a maintainer decision on one PR or issue.
 - Trigger phrases: `respond to PR comments`, `address the review feedback on this PR`, `handle bot review comments`, `reply to reviewer on this PR`, `/pr-review 1234`, `respond to review comments and tell me if it can merge`, `address this review comment`, `take over this PR`, `continue an abandoned PR`, `modernize this PR`, `rebase this old PR`, `maintainer decision on this PR`, `babysit this PR`, `watch this PR`, `monitor open prs`, `pr-autofix`, `autofix this pr`.
