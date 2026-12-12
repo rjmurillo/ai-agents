@@ -64,6 +64,7 @@ Matching:
    tokens. The scan reads at most ``len + 2`` tokens from each
    position holding the intent's first token, so it is linear in the
    request length.
+   The ``pr`` skill's bare ``takeover`` intent requires a leading command.
 3. A skill's score is its count of matching intents. The tie-break is the
    total token count of those matching intents.
    When API doc authoring matches, it owns Hemingway requests over technical
@@ -462,10 +463,11 @@ def _resolve_specialist(
             or skill.qualified_name == home_qualified
         ):
             continue
+        intents = skill.intents
+        if skill.name == "pr" and not re.match(r"\s*/?takeover\b", request, re.IGNORECASE):
+            intents = tuple(intent for intent in intents if intent != "takeover")
         matched = [
-            intent
-            for intent in skill.intents
-            if _matches_ordered(request_tokens, _tokenize(intent))
+            intent for intent in intents if _matches_ordered(request_tokens, _tokenize(intent))
         ]
         if matched:
             tiebreak = sum(len(_tokenize(intent)) for intent in matched)
