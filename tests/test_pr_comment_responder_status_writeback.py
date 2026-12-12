@@ -53,21 +53,21 @@ from tests.test_pr_comment_responder_status_greps import (
     requires_grep,
 )
 
-TEMPLATE = REPO_ROOT / "src/claude/skills/pr-comment-responder/references/gates.md"
+TEMPLATE = REPO_ROOT / "src/claude/skills/pr/references/gates.md"
 
 # The condensed workflow reference and its generated plugin copy. They restate
 # the post-implementation checklist in prose, so they carry the same defect in
 # shorter form and must name the comment map too.
 WORKFLOW_CARRIERS: tuple[Path, ...] = (
-    REPO_ROOT / "src/claude/skills/pr-comment-responder/references/workflow.md",
-    REPO_ROOT / ".claude/skills/pr-comment-responder/references/workflow.md",
-    REPO_ROOT / "src/copilot-cli/skills/pr-comment-responder/references/workflow.md",
+    REPO_ROOT / "src/claude/skills/pr/references/workflow.md",
+    REPO_ROOT / ".claude/skills/pr/references/workflow.md",
+    REPO_ROOT / "src/copilot-cli/skills/pr/references/workflow.md",
 )
 
 GATE_THREE_HEADING_KEY = "Gate 3"
 
 # The steps Gate 3 must publish, quoted verbatim from
-# src/claude/skills/pr-comment-responder/references/gates.md. The comment-map write is the
+# src/claude/skills/pr/references/gates.md. The comment-map write is the
 # one this suite exists for: without it the task list moves and the artifact
 # every later gate counts does not.
 COMMENT_ID_GUARD = 'case "$COMMENT_ID" in'
@@ -159,7 +159,7 @@ def _task_row(comment_id: str) -> list[str]:
     """One task entry in the shape Phase 6 renders.
 
     Quoted from the ``Implementation Tasks (Phase 6)`` template in
-    ``src/claude/skills/pr-comment-responder/references/workflow.md``::
+    ``src/claude/skills/pr/references/workflow.md``::
 
         - [ ] **TASK-[id]**: [description]
           - Comment: [comment_id] by @[author]

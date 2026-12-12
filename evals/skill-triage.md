@@ -77,7 +77,7 @@ Each gets `evals/<skill>-spike/` with `README.md`, `fixtures/README.md`, `fixtur
 | merge-resolver | Resolves conflicts by analyzing intent. Resolution quality varies with reasoning. |
 | orphan-ref-validator | Detects orphaned references. Triage of false-positives is judgment. |
 | panning-for-gold | Triage of unstructured input into thread inventories. Extraction quality is judgment. |
-| pr-comment-responder | Comment triage and response. Acknowledgment quality varies. |
+| pr | Comment triage and response. Acknowledgment quality varies. |
 | pre-mortem | Prospective hindsight on project risks. Risk identification depth is judgment. |
 | programming-advisor | Evaluates existing solutions before custom build. Recommendation varies. |
 | prompt-engineer | Optimizes system prompts. Pattern selection is judgment. |

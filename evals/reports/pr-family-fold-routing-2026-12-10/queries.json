@@ -1,0 +1,254 @@
+[
+ {
+  "id": "pr:maintainer-verbatim",
+  "skill": "pr",
+  "kind": "verbatim",
+  "query": "maintainer decision on this PR",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "pr:maintainer-close",
+  "skill": "pr",
+  "kind": "close",
+  "query": "As maintainer, decide whether to merge, request changes or close PR 318 and draft the comment, but do not post anything.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "pr:maintainer-paraphrase",
+  "skill": "pr",
+  "kind": "paraphrase",
+  "query": "Give me a verdict on this contributor's issue, supersede or close, with a drafted reply I can paste later.",
+  "before_skill": "maintainer-review"
+ },
+ {
+  "id": "pr:modernize-verbatim",
+  "skill": "pr",
+  "kind": "verbatim",
+  "query": "modernize this PR",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "pr:modernize-close",
+  "skill": "pr",
+  "kind": "close",
+  "query": "PR 1204 is eight months stale; before rebasing, decide whether the idea still belongs, should be reworked, or should be closed.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "pr:modernize-paraphrase",
+  "skill": "pr",
+  "kind": "paraphrase",
+  "query": "This old branch has aged out against main. Check if the change is still wanted and end with a clear verdict to update, redo, or drop it.",
+  "before_skill": "modernize"
+ },
+ {
+  "id": "pr:babysit-verbatim",
+  "skill": "pr",
+  "kind": "verbatim",
+  "query": "babysit this PR",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "pr:babysit-close",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Watch PR 7544 until CI is green and reviews are done, with an event-driven watcher instead of polling.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "pr:babysit-paraphrase",
+  "skill": "pr",
+  "kind": "paraphrase",
+  "query": "Keep an eye on this one pull request through checks and approvals and ping me when it is ready to merge.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "pr:babysit-autofix-verbatim",
+  "skill": "pr",
+  "kind": "verbatim",
+  "query": "pr-autofix",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "pr:babysit-autofix-close",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Go through all my open PRs, address thread feedback, fix red CI, and turn on auto-merge when they are ready.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "pr:babysit-autofix-paraphrase",
+  "skill": "pr",
+  "kind": "paraphrase",
+  "query": "Monitor every open pull request in the repo autonomously, triage by tier and repair failures without me watching.",
+  "before_skill": "pr-babysit"
+ },
+ {
+  "id": "pr:respond-verbatim",
+  "skill": "pr",
+  "kind": "verbatim",
+  "query": "respond to PR comments",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "pr:respond-close",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Go through each comment thread on my PR, fix what is valid or reply in-thread, and record the status of every one.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "pr:respond-paraphrase",
+  "skill": "pr",
+  "kind": "paraphrase",
+  "query": "The Copilot bot left a pile of comments on PR 6890; acknowledge and resolve every one of them one at a time.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "pr:respond-pr-review-verbatim",
+  "skill": "pr",
+  "kind": "verbatim",
+  "query": "/pr-review 1234",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "pr:respond-pr-review-close",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Respond to feedback on PRs 12 and 15 in parallel and then tell me whether each can merge.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "pr:respond-pr-review-paraphrase",
+  "skill": "pr",
+  "kind": "paraphrase",
+  "query": "Address reviewer comments across these three pull requests and give a final merge verdict for each after the completion gate.",
+  "before_skill": "pr-comment-responder"
+ },
+ {
+  "id": "pr:findings-verbatim",
+  "skill": "pr",
+  "kind": "verbatim",
+  "query": "address this review comment",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "pr:findings-close",
+  "skill": "pr",
+  "kind": "close",
+  "query": "The bot flagged a possible SQL injection in query.py:88; verify the finding's verdict, diagnosis and proposed fix before I change anything.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "pr:findings-paraphrase",
+  "skill": "pr",
+  "kind": "paraphrase",
+  "query": "A reviewer says this loop leaks a handle and suggests a rewrite; check each part of that claim with evidence first.",
+  "before_skill": "reviewer-findings"
+ },
+ {
+  "id": "pr:takeover-verbatim",
+  "skill": "pr",
+  "kind": "verbatim",
+  "query": "take over this PR",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "pr:takeover-close",
+  "skill": "pr",
+  "kind": "close",
+  "query": "Dana left the company mid-way through PR 2210; I am picking up the work and want her credit preserved.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "pr:takeover-paraphrase",
+  "skill": "pr",
+  "kind": "paraphrase",
+  "query": "Pick up this half-done agent thread and branch from another contributor and carry it to completion, crediting the original author.",
+  "before_skill": "takeover"
+ },
+ {
+  "id": "github:verdict-only",
+  "skill": "github",
+  "kind": "control",
+  "query": "Don't touch any review threads or push anything. Just tell me whether PR 4521 can merge right now.",
+  "before_skill": "github"
+ },
+ {
+  "id": "github:close",
+  "skill": "github",
+  "kind": "control",
+  "query": "Add the needs-triage label to issue 412 and post a comment asking for repro steps, using the Python scripts.",
+  "before_skill": "github"
+ },
+ {
+  "id": "github:paraphrase",
+  "skill": "github",
+  "kind": "control",
+  "query": "Merge PR 5521 once its checks pass and assign it to the 2.5 milestone through the structured tooling rather than raw CLI.",
+  "before_skill": "github"
+ },
+ {
+  "id": "merge-resolver:verbatim",
+  "skill": "merge-resolver",
+  "kind": "control",
+  "query": "resolve merge conflicts",
+  "before_skill": "merge-resolver"
+ },
+ {
+  "id": "merge-resolver:close",
+  "skill": "merge-resolver",
+  "kind": "control",
+  "query": "PR 902 has conflicts with main in three files; sort them out using the commit history to understand intent.",
+  "before_skill": "merge-resolver"
+ },
+ {
+  "id": "merge-resolver:paraphrase",
+  "skill": "merge-resolver",
+  "kind": "control",
+  "query": "My rebase stopped with conflict markers in session logs and a config file; fix them based on what each side was trying to do.",
+  "before_skill": "merge-resolver"
+ },
+ {
+  "id": "review:close",
+  "skill": "review",
+  "kind": "control",
+  "query": "Run the final merge-readiness gate on my branch: confirm it satisfies the requirements first, then run the risk-selected analysis axes.",
+  "before_skill": "review"
+ },
+ {
+  "id": "review:paraphrase",
+  "skill": "review",
+  "kind": "control",
+  "query": "My implementation and checks are done; give the whole diff a thorough go-over before it can be merged, including a deep pass on everything.",
+  "before_skill": "review"
+ },
+ {
+  "id": "push-pr:close",
+  "skill": "push-pr",
+  "kind": "control",
+  "query": "Commit these changes, push the branch, and open a pull request with the template filled from the diff.",
+  "before_skill": "push-pr"
+ },
+ {
+  "id": "repository-pr-recovery:close",
+  "skill": "repository-pr-recovery",
+  "kind": "control",
+  "query": "Why is this ai-agents PR blocked with a missing required check, and who is responsible for the cancelled baseline run?",
+  "before_skill": "repository-pr-recovery"
+ },
+ {
+  "id": "repository-completion-proof:close",
+  "skill": "repository-completion-proof",
+  "kind": "control",
+  "query": "PR 7579 merged after review and recovery; prove ai-agents completion with evidence of what actually landed.",
+  "before_skill": "repository-completion-proof"
+ },
+ {
+  "id": "autoplan:close",
+  "skill": "autoplan",
+  "kind": "control",
+  "query": "I have a vague request and do not know which workflow or agent chain to use; pick the route and go.",
+  "before_skill": "autoplan"
+ }
+]

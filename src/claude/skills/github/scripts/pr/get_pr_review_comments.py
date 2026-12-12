@@ -49,7 +49,7 @@ from github_core.comment_classification import classify_domain
 # ---------------------------------------------------------------------------
 # Reviewer-priority classification
 # ---------------------------------------------------------------------------
-# Contract: .claude/skills/pr-comment-responder/SKILL.md, "Reviewer Priority".
+# Contract: .claude/skills/pr/references/respond.md, "Reviewer Priority".
 # The table maps cursor[bot]=P0, humans=P1, coderabbitai[bot]=P2, Copilot=P2.
 # A bot that is not one of those named reviewers falls to the deterministic
 # "Unknown" tier so no comment is dropped from triage.
@@ -69,7 +69,7 @@ _DOMAIN_GROUPS: tuple[str, ...] = ("Security", "Bug", "Style", "Summary", "Gener
 def classify_reviewer_priority(author: str, author_type: str) -> str:
     """Map a comment author to a reviewer-priority tier.
 
-    Order per the pr-comment-responder SKILL.md Reviewer Priority table:
+    Order per the Reviewer Priority table in the pr skill (references/respond.md):
     P0 cursor[bot], P1 human reviewers, P2 named reviewer bots. An author that
     is a bot but not one of the named reviewer bots falls to the deterministic
     "Unknown" tier. Ghost/deleted accounts (empty author) also fall to Unknown.

@@ -108,6 +108,6 @@ pr-test-analyzer: review PR 123, list findings rated 7 or higher, then give me t
 - [`qa`](qa.md): verifies the feature for real users.
 - [`security`](security.md): signs off on gaps in security paths.
 - [`architect`](architect.md): decides when a PR adds a new test framework.
-- [`pr-comment-responder`](../skills/pr-comment-responder.md): gives the final completion verdict.
+- [`pr`](../skills/pr.md): gives the final completion verdict. The agent text still names the retired `pr-comment-responder`; the rename waits for agent evidence (ADR-131 Decision 5).
 - Source template: [`pr-test-analyzer.shared.md`](../../templates/agents/pr-test-analyzer.shared.md)
 - How to call agents on each host: [Call agents and skills](../call-agents-and-skills.md)

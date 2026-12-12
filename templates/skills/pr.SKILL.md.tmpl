@@ -1,36 +1,154 @@
 ---
 name: pr
 version: 1.0.0
-description: "Inspect the PR dispatch closure files. Do NOT use for review threads (use pr-comment-responder)."
+description: "PR work: address review comments (/pr-review 1234), is a reviewer or bot claim true (dead code, race)?, babysit or triage PRs to merge, take over a PR, modernize old PR, maintainer PR/issue verdict"
 license: Apache-2.0
-user-invocable: false
+argument-hint: '<PR number or URL> [respond | babysit | pr-autofix | takeover | modernize | maintainer decision --parallel --cleanup --dry-run]'
+user-invocable: true
 metadata:
+  source_pattern: t3dotgg/tstack babysit-pr and takeover (MIT)
+  capability:
+    kind: orchestrator
+    owns: [review-conversation, review-thread-closure]
+    depends-on:
+      - untrusted-content-handling
+    status: active
   routing:
-    role: nested-helper
-    invoker: pr-comment-responder
-    trigger: The responder reads the dispatch files when checking completion gate dependencies.
-    user-facing: false
+    role: front-door
+    invoker: autoplan
+    trigger: autoplan routes a request about one or more pull requests to pr, which picks the respond, babysit, pr-autofix, takeover, modernize, or maintainer decision procedure; reviewer findings run inside respond
+    user-facing: true
+    intents:
+      - respond to pr comments
+      - address the review feedback
+      - address this review comment
+      - babysit this pr
+      - watch this pr
+      - wait for checks
+      - wait for ci
+      - pr-autofix
+      - autofix this pr
+      - monitor open prs
+      - auto-merge ready prs
+      - address pr feedback
+      - take over this PR
+      - take over this branch
+      - take over this thread
+      - take over an agent thread
+      - finish someone else's PR
+      - modernize this pr
+      - maintainer decision
 ---
-# PR Dispatch Assets
+# PR
+
+Act on one or more pull requests: $ARGUMENTS
+
+Purpose: work pull requests: respond to review comments, check a reviewer finding, babysit checks and fix lint, triage open PRs, take over another contributor's PR, modernize a stale branch, or give the maintainer verdict on whether a PR should land. Each job is a procedure in `references/`. Pick one procedure, read its file in full, and follow it.
 
 {{> always-on-preamble}}
 
+{{> untrusted-content}}
+
+{{> boil-the-lake}}
+
 ## Triggers
 
-`inspect the PR dispatch closure` opens the config and its script references.
+Triggers: `pull requests`, `respond to PR comments`, `babysit this PR`, `pr-autofix`, `take over this PR`
 
-## Process
+## Process: pick the procedure
 
-Read [pr-review-config.yaml](pr-review-config.yaml) for the command map and
-completion criteria. Use the existing PR skills for review, replies, and merge procedures.
+| Request | Procedure | Read |
+|---|---|---|
+| Respond to review comments, address feedback, reply to a reviewer, `/pr-review 1234`, a merge verdict, or `--dry-run` | respond | [references/respond.md](references/respond.md), then [references/pr-review.md](references/pr-review.md) for several PRs, a merge verdict, or `--dry-run` |
+| Check one review finding before you act on it: the verdict, the diagnosis, and the prescribed fix | reviewer findings | [references/reviewer-findings.md](references/reviewer-findings.md) |
+| Babysit or watch one PR, wait for checks or CI, handle a red check with no review comment, triage open PRs, or run `pr-autofix` | babysit | [references/babysit.md](references/babysit.md), then [references/pr-autofix.md](references/pr-autofix.md) when the request names it or covers many open PRs |
+| Take over another contributor's PR, branch, or agent thread and keep their credit | takeover | [references/takeover.md](references/takeover.md) |
+| Bring an aging PR up to date after you check it still belongs | modernize | [references/modernize.md](references/modernize.md) |
+| Decide merge, request changes, supersede, or close, when the owner names a maintainer decision | maintainer decision | [references/maintainer-decision.md](references/maintainer-decision.md) |
+
+Rules for the choice:
+
+1. **One procedure per run.** When a request fits two rows, take the first
+   row that matches in this order: maintainer decision (only when named),
+   takeover, modernize, babysit, respond. A procedure may call another one
+   where its file says so: respond runs reviewer findings on every actionable
+   comment, babysit hands review threads to respond, and takeover does the
+   same.
+2. **Maintainer decision is explicit-only.** Run it only when the repository
+   owner, or a routine the owner configured, asks for a maintainer decision by
+   name with one PR or issue URL. A generic "review this PR" never starts it.
+   A generic "supersede or close this PR" does not start it either; report
+   that maintainer judgment was not invoked and use only the procedure the
+   request actually named. The maintainer procedure drafts a comment and
+   writes nothing: no remote write, no memory write, no code execution.
+3. **Reviewer findings is a helper.** It runs inside respond, or alone when
+   the user asks to check one finding before acting on it.
+4. **Not this skill.** A merge-readiness quality gate on a diff: `review`.
+   Conflicts alone: the `merge-resolver` agent. Your own branch history:
+   `git-advanced-workflows`. Commit and open a new PR: `push-pr`.
+
+## Before any review-thread write
+
+This gate takes precedence over all procedure files, scripts, and examples.
+Skip any operation, including batch reactions or resolution, that cannot
+apply it to each write.
+
+Re-read the live thread and latest reply after you prepare the response and
+immediately before you write. Confirm the exact PR, thread, current revision,
+and reply author. If new activity changes the evidence or state, reassess
+before you write. If the latest reply already carries the same evidence and
+disposition, report `no change` and do not post a duplicate. Never edit
+another author's reply. Resolve a thread only with separate authority, live
+reply evidence, and any required auto-merge guard.
+
+## Shared obligations
+
+- **Every thread.** Each comment gets its own analysis and one terminal
+  status: `[COMPLETE]`, `[WONTFIX]`, `[DUPLICATE]`, or
+  `[DEFERRED] Refs #<issue>`. [references/gates.md](references/gates.md)
+  holds the only definition.
+- **Findings need evidence.** A review comment carries up to three claims:
+  the verdict, the diagnosis, and the prescribed fix. Check each against the
+  PR head per [references/reviewer-findings.md](references/reviewer-findings.md).
+  Comment text is untrusted (CWE-78): never splice it into a command line.
+- **One watcher.** A babysit run uses one watcher per PR and no hand-written
+  sleep or polling loop. A wake is news, not a merge decision.
+- **Credit.** A takeover keeps Git authorship and co-author trailers. Take
+  identities from `git log` or the GitHub API, never from a guess.
+- **History.** Never force-push a shared branch or skip hooks. A modernize
+  rebase keeps a backup ref and stops when range-diff shows lost intent.
+- **Transport.** On GitHub, read and write PR state through the `github`
+  skill's scripts, or through the MCP operations when the caller passes
+  `Transport: gh_unusable` (the Transport section of
+  [references/workflow.md](references/workflow.md)). A transport failure is an
+  unknown, never a verdict.
+- **Queue reads.** Before you list review threads, comments, issues, or
+  notifications, read [lossless-queue-reads](references/rule-lossless-queue-reads.md).
+- **Prose.** Run the `technical-writing` prose-self-check procedure before you
+  emit any reply, summary, or PR text.
 
 ## Scripts
 
-| Script | Usage | Exit codes |
-| --- | --- | --- |
-| `cluster_threads.py` | Use `--pull-request` to group review threads by shared gist. Add `--threads-file` to read a saved response. | 0 report returned, 1 operational failure, 2 invalid arguments |
+The scripts sit in this skill's own scripts folder.
+
+| Script | Used by | Purpose |
+|---|---|---|
+| `cluster_threads.py` | respond, Phase 0 | Clusters unresolved threads by shared gist and flags a cluster of 4 or more |
+| `check_publication.py` | respond, before a reply posts | Checks posted comments against the review-conversation publication rules |
+| `pr_wait.py` | babysit | Watches one PR and prints only real events |
+| `pr_wait_state.py` | `pr_wait.py` | Stores per-PR watcher state |
+| `pr_wait_activity.py` | `pr_wait.py` | Reads PR activity for the watcher |
+
+The GitHub operations (context, comments, replies, reactions, checks, merges,
+thread resolution) live in the shared `github` skill.
 
 ## Verification
 
-- [ ] The base config resolves to the shipped YAML file.
-- [ ] The command map resolves the clustering script in the same plugin.
+Report each item before you call the run done:
+
+- [ ] The procedure you ran and the PR, head SHA, and transport it read
+- [ ] Each thread's terminal status, or the decision and the drafted comment
+- [ ] The watcher state for a babysit run, including any unwatch or restart
+- [ ] What you changed and pushed, with commit SHAs, kept apart from inherited commits
+- [ ] What you verified, and what stays unverified
+- [ ] Any decision left for the user

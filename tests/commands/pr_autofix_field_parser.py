@@ -35,10 +35,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-COMMAND_PATH = REPO_ROOT / ".claude" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
-MIRROR_PATH = (
-    REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
-)
+COMMAND_PATH = REPO_ROOT / ".claude" / "skills" / "pr" / "references" / "pr-autofix.md"
+MIRROR_PATH = REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr" / "references" / "pr-autofix.md"
 PRODUCER_DIR = REPO_ROOT / ".claude" / "skills" / "github" / "scripts" / "pr"
 
 # `github_core.output` helpers that wrap their payload in a `Data` envelope.

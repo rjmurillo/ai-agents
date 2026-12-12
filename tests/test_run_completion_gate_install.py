@@ -15,7 +15,7 @@ with no scripts/ tree above it and runs it from a separate working directory,
 asserting the module loads (``--help`` reaches argparse).
 
 Issue #5112: ``resolve_pr_review_config()`` in
-``.claude/skills/pr-comment-responder/references/pr-review.md`` offers plugin roots as
+``.claude/skills/pr/references/pr-review.md`` offers plugin roots as
 config sources, but path containment refused any
 ``--config`` outside the consumer repository, so an installed ``/pr-review``
 whose config resolved to the bundled copy could not dispatch at all. Option 1

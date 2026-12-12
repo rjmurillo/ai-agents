@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-_REF = Path("skills") / "pr-comment-responder" / "references" / "pr-review.md"
+_REF = Path("skills") / "pr" / "references" / "pr-review.md"
 REVIEW = REPO_ROOT / ".claude" / _REF
 COPILOT_REVIEW = REPO_ROOT / "src" / "copilot-cli" / _REF
 # The canonical source of the reference file (it has no template).

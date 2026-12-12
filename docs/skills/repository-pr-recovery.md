@@ -70,8 +70,8 @@ This skill ships only in a checkout of `rjmurillo/ai-agents`. It is not part of 
 
 - [`repository-completion-proof`](repository-completion-proof.md): the next step once the blocker clears.
 - [`github`](github.md): GitHub transport and scripts.
-- [`reviewer-findings`](reviewer-findings.md): verify review findings.
-- [`pr-comment-responder`](pr-comment-responder.md): reply to review threads.
+- [pr](pr.md) (reviewer findings): verify review findings.
+- [pr](pr.md): reply to review threads.
 - Source: [`SKILL.md`](../../.claude/skills/repository-pr-recovery/SKILL.md)
 - Reference: [`evaluation.md`](../../.claude/skills/repository-pr-recovery/references/evaluation.md)
 - Reference: [`library.md`](../../.claude/skills/repository-pr-recovery/references/library.md)
