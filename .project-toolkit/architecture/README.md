@@ -178,7 +178,7 @@ These bind today.
 | [ADR-123](ADR-123-skill-artifact-flow-declarations.md) | Skills Declare the Artifacts They Read and Write | 2026-11-19 | `metadata.outputs` and `metadata.inputs` become mappings keyed by artifact name. |
 | [ADR-125](ADR-125-exact-code-quality-review-approvals.md) | Require Exact Approval of Code-Quality Review Findings | 2026-11-24 | Keep the assessor's scores, output, configuration, and exit behavior. |
 | [ADR-126](ADR-126-repository-resolved-memory-store.md) | Repository-Resolved Memory Store | 2026-11-25 | Each repository has exactly one memory store, resolved by folder. |
-| [ADR-127](ADR-127-workflow-skills-are-script-drivers.md) | Workflow Skills Are Script Drivers, and Evals Gate Skill Rewrites | 2026-11-25 | A skill declares `metadata.shape` as `driver` or `reference`. |
+| [ADR-127](ADR-127-workflow-skills-are-script-drivers.md) | Workflow Skills Are Script Drivers, and Evals Gate Skill Rewrites | 2026-12-11 | A skill declares `metadata.shape` as `driver` or `reference`. |
 | [ADR-129](ADR-129-always-on-core-rule-admitted-by-eval.md) | An Always-On Core Rule, Admitted by Eval | 2026-11-26 | `core` is a new rule that loads on every path, with `priority: critical`. |
 | [ADR-131](ADR-131-skill-catalog-listing-budgets-and-dispositions.md) | Skill catalog listing budgets and disposition rules | 2026-12-10 | The catalog MUST fit the measured and gated Claude Code listing budget on `src/claude/skills`. |
 

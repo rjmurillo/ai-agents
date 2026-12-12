@@ -8,7 +8,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.validation.skill_rewrite_owner_decision import FIRST_PASS_CAP
+from scripts.validation.skill_rewrite_owner_decision import (
+    _PR_COMPLETE_ROUTING_DECISION,
+    FIRST_PASS_CAP,
+    decision_findings,
+)
 from tests.validation.skill_rewrite_helpers import (
     EVID,
     MOVED,
@@ -176,6 +180,42 @@ def test_a_fourth_tree_cannot_reuse_the_approval(
     _decide(repo)
     code, out = run(repo, capsys)
     expect_findings(code, out, "a decision covers exactly 3", "the owner decides")
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        "",
+        "skill",
+        "fifth_tree",
+        "duplicate_decision",
+        "tree_key",
+        "date",
+        "decision_id",
+        "reason",
+        "pass_name",
+        "aggregate_sha256",
+        "head_tree",
+        "deciding_pass",
+        "deciding_aggregate",
+    ],
+)
+def test_four_tree_exception_requires_the_exact_approved_pr_evidence(changed: str) -> None:
+    approved = _PR_COMPLETE_ROUTING_DECISION
+    entry = approved._replace(**{changed: "different"}) if changed in approved._fields else approved
+    entries = [entry, approved] if changed == "duplicate_decision" else [entry]
+    result = decision_findings(
+        entries,
+        skill="other" if changed == "skill" else "pr",
+        first_passes=5 if changed == "fifth_tree" else 4,
+        tree_key="other" if changed == "head_tree" else approved.tree_key,
+        deciding_pass="other" if changed == "deciding_pass" else approved.pass_name,
+        deciding_aggregate="other"
+        if changed == "deciding_aggregate"
+        else approved.aggregate_sha256,
+    )
+    assert result.approved == (not changed)
+    assert bool(result.findings) == bool(changed)
 
 
 def test_two_decisions_for_the_head_tree_fail(

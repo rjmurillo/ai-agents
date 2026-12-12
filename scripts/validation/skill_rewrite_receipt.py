@@ -282,6 +282,7 @@ def verify_passes(
     )
     judgment = decision_findings(
         owner_decisions or [],
+        skill=skill,
         first_passes=len(verdict["verdicts"]),
         tree_key=expected.tree_key,
         deciding_pass=deciding["pass"].name if deciding else None,

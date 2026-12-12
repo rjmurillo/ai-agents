@@ -17,8 +17,8 @@ branch is a finding (fail closed).
 The file is append-only: entries that exist at the merge base are history, not judged again,
 and must stay unchanged at head.
 
-Skills only: a capped agent rewrite stays a hard stop. A record clears the cap only when exactly
-three trees have a first pass, so a fourth tree cannot reuse an approval.
+Skills only: a capped agent rewrite stays a hard stop. A record clears the cap at exactly
+three trees. ADR-127 also pins one specific decision for the PR-family fold at four trees.
 
 Limit: git identity cannot prove a human wrote the record (universal rule 8). The record is
 valid only with an owner decision cited in the PR body, and the reviewer checks that citation.
@@ -53,6 +53,21 @@ class Entry(NamedTuple):
     reason: str
     pass_name: str
     aggregate_sha256: str
+
+
+# Richard Murillo's 2026-12-11 voice ruling for PR #8106, ADR-127.
+_PR_COMPLETE_ROUTING_DECISION = Entry(
+    tree_key="5a2fc1adef81f7157b85040b9f2e280d72201845cc167b4e7c41791c8c7fa96a",
+    date="2026-12-11",
+    decision_id="D7",
+    reason=(
+        "Richard Murillo authorized the fourth candidate on the 2026-12-11 voice call. "
+        "This tree restores respond to review comments and bare takeover. "
+        "Published D6 remains in PR history."
+    ),
+    pass_name="2026-12-11-complete-routing-candidate",
+    aggregate_sha256="32789dd9143a346c76f17deb342acc93542f92078f4863ba75c04846b6ccc23d",
+)
 
 
 class Decisions(NamedTuple):
@@ -242,6 +257,7 @@ def _match_finding(
 def decision_findings(
     added: list[Entry],
     *,
+    skill: str,
     first_passes: int,
     tree_key: str,
     deciding_pass: str | None,
@@ -253,6 +269,8 @@ def decision_findings(
         The judgment: approved only for exactly one entry that names the head tree and its pass.
     """
     cap_finding = _cap_finding(first_passes)
+    if first_passes == 4 and skill == "pr" and added == [_PR_COMPLETE_ROUTING_DECISION]:
+        cap_finding = ""
     if not added or cap_finding:
         return Judgment(approved=False, findings=[cap_finding] if added else [])
     matching = [e for e in added if e.tree_key == tree_key]

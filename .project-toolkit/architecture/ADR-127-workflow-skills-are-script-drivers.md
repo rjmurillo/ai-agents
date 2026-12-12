@@ -1,7 +1,7 @@
 ---
 id: ADR-127
 status: accepted
-date: 2026-11-25
+date: 2026-12-11
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -314,6 +314,21 @@ Decision 9 says: "A change gets at most three first runs. After the third, the o
 3. **Fail closed.** A malformed file, a repeated JSON key, an unknown or missing field, a bad date or `decision_id`, a `tree_key` that is not the head tree, a `pass` that is not the deciding pass, an `aggregate_sha256` that the deciding pass does not record, two added entries for the head tree, or an entry added with fewer than three first passes is a finding. A deleted record or a changed merge-base entry is a finding. The gate reads the record only for a gated skill, as it does the stored aggregates.
 4. **Append-only.** Entries at the merge base are history. The gate judges only entries the branch adds, so a merged record does not fail the next change to the same skill. Each entry binds one tree key, so it cannot approve a later tree. The cap counts passes the branch adds, so a new branch starts a new count. That limit existed before this amendment.
 5. **Limit.** Git identity cannot prove a human wrote the record (universal rule 8). The gate does not prove human authorship. The record is an audit trail, not an authorization. It is valid only with an owner decision cited in the PR body, and reviewers check that citation. `.github/CODEOWNERS` routes the file to the owner, which helps only where branch protection requires code owner review. The gate checks the head commit against the merge base, not the merged result. The gate-code change goes in its own PR, because a gated change may not also change the modules the check imports (`JUDGE_PATHS`).
+
+## Amendment 2026-12-11: Complete PR Routing
+
+On the 2026-12-11 voice call, Richard Murillo authorized D7 for PR #8106. The approved skill tree restores the missing `respond to review comments` and `takeover` intents. It is the fourth distinct candidate added to the branch. Its recorded run started before the D6 run.
+
+The three-tree rule remains the default. At exactly four distinct trees, the validator honors only the sole added D7 record for the `pr` skill and the complete-routing candidate below. It checks the first whole-corpus receipt against the head and still runs the baseline, trust, comparability, floor, headline, and regression checks. Five trees fail. The owner decision applies to PR #8106, and reviewers verify the citation in its PR body. The validator binds the evidence from Git.
+
+| D7 field | Value |
+| --- | --- |
+| Date | 2026-12-11 |
+| Skill tree | `5a2fc1adef81f7157b85040b9f2e280d72201845cc167b4e7c41791c8c7fa96a` |
+| Pass | `2026-12-11-complete-routing-candidate` |
+| Aggregate | `32789dd9143a346c76f17deb342acc93542f92078f4863ba75c04846b6ccc23d` |
+
+The validator change lands separately under the judge-path rule. PR #8106 keeps all candidate receipts. Its earlier D6 approval stays in Git history. Review record: `.project-toolkit/critique/ADR-127-debate-log-8.md`.
 
 ## Prior Art Investigation
 
