@@ -6,6 +6,7 @@ import copy
 import sys
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 import replay_split as rs
@@ -13,7 +14,9 @@ import replay_split as rs
 SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[3] / ".claude/skills/skillopt/scripts"
 
 
-def _case(case_id: str, klass: str, day: int, intro: str | None = None, path: str = "") -> dict:
+def _case(
+    case_id: str, klass: str, day: int, intro: str | None = None, path: str = ""
+) -> dict[str, Any]:
     return {
         "id": case_id,
         "introducer": {
@@ -31,7 +34,7 @@ def _case(case_id: str, klass: str, day: int, intro: str | None = None, path: st
     }
 
 
-def _corpus(sizes: dict[str, int]) -> list[dict]:
+def _corpus(sizes: dict[str, int]) -> list[dict[str, Any]]:
     cases, n = [], 0
     for klass, count in sizes.items():
         for _ in range(count):
@@ -81,8 +84,8 @@ def test_corpus_mode_boundaries(count: int, mode: str) -> None:
 # ---------------------------------------------------------------- vetted input
 
 
-def _vetted(**overrides: object) -> dict:
-    pair = {
+def _vetted(**overrides: object) -> dict[str, Any]:
+    pair: dict[str, Any] = {
         "introducer": "a" * 40,
         "fix": "b" * 40,
         "defect_class": "logic-error",
@@ -110,7 +113,7 @@ def test_validate_vetted_assigns_ids() -> None:
         {"defect_files": [""]},
     ],
 )
-def test_validate_vetted_rejects_bad_pairs(overrides: dict) -> None:
+def test_validate_vetted_rejects_bad_pairs(overrides: dict[str, Any]) -> None:
     with pytest.raises(rs.ConfigError):
         rs.validate_vetted(_vetted(**overrides))
 
@@ -206,7 +209,7 @@ def test_split_rejects_an_unknown_strategy() -> None:
 # ---------------------------------------------------------------- frozen records
 
 
-def _record(count: int = 21) -> dict:
+def _record(count: int = 21) -> dict[str, Any]:
     return rs.frozen_record(
         _corpus({"logic-error": count}),
         {"rule": "r"},

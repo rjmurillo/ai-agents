@@ -26,7 +26,7 @@ from collections.abc import Mapping
 from datetime import date
 from fractions import Fraction
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import replay_mine as mine
 
@@ -243,7 +243,7 @@ def _unit_key(seed: str, unit: list[Payload]) -> str:
 
 
 def _unit_class(unit: list[Payload]) -> str:
-    return min(c["expected_finding"]["defect_class"] for c in unit)
+    return cast(str, min(c["expected_finding"]["defect_class"] for c in unit))
 
 
 def _fill(order: list[list[Payload]], target: int, taken: list[list[Payload]]) -> int:

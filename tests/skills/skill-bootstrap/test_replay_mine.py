@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 import replay_mine as mine
 from replay_helpers import SURFACE, SWALLOW, commit, loader, new_repo, planted_history
 
 
-def _commit(subject: str, body: str = "", pr: int | None = None, sha: str = "f" * 40) -> dict:
+def _commit(
+    subject: str, body: str = "", pr: int | None = None, sha: str = "f" * 40
+) -> dict[str, Any]:
     suffix = mine.SQUASH_SUFFIX.search(subject)
     own = pr if pr is not None else (int(suffix.group(1)) if suffix else None)
     return {
@@ -180,7 +183,7 @@ def test_git_failures_raise_git_error(tmp_path: Path, monkeypatch: pytest.Monkey
     def missing(*_args: object, **_kwargs: object) -> None:
         raise FileNotFoundError
 
-    monkeypatch.setattr(mine.subprocess, "run", missing)
+    monkeypatch.setattr(subprocess, "run", missing)
     with pytest.raises(mine.GitError, match="not installed"):
         mine.run_git(repo, "status")
 
@@ -189,7 +192,7 @@ def test_git_timeout_raises_git_error(tmp_path: Path, monkeypatch: pytest.Monkey
     def slow(*_args: object, **_kwargs: object) -> None:
         raise subprocess.TimeoutExpired("git", 1)
 
-    monkeypatch.setattr(mine.subprocess, "run", slow)
+    monkeypatch.setattr(subprocess, "run", slow)
     with pytest.raises(mine.GitError, match="timed out"):
         mine.run_git(tmp_path, "status")
 

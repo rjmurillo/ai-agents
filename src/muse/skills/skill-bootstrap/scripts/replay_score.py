@@ -16,9 +16,9 @@ import math
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from replay_mine import ConfigError
+from replay_mine import ConfigError as ConfigError
 
 TOP_N = 5
 LINE_WINDOW = 25
@@ -122,7 +122,9 @@ def load_results(path: str, cases: Mapping[str, Payload]) -> list[Payload]:
             raise ConfigError(f"{path}:{number}: not JSON: {exc}") from exc
         if not isinstance(row, dict):
             raise ConfigError(f"{path}:{number}: a result must be an object")
-        case_id, condition, trial = row.get("case_id"), row.get("condition"), row.get("trial", 0)
+        case_id: Any = row.get("case_id")
+        condition: Any = row.get("condition")
+        trial = row.get("trial", 0)
         if case_id not in cases:
             raise ConfigError(f"{path}:{number}: unknown case_id {case_id!r}")
         if condition not in CONDITIONS:
@@ -137,7 +139,11 @@ def load_results(path: str, cases: Mapping[str, Payload]) -> list[Payload]:
         output = row.get("output")
         if error is None and not isinstance(output, str):
             raise ConfigError(f"{path}:{number}: a run needs a string output or an error")
-        graded = None if error is not None else grade(output, cases[case_id]["expected_finding"])
+        graded = (
+            None
+            if error is not None
+            else grade(cast(str, output), cases[case_id]["expected_finding"])
+        )
         rows.append({"case_id": case_id, "condition": condition, "trial": trial, "grade": graded})
     return rows
 
@@ -166,7 +172,7 @@ def _rate(grades: list[Payload] | None, key: str = "caught") -> float | None:
     return sum(1 for g in grades if g[key]) / len(grades)
 
 
-def _arm(table: dict, ids: list[str], condition: str) -> Payload:
+def _arm(table: dict[tuple[str, str], list[Payload]], ids: list[str], condition: str) -> Payload:
     grades = [g for i in ids for g in table.get((i, condition), [])]
     caught = sum(1 for g in grades if g["caught"])
     emitted = sum(g["findings"] for g in grades)
@@ -192,13 +198,15 @@ def _delta(a: float | None, b: float | None) -> float | None:
     return None if a is None or b is None else round(a - b, 4)
 
 
-def _flipped(table: dict, case_id: str, reference: str) -> bool:
+def _flipped(table: dict[tuple[str, str], list[Payload]], case_id: str, reference: str) -> bool:
     """True when a byte-identical rerun of the reference arm disagrees with it on this case."""
     null = _rate(table.get((case_id, "null_control")))
     return null is not None and null != _rate(table.get((case_id, reference)))
 
 
-def null_disagreement(table: dict, ids: list[str], reference: str) -> Payload | None:
+def null_disagreement(
+    table: dict[tuple[str, str], list[Payload]], ids: list[str], reference: str
+) -> Payload | None:
     """How often a byte-identical rerun of the reference arm disagrees with it, over every case.
 
     `by_rate` counts cases whose catch rates differ; `by_majority` counts cases
@@ -211,7 +219,7 @@ def null_disagreement(table: dict, ids: list[str], reference: str) -> Payload | 
     if not paired:
         return None
     by_rate = [i for i, r, n in paired if r != n]
-    by_majority = [i for i, r, n in paired if (r > 0.5) != (n > 0.5)]
+    by_majority = [i for i, r, n in paired if (cast(float, r) > 0.5) != (cast(float, n) > 0.5)]
     return {
         "cases": len(paired),
         "by_rate": round(len(by_rate) / len(paired), 4),
@@ -221,7 +229,9 @@ def null_disagreement(table: dict, ids: list[str], reference: str) -> Payload | 
     }
 
 
-def _split_report(table: dict, ids: list[str], reference: str) -> Payload:
+def _split_report(
+    table: dict[tuple[str, str], list[Payload]], ids: list[str], reference: str
+) -> Payload:
     ref, cand = _arm(table, ids, reference), _arm(table, ids, "with_skill")
     gains, regressions, noisy = [], [], []
     for case_id in ids:
@@ -245,7 +255,9 @@ def _split_report(table: dict, ids: list[str], reference: str) -> Payload:
     }
 
 
-def verdict(report: Payload, sel_ids: list[str], table: dict, reference: str) -> tuple[str, str]:
+def verdict(
+    report: Payload, sel_ids: list[str], table: dict[tuple[str, str], list[Payload]], reference: str
+) -> tuple[str, str]:
     sel, train = report["sel"], report["train"]
     missing = [
         i for i in sel_ids if not table.get((i, reference)) or not table.get((i, "with_skill"))
@@ -340,7 +352,9 @@ def score(
 # ---------------------------------------------------------------- skillopt bridge
 
 
-def _majority(table: dict, case_id: str, condition: str) -> bool | str:
+def _majority(
+    table: dict[tuple[str, str], list[Payload]], case_id: str, condition: str
+) -> bool | str:
     rate = _rate(table.get((case_id, condition)))
     return "UNVERIFIED" if rate is None else rate > 0.5
 

@@ -170,7 +170,9 @@ def _prompts(
     frozen: Payload, repo: Path, skill: str, system: str, ids: set[str]
 ) -> tuple[list[Payload], Payload]:
     """Build each prompt and scan it; return (prompts, {sel_leaks, train_overlap})."""
-    prompts, sel_leaks, train_overlap = [], {}, {}
+    prompts: list[Payload] = []
+    sel_leaks: Payload = {}
+    train_overlap: Payload = {}
     for case in frozen["cases"]:
         if case["id"] not in ids:
             continue
@@ -338,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"error": "external", "message": str(exc)}))
         return 3
     print(json.dumps(payload, indent=2, sort_keys=True))
-    return code
+    return int(code)
 
 
 if __name__ == "__main__":

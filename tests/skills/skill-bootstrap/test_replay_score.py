@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 import replay_score as score
@@ -66,14 +67,16 @@ def test_a_far_line_is_caught_but_not_a_line_hit() -> None:
 
 def test_wilson_interval() -> None:
     assert score.wilson(0, 0) is None
-    low, high = score.wilson(5, 7)
+    interval = score.wilson(5, 7)
+    assert interval is not None
+    low, high = interval
     assert 0.35 < low < 0.37 and 0.91 < high < 0.93
 
 
 # ---------------------------------------------------------------- results file
 
 
-def _cases(train: int = 4, sel: int = 2, sel_class: str = "error-handling") -> dict:
+def _cases(train: int = 4, sel: int = 2, sel_class: str = "error-handling") -> dict[str, Any]:
     cases = []
     for i in range(train + sel):
         split = "train" if i < train else "sel"
@@ -99,13 +102,13 @@ def _cases(train: int = 4, sel: int = 2, sel_class: str = "error-handling") -> d
     }
 
 
-def _write(tmp_path: Path, rows: list[dict]) -> str:
+def _write(tmp_path: Path, rows: list[dict[str, Any]]) -> str:
     path = tmp_path / "results.jsonl"
     path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     return str(path)
 
 
-def _rows(frozen: dict, plan: dict[str, dict[str, list[str]]]) -> list[dict]:
+def _rows(frozen: dict[str, Any], plan: dict[str, dict[str, list[str]]]) -> list[dict[str, Any]]:
     """plan[condition][case_id] = outputs per trial."""
     return [
         {"case_id": case_id, "condition": condition, "trial": trial, "output": output}
@@ -115,15 +118,21 @@ def _rows(frozen: dict, plan: dict[str, dict[str, list[str]]]) -> list[dict]:
     ]
 
 
-def _run(tmp_path: Path, frozen: dict, plan: dict, **kwargs: object) -> tuple[int, dict]:
+def _run(
+    tmp_path: Path, frozen: dict[str, Any], plan: dict[str, Any], **kwargs: object
+) -> tuple[int, dict[str, Any]]:
     cases = {c["id"]: c for c in frozen["cases"]}
     rows = score.load_results(_write(tmp_path, _rows(frozen, plan)), cases)
-    options = {"reference": "baseline", "mode": "workflow", "require_min_corpus": False}
+    options: dict[str, Any] = {
+        "reference": "baseline",
+        "mode": "workflow",
+        "require_min_corpus": False,
+    }
     options.update(kwargs)
     return score.score(frozen, rows, **options)
 
 
-def _all(frozen: dict, split: str, output: str, trials: int = 1) -> dict[str, list[str]]:
+def _all(frozen: dict[str, Any], split: str, output: str, trials: int = 1) -> dict[str, list[str]]:
     return {i: [output] * trials for i in frozen["splits"][split]}
 
 

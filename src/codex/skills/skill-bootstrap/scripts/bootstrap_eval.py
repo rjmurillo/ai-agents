@@ -135,7 +135,7 @@ import sys
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 FROZEN_SCHEMA = "skill-bootstrap-eval/1"
 SOURCE_PREFIXES = ("correction:", "lens:", "outcome:")
@@ -720,7 +720,7 @@ def _timing(row: Payload, key: str, number: int, *, integer: bool = False) -> fl
     if not is_measurement(value, integer=integer):
         kind = "an integer" if integer else "a number"
         raise ConfigError(f"results line {number}: {key} must be {kind} of at least 0")
-    return value
+    return cast("float | None", value)
 
 
 def _parse_result(line: str, number: int, cases: dict[str, Payload]) -> Payload:

@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import bootstrap_replay
 import pytest
@@ -27,23 +29,23 @@ from replay_helpers import new_repo, planted_history, vetted_from, write_json
 PAIRS = 21
 
 
-def _cli(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, dict]:
+def _cli(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, dict[str, Any]]:
     code = bootstrap_replay.main(list(argv))
     return code, json.loads(capsys.readouterr().out)
 
 
-def _review_files(prompt: dict) -> list[str]:
+def _review_files(prompt: dict[str, Any]) -> list[str]:
     return re.findall(r"^\+\+\+ b/(\S+)$", prompt["user"], re.MULTILINE)
 
 
-def _memorized(prompt: dict, train_files: set[str]) -> str:
+def _memorized(prompt: dict[str, Any], train_files: set[str]) -> str:
     hits = [f for f in _review_files(prompt) if f in train_files]
     return "\n".join(f"FINDING: {f}:5 | error-handling | swallows errors" for f in hits) or (
         "NO FINDINGS"
     )
 
 
-def _generalized(prompt: dict) -> str:
+def _generalized(prompt: dict[str, Any]) -> str:
     if re.search(r"^\+\s*except Exception:\n\+\s*pass$", prompt["user"], re.MULTILINE):
         path = _review_files(prompt)[0]
         return f"FINDING: {path}:5 | error-handling | the handler swallows every read error"
@@ -51,7 +53,7 @@ def _generalized(prompt: dict) -> str:
 
 
 @pytest.fixture
-def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict:
+def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:
     repo = new_repo(tmp_path / "repo")
     planted = planted_history(repo, PAIRS)
     out = tmp_path / "work"
@@ -85,7 +87,12 @@ def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict:
     }
 
 
-def _prompts(capsys, frozen: dict, condition: str, skill: Path | None = None) -> list[dict]:
+def _prompts(
+    capsys: pytest.CaptureFixture[str],
+    frozen: dict[str, Any],
+    condition: str,
+    skill: Path | None = None,
+) -> list[dict[str, Any]]:
     target = frozen["out"] / f"prompts-{condition}-{skill.stem if skill else 'none'}.jsonl"
     argv = [
         "build-prompts",
@@ -105,7 +112,12 @@ def _prompts(capsys, frozen: dict, condition: str, skill: Path | None = None) ->
     return [json.loads(line) for line in target.read_text(encoding="utf-8").splitlines()]
 
 
-def _score(capsys, frozen: dict, rows: list[dict], name: str) -> tuple[int, dict]:
+def _score(
+    capsys: pytest.CaptureFixture[str],
+    frozen: dict[str, Any],
+    rows: list[dict[str, Any]],
+    name: str,
+) -> tuple[int, dict[str, Any]]:
     results = frozen["out"] / f"results-{name}.jsonl"
     results.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     return _cli(
@@ -113,7 +125,9 @@ def _score(capsys, frozen: dict, rows: list[dict], name: str) -> tuple[int, dict
     )
 
 
-def _rows(prompts: list[dict], reviewer, condition: str) -> list[dict]:
+def _rows(
+    prompts: list[dict[str, Any]], reviewer: Callable[[dict[str, Any]], str], condition: str
+) -> list[dict[str, Any]]:
     return [
         {"case_id": p["case_id"], "condition": condition, "trial": t, "output": reviewer(p)}
         for p in prompts
@@ -121,7 +135,7 @@ def _rows(prompts: list[dict], reviewer, condition: str) -> list[dict]:
     ]
 
 
-def test_train_view_hides_every_held_out_case(frozen: dict) -> None:
+def test_train_view_hides_every_held_out_case(frozen: dict[str, Any]) -> None:
     view_text = (frozen["out"] / "author" / "train.json").read_text(encoding="utf-8")
     view = json.loads(view_text)
     held_out = [c for c in frozen["record"]["cases"] if c["split"] == "sel"]
@@ -133,7 +147,7 @@ def test_train_view_hides_every_held_out_case(frozen: dict) -> None:
 
 
 def test_memorized_rule_fails_and_generalized_rule_passes(
-    frozen: dict, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    frozen: dict[str, Any], capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     view = json.loads((frozen["out"] / "author" / "train.json").read_text(encoding="utf-8"))
     train_files = {c["expected_finding"]["defect_files"][0] for c in view["cases"]}
@@ -170,7 +184,7 @@ def test_memorized_rule_fails_and_generalized_rule_passes(
 
 
 def test_a_rule_quoting_a_held_out_fix_is_refused(
-    frozen: dict, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    frozen: dict[str, Any], capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     held_out = next(c for c in frozen["record"]["cases"] if c["split"] == "sel")
     leaky = tmp_path / "leaky.md"

@@ -61,7 +61,7 @@ def planted_history(repo: Path, count: int) -> list[dict[str, Any]]:
     Every introducer and fix is a squash commit with a `(#N)` suffix, and every
     fix message names its introducer, so the miner can link and blame each one.
     """
-    pairs = []
+    pairs: list[dict[str, Any]] = []
     for index in range(count):
         name = f"mod{index:02d}"
         path = f"pkg/{name}.py"
