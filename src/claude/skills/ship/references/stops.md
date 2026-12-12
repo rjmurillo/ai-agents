@@ -35,7 +35,7 @@ Never ask for a token in chat.
 
 - `tree`: a file changed after review. Commit it, rerun `/review`, then rerun `/ship`.
 - `reviewed`: HEAD carries no valid review marker for its code. Run `/review`; it writes the marker on a PASS. With `--draft`, the check is skipped only for a new draft PR or an open PR the host reports as a draft.
-- `title`, `body`, or `paths`: fix the title or body and check again. Never change the diff or add a bypass label to clear a body finding.
+- `title`, `body`, or `paths`: fix the title or body and check again. The 3-rerun cap on `check` still applies; a STOP rerun does not reset it. Never change the diff or add a bypass label to clear a body finding.
 - `pipeline`: a required check failed. Report `RESULT: BLOCKED`, name the failed checks, and keep the PR open. Optional checks never block.
 
 ## Validator
@@ -48,7 +48,7 @@ That is never a pass. Report the detail and stop.
 
 `checks-query-failed`, `pipeline-query-failed`, `deadline-unstored`.
 CI state is unknown, so the pipeline is neither PASS nor FAIL.
-Report it as unknown and stop. When the host answers, rerun the failed preflight or discharge call with the same arguments.
+Report it as unknown. Rerun the failed preflight or discharge call once with the same arguments; a second STOP ends the run as `RESULT: BLOCKED`.
 Never report a deferred pipeline as green.
 
 ## Body
@@ -70,7 +70,7 @@ For `paths-not-checked`, compare each body path to `git diff --name-only` agains
 `push-rejected`, `push-failed`, `push-interrupted`, `push-locked`.
 The push failed or its outcome is uncertain. No script force-pushes, and you never do.
 `push-rejected` means the remote branch holds commits the local branch lacks, often after a local rebase. Stop for a human: force-pushing would discard the remote commits, and merging them in would add code nobody reviewed.
-`push-locked` means another push to this branch holds the lock. Wait for it, then rerun publish once.
+`push-locked` means another push to this branch holds the lock. Rerun publish once; a second `push-locked` ends the run as `RESULT: BLOCKED`.
 For `push-failed` or `push-interrupted`, report the detail, check the remote when the outcome is uncertain, and rerun publish once. It detects a PR that already exists.
 
 ## Create
