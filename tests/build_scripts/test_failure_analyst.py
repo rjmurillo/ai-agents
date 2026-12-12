@@ -25,9 +25,12 @@ def test_only_local_reads_and_github_evidence_tools(path: str) -> None:
         expected = {"Read", "Glob", "Grep"} | {f"mcp__github__{name}" for name in GITHUB_READS}
     else:
         expected = {"read", "search"} | {f"github/{name}" for name in GITHUB_READS}
-    assert set(metadata["tools"]) == expected
+    actual = set(metadata["tools"])
+    if actual != expected:
+        pytest.fail(f"{path}: extra tools {actual - expected}, missing tools {expected - actual}")
 
 
 def test_hosts_without_tool_restrictions_omit_failure_analyst() -> None:
     for host in ("codex", "muse"):
-        assert not list((ROOT / "src" / host / "agents").glob("failure-analyst.*"))
+        for path in (ROOT / "src" / host / "agents").glob("failure-analyst.*"):
+            pytest.fail(f"{path} would run without the required tool restrictions")
