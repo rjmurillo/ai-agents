@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Proving run for the skill-bootstrap past-bug replay stage on this repository.
+
+The shipped skill (`bootstrap_replay.py`) mines, freezes, builds prompts, and
+scores. It calls no model. This repo-local runner supplies the three steps a
+bootstrap run hands to an agent, so the stage can be measured end to end here:
+
+    convert  Turn evals/code-review-catch-rate/corpus.json (32 vetted pairs from
+             PR #7302) into the replay `vetted` schema. Field renames only.
+    author   Write a candidate review rule from the train view ONLY. The author is
+             one model call with no tools, whose whole input is the train view,
+             so it cannot read a held-out case: isolation by construction.
+    run      Send every prompt from one or more `build-prompts` files to the model
+             and append one JSON line per (case, condition, trial). Resumable.
+
+Method and results: evals/skill-bootstrap-replay/README.md.
+
+Exit codes:
+    0 - ok
+    2 - bad arguments or input
+    3 - every model call failed
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _anthropic_api import DEFAULT_MODEL, call_api, load_api_key_for_selected_provider
+
+MAX_TOKENS = 4000
+AUTHOR_MAX_TOKENS = 6000
+
+AUTHOR_SYSTEM = """\
+You write project review guidance for a code reviewer. You receive bugs that past \
+changes in one repository introduced and later fixes corrected. Write guidance that \
+helps a reviewer catch the SAME KINDS of bugs in FUTURE changes that you have not seen.
+
+Rules for the guidance:
+- State each rule as a class-level check a reviewer can apply to any diff: what to \
+look for, why it breaks, and which defect class to report it under.
+- Do not name the specific commits, pull requests, or incidents. Generalize from them.
+- Group rules by defect class, using exactly these class names: {classes}.
+- Keep it under 900 words. Output only the guidance in Markdown, no preamble.
+"""
+
+
+def convert(corpus: dict[str, Any]) -> dict[str, Any]:
+    """Rename catch-rate corpus fields to the replay vetted schema. No pair is added or dropped."""
+    pairs = [
+        {
+            "id": entry["id"],
+            "introducer": entry["introducer"],
+            "fix": entry["fix"],
+            "defect_class": entry["defect_class"],
+            "defect_summary": entry["defect"],
+            "defect_files": entry["defect_files"],
+            "link_evidence": entry.get("link_evidence", ""),
+            "confidence": entry.get("confidence", ""),
+        }
+        for entry in corpus["entries"]
+    ]
+    selection = dict(corpus["selection"])
+    selection["source"] = "evals/code-review-catch-rate/corpus.json (PR #7302)"
+    return {"schema": "skill-bootstrap-replay-vetted/1", "selection": selection, "pairs": pairs}
+
+
+def author_prompt(view: dict[str, Any], classes: list[str]) -> tuple[str, str]:
+    if view.get("schema") != "skill-bootstrap-replay-train-view/1":
+        raise ValueError("author input must be a train view, never the frozen file")
+    bugs = [
+        {
+            "change": case["introducer"]["subject"],
+            "files": case["expected_finding"]["defect_files"],
+            "defect_class": case["expected_finding"]["defect_class"],
+            "defect": case["expected_finding"]["defect_summary"],
+        }
+        for case in view["cases"]
+    ]
+    user = "Past bugs (train set):\n\n```json\n" + json.dumps(bugs, indent=2) + "\n```\n"
+    return AUTHOR_SYSTEM.format(classes=", ".join(classes)), user
+
+
+class Usage:
+    def __init__(self) -> None:
+        self.calls = self.errors = self.output_tokens = 0
+        self.lock = threading.Lock()
+
+
+def _call(api_key: str, model: str, system: str, user: str, max_tokens: int) -> tuple[str, dict]:
+    metadata: dict[str, object] = {}
+    text = call_api(
+        api_key,
+        [{"role": "user", "content": user}],
+        system=system,
+        model=model,
+        max_tokens=max_tokens,
+        metadata=metadata,
+    )
+    return text, metadata
+
+
+def run(args: argparse.Namespace) -> int:
+    prompts = []
+    for path in args.prompts:
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                prompts.append(json.loads(line))
+    out = Path(args.out)
+    done: set[tuple[str, str, int]] = set()
+    if out.exists():
+        for line in out.read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            if "error" not in row:
+                done.add((row["case_id"], row["condition"], row["trial"]))
+    jobs = []
+    for prompt in prompts:
+        trials = args.sel_trials if prompt["split"] == "sel" else args.train_trials
+        for trial in range(trials):
+            if (prompt["case_id"], prompt["condition"], trial) not in done:
+                jobs.append((prompt, trial))
+    print(json.dumps({"jobs": len(jobs), "already_done": len(done)}), file=sys.stderr)
+    if args.dry_run:
+        return 0
+    api_key = load_api_key_for_selected_provider()
+    usage, lock = Usage(), threading.Lock()
+
+    def work(job: tuple[dict[str, Any], int]) -> None:
+        prompt, trial = job
+        row: dict[str, Any] = {
+            "case_id": prompt["case_id"],
+            "condition": prompt["condition"],
+            "trial": trial,
+        }
+        start = time.monotonic()
+        try:
+            text, meta = _call(api_key, args.model, prompt["system"], prompt["user"], MAX_TOKENS)
+            row["output"] = text
+            if isinstance(meta.get("output_tokens"), int):
+                row["output_tokens"] = meta["output_tokens"]
+        except Exception as exc:
+            row["error"] = f"{type(exc).__name__}: {exc}"[:300]
+        row["duration_ms"] = int((time.monotonic() - start) * 1000)
+        with lock:
+            usage.calls += 1
+            usage.errors += "error" in row
+            usage.output_tokens += row.get("output_tokens", 0)
+            with out.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(row, sort_keys=True) + "\n")
+
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        list(pool.map(work, jobs))
+    print(
+        json.dumps(
+            {"calls": usage.calls, "errors": usage.errors, "output_tokens": usage.output_tokens}
+        ),
+        file=sys.stderr,
+    )
+    return 3 if jobs and usage.errors == usage.calls else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("convert")
+    p.add_argument("--corpus", required=True)
+    p.add_argument("--out", required=True)
+    p = sub.add_parser("author")
+    p.add_argument("--train-view", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--model", default=DEFAULT_MODEL)
+    p = sub.add_parser("run")
+    p.add_argument("--prompts", nargs="+", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--model", default=DEFAULT_MODEL)
+    p.add_argument("--train-trials", type=int, default=1)
+    p.add_argument("--sel-trials", type=int, default=2)
+    p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "convert":
+            corpus = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
+            Path(args.out).write_text(json.dumps(convert(corpus), indent=2) + "\n", "utf-8")
+            return 0
+        if args.command == "author":
+            view = json.loads(Path(args.train_view).read_text(encoding="utf-8"))
+            classes = sorted(
+                {c["expected_finding"]["defect_class"] for c in view["cases"]}
+                | {
+                    "logic-error",
+                    "edge-case",
+                    "error-handling",
+                    "security",
+                    "concurrency",
+                    "api-contract",
+                    "test-defect",
+                    "config-wiring",
+                    "resource-handling",
+                }
+            )
+            system, user = author_prompt(view, classes)
+            text, meta = _call(
+                load_api_key_for_selected_provider(), args.model, system, user, AUTHOR_MAX_TOKENS
+            )
+            Path(args.out).write_text(text.strip() + "\n", encoding="utf-8")
+            print(json.dumps({"written": args.out, "output_tokens": meta.get("output_tokens")}))
+            return 0
+        return run(args)
+    except (OSError, ValueError, KeyError) as exc:
+        print(json.dumps({"error": "config", "message": str(exc)}), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

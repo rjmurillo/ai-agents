@@ -26,11 +26,16 @@ try:
     import bootstrap_adr  # noqa: F401
     import bootstrap_boundary  # noqa: F401
     import bootstrap_helpers  # noqa: F401
+    import bootstrap_replay  # noqa: F401
     import bootstrap_review  # noqa: F401
     import bootstrap_sweep  # noqa: F401
     import bootstrap_sweep_import  # noqa: F401
     import draft_helpers  # noqa: F401
     import reason_helpers  # noqa: F401
+    import replay_helpers  # noqa: F401
+    import replay_mine  # noqa: F401
+    import replay_score  # noqa: F401
+    import replay_split  # noqa: F401
     import replies_helpers  # noqa: F401
     import review_clusters  # noqa: F401
     import sweep_helpers

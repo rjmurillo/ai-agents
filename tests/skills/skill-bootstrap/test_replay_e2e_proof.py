@@ -1,0 +1,185 @@
+"""End-to-end proof of the past-bug replay stage on a planted history, with no model.
+
+A 21-pair git history plants one bug class (a swallowed exception) and fixes it.
+The test runs the shipped CLI through mine, freeze, validate, build-prompts, and
+score. Three simulated reviewers read the real prompts the CLI built:
+
+    baseline     finds nothing.
+    memorized    a rule that lists the train files it was written from. It flags
+                 a change only when it touches one of those files.
+    generalized  a rule that states the class: flag `except Exception:` followed
+                 by `pass`. It flags any change that shows the pattern.
+
+The held-out split must tell them apart: memorized lifts train only and fails
+with `memorized_overfit`; generalized catches held-out bugs and passes.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import bootstrap_replay
+import pytest
+from replay_helpers import new_repo, planted_history, vetted_from, write_json
+
+PAIRS = 21
+
+
+def _cli(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, dict]:
+    code = bootstrap_replay.main(list(argv))
+    return code, json.loads(capsys.readouterr().out)
+
+
+def _review_files(prompt: dict) -> list[str]:
+    return re.findall(r"^\+\+\+ b/(\S+)$", prompt["user"], re.MULTILINE)
+
+
+def _memorized(prompt: dict, train_files: set[str]) -> str:
+    hits = [f for f in _review_files(prompt) if f in train_files]
+    return "\n".join(f"FINDING: {f}:5 | error-handling | swallows errors" for f in hits) or (
+        "NO FINDINGS"
+    )
+
+
+def _generalized(prompt: dict) -> str:
+    if re.search(r"^\+\s*except Exception:\n\+\s*pass$", prompt["user"], re.MULTILINE):
+        path = _review_files(prompt)[0]
+        return f"FINDING: {path}:5 | error-handling | the handler swallows every read error"
+    return "NO FINDINGS"
+
+
+@pytest.fixture
+def frozen(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> dict:
+    repo = new_repo(tmp_path / "repo")
+    planted = planted_history(repo, PAIRS)
+    out = tmp_path / "work"
+    code, mined = _cli(capsys, "mine", "--repo", str(repo), "--out", str(out / "mined.json"))
+    assert code == 0
+    assert mined["examined"]["candidates_emitted"] == PAIRS
+    candidates = json.loads((out / "mined.json").read_text(encoding="utf-8"))["candidates"]
+    assert {c["introducer"] for c in candidates} == {p["introducer"] for p in planted}
+    vetted = write_json(tmp_path / "vetted.json", vetted_from(candidates))
+    code, frozen_out = _cli(
+        capsys,
+        "freeze",
+        "--vetted",
+        str(vetted),
+        "--repo",
+        str(repo),
+        "--seed",
+        "proof",
+        "--out",
+        str(out / "frozen.json"),
+        "--train-out",
+        str(out / "author" / "train.json"),
+    )
+    assert code == 0, frozen_out
+    assert frozen_out["corpus_mode"] == "gated"
+    assert frozen_out["splits"] == {"sel": 7, "train": 14}
+    return {"repo": repo, "out": out, "record": json.loads((out / "frozen.json").read_text())}
+
+
+def _prompts(capsys, frozen: dict, condition: str, skill: Path | None = None) -> list[dict]:
+    target = frozen["out"] / f"prompts-{condition}-{skill.stem if skill else 'none'}.jsonl"
+    argv = [
+        "build-prompts",
+        "--frozen",
+        str(frozen["out"] / "frozen.json"),
+        "--repo",
+        str(frozen["repo"]),
+        "--condition",
+        condition,
+        "--out",
+        str(target),
+    ]
+    if skill:
+        argv += ["--skill", str(skill)]
+    code, payload = _cli(capsys, *argv)
+    assert code == 0, payload
+    return [json.loads(line) for line in target.read_text(encoding="utf-8").splitlines()]
+
+
+def _score(capsys, frozen: dict, rows: list[dict], name: str) -> tuple[int, dict]:
+    results = frozen["out"] / f"results-{name}.jsonl"
+    results.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return _cli(
+        capsys, "score", "--frozen", str(frozen["out"] / "frozen.json"), "--results", str(results)
+    )
+
+
+def _rows(prompts: list[dict], reviewer, condition: str) -> list[dict]:
+    return [
+        {"case_id": p["case_id"], "condition": condition, "trial": t, "output": reviewer(p)}
+        for p in prompts
+        for t in range(2 if p["split"] == "sel" else 1)
+    ]
+
+
+def test_train_view_hides_every_held_out_case(frozen: dict) -> None:
+    view_text = (frozen["out"] / "author" / "train.json").read_text(encoding="utf-8")
+    view = json.loads(view_text)
+    held_out = [c for c in frozen["record"]["cases"] if c["split"] == "sel"]
+    assert len(view["cases"]) == 14
+    for case in held_out:
+        assert case["introducer"]["sha"] not in view_text
+        assert case["expected_finding"]["fix_sha"] not in view_text
+        assert case["expected_finding"]["defect_files"][0] not in view_text
+
+
+def test_memorized_rule_fails_and_generalized_rule_passes(
+    frozen: dict, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    view = json.loads((frozen["out"] / "author" / "train.json").read_text(encoding="utf-8"))
+    train_files = {c["expected_finding"]["defect_files"][0] for c in view["cases"]}
+    memorized_rule = tmp_path / "memorized.md"
+    memorized_rule.write_text("Flag these files: " + ", ".join(sorted(train_files)), "utf-8")
+    general_rule = tmp_path / "general.md"
+    general_rule.write_text(
+        "Flag `except Exception:` followed by `pass` as error-handling.", "utf-8"
+    )
+
+    baseline = _rows(_prompts(capsys, frozen, "baseline"), lambda p: "NO FINDINGS", "baseline")
+    memorized = _rows(
+        _prompts(capsys, frozen, "with_skill", memorized_rule),
+        lambda p: _memorized(p, train_files),
+        "with_skill",
+    )
+    general = _rows(
+        _prompts(capsys, frozen, "with_skill", general_rule), _generalized, "with_skill"
+    )
+
+    code, report = _score(capsys, frozen, baseline + memorized, "memorized")
+    assert code == 1
+    assert report["verdict"] == "memorized_overfit"
+    assert report["train"]["delta"] == 1.0
+    assert report["sel"]["delta"] == 0.0
+
+    code, report = _score(capsys, frozen, baseline + general, "general")
+    assert code == 0
+    assert report["verdict"] == "generalized"
+    assert report["sel"]["with_skill"]["catch_rate"] == 1.0
+    assert report["sel"]["reference"]["catch_rate"] == 0.0
+    assert len(report["sel"]["gains"]) == 7
+    assert report["sel"]["with_skill"]["line_hit_rate"] == 1.0
+
+
+def test_a_rule_quoting_a_held_out_fix_is_refused(
+    frozen: dict, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    held_out = next(c for c in frozen["record"]["cases"] if c["split"] == "sel")
+    leaky = tmp_path / "leaky.md"
+    leaky.write_text(f"Remember {held_out['expected_finding']['fix_sha'][:9]}.", "utf-8")
+    code, payload = _cli(
+        capsys,
+        "validate",
+        "--frozen",
+        str(frozen["out"] / "frozen.json"),
+        "--repo",
+        str(frozen["repo"]),
+        "--skill",
+        str(leaky),
+    )
+    assert code == 2
+    assert "fix sha" in payload["message"]

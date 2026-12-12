@@ -67,6 +67,12 @@ def test_every_script_on_disk_is_bundled_and_documented() -> None:
         "scripts/boundary_grants.py",
         "scripts/bootstrap_review.py",
         "scripts/review_clusters.py",
+        # Past-bug replay stage: not named in SKILL.md, because its proving run hit
+        # abort condition 2 (evals/skill-bootstrap-replay/README.md).
+        "scripts/bootstrap_replay.py",
+        "scripts/replay_mine.py",
+        "scripts/replay_score.py",
+        "scripts/replay_split.py",
     }
     assert on_disk == set(BUNDLED_SCRIPTS) | helpers
     assert "`bootstrap_friction.py`" in text

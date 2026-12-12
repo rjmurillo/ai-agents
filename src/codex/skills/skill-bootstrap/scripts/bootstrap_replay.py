@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Past-bug replay eval: score a skill on bugs it was not written from.
+
+Replays review on changes that introduced bugs the team later fixed. Once the
+corpus holds 20 confirmed pairs, a third is held out (`sel`), so a skill or
+review rule must prove itself on bugs it never saw.
+
+Subcommands:
+
+    mine           --repo DIR [--rev REV] [--prs-json FILE] [--exclude PREFIX]...
+                   [--include-docs] [--max-diff-chars N] [--max-commits N] [--out FILE]
+                   List blame-confirmed fix-to-introducer candidate pairs.
+    freeze         --vetted FILE --repo DIR --seed TEXT --out FILE --train-out FILE
+                   [--sel-ratio R] [--strategy stratified|temporal] [--include-docs]
+                   [--max-diff-chars N] [--allow-in-repo]
+                   Split vetted pairs and write the frozen file and the train view.
+    validate       --frozen FILE --repo DIR [--skill FILE] [--system FILE]
+                   Check the frozen file, every introducer diff, and every prompt for
+                   fix content.
+    build-prompts  --frozen FILE --repo DIR --condition NAME --out FILE [--skill FILE]
+                   [--system FILE] [--split all|train|sel] [--allow-in-repo]
+                   Write one JSON line per case: {case_id, split, condition, system, user}.
+    score          --frozen FILE --results FILE [--reference-condition baseline|current_skill]
+                   [--mode workflow|knowledge] [--require-min-corpus] [--detail]
+                   Grade runs and print the generalization verdict.
+    export-skillopt --frozen FILE --results FILE --skill NAME --out-dir DIR
+                   [--reference-condition baseline|current_skill]
+                   Write eval.json and boolean results files for `skillopt.py pair-gate`.
+
+Exit codes:
+
+    0  Success. For `score`: the verdict passes, or the corpus is below 20 pairs
+       and nothing regressed.
+    1  Findings: `score` verdict regression, memorized_overfit, no_transfer, or
+       incomplete (and ceiling with --mode knowledge, and any verdict below 20
+       pairs with --require-min-corpus); `freeze` with fewer than 6 pairs.
+    2  Configuration error: bad arguments or input, an edited frozen file, an
+       exposed case in `sel`, an occupied or in-repository output path, or fix
+       content in a held-out prompt.
+    3  External error: git missing, failing, or timed out, or a write failed.
+
+Every command prints JSON with an `examined` count. Nothing is written inside
+a git work tree unless `--allow-in-repo` is passed. Stdlib only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import bootstrap_eval
+import replay_mine as mine
+import replay_score
+import replay_split
+
+Payload = dict[str, Any]
+CONDITIONS = replay_score.CONDITIONS
+
+
+def _read_json(path: str, what: str) -> Any:
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise mine.ConfigError(f"cannot read {what} {path}: {exc}") from exc
+
+
+def _read_text(path: str | None, what: str) -> str:
+    if not path:
+        return ""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise mine.ConfigError(f"cannot read {what} {path}: {exc}") from exc
+
+
+def _write_once(requested: str, text: str, allow_in_repo: bool) -> str:
+    out = bootstrap_eval._check_out_path(Path(requested), allow_in_repo)
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("x", encoding="utf-8") as handle:
+            handle.write(text)
+    except FileExistsError as exc:
+        raise mine.ConfigError(f"{out} already exists; pick a new path") from exc
+    except OSError as exc:
+        raise mine.GitError(f"cannot write {out}: {exc}") from exc
+    return out.as_posix()
+
+
+def _dump(payload: Any) -> str:
+    return json.dumps(payload, indent=2, sort_keys=True) + "\n"
+
+
+# ---------------------------------------------------------------- subcommands
+
+
+def cmd_mine(args: argparse.Namespace) -> tuple[int, Payload]:
+    repo = mine.repo_root(Path(args.repo))
+    head = mine.resolve_commit(repo, args.rev)
+    if head is None:
+        raise mine.ConfigError(f"--rev {args.rev!r} does not name a commit")
+    prs = mine.load_prs(_read_json(args.prs_json, "--prs-json") if args.prs_json else None)
+    result = mine.mine(
+        repo,
+        head,
+        prs=prs,
+        max_commits=args.max_commits,
+        max_diff_chars=args.max_diff_chars,
+        include_docs=args.include_docs,
+        excludes=tuple(args.exclude),
+    )
+    result["rev"] = head
+    if args.out:
+        result["out"] = _write_once(args.out, _dump(result), allow_in_repo=False)
+        result = {k: v for k, v in result.items() if k != "candidates"}
+    return 0, result
+
+
+def cmd_freeze(args: argparse.Namespace) -> tuple[int, Payload]:
+    repo = mine.repo_root(Path(args.repo))
+    ratio = replay_split.canonical_ratio(args.sel_ratio)
+    if not args.seed.strip():
+        raise mine.ConfigError("--seed must be non-empty")
+    selection, pairs = replay_split.validate_vetted(_read_json(args.vetted, "vetted corpus"))
+    if replay_split.corpus_mode(len(pairs)) == "not_run":
+        return 1, {
+            "replay": f"NOT RUN (insufficient confirmed pairs: n={len(pairs)}, "
+            f"need {replay_split.GATED_MIN})",
+            "examined": {"pairs": len(pairs)},
+        }
+    for path in (args.out, args.train_out):
+        bootstrap_eval._check_out_path(Path(path), args.allow_in_repo)
+    cases = [
+        replay_split.enrich(
+            repo, pair, include_docs=args.include_docs, max_diff_chars=args.max_diff_chars
+        )
+        for pair in pairs
+    ]
+    head = mine.git(repo, "rev-parse", "HEAD").strip()
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    record = replay_split.frozen_record(
+        cases,
+        selection,
+        seed=args.seed,
+        ratio=ratio,
+        strategy=args.strategy,
+        head=head,
+        frozen_at=stamp,
+    )
+    frozen = _write_once(args.out, _dump(record), args.allow_in_repo)
+    view = _write_once(args.train_out, _dump(replay_split.train_view(record)), args.allow_in_repo)
+    return 0, {
+        "frozen": frozen,
+        "train_view": view,
+        "corpus_mode": record["corpus_mode"],
+        "split_fingerprint": record["split_fingerprint"],
+        "cases_sha256": record["cases_sha256"],
+        "splits": {k: len(v) for k, v in record["splits"].items()},
+        "unconfirmed_blame": [
+            c["id"] for c in cases if not c["expected_finding"]["blame_confirmed"]
+        ],
+        "examined": {"pairs": len(pairs)},
+    }
+
+
+def _prompts(
+    frozen: Payload, repo: Path, skill: str, system: str, ids: set[str]
+) -> tuple[list[Payload], Payload]:
+    """Build each prompt and scan it; return (prompts, {sel_leaks, train_overlap})."""
+    prompts, sel_leaks, train_overlap = [], {}, {}
+    for case in frozen["cases"]:
+        if case["id"] not in ids:
+            continue
+        patch = replay_split.introducer_patch(repo, case)
+        prompt = replay_split.build_prompt(case["introducer"], patch, skill, system)
+        fix_patch = mine.git(repo, "show", case["expected_finding"]["fix_sha"], "--format=", "-p")
+        reasons = replay_split.leak_reasons(
+            prompt["system"] + "\n" + prompt["user"], case, fix_patch, patch
+        )
+        if reasons:
+            (sel_leaks if case["split"] == "sel" else train_overlap)[case["id"]] = reasons
+        prompts.append({"case_id": case["id"], "split": case["split"], **prompt})
+    return prompts, {"sel_leaks": sel_leaks, "train_overlap": train_overlap}
+
+
+def _load(args: argparse.Namespace) -> tuple[Payload, Path]:
+    frozen = replay_split.load_frozen(_read_json(args.frozen, "frozen file"), args.frozen)
+    return frozen, mine.repo_root(Path(args.repo))
+
+
+def cmd_validate(args: argparse.Namespace) -> tuple[int, Payload]:
+    frozen, repo = _load(args)
+    skill, system = _read_text(args.skill, "--skill"), _read_text(args.system, "--system")
+    system = system or replay_split.DEFAULT_SYSTEM
+    ids = {c["id"] for c in frozen["cases"]}
+    _, leaks = _prompts(frozen, repo, skill, system, ids)
+    payload = {**leaks, "corpus_mode": frozen["corpus_mode"], "examined": {"cases": len(ids)}}
+    if leaks["sel_leaks"]:
+        raise mine.ConfigError(f"held-out prompts carry fix content: {leaks['sel_leaks']}")
+    return 0, payload
+
+
+def cmd_build_prompts(args: argparse.Namespace) -> tuple[int, Payload]:
+    frozen, repo = _load(args)
+    if args.condition not in CONDITIONS:
+        raise mine.ConfigError(f"--condition must be one of {', '.join(CONDITIONS)}")
+    skill, system = _read_text(args.skill, "--skill"), _read_text(args.system, "--system")
+    if args.condition in ("with_skill", "current_skill") and not skill.strip():
+        raise mine.ConfigError(f"--condition {args.condition} needs --skill")
+    if args.condition == "baseline" and skill.strip():
+        raise mine.ConfigError("--condition baseline takes no --skill")
+    ids = {c["id"] for c in frozen["cases"] if args.split in ("all", c["split"])}
+    prompts, leaks = _prompts(frozen, repo, skill, system or replay_split.DEFAULT_SYSTEM, ids)
+    if leaks["sel_leaks"]:
+        raise mine.ConfigError(f"held-out prompts carry fix content: {leaks['sel_leaks']}")
+    lines = "".join(
+        json.dumps({**p, "condition": args.condition}, sort_keys=True) + "\n" for p in prompts
+    )
+    out = _write_once(args.out, lines, args.allow_in_repo)
+    return 0, {"prompts": out, **leaks, "examined": {"cases": len(prompts)}}
+
+
+def _scored(args: argparse.Namespace) -> tuple[Payload, list[Payload]]:
+    frozen = replay_split.load_frozen(_read_json(args.frozen, "frozen file"), args.frozen)
+    cases = {c["id"]: c for c in frozen["cases"]}
+    return frozen, replay_score.load_results(args.results, cases)
+
+
+def cmd_score(args: argparse.Namespace) -> tuple[int, Payload]:
+    frozen, rows = _scored(args)
+    code, report = replay_score.score(
+        frozen,
+        rows,
+        reference=args.reference_condition,
+        mode=args.mode,
+        require_min_corpus=args.require_min_corpus,
+    )
+    if args.detail:
+        report["runs"] = rows
+    report["examined"] = {"cases": len(frozen["cases"]), "runs": len(rows)}
+    return code, report
+
+
+def cmd_export(args: argparse.Namespace) -> tuple[int, Payload]:
+    frozen, rows = _scored(args)
+    files = replay_score.skillopt_files(
+        frozen, rows, reference=args.reference_condition, skill=args.skill
+    )
+    written = [
+        _write_once(str(Path(args.out_dir) / name), _dump(body), allow_in_repo=False)
+        for name, body in files.items()
+    ]
+    return 0, {"written": written, "examined": {"cases": len(frozen["cases"]), "runs": len(rows)}}
+
+
+# ---------------------------------------------------------------- parser
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="bootstrap_replay",
+        allow_abbrev=False,
+        description=__doc__.split("\n\n")[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("mine", allow_abbrev=False, help="list candidate bug pairs")
+    p.add_argument("--repo", required=True)
+    p.add_argument("--rev", default="HEAD")
+    p.add_argument("--prs-json")
+    p.add_argument("--exclude", action="append", default=[], help="path prefix to skip")
+    p.add_argument("--include-docs", action="store_true")
+    p.add_argument("--max-diff-chars", type=int, default=mine.DEFAULT_MAX_DIFF_CHARS)
+    p.add_argument("--max-commits", type=int, default=mine.DEFAULT_MAX_COMMITS)
+    p.add_argument("--out")
+    p.set_defaults(run=cmd_mine)
+
+    p = sub.add_parser("freeze", allow_abbrev=False, help="split and freeze vetted pairs")
+    p.add_argument("--vetted", required=True)
+    p.add_argument("--repo", required=True)
+    p.add_argument("--seed", required=True)
+    p.add_argument("--sel-ratio", default=replay_split.DEFAULT_SEL_RATIO)
+    p.add_argument("--strategy", choices=replay_split.STRATEGIES, default="stratified")
+    p.add_argument("--include-docs", action="store_true")
+    p.add_argument("--max-diff-chars", type=int, default=mine.DEFAULT_MAX_DIFF_CHARS)
+    p.add_argument("--out", required=True)
+    p.add_argument("--train-out", required=True)
+    p.add_argument("--allow-in-repo", action="store_true")
+    p.set_defaults(run=cmd_freeze)
+
+    for name, run, helptext in (
+        ("validate", cmd_validate, "check the frozen file and scan prompts for leaks"),
+        ("build-prompts", cmd_build_prompts, "write replay prompts as JSON lines"),
+    ):
+        p = sub.add_parser(name, allow_abbrev=False, help=helptext)
+        p.add_argument("--frozen", required=True)
+        p.add_argument("--repo", required=True)
+        p.add_argument("--skill")
+        p.add_argument("--system")
+        if name == "build-prompts":
+            p.add_argument("--condition", required=True, choices=CONDITIONS)
+            p.add_argument("--split", choices=("all", "train", "sel"), default="all")
+            p.add_argument("--out", required=True)
+            p.add_argument("--allow-in-repo", action="store_true")
+        p.set_defaults(run=run)
+
+    for name, run, helptext in (
+        ("score", cmd_score, "grade runs and print the verdict"),
+        ("export-skillopt", cmd_export, "write skillopt pair-gate inputs"),
+    ):
+        p = sub.add_parser(name, allow_abbrev=False, help=helptext)
+        p.add_argument("--frozen", required=True)
+        p.add_argument("--results", required=True)
+        p.add_argument("--reference-condition", choices=replay_score.REFERENCES, default="baseline")
+        if name == "score":
+            p.add_argument("--mode", choices=("workflow", "knowledge"), default="workflow")
+            p.add_argument("--require-min-corpus", action="store_true")
+            p.add_argument("--detail", action="store_true")
+        else:
+            p.add_argument("--skill", required=True)
+            p.add_argument("--out-dir", required=True)
+        p.set_defaults(run=run)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        code, payload = args.run(args)
+    except (mine.ConfigError, bootstrap_eval.ConfigError) as exc:
+        print(json.dumps({"error": "config", "message": str(exc)}))
+        return 2
+    except (mine.GitError, bootstrap_eval.ExternalError) as exc:
+        print(json.dumps({"error": "external", "message": str(exc)}))
+        return 3
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
