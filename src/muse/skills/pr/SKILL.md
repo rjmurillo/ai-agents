@@ -18,7 +18,7 @@ metadata:
     user-facing: true
     intents:
       - respond to pr comments
-      - comments and tell me if it can merge
+      - review comments and tell me if it can merge
       - address the review feedback
       - address this review comment
       - babysit this pr
