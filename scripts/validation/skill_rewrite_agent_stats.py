@@ -37,7 +37,7 @@ def arm_findings(case_id: str, arm: Record, *, strict_scoring: bool) -> list[str
     return found
 
 
-def strict_skill_findings(case_id: str, runs: list[Any], expected: set[str]) -> list[str]:
+def strict_skill_findings(case_id: str, runs: list[Record], expected: set[str]) -> list[str]:
     """The strict scoring finding for one skill case arm (ADR-057 Amendment 2026-12-12).
 
     Skill aggregates store no run class, so only the agent explicit-scoring check applies.

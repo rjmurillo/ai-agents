@@ -34,16 +34,19 @@ from tests.validation.skill_rewrite_helpers import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from tests.validation.test_agent_rewrite_gate import Json
+
 __all__ = ["repo"]
 
 stats_mod = importlib.import_module("skill_rewrite_case_stats")
 
 IDS = [f"S{i}" for i in range(1, 9)]
+FIVE_PASSES = dict(zip(IDS, ["PPPPP"] * len(IDS), strict=True))
 UNSTABLE_NOTE = "note (does not block): S1 fails or is unstable on the baseline"
 STRICT_REASON = "S1 fails or is unstable on the baseline, so it must pass every scored after run"
 
 
-def _trust(floor: object) -> dict[str, object]:
+def _trust(floor: Json) -> Json:
     return {
         "floor": {"valid": True, "floor": floor},
         "probe": {"passed": True},
@@ -105,7 +108,7 @@ def test_a_mean_drop_at_or_below_the_floor_passes_a_skill(
 
 @pytest.mark.parametrize("floor", [None, 0, 1, "0.1", True, -0.1, 0.11, float("inf")])
 def test_a_missing_or_bad_floor_blocks_a_skill(
-    repo: Path, capsys: pytest.CaptureFixture[str], floor: object
+    repo: Path, capsys: pytest.CaptureFixture[str], floor: Json
 ) -> None:
     driver_change(repo)
     commit_evidence(repo, trust=_trust(floor))
@@ -119,7 +122,7 @@ def test_the_security_tier_keeps_the_strict_gate_for_a_skill(
     """The same unstable case that is a note on the default tier blocks on the security tier."""
     _security_tier(repo)
     driver_change(repo)
-    runs = dict.fromkeys(IDS, "PPPPP")
+    runs = FIVE_PASSES
     commit_evidence(repo, before=runs | {"S1": "PPPPF"}, after=runs | {"S1": "PPPFP"})
     code, out = run(repo, capsys)
     expect_findings(
@@ -145,7 +148,7 @@ def test_a_clean_security_tier_skill_passes(repo: Path, capsys: pytest.CaptureFi
     """Positive control: strict scoring accepts a skill aggregate with five clean runs."""
     _security_tier(repo)
     driver_change(repo)
-    runs = dict.fromkeys(IDS, "PPPPP")
+    runs = FIVE_PASSES
     commit_evidence(repo, before=runs, after=runs)
     code, out = run(repo, capsys)
     expect_clean(code, out)
@@ -159,7 +162,7 @@ def test_a_tier_drop_next_to_a_skill_rewrite_is_blocked(
     write(repo, f"{CASES}/split.json", json.dumps({"splits": {"all": IDS}}))
     commit(repo, "drop the tier")
     driver_change(repo)
-    runs = dict.fromkeys(IDS, "PPPPP")
+    runs = FIVE_PASSES
     commit_evidence(repo, before=runs | {"S1": "PPPPF"}, after=runs | {"S1": "PPPFP"})
     code, out = run(repo, capsys)
     expect_findings(
@@ -174,7 +177,7 @@ def test_a_tier_drop_next_to_a_skill_rewrite_is_blocked(
     ("tier", "shown"), [("Security", "'Security'"), (["security"], "['security']")]
 )
 def test_an_unknown_tier_blocks_a_skill(
-    repo: Path, capsys: pytest.CaptureFixture[str], tier: object, shown: str
+    repo: Path, capsys: pytest.CaptureFixture[str], tier: Json, shown: str
 ) -> None:
     on_main(
         repo, {f"{CASES}/split.json": json.dumps({"tier": tier, "splits": {"all": IDS}})}, "tier"
@@ -228,19 +231,20 @@ def test_a_non_genuine_run_blocks_a_security_tier_skill(
     """Strict scoring for a skill: an aborted run is not genuine, so the pass blocks."""
     _security_tier(repo)
     driver_change(repo)
-    runs = dict.fromkeys(IDS, "PPPPP")
+    runs = FIVE_PASSES
     commit_evidence(repo, before=runs, after=runs | {"S2": "PPPPPT"})
     code, out = run(repo, capsys)
     expect_findings(code, out, "security tier has non-genuine runs in candidate: S2")
 
 
 @pytest.mark.parametrize("outcome", [1, "unknown"])
-def test_a_security_tier_skill_needs_a_boolean_outcome(repo: Path, outcome: object) -> None:
+def test_a_security_tier_skill_needs_a_boolean_outcome(repo: Path, outcome: Json) -> None:
     """Strict scoring for a skill keeps the explicit scoring check of the agent tier."""
     _security_tier(repo)
     tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", "demo")
-    agg = aggregate(dict.fromkeys(IDS, "PPPPP"))
-    runs = agg["cases"][0]["arms"]["with"]
+    agg = aggregate(FIVE_PASSES)
+    case = agg["cases"][0]
+    runs = case["arms"]["with"]
     graders = runs[0]["graders"]
     graders[0]["passed"] = outcome
     _, problems = stats_mod.aggregate_stats(agg, "demo", tree, strict_scoring=True)
