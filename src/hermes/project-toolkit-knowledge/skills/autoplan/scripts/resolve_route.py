@@ -64,6 +64,8 @@ Matching:
    tokens. The scan reads at most ``len + 2`` tokens from each
    position holding the intent's first token, so it is linear in the
    request length.
+   The ``pr`` skill's bare ``takeover`` intent requires a leading command
+   with a PR, branch, or thread target, or the command by itself.
 3. A skill's score is its count of matching intents. The tie-break is the
    total token count of those matching intents.
    When API doc authoring matches, it owns Hemingway requests over technical
@@ -131,6 +133,24 @@ except ImportError:
 __all__ = ["main", "resolve", "Root", "Skill"]
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
+_GITHUB_REPO = r"(?:https?://)?github\.com/[\w.-]+/[\w.-]+/"
+_AZURE_PR_URL = r"(?:https?://)?dev\.azure\.com/[\w.-]+/[\w.-]+/_git/[\w.-]+/pullrequest/\d+"
+_PR_URL = rf"(?:{_GITHUB_REPO}pull/\d+|{_AZURE_PR_URL})"
+_PR_CONTEXT_RE = re.compile(
+    rf"\b(?:prs?|pull requests?)\b|(?<!\w)#\d+\b|(?<![\w./]){_PR_URL}(?=$|[/?#\s])",
+    re.IGNORECASE,
+)
+_TAKEOVER_SOURCE_RE = re.compile(
+    rf"(?:{_PR_URL}|{_GITHUB_REPO}tree/[\w./-]+)(?=$|[/?#\s])"
+    r"|#\d+\b|\d+$|(?:refs/heads/[\w.-]+|[\w-]+)(?:/[\w.-]+)+(?=$|\s)"
+    r"|refs/heads/[\w.-]+(?=$|\s)",
+    re.IGNORECASE,
+)
+_TAKEOVER_TARGET_RE = re.compile(
+    r"\bbranch(?:es)?\b(?!\s+offices?\b)"
+    r"|\bagent (?:threads?|sessions?)\b|^(?:this|the) (?:stalled |abandoned )?thread\b",
+    re.IGNORECASE,
+)
 
 # A possessive "'s" (U+0027, U+2018, U+2019, or U+02BC) ends a word. Dropping it
 # keeps "agent's" from yielding a stray "s" token.
@@ -449,6 +469,27 @@ def _find_multi_domain_marker(request: str) -> str | None:
     return None
 
 
+def _is_pr_takeover_command(request: str) -> bool:
+    """Recognize the takeover shortcut and its PR-related target phrases.
+
+    Returns:
+        Whether the request starts with the shortcut and names a supported target,
+        or invokes the shortcut by itself or as an explicit slash command.
+    """
+    command = re.match(r"\s*(?:please\s+)?(/?)takeover\b", request, re.IGNORECASE)
+    if command is None:
+        return False
+    target = request[command.end() :].strip(" \t\r\n:.!?")
+    first_clause = re.split(r"[:;.!?]", target, maxsplit=1)[0]
+    return bool(
+        command[1]
+        or not target
+        or _TAKEOVER_SOURCE_RE.match(target)
+        or _PR_CONTEXT_RE.search(first_clause)
+        or _TAKEOVER_TARGET_RE.search(first_clause)
+    )
+
+
 def _resolve_specialist(
     request: str, catalog: list[Skill], home_qualified: str
 ) -> dict[str, object]:
@@ -462,10 +503,15 @@ def _resolve_specialist(
             or skill.qualified_name == home_qualified
         ):
             continue
+        intents = skill.intents
+        if skill.name == "pr" and not _is_pr_takeover_command(request):
+            intents = tuple(
+                intent for intent in intents if intent not in {"takeover", "takeover branch"}
+            )
+        if skill.name == "pr" and not _PR_CONTEXT_RE.search(request):
+            intents = tuple(intent for intent in intents if intent != "respond to review comments")
         matched = [
-            intent
-            for intent in skill.intents
-            if _matches_ordered(request_tokens, _tokenize(intent))
+            intent for intent in intents if _matches_ordered(request_tokens, _tokenize(intent))
         ]
         if matched:
             tiebreak = sum(len(_tokenize(intent)) for intent in matched)
