@@ -6,6 +6,7 @@ Runs four pre-flight checks, pushes the reviewed branch, and creates or reuses a
 
 - Your change has been through [`review`](review.md) and you want to open the PR.
 - You say `ship it`, `ship this branch`, `run pre-flight and open the PR`, or `is this ready to ship`.
+- You ask about a `/ship` run: a check, the review marker, the push, the PR, or a report line.
 
 ## When not to use it
 
@@ -56,7 +57,7 @@ Hand-off (ADR-123): Writes `pull-request`. It is the last lifecycle step. `metad
 
 1. **Pipeline health.** An open PR must have green required checks on its current head. On GitHub the script checks `RequiredState` and `AllPassing`. On Azure DevOps it checks blocking build policies against the current merge commit. Pending checks use a stored 30-minute deadline. With no open PR, the script returns `DEFERRED` until after publish.
 2. **Security posture.** A new CWE finding or secret in the diff blocks shipping.
-3. **Reviewed on this SHA.** The marker must bind the reviewed head. Commit a dirty tree and run `/review` again. Report only the declared axes; an omitted axis is `NOT RUN`. Use `--require-axis <axis>` when policy requires one. In contributor mode, run the review axes without committing a marker and attest to the axes, verdict, and HEAD.
+3. **Reviewed on this SHA.** The marker must bind the reviewed head. Commit a dirty tree and run `/review` again. Report only the declared axes; an omitted axis is `NOT RUN`, written literally. `/review` is risk-selected, so a marker that declares a subset passes unless a required axis is missing. When the check fails, the report names the validator's cause: no marker, a stale marker, or a required axis the marker does not declare. Use `--require-axis <axis>` when policy requires one. In contributor mode, run the review axes without committing a marker and attest to the axes, verdict, and HEAD.
 4. **Tests passing.** All tests green, with no unjustified skips.
 
 **After the checks.** `ship_pr.py prepare` seeds the PR body. The model writes the title and body from the diff and checks only met acceptance criteria. `ship_pr.py check` validates the body and paths against the trusted base validator. When that validator cannot run, compare the paths to the diff by hand. `ship_pr.py publish` rechecks the gates, pushes, and creates or reuses a PR. It does not commit. The model then runs `ship_preflight.py --check pipeline --pr <number>` against the PR. The report names the result and keeps a PR open when checks fail. A deferred check must settle before reporting `SHIPPED`. The skill ends at the PR and pipeline verdict; it never merges. The separate [`push-pr`](push-pr.md) skill remains available for push-only requests.
