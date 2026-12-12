@@ -63,8 +63,27 @@ candidate pass. The 2026-12-10 baseline pass is kept only on the local ref
 - Second contradiction: P1, RC-2, and RC-4 failed with the skill installed
   because the model answered in 1 turn and never loaded it. Prose fixes in
   `SKILL.md` cannot reach a model that does not load the skill. A
-  description that names the decision made the model load it in every run.
-  The shipped wording is "Read before any /ship decision or report line". It
-  avoids "verdict" and "review-axis" so it does not compete with `/review`
-  routing (ship.S4, ADR-131). With that wording, all three passed 3 of 3 on
-  host 2.1.346.
+  description that names the decision makes the model load it more often,
+  but the wording matters. Host 2.1.346, 10 runs per case on RC-2 and RC-5
+  (RC-3 too for the first two):
+  - "Read before any /ship decision or report line: check, ...": 4 of 30
+    runs left the skill unloaded. An unloaded RC-2 run always paraphrases
+    `NOT RUN`, so RC-2 passed 8 of 10.
+  - "Read first for any /ship pre-flight check, decision, or report": 9 of
+    30 unloaded.
+  - "Rules for every /ship decision, check, and report line": 16 of 20
+    unloaded.
+  - "Read before you answer any /ship question: checks, marker, push, open
+    a PR, validate": 0 of 50 unloaded across RC-2, RC-3, RC-4, RC-5, and P1;
+    50 of 50 passed the deterministic graders. This is the shipped wording.
+  - "Required before deciding any /ship check or report: marker, ...": 0 of
+    20 unloaded.
+  None uses "verdict" or "review-axis", so the description does not compete
+  with `/review` routing (ship.S4, ADR-131). Three runs cannot separate a 90%
+  load rate from 100%, and the candidate gate needs every run to pass, so
+  measure description variants at 10 runs or more.
+- Third finding: once loaded, the skill paraphrased the validator cause in
+  candidate pass 1 ("doesn't cover HEAD" for a stale marker, "security
+  review" for a missing axis). The reason-keyword graders on RC-3 and RC-5
+  passed on the baseline only because the unloaded model echoed the prompt.
+  Asking the skill to name the validator's cause in its own terms fixed it.
