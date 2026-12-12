@@ -5,7 +5,7 @@
 - Date: 2026-12-12
 - Prior debate log: `ADR-057-debate-log-8.md`
 - Scope: [December 12 amendment](../analysis/ADR-057-amendment-2026-12-12-noise-aware-skill-regression.md), its code (routing for skills, the security tier for skill trees, strict scoring for skills), the supersession pointers at ADR-057 lines 437, 455, and 497, the forward pointers and citation fixes in the [December 8 amendment](../analysis/ADR-057-amendment-2026-12-08-noise-aware-agent-regression.md), and the cross-reference at ADR-127 decision 7 item 7.
-- Also in scope: ADR-131 line 189, a line-number-only move of one citation (`skill_rewrite_receipt.py:303-304` to `:305-306`) that this diff shifted, found by `citation_reverse_pass.py`. The analyst seat had it in scope. No seat raised a finding on it.
+- Also in scope: ADR-131 line 189, a line-number-only move of one citation (`skill_rewrite_receipt.py:303-304` to `:306-307`): this diff shifted it by 2 lines, and /review round 2 found it was already 1 line early at the merge base, found by `citation_reverse_pass.py`. The analyst seat had it in scope. No seat raised a finding on it.
 - Panel: full six-seat panel, because the amendment changes executable enforcement.
 - Settled by the owner before the debate: D19 = Option A (#7581, 2026-12-12). Seats could raise defects in the text or code, and could reopen the rule only with new evidence.
 - Rounds: 2 of 10 complete.

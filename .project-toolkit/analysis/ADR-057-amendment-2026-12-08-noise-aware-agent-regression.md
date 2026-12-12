@@ -22,7 +22,7 @@ An agent gate that blocks an unchanged agent at about 100% gives no information.
 
 ## Decision
 
-1. **Scope.** For a gated agent whose case tree is not on the security tier, the repository check uses `compare_noise_aware` (`scripts/validation/skill_rewrite_case_stats.py:239`). The routing is at `scripts/validation/skill_rewrite_receipt.py:334-338`. Skill receipts and the agent security tier keep `compare` and every rule in it (Amendment 2026-12-12 moves skill receipts off the security tier to this rule).
+1. **Scope.** For a gated agent whose case tree is not on the security tier, the repository check uses `compare_noise_aware` (`scripts/validation/skill_rewrite_case_stats.py:239`). The routing is at `scripts/validation/skill_rewrite_receipt.py:334-338`. Skill receipts and the agent security tier keep `compare` and every rule in it (Amendment 2026-12-12 moves skill receipts that are not on the security tier to this rule).
    - The tier is the security tier when `split.json` says `"tier": "security"` at the head or at the merge base (`scripts/validation/skill_rewrite_cases.py:292`). A PR that removes the tier next to a gated change is blocked and still gets the strict gate. A tier drop lands in its own PR.
    - For an agent case tree (Amendment 2026-12-12 adds skill trees), a `tier` value other than `"security"` or absent blocks the pass (`skill_rewrite_cases.py:288-290`).
 2. **Blocking rules.** Let n be the minimum scored runs per case: 3, or 5 on the security tier. A case passes when it passes at least `ceil(2n/3)` of its scored runs (`required_passes`, `skill_rewrite_case_stats.py:43`). These rules block the pass:
