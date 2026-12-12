@@ -274,14 +274,14 @@ model-rationale: cost. The 'haiku' rolling alias resolves via the platform model
 
 ### Inherited Default: Standard Workflow
 
-`.claude/skills/reviewer-findings/SKILL.md` carries no `model:` line, so it runs on
+`.claude/skills/github/SKILL.md` carries no `model:` line, so it runs on
 whatever the harness runs.
 
 ```yaml
 ---
-name: reviewer-findings
-version: 1.0.0
-description: "Verify a review finding before acting: verdict, diagnosis, and prescribed fix each need evidence. Use for \"address this review comment\". Not producing reviews (use review)."
+name: github
+version: 4.0.0
+description: "Run GitHub operations (PRs, issues, labels, merges) via scripts, not raw gh. BLOCKING for any github.com or gist URL or \"analyze this PR\": read via API, never fetch HTML. Use for \"create a PR\"."
 license: Apache-2.0
 ---
 ```
@@ -318,8 +318,8 @@ with no block, an invalid role, a role/invoker contradiction, or a malformed
 metadata:
   routing:
     role: nested-helper
-    invoker: pr-comment-responder
-    trigger: pr-comment-responder verifies every actionable finding through reviewer-findings
+    invoker: research
+    trigger: the research skill's context gather runs steering-matcher as a sibling preflight skill in the build chain
     user-facing: false
 ```
 

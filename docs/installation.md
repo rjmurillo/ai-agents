@@ -167,7 +167,7 @@ The [marketplace install](#fastest-start) already includes `business-strategy`.
 ## GitHub MCP prerequisite
 
 Four Claude agents (`analyst`, `security`, `code-reviewer`, `comment-analyzer`)
-and the `github`, `pr-comment-responder`, and `pr-babysit` skills name `mcp__github__*`
+and the `github` and `pr` skills name `mcp__github__*`
 tools. The plugin does not provide the server behind them. Claude Code has no
 built-in `github` MCP server, and this repository's `.mcp.json` registers only
 `serena` and `deepwiki`.

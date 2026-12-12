@@ -78,7 +78,7 @@ ENV/
 .project-toolkit/logs/
 .project-toolkit/.hook-state/
 
-# Transient PR review reply drafts. The pr-comment-responder skill
+# Transient PR review reply drafts. The pr skill
 # stages reply bodies as files for `--body-file` posting; once the
 # reply is on the PR thread the local copy has no enduring value.
 # Reply drafts must not accumulate as untracked workspace clutter.

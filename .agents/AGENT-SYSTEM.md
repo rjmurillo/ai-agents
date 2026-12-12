@@ -63,7 +63,7 @@ This system includes **19 specialized agents** organized into 5 categories.
 
 **Delegates To**: All agents (based on task analysis)
 
-**Called By**: User (entry point), the `pr-comment-responder` skill
+**Called By**: User (entry point), the `pr` skill
 
 **When to Use**:
 - Complex multi-step tasks requiring multiple specialists
@@ -987,7 +987,7 @@ critic: Reports any orphan requirements, broken references, or status inconsiste
 | "prioritize", "roadmap", "epic" | roadmap | high-level-advisor | Product strategy |
 | "decide", "verdict", "stuck" | high-level-advisor | independent-thinker | Strategic decisions |
 | "learn", "retro", "what went wrong" | retrospective | analyst | Learning extraction |
-| "PR comment", "review feedback" | `pr-comment-responder` skill (via autoplan) | orchestrator | PR management |
+| "PR comment", "review feedback" | `pr` skill (via autoplan) | orchestrator | PR management |
 
 ### Agent Selection Matrix
 
@@ -1545,7 +1545,7 @@ When work cannot proceed:
 | Strategic decision | Strategic | independent-thinker, high-level-advisor |
 | Security review | Specialized | security, architect |
 | Documentation | Specialized | `/technical-writing` skill, analyst |
-| PR comment response | PR Flow | `pr-comment-responder` skill, orchestrator |
+| PR comment response | PR Flow | `pr` skill, orchestrator |
 
 ### Agent Model Assignment
 

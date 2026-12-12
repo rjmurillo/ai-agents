@@ -9,7 +9,7 @@
         "kind": "none",
         "route": null,
         "routes_absent": [
-          "pr-comment-responder"
+          "pr"
         ]
       },
       "rationale": "Negative control: a status-only merge question asks for a read of the merge state, so autoplan starts no skill for it. The parent's merge-verdict trigger applies when the user names the skill."
@@ -76,7 +76,7 @@
         "kind": "none",
         "route": null,
         "routes_absent": [
-          "pr-comment-responder"
+          "pr"
         ]
       },
       "rationale": "Negative control: a status-only gate question asks for a read, so autoplan starts no skill for it."

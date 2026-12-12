@@ -246,7 +246,7 @@ class TestTstackTakeoverAttribution:
         shipped_paths = get_shipped_source_paths(PROJECT_ROOT, plugins)
         components = find_forked_components(PROJECT_ROOT, shipped_paths)
         notices = format_notices(components, [])
-        license_path = PROJECT_ROOT / "src" / "claude" / "skills" / "takeover" / "LICENSE"
+        license_path = PROJECT_ROOT / "src" / "claude" / "skills" / "pr" / "LICENSE-takeover"
         license_text = license_path.read_text(encoding="utf-8")
         assert FORKED_COMPONENTS["tstack takeover"]["license_text"].strip() == license_text.strip()
         assert "tstack takeover ((fork))" in notices

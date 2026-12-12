@@ -14,20 +14,20 @@ import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-AUTOFIX = REPO_ROOT / ".claude" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
-_REVIEW_REF = Path("skills") / "pr-comment-responder" / "references" / "pr-review.md"
+AUTOFIX = REPO_ROOT / ".claude" / "skills" / "pr" / "references" / "pr-autofix.md"
+_REVIEW_REF = Path("skills") / "pr" / "references" / "pr-review.md"
 REVIEW = REPO_ROOT / ".claude" / _REVIEW_REF
 CONFIG = REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml"
 COPILOT_AUTOFIX = (
-    REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
+    REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr" / "references" / "pr-autofix.md"
 )
 COPILOT_REVIEW = REPO_ROOT / "src" / "copilot-cli" / _REVIEW_REF
 # The pr-review procedure folded into pr-comment-responder. The parent declares
 # no `allowed-tools`, so the old pr-review grant did not carry over.
-PARENT = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "SKILL.md"
-# The pr-autofix procedure folded into pr-babysit. The parent declares no
+PARENT = REPO_ROOT / ".claude" / "skills" / "pr" / "SKILL.md"
+# The pr-autofix procedure folded into pr. The parent declares no
 # `allowed-tools`, so the old pr-autofix MCP read grant did not carry over.
-BABYSIT = REPO_ROOT / ".claude" / "skills" / "pr-babysit" / "SKILL.md"
+BABYSIT = REPO_ROOT / ".claude" / "skills" / "pr" / "SKILL.md"
 
 
 def _bash_blocks(body):
@@ -234,8 +234,8 @@ class TestMcpGrantsAreEnumerated:
     @pytest.mark.parametrize(
         "consumer",
         [
-            (".claude/skills/pr-comment-responder/references/pr-review.md", "claude_code"),
-            ("src/copilot-cli/skills/pr-comment-responder/references/pr-review.md", "copilot"),
+            (".claude/skills/pr/references/pr-review.md", "claude_code"),
+            ("src/copilot-cli/skills/pr/references/pr-review.md", "copilot"),
         ],
         ids=lambda value: value[0],
     )

@@ -142,13 +142,7 @@ class TestResolverAnchoringPositiveControl:
         the test does not become an obstacle to the fix it is asking for.
         """
         target = (
-            REPO_ROOT
-            / "src"
-            / "copilot-cli"
-            / "skills"
-            / "pr-babysit"
-            / "references"
-            / "pr-autofix.md"
+            REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr" / "references" / "pr-autofix.md"
         )
         if not target.is_file():
             pytest.skip("pr-autofix SKILL.md not present in this tree")
@@ -232,7 +226,7 @@ class TestReferenceScan:
             pytest.fail("the guard did not flag the unanchored resolver in references/")
 
     def test_live_tree_scans_the_folded_pr_review_reference(self) -> None:
-        folded = REPO_ROOT / "src/claude/skills/pr-comment-responder/references/pr-review.md"
+        folded = REPO_ROOT / "src/claude/skills/pr/references/pr-review.md"
         if folded not in resolver_guard.iter_skill_files(REPO_ROOT):
             pytest.fail("the guard does not scan the folded pr-review reference")
 
