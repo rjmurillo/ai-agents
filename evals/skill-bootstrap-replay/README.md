@@ -1,0 +1,90 @@
+# Skill-bootstrap past-bug replay: proving run (aborted)
+
+Result, 2026-12-12, at `9e5b10e408` (2026-12-12): **abort condition 2 of the
+plan fired.** A byte-identical rerun of the no-skill reviewer disagreed with
+the first run on 6 of 11 held-out cases by catch rate (0.5455) and on 4 of 11
+by majority vote (0.3636). The plan's abort line is 20% at 2 trials per case.
+At this noise level a 2-trial held-out replay cannot tell a skill that
+generalizes from one that does not. The stage was not shipped.
+
+Plan: `.project-toolkit/plans/active/2026-12-12-skill-bootstrap-past-bug-replay-eval-plan.md`
+(section 7.3, abort condition 2).
+
+## What ran
+
+| Step | Command | Output |
+|---|---|---|
+| Convert | `scripts/eval/skill_bootstrap_replay.py convert` on `evals/code-review-catch-rate/corpus.json` (32 vetted pairs, PR #7302) | `vetted.json` (not committed, see below) |
+| Freeze | `bootstrap_replay.py freeze --seed skill-bootstrap-replay-2026-12-12` (stratified, sel ratio 1/3) | `frozen.json`, `train_view.json` (not committed): 21 train, 11 sel |
+| Author | `skill_bootstrap_replay.py author`: one `claude-sonnet-5-5` call, no tools, whose whole input is `train_view.json` | `runs/2026-12-12-rule-v1.md` (850 words) |
+| Leak check | `bootstrap_replay.py validate --skill rule-v1.md` | 0 held-out leaks |
+| Replay | `skill_bootstrap_replay.py run`, `EVAL_PROVIDER=claude-cli`, model `claude-sonnet-5-5`, 1 trial train, 2 trials sel, arms `baseline`, `with_skill`, `null_control` (sel only) | `runs/2026-12-12-claude-sonnet-5-5-rows.jsonl`: 108 calls, 0 errors, 190,187 output tokens |
+| Score | `bootstrap_replay.py score` | `results/2026-12-12-claude-sonnet-5-5.json` |
+
+## Reproduce the frozen corpus
+
+The corpus files are not committed. The `structured-cardinality-policy`
+pre-commit hook reads count words in quoted historical commit subjects (for
+example "4 post-merge defects") as claims about the sibling `defect_files`
+array. The freeze is deterministic, so regenerate it outside the checkout:
+
+```bash
+uv run python scripts/eval/skill_bootstrap_replay.py convert \
+  --corpus evals/code-review-catch-rate/corpus.json --out "$OUT/vetted.json"
+python3 src/claude/skills/skill-bootstrap/scripts/bootstrap_replay.py freeze \
+  --vetted "$OUT/vetted.json" --repo . --seed skill-bootstrap-replay-2026-12-12 \
+  --out "$OUT/frozen.json" --train-out "$OUT/train_view.json"
+```
+
+Expected on 2026-12-12: `cases_sha256`
+`977f82f051b099245bf0a2f6d9f79f2138e89f38cad5d372c837953fe02b9799` and
+`split_fingerprint`
+`54a61fa110056f4005ac7371c9c55da0a3c04b6218e4aef9f57f97935dfea27f`. A second
+freeze in the same session produced both values again. Then rescore with
+`bootstrap_replay.py score --frozen "$OUT/frozen.json" --results runs/2026-12-12-claude-sonnet-5-5-rows.jsonl`.
+
+## Scores (2026-12-12, `9e5b10e408`)
+
+| Split | Arm | Strict catch rate | Same-file hit rate | Wilson 95% (trials) |
+|---|---|---|---|---|
+| train (21) | baseline | 0.667 | 0.952 | 0.454 to 0.828 |
+| train (21) | with_skill | 0.667 | 0.952 | 0.454 to 0.828 |
+| sel (11) | baseline | 0.591 | 0.864 | 0.387 to 0.767 |
+| sel (11) | with_skill | 0.545 | 0.864 | 0.347 to 0.731 |
+
+Verdict printed by the tool: `regression` (exit 1), on one held-out case
+(CR08: baseline 2 of 2, with_skill 1 of 2). On train the rule gained 5 cases
+and lost 5, for a delta of 0.0. Both results sit inside the measured noise.
+
+## Validity checks
+
+- No output contains a fix SHA prefix or a fix subject (0 of 108).
+- The `claude-cli` provider runs with `--tools ""`, empty `--setting-sources`,
+  and an empty MCP config, so the reviewer cannot read the repository.
+- Three held-out cases rerun from an empty directory
+  (`runs/2026-12-12-empty-cwd-probe-rows.jsonl`) caught CR04 1 of 2, CR16 2
+  of 2, CR26 2 of 2: the same range as the in-repository arms. CR04 flipped
+  again.
+
+## Surprise
+
+The no-skill baseline caught 59% of held-out bugs (13 of 22 trials). The
+2026-11-10 catch-rate run on the same 32 pairs caught 3 of 32 (9%) with
+`claude-sonnet-5`, the `code-reviewer` agent prompt, and about 18,000 output
+tokens per call. This run used `claude-sonnet-5-5`, the generic reviewer prompt
+in `replay_split.DEFAULT_SYSTEM`, and about 1,760 output tokens per call. The
+plan sized the gate for a low baseline with room to lift. The measured
+baseline leaves less headroom, and its run-to-run noise matches memory E014
+(two identical baselines disagreed on 14 of 81 defects).
+
+## Owner options (not taken)
+
+- A higher-trial gate: 5 trials per held-out case and a majority-vote verdict
+  is about 2.5 times the 2-trial call count (about 270 calls for this corpus).
+  The disagreement at 5 trials has not been measured.
+- A larger held-out set: needs a second vetted corpus; the miner found 35
+  blame-confirmed candidates in the last 600 commits alone.
+
+The shipped-skill scripts (`replay_mine.py`, `replay_split.py`,
+`replay_score.py`, `bootstrap_replay.py`) and their 109 tests are on this
+branch, unshipped: SKILL.md does not name them.
