@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decide whether a change needs a documentation-accuracy check (``/test`` Gate 5).
 
-``/test`` Gate 5 composes the ``doc-accuracy`` skill instead of carrying its own
+``/test`` Gate 5 composes the ``technical-writing`` skill's ``doc-accuracy`` procedure instead of carrying its own
 documentation checklist (issue #5398). A full audit on every change is noise,
 and an extension test misses both directions: a code change can make prose
 stale, and a Markdown edit can change what an agent does. This script decides

@@ -6,7 +6,7 @@ can orient on who the user works with, what they are focused on now, and how
 they like to work, by reading a small, current set of memories instead of
 re-deriving that context or re-asking the user.
 
-This is separate from `memory-maintenance`, which measures store health, and
+This is separate from `memory` (maintenance), which measures store health, and
 `curating-memories.md`, which marks superseded content in place without merging or
 deleting files. It owns the reflective Serena file pass because neither sibling
 merges duplicate topic memories or separates durable user context from dated
@@ -31,7 +31,7 @@ Use these steps in order:
    the Serena call errors or times out, stop after Phase 1 without reading or
    writing memory files.
 2. **Validate size from Serena content.** After Phase 1's gates pass, apply the
-   atomicity limits documented by `memory-maintenance` to the content Serena
+   atomicity limits documented by `memory` (maintenance) to the content Serena
    already returned. Do not invoke a second filesystem reader.
 
 Before any write, require a complete inventory from Serena list-memories. If

@@ -1,0 +1,3 @@
+[{"id": "observability:metrics-heldout-1", "skill": "observability", "kind": "paraphrase", "query": "Over the last 90 days of commits, what share involved an agent, and which agents did most of the work?"},
+ {"id": "observability:metrics-heldout-2", "skill": "observability", "kind": "paraphrase", "query": "How many of our workflow and build-script changes this month got a security agent review? Pull it from the git log."},
+ {"id": "observability:metrics-heldout-3", "skill": "observability", "kind": "paraphrase", "query": "Count the issues opened this week by source:human versus source:agent label and show the split."}]

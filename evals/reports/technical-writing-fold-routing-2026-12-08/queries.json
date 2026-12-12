@@ -1,0 +1,172 @@
+[
+ {
+  "id": "technical-writing:api-doc-authoring:verbatim",
+  "skill": "technical-writing",
+  "kind": "verbatim",
+  "query": "document this API",
+  "removed_skill": "api-doc-authoring"
+ },
+ {
+  "id": "technical-writing:api-doc-authoring:close",
+  "skill": "technical-writing",
+  "kind": "close",
+  "query": "Write the guide for our POST /v2/policies endpoint organized around the developer's goal, with examples that actually run and what to do on a 409.",
+  "removed_skill": "api-doc-authoring"
+ },
+ {
+  "id": "technical-writing:api-doc-authoring:paraphrase",
+  "skill": "technical-writing",
+  "kind": "paraphrase",
+  "query": "Draft developer docs for the REST endpoints in openapi.yaml, with working request samples and recovery steps for each error response.",
+  "removed_skill": "api-doc-authoring"
+ },
+ {
+  "id": "technical-writing:codebase-documenter:close",
+  "skill": "technical-writing",
+  "kind": "close",
+  "query": "This repo has no docs; generate a README, ARCHITECTURE and API doc scaffold from templates.",
+  "removed_skill": "codebase-documenter"
+ },
+ {
+  "id": "technical-writing:codebase-documenter:paraphrase",
+  "skill": "technical-writing",
+  "kind": "paraphrase",
+  "query": "Bootstrap the initial documentation set for our under-documented service: top-level readme, architecture overview, and code comment guidelines.",
+  "removed_skill": "codebase-documenter"
+ },
+ {
+  "id": "technical-writing:doc-accuracy:verbatim",
+  "skill": "technical-writing",
+  "kind": "verbatim",
+  "query": "check documentation accuracy",
+  "removed_skill": "doc-accuracy"
+ },
+ {
+  "id": "technical-writing:doc-accuracy:close",
+  "skill": "technical-writing",
+  "kind": "close",
+  "query": "Verify that the code samples in docs/quickstart.md compile and match the real behavior of the code.",
+  "removed_skill": "doc-accuracy"
+ },
+ {
+  "id": "technical-writing:doc-accuracy:paraphrase",
+  "skill": "technical-writing",
+  "kind": "paraphrase",
+  "query": "Before release, compare every claim in our documentation to the source and flag where they have diverged.",
+  "removed_skill": "doc-accuracy"
+ },
+ {
+  "id": "technical-writing:fix-markdown-fences:verbatim",
+  "skill": "technical-writing",
+  "kind": "verbatim",
+  "query": "fix markdown fences",
+  "removed_skill": "fix-markdown-fences"
+ },
+ {
+  "id": "technical-writing:fix-markdown-fences:close",
+  "skill": "technical-writing",
+  "kind": "close",
+  "query": "In docs/guide.md the code blocks are bleeding into the following text; repair the closing fences.",
+  "removed_skill": "fix-markdown-fences"
+ },
+ {
+  "id": "technical-writing:fix-markdown-fences:paraphrase",
+  "skill": "technical-writing",
+  "kind": "paraphrase",
+  "query": "The rendered page has a runaway code block because a triple-backtick is missing its closing; correct these in the markdown file.",
+  "removed_skill": "fix-markdown-fences"
+ },
+ {
+  "id": "technical-writing:prose-self-check:verbatim",
+  "skill": "technical-writing",
+  "kind": "verbatim",
+  "query": "prose self-check",
+  "removed_skill": "prose-self-check"
+ },
+ {
+  "id": "technical-writing:prose-self-check:close",
+  "skill": "technical-writing",
+  "kind": "close",
+  "query": "Before I write the session-log narrative, run an AI-tell check on my draft paragraph.",
+  "removed_skill": "prose-self-check"
+ },
+ {
+  "id": "technical-writing:prose-self-check:paraphrase",
+  "skill": "technical-writing",
+  "kind": "paraphrase",
+  "query": "I am about to finalize a PR description I drafted with an LLM; make sure it does not read as machine-written, layer by layer.",
+  "removed_skill": "prose-self-check"
+ },
+ {
+  "id": "technical-writing:close",
+  "skill": "technical-writing",
+  "kind": "close",
+  "query": "Edit docs/howto/auth.md to match our site's conventions and one chosen stylebook, preserving facts."
+ },
+ {
+  "id": "technical-writing:paraphrase",
+  "skill": "technical-writing",
+  "kind": "paraphrase",
+  "query": "Give this concept page a plain-prose tightening pass in the Hemingway style without changing any facts."
+ },
+ {
+  "id": "adr-generator:verbatim",
+  "skill": "adr-generator",
+  "kind": "verbatim",
+  "query": "draft ADR-NNN"
+ },
+ {
+  "id": "orphan-ref-validator:verbatim",
+  "skill": "orphan-ref-validator",
+  "kind": "verbatim",
+  "query": "scan for orphan refs"
+ },
+ {
+  "id": "review:close",
+  "skill": "review",
+  "kind": "close",
+  "query": "Run the final merge-readiness gate on my branch: confirm it satisfies the requirements first, then run the risk-selected analysis axes."
+ },
+ {
+  "id": "spec:verbatim",
+  "skill": "spec",
+  "kind": "verbatim",
+  "query": "spec this out"
+ },
+ {
+  "id": "validate-pr-description:verbatim",
+  "skill": "validate-pr-description",
+  "kind": "verbatim",
+  "query": "validate my PR description"
+ },
+ {
+  "id": "prompt-engineer:close",
+  "skill": "prompt-engineer",
+  "kind": "close",
+  "query": "Improve this system prompt for my Claude Code agent; it ignores tool instructions about half the time."
+ },
+ {
+  "id": "review:paraphrase",
+  "skill": "review",
+  "kind": "paraphrase",
+  "query": "My implementation and checks are done; give the whole diff a thorough go-over before it can be merged, including a deep pass on everything."
+ },
+ {
+  "id": "validate-pr-description:close",
+  "skill": "validate-pr-description",
+  "kind": "close",
+  "query": "Is this PR title feat(auth) add token refresh valid, and does the body follow the template with a proper Fixes link?"
+ },
+ {
+  "id": "spec:close",
+  "skill": "spec",
+  "kind": "close",
+  "query": "Turn this vague idea for an offline mode into testable requirements with acceptance criteria."
+ },
+ {
+  "id": "test:close",
+  "skill": "test",
+  "kind": "close",
+  "query": "Prove this change works across the six quality gates: functional, non-functional, security, DevOps, developer experience, observability."
+ }
+]

@@ -13,7 +13,7 @@
 |decision records CI checks ratchet pytest timing release gate: [skills-decision-ci-index](skills-decision-ci-index.md) (2124)
 |decision records eval design ablation rule skill eval grader noise: [skills-decision-eval-index](skills-decision-eval-index.md) (1850)
 |decision records gate guard validator linter static analysis: [skills-decision-gate-index](skills-decision-gate-index.md) (1470)
-|decision records hook contract git hooks push recipe git parsing worktree: [skills-decision-hook-index](skills-decision-hook-index.md) (2311)
+|decision records hook contract git hooks push recipe git parsing worktree: [skills-decision-hook-index](skills-decision-hook-index.md) (2361)
 |decision records review claims ADR security triage skills agents: [skills-decision-review-1-index](skills-decision-review-1-index.md) (2267)
 |decision records review claims ADR security triage skills agents part two: [skills-decision-review-2-index](skills-decision-review-2-index.md) (791)
 |declared hook timeout sum overstates real gate latency 26x 600x eureka: [decisions/decision-a-declared-hook-timeout-sum-is-not-gate-latency](decisions/decision-a-declared-hook-timeout-sum-is-not-gate-latency.md) (480)

@@ -8,10 +8,14 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from scripts.validation import git_hook_policy
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 CONFIG_ERROR_EXIT = 2
 
@@ -57,3 +61,43 @@ def record_runs(
     monkeypatch.setattr(git_hook_policy, "_run_command", fake)
     monkeypatch.setattr(git_hook_policy, "_print_process_output", lambda _r: None)
     return seen
+
+
+def stub_pytest_resources(monkeypatch: pytest.MonkeyPatch, cpus: int) -> None:
+    """Make ``run_pytest`` see ``cpus`` CPUs and no container clamp."""
+    monkeypatch.setattr(git_hook_policy, "_container_clamped", lambda seconds: seconds)
+    monkeypatch.setattr(git_hook_policy, "_visible_cpu_count", lambda: cpus)
+
+
+def arrange_pytest_run(
+    monkeypatch: pytest.MonkeyPatch,
+    commands: Sequence[list[str]],
+    budget_seconds: float,
+    cpus: int = 4,
+) -> None:
+    """Give ``run_pytest`` these commands, this suite budget and ``cpus`` CPUs."""
+    monkeypatch.setattr(git_hook_policy, "_resolve_pytest_commands", lambda _root: commands)
+    monkeypatch.setattr(git_hook_policy, "_suite_budget_seconds", lambda: budget_seconds)
+    stub_pytest_resources(monkeypatch, cpus)
+
+
+class FakeChild:
+    """A started child for the stop logic: it never exits on its own and has no real pid.
+
+    ``kill`` records the call, so a test sees a run that stopped the child itself instead of
+    its group.
+    """
+
+    def __init__(self, pid: int = 424242) -> None:
+        self.pid = pid
+        self._killed = False
+
+    @property
+    def killed(self) -> bool:
+        return self._killed
+
+    def poll(self) -> None:
+        """The child never exits on its own, so it has no return code."""
+
+    def kill(self) -> None:
+        self._killed = True

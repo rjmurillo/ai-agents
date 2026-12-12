@@ -1,0 +1,44 @@
+[
+ {
+  "id": "research:held-gather-1",
+  "skill": "research",
+  "before_skill": "context-gather",
+  "kind": "close",
+  "query": "What do we already know about the hook timeout handling? Pull our notes and the relevant library docs together before I plan the fix."
+ },
+ {
+  "id": "research:held-gather-2",
+  "skill": "research",
+  "before_skill": "context-gather",
+  "kind": "verbatim",
+  "query": "gather context"
+ },
+ {
+  "id": "research:held-hub-1",
+  "skill": "research",
+  "before_skill": "context-hub-setup",
+  "kind": "paraphrase",
+  "query": "Claude cannot reach the Context7 MCP server. Check which knowledge plugins I am missing and give me the install commands."
+ },
+ {
+  "id": "research:held-hub-2",
+  "skill": "research",
+  "before_skill": "context-hub-setup",
+  "kind": "close",
+  "query": "Verify my Serena and Context7 setup."
+ },
+ {
+  "id": "research:held-opt-1",
+  "skill": "research",
+  "before_skill": "context-optimizer",
+  "kind": "close",
+  "query": "Should this 300-line rules file be always-on context or loaded on demand? Classify it."
+ },
+ {
+  "id": "research:held-opt-2",
+  "skill": "research",
+  "before_skill": "context-optimizer",
+  "kind": "paraphrase",
+  "query": "Split this AGENTS.md into detail files with a compact index so it costs fewer tokens."
+ }
+]

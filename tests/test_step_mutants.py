@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from types import ModuleType
+from types import FunctionType, ModuleType
 from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.step_mutants import mutant_of
+from tests.step_mutants import function_mutant_of, mutant_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,8 +21,18 @@ class Box:
     kind = "old"
 """
 
+_TYPE_VARIABLE_SOURCE = """\
+from typing import TypeVar
 
-def _load(tmp_path: Path) -> ModuleType:
+T = TypeVar("T", bound=int)
+
+
+def label(value):
+    return "old " + value
+"""
+
+
+def _load(tmp_path: Path, source: str = _SOURCE) -> ModuleType:
     """Import a small module whose source file lives under ``tmp_path``.
 
     Returns:
@@ -30,7 +40,7 @@ def _load(tmp_path: Path) -> ModuleType:
     """
     module = ModuleType("mutant_subject")
     path = tmp_path / "mutant_subject.py"
-    path.write_text(_SOURCE, encoding="utf-8")
+    path.write_text(source, encoding="utf-8")
     module.__file__ = str(path)
     return module
 
@@ -68,3 +78,29 @@ def test_it_refuses_a_name_that_is_not_a_function_or_a_class(tmp_path: Path) -> 
 
     with pytest.raises(pytest.fail.Exception, match="not a function or a class"):
         mutant_of(module, "__name__", "def label", "def label")
+
+
+def test_it_rebuilds_a_module_that_declares_a_type_variable(tmp_path: Path) -> None:
+    """Regression: a bound ``TypeVar`` reads ``__builtins__`` and raised ``KeyError`` without it."""
+    module = _load(tmp_path, _TYPE_VARIABLE_SOURCE)
+
+    rebuilt = mutant_of(module, "label", '"old "', '"new "')
+
+    if not isinstance(rebuilt, FunctionType) or rebuilt("x") != "new x":
+        pytest.fail(f"expected the changed function, got {rebuilt!r}")
+
+
+def test_function_mutant_of_returns_the_changed_function(tmp_path: Path) -> None:
+    module = _load(tmp_path)
+
+    rebuilt = function_mutant_of(module, "label", '"old "', '"new "')
+
+    if rebuilt("x") != "new x":
+        pytest.fail(f"expected the changed expression to run, got {rebuilt('x')!r}")
+
+
+def test_function_mutant_of_refuses_a_class(tmp_path: Path) -> None:
+    module = _load(tmp_path)
+
+    with pytest.raises(pytest.fail.Exception, match="Box is not a function in the rebuilt"):
+        function_mutant_of(module, "Box", 'kind = "old"', 'kind = "new"')

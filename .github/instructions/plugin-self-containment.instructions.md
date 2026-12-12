@@ -94,7 +94,7 @@ The two `templates/` patterns are deliberately narrow. Do not widen them to a ba
 - A bundled `templates/` directory inside a skill, for example `.claude/skills/threat-modeling/templates/threat-model-template.md`. Ships with the plugin and resolves fine.
 - A framework convention in prose, for example Flask's `templates/` named in a project-detection table. Not a path anyone resolves.
 
-`assets/templates/` under a skill compounds it: a pattern matching the bare substring would flag shipped files such as `.claude/skills/codebase-documenter/assets/templates/API.template.md`.
+`assets/templates/` under a skill compounds it: a pattern matching the bare substring would flag shipped files such as `.claude/skills/technical-writing/assets/templates/API.template.md`.
 
 The declaration is the wrong tool for these. In the four baselined ratchets it suppresses every portability check for the whole file, so applying it to silence a legitimate `templates/` mention would also hide a later real `.agents/` regression in the same file. Narrow the pattern instead of declaring the file.
 

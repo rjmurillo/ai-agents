@@ -587,6 +587,14 @@ class TestBudgetHoldsAgainstMeasuredRuntime:
     # registry.
     _MEASUREMENT_OPT_IN_ENV = "COUNT_RATCHET_TIMING_MEASUREMENT"
 
+    # Clock kept: the test runs the whole count-ratchet registry, and the wall time of that real
+    # run is the behavior. No step count or injected clock sees the cost of the child processes
+    # the registry starts. Measured on a developer host in this session over 3 runs: 89.2, 89.0,
+    # and 88.8 seconds. Those numbers are NOT comparable with the merge-group deadline, per the
+    # docstring below: only the one serialized merge-group step is a valid runner.
+    # The bound is 100 seconds, a headroom of 1.12 times, which is below the 1.5 times headroom
+    # target of _REPORTED_HEADROOM_TARGET. The test runs only when
+    # COUNT_RATCHET_TIMING_MEASUREMENT is 1. A loaded runner can fail this with correct code.
     @pytest.mark.integration
     @pytest.mark.timeout(600)
     def test_the_real_registry_finishes_with_margin_inside_the_deadline(

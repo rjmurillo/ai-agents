@@ -12,7 +12,6 @@ import importlib.util
 import json
 import runpy
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -234,11 +233,10 @@ class TestRunDispatch:
         """A hung gate shim blocks the tool call, so its timeout is enforced."""
         names = [_write_shim(tmp_path, "slow.py", "import time\ntime.sleep(10)\n")]
 
-        start = time.monotonic()
+        # The shim sleeps 10 s, so the exit code 2 and the message below come only from the
+        # timeout. The timeout reaching the child is counted in tests/test_hook_dispatch_cost.py.
         rc = run_dispatch(tmp_path, names, b"{}", {"slow.py": 0.1})
-        elapsed = time.monotonic() - start
 
-        assert elapsed < 5, "the gate shim was not terminated at its timeout"
         assert rc == 2, "a timed-out gate shim must fail closed"
         assert "timed out" in capsys.readouterr().err
 
@@ -347,12 +345,9 @@ class TestRunDispatch:
             ),
         ]
 
-        start = time.monotonic()
         rc = run_dispatch(tmp_path, names, b"{}", {"slow.py": 0.1})
-        elapsed = time.monotonic() - start
 
         assert rc == 2
-        assert elapsed < 2
         assert not marker.exists()
         assert "shim slow.py timed out after 0.1s" in capsys.readouterr().err
 
@@ -902,13 +897,10 @@ class TestRunPermissionDispatch:
             "import time\ntime.sleep(10)\n",
         )
 
-        start = time.monotonic()
         rc = run_permission_dispatch(tmp_path, [name], b"{}", {name: 0.1})
-        elapsed = time.monotonic() - start
 
         captured = capsys.readouterr()
         assert rc == 2
-        assert elapsed < 2
         assert captured.out == ""
         assert "shim decision.py timed out after 0.1s" in captured.err
 

@@ -27,6 +27,8 @@ Use the repository-completion-proof skill to prove that PR 1234 in this reposito
 
 The agent verifies the review config and command files, checks the merged state, runs the completion gate, and reports each result separately.
 
+The [review config](../../.claude/skills/pr/pr-review-config.yaml) defines the completion criteria and the commands the gate verifies.
+
 ## What you get
 
 Three separate results: execution trusted, criteria passed, requested outcome observed. The gate output carries `all_passed` and a result per criterion. A merged PR is checked as a merged artifact instead of against the open-PR criteria.

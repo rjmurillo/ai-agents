@@ -153,7 +153,7 @@ path sits inside a quoted payload, so every Copilot run stopped.
   names a true install, which makes the target external and verified
   (`gate.py:1624-1629`, `1845-1852`, `4495-4496`). The shipped Codex,
   Cursor, and Hermes configs all carry a Copilot map at line 30, so the
-  first route never holds as shipped (`src/codex/skills/pr-comment-responder/pr-review-config.yaml:30`).
+  first route never holds as shipped (`src/codex/skills/pr/pr-review-config.yaml:30`).
 - An `--harness` value with no `scripts` map exits 2 before any verdict
   prints (`gate.py:4758-4768`).
 - `--harness` without `--verify-config-only` exits 2 (`gate.py:4694-4698`).
@@ -162,7 +162,7 @@ path sits inside a quoted payload, so every Copilot run stopped.
   empty `blocking_unverifiable_command_tokens` list
   (`src/claude/skills/pr-comment-responder/references/pr-review.md:133-135`). The config table
   `verify_config_only_exits` summarizes it; the template governs
-  (`src/claude/skills/pr-comment-responder/pr-review-config.yaml:103-109`).
+  (`src/claude/skills/pr/pr-review-config.yaml:103-109`).
 - So R1 has two strengths. Exit 2 is enforced by the gate. A blocking
   token is not: the gate still exits 0 (`gate.py:4778-4787`) and lists the
   token for the agent to stop on. The ADR-101 plane table rates files
@@ -327,7 +327,7 @@ is verified.**
   `test_installed_plugin_launcher_with_tampered_payload_blocks`,
   `test_installed_plugin_without_the_script_blocks`, and
   `test_launcher_verifier_returns_none_and_names_the_cause`
-  (`tests/skills/github/test_run_completion_gate.py:2445-2656`). D10 adds
+  (`tests/skills/github/test_run_completion_gate.py:2436-2647`). D10 adds
   `test_run_completion_gate_same_repository.py` (linked worktree, sibling
   clone, kept install trust) and
   `test_run_completion_gate_same_repository_contracts.py` (probe failures,

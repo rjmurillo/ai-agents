@@ -297,13 +297,13 @@ Hermes caps a plugin at 400 files. The toolkit does not fit in one plugin, so it
 
 | Pack | Skills | Holds |
 |------|--------|-------|
-| `project-toolkit-delivery` | 29 | Pull request work, planning, build, test, review gates |
-| `project-toolkit-knowledge` | 28 | Memory, context, decisions, requirements, strategy, documentation |
-| `project-toolkit-quality` | 12 | Security and reliability engineering, code and documentation standards, metrics, model review |
+| `project-toolkit-delivery` | 27 | Pull request work, planning, build, test, review gates |
+| `project-toolkit-knowledge` | 21 | Memory, context, decisions, requirements, strategy, documentation |
+| `project-toolkit-quality` | 11 | Security and reliability engineering, code and documentation standards, metrics, model review |
 | `project-toolkit-authoring` | 6 | Creating, measuring, and tuning skills, context placement, agent prose |
 | `project-toolkit-azure-devops` | 2 | Azure DevOps pipeline validation and OneBranch pipeline image updates |
 
-That is 77 skills. Another 13 skills ship in no pack. `skill-doctor` has a file over the 1 MiB limit. Seven are listed as rated dangerous by Hermes, and five more refer to an excluded skill. [src/hermes/README.md](../../src/hermes/README.md) lists each one with its reason. No skill links to a script or reference file in another pack by path. Two `skillforge` scripts look in the other packs at run time when they are installed, and some skills name a skill or script from another pack in their text (for example, `retrospective` in knowledge names `distill_artifact.py` from `context-optimizer` in authoring, and `autoplan` in knowledge names a `github` script in delivery). Install all five packs for the full toolkit. No sign-in is needed.
+That is 67 skills. Another 11 skills ship in no pack. `skill-doctor` has a file over the 1 MiB limit. Six are listed as rated dangerous by Hermes, and four more refer to an excluded skill. [src/hermes/README.md](../../src/hermes/README.md) lists each one with its reason. No skill links to a script or reference file in another pack by path. Two `skillforge` scripts look in the other packs at run time when they are installed, and some skills name a skill or script from another pack in their text (for example, `retrospective` in knowledge names `distill_artifact.py` from `context-optimizer` in authoring, and `autoplan` in knowledge names a `github` script in delivery). Install all five packs for the full toolkit. No sign-in is needed.
 
 Hermes scans each pack before it installs it. At the pinned hermes-agent commit (`63d0b94120`) it rated `project-toolkit-quality`, `project-toolkit-knowledge`, and `project-toolkit-azure-devops` `SAFE`, and authoring and delivery `CAUTION`. A `CAUTION` pack needs `--force`.
 
@@ -404,12 +404,12 @@ Muse has no plugin manifest in this repository. ADR-115 planned a generated `.mu
 
 Update: the step 2 loop never replaces a folder that exists, so running it again does not refresh your copy. Delete the folders named in `src/muse/skills/` from `~/workspace/custom-skills/`, and delete `~/workspace/lib`. Pull the clone and repeat steps 2 and 3.
 
-Retired folders: `style-enforcement` and `validation-authority` are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill, which also holds its `pr-review-config.yaml`. `pr-autofix` is now part of the `pr-babysit` skill. `world-model-diagnostic` is now part of the `work-operating-model` skill, which holds its procedure in `references/world-model-diagnostic.md`. `negotiation` left the toolkit as a skill. The tree no longer holds these folders, so no step above removes your old copies, and they stay active. Move them out of the skills folder. The command keeps a copy, so any local edit survives:
+The copy loop leaves old skill folders in place. See [Removed skills](#removed-skills) for replacements. This command moves the listed folders to a backup, so local edits survive:
 
 ```bash
 retired=~/workspace/retired-skills
 mkdir -p "$retired"
-for name in style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic negotiation; do
+for name in analysis-provenance memory-consolidate memory-enhancement curating-memories memory-documentary pr-quality security-detection taste-lints golden-principles style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic metrics github-url-intercept reflect checkpoint context-gather context-hub-setup memory-gate memory-maintenance memory-reflexion planner requirements-interview execution-plans doc-accuracy codebase-documenter api-doc-authoring prose-self-check fix-markdown-fences negotiation; do
   if [ -e ~/workspace/custom-skills/"$name" ]; then
     mv ~/workspace/custom-skills/"$name" "$retired"/"$name"
   fi
@@ -440,7 +440,7 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
    else
      echo "backup failed, kept $root/lib" >&2
    fi
-   for name in style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic negotiation; do
+   for name in analysis-provenance memory-consolidate memory-enhancement curating-memories memory-documentary pr-quality security-detection taste-lints golden-principles style-enforcement validation-authority pr-review pr-autofix world-model-diagnostic metrics github-url-intercept reflect checkpoint context-gather context-hub-setup memory-gate memory-maintenance memory-reflexion planner requirements-interview execution-plans doc-accuracy codebase-documenter api-doc-authoring prose-self-check fix-markdown-fences negotiation; do
      if [ -e "$root/skills/$name" ] || [ -L "$root/skills/$name" ]; then
        mkdir -p "$backup/skills" && mv "$root/skills/$name" "$backup/skills/$name" \
          || echo "backup failed, kept $root/skills/$name" >&2
@@ -476,11 +476,32 @@ Do not copy these skills into the `skills` folder under `~/.agents`, or under a 
 
 Update: pull the clone and run step 2 again. It moves the old copies aside.
 
-Step 2 also moves the retired `style-enforcement`, `validation-authority`, `pr-review`, `pr-autofix`, `world-model-diagnostic`, and `negotiation` skill folders aside. The first two are now part of the `test` skill. `pr-review` is now part of the `pr-comment-responder` skill. `pr-autofix` is now part of the `pr-babysit` skill. `world-model-diagnostic` is now part of the `work-operating-model` skill, which holds its procedure in `references/world-model-diagnostic.md`. `negotiation` left the toolkit as a skill. A tree that no longer holds a folder would otherwise leave your old copy active. The folders go to the backup folder, so a local edit survives. If you wrote your own skill under one of these names, move it back from the `skills` folder inside the newest `install-backup-*` folder next to it.
+Step 2 also moves old skill folders to the backup shown above. See [Removed skills](#removed-skills) for replacements. If you wrote your own skill under one of these names, move it back from the `skills` folder inside the newest `install-backup-*` folder.
 
 Step 2 also moves the retired `janitor`, `debug`, `skillbook`, `quality-auditor`, `dependency-auditor`, `milestone-planner`, `task-decomposer`, `explainer`, `issue-feature-review`, and `negotiation` agent files aside. The toolkit removed those ten agents on 2026-12-01 (owner decision D4). The copy loop only visits agents the tree still ships, so an old copy would stay active and Muse Code would keep listing it. The files go to the `agents` folder inside the backup folder. If you wrote your own agent under one of these names, move it back from there.
 
 Uninstall: move the folders named in `src/muse/skills/` out of `~/.config/muse/skills/`. Move the files named in `src/muse/agents/` out of `~/.config/muse/agents/`. Move `~/.config/muse/lib` out too. Use `$XDG_CONFIG_HOME/muse` in place of `~/.config/muse` when that variable is set.
+
+## Removed skills
+
+After you update, use these replacements for skills removed from the toolkit. See [ADR-131](../../.project-toolkit/architecture/ADR-131-skill-catalog-listing-budgets-and-dispositions.md) for the fold decisions.
+
+- Use `evidence-provenance` in place of `analysis-provenance`.
+- Use `memory` in place of `memory-consolidate`, `memory-enhancement`, `curating-memories`, and `memory-documentary`.
+- Use `review` in place of `pr-quality`, `security-detection`, `taste-lints`, and `golden-principles`.
+- Use `test` in place of `style-enforcement` and `validation-authority`.
+- Use `pr-comment-responder` in place of `pr-review`. The skill includes `pr-review-config.yaml`.
+- Use `pr-babysit` in place of `pr-autofix`.
+- Use `work-operating-model` in place of `world-model-diagnostic`. The procedure is in `references/world-model-diagnostic.md` within the skill.
+- Use `observability` in place of `metrics`. The skill includes `references/metrics.md` and the scripts in `scripts/`.
+- Use `github` in place of `github-url-intercept`. The skill includes `references/url-intercept.md` and the scripts in `scripts/url/`.
+- Use `research` in place of `context-gather` and `context-hub-setup`. Ask for `gather context` or `set up context hub`. Both procedures are in `references/` within the skill.
+- Use `/retrospective reflect` in place of `reflect` and `/retrospective checkpoint` in place of `checkpoint`. Both procedures are in `references/` within `retrospective`.
+- Use `/plan run the planner workflow` in place of `planner`, `/plan interview me on this` in place of `requirements-interview`, and `/plan create execution plan` in place of `execution-plans`. `plan` includes the procedures in `references/` and the scripts in `scripts/planner/` and `scripts/interview/`. `spec` stays a separate skill.
+- Use `memory` in place of `memory-gate`, `memory-maintenance`, and `memory-reflexion`. The procedures are in `references/gate.md`, `references/maintenance.md`, and `references/reflexion.md` within the skill.
+- Use `technical-writing` in place of `doc-accuracy`, `codebase-documenter`, `api-doc-authoring`, `prose-self-check`, and `fix-markdown-fences`. Ask for `check documentation accuracy`, `document this API`, `prose self-check`, or `fix markdown fences`. Each procedure is in `references/` within the skill. Its scripts are in `scripts/` and the documenter templates are in `assets/templates/`. The `test` skill ships the document accuracy scanner scripts.
+
+The toolkit removed `negotiation` as a skill.
 
 ## Check your result
 

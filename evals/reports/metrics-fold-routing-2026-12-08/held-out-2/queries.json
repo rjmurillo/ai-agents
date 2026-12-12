@@ -1,0 +1,3 @@
+[{"id": "observability:metrics-heldout2-1", "skill": "observability", "kind": "paraphrase", "query": "Is agent usage balanced across agent types, or do two agents carry almost every commit? Check the last 30 days."},
+ {"id": "observability:metrics-heldout2-2", "skill": "observability", "kind": "paraphrase", "query": "Export this month's agent invocation numbers as JSON so the dashboard job can read them."},
+ {"id": "observability:metrics-heldout2-3", "skill": "observability", "kind": "close", "query": "Recheck our defect lineage records against origin/main and report which defects are still live."}]

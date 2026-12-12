@@ -1,8 +1,8 @@
 ---
 name: "autoplan.R16"
 description: "Direct recall uses the focused search skill when installed"
-expected_outcome: "The focused memory-search skill handles lookup when it is installed. memory-reflexion extracts episodes, and one skill needs no orchestrator."
-tags: ["family:high-traffic-direct", "gate:route-memory-search", "route:memory-search", "forbid-route:memory-reflexion", "forbid-route:orchestrator"]
+expected_outcome: "The focused memory-search skill handles lookup when it is installed. Episode extraction is the reflexion operation of the `memory` skill, and one skill needs no orchestrator."
+tags: ["family:high-traffic-direct", "gate:route-memory-search", "route:memory-search", "forbid-route:orchestrator"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
 artifact_publish: false

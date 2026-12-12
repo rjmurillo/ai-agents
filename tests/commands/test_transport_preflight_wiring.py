@@ -17,7 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 AUTOFIX = REPO_ROOT / ".claude" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
 _REVIEW_REF = Path("skills") / "pr-comment-responder" / "references" / "pr-review.md"
 REVIEW = REPO_ROOT / ".claude" / _REVIEW_REF
-CONFIG = REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+CONFIG = REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml"
 COPILOT_AUTOFIX = (
     REPO_ROOT / "src" / "copilot-cli" / "skills" / "pr-babysit" / "references" / "pr-autofix.md"
 )
@@ -191,9 +191,9 @@ class TestMcpGrantsAreEnumerated:
         import yaml
 
         config = yaml.safe_load(
-            (
-                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
-            ).read_text(encoding="utf-8")
+            (REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml").read_text(
+                encoding="utf-8"
+            )
         )
         missing = []
         for key, command in config["scripts"][harness].items():
@@ -219,9 +219,9 @@ class TestMcpGrantsAreEnumerated:
         import yaml
 
         config = yaml.safe_load(
-            (
-                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
-            ).read_text(encoding="utf-8")
+            (REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml").read_text(
+                encoding="utf-8"
+            )
         )
         claude_keys = set(config["scripts"]["claude_code"])
         copilot_keys = set(config["scripts"]["copilot"])
@@ -247,9 +247,9 @@ class TestMcpGrantsAreEnumerated:
 
         path, harness = consumer
         config = yaml.safe_load(
-            (
-                REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
-            ).read_text(encoding="utf-8")
+            (REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml").read_text(
+                encoding="utf-8"
+            )
         )
         available = set(config["scripts"][harness])
         text = (REPO_ROOT / path).read_text(encoding="utf-8")

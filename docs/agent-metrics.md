@@ -247,7 +247,7 @@ Value = (Time saved from caught issues) - (Review turnaround time)
 git log --oneline --grep="agent" | wc -l
 
 # Count infrastructure commits using the canonical detection patterns
-uv run python .claude/skills/metrics/collect_metrics.py \
+uv run python .claude/skills/observability/scripts/collect_metrics.py \
   --since 30 --output json |
   jq '.metric_4_infrastructure_review.infrastructure_commits'
 ```

@@ -117,7 +117,7 @@
     {"agent": "orchestrator", "pair": "claude-shared", "unit": "capability:mcp:serena", "digest": "587bae728805519c3542d21766295396bd01087b6c47765ae3cadbf679813bbe"},
     {"agent": "orchestrator", "pair": "claude-shared", "unit": "order", "digest": "7e8fd07e1822d83e03877a1eb1179d58a2bc43f5ea04ed431d7cb9322b5fc354"},
     {"agent": "orchestrator", "pair": "claude-shared", "unit": "section:Anti-Patterns", "digest": "b894191bcf1dbf963b8b24d6ec9cd74e1e7949878ee0789903223713bf6705b5"},
-    {"agent": "orchestrator", "pair": "claude-shared", "unit": "section:Core Behavior", "digest": "3faf78ce08d2f1a9be4f1c3ecf6db8e5320b89389c86e4f229a72fee2290ea12"},
+    {"agent": "orchestrator", "pair": "claude-shared", "unit": "section:Core Behavior", "digest": "aaa50788b872906fa3d6fe7d566596361ec72113e5c80e537b5f597b8874d1de"},
     {"agent": "pr-test-analyzer", "pair": "claude-shared", "unit": "capability:builtin", "digest": "3afe6ce8d1a37b0fa06081d4c01fad7de57b231387265812a15d995973a89bea"},
     {"agent": "pr-test-analyzer", "pair": "claude-shared", "unit": "capability:declaration", "digest": "802038c1543a7b0c0eb57a652ed3d7d405eabc35226a67d2c1dd1a66562d9cf2"},
     {"agent": "pr-test-analyzer", "pair": "claude-shared", "unit": "capability:mcp:cloudmcp-manager", "digest": "587bae728805519c3542d21766295396bd01087b6c47765ae3cadbf679813bbe"},

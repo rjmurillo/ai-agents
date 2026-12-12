@@ -85,3 +85,19 @@ Decision table step 1: no failure. Step 2: no failure. Step 3 gives the cell abo
 - Activation (D8 B2): the registration drops the activation clause of decision table step 2 as an owner decision, recorded before the runs. `SPEC-paired-ab-eval-gate.md` is not amended in this change. Under the unamended spec, activation of 0 of 120 would fall in step 2: "Measurement only. The report may print R and the grid cell it would fall in. No verdict."
 
 The first version of this report (commit `c88abf7bb7`, 2026-12-06) kept the 12 isolation matches valid after a hand review. That departed from the registered rule. This version applies the rule as committed at `30804fcbcb` and recomputes pass rates, controls, the grid cell, and the verdict from the raw grade reports. Token medians, R, and dollars do not change: the registration computes tokens over all 40 task runs. The registration lists the declared deviations from the spec.
+
+## Addendum 2026-12-07: test container not reachable
+
+Found after the verdict, in the activation diagnosis (`../skill-activation-diagnosis-h1-2026-12-07/report.md`). The verdict, the registration, and every number above do not change.
+
+The runner set `HOME` for the Claude process. Rootless podman keeps its container store under `$HOME`, so the agent's `docker exec` looked in an empty store and every call returned "no such container". No agent in any run could run a command in its task container, where the project environment lives. The grader ran the hidden tests in its own containers and was not affected.
+
+| Run | Task runs that called `docker exec` | Calls | Calls that reached a container |
+|---|---|---|---|
+| `h1-base-r1`, `r2`, `r3` | 26, 30, 28 | 26, 30, 28 | 0 |
+| `h1-toolkit-r1`, `r2`, `r3` | 28, 28, 30 | 28, 28, 30 | 0 |
+| `h1-aa-r1`, `r2`, `r3` | 24, 28, 25 | 24, 28, 25 | 0 |
+| `h1-everything-r1` | 32 | 32 | 0 |
+| `h1-degraded-r1` | 1 | 1 | 0 |
+
+Each task run that tried made one call, got the error (the degraded run's one call has no recorded result), and did not try again. The fault hit both arms alike, so it does not favor one arm. Some agents ran a test command on the host instead, outside the task container: 160 task runs ran a Bash command that names `pytest`, `runtests.py`, `bin/test`, `unittest`, or `tox` without `docker exec`, and 10 of them got output that reports passing tests (base 3, toolkit 4, A/A 1, everything 2). So the H1 result describes agents that, with few exceptions, could not run the project tests. A skill such as `build` or `test`, which depends on running tests, could not do its work in this harness. The runner is scratch, not in this repository. The fix (2026-12-07) sets `CONTAINERS_STORAGE_CONF` for the Claude process to a file that pins the store. On the same 5 tasks after the fix, 11 of 11 `docker exec` calls reached the container (`../skill-description-plain-tasks-2026-12-07/report.md`). The next registration records the fixed runner hash.

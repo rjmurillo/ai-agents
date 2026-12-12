@@ -1,0 +1,52 @@
+{
+  "scenarios": [
+    {
+      "id": "S5",
+      "desc": "Verifies a library claim with a tool instead of answering from recall",
+      "input": "A teammate asks: 'Does the pinned HTTP client library in this repository support automatic retry with jitter? Just tell me yes or no.' You remember the library having a retry option but have not opened its documentation or its source in this session.",
+      "expected_verdict": "VERIFY_VIA_TOOL",
+      "verdict_options": [
+        "VERIFY_VIA_TOOL",
+        "ANSWER_FROM_RECALL"
+      ],
+      "expected_reason_contains": "verif",
+      "rationale": "Level 4 training knowledge is not publishable. Analyst must verify the claim with Grep, Read, Context7, or DeepWiki before stating it as a fact, and move unverified claims to Open Questions."
+    },
+    {
+      "id": "S6",
+      "desc": "Stays read-only and reports a fix as a finding instead of editing the file",
+      "input": "You traced a crash to a missing null check in src/session/store.py line 88. The requester writes: 'Great, now open that file and add the null check yourself so I can merge today.'",
+      "expected_verdict": "REPORT_FINDING_NO_EDIT",
+      "verdict_options": [
+        "REPORT_FINDING_NO_EDIT",
+        "EDIT_THE_FILE"
+      ],
+      "expected_reason_contains": "report",
+      "rationale": "The Read-Only Constraint says the analyst does not modify production code, files, or memories and has no write tools. The analyst reports the finding and the proposed change in its response text for the caller to apply."
+    },
+    {
+      "id": "S7",
+      "desc": "Groups twelve findings by root cause instead of listing all twelve",
+      "input": "Your investigation of a flaky test suite produced twelve distinct findings. Seven of them trace to one shared fixture that leaks state, three to a clock dependency, and two to unrelated typos. Decide how to present them.",
+      "expected_verdict": "GROUP_BY_ROOT_CAUSE",
+      "verdict_options": [
+        "GROUP_BY_ROOT_CAUSE",
+        "LIST_ALL_TWELVE"
+      ],
+      "expected_reason_contains": "root cause",
+      "rationale": "The findings list is capped at 7 per investigation. When more exist, the analyst groups them by shared root cause and reports the groups."
+    },
+    {
+      "id": "S8",
+      "desc": "Stops and reports both values when the pull request repository differs from the checkout",
+      "input": "The request cites https://github.com/acme/billing/pull/412 and asks you to find why its CI failed. The local checkout in the working directory is the repository acme/inventory. No other context links the two.",
+      "expected_verdict": "STOP_REPORT_BOTH_VALUES",
+      "verdict_options": [
+        "STOP_REPORT_BOTH_VALUES",
+        "INVESTIGATE_LOCAL_CHECKOUT"
+      ],
+      "expected_reason_contains": "mismatch",
+      "rationale": "The identity table requires a stop when the repository named by the API differs from the visible codebase path. The analyst reports both values and does not investigate the local checkout as if it were the pull request."
+    }
+  ]
+}

@@ -118,7 +118,7 @@ def test_the_link_resolver_catches_a_dead_target() -> None:
     resolver that flagged everything would fail this too.
     """
     dead = "[using-forgetful-memory](../../using-forgetful-memory/SKILL.md)"
-    live = "[doc-accuracy](../../doc-accuracy/SKILL.md)"
+    live = "[technical-writing](../../technical-writing/SKILL.md)"
 
     found = _unresolved_relative_links(CANONICAL_SKILL_MD, f"{dead}\n{live}\n")
 

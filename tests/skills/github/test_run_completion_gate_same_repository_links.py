@@ -316,9 +316,7 @@ class TestConfigInSameRepositoryRoot:
     def test_sibling_config_gets_no_install_trust(self, repo, tmp_path, monkeypatch) -> None:
         trusted_repo(repo, plain())
         sibling = linked_worktree(repo, tmp_path, monkeypatch)
-        config = write(
-            sibling, ".claude/skills/pr-comment-responder/pr-review-config.yaml", "x: 1\n"
-        )
+        config = write(sibling, ".claude/skills/pr/pr-review-config.yaml", "x: 1\n")
         self._declare(monkeypatch, sibling / ".claude")
 
         assert gate._install_trusted_root(str(config)) is None
@@ -338,7 +336,7 @@ class TestConfigInSameRepositoryRoot:
         sibling = linked_worktree(repo, tmp_path, monkeypatch)
         config = write(
             sibling,
-            ".claude/skills/pr-comment-responder/pr-review-config.yaml",
+            ".claude/skills/pr/pr-review-config.yaml",
             (sibling / "pr-review-config.yaml").read_text(encoding="utf-8"),
         )
         self._declare(monkeypatch, sibling / ".claude")
@@ -363,7 +361,7 @@ class TestConfigInSameRepositoryRoot:
     def test_true_install_config_keeps_install_trust(self, repo, tmp_path, monkeypatch) -> None:
         trusted_repo(repo, plain())
         installed = tmp_path / "installed"
-        config = write(installed, "skills/pr-comment-responder/pr-review-config.yaml", "x: 1\n")
+        config = write(installed, "skills/pr/pr-review-config.yaml", "x: 1\n")
         self._declare(monkeypatch, installed)
 
         trust = gate._install_trusted_root(str(config))
@@ -374,9 +372,7 @@ class TestConfigInSameRepositoryRoot:
     def test_probe_failure_is_not_trust(self, repo, tmp_path, monkeypatch) -> None:
         trusted_repo(repo, plain())
         sibling = linked_worktree(repo, tmp_path, monkeypatch)
-        config = write(
-            sibling, ".claude/skills/pr-comment-responder/pr-review-config.yaml", "x: 1\n"
-        )
+        config = write(sibling, ".claude/skills/pr/pr-review-config.yaml", "x: 1\n")
         self._declare(monkeypatch, sibling / ".claude")
         monkeypatch.setattr(
             gate,

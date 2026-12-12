@@ -13,6 +13,6 @@ implies a template check. That heuristic is now moot; ADR-109 B1 renders
 
 ## Migration disposition
 
-The `reflect` skill owns capturing a user correction or addition as a
+Reflect mode of the `retrospective` skill owns capturing a user correction or addition as a
 learning. This memory keeps the P2-6 incident as evidence that a user
 addition is a knowledge-gap signal, not an interruption.

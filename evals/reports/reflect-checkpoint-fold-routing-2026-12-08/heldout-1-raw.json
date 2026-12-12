@@ -1,0 +1,8 @@
+[
+  {"aimed_at": "reflect", "query": "You keep using the wrong test runner flag and I had to fix it for the third time today. Work out what rule should come out of that and rate how sure you are."},
+  {"aimed_at": "reflect", "query": "Yes, that refactor split was exactly the shape I wanted. Distill why it landed well into a lesson we can reuse, tagged with how confident you are."},
+  {"aimed_at": "reflect", "query": "That edge case with the empty config file bit us. Turn it into a learning with a confidence score so the next session already knows about it."},
+  {"aimed_at": "checkpoint", "query": "I'm about to switch to another machine. Save a recovery point with what we decided, what is done, and what to do next, and make sure no tokens end up in it."},
+  {"aimed_at": "checkpoint", "query": "Before I force a big rebase on this branch, snapshot where we are right now so I can pick the thread back up if it goes sideways. Don't commit anything."},
+  {"aimed_at": "checkpoint", "query": "Context is getting long. Write down the decisions so far, current progress, and the next steps in a dated file with credentials redacted, so a fresh session can resume."}
+]

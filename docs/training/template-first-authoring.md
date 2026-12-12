@@ -112,32 +112,32 @@ You work on a throwaway branch and delete it at the end. Nothing here ships.
 
    The `src/` file is the real copy. Editing through the symlink would still edit a generated file.
 
-6. Change a skill. A skill's `SKILL.md` renders from `templates/skills/<name>.SKILL.md.tmpl`. Every other file in the skill directory (scripts, references, tests) is hand-edited in `src/claude/skills/<name>/`. Add one sentence to the `checkpoint` template, after the paragraph that ends "the session log keeps a reference to it.", then build.
+6. Change a skill. A skill's `SKILL.md` renders from `templates/skills/<name>.SKILL.md.tmpl`. Every other file in the skill directory (scripts, references, tests) is hand-edited in `src/claude/skills/<name>/`. Add one sentence to the `sync` template, after the paragraph that ends "why you made the change.", then build.
 
    ```bash
    uv run python - <<'EOF'
-   p = "templates/skills/checkpoint.SKILL.md.tmpl"
+   p = "templates/skills/sync.SKILL.md.tmpl"
    s = open(p).read()
-   a = "file is the human-readable record; the session log keeps a reference to it.\n"
+   a = "while you still remember why you made the change.\n"
    assert a in s
-   s = s.replace(a, a + "A checkpoint is read-only after it is written. Start a new one instead of editing it.\n", 1)
+   s = s.replace(a, a + "A sync run only reports drift. It never edits a spec or a source file.\n", 1)
    open(p, "w").write(s)
    EOF
    uv run python build/scripts/build_all.py
-   git status --short | grep checkpoint
+   git status --short | grep sync
    ```
 
    ```text
-    M src/claude/skills/checkpoint/SKILL.md
-    M src/codex/skills/checkpoint/SKILL.md
-    M src/copilot-cli/skills/checkpoint/SKILL.md
-    M src/cursor/skills/checkpoint/SKILL.md
-    M src/hermes/project-toolkit-knowledge/skills/checkpoint/SKILL.md
-    M src/muse/skills/checkpoint/SKILL.md
-    M templates/skills/checkpoint.SKILL.md.tmpl
+    M src/claude/skills/sync/SKILL.md
+    M src/codex/skills/sync/SKILL.md
+    M src/copilot-cli/skills/sync/SKILL.md
+    M src/cursor/skills/sync/SKILL.md
+    M src/hermes/project-toolkit-delivery/skills/sync/SKILL.md
+    M src/muse/skills/sync/SKILL.md
+    M templates/skills/sync.SKILL.md.tmpl
    ```
 
-   One template edit changed six rendered skills, one per host tree. `.claude/skills/checkpoint` is a symlink into `src/claude/`, so it shows no change of its own. Codex reads its skills through a second set of links to `src/codex/skills/`. `templates/platforms/binplace.yaml` names that install tree.
+   One template edit changed six rendered skills, one per host tree. `.claude/skills/sync` is a symlink into `src/claude/`, so it shows no change of its own. Codex reads its skills through a second set of links to `src/codex/skills/`. `templates/platforms/binplace.yaml` names that install tree.
 
 7. Check before you commit.
 

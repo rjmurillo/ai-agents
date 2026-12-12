@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,8 @@ import adr_log
 import adr_reason
 import pytest
 from adr_helpers import write
+
+from tests.step_mutants import mutant_of
 
 ORIGIN = "https://github.com/o/r"
 WHY = "Because the team already runs it in production and a second system needs a second on-call."
@@ -49,15 +52,32 @@ def test_a_link_whose_url_holds_parentheses_is_reduced_to_its_text() -> None:
     assert reason == "It avoids split brain because leaders are elected."
 
 
+# Clock kept: the cost is regex backtracking in one call, which no count or memory bound sees:
+# 2,239 steps at 2,950 and at 5,900 brackets, and a peak of 20,000 to 26,000 bytes for both the
+# shipped code and the link class widened to `[^\]]*`, in either run order. extract_reason cuts
+# the body to 6,000 characters, so the widened class takes 0.118 s of CPU against 0.0016 s
+# shipped (2026-12-06). The 0.5 s bound stays from the old test and does not fail that mutant;
+# it fails only a larger regression, and the output check below covers the widened class. A
+# loaded runner can fail this with correct code.
 def test_an_unclosed_link_bracket_run_stays_fast() -> None:
-    import time
-
     body = "We moved to gRPC because REST could not stream. " + "[" * 5900
 
     started = time.process_time()
     adr_reason.extract_reason("Adopt gRPC", body)
 
     assert time.process_time() - started < 0.5
+
+
+def test_a_link_text_never_spans_an_open_bracket(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = "We moved to [gRPC [docs](https://x.io/a) because REST could not stream."
+    shipped = adr_reason.extract_reason("Adopt gRPC", body)
+    widened = mutant_of(adr_reason, "_strip_markup", r"!?\[([^\[\]]*)\]\(", r"!?\[([^\]]*)\]\(")
+    monkeypatch.setattr(adr_reason, "_strip_markup", widened)  # the control: it reads across `[`
+
+    assert (shipped, adr_reason.extract_reason("Adopt gRPC", body)) == (
+        "We moved to [gRPC docs because REST could not stream.",
+        "We moved to gRPC [docs because REST could not stream.",
+    )
 
 
 def test_a_page_url_of_a_repository_named_repos_is_kept() -> None:

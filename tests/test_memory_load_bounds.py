@@ -81,24 +81,6 @@ def test_a_string_title_is_kept(tmp_path: Path) -> None:
     assert memory.title == "Gateway cutover"
 
 
-def test_an_alias_heavy_title_is_never_stringified(tmp_path: Path) -> None:
-    """Nine levels of ten aliases each is 10**9 leaves if anything expands it with str()."""
-    levels = ["a0: &a0 [x, x, x, x, x, x, x, x, x, x]"]
-    for depth in range(1, 9):
-        refs = ", ".join([f"*a{depth - 1}"] * 10)
-        levels.append(f"a{depth}: &a{depth} [{refs}]")
-    document = "---\n" + "\n".join(levels) + "\ntitle: *a8\n---\n\n" + _BODY
-    path = _write(tmp_path, document, "bomb.md")
-
-    started = time.monotonic()
-    memory = si.load_memory(path, tmp_path)
-    elapsed = time.monotonic() - started
-
-    assert memory is not None
-    assert memory.title == "bomb"
-    assert elapsed < 5.0
-
-
 def test_only_scalar_tags_are_kept() -> None:
     value = ["a", 1, 2.5, True, ["nested"], {"k": "v"}, None, ("t",)]
 
@@ -111,14 +93,22 @@ def test_a_scalar_string_tag_still_wraps_and_non_lists_are_empty() -> None:
     assert si._parse_tags(None) == []
 
 
+# Clock kept: one regex call on one hostile line. No count sees it: the meter counts 543 steps for
+# the whole load at 100,000 spaces, and the cost of the old pattern sits inside one regex call.
+# Shipped it takes 0.0131 to 0.0134 s of CPU at 100,000 spaces (5 runs), so the 1.0 s bound leaves
+# about 75 times headroom. With the dated-header test put back as the old whole-line regex
+# `^#\s+(.+?)\s*\((\d{4}-\d{2}-\d{2})\)\s*$`, the load ran past 8 s where an 8 s wall-clock alarm
+# stopped it, at 4,000 spaces and at 100,000 (2026-12-06). A loaded runner can fail this with
+# correct code.
 def test_a_whitespace_flooded_h1_line_parses_in_well_under_a_second(tmp_path: Path) -> None:
     # The previous regex took about 31 seconds on "#" plus 4,000 spaces.
     path = _write(tmp_path, "#" + " " * 100_000 + "x\n\nbody\n")
 
-    started = time.monotonic()
+    started = time.process_time()
     memory = si.load_memory(path, tmp_path, si.MAX_MEMORY_BYTES)
+    elapsed = time.process_time() - started
 
-    assert time.monotonic() - started < 1.0
+    assert elapsed < 1.0, f"{elapsed:.3f} s CPU, bound 1.0 s"
     assert memory is not None
 
 

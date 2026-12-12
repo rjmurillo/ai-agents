@@ -134,3 +134,6 @@
 /scripts/validation/tarball_digest.py @rjmurillo
 /.github/workflows/publish.yml @rjmurillo
 /.github/workflows/promotion-gate.yml @rjmurillo
+
+# ADR-127 Amendment 2026-12-11: the owner decision record clears the three-pass cap.
+/evals/skill-rewrites/*/owner-decision.json  @rjmurillo

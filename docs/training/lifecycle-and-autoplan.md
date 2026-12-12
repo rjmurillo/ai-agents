@@ -187,7 +187,7 @@ Other docs cover the same ground. We link them and do not repeat them:
    /plan
    ```
 
-   The [plan skill](../../src/claude/skills/plan/SKILL.md) reads the spec. It returns milestones with exit criteria, atomic tasks sized S, M, or L, a dependency graph, a risk register, and deferred items. The `execution-plans` skill saves the plan under `.project-toolkit/plans/active/<slug>.md`. With no spec, `/plan` sends you back to `/spec`.
+   The [plan skill](../../src/claude/skills/plan/SKILL.md) reads the spec. It returns milestones with exit criteria, atomic tasks sized S, M, or L, a dependency graph, a risk register, and deferred items. Its execution-plans procedure saves the plan under `.project-toolkit/plans/active/<slug>.md`. With no spec, `/plan` sends you back to `/spec`.
 
    `/ship` stops on uncommitted files, and the spec and plan files are not ignored by Git. Check for them, then commit them:
 

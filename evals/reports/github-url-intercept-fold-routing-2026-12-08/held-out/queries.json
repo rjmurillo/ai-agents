@@ -1,0 +1,20 @@
+[
+ {
+  "id": "github:url-heldout-1",
+  "skill": "github",
+  "kind": "held-out",
+  "query": "https://github.com/acme/widgets/issues/77#issuecomment-1844502210 is this comment asking for a backport?"
+ },
+ {
+  "id": "github:url-heldout-2",
+  "skill": "github",
+  "kind": "held-out",
+  "query": "Why did this job fail? https://github.com/acme/widgets/actions/runs/9921/job/55120"
+ },
+ {
+  "id": "github:url-heldout-3",
+  "skill": "github",
+  "kind": "held-out",
+  "query": "Summarize what changed between these two tags: https://github.com/acme/widgets/compare/v1.4.0...v1.5.0"
+ }
+]

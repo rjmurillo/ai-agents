@@ -7,4 +7,3 @@
 # Remove an entry when its link is repaired: the checker fails on an entry that no
 # longer matches a finding. MUST NOT add an entry to clear a link the current
 # change introduced; the checker fails on an entry the base ref does not carry.
-missing-target:src/claude/skills/memory-search/references/quick-start.md:reflexion-memory.md

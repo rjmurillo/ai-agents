@@ -284,4 +284,14 @@ def load_cases(ctx: Context, name: str) -> tuple[CaseTree | None, list[str]]:
     problems = list(head.problems) + freeze_findings(ctx, name)
     base = read_tree(ctx.git, ctx.merge_base, name, root)
     problems += retired_findings(ctx, name, changed_case_ids(base, head))
+    if ctx.subject.kind != "agent":
+        return head, problems
+    # Agent trees only (ADR-057 Amendment 2026-12-08); skill trees keep their behavior.
+    if head.tier is not None and head.tier != "security":
+        problems.append(
+            f'{root}/{name}/{SPLIT_FILE} tier must be "security" or absent: {head.tier!r}'
+        )
+    if base.tier == "security" and head.tier != "security":
+        problems.append(f"{root}/{name}/{SPLIT_FILE}: security tier removal requires a separate PR")
+        head.tier = "security"
     return head, problems

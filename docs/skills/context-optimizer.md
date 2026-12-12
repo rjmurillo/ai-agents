@@ -11,7 +11,7 @@ Helps you decide where guidance belongs (a skill, always-on passive context, or 
 
 ## When not to use it
 
-- You want to gather knowledge before a task: use [`context-gather`](context-gather.md) instead.
+- You want to gather knowledge before a task: use the context gather in [`research`](research.md) instead.
 - You want to create or improve a skill: use [`skillforge`](skillforge.md) instead.
 - You want a measured, eval-gated improvement of a skill: use [`skillopt`](skillopt.md) instead.
 
@@ -81,7 +81,7 @@ Chaining: [`skillforge`](skillforge.md) points here for progressive disclosure g
 
 - [`skillforge`](skillforge.md): creates and improves skills.
 - [`skillopt`](skillopt.md): measured skill improvement.
-- [`context-gather`](context-gather.md): collects knowledge before a task.
+- [`research`](research.md): its context gather collects knowledge before a task.
 - Source: [`SKILL.md`](../../src/claude/skills/context-optimizer/SKILL.md)
 - Doctrine: [`model-context-doctrine.md`](../../src/claude/skills/context-optimizer/references/model-context-doctrine.md)
 - Audit procedure: [`rule-audit-procedure.md`](../../src/claude/skills/context-optimizer/references/rule-audit-procedure.md)

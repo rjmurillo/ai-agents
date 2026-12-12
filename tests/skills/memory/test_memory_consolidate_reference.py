@@ -129,7 +129,7 @@ def test_discovery_index_and_output_contract() -> None:
         "bounded stale-index audit",
         "dangling index entries as errors",
         "require a complete inventory from serena list-memories",
-        "atomicity limits documented by `memory-maintenance`",
+        "atomicity limits documented by `memory` (maintenance)",
         "content serena already returned",
         "do not invoke a second filesystem reader",
         "200 lines",

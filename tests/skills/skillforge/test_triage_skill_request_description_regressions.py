@@ -55,7 +55,7 @@ def test_pr_comment_responder_stays_in_the_top_three_for_review_comments_plus_me
 @pytest.mark.parametrize(
     ("query", "skill_name"),
     [
-        ("grill me on the requirements", "requirements-interview"),
+        ("grill me on the requirements", "plan"),
         ("define the requirements", "spec"),
         ("trace references for this method", "using-serena-symbols"),
     ],

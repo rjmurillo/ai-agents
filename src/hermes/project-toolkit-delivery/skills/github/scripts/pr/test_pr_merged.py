@@ -49,7 +49,7 @@ leaves ``merge_commit_sha`` null until the PR merges.
 ``--output-format`` is the shared ADR-056 flag every sibling ``pr/`` script
 accepts. ``json`` (and ``auto`` when stdout is not a terminal) prints the flat
 JSON object callers read as ``.merged``. ``human`` prints one summary line. The
-flat object is kept, not wrapped in the ADR-056 envelope, because ``pr-comment-responder``
+flat object is kept, not wrapped in the ADR-056 envelope, because the ``pr`` skill
 and ``pr-autofix`` already branch on a top-level ``merged`` key.
 """
 

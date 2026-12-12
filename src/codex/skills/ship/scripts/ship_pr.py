@@ -9,6 +9,8 @@ skill holds after the model writes the body; #7587 retires that skill. Subcomman
   check   --title T --body-file F    title, body, paths-in-diff, ADO rules
   publish --title T --body-file F    push, then create the PR (or reuse one)
 
+The host create lives in ``_ship_pr_create.py``.
+
 ``publish`` refuses contributor mode, a base branch, a dirty tree, an
 unreviewed HEAD, and any failed ``check``. ``--draft`` skips the review
 marker only for a new draft PR or an open PR the host reports as a draft. It never creates a commit and
@@ -32,6 +34,8 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import _ship_common as common
+    import _ship_pr_create as create_mod
+    import _ship_signals as signals_mod
     import ship_detect as detect_mod
     import ship_pr_checks as checks_mod
     import ship_preflight as preflight_mod
@@ -48,6 +52,8 @@ else:
     detect_mod = common.load_sibling("ship_detect")
     preflight_mod = common.load_sibling("ship_preflight")
     checks_mod = common.load_sibling("ship_pr_checks")
+    create_mod = common.load_sibling("_ship_pr_create")
+    signals_mod = common.load_sibling("_ship_signals")
     Halt = detect_mod.Halt
     # The title, body, and paths checks live in ship_pr_checks.py.
     run_checks = checks_mod.run_checks
@@ -73,18 +79,17 @@ REASONS = preflight_mod.REASONS | frozenset(
     }
 )
 BODY_MARKER = checks_mod.BODY_MARKER
-# The run budget caps the push, less the PR create's reserve. A timeout kills its hooks.
+# The push takes the time left in the run budget, less PR_RESERVE_SECONDS for the PR
+# create. common.run clamps each call to the time left and refuses a spent budget.
+# A timeout kills the push's hooks.
 PUSH_TIMEOUT_SECONDS = 540
 PR_RESERVE_SECONDS = 120
-PR_TIMEOUT_SECONDS = 180  # the PR create's own cap; off Windows a timeout kills its group
 _EXTERNAL_RETURN_CODES = (124, 126, 127)  # timeout, cannot run, not found
-_RERUN_NOTE = "rerun publish; it detects an existing PR"
 _UNSURE_PUSH_NOTE = "check the remote, then rerun publish"
 _LOCK_BUSY = "another push of this branch holds the shared push lock; rerun publish after it ends"
 _BRANCH_RE = re.compile(
     r"^(feat|fix|docs|refactor|test|chore|ci|build|perf|style|revert)/[a-z0-9][a-z0-9-]{1,60}$"
 )
-_GITHUB_PR_URL_RE = re.compile(r"https://[^\s/]+/[^\s/]+/[^\s/]+/pull/(\d+)")
 _REJECTED_SIGNALS = ("[rejected]", "non-fast-forward", "fetch first", "updates were rejected")
 _PUSH_AUTH_SIGNALS = (
     "authentication failed",
@@ -93,10 +98,6 @@ _PUSH_AUTH_SIGNALS = (
     "returned error: 403",
     "http 403",
 )
-
-
-def _new_pr() -> Path:
-    return common.skill_script("github", "pr", "new_pr.py")
 
 
 def cmd_branch(args: argparse.Namespace, result: common.Result, root: Path) -> common.Result:
@@ -162,7 +163,7 @@ def cmd_prepare(args: argparse.Namespace, result: common.Result, root: Path) -> 
             return result
         result.add("BODY_FILE", path.relative_to(root.resolve()).as_posix())
         return result.next("write-body")
-    helper = _new_pr()
+    helper = create_mod.new_pr()
     if not helper.is_file():
         return result.stop("prepare-failed", common.EXIT_CONFIG, "new_pr.py not found")
     argv = [sys.executable, "-I", str(helper), "--prepare-body-file"]
@@ -238,13 +239,13 @@ def _push(ctx: Context, result: common.Result) -> bool:
 
 
 def _push_now(ctx: Context, result: common.Result) -> bool:
-    timeout = max(1, min(PUSH_TIMEOUT_SECONDS, common.remaining_seconds() - PR_RESERVE_SECONDS))
+    timeout = min(PUSH_TIMEOUT_SECONDS, common.remaining_seconds() - PR_RESERVE_SECONDS)
     ref = f"refs/heads/{ctx.branch}"
     push = ["push", "--set-upstream", "origin", f"{ref}:{ref}"]
     try:
         done = common.git(push, cwd=ctx.root, timeout=timeout, group=not common.on_windows())
     except (KeyboardInterrupt, SystemExit) as exc:  # run killed it (process group off Windows)
-        cause = "interrupted" if isinstance(exc, KeyboardInterrupt) else f"signal exit {exc.code}"
+        cause = signals_mod.cancel_cause(exc)
         result.stop("push-interrupted", common.EXIT_EXTERNAL, f"{cause}; {_UNSURE_PUSH_NOTE}")
         return False
     if done.returncode == 0:
@@ -266,85 +267,6 @@ def _push_now(ctx: Context, result: common.Result) -> bool:
         cause = common.cause_line(done.stderr, f"exit {done.returncode}")
         result.stop("push-failed", common.EXIT_EXTERNAL, cause)
     return False
-
-
-def _create_halt(done: common.Completed) -> Halt:
-    """The halt for a failed PR create; a timeout says the PR may already exist."""
-    halt = detect_mod.query_halt("pr-create-failed", done)
-    if done.returncode != 124:
-        return halt
-    return Halt(halt.reason, halt.code, f"{halt.detail} ({_RERUN_NOTE})")
-
-
-def _create_github(
-    ctx: Context, args: argparse.Namespace, body: Path, result: common.Result
-) -> common.Result:
-    helper = _new_pr()
-    if not helper.is_file():
-        return result.stop("pr-create-failed", common.EXIT_CONFIG, "new_pr.py not found")
-    argv = [sys.executable, "-I", str(helper), "--title", args.title, "--base", ctx.base]
-    if common.on_windows():
-        argv.extend(["--body", body.read_text(encoding="utf-8")])
-    else:
-        argv.extend(["--body-file", str(body)])
-    if args.draft:
-        argv.append("--draft")
-    done = common.run(argv, cwd=ctx.root, timeout=PR_TIMEOUT_SECONDS, group=not common.on_windows())
-    # new_pr.py echoes the title before gh prints the new PR URL, so a title
-    # holding a PR URL must not win: take the last URL printed.
-    matches = list(_GITHUB_PR_URL_RE.finditer(done.stdout))
-    match = matches[-1] if matches else None
-    if done.returncode != 0 or match is None:
-        halt = _create_halt(done)
-        # new_pr.py exits 2 on its own config error. Any other code is gh's,
-        # and gh uses 1 for an API error and 4 for an auth error.
-        if done.returncode == 4 or halt.code == common.EXIT_AUTH:
-            return result.stop("auth-failed", common.EXIT_AUTH, halt.detail)
-        code = common.EXIT_CONFIG if done.returncode == 2 else halt.code
-        return result.stop(halt.reason, code, halt.detail)
-    result.add("PR", f"host=github number={match.group(1)} url={match.group(0)}")
-    return result.next("discharge")
-
-
-def _create_ado(
-    ctx: Context, args: argparse.Namespace, body: Path, result: common.Result
-) -> common.Result:
-    argv = [
-        "az",
-        "repos",
-        "pr",
-        "create",
-        "--output",
-        "json",
-        "--title",
-        args.title,
-        "--description",
-        f"@{body}",
-        "--target-branch",
-        ctx.base,
-        "--draft",
-        "true" if args.draft else "false",
-    ]
-    done = common.run(argv, cwd=ctx.root, timeout=180)
-    if done.returncode != 0:
-        halt = _create_halt(done)
-        return result.stop(halt.reason, halt.code, halt.detail)
-    data = common.parse_json(done.stdout)
-    if not isinstance(data, dict) or not isinstance(data.get("pullRequestId"), int):
-        return result.stop("pr-create-failed", common.EXIT_EXTERNAL, "az returned no pullRequestId")
-    pr_id = data["pullRequestId"]
-    raw_repository = data.get("repository")
-    repository = raw_repository if isinstance(raw_repository, dict) else {}
-    web_url = str(repository.get("webUrl", ""))
-    url = f"{web_url}/pullrequest/{pr_id}" if web_url else "unknown"
-    result.add("PR", f"host=ado number={pr_id} url={url}")
-    if str(data.get("description", "")).startswith("@"):
-        return result.stop(
-            "description-upload-failed",
-            common.EXIT_EXTERNAL,
-            f"PR {pr_id} is open with the file path as its description; ask the user",
-        )
-    return result.next("discharge")
 
 
 def _review_gate(ctx: Context, args: argparse.Namespace, result: common.Result) -> bool:
@@ -422,9 +344,7 @@ def cmd_publish(args: argparse.Namespace, result: common.Result, _root: Path) ->
     if ctx.pr is not None:
         result.add("PR", f"host={ctx.host} number={ctx.pr} url={ctx.pr_url or 'unknown'} existing")
         return result.next("discharge")
-    if ctx.host == "github":
-        return _create_github(ctx, args, snapshot, result)
-    return _create_ado(ctx, args, snapshot, result)
+    return create_mod.create_pr(ctx, args, snapshot, result)
 
 
 def build_parser() -> common.ResultParser:

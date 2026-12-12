@@ -1,0 +1,104 @@
+[
+ {
+  "id": "plan:planner-verbatim",
+  "skill": "plan",
+  "kind": "verbatim",
+  "query": "run the planner workflow"
+ },
+ {
+  "id": "plan:planner-close",
+  "skill": "plan",
+  "kind": "close",
+  "query": "Draft a plan through forced reflection pauses, then execute each milestone of the approved file by delegating to specialist agents."
+ },
+ {
+  "id": "plan:planner-paraphrase",
+  "skill": "plan",
+  "kind": "paraphrase",
+  "query": "Resume running the plan file: reconcile it against what is already done and hand the next milestone to the right agents."
+ },
+ {
+  "id": "plan:interview-verbatim",
+  "skill": "plan",
+  "kind": "verbatim",
+  "query": "interview me on this"
+ },
+ {
+  "id": "plan:interview-close",
+  "skill": "plan",
+  "kind": "close",
+  "query": "Interview me hard, adversarially, about the new export feature before any code, skipping questions the codebase can already answer."
+ },
+ {
+  "id": "plan:interview-paraphrase",
+  "skill": "plan",
+  "kind": "paraphrase",
+  "query": "Here is our 12-section draft design doc; find ambiguities and ask pointed questions anchored in the text."
+ },
+ {
+  "id": "plan:exec-verbatim",
+  "skill": "plan",
+  "kind": "verbatim",
+  "query": "create execution plan"
+ },
+ {
+  "id": "plan:exec-close",
+  "skill": "plan",
+  "kind": "close",
+  "query": "Start a versioned plan document for the auth rewrite with progress tracking, and record that we decided to postpone MFA."
+ },
+ {
+  "id": "plan:exec-paraphrase",
+  "skill": "plan",
+  "kind": "paraphrase",
+  "query": "Mark milestone 2 done in our plan artifact and note why we abandoned the caching approach."
+ },
+ {
+  "id": "plan:verbatim",
+  "skill": "plan",
+  "kind": "verbatim",
+  "query": "plan how to build this"
+ },
+ {
+  "id": "plan:close",
+  "skill": "plan",
+  "kind": "close",
+  "query": "Decompose the requirements doc into ordered milestones and small tasks with sizing and a risk list."
+ },
+ {
+  "id": "plan:paraphrase",
+  "skill": "plan",
+  "kind": "paraphrase",
+  "query": "We have agreed requirements for the import feature; sequence the work into phases, estimate each piece, and note what could go wrong."
+ },
+ {
+  "id": "spec:verbatim",
+  "skill": "spec",
+  "kind": "verbatim",
+  "query": "spec this out"
+ },
+ {
+  "id": "spec:close",
+  "skill": "spec",
+  "kind": "close",
+  "query": "Turn this vague idea for an offline mode into testable requirements with acceptance criteria."
+ },
+ {
+  "id": "spec:paraphrase",
+  "skill": "spec",
+  "kind": "paraphrase",
+  "query": "Help me define what the bulk import feature needs to do: gate it on first principles and prior art, then produce a product requirements document."
+ },
+ {
+  "id": "build:verbatim",
+  "skill": "build",
+  "kind": "verbatim",
+  "query": "build this"
+ },
+ {
+  "id": "pre-mortem:verbatim",
+  "skill": "pre-mortem",
+  "kind": "verbatim",
+  "query": "run a pre-mortem on"
+ }
+]

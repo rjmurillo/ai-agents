@@ -43,6 +43,11 @@ ALLOWED_ENV = frozenset(
         "HOMEPATH",
     }
 )
+
+# The correction nudge and the friction nudge both name /retrospective; these
+# substrings tell the two messages apart.
+REFLECT = "/retrospective reflect"
+RETRO = "/retrospective to review"
 _collector: list[str] | None = None
 
 
@@ -163,7 +168,7 @@ class TestOpenAudit:
         code, out, opened = _run_recorded(_payload(both_branches), env, state_root)
 
         assert code == 0
-        assert out.count("/reflect") == 1 and "/retrospective" in out  # both branches ran
+        assert out.count(REFLECT) == 1 and RETRO in out  # both branches ran
         assert str(planted) not in opened
         inputs = (both_branches, state_root, PLUGIN_LIB, HOOK_PATH.parent)
         stray = [p for p in opened if not _is_allowed(p, inputs)]

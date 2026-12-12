@@ -13,12 +13,35 @@ tree, so a group that drops or doubles a test fails here and not on a CI leg.
 from __future__ import annotations
 
 from collections import Counter
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 from scripts.ci import run_pytest_partition as runner
+from tests.ci import pytest_split_collect_helpers as helpers
 from tests.ci.pytest_split_collect_helpers import collect
 from tests.ci.pytest_split_group_collection import collect_groups
+
+
+def test_the_collect_helper_skips_assertion_rewriting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The command `collect_with_code` runs skips assertion rewriting (issue #8038).
+
+    Measurements and cause are in the issue. The stub keeps this test from starting a
+    child process.
+    """
+    stub = Mock(
+        return_value=SimpleNamespace(returncode=0, stdout="tests/test_a.py::test_one\n", stderr="")
+    )
+    monkeypatch.setattr(helpers, "subprocess", SimpleNamespace(run=stub))
+
+    node_ids, returncode, _ = helpers.collect_with_code(["tests/"])
+
+    command = stub.call_args.args[0]
+    if node_ids != ["tests/test_a.py::test_one"] or returncode != 0:
+        pytest.fail(f"the stub result was not passed through: {node_ids!r}, {returncode!r}")
+    if "--collect-only" not in command or "--assert=plain" not in command:
+        pytest.fail(f"expected a collect-only command with --assert=plain: {command!r}")
 
 
 def _check_coverage(collected: dict[str, list[str]], subtests: pytest.Subtests) -> None:

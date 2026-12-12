@@ -56,13 +56,13 @@ FORCE_ALLOWED_FINDINGS: dict[str, frozenset[ReviewedFinding]] = {
             (
                 "context_exfil",
                 "skills/build/SKILL.md",
-                28,
+                26,
                 "044b7a3d3ee253b9b88f48fae33d24cf00de3ec6aef3582e05d6b7a096354b81",
             ),
             (
                 "context_exfil",
                 "skills/plan/SKILL.md",
-                54,
+                65,
                 "f9568df509fac0462cd7e194a57a4dd984e89bf27f500cf35d4ab0d98533f89e",
             ),
             (

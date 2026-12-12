@@ -147,6 +147,12 @@ def test_abbreviated_flags_are_rejected(argv):
 # --- regex deadline -----------------------------------------------------------
 
 
+# Clock kept: the grader runs the pattern in a child process and kills it at the timeout, so the
+# wait is a real child and no count in this process sees it. The child runs re.search. The
+# pattern costs 0.145 s at 200 spaces and 2.108 s at 400 (about 15 times for twice the input),
+# and at 800 it ran past an 8 s alarm (measured in process on 2026-12-06), so a child that is not
+# killed runs far past the 10 s bound at 3,000. Shipped, the test takes 0.50 s, the timeout it
+# sets.
 def test_regex_timeout_leaves_the_result_ungraded_and_warns(monkeypatch, capsys):
     monkeypatch.setattr(bootstrap_eval, "REGEX_TIMEOUT_S", 0.5)
     grade = bootstrap_eval.compile_grader({"kind": "regex", "pattern": r"\s*\s*\s*x"})

@@ -25,6 +25,11 @@ from tests.hooks.friction_nudge_support import (
 )
 from tests.hooks.reflect_nudge_support import human, nudge, nudge_state
 
+# The correction nudge and the friction nudge both name /retrospective; these
+# substrings tell the two messages apart.
+REFLECT = "/retrospective reflect"
+RETRO = "/retrospective to review"
+
 fc = nudge.failure_classifier
 
 STATE_DIR = "ai-agents-reflect-nudge"
@@ -76,7 +81,7 @@ class TestOff:
         for raw in ("00", "+0", "-0"):
             state = tmp_path / f"s{raw}"
             _, out, _ = run_env(both, state, {THRESHOLD_ENV: raw})
-            assert "/reflect" in message(out) and "/retrospective" in message(out)
+            assert REFLECT in message(out) and RETRO in message(out)
 
 
 class TestFrictionNudge:
@@ -86,7 +91,7 @@ class TestFrictionNudge:
         text = message(out)
         assert code == 0
         assert out.count("\n") == 1
-        assert "/retrospective" in text
+        assert RETRO in text
         assert "score 11, tier 1" in text and "4 permission denial" in text
         assert "1 Stop hook feedback" in text and "error streak of 1" in text
         assert "You can run" in text and "friction score 11 tier 1" in err
@@ -250,7 +255,7 @@ class TestBothBranches:
         code, out, err = run_env(path, tmp_path / "state")
         text = message(out)
         assert code == 0 and out.count("\n") == 1
-        assert "/reflect" in text and "/retrospective" in text
+        assert REFLECT in text and RETRO in text
         assert "(nudged" in err and "friction score" in err
 
     def test_new_correction_with_same_tier_fires_no_second_friction_nudge(
@@ -262,18 +267,18 @@ class TestBothBranches:
         _, first, _ = run_env(path, state)
         write_transcript(path, [*friction_records(6), human("no, wrong")])
         _, second, _ = run_env(path, state)
-        assert "/retrospective" in message(first)
-        assert "/reflect" in message(second) and "/retrospective" not in message(second)
+        assert RETRO in message(first)
+        assert REFLECT in message(second) and RETRO not in message(second)
         write_transcript(path, [*friction_records(6), human("no, wrong"), human("that's wrong")])
         _, third, _ = run_env(path, state)
-        assert "/retrospective" not in message(third)
+        assert RETRO not in message(third)
 
     def test_correction_only_keeps_its_message_shape(self, tmp_path: Path) -> None:
         path = write_transcript(tmp_path / "t.jsonl", [human("no, wrong"), human("perfect")])
         _, out, _ = run_env(path, tmp_path / "state")
         text = message(out)
         assert "1 correction and 1 praise or preference" in text
-        assert "/retrospective" not in text and "You can run /reflect" in text
+        assert RETRO not in text and "You can run /retrospective reflect" in text
 
 
 class TestCorrectionPositiveControl:
@@ -281,4 +286,4 @@ class TestCorrectionPositiveControl:
     def test_correction_still_fires(self, env: dict[str, str], tmp_path: Path) -> None:
         path = write_transcript(tmp_path / "t.jsonl", [human("No, use the other one")])
         code, out, _ = run_env(path, tmp_path / "state", env)
-        assert code == 0 and "/reflect" in message(out)
+        assert code == 0 and REFLECT in message(out)

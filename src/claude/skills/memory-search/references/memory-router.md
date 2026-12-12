@@ -357,8 +357,8 @@ time ( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if 
 
 ## Related Documentation
 
-- [Reflexion Memory](../../memory-reflexion/references/reflexion-memory.md) - Episodic memory (Tier 2)
-- [Benchmarking](../../memory-maintenance/references/benchmarking.md) - Performance measurement
+- [Reflexion Memory](../../memory/references/reflexion-memory.md) - Episodic memory (Tier 2)
+- [Benchmarking](../../memory/references/benchmarking.md) - Performance measurement
 - [API Reference](api-reference.md) - Complete function signatures
 - ADR-037 - Memory Router Architecture
 - ADR-007 - Memory-First Architecture

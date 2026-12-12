@@ -79,8 +79,8 @@ they select is `lifecycle`.
 
 A redirect ("Do NOT use for X (use Y)") is a conditional route from the
 redirecting skill to Y. `harness` is for skills built to intercept requests
-automatically (`autoplan`, `github-url-intercept`), not for plain description
-matching, which every skill has.
+automatically (`autoplan`), not for plain description matching, which every
+skill has.
 
 ## Evidence layers
 

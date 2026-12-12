@@ -30,6 +30,7 @@ The **Slash command** column tells you how the skill is meant to start:
 - A command such as `/spec` marks a skill you start by typing it. Its `SKILL.md` sets `user-invocable: true`. Claude Code takes it as `/project-toolkit:spec` after a plugin install. In Copilot CLI, name it with a slash in your prompt: `Use the /spec skill to ...`.
 - `by name` marks a skill with explicit-only routing and no short slash command: the `autoplan` router never picks it, so you start it by name. Say `Use the <name> skill to ...`, or in Claude Code type `/project-toolkit:<name>`.
 - `match` marks a skill the agent loads on its own when your request matches. To ask for it on any host, say `Use the <name> skill to ...`. In Claude Code you can also type `/project-toolkit:<name>`.
+- `support files` marks a nested helper that holds files another skill reads. The PR responder uses the `pr` helper to inspect dispatch dependencies.
 
 ## Lifecycle
 
@@ -37,7 +38,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | --- | --- | --- |
 | [`autoplan`](autoplan.md) | match | Route any request to the right skill or agent chain |
 | [`build`](build.md) | `/build` | Implement a planned change in thin, test-first slices |
-| [`plan`](plan.md) | `/plan` | Break a spec into milestones, tasks, and a risk register |
+| [`plan`](plan.md) | `/plan` | Break a spec into milestones and tasks; run a plan file; get grilled on requirements; keep execution plans |
 | [`push-pr`](push-pr.md) | `/push-pr` | Commit, push, and open a pull request from the real diff |
 | [`review`](review.md) | `/review` | Review a branch before merge, across risk-selected axes |
 | [`ship`](ship.md) | `/ship` | Run four pre-flight checks, then open the pull request |
@@ -49,11 +50,11 @@ The **Slash command** column tells you how the skill is meant to start:
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
 | [`git-advanced-workflows`](git-advanced-workflows.md) | match | Rebase, cherry-pick, bisect, and recover with reflog |
-| [`github`](github.md) | match | Do PR, issue, label, and merge work through tested scripts |
-| [`github-url-intercept`](github-url-intercept.md) | match | Read a pasted GitHub URL through the API, not a web page |
+| [`github`](github.md) | match | Do PR, issue, label, and merge work through tested scripts; read pasted GitHub URLs through the API |
 | [`maintainer-review`](maintainer-review.md) | by name | Decide to merge, request changes, supersede, or close |
 | [`merge-resolver`](merge-resolver.md) | by name | Resolve merge conflicts from history and commit intent |
 | [`modernize`](modernize.md) | `/modernize` | Check an old PR still belongs, then rebase, rework, or close it |
+| [`pr`](pr.md) | support files | Inspect the PR dispatch config and clustering script |
 | [`pr-babysit`](pr-babysit.md) | `/pr-babysit` | Watch one PR until it is ready, or fix many open PRs by tier (`pr-autofix`) |
 | [`pr-comment-responder`](pr-comment-responder.md) | `/pr-comment-responder` | Work every review thread on one PR to a final status |
 | [`reviewer-findings`](reviewer-findings.md) | match | Verify a review finding before you act on it |
@@ -64,16 +65,9 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`checkpoint`](checkpoint.md) | `/checkpoint` | Save a redacted snapshot of decisions and next steps |
-| [`context-gather`](context-gather.md) | match | Collect memory, library docs, and web sources before you plan |
-| [`context-hub-setup`](context-hub-setup.md) | `/context-hub-setup` | Check that the Serena and Context7 plugins are installed |
-| [`memory`](memory.md) | match | Find the right memory operation, consolidate, cite, mark obsolete, or write a documentary report |
-| [`memory-gate`](memory-gate.md) | match | Search memory before you change something, as a blocking gate |
-| [`memory-maintenance`](memory-maintenance.md) | match | Run memory health checks and cleanup |
-| [`memory-reflexion`](memory-reflexion.md) | match | Record a session episode for later learning |
+| [`memory`](memory.md) | match | Gate a change on memory, save facts, record episodes, check health, consolidate, cite, or mark obsolete |
 | [`memory-search`](memory-search.md) | match | Search project memory with a token budget |
-| [`reflect`](reflect.md) | match | Capture corrections and patterns so the agent stops repeating mistakes |
-| [`retrospective`](retrospective.md) | `/retrospective` | Run a structured retrospective on a session or task |
+| [`retrospective`](retrospective.md) | `/retrospective` | Run a structured retrospective, capture one lesson (reflect mode), or save a recovery point (checkpoint mode) |
 | [`using-serena-symbols`](using-serena-symbols.md) | match | Find symbols and references with Serena's language server |
 
 ## Security
@@ -95,7 +89,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`decision-question`](decision-question.md) | match | Ask the user only when blocked, with a complete decision brief |
 | [`destructive-change-safety`](destructive-change-safety.md) | `/destructive-change-safety` | Prove blast radius and recovery before a delete or overwrite |
 | [`evidence-provenance`](evidence-provenance.md) | `/evidence-provenance` | Check whether evidence is independent, a check really ran, and who owns a file |
-| [`prose-self-check`](prose-self-check.md) | match | Catch AI-sounding phrasing in the agent's own writing |
 | [`stuck-detection`](stuck-detection.md) | match | Detect agent loops and nudge a change of approach |
 
 ## Code quality
@@ -116,7 +109,7 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`adr-review`](adr-review.md) | match | Run a multi-agent debate on an ADR until the agents agree |
 | [`chaos-experiment`](chaos-experiment.md) | `/chaos-experiment` | Design a chaos engineering experiment |
 | [`domain-design`](domain-design.md) | `/domain-design` | Design an API, schema, or module boundary from business behavior |
-| [`observability`](observability.md) | match | Query agent logs and find slow or failing tool calls |
+| [`observability`](observability.md) | match | Query agent logs, find slow or failing tool calls, and measure agent usage from git history |
 | [`programming-advisor`](programming-advisor.md) | match | Check for an existing library or prior art before you build |
 | [`slo-designer`](slo-designer.md) | match | Design SLOs with indicators, targets, and error budgets |
 | [`software-engineering-library`](software-engineering-library.md) | match | Pull the right engineering reference for a design question |
@@ -128,12 +121,9 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`business-strategy`](business-strategy.md) | `/business-strategy` | Match a founder problem to the right business framework |
 | [`buy-vs-build-framework`](buy-vs-build-framework.md) | match | Decide whether to build, buy, partner, or wait |
 | [`decision-critic`](decision-critic.md) | match | Stress-test the reasoning behind one decision |
-| [`execution-plans`](execution-plans.md) | match | Keep a versioned plan with progress and a decision log |
 | [`llm-council`](llm-council.md) | `/llm-council` | Ask several models one hard question and get a ranked verdict |
 | [`panning-for-gold`](panning-for-gold.md) | match | Sort a transcript or brain dump into threads worth keeping |
-| [`planner`](planner.md) | match | Draft and run a plan one numbered step at a time |
 | [`pre-mortem`](pre-mortem.md) | match | Imagine the project failed and list the risks that caused it |
-| [`requirements-interview`](requirements-interview.md) | `/requirements-interview` | Get grilled on a design until the requirements are testable |
 | [`sync`](sync.md) | `/sync` | Find specs that point at code that changed or no longer exists |
 | [`work-operating-model`](work-operating-model.md) | match | Interview a team about how it really works |
 
@@ -141,14 +131,10 @@ The **Slash command** column tells you how the skill is meant to start:
 
 | Skill | Slash command | Use it to |
 | --- | --- | --- |
-| [`api-doc-authoring`](api-doc-authoring.md) | `/api-doc-authoring` | Write API docs around a developer task, with tested examples |
-| [`codebase-documenter`](codebase-documenter.md) | match | Scaffold README, architecture, and API docs from templates |
-| [`doc-accuracy`](doc-accuracy.md) | match | Check docs against the code and list what is wrong |
 | [`dx-review`](dx-review.md) | `/dx-review` | Audit developer experience: onboarding, setup, and first run |
-| [`fix-markdown-fences`](fix-markdown-fences.md) | match | Repair broken Markdown code fences |
 | [`orphan-ref-validator`](orphan-ref-validator.md) | match | Find specs and plans that name skills or scripts that do not exist |
-| [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project |
-| [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in the site's conventions and one stylebook |
+| [`research`](research.md) | `/research` | Research a topic in depth and map it onto your project; gather context, check Serena and Context7 setup |
+| [`technical-writing`](technical-writing.md) | `/technical-writing` | Write, edit, or audit docs pages in one stylebook; write API guides with tested examples; check docs against code; scaffold README and architecture docs; check your own prose for AI tells; repair broken Markdown fences |
 
 ## Skill and agent authoring
 
@@ -157,7 +143,6 @@ The **Slash command** column tells you how the skill is meant to start:
 | [`agent-harness-reference`](agent-harness-reference.md) | match | Look up hook contracts for Claude Code and Copilot CLI |
 | [`benchmark-models`](benchmark-models.md) | match | Run one prompt through several models side by side |
 | [`context-optimizer`](context-optimizer.md) | `/context-optimizer` | Decide where skill content should live and compress it |
-| [`metrics`](metrics.md) | by name | Measure agent usage from git history |
 | [`prompt-engineer`](prompt-engineer.md) | by name | Improve a system prompt with proven patterns |
 | [`skill-bootstrap`](skill-bootstrap.md) | `/skill-bootstrap` | Mine a repository's history to write its first project skills |
 | [`skill-doctor`](skill-doctor.md) | `/skill-doctor` | Score how skills performed in recent sessions and draft fixes |

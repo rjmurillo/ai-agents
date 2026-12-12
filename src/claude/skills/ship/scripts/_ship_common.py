@@ -386,8 +386,8 @@ def cause_line(stderr: str, fallback: str) -> str:
 
 
 def remaining_seconds() -> float:
-    """Seconds left in this run's shared budget, never below 1."""
-    return max(1.0, _RUN_DEADLINE - time.monotonic())
+    """Seconds left in this run's shared budget, or zero once it expires."""
+    return max(0.0, _RUN_DEADLINE - time.monotonic())
 
 
 def run(
@@ -400,21 +400,18 @@ def run(
 ) -> Completed:
     """Run ``argv`` without a shell. A missing binary is 127; a timeout is 124.
 
-    ``env`` adds variables on top of ``child_env()``. ``group`` (POSIX only) starts
-    the child in a new session; a timeout, an interrupt, or a SIGTERM, SIGHUP, or
-    SIGQUIT the caller does not ignore then kills its process group, hooks included,
-    before the call returns or the error propagates (``_ship_signals`` defers one
-    that lands while the child is created). The group kill is skipped for a reaped
-    child, a child that leads no group, and the caller's group (``kill_child``). On
-    Windows, ``_ship_windows`` resolves a bare name and refuses (126) an argument
-    cmd.exe would rewrite for a ``.cmd`` target. The timeout never exceeds the time
-    left in the shared budget.
+    ``env`` extends ``child_env()``. ``group`` starts a POSIX session. Cleanup
+    uses ``kill_child``; Windows lookup refuses unsafe ``.cmd`` arguments (126).
+    Both deadlines bound the wait. A spent budget returns 124 without spawning.
     """
     timeout = min(timeout, remaining_seconds())
+    if timeout <= 0:
+        return Completed(124, "", f"{argv[0]}: no time left in the call budget")
+    deadline = time.monotonic() + timeout
     if not group:
-        return _spawn(argv, cwd, timeout, stdin_text, env, None)
+        return _spawn(argv, cwd, timeout, stdin_text, env, None, deadline)
     with _signals.Cancellation() as cancel:
-        return _spawn(argv, cwd, timeout, stdin_text, env, cancel)
+        return _spawn(argv, cwd, timeout, stdin_text, env, cancel, deadline)
 
 
 def _spawn(
@@ -424,6 +421,7 @@ def _spawn(
     stdin_text: str | None,
     env: dict[str, str] | None,
     cancel: _signals.Cancellation | None,
+    deadline: float,
 ) -> Completed:
     """``run`` after the signals are set up; ``cancel`` is set exactly when the child is grouped."""
     group = cancel is not None
@@ -431,6 +429,8 @@ def _spawn(
         command = _windows.command(argv)
         if command is None:
             return Completed(126, "", f"{argv[0]}: refused an argument cmd.exe would rewrite")
+        if min(deadline - time.monotonic(), remaining_seconds()) <= 0:
+            return Completed(124, "", f"{argv[0]}: no time left in the call budget")
         with subprocess.Popen(
             command,
             cwd=str(cwd) if cwd is not None else None,
@@ -447,7 +447,8 @@ def _spawn(
             try:
                 if cancel is not None:
                     cancel.arm(child)
-                out, err = child.communicate(stdin_text, timeout=timeout)
+                wait = min(deadline - time.monotonic(), remaining_seconds())
+                out, err = child.communicate(stdin_text, timeout=max(0.0, wait))
             except subprocess.TimeoutExpired:
                 _signals.kill_child(child, cancel)
                 return Completed(124, "", f"{argv[0]}: timed out after {timeout:g}s")

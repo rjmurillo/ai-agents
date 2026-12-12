@@ -449,6 +449,11 @@ def test_denied_file_edited_on_a_no_change_step_stops_the_loop(
     assert len(_transcript(tmp_path)) == 1
 
 
+# Clock kept: a grandchild leaves the process group on purpose and sleeps for 20 seconds, and the
+# run must still end near its 1 second timeout. The elapsed time of a real escaped process is the
+# behavior, so no count or injected clock sees it. Measured in this session over 3 runs: 1.895,
+# 1.893, and 1.893 seconds. The bound is 10 seconds, a headroom of about 5.3 times.
+# A loaded runner can fail this with correct code.
 @pytest.mark.skipif(sys.platform == "win32", reason="setsid is POSIX only")
 def test_escaped_grandchild_cannot_stretch_the_timeout(tmp_path: Path) -> None:
     import time
@@ -468,7 +473,8 @@ def test_escaped_grandchild_cannot_stretch_the_timeout(tmp_path: Path) -> None:
     started = time.monotonic()
     try:
         assert ec.main(["run", "--config", str(config)]) == ec.EXIT_EXTERNAL
-        assert time.monotonic() - started < 10
+        elapsed = time.monotonic() - started
+        assert elapsed < 10, f"timeout took {elapsed:.2f}s against a 10s bound"
         assert started_marker.exists()
         assert "proposer step 1 timed out" in _events(tmp_path)[-1]["error"]
     finally:
@@ -905,6 +911,10 @@ def test_artifact_inside_the_eval_directory_is_refused(tmp_path: Path) -> None:
         ec.load_config(config)
 
 
+# Clock kept: the optimizer script sleeps for 30 seconds and the call has a 1 second timeout. The
+# elapsed time of a real sleeping child is the behavior, so no count or injected clock sees it.
+# Measured in this session over 3 runs: 1.002, 1.002, and 1.002 seconds. The bound is 10 seconds,
+# a headroom of about 10 times. A loaded runner can fail this with correct code.
 @pytest.mark.skipif(sys.platform == "win32", reason="setsid is POSIX only")
 def test_optimizer_timeout_is_bounded_and_external(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -917,8 +927,9 @@ def test_optimizer_timeout_is_bounded_and_external(
     started = time.monotonic()
     with pytest.raises(ec.ControllerError) as caught:
         ec.optimizer(["gate"], 1)
+    elapsed = time.monotonic() - started
     assert caught.value.code == ec.EXIT_EXTERNAL
-    assert time.monotonic() - started < 10
+    assert elapsed < 10, f"optimizer timeout took {elapsed:.2f}s against a 10s bound"
 
 
 def test_artifact_that_is_the_config_is_refused(tmp_path: Path) -> None:
@@ -1259,10 +1270,16 @@ _HOLD_FIRST = textwrap.dedent(
 )
 
 
+# Clock kept: this helper polls for a file that a real child process creates, and the deadline is
+# the only bound on a child that never starts. The wait ends on a condition, not on a count of
+# steps, and no injected clock can start a real process sooner. Measured in this session over 3
+# runs of test_second_controller_on_the_same_state_dir_is_refused: 0.150, 0.150, and 0.150
+# seconds. The bound is 30 seconds, a headroom of 200 times.
+# A loaded runner can fail this with correct code.
 def _wait_for(path: Path, seconds: float = 30.0) -> None:
     deadline = time.monotonic() + seconds
     while not path.exists():
-        assert time.monotonic() < deadline, f"{path} never appeared"
+        assert time.monotonic() < deadline, f"{path} never appeared within {seconds}s"
         time.sleep(0.05)
 
 

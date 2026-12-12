@@ -1177,6 +1177,11 @@ def test_pinned_lefthook_version_ignores_a_non_exact_requirement(
         _pinned_lefthook_version(pyproject)
 
 
+# Clock kept: lefthook kills a real hung child at its 1 s timeout, and the wall time to the kill
+# is the behavior. No count or injected clock sees it: the timer and the kill run in the lefthook
+# binary, outside the Python interpreter. Measured 2026-12-06: 1.0446 to 1.0460 s over 5 runs, and
+# two of the five readings are equal (1.0452 s). The bound is 4 s, so the headroom is 3.8 times.
+# A loaded runner can fail this with correct code.
 def test_lefthook_timeout_stops_hung_job(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     _init_repo(repo)
@@ -1227,7 +1232,7 @@ def test_lefthook_timeout_stops_hung_job(tmp_path: Path) -> None:
         # happens where the OS supports it.
         return
 
-    assert elapsed < 4
+    assert elapsed < 4, f"lefthook took {elapsed:.2f}s to stop the hung job, bound 4s"
     assert "signal: killed" in result.stdout
 
 

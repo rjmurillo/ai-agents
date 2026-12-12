@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Collect agent metrics and write a report and step summary.
 
-Runs .claude/skills/metrics/collect_metrics.py, saves output to
+Runs .claude/skills/observability/scripts/collect_metrics.py, saves output to
 metrics-report.txt, and appends to GITHUB_STEP_SUMMARY.
 Replaces the "Collect metrics" step in agent-metrics.yml (issue #3531).
 
@@ -23,7 +23,7 @@ EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_USAGE = 2
 
-_COLLECT_SCRIPT = ".claude/skills/metrics/collect_metrics.py"
+_COLLECT_SCRIPT = ".claude/skills/observability/scripts/collect_metrics.py"
 _REPORT_FILE = "metrics-report.txt"
 
 

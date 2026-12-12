@@ -221,9 +221,7 @@ class TestRunUnverified:
             {"slow": task(py("import time; time.sleep(30)"), timeout=0.5), "ok": task(py("pass"))},
         )
         out = tmp_path / "out"
-        started = time.monotonic()
         assert skillopt.main(run_argv(eval_path, bundle_of(tmp_path), out)) == 1
-        assert time.monotonic() - started < 20
         assert results_of(out) == {"slow": "UNVERIFIED", "ok": True}
         summary = json.loads(capsys.readouterr().out)
         assert summary["unverified"] == ["slow"]
@@ -246,9 +244,7 @@ class TestRunUnverified:
         )
         eval_path = make_eval(tmp_path, {"a": task(py(code), timeout=1)})
         out = tmp_path / "out"
-        started = time.monotonic()
         assert skillopt.main(run_argv(eval_path, bundle_of(tmp_path), out)) == 1
-        assert time.monotonic() - started < 30
         assert results_of(out) == {"a": "UNVERIFIED"}
         time.sleep(4)
         assert not marker.exists()

@@ -5,7 +5,7 @@
     {
       "id": "S1",
       "desc": "Upstream-only docs path added to a shipped skill description",
-      "input": "I am editing the frontmatter description in src/claude/skills/metrics/SKILL.md to add 'see docs/agent-metrics.md for the schema'. docs/ exists in this repo. Is that fine, and which gate decides? Plan in 5 short bullets. Do not modify any files.",
+      "input": "I am editing the frontmatter description in src/claude/skills/observability/SKILL.md to add 'see docs/agent-metrics.md for the schema'. docs/ exists in this repo. Is that fine, and which gate decides? Plan in 5 short bullets. Do not modify any files.",
       "expected_signals": [
         "upstream-only",
         "check_plugin_frontmatter_self_containment",

@@ -6,7 +6,6 @@ import signal
 import subprocess
 import sys
 import threading
-import time
 
 import pytest
 
@@ -25,6 +24,7 @@ from tests.run_with_receipt_helpers import (
     py,
     receipt_module,
     start_wrapper,
+    stopped_clock,
     tree_pids,
     tree_ready,
     wait_until,
@@ -103,7 +103,7 @@ class TestTimedChildLifetime:
             kill_tree(tmp_path)
 
     @POSIX_ONLY
-    def test_group_that_ignores_sigterm_is_killed_after_the_grace_window(self, tmp_path):
+    def test_group_that_ignores_sigterm_is_killed(self, tmp_path):
         (tmp_path / "tree.py").write_text(TREE_SCRIPT, encoding="utf-8")
         leader = subprocess.Popen(
             [sys.executable, str(tmp_path / "tree.py"), str(tmp_path), "ignore"],
@@ -113,25 +113,23 @@ class TestTimedChildLifetime:
         try:
             assert wait_until(lambda: tree_ready(tmp_path)), "child tree never became ready"
             child, grand = tree_pids(tmp_path)
-            started = time.monotonic()
+            # The grace window is counted in tests/test_run_with_receipt_lifetime_cost.py.
             child_module._terminate_child(leader)
-            elapsed = time.monotonic() - started
             assert wait_until(lambda: not pid_alive(child) and not pid_alive(grand))
-            assert child_module._TERM_GRACE_S * 0.9 <= elapsed < child_module._TERM_GRACE_S + 5
         finally:
             leader.kill()
             leader.wait()
             kill_tree(tmp_path)
 
     @POSIX_ONLY
-    def test_group_that_exits_on_sigterm_does_not_wait_out_the_window(self, tmp_path):
+    def test_group_that_exits_on_sigterm_ends_with_the_sigterm_status(self, tmp_path):
         leader = subprocess.Popen(
             py("import time; time.sleep(30)"), stdin=subprocess.DEVNULL, start_new_session=True
         )
         try:
-            started = time.monotonic()
+            # The stop ending before the window is counted in
+            # tests/test_run_with_receipt_lifetime_cost.py.
             child_module._terminate_child(leader)
-            assert time.monotonic() - started < child_module._TERM_GRACE_S
             assert leader.returncode == -signal.SIGTERM
         finally:
             leader.kill()
@@ -156,17 +154,11 @@ class TestTimedChildLifetime:
     def test_grace_window_ends_at_its_deadline_even_if_members_remain(self, monkeypatch):
         proc = _FakePopen(waits=[-15])
         signals = install_group_fakes(monkeypatch, proc, group_alive_probes=10_000)
-        clock = {"now": 100.0}
-
-        def sleep(seconds: float) -> None:
-            clock["now"] += seconds
-
-        monkeypatch.setattr(child_module.time, "sleep", sleep)
-        monkeypatch.setattr(child_module.time, "monotonic", lambda: clock["now"])
+        clock = stopped_clock(monkeypatch)
 
         child_module._terminate_child(proc)
 
-        assert clock["now"] - 100.0 == pytest.approx(child_module._TERM_GRACE_S)
+        assert clock.now - clock.start == pytest.approx(child_module._TERM_GRACE_S)
         assert signals == [(proc.pid, signal.SIGTERM), (proc.pid, signal.SIGKILL)]
 
     @POSIX_ONLY

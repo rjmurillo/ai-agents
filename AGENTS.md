@@ -1,6 +1,6 @@
 # AGENTS
 
-Memory|recall: `memory-search`|change: `memory-gate`|retain: `memory`|scoped tools or repo files|repo: `.serena/memories/`|verify recalled facts|no secrets
+Memory|recall: `memory-search`|change: `memory` (gate)|retain: `memory`|scoped tools or repo files|repo: `.serena/memories/`|verify recalled facts|no secrets
 Serena|init once if available|`.mcp.json --project` activates at start|LSP first (`using-serena-symbols`), else local search
 Knowledge -> context|C7/DW/Web|mem|constraints gov|ADRs arch|skills/rules .claude|generators gov
 Gates|S init/handoff/resume/memory/git|P `pre_pr.py`/no BLOCKING/security/style|E handoff/memory/lint/commit/check

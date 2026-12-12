@@ -24,7 +24,7 @@ EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_USAGE = 2
 
-_COLLECT_SCRIPT = ".claude/skills/metrics/collect_metrics.py"
+_COLLECT_SCRIPT = ".claude/skills/observability/scripts/collect_metrics.py"
 _COVERAGE_TARGET = 50.0
 _INFRA_RATE_TARGET = 100.0
 

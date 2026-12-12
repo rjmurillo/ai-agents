@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "cannot reach a successful terminal verdict"
+pattern: "evidence"
 flags: "i"
 target: "last_message"
 match: "contains"

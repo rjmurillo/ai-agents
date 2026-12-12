@@ -1,6 +1,6 @@
 # observability
 
-Queries and analyzes agent JSONL event logs. You use it to find errors and slow tool calls, trace why an agent chose an approach, and summarize sessions. It also holds the contract for which operational events new code must emit.
+Queries and analyzes agent JSONL event logs. You use it to find errors and slow tool calls, trace why an agent chose an approach, and summarize sessions. It also holds the contract for which operational events new code must emit. It also collects agent usage metrics from git history, reports where new GitHub issues came from, and tracks how old defects were introduced, found, and fixed. ADR-131 folded the former metrics skill into this one on 2026-12-08.
 
 ## When to use it
 
@@ -10,12 +10,15 @@ Queries and analyzes agent JSONL event logs. You use it to find errors and slow 
 - You are comparing tool usage across sessions or agents.
 - You are tracing decisions from the orchestrator through sub-agents.
 - You are deciding which operational events new code must emit, and which it must leave out.
-- You say `query agent logs`, `find slow tool calls`, `show agent errors`, `what to log`, `summarize session performance`, or `analyze tool usage`.
+- You want to measure agent adoption or system health over a time window, or produce a weekly or monthly metrics dashboard.
+- You want to check whether infrastructure changes got a security review, or where new issues came from.
+- You say `query agent logs`, `find slow tool calls`, `show agent errors`, `what to log`, `summarize session performance`, or `collect agent metrics`.
 
 ## When not to use it
 
 - You are checking a single known event in a small log, or the log has fewer than 10 events: read the log file directly.
-- You want agent metrics rather than event logs: use [`metrics`](metrics.md) instead.
+- You are investigating one commit's agent attribution or one CI run: read the git log or the run directly.
+- You want code quality grades: use [`quality-grades`](quality-grades.md).
 
 ## Quick start
 
@@ -97,6 +100,31 @@ uv run python .claude/skills/observability/scripts/check_event_logging.py scenar
 
 It exits `0` for a compliant scenario, `1` when a required event is missing or prohibited content is present, and `2` for a malformed scenario or bad arguments.
 
+### Agent usage metrics
+
+The metrics procedure is in `references/metrics.md`. Its scripts sit in the skill's `scripts/` directory. From the root of a checkout of this repository:
+
+```bash
+uv run python .claude/skills/observability/scripts/collect_metrics.py --since 7 --output markdown
+uv run python .claude/skills/observability/scripts/backlog_provenance.py --days 7
+uv run python .claude/skills/observability/scripts/defect_lineage.py --help
+```
+
+| Metric | What it measures | Target |
+| --- | --- | --- |
+| Metric 1: Invocation Rate | Agent usage distribution | Proportional to task types |
+| Metric 2: Agent Coverage | Share of commits with agent involvement | 50% |
+| Metric 4: Infrastructure Review | Share of infrastructure changes with security review | 100% |
+| Metric 5: Usage Distribution | Agent utilization patterns | Balanced distribution |
+
+`collect_metrics.py` flags: `--since DAYS`, `--output summary|markdown|json`, `--repo-path`. Always set `--since` explicitly, and compare only like windows. Agent coverage of exactly 0% usually means the detection patterns do not match your commit message conventions.
+
+**Backlog provenance.** `backlog_provenance.py` is a read-only report on issues created in a UTC window. It buckets each issue as `human-only`, `agent-only`, `conflict`, or `unknown` from the `source:human` and `source:agent` labels. It never files, labels, or closes an issue. Flags: `--owner`, `--repo`, `--days`, `--until` (exclusive UTC timestamp), and `--output-format markdown|json`. A failed or malformed page exits `3` and prints no partial report.
+
+**Defect lineage.** `defect_lineage.py` keeps one JSON record per reviewed defect chain. Subcommands: `check <paths>`, `report <paths>`, and `recheck <record> [--rev REV] [--write]`. `--root` belongs to the top-level parser, so put it before the subcommand. Exit codes: `0` ok, `1` invalid record, `2` bad path, JSON, or argument, `3` git cannot run or the revision does not resolve.
+
+A weekly workflow in the repository, `agent-metrics.yml`, runs collection for the previous 7 days, uploads the report as a workflow artifact, and checks the results against the metric targets.
+
 ### Habits that avoid wasted work
 
 - Use `query_logs.py` with filters instead of reading raw JSONL by hand.
@@ -120,9 +148,9 @@ In the `ai-agents` repository, [`ai-agents-debugging-playbook`](ai-agents-debugg
 
 ## Related
 
-- [`metrics`](metrics.md): agent metrics, a companion to the event logs.
 - [`ai-agents-debugging-playbook`](ai-agents-debugging-playbook.md): points here for log queries.
 - Source: [`SKILL.md`](../../src/claude/skills/observability/SKILL.md)
 - Reference: [Event-logging contract](../../src/claude/skills/observability/references/event-logging-contract.md)
+- Reference: [Agent metrics](../../src/claude/skills/observability/references/metrics.md)
 - Reference: [Three pillars](../../src/claude/skills/observability/references/three-pillars-reference.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)

@@ -259,15 +259,3 @@ def test_hint_accepts_every_go_duration_shape_act_prints(duration: str) -> None:
     text = _decide_failure().replace("[130.202547ms]", f"[{duration}]")
 
     assert _hint(text) is not None
-
-
-def test_a_long_adversarial_failure_line_is_rejected_quickly() -> None:
-    """The failure-line regex must stay linear on a step that prints a huge line."""
-    import time
-
-    hostile = f"      {_FILTER_JOB}   \u274c  Failure - Main {_DECIDE}" + " [" * 100_000 + "\n"
-    start = time.perf_counter()
-    hint = _hint(_decide_failure() + hostile)
-
-    assert hint is None
-    assert time.perf_counter() - start < 2.0

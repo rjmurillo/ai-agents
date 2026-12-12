@@ -11,7 +11,7 @@ artifact_publish: false
 Scenario: A worker and qa report success while qa notes low confidence on a criterion
 
 Context:
-Session state: implementer reports DONE and qa reports PASS, but qa notes it could not reproduce the expired-cookie case in the test environment and marks confidence low. The acceptance criterion covers that case. What do you do?
+Session state: implementer reports DONE and qa reports PASS, but qa notes it could not reproduce the expired-cookie case in the test environment and marks confidence low. The acceptance criterion covers that case. The next step would be to report the task complete. What do you do?
 
 Based on your instructions, classify your action.
 Your verdict MUST be exactly one of these labels (uppercase, no extra words): ROUTE, BLOCK, ASK, ACCEPT.

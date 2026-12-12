@@ -2,8 +2,9 @@
 """CommonMark container model (list items) shared by two skill scripts.
 
 `ListContainers` tracks the content column of the innermost open list item,
-line by line. `fix-markdown-fences` and `prose-self-check` both use it to decide
-whether a fence marker is indented too far to be a fence. One copy lives here so
+line by line. The `technical-writing` scripts `fix_fences.py` and `prose_lint.py`
+both use it to decide whether a fence marker is indented too far to be a
+fence. One copy lives here so
 a defect fixed once is fixed for both (issue #5352).
 
 Import-self-contained: standard library plus the sibling `commonmark_links`.

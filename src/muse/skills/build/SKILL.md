@@ -1,7 +1,7 @@
 ---
 name: build
 version: 1.0.0
-description: "Implement a planned change in test-first vertical slices. Use for `build this` or `write the code for this task` after plan. Not deciding scope (use spec) or review (use review)."
+description: "Implement a planned change in test-first vertical slices. Use for `build this` or `write the code for this task` after plan."
 license: Apache-2.0
 metadata:
   capability:
@@ -36,8 +36,6 @@ declare done until four gates return clean.
 `start building`
 
 ## Arguments
-
-ultrathink
 
 Build: $ARGUMENTS
 
@@ -79,10 +77,11 @@ Only exit `0` clears.
 
 ### Phase 1: Assess complexity
 
-Delegate to the `analyst` agent: Read the `analyze` skill's
-`references/engineering-complexity-tiers.md`
-and the task description. Classify as Tier 1-5. Return tier, rationale, and
-recommended oversight level. Calibrate the implementation approach:
+Read the `analyze` skill's `references/engineering-complexity-tiers.md` and
+the task description. Classify the task as Tier 1-5, with a one-line rationale
+and the oversight level. Delegate this to the `analyst` agent only when the
+classification needs an investigation large enough to crowd this session's
+context. Calibrate the implementation approach:
 
 | Tier | Approach |
 |------|----------|
@@ -142,7 +141,7 @@ codebase. Build in thin vertical slices. Test-first when the project has tests.
 Commit atomically.
 
 Before changing existing behavior, reuse the spec's prior-art evidence for
-the same scope. If it leaves a gap, use `memory-gate` or the `memory` skill's
+the same scope. If it leaves a gap, use `memory` (gate) or the `memory` skill's
 recall procedure. When both are absent, try a scoped recall tool. Search
 repository memory and Git history for missing rationale.
 Verify recalled constraints in current code before changing behavior.
@@ -271,7 +270,7 @@ Run, in order:
 
 1. `Skill(skill="code-qualities-assessment")` with `--changed-only --base origin/main --gate-mode regression` against the changed files. Reject the build if any changed method regresses below the `.qualityrc.json` thresholds, or a new method fails the absolute gate.
 2. `Skill(skill="review")`, then follow `resources/taste-lints.md` against the changed files (use `--git-staged` or pass paths explicitly). Reject the build on any error-level violation; address every warning on lines you touched. A host that ships no `review` skill (Hermes) reports `taste lints NOT RUN` here and goes on.
-3. Documentation gate: run the `test` skill's `doc_accuracy_trigger.py` per "Build handoff" in `test/references/doc-accuracy-gate.md`. On `"activate"` and a non-empty `changed_documents`, run `Skill(skill="doc-accuracy")` with `--diff-base origin/main`; reject critical or high findings in your prose.
+3. Documentation gate: run the `test` skill's `doc_accuracy_trigger.py` per "Build handoff" in `test/references/doc-accuracy-gate.md`. On `"activate"` and a non-empty `changed_documents`, run `Skill(skill="technical-writing")` with `--diff-base origin/main`; reject critical or high findings in your prose.
 4. `Skill(skill="orphan-ref-validator")`. Reject the build on `VERDICT: CRITICAL_FAIL` or `VERDICT: ERROR`. Re-run with `--output human` for `path:line`. Gates 1-3 run `--changed-only`; gate 4 scans repo-wide, so it can fail on drift this build did not cause: apply "Gate failure disposition" below.
 
 ### Gate failure disposition

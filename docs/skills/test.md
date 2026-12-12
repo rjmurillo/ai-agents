@@ -49,7 +49,7 @@ Every finding cites `file:line`. Security findings also cite a CWE number. At th
 | 2 Non-functional | [`analyst`](../agents/analyst.md) | Performance, scalability, reliability, complexity, maintainability |
 | 3 Security | [`security`](../agents/security.md), plus [`security-scan`](security-scan.md) | Injection, authentication, secrets, input validation, dependencies |
 | 4 DevOps | [`devops`](../agents/devops.md) | Pipeline impact, Actions security, shell quality, reproducible builds, artifacts |
-| 5 DX and docs | [`orphan-ref-validator`](orphan-ref-validator.md), [`dx-review`](dx-review.md), [`doc-accuracy`](doc-accuracy.md) | Broken references, developer experience, documentation accuracy |
+| 5 DX and docs | [`orphan-ref-validator`](orphan-ref-validator.md), [`dx-review`](dx-review.md), [`technical-writing`](technical-writing.md) | Broken references, developer experience, documentation accuracy |
 | 6 Observability | [`architect`](../agents/architect.md) | Logging, metrics, alerting, tracing, health checks |
 
 Gate 5 can also return `ERROR`. The overall verdict is `CRITICAL_FAIL` if any gate fails or reports `ERROR`. It is `WARN` if any gate warns. Otherwise it is `PASS`. The skill hands the gate verdicts to [`quality-grades`](quality-grades.md) for the overall score.
@@ -92,9 +92,11 @@ uv run python .claude/skills/test/scripts/doc_accuracy_trigger.py --help
 | Script | Decides | Flags | Exit codes |
 | --- | --- | --- | --- |
 | `dx_trigger.py` | Whether Gate 5 runs `dx-review` | `--changed-path`, `--effect`, `--classifier` | `0` decision printed as JSON, `2` classifier could not load |
-| `doc_accuracy_trigger.py` | Whether Gate 5 runs `doc-accuracy` | `--diff-base` (required), `--changed-path`, `--effect`, `--build-record`, `--classifier` | `0` decision printed as JSON, `2` classifier not loadable, blank diff base, or unreadable build record |
+| `doc_accuracy_trigger.py` | Whether Gate 5 runs the `doc-accuracy` axis | `--diff-base` (required), `--changed-path`, `--effect`, `--build-record`, `--classifier` | `0` decision printed as JSON, `2` classifier not loadable, blank diff base, or unreadable build record |
 
 Both print a decision of `skip` or `activate` with a reason. On a skip, the gate records `DX REVIEW: SKIPPED` or `DOC ACCURACY: SKIPPED` and quotes the reason. An unknown `--effect` value fails closed.
+
+This skill also ships the doc-accuracy scanner that Gate 5 runs: `doc_accuracy.py`, with `same_pr.py`, `pr_snapshot.py`, `csharp_holes.py`, and `csharp_literals.py` beside it. The [`technical-writing`](technical-writing.md) skill's `references/doc-accuracy.md` documents its phases, flags, and exit codes.
 
 The `dx_trigger.py` effects are `cli-surface`, `public-api`, `onboarding-flow`, `agent-behavior`, `user-task-docs`, and `contributor-workflow`.
 
@@ -180,7 +182,7 @@ Add an inline comment on the line before the code, or on the same line, to skip 
 
 Without an `.editorconfig` there are no rules to enforce. Run your formatter first, then run this check. Do not check generated files.
 
-The skill is wired as a pre-commit hook with `--git-staged` and as a pre-PR check for agents. The [`doc-accuracy`](doc-accuracy.md) skill points here for complementary code style checks.
+The skill is wired as a pre-commit hook with `--git-staged` and as a pre-PR check for agents. The [`technical-writing`](technical-writing.md) skill's doc accuracy procedure points here for complementary code style checks.
 
 Reference: [`dotnet-monorepo-standards.md`](../../src/claude/skills/test/references/dotnet-monorepo-standards.md).
 

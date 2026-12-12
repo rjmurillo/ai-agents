@@ -418,8 +418,9 @@ def extract_keywords(content: str, name: str) -> list[str]:
     for match in matches:
         keywords.extend([k.strip().lower() for k in match.split(",")])
 
-    # Extract from purpose/description
-    purpose_pattern = r"(?:Purpose|Description)[:\s]+([^\n]+)"
+    # Extract from purpose/description. The label must start a word that no
+    # hyphen joins, so "general-purpose" in body prose is not read as a label.
+    purpose_pattern = r"(?<![\w-])(?:Purpose|Description)\b[:\s]+([^\n]+)"
     matches = re.findall(purpose_pattern, content, re.IGNORECASE)
     for match in matches:
         words = re.findall(r"\b[a-z]{4,}\b", match.lower())

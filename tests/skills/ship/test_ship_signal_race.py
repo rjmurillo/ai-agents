@@ -19,8 +19,10 @@ import time
 
 import pytest
 
-from tests.skills.ship.ship_helpers import publish, remote_has_branch
+from tests.skills.ship.ship_helpers import default_signal_handlers, publish, remote_has_branch
 from tests.skills.ship.test_ship_push_lock import _assert_lock_free, _hook
+
+__all__ = ["default_signal_handlers"]
 
 _SLEEPER = [sys.executable, "-c", "import time; time.sleep(60)"]
 _CANCEL = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
@@ -87,59 +89,64 @@ def _expect(sig: int):
 class TestSignalDuringCreation:
     @pytest.mark.parametrize("sig", _CANCEL)
     def test_the_child_dies_when_a_signal_lands_after_the_fork(self, scripts, monkeypatch, sig):
-        common = scripts[0]
-        popen = _popen_that_signals(sig)
-        monkeypatch.setattr(common.subprocess, "Popen", popen)
-        try:
-            with _expect(sig) as raised:
-                common.run(_SLEEPER, group=True)
-            if sig != signal.SIGINT:
-                assert raised.value.code == 128 + sig
-            assert len(popen.pids) == 1
-            _assert_group_dead(popen.pids[0])
-        finally:
-            _reap_group(popen.pids)
+        with default_signal_handlers(sig):
+            common = scripts[0]
+            popen = _popen_that_signals(sig)
+            monkeypatch.setattr(common.subprocess, "Popen", popen)
+            try:
+                with _expect(sig) as raised:
+                    common.run(_SLEEPER, group=True)
+                if sig != signal.SIGINT:
+                    assert raised.value.code == 128 + sig
+                assert len(popen.pids) == 1
+                _assert_group_dead(popen.pids[0])
+            finally:
+                _reap_group(popen.pids)
 
     def test_the_first_signal_wins_when_two_land(self, scripts, monkeypatch):
-        common = scripts[0]
-        popen = _popen_that_signals(signal.SIGTERM, signal.SIGHUP)
-        monkeypatch.setattr(common.subprocess, "Popen", popen)
-        try:
-            with pytest.raises(SystemExit) as raised:
-                common.run(_SLEEPER, group=True)
-            assert raised.value.code == 128 + signal.SIGTERM
-            _assert_group_dead(popen.pids[0])
-        finally:
-            _reap_group(popen.pids)
+        with default_signal_handlers(signal.SIGTERM, signal.SIGHUP):
+            common = scripts[0]
+            popen = _popen_that_signals(signal.SIGTERM, signal.SIGHUP)
+            monkeypatch.setattr(common.subprocess, "Popen", popen)
+            try:
+                with pytest.raises(SystemExit) as raised:
+                    common.run(_SLEEPER, group=True)
+                assert raised.value.code == 128 + signal.SIGTERM
+                _assert_group_dead(popen.pids[0])
+            finally:
+                _reap_group(popen.pids)
 
     @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
     def test_a_failed_popen_still_raises_the_recorded_signal(self, scripts, monkeypatch, sig):
-        common = scripts[0]
-        monkeypatch.setattr(common.subprocess, "Popen", _popen_that_signals(sig, fail=True))
-        with _expect(sig):
-            common.run(_SLEEPER, group=True)
+        with default_signal_handlers(sig):
+            common = scripts[0]
+            monkeypatch.setattr(common.subprocess, "Popen", _popen_that_signals(sig, fail=True))
+            with _expect(sig):
+                common.run(_SLEEPER, group=True)
 
     def test_a_refused_command_still_raises_the_recorded_signal(self, scripts, monkeypatch):
-        common = scripts[0]
+        with default_signal_handlers(signal.SIGTERM):
+            common = scripts[0]
 
-        def refuse(_argv):
-            os.kill(os.getpid(), signal.SIGTERM)
+            def refuse(_argv):
+                os.kill(os.getpid(), signal.SIGTERM)
 
-        monkeypatch.setattr(common._windows, "command", refuse)
-        with pytest.raises(SystemExit) as raised:
-            common.run(_SLEEPER, group=True)
-        assert raised.value.code == 128 + signal.SIGTERM
+            monkeypatch.setattr(common._windows, "command", refuse)
+            with pytest.raises(SystemExit) as raised:
+                common.run(_SLEEPER, group=True)
+            assert raised.value.code == 128 + signal.SIGTERM
 
     def test_an_error_raised_while_a_signal_was_recorded_is_kept(self, scripts, monkeypatch):
-        common = scripts[0]
+        with default_signal_handlers(signal.SIGTERM):
+            common = scripts[0]
 
-        def explode(_argv):
-            os.kill(os.getpid(), signal.SIGTERM)
-            raise ValueError("boom")
+            def explode(_argv):
+                os.kill(os.getpid(), signal.SIGTERM)
+                raise ValueError("boom")
 
-        monkeypatch.setattr(common._windows, "command", explode)
-        with pytest.raises(ValueError, match="boom"):
-            common.run(_SLEEPER, group=True)
+            monkeypatch.setattr(common._windows, "command", explode)
+            with pytest.raises(ValueError, match="boom"):
+                common.run(_SLEEPER, group=True)
 
     @pytest.mark.parametrize(
         ("sig", "cause"),
@@ -149,22 +156,23 @@ class TestSignalDuringCreation:
         self, owner, scripts, capsys, monkeypatch, tmp_path, sig, cause
     ):
         """The old handler raised in the constructor, so a push blocked in its hook ran unlocked."""
-        repo, body = owner
-        _hook(repo, "sleep 60\n")
-        popen = _popen_that_signals(sig, only_push=True)
-        monkeypatch.setattr(scripts[0].subprocess, "Popen", popen)
-        try:
-            code, lines = publish(scripts, capsys, body)
-            assert code == 3, lines
-            assert lines[-1] == (
-                f"STOP: push-interrupted {cause}; check the remote, then rerun publish"
-            ), lines
-            assert len(popen.pids) == 1
-            _assert_group_dead(popen.pids[0])
-            _assert_lock_free()
-            assert not remote_has_branch(tmp_path)
-        finally:
-            _reap_group(popen.pids)
+        with default_signal_handlers(sig):
+            repo, body = owner
+            _hook(repo, "sleep 60\n")
+            popen = _popen_that_signals(sig, only_push=True)
+            monkeypatch.setattr(scripts[0].subprocess, "Popen", popen)
+            try:
+                code, lines = publish(scripts, capsys, body)
+                assert code == 3, lines
+                assert lines[-1] == (
+                    f"STOP: push-interrupted {cause}; check the remote, then rerun publish"
+                ), lines
+                assert len(popen.pids) == 1
+                _assert_group_dead(popen.pids[0])
+                _assert_lock_free()
+                assert not remote_has_branch(tmp_path)
+            finally:
+                _reap_group(popen.pids)
 
 
 _DISPOSITIONS = """\
@@ -182,13 +190,14 @@ print(json.dumps({
 
 class TestHandlers:
     def test_the_child_gets_no_blocked_signals_and_default_dispositions(self, scripts):
-        done = scripts[0].run([sys.executable, "-c", _DISPOSITIONS], group=True)
-        assert done.returncode == 0, done.stderr
-        assert json.loads(done.stdout) == {
-            "blocked": [],
-            "default": {"SIGTERM": True, "SIGHUP": True, "SIGQUIT": True},
-            "interrupt": True,
-        }
+        with default_signal_handlers(*_CANCEL):
+            done = scripts[0].run([sys.executable, "-c", _DISPOSITIONS], group=True)
+            assert done.returncode == 0, done.stderr
+            assert json.loads(done.stdout) == {
+                "blocked": [],
+                "default": {"SIGTERM": True, "SIGHUP": True, "SIGQUIT": True},
+                "interrupt": True,
+            }
 
     def test_every_handler_is_restored_after_a_run(self, scripts):
         before = [signal.getsignal(each) for each in _CANCEL]
@@ -196,16 +205,17 @@ class TestHandlers:
         assert [signal.getsignal(each) for each in _CANCEL] == before
 
     def test_every_handler_is_restored_after_a_cancelled_run(self, scripts, monkeypatch):
-        common = scripts[0]
-        before = [signal.getsignal(each) for each in _CANCEL]
-        popen = _popen_that_signals(signal.SIGINT)
-        monkeypatch.setattr(common.subprocess, "Popen", popen)
-        try:
-            with pytest.raises(KeyboardInterrupt):
-                common.run(_SLEEPER, group=True)
-        finally:
-            _reap_group(popen.pids)
-        assert [signal.getsignal(each) for each in _CANCEL] == before
+        with default_signal_handlers(signal.SIGINT):
+            common = scripts[0]
+            before = [signal.getsignal(each) for each in _CANCEL]
+            popen = _popen_that_signals(signal.SIGINT)
+            monkeypatch.setattr(common.subprocess, "Popen", popen)
+            try:
+                with pytest.raises(KeyboardInterrupt):
+                    common.run(_SLEEPER, group=True)
+            finally:
+                _reap_group(popen.pids)
+            assert [signal.getsignal(each) for each in _CANCEL] == before
 
     @pytest.mark.parametrize("ignored", _CANCEL)
     def test_a_signal_the_caller_ignores_stays_ignored(self, scripts, monkeypatch, ignored):

@@ -18,6 +18,7 @@ from tests.validation.skill_rewrite_helpers import (
     commit,
     commit_evidence,
     driver_change,
+    extra_pass,
     git,
     on_main,
     pass_receipt,
@@ -249,26 +250,12 @@ def test_main_may_carry_new_cases_before_the_branch(
     assert "S9" in out  # the aggregate has 8 cases; the tree now has 9
 
 
-def _extra_pass(
-    root: Path,
-    name: str,
-    after: dict[str, str] | None = None,
-    kind: str = "candidate",
-    agg_over: dict[str, Any] | None = None,
-    **over: Any,
-) -> None:
-    git_ = skills_mod.Git(root)
-    agg = aggregate(after, 8, **(agg_over or {}))
-    write_pass(root, name, agg, pass_receipt(root, git_, "HEAD", agg, kind, **over))
-    commit(root, f"add {name}")
-
-
 def test_a_failed_first_whole_corpus_pass_cannot_be_replaced_by_a_later_pass(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     driver_change(repo)
     commit_evidence(repo, after={"S1": "FFF"})
-    _extra_pass(repo, "pass-2-candidate")
+    extra_pass(repo, "pass-2-candidate")
     code, out = run(repo, capsys)
     assert code == 1 and "flip pass to fail: S1" in out
 
@@ -285,7 +272,7 @@ def test_a_partial_first_pass_does_not_decide(
         repo, "pass-1-partial", partial, pass_receipt(repo, git_, "HEAD", partial, "candidate")
     )
     commit(repo, "baseline and a partial pass")
-    _extra_pass(repo, "pass-2-candidate")
+    extra_pass(repo, "pass-2-candidate")
     code, out = run(repo, capsys)
     assert code == 0, out
 
@@ -295,8 +282,8 @@ def test_three_trees_with_first_passes_hand_the_decision_to_the_owner(
 ) -> None:
     driver_change(repo)
     commit_evidence(repo)
-    _extra_pass(repo, "pass-2-other", skill_tree_sha256="1" * 64)
-    _extra_pass(repo, "pass-3-other", skill_tree_sha256="2" * 64)
+    extra_pass(repo, "pass-2-other", skill_tree_sha256="1" * 64)
+    extra_pass(repo, "pass-3-other", skill_tree_sha256="2" * 64)
     code, out = run(repo, capsys)
     assert code == 1 and "the owner decides" in out
 
@@ -318,7 +305,7 @@ def test_editing_a_receipt_after_it_was_committed_fails(
 def test_a_deleted_receipt_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     driver_change(repo)
     commit_evidence(repo)
-    _extra_pass(repo, "pass-2-candidate")
+    extra_pass(repo, "pass-2-candidate")
     git(repo, "rm", "-q", f"{EVID}/pass-1-candidate/receipt.json")
     commit(repo, "drop a receipt")
     code, out = run(repo, capsys)
@@ -408,7 +395,7 @@ def test_the_earlier_started_pass_decides_even_when_its_name_sorts_later(
 ) -> None:
     driver_change(repo)
     commit_evidence(repo)
-    _extra_pass(
+    extra_pass(
         repo,
         "pass-2-ran-first",
         {"S1": "FFF"},
@@ -423,7 +410,7 @@ def test_the_later_started_pass_is_diagnostic_only(
 ) -> None:
     driver_change(repo)
     commit_evidence(repo)
-    _extra_pass(
+    extra_pass(
         repo, "pass-0-ran-last", {"S1": "FFF"}, agg_over={"startedAt": "2026-11-28T23:00:00.000Z"}
     )
     code, out = run(repo, capsys)
@@ -451,7 +438,7 @@ def test_missing_started_at_between_candidates_of_one_tree_is_refused(
 ) -> None:
     driver_change(repo)
     commit_evidence(repo)
-    _extra_pass(repo, "pass-2-candidate", agg_over={"startedAt": None})
+    extra_pass(repo, "pass-2-candidate", agg_over={"startedAt": None})
     code, out = run(repo, capsys)
     assert code == 1 and "pass pass-2-candidate: aggregate has no readable startedAt" in out
 

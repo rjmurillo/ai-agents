@@ -55,7 +55,9 @@ def _spec_surface() -> str:
 
 
 GENERATOR_PATH = REPO_ROOT / ".claude" / "skills" / "spec" / "references" / "spec-generator.md"
-INTERVIEW_PATH = REPO_ROOT / ".claude" / "skills" / "requirements-interview" / "SKILL.md"
+INTERVIEW_PATH = (
+    REPO_ROOT / ".claude" / "skills" / "plan" / "references" / "requirements-interview.md"
+)
 GENERATOR_SCHEMA_PATH = REPO_ROOT / ".claude" / "skills" / "spec" / "references" / "spec-schemas.md"
 COMPLETENESS_PATH = REPO_ROOT / ".github" / "prompts" / "spec-check-completeness.md"
 REFERENCE_FRAGMENT = (

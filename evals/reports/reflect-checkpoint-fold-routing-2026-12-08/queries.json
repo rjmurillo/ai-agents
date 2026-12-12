@@ -1,0 +1,158 @@
+[
+ {
+  "id": "retrospective:checkpoint-verbatim",
+  "skill": "retrospective",
+  "kind": "verbatim",
+  "query": "checkpoint this"
+ },
+ {
+  "id": "retrospective:checkpoint-close",
+  "skill": "retrospective",
+  "kind": "close",
+  "query": "Drop a timestamped note capturing our progress and next actions, secrets scrubbed, before I attempt the risky schema migration."
+ },
+ {
+  "id": "retrospective:checkpoint-paraphrase",
+  "skill": "retrospective",
+  "kind": "paraphrase",
+  "query": "End of my working block: record the current state and what is next in a file I can resume from, and link it in the session log."
+ },
+ {
+  "id": "retrospective:reflect-close",
+  "skill": "retrospective",
+  "kind": "close",
+  "query": "I just corrected the agent twice for the same mistake; capture the lesson with a confidence level so it does not repeat."
+ },
+ {
+  "id": "retrospective:reflect-paraphrase",
+  "skill": "retrospective",
+  "kind": "paraphrase",
+  "query": "That worked perfectly, so extract the pattern behind it and store it as a high, medium or low confidence learning."
+ },
+ {
+  "id": "retrospective:verbatim",
+  "skill": "retrospective",
+  "kind": "verbatim",
+  "query": "run a retrospective"
+ },
+ {
+  "id": "retrospective:close",
+  "skill": "retrospective",
+  "kind": "close",
+  "query": "Extract lessons from this session using Five Whys and fishbone analysis and write the canonical artifact."
+ },
+ {
+  "id": "retrospective:paraphrase",
+  "skill": "retrospective",
+  "kind": "paraphrase",
+  "query": "Turn what happened in this sprint into institutional knowledge: gather evidence, diagnose root causes, score atomicity of learnings."
+ },
+ {
+  "id": "retrospective:systemic-correction",
+  "skill": "retrospective",
+  "kind": "boundary",
+  "query": "That's the third time this week an agent pushed straight to main after I corrected it. This is a process failure, not a one-off slip; find the root cause."
+ },
+ {
+  "id": "memory-reflexion:verbatim",
+  "skill": "memory-reflexion",
+  "kind": "verbatim",
+  "query": "extract episode from session"
+ },
+ {
+  "id": "memory-reflexion:close",
+  "skill": "memory-reflexion",
+  "kind": "close",
+  "query": "Pull an episode out of the finished session log so later sessions can see what was tried and what it cost."
+ },
+ {
+  "id": "memory-reflexion:paraphrase",
+  "skill": "memory-reflexion",
+  "kind": "paraphrase",
+  "query": "Re-extract the episode for yesterday's debugging session from its log file; the first extraction was incomplete."
+ },
+ {
+  "id": "memory:verbatim",
+  "skill": "memory",
+  "kind": "verbatim",
+  "query": "remember this"
+ },
+ {
+  "id": "memory:paraphrase",
+  "skill": "memory",
+  "kind": "paraphrase",
+  "query": "Point me to the right sub-tool: I need to write down a lesson from today and also read older notes on the same topic."
+ },
+ {
+  "id": "retrospective:reflect-tuned-heldout-1",
+  "skill": "retrospective",
+  "kind": "tuned-heldout",
+  "query": "You keep using the wrong test runner flag and I had to fix it for the third time today. Work out what rule should come out of that and rate how sure you are."
+ },
+ {
+  "id": "retrospective:reflect-tuned-heldout-2",
+  "skill": "retrospective",
+  "kind": "tuned-heldout",
+  "query": "Yes, that refactor split was exactly the shape I wanted. Distill why it landed well into a lesson we can reuse, tagged with how confident you are."
+ },
+ {
+  "id": "retrospective:reflect-tuned-heldout-3",
+  "skill": "retrospective",
+  "kind": "tuned-heldout",
+  "query": "That edge case with the empty config file bit us. Turn it into a learning with a confidence score so the next session already knows about it."
+ },
+ {
+  "id": "retrospective:checkpoint-tuned-heldout-1",
+  "skill": "retrospective",
+  "kind": "tuned-heldout",
+  "query": "I'm about to switch to another machine. Save a recovery point with what we decided, what is done, and what to do next, and make sure no tokens end up in it."
+ },
+ {
+  "id": "retrospective:checkpoint-tuned-heldout-2",
+  "skill": "retrospective",
+  "kind": "tuned-heldout",
+  "query": "Before I force a big rebase on this branch, snapshot where we are right now so I can pick the thread back up if it goes sideways. Don't commit anything."
+ },
+ {
+  "id": "retrospective:checkpoint-tuned-heldout-3",
+  "skill": "retrospective",
+  "kind": "tuned-heldout",
+  "query": "Context is getting long. Write down the decisions so far, current progress, and the next steps in a dated file with credentials redacted, so a fresh session can resume."
+ },
+ {
+  "id": "retrospective:reflect-heldout2-1",
+  "skill": "retrospective",
+  "kind": "heldout2",
+  "query": "I told you no, the Go service should return wrapped errors with %w, not strings. That is the second time. Pull a lesson out of this and say how confident you are in it."
+ },
+ {
+  "id": "retrospective:reflect-heldout2-2",
+  "skill": "retrospective",
+  "kind": "heldout2",
+  "query": "Great, running the migration inside a transaction with the lock timeout set first was spot on. Learn from that approach and record it as a lesson with a confidence rating."
+ },
+ {
+  "id": "retrospective:reflect-heldout2-3",
+  "skill": "retrospective",
+  "kind": "heldout2",
+  "query": "The Terraform plan broke because the variable defaulted to null on the first apply. Turn that surprise into a rated learning so future sessions check for it."
+ },
+ {
+  "id": "retrospective:checkpoint-heldout2-1",
+  "skill": "retrospective",
+  "kind": "heldout2",
+  "query": "I have to jump into a meeting and will lose this terminal. Write a dated snapshot of what we chose, what is finished, and the next steps, with API keys blanked out. Leave git alone."
+ },
+ {
+  "id": "retrospective:checkpoint-heldout2-2",
+  "skill": "retrospective",
+  "kind": "heldout2",
+  "query": "Before I let the agent rewrite the Kubernetes manifests, make me a recovery point file listing our decisions so far and what remains. Redact any secrets and do not stage or commit it."
+ },
+ {
+  "id": "retrospective:checkpoint-heldout2-3",
+  "skill": "retrospective",
+  "kind": "heldout2",
+  "query": "We are halfway through the React to Svelte port and I want a stamped save of the current plan, completed components, and outstanding work so tomorrow's session can pick up cleanly. Strip tokens from it."
+ }
+]

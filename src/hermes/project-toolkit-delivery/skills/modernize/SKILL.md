@@ -1,7 +1,7 @@
 ---
 name: modernize
 version: 1.0.0
-description: "Rebase an aging PR after checking it still belongs; ends MODERNIZE, REWORK, or CLOSE. Use for \"modernize this PR\". Not conflicts alone (use merge-resolver agent or skill)."
+description: "Rebase an aging PR after checking it still belongs; ends MODERNIZE, REWORK, or CLOSE. Use for \"modernize this PR\". Not conflicts alone (merge-resolver agent)."
 license: MIT
 user-invocable: true
 ---

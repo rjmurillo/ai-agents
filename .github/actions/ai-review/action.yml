@@ -151,7 +151,7 @@ runs:
       run: python3 "$AI_REVIEW_ROOT/scripts/ci/check_ai_review_infra_gate.py"
 
     - name: Install uv
-      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
 
     - name: Invoke Claude (Anthropic Messages API)
       id: invoke_claude

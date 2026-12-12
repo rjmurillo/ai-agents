@@ -29,9 +29,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 _SCRIPT_PATH = (
     _REPO_ROOT / ".claude" / "skills" / "github" / "scripts" / "pr" / "run_completion_gate.py"
 )
-_PR_REVIEW_CONFIG_PATH = (
-    _REPO_ROOT / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
-)
+_PR_REVIEW_CONFIG_PATH = _REPO_ROOT / ".claude" / "skills" / "pr" / "pr-review-config.yaml"
 _MERGE_READY_CRITERION = "PR is ready to merge (CI green, no conflicts)"
 
 
@@ -90,7 +88,7 @@ def test_default_config_path_resolves_to_a_tracked_file() -> None:
 def _shipped_merge_ready_predicate() -> str:
     """The `pass_when_python` string for the merge-ready criterion, as shipped.
 
-    Read from `.claude/skills/pr-comment-responder/pr-review-config.yaml` rather than transcribed.
+    Read from `.claude/skills/pr/pr-review-config.yaml` rather than transcribed.
     A transcribed copy is a paraphrase the moment the config moves, and the
     tests then certify a predicate nobody runs: the hand-copied version this
     replaced had already lost the `UndisposedNonRequiredFailures` clause, so
@@ -809,14 +807,7 @@ class TestRepositoryConfigContract:
         # final process verdict, not just the private expression helper. Load it
         # from src/claude: `.claude/skills/<name>` is a symlink into that tree
         # (ADR-119) and the gate refuses a symlinked config path (CWE-59).
-        config_path = (
-            _REPO_ROOT
-            / "src"
-            / "claude"
-            / "skills"
-            / "pr-comment-responder"
-            / "pr-review-config.yaml"
-        )
+        config_path = _REPO_ROOT / "src" / "claude" / "skills" / "pr" / "pr-review-config.yaml"
         monkeypatch.setattr(
             _dispatcher,
             "_verify_config_trust",
@@ -4895,7 +4886,7 @@ class TestInstallTrustedRoot:
         monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
         monkeypatch.delenv("COPILOT_PLUGIN_ROOT", raising=False)
         root = tmp_path / "plugin"
-        config = self._config_in(root / "skills" / "pr-comment-responder")
+        config = self._config_in(root / "skills" / "pr")
         monkeypatch.setenv(env_var, str(root))
         _own_plugin_root(monkeypatch, root)
 
@@ -4908,7 +4899,7 @@ class TestInstallTrustedRoot:
         that as a plugin root would resolve Path("") to the cwd.
         """
         root = tmp_path / "plugin"
-        config = self._config_in(root / "skills" / "pr-comment-responder")
+        config = self._config_in(root / "skills" / "pr")
         monkeypatch.setenv("COPILOT_PLUGIN_ROOT", "   ")
         monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", "")
 
@@ -4933,7 +4924,7 @@ class TestInstallTrustedRoot:
         directory, and nothing is trusted.
         """
         root = tmp_path / "plugin"
-        config = self._config_in(root / "skills" / "pr-comment-responder")
+        config = self._config_in(root / "skills" / "pr")
         monkeypatch.delenv("COPILOT_PLUGIN_ROOT", raising=False)
         monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", f"  {root}  ")
         _own_plugin_root(monkeypatch, root)
@@ -4972,7 +4963,7 @@ class TestInstallTrustedRoot:
         """
         in_repo_root = _dispatcher._PROJECT_ROOT / ".claude"
         monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(in_repo_root))
-        config = in_repo_root / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+        config = in_repo_root / "skills" / "pr" / "pr-review-config.yaml"
 
         assert _dispatcher._install_trusted_root(str(config)) is None
 
@@ -4987,14 +4978,12 @@ class TestInstallTrustedRoot:
 
         Reproduced before the fix with the live project root: declared root
         /home/user install-trusted
-        /home/user/ai-agents/.claude/skills/pr-comment-responder/pr-review-config.yaml.
+        /home/user/ai-agents/.claude/skills/pr/pr-review-config.yaml.
         """
         project_root = _dispatcher._PROJECT_ROOT.resolve()
         monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(project_root.parent))
         monkeypatch.delenv("COPILOT_PLUGIN_ROOT", raising=False)
-        pr_controlled = (
-            project_root / ".claude" / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
-        )
+        pr_controlled = project_root / ".claude" / "skills" / "pr" / "pr-review-config.yaml"
 
         assert _dispatcher._install_trusted_root(str(pr_controlled)) is None
 
@@ -5022,7 +5011,7 @@ class TestInstallTrustedRoot:
         """Condition 4 resolves before containment (CWE-59)."""
         root = tmp_path / "plugin"
         target = self._config_in(tmp_path / "outside")
-        link = root / "skills" / "pr-comment-responder" / "linked.yaml"
+        link = root / "skills" / "pr" / "linked.yaml"
         link.parent.mkdir(parents=True)
         link.symlink_to(target)
         monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(root))
@@ -5038,7 +5027,7 @@ class TestInstallTrustedRoot:
         """
         root = tmp_path / "plugin"
         target = self._config_in(root / "real")
-        link = root / "skills" / "pr-comment-responder" / "linked.yaml"
+        link = root / "skills" / "pr" / "linked.yaml"
         link.parent.mkdir(parents=True)
         link.symlink_to(target)
         monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(root))
@@ -5061,7 +5050,7 @@ class TestInstallTrustedRoot:
         copilot_root = tmp_path / "copilot"
         claude_root = tmp_path / "claude"
         claude_root.mkdir(parents=True)
-        config = self._config_in(copilot_root / "skills" / "pr-comment-responder")
+        config = self._config_in(copilot_root / "skills" / "pr")
         monkeypatch.setenv("COPILOT_PLUGIN_ROOT", str(copilot_root))
         _own_plugin_root(monkeypatch, copilot_root)
         monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(claude_root))
@@ -5083,14 +5072,14 @@ class TestInstallTrustedRoot:
         """
         consumer = _git_work_tree(tmp_path / "consumer")
         root = tmp_path / "plugin"
-        self._config_in(root / "skills" / "pr-comment-responder")
+        self._config_in(root / "skills" / "pr")
         monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(root))
         _own_plugin_root(monkeypatch, root)
         monkeypatch.delenv("COPILOT_PLUGIN_ROOT", raising=False)
         monkeypatch.chdir(consumer)
 
         approved = _dispatcher._install_trusted_root(
-            "../plugin/skills/pr-comment-responder/pr-review-config.yaml",
+            "../plugin/skills/pr/pr-review-config.yaml",
         )
 
         assert approved.root == root.resolve()
@@ -5109,8 +5098,8 @@ class TestInstallTrustedRoot:
         """
         consumer = _git_work_tree(tmp_path / "consumer")
         root = tmp_path / "plugin"
-        self._config_in(root / "skills" / "pr-comment-responder")
-        self._config_in(consumer / "skills" / "pr-comment-responder")
+        self._config_in(root / "skills" / "pr")
+        self._config_in(consumer / "skills" / "pr")
         monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(root))
         _own_plugin_root(monkeypatch, root)
         monkeypatch.delenv("COPILOT_PLUGIN_ROOT", raising=False)
@@ -5118,7 +5107,7 @@ class TestInstallTrustedRoot:
 
         assert (
             _dispatcher._install_trusted_root(
-                "skills/pr-comment-responder/pr-review-config.yaml",
+                "skills/pr/pr-review-config.yaml",
             )
             is None
         )
@@ -5272,7 +5261,7 @@ class TestWorkTreeProbeFailure:
 
     def _plugin_root(self, tmp_path, monkeypatch):
         root = tmp_path / "plugin"
-        config = root / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+        config = root / "skills" / "pr" / "pr-review-config.yaml"
         config.parent.mkdir(parents=True)
         config.write_text(
             "completion_criteria:\n"
@@ -5466,7 +5455,7 @@ class TestInstalledRuntimePrerequisites:
         capsys,
     ):
         root = tmp_path / "plugin"
-        config = root / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+        config = root / "skills" / "pr" / "pr-review-config.yaml"
         config.parent.mkdir(parents=True)
         config.write_text("completion_criteria: []\n", encoding="utf-8")
         monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(root))
@@ -5590,7 +5579,7 @@ class TestInstallTrustedPathConsistency:
         fixture, so every one of them passed against the unfixed code.
         """
         root = tmp_path / "plugin"
-        approved = root / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+        approved = root / "skills" / "pr" / "pr-review-config.yaml"
         approved.parent.mkdir(parents=True)
         approved.write_text(
             "completion_criteria:\n  - name: approved\n",
@@ -5632,7 +5621,7 @@ class TestInstallTrustedPathConsistency:
     ):
         """An absolute --config is unaffected by the root, as before."""
         root = tmp_path / "plugin"
-        config = root / "skills" / "pr-comment-responder" / "pr-review-config.yaml"
+        config = root / "skills" / "pr" / "pr-review-config.yaml"
         config.parent.mkdir(parents=True)
         config.write_text(
             "completion_criteria:\n  - name: absolute\n",

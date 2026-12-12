@@ -1,8 +1,8 @@
 """Contract tests for the pr-review fold into pr-comment-responder.
 
 The `pr-review` skill folded into `pr-comment-responder`. The merge-verdict
-procedure now lives in `references/pr-review.md`, and the completion-gate
-config and trust-boundary note moved beside it. These tests pin the three
+procedure now lives in `references/pr-review.md` beside the trust-boundary
+note. The completion-gate config lives under `skills/pr`. These tests pin the three
 things a later edit can break without any other gate noticing: the moved
 paths, the verdict-only rule, and the routing text in the parent.
 """
@@ -16,7 +16,7 @@ import pytest
 _ROOT = Path(__file__).resolve().parents[3]
 _PARENT = _ROOT / "src" / "claude" / "skills" / "pr-comment-responder"
 _REFERENCE = _PARENT / "references" / "pr-review.md"
-_CONFIG = _PARENT / "pr-review-config.yaml"
+_CONFIG = _PARENT.with_name("pr") / "pr-review-config.yaml"
 _TRUST = _PARENT / "references" / "trust-boundary.md"
 _TEMPLATE = _ROOT / "templates" / "skills" / "pr-comment-responder.SKILL.md.tmpl"
 _RENDERED = [
@@ -48,31 +48,31 @@ def test_the_retired_skill_leaves_no_tree_behind() -> None:
 
 
 @pytest.mark.parametrize("path", [_REFERENCE, _CONFIG, _TRUST])
-def test_the_moved_files_exist_under_the_parent(path: Path) -> None:
+def test_the_moved_files_exist(path: Path) -> None:
     _require(path.is_file(), f"{path} is missing")
 
 
 @pytest.mark.parametrize("root", _RENDERED, ids=["claude-install", "copilot-cli"])
 def test_each_rendered_tree_carries_the_moved_files(root: Path) -> None:
-    for relative in (
-        "pr-review-config.yaml",
-        "references/pr-review.md",
-        "references/trust-boundary.md",
+    for path in (
+        root.with_name("pr") / "pr-review-config.yaml",
+        root / "references/pr-review.md",
+        root / "references/trust-boundary.md",
     ):
-        _require((root / relative).is_file(), f"{root / relative} is missing")
+        _require(path.is_file(), f"{path} is missing")
 
 
-def test_the_dispatcher_default_points_at_the_parent_config() -> None:
+def test_the_dispatcher_default_points_at_the_relocated_config() -> None:
     gate = _text(
         _ROOT / "src" / "claude" / "skills" / "github" / "scripts" / "pr" / "run_completion_gate.py"
     )
-    _require("skills/pr-comment-responder/pr-review-config.yaml" in gate)
+    _require("skills/pr/pr-review-config.yaml" in gate)
     _require("skills/pr-review/" not in gate)
 
 
-def test_the_resolver_in_the_reference_names_the_parent_config() -> None:
+def test_the_resolver_in_the_reference_names_the_relocated_config() -> None:
     body = _text(_REFERENCE)
-    _require("skills/pr-comment-responder/pr-review-config.yaml" in body)
+    _require("skills/pr/pr-review-config.yaml" in body)
     _require("skills/pr-review/pr-review-config.yaml" not in body)
 
 
