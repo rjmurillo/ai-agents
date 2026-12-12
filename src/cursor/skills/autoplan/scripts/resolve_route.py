@@ -64,7 +64,8 @@ Matching:
    tokens. The scan reads at most ``len + 2`` tokens from each
    position holding the intent's first token, so it is linear in the
    request length.
-   The ``pr`` skill's bare ``takeover`` intent requires a leading command.
+   The ``pr`` skill's bare ``takeover`` intent requires a leading command
+   with a PR, branch, or thread target, or the command by itself.
 3. A skill's score is its count of matching intents. The tie-break is the
    total token count of those matching intents.
    When API doc authoring matches, it owns Hemingway requests over technical
@@ -450,6 +451,21 @@ def _find_multi_domain_marker(request: str) -> str | None:
     return None
 
 
+def _is_pr_takeover_command(request: str) -> bool:
+    """Recognize the takeover shortcut and its PR-related target phrases."""
+    command = re.match(r"\s*(/?)takeover\b", request, re.IGNORECASE)
+    if command is None:
+        return False
+    target = request[command.end() :].strip()
+    return bool(
+        command[1]
+        or not target
+        or re.search(
+            r"\b(?:prs?|pull\s+requests?|branches|branch|threads?)\b|#\d+", target, re.IGNORECASE
+        )
+    )
+
+
 def _resolve_specialist(
     request: str, catalog: list[Skill], home_qualified: str
 ) -> dict[str, object]:
@@ -464,7 +480,7 @@ def _resolve_specialist(
         ):
             continue
         intents = skill.intents
-        if skill.name == "pr" and not re.match(r"\s*/?takeover\b", request, re.IGNORECASE):
+        if skill.name == "pr" and not _is_pr_takeover_command(request):
             intents = tuple(intent for intent in intents if intent != "takeover")
         matched = [
             intent for intent in intents if _matches_ordered(request_tokens, _tokenize(intent))
