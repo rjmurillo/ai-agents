@@ -13,7 +13,7 @@ from typing import Any
 _SKILLOPT_SCRIPTS = Path(__file__).resolve().parents[2] / "src/claude/skills/skillopt/scripts"
 if str(_SKILLOPT_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SKILLOPT_SCRIPTS))
-from _skillopt_agent_classes import agent_arm_stats, explicit_scoring  # noqa: E402
+from _skillopt_agent_classes import agent_arm_stats  # noqa: E402
 from _skillopt_agent_receipt import check_agent_receipt  # noqa: E402
 from _skillopt_evidence_receipt import check_receipt  # noqa: E402
 
@@ -45,7 +45,8 @@ def strict_skill_findings(case_id: str, runs: list[Any], expected: set[str]) -> 
     Returns:
         The missing explicit scoring finding, or nothing.
     """
-    if all(isinstance(r, dict) and explicit_scoring(r.get("graders"), expected) for r in runs):
+    clean = [r for r in runs if isinstance(r, dict)]
+    if len(clean) == len(runs) and agent_arm_stats(clean, expected)["explicit"]:
         return []
     return [f"case {case_id} lacks explicit deterministic scoring evidence"]
 
