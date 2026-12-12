@@ -14,7 +14,7 @@ metadata:
   routing:
     role: front-door
     invoker: autoplan
-    trigger: autoplan routes a request about one or more pull requests to pr, which picks the respond, babysit, pr-autofix, takeover, modernize, or maintainer decision procedure; reviewer findings run inside respond
+    trigger: autoplan routes a request about pull requests to pr, which picks the respond, babysit, pr-autofix, takeover, modernize, or maintainer decision procedure; reviewer findings run inside respond
     user-facing: true
     intents:
       - respond to pr comments
