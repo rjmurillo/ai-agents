@@ -1,5 +1,9 @@
 # The Ship Verdict Corpus Does Not Need The Ship Skill To Pass
 
+**Status (2026-12-12)**: superseded for the gate by D15 Option A. The
+redesigned corpus needs the skill (probe drop 0.531 over floor 0.042). See
+the follow-up sections below.
+
 **Category**: eval design, first-principles contradiction
 **Source**: 2026-12-10 session, issue #7586, branch `refactor/adr-127-ship-driver-v2`.
 Merge base `bfa03762d1` (2026-12-10). Host `claude` 2.1.341, target
@@ -41,8 +45,8 @@ score and the probe cannot pass.
 No candidate pass was run: its result cannot change the probe finding, and
 the first whole-corpus candidate pass sets the verdict. ADR-127 decision 7
 item 10 forbids changing a case, grader, or label to pass. So the remedy is a
-corpus or gate decision for the owner. The baseline evidence is committed at
-`evals/skill-rewrites/ship/2026-12-10-baseline-1/`.
+corpus or gate decision for the owner. The 2026-12-10 baseline pass is not
+on the branch; the follow-up below says where it is kept.
 
 ## Follow-up: D15 Option A, 2026-12-12
 
