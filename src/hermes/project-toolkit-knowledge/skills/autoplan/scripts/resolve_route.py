@@ -452,18 +452,22 @@ def _find_multi_domain_marker(request: str) -> str | None:
 
 
 def _is_pr_takeover_command(request: str) -> bool:
-    """Recognize the takeover shortcut and its PR-related target phrases."""
+    """Recognize the takeover shortcut and its PR-related target phrases.
+
+    Returns:
+        Whether the request starts with the shortcut and names a supported target,
+        or invokes the shortcut by itself or as an explicit slash command.
+    """
     command = re.match(r"\s*(/?)takeover\b", request, re.IGNORECASE)
     if command is None:
         return False
     target = request[command.end() :].strip(" \t\r\n.!?")
-    if command[1] or not target:
-        return True
-    if re.match(r"#?\d+\b|refs/heads/|https?://", target, re.IGNORECASE):
-        return True
     first_clause = re.split(r"[:;.!?]", target, maxsplit=1)[0]
     return bool(
-        re.search(
+        command[1]
+        or not target
+        or re.match(r"#?\d+\b|refs/heads/|https?://", target, re.IGNORECASE)
+        or re.search(
             r"\b(?:prs?|pull\s+requests?|branches|branch|threads?)\b", first_clause, re.IGNORECASE
         )
     )
