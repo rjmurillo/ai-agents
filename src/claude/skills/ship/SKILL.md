@@ -64,6 +64,8 @@ Run the calls from the checkout root. Each driver call has a 540-second run budg
 
 ## Process
 
+Call budget: 6 script calls for one clean owner pass, one per locator block below: detect, preflight, prepare, check, publish, and discharge. A clean contributor pass makes 2: detect and preflight. A rerun, a `FINDING:` fix, or a STOP is outside the clean pass.
+
 ### 1. Detect
 
 ```bash
@@ -96,15 +98,15 @@ Coverage is what the marker declares. `CHECK: reviewed=PASS` covers only the axe
 Read the diff with `git diff` against the detected base, then edit `BODY_FILE` from it: every template section, an `## Acceptance criteria` list of `- [ ]` bullets, and `Closes #N` only when the diff meets every criterion the issue lists. Check a box only for a criterion the diff meets. Name a file under the change heading only when the diff touches it.
 
 ```bash
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 -I "$d/lib/ptk_run.py" skills/ship/scripts/ship_pr.py --output-format human check --title "<type(scope): desc>" --body-file "<BODY_FILE>"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 -I "$d/lib/ptk_run.py" skills/ship/scripts/ship_pr.py --output-format human check --title '<type(scope): desc>' --body-file "<BODY_FILE>"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
-The paths-in-diff check runs the trusted base branch validator. Fix any `FINDING:` in the title or body, then rerun check. Never add a file to the diff or a bypass label to pass it. On `NEXT: publish`, continue. On `NEXT: compare-paths-by-hand`, the paths check did not run. Compare each body path to `git diff --name-only` against the detected base, then add `--paths-checked-by-hand` to publish.
+Keep the title in single quotes so the shell expands nothing in it. Write a `'` in the title as `'\''` in bash or `''` in PowerShell. The paths-in-diff check runs the trusted base branch validator. Fix any `FINDING:` in the title or body, then rerun check. Never add a file to the diff or a bypass label to pass it. On `NEXT: publish`, continue. On `NEXT: compare-paths-by-hand`, the paths check did not run. Compare each body path to `git diff --name-only` against the detected base. If a body path is not in that list, remove it from the body and rerun check; do not publish. Add `--paths-checked-by-hand` to publish only when every body path is in the list.
 
 ### 4. Publish
 
 ```bash
-( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 -I "$d/lib/ptk_run.py" skills/ship/scripts/ship_pr.py --output-format human publish --title "<type(scope): desc>" --body-file "<BODY_FILE>"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
+( for d in "${CLAUDE_PLUGIN_ROOT}" "${COPILOT_PLUGIN_ROOT}" .claude; do if [ -n "$d" ] && [ -f "$d/lib/ptk_run.py" ]; then exec python3 -I "$d/lib/ptk_run.py" skills/ship/scripts/ship_pr.py --output-format human publish --title '<type(scope): desc>' --body-file "<BODY_FILE>"; fi; done; echo "ptk_run: no plugin root holds lib/ptk_run.py" >&2; exit 2 )
 ```
 
 Use the checked title and body file. Copy `PR:`. Publish rechecks the tree, review proof, and body before pushing. Never run raw git push or host PR create commands, and never force-push. The script creates or reuses the PR. It does not commit.
