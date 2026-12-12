@@ -33,9 +33,8 @@ metadata:
       - take over this PR
       - take over this branch
       - take over this thread
-      - take over an agent thread
       - finish someone else's PR
-      - takeover
+      - takeover branch
       - modernize this pr
       - maintainer decision
 ---
