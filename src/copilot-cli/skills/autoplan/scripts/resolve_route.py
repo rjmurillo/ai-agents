@@ -504,15 +504,12 @@ def _resolve_specialist(
         ):
             continue
         intents = skill.intents
-        if skill.name == "pr":
-            if not _is_pr_takeover_command(request):
-                intents = tuple(
-                    intent for intent in intents if intent not in {"takeover", "takeover branch"}
-                )
-            if not _PR_CONTEXT_RE.search(request):
-                intents = tuple(
-                    intent for intent in intents if intent != "respond to review comments"
-                )
+        if skill.name == "pr" and not _is_pr_takeover_command(request):
+            intents = tuple(
+                intent for intent in intents if intent not in {"takeover", "takeover branch"}
+            )
+        if skill.name == "pr" and not _PR_CONTEXT_RE.search(request):
+            intents = tuple(intent for intent in intents if intent != "respond to review comments")
         matched = [
             intent for intent in intents if _matches_ordered(request_tokens, _tokenize(intent))
         ]
