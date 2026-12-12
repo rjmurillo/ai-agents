@@ -133,6 +133,24 @@ except ImportError:
 __all__ = ["main", "resolve", "Root", "Skill"]
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
+_GITHUB_REPO = r"(?:https?://)?github\.com/[\w.-]+/[\w.-]+/"
+_AZURE_PR_URL = r"(?:https?://)?dev\.azure\.com/[\w.-]+/[\w.-]+/_git/[\w.-]+/pullrequest/\d+"
+_PR_URL = rf"(?:{_GITHUB_REPO}pull/\d+|{_AZURE_PR_URL})"
+_PR_CONTEXT_RE = re.compile(
+    rf"\b(?:prs?|pull requests?)\b|(?<!\w)#\d+\b|(?<![\w./]){_PR_URL}(?=$|[/?#\s])",
+    re.IGNORECASE,
+)
+_TAKEOVER_SOURCE_RE = re.compile(
+    rf"(?:{_PR_URL}|{_GITHUB_REPO}tree/[\w./-]+)(?=$|[/?#\s])"
+    r"|#\d+\b|\d+$|(?:refs/heads/[\w.-]+|[\w-]+)(?:/[\w.-]+)+(?=$|\s)"
+    r"|refs/heads/[\w.-]+(?=$|\s)",
+    re.IGNORECASE,
+)
+_TAKEOVER_TARGET_RE = re.compile(
+    r"\bbranch(?:es)?\b(?!\s+offices?\b)"
+    r"|\bagent (?:threads?|sessions?)\b|^(?:this|the) (?:stalled |abandoned )?thread\b",
+    re.IGNORECASE,
+)
 
 # A possessive "'s" (U+0027, U+2018, U+2019, or U+02BC) ends a word. Dropping it
 # keeps "agent's" from yielding a stray "s" token.
@@ -458,18 +476,17 @@ def _is_pr_takeover_command(request: str) -> bool:
         Whether the request starts with the shortcut and names a supported target,
         or invokes the shortcut by itself or as an explicit slash command.
     """
-    command = re.match(r"\s*(/?)takeover\b", request, re.IGNORECASE)
+    command = re.match(r"\s*(?:please\s+)?(/?)takeover\b", request, re.IGNORECASE)
     if command is None:
         return False
-    target = request[command.end() :].strip(" \t\r\n.!?")
+    target = request[command.end() :].strip(" \t\r\n:.!?")
     first_clause = re.split(r"[:;.!?]", target, maxsplit=1)[0]
     return bool(
         command[1]
         or not target
-        or re.match(r"#?\d+\b|refs/heads/|https?://", target, re.IGNORECASE)
-        or re.search(
-            r"\b(?:prs?|pull\s+requests?|branches|branch|threads?)\b", first_clause, re.IGNORECASE
-        )
+        or _TAKEOVER_SOURCE_RE.match(target)
+        or _PR_CONTEXT_RE.search(first_clause)
+        or _TAKEOVER_TARGET_RE.search(first_clause)
     )
 
 
@@ -487,8 +504,15 @@ def _resolve_specialist(
         ):
             continue
         intents = skill.intents
-        if skill.name == "pr" and not _is_pr_takeover_command(request):
-            intents = tuple(intent for intent in intents if intent != "takeover")
+        if skill.name == "pr":
+            if not _is_pr_takeover_command(request):
+                intents = tuple(
+                    intent for intent in intents if intent not in {"takeover", "takeover branch"}
+                )
+            if not _PR_CONTEXT_RE.search(request):
+                intents = tuple(
+                    intent for intent in intents if intent != "respond to review comments"
+                )
         matched = [
             intent for intent in intents if _matches_ordered(request_tokens, _tokenize(intent))
         ]
