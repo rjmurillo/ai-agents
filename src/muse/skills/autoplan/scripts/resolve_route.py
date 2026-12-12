@@ -456,12 +456,15 @@ def _is_pr_takeover_command(request: str) -> bool:
     command = re.match(r"\s*(/?)takeover\b", request, re.IGNORECASE)
     if command is None:
         return False
-    target = request[command.end() :].strip()
+    target = request[command.end() :].strip(" \t\r\n.!?")
+    if command[1] or not target:
+        return True
+    if re.match(r"#?\d+\b|refs/heads/|https?://", target, re.IGNORECASE):
+        return True
+    first_clause = re.split(r"[:;.!?]", target, maxsplit=1)[0]
     return bool(
-        command[1]
-        or not target
-        or re.search(
-            r"\b(?:prs?|pull\s+requests?|branches|branch|threads?)\b|#\d+", target, re.IGNORECASE
+        re.search(
+            r"\b(?:prs?|pull\s+requests?|branches|branch|threads?)\b", first_clause, re.IGNORECASE
         )
     )
 
