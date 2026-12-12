@@ -129,7 +129,8 @@ def _run(
         "require_min_corpus": False,
     }
     options.update(kwargs)
-    return score.score(frozen, rows, **options)
+    result: tuple[int, dict[str, Any]] = score.score(frozen, rows, **options)
+    return result
 
 
 def _all(frozen: dict[str, Any], split: str, output: str, trials: int = 1) -> dict[str, list[str]]:

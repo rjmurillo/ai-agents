@@ -210,7 +210,7 @@ def test_split_rejects_an_unknown_strategy() -> None:
 
 
 def _record(count: int = 21) -> dict[str, Any]:
-    return rs.frozen_record(
+    record: dict[str, Any] = rs.frozen_record(
         _corpus({"logic-error": count}),
         {"rule": "r"},
         seed="s",
@@ -219,6 +219,7 @@ def _record(count: int = 21) -> dict[str, Any]:
         head="h" * 40,
         frozen_at="2026-12-12T00:00:00Z",
     )
+    return record
 
 
 def test_train_view_strips_every_held_out_body() -> None:
