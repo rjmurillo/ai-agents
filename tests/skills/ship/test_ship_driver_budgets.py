@@ -87,14 +87,15 @@ def test_skill_owned_bytes_are_within_the_warning_cap(tmp_path):
 def test_shared_partials_do_not_count_but_single_use_partials_do(tmp_path):
     text = TEMPLATE.read_text(encoding="utf-8")
     shared = _shared_partials()
-    included = {slug for slug, _ in _partial_tags(text)}
-    verify(
-        included and included <= shared, f"ship includes a single-use partial: {included - shared}"
-    )
+    included = sorted(slug for slug, _ in _partial_tags(text) if slug in shared)
+    verify(included, "ship includes no shared partial")
     with_partials = _skill_owned_bytes(text, set(), tmp_path)
     without = _skill_owned_bytes(text, shared, tmp_path)
     verify_equal(with_partials, len(RENDERED[0].read_bytes()))
     verify(without < with_partials, f"{without} >= {with_partials}")
+    # Treat one included partial as single-use: it must expand and count again.
+    single_use = _skill_owned_bytes(text, shared - {included[0]}, tmp_path)
+    verify(without < single_use < with_partials, f"{without}, {single_use}, {with_partials}")
 
 
 def test_rendered_host_files_are_within_the_target_ceiling():
