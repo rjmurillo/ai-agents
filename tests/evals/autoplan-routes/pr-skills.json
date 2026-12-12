@@ -80,6 +80,12 @@
         ]
       },
       "rationale": "Negative control: a status-only gate question asks for a read, so autoplan starts no skill for it."
-    }
+    },
+    {"id": "lt-takeover-corporate-negative", "family": "negative-noise", "request": "Summarize this corporate takeover.", "expect": {"kind": "none", "route": null, "routes_absent": ["pr"]}, "rationale": "A mid-request mention of takeover does not invoke the PR procedure."},
+    {"id": "lt-takeover-corporate-leading-negative", "family": "negative-noise", "request": "Takeover bid by Acme Corp: summarize the email thread.", "expect": {"kind": "none", "route": null, "routes_absent": ["pr"]}, "rationale": "A description after a corporate takeover heading is not a PR target."},
+    {"id": "lt-takeover-standalone", "family": "long-tail-single-domain", "request": "takeover.", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "The standalone command selects the PR takeover procedure."},
+    {"id": "lt-takeover-url", "family": "long-tail-single-domain", "request": "Takeover https://github.com/octocat/Hello-World/pull/1347", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A URL can name the source of a takeover."},
+    {"id": "lt-takeover-number", "family": "long-tail-single-domain", "request": "takeover 123", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator"]}, "rationale": "A PR number can be given without a prefix."},
+    {"id": "lt-pr-review-comments-direct", "family": "long-tail-single-domain", "request": "Respond to review comments on PR 12.", "expect": {"kind": "specialist", "route": "pr", "routes_absent": ["orchestrator", "review"]}, "rationale": "Review-comment requests route to pr without asking for a merge verdict."}
   ]
 }
