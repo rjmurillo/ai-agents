@@ -3,8 +3,10 @@
 ## Question
 
 ADR-057 Amendment 2026-12-01 item 5 plans schema-2 receipts for the 6 agents at or above the
-8-case floor: code-reviewer, critic, implementer, orchestrator, qa, and security. Can each of
-them pass the receipt trust block (`floor.valid`, `probe.passed`, `oracle.ok`)?
+8-case floor at `53e65aae06` (2026-12-01): code-reviewer, critic, implementer, orchestrator, qa,
+and security. Can each of them pass the receipt trust block (`floor.valid`, `probe.passed`,
+`oracle.ok`)? Three more agents (analyst, architect, code-simplifier) reached 8 gated cases on
+2026-12-08 (#8024, `d64c2c7623`). They are outside the A3 set and were not measured.
 
 ## Conventional answer
 
@@ -62,16 +64,20 @@ buying samples until one clears is fishing, so A3 did not. A null probe says the
 measured effect on these cases, not that it adds none on real tasks.
 
 Untested hypothesis: the cases are label-match verdicts that a strong base model answers well
-without an agent prompt (baselines 0.81 to 0.96). This does not separate the survivor: the
-orchestrator cases use the same `verdict` regex grader on the last message, and its prompt still
-moves the label. What the orchestrator cases have that the others lack is not measured.
+without an agent prompt. The probe-subset baseline means (the metric the drop uses) do not
+support a ceiling for most of them: code-reviewer 0.733, implementer 0.646, qa 0.933, security
+0.764, so three agents had 0.24 to 0.35 of headroom and the probe arm did not use it. Only qa is
+near the ceiling. The hypothesis also does not separate the survivor: the orchestrator cases use
+the same `verdict` regex grader on the last message, and its prompt still moves the label. What
+the orchestrator cases have that the others lack is not measured.
 
 ## Decision
 
 Stop A3 spend after the screen. The rule (buy the rerun and candidate only when the probe drop
-clears 1/m) was set in the campaign runner before the first 2026-12-12 pass, after the 2026-12-06
-screens and the critic pilot were known; the PR #8009 body records it. PR A3 lands the ledger and
-this record.
+clears 1/m) was set after the 2026-12-06 screens and the critic pilot were known. The author
+states that the uncommitted campaign runner held the rule before the first 2026-12-12 agent
+pass (ledger line 24); no committed artifact proves that order. PR A3 lands the ledger and this
+record.
 
 Rejected alternatives:
 
@@ -81,10 +87,17 @@ Rejected alternatives:
   outside A3.
 - A change to the gate's agent scope: an ADR-057 amendment, an owner decision outside A3.
 
-Consequence: these 5 agents are blocked. `check_skill_rewrite_evidence.py` runs on every PR and
-gates any change to `src/claude/agents/<agent>.md` for an agent with a case tree, and no passing
-receipt exists for them. A prompt change to one of them cannot merge until its cases change and
-measure the prompt; the case change comes first.
+Consequence: `check_skill_rewrite_evidence.py` runs on every PR and gates any change to
+`src/claude/agents/<agent>.md` for an agent with a case tree. No passing receipt exists for these
+5 agents, so a prompt change to one of them cannot merge today. The block has two kinds:
+
+- Structural, for agents with fewer than 10 gated cases: critic, and also analyst, architect, and
+  code-simplifier (m = 8 since 2026-12-08). Their floor is at least 1/8 = 0.125, above the 0.1
+  cap, so no sample can pass. Only more cases can unblock them.
+- Measured, for code-reviewer, implementer, qa, and security: no passing receipt exists now. A new
+  sample could move a drop (implementer went from 0.125 at one run on 2026-12-06 to -0.021 at
+  three runs on 2026-12-12). This record recommends a case change before any new measurement;
+  that is a policy choice, not a gate rule.
 
 ## When this stops holding
 
