@@ -20,7 +20,7 @@ from tests.require_support import require_equal as verify_equal
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "build" / "scripts"))
-import skill_template_grammar as grammar
+from skill_template_grammar import _PARTIAL_TAG_RE, _is_standalone, _iter_tags, render
 
 TEMPLATES = ROOT / "templates" / "skills"
 PARTIALS = TEMPLATES / "partials"
@@ -36,9 +36,9 @@ LOCATOR_CALL = re.compile(r"ptk_run\.py\" skills/ship/scripts/ship_\w+\.py ")
 def _partial_tags(text: str) -> list[tuple[str, re.Match[str]]]:
     """Return each standalone partial tag in ``text`` as (slug, match)."""
     tags = []
-    for match in grammar._iter_tags(text):
-        partial = grammar._PARTIAL_TAG_RE.match(match.group(0))
-        if partial and grammar._is_standalone(text, match):
+    for match in _iter_tags(text):
+        partial = _PARTIAL_TAG_RE.match(match.group(0))
+        if partial and _is_standalone(text, match):
             tags.append((partial.group(1), match))
     return tags
 
@@ -64,7 +64,7 @@ def _skill_owned_bytes(text: str, shared: set[str], scratch: Path) -> int:
         text = text[:start] + text[end:]
     owned = scratch / "ship.SKILL.md.tmpl"
     owned.write_text(text, encoding="utf-8", newline="")
-    return len(grammar.render(owned, PARTIALS).encode("utf-8"))
+    return len(render(owned, PARTIALS).encode("utf-8"))
 
 
 def _stated_budget(text: str) -> int:
