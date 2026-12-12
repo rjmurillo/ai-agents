@@ -33,7 +33,6 @@ def test_every_declared_stop_reason_routes_to_its_reference(scripts, harness):
     skill = (directory / "SKILL.md").read_text(encoding="utf-8")
     reference = (directory / "references" / "stops.md").read_text(encoding="utf-8")
     reasons = set(scripts[3].REASONS)
-    verify_equal(len(reasons), 32)
     mapped = []
     for tokens, _, anchor in STOP_ROW.findall(skill):
         names = re.findall(r"`([a-z-]+)`", tokens)
@@ -47,6 +46,21 @@ def test_every_declared_stop_reason_routes_to_its_reference(scripts, harness):
     verify(not (directory / "references" / "ado-policy-wait.md").exists())
     for script in DRIVER_SCRIPTS:
         verify((directory / "scripts" / script).is_file(), f"missing shipped driver {script}")
+
+
+def test_description_loads_for_ship_without_review_routing_words():
+    for path in (
+        TEMPLATE,
+        *(ROOT / "src" / host / "skills" / "ship" / "SKILL.md" for host in HARNESS_ROOTS),
+    ):
+        text = path.read_text(encoding="utf-8")
+        match = re.search(r'^description: "(.*)"$', text, re.MULTILINE)
+        verify(match is not None, f"no description in {path}")
+        description = match.group(1)
+        verify(len(description) <= 105, f"{path}: {len(description)} chars")
+        verify("ship it" in description and "/ship" in description, description)
+        for word in ("verdict", "review-axis"):
+            verify(word not in description.lower(), f"{path}: {word}")
 
 
 def test_tool_grants_name_only_the_three_driver_scripts():

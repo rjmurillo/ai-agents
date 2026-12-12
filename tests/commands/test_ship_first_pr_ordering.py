@@ -54,13 +54,6 @@ def numbered_items(section_text: str) -> list[str]:
     return [section_text[begin:end] for begin, end in bounds]
 
 
-def numbered_item(section_text: str, opening: str) -> str:
-    """Return one numbered list item of ``section_text``, selected by its opening text."""
-    matches = [i for i in numbered_items(section_text) if opening in i.splitlines()[0]]
-    assert len(matches) == 1, f"expected 1 item opening with {opening!r}, got {len(matches)}"
-    return matches[0]
-
-
 def phases(text: str) -> dict[str, str]:
     """Read each numbered phase, preserving its order and bounded body."""
     workflow = section(text, "Process")
