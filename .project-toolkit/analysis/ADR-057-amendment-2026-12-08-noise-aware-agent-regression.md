@@ -1,6 +1,6 @@
 # ADR-057 Amendment 2026-12-08: Noise-aware regression gate for agent receipts
 
-Decision-maker: rjmurillo, 2026-12-08. Owner decision D9 = B: fix the gate before more passes are bought, instead of buying more passes against the exact gate. Owner decision D10 = A: use the rule in this amendment (the `shipped` row of the replay, which gives the same results as the row named r3) and keep 3 runs per case. Scope: agent receipts on the non-security tier. Skill receipts and the agent security tier are unchanged.
+Decision-maker: rjmurillo, 2026-12-08. Owner decision D9 = B: fix the gate before more passes are bought, instead of buying more passes against the exact gate. Owner decision D10 = A: use the rule in this amendment (the `shipped` row of the replay, which gives the same results as the row named r3) and keep 3 runs per case. Scope: agent receipts on the non-security tier. Skill receipts and the agent security tier are unchanged. [Amendment 2026-12-12](ADR-057-amendment-2026-12-12-noise-aware-skill-regression.md) extends this rule to skill receipts.
 
 ## Context
 
@@ -14,7 +14,7 @@ PR A3 (#8009) bought orchestrator passes to close the receipt boxes of PR #7944.
 A same-agent pair is an ordered pair of two passes of the unchanged agent: baseline, rerun, and candidate give 6 ordered pairs per commit. Observed, from the stored aggregates:
 
 1. `compare` returned FAIL on all 12 ordered same-agent pairs (6 per commit). The agent file did not change between the two sides of any pair.
-2. The rule that failed most often is ADR-127 decision 7 item 7 (ADR-127 line 195): "Each scenario of either kind must pass every scored run on the after side." A case that passes 2 of 3 baseline runs is unstable, and it then fails the gate on any after-side miss.
+2. The rule that failed most often is ADR-127 decision 7 item 7 (ADR-127 line 197): "Each scenario of either kind must pass every scored run on the after side." A case that passes 2 of 3 baseline runs is unstable, and it then fails the gate on any after-side miss.
 3. With verdict-S24 removed, 3 of the 6 pairs at `aa8d78c8d4` still failed, on verdict-S2 and verdict-S19.
 4. Raising the run count does not help. A replay of `compare` at 5 runs per case gave a same-agent PASS rate of 0.0% on both commits.
 
@@ -22,21 +22,21 @@ An agent gate that blocks an unchanged agent at about 100% gives no information.
 
 ## Decision
 
-1. **Scope.** For a gated agent whose case tree is not on the security tier, the repository check uses `compare_noise_aware` (`scripts/validation/skill_rewrite_case_stats.py:233`). The routing is at `scripts/validation/skill_rewrite_receipt.py:321`. Skill receipts and the agent security tier keep `compare` and every rule in it.
-   - The tier is the security tier when `split.json` says `"tier": "security"` at the head or at the merge base (`scripts/validation/skill_rewrite_cases.py:294`). A PR that removes the tier next to a gated change is blocked and still gets the strict gate. A tier drop lands in its own PR.
-   - For an agent case tree only (skill trees are unchanged), a `tier` value other than `"security"` or absent blocks the pass (`skill_rewrite_cases.py:290`).
+1. **Scope.** For a gated agent whose case tree is not on the security tier, the repository check uses `compare_noise_aware` (`scripts/validation/skill_rewrite_case_stats.py:255`). The routing is at `scripts/validation/skill_rewrite_receipt.py:334-338`. Skill receipts and the agent security tier keep `compare` and every rule in it (Amendment 2026-12-12 moves skill receipts that are not on the security tier to this rule).
+   - The tier is the security tier when `split.json` says `"tier": "security"` at the head or at the merge base (`scripts/validation/skill_rewrite_cases.py:292`). A PR that removes the tier next to a gated change is blocked and still gets the strict gate. A tier drop lands in its own PR.
+   - For an agent case tree (Amendment 2026-12-12 adds skill trees), a `tier` value other than `"security"` or absent blocks the pass (`skill_rewrite_cases.py:288-290`).
 2. **Blocking rules.** Let n be the minimum scored runs per case: 3, or 5 on the security tier. A case passes when it passes at least `ceil(2n/3)` of its scored runs (`required_passes`, `skill_rewrite_case_stats.py:43`). These rules block the pass:
-   - The gated-case floor and carried-case floor (`floor_findings`, `skill_rewrite_receipt.py:320`), unchanged.
+   - The gated-case floor and carried-case floor (`floor_findings`, `skill_rewrite_receipt.py:333`), unchanged.
    - The stable-base fraction of ADR-057 Amendment 2026-09-30, unchanged.
-   - A case with fewer than n scored runs on the after side (`skill_rewrite_case_stats.py:250`), unchanged.
-   - A flip (`skill_rewrite_case_stats.py:249`): a case that passed every one of its n baseline runs passes fewer than `ceil(2n/3)` after runs. At n = 3, a case at 3 of 3 flips at 0 or 1 of 3. A drop to 2 of 3 is not a flip, and a case at 2 of 3 on the baseline cannot flip.
-   - A drop in the mean per-case pass rate larger than the noise floor: `drop > floor + 1e-9` (`skill_rewrite_case_stats.py:255`). The mean runs over every gated case, stable or not; `compare` scored stable cases only. A case pass rate is the fraction of its scored runs passing the declared deterministic grader set. This is the quantity the Noise floor row of Amendment 2026-11-28 item 5 measures.
+   - A case with fewer than n scored runs on the after side (`skill_rewrite_case_stats.py:274`), unchanged.
+   - A flip (`skill_rewrite_case_stats.py:273`): a case that passed every one of its n baseline runs passes fewer than `ceil(2n/3)` after runs. At n = 3, a case at 3 of 3 flips at 0 or 1 of 3. A drop to 2 of 3 is not a flip, and a case at 2 of 3 on the baseline cannot flip.
+   - A drop in the mean per-case pass rate larger than the noise floor: `drop > floor + 1e-9` (`skill_rewrite_case_stats.py:279`). The mean runs over every gated case, stable or not; `compare` scored stable cases only. A case pass rate is the fraction of its scored runs passing the declared deterministic grader set. This is the quantity the Noise floor row of Amendment 2026-11-28 item 5 measures.
 3. **Report-only rules.** For this scope, two rules print as `note (does not block)` lines and no longer block:
    - The 40 percent flake block. With it kept blocking, the replay gives a same-agent PASS of 47.5% (`50d3bb4824`) and 49.9% (`aa8d78c8d4`).
-   - ADR-127 decision 7 item 7, which requires a case that fails or is unstable on the baseline to pass every after run. Its purpose (ADR-127 lines 192 to 195): the runner excludes such a case from the flip set, so without item 7 it can regress with no gate. Under this amendment, the mean-drop test covers those cases in aggregate only. For this scope, this item supersedes ADR-127 line 195.
+   - ADR-127 decision 7 item 7, which requires a case that fails or is unstable on the baseline to pass every after run. Its purpose (ADR-127 lines 194 to 197): the runner excludes such a case from the flip set, so without item 7 it can regress with no gate. Under this amendment, the mean-drop test covers those cases in aggregate only. For this scope, this item supersedes ADR-127 line 197.
 
    The exact after-score test (reason text "after score X is below baseline Y") is replaced by the mean-drop test in item 2.
-4. **Floor source.** The floor is `trust.floor.floor` of the deciding (candidate) receipt. That is the value `skillopt trust floor` writes with the formula of Amendment 2026-11-28 item 5. A value that is missing, not a number, a boolean, NaN, or outside (0, 0.1] blocks the pass (`skill_rewrite_receipt.py:191`, `FLOOR_MAX` at line 68). The ceiling is about 2.3 times the larger measured floor, so a receipt cannot switch the drop test off. For this scope, this item supersedes two sentences of Amendment 2026-11-28: "The floor binds the keep decision of a hillclimb, not the regression gate" (ADR-057 line 437) and "no override flag exists" (line 455) as it applies to the exact gate.
+4. **Floor source.** The floor is `trust.floor.floor` of the deciding (candidate) receipt. That is the value `skillopt trust floor` writes with the formula of Amendment 2026-11-28 item 5. A value that is missing, not a number, a boolean, NaN, or outside (0, 0.1] blocks the pass (`skill_rewrite_receipt.py:194`, `FLOOR_MAX` at line 69). The ceiling is about 2.3 times the larger measured floor, so a receipt cannot switch the drop test off. For this scope, this item supersedes two sentences of Amendment 2026-11-28: "The floor binds the keep decision of a hillclimb, not the regression gate" (ADR-057 line 437) and "no override flag exists" (line 455) as it applies to the exact gate.
 5. **Run count.** The agent tier keeps 3 runs per case. The security tier keeps 5.
 6. **Holdout.** The rule was chosen on the passes listed in Context, all of the orchestrator.
    - The holdout is the first set of orchestrator passes bought after this amendment merges, for the receipts of PR #7944: baseline, rerun, and candidate of the unchanged agent. The passes at `50d3bb4824` and `aa8d78c8d4` are not the holdout.
@@ -100,7 +100,7 @@ Negative:
 - The rule was selected on the same orchestrator passes it was measured on. Decision item 6 bounds that risk; it does not remove it.
 - The floor is attested by the author's tool, as every trust value is (Amendment 2026-11-28 item 5). Within (0, 0.1], a wrong floor changes the verdict. A reviewer reads it.
 - The ceiling of 0.1 fits a corpus of about 35 cases. A small corpus with an honest floor above 0.1 blocks with the message "not a number in (0, 0.1]" until the owner raises `FLOOR_MAX`.
-- Skills and agents now use two different regression rules.
+- Skills and agents now use two different regression rules. Amendment 2026-12-12 removes this split.
 
 ## Reversibility
 
