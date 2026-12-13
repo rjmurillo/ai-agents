@@ -17,8 +17,9 @@ and ``scripts/ci/anti_slop_ratchet.py`` blocks any increase over the merge base.
 from __future__ import annotations
 
 import re
-import sys
+import types
 from collections import Counter
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 from scripts.validation import skill_size
@@ -26,8 +27,16 @@ from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "build" / "scripts"))
-from skill_template_grammar import PARTIAL_TAG_RE, is_standalone, iter_tags, render
+# Load the grammar module by file path, so the test adds nothing to sys.path
+# that later tests in the same worker could import by accident.
+_GRAMMAR_PATH = ROOT / "build" / "scripts" / "skill_template_grammar.py"
+_grammar = types.ModuleType("_ship_budget_skill_template_grammar")
+_grammar.__file__ = str(_GRAMMAR_PATH)
+SourceFileLoader(_grammar.__name__, str(_GRAMMAR_PATH)).exec_module(_grammar)
+PARTIAL_TAG_RE = _grammar.PARTIAL_TAG_RE
+is_standalone = _grammar.is_standalone
+iter_tags = _grammar.iter_tags
+render = _grammar.render
 
 TEMPLATES = ROOT / "templates" / "skills"
 PARTIALS = TEMPLATES / "partials"
