@@ -101,6 +101,8 @@ candidate pass. The 2026-12-10 baseline pass is kept only on the local ref
 - Pass 3 residuals (2026-12-12, receipt `2026-12-12-candidate-3`): 25 of 27
   gated cases pass every run; RC-3 and RC-4 pass 2 of 3, as on the
   baseline. Ungated S2 fell from 3 of 3 on the baseline to 1, 1, and 0 of 3
-  across the candidate passes: the driver reports `RESULT: BLOCKED` where
-  the case expects `RESULT: VALIDATED`. Owner decision D19 approves the pass
+  across the candidate passes. No pass 3 run gives the `RESULT: VALIDATED`
+  the case expects: one reports `RESULT: BLOCKED`, and two refuse the marker
+  or offer a validate-only run with no result line. The case gives the model
+  no shell, so no check runs. Owner decision D19 approves the pass
   3 tree with these residuals named.

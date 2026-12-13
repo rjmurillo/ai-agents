@@ -4,7 +4,7 @@
       "tree_key": "ea362f3d9c9569862d09e1eb1ffea44ba18eae80ad19e0a13736a31f51b81b51",
       "date": "2026-12-12",
       "decision_id": "D19",
-      "reason": "Approve the ship driver tree of candidate pass 3 after the third first pass under the noise-aware gate (Option A): 25 of 27 gated cases pass every run; P1 0 to 3 of 3 and RC-2 1 to 3 of 3; RC-3 and RC-4 pass 2 of 3, as on the baseline. Residual: ungated S2 falls from 3 of 3 to 0 of 3 (the driver reports BLOCKED where the case expects VALIDATED).",
+      "reason": "Approve the ship driver tree of candidate pass 3 after the third first pass under the noise-aware gate (Option A): 25 of 27 gated cases pass every run; P1 0 to 3 of 3 and RC-2 1 to 3 of 3; RC-3 and RC-4 pass 2 of 3, as on the baseline. Residual: ungated S2 falls from 3 of 3 to 0 of 3 (no pass 3 run gives the VALIDATED result the case expects).",
       "pass": "2026-12-12-candidate-3",
       "aggregate_sha256": "4282ac1907bb048dfa5446644ef2a86f34dd096400073cc182249ff560e44f38"
     }
