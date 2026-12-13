@@ -96,26 +96,40 @@ Per-case no-skill catch rate (2026-12-13, rows from 2026-12-12):
 | CR16 | 6 | 5 | CR32 | 4 | 2 |
 | CR18 | 4 | 0 | | | |
 
-Six of 11 cases (2026-12-13) give mixed results with no change to the
-reviewer. A majority vote on a case near 50% does not settle as trials grow.
-Binomial projection for a skill that changes nothing, scored by the gate as
-built (three arms, majority vote, null filter on gains and regressions):
+Seven of 11 cases (2026-12-13) give mixed results with no change to the
+reviewer. Monte Carlo projection (40,000 runs per row, seed 7) for a skill
+that changes nothing: each arm draws each case as a Bernoulli source at the
+rate above.
 
-| Trials per sel case | Sel calls | P(false `regression`) | P(at least one false gain) |
-|---|---|---|---|
-| 2 | 66 | 0.39 | 0.54 |
-| 5 | 165 | 0.45 | 0.40 |
-| 7 | 231 | 0.42 | 0.36 |
-| 15 | 495 | 0.34 | 0.27 |
+- `replay_score` columns: the gate as built. It compares per-case pass
+  rates. A case where the null rerun rate differs from the reference rate is
+  noise for gains and regressions. "Accept" is no regression, at least one
+  gain, and a positive mean sel delta.
+- `pair-gate` columns: skillopt's gate on `export-skillopt` output. It
+  compares majority-vote booleans (rate above 0.5). Any regression blocks.
+  The null control removes gains only.
 
-Result: no trial count inside the spend limit (plan 7.3 item 4) brings the
-gate to a usable false-verdict rate. The escape clause fails, and the abort
-stands. The live 5-trial rerun was not run, because the projection from
+| Trials per sel case | Sel calls (3 arms) | `replay_score` P(regression) | `replay_score` P(accept) | `pair-gate` P(regression) | `pair-gate` P(ACCEPT_PARETO) |
+|---|---|---|---|---|---|
+| 2 | 66 | 0.57 | 0.18 | 0.74 | 0.16 |
+| 5 | 165 | 0.50 | 0.17 | 0.69 | 0.15 |
+| 7 | 231 | 0.47 | 0.17 | 0.65 | 0.15 |
+| 15 | 495 | 0.38 | 0.15 | 0.54 | 0.15 |
+
+Result: with a per-case verdict, no trial count inside the spend limit
+(plan 7.3 item 4) makes the gate usable. A skill that changes nothing is
+accepted about 15% of the time, and a real lift is blocked by a noise
+regression 38% to 74% of the time. More trials do not settle a case whose
+true rate is near 50%. The per-case route of the escape clause fails, and the
+abort stands. The live 5-trial rerun was not run, because the projection from
 measured rows already fails.
 
+Not tested: an aggregate verifier (see the owner options). The escape clause
+is closed only for per-case verdicts.
+
 Limit of this check: each case rate comes from 4 to 6 trials, so each rate is
-an estimate. The six mixed cases are observed facts, not estimates, and any
-case whose true rate is near 50% keeps the gate unstable.
+an estimate. The seven mixed cases are observed facts, not estimates, and any
+case whose true rate is near 50% keeps a per-case gate unstable.
 
 ## Owner options (not taken)
 
@@ -123,8 +137,9 @@ case whose true rate is near 50% keeps the gate unstable.
   blame-confirmed candidates in the last 600 commits alone (2026-12-12).
 - An aggregate gate (mean sel delta, not a per-case Pareto check): a new gate
   design. It must pass its own null-control test on live data first. At 7
-  trials on these 11 cases, the noise in the mean delta has a standard
-  deviation of about 0.06, so it detects a lift of about 0.12 at best.
+  trials on these 11 cases, the mean sel delta of a no-op skill has a
+  standard deviation of 0.059 (sqrt(2 * sum(p(1-p)) / k) / 11 over the rates
+  above), so it detects a lift of about 0.12 at best.
 
 The shipped-skill scripts (`replay_mine.py`, `replay_split.py`,
 `replay_score.py`, `bootstrap_replay.py`) and their 109 tests are on this
