@@ -275,3 +275,49 @@ def test_an_owner_decision_at_the_cap_does_not_clear_a_mean_drop(
     _capped_with_decision(repo, {"S1": "PFP", "S2": "PPF", "S3": "PFP", "S4": "FPP"})
     code, out = run(repo, capsys)
     expect_findings(code, out, "above the noise floor 0.1000", absent=("the owner decides", "flip"))
+
+
+ACTIVATION = '---\ntype: "regex"\nweight: 1\narm: "with-only"\n---\nloaded\n'
+
+
+def _activation_tree(root: Path) -> None:
+    """A security-tier split, and an activation grader declared with-only in every case."""
+    files = {f"{CASES}/{c}/graders/loaded.md": ACTIVATION for c in IDS}
+    files[f"{CASES}/split.json"] = json.dumps({"tier": "security", "splits": {"all": IDS}})
+    on_main(root, files, "activation graders")
+
+
+def _with_only(agg: dict[str, Json], name: str) -> dict[str, Json]:
+    """*agg* with grader *name* reported unscored and with-only in every run.
+
+    Returns:
+        The same aggregate, changed in place.
+    """
+    for case in agg["cases"]:
+        for one in case["arms"]["with"]:
+            unscored = {"name": name, "passed": False, "weight": 1, "scored": False}
+            others = [g for g in one["graders"] if g["name"] != name]
+            one["graders"] = [*others, unscored | {"withOnly": True}]
+    return agg
+
+
+def test_an_unscored_activation_grader_passes_a_security_tier_skill(repo: Path) -> None:
+    """Five passing runs and a declared with-only grader the host left unscored."""
+    _activation_tree(repo)
+    tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", "demo")
+    agg = _with_only(aggregate(FIVE_PASSES), "loaded")
+    stats, problems = stats_mod.aggregate_stats(agg, "demo", tree, strict_scoring=True)
+    if problems or (stats["S1"].passes, stats["S1"].runs) != (5, 5):
+        pytest.fail(f"a valid activation grader blocked the pass: {problems} {stats['S1']}")
+
+
+def test_a_required_grader_reported_with_only_blocks_a_security_tier_skill(
+    repo: Path,
+) -> None:
+    """The host cannot drop a grader the case does not declare with-only."""
+    _activation_tree(repo)
+    tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", "demo")
+    agg = _with_only(aggregate(FIVE_PASSES), "rx")
+    _, problems = stats_mod.aggregate_stats(agg, "demo", tree, strict_scoring=True)
+    if not any("case S1 reports required grader(s) ['rx'] as with-only" in p for p in problems):
+        pytest.fail(f"an undeclared with-only grader was not refused: {problems}")

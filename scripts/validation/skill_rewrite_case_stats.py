@@ -108,6 +108,19 @@ def _partial(agg: Record) -> bool | None:
     return any(flags) if flags else None
 
 
+def _undeclared_with_only(tree: CaseTree, cid: str, expected: set[str]) -> list[str]:
+    """The strict finding for a required grader a run reports with-only.
+
+    Only a grader the case declares ``arm: "with-only"`` may leave the expected set.
+
+    Returns:
+        One finding naming the dropped graders, or nothing.
+    """
+    declared = {g.name for g in tree.graders.get(cid, ()) if g.arm == "with-only"}
+    dropped = sorted(set(tree.expected_graders(cid)) - expected - declared)
+    return [f"case {cid} reports required grader(s) {dropped} as with-only"] if dropped else []
+
+
 def _case_id(skill: str, name: object) -> str:
     return str(name).removeprefix(f"{skill}.")
 
@@ -160,10 +173,13 @@ def aggregate_stats(
     for c in tree.gated:
         runs, timeout = by_id.get(c, ([], None))
         if not agent:
-            # Skill aggregates store no run class, so skills keep the skill classifier.
-            stats[c] = case_stats(runs, _expected(tree, c, runs), timeout)
+            # Skill aggregates store no run class, so skills keep the skill classifier. The
+            # strict check reads the same grader set, so an activation grader stays out of it.
+            expected = _expected(tree, c, runs)
+            stats[c] = case_stats(runs, expected, timeout)
             if strict_scoring:
-                problems += strict_skill_findings(c, runs, set(tree.expected_graders(c)))
+                problems += _undeclared_with_only(tree, c, expected)
+                problems += strict_skill_findings(c, runs, expected)
             continue
         counts, found = agent_counts(
             c, runs, set(tree.expected_graders(c)), timeout, strict_scoring=strict_scoring
