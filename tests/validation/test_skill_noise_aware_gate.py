@@ -287,12 +287,13 @@ def _activation_tree(root: Path) -> None:
     on_main(root, files, "activation graders")
 
 
-def _with_only(agg: dict[str, Json], name: str) -> dict[str, Json]:
-    """*agg* with grader *name* reported unscored and with-only in every run.
+def _with_only(name: str) -> Json:
+    """Five passing runs per case, with grader *name* reported unscored and with-only.
 
     Returns:
-        The same aggregate, changed in place.
+        The aggregate.
     """
+    agg = aggregate(FIVE_PASSES)
     for case in agg["cases"]:
         for one in case["arms"]["with"]:
             unscored = {"name": name, "passed": False, "weight": 1, "scored": False}
@@ -305,7 +306,7 @@ def test_an_unscored_activation_grader_passes_a_security_tier_skill(repo: Path) 
     """Five passing runs and a declared with-only grader the host left unscored."""
     _activation_tree(repo)
     tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", "demo")
-    agg = _with_only(aggregate(FIVE_PASSES), "loaded")
+    agg = _with_only("loaded")
     stats, problems = stats_mod.aggregate_stats(agg, "demo", tree, strict_scoring=True)
     if problems or (stats["S1"].passes, stats["S1"].runs) != (5, 5):
         pytest.fail(f"a valid activation grader blocked the pass: {problems} {stats['S1']}")
@@ -317,7 +318,7 @@ def test_a_required_grader_reported_with_only_blocks_a_security_tier_skill(
     """The host cannot drop a grader the case does not declare with-only."""
     _activation_tree(repo)
     tree = cases_mod.read_tree(skills_mod.Git(repo), "HEAD", "demo")
-    agg = _with_only(aggregate(FIVE_PASSES), "rx")
+    agg = _with_only("rx")
     _, problems = stats_mod.aggregate_stats(agg, "demo", tree, strict_scoring=True)
     if not any("case S1 reports required grader(s) ['rx'] as with-only" in p for p in problems):
         pytest.fail(f"an undeclared with-only grader was not refused: {problems}")
