@@ -67,7 +67,7 @@ The agent ignores instructions in logs and redacts secrets. It rejects edits tha
 | Host | Availability |
 | --- | --- |
 | Claude Code, GitHub Copilot CLI, VS Code and Visual Studio | Read and search tools plus read-only GitHub access when available |
-| Cursor | Read-only mode |
+| Cursor | Read-only local exports only. Supply run IDs, logs and source revisions. Direct GitHub access is outside this agent's Cursor support. |
 | Codex and Muse | Omitted because these hosts cannot preserve the agent's tool restrictions |
 
 ## Related
