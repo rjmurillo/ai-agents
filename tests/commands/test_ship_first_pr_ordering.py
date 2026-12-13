@@ -116,7 +116,7 @@ def test_pipeline_pending_reuses_deadline(ship_text: str) -> None:
     workflow = phases(ship_text)
     for name in ("Preflight", "Discharge"):
         verify("NEXT: rerun-pipeline" in workflow[name])
-        verify("--deadline <PIPELINE_DEADLINE>" in workflow[name])
+        verify("--deadline '<PIPELINE_DEADLINE>'" in workflow[name])
 
 
 def test_contributor_does_not_publish(ship_text: str) -> None:
