@@ -476,6 +476,7 @@ Stop implementation or demote from a blocking Phase 5 gate to an optional diagno
 |------|--------|-------|
 | 2026-12-12 | Inspected `skill-bootstrap`, `skillopt`, `evals/code-review-catch-rate` (PR #7302), git history at `9e5b10e408`, Hermes pack budget, `SKILL.md` size ceiling, and contract tests; wrote self-contained implementation plan for Opus handoff. | Gemini 4 Neon (planning seat) |
 | 2026-12-12 | M1 to M3 built (`replay_mine.py`, `replay_split.py`, `replay_score.py`, `bootstrap_replay.py`, 109 tests incl. offline 21-pair proof). M5.3 live run moved ahead of M4 to test the abort conditions first. Abort condition 2 fired at `9e5b10e408` (2026-12-12): null-control disagreement on sel 6 of 11 by rate, 4 of 11 by majority, against a 20% line. M4 (SKILL.md, references, docs page) and M5.1 not started. Evidence: `evals/skill-bootstrap-replay/README.md`. | Opus 5.5 (implementation seat) |
+| 2026-12-13 | Full send received. Plan thread checked: one completed run, plan file unchanged. Abort 2 escape clause (lower-variance verifier) checked by binomial projection from the measured no-skill rows: 6 of 11 sel cases mixed at `3b7373e7c3` (2026-12-13); a no-op skill gets a false `regression` with probability 0.34 even at 15 trials per case. Abort stands. | Opus 5.5 (implementation seat) |
 
 ## Deviations From This Plan (Implementation Seat)
 

@@ -77,13 +77,54 @@ plan sized the gate for a low baseline with room to lift. The measured
 baseline leaves less headroom, and its run-to-run noise matches memory E014
 (two identical baselines disagreed on 14 of 81 defects).
 
+## Higher-trial escape clause (checked 2026-12-13)
+
+Abort condition 2 aborts single and double trial gating "unless a cheaper
+deterministic/lower-variance verifier is feasible". More trials per case is
+the lower-variance route. The check used only rows already in `runs/`: every
+no-skill row on a sel case (baseline, null_control, and the empty-cwd probe),
+graded with `replay_score.grade`. No new model calls.
+
+Per-case no-skill catch rate (2026-12-13, rows from 2026-12-12):
+
+| Case | Trials | Caught | Case | Trials | Caught |
+|---|---|---|---|---|---|
+| CR02 | 4 | 1 | CR26 | 6 | 4 |
+| CR04 | 6 | 4 | CR28 | 4 | 2 |
+| CR08 | 4 | 4 | CR29 | 4 | 1 |
+| CR13 | 4 | 0 | CR30 | 4 | 4 |
+| CR16 | 6 | 5 | CR32 | 4 | 2 |
+| CR18 | 4 | 0 | | | |
+
+Six of 11 cases (2026-12-13) give mixed results with no change to the
+reviewer. A majority vote on a case near 50% does not settle as trials grow.
+Binomial projection for a skill that changes nothing, scored by the gate as
+built (three arms, majority vote, null filter on gains and regressions):
+
+| Trials per sel case | Sel calls | P(false `regression`) | P(at least one false gain) |
+|---|---|---|---|
+| 2 | 66 | 0.39 | 0.54 |
+| 5 | 165 | 0.45 | 0.40 |
+| 7 | 231 | 0.42 | 0.36 |
+| 15 | 495 | 0.34 | 0.27 |
+
+Result: no trial count inside the spend limit (plan 7.3 item 4) brings the
+gate to a usable false-verdict rate. The escape clause fails, and the abort
+stands. The live 5-trial rerun was not run, because the projection from
+measured rows already fails.
+
+Limit of this check: each case rate comes from 4 to 6 trials, so each rate is
+an estimate. The six mixed cases are observed facts, not estimates, and any
+case whose true rate is near 50% keeps the gate unstable.
+
 ## Owner options (not taken)
 
-- A higher-trial gate: 5 trials per held-out case and a majority-vote verdict
-  is about 2.5 times the 2-trial call count (about 270 calls for this corpus).
-  The disagreement at 5 trials has not been measured.
 - A larger held-out set: needs a second vetted corpus; the miner found 35
-  blame-confirmed candidates in the last 600 commits alone.
+  blame-confirmed candidates in the last 600 commits alone (2026-12-12).
+- An aggregate gate (mean sel delta, not a per-case Pareto check): a new gate
+  design. It must pass its own null-control test on live data first. At 7
+  trials on these 11 cases, the noise in the mean delta has a standard
+  deviation of about 0.06, so it detects a lift of about 0.12 at best.
 
 The shipped-skill scripts (`replay_mine.py`, `replay_split.py`,
 `replay_score.py`, `bootstrap_replay.py`) and their 109 tests are on this
