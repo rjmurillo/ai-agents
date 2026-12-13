@@ -104,5 +104,6 @@ candidate pass. The 2026-12-10 baseline pass is kept only on the local ref
   across the candidate passes. No pass 3 run gives the `RESULT: VALIDATED`
   the case expects: one reports `RESULT: BLOCKED`, and two refuse the marker
   or offer a validate-only run with no result line. The case gives the model
-  no shell, so no check runs. Owner decision D19 approves the pass
-  3 tree with these residuals named.
+  no shell, so no check runs. Owner decision D19 (2026-12-12) approved the
+  pass 3 tree on a report that said 26 of 27 and no flip from pass to fail.
+  Review found the RC-3 and S2 residuals on 2026-12-13, after the ruling.
