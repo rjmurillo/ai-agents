@@ -40,6 +40,10 @@ The agent pages through `actions_list` with method `list_workflow_runs`. It can 
 
 For a timeout, the failed-jobs filter can miss the log. The agent calls `actions_list` with method `list_workflow_jobs` and the run ID as `resource_id`, then passes the timed-out job ID to `get_job_logs` as `job_id`.
 
+A successful response can omit the first error. [GitHub MCP Server v2.3.0](https://github.com/github/github-mcp-server/blob/v2.3.0/pkg/github/actions.go#L612-L616) returns the last 500 lines by default. Compare the number of lines in `logs_content` with `original_length`. For example, if 500 of 860 lines arrive, request the same job with `tail_lines=860` and check again. The server can still [cap the response](https://github.com/github/github-mcp-server/blob/v2.3.0/pkg/github/actions.go#L177-L192). It can also [shorten a long line](https://github.com/github/github-mcp-server/blob/v2.3.0/pkg/buffer/buffer.go#L54-L65) and append `... [TRUNCATED]` even when the counts match.
+
+If the counts differ, the total is unknown or a line is truncated, use a complete local export for the same job and run attempt. If any required log remains incomplete, mark the run `UNREADABLE`. Keep it in the sample and exclude it from the diagnosis.
+
 ## What you get
 
 - The source, window, pool size, selected IDs and log locations. Each readable run has a redacted error excerpt and a trace to the failing code.

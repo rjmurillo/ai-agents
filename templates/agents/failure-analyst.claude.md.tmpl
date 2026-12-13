@@ -3,7 +3,7 @@ name: failure-analyst
 description: Samples 20 to 25 failed runs, finds root causes in their logs, and proposes one edit to factory code, never to evals, verifiers, logs, or model settings. Use when evals keep failing.
 success_criterion:
   kind: human-judgment
-  rationale: Whether a root cause is real and a proposed edit fixes it depends on log evidence and a rerun, which a reviewer must weigh.
+  rationale: Reviewers judge the proposed fix against log evidence and a rerun.
 metadata:
   role: support
 argument-hint: Name the failed-run source, the time window, and any protected paths
