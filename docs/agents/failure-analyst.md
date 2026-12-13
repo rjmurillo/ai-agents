@@ -34,9 +34,9 @@ In VS Code or Visual Studio Copilot Chat:
 @failure-analyst Analyze the last seven days of failed runs in evals/results/.
 ```
 
-In Claude Code, install a [GitHub MCP server](../installation.md#github-mcp-prerequisite) to read remote runs. The plugin does not include one. For a GitHub workflow, supply the repository and workflow file name or ID.
+In Claude Code, connect a [GitHub MCP server](../installation.md#github-mcp-prerequisite) named `github` with the `actions` and `repos` toolsets and read access to Actions and Contents. The plugin does not include one. For a GitHub workflow, supply the repository and workflow file name or ID.
 
-The agent pages through `actions_list` with method `list_workflow_runs`. It can use `actions_get` with method `get_workflow_run` for run details, `get_job_logs` for errors and `get_file_contents` for source code. If the GitHub tools are unavailable, supply a local export with the complete list of runs and the logs.
+The agent pages through `actions_list` with method `list_workflow_runs`. It can use `actions_get` with method `get_workflow_run` for run details, `get_job_logs` for errors and `get_file_contents` for source code. Set `return_content=true` to read the logs directly. If the GitHub tools are unavailable, supply a local export with the complete list of runs and the logs.
 
 For a timeout, the failed-jobs filter can miss the log. The agent calls `actions_list` with method `list_workflow_jobs` and the run ID as `resource_id`, then passes the timed-out job ID to `get_job_logs` as `job_id`.
 
