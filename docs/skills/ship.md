@@ -18,10 +18,10 @@ Runs four pre-flight checks, pushes the reviewed branch, and creates or reuses a
 In Claude Code, after a plugin install, run:
 
 ```text
-/project-toolkit:ship main
+/project-toolkit:ship --base main
 ```
 
-In a Claude Code session inside a checkout of this repository, drop the prefix: `/ship`. In GitHub Copilot CLI, name the skill with a slash in your prompt, such as `Use the /ship skill to ...`. The argument is the target branch. The scripts use an open PR's target, a named `--base`, or the origin default.
+In a Claude Code session inside a checkout of this repository, drop the prefix: `/ship`. In GitHub Copilot CLI, name the skill with a slash in your prompt, such as `Use the /ship skill to ...`. To pick a target branch, pass `--base <branch>`. Without it, the scripts use an open PR's target or the origin default.
 
 > [!NOTE]
 > On a branch you own, `/ship` needs a SHA-bound `/review` marker commit on `HEAD`. Run [`review`](review.md) first, and keep the working tree clean afterward. `ship --draft` skips the marker check only for a new draft PR or an open PR the host confirms is a draft. An existing ready PR or unknown draft state still requires the marker.
