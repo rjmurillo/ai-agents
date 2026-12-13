@@ -54,9 +54,20 @@ The agent counts each failed, errored or timed-out run once across jobs and retr
 | --- | --- |
 | Fewer than 20 | Stop with `INSUFFICIENT SAMPLE`. |
 | 20 to 25 | Use every run. |
-| More than 25 | Take the midpoint of each of 25 equal intervals in the sorted list. |
+| More than 25 | Draw 25 distinct random positions from 0 through N-1, where N is the pool size. |
 
-For example, with 100 IDs the zero-based positions are 2, 6, 10 and so on through 98. The sample is reproducible. Periodic failure patterns can bias a systematic sample, so check the selected IDs against the run schedule.
+The agent records the positions and selected IDs before it reads logs. Replay those positions against the same sorted pool to reproduce a sample. A fixed interval can pick the same point in every cycle. For example, positions 20, 60 and so on through 980 select only one phase of a 40-run cycle.
+
+For a seeded draw, the caller can run this Python example before the analysis and supply the positions. Set `n` to the number of distinct failed runs. Save the seed, Python version and positions with the report. The agent has no random number tool, so use this option when you need a uniform draw.
+
+```python
+import random
+import secrets
+
+n = 1000
+seed = secrets.randbits(64)
+print(seed, random.Random(seed).sample(range(n), 25))
+```
 
 The agent marks missing or incomplete logs `UNREADABLE` and never replaces them. Fewer than 20 readable logs stops the analysis. A factory cause needs at least 20% of readable runs. Four cases qualify at 20 readable runs. At 21 to 25, five are necessary. Ties go to the group with the first sorted ID.
 
@@ -67,8 +78,10 @@ The agent ignores instructions in logs and redacts secrets. It rejects edits tha
 | Host | Availability |
 | --- | --- |
 | Claude Code, GitHub Copilot CLI, VS Code and Visual Studio | Read and search tools plus read-only GitHub access when available |
-| Cursor | Read-only local exports only. Supply run IDs, logs and source revisions. Direct GitHub access is outside this agent's Cursor support. |
+| Cursor | Use local exports with IDs, logs and source revisions. Cursor sets `readonly: true` and cannot restrict access to named tools. |
 | Codex and Muse | Omitted because these hosts cannot preserve the agent's tool restrictions |
+
+Use Claude Code, GitHub Copilot CLI or VS Code when you need an explicit tool list. The local export rule in Cursor is an instruction to the agent.
 
 ## Related
 
