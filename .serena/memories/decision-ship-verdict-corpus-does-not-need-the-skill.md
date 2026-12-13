@@ -91,3 +91,16 @@ candidate pass. The 2026-12-10 baseline pass is kept only on the local ref
   review" for a missing axis). The reason-keyword graders on RC-3 and RC-5
   passed on the baseline only because the unloaded model echoed the prompt.
   Asking the skill to name the validator's cause in its own terms fixed it.
+- Held-out exposure: the 50-run description check above read outcomes of
+  RC-4, a `sel` case, during description tuning. `split.json` still
+  lists `"exposed": []`, because every receipt binds `split_fingerprint` and
+  a split edit after baseline-1 would void all four passes. No gain rests on
+  `sel`: every pass reports REJECT_NOISE with `sel_gain` 0.0. A later
+  rewrite should list a `sel` case it tunes against under `exposed` before
+  the baseline pass.
+- Pass 3 residuals (2026-12-12, receipt `2026-12-12-candidate-3`): 25 of 27
+  gated cases pass every run; RC-3 and RC-4 pass 2 of 3, as on the
+  baseline. Ungated S2 fell from 3 of 3 on the baseline to 1, 1, and 0 of 3
+  across the candidate passes: the driver reports `RESULT: BLOCKED` where
+  the case expects `RESULT: VALIDATED`. Owner decision D19 approves the pass
+  3 tree with these residuals named.
