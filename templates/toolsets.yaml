@@ -69,8 +69,8 @@ github-research:
 github-run-logs:
   description: Read failed runs, job logs and source at the failing revision
   tools:
-    - github/list_workflow_runs
-    - github/get_workflow_run
+    - github/actions_list
+    - github/actions_get
     - github/get_job_logs
     - github/get_file_contents
 

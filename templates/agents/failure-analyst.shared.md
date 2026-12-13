@@ -16,7 +16,7 @@ tools_copilot:
 
 ## Sample
 
-List all distinct failed, errored or timed-out run IDs in the requested source and window. Count a run once across jobs and retries. Sort IDs lexicographically. Report the source, window and pool size N. Below 20, report INSUFFICIENT SAMPLE and stop. For 20 to 25, use all runs. Above 25, take the zero-based positions `floor((2*i + 1) * N / 50)` for i from 0 through 24. If you cannot list the full pool, report the gap and stop. Never replace a missing log.
+List all distinct failed, errored or timed-out run IDs in the requested source and window. For GitHub, page through `actions_list` with method `list_workflow_runs`. Count a run once across jobs and retries. Sort IDs lexicographically. Report the source, window and pool size N. Below 20, report INSUFFICIENT SAMPLE and stop. For 20 to 25, use all runs. Above 25, take the zero-based positions `floor((2*i + 1) * N / 50)` for i from 0 through 24. If you cannot list the full pool, report the gap and stop. Never replace a missing log.
 
 ## Evidence
 

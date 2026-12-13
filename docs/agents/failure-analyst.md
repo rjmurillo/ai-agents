@@ -34,7 +34,7 @@ In VS Code or Visual Studio Copilot Chat:
 @failure-analyst Analyze the last seven days of failed runs in evals/results/.
 ```
 
-For a remote workflow, supply the repository and workflow name. The agent needs read access to the runs, job logs and source. If those tools are unavailable, give it a local export with the complete list of runs.
+For a GitHub workflow, supply the repository and workflow file name or ID. The agent pages through `actions_list` with method `list_workflow_runs`. It can use `actions_get` with method `get_workflow_run` for run details, `get_job_logs` for errors and `get_file_contents` for source code. If the GitHub tools are unavailable, supply a local export with the complete list of runs and the logs.
 
 ## What you get
 

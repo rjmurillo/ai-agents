@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-GITHUB_READS = {"list_workflow_runs", "get_workflow_run", "get_job_logs", "get_file_contents"}
+GITHUB_READS = {"actions_list", "actions_get", "get_job_logs", "get_file_contents"}
 
 
 @pytest.mark.parametrize(
