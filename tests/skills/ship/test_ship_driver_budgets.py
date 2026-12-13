@@ -5,6 +5,13 @@ It imports the thresholds from ``scripts/validation/skill_size.py`` and the
 tag scanner and renderer from ``build/scripts/skill_template_grammar.py``, so
 it copies no number and no pattern. The call-budget test asserts that the
 phase list makes no more script calls than the budget the driver states.
+
+Different than canonical: Amendment item 6 names the grammar module's private
+``_PARTIAL_TAG_RE`` and ``_is_standalone``. This test imports the public names
+``PARTIAL_TAG_RE`` and ``is_standalone``, which the module binds to the same
+objects (``PARTIAL_TAG_RE = _PARTIAL_TAG_RE``), so the scanner is still the
+module's own and not a copy. A private import adds SLF001 or PLC2701 findings,
+and ``scripts/ci/anti_slop_ratchet.py`` blocks any increase over the merge base.
 """
 
 from __future__ import annotations
