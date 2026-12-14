@@ -51,7 +51,6 @@ DEFERRED = frozenset(
         "push-pr",
         "review",
         "security-review",
-        "ship",
         "skill-bootstrap",
         "skill-doctor",
         "skillforge",

@@ -1,11 +1,12 @@
 # ship
 
-Runs four pre-flight checks, then hands PR creation to [`push-pr`](push-pr.md). If you are pushing onto someone else's branch, it validates the branch and leaves it untouched. It works on GitHub and Azure DevOps.
+Runs four pre-flight checks, pushes the reviewed branch, and creates or reuses a PR through the bundled driver scripts. On a contributor branch, it validates and reports without pushing. Works on GitHub and Azure DevOps.
 
 ## When to use it
 
 - Your change has been through [`review`](review.md) and you want to open the PR.
 - You say `ship it`, `ship this branch`, `run pre-flight and open the PR`, or `is this ready to ship`.
+- You ask about a `/ship` run: a check, the review marker, the push, the PR, or a report line.
 
 ## When not to use it
 
@@ -17,13 +18,13 @@ Runs four pre-flight checks, then hands PR creation to [`push-pr`](push-pr.md). 
 In Claude Code, after a plugin install, run:
 
 ```text
-/project-toolkit:ship main
+/project-toolkit:ship --base main
 ```
 
-In a Claude Code session inside a checkout of this repository, drop the prefix: `/ship`. In GitHub Copilot CLI, name the skill with a slash in your prompt, such as `Use the /ship skill to ...`. The argument is the target branch. It defaults to `main`.
+In a Claude Code session inside a checkout of this repository, drop the prefix: `/ship`. In GitHub Copilot CLI, name the skill with a slash in your prompt, such as `Use the /ship skill to ...`. To pick a target branch, pass `--base <branch>`. Without it, the scripts use an open PR's target or the origin default.
 
 > [!NOTE]
-> On a branch you own, `/ship` needs a SHA-bound `/review` marker commit on `HEAD`. Run [`review`](review.md) first, and keep the working tree clean afterward.
+> On a branch you own, `/ship` needs a SHA-bound `/review` marker commit on `HEAD`. Run [`review`](review.md) first, and keep the working tree clean afterward. `ship --draft` skips the marker check only for a new draft PR or an open PR the host confirms is a draft. An existing ready PR or unknown draft state still requires the marker.
 
 ## What you get
 
@@ -34,21 +35,15 @@ HOST: github|ado
 MODE: owner|contributor
 PR-AT-PREFLIGHT: none|#<number>
 
-PRE-FLIGHT:
-  Pipeline:  PASS|FAIL|DEFERRED->PASS|DEFERRED->FAIL (evidence)
-  Security:  PASS|FAIL (evidence)
-  Reviewed:  PASS|FAIL|ADVISORY
-  Tests:     PASS|FAIL (evidence)
-
+CHECKS: <each CHECK line, plus security and tests; declared review axes>
 RESULT: SHIPPED|VALIDATED|BLOCKED
-PR: [link if created; "existing, not modified" in contributor mode]
-WARNINGS: [non-blocking concerns]
-NEXT: [monitoring, follow-up items]
+PR: <PR line, or "existing, not modified">
+WARNINGS: <non-blocking concerns>
 ```
 
 | Result | Meaning |
 | --- | --- |
-| `SHIPPED` | All blocking checks passed and the PR was created |
+| `SHIPPED` | All blocking checks passed on the published head, and a PR was created or reused |
 | `VALIDATED` | Contributor mode: checks ran, no marker commit, no PR created, nothing merged |
 | `BLOCKED` | A blocking check failed, or a deferred pipeline check failed after PR creation |
 
@@ -56,26 +51,20 @@ Hand-off (ADR-123): Writes `pull-request`. It is the last lifecycle step. `metad
 
 ## Advanced use
 
-**Mode detection.** Before any check, the skill sets `host` and `mode`, and states both in the report.
+**Mode detection.** `ship_detect.py` reads the origin host, branch, base, HEAD, and open PR. The parsed host selects GitHub or Azure DevOps. An open PR owned by someone else selects contributor mode. A failed query stops the run. In contributor mode, the skill never writes a marker, pushes, creates a PR, or merges.
 
-- `host` comes from the `origin` remote URL. A URL containing `dev.azure.com` or `visualstudio.com` means `ado`. Anything else means `github`.
-- `mode=contributor` when an open PR exists and you are not its author. Otherwise `mode=owner`.
-- `pr` is `#<number>` when an open PR exists for the branch, and `none` otherwise. A failed query is never treated as no PR: only the documented no-PR signal sets `pr=none`.
+**The four checks.** `ship_preflight.py` checks the working tree, review proof, and pipeline. The model runs [`security-scan`](security-scan.md) and delegates tests.
 
-In contributor mode, the skill never writes a marker commit, never creates a PR, and never merges.
-
-**The four checks.** A delegated `devops` agent runs all four. Any failure blocks shipping.
-
-1. **Pipeline health.** On GitHub with an open PR, it runs `get_pr_checks.py --pull-request <number> --wait --required-only --timeout-seconds 300`. It waits only for the checks the base-branch ruleset requires; an optional check, such as one waiting on an environment approval, never holds it. A pass needs exit code `0`, `Data.RequiredState == "SUCCESS"`, and `Data.AllPassing == true`, because a PR with no checks exits `0` with `AllPassing: false`. Edge cases, such as a branch that requires no checks, are in `references/required-checks.md`. Exit code `7` means checks are still pending, so re-run before reporting FAIL. On Azure DevOps with an open PR, every blocking build policy must be `approved`, and its build must have succeeded on the PR's current merge commit. With `pr=none`, this check is recorded as `DEFERRED` and checked after the PR exists.
-2. **Security posture.** Runs [`security-scan`](security-scan.md) and checks for secrets in the diff.
-3. **Reviewed on this SHA.** In owner mode, the review-marker validator must exit `0`. That means `HEAD` is a `/review` marker commit whose `Reviewed-By` trailer binds the reviewed tip. If the working tree is dirty, this check fails: commit, re-run `/review`, then re-run `/ship`. The report lists only the axes the marker declares, and any axis it omits is `NOT RUN`. Use `--require-axis <axis>` when policy requires one. In contributor mode, this check is advisory: a logged `/review` run or a PR comment counts as the attestation.
+1. **Pipeline health.** An open PR must have green required checks on its current head. On GitHub the script checks `RequiredState` and `AllPassing`. On Azure DevOps it checks blocking build policies against the current merge commit. Pending checks use a stored 30-minute deadline. With no open PR, the script returns `DEFERRED` until after publish.
+2. **Security posture.** A new CWE finding or secret in the diff blocks shipping.
+3. **Reviewed on this SHA.** The marker must bind the reviewed head. Commit a dirty tree and run `/review` again. Report only the declared axes; an omitted axis is `NOT RUN`, written literally. `/review` is risk-selected, so a marker that declares a subset passes unless a required axis is missing. When the check fails, the report names the validator's cause: no marker, a stale marker, or a required axis the marker does not declare. Use `--require-axis <axis>` when policy requires one. In contributor mode, run the review axes without committing a marker and attest to the axes, verdict, and HEAD.
 4. **Tests passing.** All tests green, with no unjustified skips.
 
-**After the checks.** In owner mode on both hosts, the skill runs [`push-pr`](push-pr.md). `push-pr` detects the host and owns the title, the body, its validation, and the create, so `ship` does not validate PR metadata. On Azure DevOps it reads the `pullRequestId` from the `push-pr` output. It then discharges any deferred pipeline check against the new PR, waiting up to 30 minutes on Azure DevOps. A finished report never carries a bare `Pipeline: DEFERRED`.
+**After the checks.** `ship_pr.py prepare` seeds the PR body. The model writes the title and body from the diff and checks only met acceptance criteria. `ship_pr.py check` validates the body and paths against the trusted base validator. The model passes the title and every other value it substitutes to the shell in single quotes, so the shell expands nothing in them. When that validator cannot run, compare the paths to the diff by hand. A body path that is not in the diff comes out of the body before publish, and `--paths-checked-by-hand` is passed only when every body path is in the diff; the report names that by-hand check under `WARNINGS:`. The model reruns `check` at most 3 times, then reports `RESULT: BLOCKED`. A STOP ends that call: the model does only what the STOP's section says and reruns a stopped call at most once, and a second STOP ends the run as `RESULT: BLOCKED`. Security and tests count as clear only when both ran on HEAD and the model read their output. `ship_pr.py publish` rechecks the gates, pushes, and creates or reuses a PR. It does not commit. The model then runs `ship_preflight.py --check pipeline --pr <number>` against the PR. The report names the result and keeps a PR open when checks fail. A deferred check must settle before reporting `SHIPPED`. The skill ends at the PR and pipeline verdict; it never merges. The separate [`push-pr`](push-pr.md) skill remains available for push-only requests.
 
-**References.** `ado-policy-wait.md` holds the Azure DevOps wait block. `review-marker-resolution.md` holds the validator resolution steps and exit-code table.
+**References.** `stops.md` explains each STOP and its recovery. `required-checks.md` describes required GitHub checks. `review-marker-resolution.md` describes the validator and its exit codes.
 
-**Scripts.** The skill directory holds the ADR-127 driver scripts: `ship_detect.py`, `ship_preflight.py`, and `ship_pr.py`, with these helper modules: `_ship_common.py` for the shared result protocol and run helpers, `_ship_paths.py` for the scratch-directory guards, `_ship_push_lock.py` for the push lock, `_ship_remote.py` for remote URL parsing, `_ship_repo.py` for the repository a URL names and the remote that holds a PR's target, `_ship_pr_query.py` for the open-PR query and for checking the branch names git accepts, both a PR's target and a typed `--base`, `_ship_pipeline.py` for the pipeline readers, `_ship_signals.py` for deferring cancellation signals while a child starts, `_ship_windows.py` for the Windows program lookup, `_ship_pr_create.py` for the PR create on each host, and `ship_pr_checks.py` for the body checks. Each prints `KEY: value` lines and ends on one `NEXT:` or `STOP:` line, with exit codes 0 to 4. `ship_pr.py check` runs the base branch's copy of the paths-in-diff validator from a private temporary directory, never the copy on the branch being shipped. A PR that edits that validator is checked by the base version until it merges. On Windows, `ship_detect.py` stops with `unsafe-checkout` when the checkout root or the current directory holds a file such as `git.exe`, `gh.cmd`, or `az.bat`, because Windows would run it in place of the installed program. With an open PR, the base is that PR's own target branch, and a `--base` naming another branch stops with `base-mismatch`. `ship_pr.py publish` holds the shared per-branch push lock under `$HOME/src/scratch/locks/` for the whole push, and stops with `push-locked` when another push of the branch holds it. A host that cannot take the lock, such as Windows, pushes without it and prints `PUSH_LOCK: unavailable`. It also prints `PUSH_LOCK_CAUSE:` with the first step that failed: `no-flock`, `no-home`, `mkdir-failed`, `open-failed`, or `flock-failed`. The last three end with the errno name, as in `mkdir-failed EACCES`, or with `OSError` when the error has no name. The push stops if no time remains beyond the 120-second create reserve. No child call starts once the 540-second run budget expires. Off Windows the PR create runs in its own process group on GitHub and Azure DevOps. A create timeout, a Ctrl-C, or a SIGTERM, SIGHUP, or SIGQUIT triggers group cleanup. The group kill requires an unreaped create leader in its own group. Children that leave that group can outlive the create. Each of those ends on `STOP: pr-create-failed`, exit 3, with a note to rerun `publish`, which detects an open PR. In a checkout of this repository, the review marker validator and the checks helper are the branch's own copies (the skill directories are symlinks), unlike the paths validator, which runs from the base branch. Plugin installs run them from the install cache. The current `SKILL.md` does not call the scripts yet. Issue #7586 wires them in.
+**Scripts.** The skill directory holds the ADR-127 driver scripts: `ship_detect.py`, `ship_preflight.py`, and `ship_pr.py`, with these helper modules: `_ship_common.py` for the shared result protocol and run helpers, `_ship_paths.py` for the scratch-directory guards, `_ship_push_lock.py` for the push lock, `_ship_remote.py` for remote URL parsing, `_ship_repo.py` for the repository a URL names and the remote that holds a PR's target, `_ship_pr_query.py` for the open-PR query and for checking the branch names git accepts, both a PR's target and a typed `--base`, `_ship_pipeline.py` for the pipeline readers, `_ship_signals.py` for deferring cancellation signals while a child starts, `_ship_windows.py` for the Windows program lookup, `_ship_pr_create.py` for the PR create on each host, and `ship_pr_checks.py` for the body checks. Each prints `KEY: value` lines and ends on one `NEXT:` or `STOP:` line, with exit codes 0 to 4. `ship_pr.py check` runs the base branch's copy of the paths-in-diff validator from a private temporary directory, never the copy on the branch being shipped. A PR that edits that validator is checked by the base version until it merges. On Windows, `ship_detect.py` stops with `unsafe-checkout` when the checkout root or the current directory holds a file such as `git.exe`, `gh.cmd`, or `az.bat`, because Windows would run it in place of the installed program. With an open PR, the base is that PR's own target branch, and a `--base` naming another branch stops with `base-mismatch`. `ship_pr.py publish` holds the shared per-branch push lock under `$HOME/src/scratch/locks/` for the whole push, and stops with `push-locked` when another push of the branch holds it. A host that cannot take the lock, such as Windows, pushes without it and prints `PUSH_LOCK: unavailable`. It also prints `PUSH_LOCK_CAUSE:` with the first step that failed: `no-flock`, `no-home`, `mkdir-failed`, `open-failed`, or `flock-failed`. The last three end with the errno name, as in `mkdir-failed EACCES`, or with `OSError` when the error has no name. The push stops if no time remains beyond the 120-second create reserve. No child call starts once the 540-second run budget expires. Off Windows the PR create runs in its own process group on GitHub and Azure DevOps. A create timeout, a Ctrl-C, or a SIGTERM, SIGHUP, or SIGQUIT triggers group cleanup. The group kill requires an unreaped create leader in its own group. Children that leave that group can outlive the create. Each of those ends on `STOP: pr-create-failed`, exit 3, with a note to rerun `publish`, which detects an open PR. In a checkout of this repository, the review marker validator and the checks helper are the branch's own copies (the skill directories are symlinks), unlike the paths validator, which runs from the base branch. Plugin installs run them from the install cache. `SKILL.md` calls these scripts for detection, preflight, preparation, checking, publishing, and pipeline discharge. Its stated call budget is 6 script calls for one clean owner pass and 2 for a clean contributor pass. `tests/skills/ship/test_ship_driver_budgets.py` checks both budgets and the ADR-127 byte budget.
 
 ## Where it runs
 
@@ -94,5 +83,5 @@ In contributor mode, the skill never writes a marker commit, never creates a PR,
 - [`validate-pr-description`](validate-pr-description.md): checks PR metadata.
 - [`pipeline-validator`](pipeline-validator.md): Azure DevOps only. `/ship` does not call it.
 - Source: [`SKILL.md`](../../src/claude/skills/ship/SKILL.md)
-- References: [`review-marker-resolution.md`](../../src/claude/skills/ship/references/review-marker-resolution.md), [`ado-policy-wait.md`](../../src/claude/skills/ship/references/ado-policy-wait.md)
+- References: [`review-marker-resolution.md`](../../src/claude/skills/ship/references/review-marker-resolution.md), [`stops.md`](../../src/claude/skills/ship/references/stops.md)
 - How to call skills on each host: [Call agents and skills](../call-agents-and-skills.md)
