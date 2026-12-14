@@ -166,9 +166,8 @@ The [marketplace install](#fastest-start) already includes `business-strategy`.
 
 ## GitHub MCP prerequisite
 
-Four Claude agents (`analyst`, `security`, `code-reviewer`, `comment-analyzer`)
-and the `github` and `pr` skills name `mcp__github__*`
-tools. The plugin does not provide the server behind them. Claude Code has no
+The `github` and `pr` skills and agents such as `analyst` and `failure-analyst`
+use `mcp__github__*` tools. The plugin does not provide the server behind them. Claude Code has no
 built-in `github` MCP server, and this repository's `.mcp.json` registers only
 `serena` and `deepwiki`.
 
@@ -189,6 +188,13 @@ claude mcp add --scope user --transport http github \
   https://api.githubcopilot.com/mcp/ \
   --header "Authorization: Bearer $GITHUB_PAT"
 ```
+
+For `failure-analyst`, the [default toolsets](https://github.com/github/github-mcp-server/blob/v2.3.0/README.md#default-toolset)
+omit Actions. Add `--header "X-MCP-Toolsets: default,actions"` and
+`--header "X-MCP-Readonly: true"` to the command above for a read-only setup.
+Grant the token read access to Actions and Contents on the selected repository.
+Confirm that `actions_list`, `actions_get`, `get_job_logs` and `get_file_contents`
+are available. The smoke test below checks file access only.
 
 Use a fine-grained token with read-only access to the repositories you
 review. The shell expands `$GITHUB_PAT` before `claude` starts, so the token

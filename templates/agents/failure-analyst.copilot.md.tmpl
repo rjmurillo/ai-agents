@@ -1,0 +1,13 @@
+---
+role: support
+description: Samples 20 to 25 failed runs, finds root causes in their logs, and proposes one edit to factory code, never to evals, verifiers, logs, or model settings. Use when evals keep failing.
+argument-hint: Name the failed-run source, the time window, and any protected paths
+tools_vscode:
+  - read
+  - search
+  - $toolset:github-run-logs
+tools_copilot:
+  - read
+  - search
+  - $toolset:github-run-logs
+{{> failure-analyst-intro}}
