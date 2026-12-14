@@ -24,7 +24,7 @@ Read each run's recorded log or transcript. For remote jobs use `get_job_logs` (
 
 ## Aggregation
 
-Per mode and group, report PRESENT out of readable runs and the rate. Then sum PRESENT and readable runs across groups and show each group rate beside the total. Call a mode a pattern only if it is PRESENT in at least 20% of all readable runs and in at least two groups. Otherwise report it as isolated. Report UNCLEAR counts beside every rate and never count them as ABSENT.
+Per mode and group, report PRESENT out of readable runs and the rate. Pool only groups with at least 20 readable runs. If any two groups share a run, report per-group scores only, with no total and no pattern. Otherwise sum PRESENT and readable runs across the pooled groups and show each group rate beside the total. Call a mode a pattern only if it is PRESENT in at least 20% of pooled readable runs and in at least two pooled groups. Otherwise report it as isolated. Report UNCLEAR counts beside every rate and never count them as ABSENT.
 
 ## Boundary
 

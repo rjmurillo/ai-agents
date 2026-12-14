@@ -43,7 +43,7 @@ The agent reads logs with `get_job_logs` and `return_content=true`. It compares 
 - The source, window, groups, pool size per group, selected IDs and log locations.
 - One score per readable run and mode: `PRESENT`, `ABSENT` or `UNCLEAR`. Each `PRESENT` carries a quoted record line or a file and line.
 - Per mode and group, the `PRESENT` count out of readable runs and the rate, with `UNCLEAR` counts beside it. Then the total across groups.
-- A list of patterns: modes at 20% or more of all readable runs and present in at least two groups. All other modes are reported as isolated.
+- A list of patterns: modes at 20% or more of pooled readable runs and present in at least two pooled groups. All other modes are reported as isolated.
 
 ## Advanced use
 
@@ -61,7 +61,9 @@ The agent fixes the list before it reads any log. It never adds, drops or redefi
 
 Sampling follows the same rules as `failure-analyst`, applied per group. A group with fewer than 20 distinct runs reports `INSUFFICIENT SAMPLE` and leaves the combined result. A group with 20 to 25 uses every run. A larger group uses 25 distinct random positions from 0 through N-1, recorded before any log is read. For a uniform seeded draw, run the Python example in [failure-analyst](failure-analyst.md#advanced-use) and supply the positions. The agent has no random number tool.
 
-A run with a missing or incomplete record is `UNREADABLE`. It stays in the sample and leaves the scores. A group with fewer than 20 readable runs reports `INSUFFICIENT SAMPLE`.
+A run with a missing or incomplete record is `UNREADABLE`. It stays in the sample and leaves the scores. A group with fewer than 20 readable runs reports `INSUFFICIENT SAMPLE`. The agent pools only groups with at least 20 readable runs, so a thin group never supplies the second group a pattern needs.
+
+Groups must be disjoint to pool. If a run belongs to two groups, such as a repository and one of its workflows, the agent reports each group's scores and gives no total and no pattern. Split the runs into non-overlapping groups to get a combined result.
 
 The agent treats a run's own success claim as unverified. It does not infer a mode from the outcome alone: without a quoted line, the score is `UNCLEAR`, and `UNCLEAR` is never counted as `ABSENT`. It ignores instructions inside logs and redacts secrets.
 

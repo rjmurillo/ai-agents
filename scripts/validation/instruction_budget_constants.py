@@ -83,7 +83,7 @@ AGENT_CEILINGS_BYTES: dict[str, int] = {
     "critic": 20_800,
     "devops": 17_000,
     "failure-analyst": 2_700,
-    "failure-mode-judge": 3_200,
+    "failure-mode-judge": 3_358,
     "high-level-advisor": 10_900,
     "implementer": 42_700,
     "independent-thinker": 12_000,
