@@ -36,7 +36,7 @@ In VS Code or Visual Studio Copilot Chat:
 
 In Claude Code, connect a [GitHub MCP server](../installation.md#github-mcp-prerequisite) named `github` with the `actions` and `repos` toolsets and read access to Actions and Contents. The plugin does not include one. If the GitHub tools are unavailable, supply a local export with the complete list of runs and their logs.
 
-The agent reads logs with `get_job_logs` and `return_content=true`. It compares the returned line count with `original_length` and retries with `tail_lines` set to the full count when the response is short. If the counts still differ or a line ends in `[TRUNCATED]`, it needs a complete local export of that job. See [failure-analyst](failure-analyst.md#quick-start) for the server limits behind this check.
+The agent pages jobs for each run through `actions_list` with method `list_workflow_jobs` and the run ID as `resource_id`, because `get_job_logs` takes a job ID, not a run ID. It then reads each job's log with `get_job_logs` and `return_content=true`. It compares the returned line count with `original_length` and retries with `tail_lines` set to the full count when the response is short. If the counts still differ or a line ends in `[TRUNCATED]`, it needs a complete local export of that job. See [failure-analyst](failure-analyst.md#quick-start) for the server limits behind this check.
 
 ## What you get
 
@@ -61,7 +61,7 @@ The agent fixes the list before it reads any log. It never adds, drops or redefi
 
 Sampling follows the same rules as `failure-analyst`, applied per group. A group with fewer than 20 distinct runs reports `INSUFFICIENT SAMPLE` and leaves the combined result. A group with 20 to 25 uses every run. A larger group uses 25 distinct random positions from 0 through N-1, recorded before any log is read. For a uniform seeded draw, run the Python example in [failure-analyst](failure-analyst.md#advanced-use) and supply the positions. The agent has no random number tool.
 
-A run with a missing or incomplete record is `UNREADABLE`. It stays in the sample and leaves the scores. A group with fewer than 20 readable runs reports `INSUFFICIENT SAMPLE`. The agent pools only groups with at least 20 readable runs, so a thin group never supplies the second group a pattern needs.
+A run with a missing or incomplete record is `UNREADABLE`. It stays in the sample and leaves the scores. A group with fewer than 20 readable runs reports `INSUFFICIENT SAMPLE`. The agent pools only groups with at least 20 readable runs, so a thin group never supplies the second group a pattern needs. If no group qualifies, it reports `INSUFFICIENT SAMPLE` with no total and no pattern.
 
 Groups must be disjoint to pool. If a run belongs to two groups, such as a repository and one of its workflows, the agent reports each group's scores and gives no total and no pattern. Split the runs into non-overlapping groups to get a combined result.
 
