@@ -188,3 +188,75 @@ The test reports:
 3. The verdict on rule v1, with a bootstrap interval over the 11 cases.
 4. Drift: trials 0 and 1 (2026-12-12) against trials 2 to 6 (2026-12-13), per
    arm.
+
+## Aggregate gate test: results (run 2026-12-14)
+
+Run: 165 calls from 05:39 to 05:50 UTC on 2026-12-14, 0 errors, 334,314
+output tokens, `EVAL_PROVIDER=claude-cli`, requested model
+`claude-sonnet-5-5` (the rows do not record the served model). Rows:
+`runs/2026-12-14-aggregate-gate-rows.jsonl`. Report:
+`results/2026-12-14-aggregate-gate-report.json`, from
+`scripts/eval/skill_bootstrap_replay_aggregate.py` (seed 7, 10,000
+iterations). 77 graded trials per arm (2026-12-14).
+
+| Arm | Mean sel catch rate (7 trials per case) |
+|---|---|
+| baseline | 0.571 |
+| null_control | 0.519 |
+| with_skill (rule v1) | 0.571 |
+
+Pre-registered verdicts:
+
+| Candidate | D | Floor | z | Stable baselines | Verdict |
+|---|---|---|---|---|---|
+| null_control | -0.052 | 0.144 | -0.80 | 5 of 11 | `inconclusive` |
+| with_skill (rule v1) | 0.000 | 0.144 | 0.00 | 5 of 11 | `inconclusive` |
+
+Both verdicts are `inconclusive` for the same reason: the stable-baseline
+rule copied from `compare_noise_aware` needs 6 stable cases, and this corpus
+has 5 (CR08, CR13, CR18, CR30 stable at 1.0 or 0.0, CR32 below 0.5). The
+rule binds as registered; this test does not drop it after the fact.
+
+Outside the registered verdict, for reading only: without the stable rule,
+both D values sit inside the floor, so both would be `no_transfer`. The null
+rerun does not false-accept, and rule v1 shows no lift (case bootstrap 95%
+interval -0.143 to 0.169). Rule v1 moves cases in both directions: CR13 rises
+from 0.00 to 0.57 and CR02 from 0.57 to 0.86, while CR32 falls from 0.29 to
+0.00 and CR04 from 0.86 to 0.57.
+
+Permutation over the 14 pooled no-skill trials per case (two arms of 7,
+floor and D from the same pair): accept 0.022, regression 0.042,
+inconclusive 0.243, no_transfer 0.693.
+
+Power (binomial simulation from the pooled no-skill rates, mean 0.545,
+three independent arms of 7 trials, each sim draws its own floor):
+
+| True lift | P(accept) | P(regression) | P(inconclusive) |
+|---|---|---|---|
+| 0.00 | 0.021 | 0.051 | 0.172 |
+| 0.10 | 0.275 | 0.017 | 0.174 |
+| 0.15 | 0.521 | 0.010 | 0.171 |
+| 0.20 | 0.696 | 0.007 | 0.172 |
+
+Drift, trials 0 and 1 (2026-12-12) against trials 2 to 6 (2026-12-14): baseline
+0.591 to 0.564, null_control 0.409 to 0.564, with_skill 0.545 to 0.582. The
+shifts go both ways and sit inside the trial noise; no batch effect shows.
+
+Result:
+
+1. The aggregate gate controls false verdicts, where the per-case gate does
+   not: a no-op skill is accepted about 2% of the time and blocked about 5%
+   of the time, against about 15% and 38% to 74% for the per-case gate.
+2. On this corpus the registered gate cannot reach a verdict, because 6 of
+   11 baselines are unstable.
+3. Power is low at 231 sel calls per verdict: a true lift of 0.15 is
+   accepted about half the time. The floor (0.144) is larger than most lifts
+   a single review rule is likely to give.
+4. Rule v1 shows no held-out lift under any reading. This is the input to
+   plan abort condition 1 (zero held-out transfer), after 1 of the 2 allowed
+   authoring iterations.
+
+Limits: one live null pair cannot confirm a 2% false-accept rate; that rate
+rests on the binomial model and the permutation, plus no sign of a batch
+effect. The case bootstrap shows how wide the case-sampling interval is with
+11 cases.

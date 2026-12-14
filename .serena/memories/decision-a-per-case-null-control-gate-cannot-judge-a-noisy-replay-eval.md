@@ -47,8 +47,10 @@ failed 12 of 12 same-agent pairs).
 The past-bug replay eval does not ship as a per-case gate in skill-bootstrap.
 The mining, freeze, leak check, and scoring scripts stay on branch
 `feat/skill-bootstrap-past-bug-replay`, unshipped, with the evidence in
-`evals/skill-bootstrap-replay/README.md`. An aggregate verifier (mean sel
-delta within a measured noise floor, as `compare_noise_aware` does for agent
-receipts) is a new gate design and was not tested; the owner decides whether
-to fund it. skillopt `pair-gate` is not changed by this record; its
+`evals/skill-bootstrap-replay/README.md`. An aggregate verifier (the ADR-057 floor plus the `compare_noise_aware`
+blocks) was tested live on 2026-12-14 (165 calls): it holds false verdicts
+near 2% accept and 5% block for a no-op skill, but returns `inconclusive` on
+this corpus (5 of 11 stable baselines, 6 needed) and accepts a 0.15 lift only
+about half the time at 7 trials per case. See the README section "Aggregate
+gate test: results". skillopt `pair-gate` is not changed by this record; its
 per-case rule carries the same exposure on a noisy `sel` split.
