@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 from tests.skills.ship.conftest import git
 from tests.skills.ship.ship_helpers import invoke, values
 
@@ -316,6 +318,14 @@ def test_ado_approved_build_on_merge_commit_passes(make_repo, fakes, scripts, ca
     assert values(lines, "CHECK") == [f"pipeline=PASS pr=77 builds=1 merge={MERGE}"]
     builds = [call for call in fakes.calls("az") if call[1:4] == ["pipelines", "build", "show"]]
     assert len(builds) == 1
+    policy = next(
+        call for call in fakes.calls("az") if call[1:5] == ["repos", "pr", "policy", "list"]
+    )
+    verify_equal(policy[5:7], ["--id", "77"])
+    verify("--project" not in policy and "--repository" not in policy)
+    query = policy[policy.index("--query") + 1]
+    verify("configuration.isBlocking && configuration.isEnabled" in query)
+    verify("configuration.type.displayName=='Build'" in query)
 
 
 @pytest.mark.parametrize(

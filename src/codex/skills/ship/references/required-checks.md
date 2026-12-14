@@ -11,7 +11,9 @@ required reviewers stays in `WAITING` until an owner approves it. With every
 required check green, GitHub reports `mergeStateStatus: UNSTABLE`, and an
 agent that waits on all checks stalls there.
 
-## The command
+## The helper command
+
+`ship_preflight.py` calls the helper. The command and fallback cases below describe the helper outside the driver. In `/ship`, follow the driver's `CHECK`, `NEXT`, and `STOP` lines.
 
 ```bash
 python3 "$SCRIPTS_DIR/pr/get_pr_checks.py" --pull-request <number> \
