@@ -166,7 +166,7 @@ The [marketplace install](#fastest-start) already includes `business-strategy`.
 
 ## GitHub MCP prerequisite
 
-The `github` and `pr` skills and agents such as `analyst` and `failure-analyst`
+The `github` and `pr` skills and agents such as `analyst`, `failure-analyst` and `failure-mode-judge`
 use `mcp__github__*` tools. The plugin does not provide the server behind them. Claude Code has no
 built-in `github` MCP server, and this repository's `.mcp.json` registers only
 `serena` and `deepwiki`.
@@ -189,7 +189,7 @@ claude mcp add --scope user --transport http github \
   --header "Authorization: Bearer $GITHUB_PAT"
 ```
 
-For `failure-analyst`, the [default toolsets](https://github.com/github/github-mcp-server/blob/v2.3.0/README.md#default-toolset)
+For `failure-analyst` and `failure-mode-judge`, the [default toolsets](https://github.com/github/github-mcp-server/blob/v2.3.0/README.md#default-toolset)
 omit Actions. Add `--header "X-MCP-Toolsets: default,actions"` and
 `--header "X-MCP-Readonly: true"` to the command above for a read-only setup.
 Grant the token read access to Actions and Contents on the selected repository.
