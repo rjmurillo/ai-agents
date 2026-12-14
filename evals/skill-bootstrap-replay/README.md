@@ -144,3 +144,47 @@ case whose true rate is near 50% keeps a per-case gate unstable.
 The shipped-skill scripts (`replay_mine.py`, `replay_split.py`,
 `replay_score.py`, `bootstrap_replay.py`) and their 109 tests are on this
 branch, unshipped: SKILL.md does not name them.
+
+## Aggregate gate test (pre-registered 2026-12-13, before any model call)
+
+The owner asked for a live test of an aggregate mean-delta gate. This section
+fixes the gate and the test before the run. Nothing here changes
+`replay_score.py`. The gate copies two rules the repository already has,
+and adds no rule of its own:
+
+- The noise floor of ADR-057 (Amendment, the "Noise floor" row):
+  `floor = max(t(0.975, df) * s / sqrt(m), 1/m)`. Here `s` is the standard
+  deviation of the per-case differences between two unchanged no-skill
+  arms, `m` is the number of sel cases, and `df = m - 1`.
+- The two structural blocks of `compare_noise_aware` in
+  `scripts/validation/skill_rewrite_case_stats.py`: the stable-case flip and
+  the stable-baseline fraction.
+
+Gate (sel split, 11 cases, 7 trials per case per arm, trials 0 to 6):
+
+1. Per-case rate: caught trials over valid trials.
+2. `s` comes from `null_control - baseline` over the 11 cases. `df` is 10.
+3. `D = mean(with_skill) - mean(baseline)`.
+4. A baseline case is unstable when its rate is above 0.5 and below 1.0.
+   Fewer than 6 stable cases makes the verdict `inconclusive`.
+5. A stable-case flip is a case with baseline rate 1.0 and with_skill rate
+   at or below 0.5.
+6. The verdict is `regression` when `-D > floor` or a stable case flips. It
+   is `accept` when `D > floor`. Otherwise it is `no_transfer`.
+
+The run adds trials 2 to 6 to the recorded trials 0 and 1, for `baseline`,
+`null_control`, and `with_skill` (rule v1) on sel. That is 165 calls, with the
+same model, provider, and prompts as the 2026-12-12 run. No train calls.
+
+The test reports:
+
+1. False accept: the gate verdict and the z-score of `null_control` scored as
+   the candidate against `baseline`. It also reports a permutation rate:
+   pool the 14 no-skill trials per case and split them at random into two
+   arms of 7, 10,000 times.
+2. Power: the probability of `accept` for a true lift of 0.10, 0.15, and
+   0.20, simulated from the pooled no-skill rates. Each sim draws its own
+   floor. The lift goes to each case in proportion to its headroom.
+3. The verdict on rule v1, with a bootstrap interval over the 11 cases.
+4. Drift: trials 0 and 1 (2026-12-12) against trials 2 to 6 (2026-12-13), per
+   arm.
