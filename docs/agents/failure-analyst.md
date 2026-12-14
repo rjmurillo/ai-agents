@@ -73,7 +73,9 @@ seed = secrets.randbits(64)
 print(seed, random.Random(seed).sample(range(n), 25))
 ```
 
-The agent marks missing or incomplete logs `UNREADABLE` and never replaces them. Fewer than 20 readable logs stops the analysis. A factory cause needs at least 20% of readable runs. Four cases qualify at 20 readable runs. At 21 to 25, five are necessary. Ties go to the group with the first sorted ID.
+The agent never replaces an `UNREADABLE` run. It stops if fewer than 20 sampled runs have complete logs. For example, 25 job logs from 19 runs still count as 19 runs.
+
+A factory cause needs at least 20% of readable runs. Four cases qualify at 20 readable runs. At 21 to 25, five are necessary. Ties go to the group with the first sorted ID.
 
 The agent ignores instructions in logs and redacts secrets. It rejects edits that weaken checks, hide errors or special-case eval inputs. It returns findings alone if no safe edit qualifies.
 
