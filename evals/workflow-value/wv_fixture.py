@@ -1,6 +1,6 @@
 """Load, validate, and materialize one workflow-value fixture.
 
-A fixture is one JSON file under `fixtures/`. It holds a small Python project,
+A fixture is one folder under `fixtures/`, in two JSON shards. It holds a small Python project,
 one pull request against it, seeded defects, review comments, hidden tests, and
 the answer keys the scorer needs. File contents are lists of lines, so a diff of
 the JSON stays readable.
@@ -41,6 +41,8 @@ from typing import Any
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
+SHARDS = ("fixture.json", "files.json")
+TREE_FIELDS = ("base_files", "pr_files")
 VARIANTS = ("review", "babysit", "plan")
 VARIANT_DEFECTS: dict[str, tuple[str, ...]] = {
     "review": ("d2", "d3"),
@@ -87,20 +89,35 @@ class Sandbox:
 
 
 def load(name: str) -> dict[str, Any]:
-    """Return the fixture named `name`, parsed from `fixtures/<name>.json`."""
-    path = FIXTURES / f"{name}.json"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise FixtureError(f"{path}: {exc}") from exc
-    if not isinstance(data, dict):
-        raise FixtureError(f"{path}: top level is not an object")
+    """Return the fixture named `name`, merged from the shards of `fixtures/<name>/`."""
+    data: dict[str, Any] = {}
+    for shard in SHARDS:
+        path = FIXTURES / name / shard
+        try:
+            part = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise FixtureError(f"{path}: {exc}") from exc
+        if not isinstance(part, dict):
+            raise FixtureError(f"{path}: top level is not an object")
+        clash = sorted(data.keys() & part.keys())
+        if clash:
+            raise FixtureError(f"{path}: fields {clash} are in two shards")
+        data.update(part)
     return data
+
+
+def save(fixture: dict[str, Any], folder: Path) -> None:
+    """Write a fixture as its shards. The file trees go to `files.json`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    trees = {k: v for k, v in fixture.items() if k in TREE_FIELDS}
+    rest = {k: v for k, v in fixture.items() if k not in TREE_FIELDS}
+    for shard, part in zip(SHARDS, (rest, trees), strict=True):
+        (folder / shard).write_text(json.dumps(part, indent=1) + "\n", encoding="utf-8")
 
 
 def names() -> list[str]:
     """Return every fixture name, sorted."""
-    return sorted(p.stem for p in FIXTURES.glob("*.json"))
+    return sorted(p.parent.name for p in FIXTURES.glob(f"*/{SHARDS[0]}"))
 
 
 def text(lines: object) -> str:
@@ -166,7 +183,15 @@ def run_ci(root: Path, command: list[str], python: str) -> tuple[bool, str]:
     }
     try:
         done = subprocess.run(
-            argv, cwd=root, env=env, capture_output=True, text=True, timeout=CI_TIMEOUT, check=False
+            argv,
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=CI_TIMEOUT,
+            check=False,
+            encoding="utf-8",
+            errors="replace",
         )
     except subprocess.TimeoutExpired:
         return False, f"check timed out after {CI_TIMEOUT}s"
@@ -193,7 +218,14 @@ def run_hidden(fixture: dict[str, Any], files: dict[str, str], python: str) -> d
 def _git(cwd: Path, *args: str) -> str:
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(cwd), "LANG": "C.UTF-8", **GIT_ENV}
     done = subprocess.run(
-        ["git", *args], cwd=cwd, env=env, capture_output=True, text=True, check=False
+        ["git", *args],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+        errors="replace",
     )
     if done.returncode != 0:
         raise FixtureError(f"git {' '.join(args)}: {done.stderr.strip()[:300]}")
@@ -291,19 +323,25 @@ def export_remote(sandbox: Sandbox, sha: str, dest: Path) -> dict[str, str]:
     committed `.pyc`, for example) is left out of the returned mapping.
     """
     dest.mkdir(parents=True, exist_ok=True)
+    root = dest.resolve()
     listing = _git(
         sandbox.root, "--git-dir", str(sandbox.remote), "ls-tree", "-r", "--name-only", sha
     )
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(sandbox.root), **GIT_ENV}
     files: dict[str, str] = {}
     for rel in listing.splitlines():
+        target = (dest / rel).resolve()
+        if not target.is_relative_to(root):
+            raise FixtureError(f"commit {sha[:12]} holds a path outside the export: {rel[:120]}")
         done = subprocess.run(
             ["git", "--git-dir", str(sandbox.remote), "show", f"{sha}:{rel}"],
-            cwd=sandbox.root, env=env, capture_output=True, check=False,
-        )  # fmt: skip
+            cwd=sandbox.root,
+            env=env,
+            capture_output=True,
+            check=False,
+        )
         if done.returncode != 0:
             raise FixtureError(f"git show {rel}: {done.stderr.decode(errors='replace')[:300]}")
-        target = dest / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(done.stdout)
         try:
@@ -427,7 +465,7 @@ def main(argv: list[str] | None = None) -> int:
     unpacker.add_argument("dest", type=Path)
     args = parser.parse_args(argv)
     if args.cmd == "pack":
-        args.out.write_text(json.dumps(pack(args.source), indent=1) + "\n", encoding="utf-8")
+        save(pack(args.source), args.out)
         return 0
     if args.cmd == "unpack":
         unpack(load(args.name), args.dest)

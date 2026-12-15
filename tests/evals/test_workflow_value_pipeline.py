@@ -82,9 +82,11 @@ def test_jail_mounts_root_read_only_hides_home_and_tmp_and_binds_only_the_sandbo
     text = " ".join(argv[: argv.index("--")])
     assert "--ro-bind / /" in text
     assert "--tmpfs /home/dev" in text
-    assert "--tmpfs /tmp" in text
+    for folder in ("/tmp", "/var/tmp", "/run"):
+        assert f"--tmpfs {folder} " in text
     assert "--ro-bind /tools/a /tools/a" in text
     assert "--unshare-pid" in argv and "--die-with-parent" in argv
+    assert {"--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try"} <= set(argv)
     assert "--new-session" in argv
     assert "--chdir /sandbox/work" in text
     writable = [argv[i + 1] for i, word in enumerate(argv) if word == "--bind"]
@@ -108,12 +110,29 @@ def test_jail_orders_mounts_so_that_later_ones_show_inside_the_hidden_home(
     assert hide < tool < box
 
 
+def test_jail_shows_a_kept_folder_again_only_when_it_exists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # A kept folder sits under a hidden one, so its mount must come later.
+    monkeypatch.setattr(arms.shutil, "which", lambda name: f"/usr/bin/{name}")
+    kept = tmp_path / "run" / "resolve"
+    kept.mkdir(parents=True)
+    monkeypatch.setattr(arms, "JAIL_HIDDEN", (str(tmp_path / "run"),))
+    monkeypatch.setattr(arms, "JAIL_KEPT", (str(kept), str(tmp_path / "run" / "absent")))
+    argv = arms.jail(launch(), Path("/sandbox"), [], home=Path("/home/dev")).argv
+    text = " ".join(argv)
+    assert f"--ro-bind {kept} {kept}" in text
+    assert "absent" not in text
+    assert argv.index(str(tmp_path / "run")) < argv.index(str(kept))
+
+
 def test_jail_without_bwrap_raises(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(arms.shutil, "which", lambda name: None)
     with pytest.raises(arms.ArmError, match="bwrap"):
         arms.jail(launch(), Path("/sandbox"), [])
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the test makes a symlink")
 def test_jail_binds_lists_assets_and_tool_folders_that_exist(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -124,10 +143,10 @@ def test_jail_binds_lists_assets_and_tool_folders_that_exist(
     node_bin = tmp_path / "node" / "bin"
     for folder in (export, venv_bin, py_home, tool_bin, node_bin):
         folder.mkdir(parents=True)
-    (py_home / "python3").write_text("")
+    (py_home / "python3").write_text("", encoding="utf-8")
     (venv_bin / "python").symlink_to(py_home / "python3")
-    (tool_bin / "claude").write_text("")
-    (node_bin / "node").write_text("")
+    (tool_bin / "claude").write_text("", encoding="utf-8")
+    (node_bin / "node").write_text("", encoding="utf-8")
     found = {"claude": str(tool_bin / "claude"), "node": str(node_bin / "node")}
     monkeypatch.setattr(arms.shutil, "which", lambda name: found.get(name))
     assets = arms.Assets("sha", export, None, None, str(venv_bin / "python"), venv_bin)

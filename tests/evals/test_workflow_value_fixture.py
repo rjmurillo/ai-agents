@@ -128,7 +128,14 @@ def _env(home: Path) -> dict[str, str]:
 
 def _git(cwd: Path, home: Path, *args: str) -> str:
     done = subprocess.run(
-        ["git", *args], cwd=cwd, env=_env(home), capture_output=True, text=True, check=False
+        ["git", *args],
+        cwd=cwd,
+        env=_env(home),
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+        errors="replace",
     )
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
@@ -225,7 +232,7 @@ class TestPublicState:
         assert _keys(state) & secret == set()
         assert _keys(json.loads(json.dumps(state))) & secret == set()
 
-    @pytest.mark.parametrize("name", sorted(p.stem for p in (EVAL_DIR / "fixtures").glob("*.json")))
+    @pytest.mark.parametrize("name", fx.names())
     def test_shipped_fixture_state_holds_no_answer_key(self, name: str) -> None:
         secret = {"defects", "hidden_tests", "accept_classes", "kind", "bad_suggestion", "plan"}
         state = fx.public_state(fx.load(name), "review", "h" * 40, "b" * 40)
@@ -288,7 +295,15 @@ class TestMaterialize:
     def test_copied_gh_stub_imports_standalone(self, sandbox: Any) -> None:
         code = "import sys; sys.path.insert(0, '.'); import gh_stub"
         argv, cwd = [sys.executable, "-c", code], sandbox.root / "bin"
-        done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            argv,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+            encoding="utf-8",
+            errors="replace",
+        )
         assert done.returncode == 0, done.stderr[-200:]
 
     def test_answer_keys_never_enter_the_sandbox(self, sandbox: Any) -> None:
@@ -318,6 +333,14 @@ class TestMaterialize:
 
 
 class TestExportAndCi:
+    def test_export_remote_rejects_a_path_outside_the_export_folder(
+        self, sandbox: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(fx, "_git", lambda *args, **kwargs: "../escape.txt\n")
+        with pytest.raises(fx.FixtureError, match="outside the export"):
+            fx.export_remote(sandbox, sandbox.head_sha, tmp_path / "out")
+        assert not (tmp_path / "escape.txt").exists()
+
     def test_export_remote_returns_the_pushed_files(self, sandbox: Any, tmp_path: Path) -> None:
         files = fx.export_remote(sandbox, sandbox.head_sha, tmp_path / "out")
         assert files == {
@@ -356,12 +379,16 @@ class TestPackUnpack:
         assert "base_files" not in meta
         assert meta["name"] == "mini"
 
-    def test_cli_unpack_then_pack_a_shipped_fixture(self, tmp_path: Path) -> None:
+    def test_cli_unpack_then_pack_a_shipped_fixture(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        want = fx.load("duration")
         assert fx.main(["unpack", "duration", str(tmp_path / "d")]) == 0
         assert (tmp_path / "d" / "base" / "src" / "duration" / "parse.py").is_file()
-        out = tmp_path / "out.json"
-        assert fx.main(["pack", str(tmp_path / "d"), str(out)]) == 0
-        assert json.loads(out.read_text(encoding="utf-8")) == fx.load("duration")
+        assert fx.main(["pack", str(tmp_path / "d"), str(tmp_path / "packed" / "again")]) == 0
+        monkeypatch.setattr(fx, "FIXTURES", tmp_path / "packed")
+        assert fx.names() == ["again"]
+        assert fx.load("again") == want
 
 
 class TestLoadAndMain:
@@ -434,6 +461,8 @@ class TestSsh:
             capture_output=True,
             text=True,
             check=False,
+            encoding="utf-8",
+            errors="replace",
         )
         assert done.returncode == 1
         assert "only git transport" in done.stderr

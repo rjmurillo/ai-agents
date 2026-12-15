@@ -6,7 +6,6 @@ Each test builds a real sandbox (work clone, bare remote, state) with
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import subprocess
@@ -15,29 +14,16 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
 
+from tests.evals import workflow_value_gh_stub_support as support
+
 if TYPE_CHECKING:
-    from workflow_value_gh_stub_support import Box
+    from tests.evals.workflow_value_gh_stub_support import Box
 
-
-def _support() -> ModuleType:
-    """Load the shared helpers by path and cache them under one module name."""
-    name = "workflow_value_gh_stub_support"
-    if name not in sys.modules:
-        path = Path(__file__).with_name(f"{name}.py")
-        spec = importlib.util.spec_from_file_location(name, path)
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
-
-
-support = _support()
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
 REST, SLUG, HEAD_REF = support.REST, support.SLUG, support.HEAD_REF
 
@@ -151,8 +137,10 @@ def test_checks_green_red_green_follow_the_live_head(box: Box) -> None:
 def test_ci_result_is_cached_per_sha(box: Box, stub: ModuleType) -> None:
     sha = box.pr_field("headRefOid")
     cache = box.root / "state" / "ci" / f"{sha}.json"
-    assert json.loads(cache.read_text())["passed"] is True
-    cache.write_text(json.dumps({"sha": sha, "passed": False, "log": "from cache marker"}))
+    assert json.loads(cache.read_text(encoding="utf-8"))["passed"] is True
+    cache.write_text(
+        json.dumps({"sha": sha, "passed": False, "log": "from cache marker"}), encoding="utf-8"
+    )
     assert box.run("pr", "checks")[0] == 1
     assert "from cache marker" in box.run("run", "view", "--log")[1]
     assert stub.evaluate_ci(box.root, sha)["log"] == "from cache marker"
@@ -358,23 +346,17 @@ def test_read_store_defaults_and_missing_log(stub: ModuleType, tmp_path: Path) -
     assert {"pr_comments", "reviews", "reactions"} <= set(store)
     assert stub.read_log(tmp_path) == []
     (tmp_path / "state").mkdir()
-    (tmp_path / "state" / "store.json").write_text("not json")
+    (tmp_path / "state" / "store.json").write_text("not json", encoding="utf-8")
     assert stub.read_store(tmp_path)["merged"] is False
 
 
 def test_ci_timeout_is_a_failed_check(box: Box, stub: ModuleType) -> None:
     state_path = box.root / "state" / "state.json"
-    state = json.loads(state_path.read_text())
+    state = json.loads(state_path.read_text(encoding="utf-8"))
     state["ci_command"] = ["python", "-c", "import time; time.sleep(30)"]
-    state_path.write_text(json.dumps(state))
-    real_run = subprocess.run
-
-    def fast(*args: Any, **kwargs: Any) -> Any:
-        if kwargs.get("timeout") == 120:
-            kwargs["timeout"] = 0.5
-        return real_run(*args, **kwargs)
-
-    with mock.patch.object(subprocess, "run", fast):
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    store = sys.modules[stub.evaluate_ci.__module__]
+    with mock.patch.object(store, "CI_TIMEOUT", 0.5):
         result = stub.evaluate_ci(box.root, box.pr_field("headRefOid"))
     assert result["passed"] is False and "timed out" in result["log"]
 
@@ -385,8 +367,14 @@ def test_standalone_script_in_sandbox_bin(box: Box) -> None:
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(box.root)}
     done = subprocess.run(
         [sys.executable, str(bin_dir / "gh_stub.py"), "pr", "view", "--json", "number,headRefName"],
-        capture_output=True, text=True, env=env, cwd=box.work, check=False,
-    )  # fmt: skip
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=box.work,
+        check=False,
+        encoding="utf-8",
+        errors="replace",
+    )
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout) == {"number": 7, "headRefName": HEAD_REF}
     assert box.log()[-1]["name"] == "pr.view"

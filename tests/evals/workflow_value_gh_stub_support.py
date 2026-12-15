@@ -128,7 +128,14 @@ class Box:
 
     def git(self, *args: str) -> str:
         done = subprocess.run(
-            ["git", *args], cwd=self.work, env=self.env, capture_output=True, text=True, check=True
+            ["git", *args],
+            cwd=self.work,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+            encoding="utf-8",
+            errors="replace",
         )
         return done.stdout.strip()
 

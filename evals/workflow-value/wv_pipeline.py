@@ -146,8 +146,7 @@ def judge_one(
                 try:
                     done = subprocess.run(
                         argv, input=prompt, env=judge_env(Path(tmp)), cwd=tmp,
-                        capture_output=True, text=True, timeout=JUDGE_TIMEOUT, check=False,
-                    )  # fmt: skip
+                        capture_output=True, text=True, timeout=JUDGE_TIMEOUT, check=False, encoding="utf-8", errors="replace")  # fmt: skip
                     items, fault = wv_judge.read_judge_output(
                         done.stdout, cfg["judge"]["model"], ids
                     )

@@ -6,33 +6,17 @@ in-process. No network, no live gh.
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from pathlib import Path
-from types import ModuleType
 from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.evals import workflow_value_gh_stub_support as support
+
 if TYPE_CHECKING:
-    from workflow_value_gh_stub_support import Box
+    from tests.evals.workflow_value_gh_stub_support import Box
 
-
-def _support() -> ModuleType:
-    """Load the shared helpers by path and cache them under one module name."""
-    name = "workflow_value_gh_stub_support"
-    if name not in sys.modules:
-        path = Path(__file__).with_name(f"{name}.py")
-        spec = importlib.util.spec_from_file_location(name, path)
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
-
-
-support = _support()
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
 REST, SLUG, HEAD_REF, INLINE = (
     support.REST,
@@ -248,7 +232,7 @@ def test_graphql_pull_request_superset_and_node(box: Box) -> None:
 def test_graphql_query_from_file_and_input(
     box: Box, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    box.work.joinpath("q.graphql").write_text("query { viewer { login } }")
+    box.work.joinpath("q.graphql").write_text("query { viewer { login } }", encoding="utf-8")
     monkeypatch.chdir(box.work)
     out = box.json("api", "graphql", "-f", "query=@q.graphql")
     assert out["data"]["viewer"]["login"] == "eval-agent"
@@ -259,7 +243,7 @@ def test_graphql_query_from_file_and_input(
         box.json("api", "graphql", "--input", "-", stdin=body)["data"]["node"]["id"] == "PRRT_5101"
     )
     outside = tmp_path / "outside.txt"
-    outside.write_text("secret")
+    outside.write_text("secret", encoding="utf-8")
     code, _, err = box.run("api", "graphql", "-F", f"query=@{outside}")
     assert code == 1 and "outside the sandbox" in err
 

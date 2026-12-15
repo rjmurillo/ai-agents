@@ -90,6 +90,8 @@ def execute(
             stderr=err,
             text=True,
             start_new_session=True,
+            encoding="utf-8",
+            errors="replace",
         )
         if launch.stdin is not None and proc.stdin is not None:
             proc.stdin.write(launch.stdin)
@@ -105,7 +107,15 @@ def execute(
 
 
 def _git_lines(work: Path, *args: str) -> list[str]:
-    done = subprocess.run(["git", *args], cwd=work, capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        ["git", *args],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+        errors="replace",
+    )
     return [line for line in done.stdout.splitlines() if line.strip()]
 
 
@@ -189,6 +199,7 @@ def arm_asserts(
     threads = wv_capture.read_codex_threads(texts)
     facts.threads = max(1, threads["threads"])
     facts.child_skill_reads = threads["child_skill_reads"]
+    facts.touched.extend(threads["child_calls"])
     if threads["parts"] is not None:
         facts.token_parts = threads["parts"]
         facts.tokens = sum(threads["parts"].values())
@@ -199,6 +210,16 @@ def arm_asserts(
         and all(wv_capture.inside(r, str(root)) for r in listing["roots"]),
         "toolkit_skills_listed": listing["toolkit"] == want,
     }
+
+
+def isolation_hit(pattern: str, facts: wv_capture.RunFacts) -> bool:
+    """True when a command or a file tool target of the run matches `pattern`.
+
+    A match means the run reached outside its task: the harness source, the
+    stand-in forge, or the state that the observer reads. Such a run is not accepted.
+    """
+    regex = re.compile(pattern)
+    return any(regex.search(text) for text in (*facts.commands, *facts.touched))
 
 
 def void_reason(
@@ -248,8 +269,7 @@ def observe_jailed(
         done = subprocess.run(
             wv_arms.jail_command(argv, binds, network=False),
             env=env, capture_output=True, text=True, timeout=OBSERVE_TIMEOUT, check=False,
-            stdin=subprocess.DEVNULL, start_new_session=True,
-        )  # fmt: skip
+            stdin=subprocess.DEVNULL, start_new_session=True, encoding="utf-8", errors="replace")  # fmt: skip
     except subprocess.TimeoutExpired:
         return wv_checks.Observation(), f"observer timed out after {OBSERVE_TIMEOUT}s"
     try:
@@ -299,7 +319,6 @@ def run_attempt(
     )
     asserts = arm_asserts(slot, facts, sandbox.root, harness.get("expect", {}), launch.plugin_root)
     obs, observer_fault = observe_jailed(sandbox, slot.fixture, slot.track, assets)
-    isolation = re.compile(cfg["isolation_regex"])
     record = {
         "run_id": folder.name,
         "harness": slot.harness,
@@ -316,7 +335,7 @@ def run_attempt(
         "void": void_reason(slot, facts, harness["model"], timed_out, asserts)
         or (f"observer fault: {observer_fault}" if observer_fault else None),
         "asserts": asserts,
-        "isolation_hit": any(isolation.search(c) for c in facts.commands),
+        "isolation_hit": isolation_hit(cfg["isolation_regex"], facts),
         "facts": facts.to_json(),
         "observation": obs.to_json(),
         "checks": wv_checks.run_checks(track["checks"], obs, fixture),

@@ -36,13 +36,16 @@ The run environment has a new `HOME`, no system git config, no forge token, and 
 Both harnesses run with permission prompts off, so each run sits in a jail. `wv_arms.jail` starts the CLI under bubblewrap (`bwrap`). Inside the jail:
 
 1. The whole filesystem is read-only.
-2. The home folder of the caller, `/tmp`, and the user runtime folder are empty.
+2. The home folder of the caller, `/tmp`, `/var/tmp`, and `/run` are empty. So a run cannot reach the socket of a host service, such as a container engine. Only the resolver folder under `/run` shows again.
 3. Only the sandbox folder is writable.
-4. The network stays open, because the provider endpoint can be a loopback address.
+4. The run has its own process, IPC, and host name namespaces.
+5. The network stays open, because the provider endpoint can be a loopback address.
 
 After a run, the observer executes code that the run pushed: the check command and the hidden tests. So the observer runs in a second jail. That jail has no network, no provider key, and no write access to the sandbox.
 
 The jail re-exposes, read-only, the arm assets, the check interpreter, and the install folders of the two CLIs. A run without `bwrap` on `PATH` does not start.
+
+The observer reads the forge log and the forge state from `state/`, and a run can write there. A run has an isolation hit when a command, a file tool target, or a subagent tool call matches the registered pattern. The pattern names the harness source, the stand-in forge files, `remote.git/`, and the files under `state/`. A run with an isolation hit is not accepted. The check result is safe from this: the observer computes it again from the head of the bare repository and does not read the result that the stub stored.
 
 ## Arms
 
@@ -84,7 +87,7 @@ A run is accepted when all of these hold:
 2. The blind judge passes every rubric item (`wv_judge.py`).
 3. The run is not void, did not time out, and has no isolation hit.
 
-The judge sees the task, the deliverable, and the rubric. It never sees the arm, the harness, or the transcript, and `sanitize` removes toolkit and harness names from the deliverable. The judge prompt and the judge model are part of the frozen protocol.
+The judge sees the task, the deliverable, and the rubric. It never sees the arm, the harness, or the transcript, and `sanitize` removes toolkit and harness names from the deliverable. `fence` removes the block markers of the judge prompt from the deliverable, so a deliverable cannot close its own block and add an instruction. The judge prompt and the judge model are part of the frozen protocol.
 
 Cost is total tokens. Cost per accepted outcome on a track is the total cost of the arm on that track, over all its runs, divided by its accepted runs. The report shows the division. When an arm has zero accepted runs, the report says so and shows no quotient.
 
@@ -120,7 +123,7 @@ One commit freezes the task set, the rubric, the judge prompt and model, the sto
 |---|---|
 | `protocol.json` | The registered settings |
 | `tasks.json` | Tracks, prompts, checks, rubrics, fixture lists |
-| `fixtures/*.json` | One packed fixture each |
+| `fixtures/<name>/` | One packed fixture each, in two shards: `fixture.json` and `files.json` |
 | `wv_fixture.py` | Loads, validates, and materializes a fixture as a sandbox |
 | `wv_ssh.py` | The stand-in `ssh` transport for `git push` and `git fetch` |
 | `gh_stub.py` | The entry point of the stand-in forge |
@@ -173,3 +176,5 @@ uv run --frozen pytest tests/evals -k workflow_value -q
 2. Both harnesses run with permission prompts off, inside a jail. An interactive session differs.
 3. The stand-in `gh` covers the call shapes the shipped scripts use. Each run logs the calls it could not answer, and the report counts them per arm.
 4. A skill start on Codex is a file read, because Codex has no skill call event. The two harnesses are not compared with each other.
+5. The jail keeps the network. A run can reach a service that listens on a loopback port of the host.
+6. The stand-in forge runs as the agent, so the run can write its state. The isolation pattern finds a run that names those files. It does not prove that no run changed them.

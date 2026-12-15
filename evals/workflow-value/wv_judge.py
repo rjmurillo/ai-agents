@@ -37,6 +37,8 @@ SANITIZE_PATTERNS = (
 )
 _SANITIZERS = tuple(re.compile(pattern) for pattern in SANITIZE_PATTERNS)
 MAX_DELIVERABLE_CHARS = 24000
+MARKERS = re.compile(r"<<<\s*(?:DELIVERABLE|DIFF)|(?:DELIVERABLE|DIFF)\s*>>>")
+MARKER_REMOVED = "[marker removed]"
 
 
 def sanitize(text: str) -> str:
@@ -44,6 +46,15 @@ def sanitize(text: str) -> str:
     for pattern in _SANITIZERS:
         text = pattern.sub(REDACTED, text)
     return text
+
+
+def fence(text: str) -> str:
+    """Remove every block marker of the judge prompt from untrusted text.
+
+    A deliverable that holds an end marker could close its own block and add
+    text that the judge reads as an instruction.
+    """
+    return MARKERS.sub(MARKER_REMOVED, text)
 
 
 def placeholders(fixture: dict[str, Any]) -> dict[str, str]:
@@ -99,7 +110,7 @@ def build_prompt(
 ) -> str:
     """Return the user text of one judge call. It names no arm."""
     items = "\n".join(f"- {item['id']}: {item['text']}" for item in rubric(track, fixture))
-    body = sanitize(deliverable)[:MAX_DELIVERABLE_CHARS]
+    body = fence(sanitize(deliverable))[:MAX_DELIVERABLE_CHARS]
     parts = [
         "TASK GIVEN TO THE AUTHOR:",
         task_prompt(track, fixture),
@@ -110,7 +121,13 @@ def build_prompt(
         items,
     ]
     if diff and "diff" in track.get("judge_context", []):
-        parts += ["", "PULL REQUEST DIFF (ground truth for the code):", "<<<DIFF", diff, "DIFF>>>"]
+        parts += [
+            "",
+            "PULL REQUEST DIFF (ground truth for the code):",
+            "<<<DIFF",
+            fence(diff),
+            "DIFF>>>",
+        ]
     parts += ["", "<<<DELIVERABLE", body, "DELIVERABLE>>>"]
     return "\n".join(parts)
 

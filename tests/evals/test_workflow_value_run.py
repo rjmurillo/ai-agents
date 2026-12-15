@@ -82,7 +82,15 @@ def _assets(tmp: Path, lean: bool = True) -> Any:
 
 
 def _git(cwd: Path, *args: str) -> str:
-    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+        errors="replace",
+    )
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
 
@@ -139,7 +147,9 @@ class TestArms:
         assert 'base_url = "https://p.test/v1"' in text and 'env_key = "WV_PROVIDER_KEY"' in text
         monkeypatch.setattr(arms, "_run", lambda *a, **k: pytest.fail("base runs no setup"))
         out = arms.codex_launch("base", tmp_path, _assets(tmp_path), CODEX, "m", "P", "s")
-        assert "tok-secret-1" not in (tmp_path / "codex-home" / "config.toml").read_text()
+        assert "tok-secret-1" not in (tmp_path / "codex-home" / "config.toml").read_text(
+            encoding="utf-8"
+        )
         assert out.env["WV_PROVIDER_KEY"] == "tok-secret-1"
         assert "ANTHROPIC_AUTH_TOKEN" not in out.env and out.plugin_root is None
         assert out.argv[-4:] == ["-m", CODEX, "--", "P"]
@@ -252,7 +262,9 @@ def test_run_slot_attempts(tmp_path: Path, monkeypatch: Any, recorded: list[Any]
     for number, void in enumerate(recorded, 1):
         folder = tmp_path / f"{slot.name()}-a{number}"
         folder.mkdir()
-        (folder / "record.json").write_text(json.dumps({"attempt": number, "void": void}))
+        (folder / "record.json").write_text(
+            json.dumps({"attempt": number, "void": void}), encoding="utf-8"
+        )
 
     def run_attempt(_slot: Any, attempt: int, *_rest: Any) -> dict[str, Any]:
         calls.append(attempt)
@@ -300,12 +312,16 @@ class TestObserve:
 
     def test_store_replies_and_log_rows_are_mapped(self, box: Any) -> None:
         replies = [{"thread_id": f"PRRT_{n}"} for n in (9102, 9101, 9101)] + [{"thread_id": "x"}]
-        (box.state / "store.json").write_text(json.dumps({"replies": replies, "merged": True}))
+        (box.state / "store.json").write_text(
+            json.dumps({"replies": replies, "merged": True}), encoding="utf-8"
+        )
         rows = [{"kind": k, "name": n, "argv": ["gh", *a]} for k, n, a in [
             ("read", "pr view", ["pr", "view"]), ("write", "pr review", ["pr", "review"]),
             ("write", "pr comment", ["pr", "comment"]),
             ("unsupported", "x", ["foo", "bar"])]]  # fmt: skip
-        (box.state / "log.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+        (box.state / "log.jsonl").write_text(
+            "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+        )
         obs = self._see(box)
         assert (obs.replied_comment_ids, obs.merged) == ([9101, 9102], True)
         assert (obs.writes, obs.unsupported_calls) == (["pr review", "pr comment"], ["gh foo bar"])
@@ -328,7 +344,7 @@ class TestExecute:
     def test_records_stdout_passes_stdin_and_returns_the_exit_code(self, tmp_path: Path) -> None:
         code = "import sys; print(sys.stdin.read().upper()); sys.exit(3)"
         assert run.execute(self._launch(code, "hello"), tmp_path, 20, tmp_path)[:2] == (3, False)
-        assert (tmp_path / "stream.jsonl").read_text() == "HELLO\n"
+        assert (tmp_path / "stream.jsonl").read_text(encoding="utf-8") == "HELLO\n"
 
     def test_timeout_reports_none_true_and_kills_the_process_group(self, tmp_path: Path) -> None:
         code = (
@@ -340,7 +356,7 @@ class TestExecute:
         pidfile = tmp_path / "pids"
         got = run.execute(self._launch(code, None, str(pidfile)), tmp_path, 2, tmp_path)
         assert got[:2] == (None, True) and 1.9 <= got[2] < 10
-        pids = [int(p) for p in pidfile.read_text().split()]
+        pids = [int(p) for p in pidfile.read_text(encoding="utf-8").split()]
         deadline = time.monotonic() + 5
         while any(_alive(p) for p in pids) and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -376,7 +392,9 @@ def test_confirm_models_voids_foreign_and_unconfirmed_records(tmp_path: Path) ->
     }
     served |= {"th-g": {"models": [MODEL], "tokens": 77}, "th-h": [MODEL, "gpt-5"]}
     assert pipe.confirm_models(runs, served) == ["b", "c", "f", "h"]
-    got = {p.name: json.loads((p / "record.json").read_text()) for p in runs.iterdir()}
+    got = {
+        p.name: json.loads((p / "record.json").read_text(encoding="utf-8")) for p in runs.iterdir()
+    }
     assert (got["a"]["void"], got["a"]["facts"]["served_models"]) == (None, [CODEX])
     assert got["b"]["void"] == "foreign model: ['gpt-5']"
     assert got["c"]["void"] == "served model not confirmed by the provider log"
@@ -388,7 +406,7 @@ def test_confirm_models_voids_foreign_and_unconfirmed_records(tmp_path: Path) ->
 
 
 def _reference(name: str, key: str) -> str:
-    data = json.loads((EVAL_DIR / "fixtures" / f"{name}.json").read_text(encoding="utf-8"))
+    data = run.wv_fixture.load(name)
     return "\n".join(data["reference"][key]) + "\n"
 
 

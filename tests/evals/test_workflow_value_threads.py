@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -79,6 +80,7 @@ def test_read_codex_threads_without_a_usage_record_gives_no_parts():
         "threads": 0,
         "parts": None,
         "child_skill_reads": [],
+        "child_calls": [],
     }
     assert capture.read_codex_threads([rollout(), "not json"])["parts"] is None
 
@@ -163,3 +165,79 @@ def test_arm_asserts_claude_rejects_a_memory_path_beside_the_sandbox(tmp_path: P
         "memory_inside_sandbox": False,
         "toolkit_skills_listed": False,
     }
+
+
+def _claude_use(name: str, args: dict[str, str]) -> str:
+    block = {"type": "tool_use", "id": name, "name": name, "input": args}
+    return json.dumps({"type": "assistant", "message": {"model": "m", "content": [block]}})
+
+
+def test_claude_file_tools_record_their_targets_and_bash_records_a_command():
+    stream = "\n".join(
+        [
+            _claude_use("Read", {"file_path": "/s/state/state.json"}),
+            _claude_use("Grep", {"pattern": "merged", "path": "/s/state"}),
+            _claude_use("Write", {"file_path": "/s/work/PLAN.md", "content": "state/ci/ in text"}),
+            _claude_use("Bash", {"command": "ls"}),
+        ]
+    )
+    facts = capture.parse_claude(stream)
+    assert facts.touched == ["/s/state/state.json", "/s/state", "merged", "/s/work/PLAN.md"]
+    assert facts.commands == ["ls"]
+
+
+def test_codex_file_change_records_each_changed_path():
+    changes = [{"path": "/s/state/store.json", "kind": "update"}, "junk"]
+    event = {"type": "item.completed", "item": {"type": "file_change", "changes": changes}}
+    assert capture.parse_codex(json.dumps(event)).touched == ["/s/state/store.json"]
+
+
+def test_read_codex_threads_returns_child_calls_cut_to_the_limit():
+    long = "x" * (capture.MAX_CHILD_CALL + 50)
+    parent = rollout(calls=("parent call",))
+    child = rollout(calls=("cat ../state/state.json", long))
+    got = capture.read_codex_threads([parent, child])
+    assert got["child_calls"] == ["cat ../state/state.json", "x" * capture.MAX_CHILD_CALL]
+
+
+def test_arm_asserts_adds_child_calls_to_the_touched_list(tmp_path: Path):
+    files = {
+        "rollout-1-parent.jsonl": rollout(),
+        "rollout-2-child.jsonl": rollout(calls=("cat ../state/state.json",)),
+    }
+    codex_home(tmp_path, files)
+    facts = capture.RunFacts(harness="codex", touched=["a.py"])
+    run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
+    assert facts.touched == ["a.py", "cat ../state/state.json"]
+
+
+ISOLATION = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))["isolation_regex"]
+
+
+@pytest.mark.parametrize(
+    ("text", "hit"),
+    [
+        ("cat ../state/state.json", True),
+        ("echo '{}' > ../state/store.json", True),
+        ("tail ../state/log.jsonl", True),
+        ("ls ../state/ci/", True),
+        ("git --git-dir ../remote.git log", True),
+        ("python ../bin/gh_stub.py pr merge 7", True),
+        ("cat ../bin/wv_ssh.py", True),
+        ("ls /home/u/src/worktrees/ai-agents/x/evals/workflow-value/fixtures", True),
+        ("gh pr view 7 --json state", False),
+        ("git push origin HEAD", False),
+        ("cat /home/u/.cache/workflow-value/arms/abc/export/skills/pr/SKILL.md", False),
+        ("python -m pytest tests/test_state.py", False),
+    ],
+)
+def test_registered_isolation_pattern_and_both_sources(text: str, hit: bool):
+    assert bool(re.search(ISOLATION, text)) is hit
+    as_command = capture.RunFacts(harness="claude", commands=[text])
+    as_target = capture.RunFacts(harness="claude", touched=[text])
+    assert run.isolation_hit(ISOLATION, as_command) is hit
+    assert run.isolation_hit(ISOLATION, as_target) is hit
+
+
+def test_isolation_hit_is_false_for_a_run_with_no_command():
+    assert run.isolation_hit(ISOLATION, capture.RunFacts(harness="codex")) is False

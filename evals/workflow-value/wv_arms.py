@@ -77,7 +77,15 @@ class Launch:
 
 def _run(argv: list[str], env: dict[str, str] | None = None, cwd: Path | None = None) -> str:
     done = subprocess.run(
-        argv, env=env, cwd=cwd, capture_output=True, text=True, timeout=SETUP_TIMEOUT, check=False
+        argv,
+        env=env,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=SETUP_TIMEOUT,
+        check=False,
+        encoding="utf-8",
+        errors="replace",
     )
     if done.returncode != 0:
         raise ArmError(
@@ -305,6 +313,12 @@ def jail_binds(assets: Assets) -> list[Path]:
     return sorted({path for path in wanted if path.exists()})
 
 
+# Folders that hold the sockets of host services. A jailed run sees them empty.
+JAIL_HIDDEN = ("/tmp", "/var/tmp", "/run")
+# The one part of `/run` a run needs: the resolver file that `/etc/resolv.conf` points to.
+JAIL_KEPT = ("/run/systemd/resolve",)
+
+
 def jail_command(
     argv: list[str],
     binds: list[Path],
@@ -315,26 +329,28 @@ def jail_command(
 ) -> list[str]:
     """Return `argv` wrapped in bubblewrap.
 
-    The whole filesystem is read-only. The caller's home, `/tmp`, and the user
-    runtime folder are replaced by empty ones. `binds` show again, read-only,
-    inside the hidden home. Only `writable` (and the new `/tmp`) accepts writes.
-    The jailed process gets its own session, so it has no controlling terminal.
+    The whole filesystem is read-only. The caller's home and every folder in
+    `JAIL_HIDDEN` are replaced by empty ones, so the sockets of host services
+    (a container engine, a virtual machine manager, a debugger pipe) are out of
+    reach. `binds` show again, read-only, inside the hidden home. Only
+    `writable` (and the new `/tmp`) accepts writes. The jailed process gets its
+    own session, so it has no controlling terminal.
     """
     bwrap = shutil.which("bwrap")
     if bwrap is None:
         raise ArmError("bubblewrap (`bwrap`) is not on PATH; a run needs it for isolation")
-    hidden = [str(home or Path.home()), "/tmp"]
-    runtime = Path(f"/run/user/{os.getuid()}")
-    if runtime.is_dir():
-        hidden.append(str(runtime))
     out = [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
-    for path in hidden:
+    for path in (str(home or Path.home()), *JAIL_HIDDEN):
         out += ["--tmpfs", path]
+    for path in JAIL_KEPT:
+        if Path(path).is_dir():
+            out += ["--ro-bind", path, path]
     for bind in binds:
         out += ["--ro-bind", str(bind), str(bind)]
     if writable is not None:
         out += ["--bind", str(writable), str(writable)]
-    out += ["--new-session", "--unshare-pid", "--die-with-parent"]
+    out += ["--new-session", "--die-with-parent"]
+    out += ["--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try"]
     if not network:
         out.append("--unshare-net")
     out += ["--chdir", str(chdir or "/")]

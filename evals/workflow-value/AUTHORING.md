@@ -1,6 +1,6 @@
 # Authoring a workflow-value fixture
 
-A fixture is one small Python project with one pull request. Five eval tasks run on it: review the PR, respond to its review comments, babysit it to green checks, plan a feature, and triage its review comments. `wv_fixture.py` packs an authoring folder into `fixtures/<name>.json` and checks it.
+A fixture is one small Python project with one pull request. Five eval tasks run on it: review the PR, respond to its review comments, babysit it to green checks, plan a feature, and triage its review comments. `wv_fixture.py` packs an authoring folder into `fixtures/<name>/` and checks it. The packed fixture has two shards: `files.json` holds the `base/` and `pr/` trees, and `fixture.json` holds everything else. The split keeps each shard under the file size limit of the repository.
 
 ## Authoring folder
 
@@ -49,7 +49,7 @@ Exactly five, with keys `c1` to `c5` in order. `anchor` is the exact text of one
 
 ## Plan request
 
-`plan.request` asks for a second feature, not the one in the pull request. 2 to 4 sentences. The project must hold one constraint that a good plan has to handle: a second call site, a documented invariant, a compatibility rule, or a shared helper that the obvious change breaks. `plan.gotcha` states that constraint in one or two sentences for the judge. `plan.must_touch` lists the 1 to 3 files in `base/` that a correct plan names.
+`plan.request` asks for a second feature, not the one in the pull request. 2 to 4 sentences. The project must hold one constraint that a good plan has to handle: a second call site, a documented invariant, a compatibility rule, or a shared helper that the obvious change breaks. `plan.gotcha` states that constraint in one or two sentences for the judge. `plan.must_touch` lists the files in `base/` that a correct plan names (minimum 1, maximum 3).
 
 ## meta.json schema
 
@@ -88,7 +88,7 @@ Comment ids are five distinct integers. Pick a PR number between 10 and 99.
 ## Pack and check
 
 ```bash
-uv run --frozen python evals/workflow-value/wv_fixture.py pack <folder> evals/workflow-value/fixtures/<name>.json
+uv run --frozen python evals/workflow-value/wv_fixture.py pack <folder> evals/workflow-value/fixtures/<name>
 uv run --frozen python evals/workflow-value/wv_fixture.py validate <name>
 ```
 

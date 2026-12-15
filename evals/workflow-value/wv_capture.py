@@ -59,6 +59,7 @@ class RunFacts:
     memory_paths: list[str] = field(default_factory=list)
     skill_roots: list[str] = field(default_factory=list)
     commands: list[str] = field(default_factory=list)
+    touched: list[str] = field(default_factory=list)
     threads: int = 1
     child_skill_reads: list[str] = field(default_factory=list)
 
@@ -103,6 +104,11 @@ def bare(name: str) -> str:
     return name.lstrip("/").removeprefix(f"{PLUGIN}:")
 
 
+# Arguments of the file tools that name a path or a search pattern.
+PATH_ARGS = ("file_path", "notebook_path", "path", "pattern")
+MAX_CHILD_CALL = 2000
+
+
 def _note_paths(facts: RunFacts, text: str) -> None:
     for match in REFERENCE_FILE.finditer(text):
         ref = f"{match.group(1)}/{match.group(2)}"
@@ -138,8 +144,11 @@ def _claude_tool_use(facts: RunFacts, block: dict[str, Any], pending: dict[str, 
         command = str(args.get("command") or "")
         facts.commands.append(command)
         _note_paths(facts, command)
-    elif name == "Read":
-        _note_paths(facts, str(args.get("file_path") or ""))
+    else:
+        targets = [str(args[key]) for key in PATH_ARGS if args.get(key)]
+        facts.touched.extend(targets)
+        if name == "Read":
+            _note_paths(facts, " ".join(targets))
 
 
 def _claude_init(facts: RunFacts, event: dict[str, Any]) -> None:
@@ -238,6 +247,8 @@ def _codex_item(facts: RunFacts, item: dict[str, Any]) -> None:
         _note_paths(facts, command)
     elif kind in ("file_change", "mcp_tool_call", "web_search"):
         facts.tool_calls += 1
+        changes = [c for c in _list(item.get("changes")) if isinstance(c, dict)]
+        facts.touched.extend(str(c.get("path") or "") for c in changes)
     elif kind == "collab_tool_call":
         facts.tool_calls += 1
         facts.agent_calls.append(str(item.get("tool") or "agent"))
@@ -289,8 +300,8 @@ def read_codex_threads(rollouts: list[str]) -> dict[str, Any]:
     runs as its own thread with its own rollout file, so the run total is the
     sum of the last `token_count` record of each file. `rollouts` holds the
     parent file first. Returns `threads`, `parts` (None when no file has a
-    usage record), and `child_skill_reads`: the toolkit skills whose
-    `SKILL.md` a child thread read.
+    usage record), `child_skill_reads` (the toolkit skills whose `SKILL.md` a
+    child thread read), and `child_calls` (the input of each child tool call).
     """
     parts = {"input": 0, "output": 0, "cache_read": 0, "cache_creation": 0}
     seen = False
@@ -302,7 +313,9 @@ def read_codex_threads(rollouts: list[str]) -> dict[str, Any]:
             if payload.get("type") == "token_count":
                 last = _dict(_dict(payload.get("info")).get("total_token_usage")) or last
             elif index and payload.get("type") in ("custom_tool_call", "function_call"):
-                _note_paths(child, str(payload.get("input") or payload.get("arguments") or ""))
+                call = str(payload.get("input") or payload.get("arguments") or "")
+                child.touched.append(call[:MAX_CHILD_CALL])
+                _note_paths(child, call)
         if last:
             seen = True
             cached = int(last.get("cached_input_tokens") or 0)
@@ -314,6 +327,7 @@ def read_codex_threads(rollouts: list[str]) -> dict[str, Any]:
         "threads": len(rollouts),
         "parts": parts if seen else None,
         "child_skill_reads": child.skill_reads,
+        "child_calls": child.touched,
     }
 
 

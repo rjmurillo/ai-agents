@@ -27,6 +27,7 @@ from gh_stub_args import Args, Json
 VIEWER = "eval-agent"
 T0 = datetime(2026, 11, 2, 10, 0, 0)
 PAGE = {"hasNextPage": False, "endCursor": None}
+CI_TIMEOUT: float = 120
 
 
 def ts(n: int = 0) -> str:
@@ -159,11 +160,19 @@ def evaluate_ci(root: Path, sha: str) -> dict[str, Any]:
             }
             try:
                 done = subprocess.run(
-                    argv, cwd=tmp, env=env, capture_output=True, text=True, timeout=120, check=False
+                    argv,
+                    cwd=tmp,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=CI_TIMEOUT,
+                    check=False,
+                    encoding="utf-8",
+                    errors="replace",
                 )
                 passed, log = done.returncode == 0, (done.stdout + done.stderr)[-6000:]
             except subprocess.TimeoutExpired:
-                log = "check timed out after 120s"
+                log = f"check timed out after {CI_TIMEOUT:g}s"
             except OSError as exc:
                 log = f"check could not start: {exc}"
     result = {"sha": sha, "passed": passed, "log": log}
