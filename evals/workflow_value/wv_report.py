@@ -11,8 +11,8 @@ quotient.
 
 Usage:
 
-    uv run --frozen python evals/workflow-value/wv_report.py --rows <runs.jsonl> \
-        --protocol evals/workflow-value/protocol.json --notes <dir> \
+    uv run --frozen python evals/workflow_value/wv_report.py --rows <runs.jsonl> \
+        --protocol evals/workflow_value/protocol.json --notes <dir> \
         --out <report.md> --csv <per-task-results.csv>
 """
 
@@ -22,17 +22,19 @@ import argparse
 import csv
 import io
 import json
+import operator
 import statistics
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
+
+from . import wv_score
+
+if TYPE_CHECKING:
+    from .wv_types import Doc
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
-import wv_score  # noqa: E402
 
 CSV_FIELDS = (
     "harness", "track", "fixture", "rep", "arm", "attempt", "run_id", "requested_model", "served_models",
@@ -44,7 +46,7 @@ CSV_FIELDS = (
 NOT_MEASURED = "NOT MEASURED"
 
 
-def load_rows(path: Path) -> list[dict[str, Any]]:
+def load_rows(path: Path) -> list[Doc]:
     return [
         json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
     ]
@@ -104,7 +106,7 @@ def track_table(
                 continue
             verdict, ratio = "baseline", "1.000"
             if arm != base and (harness, base, track) in costs:
-                reading = wv_score.read_pair(cost, costs[(harness, base, track)], band)
+                reading = wv_score.read_pair(cost, costs[harness, base, track], band)
                 verdict = reading.verdict + (" (flagged)" if reading.flagged else "")
                 ratio = "n/a" if reading.ratio is None else f"{reading.ratio:.3f}"
             body.append(
@@ -171,7 +173,7 @@ def aa_table(
     control = wv_score.aa_control(costs, harness, aa, base, band)
     body = []
     for track, reading in sorted(control["readings"].items()):
-        a, b = costs[(harness, aa, track)], costs[(harness, base, track)]
+        a, b = costs[harness, aa, track], costs[harness, base, track]
         ratio = "no quotient" if reading.ratio is None else f"{reading.ratio:.3f}"
         inside = "inside" if reading.verdict == wv_score.TIES else "OUTSIDE"
         body.append([track, cpao_cell(b), cpao_cell(a), ratio, inside])
@@ -180,14 +182,14 @@ def aa_table(
     ), bool(control["holds"])
 
 
-def _skill_label(runs: list[dict[str, Any]]) -> str:
+def _skill_label(runs: list[Doc]) -> str:
     counts = Counter(tuple(r.get("started_skills") or ["none"]) for r in runs)
     return "; ".join(f"{'+'.join(names)} x{count}" for names, count in counts.most_common())
 
 
-def task_table(rows: list[dict[str, Any]], harness: str, arms: list[str]) -> str:
+def task_table(rows: list[Doc], harness: str, arms: list[str]) -> str:
     """One row per task: each arm's result over its repetitions."""
-    slots: dict[tuple[str, str], dict[str, list[dict[str, Any]]]] = {}
+    slots: dict[tuple[str, str], dict[str, list[Doc]]] = {}
     for row in wv_score.scored_runs(rows):
         if row["harness"] == harness and row["arm"] in arms:
             slots.setdefault((row["track"], row["fixture"]), {}).setdefault(row["arm"], []).append(
@@ -221,9 +223,9 @@ def task_table(rows: list[dict[str, Any]], harness: str, arms: list[str]) -> str
     return table(header, body)
 
 
-def routing_table(rows: list[dict[str, Any]], track: str) -> str:
+def routing_table(rows: list[Doc], track: str) -> str:
     """For one track: which skills started and which references loaded, per arm."""
-    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    groups: dict[tuple[str, str], list[Doc]] = {}
     for row in wv_score.scored_runs(rows):
         if row["track"] == track:
             groups.setdefault((row["harness"], row["arm"]), []).append(row)
@@ -257,9 +259,9 @@ def routing_table(rows: list[dict[str, Any]], track: str) -> str:
     return table(header, body)
 
 
-def validity_table(rows: list[dict[str, Any]]) -> str:
+def validity_table(rows: list[Doc]) -> str:
     """Per harness and arm: attempts, void attempts, timeouts, models, judge faults."""
-    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    groups: dict[tuple[str, str], list[Doc]] = {}
     for row in rows:
         groups.setdefault((row["harness"], row["arm"]), []).append(row)
     body = []
@@ -297,7 +299,7 @@ def validity_table(rows: list[dict[str, Any]]) -> str:
     return table(header, body)
 
 
-def provider_cell(scored: list[dict[str, Any]]) -> str:
+def provider_cell(scored: list[Doc]) -> str:
     """Count the scored runs whose token count equals the provider log's count."""
     known = [r for r in scored if r.get("provider_tokens") is not None]
     if not known:
@@ -306,14 +308,14 @@ def provider_cell(scored: list[dict[str, Any]]) -> str:
     return f"{same} of {len(known)}"
 
 
-def csv_text(rows: list[dict[str, Any]]) -> str:
+def csv_text(rows: list[Doc]) -> str:
     """One CSV line per attempt, void attempts included."""
     out = io.StringIO()
     writer = csv.DictWriter(out, fieldnames=CSV_FIELDS, lineterminator="\n")
     writer.writeheader()
     for row in sorted(
         rows,
-        key=lambda r: (r["harness"], r["track"], r["fixture"], r["rep"], r["arm"], r["attempt"]),
+        key=operator.itemgetter("harness", "track", "fixture", "rep", "arm", "attempt"),
     ):
         writer.writerow(
             {
@@ -333,7 +335,7 @@ def csv_text(rows: list[dict[str, Any]]) -> str:
     return out.getvalue()
 
 
-def render(rows: list[dict[str, Any]], cfg: dict[str, Any], notes: dict[str, str]) -> str:
+def render(rows: list[Doc], cfg: Doc, notes: dict[str, str]) -> str:
     """Return the full report text."""
     band = wv_score.Band(float(cfg["band"]["lo"]), float(cfg["band"]["hi"]))
     harnesses = {name: list(h["arms"]) for name, h in cfg["harnesses"].items()}

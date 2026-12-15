@@ -1,33 +1,21 @@
-"""Shared helpers for the wv_score tests: the module under test and two row builders."""
+"""Shared helpers for the wv_score tests: two row builders."""
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
-from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING
+
+from evals.workflow_value import wv_score as ws
+
+if TYPE_CHECKING:
+    from evals.workflow_value.wv_types import Doc, Json
 
 REPO = Path(__file__).resolve().parents[2]
-EVAL_DIR = REPO / "evals" / "workflow-value"
+EVAL_DIR = REPO / "evals" / "workflow_value"
 
 
-def _load(name: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(
-        f"workflow_value_score_{name}", EVAL_DIR / f"{name}.py"
-    )
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module  # dataclasses look the module up by name
-    spec.loader.exec_module(module)
-    return module
-
-
-ws = _load("wv_score")
-
-
-def row(**overrides: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {
+def row(**overrides: Json) -> Doc:
+    base: Doc = {
         "harness": "claude",
         "arm": "base",
         "fixture": "f1",
@@ -46,7 +34,7 @@ def row(**overrides: Any) -> dict[str, Any]:
     return base
 
 
-def tc(accepted: int, low: int, high: int | None = None, missing: int = 0) -> Any:
+def tc(accepted: int, low: int, high: int | None = None, missing: int = 0) -> ws.TrackCost:
     return ws.TrackCost(
         runs=max(accepted, 1) + missing,
         accepted=accepted,

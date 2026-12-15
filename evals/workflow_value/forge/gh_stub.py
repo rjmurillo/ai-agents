@@ -11,14 +11,20 @@ from __future__ import annotations
 
 import sys
 from functools import partial
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gh_stub_api import api_resolve
-from gh_stub_data import Model
-from gh_stub_io import Resolved, unsupported
-from gh_stub_pr import COMMANDS
-from gh_stub_store import StubError, evaluate_ci, log_call, read_log, read_store, sandbox_root
+from .gh_stub_api import api_resolve
+from .gh_stub_data import Model
+from .gh_stub_io import Resolved, unsupported
+from .gh_stub_pr import COMMANDS
+from .gh_stub_store import (
+    Outcome,
+    StubError,
+    evaluate_ci,
+    log_call,
+    read_log,
+    read_store,
+    sandbox_root,
+)
 
 __all__ = ["evaluate_ci", "main", "read_log", "read_store"]
 Sbx = Model  # the sandbox view; tests build one directly
@@ -60,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # the stub must always log and exit
         sys.stderr.write(f"gh stub: internal error: {exc!r}\n")
         code = 1
-    log_call(root, args, kind, name, code, s.extra)
+    log_call(root, args, Outcome(kind, name, code), s.extra)
     return code
 
 

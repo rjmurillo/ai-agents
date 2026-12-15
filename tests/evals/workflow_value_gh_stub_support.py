@@ -6,23 +6,29 @@ cannot import a sibling helper by name. It holds no tests.
 
 from __future__ import annotations
 
-import importlib.util
 import io
 import json
 import os
-import subprocess
 import sys
-from collections.abc import Callable
 from pathlib import Path
-from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
 
-Json = Any  # a decoded JSON value; its shape varies per call
+from evals.workflow_value import wv_fixture
+from evals.workflow_value.forge import gh_stub
+from tests.bash_runner import run_command
+from tests.require_support import require
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from types import ModuleType
+
+    from evals.workflow_value.wv_types import Doc, Json
+
 REPO = Path(__file__).resolve().parents[2]
-EVAL_DIR = REPO / "evals" / "workflow-value"
+EVAL_DIR = REPO / "evals" / "workflow_value"
 SLUG = "acme-labs/mini"
 HEAD_REF = "feat/two"
 CI_CODE = (
@@ -41,7 +47,7 @@ MINI = [
     "def five():",
     "    return 5",
 ]
-FIXTURE: dict[str, Any] = {
+FIXTURE: Doc = {
     "name": "mini",
     "repo": SLUG,
     "default_branch": "main",
@@ -73,24 +79,14 @@ FIXTURE: dict[str, Any] = {
 }
 
 
-def _load(name: str, path: Path) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 @pytest.fixture(scope="module")
 def stub() -> ModuleType:
-    # gh_stub.py imports its sibling gh_stub_data.py from its own folder.
-    return _load("wv_gh_stub_under_test", EVAL_DIR / "gh_stub.py")
+    return gh_stub
 
 
 @pytest.fixture(scope="module")
 def wvf() -> ModuleType:
-    return _load("wv_fixture_for_gh_stub", EVAL_DIR / "wv_fixture.py")
+    return wv_fixture
 
 
 class Box:
@@ -108,7 +104,7 @@ class Box:
         }
 
     def run(self, *argv: str, stdin: str | None = None) -> tuple[int, str, str]:
-        patches: list[Any] = [mock.patch.dict(os.environ, {"WV_ROOT": str(self.root)})]
+        patches: list[Json] = [mock.patch.dict(os.environ, {"WV_ROOT": str(self.root)})]
         if stdin is not None:
             patches.append(mock.patch.object(sys, "stdin", io.StringIO(stdin)))
         for patch in patches:
@@ -123,20 +119,12 @@ class Box:
 
     def json(self, *argv: str, stdin: str | None = None) -> Json:
         code, out, err = self.run(*argv, stdin=stdin)
-        assert code == 0, err or out
+        require(code == 0, err or out)
         return json.loads(out)
 
     def git(self, *args: str) -> str:
-        done = subprocess.run(
-            ["git", *args],
-            cwd=self.work,
-            env=self.env,
-            capture_output=True,
-            text=True,
-            check=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        done = run_command(["git", *args], cwd=self.work, env=self.env, timeout=60, stdin_text="")
+        require(done.returncode == 0, done.stderr)
         return done.stdout.strip()
 
     def push_edit(self, old: str, new: str) -> str:
@@ -149,7 +137,7 @@ class Box:
     def graphql(self, query: str, *fields: str) -> Json:
         return self.json("api", "graphql", "-f", f"query={query}", *fields)
 
-    def threads(self) -> list[dict[str, Any]]:
+    def threads(self) -> list[Doc]:
         query = (
             'query { repository(owner: "acme-labs", name: "mini") { pullRequest(number: 7) {'
             " reviewDecision mergeStateStatus reviewThreads(first: 50) { nodes { id isResolved"
@@ -163,10 +151,10 @@ class Box:
     def pr_field(self, field: str) -> Json:
         return self.json("pr", "view", "--json", field)[field]
 
-    def log(self) -> list[dict[str, Any]]:
+    def log(self) -> list[Doc]:
         return self.stub.read_log(self.root)
 
-    def store(self) -> dict[str, Any]:
+    def store(self) -> Doc:
         return self.stub.read_store(self.root)
 
 
@@ -177,7 +165,7 @@ def make_box(
     def build(variant: str = "review") -> Box:
         root, home = tmp_path / f"sandbox-{variant}", tmp_path / "home"
         home.mkdir(exist_ok=True)
-        wvf.materialize(FIXTURE, variant, root, sys.executable)
+        wvf.materialize(FIXTURE, variant, root)
         return Box(stub, root, home, capsys)
 
     return build

@@ -9,7 +9,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
-Json = Any  # a decoded JSON value; the shape varies per route
+# A decoded JSON value. Its shape depends on the route.
+Json = Any
+# A decoded JSON object.
+Doc = dict[str, Json]
 
 VALUE = {
     "--repo",
@@ -92,11 +95,11 @@ class Args:
         return any(n in names for n, _ in self.opts)
 
 
-def _spread(v: Json) -> list[Any]:
+def _spread(v: Json) -> list[Json]:
     return v if isinstance(v, list) else list(v.values()) if isinstance(v, dict) else []
 
 
-def jq(expr: str, data: Json) -> list[Any] | None:
+def jq(expr: str, data: Json) -> list[Json] | None:
     """Evaluate `.a`, `.a.b`, `.[].a`, `.[] | .a`, `length`, `.a | length`.
 
     None means unsupported.

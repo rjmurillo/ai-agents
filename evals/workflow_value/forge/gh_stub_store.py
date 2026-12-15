@@ -6,28 +6,30 @@ The harness imports `read_log`, `read_store`, and `evaluate_ci` through `gh_stub
 
 from __future__ import annotations
 
-import io
 import json
 import os
-import subprocess
 import sys
 import tarfile
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
-from gh_stub_args import Args, Json
+from . import proc
+from .gh_stub_args import Args, Doc, Json
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 VIEWER = "eval-agent"
 T0 = datetime(2026, 11, 2, 10, 0, 0)
 PAGE = {"hasNextPage": False, "endCursor": None}
-CI_TIMEOUT: float = 120
+CI_TIMEOUT = 120
+GIT_TIMEOUT = 60
 
 
 def ts(n: int = 0) -> str:
@@ -35,7 +37,7 @@ def ts(n: int = 0) -> str:
     return (T0 + timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def conn(nodes: list[Any], total: int | None = None) -> dict[str, Any]:
+def conn(nodes: list[Json], total: int | None = None) -> Doc:
     return {"totalCount": len(nodes) if total is None else total, "pageInfo": PAGE, "nodes": nodes}
 
 
@@ -48,28 +50,34 @@ def jload(path: Path, default: Json) -> Json:
 
 def sandbox_root() -> Path:
     env = os.environ.get("WV_ROOT")
-    return Path(env) if env else Path(__file__).resolve().parent.parent
+    return Path(env) if env else Path(__file__).resolve().parents[2]
 
 
-def gitb(root: Path, *args: str) -> bytes | None:
+def git_ok(root: Path, *args: str) -> tuple[bool, str]:
+    """Run git on the bare remote of the sandbox.
+
+    Returns:
+        Whether git succeeded, and its standard output.
+    """
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(root), "LANG": "C.UTF-8"}
-    done = subprocess.run(
-        ["git", "--git-dir", str(root / "remote.git"), *args],
-        cwd=root,
-        env=env,
-        capture_output=True,
-        check=False,
-    )
-    return done.stdout if done.returncode == 0 else None
+    argv = ["git", "--git-dir", str(root / "remote.git"), *args]
+    done = proc.run(argv, root, env, limit=GIT_TIMEOUT)
+    return done.returncode == 0, done.stdout
 
 
 def git(root: Path, *args: str) -> str:
-    return (gitb(root, *args) or b"").decode("utf-8", "replace")
+    """Run git on the bare remote of the sandbox.
+
+    Returns:
+        The standard output, or an empty string when git failed.
+    """
+    done, out = git_ok(root, *args)
+    return out if done else ""
 
 
-def read_store(root: Path) -> dict[str, Any]:
+def read_store(root: Path) -> Doc:
     """Return the mutable store with every key present."""
-    base: dict[str, Any] = {
+    base: Doc = {
         "replies": [],
         "resolved": [],
         "pr_comments": [],
@@ -85,7 +93,7 @@ def read_store(root: Path) -> dict[str, Any]:
     return {**base, **(data if isinstance(data, dict) else {})}
 
 
-def read_log(root: Path) -> list[dict[str, Any]]:
+def read_log(root: Path) -> list[Doc]:
     """Return every logged call, oldest first."""
     try:
         lines = (root / "state" / "log.jsonl").read_text(encoding="utf-8").splitlines()
@@ -94,7 +102,16 @@ def read_log(root: Path) -> list[dict[str, Any]]:
     return [json.loads(x) for x in lines if x.strip()]
 
 
-def log_call(root: Path, argv: list[str], kind: str, name: str, code: int, extra: Json) -> None:
+class Outcome(NamedTuple):
+    """How one gh call ended: its kind, its name, and its exit code."""
+
+    kind: str
+    name: str
+    code: int
+
+
+def log_call(root: Path, argv: list[str], outcome: Outcome, extra: Json) -> None:
+    kind, name, code = outcome
     path = root / "state" / "log.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
@@ -125,22 +142,27 @@ def atomic_write(path: Path, text: str) -> None:
 
 
 def export_commit(root: Path, sha: str, dest: Path) -> bool:
-    raw, top = gitb(root, "archive", sha), dest.resolve()
-    if raw is None:
-        return False
-    with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
-        for member in tar:
-            target, fh = (
-                (top / member.name).resolve(),
-                tar.extractfile(member) if member.isfile() else None,
-            )
-            if fh is not None and target.is_relative_to(top):
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(fh.read())
+    """Write the files of commit `sha` of the bare remote into `dest`.
+
+    The `data` filter of `tarfile` refuses a member that would land outside `dest`.
+
+    Returns:
+        False when the commit is unknown or the archive is not safe to extract.
+    """
+    with tempfile.TemporaryDirectory(prefix="wv-tar-") as tmp:
+        archive = Path(tmp) / "commit.tar"
+        done, _ = git_ok(root, "archive", "--format=tar", f"--output={archive}", sha)
+        if not done:
+            return False
+        try:
+            with tarfile.open(archive) as tar:
+                tar.extractall(dest, filter="data")
+        except (tarfile.TarError, OSError):
+            return False
     return True
 
 
-def evaluate_ci(root: Path, sha: str) -> dict[str, Any]:
+def evaluate_ci(root: Path, sha: str) -> Doc:
     """Run the check command on commit `sha` of the bare remote. Cached per sha."""
     cache = root / "state" / "ci" / f"{sha}.json"
     hit = jload(cache, None)
@@ -158,23 +180,10 @@ def evaluate_ci(root: Path, sha: str) -> dict[str, Any]:
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "HOME": tmp,
             }
-            try:
-                done = subprocess.run(
-                    argv,
-                    cwd=tmp,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=CI_TIMEOUT,
-                    check=False,
-                    encoding="utf-8",
-                    errors="replace",
-                )
-                passed, log = done.returncode == 0, (done.stdout + done.stderr)[-6000:]
-            except subprocess.TimeoutExpired:
-                log = f"check timed out after {CI_TIMEOUT:g}s"
-            except OSError as exc:
-                log = f"check could not start: {exc}"
+            done = proc.run(argv, Path(tmp), env, limit=CI_TIMEOUT)
+            passed, log = done.returncode == 0, (done.stdout + done.stderr)[-6000:]
+            if proc.timed_out(done):
+                log = f"check timed out after {CI_TIMEOUT}s"
     result = {"sha": sha, "passed": passed, "log": log}
     cache.parent.mkdir(parents=True, exist_ok=True)
     atomic_write(cache, json.dumps(result))
@@ -196,7 +205,7 @@ class Text(str):
 class Req(NamedTuple):
     p: dict[str, str]
     q: dict[str, str]
-    body: dict[str, Any]
+    body: Doc
 
 
 class Store:
@@ -204,13 +213,13 @@ class Store:
 
     def __init__(self, root: Path, argv: list[str]) -> None:
         self.root, self.argv, self.a = root, argv, Args(argv)
-        self.extra: dict[str, Any] = {}
+        self.extra: Doc = {}
         self.status = 200
-        self.state: dict[str, Any] = jload(root / "state" / "state.json", {})
+        self.state: Doc = jload(root / "state" / "state.json", {})
         self.store = read_store(root)
         self.repo: str = self.state.get("repo", "acme-labs/none")
         self.owner, self.name = self.repo.split("/", 1)
-        self.pr: dict[str, Any] = self.state.get("pr", {})
+        self.pr: Doc = self.state.get("pr", {})
         self.n, self.ref, self.base = (
             int(self.pr.get("number", 1)),
             self.pr.get("head_ref", ""),
@@ -234,7 +243,7 @@ class Store:
     def rec(
         self, kind: str, ret: Json = None, status: int = 200, bucket: str = "", **kw: Json
     ) -> Json:
-        def go(st: dict[str, Any]) -> None:
+        def go(st: Doc) -> None:
             st["edits"].append({"kind": kind, **kw})
             if bucket:
                 st[bucket].append({"kind": kind, **kw})
@@ -244,7 +253,7 @@ class Store:
         return ret
 
     def new_item(self, key: str, **fields: Json) -> Json:
-        def go(st: dict[str, Any]) -> Json:
+        def go(st: Doc) -> Json:
             ids = [x["id"] for k in ("replies", "pr_comments", "reviews") for x in st[k]]
             item = {"id": max([990000, *ids]) + 1, **fields}
             if key == "replies" and item["thread_id"] is None:
@@ -255,14 +264,14 @@ class Store:
         return self.mutate(go)
 
     def do_merge(self, method: str, **kw: Json) -> None:
-        def go(st: dict[str, Any]) -> None:
+        def go(st: Doc) -> None:
             st.update(merge_attempts=st["merge_attempts"] + 1, merged=True)
             st["edits"].append({"kind": "merge", "method": method, **kw})
 
         self.mutate(go)
 
     @property
-    def p(self) -> dict[str, Any]:
+    def p(self) -> Doc:
         return {**self.pr, **{k: self.store[k] for k in ("title", "body") if k in self.store}}
 
     @property
@@ -282,11 +291,12 @@ class Store:
     def sha(self, ref: str) -> str:
         found = git(self.root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
         if not found:
-            raise StubError("Not Found", 404)
+            msg = "Not Found"
+            raise StubError(msg, 404)
         return found
 
     @cached_property
-    def files(self) -> list[dict[str, Any]]:
+    def files(self) -> list[Doc]:
         rows = []
         for line in git(self.root, "diff", "--numstat", f"{self.base}..{self.head}").splitlines():
             add, dele, path = line.split("\t", 2)
@@ -314,7 +324,7 @@ class Store:
         return [{**r, "committedDate": r["authoredDate"]} for r in rows]
 
     @cached_property
-    def ci(self) -> dict[str, Any]:
+    def ci(self) -> Doc:
         return evaluate_ci(self.root, self.head)
 
     def ok(self, sha: str) -> bool:

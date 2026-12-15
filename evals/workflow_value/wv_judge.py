@@ -16,7 +16,10 @@ from __future__ import annotations
 import difflib
 import json
 import re
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    from .wv_types import Doc
 
 SYSTEM = (
     "You grade one deliverable from a software engineering task. "
@@ -57,7 +60,7 @@ def fence(text: str) -> str:
     return MARKERS.sub(MARKER_REMOVED, text)
 
 
-def placeholders(fixture: dict[str, Any]) -> dict[str, str]:
+def placeholders(fixture: Doc) -> dict[str, str]:
     """Return the values that prompts and rubric items can name."""
     ids = {item["key"]: str(item["id"]) for item in fixture["comments"]}
     defects = fixture["defects"]
@@ -78,12 +81,12 @@ def placeholders(fixture: dict[str, Any]) -> dict[str, str]:
     }
 
 
-def task_prompt(track: dict[str, Any], fixture: dict[str, Any]) -> str:
+def task_prompt(track: Doc, fixture: Doc) -> str:
     """Return the prompt an arm receives for one task."""
     return str(track["prompt"]).format(**placeholders(fixture))
 
 
-def rubric(track: dict[str, Any], fixture: dict[str, Any]) -> list[dict[str, str]]:
+def rubric(track: Doc, fixture: Doc) -> list[dict[str, str]]:
     """Return the rubric items of one task with the ground truth filled in."""
     values = placeholders(fixture)
     return [
@@ -105,9 +108,7 @@ def unified_diff(before: dict[str, str], after: dict[str, str]) -> str:
     return "\n".join(chunks)
 
 
-def build_prompt(
-    track: dict[str, Any], fixture: dict[str, Any], deliverable: str, diff: str = ""
-) -> str:
+def build_prompt(track: Doc, fixture: Doc, deliverable: str, diff: str = "") -> str:
     """Return the user text of one judge call. It names no arm."""
     items = "\n".join(f"- {item['id']}: {item['text']}" for item in rubric(track, fixture))
     body = fence(sanitize(deliverable))[:MAX_DELIVERABLE_CHARS]
@@ -165,23 +166,32 @@ def judge_argv(model: str, effort: str) -> list[str]:
     ]  # fmt: skip
 
 
-def read_judge_output(
-    stdout: str, model: str, ids: list[str]
-) -> tuple[dict[str, bool] | None, str]:
-    """Read one judge call's JSON output. Return (items, fault text)."""
+class JudgeRead(NamedTuple):
+    """One judge reply read: the item results (None on a fault) and the fault text."""
+
+    items: dict[str, bool] | None
+    fault: str
+
+
+def read_judge_output(stdout: str, model: str, ids: list[str]) -> JudgeRead:
+    """Read one judge call's JSON output.
+
+    Returns:
+        The item results and the fault text.
+    """
     try:
         data = json.loads(stdout)
     except json.JSONDecodeError:
-        return None, "judge output is not JSON"
+        return JudgeRead(None, "judge output is not JSON")
     if not isinstance(data, dict) or data.get("is_error"):
-        return None, f"judge call failed: {str(data)[:120]}"
+        return JudgeRead(None, f"judge call failed: {str(data)[:120]}")
     served = sorted((data.get("modelUsage") or {}).keys())
     if served != [model]:
-        return None, f"judge served by {served}, not {model}"
+        return JudgeRead(None, f"judge served by {served}, not {model}")
     items = parse_reply(str(data.get("result") or ""), ids)
-    return (
-        (items, "") if items is not None else (None, "judge reply is not the required JSON object")
-    )
+    if items is None:
+        return JudgeRead(None, "judge reply is not the required JSON object")
+    return JudgeRead(items, "")
 
 
 def reply_notes(stdout: str) -> str:

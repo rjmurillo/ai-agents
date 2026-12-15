@@ -27,9 +27,9 @@ Each run gets a new sandbox folder. The sandbox holds:
 1. `work/`: a git clone with the pull request branch checked out.
 2. `remote.git/`: a bare repository that is the only remote.
 3. `state/`: the pull request, its comments, and its checks as JSON, plus a log of every forge call.
-4. `bin/`: a stand-in `gh` and a stand-in `ssh`.
+4. `bin/`: a stand-in `gh` and the `forge/` package behind it.
 
-The remote URL is `git@github.com:<owner>/<name>.git` for a fictional owner, so toolkit scripts that parse the remote find a GitHub repository. `wv_ssh.py` answers the git transport from the bare repository. `gh_stub.py` answers `gh` from `state/` and records each call as a read, a write, or an unsupported call. Check runs are not a recording: the stub computes them from the head of the bare repository, so a pushed fix turns the check green.
+The remote URL is `git@github.com:<owner>/<name>.git` for a fictional owner, so toolkit scripts that parse the remote find a GitHub repository. No `ssh` program runs: `GIT_SSH_COMMAND` holds one `sh -c` line (`wv_fixture.SSH_LINE`) that starts the git service that git asks for on the bare repository. `forge/gh_stub.py` answers `gh` from `state/` and records each call as a read, a write, or an unsupported call. Check runs are not a recording: the stub computes them from the head of the bare repository, so a pushed fix turns the check green.
 
 The run environment has a new `HOME`, no system git config, no forge token, and a `PATH` that puts `bin/` first.
 
@@ -125,10 +125,11 @@ One commit freezes the task set, the rubric, the judge prompt and model, the sto
 | `tasks.json` | Tracks, prompts, checks, rubrics, fixture lists |
 | `fixtures/<name>/` | One packed fixture each, in two shards: `fixture.json` and `files.json` |
 | `wv_fixture.py` | Loads, validates, and materializes a fixture as a sandbox |
-| `wv_ssh.py` | The stand-in `ssh` transport for `git push` and `git fetch` |
-| `gh_stub.py` | The entry point of the stand-in forge |
-| `gh_stub_args.py`, `gh_stub_io.py`, `gh_stub_store.py` | Argument parser, output, and the state file of the stand-in forge |
-| `gh_stub_pr.py`, `gh_stub_api.py`, `gh_stub_graphql.py`, `gh_stub_data.py` | The `gh pr` commands, the REST routes, the GraphQL queries, and the response shapes |
+| `forge/gh_stub.py` | The entry point of the stand-in forge. The `forge/` package is copied into each sandbox |
+| `forge/gh_stub_args.py`, `forge/gh_stub_io.py`, `forge/gh_stub_store.py` | Argument parser, output, and the state file of the stand-in forge |
+| `forge/gh_stub_pr.py`, `forge/gh_stub_api.py`, `forge/gh_stub_graphql.py`, `forge/gh_stub_data.py` | The `gh pr` commands, the REST routes, the GraphQL queries, and the response shapes |
+| `forge/proc.py` | The one place that starts a process. It runs each command under coreutils `timeout` through the repository's shared runner `tests/bash_runner.py` |
+| `wv_types.py` | Type names for decoded JSON |
 | `wv_arms.py` | Builds the arm assets and the launch command for each arm |
 | `wv_run.py` | Runs slots, applies the void rule, writes one record per attempt |
 | `wv_capture.py` | Parses the event streams |
@@ -144,22 +145,22 @@ One commit freezes the task set, the rubric, the judge prompt and model, the sto
 The runner needs `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` for a provider that serves the registered models.
 
 ```bash
-uv run --frozen python evals/workflow-value/wv_fixture.py validate
-uv run --frozen python evals/workflow-value/wv_run.py run --out <runs> --dry-run
-uv run --frozen python evals/workflow-value/wv_run.py run --out <runs>
-uv run --frozen python evals/workflow-value/wv_pipeline.py confirm-models --runs <runs> --served <served.json>
-uv run --frozen python evals/workflow-value/wv_pipeline.py judge --runs <runs>
-uv run --frozen python evals/workflow-value/wv_pipeline.py rows --runs <runs> --out <report>/runs.jsonl
-uv run --frozen python evals/workflow-value/wv_report.py --rows <report>/runs.jsonl --out <report>/report.md --csv <report>/tasks.csv
-uv run --frozen python evals/workflow-value/wv_probes.py overhead --out <probes>
-uv run --frozen python evals/workflow-value/wv_probes.py chain --out <probes>
+uv run --frozen python -m evals.workflow_value.wv_fixture validate
+uv run --frozen python -m evals.workflow_value.wv_run run --out <runs> --dry-run
+uv run --frozen python -m evals.workflow_value.wv_run run --out <runs>
+uv run --frozen python -m evals.workflow_value.wv_pipeline confirm-models --runs <runs> --served <served.json>
+uv run --frozen python -m evals.workflow_value.wv_pipeline judge --runs <runs>
+uv run --frozen python -m evals.workflow_value.wv_pipeline rows --runs <runs> --out <report>/runs.jsonl
+uv run --frozen python -m evals.workflow_value.wv_report --rows <report>/runs.jsonl --out <report>/report.md --csv <report>/tasks.csv
+uv run --frozen python -m evals.workflow_value.wv_probes overhead --out <probes>
+uv run --frozen python -m evals.workflow_value.wv_probes chain --out <probes>
 ```
 
 Before the freeze:
 
 ```bash
-uv run --frozen python evals/workflow-value/wv_pipeline.py calibrate --runs <calibration>
-uv run --frozen python evals/workflow-value/wv_pipeline.py spread --rows <pilot>/runs.jsonl --size <runs per arm per track>
+uv run --frozen python -m evals.workflow_value.wv_pipeline calibrate --runs <calibration>
+uv run --frozen python -m evals.workflow_value.wv_pipeline spread --rows <pilot>/runs.jsonl --size <runs per arm per track>
 ```
 
 `<served.json>` maps each session id to `{"models": [...], "tokens": N}` from the provider log. The log can lag a run by about a minute, so export it after the last run ends. A rerun of `wv_run.py run` with the same `--out` skips every slot whose last attempt is clean.

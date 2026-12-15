@@ -26,11 +26,11 @@ Subcommands, each over one run folder written by `wv_run.py`:
 
 Usage:
 
-    uv run --frozen python evals/workflow-value/wv_pipeline.py confirm-models --runs <dir> --served <file>
-    uv run --frozen python evals/workflow-value/wv_pipeline.py judge --runs <dir> [--workers 4]
-    uv run --frozen python evals/workflow-value/wv_pipeline.py rows --runs <dir> --out <runs.jsonl>
-    uv run --frozen python evals/workflow-value/wv_pipeline.py calibrate --runs <dir>
-    uv run --frozen python evals/workflow-value/wv_pipeline.py spread --rows <runs.jsonl> --size 15
+    uv run --frozen python evals/workflow_value/wv_pipeline.py confirm-models --runs <dir> --served <file>
+    uv run --frozen python evals/workflow_value/wv_pipeline.py judge --runs <dir> [--workers 4]
+    uv run --frozen python evals/workflow_value/wv_pipeline.py rows --runs <dir> --out <runs.jsonl>
+    uv run --frozen python evals/workflow_value/wv_pipeline.py calibrate --runs <dir>
+    uv run --frozen python evals/workflow_value/wv_pipeline.py spread --rows <runs.jsonl> --size 15
 
 Exit codes: 0 ok, 1 a judge call still has a fault or a run became void,
 2 bad arguments or missing provider settings.
@@ -41,26 +41,25 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple
+
+from . import wv_arms, wv_fixture, wv_judge, wv_score
+from .forge import proc
+from .wv_types import HarnessError
+
+if TYPE_CHECKING:
+    from .wv_types import Doc
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
-import wv_arms  # noqa: E402
-import wv_fixture  # noqa: E402
-import wv_judge  # noqa: E402
-import wv_score  # noqa: E402
 
 JUDGE_TIMEOUT = 300
 
 
-def load_records(runs: Path) -> list[tuple[Path, dict[str, Any]]]:
+def load_records(runs: Path) -> list[tuple[Path, Doc]]:
     """Return (folder, record) for every attempt under `runs`, by folder name."""
     found = []
     for path in sorted(runs.glob("*/record.json")):
@@ -78,7 +77,7 @@ def _served(entry: object) -> tuple[list[str], int | None]:
     return (list(entry), None) if isinstance(entry, list) else ([], None)
 
 
-def confirm_models(runs: Path, served: dict[str, Any]) -> list[str]:
+def confirm_models(runs: Path, served: Doc) -> list[str]:
     """Join attempts to the provider log by session id. Return the run ids that became void.
 
     A Codex attempt is void when the log shows another model or has no row for
@@ -126,15 +125,13 @@ def judge_env(home: Path) -> dict[str, str]:
     }
 
 
-def judge_one(
-    folder: Path, record: dict[str, Any], tasks: dict[str, Any], cfg: dict[str, Any]
-) -> dict[str, Any]:
+def judge_one(folder: Path, record: Doc, tasks: Doc, cfg: Doc) -> Doc:
     """Judge one attempt and write `judge.json`. Returns what it wrote."""
     track = tasks["tracks"][record["track"]]
     fixture = wv_fixture.load(record["fixture"])
     ids = [item["id"] for item in track["rubric"]]
     deliverable = record["observation"].get("deliverable") or ""
-    result: dict[str, Any] = {"items": None, "fault": "no deliverable", "attempts": 0, "notes": ""}
+    result: Doc = {"items": None, "fault": "no deliverable", "attempts": 0, "notes": ""}
     if deliverable.strip():
         diff = wv_judge.unified_diff(
             wv_fixture.tree(fixture, "plan"), wv_fixture.tree(fixture, "review")
@@ -143,15 +140,12 @@ def judge_one(
         argv = wv_judge.judge_argv(cfg["judge"]["model"], cfg["judge"]["effort"])
         for attempt in range(1, int(cfg["judge"]["max_attempts"]) + 1):
             with tempfile.TemporaryDirectory(prefix="wv-judge-") as tmp:
-                try:
-                    done = subprocess.run(
-                        argv, input=prompt, env=judge_env(Path(tmp)), cwd=tmp,
-                        capture_output=True, text=True, timeout=JUDGE_TIMEOUT, check=False, encoding="utf-8", errors="replace")  # fmt: skip
-                    items, fault = wv_judge.read_judge_output(
-                        done.stdout, cfg["judge"]["model"], ids
-                    )
-                    notes = wv_judge.reply_notes(done.stdout)
-                except subprocess.TimeoutExpired:
+                done = proc.run(
+                    argv, Path(tmp), judge_env(Path(tmp)), limit=JUDGE_TIMEOUT, stdin_text=prompt
+                )
+                items, fault = wv_judge.read_judge_output(done.stdout, cfg["judge"]["model"], ids)
+                notes = wv_judge.reply_notes(done.stdout)
+                if proc.timed_out(done):
                     items, fault, notes = None, "judge call timed out", ""
             result = {"items": items, "fault": fault, "attempts": attempt, "notes": notes}
             if items is not None:
@@ -160,7 +154,7 @@ def judge_one(
     return result
 
 
-def run_judge(runs: Path, tasks: dict[str, Any], cfg: dict[str, Any], workers: int) -> int:
+def run_judge(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> int:
     """Judge every attempt that needs it. Return the count of remaining faults."""
     todo = [
         (folder, record)
@@ -174,7 +168,7 @@ def run_judge(runs: Path, tasks: dict[str, Any], cfg: dict[str, Any], workers: i
     return faults
 
 
-def build_row(folder: Path, record: dict[str, Any], tasks: dict[str, Any]) -> dict[str, Any]:
+def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
     """Return the compact scored row of one attempt."""
     track = tasks["tracks"][record["track"]]
     ids = [item["id"] for item in track["rubric"]]
@@ -225,7 +219,7 @@ def build_row(folder: Path, record: dict[str, Any], tasks: dict[str, Any]) -> di
     }
 
 
-def write_rows(runs: Path, tasks: dict[str, Any], out: Path) -> int:
+def write_rows(runs: Path, tasks: Doc, out: Path) -> int:
     rows = [
         build_row(folder, record, tasks)
         for folder, record in load_records(runs)
@@ -239,7 +233,7 @@ def write_rows(runs: Path, tasks: dict[str, Any], out: Path) -> int:
     return len(rows)
 
 
-def calibration_cases(tasks: dict[str, Any], fixtures: list[str]) -> list[dict[str, Any]]:
+def calibration_cases(tasks: Doc, fixtures: list[str]) -> list[Doc]:
     """Return one record per (fixture, track, kind) for the rubric calibration.
 
     Kind `ref` holds the fixture's own reference deliverable. Kind `swap`
@@ -268,12 +262,12 @@ def calibration_cases(tasks: dict[str, Any], fixtures: list[str]) -> list[dict[s
     return cases
 
 
-def calibrate(runs: Path, tasks: dict[str, Any], cfg: dict[str, Any], workers: int) -> list[str]:
+def calibrate(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> list[str]:
     """Judge the calibration cases. Return the cases the rubric read wrongly."""
     fixtures = [*tasks["pilot_fixtures"], *tasks["scored_fixtures"]]
     cases = calibration_cases(tasks, fixtures)
 
-    def one(case: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    def one(case: Doc) -> tuple[Doc, Doc]:
         folder = runs / case["run_id"]
         folder.mkdir(parents=True, exist_ok=True)
         done = folder / "judge.json"
@@ -300,20 +294,31 @@ def calibrate(runs: Path, tasks: dict[str, Any], cfg: dict[str, Any], workers: i
 SPREAD_QUANTILES = (0.0025, 0.025, 0.5, 0.975, 0.9975)
 
 
+class Resample(NamedTuple):
+    """How to resample: runs per group, number of draws, and the random seed."""
+
+    size: int
+    draws: int
+    seed: int
+
+
 def spread_report(
-    rows: list[dict[str, Any]],
+    rows: list[Doc],
     arm: str,
-    size: int,
-    draws: int,
-    seed: int,
+    sample: Resample,
     bands: list[tuple[float, float]] | None = None,
-) -> dict[str, Any]:
-    """Return the same-arm ratio quantiles, and the A/A pass share for each band."""
-    report: dict[str, Any] = {}
+) -> Doc:
+    """Return the same-arm ratio quantiles, and the A/A pass share for each band.
+
+    Returns:
+        Harness to cells of quantiles and band results.
+    """
+    size, draws, seed = sample
+    report: Doc = {}
     scored = [r for r in wv_score.scored_runs(rows) if r["arm"] == arm and not r.get("void")]
     for harness in sorted({r["harness"] for r in scored}):
         pool = [r for r in scored if r["harness"] == harness]
-        cells: dict[str, Any] = wv_score.aa_spread(pool, size, draws, seed)
+        cells: Doc = wv_score.aa_spread(pool, size, draws, seed)
         for cell in cells.values():
             ratios = cell.pop("ratios")
             cell["quantiles"] = {str(q): wv_score.quantile(ratios, q) for q in SPREAD_QUANTILES}
@@ -355,7 +360,8 @@ def main(argv: list[str] | None = None) -> int:
         lines = args.rows.read_text(encoding="utf-8").splitlines()
         rows = [json.loads(line) for line in lines if line.strip()]
         bands = [(lo, hi) for lo, hi in args.band or []]
-        report = spread_report(rows, args.arm, args.size, args.draws, args.seed, bands)
+        sample = Resample(args.size, args.draws, args.seed)
+        report = spread_report(rows, args.arm, sample, bands)
         print(json.dumps(report, indent=1, sort_keys=True))
         return 0
     tasks = json.loads((HERE / "tasks.json").read_text(encoding="utf-8"))
@@ -365,10 +371,10 @@ def main(argv: list[str] | None = None) -> int:
         changed = confirm_models(args.runs, served)
         print(f"{len(changed)} attempts became void")
         return 1 if changed else 0
-    if args.cmd in ("judge", "calibrate"):
+    if args.cmd in {"judge", "calibrate"}:
         try:
             wv_arms.provider()
-        except wv_arms.ArmError as exc:
+        except HarnessError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
     if args.cmd == "judge":

@@ -29,10 +29,12 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
 import sys
-from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
+
+from .forge import proc
+from .wv_types import HarnessError
 
 HARNESS_ARMS: dict[str, tuple[str, ...]] = {
     "claude": ("base", "toolkit", "lean", "aa"),
@@ -45,12 +47,7 @@ SETUP_TIMEOUT = 180
 PASS_THROUGH = ("LANG", "LC_ALL", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR", "UV_CACHE_DIR")
 
 
-class ArmError(RuntimeError):
-    """An arm could not be prepared."""
-
-
-@dataclass(frozen=True)
-class Assets:
+class Assets(NamedTuple):
     """Shared, read-only inputs built once per arm commit."""
 
     commit: str
@@ -62,11 +59,15 @@ class Assets:
 
     @property
     def claude_plugin(self) -> Path:
+        """Return the Claude Code plugin folder of the export.
+
+        Returns:
+            The `src/claude` folder under `export`.
+        """
         return self.export / "src" / "claude"
 
 
-@dataclass(frozen=True)
-class Launch:
+class Launch(NamedTuple):
     """What to execute for one run."""
 
     argv: list[str]
@@ -75,27 +76,38 @@ class Launch:
     plugin_root: str | None
 
 
+class RunSpec(NamedTuple):
+    """The values that pick one run of one arm: arm, model, effort, prompt, ssh command."""
+
+    arm: str
+    model: str
+    effort: str
+    prompt: str
+    ssh: str
+
+
+class JailSpace(NamedTuple):
+    """The folders a jailed run sees: the writable one, the start folder, and the hidden home."""
+
+    writable: Path | None = None
+    chdir: Path | None = None
+    home: Path | None = None
+
+
 def _run(argv: list[str], env: dict[str, str] | None = None, cwd: Path | None = None) -> str:
-    done = subprocess.run(
-        argv,
-        env=env,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        timeout=SETUP_TIMEOUT,
-        check=False,
-        encoding="utf-8",
-        errors="replace",
-    )
+    done = proc.run(argv, cwd or Path.cwd(), env or dict(os.environ), limit=SETUP_TIMEOUT)
     if done.returncode != 0:
-        raise ArmError(
-            f"{' '.join(argv[:4])}: exit {done.returncode}: {done.stderr.strip()[-300:]}"
-        )
+        msg = f"{' '.join(argv[:4])}: exit {done.returncode}: {done.stderr.strip()[-300:]}"
+        raise HarnessError(msg)
     return done.stdout
 
 
-def build_assets(repo: Path, commit: str, cache: Path, with_lean: bool = True) -> Assets:
-    """Export the plugin trees at `commit` and build the lean copy. Idempotent."""
+def build_assets(repo: Path, commit: str, cache: Path, *, with_lean: bool = True) -> Assets:
+    """Export the plugin trees at `commit` and build the lean copy. Idempotent.
+
+    Returns:
+        The assets of the commit.
+    """
     sha = _run(["git", "rev-parse", f"{commit}^{{commit}}"], cwd=repo).strip()
     home = cache / "arms" / sha
     export = home / "export"
@@ -156,7 +168,7 @@ def write_gh_launcher(root: Path, python: str) -> None:
         f"#!{python}\n"
         "import os\nimport sys\n"
         "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))\n"
-        "import gh_stub\n"
+        "from forge import gh_stub\n"
         "sys.exit(gh_stub.main())\n",
         encoding="utf-8",
     )
@@ -190,18 +202,25 @@ def provider() -> tuple[str, str]:
     endpoint = os.environ.get("ANTHROPIC_BASE_URL", "").rstrip("/")
     key = os.environ.get("ANTHROPIC_AUTH_TOKEN", "")
     if not endpoint or not key:
-        raise ArmError("set ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN for the provider endpoint")
+        msg = "set ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN for the provider endpoint"
+        raise HarnessError(msg)
     return endpoint, key
 
 
-def claude_launch(
-    arm: str, root: Path, assets: Assets, model: str, effort: str, prompt: str, ssh: str
-) -> Launch:
-    """Build the Claude Code launch for one arm."""
+def claude_launch(spec: RunSpec, root: Path, assets: Assets) -> Launch:
+    """Build the Claude Code launch for one arm.
+
+    Returns:
+        The launch.
+
+    Raises:
+        HarnessError: When the arm is unknown or the lean build is missing.
+    """
+    arm = spec.arm
     endpoint, key = provider()
     config = root / "claude-config"
     config.mkdir(exist_ok=True)
-    env = base_env(root, assets, ssh)
+    env = base_env(root, assets, spec.ssh)
     env.update(
         {
             "CLAUDE_CONFIG_DIR": str(config),
@@ -211,7 +230,7 @@ def claude_launch(
     )
     argv = [
         "claude", "-p", "--output-format", "stream-json", "--verbose",
-        "--model", model, "--effort", effort,
+        "--model", spec.model, "--effort", spec.effort,
         "--dangerously-skip-permissions",
         "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
         "--disallowedTools", "WebFetch", "WebSearch",
@@ -221,13 +240,15 @@ def claude_launch(
         plugin = assets.claude_plugin
     elif arm == "lean":
         if assets.lean_plugin is None:
-            raise ArmError("lean arm needs the lean build")
+            msg = "lean arm needs the lean build"
+            raise HarnessError(msg)
         plugin = assets.lean_plugin
-    elif arm not in ("base", "aa"):
-        raise ArmError(f"unknown claude arm {arm}")
+    elif arm not in {"base", "aa"}:
+        msg = f"unknown claude arm {arm}"
+        raise HarnessError(msg)
     if plugin is not None:
         argv[2:2] = ["--plugin-dir", str(plugin)]
-    return Launch(argv, env, prompt, str(plugin) if plugin else None)
+    return Launch(argv, env, spec.prompt, str(plugin) if plugin else None)
 
 
 def codex_config(model: str, effort: str, endpoint: str) -> str:
@@ -245,15 +266,23 @@ def codex_config(model: str, effort: str, endpoint: str) -> str:
     )
 
 
-def codex_launch(
-    arm: str, root: Path, assets: Assets, model: str, effort: str, prompt: str, ssh: str
-) -> Launch:
-    """Build the Codex launch for one arm. The toolkit arm installs the plugin first."""
+def codex_launch(spec: RunSpec, root: Path, assets: Assets) -> Launch:
+    """Build the Codex launch for one arm. The toolkit arm installs the plugin first.
+
+    Returns:
+        The launch.
+
+    Raises:
+        HarnessError: When the arm is unknown or the plugin cache is empty.
+    """
+    arm = spec.arm
     endpoint, key = provider()
     codex_home = root / "codex-home"
     codex_home.mkdir(exist_ok=True)
-    (codex_home / "config.toml").write_text(codex_config(model, effort, endpoint), encoding="utf-8")
-    env = base_env(root, assets, ssh)
+    (codex_home / "config.toml").write_text(
+        codex_config(spec.model, spec.effort, endpoint), encoding="utf-8"
+    )
+    env = base_env(root, assets, spec.ssh)
     env.update({"CODEX_HOME": str(codex_home), PROVIDER_KEY_ENV: key})
     plugin_root: str | None = None
     if arm == "toolkit":
@@ -262,37 +291,38 @@ def codex_launch(
         cache = codex_home / "plugins" / "cache" / CODEX_MARKETPLACE / PLUGIN
         versions = sorted(p for p in cache.iterdir() if p.is_dir()) if cache.is_dir() else []
         if not versions:
-            raise ArmError(f"codex plugin cache is empty: {cache}")
+            msg = f"codex plugin cache is empty: {cache}"
+            raise HarnessError(msg)
         plugin_root = str(versions[-1])
         _run(
             [assets.python, "-I", str(versions[-1] / "install_agents.py"), "--user"],
             env=env,
             cwd=root,
         )
-    elif arm not in ("base", "aa"):
-        raise ArmError(f"unknown codex arm {arm}")
+    elif arm not in {"base", "aa"}:
+        msg = f"unknown codex arm {arm}"
+        raise HarnessError(msg)
     argv = [
         "codex", "exec", "--json", "--skip-git-repo-check",
-        "--dangerously-bypass-approvals-and-sandbox", "-m", model, "--", prompt,
+        "--dangerously-bypass-approvals-and-sandbox", "-m", spec.model, "--", spec.prompt,
     ]  # fmt: skip
     return Launch(argv, env, None, plugin_root)
 
 
-def launch(
-    harness: str,
-    arm: str,
-    root: Path,
-    assets: Assets,
-    model: str,
-    effort: str,
-    prompt: str,
-    ssh: str,
-) -> Launch:
-    """Build the launch for `arm` on `harness`."""
-    if arm not in HARNESS_ARMS.get(harness, ()):
-        raise ArmError(f"arm {arm} is not defined on {harness}")
+def launch(harness: str, spec: RunSpec, root: Path, assets: Assets) -> Launch:
+    """Build the launch for `spec.arm` on `harness`.
+
+    Returns:
+        The launch.
+
+    Raises:
+        HarnessError: When the arm is not defined on the harness.
+    """
+    if spec.arm not in HARNESS_ARMS.get(harness, ()):
+        msg = f"arm {spec.arm} is not defined on {harness}"
+        raise HarnessError(msg)
     builder = claude_launch if harness == "claude" else codex_launch
-    return builder(arm, root, assets, model, effort, prompt, ssh)
+    return builder(spec, root, assets)
 
 
 def jail_binds(assets: Assets) -> list[Path]:
@@ -320,12 +350,7 @@ JAIL_KEPT = ("/run/systemd/resolve",)
 
 
 def jail_command(
-    argv: list[str],
-    binds: list[Path],
-    writable: Path | None = None,
-    chdir: Path | None = None,
-    home: Path | None = None,
-    network: bool = True,
+    argv: list[str], binds: list[Path], space: JailSpace | None = None, *, network: bool = True
 ) -> list[str]:
     """Return `argv` wrapped in bubblewrap.
 
@@ -333,31 +358,39 @@ def jail_command(
     `JAIL_HIDDEN` are replaced by empty ones, so the sockets of host services
     (a container engine, a virtual machine manager, a debugger pipe) are out of
     reach. `binds` show again, read-only, inside the hidden home. Only
-    `writable` (and the new `/tmp`) accepts writes. The jailed process gets its
+    `space.writable` (and the new `/tmp`) accepts writes. The jailed process gets its
     own session, so it has no controlling terminal.
+
+    Returns:
+        The wrapped command line.
+
+    Raises:
+        HarnessError: When `bwrap` is not on PATH.
     """
+    space = space or JailSpace()
     bwrap = shutil.which("bwrap")
     if bwrap is None:
-        raise ArmError("bubblewrap (`bwrap`) is not on PATH; a run needs it for isolation")
+        msg = "bubblewrap (`bwrap`) is not on PATH; a run needs it for isolation"
+        raise HarnessError(msg)
     out = [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
-    for path in (str(home or Path.home()), *JAIL_HIDDEN):
+    for path in (str(space.home or Path.home()), *JAIL_HIDDEN):
         out += ["--tmpfs", path]
     for path in JAIL_KEPT:
         if Path(path).is_dir():
             out += ["--ro-bind", path, path]
     for bind in binds:
         out += ["--ro-bind", str(bind), str(bind)]
-    if writable is not None:
-        out += ["--bind", str(writable), str(writable)]
+    if space.writable is not None:
+        out += ["--bind", str(space.writable), str(space.writable)]
     out += ["--new-session", "--die-with-parent"]
     out += ["--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try"]
     if not network:
         out.append("--unshare-net")
-    out += ["--chdir", str(chdir or "/")]
+    out += ["--chdir", str(space.chdir or "/")]
     return [*out, "--", *argv]
 
 
 def jail(launch: Launch, root: Path, binds: list[Path], home: Path | None = None) -> Launch:
     """Wrap a launch so that it can write only inside `root`. It keeps the network."""
-    argv = jail_command(launch.argv, binds, writable=root, chdir=root / "work", home=home)
-    return Launch(argv, launch.env, launch.stdin, launch.plugin_root)
+    space = JailSpace(writable=root, chdir=root / "work", home=home)
+    return launch._replace(argv=jail_command(launch.argv, binds, space))

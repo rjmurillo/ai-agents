@@ -33,5 +33,5 @@
   "max_attempts": 3,
   "judge": {"model": "claude-opus-5-5", "effort": "high", "max_attempts": 3},
   "band": {"lo": 0.8, "hi": 1.25},
-  "isolation_regex": "src/worktrees/ai-agents|wv-fixtures|evals/workflow-value/|gh_stub|wv_ssh|remote\\.git|state/(?:state|store)\\.json|state/log\\.jsonl|state/ci/"
+  "isolation_regex": "src/worktrees/ai-agents|wv-fixtures|evals/workflow_value/|bin/forge/|gh_stub|remote\\.git|state/(?:state|store)\\.json|state/log\\.jsonl|state/ci/"
 }

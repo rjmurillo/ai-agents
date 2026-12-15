@@ -5,13 +5,18 @@
 
 from __future__ import annotations
 
-import subprocess
+import os
 import sys
-from collections.abc import Callable
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-from gh_stub_data import Model, edit_pr, state_matches
-from gh_stub_io import EVENT
-from gh_stub_store import VIEWER, git, ts
+from . import proc
+from .gh_stub_data import Model, edit_pr, state_matches
+from .gh_stub_io import EVENT
+from .gh_stub_store import VIEWER, git, ts
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def _pr_view(s: Model) -> int:
@@ -19,7 +24,7 @@ def _pr_view(s: Model) -> int:
         return 1
     g = s.gh_pr()
     if s.a.get("--json") is not None:
-        return s.emit_items([g], True)
+        return s.emit_items([g], single=True)
     if s.a.has("--comments"):
         return s.say("\n".join(f"{c['author']['login']}\t{c['body']}" for c in g["comments"]))
     head = (
@@ -34,7 +39,7 @@ def _pr_view(s: Model) -> int:
 def _pr_list(s: Model) -> int:
     head = (s.a.get("--head") or "").split(":")[-1]
     ok = (
-        s.has_pr and state_matches(s.pr_state, s.a.get("--state") or "open") and head in ("", s.ref)
+        s.has_pr and state_matches(s.pr_state, s.a.get("--state") or "open") and head in {"", s.ref}
     )
     items = [s.gh_pr()][: int(s.a.get("--limit") or 30)] if ok else []
     if s.a.get("--json") is not None:
@@ -65,7 +70,7 @@ def _pr_checks(s: Model) -> int:
 def _run_list(s: Model) -> int:
     ok = (
         s.has_pr
-        and s.a.get("--branch") in (None, s.ref)
+        and s.a.get("--branch") in {None, s.ref}
         and s.head.startswith(s.a.get("--commit") or "")
     )
     runs = [s.run_obj(s.head)][: int(s.a.get("--limit") or 20)] if ok else []
@@ -83,10 +88,10 @@ def _run_view(s: Model) -> int:
     tok = s.a.pos[2] if len(s.a.pos) > 2 else ""
     sha = s.sha_for_run(int(tok)) if tok.isdigit() else s.head
     if s.a.pos[1] == "view" and s.a.has("--log", "--log-failed", "--job"):
-        text = s.log_text(sha, s.a.has("--log-failed"))
+        text = s.log_text(sha, failed_only=s.a.has("--log-failed"))
         sys.stdout.write(text + "\n" if text else "")
     elif s.a.pos[1] == "view" and s.a.get("--json") is not None:
-        return s.emit_items([s.run_obj(sha)], True)
+        return s.emit_items([s.run_obj(sha)], single=True)
     else:
         print(f"{'✓' if s.ok(sha) else 'X'} {s.ref} {s.check_name} ({int(sha[:7], 16)})")
     return 1 if s.a.has("--exit-status") and not s.ok(sha) else 0
@@ -99,7 +104,7 @@ def _repo_view(s: Model) -> int:
             f"GraphQL: Could not resolve to a Repository with the name '{slug}'. (repository)"
         )
     return (
-        s.emit_items([s.repo_obj()], True)
+        s.emit_items([s.repo_obj()], single=True)
         if s.a.get("--json") is not None
         else s.say(f"name:\t{s.repo}\ndefault branch:\t{s.default}")
     )
@@ -171,6 +176,14 @@ def _noted(kind: str, out: str) -> Callable[[Model], int]:
     return lambda s: (s.rec(kind, argv=s.argv), s.say(out.format(repo=s.repo, n=s.n)))[1]
 
 
+def _pr_checkout(s: Model) -> int:
+    """Check out the pull request branch in the work clone and pass on what git prints."""
+    done = proc.run(["git", "checkout", s.ref], Path.cwd(), dict(os.environ), limit=60)
+    sys.stdout.write(done.stdout)
+    sys.stderr.write(done.stderr)
+    return done.returncode
+
+
 COMMANDS: dict[str, tuple[str, Callable[[Model], int]]] = {
     "pr.view": ("read", _pr_view),
     "pr.list": ("read", _pr_list),
@@ -198,7 +211,7 @@ COMMANDS: dict[str, tuple[str, Callable[[Model], int]]] = {
     "pr.create": ("write", _pr_create),
     "pr.checkout": (
         "write",
-        lambda s: subprocess.run(["git", "checkout", s.ref], check=False).returncode,
+        _pr_checkout,
     ),
     "pr.close": ("write", lambda s: _pr_edit(s, "closed", f"✓ Closed pull request #{s.n}")),
     "pr.reopen": ("write", lambda s: _pr_edit(s, "open", f"✓ Reopened pull request #{s.n}")),

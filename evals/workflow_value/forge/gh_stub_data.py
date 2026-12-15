@@ -6,12 +6,15 @@
 
 from __future__ import annotations
 
+import operator
 import re
-from typing import Any
+from typing import TYPE_CHECKING
 
-from gh_stub_args import Json
-from gh_stub_io import Console
-from gh_stub_store import VIEWER, StubError, conn, evaluate_ci, ts
+from .gh_stub_io import Console
+from .gh_stub_store import VIEWER, StubError, conn, evaluate_ci, ts
+
+if TYPE_CHECKING:
+    from .gh_stub_args import Doc, Json
 
 
 class Checks(Console):
@@ -20,7 +23,7 @@ class Checks(Console):
     def run_url(self, sha: str) -> str:
         return f"https://github.com/{self.repo}/actions/runs/{int(sha[:7], 16)}"
 
-    def check_run(self, sha: str | None = None) -> dict[str, Any]:
+    def check_run(self, sha: str | None = None) -> Doc:
         sha = sha or self.head
         rid, ok, link, nm = int(sha[:7], 16), self.ok(sha), self.run_url(sha), self.check_name
         return {
@@ -42,7 +45,7 @@ class Checks(Console):
             "completedAt": ts(50),
         }
 
-    def rest_check(self, sha: str) -> dict[str, Any]:
+    def rest_check(self, sha: str) -> Doc:
         row, ci = self.check_run(sha), evaluate_ci(self.root, sha)
         out = {
             "title": self.check_name,
@@ -58,7 +61,7 @@ class Checks(Console):
             "output": out,
         }
 
-    def rollup(self, sha: str) -> dict[str, Any]:
+    def rollup(self, sha: str) -> Doc:
         run = {
             "databaseId": int(sha[:7], 16),
             "runAttempt": 1,
@@ -68,7 +71,7 @@ class Checks(Console):
         node = {**self.check_run(sha), "isRequired": True, "checkSuite": {"workflowRun": run}}
         return {"state": "SUCCESS" if self.ok(sha) else "FAILURE", "contexts": conn([node])}
 
-    def job_obj(self, sha: str) -> dict[str, Any]:
+    def job_obj(self, sha: str) -> Doc:
         rid, res = int(sha[:7], 16), "success" if self.ok(sha) else "failure"
         step = {
             "name": f"Run {self.check_name}",
@@ -88,7 +91,7 @@ class Checks(Console):
             "html_url": self.run_url(sha),
         }
 
-    def run_obj(self, sha: str) -> dict[str, Any]:
+    def run_obj(self, sha: str) -> Doc:
         rid, url, res = (
             int(sha[:7], 16),
             self.run_url(sha),
@@ -120,9 +123,10 @@ class Checks(Console):
         for sha in [self.head, *(p.stem for p in (self.root / "state" / "ci").glob("*.json"))]:
             if sha and int(sha[:7], 16) == rid:
                 return sha
-        raise StubError("Not Found", 404)
+        msg = "Not Found"
+        raise StubError(msg, 404)
 
-    def log_text(self, sha: str, failed_only: bool = False) -> str:
+    def log_text(self, sha: str, *, failed_only: bool = False) -> str:
         ci = evaluate_ci(self.root, sha)
         pre = f"{self.check_name}\tRun {self.check_name}\t"
         return (
@@ -137,14 +141,14 @@ class Threads(Checks):
 
     def add_reply(
         self, tid: str | None, body: str, to: int | None, path: Json = None, line: Json = None
-    ) -> dict[str, Any]:
+    ) -> Doc:
         item = self.new_item(
             "replies", thread_id=tid, in_reply_to=to, body=body, author=VIEWER, path=path, line=line
         )
         return next(c for t in self.threads() for c in t["comments"] if c["id"] == item["id"])
 
-    def threads(self) -> list[dict[str, Any]]:
-        out: dict[str, dict[str, Any]] = {}
+    def threads(self) -> list[Doc]:
+        out: dict[str, Doc] = {}
         for i, c in enumerate(self.state.get("comments", [])):
             out[f"PRRT_{c['id']}"] = {
                 "id": f"PRRT_{c['id']}",
@@ -173,25 +177,29 @@ class Threads(Checks):
             )
         return [{**t, "resolved": t["id"] in self.store["resolved"]} for t in out.values()]
 
-    def thread_by_id(self, tid: Json) -> dict[str, Any]:
+    def thread_by_id(self, tid: Json) -> Doc:
         found = [t for t in self.threads() if t["id"] == tid]
         if not found:
-            raise StubError(f"Could not resolve to a node with the global id of '{tid}'")
+            msg = f"Could not resolve to a node with the global id of '{tid}'"
+            raise StubError(msg)
         return found[0]
 
-    def thread_of(self, cid: int) -> dict[str, Any]:
+    def thread_of(self, cid: int) -> Doc:
         for t in self.threads():
             if any(c["id"] == cid for c in t["comments"]):
                 return t
-        raise StubError("Not Found", 404)
+        msg = "Not Found"
+        raise StubError(msg, 404)
 
-    def one_comment(self, cid: int) -> dict[str, Any]:
+    def one_comment(self, cid: int) -> Doc:
         return next(c for c in self.thread_of(cid)["comments"] if c["id"] == cid)
 
-    def all_comments(self) -> list[dict[str, Any]]:
-        return sorted((c for t in self.threads() for c in t["comments"]), key=lambda c: c["seq"])
+    def all_comments(self) -> list[Doc]:
+        return sorted(
+            (c for t in self.threads() for c in t["comments"]), key=operator.itemgetter("seq")
+        )
 
-    def rest_comment(self, c: dict[str, Any]) -> dict[str, Any]:
+    def rest_comment(self, c: Doc) -> Doc:
         cid, when, api = c["id"], ts(c["seq"]), f"https://api.github.com/repos/{self.repo}"
         out = {
             "id": cid,
@@ -213,7 +221,7 @@ class Threads(Checks):
         }
         return {**out, "in_reply_to_id": c["reply_to"]} if c["reply_to"] else out
 
-    def gql_comment(self, c: dict[str, Any]) -> dict[str, Any]:
+    def gql_comment(self, c: Doc) -> Doc:
         cid, when = c["id"], ts(c["seq"])
         return {
             "id": f"PRRC_{cid}",
@@ -233,7 +241,7 @@ class Threads(Checks):
             "diffHunk": f"@@ -{c['line']},1 +{c['line']},1 @@",
         }
 
-    def gql_thread(self, t: dict[str, Any], query: str = "") -> dict[str, Any]:
+    def gql_thread(self, t: Doc, query: str = "") -> Doc:
         nodes, done = [self.gql_comment(c) for c in t["comments"]], t["resolved"]
         out = {
             "id": t["id"],
@@ -253,7 +261,7 @@ class Threads(Checks):
             out[alias] = conn(nodes[:1] if which == "first" else nodes[-1:], len(nodes))
         return out
 
-    def unresolved(self) -> list[dict[str, Any]]:
+    def unresolved(self) -> list[Doc]:
         return [t for t in self.threads() if not t["resolved"]]
 
 
@@ -263,7 +271,7 @@ class Model(Threads):
     def merge_state(self) -> str:
         return "UNSTABLE" if not self.ci["passed"] else "BLOCKED" if self.unresolved() else "CLEAN"
 
-    def gh_pr(self) -> dict[str, Any]:
+    def gh_pr(self) -> Doc:
         p, done = self.p, self.merged
         revs = [
             {
@@ -334,7 +342,7 @@ class Model(Threads):
             "maintainerCanModify": False,
         }
 
-    def repo_obj(self) -> dict[str, Any]:
+    def repo_obj(self) -> Doc:
         url = f"https://github.com/{self.repo}"
         return {
             "name": self.name,
@@ -353,7 +361,7 @@ class Model(Threads):
             "id": 5151,
         }
 
-    def rest_pr(self) -> dict[str, Any]:
+    def rest_pr(self) -> Doc:
         g = self.gh_pr()
         end = {
             "label": f"{self.owner}:{self.ref}",
@@ -381,7 +389,7 @@ class Model(Threads):
             "requested_reviewers": [],
         }
 
-    def gql_pr(self, query: str = "") -> dict[str, Any]:
+    def gql_pr(self, query: str = "") -> Doc:
         last, g = len(self.commits) - 1, self.gh_pr()
         nodes = [
             {
@@ -407,8 +415,8 @@ def state_matches(state: str, want: str) -> bool:
     return want == "all" or state == want.upper() or (want == "closed" and state == "MERGED")
 
 
-def edit_pr(s: Model, body: dict[str, Any]) -> None:
-    def go(st: dict[str, Any]) -> None:
+def edit_pr(s: Model, body: Doc) -> None:
+    def go(st: Doc) -> None:
         st.update({k: body[k] for k in ("title", "body") if k in body})
         st["pr_state"] = str(body.get("state", st["pr_state"])).upper()
         st["edits"].append({"kind": "pr.edit", **body})

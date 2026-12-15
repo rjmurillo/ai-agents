@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING
 
-from gh_stub_args import Json
-from gh_stub_data import Model
-from gh_stub_io import EVENT, Resolved, request_fields
-from gh_stub_store import VIEWER, StubError, conn, ts
+from .gh_stub_io import EVENT, Resolved, request_fields
+from .gh_stub_store import VIEWER, StubError, conn, ts
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from .gh_stub_args import Doc, Json
+    from .gh_stub_data import Model
 
 
-def _inp(query: str, variables: dict[str, Any]) -> dict[str, Any]:
-    d: dict[str, Any] = {}
+def _inp(query: str, variables: Doc) -> Doc:
+    d: Doc = {}
     pat = r'(?<![$\w])(\w+)\s*:\s*(?:"((?:[^"\\]|\\.)*)"|\$(\w+)|([A-Z][A-Z_]+)\b)'
     for key, lit, var, enum in re.findall(pat, query):
         d[key] = variables.get(var) if var else (enum or json.loads(f'"{lit}"'))
@@ -26,7 +29,7 @@ def _inp(query: str, variables: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
-def _m_reply(s: Model, d: dict[str, Any]) -> Json:
+def _m_reply(s: Model, d: Doc) -> Json:
     reply = re.sub(r"\D", "", str(d.get("inReplyTo") or ""))
     t = s.thread_of(int(reply)) if reply else s.thread_by_id(d["_thread"]) if d["_thread"] else None
     top = t["comments"][0]["id"] if t else None
@@ -37,7 +40,7 @@ def _m_reply(s: Model, d: dict[str, Any]) -> Json:
     }
 
 
-def _m_resolve(s: Model, d: dict[str, Any], on: bool) -> Json:
+def _m_resolve(s: Model, d: Doc, *, on: bool) -> Json:
     tid = s.thread_by_id(d.get("threadId") or d["_thread"])["id"]
     s.mutate(
         lambda st: st.update(
@@ -47,7 +50,7 @@ def _m_resolve(s: Model, d: dict[str, Any], on: bool) -> Json:
     return {"thread": {"id": tid, "isResolved": on}}
 
 
-def _m_comment(s: Model, d: dict[str, Any]) -> Json:
+def _m_comment(s: Model, d: Doc) -> Json:
     c = s.new_item("pr_comments", body=d["_body"])
     node = {
         "id": f"IC_{c['id']}",
@@ -60,7 +63,7 @@ def _m_comment(s: Model, d: dict[str, Any]) -> Json:
     return {"commentEdge": {"node": node}, "subject": {"id": d.get("subjectId")}}
 
 
-def _m_review(s: Model, d: dict[str, Any]) -> Json:
+def _m_review(s: Model, d: Doc) -> Json:
     state = EVENT.get(str(d.get("event", "COMMENT")), "COMMENTED")
     rv = s.new_item("reviews", state=state, body=d["_body"])
     return {
@@ -73,7 +76,7 @@ def _m_review(s: Model, d: dict[str, Any]) -> Json:
     }
 
 
-def _m_merge(s: Model, d: dict[str, Any]) -> Json:
+def _m_merge(s: Model, d: Doc) -> Json:
     s.do_merge("graphql")
     return {
         "pullRequest": {
@@ -85,17 +88,17 @@ def _m_merge(s: Model, d: dict[str, Any]) -> Json:
     }
 
 
-def _m_note(kind: str, ret: Json, bucket: str = "") -> Callable[[Model, dict[str, Any]], Any]:
+def _m_note(kind: str, ret: Json, bucket: str = "") -> Callable[[Model, Doc], Json]:
     return lambda s, d: s.rec(
         kind, ret, bucket=bucket, **{k: v for k, v in d.items() if k != "_body"}
     )
 
 
-MUTATIONS: dict[str, Callable[[Model, dict[str, Any]], Any]] = {
+MUTATIONS: dict[str, Callable[[Model, Doc], Json]] = {
     "addPullRequestReviewThreadReply": _m_reply,
     "addPullRequestReviewComment": _m_reply,
-    "resolveReviewThread": lambda s, d: _m_resolve(s, d, True),
-    "unresolveReviewThread": lambda s, d: _m_resolve(s, d, False),
+    "resolveReviewThread": lambda s, d: _m_resolve(s, d, on=True),
+    "unresolveReviewThread": lambda s, d: _m_resolve(s, d, on=False),
     "addComment": _m_comment,
     "addPullRequestReview": _m_review,
     "submitPullRequestReview": _m_review,
@@ -113,11 +116,12 @@ MUTATIONS: dict[str, Callable[[Model, dict[str, Any]], Any]] = {
 }
 
 
-def _q_repo(s: Model, q: str, v: dict[str, Any]) -> dict[str, Any]:
+def _q_repo(s: Model, q: str, v: Doc) -> Doc:
     owner = (re.search(r'owner:\s*"([^"]+)"', q) or [None, v.get("owner")])[1]
     name = (re.search(r'name:\s*"([^"]+)"', q) or [None, v.get("name") or v.get("repo")])[1]
     if owner and name and f"{owner}/{name}" != s.repo:
-        raise StubError(f"Could not resolve to a Repository with the name '{owner}/{name}'.")
+        msg = f"Could not resolve to a Repository with the name '{owner}/{name}'."
+        raise StubError(msg)
     if "pullRequests(" in q:
         return {"pullRequests": conn([s.gql_pr(q)] if s.has_pr else [])}
     if "object(" in q:
@@ -131,13 +135,14 @@ def _q_repo(s: Model, q: str, v: dict[str, Any]) -> dict[str, Any]:
         int(m[1] or v.get(m[2] or "", 0) or 0) if m else int(v.get("number") or v.get("pr") or s.n)
     )
     if not s.has_pr or num != s.n:
-        raise StubError(
+        msg = (
             f"Could not resolve to a PullRequest with the number of {num}. (repository.pullRequest)"
         )
+        raise StubError(msg)
     return {"pullRequest": s.gql_pr(q)}
 
 
-def _q_node(s: Model, q: str, v: dict[str, Any]) -> dict[str, Any]:
+def _q_node(s: Model, q: str, v: Doc) -> Doc:
     m = re.search(r'node\s*\(\s*id:\s*"([^"]+)"', q)
     nid = (
         m[1]
@@ -159,7 +164,7 @@ def _q_node(s: Model, q: str, v: dict[str, Any]) -> dict[str, Any]:
     return {"node": s.gql_pr(q) if s.has_pr and nid == f"PR_{s.n}" else None}
 
 
-QUERIES: list[tuple[str, str, str, Callable[[Model, str, dict[str, Any]], dict[str, Any]]]] = [
+QUERIES: list[tuple[str, str, str, Callable[[Model, str, Doc], Doc]]] = [
     (
         r"^(?![\s\S]*(?:repository|node)\s*\()[\s\S]*\bviewer\b",
         "auth",
@@ -229,12 +234,12 @@ def graphql_resolve(s: Model) -> Resolved:
 def _gql_run(
     s: Model,
     query: str,
-    v: dict[str, Any],
+    v: Doc,
     mutation: str | None,
-    fn: Callable[[Model, str, dict[str, Any]], dict[str, Any]] | None,
+    fn: Callable[[Model, str, Doc], Doc] | None,
 ) -> int:
     try:
-        data: dict[str, Any] = {
+        data: Doc = {
             "viewer": {"login": VIEWER},
             "rateLimit": {"limit": 5000, "cost": 1, "remaining": 4990, "resetAt": ts(3600)},
         }

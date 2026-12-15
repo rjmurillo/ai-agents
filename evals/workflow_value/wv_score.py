@@ -30,28 +30,42 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
-from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple, Self
+
+if TYPE_CHECKING:
+    from .wv_types import Doc
 
 WINS, TIES, LOSES = "wins", "ties", "loses"
 _RANK = {WINS: 0, TIES: 1, LOSES: 2}
 Key = tuple[str, str, str]
 
 
-@dataclass(frozen=True)
-class Band:
-    """Ratio band. A ratio strictly inside (lo, hi) reads as a tie."""
-
+class _BandFields(NamedTuple):
     lo: float
     hi: float
 
-    def __post_init__(self) -> None:
-        if not 0 < self.lo < 1 < self.hi:
-            raise ValueError(f"band needs 0 < lo < 1 < hi, got ({self.lo}, {self.hi})")
+
+class Band(_BandFields):
+    """Ratio band. A ratio strictly inside (lo, hi) reads as a tie."""
+
+    __slots__ = ()
+
+    def __new__(cls, lo: float, hi: float) -> Self:
+        """Build a band.
+
+        Returns:
+            The band.
+
+        Raises:
+            ValueError: When `lo` and `hi` do not satisfy 0 < lo < 1 < hi.
+        """
+        if not 0 < lo < 1 < hi:
+            msg = f"band needs 0 < lo < 1 < hi, got ({lo}, {hi})"
+            raise ValueError(msg)
+        return super().__new__(cls, lo, hi)
 
 
-@dataclass(frozen=True)
-class TrackCost:
+class TrackCost(NamedTuple):
     """Totals of one arm on one track of one harness."""
 
     runs: int
@@ -64,8 +78,12 @@ class TrackCost:
     skill_started: int
     seconds: float
 
-    def cpao(self, high: bool = False) -> float | None:
-        """Return tokens per accepted outcome, or None with zero accepted."""
+    def cpao(self, *, high: bool = False) -> float | None:
+        """Return tokens per accepted outcome, or None with zero accepted.
+
+        Returns:
+            Tokens divided by accepted outcomes, or None.
+        """
         if self.accepted == 0:
             return None
         return (self.tokens_high if high else self.tokens_low) / self.accepted
@@ -76,8 +94,7 @@ class TrackCost:
         return self.dollars / self.accepted
 
 
-@dataclass(frozen=True)
-class Reading:
+class Reading(NamedTuple):
     """One arm against base on one track."""
 
     verdict: str
@@ -96,25 +113,25 @@ def score_run(
     return failed == 0 and bool(checks), failed
 
 
-def scored_runs(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def scored_runs(runs: list[Doc]) -> list[Doc]:
     """Return the runs that enter the score: the last attempt of each slot.
 
     A slot is (harness, arm, fixture, track, rep). A void attempt is replaced
     by its rerun. A slot whose last attempt is still void stays in, counts as
     not accepted, and keeps its recorded cost.
     """
-    last: dict[tuple[str, str, str, str, int], dict[str, Any]] = {}
+    last: dict[tuple[str, str, str, str, int], Doc] = {}
     for run in sorted(runs, key=lambda r: int(r.get("attempt", 1))):
         slot = (run["harness"], run["arm"], run["fixture"], run["track"], int(run["rep"]))
         last[slot] = run
     return [last[slot] for slot in sorted(last)]
 
 
-def track_costs(runs: list[dict[str, Any]]) -> dict[Key, TrackCost]:
+def track_costs(runs: list[Doc]) -> dict[Key, TrackCost]:
     """Total the scored runs by (harness, arm, track)."""
-    groups: dict[Key, list[dict[str, Any]]] = defaultdict(list)
+    groups: dict[Key, list[Doc]] = defaultdict(list)
     for run in scored_runs(runs):
-        groups[(run["harness"], run["arm"], run["track"])].append(run)
+        groups[run["harness"], run["arm"], run["track"]].append(run)
     totals: dict[Key, TrackCost] = {}
     for key, rows in groups.items():
         known = [int(r["tokens"]) for r in rows if r.get("tokens") is not None]
@@ -179,7 +196,7 @@ def read_tracks(
         {k[2] for k in costs if k[0] == harness and k[1] == arm}
         & {k[2] for k in costs if k[0] == harness and k[1] == base}
     )
-    return {t: read_pair(costs[(harness, arm, t)], costs[(harness, base, t)], band) for t in tracks}
+    return {t: read_pair(costs[harness, arm, t], costs[harness, base, t], band) for t in tracks}
 
 
 def pooled(costs: dict[Key, TrackCost], harness: str, arm: str) -> TrackCost | None:
@@ -201,18 +218,14 @@ def pooled(costs: dict[Key, TrackCost], harness: str, arm: str) -> TrackCost | N
     )
 
 
-def aa_control(
-    costs: dict[Key, TrackCost], harness: str, aa: str, base: str, band: Band
-) -> dict[str, Any]:
+def aa_control(costs: dict[Key, TrackCost], harness: str, aa: str, base: str, band: Band) -> Doc:
     """Apply the verdict rule to the A/A arm. The control holds when every track ties."""
     readings = read_tracks(costs, harness, aa, base, band)
     outside = sorted(track for track, reading in readings.items() if reading.verdict != TIES)
     return {"holds": bool(readings) and not outside, "outside": outside, "readings": readings}
 
 
-def aa_spread(
-    runs: list[dict[str, Any]], size: int, draws: int, seed: int
-) -> dict[str, dict[str, Any]]:
+def aa_spread(runs: list[Doc], size: int, draws: int, seed: int) -> dict[str, Doc]:
     """Resample same-arm runs to show how far an A/A ratio moves by chance.
 
     `runs` are scored runs of one arm on one harness. For each track, draw two
@@ -226,7 +239,7 @@ def aa_spread(
     for run in runs:
         if run.get("tokens") is not None:
             by_track[run["track"]].append((int(run["tokens"]), bool(run.get("accepted"))))
-    spread: dict[str, dict[str, Any]] = {}
+    spread: dict[str, Doc] = {}
     for track, pool in sorted(by_track.items()):
         ratios: list[float] = []
         no_quotient = 0
@@ -247,9 +260,7 @@ def aa_spread(
     return spread
 
 
-def aa_hold(
-    runs: list[dict[str, Any]], size: int, draws: int, seed: int, band: Band
-) -> dict[str, Any]:
+def aa_hold(runs: list[Doc], size: int, draws: int, seed: int, band: Band) -> Doc:
     """Simulate the A/A control on the runs of one arm on one harness.
 
     Each draw splits nothing: for every track it resamples two groups of
@@ -287,13 +298,13 @@ def quantile(ordered: list[float], q: float) -> float | None:
     return ordered[min(len(ordered) - 1, max(0, round(q * (len(ordered) - 1))))]
 
 
-def pair_tasks(runs: list[dict[str, Any]], harness: str, arms: list[str]) -> list[dict[str, Any]]:
+def pair_tasks(runs: list[Doc], harness: str, arms: list[str]) -> list[Doc]:
     """Return one row per (fixture, track, rep) with each arm's scored run.
 
     A slot that an arm did not run holds None for that arm, so a missing run
     shows in the table and never drops a row.
     """
-    table: dict[tuple[str, str, int], dict[str, Any]] = {}
+    table: dict[tuple[str, str, int], Doc] = {}
     for run in scored_runs(runs):
         if run["harness"] != harness or run["arm"] not in arms:
             continue

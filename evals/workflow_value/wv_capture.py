@@ -22,8 +22,9 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import ClassVar
+
+from .wv_types import Doc, Json, Record
 
 SYNTHETIC_MODEL = "<synthetic>"
 PLUGIN = "project-toolkit"
@@ -34,61 +35,102 @@ LISTED_SKILL = re.compile(r"^- ([A-Za-z0-9_:.-]+): .*\(file: (r\d+)/", re.MULTIL
 ROOT_ALIAS = re.compile(r"^- `(r\d+)` = `([^`]+)`", re.MULTILINE)
 
 
-@dataclass
-class RunFacts:
+_FACTS_DEFAULTS: Doc = {
+    "harness": "",
+    "session": None,
+    "cli_version": None,
+    "completed": False,
+    "error": None,
+    "served_models": [],
+    "skill_calls": [],
+    "skill_reads": [],
+    "references": [],
+    "agent_calls": [],
+    "tool_calls": 0,
+    "turns": None,
+    "tokens": None,
+    "token_parts": {},
+    "cost_usd": None,
+    "listed_toolkit_skills": None,
+    "listed_other_skills": None,
+    "listed_agents": None,
+    "memory_paths": [],
+    "skill_roots": [],
+    "commands": [],
+    "touched": [],
+    "threads": 1,
+    "child_skill_reads": [],
+}
+
+
+class RunFacts(Record):
     """What one event stream shows. `tokens` is None when no usage record exists."""
 
+    DEFAULTS: ClassVar[Doc] = _FACTS_DEFAULTS
+
     harness: str
-    session: str | None = None
-    cli_version: str | None = None
-    completed: bool = False
-    error: str | None = None
-    served_models: list[str] = field(default_factory=list)
-    skill_calls: list[dict[str, Any]] = field(default_factory=list)
-    skill_reads: list[str] = field(default_factory=list)
-    references: list[str] = field(default_factory=list)
-    agent_calls: list[str] = field(default_factory=list)
-    tool_calls: int = 0
-    turns: int | None = None
-    tokens: int | None = None
-    token_parts: dict[str, int] = field(default_factory=dict)
-    cost_usd: float | None = None
-    listed_toolkit_skills: int | None = None
-    listed_other_skills: int | None = None
-    listed_agents: int | None = None
-    memory_paths: list[str] = field(default_factory=list)
-    skill_roots: list[str] = field(default_factory=list)
-    commands: list[str] = field(default_factory=list)
-    touched: list[str] = field(default_factory=list)
-    threads: int = 1
-    child_skill_reads: list[str] = field(default_factory=list)
+    session: str | None
+    cli_version: str | None
+    completed: bool
+    error: str | None
+    served_models: list[str]
+    skill_calls: list[Doc]
+    skill_reads: list[str]
+    references: list[str]
+    agent_calls: list[str]
+    tool_calls: int
+    turns: int | None
+    tokens: int | None
+    token_parts: dict[str, int]
+    cost_usd: float | None
+    listed_toolkit_skills: int | None
+    listed_other_skills: int | None
+    listed_agents: int | None
+    memory_paths: list[str]
+    skill_roots: list[str]
+    commands: list[str]
+    touched: list[str]
+    threads: int
+    child_skill_reads: list[str]
+
+    def __init__(self, harness: str, **fields: Json) -> None:
+        super().__init__(harness=harness, **fields)
 
     def started_skills(self) -> list[str]:
-        """Return toolkit skills that started, in order, without repeats."""
+        """Return toolkit skills that started, in order, without repeats.
+
+        Returns:
+            Skill names.
+        """
         names = [c["skill"] for c in self.skill_calls if c["ok"]]
         if self.harness == "codex":
             names = list(self.skill_reads)
         return list(dict.fromkeys(names))
 
-    def to_json(self) -> dict[str, Any]:
-        data = asdict(self)
+    def to_json(self) -> Doc:
+        """Return the facts as a JSON object, with `started_skills` added.
+
+        Returns:
+            The fields, deep copied.
+        """
+        data = self.to_dict()
         data["started_skills"] = self.started_skills()
         return data
 
 
-def _dict(value: object) -> dict[str, Any]:
+def _dict(value: object) -> Doc:
     """Return `value` when it is a dict, else an empty dict."""
     return value if isinstance(value, dict) else {}
 
 
-def _list(value: object) -> list[Any]:
+def _list(value: object) -> list[Json]:
     """Return `value` when it is a list, else an empty list."""
     return value if isinstance(value, list) else []
 
 
-def events(stdout: str) -> list[dict[str, Any]]:
+def events(stdout: str) -> list[Doc]:
     """Return every JSON object line of a stream. Other lines are skipped."""
-    found: list[dict[str, Any]] = []
+    found: list[Doc] = []
     for line in stdout.splitlines():
         try:
             event = json.loads(line)
@@ -121,7 +163,7 @@ def _note_paths(facts: RunFacts, text: str) -> None:
             facts.skill_reads.append(match.group(1))
 
 
-def _result_text(block: dict[str, Any]) -> str:
+def _result_text(block: Doc) -> str:
     content = block.get("content")
     if isinstance(content, str):
         return content
@@ -130,7 +172,7 @@ def _result_text(block: dict[str, Any]) -> str:
     return ""
 
 
-def _claude_tool_use(facts: RunFacts, block: dict[str, Any], pending: dict[str, int]) -> None:
+def _claude_tool_use(facts: RunFacts, block: Doc, pending: dict[str, int]) -> None:
     facts.tool_calls += 1
     name = block.get("name")
     args = _dict(block.get("input"))
@@ -138,7 +180,7 @@ def _claude_tool_use(facts: RunFacts, block: dict[str, Any], pending: dict[str, 
         skill = bare(str(args.get("skill") or args.get("command") or ""))
         pending[str(block.get("id"))] = len(facts.skill_calls)
         facts.skill_calls.append({"skill": skill, "ok": True, "result": ""})
-    elif name in ("Agent", "Task"):
+    elif name in {"Agent", "Task"}:
         facts.agent_calls.append(bare(str(args.get("subagent_type") or "")))
     elif name == "Bash":
         command = str(args.get("command") or "")
@@ -151,7 +193,7 @@ def _claude_tool_use(facts: RunFacts, block: dict[str, Any], pending: dict[str, 
             _note_paths(facts, " ".join(targets))
 
 
-def _claude_init(facts: RunFacts, event: dict[str, Any]) -> None:
+def _claude_init(facts: RunFacts, event: Doc) -> None:
     facts.session = event.get("session_id") if isinstance(event.get("session_id"), str) else None
     version = event.get("claude_code_version")
     facts.cli_version = version if isinstance(version, str) else None
@@ -171,7 +213,7 @@ def _memory_paths(raw: object) -> list[str]:
     return []
 
 
-def _claude_result(facts: RunFacts, event: dict[str, Any]) -> None:
+def _claude_result(facts: RunFacts, event: Doc) -> None:
     failed = bool(event.get("is_error", False))
     facts.completed = not failed
     if failed:
@@ -200,7 +242,7 @@ def _claude_result(facts: RunFacts, event: dict[str, Any]) -> None:
     facts.tokens = sum(parts.values())
 
 
-def _claude_assistant(facts: RunFacts, message: dict[str, Any], pending: dict[str, int]) -> None:
+def _claude_assistant(facts: RunFacts, message: Doc, pending: dict[str, int]) -> None:
     model = message.get("model")
     if isinstance(model, str) and model and model != SYNTHETIC_MODEL:
         if model not in facts.served_models:
@@ -210,7 +252,7 @@ def _claude_assistant(facts: RunFacts, message: dict[str, Any], pending: dict[st
             _claude_tool_use(facts, block, pending)
 
 
-def _claude_user(facts: RunFacts, message: dict[str, Any], pending: dict[str, int]) -> None:
+def _claude_user(facts: RunFacts, message: Doc, pending: dict[str, int]) -> None:
     for block in _list(message.get("content")):
         if not isinstance(block, dict) or block.get("type") != "tool_result":
             continue
@@ -238,14 +280,14 @@ def parse_claude(stdout: str) -> RunFacts:
     return facts
 
 
-def _codex_item(facts: RunFacts, item: dict[str, Any]) -> None:
+def _codex_item(facts: RunFacts, item: Doc) -> None:
     kind = item.get("type")
     if kind == "command_execution":
         facts.tool_calls += 1
         command = str(item.get("command") or "")
         facts.commands.append(command)
         _note_paths(facts, command)
-    elif kind in ("file_change", "mcp_tool_call", "web_search"):
+    elif kind in {"file_change", "mcp_tool_call", "web_search"}:
         facts.tool_calls += 1
         changes = [c for c in _list(item.get("changes")) if isinstance(c, dict)]
         facts.touched.extend(str(c.get("path") or "") for c in changes)
@@ -280,7 +322,7 @@ def parse_codex(stdout: str) -> RunFacts:
                 facts.token_parts[part] = facts.token_parts.get(part, 0) + value
             facts.tokens = sum(facts.token_parts.values())
             facts.completed = True
-        elif kind in ("turn.failed", "error"):
+        elif kind in {"turn.failed", "error"}:
             detail = _dict(event.get("error")) or event
             facts.error = str(detail.get("message") or "error")[:160]
             facts.completed = False
@@ -293,7 +335,7 @@ def inside(path: str, root: str) -> bool:
     return path == root or path.startswith(root.rstrip("/") + "/")
 
 
-def read_codex_threads(rollouts: list[str]) -> dict[str, Any]:
+def read_codex_threads(rollouts: list[str]) -> Doc:
     """Total the token use of every thread of one Codex run from its rollout files.
 
     `codex exec --json` reports the use of the parent thread only. A subagent
@@ -307,12 +349,12 @@ def read_codex_threads(rollouts: list[str]) -> dict[str, Any]:
     seen = False
     child = RunFacts(harness="codex")
     for index, text in enumerate(rollouts):
-        last: dict[str, Any] = {}
+        last: Doc = {}
         for event in events(text):
             payload = _dict(event.get("payload"))
             if payload.get("type") == "token_count":
                 last = _dict(_dict(payload.get("info")).get("total_token_usage")) or last
-            elif index and payload.get("type") in ("custom_tool_call", "function_call"):
+            elif index and payload.get("type") in {"custom_tool_call", "function_call"}:
                 call = str(payload.get("input") or payload.get("arguments") or "")
                 child.touched.append(call[:MAX_CHILD_CALL])
                 _note_paths(child, call)
@@ -331,7 +373,7 @@ def read_codex_threads(rollouts: list[str]) -> dict[str, Any]:
     }
 
 
-def read_codex_listing(rollout_text: str, plugin_root: str | None) -> dict[str, Any]:
+def read_codex_listing(rollout_text: str, plugin_root: str | None) -> Doc:
     """Read the skill roots and listed skills from a Codex rollout file.
 
     Returns `roots` (every skill root path), and the counts of listed skills

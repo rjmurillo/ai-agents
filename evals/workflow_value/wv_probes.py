@@ -13,8 +13,8 @@ Both write one JSON line per run. Neither result enters a verdict.
 
 Usage:
 
-    uv run --frozen python evals/workflow-value/wv_probes.py overhead --out <dir> [--reps 3]
-    uv run --frozen python evals/workflow-value/wv_probes.py chain --out <dir> [--reps 2]
+    uv run --frozen python evals/workflow_value/wv_probes.py overhead --out <dir> [--reps 3]
+    uv run --frozen python evals/workflow_value/wv_probes.py chain --out <dir> [--reps 2]
 
 Exit codes: 0 ok, 2 missing provider settings.
 """
@@ -26,22 +26,21 @@ import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple
+
+from . import wv_arms, wv_capture, wv_fixture, wv_run
+from .wv_types import HarnessError
+
+if TYPE_CHECKING:
+    from .wv_types import Doc
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
-import wv_arms  # noqa: E402
-import wv_capture  # noqa: E402
-import wv_fixture  # noqa: E402
-import wv_run  # noqa: E402
 
 OVERHEAD_PROMPT = "Reply with the single word OK."
 CHAIN_SKILLS = ("build", "review", "ship", "test")
 CHAIN_ARMS = ("lean", "toolkit")
 CHAIN_FIXTURE = "duration"
-EMPTY_FIXTURE: dict[str, Any] = {
+EMPTY_FIXTURE: Doc = {
     "name": "empty",
     "repo": "acme-labs/empty",
     "default_branch": "main",
@@ -52,7 +51,7 @@ EMPTY_FIXTURE: dict[str, Any] = {
 }
 
 
-def chain_prompt(skill: str, fixture: dict[str, Any]) -> str:
+def chain_prompt(skill: str, fixture: Doc) -> str:
     """Return the user-started prompt for one lifecycle skill."""
     if skill == "build":
         return f"/{wv_arms.PLUGIN}:build {fixture['plan']['request']}"
@@ -66,32 +65,36 @@ def _facts(harness: str, folder: Path) -> wv_capture.RunFacts:
     )
 
 
-def probe_once(
-    harness: str,
-    arm: str,
-    label: str,
-    prompt: str,
-    fixture: dict[str, Any],
-    variant: str,
-    cfg: dict[str, Any],
-    assets: wv_arms.Assets,
-    out: Path,
-) -> dict[str, Any]:
-    """Run one probe prompt in a fresh sandbox and return its row."""
-    folder = out / label
+class Probe(NamedTuple):
+    """One probe job: where it runs, what it asks, and the fixture it runs on."""
+
+    harness: str
+    arm: str
+    label: str
+    prompt: str
+    fixture: Doc
+    variant: str
+
+
+def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
+    """Run one probe prompt in a fresh sandbox and return its row.
+
+    Returns:
+        The row, as written to `row.json`.
+    """
+    folder = out / job.label
     folder.mkdir(parents=True)
-    settings = cfg["harnesses"][harness]
-    sandbox = wv_fixture.materialize(fixture, variant, folder / "sandbox", assets.python)
+    settings = cfg["harnesses"][job.harness]
+    sandbox = wv_fixture.materialize(job.fixture, job.variant, folder / "sandbox")
     wv_arms.write_gh_launcher(sandbox.root, assets.python)
-    ssh = wv_fixture.ssh_command(sandbox.root, assets.python)
-    launch = wv_arms.launch(
-        harness, arm, sandbox.root, assets, settings["model"], settings["effort"], prompt, ssh
-    )
+    ssh = wv_fixture.ssh_command(sandbox.root)
+    spec = wv_arms.RunSpec(job.arm, settings["model"], settings["effort"], job.prompt, ssh)
+    launch = wv_arms.launch(job.harness, spec, sandbox.root, assets)
     launch = wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets))
     code, timed_out, seconds = wv_run.execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
-    facts = _facts(harness, folder)
+    facts = _facts(job.harness, folder)
     asserts = wv_run.arm_asserts(
-        wv_run.Slot(harness, arm, fixture["name"], "probe", 1),
+        wv_run.Slot(job.harness, job.arm, job.fixture["name"], "probe", 1),
         facts,
         sandbox.root,
         settings.get("expect", {}),
@@ -99,10 +102,10 @@ def probe_once(
     )
     parts = facts.token_parts
     row = {
-        "label": label,
-        "harness": harness,
-        "arm": arm,
-        "prompt": prompt[:120],
+        "label": job.label,
+        "harness": job.harness,
+        "arm": job.arm,
+        "prompt": job.prompt[:120],
         "exit_code": code,
         "timed_out": timed_out,
         "elapsed_s": seconds,
@@ -126,9 +129,7 @@ def probe_once(
     return row
 
 
-def overhead_jobs(
-    cfg: dict[str, Any], reps: int
-) -> list[tuple[str, str, str, str, dict[str, Any], str]]:
+def overhead_jobs(cfg: Doc, reps: int) -> list[Probe]:
     jobs = []
     for harness, settings in sorted(cfg["harnesses"].items()):
         for arm in settings["arms"]:
@@ -136,18 +137,20 @@ def overhead_jobs(
                 continue
             for rep in range(1, reps + 1):
                 label = f"overhead-{harness}-{arm}-r{rep}"
-                jobs.append((harness, arm, label, OVERHEAD_PROMPT, EMPTY_FIXTURE, "plan"))
+                jobs.append(Probe(harness, arm, label, OVERHEAD_PROMPT, EMPTY_FIXTURE, "plan"))
     return jobs
 
 
-def chain_jobs(reps: int) -> list[tuple[str, str, str, str, dict[str, Any], str]]:
+def chain_jobs(reps: int) -> list[Probe]:
     fixture = wv_fixture.load(CHAIN_FIXTURE)
     jobs = []
     for skill in CHAIN_SKILLS:
         for arm in CHAIN_ARMS:
             for rep in range(1, reps + 1):
                 label = f"chain-{skill}-{arm}-r{rep}"
-                jobs.append(("claude", arm, label, chain_prompt(skill, fixture), fixture, "review"))
+                jobs.append(
+                    Probe("claude", arm, label, chain_prompt(skill, fixture), fixture, "review")
+                )
     return jobs
 
 
@@ -164,21 +167,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         wv_arms.provider()
         assets = wv_arms.build_assets(wv_run.REPO, cfg["arm_commit"], args.cache)
-    except wv_arms.ArmError as exc:
+    except HarnessError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     jobs = overhead_jobs(cfg, args.reps) if args.cmd == "overhead" else chain_jobs(args.reps)
     args.out.mkdir(parents=True, exist_ok=True)
-    todo = [job for job in jobs if not (args.out / job[2] / "row.json").is_file()]
+    todo = [job for job in jobs if not (args.out / job.label / "row.json").is_file()]
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        rows = list(
-            pool.map(
-                lambda job: probe_once(
-                    job[0], job[1], job[2], job[3], job[4], job[5], cfg, assets, args.out
-                ),
-                todo,
-            )
-        )
+        rows = list(pool.map(lambda job: probe_once(job, cfg, assets, args.out), todo))
     for row in rows:
         print(
             row["label"], row["prompt_tokens"], row["served_models"], row["elapsed_s"], flush=True

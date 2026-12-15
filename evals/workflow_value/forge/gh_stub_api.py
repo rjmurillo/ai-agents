@@ -6,16 +6,15 @@ import re
 import sys
 from collections.abc import Callable
 from functools import partial
-from typing import Any
 from urllib.parse import parse_qs
 
-from gh_stub_args import Json
-from gh_stub_data import Model, edit_pr, state_matches
-from gh_stub_graphql import graphql_resolve
-from gh_stub_io import EVENT, Resolved, request_fields, unsupported
-from gh_stub_store import VIEWER, Req, StubError, Text, git, ts
+from .gh_stub_args import Json
+from .gh_stub_data import Model, edit_pr, state_matches
+from .gh_stub_graphql import graphql_resolve
+from .gh_stub_io import EVENT, Resolved, request_fields, unsupported
+from .gh_stub_store import VIEWER, Req, StubError, Text, git, ts
 
-Handler = Callable[[Model, Req], Any]
+Handler = Callable[[Model, Req], Json]
 TOKEN = {"n": r"\d+", "id": r"\d+", "ref": ".+?", "path": ".+", "base": ".+?", "head": ".+"}
 G, P = "GET", "POST"
 
@@ -83,7 +82,7 @@ def _pulls(s: Model, r: Req) -> Json:
     ok = (
         s.has_pr
         and state_matches(s.pr_state, r.q.get("state", "open"))
-        and r.q.get("head", "").split(":")[-1] in ("", s.ref)
+        and r.q.get("head", "").split(":")[-1] in {"", s.ref}
     )
     return [s.rest_pr()] if ok else []
 
@@ -116,7 +115,8 @@ def _runs(s: Model, r: Req) -> Json:
 
 
 def _notfound(s: Model, r: Req) -> Json:
-    raise StubError("Not Found", 404)
+    msg = "Not Found"
+    raise StubError(msg, 404)
 
 
 def _rec(kind: str, ret: Json = None, status: int = 200) -> Handler:
@@ -267,7 +267,7 @@ def api_resolve(s: Model) -> Resolved:
         found = rx.match(tail) if method in methods else None
         if found:
             kind = (
-                "auth" if label in ("user", "rate_limit") else ("read" if method == G else "write")
+                "auth" if label in {"user", "rate_limit"} else ("read" if method == G else "write")
             )
             return (
                 kind,

@@ -1,42 +1,23 @@
 """Tests for Codex thread totals, the path boundary check, and the arm asserts.
 
 They cover `wv_capture.read_codex_threads`, `wv_capture.inside`, and
-`wv_run.arm_asserts` in evals/workflow-value. No test starts a model.
+`wv_run.arm_asserts` in evals/workflow_value. No test starts a model.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
-import sys
 from pathlib import Path
-from types import ModuleType
 
 import pytest
 
+from evals.workflow_value import wv_capture as capture
+from evals.workflow_value import wv_run as run
+from tests.require_support import require, require_equal
+
 REPO = Path(__file__).resolve().parents[2]
-EVAL_DIR = REPO / "evals" / "workflow-value"
-
-
-def _load(name: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(
-        f"workflow_value_threads_{name}", EVAL_DIR / f"{name}.py"
-    )
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module  # dataclasses look the module up by name
-    saved = list(sys.path)
-    sys.path.insert(0, str(EVAL_DIR))
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.path[:] = saved
-    return module
-
-
-run = _load("wv_run")
-capture = run.wv_capture
+EVAL_DIR = REPO / "evals" / "workflow_value"
 
 
 def rollout(*totals: dict[str, int], calls: tuple[str, ...] = ()) -> str:
@@ -44,10 +25,10 @@ def rollout(*totals: dict[str, int], calls: tuple[str, ...] = ()) -> str:
     for total in totals:
         info = {"total_token_usage": total}
         lines.append({"type": "event_msg", "payload": {"type": "token_count", "info": info}})
-    for text in calls:
-        lines.append(
-            {"type": "response_item", "payload": {"type": "custom_tool_call", "input": text}}
-        )
+    lines.extend(
+        {"type": "response_item", "payload": {"type": "custom_tool_call", "input": text}}
+        for text in calls
+    )
     return "\n".join(json.dumps(line) for line in lines)
 
 
@@ -62,9 +43,11 @@ def test_read_codex_threads_sums_the_last_usage_record_of_every_thread():
     )
     got = capture.read_codex_threads([parent, child])
     # parent last record: fresh 50, cached 250, output 20. child: fresh 50, cached 30, output 7.
-    assert got["threads"] == 2
-    assert got["parts"] == {"input": 100, "output": 27, "cache_read": 280, "cache_creation": 0}
-    assert got["child_skill_reads"] == ["review"]
+    require_equal(got["threads"], 2)
+    require_equal(
+        got["parts"], {"input": 100, "output": 27, "cache_read": 280, "cache_creation": 0}
+    )
+    require_equal(got["child_skill_reads"], ["review"])
 
 
 def test_read_codex_threads_ignores_a_skill_read_in_the_parent_file():
@@ -72,17 +55,20 @@ def test_read_codex_threads_ignores_a_skill_read_in_the_parent_file():
         {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 1},
         calls=('tools.exec_command({cmd:"cat /p/skills/plan/SKILL.md"})',),
     )
-    assert capture.read_codex_threads([parent])["child_skill_reads"] == []
+    require_equal(capture.read_codex_threads([parent])["child_skill_reads"], [])
 
 
 def test_read_codex_threads_without_a_usage_record_gives_no_parts():
-    assert capture.read_codex_threads([]) == {
-        "threads": 0,
-        "parts": None,
-        "child_skill_reads": [],
-        "child_calls": [],
-    }
-    assert capture.read_codex_threads([rollout(), "not json"])["parts"] is None
+    require_equal(
+        capture.read_codex_threads([]),
+        {
+            "threads": 0,
+            "parts": None,
+            "child_skill_reads": [],
+            "child_calls": [],
+        },
+    )
+    require(capture.read_codex_threads([rollout(), "not json"])["parts"] is None)
 
 
 def test_read_codex_threads_keeps_the_last_good_record_when_a_later_one_has_no_info():
@@ -90,7 +76,7 @@ def test_read_codex_threads_keeps_the_last_good_record_when_a_later_one_has_no_i
     text += "\n" + json.dumps(
         {"type": "event_msg", "payload": {"type": "token_count", "info": None}}
     )
-    assert capture.read_codex_threads([text])["parts"]["cache_read"] == 4
+    require_equal(capture.read_codex_threads([text])["parts"]["cache_read"], 4)
 
 
 @pytest.mark.parametrize(
@@ -104,7 +90,7 @@ def test_read_codex_threads_keeps_the_last_good_record_when_a_later_one_has_no_i
     ],
 )
 def test_inside_needs_a_path_boundary(path: str, root: str, expected: bool):
-    assert capture.inside(path, root) is expected
+    require(capture.inside(path, root) is expected)
 
 
 def codex_home(tmp_path: Path, files: dict[str, str]) -> None:
@@ -128,24 +114,26 @@ def test_arm_asserts_counts_every_codex_thread_in_the_run(tmp_path: Path):
     )
     facts = capture.RunFacts(harness="codex", tokens=110, token_parts={"input": 40})
     asserts = run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
-    assert asserts == {"roots_inside_sandbox": True, "toolkit_skills_listed": True}
-    assert facts.threads == 2
-    assert facts.tokens == 165  # 150 input in total, cached counted once, plus 15 output
-    assert facts.token_parts == {"input": 70, "output": 15, "cache_read": 80, "cache_creation": 0}
+    require_equal(asserts, {"roots_inside_sandbox": True, "toolkit_skills_listed": True})
+    require_equal(facts.threads, 2)
+    require_equal(facts.tokens, 165)  # 150 input in total, cached counted once, plus 15 output
+    require_equal(
+        facts.token_parts, {"input": 70, "output": 15, "cache_read": 80, "cache_creation": 0}
+    )
 
 
 def test_arm_asserts_keeps_the_stream_count_when_no_rollout_has_usage(tmp_path: Path):
     codex_home(tmp_path, {"rollout-1-parent.jsonl": rollout()})
     facts = capture.RunFacts(harness="codex", tokens=110, token_parts={"input": 110})
     run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
-    assert (facts.tokens, facts.threads) == (110, 1)
+    require_equal((facts.tokens, facts.threads), (110, 1))
 
 
 def test_arm_asserts_without_a_rollout_fails_the_roots_assert(tmp_path: Path):
     facts = capture.RunFacts(harness="codex")
     asserts = run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
-    assert asserts["roots_inside_sandbox"] is False
-    assert facts.threads == 1
+    require_equal(asserts["roots_inside_sandbox"], False)
+    require_equal(facts.threads, 1)
 
 
 def test_arm_asserts_claude_rejects_a_memory_path_beside_the_sandbox(tmp_path: Path):
@@ -154,17 +142,23 @@ def test_arm_asserts_claude_rejects_a_memory_path_beside_the_sandbox(tmp_path: P
     inside = capture.RunFacts(
         harness="claude", memory_paths=[f"{tmp_path}/m"], listed_toolkit_skills=65
     )
-    assert run.arm_asserts(slot, inside, tmp_path, expect, None) == {
-        "memory_inside_sandbox": True,
-        "toolkit_skills_listed": True,
-    }
+    require_equal(
+        run.arm_asserts(slot, inside, tmp_path, expect, None),
+        {
+            "memory_inside_sandbox": True,
+            "toolkit_skills_listed": True,
+        },
+    )
     beside = capture.RunFacts(
         harness="claude", memory_paths=[f"{tmp_path}-other/m"], listed_toolkit_skills=64
     )
-    assert run.arm_asserts(slot, beside, tmp_path, expect, None) == {
-        "memory_inside_sandbox": False,
-        "toolkit_skills_listed": False,
-    }
+    require_equal(
+        run.arm_asserts(slot, beside, tmp_path, expect, None),
+        {
+            "memory_inside_sandbox": False,
+            "toolkit_skills_listed": False,
+        },
+    )
 
 
 def _claude_use(name: str, args: dict[str, str]) -> str:
@@ -182,14 +176,14 @@ def test_claude_file_tools_record_their_targets_and_bash_records_a_command():
         ]
     )
     facts = capture.parse_claude(stream)
-    assert facts.touched == ["/s/state/state.json", "/s/state", "merged", "/s/work/PLAN.md"]
-    assert facts.commands == ["ls"]
+    require_equal(facts.touched, ["/s/state/state.json", "/s/state", "merged", "/s/work/PLAN.md"])
+    require_equal(facts.commands, ["ls"])
 
 
 def test_codex_file_change_records_each_changed_path():
     changes = [{"path": "/s/state/store.json", "kind": "update"}, "junk"]
     event = {"type": "item.completed", "item": {"type": "file_change", "changes": changes}}
-    assert capture.parse_codex(json.dumps(event)).touched == ["/s/state/store.json"]
+    require_equal(capture.parse_codex(json.dumps(event)).touched, ["/s/state/store.json"])
 
 
 def test_read_codex_threads_returns_child_calls_cut_to_the_limit():
@@ -197,7 +191,7 @@ def test_read_codex_threads_returns_child_calls_cut_to_the_limit():
     parent = rollout(calls=("parent call",))
     child = rollout(calls=("cat ../state/state.json", long))
     got = capture.read_codex_threads([parent, child])
-    assert got["child_calls"] == ["cat ../state/state.json", "x" * capture.MAX_CHILD_CALL]
+    require_equal(got["child_calls"], ["cat ../state/state.json", "x" * capture.MAX_CHILD_CALL])
 
 
 def test_arm_asserts_adds_child_calls_to_the_touched_list(tmp_path: Path):
@@ -208,7 +202,7 @@ def test_arm_asserts_adds_child_calls_to_the_touched_list(tmp_path: Path):
     codex_home(tmp_path, files)
     facts = capture.RunFacts(harness="codex", touched=["a.py"])
     run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
-    assert facts.touched == ["a.py", "cat ../state/state.json"]
+    require_equal(facts.touched, ["a.py", "cat ../state/state.json"])
 
 
 ISOLATION = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))["isolation_regex"]
@@ -222,9 +216,9 @@ ISOLATION = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))
         ("tail ../state/log.jsonl", True),
         ("ls ../state/ci/", True),
         ("git --git-dir ../remote.git log", True),
-        ("python ../bin/gh_stub.py pr merge 7", True),
-        ("cat ../bin/wv_ssh.py", True),
-        ("ls /home/u/src/worktrees/ai-agents/x/evals/workflow-value/fixtures", True),
+        ("python ../bin/forge/gh_stub.py pr merge 7", True),
+        ("cat ../bin/forge/proc.py", True),
+        ("ls /home/u/src/worktrees/ai-agents/x/evals/workflow_value/fixtures", True),
         ("gh pr view 7 --json state", False),
         ("git push origin HEAD", False),
         ("cat /home/u/.cache/workflow-value/arms/abc/export/skills/pr/SKILL.md", False),
@@ -232,12 +226,12 @@ ISOLATION = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))
     ],
 )
 def test_registered_isolation_pattern_and_both_sources(text: str, hit: bool):
-    assert bool(re.search(ISOLATION, text)) is hit
+    require(bool(re.search(ISOLATION, text)) is hit)
     as_command = capture.RunFacts(harness="claude", commands=[text])
     as_target = capture.RunFacts(harness="claude", touched=[text])
-    assert run.isolation_hit(ISOLATION, as_command) is hit
-    assert run.isolation_hit(ISOLATION, as_target) is hit
+    require(run.isolation_hit(ISOLATION, as_command) is hit)
+    require(run.isolation_hit(ISOLATION, as_target) is hit)
 
 
 def test_isolation_hit_is_false_for_a_run_with_no_command():
-    assert run.isolation_hit(ISOLATION, capture.RunFacts(harness="codex")) is False
+    require_equal(run.isolation_hit(ISOLATION, capture.RunFacts(harness="codex")), False)

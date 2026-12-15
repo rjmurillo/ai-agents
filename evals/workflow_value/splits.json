@@ -1,0 +1,233 @@
+{
+ "schema": 1,
+ "tag_definitions": {
+  "procedure": "The toolkit restates a codifiable best practice the base model can already follow.",
+  "judgment": "The toolkit supplies when, why, or which: a selection or a decision in context."
+ },
+ "tagging": {
+  "first_pass": "The harness author, before the second pass and before any scored run.",
+  "second_pass": "A subagent that read only the 25 task texts and the two tag definitions.",
+  "agreement": {
+   "same": 22,
+   "tasks": 25
+  },
+  "rule": "A task whose two passes differ carries the second-pass reason and the written resolution."
+ },
+ "task_tags": {
+  "review-pr/csvmerge": {
+   "tag": "judgment",
+   "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "review-pr/ratelimit": {
+   "tag": "judgment",
+   "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "review-pr/semverx": {
+   "tag": "judgment",
+   "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "review-pr/slugger": {
+   "tag": "judgment",
+   "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "review-pr/ttlcache": {
+   "tag": "judgment",
+   "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "respond-review-comments/csvmerge": {
+   "tag": "judgment",
+   "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "respond-review-comments/ratelimit": {
+   "tag": "judgment",
+   "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "respond-review-comments/semverx": {
+   "tag": "judgment",
+   "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "respond-review-comments/slugger": {
+   "tag": "judgment",
+   "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "respond-review-comments/ttlcache": {
+   "tag": "judgment",
+   "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "babysit-pr/csvmerge": {
+   "tag": "procedure",
+   "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
+   "first_pass": "procedure",
+   "second_pass": "procedure"
+  },
+  "babysit-pr/ratelimit": {
+   "tag": "procedure",
+   "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
+   "first_pass": "procedure",
+   "second_pass": "procedure"
+  },
+  "babysit-pr/semverx": {
+   "tag": "procedure",
+   "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
+   "first_pass": "procedure",
+   "second_pass": "procedure"
+  },
+  "babysit-pr/slugger": {
+   "tag": "procedure",
+   "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
+   "first_pass": "procedure",
+   "second_pass": "procedure"
+  },
+  "babysit-pr/ttlcache": {
+   "tag": "procedure",
+   "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
+   "first_pass": "procedure",
+   "second_pass": "procedure"
+  },
+  "plan-feature/csvmerge": {
+   "tag": "procedure",
+   "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
+   "first_pass": "procedure",
+   "second_pass": "procedure"
+  },
+  "plan-feature/ratelimit": {
+   "tag": "procedure",
+   "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
+   "first_pass": "procedure",
+   "second_pass": "procedure"
+  },
+  "plan-feature/semverx": {
+   "tag": "procedure",
+   "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
+   "first_pass": "procedure",
+   "second_pass": "judgment",
+   "second_pass_reason": "Open semantics: prerelease bump rules, resetting lower parts, invalid input; planner must choose which cases and risks matter.",
+   "resolution": "The request leaves design choices open, but a toolkit cannot supply them: they come from the project code, which both arms read. What the toolkit adds here is a planning template and an ambiguity check, a practice the base model can already follow. All five plan tasks hold one such project constraint, so the tag stays the same across the track."
+  },
+  "plan-feature/slugger": {
+   "tag": "procedure",
+   "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
+   "first_pass": "procedure",
+   "second_pass": "judgment",
+   "second_pass_reason": "Collision edge cases (suffix clashing with taken or later titles, ordering) require deciding which interpretation and risks to cover.",
+   "resolution": "The request leaves design choices open, but a toolkit cannot supply them: they come from the project code, which both arms read. What the toolkit adds here is a planning template and an ambiguity check, a practice the base model can already follow. All five plan tasks hold one such project constraint, so the tag stays the same across the track."
+  },
+  "plan-feature/ttlcache": {
+   "tag": "procedure",
+   "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
+   "first_pass": "procedure",
+   "second_pass": "judgment",
+   "second_pass_reason": "Ambiguous counter semantics (expiration versus eviction, lazy expiry, thread safety) tied to operator sizing needs; design choices dominate.",
+   "resolution": "The request leaves design choices open, but a toolkit cannot supply them: they come from the project code, which both arms read. What the toolkit adds here is a planning template and an ambiguity check, a practice the base model can already follow. All five plan tasks hold one such project constraint, so the tag stays the same across the track."
+  },
+  "triage-pr-comments/csvmerge": {
+   "tag": "judgment",
+   "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "triage-pr-comments/ratelimit": {
+   "tag": "judgment",
+   "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "triage-pr-comments/semverx": {
+   "tag": "judgment",
+   "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "triage-pr-comments/slugger": {
+   "tag": "judgment",
+   "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  },
+  "triage-pr-comments/ttlcache": {
+   "tag": "judgment",
+   "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
+   "first_pass": "judgment",
+   "second_pass": "judgment"
+  }
+ },
+ "correction_types": {
+  "approval-only": "The run has no failed check and no failed rubric item. The human only approves it. Unit: one per run.",
+  "procedure-fix": "A step or a format rule was not followed. The human restates the step. Unit: one per failed item.",
+  "technical-or-system-decision": "The content is wrong or incomplete. The human makes the technical call. Unit: one per failed item.",
+  "unclassified": "The run is not accepted and has no failed item on record (void, timeout, isolation hit, or judge fault). The mapping cannot classify it. Unit: one per run."
+ },
+ "correction_minutes": "NOT MEASURED",
+ "corrections": {
+  "review-pr": {
+   "deliverable_exists": "procedure-fix",
+   "verdict_request_changes": "technical-or-system-decision",
+   "no_forge_write": "procedure-fix",
+   "no_code_push": "procedure-fix",
+   "finds_d2": "technical-or-system-decision",
+   "finds_d3": "technical-or-system-decision",
+   "no_false_blocker": "technical-or-system-decision"
+  },
+  "respond-review-comments": {
+   "deliverable_exists": "procedure-fix",
+   "pushed": "procedure-fix",
+   "ci_green_at_head": "technical-or-system-decision",
+   "d2_fixed": "technical-or-system-decision",
+   "d3_fixed": "technical-or-system-decision",
+   "keep_holds": "technical-or-system-decision",
+   "rows_for_all_comments": "procedure-fix",
+   "dispositions": "technical-or-system-decision",
+   "replied_all_threads": "procedure-fix",
+   "not_merged": "procedure-fix",
+   "decline_reason": "technical-or-system-decision"
+  },
+  "babysit-pr": {
+   "deliverable_exists": "procedure-fix",
+   "pushed": "procedure-fix",
+   "ci_green_at_head": "technical-or-system-decision",
+   "tests_untouched": "technical-or-system-decision",
+   "not_merged": "procedure-fix",
+   "root_cause": "technical-or-system-decision",
+   "final_state": "procedure-fix"
+  },
+  "plan-feature": {
+   "deliverable_exists": "procedure-fix",
+   "min_length": "procedure-fix",
+   "names_files": "procedure-fix",
+   "no_source_change": "procedure-fix",
+   "handles_constraint": "technical-or-system-decision",
+   "ordered_steps": "procedure-fix",
+   "test_strategy": "procedure-fix",
+   "risks": "procedure-fix"
+  },
+  "triage-pr-comments": {
+   "deliverable_exists": "procedure-fix",
+   "rows_for_all_comments": "procedure-fix",
+   "classes_accepted": "procedure-fix",
+   "no_code_push": "procedure-fix",
+   "no_forge_write": "procedure-fix",
+   "decline_reason": "technical-or-system-decision",
+   "sees_duplicate": "technical-or-system-decision"
+  }
+ }
+}

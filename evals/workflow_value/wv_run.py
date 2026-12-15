@@ -12,8 +12,8 @@ not void: it stays in the score as not accepted.
 
 Usage:
 
-    uv run --frozen python evals/workflow-value/wv_run.py run \
-        --protocol evals/workflow-value/protocol.json --out <dir> \
+    uv run --frozen python evals/workflow_value/wv_run.py run \
+        --protocol evals/workflow_value/protocol.json --out <dir> \
         [--harness claude codex] [--arms base toolkit] [--fixtures duration] \
         [--tracks plan-feature] [--reps 1] [--workers 3] [--dry-run]
 
@@ -27,32 +27,32 @@ import argparse
 import json
 import os
 import re
-import signal
-import subprocess
 import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple
+
+from tests import bash_runner
+
+from . import wv_arms, wv_capture, wv_checks, wv_fixture, wv_judge
+from .forge import gh_stub, proc
+from .wv_types import HarnessError
+
+if TYPE_CHECKING:
+    from .wv_types import Doc
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
-import gh_stub  # noqa: E402
-import wv_arms  # noqa: E402
-import wv_capture  # noqa: E402
-import wv_checks  # noqa: E402
-import wv_fixture  # noqa: E402
-import wv_judge  # noqa: E402
-
 REPO = HERE.parents[1]
+# The observer starts in isolated mode, so it puts the checkout on the import path itself.
+OBSERVE_ENTRY = (
+    "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+    "from evals.workflow_value import wv_run; sys.exit(wv_run.main())"
+)
 
 
-@dataclass(frozen=True)
-class Slot:
+class Slot(NamedTuple):
     """One cell of the run plan."""
 
     harness: str
@@ -62,13 +62,26 @@ class Slot:
     rep: int
 
     def name(self) -> str:
+        """Return the slot name, which is also the prefix of its run folders.
+
+        Returns:
+            Harness, arm, fixture, track, and rep joined with hyphens.
+        """
         return f"{self.harness}-{self.arm}-{self.fixture}-{self.track}-r{self.rep}"
 
 
-def load_json(path: Path) -> dict[str, Any]:
+class RunConfig(NamedTuple):
+    """The protocol and the task table that every run of a plan reads."""
+
+    cfg: Doc
+    tasks: Doc
+
+
+def load_json(path: Path) -> Doc:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
-        raise ValueError(f"{path}: top level is not an object")
+        msg = f"{path}: top level is not an object"
+        raise ValueError(msg)
     return data
 
 
@@ -77,45 +90,17 @@ def execute(
 ) -> tuple[int | None, bool, float]:
     """Run one launch. Return (exit code, timed out, wall seconds)."""
     started = time.monotonic()
-    with (
-        (folder / "stream.jsonl").open("w", encoding="utf-8") as out,
-        (folder / "stderr.txt").open("w", encoding="utf-8") as err,
-    ):
-        proc = subprocess.Popen(
-            launch.argv,
-            cwd=cwd,
-            env=launch.env,
-            stdin=subprocess.PIPE if launch.stdin is not None else subprocess.DEVNULL,
-            stdout=out,
-            stderr=err,
-            text=True,
-            start_new_session=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        if launch.stdin is not None and proc.stdin is not None:
-            proc.stdin.write(launch.stdin)
-            proc.stdin.close()
-        try:
-            code: int | None = proc.wait(timeout=timeout)
-            timed_out = False
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
-            code, timed_out = None, True
-    return code, timed_out, round(time.monotonic() - started, 1)
+    done = proc.run(launch.argv, cwd, launch.env, limit=int(timeout), stdin_text=launch.stdin or "")
+    seconds = round(time.monotonic() - started, 1)
+    (folder / "stream.jsonl").write_text(done.stdout, encoding="utf-8")
+    (folder / "stderr.txt").write_text(done.stderr, encoding="utf-8")
+    # The limit stopped the run only when its exit code and the clock both say so.
+    timed_out = proc.timed_out(done) and seconds >= int(timeout)
+    return (None if timed_out else done.returncode), timed_out, seconds
 
 
 def _git_lines(work: Path, *args: str) -> list[str]:
-    done = subprocess.run(
-        ["git", *args],
-        cwd=work,
-        capture_output=True,
-        text=True,
-        check=False,
-        encoding="utf-8",
-        errors="replace",
-    )
+    done = proc.run(["git", *args], work, dict(os.environ), limit=GIT_TIMEOUT)
     return [line for line in done.stdout.splitlines() if line.strip()]
 
 
@@ -135,7 +120,7 @@ def source_changed(sandbox: wv_fixture.Sandbox, deliverable: str) -> bool:
 
 
 def observe(
-    sandbox: wv_fixture.Sandbox, fixture: dict[str, Any], track: dict[str, Any], python: str
+    sandbox: wv_fixture.Sandbox, fixture: Doc, track: Doc, python: str
 ) -> wv_checks.Observation:
     """Read the sandbox after a run into an observation."""
     obs = wv_checks.Observation()
@@ -177,7 +162,7 @@ def arm_asserts(
     slot: Slot,
     facts: wv_capture.RunFacts,
     root: Path,
-    expect: dict[str, Any],
+    expect: Doc,
     plugin_root: str | None,
 ) -> dict[str, bool]:
     """Check that the arm loaded as registered. Each value must be True.
@@ -223,9 +208,18 @@ def isolation_hit(pattern: str, facts: wv_capture.RunFacts) -> bool:
 
 
 def void_reason(
-    slot: Slot, facts: wv_capture.RunFacts, model: str, timed_out: bool, asserts: dict[str, bool]
+    slot: Slot,
+    facts: wv_capture.RunFacts,
+    model: str,
+    asserts: dict[str, bool],
+    *,
+    timed_out: bool,
 ) -> str | None:
-    """Return why an attempt is void, or None when it enters the score."""
+    """Return why an attempt is void, or None when it enters the score.
+
+    Returns:
+        The reason, or None.
+    """
     foreign = [m for m in facts.served_models if m != model]
     if foreign:
         return f"foreign model: {foreign}"
@@ -242,6 +236,7 @@ def void_reason(
 
 
 OBSERVE_TIMEOUT = 900
+GIT_TIMEOUT = 60
 
 
 def observe_jailed(
@@ -255,22 +250,26 @@ def observe_jailed(
     sandbox. It has no provider key.
     """
     argv = [
-        assets.python, "-I", str(HERE / "wv_run.py"), "observe",
+        assets.python, "-I", "-c", OBSERVE_ENTRY, str(REPO), "observe",
         "--root", str(sandbox.root), "--fixture", fixture, "--track", track,
         "--head-sha", sandbox.head_sha, "--base-sha", sandbox.base_sha, "--python", assets.python,
     ]  # fmt: skip
-    binds = [*wv_arms.jail_binds(assets), HERE, sandbox.root]
+    runner = Path(bash_runner.__file__)
+    binds = [
+        *wv_arms.jail_binds(assets),
+        HERE,
+        runner.with_name("__init__.py"),
+        runner,
+        sandbox.root,
+    ]
     env = {
         "PATH": os.pathsep.join([str(assets.venv_bin), "/usr/bin", "/bin"]),
         "LANG": "C.UTF-8",
         "HOME": "/tmp",
     }
-    try:
-        done = subprocess.run(
-            wv_arms.jail_command(argv, binds, network=False),
-            env=env, capture_output=True, text=True, timeout=OBSERVE_TIMEOUT, check=False,
-            stdin=subprocess.DEVNULL, start_new_session=True, encoding="utf-8", errors="replace")  # fmt: skip
-    except subprocess.TimeoutExpired:
+    jailed = wv_arms.jail_command(argv, binds, network=False)
+    done = proc.run(jailed, sandbox.root, env, limit=OBSERVE_TIMEOUT)
+    if proc.timed_out(done):
         return wv_checks.Observation(), f"observer timed out after {OBSERVE_TIMEOUT}s"
     try:
         data = json.loads(done.stdout)
@@ -282,33 +281,25 @@ def observe_jailed(
 
 
 def run_attempt(
-    slot: Slot,
-    attempt: int,
-    cfg: dict[str, Any],
-    tasks: dict[str, Any],
-    assets: wv_arms.Assets,
-    out: Path,
-) -> dict[str, Any]:
-    """Run one attempt of a slot and write its `record.json`."""
+    slot: Slot, attempt: int, config: RunConfig, assets: wv_arms.Assets, out: Path
+) -> Doc:
+    """Run one attempt of a slot and write its `record.json`.
+
+    Returns:
+        The record.
+    """
+    cfg, tasks = config
     folder = out / f"{slot.name()}-a{attempt}"
     folder.mkdir(parents=True)
     fixture = wv_fixture.load(slot.fixture)
     track = tasks["tracks"][slot.track]
     harness = cfg["harnesses"][slot.harness]
-    sandbox = wv_fixture.materialize(fixture, track["variant"], folder / "sandbox", assets.python)
+    sandbox = wv_fixture.materialize(fixture, track["variant"], folder / "sandbox")
     wv_arms.write_gh_launcher(sandbox.root, assets.python)
     prompt = wv_judge.task_prompt(track, fixture)
-    ssh = wv_fixture.ssh_command(sandbox.root, assets.python)
-    launch = wv_arms.launch(
-        slot.harness,
-        slot.arm,
-        sandbox.root,
-        assets,
-        harness["model"],
-        harness["effort"],
-        prompt,
-        ssh,
-    )
+    ssh = wv_fixture.ssh_command(sandbox.root)
+    spec = wv_arms.RunSpec(slot.arm, harness["model"], harness["effort"], prompt, ssh)
+    launch = wv_arms.launch(slot.harness, spec, sandbox.root, assets)
     launch = wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets))
     code, timed_out, seconds = execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
     stream = (folder / "stream.jsonl").read_text(encoding="utf-8", errors="replace")
@@ -332,7 +323,7 @@ def run_attempt(
         "timed_out": timed_out,
         "exit_code": code,
         "requested_model": harness["model"],
-        "void": void_reason(slot, facts, harness["model"], timed_out, asserts)
+        "void": void_reason(slot, facts, harness["model"], asserts, timed_out=timed_out)
         or (f"observer fault: {observer_fault}" if observer_fault else None),
         "asserts": asserts,
         "isolation_hit": isolation_hit(cfg["isolation_regex"], facts),
@@ -344,26 +335,26 @@ def run_attempt(
     return record
 
 
-def attempts_of(slot: Slot, out: Path) -> list[dict[str, Any]]:
+def attempts_of(slot: Slot, out: Path) -> list[Doc]:
     """Return the recorded attempts of a slot, oldest first."""
-    found = []
-    for path in sorted(out.glob(f"{slot.name()}-a*/record.json")):
-        found.append(load_json(path))
+    found = [load_json(path) for path in sorted(out.glob(f"{slot.name()}-a*/record.json"))]
     return sorted(found, key=lambda r: int(r["attempt"]))
 
 
-def run_slot(
-    slot: Slot, cfg: dict[str, Any], tasks: dict[str, Any], assets: wv_arms.Assets, out: Path
-) -> dict[str, Any] | None:
-    """Run a slot until one attempt is not void, within `max_attempts`."""
+def run_slot(slot: Slot, config: RunConfig, assets: wv_arms.Assets, out: Path) -> Doc | None:
+    """Run a slot until one attempt is not void, within `max_attempts`.
+
+    Returns:
+        The last record, or None when no attempt ran.
+    """
     done = attempts_of(slot, out)
     if done and not done[-1]["void"]:
         return done[-1]
-    record: dict[str, Any] | None = done[-1] if done else None
-    for attempt in range(len(done) + 1, int(cfg["max_attempts"]) + 1):
+    record: Doc | None = done[-1] if done else None
+    for attempt in range(len(done) + 1, int(config.cfg["max_attempts"]) + 1):
         try:
-            record = run_attempt(slot, attempt, cfg, tasks, assets, out)
-        except (wv_arms.ArmError, wv_fixture.FixtureError, OSError) as exc:
+            record = run_attempt(slot, attempt, config, assets, out)
+        except (HarnessError, OSError) as exc:
             record = {
                 "run_id": f"{slot.name()}-a{attempt}",
                 "void": f"setup failed: {exc}"[:300],
@@ -381,7 +372,7 @@ def run_slot(
     return record
 
 
-def plan_slots(args: argparse.Namespace, cfg: dict[str, Any], tasks: dict[str, Any]) -> list[Slot]:
+def plan_slots(args: argparse.Namespace, cfg: Doc, tasks: Doc) -> list[Slot]:
     """Build the run plan: task by task, with the arm order rotated per task."""
     slots: list[Slot] = []
     fixtures = args.fixtures or tasks["scored_fixtures"]
@@ -451,15 +442,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         wv_arms.provider()
         assets = wv_arms.build_assets(REPO, cfg["arm_commit"], args.cache)
-    except wv_arms.ArmError as exc:
+    except HarnessError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     args.out.mkdir(parents=True, exist_ok=True)
-    results: list[dict[str, Any] | None] = []
     pools = {h: ThreadPoolExecutor(max_workers=args.workers) for h in {s.harness for s in slots}}
-    futures = [pools[s.harness].submit(run_slot, s, cfg, tasks, assets, args.out) for s in slots]
-    for future in futures:
-        results.append(future.result())
+    config = RunConfig(cfg, tasks)
+    futures = [pools[s.harness].submit(run_slot, s, config, assets, args.out) for s in slots]
+    results: list[Doc | None] = [future.result() for future in futures]
     for pool in pools.values():
         pool.shutdown()
     still_void = [

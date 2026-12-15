@@ -9,10 +9,10 @@ import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TypeVar
 
-from gh_stub_args import Json, jq
-from gh_stub_store import Req, Store, StubError
+from .gh_stub_args import Doc, Json, jq
+from .gh_stub_store import Req, Store, StubError
 
 EVENT = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
 Resolved = tuple[str, str, Callable[[], int]]
@@ -42,7 +42,7 @@ class Console(Store):
         )
         return 0
 
-    def emit_items(self, items: list[dict[str, Any]], single: bool = False) -> int:
+    def emit_items(self, items: list[Doc], *, single: bool = False) -> int:
         want = [f for f in (self.a.get("--json") or "").split(",") if f]
         bad = [f for f in want for item in items if f not in item]
         if bad:
@@ -61,11 +61,13 @@ class Console(Store):
     def read_text(self, p: str) -> str:
         path = (Path.cwd() / p).resolve()
         if p != "-" and not path.is_relative_to(self.root.resolve()):
-            raise StubError(f"open {p}: file is outside the sandbox")
+            msg = f"open {p}: file is outside the sandbox"
+            raise StubError(msg)
         try:
             return sys.stdin.read() if p == "-" else path.read_text(encoding="utf-8")
         except OSError as exc:
-            raise StubError(f"open {p}: {exc.strerror}") from exc
+            msg = f"open {p}: {exc.strerror}"
+            raise StubError(msg) from exc
 
     def body_arg(self) -> str:
         path = self.a.get("--body-file", "--field")
@@ -79,7 +81,7 @@ class Console(Store):
             )
         mine = (
             not tok
-            or self.ref in (tok, tok.split(":", 1)[-1])
+            or self.ref in {tok, tok.split(":", 1)[-1]}
             or tok.rstrip("/").split("/")[-1] == str(self.n)
         )
         return (self.has_pr and mine) or not self.err(
@@ -88,27 +90,29 @@ class Console(Store):
 
     def guard(self: _S, r: Req) -> _S:
         if not self.has_pr or int(r.p.get("n", self.n)) != self.n:
-            raise StubError("Not Found", 404)
+            msg = "Not Found"
+            raise StubError(msg, 404)
         return self
 
 
-def request_fields(s: Console) -> dict[str, Any]:
+def request_fields(s: Console) -> Doc:
     src = s.a.get("--input")
     if src is not None:
         try:
             data = json.loads(s.read_text(src))
         except ValueError as exc:
-            raise StubError(f"invalid JSON in --input: {exc}") from exc
+            msg = f"invalid JSON in --input: {exc}"
+            raise StubError(msg) from exc
         return data if isinstance(data, dict) else {}
-    out: dict[str, Any] = {}
+    out: Doc = {}
     for name, val in s.a.opts:
-        if name not in ("--raw-field", "--field") or val is None:
+        if name not in {"--raw-field", "--field"} or val is None:
             continue
         key, _, raw = val.partition("=")
-        v: Any = raw
+        v: Json = raw
         if raw.startswith("@") and (name == "--field" or key == "query"):
             v = s.read_text(raw[1:])
-        elif name == "--field" and (raw in ("true", "false", "null") or raw.isdigit()):
+        elif name == "--field" and (raw in {"true", "false", "null"} or raw.isdigit()):
             v = json.loads(raw)
         if key.endswith("[]"):
             out.setdefault(key[:-2], []).append(v)
