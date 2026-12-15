@@ -279,7 +279,8 @@ def main(argv: list[str] | None = None) -> int:
             flush=True,
         )
     failed = [row for row in rows if "error" in row]
-    merged = list(stored_rows(out).values())
+    mode_labels = {job.label for job in jobs}
+    merged = [row for label, row in stored_rows(out).items() if label in mode_labels]
     (out / f"{args.cmd}.jsonl").write_text(
         "".join(json.dumps(row, sort_keys=True) + "\n" for row in [*merged, *failed]),
         encoding="utf-8",

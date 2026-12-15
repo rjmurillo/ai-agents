@@ -151,6 +151,26 @@ def test_main_writes_an_error_row_and_runs_the_other_probes(
         verify_equal(by_arm["base"]["prompt_tokens"], 7)
 
 
+def test_each_export_holds_only_the_labels_of_its_own_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(wv_probes, "probe_once", _fake_probe({}))
+    out = tmp_path / "out"
+    argv = _argv(tmp_path, out, tmp_path / "cache")
+    for cmd in ("overhead", "chain"):
+        verify_equal(wv_probes.main([cmd, *argv[1:]]), 0)
+    cfg = PROBE_CFG
+    expected = {
+        "overhead": {job.label for job in wv_probes.overhead_jobs(cfg, 1)},
+        "chain": {job.label for job in wv_probes.chain_jobs(1)},
+    }
+    for cmd, labels in expected.items():
+        lines = (out / f"{cmd}.jsonl").read_text(encoding="utf-8").splitlines()
+        verify_equal({json.loads(line)["label"] for line in lines}, labels)
+        verify_equal(len(lines), len(labels))
+
+
 def test_probe_once_takes_a_new_folder_when_the_label_folder_exists(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
