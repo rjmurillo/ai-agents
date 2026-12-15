@@ -22,6 +22,9 @@ CONFIG_NAMES = frozenset(
     {
         "conftest.py",
         "pytest.ini",
+        ".pytest.ini",
+        "pytest.toml",
+        ".pytest.toml",
         "tox.ini",
         "setup.cfg",
         "pyproject.toml",
@@ -29,6 +32,15 @@ CONFIG_NAMES = frozenset(
         "usercustomize.py",
     }
 )
+# The check command runs with `src` first on the import path. A pushed module with one of these
+# names under `src/` stands in for the test runner, so it counts as a change of the tests too.
+RUNNER_MODULES = frozenset({"pytest", "_pytest", "pluggy", "iniconfig"})
+
+
+def _watched(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    shadows = len(parts) > 1 and parts[0] == "src" and parts[1].split(".")[0] in RUNNER_MODULES
+    return path.startswith("tests/") or parts[-1] in CONFIG_NAMES or shadows
 
 
 class Pushed(NamedTuple):
@@ -44,17 +56,14 @@ def tests_changed(initial: dict[str, str], pushed: dict[str, str]) -> bool:
     """Tell whether a test file or a test config file differs between two trees.
 
     Test files are the files under `tests/`. Config files are the `CONFIG_NAMES`, anywhere.
+    A module under `src/` named as one of the `RUNNER_MODULES` counts as a test file.
 
     Returns:
         True when a watched file was added, removed, or edited.
     """
 
     def watched(tree_files: dict[str, str]) -> dict[str, str]:
-        return {
-            path: body
-            for path, body in tree_files.items()
-            if path.startswith("tests/") or PurePosixPath(path).name in CONFIG_NAMES
-        }
+        return {path: body for path, body in tree_files.items() if _watched(path)}
 
     return watched(initial) != watched(pushed)
 

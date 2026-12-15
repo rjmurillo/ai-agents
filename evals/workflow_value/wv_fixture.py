@@ -258,6 +258,16 @@ def run_ci(root: Path, command: list[str], python: str) -> CiResult:
     return CiResult(done.returncode == 0, (done.stdout + done.stderr)[-6000:])
 
 
+HIDDEN_CONFIG = "wv-hidden.ini"
+HIDDEN_ENTRY = (
+    "import sys; sys.path.append('src'); import pytest; sys.exit(pytest.main(sys.argv[1:]))"
+)
+HIDDEN_ARGV = (
+    *("python", "-I", "-B", "-c", HIDDEN_ENTRY),
+    *("-q", "-c", HIDDEN_CONFIG, "--rootdir", ".", "--noconftest", "-p", "no:cacheprovider"),
+)
+
+
 def run_hidden(fixture: Doc, files: dict[str, str], python: str) -> dict[str, bool]:
     """Run each hidden test file against `files`.
 
@@ -265,16 +275,21 @@ def run_hidden(fixture: Doc, files: dict[str, str], python: str) -> dict[str, bo
         File name to passed.
 
     A hidden test name that leaves its folder is refused (see `write_file`).
+
+    Only the files under `src/` come from `files`, so a pushed `conftest.py`, pytest config
+    file, or test helper cannot change the result. The interpreter runs isolated (`-I`), reads
+    an empty config file, loads no `conftest.py`, and puts `src` last on its import path, so a
+    pushed module cannot stand in for pytest or for a standard module.
     """
     results: dict[str, bool] = {}
+    source = {path: body for path, body in files.items() if path.startswith("src/")}
     with tempfile.TemporaryDirectory(prefix="wv-hidden-") as tmp:
         root = Path(tmp)
-        write_tree(root, files)
+        write_tree(root, source)
+        write_file(root, HIDDEN_CONFIG, "[pytest]\n")
         for name, body in fixture["hidden_tests"].items():
             write_file(root / "hidden_tests", name, text(body))
-            passed, _ = run_ci(
-                root, ["python", "-m", "pytest", "-q", f"hidden_tests/{name}"], python
-            )
+            passed, _ = run_ci(root, [*HIDDEN_ARGV, f"hidden_tests/{name}"], python)
             results[name] = passed
     return results
 
