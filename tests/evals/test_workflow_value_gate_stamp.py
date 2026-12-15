@@ -25,6 +25,7 @@ from tests.evals.workflow_value_gate_support import (
     _line,
     _render,
 )
+from tests.evals.workflow_value_replicate_support import task_hashes
 from tests.evals.workflow_value_support import report_row as _run
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -84,8 +85,9 @@ def test_main_needs_both_stamp_arguments_for_a_frozen_protocol(
         verify_equal(wv_report.main(_argv(tmp_path, FROZEN, *extra)), refused)
     verify("needs --freeze-commit and --date" in capsys.readouterr().err, "no reason")
     verify(not (tmp_path / "out").exists(), "no report without the stamp")
+    hashed = {**FROZEN, "frozen": {"files": task_hashes()}}
     verify_equal(
-        wv_report.main(_argv(tmp_path, FROZEN, "--freeze-commit", FREEZE, "--date", DATE)), 0
+        wv_report.main(_argv(tmp_path, hashed, "--freeze-commit", FREEZE, "--date", DATE)), 0
     )
     text = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     verify(f"Protocol frozen at commit {FREEZE[:10]}" in text, text[:300])

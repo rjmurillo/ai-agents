@@ -7,11 +7,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_report_cells, wv_report_notes
+from evals.workflow_value.wv_freeze import sha256_file
 from evals.workflow_value.wv_replicate_tables import Run
 from evals.workflow_value.wv_report_cells import TagEvidence
+from evals.workflow_value.wv_report_inputs import SPLITS_KEY, TASKS_KEY
 from evals.workflow_value.wv_score_types import Reading
 from tests.evals.workflow_value_report_support import PROTOCOL, SOL, SONNET, TASKS, row
-from tests.evals.workflow_value_support import registered
+from tests.evals.workflow_value_support import EVAL_DIR, registered
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc
@@ -74,13 +76,32 @@ def with_tags(run: Run, verdicts: dict[tuple[str, str, str], str]) -> Run:
     return run._replace(ev=run.ev._replace(tags=tags))
 
 
+def task_hashes(tasks: Path | None = None, splits: Path | None = None) -> Doc:
+    """Hash the task and split files as the freeze does.
+
+    Returns:
+        The `files` map of a `frozen` block: repository path to sha256. The files are
+        the registered ones unless a path is given.
+    """
+    return {
+        TASKS_KEY: sha256_file(tasks or EVAL_DIR / "tasks.json"),
+        SPLITS_KEY: sha256_file(splits or EVAL_DIR / "splits.json"),
+    }
+
+
 def frozen_protocol() -> Doc:
     """Copy the registered protocol with its status set to `frozen`.
+
+    The `frozen` block holds the hash of the registered task and split files.
 
     Returns:
         The copy.
     """
-    return {**registered("protocol.json"), "status": "frozen"}
+    return {
+        **registered("protocol.json"),
+        "status": "frozen",
+        "frozen": {"files": task_hashes()},
+    }
 
 
 def run_argv(tmp_path: Path, second: Doc, out: Path) -> list[str]:

@@ -26,7 +26,8 @@ Usage:
         --freeze-commit <sha> --date <YYYY-MM-DD>
 
 The folder is created when it is absent. With a frozen protocol, `--freeze-commit`
-and `--date` are required, and a run that is not complete gets no verdict table,
+and `--date` are required, `--tasks` and `--splits` must match the hashes in its
+`frozen` block (`wv_report_inputs`; exit 2 otherwise), and a run that is not complete gets no verdict table,
 no cost table, and no gate line. With a draft protocol the report renders
 everything and says it is a pilot, not a scored run.
 """
@@ -47,6 +48,7 @@ from . import (
     wv_splits,
     wv_splits_check,
 )
+from .wv_report_inputs import freeze_problems
 from .wv_report_sections import head, split_sections
 from .wv_report_tables import csv_text, parts_table, routing_table
 
@@ -238,6 +240,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.notes:
         notes = {p.stem: p.read_text(encoding="utf-8") for p in sorted(args.notes.glob("*.md"))}
     tasks = json.loads(args.tasks.read_text(encoding="utf-8"))
+    used_splits = None if args.no_splits else args.splits
+    if found := freeze_problems("this report", cfg, args.tasks, used_splits):
+        print("\n".join(f"error: {line}" for line in found), file=sys.stderr)
+        return 2
     splits = None
     if not args.no_splits:
         splits = json.loads(args.splits.read_text(encoding="utf-8"))

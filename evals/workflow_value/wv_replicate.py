@@ -7,9 +7,11 @@ spend. One run is the run of record. The other is the prior run. This module and
 `wv_replicate_tables` decide no verdict and no ratio. They add up counts, tokens, and
 dollars for display, and show the lowest and highest A/A ratio.
 
-The protocol of each run may differ in its `frozen` block only. A run that differs in
-any other field (`wv_freeze.fields_digest`), in the frozen hash of `tasks.json` or
-`splits.json`, or in completeness gets no summary: exit 2.
+Each run needs a frozen protocol: a pilot is no run of record and no prior run. The
+`frozen` block of each run must hold the hash of `tasks.json` and of `splits.json`, and
+the `--tasks` and `--splits` files must match those hashes (`wv_report_inputs`). The
+protocol of each run may differ in its `frozen` block only. A run that differs in any
+other field (`wv_freeze.fields_digest`) or in completeness gets no summary: exit 2.
 
 Usage:
 
@@ -40,13 +42,14 @@ from .wv_replicate_tables import (
 )
 from .wv_report import load_rows, splits_problems
 from .wv_report_cost import spend_lines
+from .wv_report_gate import is_frozen
+from .wv_report_inputs import freeze_problems
 
 if TYPE_CHECKING:
     from .wv_types import Doc
 
 HERE = Path(__file__).resolve().parent
 RUN_FIELDS, LINK_FIELDS, RUN_COUNT = 4, 2, 2
-TASK_FILES = tuple(f"{wv_freeze.PACKAGE}/{name}" for name in ("tasks.json", "splits.json"))
 
 
 def split_spec(spec: str, fields: int, flag: str) -> list[str]:
@@ -79,19 +82,12 @@ def protocol_problems(runs: list[Run]) -> list[str]:
     """Compare the protocols of both runs.
 
     Returns:
-        One line per difference: the protocol fields, or the frozen hash of a task file.
+        One line when the protocol fields differ, else none. The frozen hash of each task
+        file is checked per run by `wv_report_inputs.freeze_problems`.
     """
-    first, second = runs[0].cfg, runs[1].cfg
-    found = []
-    if _fields(first) != _fields(second):
-        found.append("the protocols differ in their fields (the `frozen` block aside)")
-    held = [(cfg.get("frozen") or {}).get("files") or {} for cfg in (first, second)]
-    found += [
-        f"the frozen hash of {name} differs"
-        for name in TASK_FILES
-        if held[0].get(name) != held[1].get(name)
-    ]
-    return found
+    if _fields(runs[0].cfg) != _fields(runs[1].cfg):
+        return ["the protocols differ in their fields (the `frozen` block aside)"]
+    return []
 
 
 def render(runs: list[Run], record: str, notes: dict[str, str], links: list[list[str]]) -> str:
@@ -118,18 +114,25 @@ def render(runs: list[Run], record: str, notes: dict[str, str], links: list[list
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _load_run(spec: str, date: str, tasks: Doc, splits: Doc) -> Run:
+def _load_run(spec: str, args: argparse.Namespace, tasks: Doc, splits: Doc) -> Run:
     """Read one run and compute its evidence over its own rows.
 
     Returns:
         The run.
 
     Raises:
-        ValueError: When the spec, the stamp, the splits, or the completeness is wrong.
+        ValueError: When the spec, the protocol, the task files, the stamp, the splits,
+            or the completeness is wrong.
     """
     label, rows_path, protocol_path, freeze = split_spec(spec, RUN_FIELDS, "--run")
     rows = load_rows(Path(rows_path))
     cfg = json.loads(Path(protocol_path).read_text(encoding="utf-8"))
+    if not is_frozen(cfg):
+        msg = f"run {label!r}: the protocol is not frozen, so the run is a pilot"
+        raise ValueError(msg)
+    if problems := freeze_problems(label, cfg, args.tasks, args.splits):
+        raise ValueError("\nerror: ".join(problems))
+    date = args.date
     stamp = wv_report_notes.make_stamp(cfg, freeze, date)
     if wv_report_gate.withhold_verdict(rows, cfg, tasks):
         msg = f"run {label!r} is not complete: the stopping rule gives no verdict"
@@ -151,7 +154,7 @@ def _inputs(args: argparse.Namespace, tasks: Doc, splits: Doc) -> tuple[list[Run
     Raises:
         ValueError: When an option is wrong or the runs are not comparable.
     """
-    runs = [_load_run(spec, args.date, tasks, splits) for spec in args.run]
+    runs = [_load_run(spec, args, tasks, splits) for spec in args.run]
     links = [split_spec(spec, LINK_FIELDS, "--link") for spec in args.link]
     labels = [run.label for run in runs]
     if len(runs) != RUN_COUNT or len(set(labels)) != RUN_COUNT or args.record not in labels:

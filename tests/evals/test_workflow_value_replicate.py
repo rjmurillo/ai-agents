@@ -15,6 +15,7 @@ from tests.evals.workflow_value_replicate_support import (
     make_run,
     rows_of,
     run_argv,
+    task_hashes,
 )
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -111,14 +112,15 @@ def test_a_different_frozen_task_file_gives_exit_2(
 ) -> None:
     second = {
         **frozen_protocol(),
-        "frozen": {"files": {"evals/workflow_value/tasks.json": "0" * 64}},
+        "frozen": {"files": {**task_hashes(), "evals/workflow_value/tasks.json": "0" * 64}},
     }
     verify_equal(wv_replicate.main(run_argv(tmp_path, second, tmp_path / "x.md")), 2)
-    verify("frozen hash of evals/workflow_value/tasks.json differs" in capsys.readouterr().err)
+    err = capsys.readouterr().err
+    verify("run 'run 2'" in err and "evals/workflow_value/tasks.json" in err, err)
 
 
 def test_the_frozen_block_may_differ(tmp_path: Path) -> None:
-    second = {**frozen_protocol(), "frozen": {"digest": "other"}}
+    second = {**frozen_protocol(), "frozen": {"digest": "other", "files": task_hashes()}}
     verify_equal(wv_replicate.main(run_argv(tmp_path, second, tmp_path / "x.md")), 0)
 
 
