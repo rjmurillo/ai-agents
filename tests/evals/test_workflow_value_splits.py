@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value import wv_score, wv_splits
+from evals.workflow_value import wv_score, wv_splits, wv_splits_check, wv_splits_gate
 from tests.evals.workflow_value_support import registered
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 SPLITS: Doc = registered("splits.json")
 TASKS: Doc = registered("tasks.json")
 BAND = wv_score.Band(0.8, 1.25)
-EXTRA = wv_splits.GateExtra({}, {})
+EXTRA = wv_splits_gate.GateExtra({}, {})
 NO_EVIDENCE = (
     " The `judgment` tracks by harness: none."
     " Under the second rater's tags the `judgment` reading is none."
@@ -159,7 +159,7 @@ def test_release_gate_is_met_by_a_judgment_win() -> None:
         "claude": {"judgment": _reading(wv_score.WINS), "procedure": _reading(wv_score.TIES)},
         "codex": {"judgment": _reading(wv_score.TIES), "procedure": _reading(wv_score.WINS)},
     }
-    line = wv_splits.release_gate(
+    line = wv_splits_gate.release_gate(
         readings, "toolkit", control_holds=True, complete=True, extra=EXTRA
     )
     verify_equal(
@@ -174,7 +174,7 @@ def test_release_gate_names_a_judgment_loss_on_the_other_harness() -> None:
         "claude": {"judgment": _reading(wv_score.WINS)},
         "codex": {"judgment": _reading(wv_score.LOSES)},
     }
-    line = wv_splits.release_gate(
+    line = wv_splits_gate.release_gate(
         readings, "toolkit", control_holds=True, complete=True, extra=EXTRA
     )
     verify(line.startswith("Release gate: met."), line)
@@ -185,7 +185,7 @@ def test_release_gate_names_a_judgment_loss_on_the_other_harness() -> None:
 
 def test_release_gate_has_no_reading_when_the_control_fails() -> None:
     readings = {"claude": {"judgment": _reading(wv_score.WINS)}}
-    line = wv_splits.release_gate(
+    line = wv_splits_gate.release_gate(
         readings, "toolkit", control_holds=False, complete=True, extra=EXTRA
     )
     verify_equal(
@@ -200,7 +200,7 @@ def test_release_gate_names_procedure_only_wins_as_weak() -> None:
         "claude": {"judgment": _reading(wv_score.TIES), "procedure": _reading(wv_score.WINS)},
         "codex": {"judgment": _reading(wv_score.LOSES), "procedure": _reading(wv_score.WINS)},
     }
-    line = wv_splits.release_gate(
+    line = wv_splits_gate.release_gate(
         readings, "toolkit", control_holds=True, complete=True, extra=EXTRA
     )
     verify(line.startswith("Release gate: not met. The only wins"), line)
@@ -212,7 +212,7 @@ def test_release_gate_with_no_win_and_with_no_reading() -> None:
     none = {"claude": {"judgment": _reading(wv_score.TIES), "procedure": _reading(wv_score.LOSES)}}
     cases: list[dict[str, dict[str, wv_score.Reading]]] = [none, {}, {"codex": {}}]
     for readings in cases:
-        line = wv_splits.release_gate(
+        line = wv_splits_gate.release_gate(
             readings, "lean", control_holds=True, complete=True, extra=EXTRA
         )
         verify_equal(
@@ -223,7 +223,7 @@ def test_release_gate_with_no_win_and_with_no_reading() -> None:
 
 
 def test_registered_splits_cover_the_task_set() -> None:
-    verify_equal(wv_splits.validate(SPLITS, TASKS), [])
+    verify_equal(wv_splits_check.validate(SPLITS, TASKS), [])
     tags = [entry["tag"] for entry in SPLITS["task_tags"].values()]
     verify_equal(len(tags), len(TASKS["tracks"]) * len(TASKS["scored_fixtures"]))
     verify_equal(set(tags), set(wv_splits.TAGS))
@@ -269,6 +269,6 @@ def _broken(change: str) -> Doc:
 )
 def test_validate_reports_each_problem(change: str, text: str, count: int) -> None:
     # The first three changes also break the agreement count or the tag source.
-    problems = wv_splits.validate(_broken(change), TASKS)
+    problems = wv_splits_check.validate(_broken(change), TASKS)
     verify_equal(len(problems), count)
     verify(any(problem.startswith(text) for problem in problems), "\n".join(problems))

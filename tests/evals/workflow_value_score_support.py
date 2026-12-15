@@ -58,3 +58,7 @@ def tc(
         skill_started=0,
         seconds=0.0,
     )
+
+
+BAND = ws.Band(0.8, 1.25)
+TRACKS = ["t1", "t2"]

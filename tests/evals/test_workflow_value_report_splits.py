@@ -2,98 +2,35 @@
 
 from __future__ import annotations
 
-import copy
-import itertools
-import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from evals.workflow_value import wv_report, wv_report_gate, wv_score, wv_splits
+from evals.workflow_value import (
+    wv_report,
+    wv_report_cells,
+    wv_score,
+    wv_splits,
+)
+from tests.evals.workflow_value_report_splits_support import (
+    CFG,
+    SPLITS,
+    _rows,
+)
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
-    import pytest
-
     from evals.workflow_value.wv_types import Doc
 
-EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
-SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
-CFG: Doc = {
-    "title": "Report",
-    "arm_commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
-    "reps": 1,
-    "max_attempts": 3,
-    "max_infra_attempts": 10,
-    "band": {"lo": 0.8, "hi": 1.25, "min_accepted": 1, "count_alpha": 0.001},
-    "harnesses": {
-        "claude": {"model": "m1", "arms": ["base", "toolkit", "aa"]},
-        "codex": {"model": "m2", "arms": ["base", "toolkit", "aa"]},
-    },
-}
 # The tracks that hold rows on both harnesses: the registered tracks of this test.
 TRACKS = ["babysit-pr", "review-pr"]
 TASKS: Doc = {
     "scored_fixtures": ["csvmerge", "ratelimit"],
     "tracks": {track: {} for track in TRACKS},
 }
-# Tokens per run: (harness, arm, track). review-pr and triage-pr-comments carry the
-# judgment tag. babysit-pr carries the procedure tag.
-TOKENS = {
-    ("claude", "base", "review-pr"): 400,
-    ("claude", "base", "triage-pr-comments"): 400,
-    ("claude", "base", "babysit-pr"): 100,
-    ("claude", "toolkit", "review-pr"): 100,
-    ("claude", "toolkit", "triage-pr-comments"): 100,
-    ("claude", "toolkit", "babysit-pr"): 300,
-    ("claude", "aa", "review-pr"): 400,
-    ("claude", "aa", "triage-pr-comments"): 420,
-    ("claude", "aa", "babysit-pr"): 100,
-    ("codex", "base", "review-pr"): 200,
-    ("codex", "base", "babysit-pr"): 200,
-    ("codex", "toolkit", "review-pr"): 210,
-    ("codex", "toolkit", "babysit-pr"): 50,
-    ("codex", "aa", "review-pr"): 200,
-    ("codex", "aa", "babysit-pr"): 200,
-}
-
-
-def _row(key: tuple[str, str, str], tokens: int) -> Doc:
-    harness, arm, track = key
-    return {
-        "harness": harness,
-        "arm": arm,
-        "track": track,
-        "fixture": "csvmerge",
-        "rep": 1,
-        "attempt": 1,
-        "run_id": "-".join(key),
-        "tokens": tokens,
-        "accepted": True,
-        "void": None,
-        "checks": {"deliverable_exists": True},
-        "judge": {},
-        "rework_items": 0,
-        "started_skills": [],
-        "elapsed_s": 1.0,
-        "cost_usd": None,
-    }
-
-
-def _rows() -> list[Doc]:
-    rows = list(itertools.starmap(_row, TOKENS.items()))
-    failed = _row(("claude", "base", "review-pr"), 0)
-    failed.update(
-        fixture="ratelimit",
-        accepted=False,
-        checks={"deliverable_exists": False},
-        judge={"finds_d2": False},
-    )
-    return [*rows, failed]
 
 
 def _sections(rows: list[Doc], tasks: Doc) -> list[str]:
-    evidence = wv_report_gate.evidence(rows, CFG, tasks, SPLITS)
+    evidence = wv_report_cells.evidence(rows, CFG, tasks, SPLITS)
     return wv_report.split_sections(rows, SPLITS, evidence)
 
 
@@ -234,68 +171,3 @@ def test_render_adds_the_splits_only_when_given() -> None:
         ),
         plain,
     )
-
-
-def _write_inputs(folder: Path, splits: Doc) -> list[str]:
-    rows = folder / "runs.jsonl"
-    rows.write_text("".join(json.dumps(row) + "\n" for row in _rows()), encoding="utf-8")
-    (folder / "protocol.json").write_text(json.dumps(CFG), encoding="utf-8")
-    (folder / "splits.json").write_text(json.dumps(splits), encoding="utf-8")
-    names = ("rows", "protocol", "splits", "out")
-    files = ("runs.jsonl", "protocol.json", "splits.json", "report.md")
-    return [
-        part
-        for name, file in zip(names, files, strict=True)
-        for part in (f"--{name}", str(folder / file))
-    ]
-
-
-def test_main_writes_the_report_with_both_splits(tmp_path: Path) -> None:
-    verify_equal(wv_report.main(_write_inputs(tmp_path, SPLITS)), 0)
-    text = (tmp_path / "report.md").read_text(encoding="utf-8")
-    verify("## Verdict per task tag" in text, text)
-    verify("## Corrections by type, per arm" in text, text)
-
-
-def test_main_refuses_splits_that_do_not_fit_the_task_set(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    splits = copy.deepcopy(SPLITS)
-    del splits["task_tags"]["review-pr/csvmerge"]
-    refused = 2
-    verify_equal(wv_report.main(_write_inputs(tmp_path, splits)), refused)
-    verify(not (tmp_path / "report.md").exists(), "no report for unfit splits")
-    err = capsys.readouterr().err
-    verify("splits.json does not fit:" in err, err)
-    verify("task tags differ from the scored tasks: ['review-pr/csvmerge']" in err, err)
-    verify("review-pr/csvmerge: the rows hold this task, and it has no tag" in err, err)
-
-
-def test_main_refuses_rows_of_a_task_with_no_tag_unless_splits_are_off(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    argv = _write_inputs(tmp_path, SPLITS)
-    rows = [{**row, "fixture": "duration"} for row in _rows()]
-    (tmp_path / "runs.jsonl").write_text(
-        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
-    )
-    refused = 2
-    verify_equal(wv_report.main(argv), refused)
-    verify("babysit-pr/duration: the rows hold this task" in capsys.readouterr().err, "no reason")
-    verify_equal(wv_report.main([*argv, "--no-splits"]), 0)
-    text = (tmp_path / "report.md").read_text(encoding="utf-8")
-    verify("## Verdict per task tag" not in text, text)
-
-
-def test_track_table_labels_a_non_base_arm_without_a_base_cell_no_base() -> None:
-    costs = {
-        ("claude", "toolkit", "t1"): wv_score.TrackCost(1, 1, 500, 500, 0, 0.4, 0, 0, 0.0),
-        ("claude", "base", "t2"): wv_score.TrackCost(1, 1, 1000, 1000, 0, 1.0, 0, 0, 0.0),
-    }
-    harnesses = {"claude": ["base", "toolkit"]}
-    cells = wv_report_gate.cells_of(costs, harnesses, wv_score.Band(0.8, 1.25), ["t1", "t2"])
-    lines = wv_report.track_table(cells, "claude", ["base", "toolkit"]).splitlines()[2:]
-    data = [[c.strip() for c in line.strip().strip("|").split("|")] for line in lines]
-    verify_equal([row[:2] for row in data], [["t1", "toolkit"], ["t2", "base"]])
-    verify_equal(data[0][5:7], ["n/a", "no base"])
-    verify_equal(data[1][5:7], ["1.000", "baseline"])

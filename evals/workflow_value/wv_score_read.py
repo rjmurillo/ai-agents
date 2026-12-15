@@ -1,0 +1,192 @@
+"""Read one arm against base: the count rule, the ratio rule, and the A/A control.
+
+The rules are in the docstring of `wv_score`. A reading is one `Reading` of
+`wv_score_types`.
+"""
+
+from __future__ import annotations
+
+from math import comb
+from typing import TYPE_CHECKING
+
+from .wv_score_types import LOSES, NO_READING, TIES, WINS, Band, Key, Reading, TrackCost
+
+if TYPE_CHECKING:
+    from .wv_types import Doc
+
+# Best to worst for the arm. The worst reading stands; `no reading` is no win.
+_RANK = {WINS: 0, TIES: 1, NO_READING: 2, LOSES: 3}
+
+
+def fisher_exact(first: tuple[int, int], second: tuple[int, int]) -> float:
+    """Two-sided Fisher exact test on two (accepted, not accepted) pairs.
+
+    The p-value is the share of all tables with the same margins that are as
+    probable as the observed table or less probable. Whole-number arithmetic.
+
+    Returns:
+        The p-value, 1.0 when a margin is zero.
+    """
+    row1, row2, col1 = sum(first), sum(second), first[0] + second[0]
+    total = comb(row1 + row2, col1)
+    weights = [
+        comb(row1, x) * comb(row2, col1 - x)
+        for x in range(max(0, col1 - row2), min(row1, col1) + 1)
+    ]
+    observed = comb(row1, first[0]) * comb(row2, second[0])
+    return sum(w for w in weights if w <= observed) / total
+
+
+def _counts_differ(arm: TrackCost, base: TrackCost, band: Band) -> bool:
+    """Tell whether the accepted counts of the two arms differ beyond noise.
+
+    Returns:
+        True when the Fisher exact p-value is under `band.count_alpha`.
+    """
+    pairs = [(cost.accepted, cost.runs - cost.accepted) for cost in (arm, base)]
+    return fisher_exact(pairs[0], pairs[1]) < band.count_alpha
+
+
+def _ratio(arm: TrackCost, base: TrackCost, *, high_arm: bool, high_base: bool) -> float | None:
+    """Divide the arm CPAO by the base CPAO under one usage reading.
+
+    Returns:
+        The ratio, or None when a side has no accepted outcome or a cost of zero.
+    """
+    arm_cost, base_cost = arm.cpao(high=high_arm), base.cpao(high=high_base)
+    return arm_cost / base_cost if arm_cost and base_cost else None
+
+
+def _count_verdict(arm: TrackCost, base: TrackCost, band: Band, ratio: float | None) -> str:
+    """Apply rule 2 of the module docstring: one arm is below the floor.
+
+    Returns:
+        `loses` when the arm is low and loses, `wins` when base is low and
+        loses, else `no reading`.
+    """
+    if not _counts_differ(arm, base, band):
+        return NO_READING
+    arm_is_low = arm.accepted < base.accepted
+    low = arm if arm_is_low else base
+    against = ratio is not None and (ratio >= band.hi if arm_is_low else ratio <= band.lo)
+    if low.accepted == 0 or against:
+        return LOSES if arm_is_low else WINS
+    return NO_READING
+
+
+def _verdict(
+    arm: TrackCost, base: TrackCost, band: Band, *, high_arm: bool, high_base: bool
+) -> tuple[str, float | None]:
+    """Apply rules 1 to 4 of the module docstring under one usage reading.
+
+    Returns:
+        The verdict and the ratio, which is None when no quotient is read.
+    """
+    floor = band.min_accepted
+    below = (arm.accepted < floor) + (base.accepted < floor)
+    ratio = _ratio(arm, base, high_arm=high_arm, high_base=high_base)
+    if below == 1:
+        verdict = _count_verdict(arm, base, band, ratio)
+        return verdict, (None if verdict == NO_READING else ratio)
+    if below or ratio is None:
+        return NO_READING, None
+    if ratio <= band.lo:
+        return WINS, ratio
+    return (LOSES if ratio >= band.hi else TIES), ratio
+
+
+def _note(verdict: str, *, flagged: bool, arm: TrackCost, base: TrackCost, band: Band) -> str:
+    """Explain a reading in one clause.
+
+    Returns:
+        The note, empty when the reading needs none.
+    """
+    counts = f"accepted {arm.accepted} against base {base.accepted}"
+    usage = "runs without a usage record change the reading"
+    if verdict == NO_READING:
+        low = arm.accepted < band.min_accepted or base.accepted < band.min_accepted
+        why = f"floor {band.min_accepted}" if low else "a cost of zero, no usage record"
+        return f"no reading: {counts}, {why}" + (f"; {usage}" if flagged else "")
+    stands = f"{usage}; the less favorable one stands" if flagged else ""
+    if arm.accepted >= band.min_accepted and base.accepted >= band.min_accepted:
+        return stands
+    zero = ", no quotient" if arm.accepted == 0 or base.accepted == 0 else ""
+    rule = f"count rule: {counts}, floor {band.min_accepted}{zero}"
+    return f"{rule}; {stands}" if flagged else rule
+
+
+def read_pair(arm: TrackCost, base: TrackCost, band: Band) -> Reading:
+    """Read one arm against base under all three usage readings.
+
+    The least favorable verdict to the arm stands. `ratio` is the ratio under
+    recorded usage. When that usage reading has no ratio, `ratio` is the ratio
+    of the usage reading that gave the verdict, so a verdict that a ratio
+    decided never prints without it.
+
+    Returns:
+        The reading of the arm against base.
+    """
+    usages = [(False, False)]
+    if arm.missing_usage or base.missing_usage:
+        usages += [(True, False), (False, True)]
+    pairs = [_verdict(arm, base, band, high_arm=a, high_base=b) for a, b in usages]
+    verdict, standing = max(pairs, key=lambda pair: _RANK[pair[0]])
+    recorded = pairs[0][1]
+    arm_high = pairs[1][1] if len(pairs) > 1 else recorded
+    ratio = recorded if recorded is not None else standing
+    flagged = len({pair[0] for pair in pairs}) > 1
+    note = _note(verdict, flagged=flagged, arm=arm, base=base, band=band)
+    return Reading(verdict, ratio, arm_high, flagged, note)
+
+
+def read_tracks(
+    costs: dict[Key, TrackCost], harness: str, arm: str, base: str, band: Band
+) -> dict[str, Reading]:
+    """Read `arm` against `base` on every track both arms ran on `harness`.
+
+    Returns:
+        One reading per shared track, keyed by track.
+    """
+    tracks = sorted(
+        {k[2] for k in costs if k[0] == harness and k[1] == arm}
+        & {k[2] for k in costs if k[0] == harness and k[1] == base}
+    )
+    return {t: read_pair(costs[harness, arm, t], costs[harness, base, t], band) for t in tracks}
+
+
+def aa_passes(verdicts: list[str]) -> bool:
+    """Tell if A/A verdicts are all inside: each one is `ties` or `no reading`.
+
+    Returns:
+        True when there is at least one verdict and each is inside.
+    """
+    return bool(verdicts) and all(v in {TIES, NO_READING} for v in verdicts)
+
+
+def aa_control(
+    costs: dict[Key, TrackCost], harness: str, pair: tuple[str, str], band: Band, tracks: list[str]
+) -> Doc:
+    """Apply the verdict rule to the A/A arm on the registered tracks.
+
+    `pair` is the (aa, base) arm names. With no registered track the control
+    does not hold.
+
+    Returns:
+        A document with `holds`, `outside` (tracks that read wins or loses),
+        `missing` (registered tracks with no reading), `no_reading` (tracks),
+        and `readings` (per registered track that has one).
+    """
+    shared = read_tracks(costs, harness, pair[0], pair[1], band)
+    registered = sorted(set(tracks))
+    readings = {track: shared[track] for track in registered if track in shared}
+    outside = [t for t, r in readings.items() if r.verdict in {WINS, LOSES}]
+    missing = [t for t in registered if t not in readings]
+    unread = [t for t, r in readings.items() if r.verdict == NO_READING]
+    holds = bool(registered) and not outside and not missing
+    return {
+        "holds": holds,
+        "outside": outside,
+        "missing": missing,
+        "no_reading": unread,
+        "readings": readings,
+    }

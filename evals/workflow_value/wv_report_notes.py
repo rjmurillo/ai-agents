@@ -11,6 +11,7 @@ and writes words. It does not decide a verdict.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import TYPE_CHECKING, NamedTuple
 
 from .wv_report_gate import is_frozen
@@ -18,7 +19,8 @@ from .wv_report_tables import table
 
 if TYPE_CHECKING:
     from . import wv_score
-    from .wv_report_gate import Cells, Discards, Health, RunState
+    from .wv_report_cells import Cells, Discards
+    from .wv_report_gate import Health, RunState
     from .wv_types import Doc
 
 MISSING_SHOWN = 20
@@ -194,3 +196,29 @@ def discard_lines(discards: Discards, cfg: Doc, stamp: Stamp) -> list[str]:
     ]
     header = ["Harness", "Arm", "Track", "Discarded attempts", "Tokens of discarded attempts"]
     return [*lines, "", f"Attempts by void cause: {listed}. {where}", "", table(header, body)]
+
+
+def make_stamp(cfg: Doc, freeze_commit: str | None, date: str | None) -> Stamp:
+    """Check the two stamp arguments and build the stamp.
+
+    A frozen protocol needs both. A draft protocol takes today's UTC date when
+    `date` is missing.
+
+    Returns:
+        The stamp.
+
+    Raises:
+        ValueError: When a frozen protocol lacks an argument, or an argument is malformed.
+    """
+    if is_frozen(cfg) and not (freeze_commit and date):
+        msg = "a frozen protocol needs --freeze-commit and --date"
+        raise ValueError(msg)
+    if freeze_commit and not re.fullmatch(r"[0-9a-f]{7,40}", freeze_commit):
+        msg = f"--freeze-commit must be 7 to 40 lowercase hex digits, got {freeze_commit!r}"
+        raise ValueError(msg)
+    if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        msg = f"--date must be YYYY-MM-DD, got {date!r}"
+        raise ValueError(msg)
+    if date:
+        dt.date.fromisoformat(date)
+    return Stamp(freeze_commit, date or today_stamp().date)

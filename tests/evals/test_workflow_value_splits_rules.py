@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value import wv_score, wv_splits
+from evals.workflow_value import wv_score, wv_splits, wv_splits_check, wv_splits_gate
 from tests.evals.workflow_value_support import registered
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 SPLITS: Doc = registered("splits.json")
 TASKS: Doc = registered("tasks.json")
 BAND = wv_score.Band(0.8, 1.25)
-EMPTY = wv_splits.GateExtra({}, {})
+EMPTY = wv_splits_gate.GateExtra({}, {})
 TWO_RATERS: Doc = {
     "task_tags": {
         "plan/a": {"tag": "procedure", "first_rating": "procedure", "second_rating": "judgment"},
@@ -54,9 +54,9 @@ def _gate(
     *,
     control_holds: bool = True,
     complete: bool = True,
-    extra: wv_splits.GateExtra = EMPTY,
+    extra: wv_splits_gate.GateExtra = EMPTY,
 ) -> str:
-    return wv_splits.release_gate(
+    return wv_splits_gate.release_gate(
         readings, "toolkit", control_holds=control_holds, complete=complete, extra=extra
     )
 
@@ -110,7 +110,7 @@ def test_gate_reads_no_reading_when_the_control_does_not_hold() -> None:
 
 def test_gate_lists_the_judgment_tracks_and_the_second_raters_reading() -> None:
     readings = {"claude": {"judgment": _reading(wv_score.WINS)}}
-    extra = wv_splits.GateExtra(
+    extra = wv_splits_gate.GateExtra(
         {
             "claude": {"review-pr": _reading(wv_score.WINS), "babysit": _reading(wv_score.TIES)},
             "codex": {"review-pr": _reading(wv_score.NO_READING)},
@@ -125,7 +125,7 @@ def test_gate_lists_the_judgment_tracks_and_the_second_raters_reading() -> None:
 
 def test_gate_names_the_evidence_on_a_gate_that_is_not_met() -> None:
     readings = {"claude": {"judgment": _reading(wv_score.TIES)}}
-    extra = wv_splits.GateExtra({"claude": {"x": _reading(wv_score.TIES)}}, {})
+    extra = wv_splits_gate.GateExtra({"claude": {"x": _reading(wv_score.TIES)}}, {})
     line = _gate(readings, extra=extra)
     verify(line.startswith("Release gate: not met."), line)
     verify("claude (x ties)" in line, line)
@@ -260,7 +260,7 @@ def _broken(change: str) -> Doc:
     ],
 )
 def test_validate_reports_each_tagging_problem(change: str, text: str) -> None:
-    problems = wv_splits.validate(_broken(change), TASKS)
+    problems = wv_splits_check.validate(_broken(change), TASKS)
     verify_equal(len(problems), 1)
     verify(problems[0].startswith(text), problems[0])
 
@@ -269,8 +269,8 @@ def test_validate_takes_a_tag_that_equals_the_second_rating() -> None:
     splits = copy.deepcopy(SPLITS)
     entry = splits["task_tags"]["plan-feature/semverx"]
     entry["tag"] = entry["second_rating"]
-    verify_equal(wv_splits.validate(splits, TASKS), [])
+    verify_equal(wv_splits_check.validate(splits, TASKS), [])
 
 
 def test_validate_accepts_the_registered_splits() -> None:
-    verify_equal(wv_splits.validate(SPLITS, TASKS), [])
+    verify_equal(wv_splits_check.validate(SPLITS, TASKS), [])

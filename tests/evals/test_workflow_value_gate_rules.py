@@ -2,52 +2,31 @@
 
 from __future__ import annotations
 
-import json
 import operator
 import re
-from pathlib import Path
-from typing import TYPE_CHECKING
 
 from evals.workflow_value import (
     wv_report,
+    wv_report_cells,
     wv_report_gate,
     wv_report_notes,
     wv_score,
 )
+from tests.evals.workflow_value_gate_support import (
+    DRAFT,
+    EVAL_DIR,
+    FROZEN,
+    NOT_COMPLETE,
+    SPLITS,
+    STAMP,
+    TASKS,
+    _complete,
+    _line,
+    _render,
+)
 from tests.evals.workflow_value_support import report_row as _run
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
-
-if TYPE_CHECKING:
-    import pytest
-
-    from evals.workflow_value.wv_types import Doc
-
-EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
-# The tests set the status themselves, so the freeze of the real protocol does not change them.
-_LIVE: Doc = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))
-DRAFT: Doc = {**{k: v for k, v in _LIVE.items() if k != "frozen"}, "status": "draft"}
-FROZEN: Doc = {**DRAFT, "status": "frozen"}
-TASKS: Doc = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
-SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
-FREEZE = "0123456789abcdef0123456789abcdef01234567"
-DATE = "2026-12-15"
-STAMP = wv_report_notes.Stamp(FREEZE, DATE)
-SHA_AND_DATE = re.compile(r"\(at [0-9a-f]{10}, \d{4}-\d{2}-\d{2}\)")
-NOT_COMPLETE = "The run is not complete. The stopping rule gives no verdict before completion."
-
-
-def _complete() -> list[Doc]:
-    return [_run(slot) for slot in wv_score.expected_slots(DRAFT, TASKS)]
-
-
-def _render(rows: list[Doc], cfg: Doc = DRAFT) -> str:
-    stamped = wv_report_notes.with_stamp(cfg, STAMP)
-    return wv_report.render(rows, stamped, TASKS, {"summary": "SUMMARY NOTE"}, SPLITS)
-
-
-def _line(text: str, start: str) -> str:
-    return next(line for line in text.splitlines() if line.startswith(start))
 
 
 def _health_row(text: str, harness: str, arm: str) -> list[str]:
@@ -100,83 +79,19 @@ def test_the_report_module_computes_no_gate_input() -> None:
 
 
 def test_the_gate_module_builds_no_markdown_and_the_notes_module_decides_nothing() -> None:
-    gate = (EVAL_DIR / "wv_report_gate.py").read_text(encoding="utf-8")
+    gate = "".join(
+        (EVAL_DIR / name).read_text(encoding="utf-8")
+        for name in ("wv_report_gate.py", "wv_report_cells.py")
+    )
     notes = (EVAL_DIR / "wv_report_notes.py").read_text(encoding="utf-8")
     for text in ("wv_report_tables", '"## ', "table(", "dollar_lines", "discard_lines"):
-        verify(text not in gate, f"wv_report_gate.py must not hold {text}")
+        verify(text not in gate, f"the gate modules must not hold {text}")
     for text in ("release_gate(", "control_holds", "missing_slots", "aa_control("):
         verify(text not in notes, f"wv_report_notes.py must not hold {text}")
     verify(not hasattr(wv_report_gate, "band_of"), "the gate module has no band of its own")
 
 
 # G2: every count line carries a commit SHA and an ISO date.
-
-
-def test_anchor_holds_a_sha_and_the_date() -> None:
-    verify_equal(wv_report_notes.anchor(FROZEN, STAMP), f"(at {FREEZE[:10]}, {DATE})")
-    draft = wv_report_notes.anchor(DRAFT, wv_report_notes.Stamp(None, DATE))
-    verify_equal(draft, f"(at {DRAFT['arm_commit'][:10]}, {DATE})")
-
-
-def test_every_count_line_of_the_report_carries_the_anchor() -> None:
-    rows = _complete()[1:]
-    slot = wv_score.expected_slots(DRAFT, TASKS)[5]
-    rows.extend([_run(slot, attempt=1, void="provider error: x"), _run(slot, attempt=2)])
-    text = _render(rows)
-    starts = ["Coverage:", "Missing slots", "Discarded attempts:", "Attempts by void cause:"]
-    starts.extend(["Counts of attempts", "Run health per harness"])
-    for start in starts:
-        verify(SHA_AND_DATE.search(_line(text, start)) is not None, _line(text, start))
-
-
-def test_header_of_a_frozen_protocol_names_both_commits_and_the_date() -> None:
-    header = _line(_render(_complete(), FROZEN), "Protocol frozen")
-    for part in (FREEZE[:10], DRAFT["arm_commit"][:10], DATE):
-        verify(part in header, header)
-
-
-def test_header_of_a_draft_protocol_says_pilot() -> None:
-    text = _render(_complete())
-    verify("protocol not frozen" in text, text[:400])
-    verify("pilot, not a scored run" in text, text[:400])
-    verify("Protocol frozen" not in text, text[:400])
-
-
-def _argv(folder: Path, protocol: Doc, *extra: str) -> list[str]:
-    rows = folder / "runs.jsonl"
-    rows.write_text("".join(json.dumps(r) + "\n" for r in _complete()), encoding="utf-8")
-    (folder / "protocol.json").write_text(json.dumps(protocol), encoding="utf-8")
-    out = folder / "report.md"
-    base = ["--rows", str(rows), "--protocol", str(folder / "protocol.json"), "--out", str(out)]
-    return [*base, *extra]
-
-
-def test_main_needs_both_stamp_arguments_for_a_frozen_protocol(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    refused = 2
-    for extra in ((), ("--date", DATE), ("--freeze-commit", FREEZE)):
-        verify_equal(wv_report.main(_argv(tmp_path, FROZEN, *extra)), refused)
-    verify("needs --freeze-commit and --date" in capsys.readouterr().err, "no reason")
-    verify(not (tmp_path / "report.md").exists(), "no report without the stamp")
-    verify_equal(
-        wv_report.main(_argv(tmp_path, FROZEN, "--freeze-commit", FREEZE, "--date", DATE)), 0
-    )
-    text = (tmp_path / "report.md").read_text(encoding="utf-8")
-    verify(f"Protocol frozen at commit {FREEZE[:10]}" in text, text[:300])
-
-
-def test_main_refuses_a_malformed_stamp(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    refused = 2
-    for extra in (("--date", "15/12/2026"), ("--date", "2026-13-40"), ("--freeze-commit", "xyz")):
-        verify_equal(wv_report.main(_argv(tmp_path, DRAFT, *extra)), refused)
-    verify("--date must be YYYY-MM-DD" in capsys.readouterr().err, "no reason")
-
-
-def test_main_takes_a_draft_protocol_with_no_stamp(tmp_path: Path) -> None:
-    verify_equal(wv_report.main(_argv(tmp_path, DRAFT, "--no-splits")), 0)
-    text = (tmp_path / "report.md").read_text(encoding="utf-8")
-    verify(SHA_AND_DATE.search(_line(text, "Coverage:")) is not None, _line(text, "Coverage:"))
 
 
 # G3: a frozen protocol and an incomplete run give no verdict.
@@ -298,7 +213,12 @@ def test_aa_inside_cell_stays_short() -> None:
 
 # G6: the three unfrozen modules print values. They compute none of them.
 
-UNFROZEN_MODULES = ("wv_report.py", "wv_report_tables.py", "wv_report_notes.py")
+UNFROZEN_MODULES = (
+    "wv_report.py",
+    "wv_report_cost.py",
+    "wv_report_tables.py",
+    "wv_report_notes.py",
+)
 COMPUTING = (
     "read_pair|read_tracks|aa_control|aa_passes|band_of|track_costs|tag_costs|missing_slots"
     "|scored_runs|expected_slots|release_gate|discarded|cost_of|attempts_by_slot|slot_of"
@@ -329,8 +249,8 @@ def test_the_boundary_pattern_sees_a_call_and_skips_a_longer_name() -> None:
 
 def test_evidence_without_splits_has_no_tag_part() -> None:
     rows = _complete()
-    verify(wv_report_gate.evidence(rows, DRAFT, TASKS, None).tags is None)
-    verify(wv_report_gate.evidence(rows, DRAFT, TASKS, SPLITS).tags is not None)
+    verify(wv_report_cells.evidence(rows, DRAFT, TASKS, None).tags is None)
+    verify(wv_report_cells.evidence(rows, DRAFT, TASKS, SPLITS).tags is not None)
     plain = wv_report.render(rows, wv_report_notes.with_stamp(DRAFT, STAMP), TASKS, {}, None)
     verify("## Verdict per task tag" not in plain)
     verify("Release gate:" not in plain)
