@@ -13,8 +13,9 @@ import tarfile
 import tempfile
 import threading
 import time
+from collections import UserString
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -23,22 +24,30 @@ from . import proc
 from .gh_stub_args import Args, Doc, Json
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 VIEWER = "eval-agent"
-T0 = datetime(2026, 11, 2, 10, 0, 0)
+T0 = datetime(2026, 11, 2, 10, 0, 0, tzinfo=UTC)
 PAGE = {"hasNextPage": False, "endCursor": None}
 CI_TIMEOUT = 120
 GIT_TIMEOUT = 60
 
 
 def ts(n: int = 0) -> str:
-    """Return the fixed timestamp for step `n`."""
+    """Return the fixed timestamp for step `n`.
+
+    Returns:
+        The timestamp as an ISO 8601 UTC string.
+    """
     return (T0 + timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def conn(nodes: list[Json], total: int | None = None) -> Doc:
-    return {"totalCount": len(nodes) if total is None else total, "pageInfo": PAGE, "nodes": nodes}
+    return {
+        "totalCount": total if total is not None else len(nodes),
+        "pageInfo": PAGE,
+        "nodes": nodes,
+    }
 
 
 def jload(path: Path, default: Json) -> Json:
@@ -76,7 +85,11 @@ def git(root: Path, *args: str) -> str:
 
 
 def read_store(root: Path) -> Doc:
-    """Return the mutable store with every key present."""
+    """Return the mutable store with every key present.
+
+    Returns:
+        The stored state merged over the default keys.
+    """
     base: Doc = {
         "replies": [],
         "resolved": [],
@@ -94,7 +107,11 @@ def read_store(root: Path) -> Doc:
 
 
 def read_log(root: Path) -> list[Doc]:
-    """Return every logged call, oldest first."""
+    """Return every logged call, oldest first.
+
+    Returns:
+        One document per logged call, or an empty list when there is no log.
+    """
     try:
         lines = (root / "state" / "log.jsonl").read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -114,14 +131,14 @@ def log_call(root: Path, argv: list[str], outcome: Outcome, extra: Json) -> None
     kind, name, code = outcome
     path = root / "state" / "log.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     line = {"ts": now, "argv": argv, "kind": kind, "name": name, "exit": code, **extra}
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(line) + "\n")
 
 
 @contextmanager
-def locked(path: Path) -> Iterator[None]:
+def locked(path: Path) -> Generator[None]:
     lock, deadline = path.with_name(path.name + ".lock"), time.monotonic() + 10
     while time.monotonic() < deadline:
         try:
@@ -138,7 +155,7 @@ def locked(path: Path) -> Iterator[None]:
 def atomic_write(path: Path, text: str) -> None:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    tmp.replace(path)
 
 
 def export_commit(root: Path, sha: str, dest: Path) -> bool:
@@ -152,18 +169,29 @@ def export_commit(root: Path, sha: str, dest: Path) -> bool:
     with tempfile.TemporaryDirectory(prefix="wv-tar-") as tmp:
         archive = Path(tmp) / "commit.tar"
         done, _ = git_ok(root, "archive", "--format=tar", f"--output={archive}", sha)
-        if not done:
-            return False
-        try:
-            with tarfile.open(archive) as tar:
-                tar.extractall(dest, filter="data")
-        except (tarfile.TarError, OSError):
-            return False
+        return done and _extract(archive, dest)
+
+
+def _extract(archive: Path, dest: Path) -> bool:
+    """Extract `archive` into `dest` with the `data` filter.
+
+    Returns:
+        False when the archive is not safe to extract.
+    """
+    try:
+        with tarfile.open(archive) as tar:
+            tar.extractall(dest, filter="data")
+    except (tarfile.TarError, OSError):
+        return False
     return True
 
 
 def evaluate_ci(root: Path, sha: str) -> Doc:
-    """Run the check command on commit `sha` of the bare remote. Cached per sha."""
+    """Run the check command on commit `sha` of the bare remote. Cached per sha.
+
+    Returns:
+        The check result with `sha`, `passed`, and `log`.
+    """
     cache = root / "state" / "ci" / f"{sha}.json"
     hit = jload(cache, None)
     if isinstance(hit, dict) and "passed" in hit:
@@ -198,7 +226,7 @@ class StubError(Exception):
         self.status = status
 
 
-class Text(str):
+class Text(UserString):
     """A plain-text API answer such as a job log."""
 
 
@@ -219,7 +247,7 @@ class Store:
         self.store = read_store(root)
         self.repo: str = self.state.get("repo", "acme-labs/none")
         self.owner, self.name = self.repo.split("/", 1)
-        self.pr: Doc = self.state.get("pr", {})
+        self.pr: Doc = self.state.get("pr") or {}
         self.n, self.ref, self.base = (
             int(self.pr.get("number", 1)),
             self.pr.get("head_ref", ""),

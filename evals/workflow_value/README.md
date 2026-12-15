@@ -37,7 +37,7 @@ Both harnesses run with permission prompts off, so each run sits in a jail. `wv_
 
 1. The whole filesystem is read-only.
 2. The home folder of the caller, `/tmp`, `/var/tmp`, and `/run` are empty. So a run cannot reach the socket of a host service, such as a container engine. Only the resolver folder under `/run` shows again.
-3. Only the sandbox folder is writable.
+3. Only the sandbox folder is writable. Inside it, `bin/` (the stand-in `gh` and its `forge/` package) is read-only, so a run cannot change the program that answers `gh`.
 4. The run has its own process, IPC, and host name namespaces.
 5. The network stays open, because the provider endpoint can be a loopback address.
 
@@ -103,6 +103,30 @@ The verdict for a track compares the arm with `base` on one harness:
 
 The A/A control applies the same rule to the `aa` arm. The control passes only when every track on every harness reads as a tie. If it fails, the scored runs are invalid and the band does not move.
 
+## Splits by task tag and by correction type
+
+`splits.json` registers two more readings of the same scored runs. It freezes with the task set, and `wv_splits.validate` checks it against `tasks.json`.
+
+**Task tag.** Each scored task carries one tag for what the toolkit adds to it:
+
+| Tag | Meaning |
+|---|---|
+| `procedure` | The toolkit restates a codifiable best practice the base model can already follow. |
+| `judgment` | The toolkit supplies when, why, or which: a selection or a decision in context. |
+
+Two raters tag every task before any scored run: the harness author, and a subagent that reads only the task texts and the two definitions. `splits.json` holds both ratings, the agreement count, and a written resolution for each task where they differ. The report applies the verdict rule and the band to the runs of each tag, next to the split by track, and it shows the A/A control by tag. A toolkit win on `procedure` tasks is weak evidence for a release, because the base model absorbs that value. A win on `judgment` tasks is the release-grade evidence, so the release gate line of the report comes from the `judgment` split.
+
+**Correction type.** No human reads an unattended run, so minutes stay `NOT MEASURED`. The proxy counts the corrections that a human owes after each scored run:
+
+| Type | Counted as |
+|---|---|
+| `approval-only` | One per accepted run: the human only approves |
+| `procedure-fix` | One per failed check or failed rubric item that the frozen mapping gives this type |
+| `technical-or-system-decision` | One per failed check or failed rubric item that the frozen mapping gives this type |
+| `unclassified` | One per run that is void, or that is not accepted and has no failed item on record |
+
+The mapping from each check and each rubric item to a type is in `splits.json`. No run is classified without it. An arm that lowers corrections by turning the human into an approver is not a win. An arm that removes `procedure-fix` corrections and leaves the `technical-or-system-decision` corrections with the human is the win. The report shows the counts per type per arm.
+
 ## Before the freeze
 
 Two commands set and test the frozen items on data that is not scored.
@@ -111,7 +135,7 @@ Two commands set and test the frozen items on data that is not scored.
 
 `wv_pipeline.py spread` sets the band. It resamples the `base` runs of the pilot into two groups of the registered size, many times, and prints the quantiles of the ratio between the groups. The band must sit outside the ratios that one arm gives against itself.
 
-Human correction minutes are `NOT MEASURED`. The registered proxy is rework items: the count of failed checks plus failed rubric items in a run.
+Human correction minutes are `NOT MEASURED`. The registered proxy is rework items: the count of failed checks plus failed rubric items in a run. The section below splits that proxy by correction type.
 
 ## Freeze
 
@@ -124,7 +148,9 @@ One commit freezes the task set, the rubric, the judge prompt and model, the sto
 | `protocol.json` | The registered settings |
 | `tasks.json` | Tracks, prompts, checks, rubrics, fixture lists |
 | `fixtures/<name>/` | One packed fixture each, in two shards: `fixture.json` and `files.json` |
-| `wv_fixture.py` | Loads, validates, and materializes a fixture as a sandbox |
+| `wv_fixture.py` | Loads and materializes a fixture as a sandbox |
+| `wv_fixture_pack.py` | Packs an authoring folder into a fixture and validates a fixture. `wv_fixture` runs its commands |
+| `wv_sourcediff.py` | Tells if a run changed source files in the work clone |
 | `forge/gh_stub.py` | The entry point of the stand-in forge. The `forge/` package is copied into each sandbox |
 | `forge/gh_stub_args.py`, `forge/gh_stub_io.py`, `forge/gh_stub_store.py` | Argument parser, output, and the state file of the stand-in forge |
 | `forge/gh_stub_pr.py`, `forge/gh_stub_api.py`, `forge/gh_stub_graphql.py`, `forge/gh_stub_data.py` | The `gh pr` commands, the REST routes, the GraphQL queries, and the response shapes |
@@ -137,6 +163,8 @@ One commit freezes the task set, the rubric, the judge prompt and model, the sto
 | `wv_judge.py` | The blind judge prompt and reply parser |
 | `wv_pipeline.py` | Confirms served models, runs the judge, writes `runs.jsonl` |
 | `wv_score.py` | Pairing, cost per accepted outcome, verdicts, the A/A control |
+| `wv_splits.py` | The split by task tag, the corrections by type, the release gate line |
+| `splits.json` | The registered task tags and the mapping from each item to a correction type |
 | `wv_report.py` | Builds the report tables and the per-task CSV |
 | `wv_probes.py` | Prompt overhead per request, and the lean `Skill()` chain probe |
 
@@ -178,4 +206,4 @@ uv run --frozen pytest tests/evals -k workflow_value -q
 3. The stand-in `gh` covers the call shapes the shipped scripts use. Each run logs the calls it could not answer, and the report counts them per arm.
 4. A skill start on Codex is a file read, because Codex has no skill call event. The two harnesses are not compared with each other.
 5. The jail keeps the network. A run can reach a service that listens on a loopback port of the host.
-6. The stand-in forge runs as the agent, so the run can write its state. The isolation pattern finds a run that names those files. It does not prove that no run changed them.
+6. The stand-in forge runs as the agent, and `git push` writes the bare repository as the agent. So `state/` and `remote.git/` stay writable for the run, while the forge program in `bin/` is read-only. The isolation pattern finds a run that names the state files or the forge files. It does not prove that no run changed the state.

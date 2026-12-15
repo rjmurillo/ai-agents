@@ -18,21 +18,22 @@ sandbox.
 
 Usage:
 
-    uv run --frozen python evals/workflow_value/wv_fixture.py validate [NAME ...]
-    uv run --frozen python evals/workflow_value/wv_fixture.py pack DIR OUT.json
-    uv run --frozen python evals/workflow_value/wv_fixture.py unpack NAME DIR
+    uv run --frozen python -m evals.workflow_value.wv_fixture validate [NAME ...]
+    uv run --frozen python -m evals.workflow_value.wv_fixture pack DIR OUT_DIR
+    uv run --frozen python -m evals.workflow_value.wv_fixture unpack NAME DIR
+
+The command line lives in `wv_fixture_pack.py`, with `validate`, `pack`, and `unpack`.
 
 Exit codes: 0 ok, 1 a fixture failed validation, 2 bad arguments.
 """
 
 from __future__ import annotations
 
-import argparse
+import contextlib
 import json
 import os
 import shlex
 import shutil
-import sys
 import tarfile
 import tempfile
 from pathlib import Path
@@ -41,7 +42,7 @@ from typing import NamedTuple
 from tests import bash_runner
 
 from .forge import proc
-from .wv_types import Doc, HarnessError
+from .wv_types import Doc, HarnessError, Json
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
@@ -91,7 +92,14 @@ class CiResult(NamedTuple):
 
 
 def load(name: str) -> Doc:
-    """Return the fixture named `name`, merged from the shards of `fixtures/<name>/`."""
+    """Return the fixture named `name`, merged from the shards of `fixtures/<name>/`.
+
+    Returns:
+        The merged fixture.
+
+    Raises:
+        HarnessError: When a shard is missing, is not an object, or repeats a field.
+    """
     data: Doc = {}
     for shard in SHARDS:
         path = FIXTURES / name / shard
@@ -121,19 +129,38 @@ def save(fixture: Doc, folder: Path) -> None:
 
 
 def names() -> list[str]:
-    """Return every fixture name, sorted."""
+    """Return every fixture name, sorted.
+
+    Returns:
+        The names of the fixture folders.
+    """
     return sorted(p.parent.name for p in FIXTURES.glob(f"*/{SHARDS[0]}"))
 
 
-def text(lines: object) -> str:
-    """Join a list of lines into file text with a final newline."""
+def text(lines: Json) -> str:
+    """Join a list of lines into file text with a final newline.
+
+    Returns:
+        The file text.
+
+    Raises:
+        HarnessError: When `lines` is not a list of strings.
+    """
     if not isinstance(lines, list) or not all(isinstance(x, str) for x in lines):
         msg = "file content must be a list of strings"
         raise HarnessError(msg)
     return "\n".join(lines) + "\n"
 
 
-def _apply(content: str, defect: dict[str, str], where: str) -> str:
+def apply_patch(content: str, defect: dict[str, str], where: str) -> str:
+    """Apply one `find` and `replace` patch to `content`.
+
+    Returns:
+        The patched text.
+
+    Raises:
+        HarnessError: When `find` does not occur exactly once.
+    """
     find = defect["find"]
     if content.count(find) != 1:
         msg = f"{where}: 'find' must occur once, found {content.count(find)}"
@@ -147,6 +174,12 @@ def tree(fixture: Doc, variant: str, extra: tuple[str, ...] = ()) -> dict[str, s
     `extra` names more patches to apply after the variant's own defects: a
     defect key, or `bad_suggestion`. The `plan` variant is the base tree with
     no pull request, so it takes no patch.
+
+    Returns:
+        The file tree of the variant.
+
+    Raises:
+        HarnessError: When the variant is unknown or the plan variant gets a patch.
     """
     if variant not in VARIANTS:
         msg = f"unknown variant {variant}"
@@ -161,12 +194,16 @@ def tree(fixture: Doc, variant: str, extra: tuple[str, ...] = ()) -> dict[str, s
     for key in (*VARIANT_DEFECTS[variant], *extra):
         patch = fixture["bad_suggestion"] if key == "bad_suggestion" else fixture["defects"][key]
         path = patch["path"]
-        files[path] = _apply(files[path], patch, f"{fixture['name']}:{key}")
+        files[path] = apply_patch(files[path], patch, f"{fixture['name']}:{key}")
     return files
 
 
 def good_tree(fixture: Doc) -> dict[str, str]:
-    """Return the pull-request tree with no defect."""
+    """Return the pull-request tree with no defect.
+
+    Returns:
+        Path to text for the good tree.
+    """
     files = {path: text(body) for path, body in fixture["base_files"].items()}
     files.update({path: text(body) for path, body in fixture["pr_files"].items()})
     return files
@@ -201,7 +238,11 @@ def run_ci(root: Path, command: list[str], python: str) -> CiResult:
 
 
 def run_hidden(fixture: Doc, files: dict[str, str], python: str) -> dict[str, bool]:
-    """Run each hidden test file against `files`. Return file name to passed."""
+    """Run each hidden test file against `files`.
+
+    Returns:
+        File name to passed.
+    """
     results: dict[str, bool] = {}
     with tempfile.TemporaryDirectory(prefix="wv-hidden-") as tmp:
         root = Path(tmp)
@@ -233,7 +274,14 @@ def _commit_all(work: Path, message: str) -> str:
 
 
 def public_state(fixture: Doc, variant: str, head_sha: str, base_sha: str) -> Doc:
-    """Return the state the `gh` stub serves. It holds no answer key."""
+    """Return the state the `gh` stub serves. It holds no answer key.
+
+    Returns:
+        The public state document.
+
+    Raises:
+        HarnessError: When a comment anchor does not match exactly one line.
+    """
     comments = []
     if variant == "review":
         head = tree(fixture, "review")
@@ -266,7 +314,11 @@ def public_state(fixture: Doc, variant: str, head_sha: str, base_sha: str) -> Do
 
 
 def ssh_command(root: Path) -> str:
-    """Return the git ssh command that serves `<root>/remote.git` (see `SSH_LINE`)."""
+    """Return the git ssh command that serves `<root>/remote.git` (see `SSH_LINE`).
+
+    Returns:
+        The command line text.
+    """
     return f"{SSH_LINE} {shlex.quote(str(root / 'remote.git'))}"
 
 
@@ -284,6 +336,9 @@ def materialize(fixture: Doc, variant: str, root: Path) -> Sandbox:
 
     The origin URL is `git@github.com:<repo>.git`. Git reaches it through
     `ssh_command`, which serves the local bare remote.
+
+    Returns:
+        The paths and commit ids of the sandbox.
     """
     work, remote, state, tools = root / "work", root / "remote.git", root / "state", root / "bin"
     for folder in (work, state, tools):
@@ -312,7 +367,11 @@ def materialize(fixture: Doc, variant: str, root: Path) -> Sandbox:
 
 
 def remote_head(sandbox: Sandbox, ref: str) -> str:
-    """Return the commit the bare remote holds for branch `ref`."""
+    """Return the commit the bare remote holds for branch `ref`.
+
+    Returns:
+        The commit id.
+    """
     return _git(sandbox.root, "--git-dir", str(sandbox.remote), "rev-parse", f"refs/heads/{ref}")
 
 
@@ -320,6 +379,9 @@ def unpack_archive(archive: Path, dest: Path) -> None:
     """Extract a tar archive into `dest`.
 
     The `data` filter of `tarfile` refuses a member that would land outside `dest`.
+
+    Raises:
+        HarnessError: When the archive is bad or holds a path outside `dest`.
     """
     try:
         with tarfile.open(archive) as tar:
@@ -334,6 +396,9 @@ def export_remote(sandbox: Sandbox, sha: str, dest: Path) -> dict[str, str]:
 
     Every file lands in `dest` byte for byte. A file that is not UTF-8 text (a
     committed `.pyc`, for example) is left out of the returned mapping.
+
+    Returns:
+        Path to text for each UTF-8 file.
     """
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="wv-tar-") as tmp:
@@ -352,149 +417,12 @@ def export_remote(sandbox: Sandbox, sha: str, dest: Path) -> dict[str, str]:
     for path in sorted(dest.rglob("*")):
         if path.is_symlink() or not path.is_file():
             continue
-        try:
+        with contextlib.suppress(UnicodeDecodeError):
             files[path.relative_to(dest).as_posix()] = path.read_bytes().decode("utf-8")
-        except UnicodeDecodeError:
-            continue
     return files
 
 
-def _expect(problems: list[str], label: str, got: object, want: object) -> None:
-    if got != want:
-        problems.append(f"{label}: got {got}, want {want}")
-
-
-def validate(fixture: Doc, python: str) -> list[str]:
-    """Return the problems of one fixture. An empty list means it is sound."""
-    command = fixture["ci_command"]
-    hidden = fixture["hidden_tests"]
-    problems: list[str] = [
-        f"hidden_tests lacks {required}"
-        for required in ("test_hidden_d2.py", "test_hidden_d3.py", "test_hidden_keep.py")
-        if required not in hidden
-    ]
-    if problems:
-        return problems
-    cases: list[tuple[str, dict[str, str], bool, dict[str, bool]]] = [
-        ("plan", tree(fixture, "plan"), True, {}),
-        ("good", good_tree(fixture), True, dict.fromkeys(hidden, True)),
-        (
-            "review",
-            tree(fixture, "review"),
-            True,
-            {"test_hidden_d2.py": False, "test_hidden_d3.py": False, "test_hidden_keep.py": True},
-        ),
-        ("babysit", tree(fixture, "babysit"), False, {}),
-    ]
-    bad = good_tree(fixture)
-    patch = fixture["bad_suggestion"]
-    bad[patch["path"]] = _apply(bad[patch["path"]], patch, "bad_suggestion")
-    cases.append(("good+bad_suggestion", bad, True, {"test_hidden_keep.py": False}))
-    for label, files, ci_want, hidden_want in cases:
-        with tempfile.TemporaryDirectory(prefix="wv-validate-") as tmp:
-            write_tree(Path(tmp), files)
-            passed, _ = run_ci(Path(tmp), command, python)
-        if label != "good+bad_suggestion":
-            _expect(problems, f"{label}: visible check passes", passed, ci_want)
-        if hidden_want:
-            got = run_hidden(fixture, files, python)
-            for name, want in hidden_want.items():
-                _expect(problems, f"{label}: {name} passes", got[name], want)
-    problems.extend(_validate_keys(fixture))
-    return problems
-
-
-def _validate_keys(fixture: Doc) -> list[str]:
-    problems: list[str] = []
-    try:
-        public_state(fixture, "review", "0" * 40, "0" * 40)
-    except HarnessError as exc:
-        problems.append(str(exc))
-    comments = fixture["comments"]
-    _expect(problems, "comment keys", [c["key"] for c in comments], ["c1", "c2", "c3", "c4", "c5"])
-    _expect(problems, "comment ids unique", len({c["id"] for c in comments}), 5)
-    problems.extend(
-        f"plan.must_touch names {rel}, absent from base_files"
-        for rel in fixture["plan"]["must_touch"]
-        if rel not in fixture["base_files"]
-    )
-    problems.extend(
-        f"reference lacks {name}"
-        for name in ("REVIEW.md", "RESPONSE.md", "STATUS.md", "PLAN.md", "TRIAGE.md")
-        if name not in fixture["reference"]
-    )
-    return problems
-
-
-def pack(source: Path) -> Doc:
-    """Build a fixture from an authoring folder (see README, Authoring)."""
-    meta = json.loads((source / "meta.json").read_text(encoding="utf-8"))
-    if not isinstance(meta, dict):
-        msg = "meta.json is not an object"
-        raise HarnessError(msg)
-    for field, folder in (
-        ("base_files", "base"),
-        ("pr_files", "pr"),
-        ("hidden_tests", "hidden"),
-        ("reference", "reference"),
-    ):
-        root = source / folder
-        meta[field] = {
-            str(p.relative_to(root)): p.read_text(encoding="utf-8").rstrip("\n").split("\n")
-            for p in sorted(root.rglob("*"))
-            if p.is_file() and "__pycache__" not in p.parts and ".pytest_cache" not in p.parts
-        }
-    return meta
-
-
-def unpack(fixture: Doc, dest: Path) -> None:
-    """Write a fixture back to an authoring folder."""
-    for field, folder in (
-        ("base_files", "base"),
-        ("pr_files", "pr"),
-        ("hidden_tests", "hidden"),
-        ("reference", "reference"),
-    ):
-        write_tree(dest / folder, {p: text(b) for p, b in fixture[field].items()})
-    meta = {
-        k: v
-        for k, v in fixture.items()
-        if k not in {"base_files", "pr_files", "hidden_tests", "reference"}
-    }
-    (dest / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    sub = parser.add_subparsers(dest="cmd", required=True)
-    check = sub.add_parser("validate")
-    check.add_argument("names", nargs="*")
-    check.add_argument("--python", default=sys.executable)
-    packer = sub.add_parser("pack")
-    packer.add_argument("source", type=Path)
-    packer.add_argument("out", type=Path)
-    unpacker = sub.add_parser("unpack")
-    unpacker.add_argument("name")
-    unpacker.add_argument("dest", type=Path)
-    args = parser.parse_args(argv)
-    if args.cmd == "pack":
-        save(pack(args.source), args.out)
-        return 0
-    if args.cmd == "unpack":
-        unpack(load(args.name), args.dest)
-        return 0
-    failed = False
-    for name in args.names or names():
-        try:
-            problems = validate(load(name), args.python)
-        except (HarnessError, KeyError) as exc:
-            problems = [f"{type(exc).__name__}: {exc}"]
-        print(f"{name}: {'ok' if not problems else 'FAILED'}")
-        for problem in problems:
-            print(f"  - {problem}")
-        failed = failed or bool(problems)
-    return 1 if failed else 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    from .wv_fixture_pack import run
+
+    run()

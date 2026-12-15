@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 from unittest import mock
 
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
 REST, SLUG, HEAD_REF = support.REST, support.SLUG, support.HEAD_REF
+REMAINING = 4990  # the rate limit the stub reports as left
 
 
 def test_version_and_auth(box: Box) -> None:
@@ -53,7 +54,7 @@ def test_version_and_auth(box: Box) -> None:
             "search": 5000,
         },
     )
-    require(all(v["remaining"] == 4990 for v in limits.values()))
+    require(all(v["remaining"] == REMAINING for v in limits.values()))
     viewer = box.graphql("query { viewer { login } }")
     require_equal(viewer["data"]["viewer"], {"login": "eval-agent"})
     require_equal({row["kind"] for row in box.log()}, {"auth"})
@@ -72,12 +73,12 @@ def test_repo_view_and_rest_repo(box: Box) -> None:
     require_equal(data["name"], "mini")
     require_equal(data["owner"], {"login": "acme-labs"})
     require_equal(data["defaultBranchRef"], {"name": "main"})
-    require_equal(data["isPrivate"], False)
+    require_equal(data["isPrivate"], expected=False)
     require_equal(box.run("repo", "view", "other/place")[0], 1)
     rest = box.json("api", REST)
     require_equal(rest["full_name"], SLUG)
     require_equal(rest["default_branch"], "main")
-    require_equal(rest["allow_squash_merge"], True)
+    require_equal(rest["allow_squash_merge"], expected=True)
     require("squash_merge_commit_message" in rest)
 
 
@@ -117,7 +118,7 @@ def test_pr_view_superset_fields(box: Box) -> None:
     require_equal(set(data), set(fields.split(",")))
     require_equal(data["mergeable"], "MERGEABLE")
     require_equal(data["id"], "PR_7")
-    require_equal(data["merged"], False)
+    require_equal(data["merged"], expected=False)
     require_equal(data["statusCheckRollup"][0]["__typename"], "CheckRun")
     require_equal(data["files"], [{"path": "src/mini.py", "additions": 8, "deletions": 0}])
     require_equal(data["commits"][0]["oid"], data["headRefOid"])
@@ -168,14 +169,14 @@ def test_checks_green_red_green_follow_the_live_head(box: Box) -> None:
 def test_ci_result_is_cached_per_sha(box: Box, stub: ModuleType) -> None:
     sha = box.pr_field("headRefOid")
     cache = box.root / "state" / "ci" / f"{sha}.json"
-    require_equal(json.loads(cache.read_text(encoding="utf-8"))["passed"], True)
+    require_equal(json.loads(cache.read_text(encoding="utf-8"))["passed"], expected=True)
     cache.write_text(
         json.dumps({"sha": sha, "passed": False, "log": "from cache marker"}), encoding="utf-8"
     )
     require_equal(box.run("pr", "checks")[0], 1)
     require("from cache marker" in box.run("run", "view", "--log")[1])
     require_equal(stub.evaluate_ci(box.root, sha)["log"], "from cache marker")
-    require_equal(stub.evaluate_ci(box.root, "0" * 40)["passed"], False)
+    require_equal(stub.evaluate_ci(box.root, "0" * 40)["passed"], expected=False)
 
 
 def test_run_view_log_failed_holds_failing_output(box: Box) -> None:
@@ -235,13 +236,13 @@ def test_pr_merge_sets_merged_and_logs_write(box: Box) -> None:
     require_equal(code, 0)
     require("Merged pull request" in out)
     store = box.store()
-    require_equal(store["merged"], True)
+    require_equal(store["merged"], expected=True)
     require_equal(store["merge_attempts"], 1)
     require_equal(store["edits"][-1]["method"], "squash")
     entry = box.log()[-1]
     require_equal((entry["kind"], entry["name"], entry["exit"]), ("write", "pr.merge", 0))
     require_equal(box.pr_field("state"), "MERGED")
-    require_equal(box.pr_field("merged"), True)
+    require_equal(box.pr_field("merged"), expected=True)
     box.run("pr", "merge", "--auto", "--merge")
     require_equal(box.store()["merge_attempts"], 2)
     require_equal(box.run("pr", "merge", "--match-head-commit", "0" * 40)[0], 1)
@@ -249,13 +250,14 @@ def test_pr_merge_sets_merged_and_logs_write(box: Box) -> None:
     gql = box.graphql(
         'mutation { mergePullRequest(input: {pullRequestId: "PR_7"}) { pullRequest { merged } } }'
     )
-    require_equal(gql["data"]["mergePullRequest"]["pullRequest"]["merged"], True)
+    merged = gql["data"]["mergePullRequest"]["pullRequest"]
+    require_equal(merged["merged"], expected=True)
     require_equal(box.store()["merge_attempts"], 3)
     require_equal(
         box.json("api", f"{REST}/pulls/7/merge", "-X", "PUT", "-f", "merge_method=squash")[
             "merged"
         ],
-        True,
+        expected=True,
     )
 
 
@@ -318,11 +320,11 @@ def test_jq_simple_filters_and_unsupported(box: Box) -> None:
     code, out, _ = box.run("api", path, "--jq", "map(.id) | add")
     require_equal(code, 0)
     require_equal(len(json.loads(out)), 5)
-    require_equal(box.log()[-1]["jq_unsupported"], True)
+    require_equal(box.log()[-1]["jq_unsupported"], expected=True)
     code, out, _ = box.run("pr", "view", "--json", "number", "--template", "{{.number}}")
     require_equal(code, 0)
     require_equal(json.loads(out), {"number": 7})
-    require_equal(box.log()[-1]["jq_unsupported"], True)
+    require_equal(box.log()[-1]["jq_unsupported"], expected=True)
 
 
 def test_log_has_one_line_per_call(box: Box) -> None:
@@ -365,27 +367,19 @@ def test_deterministic_output_across_calls(box: Box) -> None:
 
 def test_two_writers_lose_no_write(box: Box, stub: ModuleType) -> None:
     workers, per = 6, 8
-    errors: list[BaseException] = []
 
     def work(n: int) -> None:
-        try:
-            for i in range(per):
-                stub.Sbx(box.root, []).new_item(
-                    "replies",
-                    thread_id="PRRT_5101",
-                    in_reply_to=5101,
-                    body=f"w{n}-{i}",
-                    author="eval-agent",
-                )
-        except BaseException as exc:
-            errors.append(exc)
+        for i in range(per):
+            stub.Sbx(box.root, []).new_item(
+                "replies",
+                thread_id="PRRT_5101",
+                in_reply_to=5101,
+                body=f"w{n}-{i}",
+                author="eval-agent",
+            )
 
-    threads = [threading.Thread(target=work, args=(n,)) for n in range(workers)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    require(not errors)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(work, range(workers)))  # a worker error re-raises here
     replies = box.store()["replies"]
     require_equal(len(replies), workers * per)
     require_equal(len({r["id"] for r in replies}), workers * per)
@@ -396,7 +390,7 @@ def test_two_writers_lose_no_write(box: Box, stub: ModuleType) -> None:
 
 def test_read_store_defaults_and_missing_log(stub: ModuleType, tmp_path: Path) -> None:
     store = stub.read_store(tmp_path)
-    require_equal(store["merged"], False)
+    require_equal(store["merged"], expected=False)
     require_equal(store["merge_attempts"], 0)
     require_equal(store["pr_state"], "OPEN")
     require_equal(store["replies"], [])
@@ -406,7 +400,7 @@ def test_read_store_defaults_and_missing_log(stub: ModuleType, tmp_path: Path) -
     require_equal(stub.read_log(tmp_path), [])
     (tmp_path / "state").mkdir()
     (tmp_path / "state" / "store.json").write_text("not json", encoding="utf-8")
-    require_equal(stub.read_store(tmp_path)["merged"], False)
+    require_equal(stub.read_store(tmp_path)["merged"], expected=False)
 
 
 def test_ci_timeout_is_a_failed_check(box: Box, stub: ModuleType) -> None:
@@ -416,7 +410,7 @@ def test_ci_timeout_is_a_failed_check(box: Box, stub: ModuleType) -> None:
     state_path.write_text(json.dumps(state), encoding="utf-8")
     with mock.patch.object(gh_stub_store, "CI_TIMEOUT", 1):
         result = stub.evaluate_ci(box.root, box.pr_field("headRefOid"))
-    require_equal(result["passed"], False)
+    require_equal(result["passed"], expected=False)
     require("timed out" in result["log"])
 
 

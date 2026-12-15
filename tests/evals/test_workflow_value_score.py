@@ -223,7 +223,7 @@ def test_read_pair_ratio_boundaries(arm_tokens, verdict, ratio):
     reading = ws.read_pair(tc(1, arm_tokens), tc(1, 1000), BAND)
     require_equal(reading.verdict, verdict)
     require_equal(reading.ratio, pytest.approx(ratio))
-    require_equal(reading.flagged, False)
+    require_equal(reading.flagged, expected=False)
     require_equal(reading.note, "")
 
 
@@ -252,7 +252,7 @@ def test_read_pair_both_zero_accepted_ties_with_note():
     reading = ws.read_pair(tc(0, 10), tc(0, 20), BAND)
     require_equal(reading.verdict, "ties")
     require(reading.ratio is None)
-    require_equal(reading.flagged, False)
+    require_equal(reading.flagged, expected=False)
     require("no quotient" in reading.note)
 
 
@@ -260,7 +260,7 @@ def test_read_pair_missing_usage_disagreement_takes_less_favorable():
     # arm low 700 (ratio 0.7 wins); imputed high 1400 (ratio 1.4 loses)
     reading = ws.read_pair(tc(1, 700, high=1400, missing=1), tc(1, 1000), BAND)
     require_equal(reading.verdict, "loses")
-    require_equal(reading.flagged, True)
+    require_equal(reading.flagged, expected=True)
     require_equal(reading.ratio, pytest.approx(0.7))
     require_equal(reading.ratio_high, pytest.approx(1.4))
     require("less favorable" in reading.note)
@@ -270,13 +270,13 @@ def test_read_pair_missing_usage_in_base_flags_and_takes_less_favorable():
     # base low 1000, high 1500; arm 900. low: 0.9 ties. down: 900/1500 = 0.6 wins.
     reading = ws.read_pair(tc(1, 900), tc(1, 1000, high=1500, missing=1), BAND)
     require_equal(reading.verdict, "ties")
-    require_equal(reading.flagged, True)
+    require_equal(reading.flagged, expected=True)
 
 
 def test_read_pair_missing_usage_agreeing_readings_not_flagged():
     reading = ws.read_pair(tc(1, 500, high=700, missing=1), tc(1, 1000), BAND)
     require_equal(reading.verdict, "wins")
-    require_equal(reading.flagged, False)
+    require_equal(reading.flagged, expected=False)
     require_equal(reading.ratio_high, pytest.approx(0.7))
     require_equal(reading.note, "")
 
@@ -311,7 +311,7 @@ def test_aa_control_holds_when_every_track_ties():
         ("claude", "aa", "t2"): tc(2, 1900),
     }
     result = ws.aa_control(costs, "claude", "aa", "base", BAND)
-    require_equal(result["holds"], True)
+    require_equal(result["holds"], expected=True)
     require_equal(result["outside"], [])
     require_equal(sorted(result["readings"]), ["t1", "t2"])
 
@@ -324,14 +324,14 @@ def test_aa_control_names_the_track_outside_the_band():
         ("claude", "aa", "t2"): tc(1, 1300),  # ratio 1.3 loses
     }
     result = ws.aa_control(costs, "claude", "aa", "base", BAND)
-    require_equal(result["holds"], False)
+    require_equal(result["holds"], expected=False)
     require_equal(result["outside"], ["t2"])
 
 
 def test_aa_control_no_shared_track_does_not_hold():
     costs = {("claude", "base", "t1"): tc(1, 1000), ("claude", "aa", "t2"): tc(1, 1000)}
     result = ws.aa_control(costs, "claude", "aa", "base", BAND)
-    require_equal(result["holds"], False)
+    require_equal(result["holds"], expected=False)
     require_equal(result["outside"], [])
     require_equal(result["readings"], {})
 

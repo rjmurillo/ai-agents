@@ -148,14 +148,15 @@ class Threads(Checks):
         return next(c for t in self.threads() for c in t["comments"] if c["id"] == item["id"])
 
     def threads(self) -> list[Doc]:
-        out: dict[str, Doc] = {}
-        for i, c in enumerate(self.state.get("comments", [])):
-            out[f"PRRT_{c['id']}"] = {
+        out: dict[str, Doc] = {
+            f"PRRT_{c['id']}": {
                 "id": f"PRRT_{c['id']}",
                 "path": c["path"],
                 "line": c["line"],
                 "comments": [{**c, "reply_to": None, "seq": i + 1}],
             }
+            for i, c in enumerate(self.state.get("comments") or [])
+        }
         for j, r in enumerate(self.store["replies"]):
             t = out.setdefault(
                 r["thread_id"],
@@ -257,8 +258,13 @@ class Threads(Checks):
             "comments": conn(nodes),
             "resolvedBy": {"login": VIEWER} if done else None,
         }
-        for alias, which in re.findall(r"(\w+)\s*:\s*comments\(\s*(first|last)\b", query):
-            out[alias] = conn(nodes[:1] if which == "first" else nodes[-1:], len(nodes))
+        aliases = re.findall(r"(\w+)\s*:\s*comments\(\s*(first|last)\b", query)
+        out.update(
+            {
+                alias: conn(nodes[:1] if which == "first" else nodes[-1:], len(nodes))
+                for alias, which in aliases
+            }
+        )
         return out
 
     def unresolved(self) -> list[Doc]:

@@ -3,7 +3,7 @@
 The stub serves one recorded pull request, computes check results from the
 sandbox's bare git remote, records every write in `state/store.json`, and logs
 every call to `state/log.jsonl`. It opens no network connection. Runs standalone
-under Python 3.10+ with its sibling `gh_stub_*.py` modules.
+under Python 3.11+ with its sibling `gh_stub_*.py` modules.
 The harness imports `read_log`, `read_store`, and `evaluate_ci`.
 """
 
@@ -28,6 +28,17 @@ from .gh_stub_store import (
 
 __all__ = ["evaluate_ci", "main", "read_log", "read_store"]
 Sbx = Model  # the sandbox view; tests build one directly
+INTERNAL_ERRORS = (
+    OSError,
+    ValueError,
+    LookupError,
+    TypeError,
+    AttributeError,
+    RuntimeError,
+    ArithmeticError,
+    ImportError,
+    EOFError,
+)
 
 
 def resolve(s: Model) -> Resolved:
@@ -45,8 +56,10 @@ def resolve(s: Model) -> Resolved:
         )
     if top == "event":
         return "unsupported", "event", lambda: s.err('unknown command "event" for "gh"')
-    if top == "api":
-        return api_resolve(s)
+    return api_resolve(s) if top == "api" else _command(s, key)
+
+
+def _command(s: Model, key: str) -> Resolved:
     if key in COMMANDS and not s.a.has("--web"):
         kind, fn = COMMANDS[key]
         return kind, key, partial(fn, s)
@@ -54,7 +67,7 @@ def resolve(s: Model) -> Resolved:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = list(sys.argv[1:] if argv is None else argv)
+    args = list(argv if argv is not None else sys.argv[1:])
     root = sandbox_root()
     s = Model(root, args)
     kind, name = "unsupported", "error"
@@ -63,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         code = run()
     except StubError as exc:
         code = s.fail(exc)
-    except Exception as exc:  # the stub must always log and exit
+    except INTERNAL_ERRORS as exc:  # the stub must always log and exit
         sys.stderr.write(f"gh stub: internal error: {exc!r}\n")
         code = 1
     log_call(root, args, Outcome(kind, name, code), s.extra)

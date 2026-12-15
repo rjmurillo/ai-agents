@@ -12,6 +12,11 @@ from tests.evals.workflow_value_score_support import row
 from tests.require_support import require, require_equal
 
 BAND = ws.Band(0.8, 1.25)
+MIXED_DRAWS = 400
+SPREAD_REJECTED_REP = 2
+TIE_FLOOR, TIE_CEILING = 200, 400
+NOISY_DRAWS = 300
+WIDE_DRAWS = 400
 
 
 def test_aa_spread_identical_accepted_runs_give_ratio_one():
@@ -34,10 +39,10 @@ def test_aa_spread_mixed_pool_counts_every_draw_once():
     # Groups of one run: a quotient exists only when both draws are the accepted
     # run, and then both groups cost 100, so each ratio is exactly 1.0.
     runs = [row(tokens=100, accepted=True), row(rep=2, tokens=300, accepted=False)]
-    cell = ws.aa_spread(runs, size=1, draws=400, seed=7)["t1"]
+    cell = ws.aa_spread(runs, size=1, draws=MIXED_DRAWS, seed=7)["t1"]
     require_equal(set(cell["ratios"]), {1.0})
-    require_equal(len(cell["ratios"]) + cell["no_quotient"], 400)
-    require(0 < cell["no_quotient"] < 400)
+    require_equal(len(cell["ratios"]) + cell["no_quotient"], MIXED_DRAWS)
+    require(0 < cell["no_quotient"] < MIXED_DRAWS)
 
 
 def test_aa_spread_skips_runs_without_usage_and_splits_tracks():
@@ -53,7 +58,7 @@ def test_aa_spread_skips_runs_without_usage_and_splits_tracks():
 
 
 def test_aa_spread_is_sorted_and_repeats_for_one_seed():
-    runs = [row(rep=i, tokens=100 * i, accepted=i != 2) for i in range(1, 6)]
+    runs = [row(rep=i, tokens=100 * i, accepted=i != SPREAD_REJECTED_REP) for i in range(1, 6)]
     first = ws.aa_spread(runs, size=4, draws=200, seed=11)["t1"]
     again = ws.aa_spread(runs, size=4, draws=200, seed=11)["t1"]
     other = ws.aa_spread(runs, size=4, draws=200, seed=12)["t1"]
@@ -108,21 +113,21 @@ def test_aa_hold_counts_a_one_sided_zero_as_a_failed_control():
     require(counts["loses"] > 0)
     require_equal(counts["wins"] + counts["ties"] + counts["loses"], 600)
     require_equal(held["all_tie"], counts["ties"])
-    require(200 < counts["ties"] < 400)  # the expected share is one half
+    require(TIE_FLOOR < counts["ties"] < TIE_CEILING)  # the expected share is one half
 
 
 def test_aa_hold_one_noisy_track_lowers_the_all_tie_count_only():
     steady = [row(track="steady", rep=i, tokens=100) for i in (1, 2, 3)]
     noisy = [row(track="noisy", rep=i, tokens=t) for i, t in enumerate((10, 1000, 100_000), 1)]
-    held = ws.aa_hold(steady + noisy, size=2, draws=300, seed=9, band=BAND)
-    require_equal(held["tracks"]["steady"]["ties"], 300)
-    require(held["tracks"]["noisy"]["ties"] < 300)
+    held = ws.aa_hold(steady + noisy, size=2, draws=NOISY_DRAWS, seed=9, band=BAND)
+    require_equal(held["tracks"]["steady"]["ties"], NOISY_DRAWS)
+    require(held["tracks"]["noisy"]["ties"] < NOISY_DRAWS)
     require_equal(held["all_tie"], held["tracks"]["noisy"]["ties"])
 
 
 def test_aa_hold_wider_band_never_passes_less_and_empty_input_never_passes():
     runs = [row(rep=i, tokens=t) for i, t in enumerate((80, 100, 120, 150), 1)]
-    narrow = ws.aa_hold(runs, size=3, draws=400, seed=5, band=ws.Band(0.95, 1.05))
-    wide = ws.aa_hold(runs, size=3, draws=400, seed=5, band=ws.Band(0.5, 2.0))
-    require(narrow["all_tie"] < wide["all_tie"] == 400)
+    narrow = ws.aa_hold(runs, size=3, draws=WIDE_DRAWS, seed=5, band=ws.Band(0.95, 1.05))
+    wide = ws.aa_hold(runs, size=3, draws=WIDE_DRAWS, seed=5, band=ws.Band(0.5, 2.0))
+    require(narrow["all_tie"] < wide["all_tie"] == WIDE_DRAWS)
     require_equal(ws.aa_hold([], size=3, draws=10, seed=1, band=BAND)["all_tie"], 0)

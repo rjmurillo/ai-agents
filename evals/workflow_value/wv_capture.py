@@ -22,9 +22,13 @@ from __future__ import annotations
 
 import json
 import re
-from typing import ClassVar
+from collections import Counter
+from typing import TYPE_CHECKING, ClassVar
 
 from .wv_types import Doc, Json, Record
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 SYNTHETIC_MODEL = "<synthetic>"
 PLUGIN = "project-toolkit"
@@ -118,18 +122,30 @@ class RunFacts(Record):
         return data
 
 
-def _dict(value: object) -> Doc:
-    """Return `value` when it is a dict, else an empty dict."""
+def _dict(value: Json) -> Doc:
+    """Return `value` when it is a dict, else an empty dict.
+
+    Returns:
+        The dict, or an empty dict.
+    """
     return value if isinstance(value, dict) else {}
 
 
-def _list(value: object) -> list[Json]:
-    """Return `value` when it is a list, else an empty list."""
+def _list(value: Json) -> list[Json]:
+    """Return `value` when it is a list, else an empty list.
+
+    Returns:
+        The list, or an empty list.
+    """
     return value if isinstance(value, list) else []
 
 
 def events(stdout: str) -> list[Doc]:
-    """Return every JSON object line of a stream. Other lines are skipped."""
+    """Return every JSON object line of a stream. Other lines are skipped.
+
+    Returns:
+        The decoded objects, in stream order.
+    """
     found: list[Doc] = []
     for line in stdout.splitlines():
         try:
@@ -142,7 +158,11 @@ def events(stdout: str) -> list[Doc]:
 
 
 def bare(name: str) -> str:
-    """Return a skill name without a leading slash or the plugin prefix."""
+    """Return a skill name without a leading slash or the plugin prefix.
+
+    Returns:
+        The bare skill name.
+    """
     return name.lstrip("/").removeprefix(f"{PLUGIN}:")
 
 
@@ -158,18 +178,15 @@ def _note_paths(facts: RunFacts, text: str) -> None:
             facts.references.append(ref)
     if SYSTEM_SKILL.search(text):
         return
-    for match in SKILL_FILE.finditer(text):
-        if match.group(1) not in facts.skill_reads:
-            facts.skill_reads.append(match.group(1))
+    found = dict.fromkeys(match.group(1) for match in SKILL_FILE.finditer(text))
+    facts.skill_reads.extend(name for name in found if name not in facts.skill_reads)
 
 
 def _result_text(block: Doc) -> str:
     content = block.get("content")
-    if isinstance(content, str):
-        return content
     if isinstance(content, list):
         return " ".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
-    return ""
+    return content if isinstance(content, str) else ""
 
 
 def _claude_tool_use(facts: RunFacts, block: Doc, pending: dict[str, int]) -> None:
@@ -205,12 +222,9 @@ def _claude_init(facts: RunFacts, event: Doc) -> None:
     facts.memory_paths = _memory_paths(event.get("memory_paths"))
 
 
-def _memory_paths(raw: object) -> list[str]:
-    if isinstance(raw, dict):
-        return [str(v) for v in raw.values() if v]
-    if isinstance(raw, list):
-        return [str(v) for v in raw if v]
-    return []
+def _memory_paths(raw: Json) -> list[str]:
+    values: Iterable[Json] = raw.values() if isinstance(raw, dict) else _list(raw)
+    return [str(v) for v in values if v]
 
 
 def _claude_result(facts: RunFacts, event: Doc) -> None:
@@ -232,9 +246,8 @@ def _claude_result(facts: RunFacts, event: Doc) -> None:
         "cache_read": "cacheReadInputTokens",
         "cache_creation": "cacheCreationInputTokens",
     }
-    for model, row in usage.items():
-        if model not in facts.served_models:
-            facts.served_models.append(model)
+    facts.served_models.extend(model for model in usage if model not in facts.served_models)
+    for row in usage.values():
         for part, key in keys.items():
             value = row.get(key) if isinstance(row, dict) else None
             parts[part] += value if isinstance(value, int) else 0
@@ -244,9 +257,9 @@ def _claude_result(facts: RunFacts, event: Doc) -> None:
 
 def _claude_assistant(facts: RunFacts, message: Doc, pending: dict[str, int]) -> None:
     model = message.get("model")
-    if isinstance(model, str) and model and model != SYNTHETIC_MODEL:
-        if model not in facts.served_models:
-            facts.served_models.append(model)
+    is_new = model not in facts.served_models
+    if isinstance(model, str) and model not in {"", SYNTHETIC_MODEL} and is_new:
+        facts.served_models.append(model)
     for block in _list(message.get("content")):
         if isinstance(block, dict) and block.get("type") == "tool_use":
             _claude_tool_use(facts, block, pending)
@@ -263,7 +276,11 @@ def _claude_user(facts: RunFacts, message: Doc, pending: dict[str, int]) -> None
 
 
 def parse_claude(stdout: str) -> RunFacts:
-    """Read a Claude Code stream-json transcript."""
+    """Read a Claude Code stream-json transcript.
+
+    Returns:
+        The facts the stream shows.
+    """
     facts = RunFacts(harness="claude")
     pending: dict[str, int] = {}
     for event in events(stdout):
@@ -296,8 +313,28 @@ def _codex_item(facts: RunFacts, item: Doc) -> None:
         facts.agent_calls.append(str(item.get("tool") or "agent"))
 
 
+def _codex_turn(facts: RunFacts, usage: Doc) -> None:
+    given = int(usage.get("input_tokens") or 0)
+    cached = int(usage.get("cached_input_tokens") or 0)
+    parts = {
+        "input": given - cached,
+        "output": int(usage.get("output_tokens") or 0),
+        "cache_read": cached,
+        "cache_creation": int(usage.get("cache_write_input_tokens") or 0),
+    }
+    totals = Counter(facts.token_parts)
+    totals.update(parts)
+    facts.token_parts = dict(totals)
+    facts.tokens = sum(facts.token_parts.values())
+    facts.completed = True
+
+
 def parse_codex(stdout: str) -> RunFacts:
-    """Read a `codex exec --json` transcript. Served models stay empty here."""
+    """Read a `codex exec --json` transcript. Served models stay empty here.
+
+    Returns:
+        The facts the stream shows.
+    """
     facts = RunFacts(harness="codex")
     turns = 0
     for event in events(stdout):
@@ -309,19 +346,7 @@ def parse_codex(stdout: str) -> RunFacts:
             _codex_item(facts, event["item"])
         elif kind == "turn.completed":
             turns += 1
-            usage = _dict(event.get("usage"))
-            given = int(usage.get("input_tokens") or 0)
-            cached = int(usage.get("cached_input_tokens") or 0)
-            parts = {
-                "input": given - cached,
-                "output": int(usage.get("output_tokens") or 0),
-                "cache_read": cached,
-                "cache_creation": int(usage.get("cache_write_input_tokens") or 0),
-            }
-            for part, value in parts.items():
-                facts.token_parts[part] = facts.token_parts.get(part, 0) + value
-            facts.tokens = sum(facts.token_parts.values())
-            facts.completed = True
+            _codex_turn(facts, _dict(event.get("usage")))
         elif kind in {"turn.failed", "error"}:
             detail = _dict(event.get("error")) or event
             facts.error = str(detail.get("message") or "error")[:160]
@@ -331,7 +356,13 @@ def parse_codex(stdout: str) -> RunFacts:
 
 
 def inside(path: str, root: str) -> bool:
-    """True when `path` is `root` or lies under it. A sibling with the same prefix is outside."""
+    """Tell whether `path` is `root` or lies under it.
+
+    A sibling with the same prefix is outside.
+
+    Returns:
+        True when `path` is inside `root`.
+    """
     return path == root or path.startswith(root.rstrip("/") + "/")
 
 
@@ -344,6 +375,9 @@ def read_codex_threads(rollouts: list[str]) -> Doc:
     parent file first. Returns `threads`, `parts` (None when no file has a
     usage record), `child_skill_reads` (the toolkit skills whose `SKILL.md` a
     child thread read), and `child_calls` (the input of each child tool call).
+
+    Returns:
+        The totals as a JSON object with the four keys above.
     """
     parts = {"input": 0, "output": 0, "cache_read": 0, "cache_creation": 0}
     seen = False
@@ -378,6 +412,9 @@ def read_codex_listing(rollout_text: str, plugin_root: str | None) -> Doc:
 
     Returns `roots` (every skill root path), and the counts of listed skills
     under `plugin_root` and elsewhere.
+
+    Returns:
+        A JSON object with `roots`, `toolkit`, and `other`.
     """
     listing = ""
     for event in events(rollout_text):

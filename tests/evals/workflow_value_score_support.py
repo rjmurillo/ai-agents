@@ -39,7 +39,7 @@ def tc(accepted: int, low: int, high: int | None = None, missing: int = 0) -> ws
         runs=max(accepted, 1) + missing,
         accepted=accepted,
         tokens_low=low,
-        tokens_high=low if high is None else high,
+        tokens_high=high if high is not None else low,
         missing_usage=missing,
         dollars=None,
         rework_items=0,

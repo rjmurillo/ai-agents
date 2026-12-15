@@ -18,10 +18,11 @@ if TYPE_CHECKING:
 
 
 def _inp(query: str, variables: Doc) -> Doc:
-    d: Doc = {}
     pat = r'(?<![$\w])(\w+)\s*:\s*(?:"((?:[^"\\]|\\.)*)"|\$(\w+)|([A-Z][A-Z_]+)\b)'
-    for key, lit, var, enum in re.findall(pat, query):
-        d[key] = variables.get(var) if var else (enum or json.loads(f'"{lit}"'))
+    d: Doc = {
+        key: variables.get(var) if var else (enum or json.loads(f'"{lit}"'))
+        for key, lit, var, enum in re.findall(pat, query)
+    }
     strs = [v for v in [*d.values(), *variables.values()] if isinstance(v, str)]
     d["_thread"] = next((v for v in strs if v.startswith("PRRT_")), None)
     plain = [v for v in variables.values() if isinstance(v, str) and not re.match(r"PR\w*_", v)]
@@ -76,7 +77,7 @@ def _m_review(s: Model, d: Doc) -> Json:
     }
 
 
-def _m_merge(s: Model, d: Doc) -> Json:
+def _m_merge(s: Model, _d: Doc) -> Json:
     s.do_merge("graphql")
     return {
         "pullRequest": {
@@ -116,24 +117,38 @@ MUTATIONS: dict[str, Callable[[Model, Doc], Json]] = {
 }
 
 
+def _repo_prs(s: Model, q: str, _v: Doc) -> Doc:
+    return {"pullRequests": conn([s.gql_pr(q)] if s.has_pr else [])}
+
+
+def _repo_object(s: Model, q: str, v: Doc) -> Doc:
+    m = re.search(r'oid:\s*"([^"]+)"', q)
+    sha = s.sha(m[1] if m else str(v.get("oid") or v.get("sha") or s.head))
+    return {"object": {"oid": sha, "statusCheckRollup": s.rollup(sha)}}
+
+
+def _repo_ref(s: Model, _q: str, _v: Doc) -> Doc:
+    return {"ref": {"name": s.ref, "prefix": "refs/heads/", "target": {"oid": s.head}}}
+
+
+_REPO_FIELDS: list[tuple[str, Callable[[Model, str, Doc], Doc]]] = [
+    ("pullRequests(", _repo_prs),
+    ("object(", _repo_object),
+    ("ref(", _repo_ref),
+]
+
+
 def _q_repo(s: Model, q: str, v: Doc) -> Doc:
     owner = (re.search(r'owner:\s*"([^"]+)"', q) or [None, v.get("owner")])[1]
     name = (re.search(r'name:\s*"([^"]+)"', q) or [None, v.get("name") or v.get("repo")])[1]
     if owner and name and f"{owner}/{name}" != s.repo:
         msg = f"Could not resolve to a Repository with the name '{owner}/{name}'."
         raise StubError(msg)
-    if "pullRequests(" in q:
-        return {"pullRequests": conn([s.gql_pr(q)] if s.has_pr else [])}
-    if "object(" in q:
-        m = re.search(r'oid:\s*"([^"]+)"', q)
-        sha = s.sha(m[1] if m else str(v.get("oid") or v.get("sha") or s.head))
-        return {"object": {"oid": sha, "statusCheckRollup": s.rollup(sha)}}
-    if "ref(" in q:
-        return {"ref": {"name": s.ref, "prefix": "refs/heads/", "target": {"oid": s.head}}}
+    for marker, field in _REPO_FIELDS:
+        if marker in q:
+            return field(s, q, v)
     m = re.search(r"pullRequest\s*\(\s*number:\s*(?:(\d+)|\$(\w+))", q)
-    num = (
-        int(m[1] or v.get(m[2] or "", 0) or 0) if m else int(v.get("number") or v.get("pr") or s.n)
-    )
+    num = int(m[1] or v.get(m[2] or "") or 0) if m else int(v.get("number") or v.get("pr") or s.n)
     if not s.has_pr or num != s.n:
         msg = (
             f"Could not resolve to a PullRequest with the number of {num}. (repository.pullRequest)"
@@ -169,7 +184,7 @@ QUERIES: list[tuple[str, str, str, Callable[[Model, str, Doc], Doc]]] = [
         r"^(?![\s\S]*(?:repository|node)\s*\()[\s\S]*\bviewer\b",
         "auth",
         "viewer",
-        lambda s, q, v: {},
+        lambda _s, _q, _v: {},
     ),
     (r"\bnode\s*\(", "read", "node", _q_node),
     (

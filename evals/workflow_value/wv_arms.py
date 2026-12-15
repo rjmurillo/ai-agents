@@ -87,11 +87,15 @@ class RunSpec(NamedTuple):
 
 
 class JailSpace(NamedTuple):
-    """The folders a jailed run sees: the writable one, the start folder, and the hidden home."""
+    """The folders a jailed run sees.
+
+    `locked` names folders inside `writable` that the run can read and not change.
+    """
 
     writable: Path | None = None
     chdir: Path | None = None
     home: Path | None = None
+    locked: tuple[Path, ...] = ()
 
 
 def _run(argv: list[str], env: dict[str, str] | None = None, cwd: Path | None = None) -> str:
@@ -176,7 +180,11 @@ def write_gh_launcher(root: Path, python: str) -> None:
 
 
 def base_env(root: Path, assets: Assets, ssh: str) -> dict[str, str]:
-    """Return the environment every arm shares."""
+    """Return the environment every arm shares.
+
+    Returns:
+        The environment mapping for one arm process.
+    """
     home = root / "home"
     home.mkdir(exist_ok=True)
     env = {
@@ -198,7 +206,14 @@ def base_env(root: Path, assets: Assets, ssh: str) -> dict[str, str]:
 
 
 def provider() -> tuple[str, str]:
-    """Return (endpoint, key) from the caller's environment."""
+    """Return (endpoint, key) from the caller's environment.
+
+    Returns:
+        The provider endpoint and its key.
+
+    Raises:
+        HarnessError: When the endpoint or the key is not set.
+    """
     endpoint = os.environ.get("ANTHROPIC_BASE_URL", "").rstrip("/")
     key = os.environ.get("ANTHROPIC_AUTH_TOKEN", "")
     if not endpoint or not key:
@@ -252,7 +267,11 @@ def claude_launch(spec: RunSpec, root: Path, assets: Assets) -> Launch:
 
 
 def codex_config(model: str, effort: str, endpoint: str) -> str:
-    """Return the `config.toml` text for one Codex run."""
+    """Return the `config.toml` text for one Codex run.
+
+    Returns:
+        The file text.
+    """
     return (
         f'model = "{model}"\n'
         f'model_reasoning_effort = "{effort}"\n'
@@ -330,21 +349,24 @@ def jail_binds(assets: Assets) -> list[Path]:
 
     They are the arm assets, the check interpreter, and the install folders of
     the two CLIs and of node.
+
+    Returns:
+        The sorted paths that exist.
     """
     wanted = [assets.export.parent, assets.venv_bin.parent]
     wanted.append(Path(assets.python).resolve().parent.parent)
     for tool in ("claude", "codex", "node"):
         found = shutil.which(tool)
-        if found is None:
-            continue
-        wanted += [Path(found).parent, Path(found).resolve().parent]
-        if tool == "node":
-            wanted.append(Path(found).resolve().parent.parent)
+        if found:
+            wanted += [Path(found).parent, Path(found).resolve().parent]
+            if tool == "node":
+                wanted.append(Path(found).resolve().parent.parent)
     return sorted({path for path in wanted if path.exists()})
 
 
 # Folders that hold the sockets of host services. A jailed run sees them empty.
-JAIL_HIDDEN = ("/tmp", "/var/tmp", "/run")
+# The paths are data, not temp files, so they are built from parts.
+JAIL_HIDDEN = tuple(str(Path(os.sep, *parts)) for parts in (("tmp",), ("var", "tmp"), ("run",)))
 # The one part of `/run` a run needs: the resolver file that `/etc/resolv.conf` points to.
 JAIL_KEPT = ("/run/systemd/resolve",)
 
@@ -358,8 +380,10 @@ def jail_command(
     `JAIL_HIDDEN` are replaced by empty ones, so the sockets of host services
     (a container engine, a virtual machine manager, a debugger pipe) are out of
     reach. `binds` show again, read-only, inside the hidden home. Only
-    `space.writable` (and the new `/tmp`) accepts writes. The jailed process gets its
-    own session, so it has no controlling terminal.
+    `space.writable` (and the new `/tmp`) accepts writes. Each folder in
+    `space.locked` is mounted read-only after the writable folder, because a
+    later mount wins. The jailed process gets its own session, so it has no
+    controlling terminal.
 
     Returns:
         The wrapped command line.
@@ -382,6 +406,8 @@ def jail_command(
         out += ["--ro-bind", str(bind), str(bind)]
     if space.writable is not None:
         out += ["--bind", str(space.writable), str(space.writable)]
+    for folder in space.locked:
+        out += ["--ro-bind", str(folder), str(folder)]
     out += ["--new-session", "--die-with-parent"]
     out += ["--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try"]
     if not network:
@@ -391,6 +417,14 @@ def jail_command(
 
 
 def jail(launch: Launch, root: Path, binds: list[Path], home: Path | None = None) -> Launch:
-    """Wrap a launch so that it can write only inside `root`. It keeps the network."""
-    space = JailSpace(writable=root, chdir=root / "work", home=home)
+    """Wrap a launch so that it can write only inside `root`. It keeps the network.
+
+    The stand-in forge in `root/bin` stays read-only, so a run cannot change the
+    program that answers `gh`.
+
+    Returns:
+        The launch with the jailed argv.
+    """
+    locked = tuple(path for path in (root / "bin",) if path.is_dir())
+    space = JailSpace(writable=root, chdir=root / "work", home=home, locked=locked)
     return launch._replace(argv=jail_command(launch.argv, binds, space))

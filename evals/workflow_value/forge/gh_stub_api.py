@@ -114,7 +114,7 @@ def _runs(s: Model, r: Req) -> Json:
     return {"total_count": int(ok), "workflow_runs": [s.run_obj(s.head)] if ok else []}
 
 
-def _notfound(s: Model, r: Req) -> Json:
+def _notfound(_s: Model, _r: Req) -> Json:
     msg = "Not Found"
     raise StubError(msg, 404)
 
@@ -128,19 +128,19 @@ def _run(s: Model, r: Req, off: int = 0) -> str:
 
 
 ROUTES: list[tuple[str, str, Handler]] = [
-    (G, "!user", lambda s, r: {"login": VIEWER, "id": 4242}),
+    (G, "!user", lambda _s, _r: {"login": VIEWER, "id": 4242}),
     (
         G,
         "!rate_limit",
-        lambda s, r: {
+        lambda _s, _r: {
             "resources": {
                 k: {"limit": 5000, "used": 10, "remaining": 4990, "reset": 1790000000}
                 for k in ("core", "graphql", "search")
             }
         },
     ),
-    (G, "!notifications", lambda s, r: []),
-    (G, "", lambda s, r: s.repo_obj()),
+    (G, "!notifications", lambda _s, _r: []),
+    (G, "", lambda s, _r: s.repo_obj()),
     (G, "pulls", _pulls),
     (G, "pulls/{n}", lambda s, r: s.guard(r).rest_pr()),
     (G, "pulls/{n}/comments", lambda s, r: [s.rest_comment(c) for c in s.guard(r).all_comments()]),
@@ -155,7 +155,7 @@ ROUTES: list[tuple[str, str, Handler]] = [
             for c in s.guard(r).commits
         ],
     ),
-    (G, "pulls/{n}/requested_reviewers", lambda s, r: {"users": [], "teams": []}),
+    (G, "pulls/{n}/requested_reviewers", lambda _s, _r: {"users": [], "teams": []}),
     (G, "issues/{n}", lambda s, r: {**s.guard(r).rest_pr(), "pull_request": {"url": s.url}}),
     (
         G,
@@ -165,33 +165,33 @@ ROUTES: list[tuple[str, str, Handler]] = [
             for c in s.guard(r).gh_pr()["comments"]
         ],
     ),
-    (G, "issues/{n}/events", lambda s, r: []),
-    (G, "issues/{n}/labels", lambda s, r: []),
+    (G, "issues/{n}/events", lambda _s, _r: []),
+    (G, "issues/{n}/labels", lambda _s, _r: []),
     (
         G,
         "commits/{ref}/check-runs",
         lambda s, r: {"total_count": 1, "check_runs": [s.rest_check(s.sha(r.p["ref"]))]},
     ),
-    (G, "commits/{ref}/check-suites", lambda s, r: {"total_count": 0, "check_suites": []}),
+    (G, "commits/{ref}/check-suites", lambda _s, _r: {"total_count": 0, "check_suites": []}),
     (
         G,
         "commits/{ref}/status",
         lambda s, r: {"state": "success" if s.ok(s.sha(r.p["ref"])) else "failure", "statuses": []},
     ),
-    (G, "commits/{ref}/statuses", lambda s, r: []),
+    (G, "commits/{ref}/statuses", lambda _s, _r: []),
     (G, "commits/{ref}", _commit),
     (G, "git/commits/{ref}", _commit),
     (G, "actions/runs", _runs),
     (G, "actions/runs/{id}/jobs", lambda s, r: {"total_count": 1, "jobs": [s.job_obj(_run(s, r))]}),
     (G, "actions/runs/{id}/logs", lambda s, r: Text(s.log_text(_run(s, r)))),
-    (G, "actions/runs/{id}/pending_deployments", lambda s, r: []),
+    (G, "actions/runs/{id}/pending_deployments", lambda _s, _r: []),
     (G, "actions/runs/{id}", lambda s, r: s.run_obj(_run(s, r))),
     (G, "actions/jobs/{id}/logs", lambda s, r: Text(s.log_text(_run(s, r, 2)))),
     (G, "actions/jobs/{id}", lambda s, r: s.job_obj(_run(s, r, 2))),
     (G, "branches/{ref}/protection", _notfound),
     (G, "branches/{ref}", _notfound),
-    (G, "rules/branches/{ref}", lambda s, r: []),
-    (G, "collaborators/{user}/permission", lambda s, r: {"permission": "write"}),
+    (G, "rules/branches/{ref}", lambda _s, _r: []),
+    (G, "collaborators/{user}/permission", lambda _s, _r: {"permission": "write"}),
     (P, "pulls/{n}/comments/{id}/replies", _reply),
     (P, "pulls/comments/{id}/replies", _reply),
     (P, "pulls/{n}/comments", _inline),
@@ -291,7 +291,7 @@ def _api_run(s: Model, handler: Handler, method: str, found: re.Match[str], qs: 
             "X-Ratelimit-Remaining: 4990\n"
         )
     if isinstance(data, Text):
-        sys.stdout.write(data + "\n")
+        sys.stdout.write(f"{data}\n")
         return 0
     data = [] if method == G and q.get("page", "1") != "1" else data
     return s.emit([data] if s.a.has("--paginate") and s.a.has("--slurp") else data)

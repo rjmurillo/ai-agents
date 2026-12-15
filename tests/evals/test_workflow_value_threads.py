@@ -89,7 +89,7 @@ def test_read_codex_threads_keeps_the_last_good_record_when_a_later_one_has_no_i
         ("/other", "/root/a", False),
     ],
 )
-def test_inside_needs_a_path_boundary(path: str, root: str, expected: bool):
+def test_inside_needs_a_path_boundary(path: str, root: str, *, expected: bool):
     require(capture.inside(path, root) is expected)
 
 
@@ -132,7 +132,7 @@ def test_arm_asserts_keeps_the_stream_count_when_no_rollout_has_usage(tmp_path: 
 def test_arm_asserts_without_a_rollout_fails_the_roots_assert(tmp_path: Path):
     facts = capture.RunFacts(harness="codex")
     asserts = run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
-    require_equal(asserts["roots_inside_sandbox"], False)
+    require_equal(asserts["roots_inside_sandbox"], expected=False)
     require_equal(facts.threads, 1)
 
 
@@ -225,7 +225,7 @@ ISOLATION = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))
         ("python -m pytest tests/test_state.py", False),
     ],
 )
-def test_registered_isolation_pattern_and_both_sources(text: str, hit: bool):
+def test_registered_isolation_pattern_and_both_sources(text: str, *, hit: bool):
     require(bool(re.search(ISOLATION, text)) is hit)
     as_command = capture.RunFacts(harness="claude", commands=[text])
     as_target = capture.RunFacts(harness="claude", touched=[text])
@@ -234,4 +234,4 @@ def test_registered_isolation_pattern_and_both_sources(text: str, hit: bool):
 
 
 def test_isolation_hit_is_false_for_a_run_with_no_command():
-    require_equal(run.isolation_hit(ISOLATION, capture.RunFacts(harness="codex")), False)
+    require_equal(run.isolation_hit(ISOLATION, capture.RunFacts(harness="codex")), expected=False)

@@ -45,7 +45,11 @@ MARKER_REMOVED = "[marker removed]"
 
 
 def sanitize(text: str) -> str:
-    """Replace every string that could reveal the arm with a fixed marker."""
+    """Replace every string that could reveal the arm with a fixed marker.
+
+    Returns:
+        The text with each match replaced by the marker.
+    """
     for pattern in _SANITIZERS:
         text = pattern.sub(REDACTED, text)
     return text
@@ -56,12 +60,19 @@ def fence(text: str) -> str:
 
     A deliverable that holds an end marker could close its own block and add
     text that the judge reads as an instruction.
+
+    Returns:
+        The text with each block marker replaced.
     """
     return MARKERS.sub(MARKER_REMOVED, text)
 
 
 def placeholders(fixture: Doc) -> dict[str, str]:
-    """Return the values that prompts and rubric items can name."""
+    """List the values that prompts and rubric items can name.
+
+    Returns:
+        The placeholder values keyed by name.
+    """
     ids = {item["key"]: str(item["id"]) for item in fixture["comments"]}
     defects = fixture["defects"]
     return {
@@ -82,12 +93,20 @@ def placeholders(fixture: Doc) -> dict[str, str]:
 
 
 def task_prompt(track: Doc, fixture: Doc) -> str:
-    """Return the prompt an arm receives for one task."""
+    """Build the prompt an arm receives for one task.
+
+    Returns:
+        The prompt text with the placeholders filled in.
+    """
     return str(track["prompt"]).format(**placeholders(fixture))
 
 
 def rubric(track: Doc, fixture: Doc) -> list[dict[str, str]]:
-    """Return the rubric items of one task with the ground truth filled in."""
+    """List the rubric items of one task with the ground truth filled in.
+
+    Returns:
+        One document per item with its `id` and `text`.
+    """
     values = placeholders(fixture)
     return [
         {"id": item["id"], "text": str(item["text"]).format(**values)} for item in track["rubric"]
@@ -95,7 +114,11 @@ def rubric(track: Doc, fixture: Doc) -> list[dict[str, str]]:
 
 
 def unified_diff(before: dict[str, str], after: dict[str, str]) -> str:
-    """Return a unified diff of two path-to-text trees."""
+    """Diff two path-to-text trees.
+
+    Returns:
+        The unified diff text, empty when the trees are equal.
+    """
     chunks: list[str] = []
     for path in sorted(set(before) | set(after)):
         old, new = before.get(path, ""), after.get(path, "")
@@ -109,7 +132,11 @@ def unified_diff(before: dict[str, str], after: dict[str, str]) -> str:
 
 
 def build_prompt(track: Doc, fixture: Doc, deliverable: str, diff: str = "") -> str:
-    """Return the user text of one judge call. It names no arm."""
+    """Build the user text of one judge call. It names no arm.
+
+    Returns:
+        The prompt text.
+    """
     items = "\n".join(f"- {item['id']}: {item['text']}" for item in rubric(track, fixture))
     body = fence(sanitize(deliverable))[:MAX_DELIVERABLE_CHARS]
     parts = [
@@ -121,7 +148,7 @@ def build_prompt(track: Doc, fixture: Doc, deliverable: str, diff: str = "") -> 
         "RUBRIC ITEMS:",
         items,
     ]
-    if diff and "diff" in track.get("judge_context", []):
+    if diff and "diff" in (track.get("judge_context") or []):
         parts += [
             "",
             "PULL REQUEST DIFF (ground truth for the code):",
@@ -134,28 +161,33 @@ def build_prompt(track: Doc, fixture: Doc, deliverable: str, diff: str = "") -> 
 
 
 def parse_reply(text: str, ids: list[str]) -> dict[str, bool] | None:
-    """Return item id to passed, or None when the reply is not usable.
+    """Read the item results from a judge reply.
 
     The reply must hold one JSON object with an `items` object that gives a
     boolean for every rubric id.
+
+    Returns:
+        Item id to passed, or None when the reply is not usable.
     """
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         return None
     try:
-        data = json.loads(text[start : end + 1])
-    except json.JSONDecodeError:
+        items = json.loads(text[start : end + 1])["items"]
+        values = [items.get(item) for item in ids]
+    except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
         return None
-    items = data.get("items") if isinstance(data, dict) else None
-    if not isinstance(items, dict):
+    if set(map(type, values)) - {bool}:
         return None
-    if any(not isinstance(items.get(item), bool) for item in ids):
-        return None
-    return {item: bool(items[item]) for item in ids}
+    return dict(zip(ids, values, strict=True))
 
 
 def judge_argv(model: str, effort: str) -> list[str]:
-    """Return the Claude Code argv of one judge call. The prompt goes on stdin."""
+    """Build the Claude Code argv of one judge call. The prompt goes on stdin.
+
+    Returns:
+        The argument list.
+    """
     return [
         "claude", "-p", "--output-format", "json",
         "--model", model, "--effort", effort,
@@ -185,7 +217,7 @@ def read_judge_output(stdout: str, model: str, ids: list[str]) -> JudgeRead:
         return JudgeRead(None, "judge output is not JSON")
     if not isinstance(data, dict) or data.get("is_error"):
         return JudgeRead(None, f"judge call failed: {str(data)[:120]}")
-    served = sorted((data.get("modelUsage") or {}).keys())
+    served = sorted(data.get("modelUsage") or {})
     if served != [model]:
         return JudgeRead(None, f"judge served by {served}, not {model}")
     items = parse_reply(str(data.get("result") or ""), ids)
@@ -195,9 +227,12 @@ def read_judge_output(stdout: str, model: str, ids: list[str]) -> JudgeRead:
 
 
 def reply_notes(stdout: str) -> str:
-    """Return the judge's `notes` text from one call's output, or an empty string.
+    """Read the judge's `notes` text from one call's output.
 
     The notes explain a failed item. They are kept for audit and never scored.
+
+    Returns:
+        The notes cut to 600 characters, or an empty string.
     """
     try:
         reply = str(json.loads(stdout).get("result") or "")

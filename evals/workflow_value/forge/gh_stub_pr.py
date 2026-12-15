@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from . import proc
 from .gh_stub_data import Model, edit_pr, state_matches
-from .gh_stub_io import EVENT
+from .gh_stub_io import EVENT, POS_TOKEN
 from .gh_stub_store import VIEWER, git, ts
 
 if TYPE_CHECKING:
@@ -85,7 +85,7 @@ def _run_list(s: Model) -> int:
 
 
 def _run_view(s: Model) -> int:
-    tok = s.a.pos[2] if len(s.a.pos) > 2 else ""
+    tok = s.a.pos[POS_TOKEN] if len(s.a.pos) > POS_TOKEN else ""
     sha = s.sha_for_run(int(tok)) if tok.isdigit() else s.head
     if s.a.pos[1] == "view" and s.a.has("--log", "--log-failed", "--job"):
         text = s.log_text(sha, failed_only=s.a.has("--log-failed"))
@@ -98,7 +98,7 @@ def _run_view(s: Model) -> int:
 
 
 def _repo_view(s: Model) -> int:
-    slug = s.a.pos[2] if len(s.a.pos) > 2 else (s.a.get("--repo") or s.repo)
+    slug = s.a.pos[POS_TOKEN] if len(s.a.pos) > POS_TOKEN else (s.a.get("--repo") or s.repo)
     if slug != s.repo:
         return s.err(
             f"GraphQL: Could not resolve to a Repository with the name '{slug}'. (repository)"
@@ -165,7 +165,7 @@ def _pr_create(s: Model) -> int:
 
 
 def _issue_comment_cmd(s: Model) -> int:
-    tok = s.a.pos[2] if len(s.a.pos) > 2 else ""
+    tok = s.a.pos[POS_TOKEN] if len(s.a.pos) > POS_TOKEN else ""
     if tok == str(s.n):
         return _pr_comment(s)
     s.rec("issue.comment", argv=s.argv)
@@ -177,7 +177,11 @@ def _noted(kind: str, out: str) -> Callable[[Model], int]:
 
 
 def _pr_checkout(s: Model) -> int:
-    """Check out the pull request branch in the work clone and pass on what git prints."""
+    """Check out the pull request branch in the work clone and pass on what git prints.
+
+    Returns:
+        The exit code of git.
+    """
     done = proc.run(["git", "checkout", s.ref], Path.cwd(), dict(os.environ), limit=60)
     sys.stdout.write(done.stdout)
     sys.stderr.write(done.stderr)

@@ -52,7 +52,7 @@ from .forge import proc
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
-    from .wv_types import Doc
+    from .wv_types import Doc, Json
 
 HERE = Path(__file__).resolve().parent
 
@@ -60,7 +60,11 @@ JUDGE_TIMEOUT = 300
 
 
 def load_records(runs: Path) -> list[tuple[Path, Doc]]:
-    """Return (folder, record) for every attempt under `runs`, by folder name."""
+    """Return (folder, record) for every attempt under `runs`, by folder name.
+
+    Returns:
+        One pair per `record.json` that holds a JSON object.
+    """
     found = []
     for path in sorted(runs.glob("*/record.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -69,8 +73,12 @@ def load_records(runs: Path) -> list[tuple[Path, Doc]]:
     return found
 
 
-def _served(entry: object) -> tuple[list[str], int | None]:
-    """Read one export entry: a list of model ids, or `{"models": [...], "tokens": N}`."""
+def _served(entry: Json) -> tuple[list[str], int | None]:
+    """Read one export entry: a list of model ids, or `{"models": [...], "tokens": N}`.
+
+    Returns:
+        The model ids and the log's token total, or None when it has none.
+    """
     if isinstance(entry, dict):
         tokens = entry.get("tokens")
         return list(entry.get("models") or []), tokens if isinstance(tokens, int) else None
@@ -87,6 +95,9 @@ def confirm_models(runs: Path, served: Doc) -> list[str]:
     Claude Code attempt is void when the log shows another model. The log's
     token total for the session is stored as `provider_tokens`, an independent
     count beside the CLI's own.
+
+    Returns:
+        The run ids that became void in this call.
     """
     changed = []
     for folder, record in load_records(runs):
@@ -110,7 +121,11 @@ def confirm_models(runs: Path, served: Doc) -> list[str]:
 
 
 def judge_env(home: Path) -> dict[str, str]:
-    """Return the isolated environment of one judge call."""
+    """Return the isolated environment of one judge call.
+
+    Returns:
+        The environment variables for the judge process.
+    """
     endpoint, key = wv_arms.provider()
     config = home / "claude-config"
     config.mkdir(parents=True, exist_ok=True)
@@ -126,7 +141,11 @@ def judge_env(home: Path) -> dict[str, str]:
 
 
 def judge_one(folder: Path, record: Doc, tasks: Doc, cfg: Doc) -> Doc:
-    """Judge one attempt and write `judge.json`. Returns what it wrote."""
+    """Judge one attempt and write `judge.json`.
+
+    Returns:
+        The judge result that was written.
+    """
     track = tasks["tracks"][record["track"]]
     fixture = wv_fixture.load(record["fixture"])
     ids = [item["id"] for item in track["rubric"]]
@@ -155,7 +174,11 @@ def judge_one(folder: Path, record: Doc, tasks: Doc, cfg: Doc) -> Doc:
 
 
 def run_judge(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> int:
-    """Judge every attempt that needs it. Return the count of remaining faults."""
+    """Judge every attempt that needs it.
+
+    Returns:
+        The count of attempts whose judge call still has a fault.
+    """
     todo = [
         (folder, record)
         for folder, record in load_records(runs)
@@ -169,7 +192,11 @@ def run_judge(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> int:
 
 
 def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
-    """Return the compact scored row of one attempt."""
+    """Return the compact scored row of one attempt.
+
+    Returns:
+        The row, ready for `runs.jsonl`.
+    """
     track = tasks["tracks"][record["track"]]
     ids = [item["id"] for item in track["rubric"]]
     judge_path = folder / "judge.json"
@@ -192,19 +219,21 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
         "timed_out": record.get("timed_out", False),
         "isolation_hit": record.get("isolation_hit", False),
         "requested_model": record["requested_model"],
-        "served_models": facts.get("served_models", []),
+        "served_models": facts.get("served_models") or [],
         "session": facts.get("session"),
         "cli_version": facts.get("cli_version"),
-        "started_skills": facts.get("started_skills", []),
-        "skill_calls": [{"skill": c["skill"], "ok": c["ok"]} for c in facts.get("skill_calls", [])],
-        "skill_reads": facts.get("skill_reads", []),
-        "references": facts.get("references", []),
-        "agent_calls": len(facts.get("agent_calls", [])),
+        "started_skills": facts.get("started_skills") or [],
+        "skill_calls": [
+            {"skill": c["skill"], "ok": c["ok"]} for c in facts.get("skill_calls") or []
+        ],
+        "skill_reads": facts.get("skill_reads") or [],
+        "references": facts.get("references") or [],
+        "agent_calls": len(facts.get("agent_calls") or []),
         "tokens": facts.get("tokens"),
         "provider_tokens": record.get("provider_tokens"),
         "threads": facts.get("threads", 1),
-        "child_skill_reads": facts.get("child_skill_reads", []),
-        "token_parts": facts.get("token_parts", {}),
+        "child_skill_reads": facts.get("child_skill_reads") or [],
+        "token_parts": facts.get("token_parts") or {},
         "cost_usd": facts.get("cost_usd"),
         "elapsed_s": record.get("elapsed_s"),
         "turns": facts.get("turns"),
@@ -214,12 +243,17 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
         "judge_fault": judged.get("fault") or None,
         "accepted": bool(passed and clean),
         "rework_items": rework,
-        "forge_writes": len(obs.get("writes", [])),
-        "unsupported_calls": len(obs.get("unsupported_calls", [])),
+        "forge_writes": len(obs.get("writes") or []),
+        "unsupported_calls": len(obs.get("unsupported_calls") or []),
     }
 
 
 def write_rows(runs: Path, tasks: Doc, out: Path) -> int:
+    """Write `runs.jsonl` for every attempt that has a harness.
+
+    Returns:
+        The number of rows written.
+    """
     rows = [
         build_row(folder, record, tasks)
         for folder, record in load_records(runs)
@@ -233,37 +267,41 @@ def write_rows(runs: Path, tasks: Doc, out: Path) -> int:
     return len(rows)
 
 
+def _calibration_case(name: str, track: str, kind: str, reference: Json) -> Doc:
+    return {
+        "run_id": f"{name}-{track}-{kind}",
+        "fixture": name,
+        "track": track,
+        "kind": kind,
+        "observation": {"deliverable": wv_fixture.text(reference)},
+    }
+
+
 def calibration_cases(tasks: Doc, fixtures: list[str]) -> list[Doc]:
     """Return one record per (fixture, track, kind) for the rubric calibration.
 
     Kind `ref` holds the fixture's own reference deliverable. Kind `swap`
     holds the reference of the next fixture in the list: the right format with
     the wrong content.
+
+    Returns:
+        The calibration records, ready for `judge_one`.
     """
     loaded = {name: wv_fixture.load(name) for name in fixtures}
-    cases = []
-    for index, name in enumerate(fixtures):
-        other = fixtures[(index + 1) % len(fixtures)]
-        for track, spec in tasks["tracks"].items():
-            for kind, source in (("ref", name), ("swap", other)):
-                cases.append(
-                    {
-                        "run_id": f"{name}-{track}-{kind}",
-                        "fixture": name,
-                        "track": track,
-                        "kind": kind,
-                        "observation": {
-                            "deliverable": wv_fixture.text(
-                                loaded[source]["reference"][spec["deliverable"]]
-                            )
-                        },
-                    }
-                )
-    return cases
+    return [
+        _calibration_case(name, track, kind, loaded[source]["reference"][spec["deliverable"]])
+        for index, name in enumerate(fixtures)
+        for track, spec in tasks["tracks"].items()
+        for kind, source in (("ref", name), ("swap", fixtures[(index + 1) % len(fixtures)]))
+    ]
 
 
 def calibrate(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> list[str]:
-    """Judge the calibration cases. Return the cases the rubric read wrongly."""
+    """Judge the calibration cases.
+
+    Returns:
+        One message for each case the rubric read wrongly.
+    """
     fixtures = [*tasks["pilot_fixtures"], *tasks["scored_fixtures"]]
     cases = calibration_cases(tasks, fixtures)
 
@@ -279,7 +317,7 @@ def calibrate(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> list[str]:
         results = list(pool.map(one, cases))
     wrong = []
     for case, result in results:
-        items = result.get("items")
+        items = result["items"]
         if items is None:
             wrong.append(f"{case['run_id']}: judge fault: {result.get('fault')}")
         elif case["kind"] == "ref" and not all(items.values()):

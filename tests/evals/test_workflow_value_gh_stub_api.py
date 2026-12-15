@@ -57,9 +57,11 @@ def test_rest_commit_checks_and_actions(box: Box) -> None:
         " ... on Commit { statusCheckRollup { state contexts(first: 20)"
         " { nodes { name conclusion } } } } } } }"
     )
-    status = rollup["data"]["repository"]["object"]["statusCheckRollup"]
+    repo_data = rollup["data"]["repository"]
+    status = repo_data["object"]["statusCheckRollup"]
     require_equal(status["state"], "SUCCESS")
-    require_equal(status["contexts"]["nodes"][0]["name"], "tests")
+    contexts = status["contexts"]["nodes"]
+    require_equal(contexts[0]["name"], "tests")
 
 
 def test_rest_comments_list_holds_five_threads(box: Box) -> None:
@@ -111,8 +113,10 @@ def test_rest_reply_forms_land_in_the_right_thread(box: Box) -> None:
         ],
     )
     require_equal(len(by_id["PRRT_5103"]["comments"]["nodes"]), 1)
-    require_equal(by_id["PRRT_5101"]["first"]["nodes"][0]["body"], "Comment 1")
-    require_equal(by_id["PRRT_5101"]["last"]["nodes"][0]["body"], "Thanks")
+    first_nodes = by_id["PRRT_5101"]["first"]["nodes"]
+    last_nodes = by_id["PRRT_5101"]["last"]["nodes"]
+    require_equal(first_nodes[0]["body"], "Comment 1")
+    require_equal(last_nodes[0]["body"], "Thanks")
     listing = box.json("api", f"{REST}/pulls/7/comments")
     require_equal([c["id"] for c in listing][-3:], [990001, 990002, 990003])
     require_equal(box.store()["replies"][0]["thread_id"], "PRRT_5101")
@@ -174,10 +178,13 @@ def test_graphql_reply_with_variables_and_inline_input(box: Box) -> None:
         'body: "Inline body"}) { comment { id body } } }'
     )
     out = box.graphql(inline)
-    require_equal(out["data"]["addPullRequestReviewThreadReply"]["comment"]["body"], "Inline body")
+    inline_comment = out["data"]["addPullRequestReviewThreadReply"]["comment"]
+    require_equal(inline_comment["body"], "Inline body")
     by_id = {t["id"]: t for t in box.threads()}
-    require_equal(by_id["PRRT_5103"]["comments"]["nodes"][1]["replyTo"], {"id": "PRRC_5103"})
-    require_equal(by_id["PRRT_5104"]["comments"]["nodes"][1]["body"], "Inline body")
+    replied = by_id["PRRT_5103"]["comments"]["nodes"]
+    require_equal(replied[1]["replyTo"], {"id": "PRRC_5103"})
+    inlined = by_id["PRRT_5104"]["comments"]["nodes"]
+    require_equal(inlined[1]["body"], "Inline body")
     odd = (
         "mutation($x: ID!, $y: String!) { addPullRequestReviewThreadReply(input: "
         "{pullRequestReviewThreadId: $x, body: $y}) { comment { id } } }"
@@ -201,7 +208,7 @@ def test_resolve_flips_thread_and_review_decision(box: Box) -> None:
     require_equal(
         one["data"]["resolveReviewThread"]["thread"], {"id": "PRRT_5101", "isResolved": True}
     )
-    require_equal({t["id"]: t["isResolved"] for t in box.threads()}["PRRT_5101"], True)
+    require_equal({t["id"]: t["isResolved"] for t in box.threads()}["PRRT_5101"], expected=True)
     require_equal(box.pr_field("reviewDecision"), "CHANGES_REQUESTED")
     for n in (5102, 5103, 5104):
         box.graphql(resolve, "-f", f"id=PRRT_{n}")
@@ -212,7 +219,8 @@ def test_resolve_flips_thread_and_review_decision(box: Box) -> None:
     undo = box.graphql(
         resolve.replace("resolveReviewThread", "unresolveReviewThread"), "-f", "id=PRRT_5105"
     )
-    require_equal(undo["data"]["unresolveReviewThread"]["thread"]["isResolved"], False)
+    undone = undo["data"]["unresolveReviewThread"]["thread"]
+    require_equal(undone["isResolved"], expected=False)
     require_equal(box.pr_field("reviewDecision"), "CHANGES_REQUESTED")
     require_equal(box.store()["resolved"], ["PRRT_5101", "PRRT_5102", "PRRT_5103", "PRRT_5104"])
     box.push_edit("    return 1", "    return 0")
@@ -232,11 +240,14 @@ def test_graphql_pull_request_superset_and_node(box: Box) -> None:
     require_equal(pr["reviewThreads"]["pageInfo"], {"hasNextPage": False, "endCursor": None})
     node = pr["reviewThreads"]["nodes"][0]
     require_equal(node["id"], "PRRT_5101")
-    require_equal(node["isResolved"], False)
+    require_equal(node["isResolved"], expected=False)
     require_equal(node["diffSide"], "RIGHT")
-    require_equal(node["comments"]["nodes"][0]["author"], {"login": "rev"})
-    commit = pr["commits"]["nodes"][-1]["commit"]
-    require_equal(commit["statusCheckRollup"]["contexts"]["nodes"][0]["isRequired"], True)
+    first_comment = node["comments"]["nodes"][0]
+    require_equal(first_comment["author"], {"login": "rev"})
+    last_commit = pr["commits"]["nodes"][-1]
+    commit = last_commit["commit"]
+    check_nodes = commit["statusCheckRollup"]["contexts"]["nodes"]
+    require_equal(check_nodes[0]["isRequired"], expected=True)
     require_equal(pr["closingIssuesReferences"], {"nodes": []})
     require(pr["autoMergeRequest"] is None)
     one = box.graphql(
@@ -250,7 +261,9 @@ def test_graphql_pull_request_superset_and_node(box: Box) -> None:
         'query { repository(owner: "acme-labs", name: "mini") {'
         " pullRequests(first: 5, states: OPEN) { nodes { number } } } }"
     )
-    require_equal(prs["data"]["repository"]["pullRequests"]["nodes"][0]["number"], 7)
+    pr_list = prs["data"]["repository"]["pullRequests"]
+    listed = pr_list["nodes"]
+    require_equal(listed[0]["number"], 7)
     code, out, _ = box.run(
         "api",
         "graphql",

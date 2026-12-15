@@ -51,8 +51,15 @@ EMPTY_FIXTURE: Doc = {
 }
 
 
+PROMPT_TOKEN_KEYS = ("input", "cache_read", "cache_creation")
+
+
 def chain_prompt(skill: str, fixture: Doc) -> str:
-    """Return the user-started prompt for one lifecycle skill."""
+    """Build the user-started prompt for one lifecycle skill.
+
+    Returns:
+        The prompt text.
+    """
     if skill == "build":
         return f"/{wv_arms.PLUGIN}:build {fixture['plan']['request']}"
     return f"/{wv_arms.PLUGIN}:{skill}"
@@ -76,6 +83,18 @@ class Probe(NamedTuple):
     variant: str
 
 
+def probe_limit(cfg: Doc) -> float:
+    """Give the time limit of one probe.
+
+    A lifecycle skill starts subagents and can run far longer than a scored
+    task, so a probe takes `probe_timeout_s` when the protocol sets it.
+
+    Returns:
+        The limit in seconds.
+    """
+    return float(cfg.get("probe_timeout_s") or cfg["timeout_s"])
+
+
 def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     """Run one probe prompt in a fresh sandbox and return its row.
 
@@ -91,13 +110,13 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     spec = wv_arms.RunSpec(job.arm, settings["model"], settings["effort"], job.prompt, ssh)
     launch = wv_arms.launch(job.harness, spec, sandbox.root, assets)
     launch = wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets))
-    code, timed_out, seconds = wv_run.execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
+    code, timed_out, seconds = wv_run.execute(launch, sandbox.work, probe_limit(cfg), folder)
     facts = _facts(job.harness, folder)
     asserts = wv_run.arm_asserts(
         wv_run.Slot(job.harness, job.arm, job.fixture["name"], "probe", 1),
         facts,
         sandbox.root,
-        settings.get("expect", {}),
+        settings.get("expect") or {},
         launch.plugin_root,
     )
     parts = facts.token_parts
@@ -111,7 +130,7 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
         "elapsed_s": seconds,
         "served_models": facts.served_models,
         "session": facts.session,
-        "prompt_tokens": sum(parts.get(k, 0) for k in ("input", "cache_read", "cache_creation"))
+        "prompt_tokens": sum(n for k, n in parts.items() if k in PROMPT_TOKEN_KEYS)
         if parts
         else None,
         "tokens": facts.tokens,

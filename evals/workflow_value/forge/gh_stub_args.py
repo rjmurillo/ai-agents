@@ -103,6 +103,9 @@ def jq(expr: str, data: Json) -> list[Json] | None:
     """Evaluate `.a`, `.a.b`, `.[].a`, `.[] | .a`, `length`, `.a | length`.
 
     None means unsupported.
+
+    Returns:
+        The selected values, or None when the expression is unsupported.
     """
     vals = [data]
     for stage in (x.strip() for x in expr.split("|")):

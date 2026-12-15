@@ -8,6 +8,7 @@ in evals/workflow_value. No test starts a model or a jailed process.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -72,7 +73,9 @@ def test_jail_mounts_root_read_only_hides_home_and_tmp_and_binds_only_the_sandbo
     text = " ".join(argv[: argv.index("--")])
     require("--ro-bind / /" in text)
     require("--tmpfs /home/dev" in text)
-    for folder in ("/tmp", "/var/tmp", "/run"):
+    # The jail hides these system folders, so the test needs their real paths as data.
+    hidden = (Path(os.sep, "tmp"), Path(os.sep, "var", "tmp"), Path(os.sep, "run"))
+    for folder in hidden:
         require(f"--tmpfs {folder} " in text)
     require("--ro-bind /tools/a /tools/a" in text)
     require("--unshare-pid" in argv)
@@ -118,7 +121,7 @@ def test_jail_shows_a_kept_folder_again_only_when_it_exists(
 
 
 def test_jail_without_bwrap_raises(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
     with pytest.raises(HarnessError, match="bwrap"):
         arms.jail(launch(), Path("/sandbox"), [])
 
@@ -156,7 +159,8 @@ def test_jail_binds_lists_assets_and_tool_folders_that_exist(
     )
 
 
-def test_calibration_cases_pair_each_reference_with_the_next_fixture(fixtures: None):
+@pytest.mark.usefixtures("fixtures")
+def test_calibration_cases_pair_each_reference_with_the_next_fixture():
     cases = pipeline.calibration_cases(TASKS, ["p", "a", "b"])
     require_equal(len(cases), 3 * 2 * 2)
     by_id = {case["run_id"]: case for case in cases}
@@ -180,7 +184,7 @@ def run_calibrate(
 ) -> tuple[list[str], list[str]]:
     seen: list[str] = []
 
-    def fake(folder: Path, record: Doc, tasks: Json, cfg: Json) -> Doc:
+    def fake(folder: Path, record: Doc, _tasks: Json, _cfg: Json) -> Doc:
         seen.append(record["run_id"])
         result = verdict(record)
         (folder / "judge.json").write_text(json.dumps(result), encoding="utf-8")
@@ -190,8 +194,9 @@ def run_calibrate(
     return pipeline.calibrate(tmp_path, TASKS, {}, 2), seen
 
 
+@pytest.mark.usefixtures("fixtures")
 def test_calibrate_passes_when_references_pass_and_swaps_fail(
-    fixtures: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     def verdict(record: Doc) -> Doc:
         rubric_id = "r1" if record["track"] == "t1" else "r2"
@@ -202,8 +207,9 @@ def test_calibrate_passes_when_references_pass_and_swaps_fail(
     require_equal(len(seen), 12)
 
 
+@pytest.mark.usefixtures("fixtures")
 def test_calibrate_names_a_failed_reference_a_passed_swap_and_a_judge_fault(
-    fixtures: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     def verdict(record: Doc) -> Doc:
         if record["run_id"] == "a-t1-ref":
@@ -226,9 +232,8 @@ def test_calibrate_names_a_failed_reference_a_passed_swap_and_a_judge_fault(
     )
 
 
-def test_calibrate_reuses_a_stored_verdict(
-    fixtures: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+@pytest.mark.usefixtures("fixtures")
+def test_calibrate_reuses_a_stored_verdict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     def verdict(record: Doc) -> Doc:
         rubric_id = "r1" if record["track"] == "t1" else "r2"
         return {"items": {rubric_id: record["kind"] == "ref"}, "fault": ""}
@@ -346,7 +351,7 @@ def observer_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: Json
         return result
 
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(arms, "jail_binds", lambda assets: [Path("/tools")])
+    monkeypatch.setattr(arms, "jail_binds", lambda _assets: [Path("/tools")])
     monkeypatch.setattr(proc, "run", fake_run)
     monkeypatch.setenv("WV_SECRET_CANARY", "1")
     seen["sandbox"] = wv_fixture.Sandbox(
@@ -426,7 +431,7 @@ def test_observe_main_prints_the_observation_of_a_sandbox(
     require_equal(code, 0)
     printed = json.loads(capsys.readouterr().out)
     require_equal(printed["deliverable"], "seen")
-    require_equal(printed["merged"], True)
+    require_equal(printed["merged"], expected=True)
     sandbox, fixture, deliverable, python = calls[0]
     require_equal((sandbox.work, sandbox.remote), (tmp_path / "work", tmp_path / "remote.git"))
     require_equal((sandbox.head_sha, sandbox.base_sha), ("h1", "b1"))

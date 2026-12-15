@@ -9,24 +9,29 @@ import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import TypeVar
+from typing import TYPE_CHECKING
 
 from .gh_stub_args import Doc, Json, jq
 from .gh_stub_store import Req, Store, StubError
 
+if TYPE_CHECKING:
+    from typing import Self
+
 EVENT = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
 Resolved = tuple[str, str, Callable[[], int]]
-_S = TypeVar("_S", bound="Console")
+POS_TOKEN = 2  # index of the PR token in `gh pr <verb> <token>`
 
 
 class Console(Store):
     """Printing and request-parsing helpers on top of the store."""
 
-    def say(self, text: str) -> int:
+    @staticmethod
+    def say(text: str) -> int:
         print(text)
         return 0
 
-    def err(self, text: str) -> int:
+    @staticmethod
+    def err(text: str) -> int:
         sys.stderr.write(text + "\n")
         return 1
 
@@ -74,7 +79,10 @@ class Console(Store):
         return self.read_text(path) if path else (self.a.get("--body") or "")
 
     def pr_ok(self) -> bool:
-        tok, repo = (self.a.pos[2] if len(self.a.pos) > 2 else ""), self.a.get("--repo")
+        tok, repo = (
+            (self.a.pos[POS_TOKEN] if len(self.a.pos) > POS_TOKEN else ""),
+            self.a.get("--repo"),
+        )
         if repo and repo != self.repo:
             return not self.err(
                 f"GraphQL: Could not resolve to a Repository with the name '{repo}'. (repository)"
@@ -88,7 +96,7 @@ class Console(Store):
             f'no pull requests found for branch "{tok or self.ref or "HEAD"}"'
         )
 
-    def guard(self: _S, r: Req) -> _S:
+    def guard(self, r: Req) -> Self:
         if not self.has_pr or int(r.p.get("n", self.n)) != self.n:
             msg = "Not Found"
             raise StubError(msg, 404)

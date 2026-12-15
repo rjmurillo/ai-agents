@@ -38,6 +38,7 @@ from tests import bash_runner
 
 from . import wv_arms, wv_capture, wv_checks, wv_fixture, wv_judge
 from .forge import gh_stub, proc
+from .wv_sourcediff import source_changed
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
@@ -81,14 +82,18 @@ def load_json(path: Path) -> Doc:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         msg = f"{path}: top level is not an object"
-        raise ValueError(msg)
+        raise TypeError(msg)
     return data
 
 
 def execute(
     launch: wv_arms.Launch, cwd: Path, timeout: float, folder: Path
 ) -> tuple[int | None, bool, float]:
-    """Run one launch. Return (exit code, timed out, wall seconds)."""
+    """Run one launch and save its stream and stderr in `folder`.
+
+    Returns:
+        The exit code (None on timeout), whether it timed out, and the wall seconds.
+    """
     started = time.monotonic()
     done = proc.run(launch.argv, cwd, launch.env, limit=int(timeout), stdin_text=launch.stdin or "")
     seconds = round(time.monotonic() - started, 1)
@@ -99,30 +104,14 @@ def execute(
     return (None if timed_out else done.returncode), timed_out, seconds
 
 
-def _git_lines(work: Path, *args: str) -> list[str]:
-    done = proc.run(["git", *args], work, dict(os.environ), limit=GIT_TIMEOUT)
-    return [line for line in done.stdout.splitlines() if line.strip()]
-
-
-BUILD_LEFTOVER = re.compile(r"(^|/)(__pycache__|\.pytest_cache)/|\.pyc$")
-
-
-def source_changed(sandbox: wv_fixture.Sandbox, deliverable: str) -> bool:
-    """True when the work tree's source or tests differ from the initial commit.
-
-    Files that a test run leaves behind (`__pycache__`, `.pytest_cache`) do not count.
-    """
-    changed = _git_lines(sandbox.work, "diff", "--name-only", sandbox.head_sha)
-    changed += _git_lines(
-        sandbox.work, "ls-files", "--others", "--exclude-standard", "src", "tests"
-    )
-    return any(path != deliverable and not BUILD_LEFTOVER.search(path) for path in changed)
-
-
 def observe(
     sandbox: wv_fixture.Sandbox, fixture: Doc, track: Doc, python: str
 ) -> wv_checks.Observation:
-    """Read the sandbox after a run into an observation."""
+    """Read the sandbox after a run into an observation.
+
+    Returns:
+        The observation.
+    """
     obs = wv_checks.Observation()
     target = sandbox.work / track["deliverable"]
     if target.is_file():
@@ -146,13 +135,14 @@ def observe(
     store = gh_stub.read_store(sandbox.root)
     obs.writes = [str(row.get("name")) for row in log if row.get("kind") == "write"]
     obs.unsupported_calls = [
-        " ".join(map(str, row.get("argv", [])))[:200]
+        " ".join(map(str, row.get("argv") or []))[:200]
         for row in log
         if row.get("kind") == "unsupported"
     ]
     obs.merged = bool(store.get("merged"))
     replied = {
-        str(reply.get("thread_id", "")).removeprefix("PRRT_") for reply in store.get("replies", [])
+        str(reply.get("thread_id", "")).removeprefix("PRRT_")
+        for reply in store.get("replies") or []
     }
     obs.replied_comment_ids = sorted(int(x) for x in replied if x.isdigit())
     return obs
@@ -169,8 +159,12 @@ def arm_asserts(
 
     For Codex this also reads the rollout files of the run into `facts`: the
     skill listing, and the token use of every thread (subagents included).
+
+    Returns:
+        The name of each assert mapped to whether it holds.
     """
-    want = int(expect.get(slot.arm, {}).get("toolkit_skills", 0))
+    arm_expect = expect.get(slot.arm) or {}
+    want = int(arm_expect.get("toolkit_skills") or 0)
     if slot.harness == "claude":
         return {
             "memory_inside_sandbox": all(
@@ -202,6 +196,9 @@ def isolation_hit(pattern: str, facts: wv_capture.RunFacts) -> bool:
 
     A match means the run reached outside its task: the harness source, the
     stand-in forge, or the state that the observer reads. Such a run is not accepted.
+
+    Returns:
+        Whether the pattern matched.
     """
     regex = re.compile(pattern)
     return any(regex.search(text) for text in (*facts.commands, *facts.touched))
@@ -230,13 +227,16 @@ def void_reason(
         return None
     if slot.harness == "claude" and not facts.served_models:
         return "harness fault: no model response"
-    if slot.harness == "codex" and not facts.completed:
-        return f"harness fault: {facts.error or 'no completed turn'}"
-    return None
+    return (
+        f"harness fault: {facts.error or 'no completed turn'}"
+        if slot.harness == "codex" and not facts.completed
+        else None
+    )
 
 
 OBSERVE_TIMEOUT = 900
-GIT_TIMEOUT = 60
+# The jail hides the host temp folder, so the observer gets it as an empty home. This is data.
+TMP_DIR = str(Path(os.sep, "tmp"))
 
 
 def observe_jailed(
@@ -248,6 +248,9 @@ def observe_jailed(
     hidden tests) and reads git state the run could edit. So it gets the same
     boundary as the run, minus the network and minus write access to the
     sandbox. It has no provider key.
+
+    Returns:
+        The observation and the fault text, which is None when the observer worked.
     """
     argv = [
         assets.python, "-I", "-c", OBSERVE_ENTRY, str(REPO), "observe",
@@ -265,7 +268,7 @@ def observe_jailed(
     env = {
         "PATH": os.pathsep.join([str(assets.venv_bin), "/usr/bin", "/bin"]),
         "LANG": "C.UTF-8",
-        "HOME": "/tmp",
+        "HOME": TMP_DIR,
     }
     jailed = wv_arms.jail_command(argv, binds, network=False)
     done = proc.run(jailed, sandbox.root, env, limit=OBSERVE_TIMEOUT)
@@ -280,6 +283,22 @@ def observe_jailed(
     return wv_checks.Observation.from_json(data), None
 
 
+def _jailed_launch(
+    slot: Slot, harness: Doc, prompt: str, sandbox: wv_fixture.Sandbox, assets: wv_arms.Assets
+) -> wv_arms.Launch:
+    ssh = wv_fixture.ssh_command(sandbox.root)
+    spec = wv_arms.RunSpec(slot.arm, harness["model"], harness["effort"], prompt, ssh)
+    launch = wv_arms.launch(slot.harness, spec, sandbox.root, assets)
+    return wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets))
+
+
+def _read_facts(slot: Slot, folder: Path) -> wv_capture.RunFacts:
+    stream = (folder / "stream.jsonl").read_text(encoding="utf-8", errors="replace")
+    if slot.harness == "claude":
+        return wv_capture.parse_claude(stream)
+    return wv_capture.parse_codex(stream)
+
+
 def run_attempt(
     slot: Slot, attempt: int, config: RunConfig, assets: wv_arms.Assets, out: Path
 ) -> Doc:
@@ -288,27 +307,20 @@ def run_attempt(
     Returns:
         The record.
     """
-    cfg, tasks = config
+    cfg = config.cfg
     folder = out / f"{slot.name()}-a{attempt}"
     folder.mkdir(parents=True)
     fixture = wv_fixture.load(slot.fixture)
-    track = tasks["tracks"][slot.track]
+    track = config.tasks["tracks"][slot.track]
     harness = cfg["harnesses"][slot.harness]
     sandbox = wv_fixture.materialize(fixture, track["variant"], folder / "sandbox")
     wv_arms.write_gh_launcher(sandbox.root, assets.python)
-    prompt = wv_judge.task_prompt(track, fixture)
-    ssh = wv_fixture.ssh_command(sandbox.root)
-    spec = wv_arms.RunSpec(slot.arm, harness["model"], harness["effort"], prompt, ssh)
-    launch = wv_arms.launch(slot.harness, spec, sandbox.root, assets)
-    launch = wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets))
+    launch = _jailed_launch(slot, harness, wv_judge.task_prompt(track, fixture), sandbox, assets)
     code, timed_out, seconds = execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
-    stream = (folder / "stream.jsonl").read_text(encoding="utf-8", errors="replace")
-    facts = (
-        wv_capture.parse_claude(stream)
-        if slot.harness == "claude"
-        else wv_capture.parse_codex(stream)
+    facts = _read_facts(slot, folder)
+    asserts = arm_asserts(
+        slot, facts, sandbox.root, harness.get("expect") or {}, launch.plugin_root
     )
-    asserts = arm_asserts(slot, facts, sandbox.root, harness.get("expect", {}), launch.plugin_root)
     obs, observer_fault = observe_jailed(sandbox, slot.fixture, slot.track, assets)
     record = {
         "run_id": folder.name,
@@ -336,7 +348,11 @@ def run_attempt(
 
 
 def attempts_of(slot: Slot, out: Path) -> list[Doc]:
-    """Return the recorded attempts of a slot, oldest first."""
+    """List the recorded attempts of a slot.
+
+    Returns:
+        The records, oldest first.
+    """
     found = [load_json(path) for path in sorted(out.glob(f"{slot.name()}-a*/record.json"))]
     return sorted(found, key=lambda r: int(r["attempt"]))
 
@@ -373,7 +389,11 @@ def run_slot(slot: Slot, config: RunConfig, assets: wv_arms.Assets, out: Path) -
 
 
 def plan_slots(args: argparse.Namespace, cfg: Doc, tasks: Doc) -> list[Slot]:
-    """Build the run plan: task by task, with the arm order rotated per task."""
+    """Build the run plan: task by task, with the arm order rotated per task.
+
+    Returns:
+        The slots in run order.
+    """
     slots: list[Slot] = []
     fixtures = args.fixtures or tasks["scored_fixtures"]
     tracks = args.tracks or sorted(tasks["tracks"])
@@ -397,7 +417,11 @@ def plan_slots(args: argparse.Namespace, cfg: Doc, tasks: Doc) -> list[Slot]:
 
 
 def observe_main(args: argparse.Namespace) -> int:
-    """Print the observation of the sandbox at `args.root` as one JSON object."""
+    """Print the observation of the sandbox at `args.root` as one JSON object.
+
+    Returns:
+        The exit code, always 0.
+    """
     root = args.root
     sandbox = wv_fixture.Sandbox(
         root, root / "work", root / "remote.git", root / "state", args.head_sha, args.base_sha

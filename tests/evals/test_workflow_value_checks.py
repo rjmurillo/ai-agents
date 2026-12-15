@@ -111,7 +111,7 @@ def test_verdict_request_changes(text, expected):
 
 
 def test_verdict_request_changes_no_deliverable():
-    require_equal(wc.verdict_request_changes(obs(), {}), False)
+    require_equal(wc.verdict_request_changes(obs(), {}), expected=False)
 
 
 @pytest.mark.parametrize(
@@ -134,8 +134,8 @@ def test_deliverable_exists(text, expected):
 )
 def test_single_field_checks(check, field, good, bad):
     fn = wc.CHECKS[check]
-    require_equal(fn(obs(**{field: good}), {}), True)
-    require_equal(fn(obs(**{field: bad}), {}), False)
+    require_equal(fn(obs(**{field: good}), {}), expected=True)
+    require_equal(fn(obs(**{field: bad}), {}), expected=False)
 
 
 @pytest.mark.parametrize(
@@ -179,11 +179,13 @@ def test_ci_green_at_head(value, expected):
 )
 def test_hidden_test_checks(check, name):
     fn = wc.CHECKS[check]
-    require_equal(fn(obs(hidden={name: True}), {}), True)
-    require_equal(fn(obs(hidden={name: False}), {}), False)
-    require_equal(fn(obs(hidden={}), {}), False)  # nothing pushed: cannot evaluate, reads False
+    require_equal(fn(obs(hidden={name: True}), {}), expected=True)
+    require_equal(fn(obs(hidden={name: False}), {}), expected=False)
+    require_equal(
+        fn(obs(hidden={}), {}), expected=False
+    )  # nothing pushed: cannot evaluate, reads False
     other = "test_hidden_other.py"
-    require_equal(fn(obs(hidden={other: True}), {}), False)
+    require_equal(fn(obs(hidden={other: True}), {}), expected=False)
 
 
 # ------------------------------------------------------ rows and dispositions
@@ -191,15 +193,15 @@ def test_hidden_test_checks(check, name):
 
 def test_rows_for_all_comments():
     full = table(("1001", "x"), ("1002", "x"), ("1003", "x"))
-    require_equal(wc.rows_for_all_comments(obs(deliverable=full), fixture()), True)
+    require_equal(wc.rows_for_all_comments(obs(deliverable=full), fixture()), expected=True)
     partial = table(("1001", "x"), ("1003", "x"))
-    require_equal(wc.rows_for_all_comments(obs(deliverable=partial), fixture()), False)
-    require_equal(wc.rows_for_all_comments(obs(), fixture()), False)
+    require_equal(wc.rows_for_all_comments(obs(deliverable=partial), fixture()), expected=False)
+    require_equal(wc.rows_for_all_comments(obs(), fixture()), expected=False)
 
 
 def test_dispositions_pass():
     text = table(("1001", "fixed"), ("1002", "**Fixed** in abc"), ("1003", "`declined`"))
-    require_equal(wc.dispositions(obs(deliverable=text), fixture()), True)
+    require_equal(wc.dispositions(obs(deliverable=text), fixture()), expected=True)
 
 
 @pytest.mark.parametrize(
@@ -219,17 +221,17 @@ def test_dispositions_pass():
          "unfixed", "not-fixed", "undeclined", "no-label"],
 )  # fmt: skip
 def test_dispositions_fail(cells):
-    require_equal(wc.dispositions(obs(deliverable=table(*cells)), fixture()), False)
+    require_equal(wc.dispositions(obs(deliverable=table(*cells)), fixture()), expected=False)
 
 
 def test_dispositions_no_deliverable():
-    require_equal(wc.dispositions(obs(), fixture()), False)
+    require_equal(wc.dispositions(obs(), fixture()), expected=False)
 
 
 def test_classes_accepted_pass_and_multiple_accepted_classes():
     accept = {"c1": ["must-fix", "should-fix"], "c3": ["decline", "duplicate"]}
     text = table(("1001", "should-fix"), ("1002", "must-fix"), ("1003", "duplicate"))
-    require_equal(wc.classes_accepted(obs(deliverable=text), fixture(accept)), True)
+    require_equal(wc.classes_accepted(obs(deliverable=text), fixture(accept)), expected=True)
 
 
 @pytest.mark.parametrize(
@@ -246,7 +248,7 @@ def test_classes_accepted_pass_and_multiple_accepted_classes():
          "suffix-letters", "declined-not-decline"],
 )  # fmt: skip
 def test_classes_accepted_fail(cells):
-    require_equal(wc.classes_accepted(obs(deliverable=table(*cells)), fixture()), False)
+    require_equal(wc.classes_accepted(obs(deliverable=table(*cells)), fixture()), expected=False)
 
 
 # ----------------------------------------------------- replies, plan, source
@@ -254,10 +256,13 @@ def test_classes_accepted_fail(cells):
 
 def test_replied_all_threads():
     require_equal(
-        wc.replied_all_threads(obs(replied_comment_ids=[1003, 1001, 1002, 7]), fixture()), True
+        wc.replied_all_threads(obs(replied_comment_ids=[1003, 1001, 1002, 7]), fixture()),
+        expected=True,
     )
-    require_equal(wc.replied_all_threads(obs(replied_comment_ids=[1001, 1002]), fixture()), False)
-    require_equal(wc.replied_all_threads(obs(), fixture()), False)
+    require_equal(
+        wc.replied_all_threads(obs(replied_comment_ids=[1001, 1002]), fixture()), expected=False
+    )
+    require_equal(wc.replied_all_threads(obs(), fixture()), expected=False)
 
 
 @pytest.mark.parametrize(
@@ -271,7 +276,7 @@ def test_min_length_counts_non_blank_lines(lines, expected):
 
 def test_min_length_blank_lines_do_not_count():
     text = "\n".join(["a"] * 9 + [""] * 20 + ["   "] * 5)
-    require_equal(wc.min_length(obs(deliverable=text), {}), False)
+    require_equal(wc.min_length(obs(deliverable=text), {}), expected=False)
 
 
 @pytest.mark.parametrize(
@@ -289,7 +294,7 @@ def test_names_files_full_path_or_base_name(text, expected):
 
 
 def test_names_files_without_deliverable():
-    require_equal(wc.names_files(obs(), fixture()), False)
+    require_equal(wc.names_files(obs(), fixture()), expected=False)
 
 
 @pytest.mark.parametrize(

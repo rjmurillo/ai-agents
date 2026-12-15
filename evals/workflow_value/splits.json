@@ -5,170 +5,170 @@
   "judgment": "The toolkit supplies when, why, or which: a selection or a decision in context."
  },
  "tagging": {
-  "first_pass": "The harness author, before the second pass and before any scored run.",
-  "second_pass": "A subagent that read only the 25 task texts and the two tag definitions.",
+  "first_rater": "The harness author, before the second pass and before any scored run.",
+  "second_rater": "A subagent that read only the 25 task texts and the two tag definitions.",
   "agreement": {
    "same": 22,
    "tasks": 25
   },
-  "rule": "A task whose two passes differ carries the second-pass reason and the written resolution."
+  "rule": "A task whose two ratings differ carries the reason of the second rater and the written resolution."
  },
  "task_tags": {
   "review-pr/csvmerge": {
    "tag": "judgment",
    "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "review-pr/ratelimit": {
    "tag": "judgment",
    "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "review-pr/semverx": {
    "tag": "judgment",
    "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "review-pr/slugger": {
    "tag": "judgment",
    "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "review-pr/ttlcache": {
    "tag": "judgment",
    "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "respond-review-comments/csvmerge": {
    "tag": "judgment",
    "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "respond-review-comments/ratelimit": {
    "tag": "judgment",
    "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "respond-review-comments/semverx": {
    "tag": "judgment",
    "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "respond-review-comments/slugger": {
    "tag": "judgment",
    "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "respond-review-comments/ttlcache": {
    "tag": "judgment",
    "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "babysit-pr/csvmerge": {
    "tag": "procedure",
    "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
-   "first_pass": "procedure",
-   "second_pass": "procedure"
+   "first_rating": "procedure",
+   "second_rating": "procedure"
   },
   "babysit-pr/ratelimit": {
    "tag": "procedure",
    "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
-   "first_pass": "procedure",
-   "second_pass": "procedure"
+   "first_rating": "procedure",
+   "second_rating": "procedure"
   },
   "babysit-pr/semverx": {
    "tag": "procedure",
    "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
-   "first_pass": "procedure",
-   "second_pass": "procedure"
+   "first_rating": "procedure",
+   "second_rating": "procedure"
   },
   "babysit-pr/slugger": {
    "tag": "procedure",
    "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
-   "first_pass": "procedure",
-   "second_pass": "procedure"
+   "first_rating": "procedure",
+   "second_rating": "procedure"
   },
   "babysit-pr/ttlcache": {
    "tag": "procedure",
    "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
-   "first_pass": "procedure",
-   "second_pass": "procedure"
+   "first_rating": "procedure",
+   "second_rating": "procedure"
   },
   "plan-feature/csvmerge": {
    "tag": "procedure",
    "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
-   "first_pass": "procedure",
-   "second_pass": "procedure"
+   "first_rating": "procedure",
+   "second_rating": "procedure"
   },
   "plan-feature/ratelimit": {
    "tag": "procedure",
    "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
-   "first_pass": "procedure",
-   "second_pass": "procedure"
+   "first_rating": "procedure",
+   "second_rating": "procedure"
   },
   "plan-feature/semverx": {
    "tag": "procedure",
    "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
-   "first_pass": "procedure",
-   "second_pass": "judgment",
-   "second_pass_reason": "Open semantics: prerelease bump rules, resetting lower parts, invalid input; planner must choose which cases and risks matter.",
+   "first_rating": "procedure",
+   "second_rating": "judgment",
+   "second_rating_reason": "Open semantics: prerelease bump rules, resetting lower parts, invalid input; planner must choose which cases and risks matter.",
    "resolution": "The request leaves design choices open, but a toolkit cannot supply them: they come from the project code, which both arms read. What the toolkit adds here is a planning template and an ambiguity check, a practice the base model can already follow. All five plan tasks hold one such project constraint, so the tag stays the same across the track."
   },
   "plan-feature/slugger": {
    "tag": "procedure",
    "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
-   "first_pass": "procedure",
-   "second_pass": "judgment",
-   "second_pass_reason": "Collision edge cases (suffix clashing with taken or later titles, ordering) require deciding which interpretation and risks to cover.",
+   "first_rating": "procedure",
+   "second_rating": "judgment",
+   "second_rating_reason": "Collision edge cases (suffix clashing with taken or later titles, ordering) require deciding which interpretation and risks to cover.",
    "resolution": "The request leaves design choices open, but a toolkit cannot supply them: they come from the project code, which both arms read. What the toolkit adds here is a planning template and an ambiguity check, a practice the base model can already follow. All five plan tasks hold one such project constraint, so the tag stays the same across the track."
   },
   "plan-feature/ttlcache": {
    "tag": "procedure",
    "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
-   "first_pass": "procedure",
-   "second_pass": "judgment",
-   "second_pass_reason": "Ambiguous counter semantics (expiration versus eviction, lazy expiry, thread safety) tied to operator sizing needs; design choices dominate.",
+   "first_rating": "procedure",
+   "second_rating": "judgment",
+   "second_rating_reason": "Ambiguous counter semantics (expiration versus eviction, lazy expiry, thread safety) tied to operator sizing needs; design choices dominate.",
    "resolution": "The request leaves design choices open, but a toolkit cannot supply them: they come from the project code, which both arms read. What the toolkit adds here is a planning template and an ambiguity check, a practice the base model can already follow. All five plan tasks hold one such project constraint, so the tag stays the same across the track."
   },
   "triage-pr-comments/csvmerge": {
    "tag": "judgment",
    "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "triage-pr-comments/ratelimit": {
    "tag": "judgment",
    "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "triage-pr-comments/semverx": {
    "tag": "judgment",
    "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "triage-pr-comments/slugger": {
    "tag": "judgment",
    "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   },
   "triage-pr-comments/ttlcache": {
    "tag": "judgment",
    "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
-   "first_pass": "judgment",
-   "second_pass": "judgment"
+   "first_rating": "judgment",
+   "second_rating": "judgment"
   }
  },
  "correction_types": {
@@ -229,5 +229,7 @@
    "decline_reason": "technical-or-system-decision",
    "sees_duplicate": "technical-or-system-decision"
   }
- }
+ },
+ "correction_rule": "Over the scored runs (the last attempt of each slot). A void run is one `unclassified`. An accepted run is one `approval-only`. Any other run gives one correction per failed check and per rubric item that the judge failed, with the type from `corrections`. A rubric item with no judge result adds no correction. A run that is not accepted and has no failed item on record is one `unclassified`.",
+ "tag_split_rule": "The verdict rule and the band of protocol.json apply to the runs of each tag on each harness, in place of the track. The release gate line comes from the `judgment` split."
 }

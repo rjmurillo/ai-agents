@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import csv
 import io
 import json
@@ -187,7 +188,7 @@ def test_verdict_table_harness_without_arm_is_not_a_column():
 def test_aa_table_inside_band_holds():
     rows = [row(), row(arm="aa", tokens=1100)]
     text, holds = wr.aa_table(score.track_costs(rows), "claude", "aa", "base", BAND)
-    require_equal(holds, True)
+    require_equal(holds, expected=True)
     require_equal(body(text), [["t1", "1,000 / 1 = 1,000", "1,100 / 1 = 1,100", "1.100", "inside"]])
     require("Band (0.8, 1.25)" in text.splitlines()[0])
 
@@ -195,7 +196,7 @@ def test_aa_table_inside_band_holds():
 def test_aa_table_outside_band_does_not_hold():
     rows = [row(), row(arm="aa", tokens=2000), row(track="t2"), row(track="t2", arm="aa")]
     text, holds = wr.aa_table(score.track_costs(rows), "claude", "aa", "base", BAND)
-    require_equal(holds, False)
+    require_equal(holds, expected=False)
     require_equal(
         [(r[0], r[3], r[4]) for r in body(text)],
         [
@@ -208,7 +209,7 @@ def test_aa_table_outside_band_does_not_hold():
 def test_aa_table_without_shared_track_has_no_rows_and_does_not_hold():
     text, holds = wr.aa_table(score.track_costs([row()]), "claude", "aa", "base", BAND)
     require_equal(body(text), [])
-    require_equal(holds, False)
+    require_equal(holds, expected=False)
 
 
 def test_aa_table_zero_accepted_reads_no_quotient():
@@ -366,8 +367,12 @@ def _render_rows(aa_tokens: int = 1000) -> list[Doc]:
             row(harness=harness, arm="toolkit", tokens=500, served_models=[model]),
             row(harness=harness, arm="aa", tokens=aa_tokens, served_models=[model]),
         ]
-    rows.append(row(arm="lean", tokens=900))
-    rows.append(row(track="babysit-pr", arm="toolkit", started_skills=["babysit-pr"]))
+    rows.extend(
+        [
+            row(arm="lean", tokens=900),
+            row(track="babysit-pr", arm="toolkit", started_skills=["babysit-pr"]),
+        ]
+    )
     return rows
 
 
@@ -396,7 +401,7 @@ def test_render_lean_verdict_column_omits_harness_without_lean_arm():
 
 
 def test_render_omits_lean_heading_when_no_harness_has_it():
-    cfg = json.loads(json.dumps(PROTOCOL))
+    cfg = copy.deepcopy(PROTOCOL)
     cfg["harnesses"]["claude"]["arms"] = ["base", "toolkit", "aa"]
     text = wr.render(_render_rows(), cfg, {})
     require("### lean against base" not in text)
@@ -410,10 +415,10 @@ def test_render_aa_heading_inside_when_every_track_ties():
 
 
 def test_render_aa_heading_says_outside_for_the_harness_whose_track_is_outside():
-    rows = _render_rows()
-    for r in rows:
-        if r["harness"] == "claude" and r["arm"] == "aa":
-            r["tokens"] = 3000
+    rows = [
+        {**r, "tokens": 3000} if r["harness"] == "claude" and r["arm"] == "aa" else r
+        for r in _render_rows()
+    ]
     text = wr.render(rows, PROTOCOL, {})
     require(
         "### A/A control: OUTSIDE the band" in section(text, "## claude:").split("## codex:")[0]
@@ -445,7 +450,7 @@ def test_main_writes_report_and_csv(tmp_path, capsys):
     rows_path, protocol, notes = _write_inputs(tmp_path)
     out, csv_path = tmp_path / "report.md", tmp_path / "per-task.csv"
     argv = ["--rows", str(rows_path), "--protocol", str(protocol), "--notes", str(notes),
-            "--out", str(out), "--csv", str(csv_path)]  # fmt: skip
+            "--out", str(out), "--csv", str(csv_path), "--no-splits"]  # fmt: skip
     require_equal(wr.main(argv), 0)
     report = out.read_text(encoding="utf-8")
     require(report.startswith("# T\n"))
@@ -459,9 +464,8 @@ def test_main_writes_report_and_csv(tmp_path, capsys):
 def test_main_without_csv_or_notes_writes_only_report(tmp_path):
     rows_path, protocol, _ = _write_inputs(tmp_path)
     out = tmp_path / "report.md"
-    require_equal(
-        wr.main(["--rows", str(rows_path), "--protocol", str(protocol), "--out", str(out)]), 0
-    )
+    argv = ["--rows", str(rows_path), "--protocol", str(protocol), "--out", str(out)]
+    require_equal(wr.main([*argv, "--no-splits"]), 0)
     require(out.is_file())
     require("MAIN SUMMARY" not in out.read_text(encoding="utf-8"))
     require(not (tmp_path / "per-task.csv").exists())

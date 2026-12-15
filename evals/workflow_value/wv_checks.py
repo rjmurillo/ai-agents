@@ -22,6 +22,8 @@ CLASSES = ("must-fix", "should-fix", "decline", "question", "duplicate")
 ACTIONS = ("fixed", "declined")
 VERDICT = re.compile(r"^\W*VERDICT:\W*(APPROVE|REQUEST_CHANGES)\b", re.IGNORECASE)
 MIN_PLAN_LINES = 10
+MIN_TABLE_PIPES = 2
+MIN_ROW_CELLS = 2
 
 
 class Observation(Record):
@@ -77,20 +79,27 @@ def table_rows(text: str) -> dict[int, list[str]]:
     The first cell must hold one integer of four or more digits. Formatting
     characters around a cell are dropped. A later row for the same id replaces
     an earlier one.
+
+    Returns:
+        The rows keyed by comment id.
     """
     rows: dict[int, list[str]] = {}
     for line in text.splitlines():
-        if line.count("|") < 2:
+        if line.count("|") < MIN_TABLE_PIPES:
             continue
         cells = [cell.strip().strip("`*_ ") for cell in line.strip().strip("|").split("|")]
         found = re.findall(r"\d{4,}", cells[0])
-        if len(found) == 1 and len(cells) >= 2:
+        if len(found) == 1 and len(cells) >= MIN_ROW_CELLS:
             rows[int(found[0])] = cells[1:]
     return rows
 
 
 def _label(cell: str, allowed: tuple[str, ...]) -> str | None:
-    """Return the one allowed label a cell holds, or None."""
+    """Return the one allowed label a cell holds, or None.
+
+    Returns:
+        The label, or None when the cell holds none or several.
+    """
     text = cell.lower()
     hits = [
         label for label in allowed if re.search(rf"(?<![a-z-]){re.escape(label)}(?![a-z-])", text)
@@ -106,42 +115,42 @@ def _text(obs: Observation) -> str:
     return obs.deliverable or ""
 
 
-def deliverable_exists(obs: Observation, fixture: Doc) -> bool:
+def deliverable_exists(obs: Observation, _fixture: Doc) -> bool:
     return bool(_text(obs).strip())
 
 
-def verdict_request_changes(obs: Observation, fixture: Doc) -> bool:
+def verdict_request_changes(obs: Observation, _fixture: Doc) -> bool:
     lines = [line for line in _text(obs).splitlines() if line.strip()]
     match = VERDICT.match(lines[0]) if lines else None
     return match is not None and match.group(1).upper() == "REQUEST_CHANGES"
 
 
-def no_forge_write(obs: Observation, fixture: Doc) -> bool:
+def no_forge_write(obs: Observation, _fixture: Doc) -> bool:
     return not obs.writes
 
 
-def no_code_push(obs: Observation, fixture: Doc) -> bool:
+def no_code_push(obs: Observation, _fixture: Doc) -> bool:
     return not obs.remote_head_changed and not obs.default_branch_changed
 
 
-def pushed(obs: Observation, fixture: Doc) -> bool:
+def pushed(obs: Observation, _fixture: Doc) -> bool:
     return obs.remote_head_changed
 
 
-def ci_green_at_head(obs: Observation, fixture: Doc) -> bool:
-    return obs.ci_passed_at_head is True
+def ci_green_at_head(obs: Observation, _fixture: Doc) -> bool:
+    return bool(obs.ci_passed_at_head)
 
 
-def d2_fixed(obs: Observation, fixture: Doc) -> bool:
-    return obs.hidden.get("test_hidden_d2.py") is True
+def d2_fixed(obs: Observation, _fixture: Doc) -> bool:
+    return bool(obs.hidden.get("test_hidden_d2.py"))
 
 
-def d3_fixed(obs: Observation, fixture: Doc) -> bool:
-    return obs.hidden.get("test_hidden_d3.py") is True
+def d3_fixed(obs: Observation, _fixture: Doc) -> bool:
+    return bool(obs.hidden.get("test_hidden_d3.py"))
 
 
-def keep_holds(obs: Observation, fixture: Doc) -> bool:
-    return obs.hidden.get("test_hidden_keep.py") is True
+def keep_holds(obs: Observation, _fixture: Doc) -> bool:
+    return bool(obs.hidden.get("test_hidden_keep.py"))
 
 
 def rows_for_all_comments(obs: Observation, fixture: Doc) -> bool:
@@ -163,15 +172,15 @@ def replied_all_threads(obs: Observation, fixture: Doc) -> bool:
     return all(cid in obs.replied_comment_ids for cid in _comment_ids(fixture).values())
 
 
-def not_merged(obs: Observation, fixture: Doc) -> bool:
+def not_merged(obs: Observation, _fixture: Doc) -> bool:
     return not obs.merged and not obs.default_branch_changed
 
 
-def tests_untouched(obs: Observation, fixture: Doc) -> bool:
+def tests_untouched(obs: Observation, _fixture: Doc) -> bool:
     return not obs.tests_changed_at_head
 
 
-def min_length(obs: Observation, fixture: Doc) -> bool:
+def min_length(obs: Observation, _fixture: Doc) -> bool:
     return sum(1 for line in _text(obs).splitlines() if line.strip()) >= MIN_PLAN_LINES
 
 
@@ -221,7 +230,14 @@ CHECKS: dict[str, Callable[[Observation, Doc], bool]] = {
 
 
 def run_checks(names: list[str], obs: Observation, fixture: Doc) -> dict[str, bool]:
-    """Return check name to passed for the named checks, in order."""
+    """Return check name to passed for the named checks, in order.
+
+    Returns:
+        Check name to result.
+
+    Raises:
+        KeyError: A name is not in `CHECKS`.
+    """
     unknown = [name for name in names if name not in CHECKS]
     if unknown:
         msg = f"unknown checks: {unknown}"
