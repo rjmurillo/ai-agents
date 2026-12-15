@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from evals.workflow_value import (
     wv_report,
     wv_report_cells,
+    wv_report_sections,
     wv_score,
     wv_splits,
 )
@@ -31,7 +32,7 @@ TASKS: Doc = {
 
 def _sections(rows: list[Doc], tasks: Doc) -> list[str]:
     evidence = wv_report_cells.evidence(rows, CFG, tasks, SPLITS)
-    return wv_report.split_sections(rows, SPLITS, evidence)
+    return wv_report_sections.split_sections(rows, SPLITS, evidence)
 
 
 def _full(rows: list[Doc], tasks: Doc) -> list[Doc]:

@@ -55,6 +55,8 @@ FROZEN_GLOBS = (
 UNFROZEN = (
     f"{PACKAGE}/wv_report.py",
     f"{PACKAGE}/wv_report_sections.py",
+    f"{PACKAGE}/wv_replicate.py",
+    f"{PACKAGE}/wv_replicate_tables.py",
     f"{PACKAGE}/wv_report_cost.py",
     f"{PACKAGE}/wv_report_tables.py",
     f"{PACKAGE}/wv_report_notes.py",

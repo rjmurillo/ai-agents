@@ -216,6 +216,8 @@ def test_aa_inside_cell_stays_short() -> None:
 UNFROZEN_MODULES = (
     "wv_report.py",
     "wv_report_sections.py",
+    "wv_replicate.py",
+    "wv_replicate_tables.py",
     "wv_report_cost.py",
     "wv_report_tables.py",
     "wv_report_notes.py",

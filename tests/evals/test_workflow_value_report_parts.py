@@ -56,7 +56,7 @@ def _parts(notes: dict[str, str] | None = None) -> dict[str, str]:
         rows,
         cfg,
         registered("tasks.json"),
-        NOTES if notes is None else notes,
+        notes if notes is not None else NOTES,
         registered("splits.json"),
     )
 
@@ -84,7 +84,7 @@ def test_every_part_is_short_and_starts_with_the_title_and_the_same_header_line(
         lines = _non_empty(text)
         verify(len(text.splitlines()) <= MAX_LINES, f"{name} has {len(text.splitlines())} lines")
         verify(lines[0].startswith("# "), f"{name} starts with {lines[0]!r}")
-        verify(text.splitlines()[1] == "", f"{name}: no blank line after the title")
+        verify(not text.splitlines()[1], f"{name}: no blank line after the title")
         heads.add(lines[1])
     verify_equal(len(heads), 1)
     verify(heads.pop().startswith(f"Protocol frozen at commit {FREEZE[:10]}"))
@@ -102,7 +102,7 @@ def test_the_parts_hold_the_lines_of_the_one_text_report_in_the_same_order() -> 
         for line in _non_empty(joined)
         if line not in extra and not (line.startswith("# ") and line != title)
     ]
-    kept = [line for index, line in enumerate(kept) if line not in (title, header) or index < 2]
+    kept = [*kept[:2], *[line for line in kept[2:] if line not in {title, header}]]
     expected = _non_empty(whole)
     verify_equal(
         [x for x in kept if x not in NOTE_LINES], [x for x in expected if x not in NOTE_LINES]
@@ -142,7 +142,7 @@ def test_a_status_note_stands_directly_under_the_header_line() -> None:
 def test_a_report_without_splits_has_no_splits_file_and_no_link_to_it() -> None:
     rows, cfg = _inputs()
     parts = wv_report.render_parts(rows, cfg, registered("tasks.json"), NOTES, None)
-    verify("splits.md" not in parts and "splits.md" not in parts["report.md"], list(parts))
+    verify("splits.md" not in parts and "splits.md" not in parts["report.md"], f"{list(parts)}")
 
 
 def test_a_withheld_report_is_the_one_file_report_md() -> None:

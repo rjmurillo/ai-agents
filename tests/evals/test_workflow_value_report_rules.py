@@ -40,6 +40,8 @@ def test_band_has_the_floor_of_the_protocol_and_is_built_in_one_place() -> None:
         for name in (
             "wv_report.py",
             "wv_report_sections.py",
+            "wv_replicate.py",
+            "wv_replicate_tables.py",
             "wv_report_tables.py",
             "wv_report_gate.py",
             "wv_report_notes.py",

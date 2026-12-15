@@ -29,7 +29,7 @@ def head(cfg: Doc, stamp: Stamp, part: str | None = None) -> list[str]:
     Returns:
         The Markdown lines: level-1 heading, blank line, header line, blank line.
     """
-    title = cfg["title"] if part is None else f"{cfg['title']}: {part}"
+    title = f"{cfg['title']}: {part}" if part is not None else cfg["title"]
     return [f"# {title}", "", *wv_report_notes.header_lines(cfg, stamp), ""]
 
 

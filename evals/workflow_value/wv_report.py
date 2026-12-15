@@ -108,8 +108,10 @@ def _blocks(
     if splits is not None:
         blocks["splits"] = split_sections(rows, splits, ev)
     blocks["method"] = note["method"]
-    for harness, arms in sorted(ev.harnesses.items()):
-        blocks[HARNESS_KEY + harness] = wv_report_sections.harness_parts(ev, cfg, harness, arms)
+    blocks |= {
+        HARNESS_KEY + harness: wv_report_sections.harness_parts(ev, cfg, harness, arms)
+        for harness, arms in sorted(ev.harnesses.items())
+    }
     blocks["routing"] = [
         "## PR babysitting track: routing",
         "",
@@ -183,11 +185,10 @@ def _part_files(
     main += [*_parts_list([*others, RECORD_FILE]), *blocks["limits"]]
     files = {REPORT_FILE: _text(main)}
     if "splits" in blocks:
-        files[SPLITS_FILE] = _text([*head(cfg, stamp, "splits"), *blocks["splits"]])
-    for name, lines in harness.items():
-        files[f"{name}.md"] = _text([*head(cfg, stamp, name), *lines])
+        files |= {SPLITS_FILE: _text([*head(cfg, stamp, "splits"), *blocks["splits"]])}
+    files |= {f"{n}.md": _text([*head(cfg, stamp, n), *lines]) for n, lines in harness.items()}
     kept = ("method", "routing", "validity", "discards", "breakdown")
-    record = [line for key in kept for line in blocks.get(key, [])]
+    record = [line for key in kept if key in blocks for line in blocks[key]]
     files[RECORD_FILE] = _text([*head(cfg, stamp, "record"), *record])
     return files
 
