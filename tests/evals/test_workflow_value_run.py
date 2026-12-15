@@ -119,6 +119,8 @@ def test_env_allowlist_and_fresh_home(tmp_path: Path, monkeypatch: Json) -> None
     env, known = launch.env, "HOME PATH TERM NO_COLOR GH_CONFIG_DIR GH_PROMPT_DISABLED"
     known += " GIT_CONFIG_NOSYSTEM GIT_TERMINAL_PROMPT GIT_SSH_COMMAND CLAUDE_CONFIG_DIR"
     known += " ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN"
+    known += " CLAUDE_CODE_SUBAGENT_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL"
+    known += " ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL"
     known += " LANG LC_ALL TZ SSL_CERT_FILE SSL_CERT_DIR UV_CACHE_DIR"
     verify(set(env) <= set(known.split()))
     verify("SECRET_CANARY" not in env)

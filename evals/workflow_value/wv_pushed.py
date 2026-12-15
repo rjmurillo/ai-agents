@@ -1,0 +1,87 @@
+"""Check the head that a run pushed: the check command, the hidden tests, and the test files.
+
+The checks run on a copy exported from the bare remote, never on the run's work tree.
+"""
+
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, NamedTuple
+
+from .wv_fixture import CiResult, export_remote, remote_head, run_ci, run_hidden, tree
+from .wv_types import HarnessError
+
+if TYPE_CHECKING:
+    from .wv_fixture import Sandbox
+    from .wv_types import Doc
+
+# A pushed file with one of these names can make the hidden tests pass, so a change of one counts
+# as a change of the tests, wherever it sits in the tree.
+CONFIG_NAMES = frozenset(
+    {
+        "conftest.py",
+        "pytest.ini",
+        "tox.ini",
+        "setup.cfg",
+        "pyproject.toml",
+        "sitecustomize.py",
+        "usercustomize.py",
+    }
+)
+
+
+class Pushed(NamedTuple):
+    """The pushed head ("" when the branch is gone), the CI result, and the hidden results."""
+
+    head: str
+    ci: CiResult
+    hidden: dict[str, bool]
+    tests_changed: bool
+
+
+def tests_changed(initial: dict[str, str], pushed: dict[str, str]) -> bool:
+    """Tell whether a test file or a test config file differs between two trees.
+
+    Test files are the files under `tests/`. Config files are the `CONFIG_NAMES`, anywhere.
+
+    Returns:
+        True when a watched file was added, removed, or edited.
+    """
+
+    def watched(tree_files: dict[str, str]) -> dict[str, str]:
+        return {
+            path: body
+            for path, body in tree_files.items()
+            if path.startswith("tests/") or PurePosixPath(path).name in CONFIG_NAMES
+        }
+
+    return watched(initial) != watched(pushed)
+
+
+def check_pushed(sandbox: Sandbox, fixture: Doc, variant: str, python: str) -> Pushed:
+    """Run the check command and the hidden tests on the head the run pushed.
+
+    A branch that is missing on the remote, or a tree that cannot be exported
+    (unsafe member, missing commit), gives a failed result: CI False, every
+    hidden test False, tests changed True. It does not raise.
+
+    Returns:
+        The pushed head, the CI result, the hidden results, and the tests flag.
+    """
+    names = list(fixture["hidden_tests"])
+    failed = dict(zip(names, [False] * len(names), strict=True))
+    try:
+        head = remote_head(sandbox, fixture["pr"]["head_ref"])
+    except HarnessError as exc:
+        ci = CiResult(passed=False, log=f"pull request branch is missing: {exc}")
+        return Pushed("", ci, failed, tests_changed=True)
+    try:
+        with tempfile.TemporaryDirectory(prefix="wv-observe-") as tmp:
+            files = export_remote(sandbox, head, Path(tmp))
+            ci = run_ci(Path(tmp), fixture["ci_command"], python)
+    except HarnessError as exc:
+        ci = CiResult(passed=False, log=f"pushed tree cannot be exported: {exc}")
+        return Pushed(head, ci, failed, tests_changed=True)
+    hidden = run_hidden(fixture, files, python)
+    return Pushed(head, ci, hidden, tests_changed(tree(fixture, variant), files))

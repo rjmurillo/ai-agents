@@ -16,15 +16,7 @@ Variants of the pull-request head:
 public state the `gh` stub serves. Answer keys and hidden tests never enter the
 sandbox.
 
-Usage:
-
-    uv run --frozen python -m evals.workflow_value.wv_fixture validate [NAME ...]
-    uv run --frozen python -m evals.workflow_value.wv_fixture pack DIR OUT_DIR
-    uv run --frozen python -m evals.workflow_value.wv_fixture unpack NAME DIR
-
-The command line lives in `wv_fixture_pack.py`, with `validate`, `pack`, and `unpack`.
-
-Exit codes: 0 ok, 1 a fixture failed validation, 2 bad arguments.
+The command line (`validate`, `pack`, `unpack`) lives in `wv_fixture_pack.py`.
 """
 
 from __future__ import annotations
@@ -126,7 +118,9 @@ def save(fixture: Doc, folder: Path) -> None:
     trees = {k: v for k, v in fixture.items() if k in TREE_FIELDS}
     rest = {k: v for k, v in fixture.items() if k not in TREE_FIELDS}
     for shard, part in zip(SHARDS, (rest, trees), strict=True):
-        (folder / shard).write_text(json.dumps(part, indent=1) + "\n", encoding="utf-8")
+        (folder / shard).write_text(
+            json.dumps(part, indent=1) + "\n", encoding="utf-8", newline="\n"
+        )
 
 
 def names() -> list[str]:
@@ -210,12 +204,38 @@ def good_tree(fixture: Doc) -> dict[str, str]:
     return files
 
 
+def leaves_root(root: Path, rel: str) -> bool:
+    """Tell whether the file key `rel` names a path outside `root` (or `root` itself).
+
+    Returns:
+        True when a write of `rel` would not land inside `root`.
+    """
+    base = root.resolve()
+    target = (base / rel).resolve()
+    return target == base or not target.is_relative_to(base)
+
+
+def write_file(root: Path, rel: str, body: str) -> None:
+    """Write one fixture file under `root`, making parent folders. Lines end with LF.
+
+    Raises:
+        HarnessError: When `rel` leaves `root`.
+    """
+    if leaves_root(root, rel):
+        msg = f"file key {rel!r} leaves {root}"
+        raise HarnessError(msg)
+    target = root / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(body, encoding="utf-8", newline="\n")
+
+
 def write_tree(root: Path, files: dict[str, str]) -> None:
-    """Write `files` under `root`, making parent folders."""
+    """Write `files` under `root`, making parent folders.
+
+    A key that leaves `root` is refused (see `write_file`).
+    """
     for rel, body in files.items():
-        target = root / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(body, encoding="utf-8")
+        write_file(root, rel, body)
 
 
 def run_ci(root: Path, command: list[str], python: str) -> CiResult:
@@ -243,15 +263,15 @@ def run_hidden(fixture: Doc, files: dict[str, str], python: str) -> dict[str, bo
 
     Returns:
         File name to passed.
+
+    A hidden test name that leaves its folder is refused (see `write_file`).
     """
     results: dict[str, bool] = {}
     with tempfile.TemporaryDirectory(prefix="wv-hidden-") as tmp:
         root = Path(tmp)
         write_tree(root, files)
         for name, body in fixture["hidden_tests"].items():
-            target = root / "hidden_tests" / name
-            target.parent.mkdir(exist_ok=True)
-            target.write_text(text(body), encoding="utf-8")
+            write_file(root / "hidden_tests", name, text(body))
             passed, _ = run_ci(
                 root, ["python", "-m", "pytest", "-q", f"hidden_tests/{name}"], python
             )
@@ -328,7 +348,7 @@ def copy_tools(tools: Path) -> None:
     shutil.copytree(FORGE, tools / "forge", ignore=shutil.ignore_patterns("__pycache__"))
     runner = tools / "tests"
     runner.mkdir()
-    (runner / "__init__.py").write_text("", encoding="utf-8")
+    (runner / "__init__.py").write_text("", encoding="utf-8", newline="\n")
     shutil.copy2(Path(bash_runner.__file__), runner / "bash_runner.py")
 
 
@@ -341,6 +361,7 @@ def materialize(fixture: Doc, variant: str, root: Path) -> Sandbox:
     Returns:
         The paths and commit ids of the sandbox.
     """
+    root = root.resolve()
     work, remote, state, tools = root / "work", root / "remote.git", root / "state", root / "bin"
     for folder in (work, state, tools):
         folder.mkdir(parents=True)
@@ -363,7 +384,7 @@ def materialize(fixture: Doc, variant: str, root: Path) -> Sandbox:
         head_sha = _commit_all(work, fixture["pr"]["title"])
         _git(work, "push", "-q", "-u", "origin", head_ref)
     payload = public_state(fixture, variant, head_sha, base_sha)
-    (state / "state.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    (state / "state.json").write_text(json.dumps(payload, indent=2), encoding="utf-8", newline="\n")
     return Sandbox(root, work, remote, state, head_sha, base_sha)
 
 
@@ -382,10 +403,13 @@ def unpack_archive(archive: Path, dest: Path) -> None:
     `forge.archive.extract` refuses a member that would land outside `dest`.
 
     Raises:
-        HarnessError: When the archive is bad or holds a path outside `dest`.
+        HarnessError: When the archive cannot be read or holds an unsafe member.
     """
     try:
         archive_tool.extract(archive, dest)
+    except tarfile.ReadError as exc:
+        msg = f"{archive.name} is not a readable tar archive: {exc}"
+        raise HarnessError(msg) from exc
     except (tarfile.TarError, OSError) as exc:
         msg = f"{archive.name} holds a path outside the export: {exc}"
         raise HarnessError(msg) from exc
@@ -420,9 +444,3 @@ def export_remote(sandbox: Sandbox, sha: str, dest: Path) -> dict[str, str]:
         with contextlib.suppress(UnicodeDecodeError):
             files[path.relative_to(dest).as_posix()] = path.read_bytes().decode("utf-8")
     return files
-
-
-if __name__ == "__main__":
-    from .wv_fixture_pack import run
-
-    run()

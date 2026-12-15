@@ -26,45 +26,33 @@ endpoint can be on the loopback interface.
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
-import sys
 from pathlib import Path
 from typing import NamedTuple
 
-from .forge import proc
+from .wv_assets import PLUGIN, Assets, build_assets
+from .wv_assets import run_setup as _run
 from .wv_types import HarnessError
+
+# `Assets` and `build_assets` live in `wv_assets.py`. Callers keep reaching them here.
+__all__ = ["Assets", "build_assets"]
 
 HARNESS_ARMS: dict[str, tuple[str, ...]] = {
     "claude": ("base", "toolkit", "lean", "aa"),
     "codex": ("base", "toolkit", "aa"),
 }
-PLUGIN = "project-toolkit"
 CODEX_MARKETPLACE = "ai-agents"
 PROVIDER_KEY_ENV = "WV_PROVIDER_KEY"
-SETUP_TIMEOUT = 180
+# Three toolkit skills pin `model: haiku`. Without these pins a run that starts one
+# serves a second model, and the run is void.
+MODEL_PIN_ENV = (
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+)
 PASS_THROUGH = ("LANG", "LC_ALL", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR", "UV_CACHE_DIR")
-
-
-class Assets(NamedTuple):
-    """Shared, read-only inputs built once per arm commit."""
-
-    commit: str
-    export: Path
-    lean_plugin: Path | None
-    lean_digest: str | None
-    python: str
-    venv_bin: Path
-
-    @property
-    def claude_plugin(self) -> Path:
-        """Return the Claude Code plugin folder of the export.
-
-        Returns:
-            The `src/claude` folder under `export`.
-        """
-        return self.export / "src" / "claude"
 
 
 class Launch(NamedTuple):
@@ -96,73 +84,6 @@ class JailSpace(NamedTuple):
     chdir: Path | None = None
     home: Path | None = None
     locked: tuple[Path, ...] = ()
-
-
-def _run(argv: list[str], env: dict[str, str] | None = None, cwd: Path | None = None) -> str:
-    done = proc.run(argv, cwd or Path.cwd(), env or dict(os.environ), limit=SETUP_TIMEOUT)
-    if done.returncode != 0:
-        msg = f"{' '.join(argv[:4])}: exit {done.returncode}: {done.stderr.strip()[-300:]}"
-        raise HarnessError(msg)
-    return done.stdout
-
-
-def build_assets(repo: Path, commit: str, cache: Path, *, with_lean: bool = True) -> Assets:
-    """Export the plugin trees at `commit` and build the lean copy. Idempotent.
-
-    Returns:
-        The assets of the commit.
-    """
-    sha = _run(["git", "rev-parse", f"{commit}^{{commit}}"], cwd=repo).strip()
-    home = cache / "arms" / sha
-    export = home / "export"
-    if not (export / "src" / "claude").is_dir():
-        export.mkdir(parents=True, exist_ok=True)
-        archive = home / "export.tar"
-        _run(
-            [
-                "git",
-                "archive",
-                "-o",
-                str(archive),
-                sha,
-                "src/claude",
-                "src/codex",
-                ".agents/plugins",
-            ],
-            cwd=repo,
-        )
-        _run(["tar", "-xf", str(archive), "-C", str(export)])
-        archive.unlink()
-    lean_dir, digest = home / "lean", None
-    summary = home / "lean.json"
-    if with_lean and not summary.is_file():
-        out = _run(
-            [
-                sys.executable,
-                str(repo / "scripts" / "build_lean_plugin.py"),
-                "--out",
-                str(lean_dir),
-                "--source",
-                str(export / "src" / "claude"),
-                "--json",
-            ],
-            cwd=repo,
-        )
-        summary.write_text(out, encoding="utf-8")
-    if with_lean:
-        digest = str(json.loads(summary.read_text(encoding="utf-8"))["plugin_tree_sha256"])
-    venv = cache / "venv"
-    if not (venv / "bin" / "python").is_file():
-        _run(["uv", "venv", "-q", str(venv)])
-        _run(["uv", "pip", "install", "-q", "--python", str(venv / "bin" / "python"), "pytest"])
-    return Assets(
-        commit=sha,
-        export=export,
-        lean_plugin=lean_dir / PLUGIN if with_lean else None,
-        lean_digest=digest,
-        python=str(venv / "bin" / "python"),
-        venv_bin=venv / "bin",
-    )
 
 
 def write_gh_launcher(root: Path, python: str) -> None:
@@ -241,6 +162,7 @@ def claude_launch(spec: RunSpec, root: Path, assets: Assets) -> Launch:
             "CLAUDE_CONFIG_DIR": str(config),
             "ANTHROPIC_BASE_URL": endpoint,
             "ANTHROPIC_AUTH_TOKEN": key,
+            **dict(zip(MODEL_PIN_ENV, [spec.model] * len(MODEL_PIN_ENV), strict=True)),
         }
     )
     argv = [
@@ -344,17 +266,34 @@ def launch(harness: str, spec: RunSpec, root: Path, assets: Assets) -> Launch:
     return builder(spec, root, assets)
 
 
-def jail_binds(assets: Assets) -> list[Path]:
+def _arm_binds(assets: Assets, arm: str | None) -> list[Path]:
+    extra: dict[str | None, list[Path]] = {
+        None: [assets.export.parent],
+        "base": [],
+        "aa": [],
+        "toolkit": [assets.export],
+        "lean": [assets.lean_plugin.parent] if assets.lean_plugin else [],
+    }
+    if arm not in extra:
+        msg = f"unknown arm {arm}"
+        raise HarnessError(msg)
+    return extra[arm]
+
+
+def jail_binds(assets: Assets, arm: str | None = None) -> list[Path]:
     """Return the read-only paths a jailed run needs when they sit under the hidden home.
 
-    They are the arm assets, the check interpreter, and the install folders of
-    the two CLIs and of node.
+    Every arm gets the check interpreter, its venv, and the install folders of
+    the two CLIs and of node. The toolkit arm also gets the export. The lean
+    arm also gets the lean folder. No arm sees the plugin tree of another arm.
+    `arm=None` returns the paths of every arm.
 
     Returns:
         The sorted paths that exist.
+
     """
-    wanted = [assets.export.parent, assets.venv_bin.parent]
-    wanted.append(Path(assets.python).resolve().parent.parent)
+    wanted = [assets.venv_bin.parent, Path(assets.python).resolve().parent.parent]
+    wanted += _arm_binds(assets, arm)
     for tool in ("claude", "codex", "node"):
         found = shutil.which(tool)
         if found:
@@ -362,6 +301,22 @@ def jail_binds(assets: Assets) -> list[Path]:
             if tool == "node":
                 wanted.append(Path(found).resolve().parent.parent)
     return sorted({path for path in wanted if path.exists()})
+
+
+def check_hidden(paths: list[Path]) -> None:
+    """Refuse a path that the jail does not hide.
+
+    The jail hides only the home folder. A repo, run folder, or cache outside
+    it stays readable by the run.
+
+    Raises:
+        HarnessError: When a path is not under `Path.home()`.
+    """
+    home = Path.home().resolve()
+    outside = [str(path) for path in paths if not path.resolve().is_relative_to(home)]
+    if outside:
+        msg = f"not under the hidden home {home}: {', '.join(outside)}"
+        raise HarnessError(msg)
 
 
 # Folders that hold the sockets of host services. A jailed run sees them empty.

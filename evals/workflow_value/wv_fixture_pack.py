@@ -2,9 +2,9 @@
 
 Usage:
 
-    uv run --frozen python -m evals.workflow_value.wv_fixture validate [NAME ...]
-    uv run --frozen python -m evals.workflow_value.wv_fixture pack DIR OUT_DIR
-    uv run --frozen python -m evals.workflow_value.wv_fixture unpack NAME DIR
+    uv run --frozen python -m evals.workflow_value.wv_fixture_pack validate [NAME ...]
+    uv run --frozen python -m evals.workflow_value.wv_fixture_pack pack DIR OUT_DIR
+    uv run --frozen python -m evals.workflow_value.wv_fixture_pack unpack NAME DIR
 
 Exit codes: 0 ok, 1 a fixture failed validation, 2 bad arguments.
 """
@@ -20,6 +20,7 @@ from pathlib import Path
 from .wv_fixture import (
     apply_patch,
     good_tree,
+    leaves_root,
     load,
     names,
     public_state,
@@ -40,17 +41,34 @@ def _expect(problems: list[str], label: str, got: Json, want: Json) -> None:
         problems.append(f"{label}: got {got}, want {want}")
 
 
+def _escaping_keys(fixture: Doc) -> list[str]:
+    folder = Path("root")
+    return [
+        f"{field}: file key {key!r} leaves the fixture folder"
+        for field in ("base_files", "pr_files", "hidden_tests")
+        for key in fixture.get(field) or {}
+        if leaves_root(folder, key)
+    ]
+
+
 def validate(fixture: Doc, python: str) -> list[str]:
     """Return the problems of one fixture. An empty list means it is sound.
 
     Returns:
         One text per problem.
     """
+    early = _escaping_keys(fixture)
+    early += [
+        f"hidden_tests lacks {name}"
+        for name in REQUIRED_HIDDEN
+        if name not in fixture["hidden_tests"]
+    ]
+    return early or _run_cases(fixture, python)
+
+
+def _run_cases(fixture: Doc, python: str) -> list[str]:
     command = fixture["ci_command"]
     hidden = fixture["hidden_tests"]
-    absent = [name for name in REQUIRED_HIDDEN if name not in hidden]
-    if absent:
-        return [f"hidden_tests lacks {name}" for name in absent]
     problems: list[str] = []
     cases: list[tuple[str, dict[str, str], bool, dict[str, bool]]] = [
         ("plan", tree(fixture, "plan"), True, {}),
@@ -145,7 +163,9 @@ def unpack(fixture: Doc, dest: Path) -> None:
         for k, v in fixture.items()
         if k not in {"base_files", "pr_files", "hidden_tests", "reference"}
     }
-    (dest / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    (dest / "meta.json").write_text(
+        json.dumps(meta, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -190,3 +210,7 @@ def main(argv: list[str] | None = None) -> int:
 def run() -> None:
     """Run `main` and exit with its code."""
     sys.exit(main())
+
+
+if __name__ == "__main__":
+    run()
