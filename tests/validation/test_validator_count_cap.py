@@ -1,9 +1,16 @@
 """The validator count has a cap: a new validator needs room made for it.
 
-Workstream W8 of the v0.7.0 gap closure cut pre-push latency and found the
-cost follows the count: every pre-PR gate and every hook job is a process, a
-tree walk, or both, on each push. Nothing stopped the count from rising. This
-module is the rule.
+Workstream W8 of the v0.7.0 gap closure cut pre-push latency by running the
+pre-PR gates at the same time. That leaves the work of each gate as it was:
+every pre-PR gate and every hook job is still a process, a tree walk, or both,
+on each push, and nothing stopped the count from rising. This module is the
+rule.
+
+The cap is a ratchet at the measured count. It does not say that the measured
+count is the right size. The count is the measure because a diff shows it and a
+test reads it with no clock; a cap in seconds fails on a loaded host. It is a
+coarse measure: a swap of one validator for a slower one passes here, and only
+the per-stage record shows that cost.
 
 How the count is taken, so a later reader counts the same things:
 
@@ -24,7 +31,7 @@ it at the start:
   puts two unrelated changes in conflict on one number.
 
 The per-stage cost that the count stands for is recorded in
-``.project-toolkit/metrics/gate-latency-w8/``.
+``.project-toolkit/metrics/gate-latency-w8.md``.
 
 The numbers are literals on purpose. An expectation read back from the module
 under test moves with it and cannot fail
