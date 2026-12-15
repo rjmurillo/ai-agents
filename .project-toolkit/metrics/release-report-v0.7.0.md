@@ -192,6 +192,31 @@ Content kept on purpose, not removed.
 - ADRs, incident records, and tests that still protect retained behavior were not deleted,
   per the epic's non-goals.
 
+## Default install: prompt overhead per request
+
+Owner decision D5 on 2026-12-15 keeps the full `project-toolkit` plugin as the default
+install (ADR-064, amendment 2026-12-15). This section records what that install adds to
+each Claude Code request.
+
+| Configuration | Prompt tokens per request | Added by the plugin |
+|---|---|---|
+| No plugin | 16,979 | 0 |
+| Default install, full plugin, 65 skills and 20 agents listed | 23,368 | +6,389 |
+| Opt-in lean profile, for comparison | 19,416 | +2,437 |
+
+- Commit and date: plugin tree `src/claude` at `9855c58d7d` (2026-12-15), read from `git archive`. Runs of 2026-12-15.
+- Host and model: Claude Code 2.1.346, `claude-sonnet-5-5`, effort `high`. Every run served that model.
+- Method: one request per run with the prompt "Reply with the single word OK." and
+  `--max-turns 1`. Each run had a new home folder, a new `CLAUDE_CONFIG_DIR`, no MCP
+  servers, and a bubblewrap jail. The plugin loaded through `--plugin-dir`.
+- Measure: input tokens plus cache-read tokens plus cache-creation tokens, summed over
+  `modelUsage` of the result event. Each number is the median of 3 runs. The 3 runs of
+  each configuration differ by at most 2 tokens.
+- The same method on 2026-12-15 at `e5aa2497f9` (2026-12-14) gave +6,388 for the full plugin, and
+  W2 run 1 at `ab3489087f` (to be replicated) reports +6,398.
+- Not measured: Copilot CLI and Codex. No Copilot session ran, by owner ruling.
+- Rows and method detail: `evals/reports/packaging-options-2026-12-15/report.md`.
+
 ## Not done, not run
 
 - No git tag and no GitHub release exist for v0.7.0. Creating them is a separate owner call
