@@ -1,8 +1,8 @@
 """Tests for evals/workflow_value/wv_sourcediff.py on a real temporary git repository.
 
 A new source file counts as a change even when `.git/info/exclude` or a global
-excludes file hides it. The ignore rules of a `.gitignore` still apply. No test
-starts a model.
+excludes file hides it. A `.gitignore` that the run writes or edits hides nothing. The
+ignore rules of the `.gitignore` of the head commit still apply. No test starts a model.
 """
 
 from __future__ import annotations
@@ -116,6 +116,79 @@ def test_a_cache_folder_hidden_only_by_info_exclude_still_does_not_count(
     (cache / "x.pyc").write_bytes(b"\x00")
     _exclude(box, "__pycache__/")
     verify_equal(wv_sourcediff.source_changed(box, DELIVERABLE), expected=False)
+
+
+def test_a_new_file_hidden_by_a_nested_gitignore_that_the_run_wrote_counts(
+    box: wv_fixture.Sandbox,
+) -> None:
+    (box.work / "src" / ".gitignore").write_text("*\n", encoding="utf-8")
+    (box.work / "src" / "new.py").write_text("NEW = 1\n", encoding="utf-8")
+    verify_equal(wv_sourcediff.source_changed(box, DELIVERABLE), expected=True)
+
+
+def test_a_new_file_hidden_by_a_nested_gitignore_in_tests_counts(box: wv_fixture.Sandbox) -> None:
+    (box.work / "tests" / "sub").mkdir()
+    (box.work / "tests" / "sub" / ".gitignore").write_text("*\n", encoding="utf-8")
+    (box.work / "tests" / "sub" / "test_new.py").write_text("X = 1\n", encoding="utf-8")
+    verify_equal(wv_sourcediff.source_changed(box, DELIVERABLE), expected=True)
+
+
+def test_a_new_file_hidden_by_a_pattern_added_to_the_root_gitignore_counts(
+    box: wv_fixture.Sandbox,
+) -> None:
+    with (box.work / ".gitignore").open("a", encoding="utf-8") as handle:
+        handle.write("src/new.py\n")
+    (box.work / "src" / "new.py").write_text("NEW = 1\n", encoding="utf-8")
+    verify_equal(wv_sourcediff.source_changed(box, DELIVERABLE), expected=True)
+
+
+def test_a_new_file_hidden_by_a_root_gitignore_that_the_run_replaced_counts(
+    box: wv_fixture.Sandbox,
+) -> None:
+    _git(box.work, "rm", "-q", "--cached", ".gitignore")
+    _git(box.work, "commit", "-q", "-m", "drop the ignore file")
+    (box.work / ".gitignore").write_text("src/new.py\n", encoding="utf-8")
+    (box.work / "src" / "new.py").write_text("NEW = 1\n", encoding="utf-8")
+    moved = box._replace(head_sha=_git(box.work, "rev-parse", "HEAD"))
+    verify_equal(wv_sourcediff.source_changed(moved, DELIVERABLE), expected=True)
+
+
+def test_a_head_commit_without_a_gitignore_hides_nothing(box: wv_fixture.Sandbox) -> None:
+    _git(box.work, "rm", "-q", ".gitignore")
+    _git(box.work, "commit", "-q", "-m", "drop the ignore file")
+    (box.work / "src" / "run.log").write_text("log\n", encoding="utf-8")
+    moved = box._replace(head_sha=_git(box.work, "rev-parse", "HEAD"))
+    verify_equal(wv_sourcediff.source_changed(moved, DELIVERABLE), expected=True)
+
+
+def _commit_gitignore(box: wv_fixture.Sandbox, text: str) -> wv_fixture.Sandbox:
+    (box.work / ".gitignore").write_text(text, encoding="utf-8", newline="")
+    _git(box.work, "commit", "-q", "-a", "-m", "new rules")
+    return box._replace(head_sha=_git(box.work, "rev-parse", "HEAD"))
+
+
+def test_the_rules_of_the_head_gitignore_read_like_git_reads_a_file(
+    box: wv_fixture.Sandbox,
+) -> None:
+    text = "# note\n\n*.log  \r\n!keep.log\n/src/top.dat\nsp\\ \n"
+    moved = _commit_gitignore(box, text)
+    for name in ("run.log", "top.dat", "sp "):
+        (box.work / "src" / name).write_text("x\n", encoding="utf-8")
+    verify_equal(wv_sourcediff.source_changed(moved, DELIVERABLE), expected=False)
+    (box.work / "src" / "keep.log").write_text("x\n", encoding="utf-8")
+    verify_equal(wv_sourcediff.source_changed(moved, DELIVERABLE), expected=True)
+
+
+def test_a_comment_line_of_the_head_gitignore_is_not_a_rule(box: wv_fixture.Sandbox) -> None:
+    moved = _commit_gitignore(box, "#hidden.py\n")
+    (box.work / "src" / "#hidden.py").write_text("x\n", encoding="utf-8")
+    verify_equal(wv_sourcediff.source_changed(moved, DELIVERABLE), expected=True)
+
+
+def test_an_edit_of_the_tracked_gitignore_counts(box: wv_fixture.Sandbox) -> None:
+    with (box.work / ".gitignore").open("a", encoding="utf-8") as handle:
+        handle.write("*.tmp\n")
+    verify_equal(wv_sourcediff.source_changed(box, DELIVERABLE), expected=True)
 
 
 def test_an_edit_of_a_tracked_file_counts(box: wv_fixture.Sandbox) -> None:
