@@ -68,12 +68,14 @@ The jail gives each arm only its own plugin tree, and the sandbox path does not 
 
 | Field | Claude Code | Codex |
 |---|---|---|
-| Skill started | A `Skill` tool call that the harness accepted | A command that reads `skills/<name>/SKILL.md` in the plugin tree and exits with code 0 |
+| Skill started | A `Skill` tool call that the harness accepted | A command that reads `skills/<name>/SKILL.md` in the plugin tree (see the rules under the table) |
 | Sub-route | Reference files the run read under a skill | The same |
 | Served model | `modelUsage` and each assistant event | The proxy log row for the thread id |
 | Tokens | Input, output, cache read, cache creation | Input, cached input, output, summed over every thread of the run |
 | Dollars | The CLI total | `NOT MEASURED` |
 | Elapsed | Wall-clock seconds of the process | The same |
+
+A Codex skill read in the parent thread counts only when its command exits with code 0. A Codex skill read in a child thread counts from the call text in its rollout file, because that file holds no exit code.
 
 The Codex event stream reports the parent thread only. A subagent runs as its own thread, so `wv_capture_codex.read_codex_threads` totals the rollout file of every thread in the run. The Claude Code usage record already includes subagents.
 
@@ -196,6 +198,7 @@ uv run --frozen python -m evals.workflow_value.wv_run run --out <runs>
 uv run --frozen python -m evals.workflow_value.wv_pipeline confirm-models --runs <runs> --served <served.json>
 uv run --frozen python -m evals.workflow_value.wv_pipeline judge --runs <runs>
 uv run --frozen python -m evals.workflow_value.wv_pipeline rows --runs <runs> --out <report>/run-<N>/runs.jsonl
+git show <freeze sha>:evals/workflow_value/protocol.json > <report>/run-<N>/protocol.json
 uv run --frozen python -m evals.workflow_value.wv_report --rows <report>/run-<N>/runs.jsonl --protocol <report>/run-<N>/protocol.json --notes <notes> --out <report>/run-<N> --csv <report>/run-<N>/tasks.csv --freeze-commit <freeze sha> --date <YYYY-MM-DD>
 uv run --frozen python -m evals.workflow_value.wv_replicate --run "<label>|<report>/run-<N>/runs.jsonl|<report>/run-<N>/protocol.json|<freeze sha>" --run "<label>|<report>/run-<M>/runs.jsonl|<report>/run-<M>/protocol.json|<freeze sha>" --record <label> --notes <notes> --date <YYYY-MM-DD> --out <report>/report.md --link "<label>|run-<N>/report.md"
 uv run --frozen python -m evals.workflow_value.wv_probes overhead --out <probes>
