@@ -384,8 +384,10 @@ def _download(url: str, temp_path: Path) -> tuple[str, int]:
     """Download ``url`` into ``temp_path``, retrying a transient failure under one deadline.
 
     Returns:
-        The SHA-256 hex digest and the byte count. Any other failure, or the
-        last transient one after ``MAX_ATTEMPTS``, exits with ``EXIT_EXTERNAL``.
+        The SHA-256 hex digest and the byte count. A failure to open or write
+        ``temp_path`` exits with ``EXIT_CONFIG`` and is not retried. Any other
+        failure, or the last transient one after ``MAX_ATTEMPTS``, exits with
+        ``EXIT_EXTERNAL``.
     """
     deadline = monotonic() + DEADLINE_SECONDS
     reason = ""

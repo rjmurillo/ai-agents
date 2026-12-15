@@ -127,13 +127,12 @@ class FullDiskHandle:
 
     def __init__(self) -> None:
         self._error = OSError(errno.ENOSPC, "No space left on device")
-        self._closed = False
 
     def write(self, _data: bytes) -> int:
         raise self._error
 
     def flush(self) -> None:
-        self._closed = False
+        raise self._error
 
     def __enter__(self) -> Self:
         return self
@@ -144,7 +143,7 @@ class FullDiskHandle:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        self._closed = True
+        """Nothing to release: the handle holds no file."""
 
 
 class Seam:

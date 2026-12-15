@@ -31,6 +31,7 @@ RETRY_AFTER_SECONDS = 7
 NO_DEADLINE = math.inf
 LONG_TIMEOUT = 60
 TIME_LEFT = 10.0
+ALMOST_NO_TIME_LEFT = 0.2
 PASSED_DEADLINE = -1.0
 
 
@@ -173,3 +174,16 @@ def test_open_url_cuts_the_hop_timeout_to_the_time_left(
     script = script_connections(monkeypatch, FakeHttpResponse(HTTPStatus.OK, body=b"abc"))
     with installer.open_url(GOOD_URL, LONG_TIMEOUT, TIME_LEFT):
         expect_at_most(script.connections[0].timeout, TIME_LEFT, "hop timeout")
+
+
+def test_open_url_keeps_the_hop_timeout_at_the_floor_when_little_time_is_left(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install_fake_time(monkeypatch)
+    script = script_connections(monkeypatch, FakeHttpResponse(HTTPStatus.OK, body=b"abc"))
+    with installer.open_url(GOOD_URL, LONG_TIMEOUT, ALMOST_NO_TIME_LEFT):
+        expect_equal(
+            script.connections[0].timeout,
+            installer.MIN_SOCKET_TIMEOUT_SECONDS,
+            "hop timeout",
+        )
