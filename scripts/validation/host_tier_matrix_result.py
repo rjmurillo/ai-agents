@@ -87,7 +87,7 @@ def _result_env(job: YamlValue) -> dict[str, str]:
     """Build the env the reporter step sees: job-level env overlaid with its own.
 
     A step never sees a sibling step's ``env``. With no reporter step, only the
-    job-level env remains; ``_preset_step_violations`` reports the missing step.
+    job-level env remains; ``result_job_violations`` reports the missing step.
 
     Returns:
         The env names mapped to their stripped string values.
