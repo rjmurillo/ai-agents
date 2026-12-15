@@ -14,7 +14,7 @@ import statistics
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from . import wv_judge, wv_score
+from . import wv_judge
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -60,13 +60,13 @@ def _skill_label(runs: list[Doc]) -> str:
     return "; ".join(f"{'+'.join(names)} x{count}" for names, count in counts.most_common())
 
 
-def task_table(rows: list[Doc], harness: str, arms: list[str]) -> str:
-    """One row per task: each arm's result over its repetitions.
+def task_table(scored: list[Doc], harness: str, arms: list[str]) -> str:
+    """One row per task: each arm's result over its repetitions. `scored` holds the scored runs.
 
     Returns:
         The Markdown table.
     """
-    wanted = [r for r in wv_score.scored_runs(rows) if r["harness"] == harness and r["arm"] in arms]
+    wanted = [r for r in scored if r["harness"] == harness and r["arm"] in arms]
     slots = _group(wanted, operator.itemgetter("track", "fixture"))
     body = []
     for (track, fixture), slot_runs in slots.items():
@@ -96,13 +96,15 @@ def task_table(rows: list[Doc], harness: str, arms: list[str]) -> str:
     return table(header, body)
 
 
-def routing_table(rows: list[Doc], track: str) -> str:
+def routing_table(scored: list[Doc], track: str) -> str:
     """For one track: which skills started and which references loaded, per arm.
+
+    `scored` holds the scored runs.
 
     Returns:
         The Markdown table.
     """
-    in_track = [r for r in wv_score.scored_runs(rows) if r["track"] == track]
+    in_track = [r for r in scored if r["track"] == track]
     groups = _group(in_track, operator.itemgetter("harness", "arm"))
     body = []
     for (harness, arm), runs in groups.items():
@@ -134,15 +136,17 @@ def routing_table(rows: list[Doc], track: str) -> str:
     return table(header, body)
 
 
-def validity_table(rows: list[Doc]) -> str:
+def validity_table(rows: list[Doc], scored_all: list[Doc]) -> str:
     """Per harness and arm: attempts, void attempts, timeouts, models, judge faults.
+
+    `rows` holds every attempt. `scored_all` holds the scored runs.
 
     Returns:
         The Markdown table.
     """
     body = []
     for (harness, arm), attempts in _group(rows, operator.itemgetter("harness", "arm")).items():
-        scored = list(wv_score.scored_runs(attempts))
+        scored = [r for r in scored_all if (r["harness"], r["arm"]) == (harness, arm)]
         models = sorted({m for r in scored for m in r.get("served_models") or []})
         body.append(
             [
@@ -175,7 +179,7 @@ def validity_table(rows: list[Doc]) -> str:
     return table(header, body)
 
 
-def parts_table(rows: list[Doc]) -> str:
+def parts_table(scored_all: list[Doc]) -> str:
     """Per harness and arm: the sum of each recorded token part over the scored runs.
 
     The parts let a reader price them. The verdict stays on total tokens.
@@ -183,7 +187,7 @@ def parts_table(rows: list[Doc]) -> str:
     Returns:
         The Markdown table, or an empty string when no scored run holds token parts.
     """
-    scored = [r for r in wv_score.scored_runs(rows) if r.get("token_parts")]
+    scored = [r for r in scored_all if r.get("token_parts")]
     names = sorted({name for r in scored for name in r["token_parts"]})
     if not names:
         return ""

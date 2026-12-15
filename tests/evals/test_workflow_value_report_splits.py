@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from evals.workflow_value import wv_report, wv_score, wv_splits
+from evals.workflow_value import wv_report, wv_report_gate, wv_score, wv_splits
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -25,7 +25,7 @@ CFG: Doc = {
     "reps": 1,
     "max_attempts": 3,
     "max_infra_attempts": 10,
-    "band": {"lo": 0.8, "hi": 1.25, "min_accepted": 1},
+    "band": {"lo": 0.8, "hi": 1.25, "min_accepted": 1, "count_alpha": 0.001},
     "harnesses": {
         "claude": {"model": "m1", "arms": ["base", "toolkit", "aa"]},
         "codex": {"model": "m2", "arms": ["base", "toolkit", "aa"]},
@@ -92,6 +92,11 @@ def _rows() -> list[Doc]:
     return [*rows, failed]
 
 
+def _sections(rows: list[Doc], tasks: Doc) -> list[str]:
+    evidence = wv_report_gate.evidence(rows, CFG, tasks, SPLITS)
+    return wv_report.split_sections(rows, SPLITS, evidence)
+
+
 def _full(rows: list[Doc], tasks: Doc) -> list[Doc]:
     """Fill each expected slot with no row by a copy of a row of the same arm and track.
 
@@ -119,7 +124,7 @@ def _cells(text: str, first: str) -> list[str]:
 
 
 def test_split_sections_hold_the_verdict_per_tag_for_each_harness() -> None:
-    text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS, TASKS))
+    text = "\n".join(_sections(_rows(), TASKS))
     verdicts = _section(text, "### toolkit against base, by task tag")
     verify_equal(_cells(verdicts, "Task tag"), ["Task tag", "claude", "codex"])
     verify_equal(
@@ -134,7 +139,7 @@ def test_split_sections_hold_the_verdict_per_tag_for_each_harness() -> None:
 
 
 def test_split_sections_hold_the_release_gate_line_from_the_judgment_split() -> None:
-    lines = wv_report.split_sections(_full(_rows(), TASKS), CFG, SPLITS, TASKS)
+    lines = _sections(_full(_rows(), TASKS), TASKS)
     gate = [line for line in lines if line.startswith("Release gate:")]
     met = (
         "Release gate: met. The toolkit arm wins on `judgment` tasks on claude. "
@@ -144,17 +149,13 @@ def test_split_sections_hold_the_release_gate_line_from_the_judgment_split() -> 
     verify(gate[0].startswith(met), gate[0])
     rows = [row for row in _rows() if row["track"] == "babysit-pr"]
     one: Doc = {**TASKS, "tracks": {"babysit-pr": {}}}
-    gate = [
-        x
-        for x in wv_report.split_sections(_full(rows, one), CFG, SPLITS, one)
-        if x.startswith("Release")
-    ]
+    gate = [x for x in _sections(_full(rows, one), one) if x.startswith("Release")]
     verify(gate[0].startswith("Release gate: not met. The only wins"), gate[0])
     verify("(codex)" in gate[0], gate[0])
 
 
 def test_split_sections_show_cost_and_the_aa_control_per_tag() -> None:
-    text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS, TASKS))
+    text = "\n".join(_sections(_rows(), TASKS))
     cost = _section(text, "### claude: cost per accepted outcome, by task tag")
     verify_equal(_cells(cost, "Task tag")[:2], ["Task tag", "Arm"])
     judgment = [x for x in cost.splitlines() if x.startswith("| judgment | toolkit |")]
@@ -175,7 +176,7 @@ def _noisy_control() -> list[Doc]:
 
 
 def test_split_sections_give_no_gate_reading_when_the_track_control_fails() -> None:
-    lines = wv_report.split_sections(_full(_noisy_control(), TASKS), CFG, SPLITS, TASKS)
+    lines = _sections(_full(_noisy_control(), TASKS), TASKS)
     gate = [line for line in lines if line.startswith("Release gate:")]
     verify_equal(len(gate), 1)
     verify(gate[0].startswith("Release gate: no reading. The registered A/A control"), gate[0])
@@ -188,7 +189,7 @@ def test_split_sections_give_no_gate_reading_when_the_track_control_fails() -> N
 
 
 def test_split_sections_count_corrections_by_type_per_arm() -> None:
-    text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS, TASKS))
+    text = "\n".join(_sections(_rows(), TASKS))
     table = _section(text, "## Corrections by type, per arm")
     verify_equal(_cells(table, "Harness"), wv_splits.CORRECTION_HEADER)
     lines = [x for x in table.splitlines() if x.startswith("| claude |")]
@@ -228,7 +229,7 @@ def test_render_adds_the_splits_only_when_given() -> None:
     verify_equal(order, sorted(order))
     verify_equal(
         full.replace(
-            "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS, TASKS)) + "\n",
+            "\n".join(_sections(_rows(), TASKS)) + "\n",
             "",
         ),
         plain,

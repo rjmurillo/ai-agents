@@ -6,23 +6,21 @@ import copy
 import csv
 import io
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from evals.workflow_value import wv_report as wr
+from evals.workflow_value import wv_report_gate as wg
 from evals.workflow_value import wv_report_tables as wt
 from evals.workflow_value import wv_score as score
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from evals.workflow_value.wv_types import Doc, Json
-
-REPO = Path(__file__).resolve().parents[2]
-EVAL_DIR = REPO / "evals" / "workflow_value"
-
 
 BAND = score.Band(0.8, 1.25)
 SONNET = "claude-sonnet-5-5"
@@ -35,7 +33,7 @@ PROTOCOL = {
     "reps": 1,
     "max_attempts": 3,
     "max_infra_attempts": 10,
-    "band": {"lo": 0.8, "hi": 1.25, "min_accepted": 1},
+    "band": {"lo": 0.8, "hi": 1.25, "min_accepted": 1, "count_alpha": 0.001},
     "harnesses": {
         "claude": {"model": SONNET, "arms": ["base", "toolkit", "lean", "aa"]},
         "codex": {"model": SOL, "arms": ["base", "toolkit", "aa"]},
@@ -75,9 +73,12 @@ def tcost(accepted: int, low: int, dollars: float | None = None) -> Json:
     return score.TrackCost(max(accepted, 1), accepted, low, low, 0, dollars, 0, 0, 0.0)
 
 
+def gcells(costs: Json, names: tuple[str, ...] = ("t1",)) -> wg.Cells:
+    return wg.cells_of(costs, HARNESSES, BAND, list(names))
+
+
 def tt(rows: list[Doc], arms: list[str], harness: str = "claude") -> list[list[str]]:
-    text = wr.track_table(score.track_costs(rows), harness, arms, "base", BAND)
-    return body(text)
+    return body(wr.track_table(gcells(score.track_costs(rows)), harness, arms))
 
 
 def test_cpao_cell_shows_total_accepted_and_quotient_with_separators():
@@ -107,7 +108,7 @@ def test_num_and_table_helpers():
 def test_track_table_rows_ratio_and_verdict():
     rows = [row(), row(arm="toolkit", tokens=500, cost_usd=0.4)]
     costs = score.track_costs(rows)
-    text = wr.track_table(costs, "claude", ["base", "toolkit", "lean"], "base", BAND)
+    text = wr.track_table(gcells(costs), "claude", ["base", "toolkit", "lean"])
     data = body(text)
     verify_equal(len(data), 2)  # lean has no runs, so no row
     verify_equal(data[0], [
@@ -137,7 +138,7 @@ def test_track_table_zero_accepted_arm_has_no_ratio():
         [
             "50 tokens, 0 accepted: no quotient",
             "n/a",
-            "loses",
+            "no reading",
             "$0.40, 0 accepted: no quotient",
         ],
     )
@@ -174,7 +175,7 @@ def _two_harness_costs() -> Json:
 
 
 def test_verdict_table_one_column_per_harness_with_not_run():
-    text = wr.verdict_table(_two_harness_costs(), HARNESSES, "toolkit", "base", BAND)
+    text = wr.verdict_table(gcells(_two_harness_costs(), ("t1", "t2")), HARNESSES, "toolkit")
     lines = text.splitlines()
     verify_equal(cells(lines[0]), ["Track", "claude", "codex"])
     verify_equal(cells(lines[2]), [
@@ -184,30 +185,29 @@ def test_verdict_table_one_column_per_harness_with_not_run():
 
 
 def test_verdict_table_harness_without_arm_is_not_a_column():
-    text = wr.verdict_table(_two_harness_costs(), HARNESSES, "lean", "base", BAND)
+    text = wr.verdict_table(gcells(_two_harness_costs(), ("t1", "t2")), HARNESSES, "lean")
     verify_equal(cells(text.splitlines()[0]), ["Track", "claude"])
     verify("codex" not in text)
     verify_equal(
         cells(text.splitlines()[2])[1],
-        "lean loses (no quotient) no quotient: accepted 0 against base 1",
+        "lean no reading (no quotient) no reading: accepted 0 against base 1, floor 1",
     )
-
-
-AA_PAIR = ("aa", "base")
 
 
 def test_aa_table_inside_band_holds():
     rows = [row(), row(arm="aa", tokens=1100)]
-    text, control = wr.aa_table(score.track_costs(rows), "claude", AA_PAIR, BAND, ["t1"])
-    verify_equal(control["holds"], expected=True)
+    cell = gcells(score.track_costs(rows))
+    text = wr.aa_table(cell, "claude")
+    verify_equal(cell.aa["claude"]["holds"], expected=True)
     verify_equal(body(text), [["t1", "1,000 / 1 = 1,000", "1,100 / 1 = 1,100", "1.100", "inside"]])
     verify("band 0.8, 1.25" in text.splitlines()[0])
 
 
 def test_aa_table_outside_band_does_not_hold():
     rows = [row(), row(arm="aa", tokens=2000), row(track="t2"), row(track="t2", arm="aa")]
-    text, control = wr.aa_table(score.track_costs(rows), "claude", AA_PAIR, BAND, ["t1", "t2"])
-    verify_equal(control["holds"], expected=False)
+    cell = gcells(score.track_costs(rows), ("t1", "t2"))
+    text = wr.aa_table(cell, "claude")
+    verify_equal(cell.aa["claude"]["holds"], expected=False)
     verify_equal(
         [(r[0], r[3], r[4]) for r in body(text)],
         [("t1", "2.000", "outside"), ("t2", "1.000", "inside")],
@@ -216,11 +216,12 @@ def test_aa_table_outside_band_does_not_hold():
 
 def test_aa_table_zero_accepted_reads_no_reading():
     rows = [row(accepted=False), row(arm="aa", accepted=False)]
-    text, control = wr.aa_table(score.track_costs(rows), "claude", AA_PAIR, BAND, ["t1"])
+    cell = gcells(score.track_costs(rows))
+    text = wr.aa_table(cell, "claude")
     verify_equal(
         body(text)[0][3:], ["no quotient", "no reading: accepted 0 against base 0, floor 1"]
     )
-    verify_equal(control["no_reading"], ["t1"])
+    verify_equal(cell.aa["claude"]["no_reading"], ["t1"])
 
 
 def _task_rows() -> list[Doc]:
@@ -235,7 +236,7 @@ def _task_rows() -> list[Doc]:
 
 
 def test_task_table_aggregates_repetitions_by_hand():
-    text = wt.task_table(_task_rows(), "claude", ["base", "toolkit"])
+    text = wt.task_table(wg.scored_rows(_task_rows()), "claude", ["base", "toolkit"])
     data = body(text)
     verify_equal(
         data[0], ["t1", "f1", "base", "none x2", "1 of 2", "200", "15", "3", "NOT MEASURED"]
@@ -259,7 +260,7 @@ def test_task_table_aggregates_repetitions_by_hand():
 
 
 def test_task_table_skips_arm_without_runs_and_empty_input():
-    data = body(wt.task_table(_task_rows(), "claude", ["lean", "base"]))
+    data = body(wt.task_table(wg.scored_rows(_task_rows()), "claude", ["lean", "base"]))
     verify_equal([r[2] for r in data], ["base"])
     verify_equal(body(wt.task_table([], "claude", ["base"])), [])
 
@@ -269,7 +270,7 @@ def test_task_table_scores_last_attempt_only():
         row(attempt=1, void="foreign model", accepted=False, tokens=999),
         row(attempt=2, tokens=40),
     ]
-    data = body(wt.task_table(rows, "claude", ["base"]))
+    data = body(wt.task_table(wg.scored_rows(rows), "claude", ["base"]))
     verify_equal(data[0][4:6], ["1 of 1", "40"])
 
 
@@ -286,7 +287,7 @@ def test_routing_table_counts_skills_references_and_refused_calls():
         row(arm="base", track="babysit-pr"),
         row(arm="toolkit", track="other", started_skills=["zzz"]),
     ]  # fmt: skip
-    data = body(wt.routing_table(rows, "babysit-pr"))
+    data = body(wt.routing_table(wg.scored_rows(rows), "babysit-pr"))
     verify_equal(
         data,
         [
@@ -297,7 +298,7 @@ def test_routing_table_counts_skills_references_and_refused_calls():
 
 
 def test_routing_table_no_rows_for_track():
-    verify_equal(body(wt.routing_table([row()], "babysit-pr")), [])
+    verify_equal(body(wt.routing_table(wg.scored_rows([row()]), "babysit-pr")), [])
 
 
 def test_validity_table_counts_attempts_voids_and_faults():
@@ -308,7 +309,7 @@ def test_validity_table_counts_attempts_voids_and_faults():
         row(rep=3, isolation_hit=True, void="setup failed", served_models=[]),
         row(arm="toolkit"),
     ]
-    data = body(wt.validity_table(rows))
+    data = body(wt.validity_table(rows, wg.scored_rows(rows)))
     # base: 4 attempts, 2 void; 3 scored (rep 1, 2, 3); rep 3 is still void
     verify_equal(data[0], [
         "claude", "base", "4", "2", "3", "1", "1", "1", SONNET, "1", "2", "no provider count", "0",
@@ -319,7 +320,7 @@ def test_validity_table_counts_attempts_voids_and_faults():
 
 
 def test_validity_table_no_served_models_recorded():
-    data = body(wt.validity_table([row(served_models=[])]))
+    data = body(wt.validity_table([row(served_models=[])], wg.scored_rows([row(served_models=[])])))
     verify_equal(data[0][8], "none recorded")
 
 
@@ -495,5 +496,5 @@ def test_provider_cell_counts_runs_that_agree_with_the_provider_log():
 
 def test_validity_table_counts_runs_with_subagent_threads():
     rows = [row(threads=3, provider_tokens=1000), row(rep=2, threads=1), row(rep=3)]
-    data = body(wt.validity_table(rows))
+    data = body(wt.validity_table(rows, wg.scored_rows(rows)))
     verify_equal(data[0][-2:], ["1 of 1", "1"])

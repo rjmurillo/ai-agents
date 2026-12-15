@@ -29,9 +29,10 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
-from . import wv_report_gate, wv_report_notes, wv_score, wv_splits
+from . import wv_report_gate, wv_report_notes, wv_splits
+from .wv_report_gate import AA, BASE, COMPARED
 from .wv_report_notes import Stamp
 from .wv_report_tables import (
     NOT_MEASURED,
@@ -45,6 +46,8 @@ from .wv_report_tables import (
 )
 
 if TYPE_CHECKING:
+    from . import wv_score
+    from .wv_report_gate import Cells, Evidence, Health
     from .wv_types import Doc
 
 HERE = Path(__file__).resolve().parent
@@ -93,18 +96,13 @@ def dollar_ratio(cost: wv_score.TrackCost, base: wv_score.TrackCost | None) -> s
     return f"{arm_cost / base_cost:.3f}"
 
 
-def track_table(
-    costs: dict[wv_score.Key, wv_score.TrackCost],
-    harness: str,
-    arms: list[str],
-    base: str,
-    band: wv_score.Band,
-) -> str:
+def track_table(cells: Cells, harness: str, arms: list[str]) -> str:
     """One row per track and arm: counts, cost per accepted outcome, verdict.
 
     Returns:
         The Markdown table.
     """
+    costs = cells.costs
     body: list[list[str]] = []
     tracks = sorted({key[2] for key in costs if key[0] == harness})
     for track in tracks:
@@ -113,8 +111,8 @@ def track_table(
                 continue
             cost = costs[harness, arm, track]
             verdict, ratio = "baseline", "1.000"
-            if arm != base and (harness, base, track) in costs:
-                reading = wv_score.read_pair(cost, costs[harness, base, track], band)
+            reading = cells.readings.get((harness, arm, track))
+            if reading is not None:
                 verdict = reading.verdict + (" (flagged)" if reading.flagged else "")
                 ratio = f"{reading.ratio:.3f}" if reading.ratio is not None else "n/a"
             body.append(
@@ -127,7 +125,7 @@ def track_table(
                     ratio,
                     verdict,
                     dollar_cell(cost),
-                    dollar_ratio(cost, costs.get((harness, base, track))),
+                    dollar_ratio(cost, costs.get((harness, BASE, track))),
                     f"{cost.skill_started} of {cost.runs}",
                     str(cost.rework_items),
                     num(cost.seconds),
@@ -150,23 +148,18 @@ def _verdict_cell(arm: str, reading: wv_score.Reading | None) -> str:
     return f"{arm} {reading.verdict} ({ratio}){' ' + reading.note if reading.note else ''}"
 
 
-def verdict_table(
-    costs: dict[wv_score.Key, wv_score.TrackCost],
-    harnesses: dict[str, list[str]],
-    arm: str,
-    base: str,
-    band: wv_score.Band,
-) -> str:
+def verdict_table(cells: Cells, harnesses: dict[str, list[str]], arm: str) -> str:
     """One row per track: the verdict of `arm` against base on each harness.
 
     Returns:
         The Markdown table.
     """
     names = sorted(h for h, arms in harnesses.items() if arm in arms)
-    readings = {h: wv_score.read_tracks(costs, h, arm, base, band) for h in names}
-    tracks = sorted({t for per in readings.values() for t in per})
+    readings = cells.readings
+    tracks = sorted({key[2] for key in readings if key[1] == arm and key[0] in names})
     body = [
-        [track, *[_verdict_cell(arm, readings[h].get(track)) for h in names]] for track in tracks
+        [track, *[_verdict_cell(arm, readings.get((h, arm, track))) for h in names]]
+        for track in tracks
     ]
     return table(["Track", *names], body)
 
@@ -190,75 +183,70 @@ def _aa_reading(track: str, control: Doc) -> list[str]:
     return [f"{ratio:.3f}" if ratio is not None else "no quotient", state]
 
 
-def aa_table(
-    costs: dict[wv_score.Key, wv_score.TrackCost],
-    harness: str,
-    pair: tuple[str, str],
-    band: wv_score.Band,
-    tracks: list[str],
-) -> tuple[str, Doc]:
-    """The A/A control: the verdict rule applied to the second base arm, per registered track.
+def aa_table(cells: Cells, harness: str) -> str:
+    """The A/A control: the verdict rule applied to the second base arm, per registered name.
 
-    `pair` is the (aa, base) arm names. A registered track with no reading shows `not run`.
+    The control comes from the gate module. A registered name with no reading shows `not run`.
 
     Returns:
-        The Markdown table, and the result of `wv_score.aa_control`.
+        The Markdown table.
     """
-    control = wv_score.aa_control(costs, harness, pair, band, tracks)
+    control = cells.aa[harness]
+    registered = sorted(set(control["readings"]) | set(control["missing"]))
     body = [
         [
             track,
             *[
-                cpao_cell(costs[harness, arm, track])
-                if (harness, arm, track) in costs
+                cpao_cell(cells.costs[harness, arm, track])
+                if (harness, arm, track) in cells.costs
                 else "not run"
-                for arm in (pair[1], pair[0])
+                for arm in (BASE, AA)
             ],
             *_aa_reading(track, control),
         ]
-        for track in sorted(set(tracks))
+        for track in registered
     ]
-    header = ["Track", "base", "A/A", "A/A over base", f"Reading (band {band.lo}, {band.hi})"]
-    return table(header, body), control
+    band = cells.band
+    header = ["Track", BASE, "A/A", "A/A over base", f"Reading (band {band.lo}, {band.hi})"]
+    return table(header, body)
 
 
 def _relabel(text: str, label: str) -> str:
     return text.replace("| Track |", f"| {label} |", 1)
 
 
-def split_sections(rows: list[Doc], cfg: Doc, splits: Doc, tasks: Doc) -> list[str]:
+def split_sections(rows: list[Doc], splits: Doc, ev: Evidence) -> list[str]:
     """Build the two registered splits: verdict per task tag, and corrections by type.
 
-    `tasks` is `tasks.json`. The gate line comes whole from
-    `wv_report_gate.release_gate_line`; this function passes it no input but the four above.
+    The values come from `ev`, which the gate module computed. Without tag
+    evidence (the report ran without splits), there are no lines.
 
     Returns:
         The Markdown lines of both sections.
     """
-    band = wv_score.band_of(cfg)
-    harnesses = wv_report_gate.harness_arms(cfg)
-    costs = wv_splits.tag_costs(rows, splits)
+    if ev.tags is None:
+        return []
+    cells, harnesses = ev.tags.cells, ev.harnesses
     label = "Task tag"
     parts = ["## Verdict per task tag", "", *wv_splits.tag_intro(splits), ""]
-    for arm in ("toolkit", "lean"):
+    for arm in COMPARED:
         if any(arm in arms for arms in harnesses.values()):
-            text = _relabel(verdict_table(costs, harnesses, arm, "base", band), label)
+            text = _relabel(verdict_table(cells, harnesses, arm), label)
             parts += [f"### {arm} against base, by task tag", "", text, ""]
-    parts += [wv_report_gate.release_gate_line(rows, cfg, tasks, splits), ""]
+    parts += [ev.tags.gate_line, ""]
     for harness, arms in sorted(harnesses.items()):
-        aa_text, control = aa_table(costs, harness, ("aa", "base"), band, list(wv_splits.TAGS))
-        state = wv_report_notes.aa_heading(control)
+        state = wv_report_notes.aa_heading(cells.aa[harness])
         parts += [
             f"### {harness}: cost per accepted outcome, by task tag",
             "",
-            _relabel(track_table(costs, harness, arms, "base", band), label),
+            _relabel(track_table(cells, harness, arms), label),
             "",
-            *_dollar_block(costs, harness, band),
+            *_dollar_block(cells, harness),
             f"### {harness}: A/A by task tag (not the registered control): {state}",
             "",
             wv_splits.TAG_AA_NOTE,
             "",
-            _relabel(aa_text, label),
+            _relabel(aa_table(cells, harness), label),
             "",
         ]
     body = wv_splits.correction_rows(rows, splits)
@@ -266,60 +254,53 @@ def split_sections(rows: list[Doc], cfg: Doc, splits: Doc, tasks: Doc) -> list[s
     return [*parts, table(wv_splits.CORRECTION_HEADER, body), ""]
 
 
-def _dollar_block(
-    costs: dict[wv_score.Key, wv_score.TrackCost], harness: str, band: wv_score.Band
-) -> list[str]:
+def _dollar_block(cells: Cells, harness: str) -> list[str]:
     """Return the lines on cells where dollars read differently from tokens, with a blank line.
 
     Returns:
         The lines, empty when no cell differs.
     """
-    lines = wv_report_notes.dollar_lines(costs, harness, band)
+    lines = wv_report_notes.dollar_lines(cells, harness)
     return [*lines, ""] if lines else []
 
 
-class Context(NamedTuple):
-    """What the per-harness sections of the report read."""
-
-    rows: list[Doc]
-    cfg: Doc
-    costs: dict[wv_score.Key, wv_score.TrackCost]
-    tracks: list[str]
-    band: wv_score.Band
-
-
-def _harness_parts(ctx: Context, harness: str, arms: list[str]) -> list[str]:
+def _harness_parts(ev: Evidence, cfg: Doc, harness: str, arms: list[str]) -> list[str]:
     """Build the section of one harness: cost per track, A/A control, per-task table.
 
     Returns:
         The Markdown lines.
     """
-    model = ctx.cfg["harnesses"][harness]["model"]
-    aa_text, control = aa_table(ctx.costs, harness, ("aa", "base"), ctx.band, ctx.tracks)
+    model = cfg["harnesses"][harness]["model"]
+    cells = ev.tracks
     return [
         f"## {harness}: model `{model}`", "",
         "### Cost per accepted outcome, by track", "",
-        track_table(ctx.costs, harness, arms, "base", ctx.band), "",
-        *_dollar_block(ctx.costs, harness, ctx.band),
-        f"### A/A control: {wv_report_notes.aa_heading(control)}", "",
-        aa_text, "",
+        track_table(cells, harness, arms), "",
+        *_dollar_block(cells, harness),
+        f"### A/A control: {wv_report_notes.aa_heading(cells.aa[harness])}", "",
+        aa_table(cells, harness), "",
         "### Per-task table", "",
-        task_table(ctx.rows, harness, arms), "",
+        task_table(ev.scored, harness, arms), "",
     ]  # fmt: skip
 
 
-def _validity_parts(rows: list[Doc], cfg: Doc, stamp: Stamp) -> list[str]:
+def _validity_parts(
+    rows: list[Doc],
+    scored: list[Doc],
+    health: dict[tuple[str, str], Health],
+    cfg: Doc,
+    stamp: Stamp,
+) -> list[str]:
     """Build the validity section: the table, then the run-health counts.
 
     Returns:
         The Markdown lines.
     """
     where = wv_report_notes.anchor(cfg, stamp)
-    health = wv_report_gate.run_health(rows, cfg)
     return [
         "## Validity", "",
         f"Counts of attempts and scored runs per harness and arm. {where}", "",
-        validity_table(rows), "",
+        validity_table(rows, scored), "",
         *wv_report_notes.health_lines(health, cfg, stamp), "",
     ]  # fmt: skip
 
@@ -331,8 +312,10 @@ def _withheld(rows: list[Doc], cfg: Doc, tasks: Doc, stamp: Stamp) -> str:
         The Markdown report: header, validity, coverage, and one line that says why.
     """
     state = wv_report_gate.run_state(rows, cfg, tasks)
+    health = wv_report_gate.run_health(rows, cfg)
+    scored = wv_report_gate.scored_rows(rows)
     parts = [f"# {cfg['title']}", "", *wv_report_notes.header_lines(cfg, stamp), ""]
-    parts += _validity_parts(rows, cfg, stamp)
+    parts += _validity_parts(rows, scored, health, cfg, stamp)
     parts += ["## Coverage", "", *wv_report_notes.coverage_lines(state, cfg, stamp), ""]
     parts += [wv_report_notes.NOT_COMPLETE, ""]
     return "\n".join(parts).rstrip() + "\n"
@@ -347,7 +330,8 @@ def render(
     so the report can state coverage and run the A/A control on every track. `cfg` may
     carry a stamp (`wv_report_notes.with_stamp`): the freeze commit and the date that
     every count line carries. With a frozen protocol and a run that is not complete,
-    the report holds no verdict and no cost.
+    the report holds no verdict and no cost. Every value that is a result comes from
+    `wv_report_gate.evidence`.
 
     Returns:
         The Markdown report, ending in one newline.
@@ -355,27 +339,29 @@ def render(
     stamp = wv_report_notes.stamp_of(cfg)
     if wv_report_gate.withhold_verdict(rows, cfg, tasks):
         return _withheld(rows, cfg, tasks, stamp)
-    band = wv_score.band_of(cfg)
-    harnesses = wv_report_gate.harness_arms(cfg)
-    ctx = Context(rows, cfg, wv_score.track_costs(rows), sorted(tasks["tracks"]), band)
-    state = wv_report_gate.run_state(rows, cfg, tasks)
+    ev = wv_report_gate.evidence(rows, cfg, tasks, splits)
     parts = [f"# {cfg['title']}", "", *wv_report_notes.header_lines(cfg, stamp), ""]
-    parts += ["## Coverage", "", *wv_report_notes.coverage_lines(state, cfg, stamp), ""]
+    parts += ["## Coverage", "", *wv_report_notes.coverage_lines(ev.state, cfg, stamp), ""]
     parts += [notes.get("summary", "").strip(), ""]
     parts += ["## Verdict per workflow track", ""]
-    for arm in ("toolkit", "lean"):
-        if any(arm in arms for arms in harnesses.values()):
-            table_text = verdict_table(ctx.costs, harnesses, arm, "base", band)
+    for arm in COMPARED:
+        if any(arm in arms for arms in ev.harnesses.values()):
+            table_text = verdict_table(ev.tracks, ev.harnesses, arm)
             parts += [f"### {arm} against base", "", table_text, ""]
     if splits is not None:
-        parts += split_sections(rows, cfg, splits, tasks)
+        parts += split_sections(rows, splits, ev)
     parts += [notes.get("method", "").strip(), ""]
-    for harness, arms in sorted(harnesses.items()):
-        parts += _harness_parts(ctx, harness, arms)
-    parts += ["## PR babysitting track: routing", "", routing_table(rows, "babysit-pr"), ""]
-    parts += _validity_parts(rows, cfg, stamp)
-    parts += ["## Discarded attempts", "", *wv_report_notes.discard_lines(rows, cfg, stamp), ""]
-    breakdown = parts_table(rows)
+    for harness, arms in sorted(ev.harnesses.items()):
+        parts += _harness_parts(ev, cfg, harness, arms)
+    parts += ["## PR babysitting track: routing", "", routing_table(ev.scored, "babysit-pr"), ""]
+    parts += _validity_parts(rows, ev.scored, ev.health, cfg, stamp)
+    parts += [
+        "## Discarded attempts",
+        "",
+        *wv_report_notes.discard_lines(ev.discards, cfg, stamp),
+        "",
+    ]
+    breakdown = parts_table(ev.scored)
     if breakdown:
         parts += ["## Token breakdown", "", PARTS_NOTE, "", breakdown, ""]
     parts += [notes.get("limits", "").strip(), ""]

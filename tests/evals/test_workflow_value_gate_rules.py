@@ -313,3 +313,57 @@ def test_aa_no_reading_cell_names_the_reason_and_the_floor() -> None:
 def test_aa_inside_cell_stays_short() -> None:
     claude = _render(_complete()).split("## claude: model", 1)[1].split("## codex:")[0]
     verify("| 1.000 | inside |" in claude, claude[:200])
+
+
+# G6: the three unfrozen modules print values. They compute none of them.
+
+UNFROZEN_MODULES = ("wv_report.py", "wv_report_tables.py", "wv_report_notes.py")
+COMPUTING = (
+    "read_pair|read_tracks|aa_control|aa_passes|band_of|track_costs|tag_costs|missing_slots"
+    "|scored_runs|expected_slots|release_gate|discarded"
+)
+
+
+def test_the_unfrozen_modules_call_no_function_that_computes_a_value() -> None:
+    call = re.compile(rf"\b({COMPUTING})\(")
+    for name in UNFROZEN_MODULES:
+        found = call.search((EVAL_DIR / name).read_text(encoding="utf-8"))
+        verify(found is None, f"{name} calls {found and found.group(0)}")
+
+
+def test_the_unfrozen_modules_type_no_arm_name() -> None:
+    literal = re.compile(r"[\"'](base|aa|toolkit|lean)[\"']")
+    for name in UNFROZEN_MODULES:
+        found = literal.search((EVAL_DIR / name).read_text(encoding="utf-8"))
+        verify(found is None, f"{name} holds the literal {found and found.group(0)}")
+
+
+def test_the_boundary_pattern_sees_a_call_and_skips_a_longer_name() -> None:
+    call = re.compile(rf"\b({COMPUTING})\(")
+    verify(call.search("wv_score.scored_runs(rows)") is not None)
+    verify(call.search("wv_report_gate.release_gate_line(rows)") is None)
+    verify(call.search("wv_report_gate.aa_controls(costs)") is None)
+
+
+def test_evidence_without_splits_has_no_tag_part() -> None:
+    rows = _complete()
+    verify(wv_report_gate.evidence(rows, DRAFT, TASKS, None).tags is None)
+    verify(wv_report_gate.evidence(rows, DRAFT, TASKS, SPLITS).tags is not None)
+    plain = wv_report.render(rows, wv_report_notes.with_stamp(DRAFT, STAMP), TASKS, {}, None)
+    verify("## Verdict per task tag" not in plain)
+    verify("Release gate:" not in plain)
+
+
+# G7: the coverage line counts the filled slots that are void at the attempt limit.
+
+
+def test_coverage_counts_a_slot_void_at_the_limit_as_filled_and_not_accepted() -> None:
+    slot = wv_score.expected_slots(DRAFT, TASKS)[0]
+    rows = [r for r in _complete() if _slot(r) != slot]
+    limit = int(DRAFT["max_attempts"])
+    rows += [_run(slot, attempt=n, void="provider error: x") for n in range(1, limit + 1)]
+    state = wv_report_gate.run_state(rows, DRAFT, TASKS)
+    verify_equal((len(state.missing), state.void_filled), (0, 1))
+    start = f"Coverage: {state.expected} of {state.expected} expected slots are filled; "
+    tail = "1 of them are void at the attempt limit and count as not accepted."
+    verify(_line(_render(rows), "Coverage:").startswith(start + tail), _line(_render(rows), "Cov"))

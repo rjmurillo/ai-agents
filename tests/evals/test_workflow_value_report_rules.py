@@ -41,7 +41,7 @@ EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
 # change what they prove.
 CFG: Doc = {
     **json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8")),
-    "band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5},
+    "band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5, "count_alpha": 0.001},
     "status": "draft",
 }
 TASKS: Doc = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
@@ -49,6 +49,7 @@ SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
 BAND = wv_score.band_of(CFG)
 TOKENS = {"base": 1000, "aa": 1000, "toolkit": 500, "lean": 900}
 EXPECTED = len(wv_score.expected_slots(CFG, TASKS))
+TAIL = "are filled; 0 of them are void at the attempt limit and count as not accepted."
 STAMP = wv_report_notes.Stamp(None, "2026-12-15")
 ANCHOR = f"(at {CFG['arm_commit'][:10]}, 2026-12-15)"
 JUDGE_FAULTS = 9
@@ -119,7 +120,7 @@ def test_band_has_the_floor_of_the_protocol_and_is_built_in_one_place() -> None:
 def test_complete_run_states_coverage_and_the_gate_reads() -> None:
     text = _render(_complete())
     verify(
-        f"Coverage: {EXPECTED} of {EXPECTED} expected slots have a scored run." in text,
+        f"Coverage: {EXPECTED} of {EXPECTED} expected slots {TAIL}" in text,
         _line(text, "Coverage"),
     )
     verify("Missing slots" not in text, "a complete run lists no missing slot")
@@ -130,7 +131,7 @@ def test_incomplete_run_lists_the_missing_slot_and_the_gate_has_no_reading() -> 
     rows = _complete()
     gone = rows.pop(0)
     text = _render(rows)
-    verify(f"Coverage: {EXPECTED - 1} of {EXPECTED} expected slots have a scored run." in text)
+    verify(f"Coverage: {EXPECTED - 1} of {EXPECTED} expected slots {TAIL}" in text)
     slot = f"- {gone['harness']} / {gone['arm']} / {gone['fixture']} / {gone['track']} / rep 1"
     verify(slot in text, text[:600])
     verify_equal(_line(text, "Release gate"), "Release gate: no reading: the run is not complete.")
@@ -187,8 +188,9 @@ def test_aa_control_lists_a_track_with_no_a_a_runs_as_not_run() -> None:
 
 def test_aa_table_lists_a_registered_track_with_no_runs_as_not_run() -> None:
     costs = wv_score.track_costs([_run(("claude", "base", "f1", "t1", 1))])
-    text, control = wv_report.aa_table(costs, "claude", ("aa", "base"), BAND, ["t1", "t2"])
-    verify_equal(control["missing"], ["t1", "t2"])
+    cells = wv_report_gate.cells_of(costs, {"claude": ["base", "aa"]}, BAND, ["t1", "t2"])
+    text = wv_report.aa_table(cells, "claude")
+    verify_equal(cells.aa["claude"]["missing"], ["t1", "t2"])
     rows = [[c.strip() for c in line.strip("|").split("|")] for line in text.splitlines()[2:]]
     verify_equal(rows[0], ["t1", "1,000 / 1 = 1,000", "not run", "n/a", "not run"])
     verify_equal(rows[1], ["t2", "not run", "not run", "n/a", "not run"])
@@ -295,7 +297,8 @@ def test_dollar_reading_that_differs_from_tokens_is_named() -> None:
         ("claude", "base", "t2"): cell(5, 1000, 10.0),
         ("claude", "toolkit", "t2"): cell(5, 400, 4.0),
     }
-    lines = wv_report_notes.dollar_lines(costs, "claude", BAND)
+    cells = wv_report_gate.cells_of(costs, {"claude": ["base", "toolkit"]}, BAND, ["t1", "t2"])
+    lines = wv_report_notes.dollar_lines(cells, "claude")
     line = (
         "Dollar reading differs from the token reading on claude / toolkit / t1: "
         "tokens ties (ratio 1.000), dollars wins (ratio 0.400)."
@@ -304,7 +307,7 @@ def test_dollar_reading_that_differs_from_tokens_is_named() -> None:
         lines,
         [line],
     )
-    verify_equal(wv_report_notes.dollar_lines(costs, "codex", BAND), [])
+    verify_equal(wv_report_notes.dollar_lines(cells, "codex"), [])
 
 
 def test_report_prints_the_dollar_line_under_the_track_table() -> None:
@@ -329,7 +332,8 @@ def test_validity_table_skips_the_no_deliverable_judge_fault(
     slot = ("claude", "base", "f1", "t1", 1)
 
     def faults(fault: str) -> str:
-        table = wv_report_tables.validity_table([_run(slot, judge_fault=fault)])
+        rows = [_run(slot, judge_fault=fault)]
+        table = wv_report_tables.validity_table(rows, wv_report_gate.scored_rows(rows))
         cells = [cell.strip() for cell in table.splitlines()[2].strip("|").split("|")]
         return cells[JUDGE_FAULTS]
 

@@ -11,19 +11,17 @@ and writes words. It does not decide a verdict.
 from __future__ import annotations
 
 import datetime as dt
-from collections import Counter
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_score
-from .wv_report_gate import BASE, is_frozen
+from .wv_report_gate import is_frozen
 from .wv_report_tables import table
 
 if TYPE_CHECKING:
-    from .wv_report_gate import Health, RunState
+    from . import wv_score
+    from .wv_report_gate import Cells, Discards, Health, RunState
     from .wv_types import Doc
 
 MISSING_SHOWN = 20
-MICRO = 1_000_000
 SHORT_SHA = 10
 NOT_COMPLETE = "The run is not complete. The stopping rule gives no verdict before completion."
 
@@ -100,14 +98,16 @@ def header_lines(cfg: Doc, stamp: Stamp) -> list[str]:
 
 
 def coverage_lines(state: RunState, cfg: Doc, stamp: Stamp) -> list[str]:
-    """State how many expected slots have a scored run, and list up to 20 that do not.
+    """State how many expected slots are filled and how many are void, and list up to 20 open.
 
     Returns:
         The Markdown lines.
     """
     where = anchor(cfg, stamp)
     have = state.expected - len(state.missing)
-    lines = [f"Coverage: {have} of {state.expected} expected slots have a scored run. {where}"]
+    filled = f"Coverage: {have} of {state.expected} expected slots are filled; "
+    void = f"{state.void_filled} of them are void at the attempt limit and count as not accepted."
+    lines = [f"{filled}{void} {where}"]
     if state.missing:
         shown = state.missing[:MISSING_SHOWN]
         total = len(state.missing)
@@ -151,65 +151,43 @@ def aa_heading(control: Doc) -> str:
     return state + (f"; no reading on {', '.join(unread)}" if unread else "")
 
 
-def _dollars(cost: wv_score.TrackCost) -> wv_score.TrackCost:
-    """Put the dollars of a cell where the scorer reads tokens, in millionths of a dollar.
-
-    Returns:
-        The cell with dollars as its cost.
-    """
-    micro = round(float(cost.dollars or 0.0) * MICRO)
-    return cost._replace(tokens_low=micro, tokens_high=micro, missing_usage=0)
-
-
 def _ratio(reading: wv_score.Reading) -> str:
     return f"ratio {reading.ratio:.3f}" if reading.ratio is not None else "no quotient"
 
 
-def dollar_lines(
-    costs: dict[wv_score.Key, wv_score.TrackCost], harness: str, band: wv_score.Band
-) -> list[str]:
+def dollar_lines(cells: Cells, harness: str) -> list[str]:
     """Name each cell where dollars give another verdict than tokens.
 
-    Both readings come from `wv_score.read_pair`. The verdict stays on tokens.
+    The gate module computed both readings. The verdict stays on tokens.
 
     Returns:
         One line per cell that differs.
     """
-    lines = []
-    priced = {key: cost for key, cost in costs.items() if cost.dollars is not None}
-    for (name, arm, track), cost in sorted(priced.items()):
-        if name != harness or arm == BASE or (name, BASE, track) not in priced:
-            continue
-        base = priced[name, BASE, track]
-        tokens = wv_score.read_pair(cost, base, band)
-        dollars = wv_score.read_pair(_dollars(cost), _dollars(base), band)
-        if tokens.verdict != dollars.verdict:
-            lines.append(
-                f"Dollar reading differs from the token reading on {harness} / {arm} / {track}: "
-                f"tokens {tokens.verdict} ({_ratio(tokens)}), "
-                f"dollars {dollars.verdict} ({_ratio(dollars)})."
-            )
-    return lines
+    return [
+        f"Dollar reading differs from the token reading on {name} / {arm} / {track}: "
+        f"tokens {pair.tokens.verdict} ({_ratio(pair.tokens)}), "
+        f"dollars {pair.dollars.verdict} ({_ratio(pair.dollars)})."
+        for (name, arm, track), pair in sorted(cells.dollars.items())
+        if name == harness
+    ]
 
 
-def discard_lines(rows: list[Doc], cfg: Doc, stamp: Stamp) -> list[str]:
+def discard_lines(discards: Discards, cfg: Doc, stamp: Stamp) -> list[str]:
     """List the discarded attempts: totals, count per void cause, and a table per group.
 
     Returns:
         The Markdown lines.
     """
     where = anchor(cfg, stamp)
-    gone = wv_score.discarded(rows)
+    gone = discards.groups
     total = sum(count for count, _ in gone.values())
     tokens = sum(spent for _, spent in gone.values())
-    lines = [f"Discarded attempts: {total} of {len(rows)} attempts, {tokens:,} tokens. {where}"]
+    lines = [
+        f"Discarded attempts: {total} of {discards.attempts} attempts, {tokens:,} tokens. {where}"
+    ]
     if not gone:
         return lines
-    kept = {id(run) for run in wv_score.scored_runs(rows)}
-    causes = Counter(
-        str(run.get("void") or "not void").split(":", 1)[0] for run in rows if id(run) not in kept
-    )
-    listed = "; ".join(f"{cause} x{count}" for cause, count in sorted(causes.items()))
+    listed = "; ".join(f"{cause} x{count}" for cause, count in sorted(discards.causes.items()))
     body = [
         [harness, arm, track, str(count), f"{spent:,}"]
         for (harness, arm, track), (count, spent) in sorted(gone.items())
