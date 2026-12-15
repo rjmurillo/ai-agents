@@ -182,7 +182,8 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
     two protocols. The lean builder must equal its stored hash too, which
     `problems` checks. Under
     a frozen protocol the runner must also equal the hash stored at the freeze;
-    a frozen protocol with no stored hash is a problem. Each call with no
+    a frozen protocol with no stored hash is a problem. A missing runner or
+    lean builder is a problem line, whatever the status. Each call with no
     problem appends one line to `invocations.jsonl`.
 
     Returns:
@@ -190,6 +191,9 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
     """
     cfg = json.loads(protocol.read_text(encoding="utf-8"))
     found = problems(cfg, repo)
+    gone = [f"{name}: missing" for name in (RUNNER, LEAN_BUILDER) if not (repo / name).is_file()]
+    if gone:
+        return found + [line for line in gone if line not in found]
     now = _identity(protocol, repo)
     frozen = cfg.get("frozen")
     if frozen and frozen.get("runner_sha256") != now["runner_sha256"]:
