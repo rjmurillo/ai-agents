@@ -285,3 +285,17 @@ def test_main_refuses_rows_of_a_task_with_no_tag_unless_splits_are_off(
     verify_equal(wv_report.main([*argv, "--no-splits"]), 0)
     text = (tmp_path / "report.md").read_text(encoding="utf-8")
     verify("## Verdict per task tag" not in text, text)
+
+
+def test_track_table_labels_a_non_base_arm_without_a_base_cell_no_base() -> None:
+    costs = {
+        ("claude", "toolkit", "t1"): wv_score.TrackCost(1, 1, 500, 500, 0, 0.4, 0, 0, 0.0),
+        ("claude", "base", "t2"): wv_score.TrackCost(1, 1, 1000, 1000, 0, 1.0, 0, 0, 0.0),
+    }
+    harnesses = {"claude": ["base", "toolkit"]}
+    cells = wv_report_gate.cells_of(costs, harnesses, wv_score.Band(0.8, 1.25), ["t1", "t2"])
+    lines = wv_report.track_table(cells, "claude", ["base", "toolkit"]).splitlines()[2:]
+    data = [[c.strip() for c in line.strip().strip("|").split("|")] for line in lines]
+    verify_equal([row[:2] for row in data], [["t1", "toolkit"], ["t2", "base"]])
+    verify_equal(data[0][5:7], ["n/a", "no base"])
+    verify_equal(data[1][5:7], ["1.000", "baseline"])

@@ -106,7 +106,7 @@ def track_table(cells: Cells, harness: str, arms: list[str]) -> str:
             if (harness, arm, track) not in costs:
                 continue
             cost = costs[harness, arm, track]
-            verdict, ratio = "baseline", "1.000"
+            verdict, ratio = ("baseline", "1.000") if arm == BASE else ("no base", "n/a")
             reading = cells.readings.get((harness, arm, track))
             if reading is not None:
                 verdict = reading.verdict + (" (flagged)" if reading.flagged else "")
