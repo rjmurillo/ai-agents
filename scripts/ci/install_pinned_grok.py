@@ -35,7 +35,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import BinaryIO, Protocol
+from typing import BinaryIO, Protocol, cast
 from urllib.request import Request, urlopen
 
 EXIT_OK = 0
@@ -122,7 +122,7 @@ def _require_match(value: object, pattern: re.Pattern[str], name: str) -> str:
 def _open_url(url: str, timeout: float) -> _Response:
     """Open ``url`` and return a response. Tests replace this seam."""
     request = Request(url, headers={"User-Agent": USER_AGENT})
-    return urlopen(request, timeout=timeout)  # type: ignore[no-any-return]
+    return cast(_Response, urlopen(request, timeout=timeout))
 
 
 def _stream_to_file(response: _Response, handle: BinaryIO, deadline: float) -> tuple[str, int]:

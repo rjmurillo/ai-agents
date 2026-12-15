@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import urllib.error
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -188,7 +189,7 @@ def test_unusable_dest_exits_2(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     "error",
     [
         urllib.error.URLError("dns failure"),
-        urllib.error.HTTPError(GOOD_URL, 404, "Not Found", {}, None),  # type: ignore[arg-type]
+        urllib.error.HTTPError(GOOD_URL, 404, "Not Found", Message(), None),
         TimeoutError("timed out"),
         ConnectionResetError("reset"),
     ],
