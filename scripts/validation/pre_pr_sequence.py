@@ -32,7 +32,6 @@ from __future__ import annotations
 import os
 import sys
 from dataclasses import dataclass, field
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -186,7 +185,6 @@ from checks_tooling import (
     validate_yaml_style,
 )
 from citation_reverse_pass import validate_citation_reverse_pass
-from pre_pr_jobs import base_ref_worker_state, requested_jobs
 from stale_script_refs import validate_stale_script_refs
 from validate_argument_hint import validate_argument_hint
 from validate_design_review import validate_design_review_frontmatter
@@ -205,7 +203,6 @@ from scripts.validation.evidence import (
     CheckOutcome,
     GateResult,
 )
-from scripts.validation.pre_pr_pool import open_gate_pool
 from scripts.validation.skill_frontmatter import validate_skill_frontmatter
 
 if TYPE_CHECKING:
@@ -898,53 +895,39 @@ def run_all_validations(
 
     ``run_validation`` and ``state`` are owned by ``pre_pr.main()`` and injected
     to avoid importing ``pre_pr`` (which runs as ``__main__``). ``args`` supplies
-    the two CLI flags the sequence reads: ``quick``, and ``jobs`` (absent means
-    1). ``state.hides`` is the other input.
+    the only CLI flag the sequence reads, ``quick``. ``state.hides`` is the other input.
 
-    The order is ``_SEQUENCE``. Read that table, not this loop. With ``jobs``
-    above 1 the gates that will run start in worker processes first
-    (``pre_pr_pool``); this loop still records and prints them in table order.
+    The order is ``_SEQUENCE``. Read that table, not this loop.
     """
     fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
-    registry = (__name__, "_SEQUENCE")
-    worker_state = partial(base_ref_worker_state, repo_root)
-    with open_gate_pool(registry, repo_root, args, requested_jobs(args), worker_state) as pool:
-        started: dict[int, Callable[[], GateResult]] = {}
-        if pool is not None:
-            for index, gate in enumerate(_SEQUENCE):
-                deferred = fast_stage_ran and (gate.already_run_by or gate.ci_owned_by)
-                if deferred or (gate.skip_when_quick and args.quick):
-                    continue
-                started[index] = pool.submit(index, partial(gate.run, repo_root, args))
-
-        for index, gate in enumerate(_SEQUENCE):
-            if fast_stage_ran and gate.already_run_by:
-                detail = (
-                    f"covered by the unconditional pre-push job {gate.already_run_by}, "
-                    "which blocks the push when it fails"
-                )
-                outcome = CheckOutcome.skipped(gate.name, reason=REASON_ALREADY_RUN, detail=detail)
-                if not state.hides(outcome):
-                    print(f"[SKIP] {gate.name} ({detail})")
-                state.record(gate.name, outcome)
-                continue
-
-            if fast_stage_ran and gate.ci_owned_by:
-                detail = (
-                    f"owned by CI job {gate.ci_owned_by}; "
-                    "not re-run in the pre-push hook (owner ruling 2026-11-27)"
-                )
-                outcome = CheckOutcome.skipped(gate.name, reason=REASON_CI_OWNED, detail=detail)
-                # is_quiet leaves REASON_CI_OWNED out, so hides() is False here: this
-                # skip did not prove the check locally and stays visible.
-                if not state.hides(outcome):
-                    print(f"[SKIP] {gate.name} ({detail})")
-                state.record(gate.name, outcome)
-                continue
-
-            run_validation(
-                gate.name,
-                state,
-                started.get(index) or partial(gate.run, repo_root, args),
-                skip=gate.skip_when_quick and args.quick,
+    for gate in _SEQUENCE:
+        if fast_stage_ran and gate.already_run_by:
+            detail = (
+                f"covered by the unconditional pre-push job {gate.already_run_by}, "
+                "which blocks the push when it fails"
             )
+            outcome = CheckOutcome.skipped(gate.name, reason=REASON_ALREADY_RUN, detail=detail)
+            if not state.hides(outcome):
+                print(f"[SKIP] {gate.name} ({detail})")
+            state.record(gate.name, outcome)
+            continue
+
+        if fast_stage_ran and gate.ci_owned_by:
+            detail = (
+                f"owned by CI job {gate.ci_owned_by}; "
+                "not re-run in the pre-push hook (owner ruling 2026-11-27)"
+            )
+            outcome = CheckOutcome.skipped(gate.name, reason=REASON_CI_OWNED, detail=detail)
+            # is_quiet leaves REASON_CI_OWNED out, so hides() is False here: this
+            # skip did not prove the check locally and stays visible.
+            if not state.hides(outcome):
+                print(f"[SKIP] {gate.name} ({detail})")
+            state.record(gate.name, outcome)
+            continue
+
+        run_validation(
+            gate.name,
+            state,
+            lambda g=gate: g.run(repo_root, args),
+            skip=gate.skip_when_quick and args.quick,
+        )

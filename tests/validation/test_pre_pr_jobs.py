@@ -2,14 +2,16 @@
 
 ``test_pre_pr_pool.py`` covers the worker processes, and
 ``test_pre_pr_jobs_flag.py`` covers the CLI flag, the runner's clock, and the
-lefthook job. This file covers the decisions between them: ``pre_pr_jobs``
-(worker count, the base-ref answer every worker adopts) and the sequence loop
-that starts gates.
+lefthook job. This file covers the decisions between them, all in
+``pre_pr_jobs``: the worker count, which gates start, and the base-ref answer
+every worker adopts. ``_drive`` joins ``started_gates`` and ``reading_started``
+to the real sequence loop the way ``pre_pr.main`` does.
 
 Coverage:
 
-- positive: the sequence starts every gate that will run and keeps the table
-  order; the caller resolves the base ref once and a worker adopts the answer.
+- positive: every gate the loop runs was started, and the loop reads each one
+  in table order; the caller resolves the base ref once and a worker adopts
+  the answer.
 - negative: ``--jobs`` without ``SKIP_AUTOFIX=1`` stays serial and says so.
 - edge: no ``jobs`` attribute and ``--jobs 1`` open no pool and print no note; a
   deferred or quick-skipped gate is never started; the state a worker adopts is
@@ -18,12 +20,13 @@ Coverage:
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import importlib
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -46,6 +49,8 @@ class _RecordingPool:
 
     def __init__(self) -> None:
         self.started: list[int] = []
+        self.opened: list[int] = []
+        self.worker_states: list[Any] = []
 
     def submit(self, index: int, _inline: Callable[[], object]) -> Callable[[], object]:
         self.started.append(index)
@@ -55,27 +60,29 @@ class _RecordingPool:
 @pytest.fixture
 def recording_pool(monkeypatch: pytest.MonkeyPatch) -> _RecordingPool:
     pool = _RecordingPool()
-    opened: list[int] = []
-    worker_states: list[object] = []
 
     @contextlib.contextmanager
     def fake_open(
         _registry: object, _root: Path, _args: object, jobs: int, _state: object = None
     ) -> Iterator[_RecordingPool | None]:
-        opened.append(jobs)
-        worker_states.append(_state)
+        pool.opened.append(jobs)
+        pool.worker_states.append(_state)
         yield pool if jobs > 1 else None
 
-    monkeypatch.setattr(pre_pr_sequence, "open_gate_pool", fake_open)
+    monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", fake_open)
     monkeypatch.delenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, raising=False)
-    pool.opened = opened  # type: ignore[attr-defined]
-    pool.worker_states = worker_states  # type: ignore[attr-defined]
     return pool
 
 
-def _drive(**flags: object) -> list[tuple[str, object, bool]]:
-    """Run the real sequence with a runner that records each callback it is given."""
-    seen: list[tuple[str, object, bool]] = []
+_Seen = list[tuple[str, Callable[[], object], bool]]
+
+
+def _drive(**flags: object) -> _Seen:
+    """Run the real sequence, joined to the pool as ``pre_pr.main`` joins it.
+
+    The runner records each callback the loop hands it.
+    """
+    seen: _Seen = []
 
     def fake_run_validation(
         name: str, _state: object, callback: Callable[[], object], skip: bool = False
@@ -83,8 +90,10 @@ def _drive(**flags: object) -> list[tuple[str, object, bool]]:
         seen.append((name, callback, bool(skip)))
         return True
 
-    args = SimpleNamespace(**{"quick": False, **flags})
-    pre_pr_sequence.run_all_validations(REPO_ROOT, args, ValidationState(), fake_run_validation)
+    args = argparse.Namespace(**{"quick": False, **flags})
+    with pre_pr_jobs.started_gates(REPO_ROOT, args) as started:
+        runner = pre_pr_jobs.reading_started(fake_run_validation, started)
+        pre_pr_sequence.run_all_validations(REPO_ROOT, args, ValidationState(), runner)
     return seen
 
 
@@ -137,7 +146,7 @@ class TestSequenceStartsGatesInThePool:
     ) -> None:
         _drive()
 
-        assert recording_pool.opened == [1]  # type: ignore[attr-defined]
+        assert recording_pool.opened == [1]
         assert recording_pool.started == []
 
     @pytest.mark.parametrize("autofix", [None, "0", ""])
@@ -155,7 +164,7 @@ class TestSequenceStartsGatesInThePool:
 
         _drive(jobs=8)
 
-        assert recording_pool.opened == [1]  # type: ignore[attr-defined]
+        assert recording_pool.opened == [1]
         assert recording_pool.started == []
         assert "--jobs needs SKIP_AUTOFIX=1" in capsys.readouterr().err
 
@@ -170,6 +179,44 @@ class TestSequenceStartsGatesInThePool:
         _drive(jobs=1)
 
         assert capsys.readouterr().err == ""
+
+
+class TestReadingStarted:
+    """The wrapped runner hands the loop's gate to the real runner, started or not."""
+
+    @staticmethod
+    def _runner(
+        calls: list[tuple[str, object, object, bool]], verdict: bool
+    ) -> Callable[..., bool]:
+        def run(
+            name: str, state: object, callback: Callable[[], object], skip: bool = False
+        ) -> bool:
+            calls.append((name, state, callback(), skip))
+            return verdict
+
+        return run
+
+    def test_a_started_gate_returns_the_worker_result(self) -> None:
+        calls: list[tuple[str, object, object, bool]] = []
+        run = pre_pr_jobs.reading_started(self._runner(calls, True), {"Gate": lambda: False})
+
+        assert run("Gate", "state", lambda: True) is True
+        assert calls == [("Gate", "state", False, False)]
+
+    def test_a_gate_that_was_not_started_runs_the_callback_the_loop_gave(self) -> None:
+        calls: list[tuple[str, object, object, bool]] = []
+        run = pre_pr_jobs.reading_started(self._runner(calls, True), {"Gate": lambda: False})
+
+        run("Other", "state", lambda: True)
+
+        assert calls == [("Other", "state", True, False)]
+
+    def test_the_skip_flag_and_the_runner_verdict_pass_through(self) -> None:
+        calls: list[tuple[str, object, object, bool]] = []
+        run = pre_pr_jobs.reading_started(self._runner(calls, False), {})
+
+        assert run("Gate", "state", lambda: True, skip=True) is False
+        assert calls == [("Gate", "state", True, True)]
 
 
 # The cache key and the note the fake resolver leaves behind.
@@ -248,6 +295,6 @@ class TestWorkersShareOneBaseRefAnswer:
 
         _drive(jobs=8)
 
-        (worker_state,) = recording_pool.worker_states  # type: ignore[attr-defined]
+        (worker_state,) = recording_pool.worker_states
         assert worker_state.func is pre_pr_jobs.base_ref_worker_state
         assert worker_state.args == (REPO_ROOT,)

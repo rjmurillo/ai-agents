@@ -4,9 +4,10 @@
 
 Coverage:
 
-- positive: ``--jobs 8`` parses; a callback that carries a worker's run time
-  sets the recorded duration; the lefthook pre-push job passes ``--jobs`` above
-  1 and sets the ``SKIP_AUTOFIX=1`` it needs.
+- positive: ``--jobs 8`` parses; ``main`` records the result of a started gate,
+  not a second run of it; a callback that carries a worker's run time sets the
+  recorded duration; the lefthook pre-push job passes ``--jobs`` above 1 and
+  sets the ``SKIP_AUTOFIX=1`` it needs.
 - negative: ``--jobs`` rejects a word with exit 2.
 - edge: ``--jobs`` defaults to 1; a callback with no measured time, and a plain
   function, use the runner's own clock.
@@ -14,7 +15,10 @@ Coverage:
 
 from __future__ import annotations
 
+import argparse
+import contextlib
 import re
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -78,6 +82,54 @@ class TestCli:
 
         assert raised.value.code == 2
         assert "invalid int value" in capsys.readouterr().err
+
+
+class TestMainJoinsThePoolToTheLoop:
+    def test_main_records_the_started_gate_and_not_a_second_run(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        jobs_seen: list[int] = []
+
+        @contextlib.contextmanager
+        def fake_started(
+            _root: Path, args: argparse.Namespace
+        ) -> Iterator[dict[str, Callable[[], bool]]]:
+            jobs_seen.append(args.jobs)
+            yield {"Started Gate": lambda: True}
+
+        def fake_sequence(
+            _root: Path, _args: argparse.Namespace, state: object, run: Callable[..., bool]
+        ) -> None:
+            # The loop's own callback fails, so only the started result can pass.
+            run("Started Gate", state, lambda: False)
+
+        monkeypatch.setattr(pre_pr, "started_gates", fake_started)
+        monkeypatch.setattr(pre_pr, "run_all_validations", fake_sequence)
+        monkeypatch.delenv("PRE_PR_SUMMARY_JSON", raising=False)
+
+        assert pre_pr.main(["--jobs", "8"]) == 0
+        assert jobs_seen == [8]
+        assert "[PASS] Started Gate" in capsys.readouterr().out
+
+    def test_a_gate_that_was_not_started_is_recorded_from_the_loop(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        @contextlib.contextmanager
+        def nothing_started(
+            _root: Path, _args: argparse.Namespace
+        ) -> Iterator[dict[str, Callable[[], bool]]]:
+            yield {}
+
+        def fake_sequence(
+            _root: Path, _args: argparse.Namespace, state: object, run: Callable[..., bool]
+        ) -> None:
+            run("Loop Gate", state, lambda: False)
+
+        monkeypatch.setattr(pre_pr, "started_gates", nothing_started)
+        monkeypatch.setattr(pre_pr, "run_all_validations", fake_sequence)
+        monkeypatch.delenv("PRE_PR_SUMMARY_JSON", raising=False)
+
+        assert pre_pr.main([]) == 1
 
 
 class TestLefthookPassesJobs:

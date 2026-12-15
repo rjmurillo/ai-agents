@@ -36,6 +36,7 @@ Coverage:
 from __future__ import annotations
 
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -73,7 +74,7 @@ def cap_problem(kind: str, count: int, cap: int) -> str | None:
     return None
 
 
-def named_jobs(document: dict[str, object]) -> list[str]:
+def named_jobs(document: Mapping[str, object]) -> list[str]:
     """Return the name of every job in a lefthook config, at every group depth."""
     names: list[str] = []
 
@@ -131,7 +132,7 @@ class TestCapProblem:
 
 class TestNamedJobs:
     def test_jobs_in_nested_groups_are_counted(self) -> None:
-        document = {
+        document: dict[str, object] = {
             "pre-push": {
                 "jobs": [
                     {"name": "top"},
@@ -151,7 +152,7 @@ class TestNamedJobs:
         assert named_jobs(document) == ["top", "inner", "innermost", "other-hook"]
 
     def test_a_group_without_a_name_is_not_a_job(self) -> None:
-        document = {"pre-push": {"jobs": [{"group": {"jobs": []}}]}}
+        document: dict[str, object] = {"pre-push": {"jobs": [{"group": {"jobs": []}}]}}
 
         assert named_jobs(document) == []
 

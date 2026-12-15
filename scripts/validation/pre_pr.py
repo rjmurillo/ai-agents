@@ -161,6 +161,7 @@ from citation_reverse_pass import validate_citation_reverse_pass
 from pre_pr_console import enable_line_buffering
 from pre_pr_headroom import headroom_stage
 from pre_pr_held_output import HeldOutput
+from pre_pr_jobs import reading_started, started_gates
 from pre_pr_reexports import *  # noqa: F403  (identity re-exports, see module docstring)
 from pre_pr_sequence import run_all_validations
 from stale_script_refs import validate_stale_script_refs
@@ -445,7 +446,10 @@ def _main(argv: list[str] | None) -> int:
     # size ceiling (Issue #3073). ``run_validation`` and ``state`` are passed
     # in because the sequence must not import ``pre_pr`` (it runs as
     # ``__main__``); it imports validators from the ``checks_*`` modules.
-    run_all_validations(repo_root, args, state, run_validation)
+    # With ``--jobs`` above 1 the gates start in worker processes first and the
+    # loop reads each result at the gate's place in the order (``pre_pr_jobs``).
+    with started_gates(repo_root, args) as started:
+        run_all_validations(repo_root, args, state, reading_started(run_validation, started))
     total_duration = time.monotonic() - start_time
 
     summary = aggregate("pre_pr", state.outcomes(), _POLICY, total_duration)

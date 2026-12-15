@@ -689,12 +689,6 @@ pre-push:
           # scripts/validation/host_headroom.py for the AI_AGENTS_HEAVY_STAGE_*
           # knobs. The group is parallel and the e2e smokes hold it at 20m, so
           # the pre-push declared total does not move.
-          # `--jobs 8` (W8, 2026-12-15): the gates run in 8 worker processes
-          # and are reported in sequence order; none is dropped, and a gate
-          # whose worker dies runs in the main process
-          # (scripts/validation/pre_pr_pool.py). It needs the SKIP_AUTOFIX=1
-          # below. With the 3 host-wide heavy-stage slots, at most 24 gate
-          # workers run on one host at a time.
           - name: pre-pr-validation
             timeout: 9m
             run: uv run --frozen python scripts/validation/pre_pr.py --compact --jobs 8
@@ -713,6 +707,12 @@ pre-push:
               # a hook run that re-enables the gate keeps its clamp. A test pins
               # the values.
               PRE_PR_OUTER_CAP_SECONDS: "240"
+              # `--jobs 8` in the run line (W8, 2026-12-15): the gates run in 8
+              # worker processes and are reported in sequence order. None is
+              # dropped, and a gate whose worker dies runs in the main process
+              # (scripts/validation/pre_pr_pool.py). It needs the SKIP_AUTOFIX=1
+              # above. With the 3 host-wide heavy-stage slots, at most 24 gate
+              # workers run on one host at a time.
 
           - name: worktree-gc-report
             timeout: 2m
