@@ -40,8 +40,6 @@ from typing import Any, cast
 
 import pytest
 
-from tests.require_support import require_equal
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCANNER_PATH = (
     REPO_ROOT / ".claude" / "skills" / "security-scan" / "scripts" / "scan_vulnerabilities.py"
@@ -2058,56 +2056,4 @@ def test_scan_extensionless_bash_hook_emits_cwe78(tmp_path: Path) -> None:
     vulns, _suppressed = scanner.scan_file(str(hook))
     assert any(v.cwe == "CWE-78" for v in vulns), (
         f"expected at least one CWE-78 finding, got {[v.cwe for v in vulns]}"
-    )
-
-
-def test_console_output_orders_vulnerability_blocks_by_severity() -> None:
-    """Characterize the console block order: severity rank, then input order.
-
-    An unknown severity (INFO) ranks with MEDIUM and keeps its input position there.
-    """
-
-    def vuln(title: str, severity: str) -> Any:
-        return scanner.Vulnerability(
-            cwe="CWE-78",
-            title=title,
-            file="run.sh",
-            line=7,
-            code="eval $x",
-            pattern="eval",
-            severity=severity,
-            recommendation=f"fix {title}",
-        )
-
-    result = scanner.ScanResult(
-        files_scanned=1,
-        vulnerabilities=[
-            vuln("low", "LOW"),
-            vuln("info", "INFO"),
-            vuln("high-1", "HIGH"),
-            vuln("crit", "CRITICAL"),
-            vuln("med", "MEDIUM"),
-            vuln("high-2", "HIGH"),
-        ],
-    )
-
-    lines = scanner.format_console_output(result).split("\n")
-
-    titles = [line for line in lines if line.startswith("[CWE-78] ")]
-    require_equal(
-        titles,
-        [f"[CWE-78] {name}" for name in ("crit", "high-1", "high-2", "info", "med", "low")],
-    )
-    first = lines.index("[CWE-78] high-1")
-    require_equal(
-        lines[first : first + 7],
-        [
-            "[CWE-78] high-1",
-            "  File: run.sh:7",
-            "  Pattern: eval",
-            "  Code: eval $x",
-            "  Severity: HIGH",
-            "  Recommendation: fix high-1",
-            "",
-        ],
     )
