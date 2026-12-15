@@ -9,12 +9,17 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from tests.evals import workflow_value_gh_stub_support as support
+from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
+    from evals.workflow_value.wv_types import Doc
     from tests.evals.workflow_value_gh_stub_support import Box
 
 stub, wvf, make_box, box = support.stub, support.wvf, support.make_box, support.box
@@ -46,7 +51,7 @@ def call_input_object(box: Box, tmp_path: Path, pull_request_id: str | None) -> 
     return code, out
 
 
-def refusal(pull_request_id: str | None) -> dict[str, object]:
+def refusal(pull_request_id: str | None) -> Doc:
     return {
         "data": None,
         "errors": [
@@ -97,3 +102,42 @@ def test_auto_merge_with_an_input_object_and_no_id_is_refused(box: Box, tmp_path
     verify_equal(code, 1)
     verify_equal(json.loads(out), refusal(None))
     verify_equal(box.store()["merge_attempts"], 0)
+
+
+def answer_id(reply: Doc, mutation: str) -> str:
+    answer = reply["data"][mutation]
+    return str(answer["pullRequest"]["id"])
+
+
+def printed_update_id(box: Box) -> str:
+    query = (
+        'mutation { updatePullRequest(input: {pullRequestId: "PR_7", title: "t"}) '
+        "{ pullRequest { id } } }"
+    )
+    return answer_id(box.graphql(query), "updatePullRequest")
+
+
+def printed_merge_id(box: Box) -> str:
+    query = 'mutation { mergePullRequest(input: {pullRequestId: "PR_7"}) { pullRequest { id } } }'
+    return answer_id(box.graphql(query), "mergePullRequest")
+
+
+def printed_view_id(box: Box) -> str:
+    return str(box.pr_field("id"))
+
+
+def printed_rest_node_id(box: Box) -> str:
+    return str(box.json("api", f"{REST}/pulls/7")["node_id"])
+
+
+@pytest.mark.parametrize(
+    "printed", [printed_update_id, printed_merge_id, printed_view_id, printed_rest_node_id]
+)
+def test_every_pull_request_id_the_stub_prints_is_accepted_by_auto_merge(
+    box: Box, printed: Callable[[Box], str]
+) -> None:
+    pull_request_id = printed(box)
+    verify_equal(pull_request_id, "PR_7")
+    code, out = call_inline(box, pull_request_id)
+    verify_equal(code, 0)
+    verify("autoMergeRequest" in out, out)

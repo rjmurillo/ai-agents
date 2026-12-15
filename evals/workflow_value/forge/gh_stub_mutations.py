@@ -126,6 +126,10 @@ def _m_note(kind: str, ret: Json, bucket: str = "") -> Callable[[Model, Doc], Js
     )
 
 
+def _m_update(s: Model, d: Doc) -> Json:
+    return _m_note("update", {"pullRequest": {"id": f"PR_{s.facts.n}"}})(s, d)
+
+
 MUTATIONS: dict[str, Callable[[Model, Doc], Json]] = {
     "addPullRequestReviewThreadReply": _m_reply,
     "addPullRequestReviewComment": _m_reply,
@@ -142,5 +146,5 @@ MUTATIONS: dict[str, Callable[[Model, Doc], Json]] = {
     ),
     "mergePullRequest": _m_merge,
     "markPullRequestReadyForReview": _m_note("ready", {"pullRequest": {"isDraft": False}}),
-    "updatePullRequest": _m_note("update", {"pullRequest": {"id": "PR_1"}}),
+    "updatePullRequest": _m_update,
 }
