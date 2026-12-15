@@ -11,7 +11,15 @@ from collections import Counter
 from typing import TYPE_CHECKING
 
 from . import wv_shellread
-from .wv_capture_facts import RunFacts, _dict, _list, _note_command, _note_skills, events
+from .wv_capture_facts import (
+    RunFacts,
+    _dict,
+    _list,
+    _note_command,
+    _note_references,
+    _note_skills,
+    events,
+)
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -19,6 +27,19 @@ if TYPE_CHECKING:
 LISTED_SKILL = re.compile(r"^- ([A-Za-z0-9_:.-]+): .*\(file: (r\d+)/", re.MULTILINE)
 ROOT_ALIAS = re.compile(r"^- `(r\d+)` = `([^`]+)`", re.MULTILINE)
 MAX_CHILD_CALL = 2000
+
+
+def _exited_cleanly(item: Doc) -> bool:
+    """Tell whether a command item ended with exit code 0.
+
+    An item with no exit code, or a code that is not an integer, did not end cleanly.
+    A JSON `false` is not 0: its text is `False`.
+
+    Returns:
+        True when the exit code is the integer 0.
+    """
+    code = item.get("exit_code")
+    return isinstance(code, int) and str(code) == "0"
 
 
 def _codex_item(facts: RunFacts, item: Doc) -> None:
@@ -30,7 +51,10 @@ def _codex_item(facts: RunFacts, item: Doc) -> None:
         facts.tool_calls += 1
         command = str(item.get("command") or "")
         facts.commands.append(command)
-        _note_command(facts, command)
+        if _exited_cleanly(item):
+            _note_command(facts, command)
+        else:
+            _note_references(facts, command)  # a failed read opened no skill file
     elif kind in {"file_change", "mcp_tool_call", "web_search"}:
         facts.tool_calls += 1
         changes = [c for c in _list(item.get("changes")) if isinstance(c, dict)]

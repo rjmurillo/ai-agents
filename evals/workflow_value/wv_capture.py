@@ -14,7 +14,8 @@ a start, because the lean arm can reach a skill only that way.
 Codex (`codex exec --json`): Codex has no skill tool. Its instructions tell
 the model to open a skill's `SKILL.md` file, so a skill starts when a command
 that prints file content (`cat`, `sed`, `head`, and so on) names
-`skills/<name>/SKILL.md`. A listing or a test of the file does not start it.
+`skills/<name>/SKILL.md` and exits with code 0. A listing or a test of the file,
+or a command that failed, does not start it.
 Codex stdout names no model; the served model comes from the provider log,
 joined by session id in `wv_pipeline.confirm_models`.
 

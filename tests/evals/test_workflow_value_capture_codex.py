@@ -18,6 +18,7 @@ PLAN_READ = {
         "type": "command_execution",
         "command": "/usr/bin/zsh -lc 'cat /h/plugins/cache/ai-agents/project-toolkit/1.0.0/"
         "skills/plan/SKILL.md'",
+        "exit_code": 0,
     },
 }
 DONE = {

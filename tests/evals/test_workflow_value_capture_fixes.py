@@ -31,7 +31,10 @@ def _stream(*events: Json) -> str:
 
 
 def _codex_command(command: str) -> Doc:
-    return {"type": "item.completed", "item": {"type": "command_execution", "command": command}}
+    return {
+        "type": "item.completed",
+        "item": {"type": "command_execution", "command": command, "exit_code": 0},
+    }
 
 
 def _claude_assistant(model: str, *blocks: Doc) -> Doc:
