@@ -12,6 +12,9 @@ rows or produce no scored row. `tests/bash_runner.py` is the shared command
 runner of the repository and other work changes it, so the manifest leaves it
 out; the freeze records its hash, and a run starts only while the file still
 has that hash.
+The lean arm is built by `scripts/build_lean_plugin.py`, which the manifest does
+not cover. The freeze records its hash under `frozen.lean_builder_sha256`, and
+`problems` names a builder that differs from it.
 `protocol.json` cannot hold the hash of its own bytes, so `frozen.protocol`
 holds the hash of its fields without the `frozen` block, and each run folder
 records the file hash it ran under.
@@ -59,6 +62,9 @@ UNFROZEN = (
 # not in the manifest and no test reads it. The freeze records its hash, and a
 # run starts only while the file still has that hash.
 RUNNER = "tests/bash_runner.py"
+# The script that builds the lean arm. The manifest does not cover it, so the freeze
+# records its hash, and `problems` reports a script that differs.
+LEAN_BUILDER = "scripts/build_lean_plugin.py"
 EXPERIMENT = "experiment.json"
 INVOCATIONS = "invocations.jsonl"
 
@@ -133,7 +139,24 @@ def problems(cfg: Doc, repo: Path) -> list[str]:
     ]
     found += [f"{name}: registered and missing" for name in sorted(set(registered) - set(current))]
     found += [f"{name}: not registered" for name in sorted(set(current) - set(registered))]
-    return found
+    return found + _builder_problems(cfg.get("frozen") or {}, repo)
+
+
+def _builder_problems(frozen: Doc, repo: Path) -> list[str]:
+    """Compare the lean builder script under `repo` with the hash stored at the freeze.
+
+    Returns:
+        One line when the script is missing, the frozen block holds no hash, or it differs.
+    """
+    script = repo / LEAN_BUILDER
+    held = frozen.get("lean_builder_sha256")
+    if not script.is_file():
+        return [f"{LEAN_BUILDER}: missing"]
+    if held is None:
+        return [f"{LEAN_BUILDER}: the frozen block holds no lean_builder_sha256"]
+    if held != sha256_file(script):
+        return [f"{LEAN_BUILDER}: changed after the freeze"]
+    return []
 
 
 def _identity(protocol: Path, repo: Path) -> Doc:
@@ -142,6 +165,7 @@ def _identity(protocol: Path, repo: Path) -> Doc:
         "protocol_sha256": sha256_file(protocol),
         "manifest_digest": digest(manifest(repo)),
         "runner_sha256": sha256_file(repo / RUNNER),
+        "lean_builder_sha256": sha256_file(repo / LEAN_BUILDER),
         "arm_commit": cfg.get("arm_commit"),
         "status": cfg.get("status"),
     }
@@ -151,8 +175,10 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
     """Bind the run folder `out` to one protocol and one set of frozen files.
 
     The first call writes `experiment.json`. Each later call compares the
-    protocol hash, the manifest digest, and the hash of the shared command
-    runner with it, so a resumed run cannot mix attempts of two protocols. Under
+    protocol hash, the manifest digest, and the hashes of the shared command
+    runner and the lean builder with it, so a resumed run cannot mix attempts of
+    two protocols. The lean builder must equal its stored hash too, which
+    `problems` checks. Under
     a frozen protocol the runner must also equal the hash stored at the freeze;
     a frozen protocol with no stored hash is a problem. Each call with no
     problem appends one line to `invocations.jsonl`.
@@ -171,7 +197,13 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
         first = json.loads(record.read_text(encoding="utf-8"))
         found += [
             f"{name}: the run folder holds attempts of another value ({first.get(name)})"
-            for name in ("protocol_sha256", "manifest_digest", "runner_sha256", "arm_commit")
+            for name in (
+                "protocol_sha256",
+                "manifest_digest",
+                "runner_sha256",
+                "lean_builder_sha256",
+                "arm_commit",
+            )
             if first.get(name) != now[name]
         ]
     if not found:
@@ -198,6 +230,7 @@ def write(protocol: Path, repo: Path) -> Doc:
         "digest": digest(files),
         "files": files,
         "runner_sha256": sha256_file(repo / RUNNER),
+        "lean_builder_sha256": sha256_file(repo / LEAN_BUILDER),
     }
     atomic_write(protocol, json.dumps(cfg, indent=2) + "\n")
     return dict(cfg)
