@@ -144,3 +144,31 @@ The first command is the gate. The second prints the count of each rule for the 
 Totals on 2026-12-15 at `3fc0a402db`: 117 rules, growth 1058, cut needed 241.
 
 `py:ruff:PLR6201` has growth 24 and 23 findings in the three source directories. The scanner reports one more finding when it reads the whole tree in batches. The gate count decides.
+
+## After the cleanup (2026-12-15, `03a9e53b29` against `2638cc2d8e`)
+
+The source cleanup changed 28 of the 33 scripts and kept behavior. On 2026-12-15 at `03a9e53b29` the gate reports 17 rules above the base, with a total growth of 80 findings (before the cleanup: 117 rules and 1058 findings, at `3fc0a402db` on 2026-12-15). The gate, its rule list, and its scope did not change.
+
+Each rule below had two attempts. The second attempt stopped when the fix changed behavior, or when the fix raised the count of another rule. The count columns are whole-tree counts from the gate. "Cut needed" is the number of findings that one copy of the source must lose.
+
+| Rule | Base | Head | Growth | Cut needed | Why the rule stopped |
+|---|---:|---:|---:|---:|---|
+| `py:scb:dataclass-count-explosion` | 1995 | 2012 | 17 | 3 | The rule counts each `@dataclass`. The three skills hold 17, and no two have the same fields. A removal needs a type change that alters equality, iteration, or `asdict` output. |
+| `py:ruff:PTH118` | 519 | 527 | 8 | 2 | Each `os.path.join` result is a path string that goes to output or to a caller. `Path` gives a different string for a root such as `./x` and for a Windows root that git prints with forward slashes. |
+| `py:ruff:INP001` | 2187 | 2194 | 7 | 2 | The seven files are import-only modules. The fix is an `__init__.py`: a new pack file (the pack holds 399 of 399 files) that also changes how the scripts directory imports. |
+| `py:ruff:RUF100` | 1567 | 1574 | 7 | 2 | The `# noqa: E402` comments are needed by the repository ruff configuration, because each import follows the `sys.path` setup. The gate runs ruff without `E402`, so it counts them as unused. |
+| `py:scb:defensive-isinstance-return` | 1314 | 1321 | 7 | 2 | The checks read untrusted JSON from `gh`, `az`, and SARIF files. The positive form in `_read_one_sarif` raised `py:scb:redundant-return-none` from 8 to 9. |
+| `py:scb:defensive-validator-returnmix` | 1144 | 1150 | 6 | 1 | Same functions as the row above. A split of `ado_pr` raised this rule from 5 to 6 in the ship scripts. |
+| `py:scb:multi-none-or-chain` | 390 | 396 | 6 | 1 | The positive form in `ship_preflight.py` raised `py:scb:chained-none-check` from 0 to 1. Two findings are in `validate_review_marker.py`, a byte mirror of `scripts/validation/validate_review_marker.py`. |
+| `py:ruff:S404` | 2275 | 2280 | 5 | 1 | Ten modules import `subprocess` to run `git`, `gh`, and `az`. No module can use a helper of a module it already imports with the same arguments, encoding, and error handling. |
+| `py:scb:repeated-if-return-error` | 123 | 127 | 4 | 1 | Each pair of adjacent checks returns a different message and remediation text. An `if`/`elif` form adds a `RET505` finding. |
+| `py:scb:empty-exception-subclass` | 824 | 827 | 3 | 1 | `GitError`, `GitEnumerationError`, and `UsageError` are caught by type. A removal changes which errors a handler catches. |
+| `py:scb:defensive-function-isinstance-heavy` | 438 | 440 | 2 | 1 | A split of `ado_pr` raised `py:scb:object-type-annotation` from 9 to 10. |
+| `py:scb:isinstance-bool-exclusion` | 876 | 878 | 2 | 1 | The exact identity form (`is True or is False`) raised `py:scb:is-true-false-strict` from 5 to 7. |
+| `py:scb:verbose-none-default` | 433 | 435 | 2 | 1 | The conditional expression in `_ship_signals.py` raised `py:scb:ternary-none-comparison` from 0 to 1. The other finding is in the mirror `validate_review_marker.py`. |
+| `py:ruff:PLR6301` | 24179 | 24180 | 1 | 1 | `ResultParser.error` overrides `argparse.ArgumentParser.error` and needs no `self`. `typing.override` needs Python 3.12; ruff checks these scripts against a Python 3.10 floor. |
+| `py:ruff:PTH120` | 1238 | 1239 | 1 | 1 | The truth value of `os.path.dirname(argv[0])` in `_ship_windows.py` decides if a Windows program name has a directory part (a CWE-427 guard). The `PureWindowsPath` form gives another result for `.`. |
+| `py:ruff:UP017` | 414 | 415 | 1 | 1 | `datetime.now(timezone.utc)` in `_ship_common.py`. `datetime.UTC` needs Python 3.11, which removes Python 3.10 for the ship scripts. This needs an owner decision on the Python floor. |
+| `py:scb:type-equality` | 170 | 171 | 1 | 1 | `type(pid) is int and pid > 1` in `_ship_signals.py` refuses a `bool` and an `int` subclass before a kill. `isinstance` changes that result. |
+
+Totals on 2026-12-15 at `03a9e53b29`: 17 rules, growth 80, cut needed 23.
