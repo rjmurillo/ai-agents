@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_arms, wv_fixture, wv_probes, wv_run
+from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
@@ -13,7 +14,7 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from evals.workflow_value.wv_types import Doc
+    from evals.workflow_value.wv_types import Doc, Json
 
 CFG: Doc = {
     "timeout_s": 600,
@@ -96,3 +97,47 @@ def test_stored_rows_reads_the_row_of_a_rerun_folder_once_per_label(tmp_path: Pa
     verify_equal(sorted(rows), ["chain-ship-base-r1", "chain-ship-lean-r1"])
     verify_equal(rows["chain-ship-base-r1"]["tokens"], 5)
     verify_equal(wv_probes.stored_rows(tmp_path / "none"), {})
+
+
+def _row_file(folder: Path, label: str) -> None:
+    folder.mkdir(parents=True)
+    (folder / "row.json").write_text(json.dumps({"label": label}), encoding="utf-8")
+
+
+def test_stored_rows_skips_a_damaged_row_file_and_returns_the_others(tmp_path: Path) -> None:
+    _row_file(tmp_path / "good", "good")
+    (tmp_path / "cut").mkdir()
+    (tmp_path / "cut" / "row.json").write_text('{"label": "cu', encoding="utf-8")
+    (tmp_path / "nolabel").mkdir()
+    (tmp_path / "nolabel" / "row.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "list").mkdir()
+    (tmp_path / "list" / "row.json").write_text("[1]", encoding="utf-8")
+    verify_equal(wv_probes.stored_rows(tmp_path), {"good": {"label": "good"}})
+
+
+def test_main_does_not_run_again_a_label_whose_row_is_in_a_numbered_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    protocol = tmp_path / "protocol.json"
+    cfg = {**CFG, "arm_commit": "c0"}
+    protocol.write_text(json.dumps(cfg), encoding="utf-8")
+    label = "overhead-claude-base-r1"
+    out = tmp_path / "out"
+    (out / label).mkdir(parents=True)
+    _row_file(out / f"{label}-2", label)
+    ran: list[str] = []
+
+    def probe_safe(job: wv_probes.Probe, *_rest: Json) -> Doc:
+        ran.append(job.label)
+        return {"label": job.label}
+
+    monkeypatch.setattr(wv_arms, "check_hidden", lambda _paths: None)
+    monkeypatch.setattr(wv_arms, "provider", lambda: None)
+    monkeypatch.setattr(wv_arms, "build_assets", lambda *_a, **_k: None)
+    monkeypatch.setattr(wv_probes, "probe_safe", probe_safe)
+    args = ["overhead", "--protocol", str(protocol), "--out", str(out), "--cache", str(tmp_path)]
+    verify_equal(wv_probes.main([*args, "--reps", "1"]), 0)
+    verify_equal(ran, [])
+    lines = (out / "overhead.jsonl").read_text(encoding="utf-8").splitlines()
+    verify_equal([json.loads(line)["label"] for line in lines], [label])
+    verify(len(lines) == 1)

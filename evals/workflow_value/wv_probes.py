@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import wv_arms, wv_assets, wv_capture, wv_fixture, wv_run
+from .forge.gh_stub_store import atomic_write
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
@@ -126,8 +127,14 @@ def stored_rows(out: Path) -> dict[str, Doc]:
     Returns:
         The row per label.
     """
-    rows = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out.glob("*/row.json"))]
-    return {str(row["label"]): row for row in rows}
+    found: dict[str, Doc] = {}
+    for path in sorted(out.glob("*/row.json")):
+        try:
+            row = json.loads(path.read_text(encoding="utf-8"))
+            found[str(row["label"])] = row
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # a damaged row file counts as absent, so its probe runs again
+    return found
 
 
 def probe_safe(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
@@ -196,7 +203,7 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
         "agent_calls": facts.agent_calls,
         "asserts": asserts,
     }
-    (folder / "row.json").write_text(json.dumps(row, indent=1), encoding="utf-8")
+    atomic_write(folder / "row.json", json.dumps(row, indent=1))
     return row
 
 
