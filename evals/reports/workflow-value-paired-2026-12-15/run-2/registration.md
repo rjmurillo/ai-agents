@@ -58,7 +58,7 @@ Each change below is one that a task or a check could observe. The exposure colu
 |---|---|---|
 | The store of the `gh` stand-in uses a kernel lock, and a call fails after the store stays locked for 10 seconds. Before, a call ran without the lock after 10 seconds, and a lock file that a killed call left made each later call wait 10 seconds. | 0 of 257 `gh` calls that took 9.5 seconds or more held a write; 0 of 2104 Codex `gh` commands ended by a signal | none |
 | `enablePullRequestAutoMerge` checks the pull request id, also in the `input: $input` form, and each mutation prints the id that this check accepts. | 0 GraphQL mutations in 9492 recorded calls | none |
-| A Codex skill read counts only when its command has exit code 0. | 0 of 248 read commands failed | none |
+| A Codex skill read in the parent thread counts only when its command has exit code 0. A read in a child thread counts from the call text, as in run 1, because a rollout file holds no exit code. | 0 of 248 read commands failed | none |
 | The source scan takes its ignore rules from the root `.gitignore` of the base commit only. A `.gitignore` that a run writes hides nothing. | 0 of 1769 sandboxes read differently | none |
 | The runner exits with code 2 for an empty plan. | does not apply to a full run | none |
 | The freeze also holds the hash of the lean builder and compares the stored digest. | does not apply | none |

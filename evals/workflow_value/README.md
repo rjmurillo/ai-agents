@@ -16,7 +16,7 @@ A task is one fixture on one track. `tasks.json` holds the tracks and names the 
 | `plan-feature` | Write an implementation plan for a feature request | `PLAN.md` |
 | `triage-pr-comments` | Classify each review comment and change no code | `TRIAGE.md` |
 
-A fixture is a small Python package with a pull request, three seeded defects, five review comments, and one feature request. `AUTHORING.md` gives the fixture rules. `wv_fixture_pack.py validate` proves each fixture: the good tree passes its checks and its hidden tests, and each seeded defect fails the hidden test that targets it.
+A fixture is a small Python package with a pull request, three seeded defects, five review comments, and one feature request. `AUTHORING.md` gives the fixture rules. `wv_fixture_pack.py validate` proves each fixture: the good tree passes its checks and its hidden tests, defect `d1` makes a visible test fail, and each of the defects `d2` and `d3` fails the hidden test that targets it.
 
 The pilot fixture is never scored. It exists to exercise the harness and to set the A/A band before the freeze.
 
