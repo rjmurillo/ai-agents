@@ -6,7 +6,7 @@ Date: 2026-12-15. This file lands in the freeze commit of run 2, before the firs
 
 Run 1 ran under freeze commit `110cf2e1442da6c69c6cb5c1ce0d2dc7758b9a13` (2026-12-15). The review of the harness code then found structure defects in frozen files. The owner ruled (decision D4, 2026-12-15) that the code gets the fixes, a new freeze, and a new run. A frozen file may not change after its freeze, so the fixes need run 2.
 
-Run 1 stays in `../run-1/` as a prior run under the earlier freeze, with its numbers unchanged. Run 2 is the run of record. No table pools the two runs.
+The earlier run stays in `../run-1/` as a prior run under the earlier freeze, with its numbers unchanged. Run 2 is the run of record. No table pools the two runs.
 
 ## What did not change
 
