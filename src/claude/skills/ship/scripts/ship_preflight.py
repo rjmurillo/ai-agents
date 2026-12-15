@@ -95,7 +95,11 @@ def draft_exempt(ctx: Context, draft: bool) -> bool:
 
 
 def _signal_name(number: int) -> str:
-    """Return the name of signal ``number``, or ``unknown`` when this platform has none."""
+    """Name signal ``number``.
+
+    Returns:
+        The signal name, or ``unknown`` when this platform has none.
+    """
     try:
         return signal.Signals(number).name
     except ValueError:

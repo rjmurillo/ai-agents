@@ -95,7 +95,7 @@ Each failure has a pytest regression test with mock I/O and no model call.
 the real marker validator as a child process against real marker commits.
 `tests/skills/github/test_run_completion_gate_failclosed_replay.py` runs the
 real completion gate with a stubbed verifier and a stubbed session. Both files
-pass at the branch head (21 tests, 2026-12-15).
+pass at the branch head (22 tests, 2026-12-15).
 
 The same failures also ran as real processes in local clones with a stubbed
 forge. The command for every ship row below is:
@@ -116,7 +116,7 @@ python3 -I .claude/lib/ptk_run.py skills/ship/scripts/ship_preflight.py --output
 | Skipped required step: axis | marker omits an axis that `--require-axis` names | `CHECK: reviewed=FAIL` with `required axis not declared by the marker`, then `STOP: check-failed reviewed` | 1 | blocked |
 | Skipped required step: review | a code commit lands after the marker | `CHECK: reviewed=FAIL` with `HEAD (...) changes files`, then `STOP: check-failed reviewed` | 1 | blocked |
 | Skipped required step: publish | `ship_pr.py publish` with no review | `STOP: head-not-reviewed` | 1 | blocked |
-| Unavailable CodeQL result | required contexts `Validate PR` and `CodeQL`; the rollup has no `CodeQL` entry | `CHECK: pipeline=FAIL` with `missing=CodeQL`, then `STOP: check-failed pipeline` | 1 | blocked |
+| Unavailable CodeQL result | required contexts `Validate PR` and `CodeQL`; the rollup has no `CodeQL` entry | `CHECK: pipeline=FAIL` with `missing=CodeQL`, then `STOP: check-failed pipeline`. The same result holds when the checks helper exits 0 with that rollup. | 1 | blocked |
 
 Three failures share the terminal line `STOP: check-failed reviewed`. Only
 the `CHECK: reviewed=FAIL` detail on the line before it tells them apart.
@@ -194,10 +194,10 @@ Both are in `check_reviewed` in `ship_preflight.py`. The fix is `ba403212e8`
 | F2 | A validator that a signal killed printed `STOP: validator-config validator exit -9`, exit 2. It read as a configuration error. | `STOP: validator-config validator killed by signal 9 (SIGKILL); no review verdict`, exit 3 |
 
 Proof: with `ship_preflight.py` restored to its `e5aa2497f9` (2026-12-14)
-content, the replay file gives 5 failed and 8 passed. One failure is F1: exit 0
+content, the replay file gives 5 failed and 9 passed. One failure is F1: exit 0
 where 2 is expected. Four are F2: exit 2 where 3 is expected, for the real
 `SIGKILL` child and for three signal numbers. With the fix, the same file gives
-13 passed. The real-process replay of the killed child gave exit 2
+14 passed. The real-process replay of the killed child gave exit 2
 on the old tree and exit 3 on the fixed tree.
 
 ## Residuals, by design, not changed

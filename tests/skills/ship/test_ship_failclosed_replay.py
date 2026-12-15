@@ -5,11 +5,11 @@ to its terminal line. The review-marker validator is the real script. It runs
 as a child process against a real marker commit in a ``tmp_path`` git repo.
 ``gh`` and the checks helper stay the fakes from ``conftest.py``, so no test
 reaches a host. The CodeQL replay builds its rollup with the real
-``build_output`` and ``_exit_code`` of ``get_pr_checks.py``.
+``build_output`` of ``get_pr_checks.py``.
 
 ``REPLAYS`` holds the result a user reads for each failure. Each replay test
-asserts its observed result against its row, and
-``test_every_replay_result_is_distinct`` asserts no two rows read the same.
+compares its observed result with its row, and
+``test_every_replay_result_is_distinct`` checks that no two rows read the same.
 """
 
 from __future__ import annotations
@@ -17,20 +17,20 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 from typing import NamedTuple
 
 import pytest
 
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 from tests.skills.claude_skills_import import import_skill_script
 from tests.skills.ship.conftest import git
 from tests.skills.ship.ship_helpers import TITLE, invoke, values
 
 GITHUB = "https://github.com/rjmurillo/ai-agents.git"
 REVIEW = Path(__file__).resolve().parents[3] / "src" / "claude" / "skills" / "review"
-LOW_RISK_AXES = ("spec-compliance", "analyst", "correctness")
+PASSING = {"spec-compliance": "PASS", "analyst": "PASS", "correctness": "PASS"}
 PREFLIGHT = ("--check", "tree", "--check", "reviewed", "--check", "pipeline")
 
 
@@ -62,7 +62,11 @@ REPLAYS = {
 
 @pytest.fixture
 def real_validator(fakes) -> Path:
-    """Put the real marker validator, and the axis names it reads, in the fake skill tree."""
+    """Put the real marker validator, and the axis names it reads, in the fake skill tree.
+
+    Returns:
+        The path of the validator copy that the ship driver starts.
+    """
     target = fakes.skills / "review"
     validator = target / "scripts" / "validate_review_marker.py"
     shutil.copyfile(REVIEW / "scripts" / "validate_review_marker.py", validator)
@@ -71,8 +75,12 @@ def real_validator(fakes) -> Path:
 
 
 @pytest.fixture
-def repo(make_repo, fakes, real_validator) -> Path:
-    """A GitHub owner checkout with one low-risk docs commit and no open PR."""
+def repo(make_repo, fakes) -> Path:
+    """A GitHub owner checkout with one low-risk docs commit and no open PR.
+
+    Returns:
+        The root of the checkout.
+    """
     root = make_repo(GITHUB)
     fakes.no_pr_github()
     (root / "notes.md").write_text("A low-risk docs change.\n", encoding="utf-8")
@@ -81,165 +89,157 @@ def repo(make_repo, fakes, real_validator) -> Path:
     return root
 
 
-def write_marker(
-    root: Path,
-    validator: Path,
-    axes: tuple[str, ...] = LOW_RISK_AXES,
-    *,
-    rows: dict[str, str] | None = None,
-    report: bool = True,
-) -> None:
+def write_marker(root: Path, rows: dict[str, str] = PASSING, *, report: bool = True) -> None:
     """Write the marker commit as the review skill's marker-and-no-task.md write steps say."""
+    marker = import_skill_script(
+        "src/claude/skills/review/scripts/validate_review_marker.py", "w7_replay_marker"
+    )
     tip = git(root, "rev-parse", "HEAD")
-    verdicts = rows if rows is not None else dict.fromkeys(axes, "PASS")
     block = [
         "--- review report ---",
         f"Reviewed-SHA: {tip}",
-        *(f"{axis}: {verdict}" for axis, verdict in verdicts.items()),
+        *(f"{axis}: {verdict}" for axis, verdict in rows.items()),
         "--- end review report ---",
     ]
-    scratch = root.parent / "marker"
-    scratch.mkdir(exist_ok=True)
-    report_file = scratch / "report.txt"
-    report_file.write_text("\n".join(block) + "\n", encoding="utf-8")
-    digest = subprocess.run(
-        [sys.executable, "-I", str(validator), "--digest", str(report_file)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=True,
-    ).stdout.strip()
+    lines, _failure = marker.extract_report("\n".join(block) + "\n")
     message = ["review: /review PASS marker", ""]
     if report:
         message += [*block, ""]
-    message.append(f"Reviewed-By: /review@{','.join(axes)} on {tip}")
+    message.append(f"Reviewed-By: /review@{','.join(rows)} on {tip}")
     if report:
-        message.append(f"Review-Artifact: {digest}")
+        message.append(f"Review-Artifact: sha256:{marker.report_digest(lines)}")
+    scratch = root.parent / "marker"
+    scratch.mkdir(exist_ok=True)
     message_file = scratch / "marker-message.txt"
     message_file.write_text("\n".join(message) + "\n", encoding="utf-8")
     git(root, "commit", "-q", "--allow-empty", "-F", str(message_file))
 
 
 def seen(code: int, lines: list[str], replay: Replay) -> Replay:
-    """Return the run as a ``Replay``: equal to ``replay`` only when all three parts match."""
+    """Give the run as a ``Replay``.
+
+    Returns:
+        A row equal to ``replay`` only when the exit code, the terminal line, and the detail match.
+    """
     terminal = lines[-1][: len(replay.terminal)]
     detail = replay.detail if any(replay.detail in line for line in lines) else ""
     return Replay(code, terminal, detail)
 
 
-def test_valid_low_risk_change_completes(repo, real_validator, scripts, capsys):
+@pytest.mark.usefixtures("real_validator")
+def test_valid_low_risk_change_completes(repo, scripts, capsys):
     """The control: a reviewed docs change clears preflight, so good work is not blocked."""
-    write_marker(repo, real_validator)
+    write_marker(repo)
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    assert seen(code, lines, REPLAYS["success"]) == REPLAYS["success"], lines
-    assert values(lines, "CHECK") == [
-        "tree=clean",
-        "reviewed=PASS axes=spec-compliance,analyst,correctness",
-        "pipeline=DEFERRED no open PR yet",
-    ]
+    verify_equal(seen(code, lines, REPLAYS["success"]), REPLAYS["success"])
+    verify_equal(
+        values(lines, "CHECK"),
+        [
+            "tree=clean",
+            "reviewed=PASS axes=spec-compliance,analyst,correctness",
+            "pipeline=DEFERRED no open PR yet",
+        ],
+    )
 
 
-def test_missing_review_report_is_blocked(repo, real_validator, scripts, capsys):
+@pytest.mark.usefixtures("real_validator")
+def test_missing_review_report_is_blocked(repo, scripts, capsys):
     """A bare Reviewed-By trailer with no report block never reads as reviewed."""
-    write_marker(repo, real_validator, report=False)
+    write_marker(repo, report=False)
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    assert (
-        seen(code, lines, REPLAYS["missing-review-report"]) == REPLAYS["missing-review-report"]
-    ), lines
-    assert values(lines, "CHECK")[1].startswith("reviewed=FAIL ")
+    row = REPLAYS["missing-review-report"]
+    verify_equal(seen(code, lines, row), row)
+    verify(values(lines, "CHECK")[1].startswith("reviewed=FAIL "), str(lines))
 
 
 @pytest.mark.skipif(os.name == "nt", reason="SIGKILL is POSIX only")
 def test_killed_validator_child_is_blocked_and_named(repo, real_validator, scripts, capsys):
     """A validator the kernel kills returns no verdict, and the STOP line says it was killed."""
-    write_marker(repo, real_validator)
+    write_marker(repo)
     real_validator.write_text(
         "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n", encoding="utf-8"
     )
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    assert seen(code, lines, REPLAYS["killed-child"]) == REPLAYS["killed-child"], lines
-    assert not any(line.startswith("CHECK: reviewed=") for line in lines)
+    verify_equal(seen(code, lines, REPLAYS["killed-child"]), REPLAYS["killed-child"])
+    verify_equal([line for line in lines if line.startswith("CHECK: reviewed=")], [])
 
 
+@pytest.mark.usefixtures("repo")
 @pytest.mark.parametrize(("rc", "name"), [(-9, "SIGKILL"), (-15, "SIGTERM"), (-250, "unknown")])
-def test_validator_killed_by_a_signal_stops_exit_3(repo, scripts, monkeypatch, rc, name):
+def test_validator_killed_by_a_signal_stops_exit_3(scripts, monkeypatch, rc, name):
     """A killed validator returns no verdict: an external STOP that names the signal."""
     preflight = scripts[2]
     ctx = preflight.detect_mod.detect(base=None)
     done = scripts[0].Completed(rc, "", "")
     monkeypatch.setattr(preflight.common, "run", lambda *_args, **_kwargs: done)
-    outcome = preflight.check_reviewed(ctx, False, [])
-    assert isinstance(outcome, preflight.Halt)
-    assert (outcome.reason, outcome.code) == ("validator-config", 3)
-    assert outcome.detail == f"validator killed by signal {-rc} ({name}); no review verdict"
+    outcome = preflight.check_reviewed(ctx, draft=False, require_axes=[])
+    verify_equal(type(outcome), preflight.Halt)
+    verify_equal((outcome.reason, outcome.code), ("validator-config", 3))
+    verify_equal(outcome.detail, f"validator killed by signal {-rc} ({name}); no review verdict")
 
 
-def test_unknown_axis_verdict_is_blocked(repo, real_validator, scripts, capsys):
+@pytest.mark.usefixtures("real_validator")
+def test_unknown_axis_verdict_is_blocked(repo, scripts, capsys):
     """A report row that says UNKNOWN cannot back a marker."""
-    axes = (*LOW_RISK_AXES, "qa")
-    write_marker(
-        repo, real_validator, axes, rows={**dict.fromkeys(LOW_RISK_AXES, "PASS"), "qa": "UNKNOWN"}
-    )
+    write_marker(repo, {**PASSING, "qa": "UNKNOWN"})
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    assert seen(code, lines, REPLAYS["unknown-verdict"]) == REPLAYS["unknown-verdict"], lines
+    verify_equal(seen(code, lines, REPLAYS["unknown-verdict"]), REPLAYS["unknown-verdict"])
 
 
 def test_validator_pass_that_names_no_axes_is_blocked(repo, real_validator, scripts, capsys):
     """Exit 0 with no axis list leaves review coverage unknown, so it is not a PASS."""
-    write_marker(repo, real_validator)
+    write_marker(repo)
     real_validator.write_text('print("[PASS] ok")\n', encoding="utf-8")
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    assert seen(code, lines, REPLAYS["unknown-coverage"]) == REPLAYS["unknown-coverage"], lines
-    assert not any("reviewed=PASS" in line for line in lines)
+    verify_equal(seen(code, lines, REPLAYS["unknown-coverage"]), REPLAYS["unknown-coverage"])
+    verify_equal([line for line in lines if "reviewed=PASS" in line], [])
 
 
-def test_skipped_required_axis_is_blocked(repo, real_validator, scripts, capsys):
+@pytest.mark.usefixtures("real_validator")
+def test_skipped_required_axis_is_blocked(repo, scripts, capsys):
     """A marker that omits an axis the caller requires is not verified."""
-    write_marker(repo, real_validator)
+    write_marker(repo)
     code, lines = invoke(scripts[2], [*PREFLIGHT, "--require-axis", "security"], capsys)
-    assert (
-        seen(code, lines, REPLAYS["skipped-required-step"]) == REPLAYS["skipped-required-step"]
-    ), lines
-    assert "security (declared: spec-compliance, analyst, correctness)" in "\n".join(lines)
+    row = REPLAYS["skipped-required-step"]
+    verify_equal(seen(code, lines, row), row)
+    verify("security (declared: spec-compliance, analyst, correctness)" in "\n".join(lines))
 
 
-def test_axis_no_policy_requires_stays_out_of_the_pass(repo, real_validator, scripts, capsys):
+@pytest.mark.usefixtures("real_validator")
+def test_axis_no_policy_requires_stays_out_of_the_pass(repo, scripts, capsys):
     """With no --require-axis, a subset marker passes, and the PASS names only what it declares.
 
     The review skill is risk-selected, so the ship driver requires no axis by
     default (the ship skill's review-marker-resolution.md). The CHECK line is
     the coverage claim: an axis it does not name was not verified.
     """
-    write_marker(repo, real_validator, ("qa",))
+    write_marker(repo, {"qa": "PASS"})
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    assert code == 0
-    assert values(lines, "CHECK")[1] == "reviewed=PASS axes=qa"
+    verify_equal(code, 0)
+    verify_equal(values(lines, "CHECK")[1], "reviewed=PASS axes=qa")
 
 
+@pytest.mark.usefixtures("real_validator")
 def test_publish_without_review_is_refused(repo, body_file, scripts, capsys):
     """Skipping the review step, then calling publish, pushes nothing."""
     body = body_file(repo)
     code, lines = invoke(
         scripts[3], ["publish", "--title", TITLE, "--body-file", str(body)], capsys
     )
-    assert seen(code, lines, REPLAYS["skipped-review"]) == REPLAYS["skipped-review"], lines
-    remote = subprocess.run(
-        ["git", f"--git-dir={repo.parent / 'remote.git'}", "branch", "--list", "feat/*"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=True,
-    )
-    assert remote.stdout.strip() == ""
+    verify_equal(seen(code, lines, REPLAYS["skipped-review"]), REPLAYS["skipped-review"])
+    pushed = git(repo, f"--git-dir={repo.parent / 'remote.git'}", "branch", "--list", "feat/*")
+    verify_equal(pushed, "")
 
 
-def test_unavailable_codeql_result_is_blocked_and_named(
-    repo, real_validator, fakes, scripts, capsys
-):
-    """A required CodeQL context that never reported fails the pipeline check by name."""
-    write_marker(repo, real_validator)
+@pytest.mark.usefixtures("real_validator")
+@pytest.mark.parametrize("helper_exit", [1, 0], ids=["helper-exit-1", "helper-exit-0"])
+def test_unavailable_codeql_result_is_blocked_and_named(repo, fakes, scripts, capsys, helper_exit):
+    """A required CodeQL context that never reported fails the pipeline check by name.
+
+    The checks helper exits 1 for this rollup. The second case gives the driver
+    the same rollup with exit 0: the rollup alone still blocks.
+    """
+    write_marker(repo)
     head = git(repo, "rev-parse", "HEAD")
     pr = {
         "number": 9,
@@ -281,10 +281,7 @@ def test_unavailable_codeql_result_is_blocked_and_named(
         required_only=True,
         ruleset_contexts=["Validate PR", "CodeQL"],
     )
-    assert data["MissingRequiredChecks"] == ["CodeQL"]
-    assert data["RequiredState"] == "FAILURE"
-    helper_exit = checks._exit_code(data, False, False)
-    assert helper_exit == 1
+    verify_equal((data["MissingRequiredChecks"], data["RequiredState"]), (["CodeQL"], "FAILURE"))
     fakes.rule(
         "get_pr_checks",
         [],
@@ -292,19 +289,20 @@ def test_unavailable_codeql_result_is_blocked_and_named(
     )
 
     code, lines = invoke(scripts[2], ["--check", "pipeline", "--pr", "9"], capsys)
-    assert seen(code, lines, REPLAYS["unavailable-codeql"]) == REPLAYS["unavailable-codeql"], lines
-    assert values(lines, "CHECK")[0].startswith("pipeline=FAIL pr=9 required=FAILURE")
+    row = REPLAYS["unavailable-codeql"]
+    verify_equal(seen(code, lines, row), row)
+    verify(values(lines, "CHECK")[0].startswith("pipeline=FAIL pr=9 required=FAILURE"), str(lines))
 
 
 def test_every_replay_result_is_distinct():
     """No two replays read the same, and only the control succeeds."""
-    assert len(set(REPLAYS.values())) == len(REPLAYS)
+    verify_equal(len(set(REPLAYS.values())), len(REPLAYS))
     signatures = [(row.terminal, row.detail) for row in REPLAYS.values()]
-    assert len(set(signatures)) == len(signatures)
+    verify_equal(len(set(signatures)), len(signatures))
     for name, row in REPLAYS.items():
         others = [other.detail for key, other in REPLAYS.items() if key != name]
-        assert not any(row.detail in other or other in row.detail for other in others), name
-    assert [name for name, row in REPLAYS.items() if row.code == 0] == ["success"]
-    assert [name for name, row in REPLAYS.items() if row.terminal.startswith("NEXT: ")] == [
-        "success"
-    ]
+        verify(not any(row.detail in other or other in row.detail for other in others), name)
+    verify_equal([name for name, row in REPLAYS.items() if row.code == 0], ["success"])
+    verify_equal(
+        [name for name, row in REPLAYS.items() if row.terminal.startswith("NEXT: ")], ["success"]
+    )
