@@ -64,6 +64,19 @@ def _write_chunk(handle: BinaryIO, chunk: bytes, temp_path: Path) -> None:
         _fail(net.EXIT_CONFIG, f"cannot write {temp_path}: {exc}")
 
 
+def _declared_length(response: net.Response) -> int | None:
+    # A missing or non-numeric Content-Length means no completeness check.
+    value = response.getheader("Content-Length")
+    return int(value) if value is not None and value.strip().isdecimal() else None
+
+
+def _require_complete(declared: int | None, total: int) -> None:
+    # http.client returns b"" when the peer closes early, so an empty read proves nothing.
+    if declared is not None and total < declared:
+        message = f"body ended after {total} of {declared} bytes (Content-Length)"
+        raise net.TransientError(message)
+
+
 def _stream_to_file(
     response: net.Response, handle: BinaryIO, temp_path: Path, deadline: float
 ) -> tuple[str, int]:
@@ -72,13 +85,16 @@ def _stream_to_file(
     Returns:
         The SHA-256 hex digest and the byte count. A passed deadline or size cap
         exits with ``net.EXIT_EXTERNAL``. A failed write exits with ``net.EXIT_CONFIG``.
+        A body shorter than its ``Content-Length`` raises ``net.TransientError``.
     """
     digest = hashlib.sha256()
+    declared = _declared_length(response)
     total = 0
     while True:
         net.check_deadline(deadline)
         chunk = response.read(net.CHUNK_BYTES)
         if not chunk:
+            _require_complete(declared, total)
             return digest.hexdigest(), total
         total += len(chunk)
         if total > net.MAX_BYTES:
@@ -117,6 +133,7 @@ def download_file(url: str, temp_path: Path) -> tuple[str, int]:
         ``net.EXIT_EXTERNAL``.
     """
     deadline = net.monotonic() + net.DEADLINE_SECONDS
+    print(f"downloading {net.display_url(url)}", file=sys.stderr)
     reason = ""
     for attempt in range(1, net.MAX_ATTEMPTS + 1):
         net.check_deadline(deadline)

@@ -163,3 +163,46 @@ def test_class_9_permissions_other_than_contents_read(
 def test_class_9_leg_with_contents_read_permissions_has_no_credential_violation() -> None:
     """Positive: the fixture leg is credential-free."""
     expect_equal(leg_credential_violations("smoke-codex", leg()), [])
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "${{ github['token'] }}",
+        '${{ github["token"] }}',
+        "${{ github[ 'token' ] }}",
+        '${{ github ["token"] }}',
+        "${{ toJSON(github) }}",
+        "${{ tojson( github ) }}",
+        "${{ TOJSON(GITHUB) }}",
+    ],
+)
+def test_class_9_github_token_expression_forms(
+    repo: Path, capsys: pytest.CaptureFixture[str], expression: str
+) -> None:
+    """Negative: every ${{ }} form that reads the github token is a violation."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"env": {"TOKEN": expression}})
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-codex' uses github.token in an expression", failures(repo, capsys))
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "${{ github.sha }}",
+        "${{ github['sha'] }}",
+        "${{ toJSON(matrix) }}",
+        "${{ github.event_name }}",
+    ],
+)
+def test_class_9_other_github_context_reads_are_allowed(repo: Path, expression: str) -> None:
+    """Edge: a github context read that is not the token is not a credential read."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"env": {"VALUE": expression}})
+
+    mutate(repo, change)
+    expect_exit(repo, EXIT_OK)

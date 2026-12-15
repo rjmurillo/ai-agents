@@ -82,6 +82,10 @@ def test_union_has_no_duplicates() -> None:
         "scripts/ci/pinned_grok_download.py",
         "scripts/ci/pinned_grok_http.py",
         "scripts/cli_exec.py",
+        "tests/require_support.py",
+        "tests/step_mutants.py",
+        "tests/conftest.py",
+        "tests/e2e/conftest.py",
     ],
 )
 def test_smoke_paths_trigger_a_run(changed: str) -> None:

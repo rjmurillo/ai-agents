@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
 import pytest
 import yaml
 
-_T = TypeVar("_T")
+from tests.lib.expectations import expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -34,6 +34,7 @@ __all__ = [
     "README",
     "REPO_ROOT",
     "TABLE",
+    "TRUSTED_IF",
     "YamlValue",
     "expect_equal",
     "expect_exit",
@@ -57,6 +58,8 @@ __all__ = [
 EXIT_OK = 0
 EXIT_VIOLATION = 1
 EXIT_CONFIG = 2
+
+TRUSTED_IF = "needs.changes.outputs.run == 'true' && needs.authorize.outputs.trusted == 'true'"
 
 README = "README.md"
 GUIDE = "docs/training/install-on-every-host.md"
@@ -94,7 +97,13 @@ def leg(extra_step: dict[str, YamlValue] | None = None) -> dict[str, YamlValue]:
     ]
     if extra_step:
         steps.append(extra_step)
-    return {"runs-on": "ubuntu-latest", "permissions": {"contents": "read"}, "steps": steps}
+    return {
+        "runs-on": "ubuntu-latest",
+        "needs": ["changes", "authorize"],
+        "if": TRUSTED_IF,
+        "permissions": {"contents": "read"},
+        "steps": steps,
+    }
 
 
 def workflow() -> dict[str, YamlValue]:
@@ -141,11 +150,6 @@ def make_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     write(tmp_path, README, "# Readme\n\n" + TABLE)
     write(tmp_path, GUIDE, "# Guide\n\n" + TABLE)
     return tmp_path
-
-
-def expect_equal(actual: _T, expected: _T) -> None:
-    if actual != expected:
-        pytest.fail(f"expected {expected!r}, got {actual!r}")
 
 
 def expect_true(message: str, *, condition: bool) -> None:

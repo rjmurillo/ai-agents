@@ -6,6 +6,7 @@ leaves the machine.
 
 from __future__ import annotations
 
+import http.client
 import math
 from http import HTTPStatus
 
@@ -21,6 +22,7 @@ from tests.install_pinned_grok_fakes import (
     install_fake_time,
 )
 from tests.install_pinned_grok_http_fakes import (
+    FakeConnection,
     FakeHttpResponse,
     expect_closed,
     script_connections,
@@ -189,3 +191,40 @@ def test_open_url_keeps_the_hop_timeout_at_the_floor_when_little_time_is_left(
             installer.net.MIN_SOCKET_TIMEOUT_SECONDS,
             "hop timeout",
         )
+
+
+class _FailingConnection(FakeConnection):
+    """A connection whose ``request`` or ``getresponse`` raises ``OSError``."""
+
+    def __init__(self, host: str, port: int | None, timeout: float, *, fail_in: str) -> None:
+        super().__init__(host, port, timeout, FakeHttpResponse(HTTPStatus.OK))
+        self._fail_in = fail_in
+
+    def request(self, method: str, target: str, headers: dict[str, str]) -> None:
+        if self._fail_in == "request":
+            message = "request failed"
+            raise OSError(message)
+        super().request(method, target, headers)
+
+    def getresponse(self) -> FakeHttpResponse:
+        if self._fail_in == "getresponse":
+            message = "getresponse failed"
+            raise OSError(message)
+        return super().getresponse()
+
+
+@pytest.mark.parametrize("fail_in", ["request", "getresponse"])
+def test_open_url_closes_the_connection_when_the_send_fails(
+    monkeypatch: pytest.MonkeyPatch, fail_in: str
+) -> None:
+    made: list[_FailingConnection] = []
+
+    def factory(host: str, port: int | None = None, *, timeout: float) -> _FailingConnection:
+        made.append(_FailingConnection(host, port, timeout, fail_in=fail_in))
+        return made[-1]
+
+    monkeypatch.setattr(http.client, "HTTPSConnection", factory)
+    with pytest.raises(OSError, match=f"{fail_in} failed"):
+        installer.net.open_url(GOOD_URL, HOP_TIMEOUT, NO_DEADLINE)
+    expect_equal(len(made), 1, "connections opened")
+    expect_closed(made[0], f"connection closed after {fail_in} raised")

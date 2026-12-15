@@ -12,6 +12,7 @@ import pytest
 
 from scripts.ci import install_pinned_grok as installer
 from tests.install_pinned_grok_fakes import (
+    GOOD_URL,
     PAYLOAD,
     FakeResponse,
     FakeTime,
@@ -201,3 +202,64 @@ def test_each_attempt_starts_from_byte_zero(
     expect_equal(code, installer.EXIT_OK, "exit code")
     expect_equal((dest / "grok").read_bytes(), PAYLOAD, "installed bytes")
     expect_equal(len(fake_time.waits), 1, "waits")
+
+
+def _short_body() -> FakeResponse:
+    return FakeResponse(PAYLOAD[:-10], content_length=str(len(PAYLOAD)))
+
+
+def test_body_shorter_than_content_length_is_retried_then_installs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_time: FakeTime
+) -> None:
+    seam = Seam([_short_body(), FakeResponse(PAYLOAD, content_length=str(len(PAYLOAD)))])
+    dest = tmp_path / "bin"
+    code = run_main(monkeypatch, seam, write_pin(tmp_path), dest)
+    expect_equal(code, installer.EXIT_OK, "exit code")
+    expect_equal((dest / "grok").read_bytes(), PAYLOAD, "installed bytes")
+    expect_equal(len(seam.calls), 2, "attempts")
+    expect_equal(len(fake_time.waits), 1, "waits")
+
+
+def test_short_body_on_every_attempt_exits_3_not_the_hash_code(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_time: FakeTime,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    seam = Seam([_short_body(), _short_body(), _short_body()])
+    dest = tmp_path / "bin"
+    code = run_main(monkeypatch, seam, write_pin(tmp_path), dest)
+    expect_equal(code, installer.EXIT_EXTERNAL, "exit code")
+    expect_equal(len(seam.calls), installer.net.MAX_ATTEMPTS, "attempts")
+    expect_equal(len(fake_time.waits), installer.net.MAX_ATTEMPTS - 1, "waits")
+    expect_equal(leftovers(dest), [], "files left in dest")
+    expect_in(f"of {len(PAYLOAD)} bytes (Content-Length)", capsys.readouterr().err, "reason")
+
+
+@pytest.mark.parametrize("header", [None, "", "abc", "-5", "1.5"])
+def test_missing_or_non_numeric_content_length_skips_the_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_time: FakeTime, header: str | None
+) -> None:
+    seam = Seam([FakeResponse(PAYLOAD, content_length=header)])
+    code = run_main(monkeypatch, seam, write_pin(tmp_path), tmp_path / "bin")
+    expect_equal(code, installer.EXIT_OK, "exit code")
+    expect_equal(len(seam.calls), 1, "attempts")
+    expect_equal(fake_time.waits, [], "waits")
+
+
+def test_exact_content_length_installs_on_the_first_attempt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_time: FakeTime
+) -> None:
+    seam = Seam([FakeResponse(PAYLOAD, content_length=f" {len(PAYLOAD)} ")])
+    code = run_main(monkeypatch, seam, write_pin(tmp_path), tmp_path / "bin")
+    expect_equal(code, installer.EXIT_OK, "exit code")
+    expect_equal(fake_time.waits, [], "waits")
+
+
+def test_download_prints_one_start_line_without_the_query(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(installer.net, "open_url", Seam([FakeResponse(PAYLOAD)]))
+    installer.fetch.download_file(f"{GOOD_URL}?sig=secret", tmp_path / "temp")
+    lines = [line for line in capsys.readouterr().err.splitlines() if "downloading" in line]
+    expect_equal(lines, [f"downloading {GOOD_URL}"], "start lines")

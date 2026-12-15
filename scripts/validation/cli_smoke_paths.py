@@ -86,9 +86,9 @@ PLUGIN_E2E_GLOBS: tuple[str, ...] = (
     "uv.lock",
 )
 
-# Paths that only a CI leg covers: the Hermes packs, the Grok Build installer and marketplace
-# file, the Claude discovery test with its helper, and scripts/cli_exec.py, which finds a pinned
-# CLI. lefthook runs no smoke for them, so they stay out of the two tuples lefthook.yml copies.
+# Paths that only a CI leg covers: the Hermes packs, the Grok Build installer and marketplace file,
+# the Claude discovery test, scripts/cli_exec.py, and helpers and conftests the leg tests load.
+# lefthook runs no smoke for them, so they stay out of the two tuples lefthook.yml copies.
 CI_LEG_GLOBS: tuple[str, ...] = (
     "src/hermes/**",
     "templates/platforms/hermes.yaml",
@@ -104,6 +104,10 @@ CI_LEG_GLOBS: tuple[str, ...] = (
     "scripts/ci/pinned_grok_download.py",
     "scripts/ci/pinned_grok_http.py",
     "scripts/cli_exec.py",
+    "tests/require_support.py",
+    "tests/step_mutants.py",
+    "tests/conftest.py",
+    "tests/e2e/conftest.py",
 )
 
 # Union in first-seen order: a change to any smoke path runs the whole matrix.
