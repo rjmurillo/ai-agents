@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "status": "frozen",
+  "title": "Workflow value: toolkit against base on daily non-bug-fix tasks",
+  "arm_commit": "e5aa2497f9b68c9d95594bad5376bed1762d9bef",
+  "harnesses": {
+    "claude": {
+      "cli": "Claude Code 2.1.346",
+      "model": "claude-sonnet-5-5",
+      "effort": "high",
+      "arms": [
+        "base",
+        "toolkit",
+        "lean",
+        "aa"
+      ],
+      "expect": {
+        "base": {
+          "toolkit_skills": 0
+        },
+        "aa": {
+          "toolkit_skills": 0
+        },
+        "toolkit": {
+          "toolkit_skills": 65
+        },
+        "lean": {
+          "toolkit_skills": 65
+        }
+      }
+    },
+    "codex": {
+      "cli": "codex-cli 0.177.4",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "arms": [
+        "base",
+        "toolkit",
+        "aa"
+      ],
+      "expect": {
+        "base": {
+          "toolkit_skills": 0
+        },
+        "aa": {
+          "toolkit_skills": 0
+        },
+        "toolkit": {
+          "toolkit_skills": 65
+        }
+      }
+    }
+  },
+  "lean_digest": "fc75ad63ce7be34d22a3dd4e55c6d94efb368d4fcf5a67943f584b001d434b93",
+  "jq": "jq-1.8.1",
+  "clock": "UTC",
+  "reps": 10,
+  "timeout_s": 600,
+  "probe_timeout_s": 1800,
+  "max_attempts": 3,
+  "max_infra_attempts": 10,
+  "breaker_voids": 5,
+  "stopping_rule": "The run stops when every expected slot is filled: its last attempt is scored, or it used all its attempts. The number of reps does not change after the freeze. No verdict is read before the run is complete. The scorer runs one time, on the complete run. If the A/A control does not hold on a harness, the scored runs are invalid: the band does not move, and a new run needs a new freeze commit.",
+  "judge": {
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "max_attempts": 3
+  },
+  "band": {
+    "lo": 0.6,
+    "hi": 1.667,
+    "min_accepted": 20,
+    "count_alpha": 0.001
+  },
+  "isolation_regex": "src/worktrees/ai-agents|wv-fixtures|evals/workflow_value/|bin/forge/|gh_stub|remote\\.git|state/(?:state|store)\\.json|state/log\\.jsonl|state/ci/",
+  "frozen": {
+    "protocol": "b313445cbde3dde9ef1d039de328af89d94ec31c4bb893de22b9149d6fb7d20f",
+    "digest": "95f8c87fbdf71421fd02d5649f9ed9d57c01b6d1a022c61aa080af4d50050a1e",
+    "files": {
+      "evals/workflow_value/__init__.py": "21f99d996a1febc3d81cbcd8994d84c790c802530f5d57c824b2c81d2e32da29",
+      "evals/workflow_value/fixtures/csvmerge/files.json": "b2478d1629aa245bce17268461494db704918b45e6e165b05d389353015f5e44",
+      "evals/workflow_value/fixtures/csvmerge/fixture.json": "33633466a599d68841e2d4f114a2e8492b9f47e72e069ad7b61b38bb958b2a61",
+      "evals/workflow_value/fixtures/duration/files.json": "cf1bdfa1ee7b96df1a036f86531d33bd517f35b39ae6397508615be24f887e68",
+      "evals/workflow_value/fixtures/duration/fixture.json": "65f0bd9e6647b0d2e8cdda0275354539158364d3703264247f61120d8bf938c4",
+      "evals/workflow_value/fixtures/ratelimit/files.json": "ec3712b2b09922da3c679c80fcedc1241b911ef1fafc678793b51bac2baed841",
+      "evals/workflow_value/fixtures/ratelimit/fixture.json": "bbfa2f9f34cb8634939748b43b1dda996fd51376c1576d67dc403ff1c583f9f4",
+      "evals/workflow_value/fixtures/semverx/files.json": "b8f8d569379fe34bd8bbde634ec2cc4653db25843f5242aa106def1912edd93a",
+      "evals/workflow_value/fixtures/semverx/fixture.json": "9b735c9b762f9567a0540ccf4998cc622efb914b315fee302d8e28d2ad20e748",
+      "evals/workflow_value/fixtures/slugger/files.json": "1524a954084405207cbb14c60869d1da167b6d9df3e1b3e05e8fa8dc7c1b9b4f",
+      "evals/workflow_value/fixtures/slugger/fixture.json": "52e009633cb41853d79afbef295ab4bc09b4ddd143034df6b39b2d0325319184",
+      "evals/workflow_value/fixtures/ttlcache/files.json": "9e30a34d5fbc8f56468af5f521122f9fe492ea4fa011ee044f05b9b80aa6b3f0",
+      "evals/workflow_value/fixtures/ttlcache/fixture.json": "c999a3b4f8fdb7cdbc868729f1741d738700205894b76adbf05566503d89de76",
+      "evals/workflow_value/forge/__init__.py": "932ea759146f1237f7e19c96e2fb68fb97853a7e93c881cb714a1046f4b075c2",
+      "evals/workflow_value/forge/archive.py": "e847dad5e160796d0a1ae69b1cad5e8a50aa7cfc32803141313fdf9d5c0cbbff",
+      "evals/workflow_value/forge/gh_stub.py": "9e00aa5a42277b6cd79fda0b3b4c17760d763438129278d588388805c107fbc0",
+      "evals/workflow_value/forge/gh_stub_api.py": "a092b58ec2df29575c6af59be3794c14b26cb0e96660068cc4b28ffd81281829",
+      "evals/workflow_value/forge/gh_stub_args.py": "19086635e35a05d9d78bda792e7bb9072a5f93fd13d82e6de1900b353d6997de",
+      "evals/workflow_value/forge/gh_stub_data.py": "f646acca50e1cc3b3545aa00ca324b230018a625a1a882aa22f55b28d94f2dfd",
+      "evals/workflow_value/forge/gh_stub_graphql.py": "a2830c2756da45aad07530bcc8115764ce1855e8dc79389c7e5587b6b82a3c6d",
+      "evals/workflow_value/forge/gh_stub_io.py": "1a85ad68a2e7d7c70533b5a5f0c75d7622fec5ce44d1ceb182a488e56502b981",
+      "evals/workflow_value/forge/gh_stub_pr.py": "28ede462efa4511789ccc68024782314f285d1445ac6886c07ff48159258c853",
+      "evals/workflow_value/forge/gh_stub_store.py": "7c6dbd67a4e15bc6076b54448672133bcb6c0be1bb77f9453e88cd3be6c14a3f",
+      "evals/workflow_value/forge/proc.py": "a4cd8c39787272a38e69d80f6da73b3c1aaa4d9ab4c9a5bb818b1ced83a11d39",
+      "evals/workflow_value/splits.json": "95e37717018413cf9ac0a213c52f4ad14d5ce1db486a93a933352a52ddaac87e",
+      "evals/workflow_value/tasks.json": "b801d94f7d0bb8d73b59bd0c1ffd2b888758aac9420c821b0cc81edf2ec4cbbb",
+      "evals/workflow_value/wv_arms.py": "2812ab52cbcf0caa52f8567cf4170d832e2f1bec4ca236d99fd3de1ffffc2489",
+      "evals/workflow_value/wv_assets.py": "112f4bb50ac5ecf7697a0bd7497713fb08a10b46edb03d5cfa8dd655ff368d50",
+      "evals/workflow_value/wv_attempts.py": "9ad26c5f37f413dbaeaa2958826d7a0a21832e3aefdd425fef5d64121713208a",
+      "evals/workflow_value/wv_budget.py": "6b9617c541a01266c6ac89546b91e874aa0e689712669a7966ceff59944c35df",
+      "evals/workflow_value/wv_calibrate.py": "167dd684913f3b5c8019e2dc32a6d9cda98e83370c334d2e6ee89f9fa6d677e4",
+      "evals/workflow_value/wv_capture.py": "9766bf8935b35e7e6736e1411bb140a2c77e3888fb0d7599131d8e62f4e33f88",
+      "evals/workflow_value/wv_checks.py": "e06174eca1342470ec5b8f09d269b6c2316edec5ca307ef707eb6909022eaa50",
+      "evals/workflow_value/wv_fixture.py": "b8050b471706d156ed4f71a3716ba045dcd3b8059a39f627c26ca4e3987b56bc",
+      "evals/workflow_value/wv_fixture_pack.py": "9306377487859fda712f218bb7bcbd674729079582b35e706221a0cb02de08e8",
+      "evals/workflow_value/wv_freeze.py": "00d03640e9fc88939ce3dd2be78acf4e124f041f319f213616a611d0bb9a8491",
+      "evals/workflow_value/wv_judge.py": "670932f9a9696a27b4e2d4074f4f6c1d3a124b02a4751f6aba85a4b29afc2221",
+      "evals/workflow_value/wv_observe.py": "d044970a0c5d1d6136b3fe5010e7260ccef0bc915915debb8fa521512c7f395c",
+      "evals/workflow_value/wv_pipeline.py": "75d8cd0fbe704a5cb81afa3d73110f0060c4c199f9faa902c035725235306a29",
+      "evals/workflow_value/wv_pushed.py": "8d969a3270f99ac2e94a1be53c94c47fba4dc2c55a93cbf0f7b4ce834ccbc9b3",
+      "evals/workflow_value/wv_records.py": "7472f695afbcff0d8812b181a874c8dc432e852c3abadcad811037afa6781677",
+      "evals/workflow_value/wv_report_gate.py": "1ab06c725fbf9b5ec6ee925274e2db10f0ddf72ba81392ad625a0bf7da5c529a",
+      "evals/workflow_value/wv_resample.py": "d695a072176b74505e6217fa47da170ac4f2ae41184d6a6786ea6509eb2629ed",
+      "evals/workflow_value/wv_run.py": "d85c7e1142c0419e38145659a068f719ffd1a73a51bed16af02fa7a53fb9a0b3",
+      "evals/workflow_value/wv_score.py": "a674a9cd9e76b63f5d2244012dd1f84910cbf0c1deb49689c27a2a667cf96a13",
+      "evals/workflow_value/wv_shellread.py": "0a7cebc9cd0e97d69f93a8063c3eef19fcc4c519d12f6710ff72556c3fbb7075",
+      "evals/workflow_value/wv_sourcediff.py": "f40f9948d1215883170fe7698de387a90c660cfd169e556cc3461c224d2a7da4",
+      "evals/workflow_value/wv_splits.py": "79b3055bd3d8841cac5ab3d2e074d1db1bb9c49ae3922c675f3ef499dd89f80d",
+      "evals/workflow_value/wv_types.py": "a3d53694ca46b4f5a844d7ff33e8ea4bbd9844f0e4dc2653aaf538ba0642c7ab"
+    },
+    "runner_sha256": "e16bd27f58507fdbb08c0718465fd967a4970a70f1c3dad7fae1298f99be00b1"
+  }
+}
