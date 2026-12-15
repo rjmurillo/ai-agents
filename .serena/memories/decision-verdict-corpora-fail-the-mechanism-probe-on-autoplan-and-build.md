@@ -55,8 +55,12 @@ for `build`.
 - An earlier `autoplan` attempt at `sel_ratio` 0.4 (10 gated sel cases, target
   `claude-sonnet-5-5`) gave a noise floor of 0.117, above the 0.1 limit in
   `scripts/validation/skill_rewrite_receipt.py` (`FLOOR_MAX`). It cost $22.25.
-- Total spend for the three attempts: $145.41 (2026-12-15), read from the three
-  per-checkout ledgers.
+- Total spend for the three attempts: $145.41 (2026-12-15). The figure is the
+  sum of the `settle` rows in three scratch ledgers, one per eval checkout.
+  Those ledgers are not committed. Per pass, `autoplan` cost $19.55 (baseline),
+  $19.44 (second sample), $18.47 (probe), and $0.39 (oracle and known-bad).
+  `build` cost $22.26, $24.64, $18.11, and $0.30. Each committed receipt holds
+  the baseline figure in `cost_usd`.
 - Each of the 12 deferred skills needs bytes removed before it can carry the
   2,891-byte preamble. Measured with the include alone at `origin/main`
   `4577734a95` (2026-12-15):
@@ -83,6 +87,5 @@ branches `feat/adr130-autoplan-edit` (commit `7d872450e9`, 2026-12-14) and
 `feat/adr130-build-edit` (commit `85a87c4614`, 2026-12-14). The `ship` skill
 cleared the same finding with a corpus redesign that the owner approved first
 (D15 Option A in the ship record). That decision is open for these skills.
-Two checks cost nothing and come before the first paid pass on a verdict
-corpus: read the ship record, and multiply the price of one whole-corpus pass
-by four.
+One whole-corpus pass cost $18 to $25 here, so one gated change on these
+corpora costs about four times that.
