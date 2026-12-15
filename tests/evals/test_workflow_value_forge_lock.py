@@ -22,11 +22,16 @@ def test_lock_owner_removes_its_lock_file(tmp_path: Path) -> None:
     verify(not lock.exists(), "the owner removes the lock file")
 
 
-def test_lock_owner_removes_its_lock_file_when_the_block_fails(tmp_path: Path) -> None:
-    path, lock = tmp_path / "store.json", tmp_path / "store.json.lock"
-    with pytest.raises(RuntimeError), gh_stub_store.locked(path):
+def fail_inside_lock(path: Path) -> None:
+    with gh_stub_store.locked(path):
         msg = "boom"
         raise RuntimeError(msg)
+
+
+def test_lock_owner_removes_its_lock_file_when_the_block_fails(tmp_path: Path) -> None:
+    path, lock = tmp_path / "store.json", tmp_path / "store.json.lock"
+    with pytest.raises(RuntimeError):
+        fail_inside_lock(path)
     verify(not lock.exists(), "a failing block still releases the lock")
 
 
