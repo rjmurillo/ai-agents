@@ -145,9 +145,9 @@ Totals on 2026-12-15 at `3fc0a402db`: 117 rules, growth 1058, cut needed 241.
 
 `py:ruff:PLR6201` has growth 24 and 23 findings in the three source directories. The scanner reports one more finding when it reads the whole tree in batches. The gate count decides.
 
-## After the cleanup (2026-12-15, `03a9e53b29` against `2638cc2d8e`)
+## After the cleanup (2026-12-15, `593e66c50d` against `2638cc2d8e`)
 
-The source cleanup changed 28 of the 33 scripts and kept behavior. On 2026-12-15 at `03a9e53b29` the gate reports 17 rules above the base, with a total growth of 80 findings (before the cleanup: 117 rules and 1058 findings, at `3fc0a402db` on 2026-12-15). The gate, its rule list, and its scope did not change.
+The source cleanup changed 28 of the 33 scripts and kept behavior. On 2026-12-15 at `593e66c50d` the gate reports 20 rules above the base, with a total growth of 92 findings (before the cleanup: 117 rules and 1058 findings, at `3fc0a402db` on 2026-12-15). The gate, its rule list, and its scope did not change.
 
 Each rule below had two attempts. The second attempt stopped when the fix changed behavior, or when the fix raised the count of another rule. The count columns are whole-tree counts from the gate. "Cut needed" is the number of findings that one copy of the source must lose.
 
@@ -160,6 +160,9 @@ Each rule below had two attempts. The second attempt stopped when the fix change
 | `py:scb:defensive-isinstance-return` | 1314 | 1321 | 7 | 2 | The checks read untrusted JSON from `gh`, `az`, and SARIF files. The positive form in `_read_one_sarif` raised `py:scb:redundant-return-none` from 8 to 9. |
 | `py:scb:defensive-validator-returnmix` | 1144 | 1150 | 6 | 1 | Same functions as the row above. A split of `ado_pr` raised this rule from 5 to 6 in the ship scripts. |
 | `py:scb:multi-none-or-chain` | 390 | 396 | 6 | 1 | The positive form in `ship_preflight.py` raised `py:scb:chained-none-check` from 0 to 1. Two findings are in `validate_review_marker.py`, a byte mirror of `scripts/validation/validate_review_marker.py`. |
+| `py:ruff:PTH113` | 229 | 234 | 5 | 1 | `Path.is_file()` raises `PermissionError` on Python 3.10 to 3.13 when a parent directory is unreadable. `os.path.isfile` returns `False`. The cleanup form was reverted. |
+| `py:ruff:PTH117` | 45 | 49 | 4 | 1 | `Path("/x").is_absolute()` is `False` on Windows before Python 3.13. `os.path.isabs("/x")` is `True`. The cleanup form in `detect_infrastructure.py` was reverted. |
+| `py:ruff:PTH112` | 302 | 305 | 3 | 1 | `Path.is_dir()` has the same `PermissionError` difference as `PTH113`. The cleanup form was reverted. |
 | `py:ruff:S404` | 2275 | 2280 | 5 | 1 | Ten modules import `subprocess` to run `git`, `gh`, and `az`. No module can use a helper of a module it already imports with the same arguments, encoding, and error handling. |
 | `py:scb:repeated-if-return-error` | 123 | 127 | 4 | 1 | Each pair of adjacent checks returns a different message and remediation text. An `if`/`elif` form adds a `RET505` finding. |
 | `py:scb:empty-exception-subclass` | 824 | 827 | 3 | 1 | `GitError`, `GitEnumerationError`, and `UsageError` are caught by type. A removal changes which errors a handler catches. |
@@ -171,4 +174,4 @@ Each rule below had two attempts. The second attempt stopped when the fix change
 | `py:ruff:UP017` | 414 | 415 | 1 | 1 | `datetime.now(timezone.utc)` in `_ship_common.py`. `datetime.UTC` needs Python 3.11, which removes Python 3.10 for the ship scripts. This needs an owner decision on the Python floor. |
 | `py:scb:type-equality` | 170 | 171 | 1 | 1 | `type(pid) is int and pid > 1` in `_ship_signals.py` refuses a `bool` and an `int` subclass before a kill. `isinstance` changes that result. |
 
-Totals on 2026-12-15 at `03a9e53b29`: 17 rules, growth 80, cut needed 23.
+Totals on 2026-12-15 at `593e66c50d`: 20 rules, growth 92, cut needed 26.
