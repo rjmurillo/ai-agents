@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
-from fnmatch import fnmatch
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 import yaml
@@ -17,6 +16,7 @@ if str(_SCRIPTS) not in sys.path:
 import skill_description_budget as budget  # noqa: E402
 
 from scripts import skill_description_budget_host as host_listing  # noqa: E402
+from scripts.skill_description_budget_config import HostBudget  # noqa: E402
 from tests.test_skill_description_budget import (  # noqa: E402
     _REPO,
     _ROOT_CLAUDE,
@@ -202,18 +202,48 @@ def test_gate_counts_full_entries_under_the_fit_model(tmp_path, monkeypatch, cap
     assert "Largest entries: b (294), a (104), c (104)." in err
 
 
+class _SkippingListing:
+    """Stand-in for a measured fill order that skips one entry inside the budget.
+
+    The name-order model cannot do this: there the char check and the full-entry
+    check fail together. The gate must still fail when a later model can.
+    """
+
+    skills = (
+        budget.SkillDescription(name="a", chars=1),
+        budget.SkillDescription(name="b", chars=1),
+    )
+    count = 2
+    listing_chars = 190
+    skills_without_description = 0
+    undescribed = ()
+
+    def fit_count(self, budget_chars: int) -> int:
+        return 1
+
+
 def test_a_skill_without_a_full_entry_fails_the_gate_inside_the_budget():
     """The full-entry check gates on its own, for a fill model that can miss inside the budget."""
-    config = budget.load_budget_config(_LIVE_BUDGET_FILE)
-    (gating,) = [h for h in config.host_budgets if h.gate_roots]
-    gate = host_listing.HostGate(budget=gating, skills=2, listing_chars=100, fitted=1)
+    gating = HostBudget(
+        host="copilot-cli",
+        chars=1000,
+        state="INFERRED",
+        source="test source",
+        date="2026-11-28",
+        gate_roots=(_ROOT_COPILOT,),
+    )
 
+    gate = host_listing.host_gate(_ROOT_COPILOT, _SkippingListing(), [gating])
+
+    assert gate is not None
     assert gate.within_budget is True
     assert gate.all_fit is False
     assert gate.passed is False
     lines = host_listing.gate_lines(gate)
-    assert "1 of 2 skills keep a full entry" in lines[0]
-    assert any("Cut listing chars until every skill keeps a full entry" in line for line in lines)
+    assert "810 spare; 1 of 2 skills keep a full entry" in lines[0]
+    fix = "\n".join(lines)
+    assert "1 skill(s) lose a full entry under the fit model." in fix
+    assert "ADR-131 Decision 2 governs both" in fix
 
 
 def test_json_reports_a_failed_host_budget_gate(tmp_path, monkeypatch, capsys):
@@ -249,8 +279,20 @@ def test_skill_without_a_parseable_description_fails_a_gated_root(tmp_path, monk
     assert budget.main(["--budget-file", str(path)]) == budget.EXIT_OVER_BUDGET
     err = capsys.readouterr().err
     assert "0 spare; 1 of 1 skills keep a full entry" in err
-    assert "1 skill(s) have no parseable description: the gate cannot measure them." in err
+    assert "1 skill(s) have no parseable description (nodesc): the gate cannot measure" in err
     assert "How to fix:" not in err
+
+
+def test_unparseable_description_and_overrun_are_both_reported(tmp_path, monkeypatch, capsys):
+    path = _gated_repo(tmp_path, monkeypatch, [_host(_ALPHA_LISTING - 1)])
+    _write_skill(tmp_path / _ROOT_COPILOT, "nodesc", None)
+
+    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_OVER_BUDGET
+    err = capsys.readouterr().err
+    assert "over by 1; 0 of 1 skills keep a full entry" in err
+    assert "1 skill(s) have no parseable description (nodesc)" in err
+    assert "How to fix:" in err
+    assert "Cut 1 listing chars from this tree" in err
 
 
 def test_skill_without_a_parseable_description_passes_an_ungated_root(tmp_path, monkeypatch):
@@ -268,18 +310,23 @@ def test_ci_path_filter_covers_every_budget_module_and_test():
         )
     )
     steps = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
-    (paths,) = [s for s in steps if s.get("uses", "").startswith("dorny/paths-filter@")]
-    patterns = yaml.safe_load(paths["with"]["filters"])["validator"]
+    filters = [s for s in steps if s.get("uses", "").startswith("dorny/paths-filter@")]
+    patterns = [
+        pattern
+        for step in filters
+        for pattern in yaml.safe_load(step["with"]["filters"]).get("validator", [])
+    ]
     files = [
         *sorted((_REPO / "scripts").glob("skill_description_budget*.py")),
         *sorted((_REPO / "tests").glob("test_skill_description_budget*.py")),
     ]
+    rels = [f.relative_to(_REPO).as_posix() for f in files]
 
-    assert len(files) >= 11
+    assert "scripts/skill_description_budget_host.py" in rels
+    assert "tests/test_skill_description_budget_host.py" in rels
+    # `PurePosixPath.match` keeps `*` inside one path segment, as the CI filter does.
     uncovered = [
-        rel
-        for rel in (f.relative_to(_REPO).as_posix() for f in files)
-        if not any(fnmatch(rel, pattern) for pattern in patterns)
+        rel for rel in rels if not any(PurePosixPath(rel).match(pattern) for pattern in patterns)
     ]
     assert uncovered == []
 

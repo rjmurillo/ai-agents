@@ -160,6 +160,7 @@ class BudgetReport:
 
     skills: list[SkillDescription]
     skills_without_description: int
+    undescribed: tuple[str, ...] = ()  # directory names of the skills counted above
 
     @property
     def count(self) -> int:
@@ -200,14 +201,14 @@ class BudgetReport:
 def measure_corpus(root: Path) -> BudgetReport:
     """Measure every `<root>/*/SKILL.md`. Sorted, deterministic output."""
     skills: list[SkillDescription] = []
-    without = 0
+    without: list[str] = []
     for skill_md in sorted(root.glob("*/SKILL.md")):
         measured = measure_skill(skill_md)
         if measured is None:
-            without += 1
+            without.append(skill_md.parent.name)
         else:
             skills.append(measured)
-    return BudgetReport(skills=skills, skills_without_description=without)
+    return BudgetReport(skills, skills_without_description=len(without), undescribed=tuple(without))
 
 
 def to_json(report: BudgetReport, *, top: int) -> dict[str, object]:

@@ -62,6 +62,9 @@ class Listing(Protocol):
     @property
     def skills_without_description(self) -> int: ...
 
+    @property
+    def undescribed(self) -> Sequence[str]: ...
+
     def fit_count(self, budget_chars: int) -> int: ...
 
 
@@ -75,6 +78,7 @@ class HostGate:
     fitted: int
     largest: tuple[tuple[str, int], ...] = ()
     unmeasured: int = 0
+    undescribed: tuple[str, ...] = ()
 
     @property
     def over_chars(self) -> int:
@@ -87,6 +91,10 @@ class HostGate:
 
     @property
     def all_fit(self) -> bool:
+        """Model-dependent. It equals `within_budget` under the name-order model.
+
+        The two differ only when a measured fill order replaces `fit_count`.
+        """
         return self.fitted == self.skills
 
     @property
@@ -109,6 +117,7 @@ def host_gate(label: str, report: Listing, budgets: Sequence[HostBudget]) -> Hos
                 fitted=report.fit_count(budget.chars),
                 largest=tuple((s.name, s.listing_chars) for s in largest[:_LARGEST_SHOWN]),
                 unmeasured=report.skills_without_description,
+                undescribed=tuple(report.undescribed),
             )
     return None
 
@@ -158,9 +167,10 @@ def gate_lines(gate: HostGate | None) -> list[str]:
         return [head]
     lines = [head, f"  fit model: {FIT_MODEL}"]
     if gate.unmeasured:
+        named = f" ({', '.join(gate.undescribed)})" if gate.undescribed else ""
         lines.append(
-            f"  {gate.unmeasured} skill(s) have no parseable description: the gate cannot "
-            "measure them. Repair the frontmatter `description` of each one."
+            f"  {gate.unmeasured} skill(s) have no parseable description{named}: the gate cannot "
+            "measure them. Repair the frontmatter `description` in the `SKILL.md` of each one."
         )
     if gate.within_budget and gate.all_fit:
         return lines
@@ -168,16 +178,19 @@ def gate_lines(gate: HostGate | None) -> list[str]:
     cut = (
         f"Cut {gate.over_chars} listing chars from this tree"
         if gate.over_chars
-        else "Cut listing chars until every skill keeps a full entry"
+        else f"{gate.skills - gate.fitted} skill(s) lose a full entry under the fit model. "
+        "Cut listing chars until every skill keeps a full entry"
     )
     return [
         *lines,
         "  How to fix:",
         f"    1. {cut}: fold a skill or shorten a description. Largest entries: {largest}.",
+        "       ADR-131 Decision 2 governs both: a fold needs an owner-approved CutList entry "
+        "and a RoutingEval, and a shorten needs a RoutingEval. The owner decides, not an agent.",
         f"    2. {EDIT_HINT}",
         f"    3. Check before you push: `{LOCAL_COMMAND}`",
         "    Never change `chars`, `state`, or `gate_roots` in `host_budgets` to pass. "
-        "A host budget changes only with new evidence in its `source`.",
+        "A host budget changes only with a dated ADR-131 amendment that cites new evidence.",
     ]
 
 

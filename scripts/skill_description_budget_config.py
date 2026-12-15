@@ -95,8 +95,10 @@ def _parse_root_budget(root: str, entry: object) -> RootBudget:
 def _parse_gate_roots(
     where: str, raw: dict[str, object], chars: int, roots: dict[str, RootBudget]
 ) -> tuple[str, ...]:
-    """Roots a host budget gates. A gate no config value can loosen: the budget must
-    be in a gating state, name known roots, and sit at or above each root's ratchet."""
+    """Roots a host budget gates. No `roots` value can loosen the gate: the budget must
+    be in a gating state, name known roots, and sit at or above each root's ratchet.
+    A change to the entry itself (`chars`, `state`, `gate_roots`) does move the gate;
+    `tests/test_skill_description_budget_host.py` pins the live entry."""
     gate_roots = raw.get("gate_roots", [])
     if not isinstance(gate_roots, list) or not all(isinstance(r, str) for r in gate_roots):
         raise BudgetFileError(f"{where} 'gate_roots' must be a list of root names")
