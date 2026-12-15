@@ -1,0 +1,341 @@
+"""Read one run's event stream into facts: skill starts, served models, tokens.
+
+Skill activation comes from the event stream, never from the final answer.
+
+Claude Code (`--output-format stream-json`): a skill starts when the model
+calls the `Skill` tool and the tool result is not an error. A refused call is
+recorded with `ok` false. A `Read` or `Bash` call that opens
+`skills/<name>/SKILL.md` is recorded as a direct read, because the lean arm
+can reach a skill only that way.
+
+Codex (`codex exec --json`): Codex has no skill tool. Its instructions tell
+the model to open a skill's `SKILL.md` file, so a skill starts when a command
+reads `skills/<name>/SKILL.md`. Codex stdout names no model; the served model
+comes from the provider log, joined by thread id (see wv_models.py).
+
+Both: a read of `skills/<name>/references/<file>.md` is recorded as a loaded
+reference. The three pull-request tracks route to one `pr` skill, so the
+reference shows which procedure ran.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+SYNTHETIC_MODEL = "<synthetic>"
+PLUGIN = "project-toolkit"
+SKILL_FILE = re.compile(r"skills/([A-Za-z0-9_.-]+)/SKILL\.md")
+REFERENCE_FILE = re.compile(r"skills/([A-Za-z0-9_.-]+)/references/([A-Za-z0-9_.-]+)\.md")
+SYSTEM_SKILL = re.compile(r"skills/\.system/")
+LISTED_SKILL = re.compile(r"^- ([A-Za-z0-9_:.-]+): .*\(file: (r\d+)/", re.MULTILINE)
+ROOT_ALIAS = re.compile(r"^- `(r\d+)` = `([^`]+)`", re.MULTILINE)
+
+
+@dataclass
+class RunFacts:
+    """What one event stream shows. `tokens` is None when no usage record exists."""
+
+    harness: str
+    session: str | None = None
+    cli_version: str | None = None
+    completed: bool = False
+    error: str | None = None
+    served_models: list[str] = field(default_factory=list)
+    skill_calls: list[dict[str, Any]] = field(default_factory=list)
+    skill_reads: list[str] = field(default_factory=list)
+    references: list[str] = field(default_factory=list)
+    agent_calls: list[str] = field(default_factory=list)
+    tool_calls: int = 0
+    turns: int | None = None
+    tokens: int | None = None
+    token_parts: dict[str, int] = field(default_factory=dict)
+    cost_usd: float | None = None
+    listed_toolkit_skills: int | None = None
+    listed_other_skills: int | None = None
+    listed_agents: int | None = None
+    memory_paths: list[str] = field(default_factory=list)
+    skill_roots: list[str] = field(default_factory=list)
+    commands: list[str] = field(default_factory=list)
+    threads: int = 1
+    child_skill_reads: list[str] = field(default_factory=list)
+
+    def started_skills(self) -> list[str]:
+        """Return toolkit skills that started, in order, without repeats."""
+        names = [c["skill"] for c in self.skill_calls if c["ok"]]
+        if self.harness == "codex":
+            names = list(self.skill_reads)
+        return list(dict.fromkeys(names))
+
+    def to_json(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["started_skills"] = self.started_skills()
+        return data
+
+
+def _dict(value: object) -> dict[str, Any]:
+    """Return `value` when it is a dict, else an empty dict."""
+    return value if isinstance(value, dict) else {}
+
+
+def _list(value: object) -> list[Any]:
+    """Return `value` when it is a list, else an empty list."""
+    return value if isinstance(value, list) else []
+
+
+def events(stdout: str) -> list[dict[str, Any]]:
+    """Return every JSON object line of a stream. Other lines are skipped."""
+    found: list[dict[str, Any]] = []
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict):
+            found.append(event)
+    return found
+
+
+def bare(name: str) -> str:
+    """Return a skill name without a leading slash or the plugin prefix."""
+    return name.lstrip("/").removeprefix(f"{PLUGIN}:")
+
+
+def _note_paths(facts: RunFacts, text: str) -> None:
+    for match in REFERENCE_FILE.finditer(text):
+        ref = f"{match.group(1)}/{match.group(2)}"
+        if ref not in facts.references:
+            facts.references.append(ref)
+    if SYSTEM_SKILL.search(text):
+        return
+    for match in SKILL_FILE.finditer(text):
+        if match.group(1) not in facts.skill_reads:
+            facts.skill_reads.append(match.group(1))
+
+
+def _result_text(block: dict[str, Any]) -> str:
+    content = block.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
+    return ""
+
+
+def _claude_tool_use(facts: RunFacts, block: dict[str, Any], pending: dict[str, int]) -> None:
+    facts.tool_calls += 1
+    name = block.get("name")
+    args = _dict(block.get("input"))
+    if name == "Skill":
+        skill = bare(str(args.get("skill") or args.get("command") or ""))
+        pending[str(block.get("id"))] = len(facts.skill_calls)
+        facts.skill_calls.append({"skill": skill, "ok": True, "result": ""})
+    elif name in ("Agent", "Task"):
+        facts.agent_calls.append(bare(str(args.get("subagent_type") or "")))
+    elif name == "Bash":
+        command = str(args.get("command") or "")
+        facts.commands.append(command)
+        _note_paths(facts, command)
+    elif name == "Read":
+        _note_paths(facts, str(args.get("file_path") or ""))
+
+
+def _claude_init(facts: RunFacts, event: dict[str, Any]) -> None:
+    facts.session = event.get("session_id") if isinstance(event.get("session_id"), str) else None
+    version = event.get("claude_code_version")
+    facts.cli_version = version if isinstance(version, str) else None
+    skills = [s for s in _list(event.get("skills")) if isinstance(s, str)]
+    facts.listed_toolkit_skills = sum(1 for s in skills if s.startswith(f"{PLUGIN}:"))
+    facts.listed_other_skills = len(skills) - facts.listed_toolkit_skills
+    agents = [a for a in _list(event.get("agents")) if isinstance(a, str)]
+    facts.listed_agents = sum(1 for a in agents if a.startswith(f"{PLUGIN}:"))
+    facts.memory_paths = _memory_paths(event.get("memory_paths"))
+
+
+def _memory_paths(raw: object) -> list[str]:
+    if isinstance(raw, dict):
+        return [str(v) for v in raw.values() if v]
+    if isinstance(raw, list):
+        return [str(v) for v in raw if v]
+    return []
+
+
+def _claude_result(facts: RunFacts, event: dict[str, Any]) -> None:
+    failed = bool(event.get("is_error", False))
+    facts.completed = not failed
+    if failed:
+        facts.error = str(event.get("subtype") or "error")[:120]
+    turns = event.get("num_turns")
+    facts.turns = turns if isinstance(turns, int) else None
+    cost = event.get("total_cost_usd")
+    facts.cost_usd = float(cost) if isinstance(cost, (int, float)) else None
+    usage = event.get("modelUsage")
+    if not isinstance(usage, dict) or not usage:
+        return
+    parts = {"input": 0, "output": 0, "cache_read": 0, "cache_creation": 0}
+    keys = {
+        "input": "inputTokens",
+        "output": "outputTokens",
+        "cache_read": "cacheReadInputTokens",
+        "cache_creation": "cacheCreationInputTokens",
+    }
+    for model, row in usage.items():
+        if model not in facts.served_models:
+            facts.served_models.append(model)
+        for part, key in keys.items():
+            value = row.get(key) if isinstance(row, dict) else None
+            parts[part] += value if isinstance(value, int) else 0
+    facts.token_parts = parts
+    facts.tokens = sum(parts.values())
+
+
+def _claude_assistant(facts: RunFacts, message: dict[str, Any], pending: dict[str, int]) -> None:
+    model = message.get("model")
+    if isinstance(model, str) and model and model != SYNTHETIC_MODEL:
+        if model not in facts.served_models:
+            facts.served_models.append(model)
+    for block in _list(message.get("content")):
+        if isinstance(block, dict) and block.get("type") == "tool_use":
+            _claude_tool_use(facts, block, pending)
+
+
+def _claude_user(facts: RunFacts, message: dict[str, Any], pending: dict[str, int]) -> None:
+    for block in _list(message.get("content")):
+        if not isinstance(block, dict) or block.get("type") != "tool_result":
+            continue
+        index = pending.pop(str(block.get("tool_use_id")), None)
+        if index is not None:
+            facts.skill_calls[index]["ok"] = not block.get("is_error", False)
+            facts.skill_calls[index]["result"] = _result_text(block)[:200]
+
+
+def parse_claude(stdout: str) -> RunFacts:
+    """Read a Claude Code stream-json transcript."""
+    facts = RunFacts(harness="claude")
+    pending: dict[str, int] = {}
+    for event in events(stdout):
+        kind = event.get("type")
+        message = _dict(event.get("message"))
+        if kind == "system" and event.get("subtype") == "init":
+            _claude_init(facts, event)
+        elif kind == "assistant":
+            _claude_assistant(facts, message, pending)
+        elif kind == "user":
+            _claude_user(facts, message, pending)
+        elif kind == "result":
+            _claude_result(facts, event)
+    return facts
+
+
+def _codex_item(facts: RunFacts, item: dict[str, Any]) -> None:
+    kind = item.get("type")
+    if kind == "command_execution":
+        facts.tool_calls += 1
+        command = str(item.get("command") or "")
+        facts.commands.append(command)
+        _note_paths(facts, command)
+    elif kind in ("file_change", "mcp_tool_call", "web_search"):
+        facts.tool_calls += 1
+    elif kind == "collab_tool_call":
+        facts.tool_calls += 1
+        facts.agent_calls.append(str(item.get("tool") or "agent"))
+
+
+def parse_codex(stdout: str) -> RunFacts:
+    """Read a `codex exec --json` transcript. Served models stay empty here."""
+    facts = RunFacts(harness="codex")
+    turns = 0
+    for event in events(stdout):
+        kind = event.get("type")
+        if kind == "thread.started":
+            thread = event.get("thread_id")
+            facts.session = thread if isinstance(thread, str) else None
+        elif kind == "item.completed" and isinstance(event.get("item"), dict):
+            _codex_item(facts, event["item"])
+        elif kind == "turn.completed":
+            turns += 1
+            usage = _dict(event.get("usage"))
+            given = int(usage.get("input_tokens") or 0)
+            cached = int(usage.get("cached_input_tokens") or 0)
+            parts = {
+                "input": given - cached,
+                "output": int(usage.get("output_tokens") or 0),
+                "cache_read": cached,
+                "cache_creation": int(usage.get("cache_write_input_tokens") or 0),
+            }
+            for part, value in parts.items():
+                facts.token_parts[part] = facts.token_parts.get(part, 0) + value
+            facts.tokens = sum(facts.token_parts.values())
+            facts.completed = True
+        elif kind in ("turn.failed", "error"):
+            detail = _dict(event.get("error")) or event
+            facts.error = str(detail.get("message") or "error")[:160]
+            facts.completed = False
+    facts.turns = turns or None
+    return facts
+
+
+def inside(path: str, root: str) -> bool:
+    """True when `path` is `root` or lies under it. A sibling with the same prefix is outside."""
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def read_codex_threads(rollouts: list[str]) -> dict[str, Any]:
+    """Total the token use of every thread of one Codex run from its rollout files.
+
+    `codex exec --json` reports the use of the parent thread only. A subagent
+    runs as its own thread with its own rollout file, so the run total is the
+    sum of the last `token_count` record of each file. `rollouts` holds the
+    parent file first. Returns `threads`, `parts` (None when no file has a
+    usage record), and `child_skill_reads`: the toolkit skills whose
+    `SKILL.md` a child thread read.
+    """
+    parts = {"input": 0, "output": 0, "cache_read": 0, "cache_creation": 0}
+    seen = False
+    child = RunFacts(harness="codex")
+    for index, text in enumerate(rollouts):
+        last: dict[str, Any] = {}
+        for event in events(text):
+            payload = _dict(event.get("payload"))
+            if payload.get("type") == "token_count":
+                last = _dict(_dict(payload.get("info")).get("total_token_usage")) or last
+            elif index and payload.get("type") in ("custom_tool_call", "function_call"):
+                _note_paths(child, str(payload.get("input") or payload.get("arguments") or ""))
+        if last:
+            seen = True
+            cached = int(last.get("cached_input_tokens") or 0)
+            parts["input"] += int(last.get("input_tokens") or 0) - cached
+            parts["output"] += int(last.get("output_tokens") or 0)
+            parts["cache_read"] += cached
+            parts["cache_creation"] += int(last.get("cache_write_input_tokens") or 0)
+    return {
+        "threads": len(rollouts),
+        "parts": parts if seen else None,
+        "child_skill_reads": child.skill_reads,
+    }
+
+
+def read_codex_listing(rollout_text: str, plugin_root: str | None) -> dict[str, Any]:
+    """Read the skill roots and listed skills from a Codex rollout file.
+
+    Returns `roots` (every skill root path), and the counts of listed skills
+    under `plugin_root` and elsewhere.
+    """
+    listing = ""
+    for event in events(rollout_text):
+        payload = _dict(event.get("payload"))
+        for block in _list(payload.get("content")):
+            text = block.get("text") if isinstance(block, dict) else None
+            if isinstance(text, str) and "<skills_instructions>" in text:
+                listing = text
+    aliases = dict(ROOT_ALIAS.findall(listing))
+    toolkit = other = 0
+    for _name, alias in LISTED_SKILL.findall(listing):
+        root = aliases.get(alias, "")
+        if plugin_root and inside(root, plugin_root):
+            toolkit += 1
+        else:
+            other += 1
+    return {"roots": sorted(aliases.values()), "toolkit": toolkit, "other": other}
