@@ -121,20 +121,18 @@ def write_marker(
     git(root, "commit", "-q", "--allow-empty", "-F", str(message_file))
 
 
-def observe(code: int, lines: list[str], replay: Replay) -> None:
-    """Assert the run ended as ``replay`` says, and that only ``success`` ends on NEXT."""
-    assert code == replay.code, lines
-    assert lines[-1].startswith(replay.terminal), lines
-    assert any(replay.detail in line for line in lines), lines
-    assert (code == 0) == (replay is REPLAYS["success"])
-    assert lines[-1].startswith("NEXT: ") == (replay is REPLAYS["success"])
+def seen(code: int, lines: list[str], replay: Replay) -> Replay:
+    """Return the run as a ``Replay``: equal to ``replay`` only when all three parts match."""
+    terminal = lines[-1][: len(replay.terminal)]
+    detail = replay.detail if any(replay.detail in line for line in lines) else ""
+    return Replay(code, terminal, detail)
 
 
 def test_valid_low_risk_change_completes(repo, real_validator, scripts, capsys):
     """The control: a reviewed docs change clears preflight, so good work is not blocked."""
     write_marker(repo, real_validator)
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    observe(code, lines, REPLAYS["success"])
+    assert seen(code, lines, REPLAYS["success"]) == REPLAYS["success"], lines
     assert values(lines, "CHECK") == [
         "tree=clean",
         "reviewed=PASS axes=spec-compliance,analyst,correctness",
@@ -146,7 +144,9 @@ def test_missing_review_report_is_blocked(repo, real_validator, scripts, capsys)
     """A bare Reviewed-By trailer with no report block never reads as reviewed."""
     write_marker(repo, real_validator, report=False)
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    observe(code, lines, REPLAYS["missing-review-report"])
+    assert (
+        seen(code, lines, REPLAYS["missing-review-report"]) == REPLAYS["missing-review-report"]
+    ), lines
     assert values(lines, "CHECK")[1].startswith("reviewed=FAIL ")
 
 
@@ -158,8 +158,21 @@ def test_killed_validator_child_is_blocked_and_named(repo, real_validator, scrip
         "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n", encoding="utf-8"
     )
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    observe(code, lines, REPLAYS["killed-child"])
+    assert seen(code, lines, REPLAYS["killed-child"]) == REPLAYS["killed-child"], lines
     assert not any(line.startswith("CHECK: reviewed=") for line in lines)
+
+
+@pytest.mark.parametrize(("rc", "name"), [(-9, "SIGKILL"), (-15, "SIGTERM"), (-250, "unknown")])
+def test_validator_killed_by_a_signal_stops_exit_3(repo, scripts, monkeypatch, rc, name):
+    """A killed validator returns no verdict: an external STOP that names the signal."""
+    preflight = scripts[2]
+    ctx = preflight.detect_mod.detect(base=None)
+    done = scripts[0].Completed(rc, "", "")
+    monkeypatch.setattr(preflight.common, "run", lambda *_args, **_kwargs: done)
+    outcome = preflight.check_reviewed(ctx, False, [])
+    assert isinstance(outcome, preflight.Halt)
+    assert (outcome.reason, outcome.code) == ("validator-config", 3)
+    assert outcome.detail == f"validator killed by signal {-rc} ({name}); no review verdict"
 
 
 def test_unknown_axis_verdict_is_blocked(repo, real_validator, scripts, capsys):
@@ -169,7 +182,7 @@ def test_unknown_axis_verdict_is_blocked(repo, real_validator, scripts, capsys):
         repo, real_validator, axes, rows={**dict.fromkeys(LOW_RISK_AXES, "PASS"), "qa": "UNKNOWN"}
     )
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    observe(code, lines, REPLAYS["unknown-verdict"])
+    assert seen(code, lines, REPLAYS["unknown-verdict"]) == REPLAYS["unknown-verdict"], lines
 
 
 def test_validator_pass_that_names_no_axes_is_blocked(repo, real_validator, scripts, capsys):
@@ -177,7 +190,7 @@ def test_validator_pass_that_names_no_axes_is_blocked(repo, real_validator, scri
     write_marker(repo, real_validator)
     real_validator.write_text('print("[PASS] ok")\n', encoding="utf-8")
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
-    observe(code, lines, REPLAYS["unknown-coverage"])
+    assert seen(code, lines, REPLAYS["unknown-coverage"]) == REPLAYS["unknown-coverage"], lines
     assert not any("reviewed=PASS" in line for line in lines)
 
 
@@ -185,7 +198,9 @@ def test_skipped_required_axis_is_blocked(repo, real_validator, scripts, capsys)
     """A marker that omits an axis the caller requires is not verified."""
     write_marker(repo, real_validator)
     code, lines = invoke(scripts[2], [*PREFLIGHT, "--require-axis", "security"], capsys)
-    observe(code, lines, REPLAYS["skipped-required-step"])
+    assert (
+        seen(code, lines, REPLAYS["skipped-required-step"]) == REPLAYS["skipped-required-step"]
+    ), lines
     assert "security (declared: spec-compliance, analyst, correctness)" in "\n".join(lines)
 
 
@@ -208,7 +223,7 @@ def test_publish_without_review_is_refused(repo, body_file, scripts, capsys):
     code, lines = invoke(
         scripts[3], ["publish", "--title", TITLE, "--body-file", str(body)], capsys
     )
-    observe(code, lines, REPLAYS["skipped-review"])
+    assert seen(code, lines, REPLAYS["skipped-review"]) == REPLAYS["skipped-review"], lines
     remote = subprocess.run(
         ["git", f"--git-dir={repo.parent / 'remote.git'}", "branch", "--list", "feat/*"],
         capture_output=True,
@@ -277,7 +292,7 @@ def test_unavailable_codeql_result_is_blocked_and_named(
     )
 
     code, lines = invoke(scripts[2], ["--check", "pipeline", "--pr", "9"], capsys)
-    observe(code, lines, REPLAYS["unavailable-codeql"])
+    assert seen(code, lines, REPLAYS["unavailable-codeql"]) == REPLAYS["unavailable-codeql"], lines
     assert values(lines, "CHECK")[0].startswith("pipeline=FAIL pr=9 required=FAILURE")
 
 
@@ -290,3 +305,6 @@ def test_every_replay_result_is_distinct():
         others = [other.detail for key, other in REPLAYS.items() if key != name]
         assert not any(row.detail in other or other in row.detail for other in others), name
     assert [name for name, row in REPLAYS.items() if row.code == 0] == ["success"]
+    assert [name for name, row in REPLAYS.items() if row.terminal.startswith("NEXT: ")] == [
+        "success"
+    ]

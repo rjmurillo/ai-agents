@@ -117,20 +117,6 @@ def test_marker_pass_without_axes_stops_exit_2(github, fakes, scripts, capsys):
     )
 
 
-@pytest.mark.parametrize(("rc", "name"), [(-9, "SIGKILL"), (-15, "SIGTERM"), (-250, "unknown")])
-def test_validator_killed_by_a_signal_stops_exit_3(github, fakes, scripts, monkeypatch, rc, name):
-    """A killed validator returns no verdict: an external STOP that names the signal."""
-    preflight = scripts[2]
-    ctx = preflight.detect_mod.detect(base=None)
-    done = scripts[0].Completed(rc, "", "")
-    monkeypatch.setattr(preflight.common, "run", lambda *_args, **_kwargs: done)
-    outcome = preflight.check_reviewed(ctx, False, [])
-    assert isinstance(outcome, preflight.Halt)
-    verify_equal(outcome.reason, "validator-config")
-    verify_equal(outcome.code, 3)
-    verify_equal(outcome.detail, f"validator killed by signal {-rc} ({name}); no review verdict")
-
-
 def test_marker_fail_without_stderr_has_a_default_detail(github, fakes, scripts, capsys):
     fakes.rule("validate_review_marker", [], {"rc": 1})
     code, lines = _preflight(scripts, capsys, "--check", "reviewed")

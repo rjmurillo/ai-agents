@@ -43,24 +43,26 @@ REPLAYS = {
 }
 
 
-def observe(rc: int, result: dict, replay: Replay) -> None:
-    """Assert the gate ended as ``replay`` says, and that only ``success`` passes."""
+def seen(rc: int, result: dict, replay: Replay) -> Replay:
+    """Give the gate result as a ``Replay``, equal to ``replay`` only when all four parts match."""
     row = result["criteria"][0]
-    assert (rc, result["verdict"], row["status"]) == replay[:3]
-    assert replay.reason in row["reason"]
-    assert result["all_passed"] is (replay is REPLAYS["success"])
-    assert row["passed"] is (replay is REPLAYS["success"])
+    reason = replay.reason if replay.reason in row["reason"] else row["reason"]
+    return Replay(rc, result["verdict"], row["status"], reason)
 
 
 def test_answered_verifier_passes(run_gate):
     """The control: a verifier that answers and meets ``pass_when`` passes the gate."""
     rc, result = run_gate(Session({"a": PASSING}))
-    observe(rc, result, REPLAYS["success"])
+    assert seen(rc, result, REPLAYS["success"]) == REPLAYS["success"]
+    assert (result["all_passed"], result["criteria"][0]["passed"]) == (True, True)
 
 
 def test_verifier_that_prints_no_report_fails(run_gate):
     rc, result = run_gate(Session({"a": proc(stdout="")}))
-    observe(rc, result, REPLAYS["missing-verifier-report"])
+    assert (
+        seen(rc, result, REPLAYS["missing-verifier-report"]) == REPLAYS["missing-verifier-report"]
+    )
+    assert (result["all_passed"], result["criteria"][0]["passed"]) == (False, False)
 
 
 @pytest.mark.parametrize("rest", [proc(stdout="{}"), REST_REFUSED], ids=["served", "refused"])
@@ -70,13 +72,15 @@ def test_killed_verifier_fails_and_never_reads_unknown(run_gate, rest):
     The refusal explains exits 2, 3, and 4 only, so a negative code stays failed.
     """
     rc, result = run_gate(Session({"a": proc(returncode=-9)}, rest=rest))
-    observe(rc, result, REPLAYS["killed-child"])
+    assert seen(rc, result, REPLAYS["killed-child"]) == REPLAYS["killed-child"]
+    assert (result["all_passed"], result["criteria"][0]["passed"]) == (False, False)
     assert result["unknown_criteria"] == []
 
 
 def test_refused_session_reads_unknown_not_pass(run_gate):
     rc, result = run_gate(Session({"a": VERIFIER_REFUSED}, rest=REST_REFUSED))
-    observe(rc, result, REPLAYS["unknown-verdict"])
+    assert seen(rc, result, REPLAYS["unknown-verdict"]) == REPLAYS["unknown-verdict"]
+    assert (result["all_passed"], result["criteria"][0]["passed"]) == (False, False)
     assert result["unknown_criteria"] == ["a"]
     assert "UNKNOWN: this session refuses GitHub" in run_gate.stderr
 
@@ -84,7 +88,8 @@ def test_refused_session_reads_unknown_not_pass(run_gate):
 def test_unavailable_source_fails(run_gate):
     """A verifier that could not reach its source fails the gate when the session is served."""
     rc, result = run_gate(Session({"a": VERIFIER_EXTERNAL_ERROR}))
-    observe(rc, result, REPLAYS["unavailable-source"])
+    assert seen(rc, result, REPLAYS["unavailable-source"]) == REPLAYS["unavailable-source"]
+    assert (result["all_passed"], result["criteria"][0]["passed"]) == (False, False)
 
 
 def test_one_unknown_row_never_outranks_a_failed_row(run_gate):

@@ -95,7 +95,7 @@ Each failure has a pytest regression test with mock I/O and no model call.
 the real marker validator as a child process against real marker commits.
 `tests/skills/github/test_run_completion_gate_failclosed_replay.py` runs the
 real completion gate with a stubbed verifier and a stubbed session. Both files
-pass at the branch head (18 tests, 2026-12-15).
+pass at the branch head (21 tests, 2026-12-15).
 
 The same failures also ran as real processes in local clones with a stubbed
 forge. The command for every ship row below is:
@@ -194,9 +194,10 @@ Both are in `check_reviewed` in `ship_preflight.py`. The fix is `ba403212e8`
 | F2 | A validator that a signal killed printed `STOP: validator-config validator exit -9`, exit 2. It read as a configuration error. | `STOP: validator-config validator killed by signal 9 (SIGKILL); no review verdict`, exit 3 |
 
 Proof: with `ship_preflight.py` restored to its `e5aa2497f9` (2026-12-14)
-content, the replay file gave 2 failed and 8 passed. The two failures were
-`assert 0 == 2` for F1 and `assert 2 == 3` for F2. With the fix, the same
-file gives 10 passed. The real-process replay of the killed child gave exit 2
+content, the replay file gives 5 failed and 8 passed. One failure is F1: exit 0
+where 2 is expected. Four are F2: exit 2 where 3 is expected, for the real
+`SIGKILL` child and for three signal numbers. With the fix, the same file gives
+13 passed. The real-process replay of the killed child gave exit 2
 on the old tree and exit 3 on the fixed tree.
 
 ## Residuals, by design, not changed
@@ -285,6 +286,12 @@ At `e5aa2497f9` (2026-12-14) there were 11 steps in 6 workflows. The rule: a
 step stays only when it is advisory by design and a later step still reports
 the failure where a reader sees it.
 
+Each of the 11 steps already had an owner, a reason, and an expiry date in
+`.agents/governance/bypass-allowlist.json`, and a row in
+`.agents/governance/FAIL-OPEN-INVENTORY.md`. `check_bypass_allowlist.py` fails
+on a step with no entry. The table below is a new read of each workflow file
+on 2026-12-14, not a copy of those rows.
+
 | Workflow | Step | Disposition | Reason |
 |---|---|---|---|
 | `agent-drift-detection.yml` | Regenerate and validate agent files (`validate`) | Keep | Defers the failure so all three drift checks run. The later step "Fail when any drift check fails" exits 1 when the outcome of any of the three is `failure`. Not advisory in effect: the job still goes red. |
@@ -313,7 +320,10 @@ could not start, and no later step read that outcome. The workflow runs on a
 schedule and on manual dispatch, so removal adds no gate to any PR. The step
 is the last one in its job, and the next job runs with `if: always()`. Commit
 `c119b1a701` (2026-12-14) removes the flag and adds a wiring test that failed
-before the edit. A PR run cannot exercise this workflow, so its first
+before the edit. The inventory row is now `RESOLVED`, and the allowlist entry
+is gone. The inventory recorded the owner's intent for this step as "Warn,
+never block" (issue #4316). That still holds for findings and for a detector
+crash. A PR run cannot exercise this workflow, so its first
 scheduled run after merge is `NOT RUN` here.
 
 ## What stayed unmeasured

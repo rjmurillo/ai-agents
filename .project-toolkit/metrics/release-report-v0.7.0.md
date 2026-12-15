@@ -195,8 +195,8 @@ Content kept on purpose, not removed.
 ## Review calibration
 
 Measured on 2026-12-15 (UTC) against the review skill at `e5aa2497f9` (2026-12-14). The
-labeled sample was frozen in branch commit `d259ba8413` (2026-12-14) before the scored runs. Ten merged
-changes from this repository went through `/review` in local clones with a stubbed forge:
+labeled sample was frozen in branch commit `d259ba8413` (2026-12-14) before the scored runs.
+Ten merged changes from this repository went through `/review` in local clones with a stubbed forge:
 Claude Code 2.1.346, headless, model `claude-sonnet-5-5`, one run per change.
 
 | Risk class | Runs | Median review time | Range | Runs that ran the axis pipeline | Required axis slots | Missed |
