@@ -41,9 +41,12 @@ try:
 except ImportError:  # pragma: no cover - Windows has no flock.
     fcntl = None  # type: ignore[assignment]
 
-#: The longest a fetch waits for the lock. A holder's own fetch ends within the
-#: 15 s timeout of ``checks_common._refresh_remote_base`` plus the 5 s stop
-#: grace of ``subprocess_runner``, so a longer wait means the holder stopped.
+#: The longest a fetch waits for the lock, counted from its own start. One
+#: holder's fetch ends within the 15 s timeout of
+#: ``checks_common._refresh_remote_base`` plus the 5 s stop grace of
+#: ``subprocess_runner``. A wait this long means that a holder stopped, or that
+#: several slow fetches were ahead in the queue. In both cases the fetch then
+#: runs without the lock.
 WAIT_SECONDS = 30.0
 _POLL_SECONDS = 0.05
 
