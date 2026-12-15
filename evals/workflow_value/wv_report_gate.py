@@ -1,20 +1,22 @@
-"""Report values that decide a verdict: coverage, readings, the A/A control, and the gate line.
+"""Report values that decide a verdict: run state, health, the A/A control, and the gate line.
 
 The rule of the split: every value a reader takes as a result is computed in
-this module from `(rows, cfg, tasks, splits)`: the band, the run state, the
-health counts, the scored rows, the costs, every reading, the dollar readings,
-the A/A control, the discarded counts, and the release gate line. `evidence`
-hands them over as plain values. This module is frozen with the other scoring
-code. The functions that only build Markdown text from those values live in
-the three report modules that are not frozen, so prose can be corrected after
-the freeze without voiding a run. Those modules call no function of `wv_score`
-that computes a value. They call the frozen text builders of `wv_splits`
-(`tag_intro`, `correction_rows`), which count in frozen code. They read a cost
-through the methods of the frozen `TrackCost`, and they add up counts that they
-print in the same table.
+frozen code from `(rows, cfg, tasks, splits)`. This module computes the run
+state, the health counts, the scored rows, the A/A control, and the release
+gate line. `wv_report_cells` computes the band, the readings, the dollar
+readings, and the discarded counts. Its `evidence` hands every value over as
+plain values. Both modules are frozen with the other scoring code.
+
+The functions that only build Markdown text from those values live in the
+modules that `UNFROZEN` in `wv_freeze.py` names, so prose can be corrected
+after the freeze without voiding a run. Those modules call no function of
+`wv_score` that computes a value. They call the frozen text builders of
+`wv_splits` (`tag_intro`, `correction_rows`), which count in frozen code. They
+read a cost through the methods of the frozen `TrackCost`, and they add up
+counts that they print in the same table.
 
 This module holds no verdict rule of its own. Each verdict comes from
-`wv_score` or `wv_splits`.
+`wv_score`, and the gate state comes from `wv_splits_gate`.
 """
 
 from __future__ import annotations

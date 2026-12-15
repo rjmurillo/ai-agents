@@ -96,7 +96,9 @@ def release_gate(
     `extra`.
 
     Returns:
-        One to four sentences: the gate state and the evidence for it.
+        The gate state with its win and loss sentences, then one sentence per
+        harness and arm that lists the tracks, then the sentence of the second
+        rater. A run that is incomplete or has a failed control gets a line with no evidence.
     """
     if not complete:
         return "Release gate: no reading: the run is not complete."
