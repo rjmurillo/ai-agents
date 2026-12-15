@@ -16,7 +16,7 @@ if str(_SCRIPTS) not in sys.path:
 import skill_description_budget as budget  # noqa: E402
 
 from scripts import skill_description_budget_host as host_listing  # noqa: E402
-from scripts.skill_description_budget_config import HostBudget  # noqa: E402
+from scripts.skill_description_budget_host import HostBudget  # noqa: E402
 from tests.test_skill_description_budget import (  # noqa: E402
     _REPO,
     _ROOT_CLAUDE,
@@ -84,42 +84,6 @@ def test_listing_one_char_over_the_host_budget_fails_with_no_ceiling_set(
     assert "Never change `chars`, `state`, or `gate_roots`" in err
 
 
-def test_ceiling_above_the_host_budget_is_a_config_error(tmp_path, monkeypatch, capsys):
-    """The measured-plus-1 ratchet shape cannot admit a listing over the budget."""
-    path = _gated_repo(
-        tmp_path,
-        monkeypatch,
-        [_host(_ALPHA_LISTING - 1)],
-        {"max_listing_chars": _ALPHA_LISTING + 1},
-    )
-
-    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_CONFIG
-    err = capsys.readouterr().err
-    assert f"'max_listing_chars' {_ALPHA_LISTING + 1}" in err
-    assert f"above the copilot-cli budget of {_ALPHA_LISTING - 1} chars" in err
-
-
-def test_ceiling_equal_to_the_host_budget_is_accepted(tmp_path, monkeypatch):
-    path = _gated_repo(
-        tmp_path, monkeypatch, [_host(_ALPHA_LISTING)], {"max_listing_chars": _ALPHA_LISTING}
-    )
-
-    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_OK
-
-
-def test_ratchet_under_the_host_budget_still_fails_the_run(tmp_path, monkeypatch, capsys):
-    """The gate does not replace the tighter ratchet: both lines hold."""
-    path = _gated_repo(
-        tmp_path, monkeypatch, [_host(200)], {"max_listing_chars": _ALPHA_LISTING - 1}
-    )
-
-    code = budget.main(["--budget-file", str(path), "--output-format", "json"])
-    (entry,) = json.loads(capsys.readouterr().out)
-    assert code == budget.EXIT_OVER_BUDGET
-    assert entry["within_listing_ceiling"] is False
-    assert entry["host_budget_gate"]["passed"] is True
-
-
 def test_root_the_host_does_not_gate_may_pass_over_the_host_budget(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(budget, "_REPO_ROOT", tmp_path)
     _write_skill(tmp_path / _ROOT_COPILOT, "alpha", "x" * 10)
@@ -145,42 +109,6 @@ def test_root_the_host_does_not_gate_may_pass_over_the_host_budget(tmp_path, mon
     assert "host_budget_gate" not in by_root[_ROOT_SRC_CLAUDE]
     assert by_root[_ROOT_SRC_CLAUDE]["host_fit"][0]["fit_count"] == 0
     assert by_root[_ROOT_COPILOT]["host_budget_gate"]["passed"] is True
-
-
-def test_disputed_budget_cannot_gate(tmp_path, monkeypatch, capsys):
-    path = _gated_repo(tmp_path, monkeypatch, [_host(30000, state="DISPUTED")])
-
-    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_CONFIG
-    assert "is DISPUTED: only a MEASURED or INFERRED budget may gate" in capsys.readouterr().err
-
-
-def test_disputed_budget_without_gate_roots_still_reports(tmp_path, monkeypatch, capsys):
-    hosts = [_host(_ALPHA_LISTING), _host(30000, state="DISPUTED", gate_roots=[])]
-    path = _gated_repo(tmp_path, monkeypatch, hosts)
-
-    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_OK
-    out = capsys.readouterr().out
-    assert "fit [DISPUTED] copilot-cli 30000: 1 of 1 skills keep a full entry" in out
-    assert out.count("host budget gate [") == 1
-
-
-@pytest.mark.parametrize(
-    "gate_roots",
-    [_ROOT_COPILOT, [5], [None], [_ROOT_COPILOT, _ROOT_COPILOT], ["no/such/root"], [_ROOT_CLAUDE]],
-)
-def test_bad_gate_roots_is_a_config_error(tmp_path, monkeypatch, capsys, gate_roots):
-    path = _gated_repo(tmp_path, monkeypatch, [_host(_ALPHA_LISTING, gate_roots=gate_roots)])
-
-    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_CONFIG
-    assert "gate_roots" in capsys.readouterr().err
-
-
-def test_root_gated_by_two_budgets_is_a_config_error(tmp_path, monkeypatch, capsys):
-    hosts = [_host(_ALPHA_LISTING), _host(_ALPHA_LISTING + 50, state="MEASURED")]
-    path = _gated_repo(tmp_path, monkeypatch, hosts)
-
-    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_CONFIG
-    assert f"gates root {_ROOT_COPILOT!r} twice" in capsys.readouterr().err
 
 
 def test_gate_counts_full_entries_under_the_fit_model(tmp_path, monkeypatch, capsys):

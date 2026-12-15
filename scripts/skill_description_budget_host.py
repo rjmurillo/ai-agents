@@ -25,16 +25,105 @@ measured host limit: the real cap or fill order may differ.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
 from scripts.skill_description_budget_cap import EDIT_HINT, LOCAL_COMMAND
-from scripts.skill_description_budget_config import HostBudget
+from scripts.skill_description_budget_fields import (
+    BudgetFileError,
+    is_positive_int,
+    require_iso_date,
+    require_object,
+    require_text,
+)
 
 FIT_MODEL = "name-order, first-miss stop (INFERRED; Copilot fill order not determined)"
 
+# Evidence states that may gate a root. A DISPUTED budget reports only.
+GATE_STATES = ("MEASURED", "INFERRED")
+
 _LARGEST_SHOWN = 5
+
+
+@dataclass(frozen=True)
+class HostBudget:
+    """A published or observed host listing budget, with its evidence state.
+
+    `gate_roots` names the roots this budget gates: the trees that host loads as
+    its shipped listing. Empty means the entry feeds the fit report only.
+    """
+
+    host: str
+    chars: int
+    state: str
+    source: str
+    date: str
+    gate_roots: tuple[str, ...] = ()
+
+
+def _parse_gate_roots(
+    where: str, raw: dict[str, object], roots: Collection[str]
+) -> tuple[str, ...]:
+    """Roots a host budget gates: the budget must be in a gating state and name known roots.
+
+    The loader also rejects a root ratchet above the budget, so no `roots` value can
+    loosen the gate. A change to the entry itself (`chars`, `state`, `gate_roots`) does
+    move the gate; `tests/test_skill_description_budget_host.py` pins the live entry.
+    """
+    gate_roots = raw.get("gate_roots", [])
+    if not isinstance(gate_roots, list) or not all(isinstance(r, str) for r in gate_roots):
+        raise BudgetFileError(f"{where} 'gate_roots' must be a list of root names")
+    if len(set(gate_roots)) != len(gate_roots):
+        raise BudgetFileError(f"{where} 'gate_roots' names a root more than once")
+    if gate_roots and raw["state"] not in GATE_STATES:
+        raise BudgetFileError(
+            f"{where} is {raw['state']}: only a {' or '.join(GATE_STATES)} budget may gate a root"
+        )
+    for root in gate_roots:
+        if root not in roots:
+            raise BudgetFileError(f"{where} 'gate_roots' {root!r} is not one of the budget roots")
+    return tuple(gate_roots)
+
+
+def _parse_host_budget(index: int, entry: object, roots: Collection[str]) -> HostBudget:
+    where = f"host_budgets[{index}]"
+    raw = require_object(where, entry)
+    require_text(where, raw, ("host", "state", "source", "date"))
+    chars = raw.get("chars")
+    if not isinstance(chars, int) or not is_positive_int(chars):
+        raise BudgetFileError(f"{where} needs a positive integer 'chars'")
+    require_iso_date(where, raw["date"])
+    return HostBudget(
+        host=str(raw["host"]),
+        chars=chars,
+        state=str(raw["state"]),
+        source=str(raw["source"]),
+        date=str(raw["date"]),
+        gate_roots=_parse_gate_roots(where, raw, roots),
+    )
+
+
+def parse_host_budgets(
+    origin: str, raw_hosts: object, roots: Collection[str]
+) -> tuple[HostBudget, ...]:
+    """Parse `host_budgets`. `roots` holds the budget root names.
+
+    Two budgets on one root would leave the gate to entry order, so that is an error.
+    """
+    if not isinstance(raw_hosts, list):
+        raise BudgetFileError(f"budget file {origin} 'host_budgets' must be a list")
+    hosts = tuple(_parse_host_budget(i, entry, roots) for i, entry in enumerate(raw_hosts))
+    seen: dict[str, HostBudget] = {}
+    for budget in hosts:
+        for root in budget.gate_roots:
+            if root in seen:
+                raise BudgetFileError(
+                    f"host_budgets gates root {root!r} twice ({seen[root].host} "
+                    f"{seen[root].chars} and {budget.host} {budget.chars}); name it in one entry"
+                )
+            seen[root] = budget
+    return hosts
 
 
 class ListedSkill(Protocol):
