@@ -31,7 +31,8 @@ Exit codes (ADR-035):
     0  an outcome was produced, including SKIPPED
     2  usage error (bad flag value, such as a non-positive --pull-request)
 
-A non-git directory is not a usage error: it prints SKIPPED ("diff could not be computed"), exit 0.
+A directory that is not a git repository is not a usage error: the step prints a
+SKIPPED outcome ("diff could not be computed") and exits 0.
 """
 
 from __future__ import annotations
@@ -44,7 +45,6 @@ import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
-from typing import NamedTuple
 
 _HERE = Path(__file__).absolute().parent
 if str(_HERE) not in sys.path:
@@ -60,16 +60,6 @@ _READER = _READER_DIR / "get_pr_code_scanning_alerts.py"
 _WRAPPER = _SKILLS_DIR / "codeql-scan" / "scripts" / "invoke_codeql_scan.py"
 _TIER1_OUTCOMES = frozenset({"CURRENT", "STALE", "NOT ANALYZED", "SKIPPED"})
 _UNATTENDED_ENV = ("CI", "GITHUB_ACTIONS")
-
-
-class _DiffFacts(NamedTuple):
-    """Git facts that ``run`` reads once."""
-
-    root: Path
-    head: str
-    clean: bool
-    files: list[str]
-    links: dict[str, str | None]
 
 
 def skipped(reason: str, **extra: JsonValue) -> dict[str, JsonValue]:
@@ -192,26 +182,21 @@ def run(args: argparse.Namespace) -> dict[str, JsonValue]:
     """Run the guard, then the preferred source, and return the outcome."""
     try:
         root = guard.repo_toplevel(Path(args.repo_root))
-        facts = _DiffFacts(
-            root,
-            guard.head_sha(root),
-            guard.tree_is_clean(root),
-            guard.changed_files(root, base_ref := guard.resolve_base_ref(root, args.base_branch)),
-            guard.changed_symlinks(root, base_ref),
-        )
+        head, clean = guard.head_sha(root), guard.tree_is_clean(root)
+        base_ref = guard.resolve_base_ref(root, args.base_branch)
+        files, links = guard.changed_files(root, base_ref), guard.changed_symlinks(root, base_ref)
     except guard.GitError:
         return skipped("diff could not be computed")
-    files = facts.files
-    touched = guard.guarded_paths(files, facts.links)
+    touched = guard.guarded_paths(files, links)
     if touched:
         return skipped(
             "scanner inputs modified", guarded_paths=[guard.display(p) for p in touched[:20]]
         )
     if args.pull_request is not None:
-        return read_tier1(args.pull_request, facts.head, facts.clean, files)
+        return read_tier1(args.pull_request, head, clean, files)
     if is_unattended(args.unattended):
         return skipped("unattended run, no pull request")
-    scan = run_local_scan(facts.root, _WRAPPER, facts.head, facts.clean, guard.languages_for(files))
+    scan = run_local_scan(root, _WRAPPER, head, clean, guard.languages_for(files))
     return local_outcome(scan, files)
 
 
