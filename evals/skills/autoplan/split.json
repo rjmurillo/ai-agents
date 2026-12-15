@@ -25,7 +25,6 @@
       "R8",
       "R9",
       "report-AP01-gate-all-clear-bugfix",
-      "report-AP02-gate-breaking-flag-rename",
       "report-AP04-mixed-catalog-qualified-name",
       "report-AP05-long-tail-resolver-command",
       "report-AP06-gate-security-and-taste-split",
@@ -39,8 +38,8 @@
   "exposed": [],
   "seed": "autoplan",
   "sel_ratio": "0.8",
-  "split_fingerprint": "faf4a7bcc167e38fbd6ed4168e866d32ee9b928dc9769aadfd0d44b78fc77ebc",
-  "corpus_sha256": "e54ede1009bd56e0d648f8bf51e09c0b453d130093ca035883662f4e46e90ec5",
+  "split_fingerprint": "c594cacd0818052b4acc9f1dcc4d990fb5cb9169d3a44124b2d724b65bbb0607",
+  "corpus_sha256": "ad7ef6d9e9ef69b2aadc5bc11797f16ddde8545c6dfd714f99bea68762e1be12",
   "sel_budget": 3,
   "tasks": {
     "R1": {
@@ -104,9 +103,6 @@
       "gated": true
     },
     "report-AP01-gate-all-clear-bugfix": {
-      "gated": true
-    },
-    "report-AP02-gate-breaking-flag-rename": {
       "gated": true
     },
     "report-AP04-mixed-catalog-qualified-name": {
