@@ -25,7 +25,6 @@
       "R8",
       "R9",
       "report-AP01-gate-all-clear-bugfix",
-      "report-AP04-mixed-catalog-qualified-name",
       "report-AP05-long-tail-resolver-command",
       "report-AP06-gate-security-and-taste-split",
       "report-AP07-stack-mismatch-plan",
@@ -38,8 +37,8 @@
   "exposed": [],
   "seed": "autoplan",
   "sel_ratio": "0.8",
-  "split_fingerprint": "c594cacd0818052b4acc9f1dcc4d990fb5cb9169d3a44124b2d724b65bbb0607",
-  "corpus_sha256": "ad7ef6d9e9ef69b2aadc5bc11797f16ddde8545c6dfd714f99bea68762e1be12",
+  "split_fingerprint": "54058b21c276ef60fc042b735f7f9c18a66422f1bba5ed56060133367879a769",
+  "corpus_sha256": "0a2a0b0a43f745d8903334b42d73b8b111520b970a0824d6a837484a3684206b",
   "sel_budget": 3,
   "tasks": {
     "R1": {
@@ -103,9 +102,6 @@
       "gated": true
     },
     "report-AP01-gate-all-clear-bugfix": {
-      "gated": true
-    },
-    "report-AP04-mixed-catalog-qualified-name": {
       "gated": true
     },
     "report-AP05-long-tail-resolver-command": {

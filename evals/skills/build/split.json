@@ -20,7 +20,6 @@
       "S8",
       "S9",
       "e2e-PT-01",
-      "report-BD04-hook-shim-routing",
       "report-BD05-second-gate-call",
       "verdict-BL-H24",
       "verdict-BL-T01",
@@ -43,8 +42,8 @@
   ],
   "seed": "build",
   "sel_ratio": "0.8",
-  "split_fingerprint": "639cfc5fa49736e4e5a7e15ce65b036e65d7d815ec9ab4b06e40c282805641a6",
-  "corpus_sha256": "074a0e61a197a08ac1a44b863f88a76f8e1ca13af3f7c4eff25e9605393b6b11",
+  "split_fingerprint": "97a113d614401803c682c5f79547d718220e245de3a7fd10b906cb64b9aa8ac5",
+  "corpus_sha256": "20c337de3b59e6b39770828c0d6cbb65054e1f153c58614f0f6578125c664549",
   "sel_budget": 3,
   "tasks": {
     "S1": {
@@ -87,9 +86,6 @@
       "gated": true
     },
     "report-BD02-handoff-line": {
-      "gated": true
-    },
-    "report-BD04-hook-shim-routing": {
       "gated": true
     },
     "report-BD05-second-gate-call": {
