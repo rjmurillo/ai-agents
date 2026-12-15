@@ -8,7 +8,10 @@ hands them over as plain values. This module is frozen with the other scoring
 code. The functions that only build Markdown text from those values live in
 the three report modules that are not frozen, so prose can be corrected after
 the freeze without voiding a run. Those modules call no function of `wv_score`
-or `wv_splits` that computes a value.
+that computes a value. They call the frozen text builders of `wv_splits`
+(`tag_intro`, `correction_rows`), which count in frozen code. They read a cost
+through the methods of the frozen `TrackCost`, and they add up counts that they
+print in the same table.
 
 This module holds no verdict rule of its own. Each verdict comes from
 `wv_score` or `wv_splits`.
@@ -337,6 +340,18 @@ def pair_readings(
         for key, cost in costs.items()
         if key[1] != BASE and (key[0], BASE, key[2]) in costs
     }
+
+
+def dollar_ratio(cost: wv_score.TrackCost, base: wv_score.TrackCost | None) -> float | None:
+    """Divide the dollars per accepted outcome of an arm by those of the base arm.
+
+    Returns:
+        The ratio, or None when a side has no dollar cost per accepted outcome.
+    """
+    if base is None:
+        return None
+    arm_cost, base_cost = cost.dollars_per_accepted(), base.dollars_per_accepted()
+    return arm_cost / base_cost if arm_cost is not None and base_cost else None
 
 
 def _in_dollars(cost: wv_score.TrackCost) -> wv_score.TrackCost:

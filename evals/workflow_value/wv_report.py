@@ -88,12 +88,8 @@ def dollar_ratio(cost: wv_score.TrackCost, base: wv_score.TrackCost | None) -> s
     Returns:
         The ratio with three digits, or `n/a`.
     """
-    if base is None:
-        return "n/a"
-    arm_cost, base_cost = cost.dollars_per_accepted(), base.dollars_per_accepted()
-    if arm_cost is None or not base_cost:
-        return "n/a"
-    return f"{arm_cost / base_cost:.3f}"
+    ratio = wv_report_gate.dollar_ratio(cost, base)
+    return f"{ratio:.3f}" if ratio is not None else "n/a"
 
 
 def track_table(cells: Cells, harness: str, arms: list[str]) -> str:
@@ -168,18 +164,19 @@ def _aa_reading(track: str, control: Doc) -> list[str]:
     """Give the ratio and the state of one registered track in the A/A table.
 
     Returns:
-        Two cells: the ratio, and `inside`, `outside`, `not run`, or the reading note
-        of a `no reading` track, which names the reason and the floor.
+        Two cells: the ratio, and `inside`, `outside` with the reading note when there
+        is one, `not run`, or the reading note of a `no reading` track, which names the
+        reason and the floor.
     """
     readings = control["readings"]
     if track not in readings:
         return ["n/a", "not run"]
-    ratio = readings[track].ratio
+    ratio, note = readings[track].ratio, readings[track].note
     state = "inside"
     if track in control["outside"]:
-        state = "outside"
+        state = f"outside ({note})" if note else "outside"
     elif track in control["no_reading"]:
-        state = readings[track].note or "no reading"
+        state = note or "no reading"
     return [f"{ratio:.3f}" if ratio is not None else "no quotient", state]
 
 

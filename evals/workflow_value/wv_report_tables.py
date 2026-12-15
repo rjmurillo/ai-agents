@@ -14,7 +14,7 @@ import statistics
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from . import wv_judge
+from . import wv_report_gate
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -159,13 +159,7 @@ def validity_table(rows: list[Doc], scored_all: list[Doc]) -> str:
                 str(sum(1 for r in scored if r.get("timed_out"))),
                 str(sum(1 for r in scored if r.get("isolation_hit"))),
                 ", ".join(models) or "none recorded",
-                str(
-                    sum(
-                        1
-                        for r in scored
-                        if r.get("judge_fault") and r["judge_fault"] != wv_judge.NO_DELIVERABLE
-                    )
-                ),
+                str(sum(1 for r in scored if wv_report_gate.is_judge_fault(r))),
                 str(sum(int(r.get("unsupported_calls") or 0) for r in scored)),
                 provider_cell(scored),
                 str(sum(1 for r in scored if int(r.get("threads") or 1) > 1)),

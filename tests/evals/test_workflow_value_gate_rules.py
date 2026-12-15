@@ -310,6 +310,19 @@ def test_aa_no_reading_cell_names_the_reason_and_the_floor() -> None:
     verify(f"| no quotient | {cell} |" in claude, claude[:200])
 
 
+def test_aa_outside_cell_by_the_count_rule_shows_the_counts_and_the_floor() -> None:
+    rows = [
+        {**r, "accepted": False}
+        if r["harness"] == "claude" and r["track"] == "plan-feature" and r["arm"] == "aa"
+        else r
+        for r in _complete()
+    ]
+    claude = _render(rows).split("## claude: model", 1)[1].split("## codex:")[0]
+    floor = DRAFT["band"]["min_accepted"]
+    note = f"count rule: accepted 0 against base 50, floor {floor}, no quotient"
+    verify(f"| no quotient | outside ({note}) |" in claude, claude[:200])
+
+
 def test_aa_inside_cell_stays_short() -> None:
     claude = _render(_complete()).split("## claude: model", 1)[1].split("## codex:")[0]
     verify("| 1.000 | inside |" in claude, claude[:200])
@@ -320,7 +333,8 @@ def test_aa_inside_cell_stays_short() -> None:
 UNFROZEN_MODULES = ("wv_report.py", "wv_report_tables.py", "wv_report_notes.py")
 COMPUTING = (
     "read_pair|read_tracks|aa_control|aa_passes|band_of|track_costs|tag_costs|missing_slots"
-    "|scored_runs|expected_slots|release_gate|discarded"
+    "|scored_runs|expected_slots|release_gate|discarded|cost_of|attempts_by_slot|slot_of"
+    "|score_run|fisher_exact"
 )
 
 
