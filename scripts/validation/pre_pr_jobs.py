@@ -18,11 +18,11 @@ decisions that keep that true live here:
   count is also held to the CPUs this process may use.
 - which gates start. Only a gate the loop will run: not one the pre-push hook
   defers (``already_run_by``, ``ci_owned_by``) and not one ``--quick`` skips.
-  That rule is ``pre_pr_sequence.rows_the_loop_runs``, which reads the two
-  skip rules the loop reads. A started gate the loop never reads would run for
-  nothing, and a gate that was not started runs in the loop, so a wrong answer
-  there costs time and never a verdict. ``test_pre_pr_jobs.py`` checks it
-  against the loop.
+  That rule is ``pre_pr_sequence.skip_reason``, the function the loop reads
+  for every row. A started gate the loop never reads would run for nothing,
+  and a gate that was not started runs in the loop, so a wrong answer there
+  costs time and never a verdict. ``test_pre_pr_jobs.py`` runs the loop and
+  fails when the started rows differ from the rows it runs.
 - what a worker adopts from the caller. A worker starts with an empty base-ref
   cache, so each one would repeat the ``gh pr view`` query and print the
   ``[base-ref] selected`` note again. The caller resolves the base ref once
@@ -126,7 +126,7 @@ def adopt_base_ref_state(
     """Worker side: fetch in turn; take the caller's base-ref answer and what it printed."""
     fetches_in_turn(repo_root)
     checks_common.adopt_base_ref_state(cache, failures)
-    pre_pr_console.adopt_noted(printed)
+    pre_pr_console.reset_noted(printed)
 
 
 def _fetch_before_the_workers(repo_root: Path) -> None:
@@ -174,7 +174,11 @@ def started_gates(
     gate runs in the loop. ``registry`` is the table the loop reads.
     """
     table: tuple[_Gate, ...] = getattr(importlib.import_module(registry[0]), registry[1])
-    will_run = pre_pr_sequence.rows_the_loop_runs(table, args)
+    will_run = {
+        index: gate
+        for index, gate in enumerate(table)
+        if not pre_pr_sequence.skip_reason(gate, args)
+    }
     jobs = requested_jobs(args)
     rewriters = sorted({gate.name for gate in will_run.values()} & _REWRITES_THE_TREE)
     if jobs > 1 and rewriters:

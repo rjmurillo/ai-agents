@@ -200,6 +200,7 @@ from validate_python_syntax import validate_python_syntax
 from scripts.validation.evidence import (
     REASON_ALREADY_RUN,
     REASON_CI_OWNED,
+    REASON_QUICK_MODE,
     CheckOutcome,
     GateResult,
 )
@@ -899,9 +900,9 @@ def run_all_validations(
 
     The order is ``_SEQUENCE``. Read that table, not this loop.
     """
-    fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
     for gate in _SEQUENCE:
-        if _deferred_by(gate, fast_stage_ran) == REASON_ALREADY_RUN:
+        reason = skip_reason(gate, args)
+        if reason == REASON_ALREADY_RUN:
             detail = (
                 f"covered by the unconditional pre-push job {gate.already_run_by}, "
                 "which blocks the push when it fails"
@@ -912,7 +913,7 @@ def run_all_validations(
             state.record(gate.name, outcome)
             continue
 
-        if _deferred_by(gate, fast_stage_ran) == REASON_CI_OWNED:
+        if reason == REASON_CI_OWNED:
             detail = (
                 f"owned by CI job {gate.ci_owned_by}; "
                 "not re-run in the pre-push hook (owner ruling 2026-11-27)"
@@ -929,36 +930,20 @@ def run_all_validations(
             gate.name,
             state,
             lambda g=gate: g.run(repo_root, args),
-            skip=_skipped_by_quick(gate, args),
+            skip=reason == REASON_QUICK_MODE,
         )
 
 
-def _deferred_by(gate: _Gate, fast_stage_ran: bool) -> str:
-    """Why the pre-push hook does not run ``gate`` in this sequence; empty when it runs."""
-    if fast_stage_ran and gate.already_run_by:
-        return REASON_ALREADY_RUN
-    if fast_stage_ran and gate.ci_owned_by:
-        return REASON_CI_OWNED
-    return ""
+def skip_reason(gate: _Gate, args: argparse.Namespace) -> str:
+    """Why the loop above does not run ``gate``; empty when it runs it.
 
-
-def _skipped_by_quick(gate: _Gate, args: argparse.Namespace) -> bool:
-    return gate.skip_when_quick and args.quick
-
-
-def rows_the_loop_runs(table: tuple[_Gate, ...], args: argparse.Namespace) -> dict[int, _Gate]:
-    """The rows of ``table`` the loop above runs and does not skip, by index.
-
-    ``pre_pr_jobs`` starts these rows in worker processes before the loop
-    reads them. The loop and this function read the same two rules,
-    ``_deferred_by`` and ``_skipped_by_quick``, so a new skip rule goes in one
-    place. ``tests/validation/test_pre_pr_jobs.py`` runs the loop and fails
-    when the two differ. A wrong answer here costs time and never a verdict:
-    the loop runs a row that was not started and never reads one it skips.
+    The loop reads this for every row. ``pre_pr_jobs`` reads it too, to start
+    in worker processes only the rows the loop will run, so a new skip rule
+    goes here and both follow it.
     """
-    fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
-    return {
-        index: gate
-        for index, gate in enumerate(table)
-        if not _deferred_by(gate, fast_stage_ran) and not _skipped_by_quick(gate, args)
-    }
+    if os.environ.get(FAST_STAGE_RAN_ENV) == "1":
+        if gate.already_run_by:
+            return REASON_ALREADY_RUN
+        if gate.ci_owned_by:
+            return REASON_CI_OWNED
+    return REASON_QUICK_MODE if gate.skip_when_quick and args.quick else ""
