@@ -81,6 +81,8 @@ The `test` run on the lean tree ended with the verdict ERROR: its `final_text` s
 
 The `build` run on the full plugin made 2 of the calls that its skill file names. It did not reach its `review` call step in that run.
 
+The `test` run on the full plugin made 3 of the 6 gate calls that the `test` skill names at `9855c58d7d` (2026-12-15): 5 in its `SKILL.md` and 1 in its `references/doc-accuracy-gate.md`. It did not call `code-qualities-assessment`, `security-scan`, or `technical-writing` in that run.
+
 The two `ship` rows on the 3 file repository stopped at the detect step of the skill. The `final_text` of each row quotes the script result `STOP: no-origin origin remote is not configured`. No later step ran, so those rows do not measure a `Skill` call on the hybrid or on the lean profile.
 
 The hybrid `review` row made no `Skill` call and 15 agent calls. Its `gate_scripts_run_by_bash` names `assess.py` and `taste_lints.py`: the run started those gate scripts through `Bash`, as the two runs on the full plugin did (see the next section).
