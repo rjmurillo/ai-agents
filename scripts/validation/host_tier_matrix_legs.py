@@ -20,6 +20,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from host_tier_matrix_expressions import OPEN, scan_expressions
 from host_tier_matrix_inputs import WORKFLOW, YamlValue
 from host_tier_matrix_result import (
     RESULT_JOB,
@@ -44,7 +45,6 @@ _ASSERT_COMMAND = re.compile(
 )
 _ASSERT_IF = "always()"
 
-_EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 _SECRETS_WORD = re.compile(r"\bsecrets\b")
 # Single-quoted literals, where '' escapes a quote. Removed before the github context scan.
 _STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
@@ -109,13 +109,12 @@ def _strings(value: YamlValue) -> Iterator[str]:
                 yield from _strings(item)
 
 
-def _expression_names(value: YamlValue, word: re.Pattern[str]) -> bool:
-    """Scan every string under ``value`` for ``${{ }}`` expressions.
+def _expression_bodies(value: YamlValue) -> list[str]:
+    return [body for text in _strings(value) for body in scan_expressions(text)[0]]
 
-    Returns:
-        True when any expression body matches ``word``.
-    """
-    return any(word.search(body) for text in _strings(value) for body in _EXPRESSION.findall(text))
+
+def _has_open_expression(value: YamlValue) -> bool:
+    return any(scan_expressions(text)[1] for text in _strings(value))
 
 
 def _if_texts(job: YamlValue) -> list[str]:
@@ -136,12 +135,12 @@ def _misuses_github_context(job: YamlValue) -> bool:
     Returns:
         True when one use is ``github`` alone, ``github.*``, an index, or ``github.token``.
     """
-    bodies = [body for text in _strings(job) for body in _EXPRESSION.findall(text)]
-    return any(_GITHUB_MISUSE.search(_STRING_LITERAL.sub("", b)) for b in bodies + _if_texts(job))
+    bodies = _expression_bodies(job) + _if_texts(job)
+    return any(_GITHUB_MISUSE.search(_STRING_LITERAL.sub("", body)) for body in bodies)
 
 
 def _uses_secrets(value: YamlValue) -> bool:
-    return _expression_names(value, _SECRETS_WORD)
+    return any(_SECRETS_WORD.search(body) for body in _expression_bodies(value))
 
 
 def _permissions_of(job: YamlValue) -> YamlValue:
@@ -157,7 +156,7 @@ def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
 
     A leg is credential-free when it has no ``environment`` key, no ``secrets``
     key (the reusable-workflow form), no ``${{ }}`` expression that names
-    ``secrets``, no use of the ``github`` context other than a property read by
+    ``secrets`` or has no end, no use of the ``github`` context other than a property read by
     name that is not ``token``, and its own ``permissions`` value is exactly
     ``{"contents": "read"}``.
 
@@ -173,6 +172,8 @@ def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
             violations.append(f"{WORKFLOW}: leg {leg!r} has a 'secrets' key")
     if _uses_secrets(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} uses secrets in an expression")
+    if _has_open_expression(job):
+        violations.append(f"{WORKFLOW}: leg {leg!r} has a {OPEN} expression with no end")
     if _misuses_github_context(job):
         violations.append(
             f"{WORKFLOW}: leg {leg!r} uses github.token in an expression "
@@ -186,9 +187,13 @@ def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
 
 
 def workflow_env_violations(workflow: dict[str, YamlValue]) -> list[str]:
-    if _uses_secrets(workflow.get("env")):
-        return [f"{WORKFLOW}: workflow-level env uses secrets in an expression"]
-    return []
+    env = workflow.get("env")
+    violations: list[str] = []
+    if _uses_secrets(env):
+        violations.append(f"{WORKFLOW}: workflow-level env uses secrets in an expression")
+    if _has_open_expression(env):
+        violations.append(f"{WORKFLOW}: workflow-level env has a {OPEN} expression with no end")
+    return violations
 
 
 def _balanced(term: str) -> bool:
