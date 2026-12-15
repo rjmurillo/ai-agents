@@ -172,3 +172,26 @@ def test_class_7_tier_differs(repo: Path, capsys: pytest.CaptureFixture[str]) ->
 def test_class_7_job_set_differs(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     write(repo, GUIDE, TABLE.replace("`smoke-pi`", "`smoke-pi`, `smoke-codex`"))
     expect_in("docs disagree on host 'Pi': jobs", failures(repo, capsys))
+
+
+def test_header_with_more_cells_than_the_delimiter_is_no_table(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Negative: GitHub renders no table when header and delimiter cell counts differ."""
+    ragged = (
+        "| Host | Tier | CI job | Notes |\n| --- | --- | --- |\n"
+        "| Codex | verified | `smoke-codex` |\n"
+        "| Pi | reduced surface | `smoke-pi` |\n"
+        "| Cursor | experimental | None |\n"
+    )
+    write(repo, README, ragged)
+    expect_in(f"{README}: no tier table", failures(repo, capsys))
+
+
+def test_delimiter_with_more_cells_than_the_header_is_no_table(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Negative: the mismatch fails in the other direction too."""
+    ragged = TABLE.replace("| --- | --- | --- |", "| --- | --- | --- | --- |", 1)
+    write(repo, README, ragged)
+    expect_in(f"{README}: no tier table", failures(repo, capsys))
