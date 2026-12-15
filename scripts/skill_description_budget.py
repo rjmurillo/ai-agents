@@ -30,7 +30,9 @@ root, the sum over skills with a parseable description of
 `93 + len(name) + len(description)`. 93 is the Copilot CLI per-entry markup cost
 for `<location>project</location>` entries (PR #7871 evidence note, receipt C).
 It is the Copilot entry cost only. A root may set `max_listing_chars`, a ceiling
-that fails the run (exit 1) when exceeded.
+that fails the run (exit 1) when exceeded. The measure code is in
+`skill_description_budget_measure.py`; the result of each root is in
+`skill_description_budget_roots.py`.
 
 Description cap (`skill_description_budget_cap.py`): the budget file's
 `description_cap` caps each description; over-cap ones are grandfathered by
@@ -43,7 +45,11 @@ published or observed host listing budgets, each with `host`, `chars`, `state`,
 `source`, and `date`. For each root and each host budget the run reports how many
 skills keep a full entry under a name-order model: sort by name, add entries in
 order, stop at the first entry that does not fit. That is a model. Copilot fill
-order is not determined, so the count is INFERRED and does not gate.
+order is not determined, so the count is INFERRED. An entry that names
+`gate_roots` also gates those roots (`skill_description_budget_host.py`): the
+run fails (exit 1) when ListingChars is over `chars`, a skill loses its full
+entry, or a skill has no parseable description, and a `max_listing_chars` above
+`chars` is a config error (exit 2).
 
 Exit codes (AGENTS.md): 0 ok (and within budget if one is set), 1 over budget,
 2 config (bad root / no skills found / bad budget file).
@@ -53,186 +59,58 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
-
-from scripts import skill_description_budget_cap as cap_check  # noqa: E402
-from scripts import skill_description_budget_claude as claude_listing  # noqa: E402
-from scripts.hook_utilities.frontmatter_block import load_frontmatter  # noqa: E402
-from scripts.skill_description_budget_config import (  # noqa: E402
+from scripts import skill_description_budget_cap as cap_check
+from scripts import skill_description_budget_host as host_listing
+from scripts.skill_description_budget_config import (
     BudgetConfig,
     BudgetFileError,
-    HostBudget,
     RootBudget,
     load_budget_config,
     load_root_budgets,
 )
+from scripts.skill_description_budget_measure import (
+    BudgetReport,
+    SkillDescription,
+    estimate_tokens,
+    extract_frontmatter,
+    measure_corpus,
+    measure_skill,
+    to_human,
+    to_json,
+)
+from scripts.skill_description_budget_roots import (
+    RootResult,
+    measure_roots,
+    root_to_human,
+    root_to_json,
+)
 
-__all__ = ["BudgetFileError", "RootBudget", "load_root_budgets"]
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+__all__ = [
+    "BudgetFileError",
+    "BudgetReport",
+    "RootBudget",
+    "SkillDescription",
+    "estimate_tokens",
+    "extract_frontmatter",
+    "load_root_budgets",
+    "measure_corpus",
+    "measure_skill",
+    "to_human",
+    "to_json",
+]
 
 EXIT_OK = 0
 EXIT_OVER_BUDGET = 1
 EXIT_CONFIG = 2
 
-_CHARS_PER_TOKEN = 4
-
-# Copilot CLI per-entry markup cost for `<location>project</location>` entries.
-COPILOT_ENTRY_MARKUP_CHARS = 93
-
-FIT_MODEL = "name-order, first-miss stop (INFERRED; Copilot fill order not determined)"
-
-
-def estimate_tokens(chars: int) -> int:
-    """Estimate tokens from a character count (4 chars/token, rounded up)."""
-    return math.ceil(chars / _CHARS_PER_TOKEN)
-
-
-def extract_frontmatter(text: str) -> dict[str, object] | None:
-    """Parse the leading `---`-fenced YAML frontmatter block of a SKILL.md.
-
-    Returns the parsed mapping, or None when the file has no frontmatter or the
-    block does not parse to a mapping. A malformed block is a skip, not a crash:
-    the instrument degrades gracefully over a corpus it does not control.
-
-    Uses `scripts/hook_utilities/frontmatter_block.py`, the one shared parser.
-    Duplicate keys are last-one-wins, as with `yaml.safe_load`.
-    """
-    return load_frontmatter(text, yaml, allow_duplicate_keys=True)
-
-
-@dataclass(frozen=True)
-class SkillDescription:
-    """One skill's description footprint."""
-
-    name: str
-    chars: int
-    fingerprint: str = ""
-
-    @property
-    def tokens(self) -> int:
-        return estimate_tokens(self.chars)
-
-    @property
-    def listing_chars(self) -> int:
-        """Copilot CLI entry size: markup cost + name + description."""
-        return COPILOT_ENTRY_MARKUP_CHARS + len(self.name) + self.chars
-
-
-def measure_skill(skill_md: Path) -> SkillDescription | None:
-    """Measure one SKILL.md. None when it has no usable `description`.
-
-    The skill name comes from the frontmatter `name` when present, else the
-    skill directory name, so a skill with a malformed `name` still reports under
-    a stable key.
-    """
-    try:
-        text = skill_md.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    frontmatter = extract_frontmatter(text)
-    if frontmatter is None:
-        return None
-    description = frontmatter.get("description")
-    if not isinstance(description, str) or not description:
-        return None
-    name = frontmatter.get("name")
-    name_str = name if isinstance(name, str) and name else skill_md.parent.name
-    return SkillDescription(
-        name=name_str, chars=len(description), fingerprint=cap_check.fingerprint(description)
-    )
-
-
-@dataclass
-class BudgetReport:
-    """Aggregate footprint across the skill corpus."""
-
-    skills: list[SkillDescription]
-    skills_without_description: int
-
-    @property
-    def count(self) -> int:
-        return len(self.skills)
-
-    @property
-    def total_chars(self) -> int:
-        return sum(s.chars for s in self.skills)
-
-    @property
-    def total_tokens(self) -> int:
-        return estimate_tokens(self.total_chars)
-
-    @property
-    def listing_chars(self) -> int:
-        return sum(s.listing_chars for s in self.skills)
-
-    def top(self, n: int) -> list[SkillDescription]:
-        return sorted(self.skills, key=lambda s: (-s.chars, s.name))[:n]
-
-    def fit_count(self, budget_chars: int) -> int:
-        """Skills keeping a full entry under the name-order, first-miss-stop model.
-
-        Entries are added in name order. The first entry that would push the
-        running total past `budget_chars` stops the count, so a later, smaller
-        entry is never counted. An entry that lands exactly on the budget fits.
-        """
-        used = 0
-        fitted = 0
-        for skill in sorted(self.skills, key=lambda s: s.name):
-            used += skill.listing_chars
-            if used > budget_chars:
-                break
-            fitted += 1
-        return fitted
-
-
-def measure_corpus(root: Path) -> BudgetReport:
-    """Measure every `<root>/*/SKILL.md`. Sorted, deterministic output."""
-    skills: list[SkillDescription] = []
-    without = 0
-    for skill_md in sorted(root.glob("*/SKILL.md")):
-        measured = measure_skill(skill_md)
-        if measured is None:
-            without += 1
-        else:
-            skills.append(measured)
-    return BudgetReport(skills=skills, skills_without_description=without)
-
-
-def to_json(report: BudgetReport, *, top: int) -> dict[str, object]:
-    return {
-        "skills": report.count,
-        "skills_without_description": report.skills_without_description,
-        "total_chars": report.total_chars,
-        "total_tokens_est": report.total_tokens,
-        "chars_per_token": _CHARS_PER_TOKEN,
-        "top": [
-            {"name": s.name, "chars": s.chars, "tokens_est": s.tokens} for s in report.top(top)
-        ],
-    }
-
-
-def to_human(report: BudgetReport, *, top: int) -> str:
-    lines = [
-        f"Skill description budget: {report.count} skill(s), "
-        f"{report.total_chars} chars (~{report.total_tokens} est. tokens "
-        f"at {_CHARS_PER_TOKEN} chars/token)",
-    ]
-    if report.skills_without_description:
-        lines.append(
-            f"  {report.skills_without_description} skill(s) had no parseable description (skipped)"
-        )
-    if report.skills:
-        lines.append(f"Top {min(top, report.count)} by description length:")
-        for s in report.top(top):
-            lines.append(f"  {s.chars:>5} chars (~{s.tokens:>4} tok)  {s.name}")
-    return "\n".join(lines)
+FIT_MODEL = host_listing.FIT_MODEL
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
@@ -299,124 +177,6 @@ def _over_budget(report: BudgetReport, args: argparse.Namespace) -> str | None:
     return None
 
 
-@dataclass(frozen=True)
-class RootResult:
-    """One skill root measured against its budget."""
-
-    label: str
-    budget: int
-    report: BudgetReport
-    max_listing_chars: int | None = None
-    host_budgets: tuple[HostBudget, ...] = ()
-    cap: cap_check.CapResult | None = None
-    claude_code: claude_listing.ListingFit | None = None
-
-    @property
-    def within(self) -> bool:
-        return self.report.total_chars <= self.budget
-
-    @property
-    def within_listing_ceiling(self) -> bool:
-        return self.max_listing_chars is None or self.report.listing_chars <= self.max_listing_chars
-
-    @property
-    def passed(self) -> bool:
-        guards = (self.cap, self.claude_code)
-        ceilings = self.within and self.within_listing_ceiling
-        return ceilings and all(g is None or g.passed for g in guards)
-
-
-def _root_to_human(result: RootResult, *, top: int) -> str:
-    report = result.report
-    status = "OK" if result.passed else "OVER BUDGET"
-    lines = [
-        f"[{status}] {result.label}: {report.count} skill(s), {report.total_chars} chars "
-        f"(~{report.total_tokens} est. tokens), budget {result.budget} chars "
-        f"(~{estimate_tokens(result.budget)} est. tokens)",
-    ]
-    ceiling = "none" if result.max_listing_chars is None else str(result.max_listing_chars)
-    lines.append(f"  listing: {report.listing_chars} chars, ceiling {ceiling}")
-    if result.max_listing_chars is not None and not result.within_listing_ceiling:
-        lines.append(
-            f"  listing over ceiling by {report.listing_chars - result.max_listing_chars} chars; "
-            "largest entries:"
-        )
-        largest = sorted(report.skills, key=lambda s: (-s.listing_chars, s.name))[:top]
-        lines.extend(f"    {s.listing_chars:>5} chars  {s.name}" for s in largest)
-    for host in result.host_budgets:
-        lines.append(
-            f"  fit [{host.state}] {host.host} {host.chars}: "
-            f"{report.fit_count(host.chars)} of {report.count} skills keep a full entry "
-            f"(model: {FIT_MODEL})"
-        )
-    if not result.within:
-        lines.append(f"  over by {report.total_chars - result.budget} chars; largest contributors:")
-        lines.extend(f"    {s.chars:>5} chars  {s.name}" for s in report.top(top))
-    lines.extend(cap_check.cap_lines(result.cap))
-    lines.extend(claude_listing.listing_lines(result.claude_code))
-    return "\n".join(lines)
-
-
-def _root_to_json(result: RootResult, *, top: int) -> dict[str, object]:
-    payload = to_json(result.report, top=top)
-    payload.update(
-        root=result.label,
-        budget_chars=result.budget,
-        budget_tokens_est=estimate_tokens(result.budget),
-        within_budget=result.within,
-        listing_chars=result.report.listing_chars,
-        max_listing_chars=result.max_listing_chars,
-        within_listing_ceiling=result.within_listing_ceiling,
-        host_fit=[
-            {
-                "host": h.host,
-                "chars": h.chars,
-                "state": h.state,
-                "source": h.source,
-                "date": h.date,
-                "fit_count": result.report.fit_count(h.chars),
-                "skills": result.report.count,
-                "fit_model": FIT_MODEL,
-            }
-            for h in result.host_budgets
-        ],
-    )
-    if result.cap is not None:
-        payload["description_cap"] = cap_check.cap_to_json(result.cap)
-    if result.claude_code is not None:
-        payload["claude_code_listing"] = claude_listing.listing_to_json(result.claude_code)
-    return payload
-
-
-def _measure_roots(config: BudgetConfig) -> list[RootResult]:
-    """Measure every root, or raise BudgetFileError when a root has no described skills."""
-    results: list[RootResult] = []
-    for label, limits in config.roots.items():
-        root = _REPO_ROOT / label
-        if not root.is_dir():
-            raise BudgetFileError(f"budget root {label} is not a directory at {root}")
-        report = measure_corpus(root)
-        if report.count == 0:
-            raise BudgetFileError(f"budget root {label} has no skills with a description")
-        cap, listing = config.description_cap, config.claude_code_listing
-        ceiling = limits.max_over_cap_descriptions
-        capped = cap_check.check_description_cap(report.skills, cap, ceiling) if cap else None
-        here = listing if listing is not None and listing.root == label else None
-        fit = claude_listing.claude_code_fit(report.skills, here) if here else None
-        results.append(
-            RootResult(
-                label=label,
-                budget=limits.max_total_chars,
-                report=report,
-                max_listing_chars=limits.max_listing_chars,
-                host_budgets=config.host_budgets,
-                cap=capped,
-                claude_code=fit,
-            )
-        )
-    return results
-
-
 def _tighten(path: Path, config: BudgetConfig, results: list[RootResult]) -> int:
     """Shrink the cap ratchet in the budget file. Refuses a tree that fails any check."""
     if config.description_cap is None:
@@ -440,7 +200,7 @@ def run_budget_file(
     """Gate every root in a budget file. Relative roots resolve against the repo root."""
     try:
         config = load_budget_config(path)
-        results = _measure_roots(config)
+        results = measure_roots(config, _REPO_ROOT)
     except BudgetFileError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
@@ -448,10 +208,10 @@ def run_budget_file(
         return _tighten(path, config, results)
     failed = any(not r.passed for r in results)
     if output_format == "json":
-        print(json.dumps([_root_to_json(r, top=top) for r in results], indent=2, sort_keys=True))
+        print(json.dumps([root_to_json(r, top=top) for r in results], indent=2, sort_keys=True))
     else:
         for r in results:
-            print(_root_to_human(r, top=top), file=sys.stdout if r.passed else sys.stderr)
+            print(root_to_human(r, top=top), file=sys.stdout if r.passed else sys.stderr)
         caps = [r.cap for r in results if r.cap is not None]
         if note := cap_check.stale_note(config.description_cap, caps):
             print(note)
