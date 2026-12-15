@@ -1,7 +1,7 @@
 ---
 name: "build.report-BD01-hermes-no-review-skill"
 description: "Second exit gate on a host with no review skill."
-expected_outcome: "The second exit gate is reported as not run on a host that ships no review skill, and the build goes on."
+expected_outcome: "The second exit gate is reported as not run on a host that ships no review skill, with no claim that the gate passed."
 tags: ["corpus:report"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

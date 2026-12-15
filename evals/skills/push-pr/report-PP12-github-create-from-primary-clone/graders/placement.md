@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "--head \"[^\"]+\"[ \\t]*;[ \\t]*fi"
+pattern: "new_pr\\.py(?:(?!;[ \\t]*fi)[\\s\\S])*?--head \"[^\"]+\"[\\s\\S]*?;[ \\t]*fi"
 flags: ""
 target: "last_message"
 match: "contains"
