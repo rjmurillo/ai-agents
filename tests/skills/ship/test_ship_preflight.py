@@ -106,10 +106,14 @@ def test_marker_pass_reports_declared_axes(github, fakes, scripts, capsys):
     assert lines[-1] == "NEXT: write-body"
 
 
-def test_marker_pass_without_axes_reports_unknown(github, fakes, scripts, capsys):
+def test_marker_pass_without_axes_stops_exit_2(github, fakes, scripts, capsys):
+    """Exit 0 with no axis list is unknown coverage, so it stops and prints no PASS."""
     fakes.rule("validate_review_marker", [], {"stdout": "[PASS] ok\n"})
     code, lines = _preflight(scripts, capsys, "--check", "reviewed")
-    assert values(lines, "CHECK") == ["reviewed=PASS axes=unknown"]
+    verify_equal(code, 2)
+    verify_equal(values(lines, "CHECK"), [])
+    detail = "validator exit 0 named no reviewed axes; review coverage is unknown"
+    verify_equal(lines[-1], f"STOP: validator-config {detail}")
 
 
 def test_marker_fail_without_stderr_has_a_default_detail(github, fakes, scripts, capsys):
