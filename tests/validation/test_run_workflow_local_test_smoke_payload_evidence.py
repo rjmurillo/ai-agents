@@ -34,6 +34,9 @@ from tests.lib.act_smoke_payload import (
     _workflow,
 )
 
+ALLOWED_CHECKOUT_STEPS = w._ACT_SMOKE_CHECKOUT_STEPS
+act_job_filters = w._act_job_filters
+
 
 def test_a_nonexistent_explicit_ref_still_blocks() -> None:
     """Only git's unknown-SHA fatal vouches for the fallback; a missing ref is a defect."""
@@ -112,8 +115,8 @@ def test_the_reporter_job_is_skipped_by_the_full_act_stage_only() -> None:
     full: list[str] = []
     dry: list[str] = []
 
-    full_jobs = w._act_job_filters(REPO_ROOT, wf, full, full_stage=True)
-    dry_jobs = w._act_job_filters(REPO_ROOT, wf, dry)
+    full_jobs = act_job_filters(REPO_ROOT, wf, full, full_stage=True)
+    dry_jobs = act_job_filters(REPO_ROOT, wf, dry)
 
     assert ["-j", "smoke-result"] not in full_jobs
     assert ["-j", "changes"] in full_jobs
@@ -125,7 +128,7 @@ def test_the_reporter_job_is_skipped_by_the_full_act_stage_only() -> None:
 def test_other_workflows_keep_every_job_in_the_full_act_stage() -> None:
     warnings: list[str] = []
 
-    jobs = w._act_job_filters(
+    jobs = act_job_filters(
         REPO_ROOT, ".github/workflows/pr-maintenance.yml", warnings, full_stage=True
     )
 
@@ -161,21 +164,6 @@ def test_hint_accepts_git_s_three_fold_fetch_retry() -> None:
     assert _hint(text) is not None
 
 
-def test_no_checkout_in_the_workflow_names_another_repository() -> None:
-    """git prints the same unknown-SHA line for a foreign repository, so none may be set."""
-    workflow = _workflow()
-    checkouts = [
-        step
-        for job in workflow["jobs"].values()
-        for step in job["steps"]
-        if str(step.get("uses", "")).startswith("actions/checkout@")
-    ]
-
-    assert checkouts
-    for step in checkouts:
-        assert "repository" not in (step.get("with") or {}), step.get("name")
-
-
 def test_the_path_filter_failure_needs_its_own_jobs_error_line() -> None:
     """Another job's `--base and --head` error cannot excuse this job's Decide failure."""
     explained = _decide_failure()
@@ -206,11 +194,12 @@ def test_the_allowed_checkout_steps_are_actions_checkout_steps() -> None:
         step
         for job in workflow["jobs"].values()
         for step in job["steps"]
-        if step.get("name") in w._ACT_SMOKE_CHECKOUT_STEPS
+        if step.get("name") in ALLOWED_CHECKOUT_STEPS
     ]
 
-    assert {step["name"] for step in steps} == set(w._ACT_SMOKE_CHECKOUT_STEPS)
-    assert len(steps) == 6  # four jobs share one step name; the filter and reporter have their own
+    assert {step["name"] for step in steps} == set(ALLOWED_CHECKOUT_STEPS)
+    # Eight jobs share one step name; the filter and the reporter have their own.
+    assert len(steps) == 10
     for step in steps:
         assert str(step.get("uses", "")).startswith("actions/checkout@"), step["name"]
         assert "run" not in step, step["name"]

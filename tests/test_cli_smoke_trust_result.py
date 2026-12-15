@@ -30,6 +30,10 @@ def test_result_job_always_runs_and_waits_for_every_other_job(
         "smoke-codex",
         "smoke-claude-hooks",
         "smoke-pi",
+        "smoke-copilot",
+        "smoke-claude-plugin",
+        "smoke-hermes",
+        "smoke-grok",
     }
     assert "environment" not in result
 
@@ -46,6 +50,10 @@ def test_result_job_checks_every_leg_and_names_the_fork(workflow_doc: dict[Any, 
         ("CODEX_RESULT", "smoke-codex"),
         ("HOOKS_RESULT", "smoke-claude-hooks"),
         ("PI_RESULT", "smoke-pi"),
+        ("COPILOT_RESULT", "smoke-copilot"),
+        ("CLAUDE_PLUGIN_RESULT", "smoke-claude-plugin"),
+        ("HERMES_RESULT", "smoke-hermes"),
+        ("GROK_RESULT", "smoke-grok"),
     ]:
         assert env[variable] == f"${{{{ needs.{job}.result }}}}"
         assert f"{variable} success" in argv
