@@ -468,8 +468,6 @@ For detailed methodology and examples:
 | [executable-nl-artifacts.md](references/executable-nl-artifacts.md) | Artifact-neutral model for rules, skills, agents: mapping, ladder, change amplification |
 | [dotnet-performance-patterns.md](references/dotnet-performance-patterns.md) | Allocation-free .NET patterns with quality scoring calibration |
 
----
-
 ## Language Support
 
 | Support Level | Languages |
