@@ -41,3 +41,7 @@ Outcome: consensus in round 2, two Accept.
 Noted as P2 and not changed: the trusted-context gate also admits a `workflow_dispatch` from the default branch, and the amended sentences name the pull request case only. The architect did not read the `CLI Smoke Result` job body; the critic read `scripts/validation/smoke_result.py` and confirmed the fork message.
 
 Status stays `accepted`. The frontmatter `date` is 2026-12-14.
+
+## Post-consensus correction (2026-12-14)
+
+The Status note first stood as its own paragraph. That paragraph moved every later line down by two, and `citation_reverse_pass.py` blocked: ADR-131 cites ADR-115 line 128 by number. The note now ends the last Status paragraph, with the same content, so no line number changes. The Decision 6, Deferred Items, and Consequences text that the seats accepted is not changed.
