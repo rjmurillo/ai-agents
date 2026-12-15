@@ -17,6 +17,7 @@ What agrees between the runs (2026-12-15):
 - Codex (`gpt-6.2-sol`): the toolkit loses to base on all 5 tracks in both runs. The ratio is 1.90 to 5.11 in run 1 and 1.87 to 5.44 in run 2.
 - Task tags: the toolkit ties on `judgment` and on `procedure` on Claude Code, and loses on both on Codex, in both runs.
 - Lean arm (Claude Code only): ties with base on all 5 tracks in both runs, at 1.06 to 1.10 in run 1 and 1.09 to 1.13 in run 2.
+- Lean against toolkit on Claude Code, from run 2 (2026-12-15): for each accepted outcome the lean arm costs 1.09 to 1.13 times base, and the toolkit arm costs 1.28 to 1.38 times base. Both tie with base under the registered band. The protocol registers no verdict for lean against toolkit, so this line compares two ratios and gives no verdict.
 - The A/A control holds on both harnesses in both runs. Each of the 20 A/A cells has a reading inside the band (0.6, 1.667).
 
 What differs between the runs (2026-12-15):
