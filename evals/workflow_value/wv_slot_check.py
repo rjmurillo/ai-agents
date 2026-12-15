@@ -4,7 +4,8 @@ The scorer keeps each distinct slot of the rows. A row with a rep above the regi
 count, an unscored fixture, or an arm that its harness does not have would be a slot of
 its own, and its tokens and acceptance would enter a track total. `slot_problems` names
 such rows, and `wv_report` and `wv_replicate` refuse them before they score. The freeze
-covers this module, because it decides which rows a report may score.
+covers this module, because it decides which rows a report may score. The freeze does not
+cover the two callers: they are report code, and `wv_freeze.UNFROZEN` lists them.
 """
 
 from __future__ import annotations
