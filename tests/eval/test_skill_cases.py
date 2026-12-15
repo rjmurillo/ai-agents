@@ -66,6 +66,15 @@ def test_verdict_filter_splits_the_two_corpora(tmp_path: Path) -> None:
     assert len(sc.load_cases("s", tmp_path)) == 2
 
 
+def test_report_cases_are_in_neither_filtered_corpus(tmp_path: Path) -> None:
+    _case(tmp_path, "s", "S1", [])
+    _case(tmp_path, "s", "verdict-S1", ["corpus:verdict"])
+    _case(tmp_path, "s", "report-S1", ["corpus:report"])
+    assert [c.case_id for c in sc.load_cases("s", tmp_path, verdict=False)] == ["S1"]
+    assert [c.case_id for c in sc.load_cases("s", tmp_path, verdict=True)] == ["verdict-S1"]
+    assert len(sc.load_cases("s", tmp_path)) == 3
+
+
 def test_sidecars_load_when_present(tmp_path: Path) -> None:
     case = _case(tmp_path, "s", "S1", [])
     (case / "decision.json").write_text('{"k": 1}', encoding="utf-8")

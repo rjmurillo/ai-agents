@@ -55,6 +55,23 @@ def _results_file(tmp_path: Path, items: list[Any]) -> Path:
     return path
 
 
+def _tree_case(root: Path, cid: str, tags: list[str]) -> None:
+    case = root / cid
+    (case / "graders").mkdir(parents=True)
+    meta = {"name": f"autoplan.{cid}", "description": "d", "expected_outcome": "o", "tags": tags}
+    front = "\n".join(f"{k}: {json.dumps(v)}" for k, v in meta.items())
+    (case / "prompt.md").write_text(f"---\n{front}\n---\ndo it\n", encoding="utf-8")
+
+
+def test_report_corpus_cases_are_not_route_scenarios(tmp_path: Path) -> None:
+    root = tmp_path / "autoplan"
+    _tree_case(root, "R1", ["family:explicit-skill", "route:build"])
+    _tree_case(root, "report-X1", ["corpus:report"])
+    _tree_case(root, "verdict-V1", ["corpus:verdict"])
+
+    assert [item["id"] for item in ev._case_tree_items(root)] == ["R1"]
+
+
 def test_shipped_file_loads_and_covers_every_family() -> None:
     scenarios = ev.load_model_scenarios(SCENARIO_FILE)
     assert {s.family for s in scenarios} == set(ev.MODEL_FAMILIES)
