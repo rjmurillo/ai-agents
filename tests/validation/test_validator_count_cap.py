@@ -18,7 +18,8 @@ How the count is taken, so a later reader counts the same things:
   ``Total Validations`` figure ``pre_pr.py`` prints.
 - lefthook jobs: every named job in ``lefthook.yml``, in every hook and at
   every group depth. Both are counted because a gate moved from the sequence
-  into a hook job is still a validator.
+  into a hook job is still a validator. ``uncounted_jobs`` lists the jobs this
+  count cannot see, and the live config must have none.
 
 Each cap equals the count measured when it was set, so there is no room under
 it at the start:
@@ -45,6 +46,8 @@ Coverage:
 - edge: a count equal to the cap passes, and so does a count under it; a job
   nested in a group, and a job inside a group inside a group, are counted; an
   unnamed group is not a job.
+- outside the count: a job with no name, and an entry of a ``commands`` or
+  ``scripts`` map, are not in the count, so each one fails its own test.
 """
 
 from __future__ import annotations
@@ -105,6 +108,39 @@ def named_jobs(document: Mapping[str, object]) -> list[str]:
     return names
 
 
+def uncounted_jobs(document: Mapping[str, object]) -> list[str]:
+    """Return each job that ``named_jobs`` does not count, with its hook.
+
+    Two shapes run a command and have no ``name`` key: a job in a ``jobs`` list
+    with ``run`` or ``script`` and no name, and an entry of a ``commands`` or
+    ``scripts`` map, which lefthook also reads.
+    """
+    found: list[str] = []
+
+    def walk(hook: str, jobs: object) -> None:
+        if not isinstance(jobs, list):
+            return
+        for job in jobs:
+            if not isinstance(job, dict):
+                continue
+            command = job.get("run") or job.get("script")
+            if command and "name" not in job:
+                found.append(f"{hook}: a job with no name ({command})")
+            group = job.get("group")
+            if isinstance(group, dict):
+                walk(hook, group.get("jobs"))
+
+    for hook, body in document.items():
+        if not isinstance(body, dict):
+            continue
+        walk(str(hook), body.get("jobs"))
+        for legacy in ("commands", "scripts"):
+            entries = body.get(legacy)
+            if isinstance(entries, dict):
+                found.extend(f"{hook}: {legacy} entry {name}" for name in entries)
+    return found
+
+
 class TestLiveCounts:
     def test_pre_pr_gates_are_within_the_cap(self) -> None:
         count = len(pre_pr_sequence._SEQUENCE)
@@ -115,6 +151,11 @@ class TestLiveCounts:
         document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
 
         assert cap_problem("lefthook jobs", len(named_jobs(document)), LEFTHOOK_JOB_CAP) is None
+
+    def test_no_lefthook_job_is_outside_the_count(self) -> None:
+        document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
+
+        assert uncounted_jobs(document) == []
 
 
 class TestCapProblem:
@@ -174,3 +215,40 @@ class TestNamedJobs:
         document = {"output": ["failure"], "min_version": "2.1.10", "pre-push": {"piped": True}}
 
         assert named_jobs(document) == []
+
+
+class TestUncountedJobs:
+    def test_a_job_with_a_name_is_counted(self) -> None:
+        document: dict[str, object] = {"pre-push": {"jobs": [{"name": "lint", "run": "ruff"}]}}
+
+        assert uncounted_jobs(document) == []
+
+    def test_a_job_with_no_name_is_reported_with_its_hook(self) -> None:
+        document: dict[str, object] = {
+            "pre-push": {"jobs": [{"name": "lint", "run": "ruff"}, {"run": "new-validator"}]}
+        }
+
+        assert uncounted_jobs(document) == ["pre-push: a job with no name (new-validator)"]
+
+    def test_a_script_job_with_no_name_in_a_group_is_reported(self) -> None:
+        document: dict[str, object] = {
+            "pre-commit": {"jobs": [{"group": {"jobs": [{"script": "check.py"}]}}]}
+        }
+
+        assert uncounted_jobs(document) == ["pre-commit: a job with no name (check.py)"]
+
+    @pytest.mark.parametrize("legacy", ["commands", "scripts"])
+    def test_an_entry_of_a_legacy_map_is_reported(self, legacy: str) -> None:
+        document: dict[str, object] = {"pre-push": {legacy: {"new-validator": {"run": "x"}}}}
+
+        assert uncounted_jobs(document) == [f"pre-push: {legacy} entry new-validator"]
+
+    def test_a_group_without_a_name_is_not_reported(self) -> None:
+        document: dict[str, object] = {"pre-push": {"jobs": [{"group": {"jobs": []}}]}}
+
+        assert uncounted_jobs(document) == []
+
+    def test_settings_that_are_not_hooks_are_ignored(self) -> None:
+        document = {"output": ["failure"], "min_version": "2.1.10", "pre-push": {"piped": True}}
+
+        assert uncounted_jobs(document) == []
