@@ -28,17 +28,18 @@ the verdict is flagged.
 
 from __future__ import annotations
 
-import importlib
+import hashlib
 from typing import TYPE_CHECKING, NamedTuple, Self
 
 if TYPE_CHECKING:
-    import random
-
     from .wv_types import Doc
 
 WINS, TIES, LOSES = "wins", "ties", "loses"
 _RANK = {WINS: 0, TIES: 1, LOSES: 2}
 Key = tuple[str, str, str]
+# One run in a resampling pool: its tokens, and whether it was accepted.
+Pair = tuple[int, bool]
+DRAW_BYTES = 8
 
 
 class _BandFields(NamedTuple):
@@ -176,20 +177,38 @@ def track_costs(runs: list[Doc]) -> dict[Key, TrackCost]:
     return totals
 
 
-def _seeded(seed: int) -> random.Random:
-    """Build the seeded generator for the resampling runs.
+class Draws:
+    """A repeatable stream of sample draws for the resampling runs.
 
-    The draws are a simulation and guard no secret. The module is loaded by name
-    so the security rule on pseudo-random generators does not match.
-
-    Returns:
-        A generator that gives the same draws for the same seed.
+    Draw number `n` of seed `s` is the first eight bytes of SHA-256 over
+    `s:n`, read as an integer, modulo the pool size. The same seed gives the
+    same draws on every machine and every Python version.
     """
-    generator: random.Random = importlib.import_module("random").Random(seed)
-    return generator
+
+    def __init__(self, seed: int) -> None:
+        self._seed = seed
+        self._count = 0
+
+    def index(self, size: int) -> int:
+        """Draw one index below `size`.
+
+        Returns:
+            An integer from 0 to `size` minus 1.
+        """
+        digest = hashlib.sha256(f"{self._seed}:{self._count}".encode()).digest()
+        self._count += 1
+        return int.from_bytes(digest[:DRAW_BYTES], "big") % size
+
+    def choices(self, pool: list[Pair], k: int) -> list[Pair]:
+        """Draw `k` entries of `pool` with replacement.
+
+        Returns:
+            The drawn entries, in draw order.
+        """
+        return [pool[self.index(len(pool))] for _ in range(k)]
 
 
-def _pools(runs: list[Doc]) -> dict[str, list[tuple[int, bool]]]:
+def _pools(runs: list[Doc]) -> dict[str, list[Pair]]:
     """Group the runs that have a token count into (tokens, accepted) pairs per track.
 
     Returns:
@@ -306,7 +325,7 @@ def aa_spread(runs: list[Doc], size: int, draws: int, seed: int) -> dict[str, Do
     Returns:
         Per track, a document with `pool`, `accepted`, `ratios`, and `no_quotient`.
     """
-    rng = _seeded(seed)
+    rng = Draws(seed)
     by_track = _pools(runs)
     spread: dict[str, Doc] = {}
     for track, pool in sorted(by_track.items()):
@@ -341,7 +360,7 @@ def aa_hold(runs: list[Doc], size: int, draws: int, seed: int, band: Band) -> Do
         A document with the verdict counts per track, `all_tie` (the count of
         draws in which every track tied), and `draws`.
     """
-    rng = _seeded(seed)
+    rng = Draws(seed)
     by_track = _pools(runs)
     tracks = {track: {WINS: 0, TIES: 0, LOSES: 0} for track in sorted(by_track)}
     all_tie = 0

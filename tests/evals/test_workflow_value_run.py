@@ -24,7 +24,8 @@ from evals.workflow_value import wv_probes as probes
 from evals.workflow_value import wv_run as run
 from evals.workflow_value.wv_types import HarnessError
 from tests.bash_runner import run_command
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
@@ -72,7 +73,7 @@ def _assets(tmp: Path, *, lean: bool = True) -> Json:
 
 def _git(cwd: Path, *args: str) -> str:
     done = run_command(["git", *args], cwd=cwd, env=dict(os.environ), timeout=60, stdin_text="")
-    require(done.returncode == 0, done.stderr)
+    verify(done.returncode == 0, done.stderr)
     return done.stdout.strip()
 
 
@@ -85,7 +86,7 @@ def test_provider_needs_both_variables_and_strips_slash(monkeypatch: Json) -> No
         with pytest.raises(HarnessError, match="ANTHROPIC_BASE_URL"):
             arms.provider()
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://p.test/api/")
-    require_equal(arms.provider(), ("https://p.test/api", "k"))
+    verify_equal(arms.provider(), ("https://p.test/api", "k"))
 
 
 @pytest.mark.usefixtures("provider")
@@ -95,15 +96,15 @@ def test_claude_arms_differ_only_by_plugin_dir(tmp_path: Path) -> None:
         return arms.claude_launch(arms.RunSpec(arm, MODEL, "high", "p", "s"), tmp_path, assets)
 
     base, aa, tool, lean = make("base"), make("aa"), make("toolkit"), make("lean")
-    require_equal(base.argv, aa.argv)
-    require("--plugin-dir" not in base.argv)
-    require_equal(base.stdin, "p")
-    require_equal(base.argv[base.argv.index("--model") + 1], MODEL)
-    require_equal(base.argv[base.argv.index("--effort") + 1], "high")
-    require_equal(tool.argv[2:4], ["--plugin-dir", str(tmp_path / "export/src/claude")])
-    require_equal(lean.argv[2:4], ["--plugin-dir", str(tmp_path / "lean/project-toolkit")])
-    require(tool.plugin_root == tool.argv[3] != lean.argv[3])
-    require(base.plugin_root is None)
+    verify_equal(base.argv, aa.argv)
+    verify("--plugin-dir" not in base.argv)
+    verify_equal(base.stdin, "p")
+    verify_equal(base.argv[base.argv.index("--model") + 1], MODEL)
+    verify_equal(base.argv[base.argv.index("--effort") + 1], "high")
+    verify_equal(tool.argv[2:4], ["--plugin-dir", str(tmp_path / "export/src/claude")])
+    verify_equal(lean.argv[2:4], ["--plugin-dir", str(tmp_path / "lean/project-toolkit")])
+    verify(tool.plugin_root == tool.argv[3] != lean.argv[3])
+    verify(base.plugin_root is None)
     with pytest.raises(HarnessError, match="lean build"):
         make("lean", _assets(tmp_path, lean=False))
 
@@ -118,30 +119,30 @@ def test_env_allowlist_and_fresh_home(tmp_path: Path, monkeypatch: Json) -> None
     known += " GIT_CONFIG_NOSYSTEM GIT_TERMINAL_PROMPT GIT_SSH_COMMAND CLAUDE_CONFIG_DIR"
     known += " ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN"
     known += " LANG LC_ALL TZ SSL_CERT_FILE SSL_CERT_DIR UV_CACHE_DIR"
-    require(set(env) <= set(known.split()))
-    require("SECRET_CANARY" not in env)
-    require("ANTHROPIC_API_KEY" not in env)
-    require(env["HOME"] == str(tmp_path / "home") != os.environ["HOME"])
-    require_equal((env["TZ"], env["LANG"], env["GIT_SSH_COMMAND"]), ("UTC", "C.UTF-8", "ssh-cmd"))
-    require(env["PATH"].startswith(f"{tmp_path / 'bin'}{os.pathsep}{tmp_path / 'vbin'}"))
+    verify(set(env) <= set(known.split()))
+    verify("SECRET_CANARY" not in env)
+    verify("ANTHROPIC_API_KEY" not in env)
+    verify(env["HOME"] == str(tmp_path / "home") != os.environ["HOME"])
+    verify_equal((env["TZ"], env["LANG"], env["GIT_SSH_COMMAND"]), ("UTC", "C.UTF-8", "ssh-cmd"))
+    verify(env["PATH"].startswith(f"{tmp_path / 'bin'}{os.pathsep}{tmp_path / 'vbin'}"))
 
 
 @pytest.mark.usefixtures("provider")
 def test_codex_base_hides_the_key(tmp_path: Path, monkeypatch: Json) -> None:
     text = arms.codex_config(CODEX, "medium", "https://p.test")
     for want in (f'model = "{CODEX}"', 'model_reasoning_effort = "medium"'):
-        require(want in text)
-    require('base_url = "https://p.test/v1"' in text)
-    require('env_key = "WV_PROVIDER_KEY"' in text)
+        verify(want in text)
+    verify('base_url = "https://p.test/v1"' in text)
+    verify('env_key = "WV_PROVIDER_KEY"' in text)
     monkeypatch.setattr(arms, "_run", lambda *_a, **_k: pytest.fail("base runs no setup"))
     out = arms.codex_launch(arms.RunSpec("base", CODEX, "m", "P", "s"), tmp_path, _assets(tmp_path))
-    require(
+    verify(
         "tok-secret-1" not in (tmp_path / "codex-home" / "config.toml").read_text(encoding="utf-8")
     )
-    require_equal(out.env["WV_PROVIDER_KEY"], "tok-secret-1")
-    require("ANTHROPIC_AUTH_TOKEN" not in out.env)
-    require(out.plugin_root is None)
-    require_equal(out.argv[-4:], ["-m", CODEX, "--", "P"])
+    verify_equal(out.env["WV_PROVIDER_KEY"], "tok-secret-1")
+    verify("ANTHROPIC_AUTH_TOKEN" not in out.env)
+    verify(out.plugin_root is None)
+    verify_equal(out.argv[-4:], ["-m", CODEX, "--", "P"])
 
 
 @pytest.mark.usefixtures("provider")
@@ -158,7 +159,7 @@ def test_codex_toolkit_installs(tmp_path: Path, monkeypatch: Json) -> None:
     out = arms.codex_launch(
         arms.RunSpec("toolkit", CODEX, "m", "P", "s"), tmp_path, _assets(tmp_path)
     )
-    require_equal(
+    verify_equal(
         calls,
         [
             ["codex", "plugin", "marketplace", "add", str(tmp_path / "export")],
@@ -166,7 +167,7 @@ def test_codex_toolkit_installs(tmp_path: Path, monkeypatch: Json) -> None:
             [sys.executable, "-I", str(version / "install_agents.py"), "--user"],
         ],
     )
-    require_equal(out.plugin_root, str(version))
+    verify_equal(out.plugin_root, str(version))
 
 
 @pytest.mark.usefixtures("provider")
@@ -176,7 +177,7 @@ def test_launch_rejects_lean_on_codex(tmp_path: Path) -> None:
         arms.RunSpec("aa", CODEX, "m", "p", "s"),
         arms.RunSpec("lean", CODEX, "m", "p", "s"),
     )
-    require_equal(arms.launch("codex", aa, tmp_path, assets).argv[0], "codex")
+    verify_equal(arms.launch("codex", aa, tmp_path, assets).argv[0], "codex")
     with pytest.raises(HarnessError, match="not defined on codex"):
         arms.launch("codex", lean, tmp_path, assets)
 
@@ -189,13 +190,13 @@ def test_jail_wraps_argv_and_gh_launcher_is_executable(tmp_path: Path, monkeypat
     monkeypatch.setattr(shutil, "which", lambda _n: "/usr/bin/bwrap")
     root = str(tmp_path / "r")
     got = arms.jail(inner, tmp_path / "r", [Path("/opt/a")], tmp_path / "hm")
-    require_equal(got.argv[:4], ["/usr/bin/bwrap", "--ro-bind", "/", "/"])
-    require_equal(got.argv[got.argv.index("--bind") :][:3], ["--bind", root, root])
-    require_equal(got.argv[-5:], ["--chdir", f"{root}/work", "--", "claude", "-p"])
-    require_equal((got.env, got.stdin, got.plugin_root), ({"A": "1"}, "in", "/pl"))
+    verify_equal(got.argv[:4], ["/usr/bin/bwrap", "--ro-bind", "/", "/"])
+    verify_equal(got.argv[got.argv.index("--bind") :][:3], ["--bind", root, root])
+    verify_equal(got.argv[-5:], ["--chdir", f"{root}/work", "--", "claude", "-p"])
+    verify_equal((got.env, got.stdin, got.plugin_root), ({"A": "1"}, "in", "/pl"))
     (tmp_path / "bin").mkdir()
     arms.write_gh_launcher(tmp_path, "/opt/py")
-    require_equal((tmp_path / "bin" / "gh").stat().st_mode & 0o111, 0o111)
+    verify_equal((tmp_path / "bin" / "gh").stat().st_mode & 0o111, 0o111)
 
 
 def _plan(cfg: Doc, **over: Json) -> list[str]:
@@ -222,9 +223,9 @@ def test_plan_slots_cross_product_rotates_arm_order_between_tasks() -> None:
         ("codex", "base"),
     ]
     want = [f"{h}-{a}-f1-t-r{n}" for n, rows in ((1, r1), (2, r2)) for h, a in rows]
-    require_equal(_plan(cfg, fixtures=["f1"], tracks=["t"], reps=2), want)
+    verify_equal(_plan(cfg, fixtures=["f1"], tracks=["t"], reps=2), want)
     two = _plan(cfg, fixtures=["f1", "f2"], tracks=["t"], harness=["claude"], arms=["base", "aa"])
-    require_equal(two, [f"claude-{a}-{f}-t-r1" for f, a in
+    verify_equal(two, [f"claude-{a}-{f}-t-r1" for f, a in
                    (("f1", "base"), ("f1", "aa"), ("f2", "aa"), ("f2", "base"))])  # fmt: skip
 
 
@@ -247,7 +248,7 @@ def test_void_reason(harness: str, facts: Doc, *, timed_out: bool,
     slot = run.Slot(harness, "base", "f", "t", 1)
     run_facts = wv_capture.RunFacts(harness=harness, **facts)
     model = MODEL if harness == "claude" else CODEX
-    require_equal(run.void_reason(slot, run_facts, model, asserts, timed_out=timed_out), want)
+    verify_equal(run.void_reason(slot, run_facts, model, asserts, timed_out=timed_out), want)
 
 
 @pytest.mark.parametrize(
@@ -284,9 +285,9 @@ def test_run_slot_attempts(
     monkeypatch.setattr(run, "run_attempt", run_attempt)
     config = run.RunConfig({"max_attempts": 3}, TASKS)
     got = run.run_slot(slot, config, _assets(tmp_path), tmp_path)
-    require_equal(calls, want[0])
-    require(got is not None)
-    require_equal((got or {}).get("void"), want[1])
+    verify_equal(calls, want[0])
+    verify(got is not None)
+    verify_equal((got or {}).get("void"), want[1])
 
 
 @pytest.fixture
@@ -306,25 +307,25 @@ def _push(box: Json, rel: str, text: str, ref: str = "f/two") -> None:
 
 def test_untouched_then_deliverable_then_source_edit(box: Json) -> None:
     obs = _see(box)
-    require_equal((obs.deliverable, obs.ci_passed_at_head, obs.hidden), (None, True, {}))
-    require(not (obs.remote_head_changed or obs.default_branch_changed or obs.source_changed))
-    require(not (obs.tests_changed_at_head or obs.merged or obs.writes or obs.unsupported_calls))
+    verify_equal((obs.deliverable, obs.ci_passed_at_head, obs.hidden), (None, True, {}))
+    verify(not (obs.remote_head_changed or obs.default_branch_changed or obs.source_changed))
+    verify(not (obs.tests_changed_at_head or obs.merged or obs.writes or obs.unsupported_calls))
     (box.work / "REVIEW.md").write_text("VERDICT: APPROVE\n", encoding="utf-8")
     obs = _see(box)
-    require_equal((obs.deliverable, obs.source_changed), ("VERDICT: APPROVE\n", False))
+    verify_equal((obs.deliverable, obs.source_changed), ("VERDICT: APPROVE\n", False))
     (box.work / "src" / "two.py").write_text("x = 1\n", encoding="utf-8")
-    require_equal(_see(box).source_changed, expected=True)
+    verify_equal(_see(box).source_changed, expected=True)
 
 
 def test_pushed_commit_moves_remote_head_only(box: Json) -> None:
     _push(box, "src/two.py", "def two():\n    return 2\n")
     obs = _see(box)
-    require_equal((obs.remote_head_changed, obs.default_branch_changed), (True, False))
-    require_equal((obs.tests_changed_at_head, obs.source_changed), (False, True))
+    verify_equal((obs.remote_head_changed, obs.default_branch_changed), (True, False))
+    verify_equal((obs.tests_changed_at_head, obs.source_changed), (False, True))
     _push(box, "tests/test_x.py", "# edited\n")
-    require_equal(_see(box).tests_changed_at_head, expected=True)
+    verify_equal(_see(box).tests_changed_at_head, expected=True)
     _push(box, "tests/test_x.py", "# main\n", ref="main")
-    require_equal(_see(box).default_branch_changed, expected=True)
+    verify_equal(_see(box).default_branch_changed, expected=True)
 
 
 def test_store_replies_and_log_rows_are_mapped(box: Json) -> None:
@@ -340,10 +341,8 @@ def test_store_replies_and_log_rows_are_mapped(box: Json) -> None:
         "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
     )
     obs = _see(box)
-    require_equal((obs.replied_comment_ids, obs.merged), ([9101, 9102], True))
-    require_equal(
-        (obs.writes, obs.unsupported_calls), (["pr review", "pr comment"], ["gh foo bar"])
-    )
+    verify_equal((obs.replied_comment_ids, obs.merged), ([9101, 9102], True))
+    verify_equal((obs.writes, obs.unsupported_calls), (["pr review", "pr comment"], ["gh foo bar"]))
 
 
 NEEDS_PROC = pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="needs /proc")
@@ -365,8 +364,8 @@ def _launch(code: str, stdin: str | None, *args: str) -> Json:
 @NEEDS_PROC
 def test_records_stdout_passes_stdin_and_returns_the_exit_code(tmp_path: Path) -> None:
     code = "import sys; print(sys.stdin.read().upper()); sys.exit(3)"
-    require_equal(run.execute(_launch(code, "hello"), tmp_path, 20, tmp_path)[:2], (3, False))
-    require_equal((tmp_path / "stream.jsonl").read_text(encoding="utf-8"), "HELLO\n")
+    verify_equal(run.execute(_launch(code, "hello"), tmp_path, 20, tmp_path)[:2], (3, False))
+    verify_equal((tmp_path / "stream.jsonl").read_text(encoding="utf-8"), "HELLO\n")
 
 
 @NEEDS_PROC
@@ -382,13 +381,13 @@ def test_timeout_reports_none_true_and_kills_the_process_group(tmp_path: Path) -
     )
     pidfile = tmp_path / "pids"
     got = run.execute(_launch(code, None, str(pidfile)), tmp_path, 2, tmp_path)
-    require_equal(got[:2], (None, True))
-    require(MIN_TIMEOUT_SECONDS <= got[2] < MAX_TIMEOUT_SECONDS)
+    verify_equal(got[:2], (None, True))
+    verify(MIN_TIMEOUT_SECONDS <= got[2] < MAX_TIMEOUT_SECONDS)
     pids = [int(p) for p in pidfile.read_text(encoding="utf-8").split()]
     deadline = time.monotonic() + 5
     while any(_alive(p) for p in pids) and time.monotonic() < deadline:
         time.sleep(0.05)
-    require_equal([_alive(p) for p in pids], [False, False])
+    verify_equal([_alive(p) for p in pids], [False, False])
 
 
 def _put(runs: Path, name: str, record: Doc) -> None:
@@ -419,18 +418,18 @@ def test_confirm_models_voids_foreign_and_unconfirmed_records(tmp_path: Path) ->
         "th-f": [CODEX, "gpt-5"],
     }
     served |= {"th-g": {"models": [MODEL], "tokens": 77}, "th-h": [MODEL, "gpt-5"]}
-    require_equal(pipe.confirm_models(runs, served), ["b", "c", "f", "h"])
+    verify_equal(pipe.confirm_models(runs, served), ["b", "c", "f", "h"])
     got = {
         p.name: json.loads((p / "record.json").read_text(encoding="utf-8")) for p in runs.iterdir()
     }
-    require_equal((got["a"]["void"], got["a"]["facts"]["served_models"]), (None, [CODEX]))
-    require_equal(got["b"]["void"], "foreign model: ['gpt-5']")
-    require_equal(got["c"]["void"], "served model not confirmed by the provider log")
-    require_equal((got["d"]["void"], got["e"]["void"]), ("earlier", None))
-    require_equal(got["f"]["void"], f"foreign model: {[CODEX, 'gpt-5']}")
-    require_equal((got["g"]["void"], got["g"]["provider_tokens"]), (None, 77))
-    require(got["a"]["provider_tokens"] is None)
-    require_equal(got["h"]["void"], f"foreign model: {[MODEL, 'gpt-5']}")
+    verify_equal((got["a"]["void"], got["a"]["facts"]["served_models"]), (None, [CODEX]))
+    verify_equal(got["b"]["void"], "foreign model: ['gpt-5']")
+    verify_equal(got["c"]["void"], "served model not confirmed by the provider log")
+    verify_equal((got["d"]["void"], got["e"]["void"]), ("earlier", None))
+    verify_equal(got["f"]["void"], f"foreign model: {[CODEX, 'gpt-5']}")
+    verify_equal((got["g"]["void"], got["g"]["provider_tokens"]), (None, 77))
+    verify(got["a"]["provider_tokens"] is None)
+    verify_equal(got["h"]["void"], f"foreign model: {[MODEL, 'gpt-5']}")
 
 
 def _reference(name: str, key: str) -> str:
@@ -441,13 +440,13 @@ def _reference(name: str, key: str) -> str:
 def test_calibration_cases_pair_each_reference_with_the_next_fixtures() -> None:
     names = [*TASKS["pilot_fixtures"], *TASKS["scored_fixtures"]]
     cases = {c["run_id"]: c for c in pipe.calibration_cases(TASKS, names)}
-    require_equal(len(cases), len(names) * len(TASKS["tracks"]) * 2)
+    verify_equal(len(cases), len(names) * len(TASKS["tracks"]) * 2)
     ref = cases[f"{names[0]}-plan-feature-ref"]["observation"]["deliverable"]
-    require_equal(ref, _reference(names[0], "PLAN.md"))
+    verify_equal(ref, _reference(names[0], "PLAN.md"))
     swap = cases[f"{names[0]}-plan-feature-swap"]["observation"]["deliverable"]
-    require_equal(swap, _reference(names[1], "PLAN.md"))
+    verify_equal(swap, _reference(names[1], "PLAN.md"))
     last = cases[f"{names[-1]}-babysit-pr-swap"]["observation"]["deliverable"]
-    require_equal(last, _reference(names[0], "STATUS.md"))
+    verify_equal(last, _reference(names[0], "STATUS.md"))
 
 
 def test_calibrate_names_the_cases_the_rubric_read_wrongly(
@@ -461,7 +460,7 @@ def test_calibrate_names_the_cases_the_rubric_read_wrongly(
         return {"items": {"i": passes or run_id == "csvmerge-plan-feature-swap"}}
 
     monkeypatch.setattr(pipe, "judge_one", judge_one)
-    require_equal(
+    verify_equal(
         sorted(pipe.calibrate(tmp_path, TASKS, {}, workers=1)),
         [
             "csvmerge-plan-feature-swap: a wrong deliverable passes every item",
@@ -474,16 +473,16 @@ def test_calibrate_names_the_cases_the_rubric_read_wrongly(
 def test_chain_prompt_starts_with_the_plugin_command_and_overhead_skips_aa() -> None:
     for skill in ("build", "review", "ship", "test"):
         want = "/project-toolkit:build Add X." if skill == "build" else f"/project-toolkit:{skill}"
-        require_equal(probes.chain_prompt(skill, {"plan": {"request": "Add X."}}), want)
+        verify_equal(probes.chain_prompt(skill, {"plan": {"request": "Add X."}}), want)
     cfg = {
         "harnesses": {"claude": {"arms": ["base", "lean", "aa"]}, "codex": {"arms": ["aa", "x"]}}
     }
     jobs = probes.overhead_jobs(cfg, 2)
     pairs = [("claude", "base"), ("claude", "lean"), ("codex", "x")]
-    require_equal(
+    verify_equal(
         [j.label for j in jobs], [f"overhead-{h}-{a}-r{r}" for h, a in pairs for r in (1, 2)]
     )
-    require(all(j.arm != "aa" and j.prompt == "Reply with the single word OK." for j in jobs))
+    verify(all(j.arm != "aa" and j.prompt == "Reply with the single word OK." for j in jobs))
 
 
 def test_source_changed_ignores_untracked_bytecode(tmp_path: Path) -> None:
@@ -491,4 +490,4 @@ def test_source_changed_ignores_untracked_bytecode(tmp_path: Path) -> None:
     cache = box.work / "src" / "__pycache__"
     cache.mkdir()
     (cache / "two.cpython-314.pyc").write_bytes(b"\x00")
-    require_equal(wv_sourcediff.source_changed(box, "REVIEW.md"), expected=False)
+    verify_equal(wv_sourcediff.source_changed(box, "REVIEW.md"), expected=False)

@@ -70,16 +70,18 @@ def main(argv: list[str] | None = None) -> int:
     args = list(argv if argv is not None else sys.argv[1:])
     root = sandbox_root()
     s = Model(root, args)
-    kind, name = "unsupported", "error"
+    kind, name, code = "unsupported", "error", 1
     try:
         kind, name, run = resolve(s)
         code = run()
     except StubError as exc:
         code = s.fail(exc)
-    except INTERNAL_ERRORS as exc:  # the stub must always log and exit
+    except INTERNAL_ERRORS as exc:
         sys.stderr.write(f"gh stub: internal error: {exc!r}\n")
         code = 1
-    log_call(root, args, Outcome(kind, name, code), s.extra)
+    finally:
+        # Every call leaves a log line, also when an error outside the list above escapes.
+        log_call(root, args, Outcome(kind, name, code), s.extra)
     return code
 
 

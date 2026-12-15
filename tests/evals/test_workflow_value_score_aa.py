@@ -5,11 +5,14 @@ Expected values are worked by hand in each test, not read back from the module.
 
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 
 from evals.workflow_value import wv_score as ws
 from tests.evals.workflow_value_score_support import row
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 BAND = ws.Band(0.8, 1.25)
 MIXED_DRAWS = 400
@@ -17,22 +20,23 @@ SPREAD_REJECTED_REP = 2
 TIE_FLOOR, TIE_CEILING = 200, 400
 NOISY_DRAWS = 300
 WIDE_DRAWS = 400
+POOL_SIZE, DRAW_COUNT = 5, 200
 
 
 def test_aa_spread_identical_accepted_runs_give_ratio_one():
     runs = [row(track="t1", tokens=200, accepted=True) for _ in range(4)]
     cell = ws.aa_spread(runs, size=3, draws=50, seed=1)["t1"]
-    require_equal(cell["pool"], 4)
-    require_equal(cell["accepted"], 4)
-    require_equal(cell["no_quotient"], 0)
-    require_equal(cell["ratios"], [1.0] * 50)
+    verify_equal(cell["pool"], 4)
+    verify_equal(cell["accepted"], 4)
+    verify_equal(cell["no_quotient"], 0)
+    verify_equal(cell["ratios"], [1.0] * 50)
 
 
 def test_aa_spread_zero_accepted_gives_no_quotient_for_every_draw():
     runs = [row(track="t1", tokens=200, accepted=False) for _ in range(3)]
     cell = ws.aa_spread(runs, size=2, draws=20, seed=1)["t1"]
-    require_equal(cell["ratios"], [])
-    require_equal(cell["no_quotient"], 20)
+    verify_equal(cell["ratios"], [])
+    verify_equal(cell["no_quotient"], 20)
 
 
 def test_aa_spread_mixed_pool_counts_every_draw_once():
@@ -40,9 +44,9 @@ def test_aa_spread_mixed_pool_counts_every_draw_once():
     # run, and then both groups cost 100, so each ratio is exactly 1.0.
     runs = [row(tokens=100, accepted=True), row(rep=2, tokens=300, accepted=False)]
     cell = ws.aa_spread(runs, size=1, draws=MIXED_DRAWS, seed=7)["t1"]
-    require_equal(set(cell["ratios"]), {1.0})
-    require_equal(len(cell["ratios"]) + cell["no_quotient"], MIXED_DRAWS)
-    require(0 < cell["no_quotient"] < MIXED_DRAWS)
+    verify_equal(set(cell["ratios"]), {1.0})
+    verify_equal(len(cell["ratios"]) + cell["no_quotient"], MIXED_DRAWS)
+    verify(0 < cell["no_quotient"] < MIXED_DRAWS)
 
 
 def test_aa_spread_skips_runs_without_usage_and_splits_tracks():
@@ -52,9 +56,9 @@ def test_aa_spread_skips_runs_without_usage_and_splits_tracks():
         row(track="b", tokens=70, accepted=True),
     ]
     spread = ws.aa_spread(runs, size=2, draws=5, seed=3)
-    require_equal(sorted(spread), ["a", "b"])
-    require_equal(spread["a"]["pool"], 1)
-    require_equal(spread["b"]["pool"], 1)
+    verify_equal(sorted(spread), ["a", "b"])
+    verify_equal(spread["a"]["pool"], 1)
+    verify_equal(spread["b"]["pool"], 1)
 
 
 def test_aa_spread_is_sorted_and_repeats_for_one_seed():
@@ -62,33 +66,33 @@ def test_aa_spread_is_sorted_and_repeats_for_one_seed():
     first = ws.aa_spread(runs, size=4, draws=200, seed=11)["t1"]
     again = ws.aa_spread(runs, size=4, draws=200, seed=11)["t1"]
     other = ws.aa_spread(runs, size=4, draws=200, seed=12)["t1"]
-    require_equal(first, again)
-    require_equal(first["ratios"], sorted(first["ratios"]))
-    require(first["ratios"] != other["ratios"])
-    require(first["ratios"][0] < 1.0 < first["ratios"][-1])
+    verify_equal(first, again)
+    verify_equal(first["ratios"], sorted(first["ratios"]))
+    verify(first["ratios"] != other["ratios"])
+    verify(first["ratios"][0] < 1.0 < first["ratios"][-1])
 
 
 def test_aa_spread_empty_input_gives_no_track():
-    require_equal(ws.aa_spread([], size=3, draws=10, seed=1), {})
+    verify_equal(ws.aa_spread([], size=3, draws=10, seed=1), {})
 
 
 @pytest.mark.parametrize(
     ("q", "expected"), [(0.0, 1.0), (0.25, 2.0), (0.5, 3.0), (1.0, 5.0), (1.7, 5.0), (-1.0, 1.0)]
 )
 def test_quantile_nearest_rank(q: float, expected: float):
-    require_equal(ws.quantile([1.0, 2.0, 3.0, 4.0, 5.0], q), expected)
+    verify_equal(ws.quantile([1.0, 2.0, 3.0, 4.0, 5.0], q), expected)
 
 
 def test_quantile_empty_is_none():
-    require(ws.quantile([], 0.5) is None)
+    verify(ws.quantile([], 0.5) is None)
 
 
 def test_aa_hold_identical_runs_always_tie():
     runs = [row(track=t, rep=i, tokens=200, accepted=True) for t in ("a", "b") for i in (1, 2)]
     held = ws.aa_hold(runs, size=3, draws=40, seed=1, band=BAND)
-    require_equal(held["draws"], 40)
-    require_equal(held["all_tie"], 40)
-    require_equal(
+    verify_equal(held["draws"], 40)
+    verify_equal(held["all_tie"], 40)
+    verify_equal(
         held["tracks"],
         {
             "a": {"wins": 0, "ties": 40, "loses": 0},
@@ -100,7 +104,7 @@ def test_aa_hold_identical_runs_always_tie():
 def test_aa_hold_zero_accepted_on_both_sides_is_a_tie():
     runs = [row(rep=i, tokens=200, accepted=False) for i in (1, 2)]
     held = ws.aa_hold(runs, size=2, draws=25, seed=1, band=BAND)
-    require_equal(held["all_tie"], 25)
+    verify_equal(held["all_tie"], 25)
 
 
 def test_aa_hold_counts_a_one_sided_zero_as_a_failed_control():
@@ -109,25 +113,50 @@ def test_aa_hold_counts_a_one_sided_zero_as_a_failed_control():
     runs = [row(tokens=100, accepted=True), row(rep=2, tokens=100, accepted=False)]
     held = ws.aa_hold(runs, size=1, draws=600, seed=3, band=BAND)
     counts = held["tracks"]["t1"]
-    require(counts["wins"] > 0)
-    require(counts["loses"] > 0)
-    require_equal(counts["wins"] + counts["ties"] + counts["loses"], 600)
-    require_equal(held["all_tie"], counts["ties"])
-    require(TIE_FLOOR < counts["ties"] < TIE_CEILING)  # the expected share is one half
+    verify(counts["wins"] > 0)
+    verify(counts["loses"] > 0)
+    verify_equal(counts["wins"] + counts["ties"] + counts["loses"], 600)
+    verify_equal(held["all_tie"], counts["ties"])
+    verify(TIE_FLOOR < counts["ties"] < TIE_CEILING)  # the expected share is one half
 
 
 def test_aa_hold_one_noisy_track_lowers_the_all_tie_count_only():
     steady = [row(track="steady", rep=i, tokens=100) for i in (1, 2, 3)]
     noisy = [row(track="noisy", rep=i, tokens=t) for i, t in enumerate((10, 1000, 100_000), 1)]
     held = ws.aa_hold(steady + noisy, size=2, draws=NOISY_DRAWS, seed=9, band=BAND)
-    require_equal(held["tracks"]["steady"]["ties"], NOISY_DRAWS)
-    require(held["tracks"]["noisy"]["ties"] < NOISY_DRAWS)
-    require_equal(held["all_tie"], held["tracks"]["noisy"]["ties"])
+    verify_equal(held["tracks"]["steady"]["ties"], NOISY_DRAWS)
+    verify(held["tracks"]["noisy"]["ties"] < NOISY_DRAWS)
+    verify_equal(held["all_tie"], held["tracks"]["noisy"]["ties"])
 
 
 def test_aa_hold_wider_band_never_passes_less_and_empty_input_never_passes():
     runs = [row(rep=i, tokens=t) for i, t in enumerate((80, 100, 120, 150), 1)]
     narrow = ws.aa_hold(runs, size=3, draws=WIDE_DRAWS, seed=5, band=ws.Band(0.95, 1.05))
     wide = ws.aa_hold(runs, size=3, draws=WIDE_DRAWS, seed=5, band=ws.Band(0.5, 2.0))
-    require(narrow["all_tie"] < wide["all_tie"] == WIDE_DRAWS)
-    require_equal(ws.aa_hold([], size=3, draws=10, seed=1, band=BAND)["all_tie"], 0)
+    verify(narrow["all_tie"] < wide["all_tie"] == WIDE_DRAWS)
+    verify_equal(ws.aa_hold([], size=3, draws=10, seed=1, band=BAND)["all_tie"], 0)
+
+
+def test_draws_repeat_for_one_seed_and_differ_between_seeds():
+    first, again, other = ws.Draws(11), ws.Draws(11), ws.Draws(12)
+    same = [first.index(POOL_SIZE) for _ in range(DRAW_COUNT)]
+    verify_equal([again.index(POOL_SIZE) for _ in range(DRAW_COUNT)], same)
+    verify(same != [other.index(POOL_SIZE) for _ in range(DRAW_COUNT)], "two seeds gave one stream")
+    verify_equal(set(same), set(range(POOL_SIZE)))
+
+
+def test_draws_follow_the_documented_hash_rule():
+    digest = hashlib.sha256(b"7:0").digest()
+    verify_equal(ws.Draws(7).index(POOL_SIZE), int.from_bytes(digest[:8], "big") % POOL_SIZE)
+    draws = ws.Draws(7)
+    draws.index(POOL_SIZE)
+    second = hashlib.sha256(b"7:1").digest()
+    verify_equal(draws.index(POOL_SIZE), int.from_bytes(second[:8], "big") % POOL_SIZE)
+
+
+def test_draws_choices_take_k_entries_of_the_pool_in_draw_order():
+    pool = [(100, True), (200, False), (300, True)]
+    picks = ws.Draws(3).choices(pool, k=DRAW_COUNT)
+    indexes = ws.Draws(3)
+    verify_equal(picks, [pool[indexes.index(len(pool))] for _ in range(DRAW_COUNT)])
+    verify_equal(ws.Draws(3).choices(pool, k=0), [])

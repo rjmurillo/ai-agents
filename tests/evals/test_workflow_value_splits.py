@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_score, wv_splits
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc
@@ -52,8 +53,8 @@ def _run(arm: str, track: str, tokens: int, **fields: bool | int | str | Doc | N
 
 
 def test_tag_of_reads_the_registered_tag() -> None:
-    require_equal(wv_splits.tag_of(MINI, _run("base", "review", 1)), "judgment")
-    require_equal(wv_splits.tag_of(MINI, _run("base", "babysit", 1)), "procedure")
+    verify_equal(wv_splits.tag_of(MINI, _run("base", "review", 1)), "judgment")
+    verify_equal(wv_splits.tag_of(MINI, _run("base", "babysit", 1)), "procedure")
 
 
 def test_tag_of_fails_for_a_task_with_no_tag() -> None:
@@ -64,11 +65,11 @@ def test_tag_of_fails_for_a_task_with_no_tag() -> None:
 def test_by_tag_keeps_two_tasks_of_one_tag_as_two_slots() -> None:
     runs = [_run("base", "review", 100), _run("base", "triage", 300)]
     copies = wv_splits.by_tag(runs, MINI)
-    require_equal([c["track"] for c in copies], ["judgment", "judgment"])
-    require_equal([c["fixture"] for c in copies], ["review/a", "triage/a"])
-    require_equal(runs[0]["track"], "review")
+    verify_equal([c["track"] for c in copies], ["judgment", "judgment"])
+    verify_equal([c["fixture"] for c in copies], ["review/a", "triage/a"])
+    verify_equal(runs[0]["track"], "review")
     cost = wv_splits.tag_costs(runs, MINI)["claude", "base", "judgment"]
-    require_equal((cost.runs, cost.accepted, cost.tokens_low), (2, 2, 400))
+    verify_equal((cost.runs, cost.accepted, cost.tokens_low), (2, 2, 400))
 
 
 def test_tag_costs_give_a_verdict_per_tag() -> None:
@@ -83,9 +84,9 @@ def test_tag_costs_give_a_verdict_per_tag() -> None:
     readings = wv_score.read_tracks(
         wv_splits.tag_costs(runs, MINI), "claude", "toolkit", "base", BAND
     )
-    require_equal(readings["judgment"].verdict, wv_score.WINS)
-    require_equal(readings["judgment"].ratio, 0.25)
-    require_equal(readings["procedure"].verdict, wv_score.LOSES)
+    verify_equal(readings["judgment"].verdict, wv_score.WINS)
+    verify_equal(readings["judgment"].ratio, 0.25)
+    verify_equal(readings["procedure"].verdict, wv_score.LOSES)
 
 
 def test_tag_costs_use_the_last_attempt_of_a_slot() -> None:
@@ -94,7 +95,7 @@ def test_tag_costs_use_the_last_attempt_of_a_slot() -> None:
         _run("base", "review", 100, attempt=2),
     ]
     cost = wv_splits.tag_costs(runs, MINI)["claude", "base", "judgment"]
-    require_equal((cost.runs, cost.accepted, cost.tokens_low), (1, 1, 100))
+    verify_equal((cost.runs, cost.accepted, cost.tokens_low), (1, 1, 100))
 
 
 @pytest.mark.parametrize(
@@ -116,7 +117,7 @@ def test_tag_costs_use_the_last_attempt_of_a_slot() -> None:
     ],
 )
 def test_run_corrections(fields: Doc, expected: list[str]) -> None:
-    require_equal(wv_splits.run_corrections(_run("base", "review", 1, **fields), MINI), expected)
+    verify_equal(wv_splits.run_corrections(_run("base", "review", 1, **fields), MINI), expected)
 
 
 def test_run_corrections_fail_for_an_item_outside_the_mapping() -> None:
@@ -136,11 +137,11 @@ def test_correction_counts_are_per_harness_and_arm_over_scored_runs() -> None:
         _run("toolkit", "triage", 1, accepted=False, judge={"reason": False}),
     ]
     counts = wv_splits.correction_counts(runs, MINI)
-    require_equal(
+    verify_equal(
         dict(counts["claude", "base"]),
         {"runs": 3, "procedure-fix": 2, "technical-or-system-decision": 1, "approval-only": 1},
     )
-    require_equal(
+    verify_equal(
         dict(counts["claude", "toolkit"]),
         {"runs": 2, "approval-only": 1, "technical-or-system-decision": 1},
     )
@@ -155,9 +156,34 @@ def test_release_gate_is_met_by_a_judgment_win() -> None:
         "claude": {"judgment": _reading(wv_score.WINS), "procedure": _reading(wv_score.TIES)},
         "codex": {"judgment": _reading(wv_score.TIES), "procedure": _reading(wv_score.WINS)},
     }
-    line = wv_splits.release_gate(readings, "toolkit")
-    require(line.startswith("Release gate: met."), line)
-    require("on claude." in line, line)
+    line = wv_splits.release_gate(readings, "toolkit", control_holds=True)
+    verify_equal(
+        line,
+        "Release gate: met. The toolkit arm wins on `judgment` tasks on claude. "
+        "A `judgment` win is the release-grade evidence.",
+    )
+
+
+def test_release_gate_names_a_judgment_loss_on_the_other_harness() -> None:
+    readings = {
+        "claude": {"judgment": _reading(wv_score.WINS)},
+        "codex": {"judgment": _reading(wv_score.LOSES)},
+    }
+    line = wv_splits.release_gate(readings, "toolkit", control_holds=True)
+    verify(line.startswith("Release gate: met."), line)
+    verify(
+        "wins on `judgment` tasks on claude. It loses on `judgment` tasks on codex." in line, line
+    )
+
+
+def test_release_gate_has_no_reading_when_the_control_fails() -> None:
+    readings = {"claude": {"judgment": _reading(wv_score.WINS)}}
+    line = wv_splits.release_gate(readings, "toolkit", control_holds=False)
+    verify_equal(
+        line,
+        "Release gate: no reading. The registered A/A control does not hold on every "
+        "harness, so the scored runs are invalid.",
+    )
 
 
 def test_release_gate_names_procedure_only_wins_as_weak() -> None:
@@ -165,37 +191,37 @@ def test_release_gate_names_procedure_only_wins_as_weak() -> None:
         "claude": {"judgment": _reading(wv_score.TIES), "procedure": _reading(wv_score.WINS)},
         "codex": {"judgment": _reading(wv_score.LOSES), "procedure": _reading(wv_score.WINS)},
     }
-    line = wv_splits.release_gate(readings, "toolkit")
-    require(line.startswith("Release gate: not met. The only wins"), line)
-    require("(claude, codex)" in line, line)
-    require("weak evidence" in line, line)
+    line = wv_splits.release_gate(readings, "toolkit", control_holds=True)
+    verify(line.startswith("Release gate: not met. The only wins"), line)
+    verify("(claude, codex). It loses on `judgment` tasks on codex." in line, line)
+    verify("weak evidence" in line, line)
 
 
 def test_release_gate_with_no_win_and_with_no_reading() -> None:
     none = {"claude": {"judgment": _reading(wv_score.TIES), "procedure": _reading(wv_score.LOSES)}}
     cases: list[dict[str, dict[str, wv_score.Reading]]] = [none, {}, {"codex": {}}]
     for readings in cases:
-        line = wv_splits.release_gate(readings, "lean")
-        require_equal(
+        line = wv_splits.release_gate(readings, "lean", control_holds=True)
+        verify_equal(
             line,
             "Release gate: not met. The lean arm wins on neither `judgment` nor `procedure` tasks.",
         )
 
 
 def test_registered_splits_cover_the_task_set() -> None:
-    require_equal(wv_splits.validate(SPLITS, TASKS), [])
+    verify_equal(wv_splits.validate(SPLITS, TASKS), [])
     tags = [entry["tag"] for entry in SPLITS["task_tags"].values()]
-    require_equal(len(tags), len(TASKS["tracks"]) * len(TASKS["scored_fixtures"]))
-    require_equal(set(tags), set(wv_splits.TAGS))
-    require_equal(SPLITS["correction_minutes"], "NOT MEASURED")
-    require_equal(set(SPLITS["tag_definitions"]), set(wv_splits.TAGS))
-    require_equal(set(SPLITS["correction_types"]), set(wv_splits.CORRECTION_TYPES))
+    verify_equal(len(tags), len(TASKS["tracks"]) * len(TASKS["scored_fixtures"]))
+    verify_equal(set(tags), set(wv_splits.TAGS))
+    verify_equal(SPLITS["correction_minutes"], "NOT MEASURED")
+    verify_equal(set(SPLITS["tag_definitions"]), set(wv_splits.TAGS))
+    verify_equal(set(SPLITS["correction_types"]), set(wv_splits.CORRECTION_TYPES))
 
 
 def test_registered_agreement_matches_the_two_ratings() -> None:
     entries = SPLITS["task_tags"].values()
     same = sum(1 for entry in entries if entry["first_rating"] == entry["second_rating"])
-    require_equal(SPLITS["tagging"]["agreement"], {"same": same, "tasks": len(entries)})
+    verify_equal(SPLITS["tagging"]["agreement"], {"same": same, "tasks": len(entries)})
 
 
 def _broken(change: str) -> Doc:
@@ -229,5 +255,5 @@ def _broken(change: str) -> Doc:
 )
 def test_validate_reports_each_problem(change: str, text: str) -> None:
     problems = wv_splits.validate(_broken(change), TASKS)
-    require_equal(len(problems), 1)
-    require(problems[0].startswith(text), problems[0])
+    verify_equal(len(problems), 1)
+    verify(problems[0].startswith(text), problems[0])

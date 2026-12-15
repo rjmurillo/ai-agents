@@ -14,7 +14,8 @@ import pytest
 
 from evals.workflow_value import wv_fixture as fx
 from evals.workflow_value.wv_types import HarnessError
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc
@@ -31,15 +32,15 @@ def test_save_puts_only_the_file_trees_in_the_files_shard(tmp_path: Path) -> Non
     fx.save(SAMPLE, tmp_path / "mini")
     trees = json.loads((tmp_path / "mini" / "files.json").read_text(encoding="utf-8"))
     rest = json.loads((tmp_path / "mini" / "fixture.json").read_text(encoding="utf-8"))
-    require_equal(set(trees), {"base_files", "pr_files"})
-    require(not set(rest) & set(trees))
-    require_equal({**rest, **trees}, SAMPLE)
+    verify_equal(set(trees), {"base_files", "pr_files"})
+    verify(not set(rest) & set(trees))
+    verify_equal({**rest, **trees}, SAMPLE)
 
 
 def test_load_merges_the_shards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     fx.save(SAMPLE, tmp_path / "mini")
     monkeypatch.setattr(fx, "FIXTURES", tmp_path)
-    require_equal(fx.load("mini"), SAMPLE)
+    verify_equal(fx.load("mini"), SAMPLE)
 
 
 def test_load_rejects_a_field_that_is_in_two_shards(
@@ -73,7 +74,7 @@ def test_names_skips_a_folder_with_no_fixture_shard(
     fx.save(SAMPLE, tmp_path / "a")
     (tmp_path / "junk").mkdir()
     monkeypatch.setattr(fx, "FIXTURES", tmp_path)
-    require_equal(fx.names(), ["a", "b"])
+    verify_equal(fx.names(), ["a", "b"])
 
 
 def test_every_shipped_shard_is_under_the_file_size_limit() -> None:
@@ -81,5 +82,5 @@ def test_every_shipped_shard_is_under_the_file_size_limit() -> None:
         str(p.relative_to(EVAL_DIR)): len(p.read_text(encoding="utf-8").splitlines())
         for p in (EVAL_DIR / "fixtures").glob("*/*.json")
     }
-    require_equal(len(sizes), 2 * len(fx.names()))
-    require_equal({name: n for name, n in sizes.items() if n > MAX_SHARD_LINES}, {})
+    verify_equal(len(sizes), 2 * len(fx.names()))
+    verify_equal({name: n for name, n in sizes.items() if n > MAX_SHARD_LINES}, {})

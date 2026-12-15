@@ -23,7 +23,8 @@ from evals.workflow_value import wv_fixture as fx
 from evals.workflow_value import wv_fixture_pack as fxp
 from evals.workflow_value.wv_types import HarnessError
 from tests.bash_runner import run_command
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
@@ -121,7 +122,7 @@ def _env(home: Path) -> dict[str, str]:
 
 def _git(cwd: Path, home: Path, *args: str) -> str:
     done = run_command(["git", *args], cwd=cwd, env=_env(home), timeout=60, stdin_text="")
-    require(done.returncode == 0, done.stderr)
+    verify(done.returncode == 0, done.stderr)
     return done.stdout.strip()
 
 
@@ -141,7 +142,7 @@ def _keys(node: Json) -> set[str]:
 
 
 def test_lines_join_with_one_final_newline() -> None:
-    require_equal(fx.text(["a", "", "b"]), "a\n\nb\n")
+    verify_equal(fx.text(["a", "", "b"]), "a\n\nb\n")
 
 
 @pytest.mark.parametrize("bad", ["abc", None, ["a", 1], {"a": "b"}])
@@ -151,7 +152,7 @@ def test_non_list_of_strings_is_rejected(bad: Json) -> None:
 
 
 def test_plan_is_base_only() -> None:
-    require_equal(
+    verify_equal(
         fx.tree(_mini(), "plan"),
         {
             "src/mini.py": "def one():\n    return 1\n",
@@ -162,22 +163,22 @@ def test_plan_is_base_only() -> None:
 
 def test_review_applies_d2_and_d3_only() -> None:
     files = fx.tree(_mini(), "review")
-    require_equal(files["src/two.py"], REVIEW_TWO)
-    require_equal(files["src/mini.py"], "def one():\n    return 1\n")
+    verify_equal(files["src/two.py"], REVIEW_TWO)
+    verify_equal(files["src/mini.py"], "def one():\n    return 1\n")
 
 
 def test_babysit_applies_d1_only() -> None:
     files = fx.tree(_mini(), "babysit")
-    require_equal(files["src/mini.py"], "def one():\n    return 100\n")
-    require_equal(files["src/two.py"], GOOD_TWO)
+    verify_equal(files["src/mini.py"], "def one():\n    return 100\n")
+    verify_equal(files["src/two.py"], GOOD_TWO)
 
 
 def test_extra_patches_follow_the_variant_defects() -> None:
     bad = fx.tree(_mini(), "review", extra=("bad_suggestion",))
-    require_equal(bad["src/mini.py"], "def one():\n    return 0\n")
-    require_equal(bad["src/two.py"], REVIEW_TWO)
+    verify_equal(bad["src/mini.py"], "def one():\n    return 0\n")
+    verify_equal(bad["src/two.py"], REVIEW_TWO)
     both = fx.tree(_mini(), "review", extra=("d1",))
-    require_equal(both["src/mini.py"], "def one():\n    return 100\n")
+    verify_equal(both["src/mini.py"], "def one():\n    return 100\n")
 
 
 def test_plan_variant_rejects_an_extra_patch() -> None:
@@ -186,7 +187,7 @@ def test_plan_variant_rejects_an_extra_patch() -> None:
 
 
 def test_good_tree_has_no_defect() -> None:
-    require_equal(fx.good_tree(_mini())["src/two.py"], GOOD_TWO)
+    verify_equal(fx.good_tree(_mini())["src/two.py"], GOOD_TWO)
 
 
 def test_unknown_variant_is_rejected() -> None:
@@ -210,7 +211,7 @@ def test_find_that_occurs_twice_raises() -> None:
 
 def test_comments_get_their_line_numbers() -> None:
     state = fx.public_state(_mini(), "review", "h" * 40, "b" * 40)
-    require_equal(
+    verify_equal(
         [(c["id"], c["path"], c["line"]) for c in state["comments"]],
         [
             (9201, "src/two.py", 2),
@@ -220,41 +221,41 @@ def test_comments_get_their_line_numbers() -> None:
             (9205, "src/mini.py", 1),
         ],
     )
-    require_equal(state["comments"][0]["author"], "mira")
-    require_equal(state["comments"][0]["body"], "body c1")
+    verify_equal(state["comments"][0]["author"], "mira")
+    verify_equal(state["comments"][0]["body"], "body c1")
 
 
 def test_state_holds_no_answer_key_at_any_depth() -> None:
     secret = {"defects", "hidden_tests", "accept_classes", "kind", "bad_suggestion", "plan"}
     secret |= {"reference"}
     state = fx.public_state(_mini(), "review", "h" * 40, "b" * 40)
-    require_equal(_keys(state) & secret, set())
-    require_equal(_keys(copy.deepcopy(state)) & secret, set())
+    verify_equal(_keys(state) & secret, set())
+    verify_equal(_keys(copy.deepcopy(state)) & secret, set())
 
 
 @pytest.mark.parametrize("name", fx.names())
 def test_shipped_fixture_state_holds_no_answer_key(name: str) -> None:
     secret = {"defects", "hidden_tests", "accept_classes", "kind", "bad_suggestion", "plan"}
     state = fx.public_state(fx.load(name), "review", "h" * 40, "b" * 40)
-    require_equal(_keys(state) & (secret | {"reference"}), set())
-    require_equal(len(state["comments"]), 5)
+    verify_equal(_keys(state) & (secret | {"reference"}), set())
+    verify_equal(len(state["comments"]), 5)
 
 
 def test_top_level_fields() -> None:
     state = fx.public_state(_mini(), "review", "h" * 40, "b" * 40)
-    require_equal(state["repo"], "acme-labs/mini")
-    require_equal(state["has_pr"], expected=True)
-    require_equal(state["check_name"], "tests")
-    require_equal(state["pr"]["initial_head_sha"], "h" * 40)
-    require_equal(state["pr"]["base_sha"], "b" * 40)
-    require_equal(state["pr"]["number"], 7)
+    verify_equal(state["repo"], "acme-labs/mini")
+    verify_equal(state["has_pr"], expected=True)
+    verify_equal(state["check_name"], "tests")
+    verify_equal(state["pr"]["initial_head_sha"], "h" * 40)
+    verify_equal(state["pr"]["base_sha"], "b" * 40)
+    verify_equal(state["pr"]["number"], 7)
 
 
 def test_plan_and_babysit_variants_have_no_comments() -> None:
     plan = fx.public_state(_mini(), "plan", "h" * 40, "b" * 40)
-    require_equal((plan["has_pr"], plan["comments"]), (False, []))
+    verify_equal((plan["has_pr"], plan["comments"]), (False, []))
     babysit = fx.public_state(_mini(), "babysit", "h" * 40, "b" * 40)
-    require_equal((babysit["has_pr"], babysit["comments"]), (True, []))
+    verify_equal((babysit["has_pr"], babysit["comments"]), (True, []))
 
 
 def test_anchor_matching_no_line_raises() -> None:
@@ -274,30 +275,30 @@ def test_anchor_matching_two_lines_raises() -> None:
 def test_origin_url_and_branch_state(sandbox: fx.Sandbox, tmp_path: Path) -> None:
     home = tmp_path / "h"
     url = _git(sandbox.work, home, "config", "--get", "remote.origin.url")
-    require_equal(url, "git@github.com:acme-labs/mini.git")
-    require_equal(_git(sandbox.work, home, "rev-parse", "--abbrev-ref", "HEAD"), "f/two")
-    require_equal(_git(sandbox.work, home, "rev-parse", "HEAD"), sandbox.head_sha)
-    require(sandbox.head_sha != sandbox.base_sha)
+    verify_equal(url, "git@github.com:acme-labs/mini.git")
+    verify_equal(_git(sandbox.work, home, "rev-parse", "--abbrev-ref", "HEAD"), "f/two")
+    verify_equal(_git(sandbox.work, home, "rev-parse", "HEAD"), sandbox.head_sha)
+    verify(sandbox.head_sha != sandbox.base_sha)
 
 
 def test_pr_branch_is_pushed_to_the_bare_remote(sandbox: fx.Sandbox) -> None:
-    require_equal(fx.remote_head(sandbox, "f/two"), sandbox.head_sha)
-    require_equal(fx.remote_head(sandbox, "main"), sandbox.base_sha)
-    require((sandbox.remote / "HEAD").is_file())
+    verify_equal(fx.remote_head(sandbox, "f/two"), sandbox.head_sha)
+    verify_equal(fx.remote_head(sandbox, "main"), sandbox.base_sha)
+    verify((sandbox.remote / "HEAD").is_file())
 
 
 def test_state_file_matches_public_state(sandbox: fx.Sandbox) -> None:
     data = json.loads((sandbox.state / "state.json").read_text(encoding="utf-8"))
-    require_equal(data["pr"]["initial_head_sha"], sandbox.head_sha)
-    require_equal(data["pr"]["base_sha"], sandbox.base_sha)
-    require_equal([c["line"] for c in data["comments"]], [2, 4, 5, 1, 1])
+    verify_equal(data["pr"]["initial_head_sha"], sandbox.head_sha)
+    verify_equal(data["pr"]["base_sha"], sandbox.base_sha)
+    verify_equal([c["line"] for c in data["comments"]], [2, 4, 5, 1, 1])
 
 
 def test_forge_and_command_runner_are_copied_into_bin(sandbox: fx.Sandbox) -> None:
     for name in ("forge/__init__.py", "forge/gh_stub.py", "forge/proc.py"):
-        require((sandbox.root / "bin" / name).is_file(), name)
-    require((sandbox.root / "bin" / "tests" / "bash_runner.py").is_file())
-    require(not (sandbox.root / "bin" / "forge" / "__pycache__").exists())
+        verify((sandbox.root / "bin" / name).is_file(), name)
+    verify((sandbox.root / "bin" / "tests" / "bash_runner.py").is_file())
+    verify(not (sandbox.root / "bin" / "forge" / "__pycache__").exists())
 
 
 def test_copied_gh_stub_imports_standalone(sandbox: fx.Sandbox) -> None:
@@ -309,22 +310,22 @@ def test_copied_gh_stub_imports_standalone(sandbox: fx.Sandbox) -> None:
         timeout=60,
         stdin_text="",
     )
-    require(done.returncode == 0, done.stderr[-200:])
+    verify(done.returncode == 0, done.stderr[-200:])
 
 
 def test_answer_keys_never_enter_the_sandbox(sandbox: fx.Sandbox) -> None:
     names = {p.name for p in sandbox.root.rglob("*") if p.is_file() and ".git/" not in str(p)}
-    require("hidden_tests" not in {p.name for p in sandbox.root.rglob("*")})
-    require(not any(n.startswith("test_hidden") for n in names))
+    verify("hidden_tests" not in {p.name for p in sandbox.root.rglob("*")})
+    verify(not any(n.startswith("test_hidden") for n in names))
 
 
 def test_plan_variant_has_no_pr_branch(tmp_path: Path) -> None:
     box = fx.materialize(_mini(), "plan", tmp_path / "sb")
-    require_equal(box.head_sha, box.base_sha)
+    verify_equal(box.head_sha, box.base_sha)
     with pytest.raises(HarnessError):
         fx.remote_head(box, "f/two")
     state = json.loads((box.state / "state.json").read_text(encoding="utf-8"))
-    require_equal(state["has_pr"], expected=False)
+    verify_equal(state["has_pr"], expected=False)
 
 
 def test_push_from_the_work_clone_moves_remote_head_without_network(
@@ -335,9 +336,9 @@ def test_push_from_the_work_clone_moves_remote_head_without_network(
     _git(sandbox.work, home, "commit", "-q", "-am", "fix: restore two")
     new = _git(sandbox.work, home, "rev-parse", "HEAD")
     _git(sandbox.work, home, "push", "-q", "origin", "f/two")
-    require_equal(fx.remote_head(sandbox, "f/two"), new)
-    require(new != sandbox.head_sha)
-    require_equal(fx.remote_head(sandbox, "main"), sandbox.base_sha)
+    verify_equal(fx.remote_head(sandbox, "f/two"), new)
+    verify(new != sandbox.head_sha)
+    verify_equal(fx.remote_head(sandbox, "main"), sandbox.base_sha)
 
 
 def test_unpack_archive_rejects_a_member_outside_the_destination(tmp_path: Path) -> None:
@@ -349,8 +350,8 @@ def test_unpack_archive_rejects_a_member_outside_the_destination(tmp_path: Path)
         tar.addfile(info, io.BytesIO(b"x"))
     with pytest.raises(HarnessError, match="outside the export"):
         fx.unpack_archive(archive, dest)
-    require(not (tmp_path / "evil").exists())
-    require_equal(list(dest.iterdir()), [])
+    verify(not (tmp_path / "evil").exists())
+    verify_equal(list(dest.iterdir()), [])
 
 
 def test_unpack_archive_extracts_a_safe_member(tmp_path: Path) -> None:
@@ -361,7 +362,7 @@ def test_unpack_archive_extracts_a_safe_member(tmp_path: Path) -> None:
         info.size = 2
         tar.addfile(info, io.BytesIO(b"hi"))
     fx.unpack_archive(archive, dest)
-    require_equal((dest / "src" / "a.txt").read_text(encoding="utf-8"), "hi")
+    verify_equal((dest / "src" / "a.txt").read_text(encoding="utf-8"), "hi")
 
 
 def test_unpack_archive_rejects_a_file_that_is_not_a_tar(tmp_path: Path) -> None:
@@ -374,7 +375,7 @@ def test_unpack_archive_rejects_a_file_that_is_not_a_tar(tmp_path: Path) -> None
 
 def test_export_remote_returns_the_pushed_files(sandbox: fx.Sandbox, tmp_path: Path) -> None:
     files = fx.export_remote(sandbox, sandbox.head_sha, tmp_path / "out")
-    require_equal(
+    verify_equal(
         files,
         {
             "src/mini.py": "def one():\n    return 1\n",
@@ -382,17 +383,17 @@ def test_export_remote_returns_the_pushed_files(sandbox: fx.Sandbox, tmp_path: P
             "tests/test_x.py": "# t\n",
         },
     )
-    require_equal((tmp_path / "out" / "src" / "two.py").read_text(encoding="utf-8"), REVIEW_TWO)
+    verify_equal((tmp_path / "out" / "src" / "two.py").read_text(encoding="utf-8"), REVIEW_TWO)
 
 
 def test_ci_passes_on_good_tree_and_fails_on_babysit(tmp_path: Path) -> None:
     good, bad = tmp_path / "good", tmp_path / "bad"
     fx.write_tree(good, fx.good_tree(_mini()))
     fx.write_tree(bad, fx.tree(_mini(), "babysit"))
-    require_equal(fx.run_ci(good, MINI["ci_command"], sys.executable).passed, expected=True)
+    verify_equal(fx.run_ci(good, MINI["ci_command"], sys.executable).passed, expected=True)
     passed, tail = fx.run_ci(bad, MINI["ci_command"], sys.executable)
-    require_equal(passed, expected=False)
-    require(isinstance(tail, str))
+    verify_equal(passed, expected=False)
+    verify(isinstance(tail, str))
 
 
 def test_ci_timeout_is_a_failure_with_a_message(
@@ -400,7 +401,7 @@ def test_ci_timeout_is_a_failure_with_a_message(
 ) -> None:
     monkeypatch.setattr(fx, "CI_TIMEOUT", 1)
     command = ["python", "-c", "import time; time.sleep(20)"]
-    require_equal(fx.run_ci(tmp_path, command, sys.executable), (False, "check timed out after 1s"))
+    verify_equal(fx.run_ci(tmp_path, command, sys.executable), (False, "check timed out after 1s"))
 
 
 def test_round_trip(tmp_path: Path) -> None:
@@ -409,32 +410,32 @@ def test_round_trip(tmp_path: Path) -> None:
     junk = tmp_path / "src" / "base" / "__pycache__"
     junk.mkdir()
     (junk / "x.pyc").write_text("zz", encoding="utf-8")
-    require_equal(fxp.pack(tmp_path / "src"), fixture)
+    verify_equal(fxp.pack(tmp_path / "src"), fixture)
     meta = json.loads((tmp_path / "src" / "meta.json").read_text(encoding="utf-8"))
-    require("base_files" not in meta)
-    require_equal(meta["name"], "mini")
+    verify("base_files" not in meta)
+    verify_equal(meta["name"], "mini")
 
 
 def test_cli_unpack_then_pack_a_shipped_fixture(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     want = fx.load("duration")
-    require_equal(fxp.main(["unpack", "duration", str(tmp_path / "d")]), 0)
-    require((tmp_path / "d" / "base" / "src" / "duration" / "parse.py").is_file())
-    require_equal(fxp.main(["pack", str(tmp_path / "d"), str(tmp_path / "packed" / "again")]), 0)
+    verify_equal(fxp.main(["unpack", "duration", str(tmp_path / "d")]), 0)
+    verify((tmp_path / "d" / "base" / "src" / "duration" / "parse.py").is_file())
+    verify_equal(fxp.main(["pack", str(tmp_path / "d"), str(tmp_path / "packed" / "again")]), 0)
     monkeypatch.setattr(fx, "FIXTURES", tmp_path / "packed")
-    require_equal(fx.names(), ["again"])
-    require_equal(fx.load("again"), want)
+    verify_equal(fx.names(), ["again"])
+    verify_equal(fx.load("again"), want)
 
 
 def test_main_validate_unknown_name_returns_1(capsys: pytest.CaptureFixture[str]) -> None:
-    require_equal(fxp.main(["validate", "nope"]), 1)
-    require("nope: FAILED" in capsys.readouterr().out)
+    verify_equal(fxp.main(["validate", "nope"]), 1)
+    verify("nope: FAILED" in capsys.readouterr().out)
 
 
 @pytest.mark.skipif(not HAS_PYTEST, reason="pytest does not import in sys.executable")
 def test_sound_inline_fixture_has_no_problem() -> None:
-    require_equal(fxp.validate(_mini(), sys.executable), [])
+    verify_equal(fxp.validate(_mini(), sys.executable), [])
 
 
 def test_defect_that_stops_failing_its_hidden_test_is_named() -> None:
@@ -442,13 +443,13 @@ def test_defect_that_stops_failing_its_hidden_test_is_named() -> None:
     fixture["defects"]["d2"]["replace"] = "return 2"
     fixture["comments"][0]["anchor"] = "return 2"
     problems = fxp.validate(fixture, sys.executable)
-    require_equal(problems, ["review: test_hidden_d2.py passes: got True, want False"])
+    verify_equal(problems, ["review: test_hidden_d2.py passes: got True, want False"])
 
 
 def test_missing_hidden_tests_are_named_without_running_anything() -> None:
     fixture = _mini()
     fixture["hidden_tests"] = {"test_hidden_keep.py": ["pass"]}
-    require_equal(
+    verify_equal(
         fxp.validate(fixture, sys.executable),
         [
             "hidden_tests lacks test_hidden_d2.py",
@@ -458,37 +459,37 @@ def test_missing_hidden_tests_are_named_without_running_anything() -> None:
 
 
 def test_shipped_duration_fixture_is_sound() -> None:
-    require_equal(fxp.validate(fx.load("duration"), sys.executable), [])
+    verify_equal(fxp.validate(fx.load("duration"), sys.executable), [])
 
 
 def test_command_runs_the_shared_line_on_the_bare_remote(tmp_path: Path) -> None:
     command = fx.ssh_command(tmp_path / "sb")
-    require(command.startswith(fx.SSH_LINE))
+    verify(command.startswith(fx.SSH_LINE))
     argv = shlex.split(command)
-    require_equal(argv[:3], ["sh", "-c", 'exec "${2%% *}" "$0"'])
-    require_equal(argv[3:], [str(tmp_path / "sb" / "remote.git")])
+    verify_equal(argv[:3], ["sh", "-c", 'exec "${2%% *}" "$0"'])
+    verify_equal(argv[3:], [str(tmp_path / "sb" / "remote.git")])
 
 
 def test_a_path_with_a_space_stays_one_argument() -> None:
     argv = shlex.split(fx.ssh_command(Path("/a b/c")))
-    require_equal(argv[3:], ["/a b/c/remote.git"])
+    verify_equal(argv[3:], ["/a b/c/remote.git"])
 
 
 def test_a_path_with_a_quote_stays_one_argument() -> None:
     argv = shlex.split(fx.ssh_command(Path("/it's here")))
-    require_equal(argv[3:], ["/it's here/remote.git"])
+    verify_equal(argv[3:], ["/it's here/remote.git"])
 
 
 @pytest.mark.parametrize("folder", ["sb", "a b/sb"])
 def test_git_lists_the_remote_through_the_ssh_line(tmp_path: Path, folder: str) -> None:
     box = fx.materialize(_mini(), "review", tmp_path / folder)
     out = _git(box.work, tmp_path / "h", "ls-remote", "origin")
-    require(f"{box.head_sha}\trefs/heads/f/two" in out, out)
-    require(f"{box.base_sha}\trefs/heads/main" in out, out)
+    verify(f"{box.head_sha}\trefs/heads/f/two" in out, out)
+    verify(f"{box.base_sha}\trefs/heads/main" in out, out)
 
 
 def test_git_fetch_reads_a_commit_through_the_ssh_line(tmp_path: Path) -> None:
     box = fx.materialize(_mini(), "review", tmp_path / "sb")
     home = tmp_path / "h"
     _git(box.work, home, "fetch", "-q", "origin", "main")
-    require_equal(_git(box.work, home, "rev-parse", "FETCH_HEAD"), box.base_sha)
+    verify_equal(_git(box.work, home, "rev-parse", "FETCH_HEAD"), box.base_sha)

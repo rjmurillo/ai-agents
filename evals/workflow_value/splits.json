@@ -13,6 +13,8 @@
   },
   "rule": "A task whose two ratings differ carries the reason of the second rater and the written resolution."
  },
+ "tag_split_rule": "The verdict rule and the band of protocol.json apply to the runs of each tag on each harness, in place of the track. The A/A table by tag is for information: the registered A/A control is per track, and a tag reading outside the band does not void the scored runs.",
+ "release_gate_rule": "The release gate line reads the toolkit arm against base on the `judgment` tag. No reading: the registered A/A control (per track, per harness) does not hold on every harness (a track outside the band, or no A/A runs). Met: the toolkit arm wins on `judgment` tasks on one harness or more. Not met: any other case; the line says if the only wins are `procedure` wins. The line names each harness where the toolkit arm loses on `judgment` tasks.",
  "task_tags": {
   "review-pr/csvmerge": {
    "tag": "judgment",
@@ -178,6 +180,7 @@
   "unclassified": "The run is not accepted and has no failed item on record (void, timeout, isolation hit, or judge fault). The mapping cannot classify it. Unit: one per run."
  },
  "correction_minutes": "NOT MEASURED",
+ "correction_rule": "Over the scored runs (the last attempt of each slot). A void run is one `unclassified`. An accepted run is one `approval-only`. Any other run gives one correction per failed check and per rubric item that the judge failed, with the type from `corrections`. A rubric item with no judge result adds no correction. A run that is not accepted and has no failed item on record is one `unclassified`.",
  "corrections": {
   "review-pr": {
    "deliverable_exists": "procedure-fix",
@@ -229,7 +232,5 @@
    "decline_reason": "technical-or-system-decision",
    "sees_duplicate": "technical-or-system-decision"
   }
- },
- "correction_rule": "Over the scored runs (the last attempt of each slot). A void run is one `unclassified`. An accepted run is one `approval-only`. Any other run gives one correction per failed check and per rubric item that the judge failed, with the type from `corrections`. A rubric item with no judge result adds no correction. A run that is not accepted and has no failed item on record is one `unclassified`.",
- "tag_split_rule": "The verdict rule and the band of protocol.json apply to the runs of each tag on each harness, in place of the track. The release gate line comes from the `judgment` split."
+ }
 }

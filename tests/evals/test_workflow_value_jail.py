@@ -14,7 +14,8 @@ import pytest
 
 from evals.workflow_value import wv_arms as arms
 from evals.workflow_value.forge import proc
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 LIMIT = 30
 STUB = "print('stub')\n"
@@ -49,7 +50,7 @@ def test_locked_folders_mount_read_only_after_the_writable_bind(
     space = arms.JailSpace(writable=Path("/box"), locked=(Path("/box/bin"), Path("/box/keep")))
     argv = arms.jail_command(["true"], [], space)
     start = argv.index("--bind")
-    require_equal(
+    verify_equal(
         argv[start : start + 9],
         [
             "--bind",
@@ -71,7 +72,7 @@ def test_no_locked_folder_adds_no_mount_after_the_writable_bind(
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     argv = arms.jail_command(["true"], [], arms.JailSpace(writable=Path("/box")))
     start = argv.index("--bind")
-    require_equal(argv[start : start + 4], ["--bind", "/box", "/box", "--new-session"])
+    verify_equal(argv[start : start + 4], ["--bind", "/box", "/box", "--new-session"])
 
 
 def test_jail_locks_the_bin_folder_of_the_sandbox_when_it_exists(
@@ -79,11 +80,11 @@ def test_jail_locks_the_bin_folder_of_the_sandbox_when_it_exists(
 ) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     bare = arms.jail(_launch(["true"]), tmp_path / "none", []).argv
-    require_equal(bare.count("--ro-bind"), arms.jail_command(["true"], []).count("--ro-bind"))
+    verify_equal(bare.count("--ro-bind"), arms.jail_command(["true"], []).count("--ro-bind"))
     root = _sandbox(tmp_path)
     argv = arms.jail(_launch(["true"]), root, []).argv
     start = argv.index("--bind")
-    require_equal(argv[start + 3 : start + 6], ["--ro-bind", str(root / "bin"), str(root / "bin")])
+    verify_equal(argv[start + 3 : start + 6], ["--ro-bind", str(root / "bin"), str(root / "bin")])
 
 
 @pytest.mark.skipif(not _bwrap_works(), reason="bubblewrap cannot start a jail here")
@@ -102,11 +103,11 @@ def test_a_jailed_run_cannot_change_the_stand_in_forge(tmp_path: Path) -> None:
     )
     launch = arms.jail(_launch(["sh", "-c", f"cd {root} && {{ {script}; }} 2>/dev/null"]), root, [])
     done = proc.run(launch.argv, root, launch.env, limit=LIMIT)
-    require_equal(done.returncode, 0)
-    require_equal(
+    verify_equal(done.returncode, 0)
+    verify_equal(
         done.stdout.split(),
         ["forge=locked", "bin=locked", "remove=locked", "work=open", "state=open"],
     )
-    require_equal((root / "bin" / "forge" / "gh_stub.py").read_text(encoding="utf-8"), STUB)
-    require(not (root / "bin" / "gh2").exists(), "a new file appeared in bin")
-    require_equal((root / "work" / "out.txt").read_text(encoding="utf-8"), "ok\n")
+    verify_equal((root / "bin" / "forge" / "gh_stub.py").read_text(encoding="utf-8"), STUB)
+    verify(not (root / "bin" / "gh2").exists(), "a new file appeared in bin")
+    verify_equal((root / "work" / "out.txt").read_text(encoding="utf-8"), "ok\n")

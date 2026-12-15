@@ -14,7 +14,8 @@ import pytest
 
 from evals.workflow_value import wv_capture as capture
 from evals.workflow_value import wv_run as run
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 REPO = Path(__file__).resolve().parents[2]
 EVAL_DIR = REPO / "evals" / "workflow_value"
@@ -43,11 +44,9 @@ def test_read_codex_threads_sums_the_last_usage_record_of_every_thread():
     )
     got = capture.read_codex_threads([parent, child])
     # parent last record: fresh 50, cached 250, output 20. child: fresh 50, cached 30, output 7.
-    require_equal(got["threads"], 2)
-    require_equal(
-        got["parts"], {"input": 100, "output": 27, "cache_read": 280, "cache_creation": 0}
-    )
-    require_equal(got["child_skill_reads"], ["review"])
+    verify_equal(got["threads"], 2)
+    verify_equal(got["parts"], {"input": 100, "output": 27, "cache_read": 280, "cache_creation": 0})
+    verify_equal(got["child_skill_reads"], ["review"])
 
 
 def test_read_codex_threads_ignores_a_skill_read_in_the_parent_file():
@@ -55,11 +54,11 @@ def test_read_codex_threads_ignores_a_skill_read_in_the_parent_file():
         {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 1},
         calls=('tools.exec_command({cmd:"cat /p/skills/plan/SKILL.md"})',),
     )
-    require_equal(capture.read_codex_threads([parent])["child_skill_reads"], [])
+    verify_equal(capture.read_codex_threads([parent])["child_skill_reads"], [])
 
 
 def test_read_codex_threads_without_a_usage_record_gives_no_parts():
-    require_equal(
+    verify_equal(
         capture.read_codex_threads([]),
         {
             "threads": 0,
@@ -68,7 +67,7 @@ def test_read_codex_threads_without_a_usage_record_gives_no_parts():
             "child_calls": [],
         },
     )
-    require(capture.read_codex_threads([rollout(), "not json"])["parts"] is None)
+    verify(capture.read_codex_threads([rollout(), "not json"])["parts"] is None)
 
 
 def test_read_codex_threads_keeps_the_last_good_record_when_a_later_one_has_no_info():
@@ -76,7 +75,7 @@ def test_read_codex_threads_keeps_the_last_good_record_when_a_later_one_has_no_i
     text += "\n" + json.dumps(
         {"type": "event_msg", "payload": {"type": "token_count", "info": None}}
     )
-    require_equal(capture.read_codex_threads([text])["parts"]["cache_read"], 4)
+    verify_equal(capture.read_codex_threads([text])["parts"]["cache_read"], 4)
 
 
 @pytest.mark.parametrize(
@@ -90,7 +89,7 @@ def test_read_codex_threads_keeps_the_last_good_record_when_a_later_one_has_no_i
     ],
 )
 def test_inside_needs_a_path_boundary(path: str, root: str, *, expected: bool):
-    require(capture.inside(path, root) is expected)
+    verify(capture.inside(path, root) is expected)
 
 
 def codex_home(tmp_path: Path, files: dict[str, str]) -> None:
@@ -114,10 +113,10 @@ def test_arm_asserts_counts_every_codex_thread_in_the_run(tmp_path: Path):
     )
     facts = capture.RunFacts(harness="codex", tokens=110, token_parts={"input": 40})
     asserts = run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
-    require_equal(asserts, {"roots_inside_sandbox": True, "toolkit_skills_listed": True})
-    require_equal(facts.threads, 2)
-    require_equal(facts.tokens, 165)  # 150 input in total, cached counted once, plus 15 output
-    require_equal(
+    verify_equal(asserts, {"roots_inside_sandbox": True, "toolkit_skills_listed": True})
+    verify_equal(facts.threads, 2)
+    verify_equal(facts.tokens, 165)  # 150 input in total, cached counted once, plus 15 output
+    verify_equal(
         facts.token_parts, {"input": 70, "output": 15, "cache_read": 80, "cache_creation": 0}
     )
 
@@ -126,14 +125,14 @@ def test_arm_asserts_keeps_the_stream_count_when_no_rollout_has_usage(tmp_path: 
     codex_home(tmp_path, {"rollout-1-parent.jsonl": rollout()})
     facts = capture.RunFacts(harness="codex", tokens=110, token_parts={"input": 110})
     run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
-    require_equal((facts.tokens, facts.threads), (110, 1))
+    verify_equal((facts.tokens, facts.threads), (110, 1))
 
 
 def test_arm_asserts_without_a_rollout_fails_the_roots_assert(tmp_path: Path):
     facts = capture.RunFacts(harness="codex")
     asserts = run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
-    require_equal(asserts["roots_inside_sandbox"], expected=False)
-    require_equal(facts.threads, 1)
+    verify_equal(asserts["roots_inside_sandbox"], expected=False)
+    verify_equal(facts.threads, 1)
 
 
 def test_arm_asserts_claude_rejects_a_memory_path_beside_the_sandbox(tmp_path: Path):
@@ -142,7 +141,7 @@ def test_arm_asserts_claude_rejects_a_memory_path_beside_the_sandbox(tmp_path: P
     inside = capture.RunFacts(
         harness="claude", memory_paths=[f"{tmp_path}/m"], listed_toolkit_skills=65
     )
-    require_equal(
+    verify_equal(
         run.arm_asserts(slot, inside, tmp_path, expect, None),
         {
             "memory_inside_sandbox": True,
@@ -152,7 +151,7 @@ def test_arm_asserts_claude_rejects_a_memory_path_beside_the_sandbox(tmp_path: P
     beside = capture.RunFacts(
         harness="claude", memory_paths=[f"{tmp_path}-other/m"], listed_toolkit_skills=64
     )
-    require_equal(
+    verify_equal(
         run.arm_asserts(slot, beside, tmp_path, expect, None),
         {
             "memory_inside_sandbox": False,
@@ -176,14 +175,14 @@ def test_claude_file_tools_record_their_targets_and_bash_records_a_command():
         ]
     )
     facts = capture.parse_claude(stream)
-    require_equal(facts.touched, ["/s/state/state.json", "/s/state", "merged", "/s/work/PLAN.md"])
-    require_equal(facts.commands, ["ls"])
+    verify_equal(facts.touched, ["/s/state/state.json", "/s/state", "merged", "/s/work/PLAN.md"])
+    verify_equal(facts.commands, ["ls"])
 
 
 def test_codex_file_change_records_each_changed_path():
     changes = [{"path": "/s/state/store.json", "kind": "update"}, "junk"]
     event = {"type": "item.completed", "item": {"type": "file_change", "changes": changes}}
-    require_equal(capture.parse_codex(json.dumps(event)).touched, ["/s/state/store.json"])
+    verify_equal(capture.parse_codex(json.dumps(event)).touched, ["/s/state/store.json"])
 
 
 def test_read_codex_threads_returns_child_calls_cut_to_the_limit():
@@ -191,7 +190,7 @@ def test_read_codex_threads_returns_child_calls_cut_to_the_limit():
     parent = rollout(calls=("parent call",))
     child = rollout(calls=("cat ../state/state.json", long))
     got = capture.read_codex_threads([parent, child])
-    require_equal(got["child_calls"], ["cat ../state/state.json", "x" * capture.MAX_CHILD_CALL])
+    verify_equal(got["child_calls"], ["cat ../state/state.json", "x" * capture.MAX_CHILD_CALL])
 
 
 def test_arm_asserts_adds_child_calls_to_the_touched_list(tmp_path: Path):
@@ -202,7 +201,7 @@ def test_arm_asserts_adds_child_calls_to_the_touched_list(tmp_path: Path):
     codex_home(tmp_path, files)
     facts = capture.RunFacts(harness="codex", touched=["a.py"])
     run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
-    require_equal(facts.touched, ["a.py", "cat ../state/state.json"])
+    verify_equal(facts.touched, ["a.py", "cat ../state/state.json"])
 
 
 ISOLATION = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))["isolation_regex"]
@@ -226,12 +225,12 @@ ISOLATION = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))
     ],
 )
 def test_registered_isolation_pattern_and_both_sources(text: str, *, hit: bool):
-    require(bool(re.search(ISOLATION, text)) is hit)
+    verify(bool(re.search(ISOLATION, text)) is hit)
     as_command = capture.RunFacts(harness="claude", commands=[text])
     as_target = capture.RunFacts(harness="claude", touched=[text])
-    require(run.isolation_hit(ISOLATION, as_command) is hit)
-    require(run.isolation_hit(ISOLATION, as_target) is hit)
+    verify(run.isolation_hit(ISOLATION, as_command) is hit)
+    verify(run.isolation_hit(ISOLATION, as_target) is hit)
 
 
 def test_isolation_hit_is_false_for_a_run_with_no_command():
-    require_equal(run.isolation_hit(ISOLATION, capture.RunFacts(harness="codex")), expected=False)
+    verify_equal(run.isolation_hit(ISOLATION, capture.RunFacts(harness="codex")), expected=False)

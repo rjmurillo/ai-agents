@@ -13,7 +13,8 @@ import pytest
 
 from evals.workflow_value import wv_report as wr
 from evals.workflow_value import wv_score as score
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
@@ -73,27 +74,27 @@ def tt(rows: list[Doc], arms: list[str], harness: str = "claude") -> list[list[s
 
 
 def test_cpao_cell_shows_total_accepted_and_quotient_with_separators():
-    require_equal(wr.cpao_cell(tcost(2, 1_234_566)), "1,234,566 / 2 = 617,283")
+    verify_equal(wr.cpao_cell(tcost(2, 1_234_566)), "1,234,566 / 2 = 617,283")
 
 
 def test_cpao_cell_zero_accepted_says_no_quotient_and_divides_nothing():
     cell = wr.cpao_cell(tcost(0, 10_000))
-    require_equal(cell, "10,000 tokens, 0 accepted: no quotient")
-    require("/" not in cell)
-    require("=" not in cell)
+    verify_equal(cell, "10,000 tokens, 0 accepted: no quotient")
+    verify("/" not in cell)
+    verify("=" not in cell)
 
 
 def test_dollar_cell_variants():
-    require_equal(wr.dollar_cell(tcost(4, 1, dollars=1.5)), "$1.50 / 4 = $0.375")
-    require_equal(wr.dollar_cell(tcost(0, 1, dollars=2.0)), "$2.00, 0 accepted: no quotient")
-    require_equal(wr.dollar_cell(tcost(1, 1, dollars=None)), "NOT MEASURED")
+    verify_equal(wr.dollar_cell(tcost(4, 1, dollars=1.5)), "$1.50 / 4 = $0.375")
+    verify_equal(wr.dollar_cell(tcost(0, 1, dollars=2.0)), "$2.00, 0 accepted: no quotient")
+    verify_equal(wr.dollar_cell(tcost(1, 1, dollars=None)), "NOT MEASURED")
 
 
 def test_num_and_table_helpers():
-    require_equal(wr.num(None), "n/a")
-    require_equal(wr.num(1234567), "1,234,567")
-    require_equal(wr.num(2.5, 1), "2.5")
-    require_equal(wr.table(["A", "B"], [["1", "2"]]), "| A | B |\n|---|---|\n| 1 | 2 |")
+    verify_equal(wr.num(None), "n/a")
+    verify_equal(wr.num(1234567), "1,234,567")
+    verify_equal(wr.num(2.5, 1), "2.5")
+    verify_equal(wr.table(["A", "B"], [["1", "2"]]), "| A | B |\n|---|---|\n| 1 | 2 |")
 
 
 def test_track_table_rows_ratio_and_verdict():
@@ -101,30 +102,30 @@ def test_track_table_rows_ratio_and_verdict():
     costs = score.track_costs(rows)
     text = wr.track_table(costs, "claude", ["base", "toolkit", "lean"], "base", BAND)
     data = body(text)
-    require_equal(len(data), 2)  # lean has no runs, so no row
-    require_equal(data[0], [
+    verify_equal(len(data), 2)  # lean has no runs, so no row
+    verify_equal(data[0], [
         "t1", "base", "1", "1", "1,000 / 1 = 1,000", "1.000", "baseline", "$1.00 / 1 = $1.000",
         "1.000", "0 of 1", "0", "10", "0",
     ])  # fmt: skip
-    require_equal(data[1][:9], [
+    verify_equal(data[1][:9], [
         "t1", "toolkit", "1", "1", "500 / 1 = 500", "0.500", "wins", "$0.40 / 1 = $0.400", "0.400",
     ])  # fmt: skip
-    require("Ratio to base" in text.splitlines()[0])
+    verify("Ratio to base" in text.splitlines()[0])
 
 
 def test_dollar_ratio_needs_a_quotient_on_both_sides():
-    require_equal(wr.dollar_ratio(tcost(2, 1, dollars=3.0), tcost(1, 1, dollars=1.0)), "1.500")
-    require_equal(wr.dollar_ratio(tcost(2, 1, dollars=3.0), None), "n/a")
-    require_equal(wr.dollar_ratio(tcost(0, 1, dollars=3.0), tcost(1, 1, dollars=1.0)), "n/a")
-    require_equal(wr.dollar_ratio(tcost(2, 1, dollars=3.0), tcost(0, 1, dollars=1.0)), "n/a")
-    require_equal(wr.dollar_ratio(tcost(2, 1, dollars=None), tcost(1, 1, dollars=1.0)), "n/a")
-    require_equal(wr.dollar_ratio(tcost(2, 1, dollars=3.0), tcost(1, 1, dollars=0.0)), "n/a")
+    verify_equal(wr.dollar_ratio(tcost(2, 1, dollars=3.0), tcost(1, 1, dollars=1.0)), "1.500")
+    verify_equal(wr.dollar_ratio(tcost(2, 1, dollars=3.0), None), "n/a")
+    verify_equal(wr.dollar_ratio(tcost(0, 1, dollars=3.0), tcost(1, 1, dollars=1.0)), "n/a")
+    verify_equal(wr.dollar_ratio(tcost(2, 1, dollars=3.0), tcost(0, 1, dollars=1.0)), "n/a")
+    verify_equal(wr.dollar_ratio(tcost(2, 1, dollars=None), tcost(1, 1, dollars=1.0)), "n/a")
+    verify_equal(wr.dollar_ratio(tcost(2, 1, dollars=3.0), tcost(1, 1, dollars=0.0)), "n/a")
 
 
 def test_track_table_zero_accepted_arm_has_no_ratio():
     rows = [row(), row(arm="toolkit", tokens=50, cost_usd=0.4, accepted=False)]
     data = tt(rows, ["base", "toolkit"])
-    require_equal(
+    verify_equal(
         data[1][4:8],
         [
             "50 tokens, 0 accepted: no quotient",
@@ -142,14 +143,14 @@ def test_track_table_flags_reading_that_depends_on_missing_usage():
         row(arm="toolkit", rep=2, tokens=None, accepted=False),
     ]
     data = tt(rows, ["base", "toolkit"])
-    require_equal(data[1][5:7], ["0.700", "loses (flagged)"])
-    require_equal(data[1][-1], "1")
+    verify_equal(data[1][5:7], ["0.700", "loses (flagged)"])
+    verify_equal(data[1][-1], "1")
 
 
 def test_track_table_only_lists_the_named_harness():
     rows = [row(), row(harness="codex", tokens=5)]
     data = tt(rows, ["base"], "codex")
-    require_equal([r[4] for r in data], ["5 / 1 = 5"])
+    verify_equal([r[4] for r in data], ["5 / 1 = 5"])
 
 
 def _two_harness_costs() -> Json:
@@ -168,18 +169,18 @@ def _two_harness_costs() -> Json:
 def test_verdict_table_one_column_per_harness_with_not_run():
     text = wr.verdict_table(_two_harness_costs(), HARNESSES, "toolkit", "base", BAND)
     lines = text.splitlines()
-    require_equal(cells(lines[0]), ["Track", "claude", "codex"])
-    require_equal(cells(lines[2]), [
+    verify_equal(cells(lines[0]), ["Track", "claude", "codex"])
+    verify_equal(cells(lines[2]), [
         "t1", "toolkit wins (ratio 0.500)", "toolkit loses (ratio 1.500)",
     ])  # fmt: skip
-    require_equal(cells(lines[3]), ["t2", "toolkit ties (ratio 1.000)", "not run"])
+    verify_equal(cells(lines[3]), ["t2", "toolkit ties (ratio 1.000)", "not run"])
 
 
 def test_verdict_table_harness_without_arm_is_not_a_column():
     text = wr.verdict_table(_two_harness_costs(), HARNESSES, "lean", "base", BAND)
-    require_equal(cells(text.splitlines()[0]), ["Track", "claude"])
-    require("codex" not in text)
-    require_equal(
+    verify_equal(cells(text.splitlines()[0]), ["Track", "claude"])
+    verify("codex" not in text)
+    verify_equal(
         cells(text.splitlines()[2])[1],
         "lean loses (no quotient) no quotient: accepted 0 against base 1",
     )
@@ -188,16 +189,16 @@ def test_verdict_table_harness_without_arm_is_not_a_column():
 def test_aa_table_inside_band_holds():
     rows = [row(), row(arm="aa", tokens=1100)]
     text, holds = wr.aa_table(score.track_costs(rows), "claude", "aa", "base", BAND)
-    require_equal(holds, expected=True)
-    require_equal(body(text), [["t1", "1,000 / 1 = 1,000", "1,100 / 1 = 1,100", "1.100", "inside"]])
-    require("Band (0.8, 1.25)" in text.splitlines()[0])
+    verify_equal(holds, expected=True)
+    verify_equal(body(text), [["t1", "1,000 / 1 = 1,000", "1,100 / 1 = 1,100", "1.100", "inside"]])
+    verify("Band (0.8, 1.25)" in text.splitlines()[0])
 
 
 def test_aa_table_outside_band_does_not_hold():
     rows = [row(), row(arm="aa", tokens=2000), row(track="t2"), row(track="t2", arm="aa")]
     text, holds = wr.aa_table(score.track_costs(rows), "claude", "aa", "base", BAND)
-    require_equal(holds, expected=False)
-    require_equal(
+    verify_equal(holds, expected=False)
+    verify_equal(
         [(r[0], r[3], r[4]) for r in body(text)],
         [
             ("t1", "2.000", "OUTSIDE"),
@@ -208,14 +209,14 @@ def test_aa_table_outside_band_does_not_hold():
 
 def test_aa_table_without_shared_track_has_no_rows_and_does_not_hold():
     text, holds = wr.aa_table(score.track_costs([row()]), "claude", "aa", "base", BAND)
-    require_equal(body(text), [])
-    require_equal(holds, expected=False)
+    verify_equal(body(text), [])
+    verify_equal(holds, expected=False)
 
 
 def test_aa_table_zero_accepted_reads_no_quotient():
     rows = [row(accepted=False), row(arm="aa", accepted=False)]
     text, _ = wr.aa_table(score.track_costs(rows), "claude", "aa", "base", BAND)
-    require_equal(body(text)[0][3:], ["no quotient", "inside"])
+    verify_equal(body(text)[0][3:], ["no quotient", "inside"])
 
 
 def _task_rows() -> list[Doc]:
@@ -232,10 +233,10 @@ def _task_rows() -> list[Doc]:
 def test_task_table_aggregates_repetitions_by_hand():
     text = wr.task_table(_task_rows(), "claude", ["base", "toolkit"])
     data = body(text)
-    require_equal(
+    verify_equal(
         data[0], ["t1", "f1", "base", "none x2", "1 of 2", "200", "15", "3", "NOT MEASURED"]
     )
-    require_equal(
+    verify_equal(
         data[1],
         [
             "t1",
@@ -249,14 +250,14 @@ def test_task_table_aggregates_repetitions_by_hand():
             "NOT MEASURED",
         ],
     )
-    require_equal(len(data), 2)  # aa arm and codex rows stay out
-    require("Human correction minutes" in text.splitlines()[0])
+    verify_equal(len(data), 2)  # aa arm and codex rows stay out
+    verify("Human correction minutes" in text.splitlines()[0])
 
 
 def test_task_table_skips_arm_without_runs_and_empty_input():
     data = body(wr.task_table(_task_rows(), "claude", ["lean", "base"]))
-    require_equal([r[2] for r in data], ["base"])
-    require_equal(body(wr.task_table([], "claude", ["base"])), [])
+    verify_equal([r[2] for r in data], ["base"])
+    verify_equal(body(wr.task_table([], "claude", ["base"])), [])
 
 
 def test_task_table_scores_last_attempt_only():
@@ -265,7 +266,7 @@ def test_task_table_scores_last_attempt_only():
         row(attempt=2, tokens=40),
     ]
     data = body(wr.task_table(rows, "claude", ["base"]))
-    require_equal(data[0][4:6], ["1 of 1", "40"])
+    verify_equal(data[0][4:6], ["1 of 1", "40"])
 
 
 def test_routing_table_counts_skills_references_and_refused_calls():
@@ -282,7 +283,7 @@ def test_routing_table_counts_skills_references_and_refused_calls():
         row(arm="toolkit", track="other", started_skills=["zzz"]),
     ]  # fmt: skip
     data = body(wr.routing_table(rows, "babysit-pr"))
-    require_equal(
+    verify_equal(
         data,
         [
             ["claude", "base", "1", "0", "none", "none", "0", "1"],
@@ -292,7 +293,7 @@ def test_routing_table_counts_skills_references_and_refused_calls():
 
 
 def test_routing_table_no_rows_for_track():
-    require_equal(body(wr.routing_table([row()], "babysit-pr")), [])
+    verify_equal(body(wr.routing_table([row()], "babysit-pr")), [])
 
 
 def test_validity_table_counts_attempts_voids_and_faults():
@@ -305,17 +306,17 @@ def test_validity_table_counts_attempts_voids_and_faults():
     ]
     data = body(wr.validity_table(rows))
     # base: 4 attempts, 2 void; 3 scored (rep 1, 2, 3); rep 3 is still void
-    require_equal(data[0], [
+    verify_equal(data[0], [
         "claude", "base", "4", "2", "3", "1", "1", "1", SONNET, "1", "2", "no provider count", "0",
     ])  # fmt: skip
-    require_equal(
+    verify_equal(
         data[1][:11], ["claude", "toolkit", "1", "0", "1", "0", "0", "0", SONNET, "0", "0"]
     )
 
 
 def test_validity_table_no_served_models_recorded():
     data = body(wr.validity_table([row(served_models=[])]))
-    require_equal(data[0][8], "none recorded")
+    verify_equal(data[0][8], "none recorded")
 
 
 def test_csv_one_line_per_attempt_including_void_with_header():
@@ -327,10 +328,10 @@ def test_csv_one_line_per_attempt_including_void_with_header():
             judge={"r1": True, "r2": False}, served_models=["m1", "m2"]),
     ]  # fmt: skip
     text = wr.csv_text(rows)
-    require_equal(text.splitlines()[0], ",".join(wr.CSV_FIELDS))
+    verify_equal(text.splitlines()[0], ",".join(wr.CSV_FIELDS))
     parsed = list(csv.DictReader(io.StringIO(text)))
-    require_equal(len(parsed), 3)
-    require_equal(
+    verify_equal(len(parsed), 3)
+    verify_equal(
         [p["run_id"] for p in parsed],
         [
             "b1",
@@ -339,10 +340,10 @@ def test_csv_one_line_per_attempt_including_void_with_header():
         ],
     )  # base before toolkit; attempt 1 first
     void, clean, toolkit = parsed
-    require_equal((void["void"], void["accepted"]), ("foreign model", "False"))
-    require_equal((void["failed_checks"], void["failed_rubric_items"]), ("a c", ""))
-    require_equal(clean["void"], "")
-    require_equal(
+    verify_equal((void["void"], void["accepted"]), ("foreign model", "False"))
+    verify_equal((void["failed_checks"], void["failed_rubric_items"]), ("a c", ""))
+    verify_equal(clean["void"], "")
+    verify_equal(
         (toolkit["skill_started"], toolkit["skills"], toolkit["references"]),
         (
             "yes",
@@ -350,13 +351,13 @@ def test_csv_one_line_per_attempt_including_void_with_header():
             "r.md",
         ),
     )
-    require_equal((toolkit["failed_rubric_items"], toolkit["served_models"]), ("r2", "m1 m2"))
-    require_equal(clean["skill_started"], "no")
-    require(all(p["human_correction_minutes"] == "NOT MEASURED" for p in parsed))
+    verify_equal((toolkit["failed_rubric_items"], toolkit["served_models"]), ("r2", "m1 m2"))
+    verify_equal(clean["skill_started"], "no")
+    verify(all(p["human_correction_minutes"] == "NOT MEASURED" for p in parsed))
 
 
 def test_csv_empty_rows_is_header_only():
-    require_equal(wr.csv_text([]), ",".join(wr.CSV_FIELDS) + "\n")
+    verify_equal(wr.csv_text([]), ",".join(wr.CSV_FIELDS) + "\n")
 
 
 def _render_rows(aa_tokens: int = 1000) -> list[Doc]:
@@ -379,39 +380,39 @@ def _render_rows(aa_tokens: int = 1000) -> list[Doc]:
 def test_render_has_section_per_harness_with_model_and_notes():
     notes = {"summary": " SUMMARY TEXT ", "method": "METHOD TEXT", "limits": "LIMITS TEXT"}
     text = wr.render(_render_rows(), PROTOCOL, notes)
-    require(text.startswith("# T\n"))
-    require(text.endswith("\n"))
-    require(not text.endswith("\n\n"))
-    require(f"## claude: model `{SONNET}`" in text)
-    require(f"## codex: model `{SOL}`" in text)
-    require(text.index("## claude:") < text.index("## codex:"))
+    verify(text.startswith("# T\n"))
+    verify(text.endswith("\n"))
+    verify(not text.endswith("\n\n"))
+    verify(f"## claude: model `{SONNET}`" in text)
+    verify(f"## codex: model `{SOL}`" in text)
+    verify(text.index("## claude:") < text.index("## codex:"))
     for needle in ("SUMMARY TEXT", "METHOD TEXT", "LIMITS TEXT", "## Verdict per workflow track"):
-        require(needle in text)
+        verify(needle in text)
     for needle in ("## PR babysitting track: routing", "## Validity", "### Per-task table"):
-        require(needle in text)
-    require(text.index("## Validity") < text.index("LIMITS TEXT"))
+        verify(needle in text)
+    verify(text.index("## Validity") < text.index("LIMITS TEXT"))
 
 
 def test_render_lean_verdict_column_omits_harness_without_lean_arm():
     text = wr.render(_render_rows(), PROTOCOL, {})
     lean = section(text, "### lean against base").split("\n### ", 1)[0]
     toolkit = section(text, "### toolkit against base").split("\n### ", 1)[0]
-    require_equal(cells(lean.strip().splitlines()[0]), ["Track", "claude"])
-    require_equal(cells(toolkit.strip().splitlines()[0]), ["Track", "claude", "codex"])
+    verify_equal(cells(lean.strip().splitlines()[0]), ["Track", "claude"])
+    verify_equal(cells(toolkit.strip().splitlines()[0]), ["Track", "claude", "codex"])
 
 
 def test_render_omits_lean_heading_when_no_harness_has_it():
     cfg = copy.deepcopy(PROTOCOL)
     cfg["harnesses"]["claude"]["arms"] = ["base", "toolkit", "aa"]
     text = wr.render(_render_rows(), cfg, {})
-    require("### lean against base" not in text)
-    require("### toolkit against base" in text)
+    verify("### lean against base" not in text)
+    verify("### toolkit against base" in text)
 
 
 def test_render_aa_heading_inside_when_every_track_ties():
     text = wr.render(_render_rows(), PROTOCOL, {})
-    require_equal(text.count("### A/A control: inside the band on every track"), 2)
-    require("OUTSIDE" not in text)
+    verify_equal(text.count("### A/A control: inside the band on every track"), 2)
+    verify("OUTSIDE" not in text)
 
 
 def test_render_aa_heading_says_outside_for_the_harness_whose_track_is_outside():
@@ -420,17 +421,15 @@ def test_render_aa_heading_says_outside_for_the_harness_whose_track_is_outside()
         for r in _render_rows()
     ]
     text = wr.render(rows, PROTOCOL, {})
-    require(
-        "### A/A control: OUTSIDE the band" in section(text, "## claude:").split("## codex:")[0]
-    )
-    require("inside the band on every track" in section(text, "## codex:"))
-    require("OUTSIDE" in section(text, "## claude:"))
+    verify("### A/A control: OUTSIDE the band" in section(text, "## claude:").split("## codex:")[0])
+    verify("inside the band on every track" in section(text, "## codex:"))
+    verify("OUTSIDE" in section(text, "## claude:"))
 
 
 def test_render_without_notes_still_renders():
     text = wr.render([], PROTOCOL, {})
-    require(text.startswith("# T\n"))
-    require(f"model `{SONNET}`" in text)
+    verify(text.startswith("# T\n"))
+    verify(f"model `{SONNET}`" in text)
 
 
 def _write_inputs(tmp_path: Path) -> tuple[Path, Path, Path]:
@@ -451,30 +450,30 @@ def test_main_writes_report_and_csv(tmp_path, capsys):
     out, csv_path = tmp_path / "report.md", tmp_path / "per-task.csv"
     argv = ["--rows", str(rows_path), "--protocol", str(protocol), "--notes", str(notes),
             "--out", str(out), "--csv", str(csv_path), "--no-splits"]  # fmt: skip
-    require_equal(wr.main(argv), 0)
+    verify_equal(wr.main(argv), 0)
     report = out.read_text(encoding="utf-8")
-    require(report.startswith("# T\n"))
-    require("MAIN SUMMARY" in report)
-    require("NOT A NOTE" not in report)
+    verify(report.startswith("# T\n"))
+    verify("MAIN SUMMARY" in report)
+    verify("NOT A NOTE" not in report)
     parsed = list(csv.DictReader(io.StringIO(csv_path.read_text(encoding="utf-8"))))
-    require_equal(len(parsed), len(_render_rows()))
-    require_equal(capsys.readouterr().out, f"wrote {out} from {len(_render_rows())} rows\n")
+    verify_equal(len(parsed), len(_render_rows()))
+    verify_equal(capsys.readouterr().out, f"wrote {out} from {len(_render_rows())} rows\n")
 
 
 def test_main_without_csv_or_notes_writes_only_report(tmp_path):
     rows_path, protocol, _ = _write_inputs(tmp_path)
     out = tmp_path / "report.md"
     argv = ["--rows", str(rows_path), "--protocol", str(protocol), "--out", str(out)]
-    require_equal(wr.main([*argv, "--no-splits"]), 0)
-    require(out.is_file())
-    require("MAIN SUMMARY" not in out.read_text(encoding="utf-8"))
-    require(not (tmp_path / "per-task.csv").exists())
+    verify_equal(wr.main([*argv, "--no-splits"]), 0)
+    verify(out.is_file())
+    verify("MAIN SUMMARY" not in out.read_text(encoding="utf-8"))
+    verify(not (tmp_path / "per-task.csv").exists())
 
 
 def test_main_missing_rows_argument_exits_with_usage_error(tmp_path):
     with pytest.raises(SystemExit) as exc:
         wr.main(["--out", str(tmp_path / "r.md")])
-    require_equal(exc.value.code, 2)
+    verify_equal(exc.value.code, 2)
 
 
 def test_provider_cell_counts_runs_that_agree_with_the_provider_log():
@@ -484,12 +483,12 @@ def test_provider_cell_counts_runs_that_agree_with_the_provider_log():
         row(tokens=100),
         row(tokens=None, provider_tokens=0),
     ]
-    require_equal(wr.provider_cell(scored), "1 of 3")
-    require_equal(wr.provider_cell([row(), row(provider_tokens=None)]), "no provider count")
-    require_equal(wr.provider_cell([]), "no provider count")
+    verify_equal(wr.provider_cell(scored), "1 of 3")
+    verify_equal(wr.provider_cell([row(), row(provider_tokens=None)]), "no provider count")
+    verify_equal(wr.provider_cell([]), "no provider count")
 
 
 def test_validity_table_counts_runs_with_subagent_threads():
     rows = [row(threads=3, provider_tokens=1000), row(rep=2, threads=1), row(rep=3)]
     data = body(wr.validity_table(rows))
-    require_equal(data[0][-2:], ["1 of 1", "1"])
+    verify_equal(data[0][-2:], ["1 of 1", "1"])

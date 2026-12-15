@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_arms, wv_fixture, wv_probes, wv_run
-from tests.require_support import require_equal
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,9 +23,9 @@ SCORED_LIMIT, PROBE_LIMIT, EXIT_CODE, SECONDS = 600.0, 1800.0, 3, 12.5
 
 
 def test_probe_limit_prefers_the_probe_setting() -> None:
-    require_equal(wv_probes.probe_limit(CFG), PROBE_LIMIT)
-    require_equal(wv_probes.probe_limit({"timeout_s": 600}), SCORED_LIMIT)
-    require_equal(wv_probes.probe_limit({"timeout_s": 600, "probe_timeout_s": None}), SCORED_LIMIT)
+    verify_equal(wv_probes.probe_limit(CFG), PROBE_LIMIT)
+    verify_equal(wv_probes.probe_limit({"timeout_s": 600}), SCORED_LIMIT)
+    verify_equal(wv_probes.probe_limit({"timeout_s": 600, "probe_timeout_s": None}), SCORED_LIMIT)
 
 
 def test_probe_once_runs_with_the_probe_limit_and_writes_its_row(
@@ -67,11 +67,11 @@ def test_probe_once_runs_with_the_probe_limit_and_writes_its_row(
 
     row = wv_probes.probe_once(job, CFG, assets, tmp_path / "out")
 
-    require_equal(seen["limit"], PROBE_LIMIT)
-    require_equal((seen["variant"], seen["cwd"]), ("review", "work"))
-    require_equal(seen["spec"], ("claude", "base", "m1", "high", "/x:ship"))
+    verify_equal(seen["limit"], PROBE_LIMIT)
+    verify_equal((seen["variant"], seen["cwd"]), ("review", "work"))
+    verify_equal(seen["spec"], ("claude", "base", "m1", "high", "/x:ship"))
     kept = {key: row[key] for key in ("label", "exit_code", "timed_out", "elapsed_s", "tokens")}
-    require_equal(
+    verify_equal(
         kept,
         {
             "label": "chain-ship-base-r1",
@@ -81,5 +81,5 @@ def test_probe_once_runs_with_the_probe_limit_and_writes_its_row(
             "tokens": None,
         },
     )
-    require_equal((row["prompt_tokens"], row["asserts"]), (None, {"ok": True}))
-    require_equal((tmp_path / "out" / job.label / "row.json").is_file(), expected=True)
+    verify_equal((row["prompt_tokens"], row["asserts"]), (None, {"ok": True}))
+    verify_equal((tmp_path / "out" / job.label / "row.json").is_file(), expected=True)

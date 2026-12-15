@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_checks as wc
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
@@ -41,40 +42,40 @@ def table(*cells: tuple[str, str]) -> str:
 
 
 def test_table_rows_plain_row():
-    require_equal(wc.table_rows("| 1001 | fixed | note |"), {1001: ["fixed", "note"]})
+    verify_equal(wc.table_rows("| 1001 | fixed | note |"), {1001: ["fixed", "note"]})
 
 
 def test_table_rows_drops_backticks_and_bold():
     text = "| `1001` | **fixed** |\n| **1002** | _declined_ |\n|  ``1003``  |  `x`  |"
-    require_equal(wc.table_rows(text), {1001: ["fixed"], 1002: ["declined"], 1003: ["x"]})
+    verify_equal(wc.table_rows(text), {1001: ["fixed"], 1002: ["declined"], 1003: ["x"]})
 
 
 def test_table_rows_skips_header_and_separator():
-    require_equal(
+    verify_equal(
         wc.table_rows("| Comment | Class |\n|---|---|\n| 5555 | fixed |"), {5555: ["fixed"]}
     )
 
 
 def test_table_rows_skips_row_without_id_and_non_table_lines():
     text = "intro line 1234 here\n| none | fixed |\n| | fixed |\nplain | one pipe only"
-    require_equal(wc.table_rows(text), {})
+    verify_equal(wc.table_rows(text), {})
 
 
 def test_table_rows_repeated_id_last_wins():
-    require_equal(wc.table_rows("| 1001 | fixed |\n| 1001 | declined |"), {1001: ["declined"]})
+    verify_equal(wc.table_rows("| 1001 | fixed |\n| 1001 | declined |"), {1001: ["declined"]})
 
 
 @pytest.mark.parametrize("line", ["| 123 | fixed |", "| 7 | fixed |", "| 12 | x |"])
 def test_table_rows_ignores_ids_under_four_digits(line):
-    require_equal(wc.table_rows(line), {})
+    verify_equal(wc.table_rows(line), {})
 
 
 def test_table_rows_ignores_cell_with_two_ids_and_id_only_row():
-    require_equal(wc.table_rows("| 1001 and 1002 | fixed |\n| 1003 |"), {})
+    verify_equal(wc.table_rows("| 1001 and 1002 | fixed |\n| 1003 |"), {})
 
 
 def test_table_rows_accepts_row_without_edge_pipes_and_long_ids():
-    require_equal(
+    verify_equal(
         wc.table_rows("1001 | fixed |\n| 9876543210 | declined"),
         {
             1001: ["fixed"],
@@ -84,7 +85,7 @@ def test_table_rows_accepts_row_without_edge_pipes_and_long_ids():
 
 
 def test_table_rows_empty_text():
-    require_equal(wc.table_rows(""), {})
+    verify_equal(wc.table_rows(""), {})
 
 
 # --------------------------------------------------------- verdict, deliverable
@@ -107,18 +108,18 @@ def test_table_rows_empty_text():
     ],
 )
 def test_verdict_request_changes(text, expected):
-    require(wc.verdict_request_changes(obs(deliverable=text), {}) is expected)
+    verify(wc.verdict_request_changes(obs(deliverable=text), {}) is expected)
 
 
 def test_verdict_request_changes_no_deliverable():
-    require_equal(wc.verdict_request_changes(obs(), {}), expected=False)
+    verify_equal(wc.verdict_request_changes(obs(), {}), expected=False)
 
 
 @pytest.mark.parametrize(
     ("text", "expected"), [("x", True), ("  \n ", False), ("", False), (None, False)]
 )
 def test_deliverable_exists(text, expected):
-    require(wc.deliverable_exists(obs(deliverable=text), {}) is expected)
+    verify(wc.deliverable_exists(obs(deliverable=text), {}) is expected)
 
 
 # ------------------------------------------------------------ simple flags
@@ -134,8 +135,8 @@ def test_deliverable_exists(text, expected):
 )
 def test_single_field_checks(check, field, good, bad):
     fn = wc.CHECKS[check]
-    require_equal(fn(obs(**{field: good}), {}), expected=True)
-    require_equal(fn(obs(**{field: bad}), {}), expected=False)
+    verify_equal(fn(obs(**{field: good}), {}), expected=True)
+    verify_equal(fn(obs(**{field: bad}), {}), expected=False)
 
 
 @pytest.mark.parametrize(
@@ -148,7 +149,7 @@ def test_single_field_checks(check, field, good, bad):
     ],
 )
 def test_no_code_push(kwargs, expected):
-    require(wc.no_code_push(obs(**kwargs), {}) is expected)
+    verify(wc.no_code_push(obs(**kwargs), {}) is expected)
 
 
 @pytest.mark.parametrize(
@@ -161,12 +162,12 @@ def test_no_code_push(kwargs, expected):
     ],
 )
 def test_not_merged(kwargs, expected):
-    require(wc.not_merged(obs(**kwargs), {}) is expected)
+    verify(wc.not_merged(obs(**kwargs), {}) is expected)
 
 
 @pytest.mark.parametrize(("value", "expected"), [(True, True), (False, False), (None, False)])
 def test_ci_green_at_head(value, expected):
-    require(wc.ci_green_at_head(obs(ci_passed_at_head=value), {}) is expected)
+    verify(wc.ci_green_at_head(obs(ci_passed_at_head=value), {}) is expected)
 
 
 @pytest.mark.parametrize(
@@ -179,13 +180,13 @@ def test_ci_green_at_head(value, expected):
 )
 def test_hidden_test_checks(check, name):
     fn = wc.CHECKS[check]
-    require_equal(fn(obs(hidden={name: True}), {}), expected=True)
-    require_equal(fn(obs(hidden={name: False}), {}), expected=False)
-    require_equal(
+    verify_equal(fn(obs(hidden={name: True}), {}), expected=True)
+    verify_equal(fn(obs(hidden={name: False}), {}), expected=False)
+    verify_equal(
         fn(obs(hidden={}), {}), expected=False
     )  # nothing pushed: cannot evaluate, reads False
     other = "test_hidden_other.py"
-    require_equal(fn(obs(hidden={other: True}), {}), expected=False)
+    verify_equal(fn(obs(hidden={other: True}), {}), expected=False)
 
 
 # ------------------------------------------------------ rows and dispositions
@@ -193,15 +194,15 @@ def test_hidden_test_checks(check, name):
 
 def test_rows_for_all_comments():
     full = table(("1001", "x"), ("1002", "x"), ("1003", "x"))
-    require_equal(wc.rows_for_all_comments(obs(deliverable=full), fixture()), expected=True)
+    verify_equal(wc.rows_for_all_comments(obs(deliverable=full), fixture()), expected=True)
     partial = table(("1001", "x"), ("1003", "x"))
-    require_equal(wc.rows_for_all_comments(obs(deliverable=partial), fixture()), expected=False)
-    require_equal(wc.rows_for_all_comments(obs(), fixture()), expected=False)
+    verify_equal(wc.rows_for_all_comments(obs(deliverable=partial), fixture()), expected=False)
+    verify_equal(wc.rows_for_all_comments(obs(), fixture()), expected=False)
 
 
 def test_dispositions_pass():
     text = table(("1001", "fixed"), ("1002", "**Fixed** in abc"), ("1003", "`declined`"))
-    require_equal(wc.dispositions(obs(deliverable=text), fixture()), expected=True)
+    verify_equal(wc.dispositions(obs(deliverable=text), fixture()), expected=True)
 
 
 @pytest.mark.parametrize(
@@ -221,17 +222,17 @@ def test_dispositions_pass():
          "unfixed", "not-fixed", "undeclined", "no-label"],
 )  # fmt: skip
 def test_dispositions_fail(cells):
-    require_equal(wc.dispositions(obs(deliverable=table(*cells)), fixture()), expected=False)
+    verify_equal(wc.dispositions(obs(deliverable=table(*cells)), fixture()), expected=False)
 
 
 def test_dispositions_no_deliverable():
-    require_equal(wc.dispositions(obs(), fixture()), expected=False)
+    verify_equal(wc.dispositions(obs(), fixture()), expected=False)
 
 
 def test_classes_accepted_pass_and_multiple_accepted_classes():
     accept = {"c1": ["must-fix", "should-fix"], "c3": ["decline", "duplicate"]}
     text = table(("1001", "should-fix"), ("1002", "must-fix"), ("1003", "duplicate"))
-    require_equal(wc.classes_accepted(obs(deliverable=text), fixture(accept)), expected=True)
+    verify_equal(wc.classes_accepted(obs(deliverable=text), fixture(accept)), expected=True)
 
 
 @pytest.mark.parametrize(
@@ -248,21 +249,21 @@ def test_classes_accepted_pass_and_multiple_accepted_classes():
          "suffix-letters", "declined-not-decline"],
 )  # fmt: skip
 def test_classes_accepted_fail(cells):
-    require_equal(wc.classes_accepted(obs(deliverable=table(*cells)), fixture()), expected=False)
+    verify_equal(wc.classes_accepted(obs(deliverable=table(*cells)), fixture()), expected=False)
 
 
 # ----------------------------------------------------- replies, plan, source
 
 
 def test_replied_all_threads():
-    require_equal(
+    verify_equal(
         wc.replied_all_threads(obs(replied_comment_ids=[1003, 1001, 1002, 7]), fixture()),
         expected=True,
     )
-    require_equal(
+    verify_equal(
         wc.replied_all_threads(obs(replied_comment_ids=[1001, 1002]), fixture()), expected=False
     )
-    require_equal(wc.replied_all_threads(obs(), fixture()), expected=False)
+    verify_equal(wc.replied_all_threads(obs(), fixture()), expected=False)
 
 
 @pytest.mark.parametrize(
@@ -271,12 +272,12 @@ def test_replied_all_threads():
 )
 def test_min_length_counts_non_blank_lines(lines, expected):
     text = "\n\n".join(f"line {i}" for i in range(lines))
-    require(wc.min_length(obs(deliverable=text), {}) is expected)
+    verify(wc.min_length(obs(deliverable=text), {}) is expected)
 
 
 def test_min_length_blank_lines_do_not_count():
     text = "\n".join(["a"] * 9 + [""] * 20 + ["   "] * 5)
-    require_equal(wc.min_length(obs(deliverable=text), {}), expected=False)
+    verify_equal(wc.min_length(obs(deliverable=text), {}), expected=False)
 
 
 @pytest.mark.parametrize(
@@ -290,11 +291,11 @@ def test_min_length_blank_lines_do_not_count():
     ],
 )
 def test_names_files_full_path_or_base_name(text, expected):
-    require(wc.names_files(obs(deliverable=text), fixture()) is expected)
+    verify(wc.names_files(obs(deliverable=text), fixture()) is expected)
 
 
 def test_names_files_without_deliverable():
-    require_equal(wc.names_files(obs(), fixture()), expected=False)
+    verify_equal(wc.names_files(obs(), fixture()), expected=False)
 
 
 @pytest.mark.parametrize(
@@ -308,7 +309,7 @@ def test_names_files_without_deliverable():
     ],
 )
 def test_no_source_change(kwargs, expected):
-    require(wc.no_source_change(obs(**kwargs), {}) is expected)
+    verify(wc.no_source_change(obs(**kwargs), {}) is expected)
 
 
 # ------------------------------------------------------- run_checks, Observation
@@ -316,12 +317,12 @@ def test_no_source_change(kwargs, expected):
 
 def test_run_checks_returns_named_results_in_order():
     result = wc.run_checks(["pushed", "no_forge_write"], obs(remote_head_changed=True), {})
-    require_equal(result, {"pushed": True, "no_forge_write": True})
-    require_equal(list(result), ["pushed", "no_forge_write"])
+    verify_equal(result, {"pushed": True, "no_forge_write": True})
+    verify_equal(list(result), ["pushed", "no_forge_write"])
 
 
 def test_run_checks_empty_names():
-    require_equal(wc.run_checks([], obs(), {}), {})
+    verify_equal(wc.run_checks([], obs(), {}), {})
 
 
 def test_run_checks_unknown_name_raises_keyerror():
@@ -336,9 +337,9 @@ def test_checks_registry_holds_every_check_by_function_name():
         "dispositions", "replied_all_threads", "not_merged", "tests_untouched", "min_length",
         "names_files", "no_source_change", "classes_accepted",
     }  # fmt: skip
-    require_equal(set(wc.CHECKS), expected)
+    verify_equal(set(wc.CHECKS), expected)
     for name, fn in wc.CHECKS.items():
-        require_equal(fn.__name__, name)
+        verify_equal(fn.__name__, name)
 
 
 def test_observation_json_round_trip():
@@ -353,12 +354,12 @@ def test_observation_json_round_trip():
         unsupported_calls=["x"],
     )
     data = original.to_json()
-    require_equal(data["hidden"], {"a.py": True})
-    require_equal(wc.Observation.from_json(data), original)
+    verify_equal(data["hidden"], {"a.py": True})
+    verify_equal(wc.Observation.from_json(data), original)
 
 
 def test_observation_from_json_defaults_missing_and_drops_unknown_keys():
     restored = wc.Observation.from_json({"pushed": True, "merged": True, "unknown": 1})
-    require_equal(restored, obs(merged=True))
-    require_equal(wc.Observation.from_json({}), obs())
-    require(obs().ci_passed_at_head is None)
+    verify_equal(restored, obs(merged=True))
+    verify_equal(wc.Observation.from_json({}), obs())
+    verify(obs().ci_passed_at_head is None)

@@ -397,16 +397,20 @@ def split_sections(rows: list[Doc], cfg: Doc, splits: Doc) -> list[str]:
             text = _relabel(verdict_table(costs, harnesses, arm, "base", band), label)
             parts += [f"### {arm} against base, by task tag", "", text, ""]
     readings = {h: wv_score.read_tracks(costs, h, "toolkit", "base", band) for h in harnesses}
-    parts += [wv_splits.release_gate(readings, "toolkit"), ""]
+    tracks = wv_score.track_costs(rows)
+    holds = all(wv_score.aa_control(tracks, h, "aa", "base", band)["holds"] for h in harnesses)
+    parts += [wv_splits.release_gate(readings, "toolkit", control_holds=holds), ""]
     for harness, arms in sorted(harnesses.items()):
-        aa_text, holds = aa_table(costs, harness, "aa", "base", band)
-        state = "inside the band on every tag" if holds else "OUTSIDE the band"
+        aa_text, inside = aa_table(costs, harness, "aa", "base", band)
+        state = "inside the band on every tag" if inside else "OUTSIDE the band"
         parts += [
             f"### {harness}: cost per accepted outcome, by task tag",
             "",
             _relabel(track_table(costs, harness, arms, "base", band), label),
             "",
-            f"### {harness}: A/A control by task tag: {state}",
+            f"### {harness}: A/A by task tag (not the registered control): {state}",
+            "",
+            wv_splits.TAG_AA_NOTE,
             "",
             _relabel(aa_text, label),
             "",

@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_capture as cap
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
@@ -72,8 +73,8 @@ def _text(text: str, model: str = SONNET) -> Doc:
 
 def test_normal_result_starts_skill_without_prefix() -> None:
     facts = cap.parse_claude(_stream(INIT, _skill("t1", "project-toolkit:pr"), _answer("t1")))
-    require_equal(facts.started_skills(), ["pr"])
-    require_equal(facts.skill_calls, [{"skill": "pr", "ok": True, "result": "Launching skill"}])
+    verify_equal(facts.started_skills(), ["pr"])
+    verify_equal(facts.skill_calls, [{"skill": "pr", "ok": True, "result": "Launching skill"}])
 
 
 def test_leading_slash_and_prefix_are_stripped() -> None:
@@ -87,7 +88,7 @@ def test_leading_slash_and_prefix_are_stripped() -> None:
             _answer("c"),
         )
     )
-    require_equal(facts.started_skills(), ["plan", "build", "review"])
+    verify_equal(facts.started_skills(), ["plan", "build", "review"])
 
 
 def test_repeated_skill_is_listed_once_in_order() -> None:
@@ -101,8 +102,8 @@ def test_repeated_skill_is_listed_once_in_order() -> None:
             _answer("c"),
         )
     )
-    require_equal(facts.started_skills(), ["pr", "plan"])
-    require_equal(len(facts.skill_calls), 3)
+    verify_equal(facts.started_skills(), ["pr", "plan"])
+    verify_equal(len(facts.skill_calls), 3)
 
 
 def test_refused_call_is_recorded_not_started() -> None:
@@ -110,46 +111,46 @@ def test_refused_call_is_recorded_not_started() -> None:
     facts = cap.parse_claude(
         _stream(INIT, _skill("t1", "project-toolkit:pr"), _answer("t1", refusal, error=True))
     )
-    require_equal(facts.started_skills(), [])
-    require_equal(facts.skill_calls[0]["skill"], "pr")
-    require_equal(facts.skill_calls[0]["ok"], expected=False)
-    require("disable-model" in facts.skill_calls[0]["result"])
+    verify_equal(facts.started_skills(), [])
+    verify_equal(facts.skill_calls[0]["skill"], "pr")
+    verify_equal(facts.skill_calls[0]["ok"], expected=False)
+    verify("disable-model" in facts.skill_calls[0]["result"])
 
 
 def test_result_text_is_cut_to_200_characters() -> None:
     facts = cap.parse_claude(_stream(_skill("t1", "pr"), _answer("t1", "z" * 500)))
-    require_equal(facts.skill_calls[0]["result"], "z" * 200)
+    verify_equal(facts.skill_calls[0]["result"], "z" * 200)
 
 
 def test_list_content_joins_text_parts() -> None:
     parts = [{"type": "text", "text": "one"}, {"type": "text", "text": "two"}, "junk"]
     facts = cap.parse_claude(_stream(_skill("t1", "pr"), _answer("t1", parts)))
-    require_equal(facts.skill_calls[0]["result"], "one two")
+    verify_equal(facts.skill_calls[0]["result"], "one two")
 
 
 def test_call_without_result_stays_ok() -> None:
     facts = cap.parse_claude(_stream(_skill("t1", "pr")))
-    require_equal(facts.skill_calls[0]["ok"], expected=True)
+    verify_equal(facts.skill_calls[0]["ok"], expected=True)
 
 
 def test_unrelated_tool_result_leaves_skill_call_alone() -> None:
     facts = cap.parse_claude(
         _stream(_skill("t1", "pr"), _answer("zzz", "boom", error=True), _answer("t1"))
     )
-    require_equal(facts.skill_calls[0]["ok"], expected=True)
+    verify_equal(facts.skill_calls[0]["ok"], expected=True)
 
 
 def test_no_skill_call_gives_empty_started() -> None:
     facts = cap.parse_claude(_stream(INIT, _use("t1", "Bash", {"command": "ls"}), RESULT))
-    require_equal(facts.started_skills(), [])
-    require_equal(facts.skill_calls, [])
+    verify_equal(facts.started_skills(), [])
+    verify_equal(facts.skill_calls, [])
 
 
 def test_assistant_text_never_starts_a_skill() -> None:
     facts = cap.parse_claude(_stream(INIT, _text("I will use the pr skill now."), RESULT))
-    require_equal(facts.started_skills(), [])
-    require_equal(facts.skill_calls, [])
-    require_equal(facts.skill_reads, [])
+    verify_equal(facts.started_skills(), [])
+    verify_equal(facts.skill_calls, [])
+    verify_equal(facts.skill_reads, [])
 
 
 def test_agent_and_task_calls_are_recorded_bare() -> None:
@@ -159,51 +160,51 @@ def test_agent_and_task_calls_are_recorded_bare() -> None:
             _use("b", "Task", {"subagent_type": "general-purpose"}),
         )
     )
-    require_equal(facts.agent_calls, ["analyst", "general-purpose"])
-    require_equal(facts.tool_calls, 2)
+    verify_equal(facts.agent_calls, ["analyst", "general-purpose"])
+    verify_equal(facts.tool_calls, 2)
 
 
 def test_read_of_reference_records_reference() -> None:
     path = "/p/skills/pr/references/babysit.md"
     facts = cap.parse_claude(_stream(_use("r", "Read", {"file_path": path})))
-    require_equal(facts.references, ["pr/babysit"])
-    require_equal(facts.skill_reads, [])
+    verify_equal(facts.references, ["pr/babysit"])
+    verify_equal(facts.skill_reads, [])
 
 
 def test_bash_cat_of_skill_file_is_a_direct_read() -> None:
     command = "cat /p/skills/review/SKILL.md"
     facts = cap.parse_claude(_stream(_use("b", "Bash", {"command": command})))
-    require_equal(facts.skill_reads, ["review"])
-    require_equal(facts.commands, [command])
-    require_equal(facts.started_skills(), [])
+    verify_equal(facts.skill_reads, ["review"])
+    verify_equal(facts.commands, [command])
+    verify_equal(facts.started_skills(), [])
 
 
 def test_read_of_skill_file_is_a_direct_read() -> None:
     facts = cap.parse_claude(_stream(_use("r", "Read", {"file_path": "/p/skills/a-b/SKILL.md"})))
-    require_equal(facts.skill_reads, ["a-b"])
+    verify_equal(facts.skill_reads, ["a-b"])
 
 
 def test_system_skill_path_is_ignored() -> None:
     path = "/home/u/.codex/skills/.system/imagegen/SKILL.md"
     facts = cap.parse_claude(_stream(_use("r", "Read", {"file_path": path})))
-    require_equal(facts.skill_reads, [])
+    verify_equal(facts.skill_reads, [])
 
 
 def test_second_model_in_usage_is_served() -> None:
     result = copy.deepcopy(RESULT)
     result["modelUsage"]["claude-haiku-5"] = {"inputTokens": 1}
     facts = cap.parse_claude(_stream(_text("hi"), result))
-    require_equal(facts.served_models, [SONNET, "claude-haiku-5"])
+    verify_equal(facts.served_models, [SONNET, "claude-haiku-5"])
 
 
 def test_second_model_in_assistant_event_is_served() -> None:
     facts = cap.parse_claude(_stream(_text("a"), _text("b", model="gpt-6.2-sol"), RESULT))
-    require_equal(facts.served_models, [SONNET, "gpt-6.2-sol"])
+    verify_equal(facts.served_models, [SONNET, "gpt-6.2-sol"])
 
 
 def test_synthetic_model_is_ignored() -> None:
     facts = cap.parse_claude(_stream(_text("a", model="<synthetic>"), RESULT))
-    require_equal(facts.served_models, [SONNET])
+    verify_equal(facts.served_models, [SONNET])
 
 
 def test_tokens_sum_four_parts_over_all_models() -> None:
@@ -215,7 +216,7 @@ def test_tokens_sum_four_parts_over_all_models() -> None:
         "cacheCreationInputTokens": 4,
     }
     facts = cap.parse_claude(_stream(result))
-    require_equal(
+    verify_equal(
         facts.token_parts,
         {
             "input": 7,
@@ -224,71 +225,71 @@ def test_tokens_sum_four_parts_over_all_models() -> None:
             "cache_creation": 54,
         },
     )
-    require_equal(facts.tokens, 176)
+    verify_equal(facts.tokens, 176)
 
 
 def test_single_model_tokens() -> None:
     facts = cap.parse_claude(_stream(INIT, RESULT))
-    require_equal(facts.tokens, 166)
-    require_equal(facts.completed, expected=True)
-    require(facts.error is None)
-    require_equal((facts.turns, facts.cost_usd), (3, 0.1))
+    verify_equal(facts.tokens, 166)
+    verify_equal(facts.completed, expected=True)
+    verify(facts.error is None)
+    verify_equal((facts.turns, facts.cost_usd), (3, 0.1))
 
 
 def test_stream_without_result_has_no_tokens_and_is_incomplete() -> None:
     facts = cap.parse_claude(_stream(INIT, _text("working")))
-    require(facts.tokens is None)
-    require_equal(facts.completed, expected=False)
-    require(facts.turns is None)
-    require(facts.cost_usd is None)
+    verify(facts.tokens is None)
+    verify_equal(facts.completed, expected=False)
+    verify(facts.turns is None)
+    verify(facts.cost_usd is None)
 
 
 def test_result_without_usage_keeps_tokens_none() -> None:
     facts = cap.parse_claude(_stream({"type": "result", "is_error": False}))
-    require(facts.tokens is None)
-    require_equal(facts.completed, expected=True)
+    verify(facts.tokens is None)
+    verify_equal(facts.completed, expected=True)
 
 
 def test_error_result_sets_error_and_incomplete() -> None:
     event = {"type": "result", "is_error": True, "subtype": "error_max_turns"}
     facts = cap.parse_claude(_stream(event))
-    require_equal(facts.error, "error_max_turns")
-    require_equal(facts.completed, expected=False)
+    verify_equal(facts.error, "error_max_turns")
+    verify_equal(facts.completed, expected=False)
 
 
 def test_error_result_without_subtype_says_error() -> None:
     facts = cap.parse_claude(_stream({"type": "result", "is_error": True}))
-    require_equal(facts.error, "error")
+    verify_equal(facts.error, "error")
 
 
 def test_listed_counts() -> None:
     facts = cap.parse_claude(_stream(INIT))
-    require_equal(facts.listed_toolkit_skills, 2)
-    require_equal(facts.listed_other_skills, 1)
-    require_equal(facts.listed_agents, 1)
-    require_equal(facts.session, "s1")
-    require_equal(facts.cli_version, "2.1.346")
-    require_equal(facts.memory_paths, ["/x/memory/"])
+    verify_equal(facts.listed_toolkit_skills, 2)
+    verify_equal(facts.listed_other_skills, 1)
+    verify_equal(facts.listed_agents, 1)
+    verify_equal(facts.session, "s1")
+    verify_equal(facts.cli_version, "2.1.346")
+    verify_equal(facts.memory_paths, ["/x/memory/"])
 
 
 def test_memory_paths_as_list_drops_empty_values() -> None:
     init = {**INIT, "memory_paths": ["/a/", "", "/b/"]}
-    require_equal(cap.parse_claude(_stream(init)).memory_paths, ["/a/", "/b/"])
+    verify_equal(cap.parse_claude(_stream(init)).memory_paths, ["/a/", "/b/"])
 
 
 def test_bad_init_fields_are_tolerated() -> None:
     init = {"type": "system", "subtype": "init", "skills": "oops", "memory_paths": 5}
     facts = cap.parse_claude(_stream(init))
-    require_equal((facts.listed_toolkit_skills, facts.listed_other_skills), (0, 0))
-    require(facts.session is None)
-    require_equal(facts.memory_paths, [])
+    verify_equal((facts.listed_toolkit_skills, facts.listed_other_skills), (0, 0))
+    verify(facts.session is None)
+    verify_equal(facts.memory_paths, [])
 
 
 def test_non_json_and_non_object_lines_are_skipped() -> None:
     text = _stream("not json", "", "[1, 2]", "{broken", INIT, "tail garbage", RESULT)
     facts = cap.parse_claude(text)
-    require_equal(facts.session, "s1")
-    require_equal(facts.tokens, 166)
+    verify_equal(facts.session, "s1")
+    verify_equal(facts.tokens, 166)
 
 
 PLAN_READ = {
@@ -307,9 +308,9 @@ DONE = {
 
 def test_reading_toolkit_skill_file_starts_skill() -> None:
     facts = cap.parse_codex(_stream({"type": "thread.started", "thread_id": "th1"}, PLAN_READ))
-    require_equal(facts.started_skills(), ["plan"])
-    require_equal(facts.session, "th1")
-    require_equal(facts.tool_calls, 1)
+    verify_equal(facts.started_skills(), ["plan"])
+    verify_equal(facts.session, "th1")
+    verify_equal(facts.tool_calls, 1)
 
 
 def test_system_skill_read_starts_nothing() -> None:
@@ -318,7 +319,7 @@ def test_system_skill_read_starts_nothing() -> None:
         "type": "item.completed",
         "item": {"type": "command_execution", "command": command},
     }
-    require_equal(cap.parse_codex(_stream(event)).started_skills(), [])
+    verify_equal(cap.parse_codex(_stream(event)).started_skills(), [])
 
 
 def test_reference_read_is_recorded() -> None:
@@ -328,13 +329,13 @@ def test_reference_read_is_recorded() -> None:
         "item": {"type": "command_execution", "command": command},
     }
     facts = cap.parse_codex(_stream(event))
-    require_equal(facts.references, ["pr/babysit"])
-    require_equal(facts.started_skills(), [])
+    verify_equal(facts.references, ["pr/babysit"])
+    verify_equal(facts.started_skills(), [])
 
 
 def test_tokens_count_cached_once() -> None:
     facts = cap.parse_codex(_stream(DONE))
-    require_equal(
+    verify_equal(
         facts.token_parts,
         {
             "input": 600,
@@ -343,60 +344,60 @@ def test_tokens_count_cached_once() -> None:
             "cache_creation": 0,
         },
     )
-    require_equal(facts.tokens, 1050)
-    require_equal(facts.completed, expected=True)
-    require_equal(facts.turns, 1)
-    require_equal(facts.served_models, [])
+    verify_equal(facts.tokens, 1050)
+    verify_equal(facts.completed, expected=True)
+    verify_equal(facts.turns, 1)
+    verify_equal(facts.served_models, [])
 
 
 def test_two_turns_accumulate() -> None:
     second = {"type": "turn.completed", "usage": {"input_tokens": 200, "output_tokens": 10}}
     facts = cap.parse_codex(_stream(DONE, second))
-    require_equal(facts.tokens, 1260)
-    require_equal(facts.turns, 2)
+    verify_equal(facts.tokens, 1260)
+    verify_equal(facts.turns, 2)
 
 
 def test_cache_write_tokens_are_added() -> None:
     usage = {"input_tokens": 100, "cached_input_tokens": 0, "cache_write_input_tokens": 7}
     facts = cap.parse_codex(_stream({"type": "turn.completed", "usage": usage}))
-    require_equal(facts.token_parts["cache_creation"], 7)
-    require_equal(facts.tokens, 107)
+    verify_equal(facts.token_parts["cache_creation"], 7)
+    verify_equal(facts.tokens, 107)
 
 
 def test_failed_turn_sets_error_and_incomplete() -> None:
     failed = {"type": "turn.failed", "error": {"message": "out of credits"}}
     facts = cap.parse_codex(_stream(failed))
-    require_equal(facts.error, "out of credits")
-    require_equal(facts.completed, expected=False)
-    require(facts.tokens is None)
+    verify_equal(facts.error, "out of credits")
+    verify_equal(facts.completed, expected=False)
+    verify(facts.tokens is None)
 
 
 def test_failure_after_completed_turn_clears_completed() -> None:
     failed = {"type": "turn.failed", "error": {"message": "late"}}
     facts = cap.parse_codex(_stream(DONE, failed))
-    require_equal(facts.completed, expected=False)
-    require_equal(facts.tokens, 1050)
+    verify_equal(facts.completed, expected=False)
+    verify_equal(facts.tokens, 1050)
 
 
 def test_top_level_error_event_uses_its_message() -> None:
     facts = cap.parse_codex(_stream({"type": "error", "message": "boom"}))
-    require_equal(facts.error, "boom")
+    verify_equal(facts.error, "boom")
 
 
 def test_no_completed_turn_leaves_tokens_none() -> None:
     facts = cap.parse_codex(_stream({"type": "thread.started", "thread_id": "th1"}, PLAN_READ))
-    require(facts.tokens is None)
-    require(facts.turns is None)
-    require_equal(facts.completed, expected=False)
+    verify(facts.tokens is None)
+    verify(facts.turns is None)
+    verify_equal(facts.completed, expected=False)
 
 
 def test_agent_message_naming_a_skill_starts_nothing() -> None:
     text = "I will read skills/plan/SKILL.md and use the plan skill."
     event = {"type": "item.completed", "item": {"type": "agent_message", "text": text}}
     facts = cap.parse_codex(_stream(event))
-    require_equal(facts.started_skills(), [])
-    require_equal(facts.skill_reads, [])
-    require_equal(facts.tool_calls, 0)
+    verify_equal(facts.started_skills(), [])
+    verify_equal(facts.skill_reads, [])
+    verify_equal(facts.tool_calls, 0)
 
 
 def test_other_item_kinds_count_as_tool_calls() -> None:
@@ -404,8 +405,8 @@ def test_other_item_kinds_count_as_tool_calls() -> None:
     items = [{"type": "item.completed", "item": {"type": k}} for k in kinds]
     collab = {"type": "item.completed", "item": {"type": "collab_tool_call", "tool": "spawn"}}
     facts = cap.parse_codex(_stream(*items, collab))
-    require_equal(facts.tool_calls, 4)
-    require_equal(facts.agent_calls, ["spawn"])
+    verify_equal(facts.tool_calls, 4)
+    verify_equal(facts.agent_calls, ["spawn"])
 
 
 def _rollout(text: str) -> str:
@@ -426,27 +427,27 @@ LISTING = (
 
 def test_counts_split_under_plugin_root_and_elsewhere() -> None:
     got = cap.read_codex_listing(_rollout(LISTING), "/root/a")
-    require_equal(got, {"roots": ["/root/a/skills", "/root/b/skills"], "toolkit": 2, "other": 1})
+    verify_equal(got, {"roots": ["/root/a/skills", "/root/b/skills"], "toolkit": 2, "other": 1})
 
 
 def test_no_plugin_root_counts_everything_as_other() -> None:
     got = cap.read_codex_listing(_rollout(LISTING), None)
-    require_equal((got["toolkit"], got["other"]), (0, 3))
+    verify_equal((got["toolkit"], got["other"]), (0, 3))
 
 
 def test_empty_rollout_gives_zero_counts_and_no_roots() -> None:
-    require_equal(cap.read_codex_listing("", "/root/a"), {"roots": [], "toolkit": 0, "other": 0})
+    verify_equal(cap.read_codex_listing("", "/root/a"), {"roots": [], "toolkit": 0, "other": 0})
 
 
 def test_rollout_without_listing_text_gives_zero() -> None:
     got = cap.read_codex_listing(_rollout("hello"), "/root/a")
-    require_equal(got, {"roots": [], "toolkit": 0, "other": 0})
+    verify_equal(got, {"roots": [], "toolkit": 0, "other": 0})
 
 
 def test_skill_with_unknown_alias_counts_as_other() -> None:
     text = "<skills_instructions>\n- x: y (file: r9/x/SKILL.md)\n</skills_instructions>"
     got = cap.read_codex_listing(_rollout(text), "/root/a")
-    require_equal((got["toolkit"], got["other"]), (0, 1))
+    verify_equal((got["toolkit"], got["other"]), (0, 1))
 
 
 def test_sibling_folder_with_shared_prefix_is_not_under_root() -> None:
@@ -457,4 +458,4 @@ def test_sibling_folder_with_shared_prefix_is_not_under_root() -> None:
         "</skills_instructions>"
     )
     got = cap.read_codex_listing(_rollout(text), "/root/a")
-    require_equal((got["toolkit"], got["other"]), (0, 1))
+    verify_equal((got["toolkit"], got["other"]), (0, 1))

@@ -19,7 +19,7 @@ import pytest
 from evals.workflow_value import wv_fixture
 from evals.workflow_value.forge import gh_stub
 from tests.bash_runner import run_command
-from tests.require_support import require
+from tests.require_support import require as verify
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -119,12 +119,12 @@ class Box:
 
     def json(self, *argv: str, stdin: str | None = None) -> Json:
         code, out, err = self.run(*argv, stdin=stdin)
-        require(code == 0, err or out)
+        verify(code == 0, err or out)
         return json.loads(out)
 
     def git(self, *args: str) -> str:
         done = run_command(["git", *args], cwd=self.work, env=self.env, timeout=60, stdin_text="")
-        require(done.returncode == 0, done.stderr)
+        verify(done.returncode == 0, done.stderr)
         return done.stdout.strip()
 
     def push_edit(self, old: str, new: str) -> str:

@@ -23,7 +23,8 @@ from evals.workflow_value import wv_pipeline as pipeline
 from evals.workflow_value import wv_run as run
 from evals.workflow_value.forge import proc
 from evals.workflow_value.wv_types import HarnessError
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
@@ -57,12 +58,12 @@ def launch() -> Json:
 def test_jail_wraps_the_launch_and_keeps_env_stdin_and_plugin(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     jailed = arms.jail(launch(), Path("/sandbox"), [Path("/tools/a")], home=Path("/home/dev"))
-    require_equal(jailed.argv[0], "/usr/bin/bwrap")
-    require_equal(jailed.argv[-2:], ["claude", "-p"])
-    require_equal(jailed.argv[jailed.argv.index("--") + 1 :], ["claude", "-p"])
-    require_equal(jailed.env, {"HOME": "/sandbox/home"})
-    require_equal(jailed.stdin, "prompt")
-    require_equal(jailed.plugin_root, "/plugin")
+    verify_equal(jailed.argv[0], "/usr/bin/bwrap")
+    verify_equal(jailed.argv[-2:], ["claude", "-p"])
+    verify_equal(jailed.argv[jailed.argv.index("--") + 1 :], ["claude", "-p"])
+    verify_equal(jailed.env, {"HOME": "/sandbox/home"})
+    verify_equal(jailed.stdin, "prompt")
+    verify_equal(jailed.plugin_root, "/plugin")
 
 
 def test_jail_mounts_root_read_only_hides_home_and_tmp_and_binds_only_the_sandbox_writable(
@@ -71,21 +72,21 @@ def test_jail_mounts_root_read_only_hides_home_and_tmp_and_binds_only_the_sandbo
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     argv = arms.jail(launch(), Path("/sandbox"), [Path("/tools/a")], home=Path("/home/dev")).argv
     text = " ".join(argv[: argv.index("--")])
-    require("--ro-bind / /" in text)
-    require("--tmpfs /home/dev" in text)
+    verify("--ro-bind / /" in text)
+    verify("--tmpfs /home/dev" in text)
     # The jail hides these system folders, so the test needs their real paths as data.
     hidden = (Path(os.sep, "tmp"), Path(os.sep, "var", "tmp"), Path(os.sep, "run"))
     for folder in hidden:
-        require(f"--tmpfs {folder} " in text)
-    require("--ro-bind /tools/a /tools/a" in text)
-    require("--unshare-pid" in argv)
-    require("--die-with-parent" in argv)
-    require({"--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try"} <= set(argv))
-    require("--new-session" in argv)
-    require("--chdir /sandbox/work" in text)
+        verify(f"--tmpfs {folder} " in text)
+    verify("--ro-bind /tools/a /tools/a" in text)
+    verify("--unshare-pid" in argv)
+    verify("--die-with-parent" in argv)
+    verify({"--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try"} <= set(argv))
+    verify("--new-session" in argv)
+    verify("--chdir /sandbox/work" in text)
     writable = [argv[i + 1] for i, word in enumerate(argv) if word == "--bind"]
-    require_equal(writable, ["/sandbox"])
-    require("--unshare-net" not in argv)
+    verify_equal(writable, ["/sandbox"])
+    verify("--unshare-net" not in argv)
 
 
 def test_jail_orders_mounts_so_that_later_ones_show_inside_the_hidden_home(
@@ -100,8 +101,8 @@ def test_jail_orders_mounts_so_that_later_ones_show_inside_the_hidden_home(
     hide = argv.index("/home/dev")
     tool = argv.index("/home/dev/tools")
     box = argv.index("/home/dev/runs/s1")
-    require_equal(argv[hide - 1], "--tmpfs")
-    require(hide < tool < box)
+    verify_equal(argv[hide - 1], "--tmpfs")
+    verify(hide < tool < box)
 
 
 def test_jail_shows_a_kept_folder_again_only_when_it_exists(
@@ -115,9 +116,9 @@ def test_jail_shows_a_kept_folder_again_only_when_it_exists(
     monkeypatch.setattr(arms, "JAIL_KEPT", (str(kept), str(tmp_path / "run" / "absent")))
     argv = arms.jail(launch(), Path("/sandbox"), [], home=Path("/home/dev")).argv
     text = " ".join(argv)
-    require(f"--ro-bind {kept} {kept}" in text)
-    require("absent" not in text)
-    require(argv.index(str(tmp_path / "run")) < argv.index(str(kept)))
+    verify(f"--ro-bind {kept} {kept}" in text)
+    verify("absent" not in text)
+    verify(argv.index(str(tmp_path / "run")) < argv.index(str(kept)))
 
 
 def test_jail_without_bwrap_raises(monkeypatch: pytest.MonkeyPatch):
@@ -145,8 +146,8 @@ def test_jail_binds_lists_assets_and_tool_folders_that_exist(
     monkeypatch.setattr(shutil, "which", found.get)
     assets = arms.Assets("sha", export, None, None, str(venv_bin / "python"), venv_bin)
     binds = arms.jail_binds(assets)
-    require_equal(binds, sorted(binds))
-    require_equal(
+    verify_equal(binds, sorted(binds))
+    verify_equal(
         set(binds),
         {
             tmp_path / "arms" / "sha",
@@ -162,12 +163,12 @@ def test_jail_binds_lists_assets_and_tool_folders_that_exist(
 @pytest.mark.usefixtures("fixtures")
 def test_calibration_cases_pair_each_reference_with_the_next_fixture():
     cases = pipeline.calibration_cases(TASKS, ["p", "a", "b"])
-    require_equal(len(cases), 3 * 2 * 2)
+    verify_equal(len(cases), 3 * 2 * 2)
     by_id = {case["run_id"]: case for case in cases}
-    require_equal(by_id["p-t1-ref"]["observation"]["deliverable"], "p one\n")
-    require_equal(by_id["p-t1-swap"]["observation"]["deliverable"], "a one\n")
-    require_equal(by_id["b-t2-swap"]["observation"]["deliverable"], "p two\n")
-    require_equal(
+    verify_equal(by_id["p-t1-ref"]["observation"]["deliverable"], "p one\n")
+    verify_equal(by_id["p-t1-swap"]["observation"]["deliverable"], "a one\n")
+    verify_equal(by_id["b-t2-swap"]["observation"]["deliverable"], "p two\n")
+    verify_equal(
         by_id["a-t2-ref"],
         {
             "run_id": "a-t2-ref",
@@ -203,8 +204,8 @@ def test_calibrate_passes_when_references_pass_and_swaps_fail(
         return {"items": {rubric_id: record["kind"] == "ref"}, "fault": ""}
 
     wrong, seen = run_calibrate(tmp_path, monkeypatch, verdict)
-    require_equal(wrong, [])
-    require_equal(len(seen), 12)
+    verify_equal(wrong, [])
+    verify_equal(len(seen), 12)
 
 
 @pytest.mark.usefixtures("fixtures")
@@ -222,7 +223,7 @@ def test_calibrate_names_a_failed_reference_a_passed_swap_and_a_judge_fault(
         return {"items": {rubric_id: record["kind"] == "ref"}, "fault": ""}
 
     wrong, _ = run_calibrate(tmp_path, monkeypatch, verdict)
-    require_equal(
+    verify_equal(
         sorted(wrong),
         [
             "a-t1-ref: reference fails ['r1']",
@@ -240,8 +241,8 @@ def test_calibrate_reuses_a_stored_verdict(tmp_path: Path, monkeypatch: pytest.M
 
     run_calibrate(tmp_path, monkeypatch, verdict)
     wrong, seen = run_calibrate(tmp_path, monkeypatch, verdict)
-    require_equal(wrong, [])
-    require_equal(seen, [])
+    verify_equal(wrong, [])
+    verify_equal(seen, [])
 
 
 def row(**overrides: Json) -> Doc:
@@ -268,15 +269,15 @@ def test_spread_report_uses_one_arm_drops_void_runs_and_splits_harnesses():
         row(harness="codex", track="t2", tokens=70),
     ]
     report = pipeline.spread_report(rows, "base", pipeline.Resample(size=2, draws=30, seed=5))
-    require_equal(sorted(report), ["claude", "codex"])
+    verify_equal(sorted(report), ["claude", "codex"])
     cell = report["claude"]["t1"]
-    require_equal(cell["pool"], 2)
-    require_equal(cell["accepted"], 2)
-    require_equal(cell["no_quotient"], 0)
-    require("ratios" not in cell)
-    require_equal(set(cell["quantiles"].values()), {1.0})
-    require_equal(sorted(cell["quantiles"]), sorted(str(q) for q in pipeline.SPREAD_QUANTILES))
-    require_equal(report["codex"]["t2"]["pool"], 1)
+    verify_equal(cell["pool"], 2)
+    verify_equal(cell["accepted"], 2)
+    verify_equal(cell["no_quotient"], 0)
+    verify("ratios" not in cell)
+    verify_equal(set(cell["quantiles"].values()), {1.0})
+    verify_equal(sorted(cell["quantiles"]), sorted(str(q) for q in pipeline.SPREAD_QUANTILES))
+    verify_equal(report["codex"]["t2"]["pool"], 1)
 
 
 def test_spread_report_scores_only_the_last_attempt_of_a_slot():
@@ -284,12 +285,12 @@ def test_spread_report_scores_only_the_last_attempt_of_a_slot():
     cell = pipeline.spread_report(rows, "base", pipeline.Resample(size=1, draws=5, seed=1))[
         "claude"
     ]["t1"]
-    require_equal(cell["pool"], 1)
+    verify_equal(cell["pool"], 1)
 
 
 def test_spread_report_with_no_run_of_the_arm_is_empty():
     sample = pipeline.Resample(size=2, draws=5, seed=1)
-    require_equal(pipeline.spread_report([row(arm="toolkit")], "base", sample), {})
+    verify_equal(pipeline.spread_report([row(arm="toolkit")], "base", sample), {})
 
 
 def call_output(reply: str) -> str:
@@ -310,20 +311,20 @@ def call_output(reply: str) -> str:
     ],
 )
 def test_reply_notes(stdout: str, expected: str):
-    require_equal(judge.reply_notes(stdout), expected)
+    verify_equal(judge.reply_notes(stdout), expected)
 
 
 def test_reply_notes_is_cut_to_600_characters():
     stdout = call_output(json.dumps({"items": {}, "notes": "n" * 900}))
-    require_equal(judge.reply_notes(stdout), "n" * 600)
+    verify_equal(judge.reply_notes(stdout), "n" * 600)
 
 
 def test_main_spread_prints_the_report(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     rows = tmp_path / "runs.jsonl"
     rows.write_text("".join(json.dumps(row(rep=i)) + "\n" for i in (1, 2)), encoding="utf-8")
     code = pipeline.main(["spread", "--rows", str(rows), "--size", "2", "--draws", "10"])
-    require_equal(code, 0)
-    require_equal(json.loads(capsys.readouterr().out)["claude"]["t1"]["pool"], 2)
+    verify_equal(code, 0)
+    verify_equal(json.loads(capsys.readouterr().out)["claude"]["t1"]["pool"], 2)
 
 
 def test_jail_command_without_network_or_writable_folder(monkeypatch: pytest.MonkeyPatch):
@@ -331,14 +332,14 @@ def test_jail_command_without_network_or_writable_folder(monkeypatch: pytest.Mon
     argv = arms.jail_command(
         ["python", "x.py"], [Path("/box")], arms.JailSpace(home=Path("/home/dev"))
     )
-    require("--bind" not in argv)
-    require("--unshare-net" not in argv)
-    require_equal(argv[argv.index("--chdir") + 1], "/")
+    verify("--bind" not in argv)
+    verify("--unshare-net" not in argv)
+    verify_equal(argv[argv.index("--chdir") + 1], "/")
     closed = arms.jail_command(
         ["python", "x.py"], [], arms.JailSpace(home=Path("/home/dev")), network=False
     )
-    require("--unshare-net" in closed[: closed.index("--")])
-    require_equal(closed[closed.index("--") + 1 :], ["python", "x.py"])
+    verify("--unshare-net" in closed[: closed.index("--")])
+    verify_equal(closed[closed.index("--") + 1 :], ["python", "x.py"])
 
 
 def observer_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: Json) -> Doc:
@@ -374,24 +375,24 @@ def test_observe_jailed_reads_the_observation_and_closes_the_network(
     reply = json.dumps({"deliverable": "text", "merged": True, "hidden": {"a.py": False}})
     seen = observer_setup(tmp_path, monkeypatch, Done(0, reply))
     obs, fault = run.observe_jailed(seen["sandbox"], "duration", "babysit-pr", seen["assets"])
-    require(fault is None)
-    require_equal((obs.deliverable, obs.merged, obs.hidden), ("text", True, {"a.py": False}))
+    verify(fault is None)
+    verify_equal((obs.deliverable, obs.merged, obs.hidden), ("text", True, {"a.py": False}))
     argv = seen["argv"]
     jail_part, inner = argv[: argv.index("--")], argv[argv.index("--") + 1 :]
-    require("--unshare-net" in jail_part)
-    require("--bind" not in jail_part)  # the observer cannot write to the sandbox
+    verify("--unshare-net" in jail_part)
+    verify("--bind" not in jail_part)  # the observer cannot write to the sandbox
     read_only = [jail_part[i + 1] for i, word in enumerate(jail_part) if word == "--ro-bind"]
-    require(str(tmp_path) in read_only)
-    require(str(run.HERE) in read_only)
-    require_equal(inner[:2], ["/venv/bin/python", "-I"])
-    require_equal(inner[inner.index("--head-sha") + 1], "h" * 40)
-    require_equal(inner[inner.index("--base-sha") + 1], "b" * 40)
-    require_equal(inner[inner.index("--fixture") + 1], "duration")
+    verify(str(tmp_path) in read_only)
+    verify(str(run.HERE) in read_only)
+    verify_equal(inner[:2], ["/venv/bin/python", "-I"])
+    verify_equal(inner[inner.index("--head-sha") + 1], "h" * 40)
+    verify_equal(inner[inner.index("--base-sha") + 1], "b" * 40)
+    verify_equal(inner[inner.index("--fixture") + 1], "duration")
     env = seen["env"]
-    require_equal(sorted(env), ["HOME", "LANG", "PATH"])
-    require_equal(seen["stdin"], "")
-    require_equal((seen["cwd"], seen["limit"]), (tmp_path, run.OBSERVE_TIMEOUT))
-    require("WV_SECRET_CANARY" not in env)
+    verify_equal(sorted(env), ["HOME", "LANG", "PATH"])
+    verify_equal(seen["stdin"], "")
+    verify_equal((seen["cwd"], seen["limit"]), (tmp_path, run.OBSERVE_TIMEOUT))
+    verify("WV_SECRET_CANARY" not in env)
 
 
 @pytest.mark.parametrize(
@@ -408,9 +409,9 @@ def test_observe_jailed_reports_a_fault_and_an_empty_observation(
 ):
     seen = observer_setup(tmp_path, monkeypatch, result)
     obs, fault = run.observe_jailed(seen["sandbox"], "duration", "babysit-pr", seen["assets"])
-    require(fault is not None)
-    require(needle in str(fault))
-    require_equal(obs, wv_checks.Observation())
+    verify(fault is not None)
+    verify(needle in str(fault))
+    verify_equal(obs, wv_checks.Observation())
 
 
 def test_observe_main_prints_the_observation_of_a_sandbox(
@@ -428,11 +429,11 @@ def test_observe_main_prints_the_observation_of_a_sandbox(
         ["observe", "--root", str(tmp_path), "--fixture", "duration", "--track", "babysit-pr",
          "--head-sha", "h1", "--base-sha", "b1", "--python", "/py"]
     )  # fmt: skip
-    require_equal(code, 0)
+    verify_equal(code, 0)
     printed = json.loads(capsys.readouterr().out)
-    require_equal(printed["deliverable"], "seen")
-    require_equal(printed["merged"], expected=True)
+    verify_equal(printed["deliverable"], "seen")
+    verify_equal(printed["merged"], expected=True)
     sandbox, fixture, deliverable, python = calls[0]
-    require_equal((sandbox.work, sandbox.remote), (tmp_path / "work", tmp_path / "remote.git"))
-    require_equal((sandbox.head_sha, sandbox.base_sha), ("h1", "b1"))
-    require_equal((fixture, deliverable, python), ({"name": "duration"}, "STATUS.md", "/py"))
+    verify_equal((sandbox.work, sandbox.remote), (tmp_path / "work", tmp_path / "remote.git"))
+    verify_equal((sandbox.head_sha, sandbox.base_sha), ("h1", "b1"))
+    verify_equal((fixture, deliverable, python), ({"name": "duration"}, "STATUS.md", "/py"))

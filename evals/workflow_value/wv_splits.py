@@ -50,13 +50,20 @@ TAG_RULE = (
     "the base model absorbs that value. A win on `judgment` tasks is the release-grade evidence. "
     "The release gate line below comes from the `judgment` split."
 )
+TAG_AA_NOTE = (
+    "The registered A/A control is per track. This table applies the same rule and band to the "
+    "pooled runs of each tag. It is for information: a reading outside the band here does not "
+    "void the scored runs, and the band was not sized for these larger cells."
+)
 _CORRECTION_PROXY = (
     "Human correction minutes are `NOT MEASURED`: no human reads an unattended run. The registered "
     "proxy counts the corrections that a human owes after each scored run, by type, from the "
     "frozen mapping in `splits.json`. An accepted run is one `approval-only`. Each failed check "
     "and each rubric item that the judge failed is one `procedure-fix` or one "
     "`technical-or-system-decision`. A run that is void, or that is not accepted with no failed "
-    "item on record, is one `unclassified`."
+    "item on record, is one `unclassified`. A rubric item with no judge result adds no correction "
+    "here, so these counts can be lower than the rework items of the track tables, which count "
+    "such an item as failed."
 )
 _CORRECTION_RULE = (
     "Reading rule: an arm that lowers corrections by turning the human into an approver is not a "
@@ -203,35 +210,49 @@ def tag_intro(splits: Doc) -> list[str]:
     return [*lines, "", raters, "", TAG_RULE]
 
 
-def release_gate(readings: dict[str, dict[str, wv_score.Reading]], arm: str) -> str:
+def release_gate(
+    readings: dict[str, dict[str, wv_score.Reading]], arm: str, *, control_holds: bool
+) -> str:
     """Write the release gate line from the tag split of `arm` against base.
 
-    `readings` maps a harness to its reading per tag.
+    `readings` maps a harness to its reading per tag. `control_holds` says if
+    the registered A/A control (per track, per harness) is inside its band.
+    The gate is met when the arm wins on `judgment` tasks on one harness or
+    more. The line names every harness where the arm loses on `judgment` tasks.
 
     Returns:
-        One sentence that names the judgment wins, or says that none exists.
+        One or two sentences: the gate state and the evidence for it.
     """
-    wins = {
-        tag: sorted(
-            harness
-            for harness, per_tag in readings.items()
-            if tag in per_tag and per_tag[tag].verdict == wv_score.WINS
+    if not control_holds:
+        return (
+            "Release gate: no reading. The registered A/A control does not hold on every "
+            "harness, so the scored runs are invalid."
+        )
+    found = {
+        (tag, verdict): ", ".join(
+            sorted(h for h, per in readings.items() if tag in per and per[tag].verdict == verdict)
         )
         for tag in TAGS
+        for verdict in (wv_score.WINS, wv_score.LOSES)
     }
-    if wins[JUDGMENT]:
-        where = ", ".join(wins[JUDGMENT])
+    lost = found[JUDGMENT, wv_score.LOSES]
+    loss = f" It loses on `judgment` tasks on {lost}." if lost else ""
+    if found[JUDGMENT, wv_score.WINS]:
+        where = found[JUDGMENT, wv_score.WINS]
         return (
-            f"Release gate: met. The {arm} arm wins on `judgment` tasks on {where}. "
-            "This is the release-grade evidence."
+            f"Release gate: met. The {arm} arm wins on `judgment` tasks on {where}.{loss} "
+            "A `judgment` win is the release-grade evidence."
         )
-    if wins[PROCEDURE]:
-        where = ", ".join(wins[PROCEDURE])
+    if found[PROCEDURE, wv_score.WINS]:
+        where = found[PROCEDURE, wv_score.WINS]
         return (
             f"Release gate: not met. The only wins of the {arm} arm are `procedure` wins "
-            f"({where}). That is weak evidence, because the base model absorbs that value."
+            f"({where}).{loss} That is weak evidence, because the base model absorbs that value."
         )
-    return f"Release gate: not met. The {arm} arm wins on neither `judgment` nor `procedure` tasks."
+    return (
+        f"Release gate: not met. The {arm} arm wins on neither `judgment` nor `procedure` "
+        f"tasks.{loss}"
+    )
 
 
 def _tag_problems(splits: Doc, tasks: Doc) -> list[str]:

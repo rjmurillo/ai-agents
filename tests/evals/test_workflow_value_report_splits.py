@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_report, wv_splits
-from tests.require_support import require, require_equal
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     import pytest
@@ -43,7 +44,7 @@ TOKENS = {
     ("codex", "toolkit", "review-pr"): 210,
     ("codex", "toolkit", "babysit-pr"): 50,
     ("codex", "aa", "review-pr"): 200,
-    ("codex", "aa", "babysit-pr"): 900,
+    ("codex", "aa", "babysit-pr"): 200,
 }
 
 
@@ -93,16 +94,16 @@ def _cells(text: str, first: str) -> list[str]:
 def test_split_sections_hold_the_verdict_per_tag_for_each_harness() -> None:
     text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS))
     verdicts = _section(text, "### toolkit against base, by task tag")
-    require_equal(_cells(verdicts, "Task tag"), ["Task tag", "claude", "codex"])
-    require_equal(
+    verify_equal(_cells(verdicts, "Task tag"), ["Task tag", "claude", "codex"])
+    verify_equal(
         _cells(verdicts, "judgment"),
         ["judgment", "toolkit wins (ratio 0.250)", "toolkit ties (ratio 1.050)"],
     )
-    require_equal(
+    verify_equal(
         _cells(verdicts, "procedure"),
         ["procedure", "toolkit loses (ratio 3.000)", "toolkit wins (ratio 0.250)"],
     )
-    require("### lean against base" not in text, "no harness runs the lean arm")
+    verify("### lean against base" not in text, "no harness runs the lean arm")
 
 
 def test_split_sections_hold_the_release_gate_line_from_the_judgment_split() -> None:
@@ -110,31 +111,54 @@ def test_split_sections_hold_the_release_gate_line_from_the_judgment_split() -> 
     gate = [line for line in lines if line.startswith("Release gate:")]
     met = (
         "Release gate: met. The toolkit arm wins on `judgment` tasks on claude. "
-        "This is the release-grade evidence."
+        "A `judgment` win is the release-grade evidence."
     )
-    require_equal(gate, [met])
+    verify_equal(gate, [met])
     rows = [row for row in _rows() if row["track"] == "babysit-pr"]
     gate = [x for x in wv_report.split_sections(rows, CFG, SPLITS) if x.startswith("Release")]
-    require(gate[0].startswith("Release gate: not met. The only wins"), gate[0])
-    require("(codex)" in gate[0], gate[0])
+    verify(gate[0].startswith("Release gate: not met. The only wins"), gate[0])
+    verify("(codex)" in gate[0], gate[0])
 
 
 def test_split_sections_show_cost_and_the_aa_control_per_tag() -> None:
     text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS))
     cost = _section(text, "### claude: cost per accepted outcome, by task tag")
-    require_equal(_cells(cost, "Task tag")[:2], ["Task tag", "Arm"])
+    verify_equal(_cells(cost, "Task tag")[:2], ["Task tag", "Arm"])
     judgment = [x for x in cost.splitlines() if x.startswith("| judgment | toolkit |")]
-    require("200 / 2 = 100" in judgment[0], judgment[0])
-    require("### claude: A/A control by task tag: inside the band on every tag" in text, text)
-    require("### codex: A/A control by task tag: OUTSIDE the band" in text, text)
+    verify("200 / 2 = 100" in judgment[0], judgment[0])
+    verify(
+        "### claude: A/A by task tag (not the registered control): inside the band on every tag"
+        in text,
+        text,
+    )
+    verify(wv_splits.TAG_AA_NOTE in text, text)
+
+
+def _noisy_control() -> list[Doc]:
+    noisy = ("codex", "aa", "babysit-pr")
+    return [
+        {**row, "tokens": 900} if (row["harness"], row["arm"], row["track"]) == noisy else row
+        for row in _rows()
+    ]
+
+
+def test_split_sections_give_no_gate_reading_when_the_track_control_fails() -> None:
+    lines = wv_report.split_sections(_noisy_control(), CFG, SPLITS)
+    gate = [line for line in lines if line.startswith("Release gate:")]
+    verify_equal(len(gate), 1)
+    verify(gate[0].startswith("Release gate: no reading. The registered A/A control"), gate[0])
+    text = "\n".join(lines)
+    verify(
+        "### codex: A/A by task tag (not the registered control): OUTSIDE the band" in text, text
+    )
 
 
 def test_split_sections_count_corrections_by_type_per_arm() -> None:
     text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS))
     table = _section(text, "## Corrections by type, per arm")
-    require_equal(_cells(table, "Harness"), wv_splits.CORRECTION_HEADER)
+    verify_equal(_cells(table, "Harness"), wv_splits.CORRECTION_HEADER)
     lines = [x for x in table.splitlines() if x.startswith("| claude |")]
-    require_equal(
+    verify_equal(
         [[cell.strip() for cell in line.strip("|").split("|")] for line in lines],
         [
             ["claude", "aa", "3", "3", "0", "0", "0", "NOT MEASURED"],
@@ -142,24 +166,24 @@ def test_split_sections_count_corrections_by_type_per_arm() -> None:
             ["claude", "toolkit", "3", "3", "0", "0", "0", "NOT MEASURED"],
         ],
     )
-    require("turning the human into an approver is not a win" in table, table)
+    verify("turning the human into an approver is not a win" in table, table)
 
 
 def test_tag_intro_lists_definitions_task_counts_and_agreement() -> None:
     text = "\n".join(wv_splits.tag_intro(SPLITS))
     for tag in wv_splits.TAGS:
-        require(f"- `{tag}`: {SPLITS['tag_definitions'][tag]}" in text, text)
-    require("babysit-pr (5), plan-feature (5)." in text, text)
+        verify(f"- `{tag}`: {SPLITS['tag_definitions'][tag]}" in text, text)
+    verify("babysit-pr (5), plan-feature (5)." in text, text)
     agreement = SPLITS["tagging"]["agreement"]
-    require(f"the same tag to {agreement['same']} tasks out of {agreement['tasks']}." in text, text)
-    require("release-grade evidence" in text, text)
+    verify(f"the same tag to {agreement['same']} tasks out of {agreement['tasks']}." in text, text)
+    verify("release-grade evidence" in text, text)
 
 
 def test_render_adds_the_splits_only_when_given() -> None:
     notes = {"method": "METHOD NOTE"}
     plain = wv_report.render(_rows(), CFG, notes)
-    require("## Verdict per task tag" not in plain, "the plain report has no split")
-    require("## Corrections by type" not in plain, "the plain report has no split")
+    verify("## Verdict per task tag" not in plain, "the plain report has no split")
+    verify("## Corrections by type" not in plain, "the plain report has no split")
     full = wv_report.render(_rows(), CFG, notes, SPLITS)
     order = [
         full.index("## Verdict per workflow track"),
@@ -167,8 +191,8 @@ def test_render_adds_the_splits_only_when_given() -> None:
         full.index("## Corrections by type, per arm"),
         full.index("METHOD NOTE"),
     ]
-    require_equal(order, sorted(order))
-    require_equal(
+    verify_equal(order, sorted(order))
+    verify_equal(
         full.replace("\n".join(wv_report.split_sections(_rows(), CFG, SPLITS)) + "\n", ""), plain
     )
 
@@ -188,10 +212,10 @@ def _write_inputs(folder: Path, splits: Doc) -> list[str]:
 
 
 def test_main_writes_the_report_with_both_splits(tmp_path: Path) -> None:
-    require_equal(wv_report.main(_write_inputs(tmp_path, SPLITS)), 0)
+    verify_equal(wv_report.main(_write_inputs(tmp_path, SPLITS)), 0)
     text = (tmp_path / "report.md").read_text(encoding="utf-8")
-    require("## Verdict per task tag" in text, text)
-    require("## Corrections by type, per arm" in text, text)
+    verify("## Verdict per task tag" in text, text)
+    verify("## Corrections by type, per arm" in text, text)
 
 
 def test_main_refuses_splits_that_do_not_fit_the_task_set(
@@ -200,12 +224,12 @@ def test_main_refuses_splits_that_do_not_fit_the_task_set(
     splits = copy.deepcopy(SPLITS)
     del splits["task_tags"]["review-pr/csvmerge"]
     refused = 2
-    require_equal(wv_report.main(_write_inputs(tmp_path, splits)), refused)
-    require(not (tmp_path / "report.md").exists(), "no report for unfit splits")
+    verify_equal(wv_report.main(_write_inputs(tmp_path, splits)), refused)
+    verify(not (tmp_path / "report.md").exists(), "no report for unfit splits")
     err = capsys.readouterr().err
-    require("splits.json does not fit:" in err, err)
-    require("task tags differ from the scored tasks: ['review-pr/csvmerge']" in err, err)
-    require("review-pr/csvmerge: the rows hold this task, and it has no tag" in err, err)
+    verify("splits.json does not fit:" in err, err)
+    verify("task tags differ from the scored tasks: ['review-pr/csvmerge']" in err, err)
+    verify("review-pr/csvmerge: the rows hold this task, and it has no tag" in err, err)
 
 
 def test_main_refuses_rows_of_a_task_with_no_tag_unless_splits_are_off(
@@ -217,8 +241,8 @@ def test_main_refuses_rows_of_a_task_with_no_tag_unless_splits_are_off(
         "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
     )
     refused = 2
-    require_equal(wv_report.main(argv), refused)
-    require("babysit-pr/duration: the rows hold this task" in capsys.readouterr().err, "no reason")
-    require_equal(wv_report.main([*argv, "--no-splits"]), 0)
+    verify_equal(wv_report.main(argv), refused)
+    verify("babysit-pr/duration: the rows hold this task" in capsys.readouterr().err, "no reason")
+    verify_equal(wv_report.main([*argv, "--no-splits"]), 0)
     text = (tmp_path / "report.md").read_text(encoding="utf-8")
-    require("## Verdict per task tag" not in text, text)
+    verify("## Verdict per task tag" not in text, text)
