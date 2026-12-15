@@ -28,14 +28,18 @@ BAND = score.Band(0.8, 1.25)
 SONNET = "claude-sonnet-5-5"
 SOL = "gpt-6.2-sol"
 HARNESSES = {"claude": ["base", "toolkit", "lean", "aa"], "codex": ["base", "toolkit", "aa"]}
+ARM_COMMIT = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 PROTOCOL = {
     "title": "T",
-    "band": {"lo": 0.8, "hi": 1.25},
+    "arm_commit": ARM_COMMIT,
+    "reps": 1,
+    "band": {"lo": 0.8, "hi": 1.25, "min_accepted": 1},
     "harnesses": {
         "claude": {"model": SONNET, "arms": ["base", "toolkit", "lean", "aa"]},
         "codex": {"model": SOL, "arms": ["base", "toolkit", "aa"]},
     },
 }
+TASKS = {"scored_fixtures": ["f1"], "tracks": {"t1": {}}}
 
 
 def row(**overrides: Json) -> Doc:
@@ -187,37 +191,32 @@ def test_verdict_table_harness_without_arm_is_not_a_column():
     )
 
 
+AA_PAIR = ("aa", "base")
+
+
 def test_aa_table_inside_band_holds():
     rows = [row(), row(arm="aa", tokens=1100)]
-    text, holds = wr.aa_table(score.track_costs(rows), "claude", "aa", "base", BAND)
-    verify_equal(holds, expected=True)
+    text, control = wr.aa_table(score.track_costs(rows), "claude", AA_PAIR, BAND, ["t1"])
+    verify_equal(control["holds"], expected=True)
     verify_equal(body(text), [["t1", "1,000 / 1 = 1,000", "1,100 / 1 = 1,100", "1.100", "inside"]])
-    verify("Band (0.8, 1.25)" in text.splitlines()[0])
+    verify("band 0.8, 1.25" in text.splitlines()[0])
 
 
 def test_aa_table_outside_band_does_not_hold():
     rows = [row(), row(arm="aa", tokens=2000), row(track="t2"), row(track="t2", arm="aa")]
-    text, holds = wr.aa_table(score.track_costs(rows), "claude", "aa", "base", BAND)
-    verify_equal(holds, expected=False)
+    text, control = wr.aa_table(score.track_costs(rows), "claude", AA_PAIR, BAND, ["t1", "t2"])
+    verify_equal(control["holds"], expected=False)
     verify_equal(
         [(r[0], r[3], r[4]) for r in body(text)],
-        [
-            ("t1", "2.000", "OUTSIDE"),
-            ("t2", "1.000", "inside"),
-        ],
+        [("t1", "2.000", "outside"), ("t2", "1.000", "inside")],
     )
 
 
-def test_aa_table_without_shared_track_has_no_rows_and_does_not_hold():
-    text, holds = wr.aa_table(score.track_costs([row()]), "claude", "aa", "base", BAND)
-    verify_equal(body(text), [])
-    verify_equal(holds, expected=False)
-
-
-def test_aa_table_zero_accepted_reads_no_quotient():
+def test_aa_table_zero_accepted_reads_no_reading():
     rows = [row(accepted=False), row(arm="aa", accepted=False)]
-    text, _ = wr.aa_table(score.track_costs(rows), "claude", "aa", "base", BAND)
-    verify_equal(body(text)[0][3:], ["no quotient", "inside"])
+    text, control = wr.aa_table(score.track_costs(rows), "claude", AA_PAIR, BAND, ["t1"])
+    verify_equal(body(text)[0][3:], ["no quotient", "no reading"])
+    verify_equal(control["no_reading"], ["t1"])
 
 
 def _task_rows() -> list[Doc]:
@@ -380,7 +379,7 @@ def _render_rows(aa_tokens: int = 1000) -> list[Doc]:
 
 def test_render_has_section_per_harness_with_model_and_notes():
     notes = {"summary": " SUMMARY TEXT ", "method": "METHOD TEXT", "limits": "LIMITS TEXT"}
-    text = wr.render(_render_rows(), PROTOCOL, notes)
+    text = wr.render(_render_rows(), PROTOCOL, TASKS, notes)
     verify(text.startswith("# T\n"))
     verify(text.endswith("\n"))
     verify(not text.endswith("\n\n"))
@@ -395,7 +394,7 @@ def test_render_has_section_per_harness_with_model_and_notes():
 
 
 def test_render_lean_verdict_column_omits_harness_without_lean_arm():
-    text = wr.render(_render_rows(), PROTOCOL, {})
+    text = wr.render(_render_rows(), PROTOCOL, TASKS, {})
     lean = section(text, "### lean against base").split("\n### ", 1)[0]
     toolkit = section(text, "### toolkit against base").split("\n### ", 1)[0]
     verify_equal(cells(lean.strip().splitlines()[0]), ["Track", "claude"])
@@ -405,14 +404,14 @@ def test_render_lean_verdict_column_omits_harness_without_lean_arm():
 def test_render_omits_lean_heading_when_no_harness_has_it():
     cfg = copy.deepcopy(PROTOCOL)
     cfg["harnesses"]["claude"]["arms"] = ["base", "toolkit", "aa"]
-    text = wr.render(_render_rows(), cfg, {})
+    text = wr.render(_render_rows(), cfg, TASKS, {})
     verify("### lean against base" not in text)
     verify("### toolkit against base" in text)
 
 
 def test_render_aa_heading_inside_when_every_track_ties():
-    text = wr.render(_render_rows(), PROTOCOL, {})
-    verify_equal(text.count("### A/A control: inside the band on every track"), 2)
+    text = wr.render(_render_rows(), PROTOCOL, TASKS, {})
+    verify_equal(text.count("### A/A control: holds"), 2)
     verify("OUTSIDE" not in text)
 
 
@@ -421,14 +420,15 @@ def test_render_aa_heading_says_outside_for_the_harness_whose_track_is_outside()
         {**r, "tokens": 3000} if r["harness"] == "claude" and r["arm"] == "aa" else r
         for r in _render_rows()
     ]
-    text = wr.render(rows, PROTOCOL, {})
-    verify("### A/A control: OUTSIDE the band" in section(text, "## claude:").split("## codex:")[0])
-    verify("inside the band on every track" in section(text, "## codex:"))
-    verify("OUTSIDE" in section(text, "## claude:"))
+    text = wr.render(rows, PROTOCOL, TASKS, {})
+    claude = section(text, "## claude:").split("## codex:")[0]
+    verify("### A/A control: does not hold (outside band)" in claude)
+    verify("### A/A control: holds" in section(text, "## codex:"))
+    verify("OUTSIDE" not in text)
 
 
 def test_render_without_notes_still_renders():
-    text = wr.render([], PROTOCOL, {})
+    text = wr.render([], PROTOCOL, TASKS, {})
     verify(text.startswith("# T\n"))
     verify(f"model `{SONNET}`" in text)
 

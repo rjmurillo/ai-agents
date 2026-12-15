@@ -14,7 +14,7 @@ import statistics
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from . import wv_score
+from . import wv_judge, wv_score
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -159,7 +159,7 @@ def validity_table(rows: list[Doc]) -> str:
                     sum(
                         1
                         for r in scored
-                        if r.get("judge_fault") and r["judge_fault"] != "no deliverable"
+                        if r.get("judge_fault") and r["judge_fault"] != wv_judge.NO_DELIVERABLE
                     )
                 ),
                 str(sum(int(r.get("unsupported_calls") or 0) for r in scored)),
@@ -173,6 +173,25 @@ def validity_table(rows: list[Doc]) -> str:
         "Token count equals the provider log", "Runs with subagent threads",
     ]  # fmt: skip
     return table(header, body)
+
+
+def parts_table(rows: list[Doc]) -> str:
+    """Per harness and arm: the sum of each recorded token part over the scored runs.
+
+    The parts let a reader price them. The verdict stays on total tokens.
+
+    Returns:
+        The Markdown table, or an empty string when no scored run holds token parts.
+    """
+    scored = [r for r in wv_score.scored_runs(rows) if r.get("token_parts")]
+    names = sorted({name for r in scored for name in r["token_parts"]})
+    if not names:
+        return ""
+    body = []
+    for (harness, arm), runs in _group(scored, operator.itemgetter("harness", "arm")).items():
+        sums = [sum(int(r["token_parts"].get(name) or 0) for r in runs) for name in names]
+        body.append([harness, arm, str(len(runs)), *[num(total) for total in sums]])
+    return table(["Harness", "Arm", "Scored runs with parts", *names], body)
 
 
 def provider_cell(scored: list[Doc]) -> str:

@@ -21,11 +21,19 @@ EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
 SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
 CFG: Doc = {
     "title": "Report",
-    "band": {"lo": 0.8, "hi": 1.25},
+    "arm_commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "reps": 1,
+    "band": {"lo": 0.8, "hi": 1.25, "min_accepted": 1},
     "harnesses": {
         "claude": {"model": "m1", "arms": ["base", "toolkit", "aa"]},
         "codex": {"model": "m2", "arms": ["base", "toolkit", "aa"]},
     },
+}
+# The tracks that hold rows on both harnesses: the registered tracks of this test.
+TRACKS = ["babysit-pr", "review-pr"]
+TASKS: Doc = {
+    "scored_fixtures": ["csvmerge", "ratelimit"],
+    "tracks": {track: {} for track in TRACKS},
 }
 # Tokens per run: (harness, arm, track). review-pr and triage-pr-comments carry the
 # judgment tag. babysit-pr carries the procedure tag.
@@ -92,7 +100,7 @@ def _cells(text: str, first: str) -> list[str]:
 
 
 def test_split_sections_hold_the_verdict_per_tag_for_each_harness() -> None:
-    text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS))
+    text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS, TRACKS, complete=True))
     verdicts = _section(text, "### toolkit against base, by task tag")
     verify_equal(_cells(verdicts, "Task tag"), ["Task tag", "claude", "codex"])
     verify_equal(
@@ -107,7 +115,7 @@ def test_split_sections_hold_the_verdict_per_tag_for_each_harness() -> None:
 
 
 def test_split_sections_hold_the_release_gate_line_from_the_judgment_split() -> None:
-    lines = wv_report.split_sections(_rows(), CFG, SPLITS)
+    lines = wv_report.split_sections(_rows(), CFG, SPLITS, TRACKS, complete=True)
     gate = [line for line in lines if line.startswith("Release gate:")]
     met = (
         "Release gate: met. The toolkit arm wins on `judgment` tasks on claude. "
@@ -116,20 +124,23 @@ def test_split_sections_hold_the_release_gate_line_from_the_judgment_split() -> 
     verify_equal(len(gate), 1)
     verify(gate[0].startswith(met), gate[0])
     rows = [row for row in _rows() if row["track"] == "babysit-pr"]
-    gate = [x for x in wv_report.split_sections(rows, CFG, SPLITS) if x.startswith("Release")]
+    gate = [
+        x
+        for x in wv_report.split_sections(rows, CFG, SPLITS, ["babysit-pr"], complete=True)
+        if x.startswith("Release")
+    ]
     verify(gate[0].startswith("Release gate: not met. The only wins"), gate[0])
     verify("(codex)" in gate[0], gate[0])
 
 
 def test_split_sections_show_cost_and_the_aa_control_per_tag() -> None:
-    text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS))
+    text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS, TRACKS, complete=True))
     cost = _section(text, "### claude: cost per accepted outcome, by task tag")
     verify_equal(_cells(cost, "Task tag")[:2], ["Task tag", "Arm"])
     judgment = [x for x in cost.splitlines() if x.startswith("| judgment | toolkit |")]
     verify("200 / 2 = 100" in judgment[0], judgment[0])
     verify(
-        "### claude: A/A by task tag (not the registered control): inside the band on every tag"
-        in text,
+        "### claude: A/A by task tag (not the registered control): holds" in text,
         text,
     )
     verify(wv_splits.TAG_AA_NOTE in text, text)
@@ -144,18 +155,20 @@ def _noisy_control() -> list[Doc]:
 
 
 def test_split_sections_give_no_gate_reading_when_the_track_control_fails() -> None:
-    lines = wv_report.split_sections(_noisy_control(), CFG, SPLITS)
+    lines = wv_report.split_sections(_noisy_control(), CFG, SPLITS, TRACKS, complete=True)
     gate = [line for line in lines if line.startswith("Release gate:")]
     verify_equal(len(gate), 1)
     verify(gate[0].startswith("Release gate: no reading. The registered A/A control"), gate[0])
     text = "\n".join(lines)
     verify(
-        "### codex: A/A by task tag (not the registered control): OUTSIDE the band" in text, text
+        "### codex: A/A by task tag (not the registered control): does not hold (outside band)"
+        in text,
+        text,
     )
 
 
 def test_split_sections_count_corrections_by_type_per_arm() -> None:
-    text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS))
+    text = "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS, TRACKS, complete=True))
     table = _section(text, "## Corrections by type, per arm")
     verify_equal(_cells(table, "Harness"), wv_splits.CORRECTION_HEADER)
     lines = [x for x in table.splitlines() if x.startswith("| claude |")]
@@ -182,10 +195,10 @@ def test_tag_intro_lists_definitions_task_counts_and_agreement() -> None:
 
 def test_render_adds_the_splits_only_when_given() -> None:
     notes = {"method": "METHOD NOTE"}
-    plain = wv_report.render(_rows(), CFG, notes)
+    plain = wv_report.render(_rows(), CFG, TASKS, notes)
     verify("## Verdict per task tag" not in plain, "the plain report has no split")
     verify("## Corrections by type" not in plain, "the plain report has no split")
-    full = wv_report.render(_rows(), CFG, notes, SPLITS)
+    full = wv_report.render(_rows(), CFG, TASKS, notes, SPLITS)
     order = [
         full.index("## Verdict per workflow track"),
         full.index("## Verdict per task tag"),
@@ -194,7 +207,12 @@ def test_render_adds_the_splits_only_when_given() -> None:
     ]
     verify_equal(order, sorted(order))
     verify_equal(
-        full.replace("\n".join(wv_report.split_sections(_rows(), CFG, SPLITS)) + "\n", ""), plain
+        full.replace(
+            "\n".join(wv_report.split_sections(_rows(), CFG, SPLITS, TRACKS, complete=False))
+            + "\n",
+            "",
+        ),
+        plain,
     )
 
 

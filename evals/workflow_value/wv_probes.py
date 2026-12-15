@@ -16,7 +16,12 @@ Usage:
     uv run --frozen python evals/workflow_value/wv_probes.py overhead --out <dir> [--reps 3]
     uv run --frozen python evals/workflow_value/wv_probes.py chain --out <dir> [--reps 2]
 
-Exit codes: 0 ok, 2 missing provider settings.
+A probe that fails writes a row with an `error` field, and the other probes run.
+A rerun never writes into an existing probe folder: it takes the next free name, such
+as `<label>-2`.
+
+Exit codes: 0 ok, 1 a probe failed, 2 missing provider settings or a path outside the
+hidden home folder.
 """
 
 from __future__ import annotations
@@ -28,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_arms, wv_capture, wv_fixture, wv_run
+from . import wv_arms, wv_assets, wv_capture, wv_fixture, wv_run
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
@@ -61,8 +66,8 @@ def chain_prompt(skill: str, fixture: Doc) -> str:
         The prompt text.
     """
     if skill == "build":
-        return f"/{wv_arms.PLUGIN}:build {fixture['plan']['request']}"
-    return f"/{wv_arms.PLUGIN}:{skill}"
+        return f"/{wv_assets.PLUGIN}:build {fixture['plan']['request']}"
+    return f"/{wv_assets.PLUGIN}:{skill}"
 
 
 def _facts(harness: str, folder: Path) -> wv_capture.RunFacts:
@@ -95,14 +100,47 @@ def probe_limit(cfg: Doc) -> float:
     return float(cfg.get("probe_timeout_s") or cfg["timeout_s"])
 
 
+def new_folder(out: Path, label: str) -> Path:
+    """Create the folder of one probe run. An existing folder is never reused.
+
+    Returns:
+        `out/label`, or `out/label-2`, `out/label-3`, and so on, the first one that is new.
+    """
+    number = 1
+    while True:
+        folder = out / (label if number == 1 else f"{label}-{number}")
+        try:
+            folder.mkdir(parents=True)
+        except FileExistsError:
+            number += 1
+        else:
+            return folder
+
+
+def probe_safe(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
+    """Run one probe. A failure becomes a row with an `error` field.
+
+    Returns:
+        The row of the probe, or the error row.
+    """
+    try:
+        return probe_once(job, cfg, assets, out)
+    except (HarnessError, OSError, ValueError, LookupError) as exc:
+        return {
+            "label": job.label,
+            "harness": job.harness,
+            "arm": job.arm,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
 def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     """Run one probe prompt in a fresh sandbox and return its row.
 
     Returns:
         The row, as written to `row.json`.
     """
-    folder = out / job.label
-    folder.mkdir(parents=True)
+    folder = new_folder(out, job.label)
     settings = cfg["harnesses"][job.harness]
     sandbox = wv_fixture.materialize(job.fixture, job.variant, folder / "sandbox")
     wv_arms.write_gh_launcher(sandbox.root, assets.python)
@@ -122,6 +160,7 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     parts = facts.token_parts
     row = {
         "label": job.label,
+        "folder": folder.name,
         "harness": job.harness,
         "arm": job.arm,
         "prompt": job.prompt[:120],
@@ -183,28 +222,37 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workers", type=int, default=3)
     args = parser.parse_args(argv)
     cfg = wv_run.load_json(args.protocol)
+    out, cache = args.out.resolve(), args.cache.resolve()
     try:
+        wv_arms.check_hidden([wv_run.REPO, out, cache])
         wv_arms.provider()
-        assets = wv_arms.build_assets(wv_run.REPO, cfg["arm_commit"], args.cache)
+        assets = wv_arms.build_assets(
+            wv_run.REPO, cfg["arm_commit"], cache, lean_digest=cfg.get("lean_digest")
+        )
     except HarnessError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     jobs = overhead_jobs(cfg, args.reps) if args.cmd == "overhead" else chain_jobs(args.reps)
-    args.out.mkdir(parents=True, exist_ok=True)
-    todo = [job for job in jobs if not (args.out / job.label / "row.json").is_file()]
+    out.mkdir(parents=True, exist_ok=True)
+    todo = [job for job in jobs if not (out / job.label / "row.json").is_file()]
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        rows = list(pool.map(lambda job: probe_once(job, cfg, assets, args.out), todo))
+        rows = list(pool.map(lambda job: probe_safe(job, cfg, assets, out), todo))
     for row in rows:
         print(
-            row["label"], row["prompt_tokens"], row["served_models"], row["elapsed_s"], flush=True
+            row["label"],
+            row.get("prompt_tokens"),
+            row.get("served_models"),
+            row.get("elapsed_s"),
+            row.get("error", ""),
+            flush=True,
         )
-    merged = [
-        json.loads(p.read_text(encoding="utf-8")) for p in sorted(args.out.glob("*/row.json"))
-    ]
-    (args.out / f"{args.cmd}.jsonl").write_text(
-        "".join(json.dumps(row, sort_keys=True) + "\n" for row in merged), encoding="utf-8"
+    failed = [row for row in rows if "error" in row]
+    merged = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out.glob("*/row.json"))]
+    (out / f"{args.cmd}.jsonl").write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in [*merged, *failed]),
+        encoding="utf-8",
     )
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

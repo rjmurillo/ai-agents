@@ -22,13 +22,14 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_score, wv_splits
+from . import wv_report_gate, wv_score, wv_splits
 from .wv_report_tables import (
     NOT_MEASURED,
     csv_text,
     num,
+    parts_table,
     routing_table,
     table,
     task_table,
@@ -39,6 +40,10 @@ if TYPE_CHECKING:
     from .wv_types import Doc
 
 HERE = Path(__file__).resolve().parent
+PARTS_NOTE = (
+    "Sum of each token part over the scored runs, as the harness recorded it. "
+    "The verdicts stay on total tokens."
+)
 
 
 def load_rows(path: Path) -> list[Doc]:
@@ -158,43 +163,73 @@ def verdict_table(
     return table(["Track", *names], body)
 
 
+def _aa_reading(track: str, control: Doc) -> list[str]:
+    """Give the ratio and the state of one registered track in the A/A table.
+
+    Returns:
+        Two cells: the ratio, and `inside`, `outside`, `no reading`, or `not run`.
+    """
+    readings = control["readings"]
+    if track not in readings:
+        return ["n/a", "not run"]
+    ratio = readings[track].ratio
+    state = "inside"
+    if track in control["outside"]:
+        state = "outside"
+    elif track in control["no_reading"]:
+        state = "no reading"
+    return [f"{ratio:.3f}" if ratio is not None else "no quotient", state]
+
+
 def aa_table(
     costs: dict[wv_score.Key, wv_score.TrackCost],
     harness: str,
-    aa: str,
-    base: str,
+    pair: tuple[str, str],
     band: wv_score.Band,
-) -> tuple[str, bool]:
-    """The A/A control: the verdict rule applied to the second base arm.
+    tracks: list[str],
+) -> tuple[str, Doc]:
+    """The A/A control: the verdict rule applied to the second base arm, per registered track.
+
+    `pair` is the (aa, base) arm names. A registered track with no reading shows `not run`.
 
     Returns:
-        The Markdown table, and whether every track stays inside the band.
+        The Markdown table, and the result of `wv_score.aa_control`.
     """
-    registered = sorted({key[2] for key in costs if key[:2] == (harness, aa)})
-    control = wv_score.aa_control(costs, harness, (aa, base), band, registered)
-    body = []
-    for track, reading in sorted(control["readings"].items()):
-        a, b = costs[harness, aa, track], costs[harness, base, track]
-        ratio = f"{reading.ratio:.3f}" if reading.ratio is not None else "no quotient"
-        inside = "inside" if wv_score.aa_passes([reading.verdict]) else "OUTSIDE"
-        body.append([track, cpao_cell(b), cpao_cell(a), ratio, inside])
-    return table(
-        ["Track", "base", "A/A", "A/A over base", f"Band ({band.lo}, {band.hi})"], body
-    ), bool(control["holds"])
+    control = wv_score.aa_control(costs, harness, pair, band, tracks)
+    body = [
+        [
+            track,
+            *[
+                cpao_cell(costs[harness, arm, track])
+                if (harness, arm, track) in costs
+                else "not run"
+                for arm in (pair[1], pair[0])
+            ],
+            *_aa_reading(track, control),
+        ]
+        for track in sorted(set(tracks))
+    ]
+    header = ["Track", "base", "A/A", "A/A over base", f"Reading (band {band.lo}, {band.hi})"]
+    return table(header, body), control
 
 
 def _relabel(text: str, label: str) -> str:
     return text.replace("| Track |", f"| {label} |", 1)
 
 
-def split_sections(rows: list[Doc], cfg: Doc, splits: Doc) -> list[str]:
+def split_sections(
+    rows: list[Doc], cfg: Doc, splits: Doc, tracks: list[str], *, complete: bool
+) -> list[str]:
     """Build the two registered splits: verdict per task tag, and corrections by type.
+
+    `tracks` are the registered tracks of `tasks.json`. `complete` says if every
+    expected slot has a scored run.
 
     Returns:
         The Markdown lines of both sections.
     """
-    band = wv_score.Band(float(cfg["band"]["lo"]), float(cfg["band"]["hi"]))
-    harnesses = {name: list(h["arms"]) for name, h in cfg["harnesses"].items()}
+    band = wv_report_gate.band_of(cfg)
+    harnesses = wv_report_gate.harness_arms(cfg)
     costs = wv_splits.tag_costs(rows, splits)
     label = "Task tag"
     parts = ["## Verdict per task tag", "", *wv_splits.tag_intro(splits), ""]
@@ -203,26 +238,24 @@ def split_sections(rows: list[Doc], cfg: Doc, splits: Doc) -> list[str]:
             text = _relabel(verdict_table(costs, harnesses, arm, "base", band), label)
             parts += [f"### {arm} against base, by task tag", "", text, ""]
     readings = {h: wv_score.read_tracks(costs, h, "toolkit", "base", band) for h in harnesses}
-    tracks = wv_score.track_costs(rows)
-    holds = all(
-        wv_score.aa_control(
-            tracks, h, ("aa", "base"), band, sorted({k[2] for k in tracks if k[:2] == (h, "aa")})
-        )["holds"]
-        for h in harnesses
-    )
-    extra = wv_splits.GateExtra({}, {})
+    controls = wv_report_gate.aa_controls(wv_score.track_costs(rows), harnesses, tracks, band)
     gate = wv_splits.release_gate(
-        readings, "toolkit", control_holds=holds, complete=True, extra=extra
+        readings,
+        "toolkit",
+        control_holds=all(control["holds"] for control in controls.values()),
+        complete=complete,
+        extra=wv_report_gate.gate_extra(rows, harnesses, splits, band),
     )
     parts += [gate, ""]
     for harness, arms in sorted(harnesses.items()):
-        aa_text, inside = aa_table(costs, harness, "aa", "base", band)
-        state = "inside the band on every tag" if inside else "OUTSIDE the band"
+        aa_text, control = aa_table(costs, harness, ("aa", "base"), band, list(wv_splits.TAGS))
+        state = wv_report_gate.aa_heading(control)
         parts += [
             f"### {harness}: cost per accepted outcome, by task tag",
             "",
             _relabel(track_table(costs, harness, arms, "base", band), label),
             "",
+            *_dollar_block(costs, harness, band),
             f"### {harness}: A/A by task tag (not the registered control): {state}",
             "",
             wv_splits.TAG_AA_NOTE,
@@ -235,42 +268,81 @@ def split_sections(rows: list[Doc], cfg: Doc, splits: Doc) -> list[str]:
     return [*parts, table(wv_splits.CORRECTION_HEADER, body), ""]
 
 
-def render(rows: list[Doc], cfg: Doc, notes: dict[str, str], splits: Doc | None = None) -> str:
+def _dollar_block(
+    costs: dict[wv_score.Key, wv_score.TrackCost], harness: str, band: wv_score.Band
+) -> list[str]:
+    """Return the lines on cells where dollars read differently from tokens, with a blank line.
+
+    Returns:
+        The lines, empty when no cell differs.
+    """
+    lines = wv_report_gate.dollar_lines(costs, harness, band)
+    return [*lines, ""] if lines else []
+
+
+class Context(NamedTuple):
+    """What the per-harness sections of the report read."""
+
+    rows: list[Doc]
+    cfg: Doc
+    costs: dict[wv_score.Key, wv_score.TrackCost]
+    tracks: list[str]
+    band: wv_score.Band
+
+
+def _harness_parts(ctx: Context, harness: str, arms: list[str]) -> list[str]:
+    """Build the section of one harness: cost per track, A/A control, per-task table.
+
+    Returns:
+        The Markdown lines.
+    """
+    model = ctx.cfg["harnesses"][harness]["model"]
+    aa_text, control = aa_table(ctx.costs, harness, ("aa", "base"), ctx.band, ctx.tracks)
+    return [
+        f"## {harness}: model `{model}`", "",
+        "### Cost per accepted outcome, by track", "",
+        track_table(ctx.costs, harness, arms, "base", ctx.band), "",
+        *_dollar_block(ctx.costs, harness, ctx.band),
+        f"### A/A control: {wv_report_gate.aa_heading(control)}", "",
+        aa_text, "",
+        "### Per-task table", "",
+        task_table(ctx.rows, harness, arms), "",
+    ]  # fmt: skip
+
+
+def render(
+    rows: list[Doc], cfg: Doc, tasks: Doc, notes: dict[str, str], splits: Doc | None = None
+) -> str:
     """Return the full report text. With `splits`, it holds the two registered splits too.
+
+    `tasks` is `tasks.json`. It names the registered tracks and the scored fixtures,
+    so the report can state coverage and run the A/A control on every track.
 
     Returns:
         The Markdown report, ending in one newline.
     """
-    band = wv_score.Band(float(cfg["band"]["lo"]), float(cfg["band"]["hi"]))
-    harnesses = {name: list(h["arms"]) for name, h in cfg["harnesses"].items()}
-    costs = wv_score.track_costs(rows)
-    parts = [f"# {cfg['title']}", "", notes.get("summary", "").strip(), ""]
+    band = wv_report_gate.band_of(cfg)
+    harnesses = wv_report_gate.harness_arms(cfg)
+    ctx = Context(rows, cfg, wv_score.track_costs(rows), sorted(tasks["tracks"]), band)
+    cover, complete = wv_report_gate.coverage(rows, cfg, tasks)
+    parts = [f"# {cfg['title']}", "", *cover, "", notes.get("summary", "").strip(), ""]
     parts += ["## Verdict per workflow track", ""]
     for arm in ("toolkit", "lean"):
         if any(arm in arms for arms in harnesses.values()):
-            parts += [
-                f"### {arm} against base",
-                "",
-                verdict_table(costs, harnesses, arm, "base", band),
-                "",
-            ]
+            table_text = verdict_table(ctx.costs, harnesses, arm, "base", band)
+            parts += [f"### {arm} against base", "", table_text, ""]
     if splits is not None:
-        parts += split_sections(rows, cfg, splits)
+        parts += split_sections(rows, cfg, splits, ctx.tracks, complete=complete)
     parts += [notes.get("method", "").strip(), ""]
     for harness, arms in sorted(harnesses.items()):
-        model = cfg["harnesses"][harness]["model"]
-        aa_text, holds = aa_table(costs, harness, "aa", "base", band)
-        parts += [
-            f"## {harness}: model `{model}`", "",
-            "### Cost per accepted outcome, by track", "",
-            track_table(costs, harness, arms, "base", band), "",
-            f"### A/A control: {'inside the band on every track' if holds else 'OUTSIDE the band'}", "",
-            aa_text, "",
-            "### Per-task table", "",
-            task_table(rows, harness, arms), "",
-        ]  # fmt: skip
+        parts += _harness_parts(ctx, harness, arms)
     parts += ["## PR babysitting track: routing", "", routing_table(rows, "babysit-pr"), ""]
-    parts += ["## Validity", "", validity_table(rows), "", notes.get("limits", "").strip(), ""]
+    parts += ["## Validity", "", validity_table(rows), ""]
+    parts += ["## Discarded attempts", "", *wv_report_gate.discard_lines(rows, cfg), ""]
+    breakdown = parts_table(rows)
+    if breakdown:
+        parts += ["## Token breakdown", "", PARTS_NOTE, "", breakdown, ""]
+    parts += [notes.get("limits", "").strip(), ""]
     return "\n".join(parts).rstrip() + "\n"
 
 
@@ -290,15 +362,15 @@ def main(argv: list[str] | None = None) -> int:
     notes = {}
     if args.notes:
         notes = {p.stem: p.read_text(encoding="utf-8") for p in sorted(args.notes.glob("*.md"))}
+    tasks = json.loads(args.tasks.read_text(encoding="utf-8"))
     splits = None
     if not args.no_splits:
         splits = json.loads(args.splits.read_text(encoding="utf-8"))
-        tasks = json.loads(args.tasks.read_text(encoding="utf-8"))
         problems = wv_splits.validate(splits, tasks) + wv_splits.untagged(rows, splits)
         if problems:
             print("\n".join(["splits.json does not fit:", *problems]), file=sys.stderr)
             return 2
-    args.out.write_text(render(rows, cfg, notes, splits), encoding="utf-8")
+    args.out.write_text(render(rows, cfg, tasks, notes, splits), encoding="utf-8")
     if args.csv:
         args.csv.write_text(csv_text(rows), encoding="utf-8")
     print(f"wrote {args.out} from {len(rows)} rows")
