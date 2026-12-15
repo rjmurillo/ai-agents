@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from evals.workflow_value import (
     wv_arms,
     wv_assets,
+    wv_capture,
     wv_fixture,
     wv_judge,
     wv_probes,
@@ -456,6 +457,8 @@ def test_probe_once_takes_a_new_folder_when_the_label_folder_exists(
     monkeypatch.setattr(wv_arms, "jail", lambda inner, _root, _binds: inner)
     monkeypatch.setattr(wv_run, "execute", execute)
     monkeypatch.setattr(wv_run, "arm_asserts", lambda *_args: {})
+    facts = wv_capture.RunFacts(harness="claude", model_events=1)
+    monkeypatch.setattr(wv_probes, "_facts", lambda _harness, _folder: facts)
     old = tmp_path / "out" / "probe-a"
     old.mkdir(parents=True)
     (old / "keep.txt").write_text("old", encoding="utf-8")

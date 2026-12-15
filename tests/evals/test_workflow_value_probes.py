@@ -5,14 +5,15 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from evals.workflow_value import wv_arms, wv_fixture, wv_probes, wv_run
+import pytest
+
+from evals.workflow_value import wv_arms, wv_capture, wv_fixture, wv_probes, wv_run
+from evals.workflow_value.wv_types import HarnessError
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
     from evals.workflow_value.wv_types import Doc, Json
 
@@ -30,11 +31,7 @@ def test_probe_limit_prefers_the_probe_setting() -> None:
     verify_equal(wv_probes.probe_limit({"timeout_s": 600, "probe_timeout_s": None}), SCORED_LIMIT)
 
 
-def test_probe_once_runs_with_the_probe_limit_and_writes_its_row(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    seen: Doc = {}
-
+def _stub_run(monkeypatch: pytest.MonkeyPatch, seen: Doc, model_events: int) -> wv_probes.Probe:
     def materialize(_fixture: Doc, variant: str, root: Path) -> wv_fixture.Sandbox:
         (root / "work").mkdir(parents=True)
         seen["variant"] = variant
@@ -62,9 +59,18 @@ def test_probe_once_runs_with_the_probe_limit_and_writes_its_row(
     monkeypatch.setattr(wv_arms, "jail", lambda inner, _root, _binds: inner)
     monkeypatch.setattr(wv_run, "execute", execute)
     monkeypatch.setattr(wv_run, "arm_asserts", lambda *_args: {"ok": True})
-    job = wv_probes.Probe(
+    facts = wv_capture.RunFacts(harness="claude", model_events=model_events)
+    monkeypatch.setattr(wv_probes, "_facts", lambda _harness, _folder: facts)
+    return wv_probes.Probe(
         "claude", "base", "chain-ship-base-r1", "/x:ship", {"name": "mini"}, "review"
     )
+
+
+def test_probe_once_runs_with_the_probe_limit_and_writes_its_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: Doc = {}
+    job = _stub_run(monkeypatch, seen, 1)
     assets = wv_arms.Assets("c0", tmp_path, None, None, "/opt/py", tmp_path)
 
     row = wv_probes.probe_once(job, CFG, assets, tmp_path / "out")
@@ -85,6 +91,30 @@ def test_probe_once_runs_with_the_probe_limit_and_writes_its_row(
     )
     verify_equal((row["prompt_tokens"], row["asserts"]), (None, {"ok": True}))
     verify_equal((tmp_path / "out" / job.label / "row.json").is_file(), expected=True)
+
+
+def test_probe_once_raises_and_writes_no_row_when_the_run_has_no_model_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = _stub_run(monkeypatch, {}, 0)
+    assets = wv_arms.Assets("c0", tmp_path, None, None, "/opt/py", tmp_path)
+    with pytest.raises(HarnessError) as caught:
+        wv_probes.probe_once(job, CFG, assets, tmp_path / "out")
+    verify(job.label in str(caught.value))
+    verify(f"exit code {EXIT_CODE}" in str(caught.value))
+    verify_equal(list((tmp_path / "out").rglob("row.json")), [])
+    verify_equal(wv_probes.stored_rows(tmp_path / "out"), {})
+
+
+def test_probe_safe_returns_an_error_row_when_the_run_has_no_model_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = _stub_run(monkeypatch, {}, 0)
+    assets = wv_arms.Assets("c0", tmp_path, None, None, "/opt/py", tmp_path)
+    row = wv_probes.probe_safe(job, CFG, assets, tmp_path / "out")
+    verify_equal(row["label"], job.label)
+    verify(str(row["error"]).startswith("HarnessError: "))
+    verify_equal(list((tmp_path / "out").rglob("row.json")), [])
 
 
 def test_stored_rows_reads_the_row_of_a_rerun_folder_once_per_label(tmp_path: Path) -> None:

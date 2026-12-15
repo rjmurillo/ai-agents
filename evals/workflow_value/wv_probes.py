@@ -159,6 +159,10 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
 
     Returns:
         The row, as written to `row.json`.
+
+    Raises:
+        HarnessError: The run produced no model event. No row is written, so a later run
+            runs the label again.
     """
     folder = new_folder(out, job.label)
     settings = cfg["harnesses"][job.harness]
@@ -170,6 +174,9 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     launch = wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets, job.arm))
     code, timed_out, seconds = wv_run.execute(launch, sandbox.work, probe_limit(cfg), folder)
     facts = _facts(job.harness, folder)
+    if facts.model_events == 0:
+        msg = f"probe {job.label} had no model event (exit code {code})"
+        raise HarnessError(msg)
     asserts = wv_run.arm_asserts(
         wv_run.Slot(job.harness, job.arm, job.fixture["name"], "probe", 1),
         facts,
