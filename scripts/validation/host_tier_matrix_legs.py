@@ -44,10 +44,11 @@ _ASSERT_IF = "always()"
 
 _EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 _SECRETS_WORD = re.compile(r"\bsecrets\b")
-# Expression names are case-insensitive: github.token, github['token'], and toJSON(github).
-_GITHUB_TOKEN_WORD = re.compile(
-    r"(?i)\bgithub\s*(?:\.\s*token\b|\[\s*(['\"])token\1\s*\])|\btoJSON\s*\(\s*github\s*\)"
-)
+# Single-quoted literals, where '' escapes a quote. Removed before the github context scan.
+_STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
+# A use of the github context that is not a property read by name, or that reads token.
+# Names are case-insensitive. A name after a dot (needs.github.x) is not the context.
+_GITHUB_MISUSE = re.compile(r"(?i)(?<![\w.-])github\b(?!\s*\.\s*(?!token\b)[a-z_])")
 # The only permissions a smoke leg may declare for itself.
 LEG_PERMISSIONS: dict[str, YamlValue] = {"contents": "read"}
 _TRUSTED_IF = re.compile(r"needs\.authorize\.outputs\.trusted\s*==\s*'true'")
@@ -115,6 +116,28 @@ def _expression_names(value: YamlValue, word: re.Pattern[str]) -> bool:
     return any(word.search(body) for text in _strings(value) for body in _EXPRESSION.findall(text))
 
 
+def _if_texts(job: YamlValue) -> list[str]:
+    """Collect the ``if:`` values of a job and its steps, which GitHub reads as bare expressions.
+
+    Returns:
+        The ``if:`` values as text; empty when the job and its steps have none.
+    """
+    holders = [job, *steps(job)]
+    return [str(h["if"]) for h in holders if isinstance(h, dict) and "if" in h]
+
+
+def _misuses_github_context(job: YamlValue) -> bool:
+    """Report any ``github`` context use that is not a property read by name, or reads token.
+
+    Scans every ``${{ }}`` body and every ``if:`` value, after the string literals are removed.
+
+    Returns:
+        True when one use is ``github`` alone, ``github.*``, an index, or ``github.token``.
+    """
+    bodies = [body for text in _strings(job) for body in _EXPRESSION.findall(text)]
+    return any(_GITHUB_MISUSE.search(_STRING_LITERAL.sub("", b)) for b in bodies + _if_texts(job))
+
+
 def _uses_secrets(value: YamlValue) -> bool:
     return _expression_names(value, _SECRETS_WORD)
 
@@ -132,7 +155,8 @@ def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
 
     A leg is credential-free when it has no ``environment`` key, no ``secrets``
     key (the reusable-workflow form), no ``${{ }}`` expression that names
-    ``secrets`` or ``github.token``, and its own ``permissions`` value is exactly
+    ``secrets``, no use of the ``github`` context other than a property read by
+    name that is not ``token``, and its own ``permissions`` value is exactly
     ``{"contents": "read"}``.
 
     Returns:
@@ -147,8 +171,11 @@ def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
             violations.append(f"{WORKFLOW}: leg {leg!r} has a 'secrets' key")
     if _uses_secrets(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} uses secrets in an expression")
-    if _expression_names(job, _GITHUB_TOKEN_WORD):
-        violations.append(f"{WORKFLOW}: leg {leg!r} uses github.token in an expression")
+    if _misuses_github_context(job):
+        violations.append(
+            f"{WORKFLOW}: leg {leg!r} uses github.token in an expression "
+            "(only a property read by name, such as github.sha, is allowed; never github.token)"
+        )
     if _permissions_of(job) != LEG_PERMISSIONS:
         violations.append(
             f"{WORKFLOW}: leg {leg!r} permissions are not exactly {LEG_PERMISSIONS!r}"
