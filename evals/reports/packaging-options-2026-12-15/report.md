@@ -113,7 +113,7 @@ One run for each row. Each prompt asks the model for one or two named `Skill` ca
 | `direct-code-qualities-assessment` | Full plugin, `9855c58d7d` (2026-12-15) | Start `code-qualities-assessment` | 1 made, accepted |
 | `direct-technical-writing` | Full plugin, `9855c58d7d` (2026-12-15) | Start `technical-writing` | 1 made, accepted |
 
-Row `p3-lean-named` shows that the host does not refuse every `Skill` call on the lean profile: it accepted the call for a skill whose slash name the user's message held. Row `p1-lean-direct` named the same skill in plain words, with no slash name, and the host refused the call.
+Row `p3-lean-named` shows that the host does not refuse every `Skill` call on the lean profile: it accepted the call for a skill whose slash name the user's message held. The prompt of row `p1-lean-direct` held the id of the same skill with no leading slash (`project-toolkit:security-scan`), and the host refused the call.
 
 ## What W2 adds
 

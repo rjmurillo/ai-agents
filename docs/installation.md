@@ -305,8 +305,8 @@ What changes:
   `e5aa2497f9` (2026-12-14), the model made 6 `Skill` calls and Claude Code
   refused all 6. In one other run on 2026-12-15 the user's message held
   `/project-toolkit:security-scan`, and Claude Code accepted the `Skill` call
-  for that skill. In a third run the message named the skill in plain words,
-  with no slash name, and Claude Code refused the call.
+  for that skill. In a third run the message held `project-toolkit:security-scan`
+  with no leading slash, and Claude Code refused the call.
 - The refusal is not certain. Run 1 of the workflow value harness (W2, PR 8146, at `ab3489087f`, 2026-12-15, to be replicated) reports 14 of 15 such calls refused on its lean arm and 1 accepted.
   The cause of that accepted call is not known.
 - A step that needs a refused skill is not done until that skill runs. For
