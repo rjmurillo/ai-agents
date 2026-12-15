@@ -45,7 +45,8 @@ if TYPE_CHECKING:
 WorkerState = tuple[Callable[..., None] | None, tuple[object, ...]]
 
 
-def _note(message: str) -> None:
+def note(message: str) -> None:
+    """Print one ``NOTE:`` line on stderr; ``pre_pr_jobs`` prints its notes with it too."""
     print(f"NOTE: {message}", file=sys.stderr)
 
 
@@ -86,7 +87,7 @@ class PooledGate:
             # result would not cross the process boundary. The gate has no
             # result, so it runs here: a failed pool costs time, never a gate.
             why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
-            _note(
+            note(
                 f"{self._name}: no result from its worker ({why}); "
                 "running the gate in this process."
             )
@@ -135,7 +136,7 @@ class GatePool:
         except (BrokenProcessPool, RuntimeError, OSError) as refused:
             if not self._refused:
                 self._refused = True
-                _note(
+                note(
                     f"--jobs: the worker pool takes no more gates ({type(refused).__name__}); "
                     "the gates not yet started run in this process."
                 )
@@ -150,7 +151,7 @@ def _computed(worker_state: Callable[[], WorkerState] | None) -> WorkerState:
     try:
         return worker_state()
     except Exception as failed:
-        _note(
+        note(
             f"--jobs: the state for the workers was not computed "
             f"({type(failed).__name__}: {failed}); each worker computes its own."
         )
@@ -190,7 +191,7 @@ def open_gate_pool(
             initargs=_computed(worker_state),
         )
     except (ValueError, OSError) as refused:
-        _note(
+        note(
             f"--jobs: no worker pool on this platform ({type(refused).__name__}: {refused}); "
             "running the gates one at a time."
         )

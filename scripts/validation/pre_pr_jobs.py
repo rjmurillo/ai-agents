@@ -50,7 +50,6 @@ from __future__ import annotations
 import contextlib
 import importlib
 import os
-import sys
 from collections import Counter
 from collections.abc import Callable, Iterator
 from functools import partial
@@ -67,7 +66,7 @@ from base_fetch_lock import one_fetch_at_a_time
 # By package name, as ``pre_pr_pool`` imports its worker module: a worker
 # process finds ``run_gate`` and ``start_worker`` under that name. The module
 # holds no state that a gate reads, so a second module object does no harm.
-from scripts.validation.pre_pr_pool import open_gate_pool
+from scripts.validation.pre_pr_pool import note, open_gate_pool
 
 if TYPE_CHECKING:
     import argparse
@@ -92,15 +91,11 @@ SEQUENCE_REGISTRY: Registry = ("pre_pr_sequence", "_SEQUENCE")
 _REWRITES_THE_TREE = frozenset({"Generated Artifact Staleness"})
 
 
-def _note(message: str) -> None:
-    print(f"NOTE: {message}", file=sys.stderr)
-
-
 def requested_jobs(args: argparse.Namespace) -> int:
     """Worker processes to run gates in; 1 keeps every gate in this process."""
     jobs = int(getattr(args, "jobs", 1) or 1)
     if jobs > 1 and os.environ.get("SKIP_AUTOFIX") != "1":
-        _note(
+        note(
             "--jobs needs SKIP_AUTOFIX=1 (autofix rewrites files that other "
             "gates read); running the gates one at a time."
         )
@@ -162,7 +157,7 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
     except Exception as failed:
         # The workers still need the rest of the state: with none, a worker
         # sets no fetch runner (``pre_pr_pool._computed``).
-        _note(
+        note(
             f"--jobs: the base ref was not resolved before the workers started "
             f"({type(failed).__name__}: {failed}); each gate resolves it."
         )
@@ -190,7 +185,7 @@ def started_gates(
     jobs = requested_jobs(args)
     rewriters = sorted({gate.name for gate in will_run.values()} & _REWRITES_THE_TREE)
     if jobs > 1 and rewriters:
-        _note(
+        note(
             f"--jobs: {', '.join(rewriters)} rewrites files while it runs; "
             "running the gates one at a time."
         )
