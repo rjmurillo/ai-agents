@@ -598,7 +598,7 @@ jobs:
   # pack. No model call and no credential: every command reads the packs and a
   # scratch HERMES_HOME. The smoke fails when the installed commit differs from
   # `hermesCommit` in templates/platforms/hermes.yaml, and
-  # tests/test_cli_smoke_lockfiles.py fails when the ref below does.
+  # tests/test_cli_smoke_host_legs.py fails when the ref below does.
   smoke-hermes:
     name: Smoke (hermes guard and pack install, ubuntu)
     needs: [changes, authorize]
