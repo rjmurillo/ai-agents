@@ -36,9 +36,13 @@ from __future__ import annotations
 import contextlib
 import os
 import signal
-import subprocess
-from types import FrameType, TracebackType
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import subprocess
+    from collections.abc import Callable
+    from types import FrameType, TracebackType
+    from typing import Self
 
 _CANCEL_SIGNALS = ("SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT")
 # Flags for a waitid that does not reap; 0 where waitid or WNOWAIT is absent.
@@ -51,11 +55,14 @@ class Cancellation:
     """Context manager that makes a cancelling signal safe across child creation."""
 
     def __init__(self) -> None:
-        self._saved: dict[int, Any] = {}
+        # What ``signal.getsignal`` returns for each cancelling signal: the handlers to restore.
+        self._saved: dict[
+            int, Callable[[int, FrameType | None], None] | int | signal.Handlers | None
+        ] = {}
         self._pending: int | None = None
         self._child: subprocess.Popen[str] | None = None
 
-    def __enter__(self) -> Cancellation:
+    def __enter__(self) -> Self:
         for name in _CANCEL_SIGNALS:
             signum = getattr(signal, name, None)
             if signum is None or signal.getsignal(signum) is signal.SIG_IGN:
@@ -70,7 +77,7 @@ class Cancellation:
         _tb: TracebackType | None,
     ) -> None:
         for signum, handler in self._saved.items():
-            signal.signal(signum, signal.SIG_DFL if handler is None else handler)
+            signal.signal(signum, handler if handler is not None else signal.SIG_DFL)
         if exc_type is None:
             self.raise_pending()
 
@@ -125,7 +132,11 @@ def cancel_cause(exc: KeyboardInterrupt | SystemExit) -> str:
 
 
 def _is_signalable(pid: object) -> bool:
-    """True for a real int pid above 1: pid 1, 0, negatives and non-ints never take a signal."""
+    """True for a real int pid above 1: pid 1, 0, negatives and non-ints never take a signal.
+
+    Returns:
+        True when ``pid`` is an int above 1.
+    """
     return type(pid) is int and pid > 1
 
 
@@ -138,7 +149,14 @@ def _refuse(child: subprocess.Popen[str], cancel: Cancellation | None) -> None:
 
 
 def _group_of(child: subprocess.Popen[str]) -> int:
-    """Return the group of ``child``; a zombie macOS hides from ``getpgid`` leads its own."""
+    """Return the group of ``child``; a zombie macOS hides from ``getpgid`` leads its own.
+
+    Returns:
+        The process group id of ``child``.
+
+    Raises:
+        ProcessLookupError: When the pid is gone and no zombie of this child holds it.
+    """
     try:
         return os.getpgid(child.pid)
     except ProcessLookupError:

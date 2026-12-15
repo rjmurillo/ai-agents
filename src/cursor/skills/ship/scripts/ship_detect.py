@@ -101,7 +101,11 @@ def _auth_failure(stderr: str) -> bool:
 
 
 def query_halt(reason: str, done: common.Completed) -> Halt:
-    """A Halt naming the cause: auth signals anywhere in stderr win over the last line."""
+    """A Halt naming the cause: auth signals anywhere in stderr win over the last line.
+
+    Returns:
+        A Halt: ``auth-failed`` when stderr holds an auth signal, else ``reason``.
+    """
     lines = [line for line in done.stderr.splitlines() if line.strip()]
     auth = [line for line in lines if _auth_failure(line)]
     detail = auth[-1:] or [common.cause_line(done.stderr, f"exit {done.returncode}")]
@@ -111,7 +115,11 @@ def query_halt(reason: str, done: common.Completed) -> Halt:
 
 
 def default_branch(root: Path) -> str:
-    """The origin default branch: origin/HEAD, else origin/main or origin/master, else main."""
+    """The origin default branch: origin/HEAD, else origin/main or origin/master, else main.
+
+    Returns:
+        The branch name, without the ``origin/`` prefix.
+    """
     done = common.git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], cwd=root)
     value = done.stdout.strip()
     if done.returncode == 0 and value.startswith("origin/"):
@@ -130,7 +138,11 @@ PROTECTED_BRANCHES = frozenset({"main", "master"})
 
 
 def protected_branches(base: str, origin_default: str) -> frozenset[str]:
-    """The branches no owner run may ship from: main, master, the base, the origin default."""
+    """The branches no owner run may ship from: main, master, the base, the origin default.
+
+    Returns:
+        The set of protected branch names.
+    """
     return PROTECTED_BRANCHES | {base, origin_default}
 
 
@@ -155,17 +167,23 @@ def _ado_user(root: Path) -> str | Halt:
 
 
 def _open_pr(root: Path, host: str, branch: str, base: str | None) -> pr_query_mod.PrQuery | Halt:
-    """The open PR's fields, or the Halt for a failed command or a reply that did not parse."""
+    """The open PR's fields, or the Halt for a failed command or a reply that did not parse.
+
+    Returns:
+        The PR fields, or a Halt.
+    """
     found = (
         pr_query_mod.github_pr(root)
         if host == "github"
         else pr_query_mod.ado_pr(root, branch, base)
     )
-    if isinstance(found, str):
-        return Halt("pr-query-failed", common.EXIT_EXTERNAL, found)
-    if isinstance(found, common.Completed):
-        return query_halt("pr-query-failed", found)
-    return found
+    match found:
+        case str():
+            return Halt("pr-query-failed", common.EXIT_EXTERNAL, found)
+        case common.Completed():
+            return query_halt("pr-query-failed", found)
+        case _:
+            return found
 
 
 def unsafe_checkout(root: Path) -> Halt | None:
@@ -177,6 +195,9 @@ def unsafe_checkout(root: Path) -> Halt | None:
     place of git (CWE-427). ``common.run`` resolves its own names on ``PATH``,
     so the check of this process's directory is defense in depth: it holds if a
     helper is ever run without ``cwd``. Elsewhere the check does not apply.
+
+    Returns:
+        A Halt naming the planted files, or None.
     """
     if not common.on_windows():
         return None
@@ -194,7 +215,11 @@ def unsafe_checkout(root: Path) -> Halt | None:
 
 
 def _checkout(cwd: Path | None) -> tuple[Path, str, str, str, str] | Halt:
-    """Return root, host, remote host, branch, and HEAD of the local checkout."""
+    """Return root, host, remote host, branch, and HEAD of the local checkout.
+
+    Returns:
+        The root, host, remote host, branch, and HEAD, or a Halt for an unusable checkout.
+    """
     root = common.repo_root(cwd)
     if root is None:
         return Halt("no-repo", common.EXIT_CONFIG, "not inside a git work tree")
@@ -213,7 +238,7 @@ def _checkout(cwd: Path | None) -> tuple[Path, str, str, str, str] | Halt:
         )
     branch_done = common.git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=root)
     branch = branch_done.stdout.strip()
-    if branch_done.returncode != 0 or branch in ("", "HEAD"):
+    if branch_done.returncode != 0 or branch in {"", "HEAD"}:
         return Halt("detached-head", common.EXIT_CONFIG, "HEAD is not on a branch")
     if not common.safe_ref(branch):
         return Halt("bad-arguments", common.EXIT_CONFIG, "branch name is not a plain ref")
@@ -222,7 +247,12 @@ def _checkout(cwd: Path | None) -> tuple[Path, str, str, str, str] | Halt:
 
 
 def _mode(root: Path, host: str, pr: int | None, author: str, host_name: str) -> str | Halt:
-    """Return owner or contributor. An open PR needs a positive identity match."""
+    """Return owner or contributor. An open PR needs a positive identity match.
+
+    Returns:
+        ``owner`` or ``contributor``, or a Halt for a PR with no known author or a failed user
+        query.
+    """
     if pr is None:
         return "owner"
     # A PR whose author the host did not return cannot prove the branch is yours.
@@ -242,6 +272,9 @@ def _pr_base(pr: int, pr_target: str, base: str | None) -> str | Halt:
     The host named the target, so it need only be a branch git accepts, such as
     ``release/2026+hotfix``. It reaches git as one argv element or a
     ``refs/remotes/<remote>/<target>`` path, never as an option or a shell word.
+
+    Returns:
+        The base branch, or a Halt for a missing target or a ``--base`` mismatch.
     """
     if not pr_target or not pr_query_mod.valid_branch(pr_target):
         return Halt("pr-query-failed", common.EXIT_EXTERNAL, f"PR {pr} has no target branch")
@@ -259,6 +292,9 @@ def base_arg_error(base: str | None, *, strict: bool = False) -> str | None:
     sends the name to the host and, on Windows, through cmd.exe. Without ``strict`` the
     first stage admits any valid branch (``valid_branch``) too, since an open PR may target
     one such as ``release/2026+hotfix``; ``detect`` then holds it to that PR's own target.
+
+    Returns:
+        The refusal message, or None when ``base`` may go on.
     """
     if base is None:
         return None
@@ -267,14 +303,37 @@ def base_arg_error(base: str | None, *, strict: bool = False) -> str | None:
     return "--base is not a plain ref"
 
 
+def _target_branch(
+    pr: int | None, pr_target: str, base: str | None, origin_default: str
+) -> str | Halt:
+    """Pick the branch the diff is against.
+
+    Returns:
+        The target of open PR ``pr``; else ``base``, or ``origin_default`` when ``base`` is not
+        given. A Halt when the open PR names no usable target, ``--base`` differs from it, or
+        ``--base`` is not a plain ref for a new PR.
+    """
+    if pr is not None:
+        # An open PR fixes the base: its diff is against its own target branch.
+        return _pr_base(pr, pr_target, base)
+    # A new PR sends --base to the host and, on Windows, through cmd.exe: the strict rule.
+    error = base_arg_error(base, strict=True)
+    if error is not None:
+        return Halt("bad-arguments", common.EXIT_CONFIG, error)
+    return base or origin_default
+
+
 def detect(cwd: Path | None = None, base: str | None = None) -> Context | Halt:
-    """Return the ship context, or the Halt that stops the run."""
+    """Return the ship context, or the Halt that stops the run.
+
+    Returns:
+        The ``Context``, or the Halt that stops the run.
+    """
     checkout = _checkout(cwd)
     if isinstance(checkout, Halt):
         return checkout
     root, host, host_name, branch, head = checkout
     origin_default = default_branch(root)
-    target = base or origin_default
     pr_query = _open_pr(root, host, branch, base)
     if isinstance(pr_query, Halt):
         return pr_query
@@ -282,19 +341,12 @@ def detect(cwd: Path | None = None, base: str | None = None) -> Context | Halt:
     mode = _mode(root, host, pr, author, host_name)
     if isinstance(mode, Halt):
         return mode
-    if pr is not None:
-        # An open PR fixes the base: its diff is against its own target branch.
-        pr_base = _pr_base(pr, pr_target, base)
-        if isinstance(pr_base, Halt):
-            return pr_base
-        target = pr_base
-    elif (error := base_arg_error(base, strict=True)) is not None:
-        # A new PR sends --base to the host and, on Windows, through cmd.exe: the strict rule.
-        return Halt("bad-arguments", common.EXIT_CONFIG, error)
+    target = _target_branch(pr, pr_target, base, origin_default)
+    if isinstance(target, Halt):
+        return target
     # The same set publish refuses, so the refusal comes in phase 1.
     if mode == "owner" and pr is None and branch in protected_branches(target, origin_default):
         return Halt("on-base-branch", common.EXIT_LOGIC, f"on {branch}; create a feature branch")
-    base_remote, base_shown = repo_mod.base_remote(root, pr, pr_url)
     return Context(
         root,
         host,
@@ -307,8 +359,7 @@ def detect(cwd: Path | None = None, base: str | None = None) -> Context | Halt:
         author,
         mode,
         pr_draft,
-        base_remote,
-        base_shown,
+        *repo_mod.base_remote(root, pr, pr_url),
     )
 
 
@@ -324,7 +375,7 @@ def add_context_lines(result: common.Result, ctx: Context, *, pr_key: str = "PR"
     if ctx.pr_author:
         result.add("PR_AUTHOR", ctx.pr_author)
     if ctx.pr is not None:
-        result.add("PR_DRAFT", "unknown" if ctx.pr_draft is None else str(ctx.pr_draft).lower())
+        result.add("PR_DRAFT", str(ctx.pr_draft).lower() if ctx.pr_draft is not None else "unknown")
     result.add("MODE", ctx.mode)
 
 
@@ -353,11 +404,9 @@ def run(argv: list[str]) -> tuple[common.Result, str, Path | None]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    result, fmt, root = run(sys.argv[1:] if argv is None else argv)
+    result, fmt, root = run(argv if argv is not None else sys.argv[1:])
     return common.emit(result, fmt, root)
 
 
-if (
-    __name__ == "__main__"
-):  # pragma: no cover - runs only in a fresh interpreter; see test_ship_edges.py::test_script_runs_under_isolated_mode
+if __name__ == "__main__":
     raise SystemExit(main())

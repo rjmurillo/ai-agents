@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -496,3 +497,52 @@ def test_bad_arguments_stop_exit_2(github, fakes, scripts, capsys, argv):
     code, lines = _preflight(scripts, capsys, *argv)
     assert code == 2
     assert lines[-1].startswith("STOP: bad-arguments")
+
+
+@pytest.mark.parametrize(
+    ("draft", "pr", "pr_draft", "exempt"),
+    [
+        (False, None, None, False),
+        (False, 7, True, False),
+        (True, None, None, True),
+        (True, None, False, True),
+        (True, 7, True, True),
+        (True, 7, False, False),
+        (True, 7, None, False),
+    ],
+)
+def test_draft_exemption_needs_a_new_or_host_reported_draft(scripts, draft, pr, pr_draft, exempt):
+    ctx = SimpleNamespace(pr=pr, pr_draft=pr_draft)
+    verify(
+        scripts[2].draft_exempt(ctx, draft=draft) is exempt, "draft_exempt must return a plain bool"
+    )
+
+
+@pytest.mark.parametrize(
+    ("argv", "problem"),
+    [
+        (["--check=tree", "--base=-x", "--pr=0"], "--base is not a plain ref"),
+        (["--check=tree", "--pr=0", "--wait-seconds=999"], "--pr must be a positive integer"),
+        (
+            ["--check=tree", f"--deadline={2**40}", "--wait-seconds=999"],
+            "--deadline must be the PIPELINE_DEADLINE value a PENDING run printed",
+        ),
+        (
+            ["--check=tree", "--wait-seconds=999", "--require-axis=BAD"],
+            "--wait-seconds must be 0 to 540",
+        ),
+        (
+            ["--check=tree", "--check=tree", "--require-axis=BAD"],
+            "--require-axis must be a lowercase axis name",
+        ),
+        (
+            ["--check=tree", "--require-axis=security", "--require-axis=BAD"],
+            "--require-axis must be a lowercase axis name",
+        ),
+        (["--check=tree", "--check=reviewed", "--check=tree"], "--check repeats a check"),
+    ],
+)
+def test_bad_arguments_name_the_first_failing_rule(scripts, capsys, argv, problem):
+    code, lines = _preflight(scripts, capsys, *argv)
+    verify_equal(code, 2)
+    verify_equal(lines[-1], f"STOP: bad-arguments {problem}")

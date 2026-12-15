@@ -22,7 +22,10 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 BATCH_SUFFIXES = (".cmd", ".bat")
 # The programs the ship scripts spawn by bare name.
@@ -32,12 +35,20 @@ _BATCH_UNSAFE = re.compile(r'[%!"\r\n]|\\\Z')
 
 
 def on_windows() -> bool:
-    """Return whether this host is Windows; one seam for the callers and tests."""
+    """Return whether this host is Windows; one seam for the callers and tests.
+
+    Returns:
+        True when ``os.name`` is ``nt``.
+    """
     return os.name == "nt"
 
 
 def cmd_rewrites(arg: str) -> bool:
-    """Return whether cmd.exe could rewrite ``arg`` inside double quotes."""
+    """Return whether cmd.exe could rewrite ``arg`` inside double quotes.
+
+    Returns:
+        True when ``arg`` holds a character that cmd.exe could rewrite.
+    """
     return _BATCH_UNSAFE.search(arg) is not None
 
 
@@ -46,7 +57,11 @@ def _pathext_suffixes() -> list[str]:
 
 
 def _planted_suffixes() -> list[str]:
-    """PATHEXT plus ``.EXE``: CreateProcess appends ``.exe`` to a bare name whatever PATHEXT says."""
+    """PATHEXT plus ``.EXE``: CreateProcess appends ``.exe`` to a bare name whatever PATHEXT says.
+
+    Returns:
+        The suffix list, with ``.EXE`` added when PATHEXT lacks it.
+    """
     suffixes = _pathext_suffixes()
     if not any(suffix.lower() == ".exe" for suffix in suffixes):
         suffixes.append(".EXE")
@@ -59,6 +74,9 @@ def planted_programs(root: Path) -> list[str]:
     Each entry is ``<name><suffix>``, such as ``git.EXE``, for a name in
     ``SPAWNED_PROGRAMS``. The suffixes are PATHEXT plus ``.EXE``. An empty
     list means the root holds none.
+
+    Returns:
+        The planted file names, in spawned-program order.
     """
     return [
         name + suffix
@@ -73,6 +91,9 @@ def find_program(name: str) -> str | None:
 
     The suffixes are PATHEXT, then ``.EXE``: CreateProcess appends ``.exe``
     whatever PATHEXT says, so an installed ``git.exe`` is found either way.
+
+    Returns:
+        The path of the first match, or None when no PATH entry holds one.
     """
     suffixes = _planted_suffixes()
     for entry in os.environ.get("PATH", "").split(os.pathsep):
@@ -91,6 +112,13 @@ def command(argv: list[str]) -> list[str] | str | None:
     Off Windows, and for a name with a directory part, ``argv`` is unchanged.
     An unfound name raises FileNotFoundError, which ``run`` reports as 127: a
     bare name left to CreateProcess would search the current directory first.
+
+    Returns:
+        ``argv`` as is, the list with the program resolved, a quoted line for a batch file, or None
+        when cmd.exe would rewrite an argument.
+
+    Raises:
+        FileNotFoundError: When a bare program name is not on ``PATH`` on Windows.
     """
     if not on_windows() or os.path.dirname(argv[0]):
         return argv

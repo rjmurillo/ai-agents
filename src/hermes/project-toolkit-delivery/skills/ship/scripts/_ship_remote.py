@@ -7,6 +7,7 @@ re-exports ``remote_host`` and ``classify_host``; ``clean`` calls ``strip_userin
 from __future__ import annotations
 
 import re
+import string
 
 # ADR-127 decision 3 item 4: a remote URL must match an allowed scheme list.
 # git also accepts transports such as ext::, file://, and git://; none of
@@ -29,6 +30,9 @@ def remote_host(url: str) -> str | None:
     Allowed forms: ``https://`` and ``ssh://`` URLs, and the scp-like
     ``[user@]host:path`` form. A local path, another scheme, and a transport
     such as ``ext::`` all return None.
+
+    Returns:
+        The lowercase host, or None when the URL is not allowed.
     """
     url = url.strip()
     if "://" in url:
@@ -39,9 +43,7 @@ def remote_host(url: str) -> str | None:
     if url.startswith(("/", ".", "~")):
         return None
     match = _SCP_HOST_RE.match(url)
-    if match is None:
-        return None
-    return _plain_host(match.group(1).lower())
+    return _plain_host(match.group(1).lower()) if match else None
 
 
 def _plain_host(host: str) -> str | None:
@@ -50,14 +52,19 @@ def _plain_host(host: str) -> str | None:
     A host is at least two characters, starts with a letter or digit, and
     holds only letters, digits, dots, and dashes. That refuses a Windows
     drive path (C:\\repo), an ssh option (-oX=y:z), and a bracket literal.
+
+    Returns:
+        ``host`` when it is a plain DNS-style name, else None.
     """
-    if _PLAIN_HOST_RE.fullmatch(host) is None:
-        return None
-    return host
+    return host if _PLAIN_HOST_RE.fullmatch(host) else None
 
 
 def classify_host(host: str) -> str:
-    """Map a parsed host to ``ado`` or ``github``. Matches the host, not a substring."""
+    """Map a parsed host to ``ado`` or ``github``. Matches the host, not a substring.
+
+    Returns:
+        ``ado`` or ``github``.
+    """
     if host in _ADO_HOSTS or host.endswith(".visualstudio.com"):
         return "ado"
     return "github"
@@ -65,7 +72,7 @@ def classify_host(host: str) -> str:
 
 # A token ends only at ASCII whitespace. Unicode spaces and control
 # characters stay inside it, so a password holding one is still cut.
-_ASCII_SPACE = frozenset(" \t\n\r\v\f")
+_ASCII_SPACE = frozenset(string.whitespace)
 
 
 def strip_userinfo(text: str) -> str:
@@ -75,6 +82,9 @@ def strip_userinfo(text: str) -> str:
     last ``@`` removes a password that itself holds ``@`` or ``/``, at any
     length. A path segment holding ``@`` is over-redacted; that is the safe
     side. One pass over the text, so a long value stays linear.
+
+    Returns:
+        ``text`` with the userinfo of every URL removed.
     """
     out: list[str] = []
     start = 0
@@ -88,6 +98,5 @@ def strip_userinfo(text: str) -> str:
         while token_end < len(text) and text[token_end] not in _ASCII_SPACE:
             token_end += 1
         token = text[token_start:token_end]
-        out.append(text[start:token_start])
-        out.append(token[token.rfind("@") + 1 :])
+        out.extend([text[start:token_start], token[token.rfind("@") + 1 :]])
         start = token_end
