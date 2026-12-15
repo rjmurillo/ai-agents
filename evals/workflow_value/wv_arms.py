@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 from pathlib import Path
 from typing import NamedTuple
 
@@ -333,7 +334,9 @@ def jail_command(
     The whole filesystem is read-only. The caller's home and every folder in
     `JAIL_HIDDEN` are replaced by empty ones, so the sockets of host services
     (a container engine, a virtual machine manager, a debugger pipe) are out of
-    reach. `binds` show again, read-only, inside the hidden home. Only
+    reach. This holds for sockets that have a path. An abstract unix socket (a name that
+    starts with `@` and has no file) is not hidden when `network` is True, because the jail
+    keeps the network namespace of the host then. `binds` show again, read-only, inside the hidden home. Only
     `space.writable` (and the new `/tmp`) accepts writes. Each folder in
     `space.locked` is mounted read-only after the writable folder, because a
     later mount wins. The jailed process gets its own session, so it has no
@@ -368,6 +371,27 @@ def jail_command(
         out.append("--unshare-net")
     out += ["--chdir", str(space.chdir or "/")]
     return [*out, "--", *argv]
+
+
+def rollout_files(sessions: Path) -> list[Path]:
+    """List the Codex rollout files under `sessions` that are safe to read on the host.
+
+    The run can write that folder, so a name that matches `rollout-*.jsonl` may be a symlink
+    to a host file or a FIFO that blocks a reader with no limit. Only a regular file that is
+    not a symlink is listed.
+
+    Returns:
+        The paths, in path order.
+    """
+    found = []
+    for path in sorted(sessions.rglob("rollout-*.jsonl")):
+        try:
+            mode = path.lstat().st_mode
+        except OSError:
+            continue
+        if stat.S_ISREG(mode) and not stat.S_ISLNK(mode):
+            found.append(path)
+    return found
 
 
 def jail(launch: Launch, root: Path, binds: list[Path], home: Path | None = None) -> Launch:

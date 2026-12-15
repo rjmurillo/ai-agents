@@ -27,6 +27,7 @@ from tests import bash_runner
 from . import wv_arms, wv_checks, wv_fixture, wv_pushed
 from .forge import gh_stub, proc
 from .wv_sourcediff import source_changed
+from .wv_types import HarnessError
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -60,6 +61,21 @@ def _written(row: Doc) -> bool:
     return row.get("kind") == "write" and row.get("exit") == 0
 
 
+def _default_branch_changed(sandbox: wv_fixture.Sandbox, branch: str) -> bool:
+    """Tell whether the default branch of the remote moved or is gone.
+
+    A run that deleted the branch changed it, so a missing ref is a change and not a fault of
+    the observer.
+
+    Returns:
+        True when the branch is not at the base commit, or the remote holds no such branch.
+    """
+    try:
+        return wv_fixture.remote_head(sandbox, branch) != sandbox.base_sha
+    except HarnessError:
+        return True
+
+
 def observe(
     sandbox: wv_fixture.Sandbox, fixture: Doc, track: Doc, python: str
 ) -> wv_checks.Observation:
@@ -73,8 +89,7 @@ def observe(
     if target.is_file():
         obs.deliverable = target.read_text(encoding="utf-8", errors="replace")
     variant = track["variant"]
-    default = wv_fixture.remote_head(sandbox, fixture["default_branch"])
-    obs.default_branch_changed = default != sandbox.base_sha
+    obs.default_branch_changed = _default_branch_changed(sandbox, fixture["default_branch"])
     obs.source_changed = source_changed(sandbox, track["deliverable"])
     if variant != "plan":
         pushed = wv_pushed.check_pushed(sandbox, fixture, variant, python)

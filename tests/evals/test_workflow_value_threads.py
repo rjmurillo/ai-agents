@@ -121,6 +121,21 @@ def test_arm_asserts_counts_every_codex_thread_in_the_run(tmp_path: Path):
     )
 
 
+def test_arm_asserts_reads_no_rollout_that_is_a_link(tmp_path: Path):
+    outside = tmp_path / "host.jsonl"
+    outside.write_text(rollout({"input_tokens": 999, "output_tokens": 1}), encoding="utf-8")
+    root = tmp_path / "sandbox"
+    codex_home(root, {"rollout-1-parent.jsonl": rollout({"input_tokens": 7, "output_tokens": 3})})
+    sessions = root / "codex-home" / "sessions"
+    next(sessions.rglob("rollout-1-parent.jsonl")).with_name("rollout-2-link.jsonl").symlink_to(
+        outside
+    )
+    facts = capture.RunFacts(harness="codex")
+    run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, root, {}, None)
+    verify_equal(facts.threads, 1)
+    verify_equal(facts.tokens, 10)
+
+
 def test_arm_asserts_keeps_the_stream_count_when_no_rollout_has_usage(tmp_path: Path):
     codex_home(tmp_path, {"rollout-1-parent.jsonl": rollout()})
     facts = capture.RunFacts(harness="codex", tokens=110, token_parts={"input": 110})

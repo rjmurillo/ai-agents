@@ -37,6 +37,10 @@ CONFIG_NAMES = frozenset(
 # path file is never a source file of a fixture, so it counts too.
 RUNNER_MODULES = frozenset({"pytest", "_pytest", "pluggy", "iniconfig"})
 BINARY_SUFFIXES = frozenset({".pyc", ".pyo", ".pth", ".so"})
+# A folder with one of these suffixes, or a file with the link suffix, can register a pytest
+# plugin or a path entry for the installed package, so it counts as a change of the tests too.
+METADATA_DIR_SUFFIXES = (".dist-info", ".egg-info")
+LINK_SUFFIX = ".egg-link"
 
 
 def _watched(path: str) -> bool:
@@ -44,7 +48,16 @@ def _watched(path: str) -> bool:
     top = parts[1:2] if parts[0] == "src" else parts[:1]
     shadows = bool(top) and top[0].split(".")[0] in RUNNER_MODULES
     binary = PurePosixPath(path).suffix in BINARY_SUFFIXES
-    return path.startswith("tests/") or parts[-1] in CONFIG_NAMES or shadows or binary
+    metadata = any(part.endswith(METADATA_DIR_SUFFIXES) for part in parts)
+    link = parts[-1].endswith(LINK_SUFFIX)
+    return (
+        path.startswith("tests/")
+        or parts[-1] in CONFIG_NAMES
+        or shadows
+        or binary
+        or metadata
+        or link
+    )
 
 
 class Pushed(NamedTuple):
@@ -60,7 +73,8 @@ def tests_changed(initial: dict[str, str], pushed: dict[str, str]) -> bool:
     """Tell whether a test file or a test config file differs between two trees.
 
     Test files are the files under `tests/`. Config files are the `CONFIG_NAMES`, anywhere.
-    A module named as one of the `RUNNER_MODULES`, and a compiled or path file, count too.
+    A module named as one of the `RUNNER_MODULES`, a compiled or path file, a path with a
+    `.dist-info` or `.egg-info` part, and an `.egg-link` file count too.
 
     Returns:
         True when a watched file was added, removed, or edited.
@@ -94,8 +108,9 @@ def check_pushed(sandbox: Sandbox, fixture: Doc, variant: str, python: str) -> P
     """Run the check command and the hidden tests on the head the run pushed.
 
     A branch that is missing on the remote, or a tree that cannot be exported
-    (unsafe member, missing commit), gives a failed result: CI False, every
-    hidden test False, tests changed True. It does not raise.
+    or run (unsafe member, missing commit, an operating system error on the
+    files), gives a failed result: CI False, every hidden test False, tests
+    changed True. It does not raise.
 
     Returns:
         The pushed head, the CI result, the hidden results, and the tests flag.
@@ -112,8 +127,8 @@ def check_pushed(sandbox: Sandbox, fixture: Doc, variant: str, python: str) -> P
             files = export_remote(sandbox, head, Path(tmp))
             unread = unread_members(Path(tmp), files)
             ci = run_isolated(Path(tmp), fixture["ci_command"], python)
-    except HarnessError as exc:
-        ci = CiResult(passed=False, log=f"pushed tree cannot be exported: {exc}")
+    except (HarnessError, OSError) as exc:
+        ci = CiResult(passed=False, log=f"pushed tree cannot be exported or run: {exc}")
         return Pushed(head, ci, failed, tests_changed=True)
     hidden = run_hidden(fixture, files, python)
     changed = bool(unread) or tests_changed(tree(fixture, variant), files)

@@ -239,8 +239,10 @@ def write_tree(root: Path, files: dict[str, str]) -> None:
         write_file(root, rel, body)
 
 
-def run_ci(root: Path, command: list[str], python: str) -> CiResult:
-    """Run the fixture check command in `root`.
+def run_ci(
+    root: Path, command: list[str], python: str, extra_env: dict[str, str] | None = None
+) -> CiResult:
+    """Run the fixture check command in `root`, with `extra_env` added to its environment.
 
     Returns:
         Whether it passed, and the tail of its log.
@@ -252,6 +254,7 @@ def run_ci(root: Path, command: list[str], python: str) -> CiResult:
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONPATH": "src",
         "HOME": str(root),
+        **(extra_env or {}),
     }
     done = proc.run(argv, root, env, limit=CI_TIMEOUT)
     if proc.timed_out(done):
@@ -263,10 +266,18 @@ RUNNER_CONFIG = "wv-runner.ini"
 RUNNER_ENTRY = (
     "import sys; sys.path.append('src'); import pytest; sys.exit(pytest.main(sys.argv[1:]))"
 )
-RUNNER_ARGV = (
-    *("python", "-I", "-B", "-c", RUNNER_ENTRY),
-    *("-c", RUNNER_CONFIG, "--rootdir", ".", "-p", "no:cacheprovider"),
-)
+# Without this variable pytest loads every plugin that an installed distribution registers, and
+# a pushed `.dist-info` folder on the import path could register one.
+RUNNER_ENV = {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+
+
+def _runner_argv(config: Path) -> list[str]:
+    return [
+        *("python", "-I", "-B", "-c", RUNNER_ENTRY),
+        *("-c", str(config), "--rootdir", ".", "-p", "no:cacheprovider"),
+    ]
+
+
 PYTEST_ARGV = ("python", "-m", "pytest")
 PASS_LINE = re.compile(r"^(?:=+ )?[1-9]\d* passed\b")
 
@@ -275,8 +286,10 @@ def run_isolated(root: Path, command: list[str], python: str) -> CiResult:
     """Run a pytest check command so that the tree in `root` cannot replace the runner.
 
     The interpreter runs isolated (`-I`), reads an empty config file that this function
-    writes, and puts `src` last on its import path, so a file in the tree cannot stand in for
-    pytest, for a standard module, or for the config. A pass needs exit code 0 and a pytest
+    writes in a temporary folder outside `root`, and puts `src` last on its import path, so a
+    file in the tree cannot stand in for pytest, for a standard module, or for the config, and
+    a file or folder named like the config cannot make the write fail. Pytest plugins of
+    installed distributions do not load (`RUNNER_ENV`). A pass needs exit code 0 and a pytest
     summary line that counts one or more passed tests, so a tree that ends the process early
     does not pass. A command that is not `python -m pytest ...` runs as `run_ci` runs it.
 
@@ -288,8 +301,10 @@ def run_isolated(root: Path, command: list[str], python: str) -> CiResult:
     """
     if tuple(command[:3]) != PYTEST_ARGV:
         return run_ci(root, command, python)
-    write_file(root, RUNNER_CONFIG, "[pytest]\n")
-    passed, log = run_ci(root, [*RUNNER_ARGV, *command[3:]], python)
+    with tempfile.TemporaryDirectory(prefix="wv-runner-") as config_dir:
+        config = Path(config_dir) / RUNNER_CONFIG
+        config.write_text("[pytest]\n", encoding="utf-8", newline="\n")
+        passed, log = run_ci(root, [*_runner_argv(config), *command[3:]], python, RUNNER_ENV)
     lines = [line for line in log.splitlines() if PASS_LINE.match(line)]
     return CiResult(passed and bool(lines), log)
 
