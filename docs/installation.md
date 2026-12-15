@@ -253,9 +253,10 @@ request. At `9855c58d7d` (2026-12-15, Claude Code 2.1.346,
 tokens to each request. The lean profile is a local copy of the plugin in
 which every skill sets `disable-model-invocation: true`. Claude Code then
 leaves the skills out of the model's listing. The same measure gave 2,437
-added tokens per request. So about 3,952 of the 6,389 tokens come from the 65
-skill entries. The other 2,437 come from the rest of the plugin, which
-includes its 20 agent entries; no run measured the agent entries alone.
+added tokens per request. So the skill entries add about 3,952 of the 6,389
+tokens, and the rest of the plugin, which includes the agent entries, adds
+the other 2,437. No run measured the agent entries alone.
+At `9855c58d7d` (2026-12-15) the plugin holds 65 skills and 20 agents.
 
 The build script is in this repository and is not part of the installed
 plugin. Run these commands from the root of a clone of this repository, with
