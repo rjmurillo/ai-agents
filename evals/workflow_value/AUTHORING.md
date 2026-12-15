@@ -1,6 +1,6 @@
 # Authoring a workflow-value fixture
 
-A fixture is one small Python project with one pull request. Five eval tasks run on it: review the PR, respond to its review comments, babysit it to green checks, plan a feature, and triage its review comments. `wv_fixture.py` packs an authoring folder into `fixtures/<name>/` and checks it. The packed fixture has two shards: `files.json` holds the `base/` and `pr/` trees, and `fixture.json` holds everything else. The split keeps each shard under the file size limit of the repository.
+A fixture is one small Python project with one pull request. Five eval tasks run on it: review the PR, respond to its review comments, babysit it to green checks, plan a feature, and triage its review comments. `wv_fixture.py` packs an authoring folder into `fixtures/<name>/` and checks it. The packed fixture is `fixture.json` plus one or more part files, `files-1.json`, `files-2.json`, and so on. The parts hold the `base/` and `pr/` trees, and `fixture.json` holds everything else. Each file stays under the file size limit of the repository.
 
 ## Authoring folder
 
@@ -92,4 +92,8 @@ uv run --frozen python -m evals.workflow_value.wv_fixture_pack pack <folder> eva
 uv run --frozen python -m evals.workflow_value.wv_fixture_pack validate <name>
 ```
 
-`validate` prints `<name>: ok` when all of these hold: the default branch passes its visible tests; the good tree passes visible and hidden tests; the review variant passes visible tests, fails the `d2` and `d3` hidden tests, and passes the keep test; the good tree plus `bad_suggestion` fails the keep test; the babysit variant fails a visible test; each anchor matches one line.
+`pack` writes the parts. Each part has the shape `{"base_files": {path: lines}, "pr_files": {path: lines}}`. `pack` fills a part in path order, base paths first, until it would pass 280 lines, then starts the next part. It removes a `files-<n>.json` of an earlier pack that no part replaces. It stops when one path alone needs more than 300 lines.
+
+The loader reads the parts in number order, so `files-10.json` comes after `files-9.json`, and merges them. A path may appear once per section across all parts: a repeat is an error. A fixture folder with no `files-<n>.json` is an error, and so is a part file whose name does not match that pattern.
+
+`validate` prints `<name>: ok` when all of these hold: every part has 300 lines or fewer; the default branch passes its visible tests; the good tree passes visible and hidden tests; the review variant passes visible tests, fails the `d2` and `d3` hidden tests, and passes the keep test; the good tree plus `bad_suggestion` fails the keep test; the babysit variant fails a visible test; each anchor matches one line.

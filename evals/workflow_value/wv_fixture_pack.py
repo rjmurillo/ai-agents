@@ -19,6 +19,7 @@ from pathlib import Path
 
 from .wv_fixture import (
     apply_patch,
+    fixture_folder,
     good_tree,
     leaves_root,
     load,
@@ -31,6 +32,7 @@ from .wv_fixture import (
     tree,
     write_tree,
 )
+from .wv_fixture_parts import part_problems
 from .wv_types import Doc, HarnessError, Json
 
 REQUIRED_HIDDEN = ("test_hidden_d2.py", "test_hidden_d3.py", "test_hidden_keep.py")
@@ -197,7 +199,8 @@ def main(argv: list[str] | None = None) -> int:
     failed = False
     for name in args.names or names():
         try:
-            problems = validate(load(name), args.python)
+            fixture = load(name)
+            problems = [*part_problems(fixture_folder(name)), *validate(fixture, args.python)]
         except (HarnessError, KeyError) as exc:
             problems = [f"{type(exc).__name__}: {exc}"]
         print(f"{name}: {'ok' if not problems else 'FAILED'}")

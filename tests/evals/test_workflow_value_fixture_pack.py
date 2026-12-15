@@ -8,7 +8,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -18,6 +18,9 @@ from evals.workflow_value import wv_fixture_run as fxr
 from tests.evals.workflow_value_fixture_support import MINI, _mini
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 HAS_PYTEST = importlib.util.find_spec("pytest") is not None
 

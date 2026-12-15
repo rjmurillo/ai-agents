@@ -1,6 +1,7 @@
 """Load, validate, and materialize one workflow-value fixture.
 
-A fixture is one folder under `fixtures/`, in two JSON shards. It holds a small Python project,
+A fixture is one folder under `fixtures/`: `fixture.json` and the part files
+`files-<n>.json` (see `wv_fixture_parts`). It holds a small Python project,
 one pull request against it, seeded defects, review comments, hidden tests, and
 the answer keys the scorer needs. File contents are lists of lines, so a diff of
 the JSON stays readable.
@@ -35,6 +36,7 @@ from tests import bash_runner
 
 from .forge import archive as archive_tool
 from .forge import proc
+from .wv_fixture_parts import TREE_FIELDS, load_parts, read_object, write_parts
 from .wv_fixture_run import RUNNER_CONFIG, CiResult, run_ci, run_hidden, run_isolated
 from .wv_fixture_tree import (
     apply_patch,
@@ -67,8 +69,7 @@ __all__ = (
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
-SHARDS = ("fixture.json", "files.json")
-TREE_FIELDS = ("base_files", "pr_files")
+FIXTURE_SHARD = "fixture.json"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "Dana Dev",
     "GIT_AUTHOR_EMAIL": "dana@example.invalid",
@@ -98,43 +99,47 @@ class Sandbox(NamedTuple):
     base_sha: str
 
 
+def fixture_folder(name: str) -> Path:
+    """Return the folder of the fixture named `name`.
+
+    Returns:
+        The path `fixtures/<name>`.
+    """
+    return FIXTURES / name
+
+
 def load(name: str) -> Doc:
-    """Return the fixture named `name`, merged from the shards of `fixtures/<name>/`.
+    """Return the fixture named `name`, merged from `fixtures/<name>/`.
+
+    The folder holds `fixture.json` and the part files `files-<n>.json`.
 
     Returns:
         The merged fixture.
 
     Raises:
-        HarnessError: When a shard is missing, is not an object, or repeats a field.
+        HarnessError: When a file is missing or bad, a part repeats a path of its section,
+            or a field is in two files.
     """
-    data: Doc = {}
-    for shard in SHARDS:
-        path = FIXTURES / name / shard
-        try:
-            part = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            msg = f"{path}: {exc}"
-            raise HarnessError(msg) from exc
-        if not isinstance(part, dict):
-            msg = f"{path}: top level is not an object"
-            raise HarnessError(msg)
-        clash = sorted(data.keys() & part.keys())
-        if clash:
-            msg = f"{path}: fields {clash} are in two shards"
-            raise HarnessError(msg)
-        data.update(part)
+    folder = fixture_folder(name)
+    data = read_object(folder / FIXTURE_SHARD)
+    trees = load_parts(folder)
+    clash = sorted(data.keys() & trees.keys())
+    if clash:
+        msg = f"{folder}: fields {clash} are in two shards"
+        raise HarnessError(msg)
+    data.update(trees)
     return data
 
 
 def save(fixture: Doc, folder: Path) -> None:
-    """Write a fixture as its shards. The file trees go to `files.json`."""
+    """Write a fixture as `fixture.json` and its part files. The file trees go to the parts."""
     folder.mkdir(parents=True, exist_ok=True)
     trees = {k: v for k, v in fixture.items() if k in TREE_FIELDS}
     rest = {k: v for k, v in fixture.items() if k not in TREE_FIELDS}
-    for shard, part in zip(SHARDS, (rest, trees), strict=True):
-        (folder / shard).write_text(
-            json.dumps(part, indent=1) + "\n", encoding="utf-8", newline="\n"
-        )
+    (folder / FIXTURE_SHARD).write_text(
+        json.dumps(rest, indent=1) + "\n", encoding="utf-8", newline="\n"
+    )
+    write_parts(trees, folder)
 
 
 def names() -> list[str]:
@@ -143,7 +148,7 @@ def names() -> list[str]:
     Returns:
         The names of the fixture folders.
     """
-    return sorted(p.parent.name for p in FIXTURES.glob(f"*/{SHARDS[0]}"))
+    return sorted(p.parent.name for p in FIXTURES.glob(f"*/{FIXTURE_SHARD}"))
 
 
 def _git(cwd: Path, *args: str) -> str:
