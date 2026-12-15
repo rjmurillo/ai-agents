@@ -1,7 +1,7 @@
 ---
 id: ADR-064
 status: accepted
-date: 2026-06-01
+date: 2026-12-15
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -18,6 +18,8 @@ Accepted. Implemented on 2026-09-08 by issue #5632.
 ## Date
 
 2026-06-01
+
+Amended 2026-12-15: see Amendment 2026-12-15 below.
 
 ## Context
 
@@ -319,6 +321,179 @@ Four deviations, each verified against the tree rather than the plan:
    judgment, which is the routing the skill surface exists for. A later change
    may revisit this per skill; it does not need to reopen this ADR.
 
+## Amendment 2026-12-15: the full plugin stays the default install
+
+Item 5 above allows a later revisit of model invocation. Workstream W4 of the
+v0.7.0 gap closure plan did that revisit for the packaging of the whole plugin.
+This amendment records the outcome. Evidence: `evals/reports/packaging-options-2026-12-15/report.md`.
+
+### Decision source
+
+The owner chose option A, "Monolith stays default", in decision D5 on
+2026-12-15. The answer came through the orchestrator's decision dialog, and an
+agent recorded it in this record. The owner saw three options: keep the full
+plugin, make a lean variant the default, or split the plugin into a core
+plugin plus opt-in packs. The W4 sub-agent recommended a hybrid with 26 listed
+skills; the owner did not take it.
+
+The reason on record is the text of option A as the orchestrator relayed it:
+no behavior change; chaining is proven; the lean chaining breakage is resolved
+by retiring `disable-model-invocation` as a default path; the lean profile
+stays opt-in with its limit documented; the hybrid is revisited after W2 run 2
+plus a prose-route probe; the overhead per request stays for v0.7.0. The
+relayed answer holds no other reason.
+
+### Context
+
+- Claude Code lists each model-invocable skill to the model on every request.
+  The `project-toolkit` plugin added 6,389 prompt tokens to a request at `9855c58d7d` (2026-12-15), on Claude Code 2.1.346 with `claude-sonnet-5-5`.
+  That is about 38 percent on top of the 16,979 tokens of a request with no plugin at `9855c58d7d` (2026-12-15).
+- The opt-in lean profile (`scripts/build_lean_plugin.py`) sets
+  `disable-model-invocation: true` on every skill. It added 2,437 prompt tokens to a request at `9855c58d7d` (2026-12-15), same host and model.
+- With that key set, Claude Code 2.1.346 refuses a `Skill` tool call for the
+  skill, and the refusal text tells the model not to do the work another way.
+  Measured on 2026-12-15: 1 of 1 direct call refused, and 6 of 6 calls refused in one `test` run on the lean profile.
+  W2 run 1 (to be replicated) reports 14 of 15 chained calls refused on its lean arm; the one accepted call was `review`, started from `build`.
+- Call steps of the form `Skill(skill="...")` are in 9 files under `src/claude` at `9855c58d7d` (2026-12-15), and they name 25 skills.
+  2 of the 25 do not ship (`ai-agents-portability-campaign`, `ai-agents-generation-and-release`), at `9855c58d7d` (2026-12-15).
+- The workflow value run (W2, PR 8146, run 1 at `ab3489087f`, to be
+  replicated) put the toolkit arm at 1.289 to 1.322 times the tokens of the
+  base arm for each accepted outcome on Claude Code, and the lean arm at 1.064
+  to 1.101 times. Its band for a tie is 0.6 to 1.667, so each reading is a
+  tie. That report is on the PR 8146 branch
+  (`evals/reports/workflow-value-paired-2026-12-15/report.md`), not on `main`.
+- Scope of the measures: each number of this amendment comes from Claude Code.
+  No Copilot CLI session ran, by owner ruling, so the overhead of the Copilot CLI tree (64 skills at `9855c58d7d`, 2026-12-15) is not measured.
+  An overhead run is one request with a one-line prompt; prompt tokens include cached input; no cost conversion was made.
+- Other records: this amendment keeps ADR-109 decision 4 (one Claude plugin).
+  It does not retire ADR-072 Decision 1 as a target state; it records that on
+  2026-12-15 a core-plus-packs split was measured and not adopted for the
+  Claude Code and Copilot CLI trees. Decision 1 below does not bind the Hermes
+  packs (ADR-115 Decision 6) or another host tree.
+
+### Decision
+
+1. The full `project-toolkit` plugin is the default install for v0.7.0 on the
+   Claude Code tree (`src/claude`) and on the Copilot CLI tree
+   (`src/copilot-cli`). On Copilot CLI this rests on the tree and its
+   marketplace file, not on a measured session. Item 5 stands for the
+   model-invocable default. Its permission to revisit per skill without a
+   change to this ADR ends here: decision 2 pins the default with a test, so a
+   change that hides one skill needs a new amendment.
+2. `disable-model-invocation` is retired as a default path. That is the
+   owner's wording. Its exact meaning: no `SKILL.md` under `src/claude/skills`
+   or `src/copilot-cli/skills` carried the key before this amendment, and none
+   may carry it now. `tests/test_default_install_packaging.py` fails when one
+   does.
+3. The lean profile stays an opt-in build. It is not an install default. Its
+   limit: each chained `Skill` call is refused, and the host text tells the
+   model not to do the work another way. `scripts/build_lean_plugin.py --help`
+   and `docs/installation.md` state the limit.
+4. A hybrid (hide only the skills that no call step reaches) is reopened when
+   both conditions hold: W2 run 2 is merged (PR 8146), and a probe measures
+   how often the model follows a prose route to a hidden skill. "Reopened"
+   means the question goes back to the owner. The owner set no threshold for
+   the probe and no date. A change then needs a new amendment.
+
+A security finding is a separate reason for a new amendment at any time. This
+amendment does not bar a later change that hides a skill for a security
+reason; it makes that change edit the test of decision 2.
+
+### Options not chosen
+
+Measured on 2026-12-15 on Claude Code 2.1.346 with `claude-sonnet-5-5`, 3 runs for each overhead number, 1 run for each chain count, on trees built from `e5aa2497f9` (2026-12-14).
+The chain counts of this table ran on a repository of 3 files, not on the W2 fixture.
+
+| Option | Overhead per request | Chained `Skill` calls accepted | Why not chosen |
+|---|---|---|---|
+| Lean default: all 65 skills hidden | +2,436 tokens | `test`: 0 of 6; `build` not measured; `ship` made no call (stopped at its detect step) | Each `Skill` call of the `test` run was refused. The rows do not show what the model did next |
+| Hybrid: 26 skills listed, 39 hidden | +3,985 tokens | `build`: 4 of 4; `test`: 5 of 5; `ship` made no call (stopped at its detect step) | The model cannot start 39 skills by a `Skill` call. One direct probe of a hidden skill, on the tree with 16 hidden skills, was refused; no probe measured how often a prose route reaches them |
+| Hybrid: 49 skills listed, 16 hidden | +5,502 tokens | Not measured | Saves 886 tokens of 6,388 |
+| Core plugin of 40 skills plus 5 opt-in packs | +4,965 tokens for the core; +6,543 with all packs | Not measured | 25 skills leave the default install; the Copilot CLI plugin reference, read on 2026-12-15, names no dependency field |
+
+The full plugin measured +6,388 tokens at `e5aa2497f9` (2026-12-14) in the same runs.
+
+The case for the hybrid with 26 listed skills, which this decision does not
+take: it lowers the overhead from 6,388 to 3,985 tokens for each request, a
+saving of 2,403 tokens or about 38 percent, on trees built from `e5aa2497f9` (2026-12-14). Each chained call to a listed skill was accepted in its 2 chain runs (9 of 9 calls).
+The 26 listed skills are the chain closure: each skill that holds a call step
+and each shipped skill that such a step names. So those 9 accepted calls are
+expected by construction. The open risk is a prose route to
+a hidden skill. One direct probe on the tree with 16 hidden skills asked for a
+hidden skill (`research`) and got the refusal (1 run). A user can still start
+a hidden skill by name.
+
+### Evidence for the default
+
+Chain probes on the full plugin at `9855c58d7d` (2026-12-15), Claude Code 2.1.346, on the W2 `duration` fixture, PR branch with planted defects.
+With no key set, the host has no reason to refuse a call. These probes show whether the model follows a call step, with 1 run for each skill.
+
+| Skill | Runs | `Skill` calls made | Accepted |
+|---|---|---|---|
+| `build` | 1 | 2 | 2 |
+| `test` | 1 | 3 | 3 |
+| `ship` | 1 | 1 | 1 |
+| `review` | 4 | 0 | not exercised |
+
+- `build` made 2 of the calls its skill file names; it did not reach its `review` call step in this run.
+- `review` made no `Skill` call in 4 runs, so a chain probe does not prove its
+  chain step. On the branch with planted defects (2 runs) its Stage-1 gate
+  stopped the run before the local axes. On a PR branch with no planted defect
+  (2 runs) the run reached the local axes and the model ran the gate script by
+  its path, not through the `Skill` tool.
+- The two skills that `review` names, `code-qualities-assessment` and
+  `technical-writing`, carry no key. One direct `Skill` call for each was accepted on the full plugin at `9855c58d7d` (2026-12-15). That shows no refusal; it does not show that `review` chains.
+- On the trees built from `e5aa2497f9` (2026-12-14), a `ship` run on the hybrid and one on the lean profile made no `Skill` call: `ship` stopped at its detect step, and the final text of each run quotes `STOP: no-origin origin remote is not configured`.
+
+W2 run 1 at `ab3489087f` (to be replicated) accepted 19 of 19 `Skill` calls on
+the toolkit arm, which is this default install. The W2 daily task set ran on
+that arm in run 1. W2 run 2 closes the task-set half of the W4 done condition
+when PR 8146 merges.
+
+### Consequences
+
+Positive:
+
+- No install changes behavior. No skill leaves an install.
+- No `Skill` call was refused on the full plugin. In 1 run each, `build` made
+  2 calls, `test` made 3, and `ship` made 1, and each was accepted. How often
+  the model follows each call step is not measured.
+- One packaging path stays in the generator and in the marketplace files.
+
+Negative:
+
+- The 6,389 token overhead on each Claude Code request stays for v0.7.0.
+- This decision forgoes the saving of the hybrid with 26 listed skills (2,403
+  tokens for each request) until decision 4 reopens the question.
+- W2 run 1 (to be replicated) reads the toolkit arm and the lean arm as ties
+  with the base arm on Claude Code. Neither packaging it measured is a
+  toolkit win, so this decision does not move the v0.7.0 value gate. This
+  record does not decide what the release does if run 2 also reads a tie.
+- The Copilot CLI overhead is not measured, and no run measured how well the
+  model routes with 65 skills listed.
+- A user who installs the lean profile gets refused chain calls. The documents
+  say so; the build does not prevent the install.
+- Security: the exposure that item 5 records does not change. `ship` and
+  `push-pr` push commits and open pull requests. `pr`, which holds the
+  `pr-autofix` mode that item 5 names, mutates open pull requests and can
+  enable auto-merge. Each stays model-invocable on the default install, and
+  only the guards inside those skills limit it. The lean profile is the one
+  shipped configuration that stops the model from starting them, and it is not
+  the default. A later change that hides one of them now edits the test of
+  decision 2.
+
+Known difference: `templates/platforms/cursor.yaml:71` keeps
+`disable-model-invocation` in the frontmatter keep list of the Cursor mirror.
+No shipped skill source carries the key, so the Cursor tree carries none
+today. This amendment does not change that file, and the test of decision 2
+does not read the Cursor tree.
+
+### Reversibility
+
+This amendment changes no shipped skill and no manifest. A later packaging
+change needs a new amendment and removes or changes
+`tests/test_default_install_packaging.py`.
+
 ## Implementation Notes
 
 This ADR is the first slice of issue #2139 and ships no code. It unblocks the
@@ -343,6 +518,9 @@ skill and reaches Accepted only after consensus.
 - [ADR-012-skill-catalog-mcp.md](ADR-012-skill-catalog-mcp.md). Skill catalog governance.
 - [ADR-040-skill-frontmatter-standardization.md](ADR-040-skill-frontmatter-standardization.md). Skill frontmatter contract.
 - `DESIGN-REVIEW-vscode-copilot-parity-plan.md`. The parity plan this ADR advances.
+- [ADR-072-jtbd-plugin-architecture.md](ADR-072-jtbd-plugin-architecture.md). The plugin partition that Amendment 2026-12-15 measured as core plus packs and did not adopt.
+- [ADR-109-template-first-plugin-distribution.md](ADR-109-template-first-plugin-distribution.md). Decision 4, one Claude plugin, which Amendment 2026-12-15 keeps.
+- [ADR-115-native-plugin-support-per-host.md](ADR-115-native-plugin-support-per-host.md). Decision 6, the Hermes packs, which Amendment 2026-12-15 does not bind.
 
 ## References
 
