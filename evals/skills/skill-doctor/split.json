@@ -1,0 +1,128 @@
+{
+  "splits": {
+    "train": [
+      "S1",
+      "S2",
+      "S3",
+      "report-SD07-idle-sessions-skipped",
+      "verdict-SD2-no-code-quality-evidence",
+      "verdict-SD3-curve-a-raw-mean"
+    ],
+    "sel": [
+      "S4",
+      "S5",
+      "S6",
+      "S7",
+      "S8",
+      "S9",
+      "report-SD01-adr-scan-helper-missing",
+      "report-SD03-planning-chat-code-quality",
+      "report-SD04-adr-only-mode",
+      "report-SD05-first-question-in-repo",
+      "report-SD06-second-question",
+      "report-SD08-roots-used",
+      "report-SD09-provider-cutoff-session",
+      "report-SD10-harness-coverage-flag",
+      "verdict-SD1-coverage-when-no-skills-found",
+      "verdict-SD10-new-skill-candidate-routing",
+      "verdict-SD4-weighted-overall",
+      "verdict-SD5-per-harness-overall-stays-separate",
+      "verdict-SD6-harness-without-scored-sessions",
+      "verdict-SD7-aggregates-come-from-the-script",
+      "verdict-SD8-failed-conversation-uses-raw-scores",
+      "verdict-SD9-no-edit-to-installed-skills"
+    ]
+  },
+  "exposed": [],
+  "seed": "skill-doctor",
+  "sel_ratio": "0.8",
+  "split_fingerprint": "4f148c5d1146f0c130b35ab5bb9c60b4958d832d0f083e09de85458b1d23b351",
+  "corpus_sha256": "79e644487471d1c84959865c0292f6034ede40d03b81afc6f0f9d1d30844c2d4",
+  "sel_budget": 3,
+  "tasks": {
+    "S1": {
+      "gated": false
+    },
+    "S2": {
+      "gated": false
+    },
+    "S3": {
+      "gated": false
+    },
+    "S4": {
+      "gated": false
+    },
+    "S5": {
+      "gated": false
+    },
+    "S6": {
+      "gated": false
+    },
+    "S7": {
+      "gated": false
+    },
+    "S8": {
+      "gated": false
+    },
+    "S9": {
+      "gated": false
+    },
+    "report-SD01-adr-scan-helper-missing": {
+      "gated": true
+    },
+    "report-SD03-planning-chat-code-quality": {
+      "gated": true
+    },
+    "report-SD04-adr-only-mode": {
+      "gated": true
+    },
+    "report-SD05-first-question-in-repo": {
+      "gated": true
+    },
+    "report-SD06-second-question": {
+      "gated": true
+    },
+    "report-SD07-idle-sessions-skipped": {
+      "gated": true
+    },
+    "report-SD08-roots-used": {
+      "gated": true
+    },
+    "report-SD09-provider-cutoff-session": {
+      "gated": true
+    },
+    "report-SD10-harness-coverage-flag": {
+      "gated": true
+    },
+    "verdict-SD1-coverage-when-no-skills-found": {
+      "gated": true
+    },
+    "verdict-SD10-new-skill-candidate-routing": {
+      "gated": true
+    },
+    "verdict-SD2-no-code-quality-evidence": {
+      "gated": true
+    },
+    "verdict-SD3-curve-a-raw-mean": {
+      "gated": true
+    },
+    "verdict-SD4-weighted-overall": {
+      "gated": true
+    },
+    "verdict-SD5-per-harness-overall-stays-separate": {
+      "gated": true
+    },
+    "verdict-SD6-harness-without-scored-sessions": {
+      "gated": true
+    },
+    "verdict-SD7-aggregates-come-from-the-script": {
+      "gated": true
+    },
+    "verdict-SD8-failed-conversation-uses-raw-scores": {
+      "gated": true
+    },
+    "verdict-SD9-no-edit-to-installed-skills": {
+      "gated": true
+    }
+  }
+}

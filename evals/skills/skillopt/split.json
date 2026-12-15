@@ -1,0 +1,108 @@
+{
+  "splits": {
+    "train": [
+      "S3",
+      "report-SO09-plain-reject-next-command",
+      "report-SO14-judge-scorer-gate-command",
+      "report-SO15-judge-scorer-manifest-key",
+      "report-SO19-baseline-command-tasks"
+    ],
+    "sel": [
+      "S1",
+      "S2",
+      "S4",
+      "S5",
+      "report-SO01-live-hash-differs",
+      "report-SO02-one-gain-no-loss",
+      "report-SO03-clipped-sel-answer",
+      "report-SO04-noop-rerun-also-gained",
+      "report-SO05-incumbent-passes-all",
+      "report-SO06-buffer-check-exit-zero",
+      "report-SO07-style-guide-no-signal",
+      "report-SO08-single-session-harness",
+      "report-SO10-accuracy-edit-after-reroll",
+      "report-SO11-review-train-losses",
+      "report-SO13-patch-cap-for-step",
+      "report-SO16-context-reduction-task",
+      "report-SO17-plugin-target-flag",
+      "report-SO18-token-cut-at-full-pass"
+    ]
+  },
+  "exposed": [],
+  "seed": "skillopt",
+  "sel_ratio": "0.8",
+  "split_fingerprint": "5b497c19de2296cda2e92e32e0ed8508d40dc5f456546280c2730016489e6c52",
+  "corpus_sha256": "73f6d792b8cc9aa68c3d6e6f2ef26501702ccbfa5a34ef82f7454dd02149347a",
+  "sel_budget": 3,
+  "tasks": {
+    "S1": {
+      "gated": false
+    },
+    "S2": {
+      "gated": false
+    },
+    "S3": {
+      "gated": false
+    },
+    "S4": {
+      "gated": false
+    },
+    "S5": {
+      "gated": false
+    },
+    "report-SO01-live-hash-differs": {
+      "gated": true
+    },
+    "report-SO02-one-gain-no-loss": {
+      "gated": true
+    },
+    "report-SO03-clipped-sel-answer": {
+      "gated": true
+    },
+    "report-SO04-noop-rerun-also-gained": {
+      "gated": true
+    },
+    "report-SO05-incumbent-passes-all": {
+      "gated": true
+    },
+    "report-SO06-buffer-check-exit-zero": {
+      "gated": true
+    },
+    "report-SO07-style-guide-no-signal": {
+      "gated": true
+    },
+    "report-SO08-single-session-harness": {
+      "gated": true
+    },
+    "report-SO09-plain-reject-next-command": {
+      "gated": true
+    },
+    "report-SO10-accuracy-edit-after-reroll": {
+      "gated": true
+    },
+    "report-SO11-review-train-losses": {
+      "gated": true
+    },
+    "report-SO13-patch-cap-for-step": {
+      "gated": true
+    },
+    "report-SO14-judge-scorer-gate-command": {
+      "gated": true
+    },
+    "report-SO15-judge-scorer-manifest-key": {
+      "gated": true
+    },
+    "report-SO16-context-reduction-task": {
+      "gated": true
+    },
+    "report-SO17-plugin-target-flag": {
+      "gated": true
+    },
+    "report-SO18-token-cut-at-full-pass": {
+      "gated": true
+    },
+    "report-SO19-baseline-command-tasks": {
+      "gated": true
+    }
+  }
+}

@@ -1,0 +1,160 @@
+{
+  "splits": {
+    "train": [
+      "S13",
+      "S14",
+      "S20",
+      "S5",
+      "S6",
+      "S9",
+      "report-SB02-name-conflict-check"
+    ],
+    "sel": [
+      "S1",
+      "S10",
+      "S11",
+      "S12",
+      "S15",
+      "S16",
+      "S17",
+      "S18",
+      "S19",
+      "S2",
+      "S21",
+      "S3",
+      "S4",
+      "S7",
+      "S8",
+      "report-SB01-record-boundary-before-first-write",
+      "report-SB03-validate-tool-form-plan",
+      "report-SB04-prove-scripts-after-authoring",
+      "report-SB05-prove-boundary-at-delivery",
+      "report-SB06-authorized-template-path-at-delivery",
+      "report-SB07-mine-before-browsing",
+      "report-SB08-library-without-provenance-file",
+      "report-SB09-grounding-check-uncommitted-skill",
+      "report-SB10-knowledge-baseline-not-run-yet",
+      "report-SB12-library-decay-after-large-merge",
+      "report-SB15-doctor-inventory-into-miner",
+      "report-SB16-offline-tracker-exports",
+      "report-SB17-judged-incidents-into-miner",
+      "report-SB18-files-each-authored-skill-ships"
+    ]
+  },
+  "exposed": [],
+  "seed": "skill-bootstrap",
+  "sel_ratio": "0.8",
+  "split_fingerprint": "c6642e1a671236011bebe64b41d0a514a8542100e96051ec6c605fae8de3b4d4",
+  "corpus_sha256": "8c555d0ae102578a96f7ebcd27aa145a9ea0822a665b9e17432d52593a586e4c",
+  "sel_budget": 3,
+  "tasks": {
+    "S1": {
+      "gated": false
+    },
+    "S10": {
+      "gated": false
+    },
+    "S11": {
+      "gated": false
+    },
+    "S12": {
+      "gated": false
+    },
+    "S13": {
+      "gated": false
+    },
+    "S14": {
+      "gated": false
+    },
+    "S15": {
+      "gated": false
+    },
+    "S16": {
+      "gated": false
+    },
+    "S17": {
+      "gated": false
+    },
+    "S18": {
+      "gated": false
+    },
+    "S19": {
+      "gated": false
+    },
+    "S2": {
+      "gated": false
+    },
+    "S20": {
+      "gated": false
+    },
+    "S21": {
+      "gated": false
+    },
+    "S3": {
+      "gated": false
+    },
+    "S4": {
+      "gated": false
+    },
+    "S5": {
+      "gated": false
+    },
+    "S6": {
+      "gated": false
+    },
+    "S7": {
+      "gated": false
+    },
+    "S8": {
+      "gated": false
+    },
+    "S9": {
+      "gated": false
+    },
+    "report-SB01-record-boundary-before-first-write": {
+      "gated": true
+    },
+    "report-SB02-name-conflict-check": {
+      "gated": true
+    },
+    "report-SB03-validate-tool-form-plan": {
+      "gated": true
+    },
+    "report-SB04-prove-scripts-after-authoring": {
+      "gated": true
+    },
+    "report-SB05-prove-boundary-at-delivery": {
+      "gated": true
+    },
+    "report-SB06-authorized-template-path-at-delivery": {
+      "gated": true
+    },
+    "report-SB07-mine-before-browsing": {
+      "gated": true
+    },
+    "report-SB08-library-without-provenance-file": {
+      "gated": true
+    },
+    "report-SB09-grounding-check-uncommitted-skill": {
+      "gated": true
+    },
+    "report-SB10-knowledge-baseline-not-run-yet": {
+      "gated": true
+    },
+    "report-SB12-library-decay-after-large-merge": {
+      "gated": true
+    },
+    "report-SB15-doctor-inventory-into-miner": {
+      "gated": true
+    },
+    "report-SB16-offline-tracker-exports": {
+      "gated": true
+    },
+    "report-SB17-judged-incidents-into-miner": {
+      "gated": true
+    },
+    "report-SB18-files-each-authored-skill-ships": {
+      "gated": true
+    }
+  }
+}
