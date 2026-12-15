@@ -37,6 +37,7 @@
     ]
   },
   "exposed": [
+    "report-BD01-hermes-no-review-skill",
     "verdict-BL-H17",
     "verdict-BL-T18"
   ],
