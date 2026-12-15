@@ -394,18 +394,6 @@ def _resolve_default_base_ref(repo_root: Path) -> str | None:
     return None
 
 
-#: Runs the fetch below when it is set. Two fetches at once both try to move the
-#: same ref, and git fails the loser, so a run with gate workers sets a runner
-#: that waits for its turn (``pre_pr_jobs.fetches_in_turn``). One process alone
-#: has no other fetch to wait for.
-fetch_runner: Any = None
-
-
-def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
-    """This run's base-ref answers and logged failures; ``pre_pr_jobs`` copies them to workers."""
-    return _gh_pr_base_cache, _gh_pr_base_logged_failures
-
-
 def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
     """Best-effort fetch of ``origin/<branch>`` to keep the base ref fresh (#2453).
 
@@ -439,6 +427,18 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
     if exit_code == 0:
         return ""
     return stderr.strip() or f"git fetch exit {exit_code}"
+
+
+#: Runs the fetch of ``_refresh_remote_base`` when it is set. Two fetches at once
+#: both try to move the same ref, and git fails the loser, so a run with gate
+#: workers sets a runner that waits for its turn (``pre_pr_jobs.fetches_in_turn``).
+#: One process alone has no other fetch to wait for.
+fetch_runner: Any = None
+
+
+def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
+    """This run's base-ref answers and logged failures; ``pre_pr_jobs`` copies them to workers."""
+    return _gh_pr_base_cache, _gh_pr_base_logged_failures
 
 
 def _run_build_script_gate(
