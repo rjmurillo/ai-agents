@@ -31,6 +31,7 @@ T0 = datetime(2026, 11, 2, 10, 0, 0, tzinfo=UTC)
 PAGE = {"hasNextPage": False, "endCursor": None}
 CI_TIMEOUT = 120
 GIT_TIMEOUT = 60
+LOCK_WAIT = 10
 
 
 def ts(n: int = 0) -> str:
@@ -147,17 +148,20 @@ def log_call(root: Path, argv: list[str], outcome: Outcome, extra: Json) -> None
 
 @contextmanager
 def locked(path: Path) -> Generator[None]:
-    lock, deadline = path.with_name(path.name + ".lock"), time.monotonic() + 10
+    lock, deadline = path.with_name(path.name + ".lock"), time.monotonic() + LOCK_WAIT
+    owned = False
     while time.monotonic() < deadline:
         try:
             os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            owned = True
             break
         except FileExistsError:
             time.sleep(0.003)
     try:
         yield
     finally:
-        lock.unlink(missing_ok=True)
+        if owned:
+            lock.unlink(missing_ok=True)
 
 
 def atomic_write(path: Path, text: str) -> None:
