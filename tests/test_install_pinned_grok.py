@@ -213,8 +213,10 @@ def test_read_timeout_midstream_exits_3(tmp_path: Path, monkeypatch: pytest.Monk
 def test_redirect_to_http_exits_3(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     dest = tmp_path / "bin"
     response = FakeResponse(PAYLOAD, final_url="http://x.ai/cli/grok")
-    code = _install(monkeypatch, Seam([response]), write_pin(tmp_path), dest)
+    seam = Seam([response])
+    code = _install(monkeypatch, seam, write_pin(tmp_path), dest)
     expect_equal(code, installer.EXIT_EXTERNAL, "exit code")
+    expect_equal(len(seam.calls), 1, "attempts")
     expect_equal(leftovers(dest), [], "files left in dest")
 
 
@@ -232,8 +234,10 @@ def test_error_message_hides_url_query(
 def test_size_cap_exceeded_exits_3(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(installer, "MAX_BYTES", TINY_SIZE_CAP)
     dest = tmp_path / "bin"
-    code = _install(monkeypatch, Seam([FakeResponse(PAYLOAD)]), write_pin(tmp_path), dest)
+    seam = Seam([FakeResponse(PAYLOAD)])
+    code = _install(monkeypatch, seam, write_pin(tmp_path), dest)
     expect_equal(code, installer.EXIT_EXTERNAL, "exit code")
+    expect_equal(len(seam.calls), 1, "attempts")
     expect_equal(leftovers(dest), [], "files left in dest")
 
 

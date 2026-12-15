@@ -6,6 +6,7 @@ leaves the machine.
 
 from __future__ import annotations
 
+import math
 from http import HTTPStatus
 
 import pytest
@@ -13,9 +14,11 @@ import pytest
 from scripts.ci import install_pinned_grok as installer
 from tests.install_pinned_grok_fakes import (
     GOOD_URL,
+    expect_at_most,
     expect_equal,
     expect_in,
     expect_not_in,
+    install_fake_time,
 )
 from tests.install_pinned_grok_http_fakes import (
     FakeHttpResponse,
@@ -25,11 +28,15 @@ from tests.install_pinned_grok_http_fakes import (
 
 HOP_TIMEOUT = 7
 RETRY_AFTER_SECONDS = 7
+NO_DEADLINE = math.inf
+LONG_TIMEOUT = 60
+TIME_LEFT = 10.0
+PASSED_DEADLINE = -1.0
 
 
 def test_open_url_returns_body_and_final_url_for_200(monkeypatch: pytest.MonkeyPatch) -> None:
     script = script_connections(monkeypatch, FakeHttpResponse(HTTPStatus.OK, body=b"abc"))
-    with installer.open_url(GOOD_URL, HOP_TIMEOUT) as response:
+    with installer.open_url(GOOD_URL, HOP_TIMEOUT, NO_DEADLINE) as response:
         expect_equal(response.read(), b"abc", "body")
         expect_equal(response.geturl(), GOOD_URL, "final url")
     expect_equal(script.connections[0].timeout, HOP_TIMEOUT, "connection timeout")
@@ -44,7 +51,7 @@ def test_open_url_follows_https_redirect(monkeypatch: pytest.MonkeyPatch) -> Non
         FakeHttpResponse(HTTPStatus.FOUND, location="https://cdn.x.ai/blob?sig=1"),
         FakeHttpResponse(HTTPStatus.OK, body=b"abc"),
     )
-    with installer.open_url(GOOD_URL, HOP_TIMEOUT) as response:
+    with installer.open_url(GOOD_URL, HOP_TIMEOUT, NO_DEADLINE) as response:
         expect_equal(response.geturl(), "https://cdn.x.ai/blob?sig=1", "final url")
     expect_equal([c.host for c in script.connections], ["x.ai", "cdn.x.ai"], "hosts")
     expect_in("GET /blob?sig=1", script.connections[1].targets[0], "second request target")
@@ -60,7 +67,7 @@ def test_open_url_refuses_redirect_to_http_without_connecting(
         FakeHttpResponse(HTTPStatus.OK, body=b"abc"),
     )
     with pytest.raises(installer.InstallerError) as info:
-        installer.open_url(GOOD_URL, HOP_TIMEOUT)
+        installer.open_url(GOOD_URL, HOP_TIMEOUT, NO_DEADLINE)
     expect_equal(info.value.exit_code, installer.EXIT_EXTERNAL, "exit code")
     expect_equal(len(script.connections), 1, "connections opened")
 
@@ -78,7 +85,7 @@ def test_open_url_rejects_non_200_without_location(
 ) -> None:
     script = script_connections(monkeypatch, reply)
     with pytest.raises(installer.InstallerError) as info:
-        installer.open_url(GOOD_URL, HOP_TIMEOUT)
+        installer.open_url(GOOD_URL, HOP_TIMEOUT, NO_DEADLINE)
     expect_equal(info.value.exit_code, installer.EXIT_EXTERNAL, "exit code")
     expect_equal(type(info.value), installer.InstallerError, "not a transient error")
     expect_closed(script.connections[0], "connection closed on failure")
@@ -98,7 +105,7 @@ def test_open_url_marks_retryable_statuses_transient(
 ) -> None:
     script = script_connections(monkeypatch, FakeHttpResponse(status))
     with pytest.raises(installer.TransientError) as info:
-        installer.open_url(GOOD_URL, HOP_TIMEOUT)
+        installer.open_url(GOOD_URL, HOP_TIMEOUT, NO_DEADLINE)
     expect_equal(info.value.exit_code, installer.EXIT_EXTERNAL, "exit code")
     expect_closed(script.connections[0], "connection closed on failure")
 
@@ -107,7 +114,7 @@ def test_open_url_reads_integer_retry_after_for_503(monkeypatch: pytest.MonkeyPa
     reply = FakeHttpResponse(HTTPStatus.SERVICE_UNAVAILABLE, retry_after=str(RETRY_AFTER_SECONDS))
     script_connections(monkeypatch, reply)
     with pytest.raises(installer.TransientError) as info:
-        installer.open_url(GOOD_URL, HOP_TIMEOUT)
+        installer.open_url(GOOD_URL, HOP_TIMEOUT, NO_DEADLINE)
     expect_equal(info.value.retry_after, RETRY_AFTER_SECONDS, "retry after")
 
 
@@ -119,7 +126,7 @@ def test_open_url_ignores_a_non_integer_retry_after(
         monkeypatch, FakeHttpResponse(HTTPStatus.TOO_MANY_REQUESTS, retry_after=value)
     )
     with pytest.raises(installer.TransientError) as info:
-        installer.open_url(GOOD_URL, HOP_TIMEOUT)
+        installer.open_url(GOOD_URL, HOP_TIMEOUT, NO_DEADLINE)
     expect_equal(info.value.retry_after, None, "retry after")
 
 
@@ -132,7 +139,7 @@ def test_open_url_message_hides_the_query_of_a_redirect_hop(
         FakeHttpResponse(HTTPStatus.NOT_FOUND),
     )
     with pytest.raises(installer.InstallerError) as info:
-        installer.open_url(GOOD_URL, HOP_TIMEOUT)
+        installer.open_url(GOOD_URL, HOP_TIMEOUT, NO_DEADLINE)
     expect_in("HTTP 404 from https://cdn.x.ai/blob", str(info.value), "message")
     expect_not_in("sig=1", str(info.value), "message")
     expect_not_in("frag", str(info.value), "message")
@@ -142,6 +149,27 @@ def test_open_url_stops_after_redirect_limit(monkeypatch: pytest.MonkeyPatch) ->
     loop = [FakeHttpResponse(HTTPStatus.FOUND, location=GOOD_URL)] * (installer.MAX_REDIRECTS + 1)
     script = script_connections(monkeypatch, *loop)
     with pytest.raises(installer.InstallerError) as info:
-        installer.open_url(GOOD_URL, HOP_TIMEOUT)
+        installer.open_url(GOOD_URL, HOP_TIMEOUT, NO_DEADLINE)
     expect_equal(info.value.exit_code, installer.EXIT_EXTERNAL, "exit code")
     expect_equal(len(script.connections), installer.MAX_REDIRECTS + 1, "connections opened")
+
+
+def test_open_url_with_a_passed_deadline_opens_no_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install_fake_time(monkeypatch)
+    script = script_connections(monkeypatch, FakeHttpResponse(HTTPStatus.OK, body=b"abc"))
+    with pytest.raises(installer.InstallerError) as info:
+        installer.open_url(GOOD_URL, HOP_TIMEOUT, PASSED_DEADLINE)
+    expect_equal(info.value.exit_code, installer.EXIT_EXTERNAL, "exit code")
+    expect_in("deadline", str(info.value), "message")
+    expect_equal(len(script.connections), 0, "connections opened")
+
+
+def test_open_url_cuts_the_hop_timeout_to_the_time_left(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install_fake_time(monkeypatch)
+    script = script_connections(monkeypatch, FakeHttpResponse(HTTPStatus.OK, body=b"abc"))
+    with installer.open_url(GOOD_URL, LONG_TIMEOUT, TIME_LEFT):
+        expect_at_most(script.connections[0].timeout, TIME_LEFT, "hop timeout")

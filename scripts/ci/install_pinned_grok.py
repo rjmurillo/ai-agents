@@ -18,14 +18,18 @@ No automation bumps the pin. ``renovate.json`` has no rule for
 ``.github/cli-smoke/grok/pin.json`` (``grep -c grok renovate.json`` prints
 ``0``). A maintainer bumps ``pin.json`` by hand. When the vendor removes the
 pinned version, the installer exits 3 and the message has ``HTTP 404``. The
-download retries a transient failure at most 3 times (socket error, HTTP
-protocol error, HTTP 408, 429, or 5xx) under one deadline.
+download makes at most 3 attempts (2 retries) for a transient failure (socket
+error, HTTP protocol error, HTTP 408, 429, or 5xx) under one deadline. A TLS
+certificate failure, any other HTTP status, and a local write failure are not
+retried. The deadline is checked before each attempt, each redirect hop, and
+each chunk. It does not interrupt a read that is in progress, so the job
+timeout is the hard limit.
 
 Exit codes:
     0  installed, hash matched
     1  hash mismatch (logic): nothing is left at ``<dest>/grok`` from this run
     2  config: bad pin file, bad platform, or unusable ``--dest`` (this includes
-       a failure to write, ``chmod``, or replace a file inside ``--dest``)
+       a failure to open, write, ``chmod``, or replace a file inside ``--dest``)
     3  external: network error, HTTP error, timeout, non-https final URL,
        size cap exceeded, or overall deadline exceeded
 """
@@ -40,6 +44,7 @@ import json
 import os
 import re
 import secrets
+import ssl
 import sys
 import tempfile
 import time
@@ -62,6 +67,7 @@ DEFAULT_PLATFORM = "linux-x86_64"
 URL_TEMPLATE = "https://x.ai/cli/grok-{version}-{platform}"
 USER_AGENT = "pinned-cli-installer"
 SOCKET_TIMEOUT_SECONDS = 60
+MIN_SOCKET_TIMEOUT_SECONDS = 1
 DEADLINE_SECONDS = 900
 MAX_BYTES = 512 * 1024 * 1024
 CHUNK_BYTES = 1024 * 1024
@@ -267,21 +273,26 @@ def _send_get(
     return connection, connection.getresponse()
 
 
-def open_url(url: str, timeout: float) -> _Response:
+def open_url(url: str, timeout: float, deadline: float) -> _Response:
     """Open ``url`` over https, following at most ``MAX_REDIRECTS`` redirects.
 
     Every hop must be https, so a redirect to http is refused before any
-    connection to it. Tests replace this seam.
+    connection to it. Each hop checks ``deadline`` and uses a socket timeout of
+    ``timeout`` or the time left, whichever is less, but at least
+    ``MIN_SOCKET_TIMEOUT_SECONDS``. Tests replace this seam.
 
     Returns:
         A response for the final 200 reply. A non-https hop, a status other than
-        200 or a redirect, or too many redirects exits with ``EXIT_EXTERNAL``.
+        200 or a redirect, too many redirects, or a passed deadline exits with
+        ``EXIT_EXTERNAL``.
 
     Raises:
         TransientError: The status is 408, 429, or 5xx, so the caller may retry.
     """
     for _ in range(MAX_REDIRECTS + 1):
-        connection, response = _send_get(url, timeout)
+        _check_deadline(deadline)
+        hop_timeout = max(MIN_SOCKET_TIMEOUT_SECONDS, min(timeout, deadline - monotonic()))
+        connection, response = _send_get(url, hop_timeout)
         if response.status == HTTPStatus.OK:
             return _Fetched(connection, response, url)
         location = response.getheader("Location")
@@ -308,12 +319,35 @@ def _check_deadline(deadline: float) -> None:
         _fail(EXIT_EXTERNAL, f"download exceeded {DEADLINE_SECONDS} second deadline")
 
 
-def _stream_to_file(response: _Response, handle: BinaryIO, deadline: float) -> tuple[str, int]:
+def _open_temp(temp_path: Path) -> BinaryIO:
+    """Open ``temp_path`` for writing.
+
+    Returns:
+        The open handle. A failure exits with ``EXIT_CONFIG`` and is not retried.
+    """
+    try:
+        return temp_path.open("wb")
+    except OSError as exc:
+        _fail(EXIT_CONFIG, f"cannot write {temp_path}: {exc}")
+
+
+def _write_chunk(handle: BinaryIO, chunk: bytes, temp_path: Path) -> None:
+    # Flush here so a full disk shows at this write, not at the close of the file.
+    try:
+        handle.write(chunk)
+        handle.flush()
+    except OSError as exc:
+        _fail(EXIT_CONFIG, f"cannot write {temp_path}: {exc}")
+
+
+def _stream_to_file(
+    response: _Response, handle: BinaryIO, temp_path: Path, deadline: float
+) -> tuple[str, int]:
     """Copy ``response`` into ``handle`` in chunks.
 
     Returns:
         The SHA-256 hex digest and the byte count. A passed deadline or size cap
-        exits with ``EXIT_EXTERNAL``.
+        exits with ``EXIT_EXTERNAL``. A failed write exits with ``EXIT_CONFIG``.
     """
     digest = hashlib.sha256()
     total = 0
@@ -326,15 +360,15 @@ def _stream_to_file(response: _Response, handle: BinaryIO, deadline: float) -> t
         if total > MAX_BYTES:
             _fail(EXIT_EXTERNAL, f"download exceeded size cap of {MAX_BYTES} bytes")
         digest.update(chunk)
-        handle.write(chunk)
+        _write_chunk(handle, chunk, temp_path)
 
 
 def _attempt(url: str, temp_path: Path, deadline: float) -> tuple[str, int]:
     # Each attempt truncates the temp file and starts a fresh hash.
-    with open_url(url, SOCKET_TIMEOUT_SECONDS) as response:
+    with open_url(url, SOCKET_TIMEOUT_SECONDS, deadline) as response:
         _split_https(response.geturl())
-        with temp_path.open("wb") as handle:
-            return _stream_to_file(response, handle, deadline)
+        with _open_temp(temp_path) as handle:
+            return _stream_to_file(response, handle, temp_path, deadline)
 
 
 def _wait_seconds(attempt: int, retry_after: int | None, deadline: float) -> float:
@@ -362,10 +396,11 @@ def _download(url: str, temp_path: Path) -> tuple[str, int]:
             return _attempt(url, temp_path, deadline)
         except TransientError as exc:
             reason, retry_after = str(exc), exc.retry_after
+        except (ssl.SSLCertVerificationError, ValueError) as exc:
+            # A certificate failure is a subclass of OSError but is permanent.
+            _fail(EXIT_EXTERNAL, f"download of {_display_url(url)} failed: {exc}")
         except (OSError, http.client.HTTPException) as exc:
             reason = f"download of {_display_url(url)} failed: {exc}"
-        except ValueError as exc:
-            _fail(EXIT_EXTERNAL, f"download of {_display_url(url)} failed: {exc}")
         if attempt < MAX_ATTEMPTS:
             wait = _wait_seconds(attempt, retry_after, deadline)
             print(f"retry {attempt}/{MAX_ATTEMPTS}: {reason}; waiting {wait:.1f}s", file=sys.stderr)

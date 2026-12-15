@@ -6,6 +6,7 @@ No fake opens a socket or sleeps. ``install_fake_time`` replaces the installer's
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import io
 import json
@@ -121,6 +122,31 @@ class FakeResponse:
         self._stream.close()
 
 
+class FullDiskHandle:
+    """A writable handle whose every write fails with ``ENOSPC``."""
+
+    def __init__(self) -> None:
+        self._error = OSError(errno.ENOSPC, "No space left on device")
+        self._closed = False
+
+    def write(self, _data: bytes) -> int:
+        raise self._error
+
+    def flush(self) -> None:
+        self._closed = False
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self._closed = True
+
+
 class Seam:
     """Stands in for ``open_url``: one canned result per call, the last one repeats."""
 
@@ -132,7 +158,7 @@ class Seam:
     def calls(self) -> list[tuple[str, float]]:
         return self._calls
 
-    def __call__(self, url: str, timeout: float) -> FakeResponse:
+    def __call__(self, url: str, timeout: float, _deadline: float) -> FakeResponse:
         self._calls.append((url, timeout))
         result = self._results[min(len(self._calls), len(self._results)) - 1]
         match result:
