@@ -145,12 +145,12 @@ def test_jail_binds_lists_assets_and_tool_folders_that_exist(
     found = {"claude": str(tool_bin / "claude"), "node": str(node_bin / "node")}
     monkeypatch.setattr(shutil, "which", found.get)
     assets = arms.Assets("sha", export, None, None, str(venv_bin / "python"), venv_bin)
-    binds = arms.jail_binds(assets)
+    binds = arms.jail_binds(assets, "toolkit")
     verify_equal(binds, sorted(binds))
     verify_equal(
         set(binds),
         {
-            tmp_path / "arms" / "sha",
+            export,
             tmp_path / "venv",
             tmp_path / "py",
             tool_bin,
@@ -351,7 +351,7 @@ def observer_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: Json
         return result
 
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(arms, "jail_binds", lambda _assets: [Path("/tools")])
+    monkeypatch.setattr(arms, "jail_binds", lambda _assets, _arm: [Path("/tools")])
     monkeypatch.setattr(proc, "run", fake_run)
     monkeypatch.setenv("WV_SECRET_CANARY", "1")
     seen["sandbox"] = wv_fixture.Sandbox(

@@ -179,7 +179,7 @@ def _jailed_launch(
     ssh = wv_fixture.ssh_command(sandbox.root)
     spec = wv_arms.RunSpec(slot.arm, harness["model"], harness["effort"], prompt, ssh)
     launch = wv_arms.launch(slot.harness, spec, sandbox.root, assets)
-    return wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets))
+    return wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets, slot.arm))
 
 
 def _read_facts(slot: Slot, folder: Path) -> wv_capture.RunFacts:

@@ -266,9 +266,8 @@ def launch(harness: str, spec: RunSpec, root: Path, assets: Assets) -> Launch:
     return builder(spec, root, assets)
 
 
-def _arm_binds(assets: Assets, arm: str | None) -> list[Path]:
-    extra: dict[str | None, list[Path]] = {
-        None: [assets.export.parent],
+def _arm_binds(assets: Assets, arm: str) -> list[Path]:
+    extra: dict[str, list[Path]] = {
         "base": [],
         "aa": [],
         "toolkit": [assets.export],
@@ -280,13 +279,13 @@ def _arm_binds(assets: Assets, arm: str | None) -> list[Path]:
     return extra[arm]
 
 
-def jail_binds(assets: Assets, arm: str | None = None) -> list[Path]:
+def jail_binds(assets: Assets, arm: str) -> list[Path]:
     """Return the read-only paths a jailed run needs when they sit under the hidden home.
 
     Every arm gets the check interpreter, its venv, and the install folders of
     the two CLIs and of node. The toolkit arm also gets the export. The lean
     arm also gets the lean folder. No arm sees the plugin tree of another arm.
-    `arm=None` returns the paths of every arm.
+    The observer and a base run pass `base`.
 
     Returns:
         The sorted paths that exist.

@@ -56,7 +56,7 @@ def test_probe_once_runs_with_the_probe_limit_and_writes_its_row(
     monkeypatch.setattr(wv_fixture, "ssh_command", lambda _root: "ssh-line")
     monkeypatch.setattr(wv_arms, "write_gh_launcher", lambda _root, _python: None)
     monkeypatch.setattr(wv_arms, "launch", launch)
-    monkeypatch.setattr(wv_arms, "jail_binds", lambda _assets: [])
+    monkeypatch.setattr(wv_arms, "jail_binds", lambda _assets, _arm: [])
     monkeypatch.setattr(wv_arms, "jail", lambda inner, _root, _binds: inner)
     monkeypatch.setattr(wv_run, "execute", execute)
     monkeypatch.setattr(wv_run, "arm_asserts", lambda *_args: {"ok": True})

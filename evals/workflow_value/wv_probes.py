@@ -109,7 +109,7 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     ssh = wv_fixture.ssh_command(sandbox.root)
     spec = wv_arms.RunSpec(job.arm, settings["model"], settings["effort"], job.prompt, ssh)
     launch = wv_arms.launch(job.harness, spec, sandbox.root, assets)
-    launch = wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets))
+    launch = wv_arms.jail(launch, sandbox.root, wv_arms.jail_binds(assets, job.arm))
     code, timed_out, seconds = wv_run.execute(launch, sandbox.work, probe_limit(cfg), folder)
     facts = _facts(job.harness, folder)
     asserts = wv_run.arm_asserts(

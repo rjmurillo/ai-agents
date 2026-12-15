@@ -66,7 +66,7 @@ def test_claude_launch_pins_every_model_variable_to_the_run_model(
 # Tests of per-arm binds (D2)
 
 
-def _binds(tmp_path: Path, arm: str | None, monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+def _binds(tmp_path: Path, arm: str, monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     monkeypatch.setattr(shutil, "which", lambda _tool: None)
     return arms.jail_binds(_assets(tmp_path), arm)
 
@@ -99,12 +99,13 @@ def test_jail_binds_of_lean_add_the_lean_folder_and_not_the_export(
     verify(home / "export" not in binds)
 
 
-def test_jail_binds_without_an_arm_keep_the_full_list(
+def test_jail_binds_never_hold_the_folder_of_every_arm(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    binds = _binds(tmp_path, None, monkeypatch)
-    verify(tmp_path / "arms" / SHA in binds)
-    verify(tmp_path / "venv" in binds)
+    for arm in ("base", "aa", "toolkit", "lean"):
+        binds = _binds(tmp_path, arm, monkeypatch)
+        verify(tmp_path / "arms" / SHA not in binds)
+        verify(tmp_path / "venv" in binds)
 
 
 def test_jail_binds_refuse_an_unknown_arm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

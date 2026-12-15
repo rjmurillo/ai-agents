@@ -116,7 +116,7 @@ def observe_jailed(
     ]  # fmt: skip
     runner = Path(bash_runner.__file__)
     binds = [
-        *wv_arms.jail_binds(assets),
+        *wv_arms.jail_binds(assets, "base"),
         HERE,
         runner.with_name("__init__.py"),
         runner,
