@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value import wv_fixture, wv_records
+from evals.workflow_value import wv_calibrate, wv_fixture, wv_judge, wv_records
 from evals.workflow_value import wv_pipeline as pipe
 from evals.workflow_value.forge.gh_stub_store import atomic_write
 from evals.workflow_value.wv_types import HarnessError
@@ -82,6 +82,8 @@ def test_calibrate_judges_a_stored_fault_again(
     monkeypatch.setattr(
         wv_fixture, "load", lambda name: {"name": name, "reference": {"ONE.md": ["one"]}}
     )
+    monkeypatch.setattr(wv_fixture, "tree", lambda _fixture, _stage: {})
+    monkeypatch.setattr(wv_judge, "build_prompt", lambda *_args: "prompt")
     seen: list[str] = []
 
     def fake(folder: Path, record: Doc, _tasks: Doc, _cfg: Doc) -> Doc:
@@ -92,7 +94,9 @@ def test_calibrate_judges_a_stored_fault_again(
 
     monkeypatch.setattr(pipe, "judge_one", fake)
     _put(tmp_path, "a-t-ref", None, FAULT)
-    _put(tmp_path, "a-t-swap", None, GOOD | {"items": {"r1": False}})
+    swap = next(c for c in pipe.calibration_cases(tasks, ["a"]) if c["kind"] == "swap")
+    digest = wv_calibrate.judged_digest(swap, tasks, {})
+    _put(tmp_path, "a-t-swap", None, GOOD | {"items": {"r1": False}, "digest": digest})
     verify_equal(pipe.calibrate(tmp_path, tasks, {}, 1), [])
     verify_equal(seen, ["a-t-ref"])
 

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value import wv_fixture
+from evals.workflow_value import wv_fixture, wv_judge
 from evals.workflow_value import wv_pipeline as pipeline
 from tests.require_support import require_equal as verify_equal
 
@@ -37,6 +37,8 @@ def fixture(name: str) -> Doc:
 @pytest.fixture
 def fixtures(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wv_fixture, "load", fixture)
+    monkeypatch.setattr(wv_fixture, "tree", lambda _fixture, _stage: {})
+    monkeypatch.setattr(wv_judge, "build_prompt", lambda *_args: "prompt")
 
 
 @pytest.mark.usefixtures("fixtures")
