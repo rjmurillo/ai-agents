@@ -37,22 +37,29 @@ def begin_heredoc(line: str, i: int, out: list[str], pending: deque[Heredoc]) ->
 
     `<<<` is a here-string, not a here-document. The delimiter word itself is
     left for the normal lexer, which handles its quotes.
+
+    Returns:
+        The index just past the consumed operator.
     """
     if line.startswith("<<<", i):
         out.append("<<<")
         return i + 3
     match = _HEREDOC_RE.match(line, i)
     if match:
-        dash, single, double, escaped, bare = match.groups()
-        quoted = single is not None or double is not None or escaped is not None
-        word = next(w for w in (single, double, escaped, bare) if w is not None)
+        dash, *words = match.groups()
+        quoted = any(w is not None for w in words[:3])
+        word = next(w for w in words if w is not None)
         pending.append(Heredoc(word, dash == "-", quoted))
     out.append("<<")
     return i + 2
 
 
 def is_terminator(line: str, heredoc: Heredoc) -> bool:
-    """A body ends at a line equal to the delimiter. Trailing blanks do not match."""
+    """A body ends at a line equal to the delimiter. Trailing blanks do not match.
+
+    Returns:
+        True when the line ends the here-document body.
+    """
     text = line.rstrip("\n")
     if heredoc.strip_tabs:
         text = text.lstrip("\t")
@@ -86,6 +93,9 @@ def _command_word(segment: str) -> str | None:
     A bare redirection operator (`>`, `2>>`) also skips its target. A redirect
     glued to the word (`cat<<'`) is cut off it. Returns None when no command
     word is visible, as when a quoted command word was blanked by the scrubber.
+
+    Returns:
+        The command word with any leading path removed, or None when none is visible.
     """
     skip_next = False
     for token in segment.split():
@@ -109,6 +119,9 @@ def _consumers(opener: str) -> list[str]:
     a substitution close, and every earlier segment when `<<` sits inside a
     substitution (`eval $(true && cat <<'EOF'`). Commands past a `;`, `&&`, or
     `||` boundary never read the body.
+
+    Returns:
+        The segments that can consume the body, empty when no segment holds `<<`.
     """
     parts = _SEGMENT_SPLIT_RE.split(opener)
     segments, seps = parts[0::2], parts[1::2]
@@ -131,15 +144,17 @@ def _feeds_shell(opener: str) -> bool:
     unknown or hidden command word keeps the body on the per-line scan. Segments
     split on `;`, `&`, `|`, parentheses, and backticks, so `eval $(cat <<'EOF'`
     and `cat <<'EOF' | bash` both name a reader outside the list.
+
+    Returns:
+        True when a command that is not a known inert reader may consume the body.
     """
     segments = _consumers(opener)
-    if not segments:
-        return True
-    owner = next(s for s in segments if "<<" in s)
-    if _command_word(owner) not in _INERT_READERS:
-        return True
-    return any(
-        word is not None and word not in _INERT_READERS for word in map(_command_word, segments)
+    return (
+        not segments
+        or _command_word(next(s for s in segments if "<<" in s)) not in _INERT_READERS
+        or any(
+            word is not None and word not in _INERT_READERS for word in map(_command_word, segments)
+        )
     )
 
 
@@ -150,6 +165,9 @@ def mark_shell_fed(pending: deque[Heredoc], opener: str) -> deque[Heredoc]:
     opener line passes the body to anything but a known inert reader (a shell,
     `su`, `sudo -i`, `chroot`, `at`, `source <(`, `$SHELL`), that command may
     run the body, so its unquoted expansions are real.
+
+    Returns:
+        The same queue when no shell reads the body, else a new queue of non-inert copies.
     """
     if not _feeds_shell(opener):
         return pending
