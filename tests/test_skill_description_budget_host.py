@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import skill_description_budget as budget
 
 from scripts import skill_description_budget_host as host_listing
-from scripts.skill_description_budget_host import HostBudget
+from scripts.skill_description_budget_host_config import HostBudget
 from tests.test_skill_description_budget import (
     _REPO,
     _ROOT_CLAUDE,
