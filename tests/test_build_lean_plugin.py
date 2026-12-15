@@ -242,4 +242,5 @@ def test_help_states_the_chaining_limit(capsys: pytest.CaptureFixture[str]) -> N
 def test_the_limit_note_points_to_a_section_that_exists() -> None:
     guide = (lean.REPO_ROOT / "docs" / "installation.md").read_text(encoding="utf-8")
     expect("docs/installation.md has no lean profile section", ok="### Lean profile" in guide)
-    expect("the lean profile section lost the refusal text", ok="Do not replicate" in guide)
+    section = guide.split("### Lean profile", 1)[1].split("\n### ", 1)[0]
+    expect("the lean profile section lost the refusal text", ok="Do not replicate" in section)
