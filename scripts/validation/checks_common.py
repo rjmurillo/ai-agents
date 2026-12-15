@@ -23,7 +23,7 @@ import os
 import shutil
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -394,6 +394,18 @@ def _resolve_default_base_ref(repo_root: Path) -> str | None:
     return None
 
 
+#: Runs the fetch below when it is set. Two fetches at once both try to move the
+#: same ref, and git fails the loser, so a run with gate workers sets a runner
+#: that waits for its turn (``pre_pr_jobs.fetches_in_turn``). One process alone
+#: has no other fetch to wait for.
+fetch_runner: Any = None
+
+
+def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
+    """This run's base-ref answers and logged failures; ``pre_pr_jobs`` copies them to workers."""
+    return _gh_pr_base_cache, _gh_pr_base_logged_failures
+
+
 def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
     """Best-effort fetch of ``origin/<branch>`` to keep the base ref fresh (#2453).
 
@@ -422,13 +434,8 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
         clean_env.pop(var, None)
     clean_env["LC_ALL"] = "C"
 
-    # Imported here so no line above moves: other documents cite them by number.
-    from base_fetch_lock import one_fetch_at_a_time
-
     command = ["git", "-C", str(repo_root), "fetch", "--no-tags", "--quiet", "origin", branch]
-    # Two fetches at once both try to move the same ref, and git fails the loser.
-    with one_fetch_at_a_time(repo_root):
-        exit_code, _, stderr = _run_subprocess(command, env=clean_env, timeout=15)
+    exit_code, _, stderr = (fetch_runner or _run_subprocess)(command, env=clean_env, timeout=15)
     if exit_code == 0:
         return ""
     return stderr.strip() or f"git fetch exit {exit_code}"
@@ -491,8 +498,3 @@ def _run_build_script_gate(
         for line in output.strip().splitlines()[:80]:
             print(line)
     return exit_code == 0
-
-
-def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
-    """This run's base-ref answers and logged failures; ``pre_pr_jobs`` copies them to workers."""
-    return _gh_pr_base_cache, _gh_pr_base_logged_failures

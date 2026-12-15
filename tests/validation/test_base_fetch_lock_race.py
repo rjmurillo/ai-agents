@@ -3,14 +3,16 @@
 ``test_base_fetch_lock.py`` checks the lock with the ``git`` call replaced.
 This file does not replace it: eight processes run the fetch of
 ``checks_common._refresh_remote_base`` against one repository whose remote
-moved. Without the lock git ends most of them with ``cannot lock ref``.
+moved. Each one first calls ``pre_pr_jobs.fetches_in_turn``, as the caller and
+the workers of ``pre_pr.py --jobs`` do. Without it git ends most of them with
+``cannot lock ref``.
 
 Coverage:
 
 - positive: eight fetches at once, and none fails.
-- negative: the same test fails when ``base_fetch_lock`` takes no lock (checked
-  by hand when the lock was added; a test cannot remove the lock from the
-  processes it starts without a second copy of the code).
+- negative: the same test fails when the processes do not call
+  ``fetches_in_turn`` (checked by hand on 2026-12-15, not a test: it would pass
+  only when a race is lost, and a race gives no fixed result).
 - edge: a fetcher that is never told to start ends on its own deadline, and
   every fetcher is killed when the test ends.
 
@@ -36,7 +38,9 @@ import sys, time
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import checks_common
+import pre_pr_jobs
 checkout, start = Path(sys.argv[2]), Path(sys.argv[3])
+pre_pr_jobs.fetches_in_turn(checkout)
 deadline = time.monotonic() + 60
 while not start.exists():
     if time.monotonic() > deadline:

@@ -4,12 +4,12 @@
 base ref first (``checks_common._refresh_remote_base``). Two fetches that both
 move ``refs/remotes/origin/<branch>`` collide, and git fails the loser with
 ``cannot lock ref``, which fails that gate. ``base_fetch_lock`` makes the
-fetches take turns.
+fetches take turns. ``test_pre_pr_jobs_fetch_turn.py`` checks that the fetch
+of such a run takes the lock.
 
 Coverage:
 
-- positive: the lock is held for the whole block and free after it; the
-  fetch in ``_refresh_remote_base`` runs while the lock is held.
+- positive: the lock is held for the whole block and free after it.
 - negative: with no ``flock``, with a lock file that cannot be opened or is a
   link, with a ``flock`` that fails, and behind a holder that does not let go
   before the deadline, the block still runs, without a lock, the descriptor is
@@ -40,7 +40,6 @@ _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import base_fetch_lock
-import checks_common
 
 fcntl = pytest.importorskip("fcntl", reason="the lock is an fcntl.flock")
 
@@ -174,7 +173,10 @@ class TestOneFetchAtATime:
         elsewhere = tmp_path / "elsewhere"
         elsewhere.write_text("kept", encoding="utf-8")
         path.parent.mkdir(parents=True)
-        path.symlink_to(elsewhere)
+        try:
+            path.symlink_to(elsewhere)
+        except OSError as error:
+            pytest.skip(f"this platform cannot make a link: {error}")
 
         with base_fetch_lock.one_fetch_at_a_time(tmp_path) as held:
             assert held is False
@@ -241,55 +243,3 @@ class TestOneFetchAtATime:
         with pytest.raises(OSError, match="Bad file descriptor"):
             os.fstat(descriptor)
         assert "(flock: locks are not supported on this file system)" in capsys.readouterr().err
-
-
-@pytest.mark.usefixtures("cache")
-class TestRefreshRemoteBase:
-    """``_refresh_remote_base`` with the ``git`` call replaced."""
-
-    @pytest.fixture(autouse=True)
-    def _outside_ci(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Under CI the function returns before the fetch.
-        monkeypatch.delenv("CI", raising=False)
-        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-
-    def test_the_fetch_runs_while_the_lock_is_held(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        path = base_fetch_lock.lock_path(tmp_path)
-        held_during_fetch: list[bool] = []
-
-        def fake_git(command: list[str], **_kwargs: object) -> tuple[int, str, str]:
-            assert command[3:5] == ["fetch", "--no-tags"]
-            held_during_fetch.append(_is_held(path))
-            return 0, "", ""
-
-        monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
-
-        assert checks_common._refresh_remote_base("origin/main", tmp_path) == ""
-        assert held_during_fetch == [True]
-        assert not _is_held(path)
-
-    def test_a_failed_fetch_still_reports_its_error_and_frees_the_lock(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        def fake_git(_command: list[str], **_kwargs: object) -> tuple[int, str, str]:
-            return 128, "", "fatal: unable to access the remote\n"
-
-        monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
-
-        error = checks_common._refresh_remote_base("origin/main", tmp_path)
-
-        assert error == "fatal: unable to access the remote"
-        assert not _is_held(base_fetch_lock.lock_path(tmp_path))
-
-    def test_a_ref_that_is_not_fetched_takes_no_lock(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache: Path
-    ) -> None:
-        def fake_git(_command: list[str], **_kwargs: object) -> tuple[int, str, str]:
-            raise AssertionError("no fetch for a local ref")
-
-        monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
-
-        assert checks_common._refresh_remote_base("main", tmp_path) is None
-        assert not cache.exists()

@@ -319,9 +319,9 @@ JUDGE_PATHS = (
     "scripts/eval/_",
     # On sys.path ahead of this directory: a new module there could shadow an imported one.
     "src/claude/skills/skillopt/scripts/",
-    "scripts/hook_utilities/",  # whole package: a new module or subpackage could shadow an import
+    # The whole package: a new module or subpackage could shadow an imported one.
+    "scripts/hook_utilities/",
     "scripts/validation/__init__.py",
-    "scripts/validation/base_fetch_lock.py",
     "scripts/validation/check_skill_rewrite_evidence.py",
     "scripts/validation/checks_common.py",
     "scripts/validation/evidence.py",

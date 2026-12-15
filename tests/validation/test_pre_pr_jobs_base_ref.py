@@ -19,7 +19,8 @@ The caller also fetches the base ref once before the pool opens:
 - positive: one call of the function the first fetching gate calls, for this
   checkout, after the resolver and before the state is returned.
 - negative: a fetch that fails stops nothing and prints nothing.
-- edge: an error that is not a base-ref failure is not hidden.
+- edge: an error that is not a base-ref failure is noted, and the workers still get
+  the state.
 
 The resolver and the fetch are replaced, so no test starts ``gh`` or ``git``.
 """
@@ -57,6 +58,8 @@ def fetches(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, str]]:
         return "origin/main"
 
     monkeypatch.setattr(checks_ci_parity, "_require_base_ref", require)
+    # A worker sets the fetch runner when it adopts; put it back after the test.
+    monkeypatch.setattr(checks_common, "fetch_runner", None)
     return calls
 
 
@@ -86,7 +89,7 @@ class TestWorkersShareOneBaseRefAnswer:
         key, note = resolved
 
         adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
-        assert state == ({key: "origin/main"}, frozenset(), frozenset({note}))
+        assert state == (tmp_path, {key: "origin/main"}, frozenset(), frozenset({note}))
 
         # A worker starts empty, adopts, and then answers without a query or a note.
         monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {})
@@ -141,7 +144,7 @@ class TestWorkersShareOneBaseRefAnswer:
     def test_the_state_is_a_copy(self, resolved: _Resolved, tmp_path: Path) -> None:
         key, _note = resolved
 
-        _adopt, (cache, _failures, _printed) = pre_pr_jobs.base_ref_worker_state(tmp_path)
+        _adopt, (_root, cache, _failures, _printed) = pre_pr_jobs.base_ref_worker_state(tmp_path)
         cache[("x", "y", "z")] = None
 
         assert checks_common._gh_pr_base_cache == {key: "origin/main"}
@@ -157,14 +160,17 @@ class TestTheCallerFetchesBeforeTheWorkers:
         tmp_path: Path,
     ) -> None:
         order: list[str] = []
-        monkeypatch.setattr(
-            checks_common, "_resolve_branch_base_ref", lambda _root: order.append("resolve")
-        )
-        monkeypatch.setattr(
-            checks_ci_parity,
-            "_require_base_ref",
-            lambda root, label: (order.append("fetch"), fetches.append((root, label)))[0],
-        )
+
+        def resolve(_root: Path) -> None:
+            order.append("resolve")
+
+        def require(root: Path, label: str) -> str:
+            order.append("fetch")
+            fetches.append((root, label))
+            return "origin/main"
+
+        monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", resolve)
+        monkeypatch.setattr(checks_ci_parity, "_require_base_ref", require)
 
         pre_pr_jobs.base_ref_worker_state(tmp_path)
 
@@ -193,17 +199,24 @@ class TestTheCallerFetchesBeforeTheWorkers:
         adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
 
         assert adopt is pre_pr_jobs.adopt_base_ref_state
-        assert state == ({}, frozenset(), frozenset())
+        assert state == (tmp_path, {}, frozenset(), frozenset())
         captured = capsys.readouterr()
         assert captured.out + captured.err == ""
 
-    def test_an_error_that_is_not_a_base_ref_failure_is_not_hidden(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    def test_an_error_that_is_not_a_base_ref_failure_is_noted_and_the_state_is_returned(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
         def broken(_root: Path, _label: str) -> str:
             raise RuntimeError("not a base-ref failure")
 
         monkeypatch.setattr(checks_ci_parity, "_require_base_ref", broken)
 
-        with pytest.raises(RuntimeError, match="not a base-ref failure"):
-            pre_pr_jobs.base_ref_worker_state(tmp_path)
+        adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
+
+        # With no state a worker would set no fetch runner.
+        assert adopt is pre_pr_jobs.adopt_base_ref_state
+        assert state == (tmp_path, {}, frozenset(), frozenset())
+        assert "(RuntimeError: not a base-ref failure)" in capsys.readouterr().err

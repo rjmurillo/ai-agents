@@ -53,10 +53,12 @@ still there, and it finds them through `/proc`. The run stays serial, and a
 why, in two cases: without `SKIP_AUTOFIX=1`, because the Markdown Linting
 autofix rewrites files that other gates read; and when Generated Artifact
 Staleness will run, because it rewrites the generated trees while it checks
-them (the pre-push hook defers that gate to CI). The gates that refresh the
-base ref take turns at `git fetch` (`scripts/validation/base_fetch_lock.py`). A
-fetch waits for its turn at most 30 s, then runs without the lock, and a
-`NOTE:` line says so.
+them (the pre-push hook defers that gate to CI). With workers, the caller
+refreshes the base ref once before the workers start. After that, the gates
+that refresh it take turns at `git fetch`
+(`scripts/validation/base_fetch_lock.py`). A fetch waits for its turn at most
+30 s, then runs without the lock, and a `NOTE:` line says so. A run with no
+workers takes no lock.
 The pre-push `pre-pr-validation` job passes `--jobs 8`; the paired measurement
 of that hook is `.project-toolkit/metrics/gate-latency-w8.md`.
 

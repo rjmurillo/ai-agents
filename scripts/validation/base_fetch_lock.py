@@ -9,7 +9,8 @@ tries to move the same ref, one wins, and git ends the others with
 ``cannot lock ref``. A probe with 8 fetches at once in a scratch repository on
 2026-12-15 (git 2.55.0) lost 140 of 160 fetches that way and 0 of 160 under a
 lock. ``pre_pr.py --jobs`` runs those gates in worker processes, and a lost
-fetch is a failed gate, so the fetch takes this lock.
+fetch is a failed gate, so each process of such a run fetches under this lock
+(``pre_pr_jobs.fetches_in_turn``). A run in one process takes no lock.
 
 The lock is an ``fcntl.flock`` on a file in the user's cache directory, next
 to the heavy-stage slots of ``host_headroom``. The kernel releases it when the

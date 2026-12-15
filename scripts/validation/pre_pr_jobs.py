@@ -32,8 +32,10 @@ decisions that keep that true live here:
   prints it once.
 
 One write stays shared: several gates run ``git fetch`` on the base ref
-(``checks_common._refresh_remote_base``). ``base_fetch_lock`` lets one fetch
-run at a time, so two workers never update the same ref together.
+(``checks_common._refresh_remote_base``). ``fetches_in_turn`` gives the caller
+and each worker a fetch runner that holds the lock of ``base_fetch_lock``, so
+two processes of a run never update the same ref together. A run in one
+process sets no runner and takes no lock.
 
 One order stays: the first fetch ends before a gate reads the base ref. One
 at a time, the first gate that fetches ends before the next gate starts.
@@ -58,6 +60,7 @@ import checks_ci_parity
 import checks_common
 import pre_pr_console
 import pre_pr_sequence
+from base_fetch_lock import one_fetch_at_a_time
 
 # By package name, as ``pre_pr_pool`` imports its worker module: a worker
 # process finds ``run_gate`` and ``start_worker`` under that name. The module
@@ -103,10 +106,28 @@ def requested_jobs(args: argparse.Namespace) -> int:
     return min(jobs, os.process_cpu_count() or 1)
 
 
+def fetches_in_turn(repo_root: Path) -> None:
+    """Make each ``git fetch`` of this process wait for its turn in this clone.
+
+    Sets ``checks_common.fetch_runner``. The runner calls
+    ``checks_common._run_subprocess`` under ``one_fetch_at_a_time``.
+    """
+
+    def in_turn(command: list[str], *, env: dict[str, str], timeout: int) -> tuple[int, str, str]:
+        with one_fetch_at_a_time(repo_root):
+            return checks_common._run_subprocess(command, env=env, timeout=timeout)
+
+    checks_common.fetch_runner = in_turn
+
+
 def adopt_base_ref_state(
-    cache: _BaseRefCache, failures: frozenset[tuple[str, str, str]], printed: frozenset[str]
+    repo_root: Path,
+    cache: _BaseRefCache,
+    failures: frozenset[tuple[str, str, str]],
+    printed: frozenset[str],
 ) -> None:
-    """Worker side: take the caller's base-ref answer and what it already printed."""
+    """Worker side: fetch in turn; take the caller's base-ref answer and what it printed."""
+    fetches_in_turn(repo_root)
     answers, logged = checks_common.base_ref_state()
     answers.update(cache)
     logged.update(failures)
@@ -130,12 +151,22 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
 
     The return value is the ``worker_state`` shape ``open_gate_pool`` takes: an
     importable function and its arguments. The arguments are copies, so a
-    worker never shares a mutable object with the caller.
+    worker never shares a mutable object with the caller. An error from the
+    resolver or the fetch is noted and does not stop the state.
     """
-    checks_common._resolve_branch_base_ref(repo_root)
-    _fetch_before_the_workers(repo_root)
+    try:
+        checks_common._resolve_branch_base_ref(repo_root)
+        _fetch_before_the_workers(repo_root)
+    except Exception as failed:
+        # The workers still need the rest of the state: with none, a worker
+        # sets no fetch runner (``pre_pr_pool._computed``).
+        _note(
+            f"--jobs: the base ref was not resolved before the workers started "
+            f"({type(failed).__name__}: {failed}); each gate resolves it."
+        )
     answers, logged = checks_common.base_ref_state()
     return adopt_base_ref_state, (
+        repo_root,
         dict(answers),
         frozenset(logged),
         frozenset(pre_pr_console.noted()),
@@ -166,14 +197,20 @@ def started_gates(
     # never starts: both rows run in the loop.
     rows = Counter(gate.name for gate in table)
     worker_state = partial(base_ref_worker_state, repo_root)
-    with open_gate_pool(registry, repo_root, args, jobs, worker_state) as pool:
-        started: _Started = {}
-        if pool is not None:
-            for index, gate in will_run.items():
-                if rows[gate.name] == 1:
-                    inline = partial(gate.run, repo_root, args)
-                    started[gate.name] = pool.submit(index, inline, gate.name)
-        yield started
+    runner_before = checks_common.fetch_runner
+    try:
+        with open_gate_pool(registry, repo_root, args, jobs, worker_state) as pool:
+            started: _Started = {}
+            if pool is not None:
+                # The loop runs some gates in this process while workers fetch.
+                fetches_in_turn(repo_root)
+                for index, gate in will_run.items():
+                    if rows[gate.name] == 1:
+                        inline = partial(gate.run, repo_root, args)
+                        started[gate.name] = pool.submit(index, inline, gate.name)
+            yield started
+    finally:
+        checks_common.fetch_runner = runner_before
 
 
 def reading_started(run_validation: Callable[..., bool], started: _Started) -> Callable[..., bool]:
