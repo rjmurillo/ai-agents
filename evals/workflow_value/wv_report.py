@@ -30,7 +30,8 @@ run that it does not write again, and leaves every other file in the folder. Wit
 and `--date` are required, `--tasks` and `--splits` must match the hashes in its
 `frozen` block (`wv_report_inputs`; exit 2 otherwise), and a run that is not complete gets no verdict table,
 no cost table, and no gate line. With a draft protocol the report renders
-everything and says it is a pilot, not a scored run.
+everything and says it is a pilot, not a scored run. With a draft or a frozen
+protocol, rows of a model that the protocol does not register give exit 2.
 """
 
 from __future__ import annotations

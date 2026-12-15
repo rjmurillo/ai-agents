@@ -1,11 +1,11 @@
-"""Check the task and split files of a report against the hashes of the freeze.
+"""Check the inputs of a report: the freeze hashes, the model of each row, and the slots.
 
 A frozen protocol records the sha256 of `tasks.json` and `splits.json` in its `frozen`
 block. A report or a replication summary scores the rows with the files given to the
 command. If those files differ from the frozen ones, the tables and the gate line change
-while the report still cites the freeze commit. `freeze_problems` finds that. Both
-`wv_report` and `wv_replicate` call it. A draft protocol has no freeze: it gets no
-problem here.
+while the report still cites the freeze commit. `freeze_problems` finds that; a draft
+protocol has no freeze and gets no problem from it. `model_problems` refuses rows of a
+model the protocol does not register, for a draft too. `input_problems` runs them all.
 """
 
 from __future__ import annotations
