@@ -486,6 +486,14 @@ jobs:
       - name: Enforce model pin policy
         run: uv run --frozen python3 scripts/validation/check_model_pins.py --mode enforce
 
+      # The host tier table in README.md and docs/training/install-on-every-host.md
+      # must name the legs of plugin-cli-smoke.yml exactly, and each leg must
+      # prove that it ran. A doc-only PR can change that table and touch no smoke
+      # path, so the check must fire on every PR. This job is the required check
+      # that always reports status. pre_pr.py does not run this check.
+      - name: Check host tier matrix against the smoke job list
+        run: uv run --frozen python3 scripts/validation/check_host_tier_matrix.py
+
       # ADR-113 decision 2: persist this job's typed result for the promotion gate.
       - name: Upload promotion evidence
         if: always()
