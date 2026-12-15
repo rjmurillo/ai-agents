@@ -120,30 +120,32 @@ def _write_inputs(tmp_path: Path) -> tuple[Path, Path, Path]:
 
 def test_main_writes_report_and_csv(tmp_path, capsys):
     rows_path, protocol, notes = _write_inputs(tmp_path)
-    out, csv_path = tmp_path / "report.md", tmp_path / "per-task.csv"
+    out, csv_path = tmp_path / "out", tmp_path / "per-task.csv"
     argv = ["--rows", str(rows_path), "--protocol", str(protocol), "--notes", str(notes),
             "--out", str(out), "--csv", str(csv_path), "--no-splits"]  # fmt: skip
     verify_equal(wr.main(argv), 0)
-    report = out.read_text(encoding="utf-8")
+    report = (out / "report.md").read_text(encoding="utf-8")
     verify(report.startswith("# T\n"))
     verify("MAIN SUMMARY" in report)
     verify("NOT A NOTE" not in report)
     parsed = list(csv.DictReader(io.StringIO(csv_path.read_text(encoding="utf-8"))))
     verify_equal(len(parsed), len(_render_rows()))
-    verify_equal(capsys.readouterr().out, f"wrote {out} from {len(_render_rows())} rows\n")
+    verify_equal(
+        capsys.readouterr().out, f"wrote 4 files to {out} from {len(_render_rows())} rows\n"
+    )
 
 
 def test_main_without_csv_or_notes_writes_only_report(tmp_path):
     rows_path, protocol, _ = _write_inputs(tmp_path)
-    out = tmp_path / "report.md"
+    out = tmp_path / "out"
     argv = ["--rows", str(rows_path), "--protocol", str(protocol), "--out", str(out)]
     verify_equal(wr.main([*argv, "--no-splits"]), 0)
-    verify(out.is_file())
-    verify("MAIN SUMMARY" not in out.read_text(encoding="utf-8"))
+    verify((out / "report.md").is_file())
+    verify("MAIN SUMMARY" not in (out / "report.md").read_text(encoding="utf-8"))
     verify(not (tmp_path / "per-task.csv").exists())
 
 
 def test_main_missing_rows_argument_exits_with_usage_error(tmp_path):
     with pytest.raises(SystemExit) as exc:
-        wr.main(["--out", str(tmp_path / "r.md")])
+        wr.main(["--out", str(tmp_path / "r")])
     verify_equal(exc.value.code, 2)

@@ -2,7 +2,16 @@
 
 Input: `runs.jsonl` from `wv_pipeline.py rows`, the frozen `protocol.json`,
 and a folder of hand-written sections (`summary.md`, `method.md`,
-`limits.md`; each is optional). Output: `report.md` and a per-run CSV.
+`limits.md`, and `status.md`; each is optional). Output: a folder of Markdown
+files and a per-run CSV.
+
+The folder holds `report.md` (header, status note, coverage, summary, verdict
+per workflow track, the list of parts, limits), `splits.md` (verdict per task
+tag, corrections by type), one file per harness (`claude.md`, `codex.md`), and
+`record.md` (method, routing, validity, discarded attempts, token breakdown).
+Every file starts with the title and the header line, so each stands alone. A
+withheld report (a frozen protocol and a run that is not complete) is the one
+file `report.md`.
 
 Every number in a table comes from the rows. The cost per accepted outcome
 cell shows its arithmetic: total tokens, a division sign, accepted outcomes,
@@ -11,14 +20,15 @@ quotient.
 
 Usage:
 
-    uv run --frozen python evals/workflow_value/wv_report.py --rows <runs.jsonl> \
+    uv run --frozen python -m evals.workflow_value.wv_report --rows <runs.jsonl> \
         --protocol evals/workflow_value/protocol.json --notes <dir> \
-        --out <report.md> --csv <per-task-results.csv> \
+        --out <report folder> --csv <per-task-results.csv> \
         --freeze-commit <sha> --date <YYYY-MM-DD>
 
-With a frozen protocol, `--freeze-commit` and `--date` are required, and a run that
-is not complete gets no verdict table, no cost table, and no gate line. With a draft
-protocol the report renders everything and says it is a pilot, not a scored run.
+The folder is created when it is absent. With a frozen protocol, `--freeze-commit`
+and `--date` are required, and a run that is not complete gets no verdict table,
+no cost table, and no gate line. With a draft protocol the report renders
+everything and says it is a pilot, not a scored run.
 """
 
 from __future__ import annotations
@@ -33,23 +43,15 @@ from . import (
     wv_report_cells,
     wv_report_gate,
     wv_report_notes,
+    wv_report_sections,
     wv_splits,
     wv_splits_check,
 )
-from .wv_report_cost import aa_table, track_table, verdict_table
-from .wv_report_gate import COMPARED
-from .wv_report_tables import (
-    csv_text,
-    parts_table,
-    routing_table,
-    table,
-    task_table,
-    validity_table,
-)
+from .wv_report_sections import head, split_sections
+from .wv_report_tables import csv_text, parts_table, routing_table
 
 if TYPE_CHECKING:
-    from .wv_report_cells import Cells, Evidence
-    from .wv_report_gate import Health
+    from .wv_report_cells import Evidence
     from .wv_report_notes import Stamp
     from .wv_types import Doc
 
@@ -58,6 +60,15 @@ PARTS_NOTE = (
     "Sum of each token part over the scored runs, as the harness recorded it. "
     "The verdicts stay on total tokens."
 )
+SPLITS_FILE, RECORD_FILE, REPORT_FILE = "splits.md", "record.md", "report.md"
+PART_ABOUT = {
+    SPLITS_FILE: "verdict per task tag and corrections by type.",
+    RECORD_FILE: (
+        "method, PR babysitting routing, validity, discarded attempts, and the token breakdown."
+    ),
+}
+HARNESS_ABOUT = "cost per accepted outcome by track, the A/A control, and the per-task table."
+HARNESS_KEY = "harness "
 
 
 def load_rows(path: Path) -> list[Doc]:
@@ -66,120 +77,73 @@ def load_rows(path: Path) -> list[Doc]:
     ]
 
 
-def _relabel(text: str, label: str) -> str:
-    return text.replace("| Track |", f"| {label} |", 1)
-
-
-def split_sections(rows: list[Doc], splits: Doc, ev: Evidence) -> list[str]:
-    """Build the two registered splits: verdict per task tag, and corrections by type.
-
-    The values come from `ev`, which the gate module computed. Without tag
-    evidence (the report ran without splits), there are no lines.
+def splits_problems(rows: list[Doc], splits: Doc, tasks: Doc) -> list[str]:
+    """Check that `splits` fits the tasks and that every row has a tag.
 
     Returns:
-        The Markdown lines of both sections.
+        One line per problem, empty when the splits fit.
     """
-    if ev.tags is None:
-        return []
-    cells, harnesses = ev.tags.cells, ev.harnesses
-    label = "Task tag"
-    parts = ["## Verdict per task tag", "", *wv_splits.tag_intro(splits), ""]
-    for arm in COMPARED:
-        if any(arm in arms for arms in harnesses.values()):
-            text = _relabel(verdict_table(cells, harnesses, arm), label)
-            parts += [f"### {arm} against base, by task tag", "", text, ""]
-    parts += [ev.tags.gate_line, ""]
-    for harness, arms in sorted(harnesses.items()):
-        state = wv_report_notes.aa_heading(cells.aa[harness])
-        parts += [
-            f"### {harness}: cost per accepted outcome, by task tag",
-            "",
-            _relabel(track_table(cells, harness, arms), label),
-            "",
-            *_dollar_block(cells, harness),
-            f"### {harness}: A/A by task tag (not the registered control): {state}",
-            "",
-            wv_splits.TAG_AA_NOTE,
-            "",
-            _relabel(aa_table(cells, harness), label),
-            "",
-        ]
-    body = wv_splits.correction_rows(rows, splits)
-    parts += ["## Corrections by type, per arm", "", *wv_splits.CORRECTION_INTRO, ""]
-    return [*parts, table(wv_splits.CORRECTION_HEADER, body), ""]
+    return wv_splits_check.validate(splits, tasks) + wv_splits.untagged(rows, splits)
 
 
-def _dollar_block(cells: Cells, harness: str) -> list[str]:
-    """Return the lines on cells where dollars read differently from tokens, with a blank line.
+def _blocks(
+    ev: Evidence, rows: list[Doc], cfg: Doc, notes: dict[str, str], splits: Doc | None
+) -> dict[str, list[str]]:
+    """Build every section of the report as lines, in the order of the one-text report.
+
+    The keys are `coverage`, `summary`, `verdict`, `splits` (with splits only), `method`,
+    one `harness <name>` per harness, `routing`, `validity`, `discards`, `breakdown`
+    (when the rows have token parts), and `limits`.
 
     Returns:
-        The lines, empty when no cell differs.
+        The lines per section.
     """
-    lines = wv_report_notes.dollar_lines(cells, harness)
-    return [*lines, ""] if lines else []
+    stamp = wv_report_notes.stamp_of(cfg)
+    note = {key: [notes.get(key, "").strip(), ""] for key in ("summary", "method", "limits")}
+    blocks = {
+        "coverage": ["## Coverage", "", *wv_report_notes.coverage_lines(ev.state, cfg, stamp), ""],
+        "summary": note["summary"],
+        "verdict": wv_report_sections.verdict_lines(ev),
+    }
+    if splits is not None:
+        blocks["splits"] = split_sections(rows, splits, ev)
+    blocks["method"] = note["method"]
+    for harness, arms in sorted(ev.harnesses.items()):
+        blocks[HARNESS_KEY + harness] = wv_report_sections.harness_parts(ev, cfg, harness, arms)
+    blocks["routing"] = [
+        "## PR babysitting track: routing",
+        "",
+        routing_table(ev.scored, "babysit-pr"),
+        "",
+    ]
+    blocks["validity"] = wv_report_sections.validity_parts(rows, ev.scored, ev.health, cfg, stamp)
+    discards = wv_report_notes.discard_lines(ev.discards, cfg, stamp)
+    blocks["discards"] = ["## Discarded attempts", "", *discards, ""]
+    breakdown = parts_table(ev.scored)
+    if breakdown:
+        blocks["breakdown"] = ["## Token breakdown", "", PARTS_NOTE, "", breakdown, ""]
+    blocks["limits"] = note["limits"]
+    return blocks
 
 
-def _harness_parts(ev: Evidence, cfg: Doc, harness: str, arms: list[str]) -> list[str]:
-    """Build the section of one harness: cost per track, A/A control, per-task table.
+def _text(lines: list[str]) -> str:
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _parts_list(files: list[str]) -> list[str]:
+    """Link the other files of the report with relative links.
 
     Returns:
-        The Markdown lines.
+        The section "Parts" as Markdown lines.
     """
-    model = cfg["harnesses"][harness]["model"]
-    cells = ev.tracks
-    return [
-        f"## {harness}: model `{model}`", "",
-        "### Cost per accepted outcome, by track", "",
-        track_table(cells, harness, arms), "",
-        *_dollar_block(cells, harness),
-        f"### A/A control: {wv_report_notes.aa_heading(cells.aa[harness])}", "",
-        aa_table(cells, harness), "",
-        "### Per-task table", "",
-        task_table(ev.scored, harness, arms), "",
-    ]  # fmt: skip
-
-
-def _validity_parts(
-    rows: list[Doc],
-    scored: list[Doc],
-    health: dict[tuple[str, str], Health],
-    cfg: Doc,
-    stamp: Stamp,
-) -> list[str]:
-    """Build the validity section: the table, then the run-health counts.
-
-    Returns:
-        The Markdown lines.
-    """
-    where = wv_report_notes.anchor(cfg, stamp)
-    return [
-        "## Validity", "",
-        f"Counts of attempts and scored runs per harness and arm. {where}", "",
-        validity_table(rows, scored), "",
-        *wv_report_notes.health_lines(health, cfg, stamp), "",
-    ]  # fmt: skip
-
-
-def _withheld(rows: list[Doc], cfg: Doc, tasks: Doc, stamp: Stamp) -> str:
-    """Build the report of a frozen protocol and an incomplete run: no verdict, no cost.
-
-    Returns:
-        The Markdown report: header, validity, coverage, and one line that says why.
-    """
-    state = wv_report_gate.run_state(rows, cfg, tasks)
-    health = wv_report_gate.run_health(rows, cfg)
-    scored = wv_report_gate.scored_rows(rows)
-    parts = [f"# {cfg['title']}", "", *wv_report_notes.header_lines(cfg, stamp), ""]
-    parts += _validity_parts(rows, scored, health, cfg, stamp)
-    parts += ["## Coverage", "", *wv_report_notes.coverage_lines(state, cfg, stamp), ""]
-    parts += [wv_report_notes.NOT_COMPLETE, ""]
-    return "\n".join(parts).rstrip() + "\n"
+    about = [PART_ABOUT.get(name, HARNESS_ABOUT) for name in files]
+    return ["## Parts", "", *[f"- [{n}]({n}): {a}" for n, a in zip(files, about, strict=True)], ""]
 
 
 def render(
     rows: list[Doc], cfg: Doc, tasks: Doc, notes: dict[str, str], splits: Doc | None = None
 ) -> str:
-    """Return the full report text. With `splits`, it holds the two registered splits too.
+    """Return the whole report as one text, in the order of the sections. It holds no status note.
 
     `tasks` is `tasks.json`. It names the registered tracks and the scored fixtures,
     so the report can state coverage and run the A/A control on every track. `cfg` may
@@ -188,40 +152,62 @@ def render(
     the report holds no verdict and no cost. Each verdict, each ratio, the A/A control,
     coverage, and the gate line come from `wv_report_cells.evidence`. The docstring of
     `wv_report_gate` lists what this module and the table module still add up.
+    `render_parts` writes the same sections into the part files.
 
     Returns:
         The Markdown report, ending in one newline.
     """
     stamp = wv_report_notes.stamp_of(cfg)
     if wv_report_gate.withhold_verdict(rows, cfg, tasks):
-        return _withheld(rows, cfg, tasks, stamp)
+        return wv_report_sections.withheld(rows, cfg, tasks, stamp)
     ev = wv_report_cells.evidence(rows, cfg, tasks, splits)
-    parts = [f"# {cfg['title']}", "", *wv_report_notes.header_lines(cfg, stamp), ""]
-    parts += ["## Coverage", "", *wv_report_notes.coverage_lines(ev.state, cfg, stamp), ""]
-    parts += [notes.get("summary", "").strip(), ""]
-    parts += ["## Verdict per workflow track", ""]
-    for arm in COMPARED:
-        if any(arm in arms for arms in ev.harnesses.values()):
-            table_text = verdict_table(ev.tracks, ev.harnesses, arm)
-            parts += [f"### {arm} against base", "", table_text, ""]
-    if splits is not None:
-        parts += split_sections(rows, splits, ev)
-    parts += [notes.get("method", "").strip(), ""]
-    for harness, arms in sorted(ev.harnesses.items()):
-        parts += _harness_parts(ev, cfg, harness, arms)
-    parts += ["## PR babysitting track: routing", "", routing_table(ev.scored, "babysit-pr"), ""]
-    parts += _validity_parts(rows, ev.scored, ev.health, cfg, stamp)
-    parts += [
-        "## Discarded attempts",
-        "",
-        *wv_report_notes.discard_lines(ev.discards, cfg, stamp),
-        "",
-    ]
-    breakdown = parts_table(ev.scored)
-    if breakdown:
-        parts += ["## Token breakdown", "", PARTS_NOTE, "", breakdown, ""]
-    parts += [notes.get("limits", "").strip(), ""]
-    return "\n".join(parts).rstrip() + "\n"
+    blocks = _blocks(ev, rows, cfg, notes, splits)
+    return _text([*head(cfg, stamp), *(line for lines in blocks.values() for line in lines)])
+
+
+def _part_files(
+    blocks: dict[str, list[str]], cfg: Doc, stamp: Stamp, notes: dict[str, str]
+) -> dict[str, str]:
+    """Group the sections into the files of the report.
+
+    Returns:
+        File name to text: `report.md`, then `splits.md` when there is a splits section,
+        one file per harness, and `record.md`.
+    """
+    harness = {k[len(HARNESS_KEY) :]: v for k, v in blocks.items() if k.startswith(HARNESS_KEY)}
+    others = [SPLITS_FILE] * ("splits" in blocks) + [f"{name}.md" for name in harness]
+    status = notes.get("status", "").strip()
+    main = [*head(cfg, stamp), *([status, ""] if status else [])]
+    for key in ("coverage", "summary", "verdict"):
+        main += blocks[key]
+    main += [*_parts_list([*others, RECORD_FILE]), *blocks["limits"]]
+    files = {REPORT_FILE: _text(main)}
+    if "splits" in blocks:
+        files[SPLITS_FILE] = _text([*head(cfg, stamp, "splits"), *blocks["splits"]])
+    for name, lines in harness.items():
+        files[f"{name}.md"] = _text([*head(cfg, stamp, name), *lines])
+    kept = ("method", "routing", "validity", "discards", "breakdown")
+    record = [line for key in kept for line in blocks.get(key, [])]
+    files[RECORD_FILE] = _text([*head(cfg, stamp, "record"), *record])
+    return files
+
+
+def render_parts(
+    rows: list[Doc], cfg: Doc, tasks: Doc, notes: dict[str, str], splits: Doc | None = None
+) -> dict[str, str]:
+    """Return the report as files: the same sections as `render`, grouped by topic.
+
+    `notes` may hold a `status` text. It goes in `report.md` directly under the header
+    line. A withheld report is the one file `report.md`.
+
+    Returns:
+        File name to Markdown text, `report.md` first.
+    """
+    stamp = wv_report_notes.stamp_of(cfg)
+    if wv_report_gate.withhold_verdict(rows, cfg, tasks):
+        return {REPORT_FILE: wv_report_sections.withheld(rows, cfg, tasks, stamp)}
+    ev = wv_report_cells.evidence(rows, cfg, tasks, splits)
+    return _part_files(_blocks(ev, rows, cfg, notes, splits), cfg, stamp, notes)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -232,7 +218,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tasks", type=Path, default=HERE / "tasks.json")
     parser.add_argument("--no-splits", action="store_true", help="for rows of unscored tasks")
     parser.add_argument("--notes", type=Path)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True, help="folder for the report files")
     parser.add_argument("--csv", type=Path)
     parser.add_argument("--freeze-commit", help="commit that froze the protocol (frozen runs)")
     parser.add_argument("--date", help="report date, YYYY-MM-DD (frozen runs)")
@@ -244,6 +230,9 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as err:
         print(err, file=sys.stderr)
         return 2
+    if args.out.is_file():
+        print(f"--out must be a folder, got the file {args.out}", file=sys.stderr)
+        return 2
     notes = {}
     if args.notes:
         notes = {p.stem: p.read_text(encoding="utf-8") for p in sorted(args.notes.glob("*.md"))}
@@ -251,16 +240,17 @@ def main(argv: list[str] | None = None) -> int:
     splits = None
     if not args.no_splits:
         splits = json.loads(args.splits.read_text(encoding="utf-8"))
-        problems = wv_splits_check.validate(splits, tasks) + wv_splits.untagged(rows, splits)
+        problems = splits_problems(rows, splits, tasks)
         if problems:
             print("\n".join(["splits.json does not fit:", *problems]), file=sys.stderr)
             return 2
-    args.out.write_text(
-        render(rows, wv_report_notes.with_stamp(cfg, stamp), tasks, notes, splits), encoding="utf-8"
-    )
+    files = render_parts(rows, wv_report_notes.with_stamp(cfg, stamp), tasks, notes, splits)
+    args.out.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (args.out / name).write_text(text, encoding="utf-8")
     if args.csv:
         args.csv.write_text(csv_text(rows), encoding="utf-8")
-    print(f"wrote {args.out} from {len(rows)} rows")
+    print(f"wrote {len(files)} files to {args.out} from {len(rows)} rows")
     return 0
 
 

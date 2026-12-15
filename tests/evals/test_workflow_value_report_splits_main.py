@@ -33,7 +33,7 @@ def _write_inputs(folder: Path, splits: Doc) -> list[str]:
     (folder / "protocol.json").write_text(json.dumps(CFG), encoding="utf-8")
     (folder / "splits.json").write_text(json.dumps(splits), encoding="utf-8")
     names = ("rows", "protocol", "splits", "out")
-    files = ("runs.jsonl", "protocol.json", "splits.json", "report.md")
+    files = ("runs.jsonl", "protocol.json", "splits.json", "out")
     return [
         part
         for name, file in zip(names, files, strict=True)
@@ -43,7 +43,7 @@ def _write_inputs(folder: Path, splits: Doc) -> list[str]:
 
 def test_main_writes_the_report_with_both_splits(tmp_path: Path) -> None:
     verify_equal(wv_report.main(_write_inputs(tmp_path, SPLITS)), 0)
-    text = (tmp_path / "report.md").read_text(encoding="utf-8")
+    text = (tmp_path / "out" / "splits.md").read_text(encoding="utf-8")
     verify("## Verdict per task tag" in text, text)
     verify("## Corrections by type, per arm" in text, text)
 
@@ -55,7 +55,7 @@ def test_main_refuses_splits_that_do_not_fit_the_task_set(
     del splits["task_tags"]["review-pr/csvmerge"]
     refused = 2
     verify_equal(wv_report.main(_write_inputs(tmp_path, splits)), refused)
-    verify(not (tmp_path / "report.md").exists(), "no report for unfit splits")
+    verify(not (tmp_path / "out").exists(), "no report for unfit splits")
     err = capsys.readouterr().err
     verify("splits.json does not fit:" in err, err)
     verify("task tags differ from the scored tasks: ['review-pr/csvmerge']" in err, err)
@@ -74,7 +74,7 @@ def test_main_refuses_rows_of_a_task_with_no_tag_unless_splits_are_off(
     verify_equal(wv_report.main(argv), refused)
     verify("babysit-pr/duration: the rows hold this task" in capsys.readouterr().err, "no reason")
     verify_equal(wv_report.main([*argv, "--no-splits"]), 0)
-    text = (tmp_path / "report.md").read_text(encoding="utf-8")
+    text = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     verify("## Verdict per task tag" not in text, text)
 
 

@@ -71,7 +71,7 @@ def _argv(folder: Path, protocol: Doc, *extra: str) -> list[str]:
     rows = folder / "runs.jsonl"
     rows.write_text("".join(json.dumps(r) + "\n" for r in _complete()), encoding="utf-8")
     (folder / "protocol.json").write_text(json.dumps(protocol), encoding="utf-8")
-    out = folder / "report.md"
+    out = folder / "out"
     base = ["--rows", str(rows), "--protocol", str(folder / "protocol.json"), "--out", str(out)]
     return [*base, *extra]
 
@@ -83,11 +83,11 @@ def test_main_needs_both_stamp_arguments_for_a_frozen_protocol(
     for extra in ((), ("--date", DATE), ("--freeze-commit", FREEZE)):
         verify_equal(wv_report.main(_argv(tmp_path, FROZEN, *extra)), refused)
     verify("needs --freeze-commit and --date" in capsys.readouterr().err, "no reason")
-    verify(not (tmp_path / "report.md").exists(), "no report without the stamp")
+    verify(not (tmp_path / "out").exists(), "no report without the stamp")
     verify_equal(
         wv_report.main(_argv(tmp_path, FROZEN, "--freeze-commit", FREEZE, "--date", DATE)), 0
     )
-    text = (tmp_path / "report.md").read_text(encoding="utf-8")
+    text = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     verify(f"Protocol frozen at commit {FREEZE[:10]}" in text, text[:300])
 
 
@@ -100,5 +100,5 @@ def test_main_refuses_a_malformed_stamp(tmp_path: Path, capsys: pytest.CaptureFi
 
 def test_main_takes_a_draft_protocol_with_no_stamp(tmp_path: Path) -> None:
     verify_equal(wv_report.main(_argv(tmp_path, DRAFT, "--no-splits")), 0)
-    text = (tmp_path / "report.md").read_text(encoding="utf-8")
+    text = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
     verify(SHA_AND_DATE.search(_line(text, "Coverage:")) is not None, _line(text, "Coverage:"))
