@@ -23,7 +23,7 @@ import os
 import shutil
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -32,6 +32,8 @@ if str(_SCRIPT_DIR) not in sys.path:
 from pre_pr_console import note_once, reset_noted  # noqa: E402
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     # Type checkers resolve the sibling via its package path so the wrapper's
     # ``tuple[int, str, str]`` return type is preserved. Runtime uses the bare
     # import because ``pre_pr`` and ``checks_ratchet`` load this module as a
@@ -394,6 +396,11 @@ def _resolve_default_base_ref(repo_root: Path) -> str | None:
     return None
 
 
+#: Runs the fetch of ``_refresh_remote_base`` when set: a run with gate workers
+#: sets a runner that waits for its turn (``pre_pr_jobs.fetches_in_turn``).
+fetch_runner: Callable[..., tuple[int, str, str]] | None = None
+
+
 def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
     """Best-effort fetch of ``origin/<branch>`` to keep the base ref fresh (#2453).
 
@@ -427,13 +434,6 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
     if exit_code == 0:
         return ""
     return stderr.strip() or f"git fetch exit {exit_code}"
-
-
-#: Runs the fetch of ``_refresh_remote_base`` when it is set. Two fetches at once
-#: both try to move the same ref, and git fails the loser, so a run with gate
-#: workers sets a runner that waits for its turn (``pre_pr_jobs.fetches_in_turn``).
-#: One process alone has no other fetch to wait for.
-fetch_runner: Any = None
 
 
 def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
