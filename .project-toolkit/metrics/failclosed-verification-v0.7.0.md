@@ -61,27 +61,34 @@ the real marker validator as a child process against real marker commits.
 real completion gate with a stubbed verifier and a stubbed session. Both files
 pass at the branch head (28 tests, 2026-12-15).
 
-The same failures also ran as real processes in local clones with a stubbed
-forge. The command for every ship row below is:
+Five of the ship rows below also ran as real processes in local clones with a
+stubbed forge, and `failclosed-verification-v0.7.0/ship-replays.json` holds
+their output. The other five rows ran in the pytest file only. The Command
+column names the command for each row:
 
-```text
-python3 -I .claude/lib/ptk_run.py skills/ship/scripts/ship_preflight.py --output-format human --check tree --check reviewed --check pipeline
-```
+- A, as a process in a clone: `python3 -I .claude/lib/ptk_run.py skills/ship/scripts/ship_preflight.py --output-format human --check tree --check reviewed --check pipeline`
+- B, pytest only: `ship_preflight.py --check tree --check reviewed --check pipeline --require-axis security`
+- C, pytest only: `ship_pr.py publish --title <title> --body-file <body file>`
+- D, pytest only: `ship_preflight.py --check pipeline --pr 9`
+- E, pytest only: a direct call of `check_reviewed` in `ship_preflight.py`, with the child result injected
+
+A pytest-only row with command A ran with those `--check` arguments inside
+the test process.
 
 ### Ship driver, script layer (`OBSERVED`)
 
-| Failure | Injection | User-facing result | Exit | Final decision |
-|---|---|---|---|---|
-| Control | valid marker on a docs change | `CHECK: reviewed=PASS axes=spec-compliance,analyst,correctness`, then `NEXT: publish-then-discharge` | 0 | continue |
-| Missing review report | marker commit with a bare `Reviewed-By` trailer and no report block | `CHECK: reviewed=FAIL` with `needs exactly one '--- review report ---'`, then `STOP: check-failed reviewed` | 1 | blocked |
-| Killed child | validator replaced by a script that sends itself `SIGKILL` | `STOP: validator-config validator killed by signal 9 (SIGKILL); no review verdict` | 3 | blocked |
-| Killed child, second form | validator that timed out (124) or could not start (126, 127); injected as the child result, pytest only | `STOP: validator-config validator exit 124: <cause>; no review verdict` | 3 | blocked |
-| Unknown verdict | report row `qa: UNKNOWN` | `CHECK: reviewed=FAIL` with `report has a non-passing verdict for: qa`, then `STOP: check-failed reviewed` | 1 | blocked |
-| Unknown verdict, second form | validator exits 0 and names no axes | `STOP: validator-config validator exit 0 named no reviewed axes; review coverage is unknown` | 2 | blocked |
-| Skipped required step: axis | marker omits an axis that `--require-axis` names | `CHECK: reviewed=FAIL` with `required axis not declared by the marker`, then `STOP: check-failed reviewed` | 1 | blocked |
-| Skipped required step: review | a code commit lands after the marker | `CHECK: reviewed=FAIL` with `HEAD (...) changes files; a review marker must be an empty commit`, then `STOP: check-failed reviewed` | 1 | blocked |
-| Skipped required step: publish | `ship_pr.py publish` with no review | `STOP: head-not-reviewed` | 1 | blocked |
-| Unavailable CodeQL result | required contexts `Validate PR` and `CodeQL`; the rollup has no `CodeQL` entry | `CHECK: pipeline=FAIL` with `missing=CodeQL`, then `STOP: check-failed pipeline`. The same result holds when the checks helper exits 0 with that rollup. | 1 | blocked |
+| Failure | Injection | Command | User-facing result | Exit | Final decision |
+|---|---|---|---|---|---|
+| Control | valid marker on a docs change | A | `CHECK: reviewed=PASS axes=spec-compliance,analyst,correctness`, then `NEXT: publish-then-discharge` | 0 | continue |
+| Missing review report | marker commit with a bare `Reviewed-By` trailer and no report block | A | `CHECK: reviewed=FAIL` with `needs exactly one '--- review report ---'`, then `STOP: check-failed reviewed` | 1 | blocked |
+| Killed child | validator replaced by a script that sends itself `SIGKILL` | A | `STOP: validator-config validator killed by signal 9 (SIGKILL); no review verdict` | 3 | blocked |
+| Killed child, second form | validator that timed out (124) or could not start (126, 127); injected as the child result | E | `STOP: validator-config validator exit 124: <cause>; no review verdict` | 3 | blocked |
+| Unknown verdict | report row `qa: UNKNOWN` | A | `CHECK: reviewed=FAIL` with `report has a non-passing verdict for: qa`, then `STOP: check-failed reviewed` | 1 | blocked |
+| Unknown verdict, second form | validator exits 0 and names no axes | A, pytest only | `STOP: validator-config validator exit 0 named no reviewed axes; review coverage is unknown` | 2 | blocked |
+| Skipped required step: axis | marker omits an axis that `--require-axis` names | B | `CHECK: reviewed=FAIL` with `required axis not declared by the marker`, then `STOP: check-failed reviewed` | 1 | blocked |
+| Skipped required step: review | a code commit lands after the marker | A | `CHECK: reviewed=FAIL` with `HEAD (...) changes files; a review marker must be an empty commit`, then `STOP: check-failed reviewed` | 1 | blocked |
+| Skipped required step: publish | `ship_pr.py publish` with no review | C | `STOP: head-not-reviewed` | 1 | blocked |
+| Unavailable CodeQL result | required contexts `Validate PR` and `CodeQL`; the rollup has no `CodeQL` entry | D | `CHECK: pipeline=FAIL` with `missing=CodeQL`, then `STOP: check-failed pipeline`. The same result holds when the checks helper exits 0 with that rollup. | 1 | blocked |
 
 Four rows share the terminal line `STOP: check-failed reviewed`: the missing
 report, the unknown verdict, and the two skipped steps that preflight reads.

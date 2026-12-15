@@ -12,7 +12,8 @@ are in `review-calibration-v0.7.0/records.json`.
 Order of events (`OBSERVED`): the freeze commit has the committer time
 02:43:12Z. The first scored run started at 02:50:22Z and the last one ended at
 02:53:39Z, from the birth time and the last write time of each run's stream
-file. Two pilot runs at 02:45Z and 02:47Z used commit `6ddc535617` (2026-11-25),
+file. The last write time less the recorded run time gives about 02:50:20Z
+for that first start. Both times are after the freeze. Two pilot runs at 02:45Z and 02:47Z used commit `6ddc535617` (2026-11-25),
 which is not in the sample. The frozen `labels.json` has the SHA-256 digest
 `53c3821bdd2a8cc335d64d2a2bacfd6caf9050eb585b0df9cdd47c14e67e312f`, and no
 later commit on the branch changes the file.
@@ -64,7 +65,8 @@ Facts that bound these numbers (`OBSERVED`):
 - In 4 runs the first call to `select_axes.py` used a path without `scripts/`
   and failed. Three runs found the script on the next call. H1 did not, and it
   reviewed in-session.
-- L3 shows four axis rows and made one subagent call for all of them. The
+- L3 shows five axis rows, four `PASS` and one `UNKNOWN`, and made one
+  subagent call for all of them. The
   missed-slot count uses the frozen definition, which reads rows.
 - The selector alone, given only the changed paths, omits `reliability` and
   `security` for H3 and `devops`, `reliability`, and `security` for H5. The
