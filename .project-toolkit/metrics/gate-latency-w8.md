@@ -307,3 +307,65 @@ ran the selection flags on the six sample test files only, with a seed that
 held those files, and it also caught all six. Its one unscoped attempt stopped
 at the 180 s budget, because that small seed made testmon select most of the
 suite.
+
+### The lever, and the options not taken
+
+W8 changes one thing in the hook: the `pre-pr-validation` job passes
+`--jobs 8`, so the pre-PR gates run in up to 8 worker processes. The loop
+still reads the results in table order, so the printed rows, the verdict of
+each gate, and the exit code are those of a run in one process. A hook-mode run of each kind gave the same 137 rows in the same order, with no verdict that differs, at `6cd7e635ad` on 2026-12-15.
+Both exited 0.
+
+No validator was retired, cached, or moved to CI only. Two unscored probe
+pairs on 2026-12-15 gave 172.4 s and 170.6 s for arm A, and 57.3 s and 54.2 s
+for arm B. With arm B under the 120 s target, the three other levers were not
+built. Each one costs something that worker processes do not:
+
+| Option | Cost that kept it out |
+|---|---|
+| Retire a validator | The check is gone everywhere. It needs a proof for each validator that no consumer and no merge gate depends on it. |
+| Cache a verdict for unchanged inputs | Each cached gate needs its whole input set named, and a test that a changed input drops the cached verdict. A missed input gives a false pass. |
+| Move a validator to CI only | The developer learns of the failure after the push. Each moved gate needs a blocking CI job in the same pull request. |
+
+Two gates that CI also runs still run in the hook: Tracked Conflict Markers
+(`pr-validation.yml`) and Index Line Endings (`pytest.yml`, job
+`line-endings-guard`). They are candidates for a move, not moved here.
+
+No ADR records this change. ADR-104 holds the gate tiers and budgets. Its
+list of gates does not change, and no sentence in it says that the gates run
+one at a time.
+
+### Worker count
+
+One run of `pre_pr.py --compact` per row, in hook mode, in the main worktree
+of this branch at `5c18e32cf5` on 2026-12-15. Two rounds, each exit 0. These
+runs are not paired and not part of the scored sample. They show where more
+workers stop paying.
+
+| Workers | Round 1 (s) | Round 2 (s) | 1-minute load at start |
+|---|---|---|---|
+| 4 | 38.6 | 38.7 | 8.57, 9.42 |
+| 8 | 27.7 | 27.9 | 8.66, 9.27 |
+| 12 | 24.1 | 24.2 | 7.77, 7.71 |
+| 16 | 22.5 | 22.6 | 8.28, 7.42 |
+
+One process took 140.3 s in the same mode at `6cd7e635ad` on 2026-12-15. From 8 to 16
+workers the run gains about 5 s and holds twice the processes on a host that
+other work shares, so the hook passes 8. `pre_pr_jobs.requested_jobs` holds
+the count to the CPUs of the host.
+
+### Validator count and its cap
+
+`tests/validation/test_validator_count_cap.py` fails when a count passes its
+cap. It runs in the CI check `Run Python Tests`.
+
+| Count | How it is taken | Measured | Cap |
+|---|---|---|---|
+| Pre-PR gates | Rows of `pre_pr_sequence._SEQUENCE`, the `Total Validations` figure that `pre_pr.py` prints | 137 at `5c18e32cf5` (2026-12-15) | 137 |
+| lefthook jobs | Every named job in `lefthook.yml`, in every hook and at every group depth | 77 at `5c18e32cf5` (2026-12-15) | 77 |
+
+Each cap equals the measured count, so a new validator fails the test until
+one is removed or merged, or the cap is raised in the same change with its
+reason. The cap is a ratchet. It does not say that 137 or 77 is the right
+size, and it does not see a validator swapped for a slower one. The per-stage
+tables in this section are the record of that cost.
