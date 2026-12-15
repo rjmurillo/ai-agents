@@ -14,10 +14,18 @@ To bump the pin: download the new binary for each platform in the pin file,
 compute its SHA-256 (``sha256sum``), and record the new ``version`` and the new
 hash per platform in ``.github/cli-smoke/grok/pin.json`` in one change.
 
+No automation bumps the pin. ``renovate.json`` has no rule for
+``.github/cli-smoke/grok/pin.json`` (``grep -c grok renovate.json`` prints
+``0``). A maintainer bumps ``pin.json`` by hand. When the vendor removes the
+pinned version, the installer exits 3 and the message has ``HTTP 404``. The
+download retries a transient failure at most 3 times (socket error, HTTP
+protocol error, HTTP 408, 429, or 5xx) under one deadline.
+
 Exit codes:
     0  installed, hash matched
     1  hash mismatch (logic): nothing is left at ``<dest>/grok`` from this run
-    2  config: bad pin file, bad platform, or unusable ``--dest``
+    2  config: bad pin file, bad platform, or unusable ``--dest`` (this includes
+       a failure to write, ``chmod``, or replace a file inside ``--dest``)
     3  external: network error, HTTP error, timeout, non-https final URL,
        size cap exceeded, or overall deadline exceeded
 """
@@ -31,12 +39,13 @@ import http.client
 import json
 import os
 import re
+import secrets
 import sys
 import tempfile
 import time
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING, BinaryIO, NoReturn, Protocol, TypeAlias
+from typing import TYPE_CHECKING, BinaryIO, NamedTuple, NoReturn, Protocol, TypeAlias
 from urllib.parse import SplitResult, urljoin, urlsplit
 
 if TYPE_CHECKING:
@@ -57,7 +66,12 @@ DEADLINE_SECONDS = 900
 MAX_BYTES = 512 * 1024 * 1024
 CHUNK_BYTES = 1024 * 1024
 MAX_REDIRECTS = 5
+MAX_ATTEMPTS = 3
+BACKOFF_BASE_SECONDS = 2
+JITTER_STEPS = 1000
+RETRY_AFTER_CAP_SECONDS = 60
 EXECUTABLE_MODE = 0o755
+RETRY_AFTER_STATUSES = frozenset({HTTPStatus.TOO_MANY_REQUESTS, HTTPStatus.SERVICE_UNAVAILABLE})
 REDIRECT_STATUSES = frozenset(
     {
         HTTPStatus.MOVED_PERMANENTLY,
@@ -71,6 +85,9 @@ REDIRECT_STATUSES = frozenset(
 _VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
 _PLATFORM_RE = re.compile(r"[a-z0-9_]+-[a-z0-9_]+")
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
+
+sleep = time.sleep
+monotonic = time.monotonic
 
 JsonValue: TypeAlias = "str | int | float | bool | list[JsonValue] | dict[str, JsonValue] | None"
 
@@ -100,13 +117,24 @@ class InstallerError(Exception):
         self.exit_code = exit_code
 
 
-class Pin:
+class TransientError(InstallerError):
+    """An HTTP status worth a retry. It always maps to ``EXIT_EXTERNAL``."""
+
+    def __init__(self, message: str, retry_after: int | None = None) -> None:
+        super().__init__(message, EXIT_EXTERNAL)
+        self._retry_after = retry_after
+
+    @property
+    def retry_after(self) -> int | None:
+        return self._retry_after
+
+
+class Pin(NamedTuple):
     """A validated version and the expected hash for one platform."""
 
-    def __init__(self, version: str, platform: str, sha256: str) -> None:
-        self.version = version
-        self.platform = platform
-        self.sha256 = sha256
+    version: str
+    platform: str
+    sha256: str
 
     @property
     def url(self) -> str:
@@ -198,6 +226,12 @@ def load_pin(pin_path: Path, platform: str) -> Pin:
     return Pin(checked_version, platform, digest)
 
 
+def _display_url(url: str) -> str:
+    # Scheme, host, and path only: a redirect hop can carry a signed query.
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.hostname or ''}{parts.path}"
+
+
 def _split_https(url: str) -> SplitResult:
     """Split ``url``.
 
@@ -209,7 +243,13 @@ def _split_https(url: str) -> SplitResult:
         case SplitResult(scheme="https", hostname=str()):
             return parts
         case _:
-            _fail(EXIT_EXTERNAL, f"refusing non-https URL {url!r}")
+            _fail(EXIT_EXTERNAL, f"refusing non-https URL {_display_url(url)!r}")
+
+
+def _parse_retry_after(value: str | None, status: int) -> int | None:
+    # Integer seconds from a 429 or 503 Retry-After header. A date or junk gives None.
+    usable = value is not None and status in RETRY_AFTER_STATUSES and value.strip().isdecimal()
+    return int(str(value).strip()) if usable else None
 
 
 def _send_get(
@@ -236,17 +276,36 @@ def open_url(url: str, timeout: float) -> _Response:
     Returns:
         A response for the final 200 reply. A non-https hop, a status other than
         200 or a redirect, or too many redirects exits with ``EXIT_EXTERNAL``.
+
+    Raises:
+        TransientError: The status is 408, 429, or 5xx, so the caller may retry.
     """
     for _ in range(MAX_REDIRECTS + 1):
         connection, response = _send_get(url, timeout)
         if response.status == HTTPStatus.OK:
             return _Fetched(connection, response, url)
         location = response.getheader("Location")
+        retry_after = response.getheader("Retry-After")
         connection.close()
-        if response.status not in REDIRECT_STATUSES or location is None:
-            _fail(EXIT_EXTERNAL, f"HTTP {response.status} from {url}")
-        url = urljoin(url, location)
+        if response.status in REDIRECT_STATUSES and location is not None:
+            url = urljoin(url, location)
+            continue
+        message = f"HTTP {response.status} from {_display_url(url)}"
+        if _is_transient_status(response.status):
+            raise TransientError(message, _parse_retry_after(retry_after, response.status))
+        _fail(EXIT_EXTERNAL, message)
     _fail(EXIT_EXTERNAL, f"more than {MAX_REDIRECTS} redirects")
+
+
+def _is_transient_status(status: int) -> bool:
+    return status in {HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS} or (
+        status >= HTTPStatus.INTERNAL_SERVER_ERROR
+    )
+
+
+def _check_deadline(deadline: float) -> None:
+    if monotonic() > deadline:
+        _fail(EXIT_EXTERNAL, f"download exceeded {DEADLINE_SECONDS} second deadline")
 
 
 def _stream_to_file(response: _Response, handle: BinaryIO, deadline: float) -> tuple[str, int]:
@@ -259,8 +318,7 @@ def _stream_to_file(response: _Response, handle: BinaryIO, deadline: float) -> t
     digest = hashlib.sha256()
     total = 0
     while True:
-        if time.monotonic() > deadline:
-            _fail(EXIT_EXTERNAL, f"download exceeded {DEADLINE_SECONDS} second deadline")
+        _check_deadline(deadline)
         chunk = response.read(CHUNK_BYTES)
         if not chunk:
             return digest.hexdigest(), total
@@ -271,32 +329,64 @@ def _stream_to_file(response: _Response, handle: BinaryIO, deadline: float) -> t
         handle.write(chunk)
 
 
+def _attempt(url: str, temp_path: Path, deadline: float) -> tuple[str, int]:
+    # Each attempt truncates the temp file and starts a fresh hash.
+    with open_url(url, SOCKET_TIMEOUT_SECONDS) as response:
+        _split_https(response.geturl())
+        with temp_path.open("wb") as handle:
+            return _stream_to_file(response, handle, deadline)
+
+
+def _wait_seconds(attempt: int, retry_after: int | None, deadline: float) -> float:
+    # Backoff plus jitter, raised to Retry-After (capped), then capped at the time left.
+    jitter = secrets.randbelow(JITTER_STEPS) / JITTER_STEPS
+    wait = BACKOFF_BASE_SECONDS * (1 << (attempt - 1)) + jitter
+    if retry_after is not None:
+        wait = max(wait, min(retry_after, RETRY_AFTER_CAP_SECONDS))
+    return min(wait, max(0.0, deadline - monotonic()))
+
+
 def _download(url: str, temp_path: Path) -> tuple[str, int]:
-    """Download ``url`` into ``temp_path``.
+    """Download ``url`` into ``temp_path``, retrying a transient failure under one deadline.
 
     Returns:
-        The SHA-256 hex digest and the byte count. Any network, HTTP, TLS, or
-        limit failure exits with ``EXIT_EXTERNAL``.
+        The SHA-256 hex digest and the byte count. Any other failure, or the
+        last transient one after ``MAX_ATTEMPTS``, exits with ``EXIT_EXTERNAL``.
     """
-    deadline = time.monotonic() + DEADLINE_SECONDS
-    try:
-        with open_url(url, SOCKET_TIMEOUT_SECONDS) as response:
-            _split_https(response.geturl())
-            with temp_path.open("wb") as handle:
-                return _stream_to_file(response, handle, deadline)
-    except (OSError, http.client.HTTPException, ValueError) as exc:
-        _fail(EXIT_EXTERNAL, f"download of {url} failed: {exc}")
+    deadline = monotonic() + DEADLINE_SECONDS
+    reason = ""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        _check_deadline(deadline)
+        retry_after: int | None = None
+        try:
+            return _attempt(url, temp_path, deadline)
+        except TransientError as exc:
+            reason, retry_after = str(exc), exc.retry_after
+        except (OSError, http.client.HTTPException) as exc:
+            reason = f"download of {_display_url(url)} failed: {exc}"
+        except ValueError as exc:
+            _fail(EXIT_EXTERNAL, f"download of {_display_url(url)} failed: {exc}")
+        if attempt < MAX_ATTEMPTS:
+            wait = _wait_seconds(attempt, retry_after, deadline)
+            print(f"retry {attempt}/{MAX_ATTEMPTS}: {reason}; waiting {wait:.1f}s", file=sys.stderr)
+            sleep(wait)
+    _fail(EXIT_EXTERNAL, f"{reason} (gave up after {MAX_ATTEMPTS} attempts)")
 
 
 def _make_temp_file(dest: Path) -> Path:
-    """Create an empty temp file in ``dest``.
-
-    Returns:
-        The path of the new file.
-    """
     descriptor, name = tempfile.mkstemp(prefix=".grok-", suffix=".tmp", dir=dest)
     os.close(descriptor)
     return Path(name)
+
+
+def _place(temp_path: Path, dest: Path) -> None:
+    """Make ``temp_path`` executable and move it to ``<dest>/grok``, or exit ``EXIT_CONFIG``."""
+    target = dest / "grok"
+    try:
+        temp_path.chmod(EXECUTABLE_MODE)
+        temp_path.replace(target)
+    except OSError as exc:
+        _fail(EXIT_CONFIG, f"cannot write {target} inside --dest {dest}: {exc}")
 
 
 def install(pin: Pin, dest: Path) -> int:
@@ -320,14 +410,10 @@ def install(pin: Pin, dest: Path) -> int:
                 file=sys.stderr,
             )
             return EXIT_LOGIC
-        temp_path.chmod(EXECUTABLE_MODE)
-        temp_path.replace(dest / "grok")
+        _place(temp_path, dest)
     except InstallerError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return exc.exit_code
-    except OSError as exc:
-        print(f"error: cannot write to {dest}: {exc}", file=sys.stderr)
-        return EXIT_EXTERNAL
     finally:
         temp_path.unlink(missing_ok=True)
     print(f"installed grok {pin.version} {pin.platform} {size} bytes sha256={actual}")
