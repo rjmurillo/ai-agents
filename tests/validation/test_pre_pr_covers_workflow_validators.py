@@ -107,8 +107,8 @@ EXEMPT: dict[str, str] = {
         "through checks_plugin. The wrapper adds nothing a local run can use."
     ),
     "check_host_tier_matrix": (
-        "CI runs it on every pull request in the Validate PR job, and the "
-        "pytest legs run it on the real tree through "
+        "CI runs it on every pull request in validate-host-tier-matrix.yml, and "
+        "the pytest legs run it on the real tree through "
         "tests/validation/test_check_host_tier_matrix_cli.py. A pre_pr row is "
         "deferred: a new row in pre_pr_sequence._SEQUENCE moves lines that "
         "ADR-078 and ADR-131 cite by number, and an ADR edit needs the "

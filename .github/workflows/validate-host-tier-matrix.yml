@@ -1,0 +1,41 @@
+# Validate Host Tier Matrix
+#
+# The host tier table in README.md and docs/training/install-on-every-host.md
+# must name the legs of plugin-cli-smoke.yml exactly, and each leg must prove
+# that it ran. scripts/validation/check_host_tier_matrix.py owns the check
+# (ADR-006).
+#
+# Runs on every PR with no path filter. The check reads two docs, one workflow,
+# and one preset, so a doc-only PR can break it without a smoke path change, and
+# a skipped job that reports success would hide that. No required status check
+# names this job, so it needs no skip-announcer. pre_pr.py does not run this
+# check; tests/validation/test_pre_pr_covers_workflow_validators.py records why.
+
+name: Validate Host Tier Matrix
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+jobs:
+  validate-host-tier-matrix:
+    name: Validate Host Tier Matrix
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Check host tier matrix against the smoke job list
+        run: uv run --frozen python3 scripts/validation/check_host_tier_matrix.py
