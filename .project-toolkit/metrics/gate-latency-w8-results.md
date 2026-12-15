@@ -77,17 +77,18 @@ The record of that is `gate-latency-w8/pre-pr-one-process-against-workers.json`.
 It holds one hook-mode run of each kind on one clean tree, with the state and
 the time of every gate in both runs:
 
-| Run at `275fab9a54` (2026-12-15) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
+| Run at `5a555bafcc` (2026-12-15) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
 |---|---|---|---|---|
-| One process | 0 | 139.1 | 3.40 | 137 |
-| 8 workers | 0 | 28.0 | 3.11 | 137 |
+| One process | 0 | 142.1 | 4.69 | 137 |
+| 8 workers | 0 | 28.3 | 10.35 | 137 |
 
-The two runs gave the same 137 rows in the same order at `275fab9a54` on 2026-12-15, and no gate differs in state.
-This is the `pre-pr-validation` job alone, not the whole hook. The paired runs
+The two runs gave the same 137 rows in the same order at `5a555bafcc` on 2026-12-15, and no gate differs in state.
+The 8-worker run started directly after the one-process run, so its load at
+start is the higher one. This is the `pre-pr-validation` job alone, not the whole hook. The paired runs
 of the whole hook are the measure of the 120 s target.
 
 No validator was retired, cached, or moved to CI only. Worker processes cut
-this job by about 111 s with no check removed, so the three other levers were
+this job by about 114 s with no check removed, so the three other levers were
 not built. Each one costs something that worker processes do not:
 
 | Option | Cost that kept it out |
@@ -118,7 +119,7 @@ workers stop paying.
 | 12 | 24.1 | 24.2 | 7.77, 7.71 |
 | 16 | 22.5 | 22.6 | 8.28, 7.42 |
 
-One process took 139.1 s in the same mode at `275fab9a54` on 2026-12-15. From 8 to 16
+One process took 142.1 s in the same mode at `5a555bafcc` on 2026-12-15. From 8 to 16
 workers the run gains about 5 s and holds twice the processes on a host that
 other work shares, so the hook passes 8. `pre_pr_jobs.requested_jobs` holds
 the count to the CPUs of the host.
@@ -133,8 +134,10 @@ cap. It runs in the CI check `Run Python Tests`.
 | Pre-PR gates | Rows of `pre_pr_sequence._SEQUENCE`, the `Total Validations` figure that `pre_pr.py` prints | 137 at `9855c58d7d` (2026-12-15) | 137 |
 | lefthook jobs | Every named job in `lefthook.yml`, in every hook and at every group depth | 77 at `9855c58d7d` (2026-12-15) | 77 |
 
-`9855c58d7d` is the commit of `main` that this branch started from, and the cap
-test names the same commit. A count at `275fab9a54` on 2026-12-15 gave the same 137 and 77.
+`9855c58d7d` is a commit of `main` that this branch contains, and the cap test
+names the same commit. Arm A of the method, `b22a41ed3a`, is a later commit of
+`main`; `lefthook.yml` and `scripts/validation/pre_pr_sequence.py` do not
+differ between the two. A count at `5a555bafcc` on 2026-12-15 gave the same 137 and 77.
 The same test fails on a lefthook job that has no name, and on an entry of a
 `commands` or `scripts` map, because the count cannot see those.
 
