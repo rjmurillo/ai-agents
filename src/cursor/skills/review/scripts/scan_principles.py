@@ -478,7 +478,7 @@ def main() -> int:
     if args.output:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         with open(args.output, "w", encoding="utf-8") as f:
-            f.write(output)
+            print(output, end="", file=f)
         print(f"golden-principles: results written to {args.output}")
     else:
         print(output)

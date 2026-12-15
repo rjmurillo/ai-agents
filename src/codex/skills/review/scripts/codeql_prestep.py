@@ -192,12 +192,11 @@ def run(args: argparse.Namespace) -> dict[str, JsonValue]:
     """Run the guard, then the preferred source, and return the outcome."""
     try:
         root = guard.repo_toplevel(Path(args.repo_root))
-        base_ref = guard.resolve_base_ref(root, args.base_branch)
         facts = _DiffFacts(
             root,
             guard.head_sha(root),
             guard.tree_is_clean(root),
-            guard.changed_files(root, base_ref),
+            guard.changed_files(root, base_ref := guard.resolve_base_ref(root, args.base_branch)),
             guard.changed_symlinks(root, base_ref),
         )
     except guard.GitError:
