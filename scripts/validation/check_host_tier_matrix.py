@@ -18,10 +18,12 @@ that disagree misleads the reader about what is verified. The gate checks:
     ``--allow-skip-marker``; that step has ``if: always()`` and no
     ``continue-on-error``, and the job has no ``continue-on-error``, so a skip
     or failure cannot read as a pass;
-  * no leg has an ``environment`` or ``secrets`` key, no leg and not the
-    workflow top-level ``env`` names ``secrets`` (any letter case) or reads the
-    ``github`` context other than by a property name that is not ``token`` in a
-    ``${{ }}`` expression, and each leg's own ``permissions`` is exactly
+  * no leg has an ``environment`` or ``secrets`` key, and neither a leg nor the
+    workflow top-level ``env`` names ``secrets`` (any letter case) in a
+    ``${{ }}`` expression;
+  * neither a leg nor the workflow top-level ``env`` reads the ``github``
+    context in a ``${{ }}`` expression other than by a property name that is not
+    ``token``, and each leg's own ``permissions`` is exactly
     ``{"contents": "read"}``, so every leg is credential-free;
   * every leg is in the ``needs`` list of ``smoke-result``, which passes
     ``${{ needs.<leg>.result }}`` through an environment variable that names a

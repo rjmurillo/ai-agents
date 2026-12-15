@@ -72,7 +72,10 @@ def test_github_token_after_a_closing_pair_in_a_string(
 ) -> None:
     """Negative: the body runs to the real end, so the token read is seen."""
     _set_env(repo, expression)
-    expect_in("leg 'smoke-codex' uses github.token in an expression", failures(repo, capsys))
+    expect_in(
+        "leg 'smoke-codex' uses the github context in an expression other than a property",
+        failures(repo, capsys),
+    )
 
 
 @pytest.mark.parametrize(

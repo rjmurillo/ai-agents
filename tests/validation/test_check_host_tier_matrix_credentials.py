@@ -109,7 +109,10 @@ def test_class_9_github_token_expression_is_a_violation(
         jobs["smoke-codex"] = leg({"env": {"TOKEN": "${{ github.token }}"}})
 
     mutate(repo, change)
-    expect_in("leg 'smoke-codex' uses github.token in an expression", failures(repo, capsys))
+    expect_in(
+        "leg 'smoke-codex' uses the github context in an expression other than a property",
+        failures(repo, capsys),
+    )
 
 
 def test_class_9_github_token_word_outside_an_expression_is_allowed(repo: Path) -> None:
@@ -186,7 +189,10 @@ def test_class_9_github_token_expression_forms(
         jobs["smoke-codex"] = leg({"env": {"TOKEN": expression}})
 
     mutate(repo, change)
-    expect_in("leg 'smoke-codex' uses github.token in an expression", failures(repo, capsys))
+    expect_in(
+        "leg 'smoke-codex' uses the github context in an expression other than a property",
+        failures(repo, capsys),
+    )
 
 
 @pytest.mark.parametrize(
@@ -229,7 +235,10 @@ def test_class_9_github_context_must_be_a_named_property_read(
         jobs["smoke-codex"] = leg({"env": {"VALUE": expression}})
 
     mutate(repo, change)
-    expect_in("leg 'smoke-codex' uses github.token in an expression", failures(repo, capsys))
+    expect_in(
+        "leg 'smoke-codex' uses the github context in an expression other than a property",
+        failures(repo, capsys),
+    )
 
 
 @pytest.mark.parametrize("target", ["step", "job"])
@@ -245,7 +254,10 @@ def test_class_9_github_token_in_a_bare_if_is_a_violation(
             jobs["smoke-codex"] = leg({"if": "github.token != ''", "run": "echo hi"})
 
     mutate(repo, change)
-    expect_in("leg 'smoke-codex' uses github.token in an expression", failures(repo, capsys))
+    expect_in(
+        "leg 'smoke-codex' uses the github context in an expression other than a property",
+        failures(repo, capsys),
+    )
 
 
 @pytest.mark.parametrize(
@@ -289,6 +301,12 @@ _MIXED_CASE_SECRETS = [
 ]
 
 
+def _set_workflow_env(repo: Path, env: dict[str, YamlValue]) -> None:
+    data = yaml.safe_load((repo / gate.WORKFLOW).read_text(encoding="utf-8"))
+    data["env"] = env
+    write_workflow(repo, data)
+
+
 @pytest.mark.parametrize("expression", _MIXED_CASE_SECRETS)
 def test_class_9_secret_names_are_case_insensitive_in_a_leg(
     repo: Path, capsys: pytest.CaptureFixture[str], expression: str
@@ -307,9 +325,7 @@ def test_class_9_secret_names_are_case_insensitive_in_workflow_env(
     repo: Path, capsys: pytest.CaptureFixture[str], expression: str
 ) -> None:
     """Negative: a mixed-case secrets read in the workflow top-level env is a violation."""
-    data = yaml.safe_load((repo / gate.WORKFLOW).read_text(encoding="utf-8"))
-    data["env"] = {"TOKEN": expression}
-    write_workflow(repo, data)
+    _set_workflow_env(repo, {"TOKEN": expression})
     expect_in("workflow-level env uses secrets in an expression", failures(repo, capsys))
 
 
@@ -321,16 +337,8 @@ def test_class_9_names_that_only_contain_secrets_are_allowed(repo: Path, express
         jobs["smoke-codex"] = leg({"env": {"VALUE": expression}})
 
     mutate(repo, change)
-    data = yaml.safe_load((repo / gate.WORKFLOW).read_text(encoding="utf-8"))
-    data["env"] = {"VALUE": expression}
-    write_workflow(repo, data)
+    _set_workflow_env(repo, {"VALUE": expression})
     expect_exit(repo, EXIT_OK)
-
-
-def _set_workflow_env(repo: Path, env: dict[str, YamlValue]) -> None:
-    data = yaml.safe_load((repo / gate.WORKFLOW).read_text(encoding="utf-8"))
-    data["env"] = env
-    write_workflow(repo, data)
 
 
 @pytest.mark.parametrize(
@@ -348,7 +356,10 @@ def test_class_9_github_token_in_workflow_top_level_env(
 ) -> None:
     """Negative: GitHub copies the top-level env into every job, so the token reaches each leg."""
     _set_workflow_env(repo, {"TOKEN": expression})
-    expect_in("workflow-level env uses github.token in an expression", failures(repo, capsys))
+    expect_in(
+        "workflow-level env uses the github context in an expression other than a property",
+        failures(repo, capsys),
+    )
 
 
 @pytest.mark.parametrize("expression", ["${{ github.sha }}", "${{ github.event_name }}"])
@@ -364,3 +375,17 @@ def test_class_9_github_token_word_in_workflow_env_text_is_allowed(repo: Path) -
     """Edge: plain text that says github.token, outside ${{ }}, is not a credential read."""
     _set_workflow_env(repo, {"NOTE": "this env never reads github.token"})
     expect_exit(repo, EXIT_OK)
+
+
+def test_class_9_workflow_env_variable_named_if_is_not_a_condition(repo: Path) -> None:
+    """Edge: an env variable named if holds plain text, so its value is not an if: condition."""
+    _set_workflow_env(repo, {"if": "github"})
+    expect_exit(repo, EXIT_OK)
+
+
+def test_class_9_workflow_env_variable_named_if_still_reads_expressions(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Negative: a ${{ }} body in an env variable named if is scanned like any other."""
+    _set_workflow_env(repo, {"if": "${{ github.token }}"})
+    expect_in("workflow-level env uses the github context in an expression", failures(repo, capsys))

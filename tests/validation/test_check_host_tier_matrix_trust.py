@@ -143,10 +143,10 @@ _VIOLATING_IFS: dict[str, list[str]] = {
         # The trusted comparison inside an index is not a term of the chain.
         f"x[{_TRUSTED}]",
     ],
-    # Text mixed with ${{ }} reads as a non-empty string, so the leg always runs. The runner
-    # does not strip the value, so a trailing newline or a leading space also makes a format
-    # string. It reads ${{ }} in the YAML string before it knows about quotes, so a wrapper
-    # inside a quoted literal of an unwrapped value is still mixed.
+    # Text mixed with ${{ }} reads as a non-empty string, so the leg always runs. The gate
+    # does not strip the value (a strict choice), so a trailing newline or a leading
+    # space is also a format string. It reads ${{ }} before it knows about quotes (also
+    # strict), so a wrapper inside a quoted literal of an unwrapped value is still mixed.
     _MIXED: [
         f"{_TRUSTED} && ${{{{ false }}}}",
         f"${{{{ 'a' }}}} && {_TRUSTED} && ${{{{ 'b' }}}}",

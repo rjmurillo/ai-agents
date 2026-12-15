@@ -58,14 +58,13 @@ def scan_expressions(text: str) -> tuple[list[str], bool]:
 
 
 def unwrap_whole_value(text: str) -> str | None:
-    """Read ``text`` the way the runner reads a YAML string value for ``${{ }}`` tokens.
+    """Find the one ``${{ }}`` expression that makes up the whole of ``text``, if any.
 
-    The runner does not strip the value. Any character outside the one expression,
-    whitespace included, makes the value a format string, which is never empty. A block
-    scalar adds a trailing newline and a quoted value can start with a space, so both
-    are mixed values. The runner also looks for ``${{`` before it knows about expression
-    quotes, so a quoted ``${{`` in a value with no whole-value wrapper still opens an
-    expression.
+    Sourced: GitHub Docs, "Using conditions to control job execution", says ``${{ }}``
+    inside a larger ``if:`` value makes it a string, and a string is truthy. The gate
+    also reads whitespace outside the expression and a quoted ``${{`` as mixed text. That
+    is a deliberate strict choice, not a documented runner behavior: it fails closed and
+    rejects what it cannot prove the runner reads as one expression.
 
     Returns:
         The stripped text when it holds no expression, the body of the one expression

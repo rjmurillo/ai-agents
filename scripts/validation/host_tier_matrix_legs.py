@@ -126,15 +126,15 @@ def _if_texts(job: YamlValue) -> list[str]:
     return [str(h["if"]) for h in holders if isinstance(h, dict) and "if" in h]
 
 
-def _misuses_github_context(job: YamlValue) -> bool:
+def _misuses_github_context(bodies: list[str]) -> bool:
     """Report any ``github`` context use that is not a property read by name, or reads token.
 
-    Scans every ``${{ }}`` body and every ``if:`` value, after the string literals are removed.
+    Scans each of ``bodies`` after its string literals are removed. A leg passes its
+    ``${{ }}`` bodies and its ``if:`` values; the workflow ``env`` passes its bodies only.
 
     Returns:
         True when one use is ``github`` alone, ``github.*``, an index, or ``github.token``.
     """
-    bodies = _expression_bodies(job) + _if_texts(job)
     return any(_GITHUB_MISUSE.search(STRING_LITERAL.sub("", body)) for body in bodies)
 
 
@@ -148,6 +148,14 @@ def _permissions_of(job: YamlValue) -> YamlValue:
             return permissions
         case _:
             return None
+
+
+def _github_context_message(where: str) -> str:
+    return (
+        f"{WORKFLOW}: {where} uses the github context in an expression other than a "
+        "property read by name (a property such as github.sha is allowed; "
+        "github.token, a bare github, and an index are not)"
+    )
 
 
 def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
@@ -173,11 +181,8 @@ def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
         violations.append(f"{WORKFLOW}: leg {leg!r} uses secrets in an expression")
     if _has_open_expression(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} has a {OPEN} expression with no end")
-    if _misuses_github_context(job):
-        violations.append(
-            f"{WORKFLOW}: leg {leg!r} uses github.token in an expression "
-            "(only a property read by name, such as github.sha, is allowed; never github.token)"
-        )
+    if _misuses_github_context(_expression_bodies(job) + _if_texts(job)):
+        violations.append(_github_context_message(f"leg {leg!r}"))
     if _permissions_of(job) != LEG_PERMISSIONS:
         violations.append(
             f"{WORKFLOW}: leg {leg!r} permissions are not exactly {LEG_PERMISSIONS!r}"
@@ -192,11 +197,8 @@ def workflow_env_violations(workflow: dict[str, YamlValue]) -> list[str]:
         violations.append(f"{WORKFLOW}: workflow-level env uses secrets in an expression")
     if _has_open_expression(env):
         violations.append(f"{WORKFLOW}: workflow-level env has a {OPEN} expression with no end")
-    if _misuses_github_context(env):
-        violations.append(
-            f"{WORKFLOW}: workflow-level env uses github.token in an expression "
-            "(only a property read by name, such as github.sha, is allowed; never github.token)"
-        )
+    if _misuses_github_context(_expression_bodies(env)):
+        violations.append(_github_context_message("workflow-level env"))
     return violations
 
 

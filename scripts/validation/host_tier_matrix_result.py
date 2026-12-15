@@ -30,25 +30,37 @@ _PRESET_STEP = re.compile(
 _RUNS_AFTER_FAILURE = ("always()", "!cancelled()")
 
 
+def unwrapped_condition(text: str) -> str | None:
+    """Unwrap the whole-value ``${{ }}`` of ``text``, then collapse each whitespace run.
+
+    The trust rule and ``bare_condition`` both read an ``if:`` value this way.
+
+    Returns:
+        The condition text with single spaces, or None when ``unwrap_whole_value`` is None.
+    """
+    match unwrap_whole_value(text):
+        case None:
+            return None
+        case body:
+            return " ".join(body.split())
+
+
 def bare_condition(value: YamlValue) -> str:
     """Reduce an ``if:`` value to its expression text.
 
-    Removes one whole-value ``${{ }}`` wrapper, found with ``unwrap_whole_value`` so a
-    value such as ``${{ a }} && ${{ b }}`` is not one wrapper, and collapses whitespace
-    runs to one space. The value is not stripped before the wrapper test, because the
-    runner does not strip it. A value that mixes text or whitespace with an expression
-    stays whole, so it never equals a plain condition.
+    Removes one whole-value ``${{ }}`` wrapper with ``unwrapped_condition``, so a value
+    such as ``${{ a }} && ${{ b }}`` is not one wrapper. The value is not stripped before
+    the wrapper test: the gate fails closed, so a value that mixes text or whitespace
+    with an expression stays whole and never equals a plain condition.
 
     Returns:
         The expression text; empty when ``value`` is ``None``.
     """
     text = str(value or "")
-    unwrapped = unwrap_whole_value(text)
-    match unwrapped:
-        case None:
-            return " ".join(text.split())
-        case body:
-            return " ".join(body.split())
+    collapsed = unwrapped_condition(text)
+    if collapsed is None:
+        return " ".join(text.split())
+    return collapsed
 
 
 def steps(job: YamlValue) -> list[dict[str, YamlValue]]:

@@ -16,9 +16,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from host_tier_matrix_expressions import CLOSE, OPEN, STRING_LITERAL, unwrap_whole_value
+from host_tier_matrix_expressions import CLOSE, OPEN, STRING_LITERAL
 from host_tier_matrix_inputs import WORKFLOW, YamlValue
-from host_tier_matrix_result import needs_list
+from host_tier_matrix_result import needs_list, unwrapped_condition
 
 _TRUSTED_TERM = "needs.authorize.outputs.trusted == 'true'"
 
@@ -43,7 +43,7 @@ def _balanced(term: str) -> bool:
     return not brackets
 
 
-def mask_literals(text: str) -> str:
+def _mask_literals(text: str) -> str:
     """Overwrite each single-quoted string literal with ``_``, keeping every index in place.
 
     Returns:
@@ -52,29 +52,31 @@ def mask_literals(text: str) -> str:
     return STRING_LITERAL.sub(lambda match: "_" * len(match.group()), text)
 
 
-def _top_level_terms(condition: str) -> list[str]:
-    """Split ``condition`` on each ``&&`` that is outside a string literal.
+def _split_on_and(text: str, masked: str) -> list[str]:
+    """Split ``text`` on each ``&&`` that ``masked`` shows outside a string literal.
+
+    ``masked`` is ``text`` after ``_mask_literals``, so its indexes are valid in ``text``.
 
     Returns:
         The stripped terms, in order; a literal that holds ``&&`` stays inside its term.
     """
-    masked = mask_literals(condition)
     terms: list[str] = []
     start = 0
     while (index := masked.find("&&", start)) != -1:
-        terms.append(condition[start:index].strip())
+        terms.append(text[start:index].strip())
         start = index + len("&&")
-    return [*terms, condition[start:].strip()]
+    return [*terms, text[start:].strip()]
 
 
 def _trust_condition_violations(leg: str, value: YamlValue) -> list[str]:
     """Check that the ``if:`` ``value`` is a top-level AND chain with the trusted term in it.
 
-    The runner reads the raw value for ``${{ }}`` before it knows about expression
-    quotes, so the value is judged unmasked: text plus an expression, two expressions,
-    or an open expression is a format string. The GitHub Actions expressions reference
-    says a condition that is not one expression is read as a string, and a string that
-    is not empty is true, so the leg would always run. Only a value with no expression
+    The value is judged unmasked for ``${{ }}``: text plus an expression, two
+    expressions, or an open expression is a mixed value. GitHub Docs, "Using conditions
+    to control job execution", says ``${{ }}`` inside a larger ``if:`` value turns it into
+    a string, and a string is truthy, so the leg would always run. How the gate reads
+    whitespace outside the one expression and a quoted ``${{`` is a strict choice that
+    fails closed (see ``unwrap_whole_value``). Only a value with no expression
     or with one whole-value expression goes on. With no ``||`` and balanced terms, the
     leg then runs only when the term is true. The ``&&`` and ``||`` operators, the
     parentheses, the index brackets, and a stray ``}}`` count only outside a string
@@ -84,17 +86,16 @@ def _trust_condition_violations(leg: str, value: YamlValue) -> list[str]:
     Returns:
         One message when the chain can be bypassed or lacks the term; empty otherwise.
     """
-    unwrapped = unwrap_whole_value(str(value or ""))
-    condition = " ".join((unwrapped or "").split())
-    masked = mask_literals(condition)
-    if unwrapped is None or OPEN in masked or CLOSE in masked:
+    condition = unwrapped_condition(str(value or ""))
+    masked = _mask_literals(condition or "")
+    if condition is None or OPEN in masked or CLOSE in masked:
         mixed = (
             f"{WORKFLOW}: leg {leg!r} if: has a {OPEN} {CLOSE} that is not the whole value, "
-            "so GitHub reads it as a string that is always true"
+            "or an unclosed one, so GitHub reads it as a string that is always true"
         )
         return [mixed]
-    terms = _top_level_terms(condition)
-    if "||" in masked or not all(_balanced(mask_literals(term)) for term in terms):
+    terms = _split_on_and(condition, masked)
+    if "||" in masked or not all(_balanced(term) for term in _split_on_and(masked, masked)):
         return [
             (
                 f"{WORKFLOW}: leg {leg!r} if: must be an && chain with no ||, "
