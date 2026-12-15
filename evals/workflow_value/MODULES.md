@@ -1,0 +1,118 @@
+# Workflow value modules
+
+Every file of `evals/workflow_value/`, grouped by job. The README links here.
+
+## Data
+
+| File | Role |
+|---|---|
+| `protocol.json` | The registered settings |
+| `tasks.json` | Tracks, prompts, checks, rubrics, fixture lists |
+| `splits.json` | The registered task tags and the mapping from each item to a correction type |
+| `fixtures/<name>/` | One packed fixture each: `fixture.json` and the part files `files-1.json`, `files-2.json`, and so on |
+
+## Fixtures
+
+| File | Role |
+|---|---|
+| `wv_fixture.py` | Loads a fixture, merges its parts, and materializes it as a sandbox |
+| `wv_fixture_parts.py` | Splits the file trees into part files of 300 lines or fewer, and merges them back |
+| `wv_fixture_tree.py` | Builds the file tree of each variant, writes a tree, and builds the public state |
+| `wv_fixture_run.py` | Runs the check command and the hidden tests, in an isolated pytest run |
+| `wv_fixture_pack.py` | Packs an authoring folder into a fixture and validates a fixture. It holds the `validate`, `pack`, and `unpack` commands |
+| `wv_sourcediff.py` | Tells if a run changed source files in the work clone |
+
+## Stand-in forge
+
+| File | Role |
+|---|---|
+| `forge/gh_stub.py` | The entry point of the stand-in `gh`. The `forge/` package is copied into each sandbox |
+| `forge/gh_stub_args.py` | Argument parser and the `--jq` subset |
+| `forge/gh_stub_io.py` | Output, request fields, sandbox paths, and the host `jq` call |
+| `forge/gh_stub_store.py` | Files, logs, the lock file, git calls, and CI evaluation |
+| `forge/gh_stub_state.py` | The facts of a call and the store that records each write |
+| `forge/gh_stub_checks.py` | Check runs, jobs, and logs, derived from the CI result |
+| `forge/gh_stub_threads.py` | Review threads and comments |
+| `forge/gh_stub_data.py` | The pull request payloads and the edit of a pull request |
+| `forge/gh_stub_pr.py` | The `gh pr`, `run`, `repo`, `issue`, `label`, and `auth` commands |
+| `forge/gh_stub_api.py` | Matches a `gh api` REST route and dispatches it |
+| `forge/gh_stub_routes.py` | The REST route table and its handlers |
+| `forge/gh_stub_graphql.py` | The `gh api graphql` queries and dispatch |
+| `forge/gh_stub_mutations.py` | The GraphQL mutations and their input parsing |
+| `forge/archive.py` | Tar extraction with a path check on every member |
+| `forge/proc.py` | The one place that starts a process. It runs each command under coreutils `timeout` through the repository's shared runner `tests/bash_runner.py` |
+
+## Arms and jail
+
+| File | Role |
+|---|---|
+| `wv_types.py` | Type names for decoded JSON, and the harness error |
+| `wv_arms.py` | Builds the launch command and the environment for each arm. It re-exports the jail, the assets, and the rollout lister |
+| `wv_assets.py` | Exports the plugin trees at the arm commit, builds the lean tree, and builds the check interpreter |
+| `wv_jail.py` | The bubblewrap arguments, the read-only binds, and the home check |
+| `wv_rollouts.py` | Lists the Codex rollout files that are safe to read, and counts the others |
+
+## Run
+
+| File | Role |
+|---|---|
+| `wv_run.py` | The `run` command: runs the slots, one record per attempt |
+| `wv_run_plan.py` | The slot record, the run config, and the plan builder |
+| `wv_run_start.py` | The start checks and the build of the arm assets |
+| `wv_run_exec.py` | Starts the model process, checks the arm, and flags an isolation hit |
+| `wv_run_ident.py` | The sandbox folder name and the identity fields of an attempt |
+| `wv_attempts.py` | The void rule, the breaker, and the start checks |
+| `wv_budget.py` | The attempt budget of a slot, which the runner and the scorer share |
+| `wv_observe.py` | Reads the sandbox after a run, inside the jail, with no network |
+| `wv_pushed.py` | Runs the check command and the hidden tests on the head that a run pushed |
+| `wv_freeze.py` | The freeze manifest and the binding of a run folder to one protocol |
+| `wv_records.py` | Reads and writes `record.json` and `judge.json` |
+
+## Capture, checks, and judge
+
+| File | Role |
+|---|---|
+| `wv_capture.py` | Parses the Claude Code event stream |
+| `wv_capture_facts.py` | The facts of one run and the readers that every stream shares |
+| `wv_capture_codex.py` | Parses the Codex stream and the rollout files of its threads |
+| `wv_shellread.py` | Finds the files that a shell command reads as content |
+| `wv_checks.py` | Deterministic checks |
+| `wv_judge.py` | The blind judge prompt and reply parser |
+
+## Pipeline and calibration
+
+| File | Role |
+|---|---|
+| `wv_pipeline.py` | The `confirm-models`, `judge`, `rows`, `calibrate`, and `spread` commands |
+| `wv_pipeline_models.py` | Joins attempts to the provider log and voids the foreign ones |
+| `wv_pipeline_rows.py` | Builds the compact scored rows and writes `runs.jsonl` |
+| `wv_pipeline_spread.py` | The `spread` command |
+| `wv_calibrate.py` | The calibration of the rubric: reference and swapped deliverables through the judge |
+| `wv_resample.py` | Resamples one arm against itself to set the band |
+
+## Scoring and splits
+
+| File | Role |
+|---|---|
+| `wv_score.py` | The verdict rules and the terms. It re-exports the scorer modules |
+| `wv_score_types.py` | The band, the totals of one cell, and one reading |
+| `wv_score_runs.py` | Picks the scored run of each slot, lists the slots a run owes, and totals the cells |
+| `wv_score_read.py` | The count rule, the ratio rule, and the A/A control |
+| `wv_splits.py` | The tags, the correction types, and the corrections by type |
+| `wv_splits_check.py` | Checks `splits.json` against `tasks.json` |
+| `wv_splits_gate.py` | The release gate line |
+
+## Report and probes
+
+| File | Role |
+|---|---|
+| `wv_report_gate.py` | Computes the values that decide a report from the rows: coverage, health counts, costs, the A/A control, and the release gate line (frozen) |
+| `wv_report_cells.py` | Computes the readings, the dollar readings, and the discards, and hands every value over in `evidence` (frozen) |
+| `wv_report.py` | The report command. It writes one run as part files in a folder (not frozen) |
+| `wv_report_sections.py` | The sections of a report: splits, one harness, validity (not frozen) |
+| `wv_report_cost.py` | The cost, verdict, and A/A tables (not frozen) |
+| `wv_report_tables.py` | The task, routing, validity, and token tables and the per-task CSV (not frozen) |
+| `wv_report_notes.py` | The header, coverage, health, and discard text (not frozen) |
+| `wv_replicate.py` | The command that compares two runs of the experiment in one file. It never pools rows (not frozen) |
+| `wv_replicate_tables.py` | The tables of that file: verdict changes, A/A control, accepted outcomes, spend (not frozen) |
+| `wv_probes.py` | Prompt overhead per request, and the lean `Skill()` chain probe (not frozen) |

@@ -1,6 +1,6 @@
 # Authoring a workflow-value fixture
 
-A fixture is one small Python project with one pull request. Five eval tasks run on it: review the PR, respond to its review comments, babysit it to green checks, plan a feature, and triage its review comments. `wv_fixture.py` packs an authoring folder into `fixtures/<name>/` and checks it. The packed fixture is `fixture.json` plus one or more part files, `files-1.json`, `files-2.json`, and so on. The parts hold the `base/` and `pr/` trees, and `fixture.json` holds everything else. Each file stays under the file size limit of the repository.
+A fixture is one small Python project with one pull request. Five eval tasks run on it: review the PR, respond to its review comments, babysit it to green checks, plan a feature, and triage its review comments. `wv_fixture_pack.py` packs an authoring folder into `fixtures/<name>/` and checks it. The packed fixture is `fixture.json` plus one or more part files, `files-1.json`, `files-2.json`, and so on. The parts hold the `base/` and `pr/` trees, and `fixture.json` holds everything else. Each file stays under the file size limit of the repository.
 
 ## Authoring folder
 

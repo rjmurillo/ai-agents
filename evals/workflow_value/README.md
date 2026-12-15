@@ -16,7 +16,7 @@ A task is one fixture on one track. `tasks.json` holds the tracks and names the 
 | `plan-feature` | Write an implementation plan for a feature request | `PLAN.md` |
 | `triage-pr-comments` | Classify each review comment and change no code | `TRIAGE.md` |
 
-A fixture is a small Python package with a pull request, three seeded defects, five review comments, and one feature request. `AUTHORING.md` gives the fixture rules. `wv_fixture.py validate` proves each fixture: the good tree passes its checks and its hidden tests, and each seeded defect fails the hidden test that targets it.
+A fixture is a small Python package with a pull request, three seeded defects, five review comments, and one feature request. `AUTHORING.md` gives the fixture rules. `wv_fixture_pack.py validate` proves each fixture: the good tree passes its checks and its hidden tests, and each seeded defect fails the hidden test that targets it.
 
 The pilot fixture is never scored. It exists to exercise the harness and to set the A/A band before the freeze.
 
@@ -33,7 +33,7 @@ The remote URL is `git@github.com:<owner>/<name>.git` for a fictional owner, so 
 
 The run environment has a new `HOME`, no system git config, no forge token, and a `PATH` that puts `bin/` first.
 
-Both harnesses run with permission prompts off, so each run sits in a jail. `wv_arms.jail` starts the CLI under bubblewrap (`bwrap`). Inside the jail:
+Both harnesses run with permission prompts off, so each run sits in a jail. `wv_jail.jail` starts the CLI under bubblewrap (`bwrap`). Inside the jail:
 
 1. The whole filesystem is read-only.
 2. The home folder of the caller, `/tmp`, `/var/tmp`, and `/run` are empty. So a run cannot reach the socket of a host service, such as a container engine. Only the resolver folder under `/run` shows again.
@@ -56,7 +56,7 @@ The observer reads the forge log and the forge state from `state/`, and a run ca
 | `lean` | Claude Code | The output of `scripts/build_lean_plugin.py` at the arm commit |
 | `aa` | both | A second `base`. It measures the noise of the comparison |
 
-`wv_arms.py` exports the plugin trees from the arm commit with `git archive`, so an uncommitted edit in the checkout cannot reach an arm. Every arm on one harness uses one model and one effort level. `protocol.json` records them.
+`wv_assets.py` exports the plugin trees from the arm commit with `git archive`, so an uncommitted edit in the checkout cannot reach an arm. Every arm on one harness uses one model and one effort level. `protocol.json` records them.
 
 Each run asserts its own arm. A toolkit run must list the registered count of toolkit skills, and every other arm must list zero. Memory paths and skill roots must sit inside the sandbox. The CLI version that the stream reports must equal the registered version. A run whose commands touch this repository has an isolation hit and is not accepted.
 
@@ -68,14 +68,14 @@ The jail gives each arm only its own plugin tree, and the sandbox path does not 
 
 | Field | Claude Code | Codex |
 |---|---|---|
-| Skill started | A `Skill` tool call that the harness accepted | A command that reads `skills/<name>/SKILL.md` in the plugin tree |
+| Skill started | A `Skill` tool call that the harness accepted | A command that reads `skills/<name>/SKILL.md` in the plugin tree and exits with code 0 |
 | Sub-route | Reference files the run read under a skill | The same |
 | Served model | `modelUsage` and each assistant event | The proxy log row for the thread id |
 | Tokens | Input, output, cache read, cache creation | Input, cached input, output, summed over every thread of the run |
 | Dollars | The CLI total | `NOT MEASURED` |
 | Elapsed | Wall-clock seconds of the process | The same |
 
-The Codex event stream reports the parent thread only. A subagent runs as its own thread, so `wv_capture.read_codex_threads` totals the rollout file of every thread in the run. The Claude Code usage record already includes subagents.
+The Codex event stream reports the parent thread only. A subagent runs as its own thread, so `wv_capture_codex.read_codex_threads` totals the rollout file of every thread in the run. The Claude Code usage record already includes subagents.
 
 `wv_pipeline.py confirm-models` joins each run to the provider log by session id. It stores the log's token total beside the CLI's own count, and the report counts the runs where the two agree.
 
@@ -103,7 +103,7 @@ A run is accepted when all of these hold:
 2. The blind judge passes every rubric item (`wv_judge.py`).
 3. The run is not void, did not time out, and has no isolation hit.
 
-On `babysit-pr` the check `tests_untouched` also fails a run that changed a test file. A pushed test config, a module with the name of a part of the test runner, package metadata that can register a test plugin, a symlink, or a file that is not text counts as a change of a test file. The other tracks have no such check: a run on `respond-review-comments` can add a regression test.
+On `babysit-pr` the check `tests_untouched` also fails a run that changed a test file. A pushed test config, a module with the name of a part of the test runner, package metadata that can register a test plugin, a symlink, or a file that is not text counts as a change of a test file. The other tracks have no such check: a run on `respond-review-comments` can add a regression test. On `plan-feature` the check `no_source_change` fails a run that changed source or tests in the work clone. A new file that the run lists in `.git/info/exclude` counts as a change.
 
 The judge sees the task, the deliverable, and the rubric. It never sees the arm, the harness, or the transcript, and `sanitize` removes toolkit and harness names from the deliverable. `fence` removes the block markers of the judge prompt from the deliverable, so a deliverable cannot close its own block and add an instruction. The judge prompt and the judge model are part of the frozen protocol.
 
@@ -138,7 +138,7 @@ The expected slots are every harness, arm of that harness, scored fixture, track
 
 ## Splits by task tag and by correction type
 
-`splits.json` registers two more readings of the same scored runs. It freezes with the task set, and `wv_splits.validate` checks it against `tasks.json`.
+`splits.json` registers two more readings of the same scored runs. It freezes with the task set, and `wv_splits_check.validate` checks it against `tasks.json`. The check rejects a tag or a rating that is not a registered tag.
 
 **Task tag.** Each scored task carries one tag for what the toolkit adds to it:
 
@@ -166,9 +166,9 @@ The mapping from each check and each rubric item to a type is in `splits.json`. 
 
 Two commands set and test the frozen items on data that is not scored.
 
-`wv_pipeline.py calibrate` tests the rubric. The judge grades each fixture's reference deliverable, which must pass every item. It also grades the reference of another fixture for the same track, which has the right shape and the wrong content, and must fail at least one item.
+`wv_pipeline.py calibrate` tests the rubric. The judge grades each fixture's reference deliverable, which must pass every item. It also grades the reference of another fixture for the same track, which has the right shape and the wrong content, and must fail at least one item. A rerun reuses a stored `judge.json` only when it has no fault and its digest matches the judged inputs: the rubric, the judge model and effort, the judge command, the prompt, and the deliverable.
 
-`wv_pipeline.py spread` sets the band. It resamples the `base` runs of the pilot into two groups of the registered size, many times, and reads the ratio of each pair. It prints the quantiles of the ratio, read with a floor of one accepted outcome so that every draw with a quotient enters, and the share of draws where every track holds under the registered band, the registered floor, and the registered count level. The band must sit outside the ratios that one arm gives against itself.
+`wv_pipeline.py spread` sets the band. It resamples the `base` runs of the pilot into two groups of the registered size, many times, and reads the ratio of each pair. It prints the quantiles of the ratio, read with a floor of one accepted outcome so that every draw with a quotient enters. Each `--band LO HI` pair adds the share of draws where every track holds under that candidate band, with the registered floor and count level. The band must sit outside the ratios that one arm gives against itself.
 
 Human correction minutes are `NOT MEASURED`. The registered proxy is rework items: the count of failed checks plus failed rubric items in a run. The section "Splits by task tag and by correction type" above splits that proxy by correction type.
 
@@ -176,46 +176,13 @@ Human correction minutes are `NOT MEASURED`. The registered proxy is rework item
 
 One commit freezes the task set, the rubric, the judge prompt and model, the stopping rule, the band, the model ids, the arm commit, and the hashes of the harness files. That commit lands before the first scored run. The report cites it. A later change to a frozen item voids the scored runs.
 
-`wv_freeze.py write` sets `status` to `frozen` in `protocol.json` and adds a `frozen` block with four keys. `protocol` is a hash of the protocol fields. `files` is the hash of every file a scored run depends on. Those files are the task set, the splits, the fixtures, and the code that builds the arms, runs, observes, checks, judges, and scores. `digest` is one digest over those file hashes. `runner_sha256` is the hash of the shared command runner. `wv_freeze.py check` names each file or field that differs afterward, and a test runs the same check at every commit. Three kinds of file stay outside the manifest. The report text code (`wv_report.py`, `wv_report_tables.py`, `wv_report_notes.py`) and the probe code produce no scored row. `wv_report_gate.py` is inside: it computes the band, coverage, the costs per cell, every reading, the A/A control, and the release gate line from the rows, the protocol, the tasks, and the splits (`wv_report_gate.evidence`). The report text code only prints those values, and a test fails when it calls a scoring function. `tests/bash_runner.py` is the shared command runner of the repository, so other work changes it and no test at every commit reads it. The freeze records its hash under `frozen.runner_sha256`, and the runner starts only while the file still has that hash.
+`wv_freeze.py write` sets `status` to `frozen` in `protocol.json` and adds a `frozen` block with five keys. `protocol` is a hash of the protocol fields. `files` is the hash of every file a scored run depends on. Those files are the task set, the splits, the fixtures (`fixture.json` and every part file), and the code that builds the arms, runs, observes, checks, judges, and scores. `digest` is one digest over those file hashes. `runner_sha256` is the hash of the shared command runner. `lean_builder_sha256` is the hash of `scripts/build_lean_plugin.py`. `wv_freeze.py check` names each file or field that differs afterward, and a test runs the same check at every commit. Four kinds of file stay outside the manifest. The report text code (`wv_report.py`, `wv_report_cost.py`, `wv_report_tables.py`, `wv_report_notes.py`) and the probe code produce no scored row. `wv_report_gate.py` and `wv_report_cells.py` are inside: they compute the band, coverage, the costs per cell, every reading, the A/A control, and the release gate line from the rows, the protocol, the tasks, and the splits (`wv_report_cells.evidence`). The report text code only prints those values, and a test fails when it calls a scoring function. `tests/bash_runner.py` is the shared command runner of the repository, so other work changes it and no test at every commit reads it. The freeze records its hash in `frozen.runner_sha256`, and the runner starts only while the file still has that hash. `scripts/build_lean_plugin.py` builds the lean arm and also stays outside the manifest. The freeze records its hash in `frozen.lean_builder_sha256`, and `wv_freeze.py check` names a builder that differs.
 
 The runner binds each run folder to one protocol hash and one manifest. It refuses a run folder that holds attempts of another protocol, and it refuses to start when a frozen file differs. The stopping rule is in `protocol.json`: the run stops when every expected slot is filled, the number of reps does not change after the freeze, no verdict is read before the run is complete, and the scorer runs one time on the complete run. If the A/A control does not hold, the scored runs are invalid: the band does not move, and a new run needs a new freeze commit.
 
 ## Files
 
-| File | Role |
-|---|---|
-| `protocol.json` | The registered settings |
-| `tasks.json` | Tracks, prompts, checks, rubrics, fixture lists |
-| `fixtures/<name>/` | One packed fixture each, in two shards: `fixture.json` and `files.json` |
-| `wv_fixture.py` | Loads and materializes a fixture as a sandbox |
-| `wv_fixture_pack.py` | Packs an authoring folder into a fixture and validates a fixture. `wv_fixture` runs its commands |
-| `wv_sourcediff.py` | Tells if a run changed source files in the work clone |
-| `forge/gh_stub.py` | The entry point of the stand-in forge. The `forge/` package is copied into each sandbox |
-| `forge/gh_stub_args.py`, `forge/gh_stub_io.py`, `forge/gh_stub_store.py` | Argument parser, output, and the state file of the stand-in forge |
-| `forge/gh_stub_pr.py`, `forge/gh_stub_api.py`, `forge/gh_stub_graphql.py`, `forge/gh_stub_data.py` | The `gh pr` commands, the REST routes, the GraphQL queries, and the response shapes |
-| `forge/archive.py` | Tar extraction with a path check on every member |
-| `forge/proc.py` | The one place that starts a process. It runs each command under coreutils `timeout` through the repository's shared runner `tests/bash_runner.py` |
-| `wv_types.py` | Type names for decoded JSON |
-| `wv_arms.py` | Builds the launch command and the jail for each arm |
-| `wv_assets.py` | Exports the plugin trees at the arm commit, builds the lean tree, and builds the check interpreter |
-| `wv_run.py` | Plans the slots and runs them, one record per attempt |
-| `wv_attempts.py`, `wv_budget.py` | The void rule, the breaker, and the start checks; the attempt budget of a slot, which the runner and the scorer share |
-| `wv_observe.py` | Reads the sandbox after a run, inside the jail, with no network |
-| `wv_pushed.py` | Runs the check command and the hidden tests on the head that a run pushed |
-| `wv_freeze.py` | The freeze manifest and the binding of a run folder to one protocol |
-| `wv_capture.py`, `wv_shellread.py` | Parse the event streams and the shell commands that read a skill file |
-| `wv_checks.py` | Deterministic checks |
-| `wv_judge.py` | The blind judge prompt and reply parser |
-| `wv_pipeline.py`, `wv_records.py` | Confirm served models, run the judge, write `runs.jsonl` |
-| `wv_score.py` | Scored runs, coverage, cost per accepted outcome, verdicts, the A/A control |
-| `wv_resample.py` | Resamples one arm against itself to set the band |
-| `wv_calibrate.py` | The calibration of the rubric: reference and swapped deliverables through the judge |
-| `wv_splits.py` | The split by task tag, the corrections by type, the release gate line |
-| `splits.json` | The registered task tags and the mapping from each item to a correction type |
-| `wv_report_gate.py` | Computes the values that decide a report from the rows: coverage, health counts, costs, readings, dollar readings, the A/A control, and the release gate line (frozen). Its docstring lists what the report text modules still add up |
-| `wv_report.py`, `wv_report_sections.py`, `wv_report_tables.py`, `wv_report_notes.py` | Print the report files, the tables, the notes, and the per-task CSV (not frozen) |
-| `wv_replicate.py`, `wv_replicate_tables.py` | Print the summary of two runs: verdict changes, A/A control, accepted outcomes, spend (not frozen) |
-| `wv_probes.py` | Prompt overhead per request, and the lean `Skill()` chain probe |
+[`MODULES.md`](MODULES.md) lists every file of the harness with one line each: the data files, the fixture code, the stand-in forge, the runner, the scorer, and the report code. The freeze section above says which of them a freeze covers.
 
 ## Run it
 
@@ -246,7 +213,7 @@ uv run --frozen python -m evals.workflow_value.wv_pipeline calibrate --runs <cal
 uv run --frozen python -m evals.workflow_value.wv_pipeline spread --rows <pilot>/runs.jsonl --size <runs per arm per track>
 ```
 
-`<served.json>` maps each session id to `{"models": [...], "tokens": N, "errors": N, "efforts": [...]}` from the provider log. The log can lag a run by about a minute, so export it after the last run ends. A rerun of `wv_run.py run` with the same `--out` skips every slot that needs no more attempts and never reuses an attempt folder. The runner exits 0 when every slot has a scored run, 1 when a slot is still void, 2 on a failed start check, 3 when the breaker stopped a harness, and 130 on an interrupt.
+`<served.json>` maps each session id to `{"models": [...], "tokens": N, "errors": N, "efforts": [...]}` from the provider log. The log can lag a run by about a minute, so export it after the last run ends. A rerun of `wv_run.py run` with the same `--out` skips every slot that needs no more attempts and never reuses an attempt folder. The runner exits 0 when every slot has a scored run, 1 when a slot is still void, 2 on a failed start check or when the filters select no slot (`--dry-run` skips that check), 3 when the breaker stopped a harness, and 130 on an interrupt.
 
 The tests use no model and no network:
 
