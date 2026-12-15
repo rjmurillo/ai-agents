@@ -49,7 +49,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_arms, wv_fixture, wv_judge, wv_score
+from . import wv_arms, wv_fixture, wv_judge, wv_resample, wv_score
 from .forge import proc
 from .wv_records import has_fault, load_records, stored_judge, write_json
 from .wv_types import HarnessError
@@ -69,6 +69,26 @@ class Served(NamedTuple):
     tokens: int | None
     errors: int
     efforts: list[str]
+
+
+def band_floor(cfg: Doc) -> int:
+    """Read the accepted-outcome floor of the registered band.
+
+    Returns:
+        `band.min_accepted` from the protocol, or 1 when the field is missing.
+    """
+    band = cfg.get("band")
+    return (_count(band.get("min_accepted")) if isinstance(band, dict) else 0) or 1
+
+
+def _without_home(text: str | None) -> str | None:
+    """Replace the home folder path in `text` with `~`.
+
+    Returns:
+        The text with no home path, or None when `text` is None.
+    """
+    home = str(Path.home())
+    return text if text is None or home in {"", os.sep} else text.replace(home, "~")
 
 
 def _count(value: Json) -> int:
@@ -253,7 +273,7 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
         "track": record["track"],
         "rep": record["rep"],
         "attempt": record["attempt"],
-        "void": record.get("void"),
+        "void": _without_home(record.get("void")),
         "timed_out": record.get("timed_out", False),
         "isolation_hit": record.get("isolation_hit", False),
         "requested_model": record.get("requested_model"),
@@ -282,7 +302,7 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
         "tool_calls": facts.get("tool_calls"),
         "checks": checks,
         "judge": items,
-        "judge_fault": judged.get("fault") or None,
+        "judge_fault": _without_home(judged.get("fault") or None),
         "accepted": bool(passed and clean),
         "rework_items": rework,
         "forge_writes": len(obs.get("writes") or []),
@@ -386,7 +406,7 @@ def spread_report(
     rows: list[Doc],
     arm: str,
     sample: Resample,
-    bands: list[tuple[float, float]] | None = None,
+    bands: list[wv_score.Band] | None = None,
 ) -> Doc:
     """Return the same-arm ratio quantiles, and the A/A pass share for each band.
 
@@ -398,13 +418,13 @@ def spread_report(
     scored = [r for r in wv_score.scored_runs(rows) if r["arm"] == arm]
     for harness in sorted({r["harness"] for r in scored}):
         pool = [r for r in scored if r["harness"] == harness]
-        cells: Doc = wv_score.aa_spread(pool, size, draws, seed)
+        cells: Doc = wv_resample.aa_spread(pool, size, draws, seed)
         for cell in cells.values():
             ratios = cell.pop("ratios")
-            cell["quantiles"] = {str(q): wv_score.quantile(ratios, q) for q in SPREAD_QUANTILES}
-        for lo, hi in bands or []:
-            held = wv_score.aa_hold(pool, size, draws, seed, wv_score.Band(lo, hi))
-            cells[f"band {lo} {hi}"] = {
+            cell["quantiles"] = {str(q): wv_resample.quantile(ratios, q) for q in SPREAD_QUANTILES}
+        for band in bands or []:
+            held = wv_resample.aa_hold(pool, size, draws, seed, band)
+            cells[f"band {band.lo} {band.hi}"] = {
                 "aa_passes": held["all_tie"] / draws,
                 "tie_share_by_track": {
                     track: counts[wv_score.TIES] / draws for track, counts in held["tracks"].items()
@@ -412,6 +432,19 @@ def spread_report(
             }
         report[harness] = cells
     return report
+
+
+def _spread_command(args: argparse.Namespace) -> Doc:
+    """Run `spread_report` with the candidate bands under the registered floor.
+
+    Returns:
+        The spread report.
+    """
+    lines = args.rows.read_text(encoding="utf-8").splitlines()
+    rows = [json.loads(line) for line in lines if line.strip()]
+    floor = band_floor(json.loads(args.protocol.read_text(encoding="utf-8")))
+    bands = [wv_score.Band(lo, hi, floor) for lo, hi in args.band or []]
+    return spread_report(rows, args.arm, Resample(args.size, args.draws, args.seed), bands)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -423,6 +456,7 @@ def main(argv: list[str] | None = None) -> int:
     spread.add_argument("--size", type=int, required=True, help="runs per arm per track")
     spread.add_argument("--draws", type=int, default=20000)
     spread.add_argument("--seed", type=int, default=20261215)
+    spread.add_argument("--protocol", type=Path, default=HERE / "protocol.json")
     spread.add_argument(
         "--band", type=float, nargs=2, action="append", metavar=("LO", "HI"),
         help="a candidate band; repeat it to compare several",
@@ -437,12 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.choices["rows"].add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.cmd == "spread":
-        lines = args.rows.read_text(encoding="utf-8").splitlines()
-        rows = [json.loads(line) for line in lines if line.strip()]
-        bands = [(lo, hi) for lo, hi in args.band or []]
-        sample = Resample(args.size, args.draws, args.seed)
-        report = spread_report(rows, args.arm, sample, bands)
-        print(json.dumps(report, indent=1, sort_keys=True))
+        print(json.dumps(_spread_command(args), indent=1, sort_keys=True))
         return 0
     tasks = json.loads((HERE / "tasks.json").read_text(encoding="utf-8"))
     cfg = json.loads(args.protocol.read_text(encoding="utf-8"))

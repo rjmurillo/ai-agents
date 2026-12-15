@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value import wv_fixture, wv_records, wv_score
+from evals.workflow_value import wv_fixture, wv_records, wv_resample
 from evals.workflow_value import wv_judge as judge
 from evals.workflow_value import wv_pipeline as pipe
 from evals.workflow_value.forge.gh_stub_store import atomic_write
@@ -309,7 +309,7 @@ def test_spread_report_passes_the_scored_runs_to_the_resampler(
         pools.append(pool)
         return {}
 
-    monkeypatch.setattr(wv_score, "aa_spread", spy)
+    monkeypatch.setattr(wv_resample, "aa_spread", spy)
     pipe.spread_report(rows, "base", pipe.Resample(size=1, draws=1, seed=1))
     verify_equal(pools, [[voided, later, kept]])
     verify(all(any(p is r for r in rows) for p in pools[0]))

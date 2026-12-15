@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from evals.workflow_value import wv_resample as wr
 from evals.workflow_value import wv_score as ws
 from tests.evals.workflow_value_score_support import row, tc
 from tests.require_support import require as verify
@@ -314,7 +315,7 @@ def _by_hand(seed: int, size: int) -> list[ws.Reading]:
     Returns:
         One reading per draw.
     """
-    rng = ws.Draws(seed)
+    rng = wr.Draws(seed)
     pool = [(r["tokens"], r["accepted"], bool(r["void"])) for r in POOL]
     out = []
     for _ in range(DRAWS):
@@ -336,7 +337,7 @@ def _by_hand(seed: int, size: int) -> list[ws.Reading]:
 
 def test_aa_spread_ratios_equal_read_pair_on_the_same_draws() -> None:
     hand = _by_hand(seed=5, size=3)
-    cell = ws.aa_spread(POOL, size=3, draws=DRAWS, seed=5)["t1"]
+    cell = wr.aa_spread(POOL, size=3, draws=DRAWS, seed=5)["t1"]
     ratios = sorted(r.ratio for r in hand if r.ratio is not None)
     verify_equal(cell["ratios"], ratios)
     verify_equal(cell["no_quotient"], DRAWS - len(ratios))
@@ -346,7 +347,7 @@ def test_aa_spread_ratios_equal_read_pair_on_the_same_draws() -> None:
 
 def test_aa_hold_verdicts_equal_read_pair_on_the_same_draws() -> None:
     hand = _by_hand(seed=5, size=3)
-    held = ws.aa_hold(POOL, size=3, draws=DRAWS, seed=5, band=BAND)
+    held = wr.aa_hold(POOL, size=3, draws=DRAWS, seed=5, band=BAND)
     counts = held["tracks"]["t1"]
     for verdict in (ws.WINS, ws.TIES, ws.NO_READING, ws.LOSES):
         verify_equal(counts[verdict], sum(1 for r in hand if r.verdict == verdict))
@@ -363,7 +364,7 @@ def test_aa_passes_counts_ties_and_no_reading_as_inside() -> None:
 
 def test_aa_hold_floor_turns_small_cells_into_no_reading() -> None:
     runs = [row(rep=i, tokens=100, accepted=True) for i in range(1, 4)]
-    held = ws.aa_hold(runs, size=2, draws=DRAWS, seed=1, band=FLOOR5)
+    held = wr.aa_hold(runs, size=2, draws=DRAWS, seed=1, band=FLOOR5)
     verify_equal(held["tracks"]["t1"][ws.NO_READING], DRAWS)
     verify_equal(held["all_tie"], DRAWS)
 
