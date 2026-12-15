@@ -31,7 +31,7 @@ A tier says how much proof CI gives for a host. The `Plugin CLI Smoke` workflow 
 
 - **Verified**: a CI job loads the plugin on that host, and `scripts/validation/assert_smoke_ran.py` proves that the job ran its tests and did not skip them.
 - **Reduced surface**: a verified host that ships fewer skills or agents than Claude Code. The table gives the measured number.
-- **Experimental**: the host has an install route and no CI job. The proof is the dated run by hand that its section records.
+- **Experimental**: the host has an install route and no CI job. Its section says what we ran by hand, and its "Not run" notes say what we did not check.
 
 | Host | Tier | CI job | Skills | Agents | Measured |
 |------|------|--------|--------|--------|----------|
@@ -67,7 +67,7 @@ A green `CLI Smoke Result` check does not prove that a job ran. The `Smoke path 
 - **The job ran and passed**: its check shows success, and its log has a line that starts with `smoke gate OK:`.
 - **The job did not run**: its check shows skipped.
 
-The table in Goal records the runs by hand on 2026-11-11. Where the two tables differ, this table is the current claim. The host trees hold fewer skills and agents now than on 2026-11-11, so the numbers in Goal are higher.
+The table in Goal records the runs by hand on 2026-11-11. Where the two tables differ, this table is the current claim. The host trees hold fewer skills and agents now than on 2026-11-11, so the numbers in Goal are higher. The skill totals in "Install on Hermes" are from an earlier count too, and this table is the current claim for Hermes.
 
 ## Before you start
 
