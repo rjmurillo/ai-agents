@@ -116,9 +116,14 @@ Activation on Claude Code is near zero on these prompts. The 250 toolkit runs ho
 - Stream read: 0 of 1755 streams split differently at a line feed and at every line break character, and the scored rows hold 0 skipped lines (2026-12-15).
 - Timeouts: 0 of 1755 attempts (2026-12-15). A timeout needs the exit code of the limit and a wall time at or above the limit.
 - Void causes: 5 attempts, each by a provider log row with an empty model name (2026-12-15). 0 attempts are void by `setup failed` or by `observer fault`, so the void cause of a failed record write and a jail refusal of a bind did not occur.
-- Jail: the guard refuses a bind of the home folder or of a folder above it. It does not compare a bind with the 3 hidden folders. The 7 binds of the run host show none of them (2026-12-15).
+- Jail: the guard refuses a bind of the home folder or of a folder above it. It does not compare a bind with the 3 hidden folders, and it does not refuse a shared folder below the home folder. A flat install such as `~/.local/bin/node` gives a read-only bind of `~/.local`, which shows the other files there to a run. The run host has no such install: its 7 binds are the pin folder, the versions folder of Claude Code, the node version folder and its `bin` folder, the `bin` folder of the Codex package, the interpreter folder, and the check venv, each 3 or more levels below the home folder, and they show none of the 3 hidden folders (2026-12-15). Run 1 ran on the same host with the same installs.
+- Check result cache of the stand-in: a check that timed out, or that could not run, is stored as a failed check of its commit and is not run again. 0 of 2270 stored check results hold either text (2026-12-15). Run 1: 0 of 2268 (2026-12-15).
+- Comment count of a review thread query: for `comments(first: 1)` with no alias, the stand-in gives every comment of a thread. Each fixture thread holds 1 comment, so the answer differs from the live forge only after the run wrote a reply. 17 of 68 such calls came after a reply write, in 10 Codex toolkit runs, and each got the reply of the run beside the first comment (2026-12-15). Run 1: 10 of 52 such calls, in 10 Codex toolkit runs (2026-12-15). 0 calls of either run use an alias with a count above 1.
+- Start of a run folder: two runner processes that start at the same time with different protocols on one run folder can both pass the identity check. The 3 runner processes of this run started one after the other, each from the checkout of the freeze commit (2026-12-15).
 - Judge reuse: the judge step skips an attempt that has a judge record and does not compare the judge model or effort of that record. This run folder had one judge configuration: each of the 1750 judge records is newer than the last run record (2026-12-15).
 - The fixture check command replaces each word `python`. The 6 fixtures hold the word in the first place only (2026-12-15).
+
+A review finding in a frozen file that arrives after this report gets its run-1 count and its run-2 count in the pull request thread of the finding.
 
 ### Limits of tools outside a run path
 
