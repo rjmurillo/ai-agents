@@ -14,7 +14,7 @@ The edit changes `scripts/skill_description_budget.py:92` to `:93` (line 57), an
 
 ## Evidence
 
-Two edits on this branch each added one line above the cited statements. Commit `d1fb9caadd` (2026-12-14) added the `BudgetReport.undescribed` field. Commit `a2d1409e05` (2026-12-14) moved the `_REPO_ROOT` assignment below the repository imports. A `/review` round 2 analyst seat reported the `--tighten` citation as one line off before the second edit.
+Two edits on this branch moved the cited statements. Commit `d1fb9caadd` (2026-12-14) added the `BudgetReport.undescribed` field: one line above `--tighten` only, which moved from `:282` to `:283`. Commit `a2d1409e05` (2026-12-14) moved the `_REPO_ROOT` assignment below the repository imports: one line above both statements, which moved to `:93` and `:284`. A `/review` round 2 analyst seat reported the `--tighten` citation as one line off before the second edit.
 
 At `a2d1409e05` (2026-12-14):
 
