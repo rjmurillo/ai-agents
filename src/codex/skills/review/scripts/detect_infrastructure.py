@@ -84,6 +84,7 @@ marker, not by the checked-out HEAD's.
 
 from __future__ import annotations
 
+import argparse
 import ast
 import hashlib
 import json
@@ -135,22 +136,24 @@ _YAML_ANCHOR_RE = re.compile(r"(?:^|[\s\[{,])[&*][A-Za-z0-9_-]", re.MULTILINE)
 _PEP723_RE = re.compile(r"^#\s*///", re.MULTILINE)
 _HUNK_START_RE = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)", re.MULTILINE)
 PYTHON_HEAD_LINES = 2
+_GIT_FATAL_EXIT = 128
+_MERGE_PARENT_COUNT = 2
 _DIFF_HEADER_PREFIXES = ("diff --git ", "index ", "--- ", "+++ ")
 
 # Typed result vocabulary for the ``security_review`` object. Mirrored, not
 # imported, from ``scripts/validation/evidence.py``: this skill ships as a
 # self-contained directory and a consumer install has no ``scripts/`` package
-# (``.claude/rules/plugin-self-containment.md``). Canonical source, quoted:
+# (``.claude/rules/plugin-self-containment.md``). Canonical source, restated:
 #
 #     class EvidenceState(str, Enum):
 #         PASS = "PASS"  FAIL = "FAIL"  SKIP = "SKIP"
 #         BLOCKED = "BLOCKED"  UNKNOWN = "UNKNOWN"
-#     REASON_POLICY_EXEMPT = "policy.exempt"
-#     REASON_VIOLATIONS_FOUND = "violations.found"
-#     REASON_TOOL_ABSENT = "tool.absent"
-#     REASON_TIMEOUT = "timeout"
-#     REASON_MALFORMED_OUTPUT = "output.malformed"
-#     REASON_LOOKUP_FAILED = "lookup.failed"
+#     REASON_POLICY_EXEMPT is the text "policy.exempt"
+#     REASON_VIOLATIONS_FOUND is the text "violations.found"
+#     REASON_TOOL_ABSENT is the text "tool.absent"
+#     REASON_TIMEOUT is the text "timeout"
+#     REASON_MALFORMED_OUTPUT is the text "output.malformed"
+#     REASON_LOOKUP_FAILED is the text "lookup.failed"
 #
 # ``tests/skills/review/test_typed_vocabulary_parity.py`` fails when
 # a value here is not in ``evidence.py``. ``PASS`` carries no reason, as in
@@ -230,10 +233,7 @@ HIGH_PATTERNS = [
 
 def matches_pattern(file_path: str, patterns: list[str]) -> bool:
     """Check if a file path matches any of the given regex patterns."""
-    for pattern in patterns:
-        if re.search(pattern, file_path, re.IGNORECASE):
-            return True
-    return False
+    return any(re.search(pattern, file_path, re.IGNORECASE) for pattern in patterns)
 
 
 def _repo_relative_path(file_path: str, repo_root: Path | None) -> str:
@@ -247,7 +247,7 @@ def _repo_relative_path(file_path: str, repo_root: Path | None) -> str:
     normalized = file_path.replace("\\", "/")
     while normalized.startswith("./"):
         normalized = normalized[2:]
-    if repo_root is None or not os.path.isabs(normalized):
+    if repo_root is None or not Path(normalized).is_absolute():
         return normalized
 
     root = os.path.realpath(os.fspath(repo_root))
@@ -291,6 +291,7 @@ def get_files_from_stdin() -> list[str]:
 
 def detect_infrastructure(
     changed_files: list[str] | None = None,
+    *,
     use_git_staged: bool = False,
     repo_root: Path | None = None,
 ) -> dict[str, Any]:
@@ -344,14 +345,19 @@ class GitReadError(Exception):
 
 
 def _git_result(args: list[str], repo_root: Path) -> subprocess.CompletedProcess[str]:
-    """Run git in ``repo_root`` and return the result, or raise ``GitReadError``.
+    """Run git in ``repo_root`` and return the result.
 
-    Raises only when git never answered. A non-zero exit is the caller's to read.
+    A non-zero exit is the caller's to read.
+
+    Returns:
+        The completed git process, whatever its exit code.
+
+    Raises:
+        GitReadError: git never answered (missing, timed out, or output not UTF-8).
     """
     if shutil.which("git") is None:
-        raise GitReadError(
-            "git not found on PATH", state=_V["BLOCKED"], reason=_V["REASON_TOOL_ABSENT"]
-        )
+        message = "git not found on PATH"
+        raise GitReadError(message, state=_V["BLOCKED"], reason=_V["REASON_TOOL_ABSENT"])
     try:
         return subprocess.run(  # subprocess-encoding: strict-ok
             ["git", "--literal-pathspecs", "-C", str(repo_root), *args],
@@ -359,25 +365,19 @@ def _git_result(args: list[str], repo_root: Path) -> subprocess.CompletedProcess
             text=True,
             encoding="utf-8",
             timeout=GIT_TIMEOUT_SECONDS,
+            check=False,
         )
     except subprocess.TimeoutExpired as exc:
-        raise GitReadError(
-            f"git {args[0]} timed out after {GIT_TIMEOUT_SECONDS}s",
-            state=_V["BLOCKED"],
-            reason=_V["REASON_TIMEOUT"],
-        ) from exc
+        message = f"git {args[0]} timed out after {GIT_TIMEOUT_SECONDS}s"
+        raise GitReadError(message, state=_V["BLOCKED"], reason=_V["REASON_TIMEOUT"]) from exc
     except UnicodeDecodeError as exc:
+        message = f"git {args[0]} output was not valid UTF-8"
         raise GitReadError(
-            f"git {args[0]} output was not valid UTF-8",
-            state=_V["UNKNOWN"],
-            reason=_V["REASON_MALFORMED_OUTPUT"],
+            message, state=_V["UNKNOWN"], reason=_V["REASON_MALFORMED_OUTPUT"]
         ) from exc
     except OSError as exc:
-        raise GitReadError(
-            f"git {args[0]} could not run: {exc}",
-            state=_V["BLOCKED"],
-            reason=_V["REASON_TOOL_ABSENT"],
-        ) from exc
+        message = f"git {args[0]} could not run: {exc}"
+        raise GitReadError(message, state=_V["BLOCKED"], reason=_V["REASON_TOOL_ABSENT"]) from exc
 
 
 def _failed(args: list[str], result: subprocess.CompletedProcess[str]) -> GitReadError:
@@ -395,14 +395,13 @@ def _git(args: list[str], repo_root: Path) -> str:
 
 def _security_marker_axes(values: list[str], parent_sha: str) -> tuple[str, ...] | None:
     """Return the axes of the first trailer value that names ``parent_sha`` and security."""
-    for value in values:
-        match = _MARKER_VALUE_RE.match(value.strip())
-        if match is None:
-            continue
-        axes = tuple(match.group("axes").split(","))
-        if match.group("sha").lower() == parent_sha and SECURITY_AXIS in axes:
-            return axes
-    return None
+    matches = (_MARKER_VALUE_RE.match(value.strip()) for value in values)
+    candidates = (
+        tuple(match.group("axes").split(","))
+        for match in matches
+        if match is not None and match.group("sha").lower() == parent_sha
+    )
+    return next((axes for axes in candidates if SECURITY_AXIS in axes), None)
 
 
 def _extract_report(text: str) -> list[str] | None:
@@ -453,33 +452,33 @@ def check_review_artifact(
     return _report_digest(report) in digests and _report_rows_back_axes(report, parent_sha, axes)
 
 
-def _merge_below(
-    commit: str, parents: list[str], base_ref: str, repo_root: Path
-) -> tuple[str | None, str]:
-    """Return ``(first_parent, "")`` when ``commit`` is a clean merge of ``base_ref``.
+def _merge_failure(commit: str, parents: list[str], base_ref: str, repo_root: Path) -> str:
+    """Return why ``commit`` is not a clean merge of ``base_ref``, or ``""`` when it is.
 
-    Otherwise return ``(None, reason)``. Raises ``GitReadError`` when git cannot
-    answer. Same rule as ``validate_review_marker.step_over_main_merge``.
+    Same rule as ``validate_review_marker.step_over_main_merge``.
+
+    Returns:
+        The reason text, or an empty string when ``commit`` is a clean merge.
     """
     first, second = parents
     ancestor_args = ["merge-base", "--is-ancestor", second, base_ref]
     ancestor = _git_result(ancestor_args, repo_root)
     if ancestor.returncode == 1:
-        return None, f"its second parent {second[:12]} is not on {base_ref}"
-    if ancestor.returncode == 128:
-        return None, f"base ref {base_ref} could not be resolved"
+        return f"its second parent {second[:12]} is not on {base_ref}"
+    if ancestor.returncode == _GIT_FATAL_EXIT:
+        return f"base ref {base_ref} could not be resolved"
     if ancestor.returncode != 0:
         raise _failed(ancestor_args, ancestor)
     trial_args = ["merge-tree", "--write-tree", "--no-messages", first, second]
     trial = _git_result(trial_args, repo_root)
     if trial.returncode == 1:
-        return None, "the merge needed conflict resolution"
+        return "the merge needed conflict resolution"
     if trial.returncode != 0 or not trial.stdout.strip():
         raise _failed(trial_args, trial)
     tree = _git(["show", "-s", "--format=%T", commit], repo_root).strip()
     if tree != trial.stdout.splitlines()[0].strip():
-        return None, "the merge changes files beyond a clean merge of the base ref"
-    return first, ""
+        return "the merge changes files beyond a clean merge of the base ref"
+    return ""
 
 
 def _marker_commit_below_merges(
@@ -493,7 +492,7 @@ def _marker_commit_below_merges(
     commit, merges = head, 0
     while True:
         parents = _git(["show", "-s", "--format=%P", commit], repo_root).split()
-        if len(parents) != 2:
+        if len(parents) != _MERGE_PARENT_COUNT:
             return commit, parents, merges, ""
         if merges >= MAX_MAIN_MERGE_HOPS:
             return (
@@ -502,10 +501,10 @@ def _marker_commit_below_merges(
                 merges,
                 (f"the branch stacks more than {MAX_MAIN_MERGE_HOPS} merges of the base ref"),
             )
-        first, why = _merge_below(commit, parents, base_ref, repo_root)
-        if first is None:
+        why = _merge_failure(commit, parents, base_ref, repo_root)
+        if why:
             return commit, parents, merges, why
-        commit, merges = first, merges + 1
+        commit, merges = parents[0], merges + 1
 
 
 def find_security_review_marker(
@@ -514,11 +513,18 @@ def find_security_review_marker(
     """Report whether ``ref`` is a marker commit binding its parent with the security axis.
 
     A clean merge of ``base_ref`` above the marker is stepped over first (issue
-    #6509). Returns ``(satisfied, detail)``. Raises ``GitReadError`` when git
-    cannot answer, which the caller maps to exit 3 and never treats as satisfied.
+    #6509).
+
+    Returns:
+        Tuple ``(satisfied, detail)``.
+
+    Raises:
+        GitReadError: git cannot answer, or a ref starts with ``-``. The caller maps
+            this to exit 3 and never treats it as satisfied.
     """
     if ref.startswith("-") or base_ref.startswith("-"):
-        raise GitReadError(f"invalid ref {ref!r}: refs must not start with '-'")
+        message = f"invalid ref {ref!r}: refs must not start with '-'"
+        raise GitReadError(message)
     head = _git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], repo_root).strip()
     commit, parents, merges, failure = _marker_commit_below_merges(head, base_ref, repo_root)
     if failure:
@@ -587,7 +593,7 @@ def _diff_is_comment_only(diff_text: str) -> bool:
                 return False
         elif line.startswith("\\"):
             continue
-        elif line[:1] in ("+", "-") and _is_plain_comment(line[1:]):
+        elif line[:1] in {"+", "-"} and _is_plain_comment(line[1:]):
             changed += 1
         else:
             return False
@@ -689,9 +695,17 @@ def _file_change_is_comment_only(path: str, diff_base: str, ref: str, repo_root:
 def critical_changes_are_comment_only(
     result: dict[str, Any], ref: str, diff_base: str, repo_root: Path
 ) -> bool:
-    """Return True when every CRITICAL finding is a comment-only change (issue #6509)."""
+    """Return True when every CRITICAL finding is a comment-only change (issue #6509).
+
+    Returns:
+        True when there is a CRITICAL finding and each one changes only plain comments.
+
+    Raises:
+        GitReadError: a ref starts with ``-`` or git cannot answer.
+    """
     if diff_base.startswith("-") or ref.startswith("-"):
-        raise GitReadError(f"invalid ref {diff_base!r}: refs must not start with '-'")
+        message = f"invalid ref {diff_base!r}: refs must not start with '-'"
+        raise GitReadError(message)
     critical = [f["File"] for f in result["findings"] if f["RiskLevel"] == "critical"]
     return bool(critical) and all(
         _file_change_is_comment_only(
@@ -781,8 +795,6 @@ exit codes:
 
 def main() -> int:
     """Entry point."""
-    import argparse
-
     parser = argparse.ArgumentParser(
         description="Detect infrastructure and security-critical file changes",
         epilog=_HELP_EPILOG,
@@ -840,7 +852,9 @@ def main() -> int:
             repo_root=repo_root,
         )
     except GitReadError as exc:
-        return _report_unreadable_staged_files(exc, args.require_security_review, args.json)
+        return _report_unreadable_staged_files(
+            exc, required=args.require_security_review, as_json=args.json
+        )
 
     exit_code = 0
     if args.require_security_review:
@@ -858,36 +872,36 @@ def main() -> int:
         print("No infrastructure/security files detected.")
         return exit_code
 
-    print("")
+    print()
     print("=== Security Review Detection ===")
-    print("")
+    print()
 
     if result["highest_risk"] == "critical":
         print("CRITICAL: Security agent review REQUIRED")
     else:
         print("HIGH: Security agent review RECOMMENDED")
 
-    print("")
+    print()
     print("Matching files:")
 
     for finding in result["findings"]:
         level = finding["RiskLevel"].upper()
         print(f"  [{level}] {finding['File']}")
 
-    print("")
+    print()
     print("Run security agent before implementation:")
     print('  Delegate to the security agent: "Review infrastructure changes"')
     # **Delegation on each host.** The hint names each host's subagent tool.
     print('  (Claude Code: Task with subagent_type="security"; Copilot CLI: task with')
     print('  agent_type="project-toolkit:security"; Codex: spawn_agent with')
     print('  agent_type="security"; Muse Code: subagent_spawn with role="security")')
-    print("")
+    print()
 
     return exit_code if exit_code == 0 else _report_blocked(result, exit_code)
 
 
 def _report_unreadable_staged_files(
-    exc: GitReadError, required: bool, as_json: bool = False
+    exc: GitReadError, *, required: bool, as_json: bool = False
 ) -> int:
     """Report that ``--use-git-staged`` could not read the index and return the exit code.
 

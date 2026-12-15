@@ -94,6 +94,9 @@ def _looks_like_path(value: str) -> bool:
     Rejects single-character-per-segment notations like ``N/A`` or ``x/y``
     (both slash-separated but not file paths), and generic prose tokens
     without any path-like structure.
+
+    Returns:
+        True when the value looks like a file path, otherwise False.
     """
     if "/" in value or "\\" in value:
         # Require at least one segment with more than one character so that
@@ -111,7 +114,11 @@ def _looks_like_path(value: str) -> bool:
 
 
 def _strip_line_suffix(location: str) -> str:
-    """Strip a ``:line`` or ``:line-range`` suffix from a location value."""
+    """Strip a ``:line`` or ``:line-range`` suffix from a location value.
+
+    Returns:
+        The location with the line suffix removed.
+    """
     return re.sub(r":\d+(-\d+)?$", "", location)
 
 
@@ -119,6 +126,26 @@ def _strip_line_suffix(location: str) -> str:
 # nonzero code (128 for "not a git repository") is a git failure, which keeps
 # the graceful-degrade path instead of blaming the base argument.
 _REV_PARSE_REF_ABSENT = 1
+
+
+_GIT_TIMEOUT_SECONDS = 30
+
+
+def _run_git(worktree: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run ``git -C worktree`` with the given arguments and the shared timeout.
+
+    Returns:
+        The completed git process, whatever its exit code.
+    """
+    return subprocess.run(
+        ["git", "-C", worktree, *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=_GIT_TIMEOUT_SECONDS,
+        check=False,
+    )
 
 
 def get_diff_files(worktree: str, base_branch: str) -> list[str] | None:
@@ -130,11 +157,16 @@ def get_diff_files(worktree: str, base_branch: str) -> list[str] | None:
     empty or starts with ``-`` is never passed to git, which would read it
     as an option.
 
-    Returns *None* when git is unavailable or fails so callers can degrade
-    gracefully (exit 0 with a warning rather than blocking a review entirely
-    on a git error). Raises :class:`LookupError` when no candidate names a
-    commit: that is a caller error, and treating it as an unavailable diff
-    would report a check that never ran as passed.
+    A git failure returns *None* so callers can degrade gracefully (exit 0 with
+    a warning rather than blocking a review entirely on a git error).
+
+    Returns:
+        The list of changed file paths, or None when git is unavailable or fails.
+
+    Raises:
+        LookupError: no candidate names a commit. That is a caller error, and
+            treating it as an unavailable diff would report a check that never
+            ran as passed.
     """
     if not shutil.which("git"):
         return None
@@ -145,37 +177,16 @@ def get_diff_files(worktree: str, base_branch: str) -> list[str] | None:
     )
     try:
         for base_ref in candidates:
-            probe = subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    worktree,
-                    "rev-parse",
-                    "--verify",
-                    "--quiet",
-                    f"{base_ref}^{{commit}}",
-                ],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=30,
-            )
+            probe = _run_git(worktree, "rev-parse", "--verify", "--quiet", f"{base_ref}^{{commit}}")
             if probe.returncode == 0:
                 break
             if probe.returncode != _REV_PARSE_REF_ABSENT:
                 return None
         else:
             tried = ", ".join(candidates) or "(none)"
-            raise LookupError(f"base branch {base_branch!r} did not resolve; tried: {tried}")
-        result = subprocess.run(
-            ["git", "-C", worktree, "diff", "--name-only", f"{base_ref}...HEAD"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-        )
+            message = f"base branch {base_branch!r} did not resolve; tried: {tried}"
+            raise LookupError(message)
+        result = _run_git(worktree, "diff", "--name-only", f"{base_ref}...HEAD")
         if result.returncode != 0:
             return None
         return [line.strip() for line in result.stdout.splitlines() if line.strip()]
@@ -184,7 +195,11 @@ def get_diff_files(worktree: str, base_branch: str) -> list[str] | None:
 
 
 def extract_locations(text: str) -> list[str]:
-    """Extract file paths from ``location:`` fields and prose in *text*."""
+    """Extract file paths from ``location:`` fields and prose in *text*.
+
+    Returns:
+        List of path strings: location-field paths first, then prose paths not already listed.
+    """
     paths: list[str] = []
     for match in _LOCATION_FIELD_RE.finditer(text):
         raw = match.group(1).strip().strip("`").strip("'\"")
@@ -199,7 +214,11 @@ def extract_locations(text: str) -> list[str]:
 
 
 def _normalize_separators(path: str) -> str:
-    """Return *path* with ``\\`` separators as ``/``, for comparison only."""
+    """Return *path* with ``\\`` separators as ``/``, for comparison only.
+
+    Returns:
+        The path with backslash separators replaced by forward slashes.
+    """
     return path.replace("\\", "/")
 
 
@@ -209,6 +228,9 @@ def _file_in_diff(location: str, diff_files: list[str]) -> bool:
     Supports suffix matching: ``scripts/foo.py`` matches both
     ``scripts/foo.py`` and ``path/to/scripts/foo.py`` in the diff.
     Windows separators match their ``/`` form on either side.
+
+    Returns:
+        True when the location equals a diff file or matches it by path suffix, otherwise False.
     """
     normalized_location = _normalize_separators(location)
     for diff_file in diff_files:
@@ -232,22 +254,24 @@ def validate_scope(text: str, diff_files: list[str]) -> tuple[list[str], list[st
     false positives, so we degrade gracefully.  The caller (``main``) already
     handles ``None`` (git unavailable) separately; an empty list here means
     git succeeded but the three-dot range produced no file names.
+
+    Returns:
+        Tuple of the in-scope locations and the out-of-scope locations.
     """
     locations = extract_locations(text)
     if not diff_files:
         return locations, []
-    in_scope: list[str] = []
-    out_of_scope: list[str] = []
-    for loc in locations:
-        if _file_in_diff(loc, diff_files):
-            in_scope.append(loc)
-        else:
-            out_of_scope.append(loc)
+    in_scope = [loc for loc in locations if _file_in_diff(loc, diff_files)]
+    out_of_scope = [loc for loc in locations if not _file_in_diff(loc, diff_files)]
     return in_scope, out_of_scope
 
 
 def extract_verdict(text: str) -> str | None:
-    """Return the first verdict token in *text*, if present."""
+    """Return the first verdict token in *text*, if present.
+
+    Returns:
+        The first verdict token, or None when the text has none.
+    """
     match = _VERDICT_RE.search(text)
     return match.group("token") if match else None
 
@@ -271,6 +295,9 @@ def scope_adjusted_verdict(text: str, diff_files: list[str], *, frozen: bool = F
     carries a counting tag keeps its verdict: such a finding counts although its
     file is outside the diff. The verdict is then file-level, so the caller
     re-derives it from the counted findings.
+
+    Returns:
+        The adjusted verdict token, or None when the text has no verdict.
     """
     verdict = extract_verdict(text)
     if verdict is None:
@@ -288,7 +315,11 @@ def scope_adjusted_verdict(text: str, diff_files: list[str], *, frozen: bool = F
 
 
 def _replace_verdict(text: str, verdict: str) -> str:
-    """Replace the first verdict token in *text* with *verdict*."""
+    """Replace the first verdict token in *text* with *verdict*.
+
+    Returns:
+        The text with the first verdict token replaced.
+    """
 
     def replace(match: re.Match[str]) -> str:
         return f"{match.group('prefix')}{verdict}{match.group('suffix')}"
@@ -328,8 +359,13 @@ def _annotate_out_of_scope_lines(text: str, out_of_scope: list[str]) -> str:
 
 
 def format_scope_checked_text(text: str, diff_files: list[str], *, frozen: bool = False) -> str:
-    """Return axis text with out-of-scope findings marked and verdict adjusted."""
-    in_scope, out_of_scope = validate_scope(text, diff_files)
+    """Return axis text with out-of-scope findings marked and verdict adjusted.
+
+    Returns:
+        The text unchanged when every location is in scope, otherwise the text with out-of-scope
+        findings marked and the verdict adjusted.
+    """
+    _, out_of_scope = validate_scope(text, diff_files)
     if not out_of_scope:
         return text
 
@@ -449,7 +485,7 @@ def main(argv: list[str] | None = None) -> int:
             print(text, end="" if text.endswith("\n") else "\n")
         return 0
 
-    in_scope, out_of_scope = validate_scope(text, diff_files)
+    _, out_of_scope = validate_scope(text, diff_files)
     if args.emit_adjusted_text:
         print(format_scope_checked_text(text, diff_files, frozen=args.frozen), end="")
 

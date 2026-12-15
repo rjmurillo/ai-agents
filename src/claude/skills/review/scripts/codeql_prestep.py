@@ -44,14 +44,17 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, NamedTuple, cast
+
+if TYPE_CHECKING:
+    import types
 
 _HERE = Path(__file__).absolute().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import codeql_scanner_guard as guard  # noqa: E402
-from codeql_local_scan import LocalScanOutcome, run_local_scan  # noqa: E402
+from codeql_local_scan import JsonValue, LocalScanOutcome, run_local_scan  # noqa: E402
 
 READER_TIMEOUT_SECONDS = 180
 _SKILLS_DIR = _HERE.parent.parent
@@ -62,8 +65,13 @@ _TIER1_OUTCOMES = frozenset({"CURRENT", "STALE", "NOT ANALYZED", "SKIPPED"})
 _UNATTENDED_ENV = ("CI", "GITHUB_ACTIONS")
 
 
-def skipped(reason: str, **extra: Any) -> dict[str, Any]:
-    """Build a SKIPPED outcome. ``reason`` is always a fixed string."""
+def skipped(reason: str, **extra: JsonValue) -> dict[str, JsonValue]:
+    """Build a SKIPPED outcome. ``reason`` is always a fixed string.
+
+    Returns:
+        The outcome mapping with outcome SKIPPED, the reason, a status line, an empty alerts
+        list, and any extra fields.
+    """
     return {
         "outcome": "SKIPPED",
         "reason": reason,
@@ -78,18 +86,26 @@ def is_unattended(flag: bool, environ: dict[str, str] | None = None) -> bool:
 
     ``--unattended`` is the contract. ``CI`` and ``GITHUB_ACTIONS`` also count:
     nobody is at the keyboard there, whatever the caller remembered to pass.
+
+    Returns:
+        True when the flag is set or CI or GITHUB_ACTIONS has a non-empty value, otherwise
+        False.
     """
-    env = os.environ if environ is None else environ
+    env = environ if environ is not None else os.environ
     return flag or any(env.get(name) for name in _UNATTENDED_ENV)
 
 
 def read_tier1(
     pull_request: int, head: str, clean: bool, files: list[str], reader: Path = _READER
-) -> dict[str, Any]:
+) -> dict[str, JsonValue]:
     """Run the Tier 1 reader and return its ``Data`` as the outcome.
 
     Any failure to run or parse the reader is ``SKIPPED``: the reader's own JSON is
     the only evidence of a read, and none means nothing was read.
+
+    Returns:
+        The reader's Data mapping with an alerts list and source tier1, or a SKIPPED outcome
+        when the reader fails.
     """
     command = [
         sys.executable,
@@ -120,7 +136,7 @@ def read_tier1(
     return _outcome_from_reader(result.stdout)
 
 
-def _outcome_from_reader(stdout: str) -> dict[str, Any]:
+def _outcome_from_reader(stdout: str) -> dict[str, JsonValue]:
     try:
         envelope = json.loads(stdout)
     except ValueError:
@@ -134,8 +150,13 @@ def _outcome_from_reader(stdout: str) -> dict[str, Any]:
     return outcome
 
 
-def _load_scope_helpers() -> Any | None:
-    """Import the github skill's scope helpers, the one reduction both sources use."""
+def _load_scope_helpers() -> types.ModuleType | None:
+    """Import the github skill's scope helpers, the one reduction both sources use.
+
+    Returns:
+        The imported code_scanning_scope module, or None when the directory or module is
+        missing.
+    """
     if not _READER_DIR.is_dir():
         return None
     if str(_READER_DIR) not in sys.path:
@@ -144,11 +165,15 @@ def _load_scope_helpers() -> Any | None:
         import code_scanning_scope
     except ImportError:
         return None
-    return code_scanning_scope
+    return cast("types.ModuleType", code_scanning_scope)
 
 
-def local_outcome(scan: LocalScanOutcome, files: list[str]) -> dict[str, Any]:
-    """Turn a local scan result into the pre-step outcome."""
+def local_outcome(scan: LocalScanOutcome, files: list[str]) -> dict[str, JsonValue]:
+    """Turn a local scan result into the pre-step outcome.
+
+    Returns:
+        The pre-step outcome mapping: SKIPPED, CLEAN, or the FINDINGS outcome.
+    """
     langs = ", ".join(scan.languages)
     if scan.outcome == "SKIPPED":
         return skipped(scan.reason, source="local")
@@ -162,7 +187,7 @@ def local_outcome(scan: LocalScanOutcome, files: list[str]) -> dict[str, Any]:
     return _findings_outcome(scan, files, langs)
 
 
-def _findings_outcome(scan: LocalScanOutcome, files: list[str], langs: str) -> dict[str, Any]:
+def _findings_outcome(scan: LocalScanOutcome, files: list[str], langs: str) -> dict[str, JsonValue]:
     helpers = _load_scope_helpers()
     if helpers is None:
         return skipped("scope helpers not found", source="local")
@@ -179,27 +204,54 @@ def _findings_outcome(scan: LocalScanOutcome, files: list[str], langs: str) -> d
     return {"outcome": "FINDINGS", "source": "local", "status_line": line, **scoped}
 
 
-def run(args: argparse.Namespace) -> dict[str, Any]:
-    """Run the guard, then the preferred source, and return the outcome."""
+class _DiffFacts(NamedTuple):
+    """Repository facts read once from git for a run."""
+
+    root: Path
+    head: str
+    clean: bool
+    files: list[str]
+    links: dict[str, str | None]
+
+
+def _read_diff(args: argparse.Namespace) -> _DiffFacts:
+    """Read the repository root, HEAD, tree state, changed files, and changed symlinks.
+
+    A ``GitError`` from the guard helpers propagates to the caller.
+
+    Returns:
+        The repository facts for this run.
+    """
+    root = guard.repo_toplevel(Path(args.repo_root))
+    head = guard.head_sha(root)
+    clean = guard.tree_is_clean(root)
+    base_ref = guard.resolve_base_ref(root, args.base_branch)
+    files = guard.changed_files(root, base_ref)
+    links = guard.changed_symlinks(root, base_ref)
+    return _DiffFacts(root, head, clean, files, links)
+
+
+def run(args: argparse.Namespace) -> dict[str, JsonValue]:
+    """Run the guard, then the preferred source, and return the outcome.
+
+    Returns:
+        The outcome mapping from the Tier 1 reader, the local scan, or a SKIPPED outcome.
+    """
     try:
-        root = guard.repo_toplevel(Path(args.repo_root))
-        head = guard.head_sha(root)
-        clean = guard.tree_is_clean(root)
-        base_ref = guard.resolve_base_ref(root, args.base_branch)
-        files = guard.changed_files(root, base_ref)
-        links = guard.changed_symlinks(root, base_ref)
+        facts = _read_diff(args)
     except guard.GitError:
         return skipped("diff could not be computed")
-    touched = guard.guarded_paths(files, links)
+    files = facts.files
+    touched = guard.guarded_paths(files, facts.links)
     if touched:
         return skipped(
             "scanner inputs modified", guarded_paths=[guard.display(p) for p in touched[:20]]
         )
     if args.pull_request is not None:
-        return read_tier1(args.pull_request, head, clean, files)
+        return read_tier1(args.pull_request, facts.head, facts.clean, files)
     if is_unattended(args.unattended):
         return skipped("unattended run, no pull request")
-    scan = run_local_scan(root, _WRAPPER, head, clean, guard.languages_for(files))
+    scan = run_local_scan(facts.root, _WRAPPER, facts.head, facts.clean, guard.languages_for(files))
     return local_outcome(scan, files)
 
 

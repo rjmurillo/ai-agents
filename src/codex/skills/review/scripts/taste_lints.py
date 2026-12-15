@@ -14,10 +14,12 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # ADR-047 keeps this bootstrap inline because imports need sys.path first.
 # This file's own plugin lib wins when it holds the shared frontmatter parser,
@@ -25,15 +27,16 @@ from typing import cast
 # environment root is the fallback for a script copied outside its plugin.
 _PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-if _PLUGIN_ROOT and not os.path.isfile(_LIB_DIR / "hook_utilities" / "frontmatter_block.py"):
+if _PLUGIN_ROOT and not (_LIB_DIR / "hook_utilities" / "frontmatter_block.py").is_file():
     _LIB_DIR = Path(_PLUGIN_ROOT) / "lib"
 
-if not os.path.isdir(_LIB_DIR):
-    raise RuntimeError(
+if not _LIB_DIR.is_dir():
+    _MISSING_LIB_MESSAGE = (
         "Expected portability helper lib directory not found: "
         f"{_LIB_DIR}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT to the "
         "plugin root, or run from an ai-agents checkout."
     )
+    raise RuntimeError(_MISSING_LIB_MESSAGE)
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
@@ -194,8 +197,18 @@ def _git_root_for_cwd(cwd: str) -> str | None:
     root depends on the process working directory, which tests change.
     """
     try:
-        return _git_root()
+        return _git_root(cwd)
     except RuntimeError:
+        return None
+
+
+def _parts_below(path: Path, anchor: str | None) -> tuple[str, ...] | None:
+    """Return the parts of ``path`` below ``anchor``, or None when it is not below it."""
+    if anchor is None:
+        return None
+    try:
+        return path.relative_to(anchor).parts
+    except ValueError:
         return None
 
 
@@ -210,23 +223,22 @@ def _repo_relative_parts(path: Path) -> tuple[str, ...]:
     back to its own parts unchanged.
     """
     if path.is_absolute():
-        for anchor in (_git_root_for_cwd(os.getcwd()), os.getcwd()):
-            if anchor is None:
-                continue
-            try:
-                return path.relative_to(anchor).parts
-            except ValueError:
-                continue
+        cwd = str(Path.cwd())
+        for anchor in (_git_root_for_cwd(cwd), cwd):
+            parts = _parts_below(path, anchor)
+            if parts is not None:
+                return parts
     return path.parts
 
 
 def _generated_by_path(path: Path) -> bool:
     """True when the path alone marks a file generated (no body read needed)."""
     parts = _repo_relative_parts(path)
-    if any(parts[: len(segment)] == segment for segment in _GENERATED_PATH_SEGMENTS):
-        return True
-    return len(parts) == len(_PLUGIN_SKILL_MD) and all(
-        want is None or got == want for got, want in zip(parts, _PLUGIN_SKILL_MD, strict=True)
+    return any(parts[: len(segment)] == segment for segment in _GENERATED_PATH_SEGMENTS) or (
+        len(parts) == len(_PLUGIN_SKILL_MD)
+        and all(
+            want is None or got == want for got, want in zip(parts, _PLUGIN_SKILL_MD, strict=True)
+        )
     )
 
 
@@ -279,12 +291,8 @@ def is_safe_path(filepath: str) -> bool:
     For relative paths: rejects any path containing '..' in components.
     For absolute paths: allows them (relies on OS permissions for access control).
     """
-    # Allow absolute paths (rely on OS permissions)
-    if os.path.isabs(filepath):
-        return True
-    # Reject relative paths with '..' traversal
-    parts = Path(filepath).parts
-    return ".." not in parts
+    # Absolute paths pass (rely on OS permissions); relative paths with '..' fail.
+    return os.path.isabs(filepath) or ".." not in Path(filepath).parts
 
 
 def get_staged_files() -> list[str]:
@@ -294,19 +302,16 @@ def get_staged_files() -> list[str]:
     diff-scope and directory modes.
     """
     try:
-        result = subprocess.run(
-            ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
-            capture_output=True,
-            check=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=_GIT_TIMEOUT_SECONDS,
+        stdout = _run_git(
+            ["diff", "--cached", "--name-only", "--diff-filter=ACM"],
+            subject="git diff",
+            unavailable="git is not available to list staged files",
         )
-        files = [f for f in result.stdout.splitlines() if f]
-        # Filter out any paths with traversal attempts (CWE-22)
-        return sorted(f for f in files if is_safe_path(f))
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
+    except RuntimeError:
         return []
+    files = [f for f in stdout.splitlines() if f]
+    # Filter out any paths with traversal attempts (CWE-22)
+    return sorted(f for f in files if is_safe_path(f))
 
 
 # Bound git subprocess calls so a hung or wedged git process cannot stall the
@@ -314,31 +319,65 @@ def get_staged_files() -> list[str]:
 _GIT_TIMEOUT_SECONDS = 30
 
 
-def _git_root() -> str:
-    """Return the absolute path of the git working tree root.
+def _run_git(
+    args: list[str], *, subject: str, unavailable: str, suffix: str = "", cwd: str | None = None
+) -> str:
+    """Run git with the shared timeout and return its standard output.
+
+    Args:
+        args: Arguments after ``git``.
+        subject: Command label for the timeout and failure messages.
+        unavailable: Message for the case that git is not installed.
+        suffix: Text placed after the label in the timeout and failure messages.
+        cwd: Directory to run in, or None for the current directory.
+
+    Returns:
+        The standard output text of the git command.
 
     Raises:
-        RuntimeError: git is unavailable, times out, or the command fails (for
-            example when run outside a repository). Surfacing the failure stops
-            the gate from silently anchoring diff paths to the wrong place and
-            linting zero files.
+        RuntimeError: git is unavailable, times out, or exits non-zero.
     """
     try:
         result = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
+            ["git", *args],
             capture_output=True,
             check=True,
+            cwd=cwd,
             encoding="utf-8",
             errors="replace",
             timeout=_GIT_TIMEOUT_SECONDS,
         )
     except FileNotFoundError as exc:
-        raise RuntimeError("git is not available to compute --diff-scope") from exc
+        raise RuntimeError(unavailable) from exc
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("git rev-parse --show-toplevel timed out") from exc
+        message = f"{subject} timed out{suffix}"
+        raise RuntimeError(message) from exc
     except subprocess.CalledProcessError as exc:
-        raise RuntimeError(f"git rev-parse --show-toplevel failed (exit {exc.returncode})") from exc
-    return result.stdout.strip()
+        message = f"{subject} failed{suffix} (exit {exc.returncode})"
+        raise RuntimeError(message) from exc
+    return result.stdout
+
+
+def _git_root(cwd: str | None = None) -> str:
+    """Return the absolute path of the git working tree root.
+
+    A failure of git (unavailable, timeout, or a command failure such as a run
+    outside a repository) surfaces as ``RuntimeError`` from ``_run_git``.
+    Surfacing it stops the gate from silently anchoring diff paths to the wrong
+    place and linting zero files.
+
+    Args:
+        cwd: Directory to run git in, or None for the current directory.
+
+    Returns:
+        The absolute path of the git working tree root.
+    """
+    return _run_git(
+        ["rev-parse", "--show-toplevel"],
+        subject="git rev-parse --show-toplevel",
+        unavailable="git is not available to compute --diff-scope",
+        cwd=cwd,
+    ).strip()
 
 
 def get_diff_files(base: str) -> list[str]:
@@ -350,32 +389,28 @@ def get_diff_files(base: str) -> list[str]:
     sorted so output ordering is deterministic and consistent with the directory
     and staged modes.
 
+    Git is unavailable or the diff command fails (for example an unknown base):
+    ``_run_git`` raises ``RuntimeError``. A git failure must not be mistaken for
+    an empty diff, which would let a standards pre-flight pass without linting.
+
+    Returns:
+        Sorted absolute paths of the changed files that pass the path safety check.
+
     Raises:
         ValueError: ``base`` is empty or starts with ``-`` (CWE-88 argument
             injection: a leading dash would be parsed by git as an option).
-        RuntimeError: git is unavailable or the diff command fails (for example
-            an unknown base). A git failure must not be mistaken for an empty
-            diff, which would let a standards pre-flight pass without linting.
     """
     if not base or base.startswith("-"):
-        raise ValueError(f"invalid --diff-scope base: {base!r}")
+        message = f"invalid --diff-scope base: {base!r}"
+        raise ValueError(message)
     root = _git_root()
-    try:
-        result = subprocess.run(
-            ["git", "diff", "--name-only", f"{base}...HEAD"],
-            capture_output=True,
-            check=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=_GIT_TIMEOUT_SECONDS,
-        )
-    except FileNotFoundError as exc:
-        raise RuntimeError("git is not available to compute --diff-scope") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(f"git diff timed out for base {base!r}") from exc
-    except subprocess.CalledProcessError as exc:
-        raise RuntimeError(f"git diff failed for base {base!r} (exit {exc.returncode})") from exc
-    files = [f for f in result.stdout.splitlines() if f]
+    stdout = _run_git(
+        ["diff", "--name-only", f"{base}...HEAD"],
+        subject="git diff",
+        unavailable="git is not available to compute --diff-scope",
+        suffix=f" for base {base!r}",
+    )
+    files = [f for f in stdout.splitlines() if f]
     return sorted(os.path.join(root, f) for f in files if is_safe_path(f))
 
 
@@ -397,29 +432,26 @@ def _parse_hunk_header(header: str) -> tuple[int, int]:
 def _run_git_diff(base: str) -> str:
     """Return the unified-diff output for *base*...HEAD.
 
-    Raises ``RuntimeError`` on git failure so callers treat an error as
-    non-empty (fail safe: report violations rather than silently skip them).
+    A git failure surfaces as ``RuntimeError`` from ``_run_git`` so callers treat
+    an error as non-empty (fail safe: report violations rather than silently
+    skip them).
+
+    Returns:
+        The unified diff text with zero context lines.
+
+    Raises:
+        ValueError: ``base`` is empty or starts with ``-``.
     """
     if not base or base.startswith("-"):
-        raise ValueError(f"invalid --diff-scope base: {base!r}")
-    root = _git_root()
-    try:
-        result = subprocess.run(
-            ["git", "diff", "-U0", f"{base}...HEAD"],
-            capture_output=True,
-            check=True,
-            cwd=root,
-            encoding="utf-8",
-            errors="replace",
-            timeout=_GIT_TIMEOUT_SECONDS,
-        )
-    except FileNotFoundError as exc:
-        raise RuntimeError("git is not available to compute diff lines") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(f"git diff timed out for base {base!r}") from exc
-    except subprocess.CalledProcessError as exc:
-        raise RuntimeError(f"git diff failed for base {base!r} (exit {exc.returncode})") from exc
-    return result.stdout
+        message = f"invalid --diff-scope base: {base!r}"
+        raise ValueError(message)
+    return _run_git(
+        ["diff", "-U0", f"{base}...HEAD"],
+        subject="git diff",
+        unavailable="git is not available to compute diff lines",
+        suffix=f" for base {base!r}",
+        cwd=_git_root(),
+    )
 
 
 def get_diff_line_numbers(base: str) -> dict[str, set[int]]:
@@ -443,8 +475,7 @@ def get_diff_line_numbers(base: str) -> dict[str, set[int]]:
     for line in raw.splitlines():
         if line.startswith("+++ "):
             path = line[4:].strip()
-            if path.startswith("b/"):
-                path = path[2:]
+            path = path.removeprefix("b/")
             abs_path = os.path.join(root, path)
             current_file = abs_path if is_safe_path(path) else None
             current_line = 0
@@ -463,7 +494,7 @@ def get_diff_line_numbers(base: str) -> dict[str, set[int]]:
 def get_base_file_line_count(filepath: str) -> int:
     """Return the number of lines in *filepath*, or 0 if unreadable."""
     try:
-        with open(filepath, encoding="utf-8", errors="ignore") as fh:
+        with Path(filepath).open(encoding="utf-8", errors="ignore") as fh:
             return sum(1 for _ in fh)
     except OSError:
         return 0
@@ -483,7 +514,7 @@ def get_files_from_directory(directory: str) -> list[str]:
 def read_file_lines(filepath: str) -> list[str]:
     """Read file lines, returning empty list on error."""
     try:
-        with open(filepath, encoding="utf-8", errors="replace") as f:
+        with Path(filepath).open(encoding="utf-8", errors="replace") as f:
             return f.readlines()
     except OSError:
         return []
@@ -511,11 +542,7 @@ def _looks_like_yaml_value(value: str) -> bool:
     remainder is what tells the two apart.
     """
     value = value.strip()
-    if not value:
-        return True
-    if value[0] in "[{'\"":
-        return True
-    return " " not in value
+    return not value or value[0] in "[{'\"" or " " not in value
 
 
 def _looks_like_yaml_mapping(block: list[str]) -> bool:
@@ -540,14 +567,12 @@ def _looks_like_yaml_mapping(block: list[str]) -> bool:
     for raw in block:
         line = raw.rstrip("\n")
         stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
+        # Skip blank lines, comments, and continuations: a nested mapping, list item,
+        # or folded scalar.
+        if not stripped or stripped.startswith(("#", "- ")) or line[:1] in {" ", "\t"}:
             continue
-        if line[:1] in {" ", "\t"} or stripped.startswith("- "):
-            continue  # continuation: nested mapping, list item, folded scalar
         match = _YAML_KEY_LINE.match(stripped)
-        if not match:
-            return False
-        if not _looks_like_yaml_value(stripped[match.end() :]):
+        if not match or not _looks_like_yaml_value(stripped[match.end() :]):
             return False
         saw_key = True
     return saw_key
@@ -603,11 +628,8 @@ def _suppression_window(lines: list[str]) -> list[str]:
 
 def has_suppression(lines: list[str], rule: str) -> bool:
     """Check if file has a suppression comment for the given rule."""
-    for line in _suppression_window(lines):
-        match = SUPPRESSION_PATTERN.search(line)
-        if match and match.group(1) == rule:
-            return True
-    return False
+    matches = (SUPPRESSION_PATTERN.search(line) for line in _suppression_window(lines))
+    return any(match is not None and match.group(1) == rule for match in matches)
 
 
 def _is_file_size_exempt(filepath: str) -> bool:
@@ -645,6 +667,11 @@ def _is_file_size_exempt(filepath: str) -> bool:
 _DATA_EXTENSIONS: frozenset[str] = frozenset({".json", ".yaml", ".yml"})
 
 
+_FILE_SIZE_ERROR_LINES = 500
+_FILE_SIZE_WARNING_LINES = 300
+_MAX_BRANCHES = 10
+
+
 def check_file_size(filepath: str, lines: list[str]) -> list[Violation]:
     """Check file line count against thresholds."""
     if _is_file_size_exempt(filepath):
@@ -653,7 +680,7 @@ def check_file_size(filepath: str, lines: list[str]) -> list[Violation]:
         return []
     line_count = len(lines)
     is_data_file = Path(filepath).suffix.lower() in _DATA_EXTENSIONS
-    if line_count > 500:
+    if line_count > _FILE_SIZE_ERROR_LINES:
         if is_data_file:
             remediation = (
                 "AGENT_REMEDIATION: Data file exceeds 500 lines. Options:\n"
@@ -683,7 +710,7 @@ def check_file_size(filepath: str, lines: list[str]) -> list[Violation]:
                 remediation=remediation,
             )
         ]
-    if line_count > 300:
+    if line_count > _FILE_SIZE_WARNING_LINES:
         if is_data_file:
             remediation = (
                 "AGENT_REMEDIATION: Data file is growing large. If it is "
@@ -718,7 +745,7 @@ def _check_python_naming(filepath: str, name: str, suffix: str) -> Violation | N
     # flags every `_private_module.py` in the repo (e.g. scripts/eval/_*).
     # See issue #2795.
     # `__init__` and `__main__` are names the interpreter requires.
-    if name in ("__init__", "__main__") or re.match(r"^_?[a-z][a-z0-9_]*$", name):
+    if name in {"__init__", "__main__"} or re.match(r"^_?[a-z][a-z0-9_]*$", name):
         return None
     path = Path(filepath)
     suggested = _to_snake_case(name) + suffix
@@ -744,7 +771,7 @@ _YAML_STEM = re.compile(r"\.?[a-z][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)*")
 
 
 def _check_yaml_naming(filepath: str, name: str, suffix: str) -> Violation | None:
-    if _YAML_STEM.fullmatch(name) or name in ("CLAUDE", "project", "settings"):
+    if _YAML_STEM.fullmatch(name) or name in {"CLAUDE", "project", "settings"}:
         return None
     return Violation(
         rule="naming",
@@ -766,7 +793,7 @@ def _check_hook_naming(filepath: str, name: str, suffix: str) -> Violation | Non
     # in the hooks tree are exempt: private/dunder helpers (leading underscore,
     # e.g. _bootstrap.py, __init__.py) and shared framework base classes
     # (*_base.py, e.g. push_guard_base.py). See issue #3239.
-    if name.startswith("invoke_") or name.startswith("_") or name.endswith("_base"):
+    if name.startswith(("invoke_", "_")) or name.endswith("_base"):
         return None
     stem = _to_snake_case(name)
     suggested = stem if stem.startswith("invoke_") else f"invoke_{stem}"
@@ -816,9 +843,11 @@ def _is_skill_tree_path(filepath: str) -> bool:
     Git names skill sources by their src/claude/skills/ path, because
     .claude/skills/<name> is a link to that directory (ADR-119).
     """
-    if ".claude/skills/" in filepath:
-        return True
-    return _repo_relative_parts(Path(filepath))[:3] == ("src", "claude", "skills")
+    return ".claude/skills/" in filepath or _repo_relative_parts(Path(filepath))[:3] == (
+        "src",
+        "claude",
+        "skills",
+    )
 
 
 def check_naming(filepath: str, _lines: list[str]) -> list[Violation]:
@@ -832,7 +861,7 @@ def check_naming(filepath: str, _lines: list[str]) -> list[Violation]:
 
     checkers: list[tuple[bool, Callable[[], Violation | None]]] = [
         (suffix == ".py", lambda: _check_python_naming(filepath, name, suffix)),
-        (suffix in (".yml", ".yaml"), lambda: _check_yaml_naming(filepath, name, suffix)),
+        (suffix in {".yml", ".yaml"}, lambda: _check_yaml_naming(filepath, name, suffix)),
         (
             ".claude/hooks/" in filepath and suffix == ".py",
             lambda: _check_hook_naming(filepath, name, suffix),
@@ -856,7 +885,7 @@ def _emit_if_complex(
     branch_count: int,
 ) -> None:
     """Append a complexity violation if the function exceeds the threshold."""
-    if func_name and branch_count > 10:
+    if func_name and branch_count > _MAX_BRANCHES:
         violations.append(_complexity_violation(filepath, func_name, func_line, branch_count))
 
 
@@ -938,7 +967,7 @@ def check_skill_size(filepath: str, lines: list[str]) -> list[Violation]:
     if "size-exception: true" in "".join(lines[:20]):
         return []
     line_count = len(lines)
-    if line_count > 500:
+    if line_count > _FILE_SIZE_ERROR_LINES:
         sd = Path(filepath).parent.name
         return [
             Violation(
@@ -956,7 +985,7 @@ def check_skill_size(filepath: str, lines: list[str]) -> list[Violation]:
                 ),
             )
         ]
-    if line_count > 300:
+    if line_count > _FILE_SIZE_WARNING_LINES:
         return [
             Violation(
                 rule="skill-size",
@@ -1043,16 +1072,13 @@ def _filter_violations_for_diff(
             try:
                 root = _git_root()
                 rel = os.path.relpath(filepath, root)
-                proc = subprocess.run(
-                    ["git", "show", f"{diff_base}:{rel}"],
-                    capture_output=True,
-                    check=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=_GIT_TIMEOUT_SECONDS,
+                old_text = _run_git(
+                    ["show", f"{diff_base}:{rel}"],
+                    subject="git show",
+                    unavailable="git is not available to read the base file",
                 )
-                old_count = proc.stdout.count("\n")
-            except Exception:
+                old_count = old_text.count("\n")
+            except (RuntimeError, OSError, ValueError):
                 old_count = 0
             new_count = get_base_file_line_count(filepath)
             if new_count > old_count:
@@ -1091,11 +1117,11 @@ def run_lint(
 
     for filepath in files:
         # CWE-22: Validate path before processing
-        if not is_safe_path(filepath):
-            continue
-        if not os.path.isfile(filepath):
-            continue
-        if Path(filepath).suffix not in SCANNABLE_EXTENSIONS:
+        if (
+            not is_safe_path(filepath)
+            or not Path(filepath).is_file()
+            or Path(filepath).suffix not in SCANNABLE_EXTENSIONS
+        ):
             continue
 
         # Skip files classifiable as generated by path before reading them.
@@ -1179,7 +1205,7 @@ def format_json(result: LintResult) -> str:
 
 def parse_rules(rules_str: str) -> tuple[str, ...]:
     """Parse comma-separated rule names."""
-    return cast(tuple[str, ...], parse_scan_rules(rules_str, ALL_RULES, EXIT_ERROR))
+    return cast("tuple[str, ...]", parse_scan_rules(rules_str, ALL_RULES, EXIT_ERROR))
 
 
 _HELP_EPILOG = """\
