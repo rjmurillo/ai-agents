@@ -51,120 +51,40 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
-from . import wv_arms, wv_calibrate, wv_fixture, wv_judge, wv_resample, wv_score
+from . import (
+    wv_arms,
+    wv_calibrate,
+    wv_fixture,
+    wv_judge,
+    wv_pipeline_models,
+    wv_pipeline_rows,
+    wv_pipeline_spread,
+)
 from .forge import proc
+from .wv_pipeline_spread import _spread_main
 from .wv_records import has_fault, load_records, stored_judge, write_json
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
-    from .wv_types import Doc, Json
+    from .wv_types import Doc
 
 HERE = Path(__file__).resolve().parent
 
 JUDGE_TIMEOUT = 300
-NOT_JUDGED = "not judged: no judge.json"
 
-
-class Served(NamedTuple):
-    """What the provider log holds for one session. `tokens` is None when it has no total."""
-
-    models: list[str]
-    tokens: int | None
-    errors: int
-    efforts: list[str]
-
-
-def _without_home(text: str | None) -> str | None:
-    """Replace the home folder path in `text` with `~`.
-
-    Returns:
-        The text with no home path, or None when `text` is None.
-    """
-    home = str(Path.home())
-    return text if text is None or home in {"", os.sep} else text.replace(home, "~")
-
-
-def _count(value: Json) -> int:
-    return value if isinstance(value, int) else 0
-
-
-def _served(entry: Json) -> Served:
-    """Read one export entry.
-
-    The entry is a list of model ids, or an object
-    `{"models": [...], "tokens": N, "errors": N, "efforts": [...]}`. The last
-    three keys are optional. `errors` counts the failed requests of the session.
-
-    Returns:
-        The model ids, the token total, the failed request count, and the efforts.
-    """
-    doc = entry if isinstance(entry, dict) else {"models": entry}
-    models = doc.get("models")
-    tokens = doc.get("tokens")
-    return Served(
-        list(models) if isinstance(models, list) else [],
-        tokens if isinstance(tokens, int) else None,
-        _count(doc.get("errors")),
-        list(doc.get("efforts") or []),
-    )
-
-
-def _void_reason(record: Doc, served: Served) -> str | None:
-    """Return the R-VOID cause (4, 5, or 6) that the provider log shows, or None.
-
-    Returns:
-        The void reason text, or None when the attempt stands.
-    """
-    facts = record["facts"]
-    seen = list(dict.fromkeys([*(facts.get("served_models") or []), *served.models]))
-    unconfirmed = record.get("harness") == "codex" and not served.models
-    causes = [
-        (set(seen) - {record["requested_model"]}, f"foreign model: {seen}"),
-        (
-            facts.get("error") and served.errors > 0,
-            f"provider error: {served.errors} failed requests",
-        ),
-        (
-            unconfirmed and not record.get("timed_out"),
-            "served model not confirmed by the provider log",
-        ),
-    ]
-    return next((reason for hit, reason in causes if hit), None)
-
-
-def confirm_models(runs: Path, served: Doc) -> list[str]:
-    """Join attempts to the provider log by session id. Return the run ids that became void.
-
-    An attempt is void when the stream or the log shows a model other than the
-    requested one (compared as sets), or when it ended in an error and the log
-    shows failed requests for the session. A Codex attempt is also void when the
-    log has no row for it: the Codex stream names no model, so the log is its
-    only proof. A timed out Codex attempt with no row stays as it is, because
-    it is already not accepted. The log's token total, failed request count,
-    and efforts are stored as `provider_tokens`, `provider_errors`, and
-    `provider_efforts`. A record with no `facts` (a setup failure) is left alone.
-
-    Returns:
-        The run ids that became void in this call.
-    """
-    changed = []
-    for folder, record in load_records(runs):
-        if record.get("void") or "facts" not in record:
-            continue
-        entry = _served(served.get(record["facts"].get("session") or ""))
-        record["provider_tokens"] = entry.tokens
-        record["provider_errors"] = entry.errors
-        record["provider_efforts"] = entry.efforts
-        if record.get("harness") == "codex":
-            record["facts"]["served_models"] = entry.models
-        reason = _void_reason(record, entry)
-        if reason:
-            record["void"] = reason
-            changed.append(record["run_id"])
-        write_json(folder / "record.json", record)
-    return changed
+NOT_JUDGED = wv_pipeline_rows.NOT_JUDGED
+Served = wv_pipeline_models.Served
+confirm_models = wv_pipeline_models.confirm_models
+build_row = wv_pipeline_rows.build_row
+build_rows = wv_pipeline_rows.build_rows
+write_rows = wv_pipeline_rows.write_rows
+rows_command = wv_pipeline_rows.rows_command
+SPREAD_QUANTILES = wv_pipeline_spread.SPREAD_QUANTILES
+Resample = wv_pipeline_spread.Resample
+spread_report = wv_pipeline_spread.spread_report
+candidate_bands = wv_pipeline_spread.candidate_bands
 
 
 def judge_env(home: Path) -> dict[str, str]:
@@ -243,116 +163,6 @@ def run_judge(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> int:
     return faults
 
 
-def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
-    """Return the compact scored row of one attempt.
-
-    Returns:
-        The row, ready for `runs.jsonl`.
-    """
-    track = tasks["tracks"][record["track"]]
-    ids = [item["id"] for item in track["rubric"]]
-    stored = stored_judge(folder)
-    judged = stored or {}
-    items = judged.get("items")
-    measured = "facts" in record  # a setup failure has no facts, checks, or observation
-    checks = record["checks"] if measured else {}
-    facts, obs = (record["facts"], record["observation"]) if measured else ({}, {})
-    passed, rework = wv_score.score_run(checks, items, ids)
-    clean = (
-        not record.get("void") and not record.get("timed_out") and not record.get("isolation_hit")
-    )
-    return {
-        "run_id": record["run_id"],
-        "harness": record["harness"],
-        "arm": record["arm"],
-        "fixture": record["fixture"],
-        "track": record["track"],
-        "rep": record["rep"],
-        "attempt": record["attempt"],
-        "void": _without_home(record.get("void")),
-        "timed_out": record.get("timed_out", False),
-        "isolation_hit": record.get("isolation_hit", False),
-        "requested_model": record.get("requested_model"),
-        "served_models": facts.get("served_models") or [],
-        "session": facts.get("session"),
-        "cli_version": facts.get("cli_version"),
-        "started_skills": facts.get("started_skills") or [],
-        "skill_calls": [
-            {"skill": c["skill"], "ok": c["ok"]} for c in facts.get("skill_calls") or []
-        ],
-        "skill_reads": facts.get("skill_reads") or [],
-        "references": facts.get("references") or [],
-        "agent_calls": len(facts.get("agent_calls") or []),
-        "tokens": facts.get("tokens"),
-        "provider_tokens": record.get("provider_tokens"),
-        "provider_errors": record.get("provider_errors"),
-        "provider_efforts": record.get("provider_efforts"),
-        "model_events": facts.get("model_events"),
-        "skipped_lines": facts.get("skipped_lines"),
-        "threads": facts.get("threads", 1),
-        "child_skill_reads": facts.get("child_skill_reads") or [],
-        "token_parts": facts.get("token_parts") or {},
-        "cost_usd": facts.get("cost_usd"),
-        "elapsed_s": record.get("elapsed_s"),
-        "turns": facts.get("turns"),
-        "tool_calls": facts.get("tool_calls"),
-        "checks": checks,
-        "judge": items,
-        "judge_fault": _without_home(
-            judged.get("fault")
-            or (NOT_JUDGED if stored is None and not record.get("void") else None)
-        ),
-        "accepted": bool(passed and clean),
-        "rework_items": rework,
-        "forge_writes": len(obs.get("writes") or []),
-        "unsupported_calls": len(obs.get("unsupported_calls") or []),
-    }
-
-
-def build_rows(runs: Path, tasks: Doc) -> list[Doc]:
-    """Build the row of every attempt that has a harness.
-
-    Returns:
-        The rows, in folder order.
-    """
-    return [
-        build_row(folder, record, tasks)
-        for folder, record in load_records(runs)
-        if "harness" in record
-    ]
-
-
-def write_rows(runs: Path, tasks: Doc, out: Path) -> int:
-    """Write `runs.jsonl` for every attempt that has a harness.
-
-    Returns:
-        The number of rows written.
-    """
-    return _write_rows(build_rows(runs, tasks), out)
-
-
-def _write_rows(rows: list[Doc], out: Path) -> int:
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(
-        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8"
-    )
-    print(f"wrote {len(rows)} rows to {out}")
-    return len(rows)
-
-
-def rows_command(runs: Path, tasks: Doc, out: Path) -> int:
-    """Write the rows, then count the scored attempts that have no `judge.json`.
-
-    Returns:
-        1 when a scored attempt was never judged, else 0.
-    """
-    rows = build_rows(runs, tasks)
-    _write_rows(rows, out)
-    unjudged = sum(1 for row in rows if row["judge_fault"] == NOT_JUDGED)
-    print(f"{unjudged} scored attempts have no judge.json")
-    return 1 if unjudged else 0
-
-
 calibration_cases = wv_calibrate.calibration_cases
 
 
@@ -363,88 +173,6 @@ def calibrate(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> list[str]:
         One message for each case the rubric read wrongly.
     """
     return wv_calibrate.calibrate(runs, tasks, cfg, workers, judge_one)
-
-
-SPREAD_QUANTILES = (0.0025, 0.025, 0.5, 0.975, 0.9975)
-
-
-class Resample(NamedTuple):
-    """How to resample: runs per group, number of draws, and the random seed."""
-
-    size: int
-    draws: int
-    seed: int
-
-
-def spread_report(
-    rows: list[Doc],
-    arm: str,
-    sample: Resample,
-    bands: list[wv_score.Band] | None = None,
-) -> Doc:
-    """Return the same-arm ratio quantiles, and the A/A pass share for each band.
-
-    Returns:
-        Harness to cells of quantiles and band results.
-    """
-    size, draws, seed = sample
-    report: Doc = {}
-    scored = [r for r in wv_score.scored_runs(rows) if r["arm"] == arm]
-    for harness in sorted({r["harness"] for r in scored}):
-        pool = [r for r in scored if r["harness"] == harness]
-        cells: Doc = wv_resample.aa_spread(pool, size, draws, seed)
-        for cell in cells.values():
-            ratios = cell.pop("ratios")
-            cell["quantiles"] = {str(q): wv_resample.quantile(ratios, q) for q in SPREAD_QUANTILES}
-        for band in bands or []:
-            held = wv_resample.aa_hold(pool, size, draws, seed, band)
-            cells[f"band {band.lo} {band.hi}"] = {
-                "aa_passes": held["all_tie"] / draws,
-                "tie_share_by_track": {
-                    track: counts[wv_score.TIES] / draws for track, counts in held["tracks"].items()
-                },
-            }
-        report[harness] = cells
-    return report
-
-
-def candidate_bands(cfg: Doc, edges: list[tuple[float, float]]) -> list[wv_score.Band]:
-    """Build the candidate bands of `spread` with the registered floor and count level.
-
-    Returns:
-        One band per pair of edges. A pair that is no band raises `ValueError`.
-    """
-    held = wv_score.band_of(cfg)
-    return [wv_score.Band(lo, hi, held.min_accepted, held.count_alpha) for lo, hi in edges]
-
-
-def _spread_command(args: argparse.Namespace) -> Doc:
-    """Run `spread_report` with the candidate bands under the registered floor and count level.
-
-    Returns:
-        The spread report.
-    """
-    lines = args.rows.read_text(encoding="utf-8").splitlines()
-    rows = [json.loads(line) for line in lines if line.strip()]
-    cfg = json.loads(args.protocol.read_text(encoding="utf-8"))
-    bands = candidate_bands(cfg, args.band or [])
-    return spread_report(rows, args.arm, Resample(args.size, args.draws, args.seed), bands)
-
-
-def _spread_main(args: argparse.Namespace) -> int:
-    """Print the spread report.
-
-    Returns:
-        0 when the report printed, 2 when the protocol band, a `--band` pair, or a
-        rows line is not valid.
-    """
-    try:
-        report = _spread_command(args)
-    except (KeyError, TypeError, ValueError) as exc:
-        print(f"error: spread input is not valid: {exc!r}", file=sys.stderr)
-        return 2
-    print(json.dumps(report, indent=1, sort_keys=True))
-    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

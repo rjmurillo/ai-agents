@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_pipeline as pipe
+from evals.workflow_value import wv_pipeline_spread
 from evals.workflow_value import wv_resample as wr
 from evals.workflow_value import wv_score as ws
 from tests.evals.workflow_value_score_support import row
@@ -284,7 +285,7 @@ def test_spread_reads_its_bands_with_the_registered_floor_and_count_level(
         seen.append(given[-1])
         return {}
 
-    monkeypatch.setattr(pipe, "spread_report", record)
+    monkeypatch.setattr(wv_pipeline_spread, "spread_report", record)
     rows = tmp_path / "rows.jsonl"
     rows.write_text("", encoding="utf-8")
     proto = tmp_path / "protocol.json"
