@@ -379,8 +379,8 @@ amendment repeats the relayed text, so a reader can open it there.
 3. The lean profile stays an opt-in build. It is not an install default. Its
    limit, as measured on Claude Code 2.1.346 on 2026-12-15: the host refused
    each `Skill` call for a skill whose slash name the user's message did not
-   hold (7 of 7 calls in 2 runs; one of those prompts named the skill in plain
-   words), and it accepted 1 call for a skill whose slash name the user's
+   hold (7 of 7 calls in 2 runs; one of those prompts held the skill id
+   `project-toolkit:security-scan` with no leading slash), and it accepted 1 call for a skill whose slash name the user's
    message held (1 run). W2 run 1 (to be replicated) reports 14 of 15 chained calls refused on its lean arm; the one accepted call was `review`, started from `build`.
    The host text tells the model not to do the work another way. No run
    measured what the model does after a refusal.
