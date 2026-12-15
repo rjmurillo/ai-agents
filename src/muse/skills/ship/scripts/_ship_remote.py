@@ -1,7 +1,7 @@
 """Parse and classify a git remote URL for the ship scripts (ADR-127 decision 3 item 4).
 
-Stdlib only, Python 3.10 floor. ``_ship_common`` loads this file by path and
-re-exports ``remote_host`` and ``classify_host``; ``clean`` calls ``strip_userinfo``.
+Stdlib only, Python 3.10 floor. ``_ship_common`` loads this file by path and re-exports
+``remote_host``, ``classify_host``, and ``CHILD_ENV_DROP``; ``clean`` calls ``strip_userinfo``.
 """
 
 from __future__ import annotations
@@ -22,6 +22,24 @@ _SCP_HOST_RE = re.compile(r"^(?:[^@/:\s]+@)?([^/:\s]+):(?![/:])\S")
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 _PLAIN_HOST_RE = re.compile(rf"^(?=.{{2,253}}$){_LABEL}(?:\.{_LABEL})*$")
 _ADO_HOSTS = frozenset({"dev.azure.com", "ssh.dev.azure.com"})
+# Variables that would point a child at another repository or host than the
+# checkout and its origin (ADR-127 decision 3 item 6). Calls that do not read
+# the origin remote, such as gh api, name the host with --hostname instead.
+# Git configuration (GIT_CONFIG_*, GIT_SSH_COMMAND) is user setup, not a
+# target, and passes through.
+CHILD_ENV_DROP = frozenset(
+    {
+        "GH_REPO",
+        "GH_HOST",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+    }
+)
 
 
 def remote_host(url: str) -> str | None:

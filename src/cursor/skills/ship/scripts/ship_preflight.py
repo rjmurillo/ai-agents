@@ -76,11 +76,7 @@ _PASS_AXES_RE = re.compile(r"/review@([A-Za-z0-9_,-]+)")
 
 
 def check_tree(root: Path) -> Check | Halt:
-    """Clean or dirty, ignoring the scratch directory the ship scripts write to.
-
-    Returns:
-        A clean or dirty check, or a Halt when ``git status`` fails.
-    """
+    """Clean or dirty, ignoring the scratch directory the ship scripts write to."""
     scratch = f":(exclude){common.SCRATCH_REL.as_posix()}"
     done = common.git(["status", "--porcelain", "--", ".", scratch], cwd=root)
     if done.returncode != 0:
@@ -101,9 +97,6 @@ def draft_exempt(ctx: Context, *, draft: bool) -> bool:
     exempt. An existing non-draft PR, or one whose draft state is unknown,
     still needs the review marker, because a push there lands on a PR that
     can merge.
-
-    Returns:
-        True when ``--draft`` skips the marker check.
     """
     return draft and (ctx.pr is None or bool(ctx.pr_draft))
 
@@ -145,12 +138,7 @@ def check_reviewed(ctx: Context, *, draft: bool, require_axes: list[str]) -> Che
 
 
 def _no_verdict(done: common.Completed) -> Halt:
-    """Stop for a validator result that is neither a pass nor a refusal.
-
-    Returns:
-        Exit 3 when the validator gave no verdict: a signal, a timeout, or a failed start.
-        Exit 2 for any other code.
-    """
+    """Stop for a validator result that is neither a pass nor a refusal."""
     if done.returncode < 0:
         # A negative code is the signal that killed the child, so it carries no verdict.
         name = {item.value: item.name for item in signal.Signals}.get(-done.returncode, "unknown")
@@ -194,11 +182,7 @@ def _validate(args: argparse.Namespace) -> str | None:
 
 
 def _list_problem(args: argparse.Namespace) -> str | None:
-    """Check the repeatable options: the axis names, then the checks.
-
-    Returns:
-        The first problem found, or None when both lists are valid.
-    """
+    """Check the repeatable options: the axis names, then the checks."""
     if not all(AXIS_RE.fullmatch(axis) for axis in args.require_axis):
         return "--require-axis must be a lowercase axis name"
     repeated = len(set(args.check)) != len(args.check)
@@ -230,9 +214,6 @@ def bound_deadline(
     call that only reads (``store`` false) never starts the window. A
     --deadline can only shorten it. None means the window could not be
     stored, so a rerun could extend it.
-
-    Returns:
-        The deadline as an epoch second, or None when it could not be stored.
     """
     window = int(time.time()) + TOTAL_WAIT_SECONDS
     stored: int | None = window
@@ -244,30 +225,17 @@ def bound_deadline(
     return min(stored, requested)
 
 
-def _target_pr(ctx: Context, args: argparse.Namespace) -> tuple[int | None, bool]:
-    """Pick the PR to check, and whether the check runs after a publish.
-
-    Returns:
-        The PR number, from ``--pr`` when given, else the open PR; and whether ``--pr`` was given.
-    """
-    return (args.pr if args.pr is not None else ctx.pr), args.pr is not None
-
-
 def _run_check(
     name: str, ctx: Context, args: argparse.Namespace, wait_seconds: int, deadline: int
 ) -> Check | Halt:
-    """Run one named check. A pipeline still pending past the deadline is a FAIL.
-
-    Returns:
-        The check, or a Halt that stops the run.
-    """
+    """Run one named check. A pipeline still pending past the deadline is a FAIL."""
     match name:
         case "tree":
             return check_tree(ctx.root)
         case "reviewed":
             return check_reviewed(ctx, draft=args.draft, require_axes=args.require_axis)
-    pr, after_publish = _target_pr(ctx, args)
-    outcome = check_pipeline(ctx, pr, wait_seconds, after_publish=after_publish)
+    pr = args.pr if args.pr is not None else ctx.pr
+    outcome = check_pipeline(ctx, pr, wait_seconds, after_publish=args.pr is not None)
     if isinstance(outcome, Check) and outcome.state == "PENDING" and time.time() >= deadline:
         waited = f"{TOTAL_WAIT_SECONDS // 60} minutes"
         return Check("pipeline", "FAIL", f"still pending after {waited}: {outcome.detail}")
@@ -282,11 +250,7 @@ def _terminal(
     ends_on_report: bool,
     contributor: bool,
 ) -> common.Result:
-    """Set the terminal line from the check states.
-
-    Returns:
-        ``result`` with its terminal line set.
-    """
+    """Set the terminal line from the check states."""
     failed = [check.name for check in checks if check.failed]
     states = {check.name: check.state for check in checks}
     if failed:
@@ -314,7 +278,8 @@ def run(argv: list[str]) -> tuple[common.Result, str, Path | None]:
     if isinstance(ctx, detect_mod.Halt):
         return result.stop(ctx.reason, ctx.code, ctx.detail), fmt, common.repo_root()
     detect_mod.add_context_lines(result, ctx)
-    pr, after_publish = _target_pr(ctx, args)
+    pr = args.pr if args.pr is not None else ctx.pr
+    after_publish = args.pr is not None
     deadline = bound_deadline(ctx, pr, args.deadline)
     wait_seconds = max(0, min(args.wait_seconds, deadline - int(time.time())))
 

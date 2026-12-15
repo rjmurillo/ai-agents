@@ -103,14 +103,11 @@ remote_host = _remote.remote_host
 classify_host = _remote.classify_host
 cmd_rewrites = _windows.cmd_rewrites
 on_windows = _windows.on_windows
+CHILD_ENV_DROP = _remote.CHILD_ENV_DROP
 
 
 def clean(value: object) -> str:
-    """Return ``value`` as one safe line: no userinfo, no control characters.
-
-    Returns:
-        The one-line text, with URL userinfo and control characters removed.
-    """
+    """Return ``value`` as one safe line: no userinfo, no control characters."""
     text = _remote.strip_userinfo(str(value))
     text = CONTROL_RE.sub(" ", text)
     return " ".join(text.split())
@@ -142,11 +139,7 @@ def add_output_format_arg(parser: argparse.ArgumentParser) -> None:
 
 
 def resolve_format(requested: str) -> str:
-    """ADR-103: ``auto`` is ``json`` when stdout is captured, else ``human``.
-
-    Returns:
-        ``json`` or ``human``.
-    """
+    """ADR-103: ``auto`` is ``json`` when stdout is captured, else ``human``."""
     if requested in {"json", "human"}:
         return requested
     try:
@@ -156,12 +149,7 @@ def resolve_format(requested: str) -> str:
 
 
 def peek_format(argv: list[str]) -> str:
-    """Read ``--output-format`` from raw argv, for output when parsing failed.
-
-    Returns:
-        The resolved format of the first valid ``--output-format`` value, else the resolved
-        ``auto``.
-    """
+    """Read ``--output-format`` from raw argv, for output when parsing failed."""
     for index, arg in enumerate(argv):
         if arg == "--output-format" and index + 1 < len(argv):
             candidate = argv[index + 1]
@@ -172,6 +160,10 @@ def peek_format(argv: list[str]) -> str:
         if candidate in OUTPUT_FORMATS:
             return resolve_format(candidate)
     return resolve_format("auto")
+
+
+def _refuse(message: str) -> NoReturn:
+    raise ValueError(message)
 
 
 class Result:
@@ -209,25 +201,21 @@ class Result:
 
     def add(self, key: str, value: object) -> Result:
         if not KEY_RE.fullmatch(key) or key in {"NEXT", "STOP"}:
-            msg = f"invalid result key: {key!r}"
-            raise ValueError(msg)
+            _refuse(f"invalid result key: {key!r}")
         self._lines.append((key, clean(value)))
         return self
 
     def next(self, act: str) -> Result:
         if not TOKEN_RE.fullmatch(act):
-            msg = f"invalid NEXT act: {act!r}"
-            raise ValueError(msg)
+            _refuse(f"invalid NEXT act: {act!r}")
         self._set_terminal(("NEXT", act), EXIT_OK)
         return self
 
     def stop(self, reason: str, code: int, detail: object = "") -> Result:
         if reason not in self._reasons or not TOKEN_RE.fullmatch(reason):
-            msg = f"undeclared STOP reason: {reason!r}"
-            raise ValueError(msg)
+            _refuse(f"undeclared STOP reason: {reason!r}")
         if code not in _STOP_CODES:
-            msg = f"STOP needs an exit code 1 to 4, got {code}"
-            raise ValueError(msg)
+            _refuse(f"STOP needs an exit code 1 to 4, got {code}")
         text = clean(detail)
         if len(text) > MAX_DETAIL_CHARS:
             text = text[: MAX_DETAIL_CHARS - 3] + "..."
@@ -236,8 +224,7 @@ class Result:
 
     def _set_terminal(self, terminal: tuple[str, str], code: int) -> None:
         if self._terminal is not None:
-            msg = "terminal line already set"
-            raise ValueError(msg)
+            _refuse("terminal line already set")
         self._terminal = terminal
         self._exit_code = code
 
@@ -248,19 +235,12 @@ def _line_size(line: str) -> int:
     The JSON form escapes quotes and backslashes, so a line is charged its
     JSON-encoded size. That keeps the byte cap true for both formats
     (ADR-127 decision 4 items 9 and 12).
-
-    Returns:
-        The JSON-encoded size of ``line`` in bytes, plus one for the newline.
     """
     return len(json.dumps(line, ensure_ascii=False).encode("utf-8")) + 1
 
 
 def _capped_lines(result: Result, repo_root: Path | None) -> list[tuple[str, str]]:
-    """Return lines within the caps, spilling the full set to a detail file.
-
-    Returns:
-        The ``(key, value)`` lines to print, ending in a ``DETAIL_FILE`` line when the caps spilled.
-    """
+    """Return lines within the caps, spilling the full set to a detail file."""
     body = [f"{key}: {value}" for key, value in result.lines]
     terminal = f"{result.terminal[0]}: {result.terminal[1]}" if result.terminal else ""
     total = sum(_line_size(line) for line in body) + _line_size(terminal)
@@ -282,11 +262,7 @@ def _capped_lines(result: Result, repo_root: Path | None) -> list[tuple[str, str
 
 
 def write_detail_file(body: list[str], repo_root: Path | None) -> str:
-    """Write every result line to an owner-only scratch file; return its path.
-
-    Returns:
-        The file path relative to ``repo_root``, or ``unavailable`` when no file was written.
-    """
+    """Write every result line to an owner-only scratch file; return its path."""
     if repo_root is None:
         return "unavailable"
     path = write_private(repo_root, "ship-detail", ".txt", "\n".join(body) + "\n")
@@ -296,11 +272,7 @@ def write_detail_file(body: list[str], repo_root: Path | None) -> str:
 def _format(
     result: Result, terminal: tuple[str, str], lines: list[tuple[str, str]], output_format: str
 ) -> str:
-    """Format ``lines`` plus the ``terminal`` line of ``result`` in ``output_format``.
-
-    Returns:
-        The text to print: the JSON envelope or the ``KEY: value`` lines, ending in a newline.
-    """
+    """Format ``lines`` plus the ``terminal`` line of ``result`` in ``output_format``."""
     if output_format == "json":
         data: dict[str, str | list[str]] = {}
         for key, value in lines:
@@ -339,17 +311,10 @@ def render(result: Result, output_format: str, repo_root: Path | None) -> str:
     ``_capped_lines`` spills by an estimate. The final check here measures
     the rendered text itself and drops kept lines into the detail file until
     it fits, so the 32,000-byte cap holds for any input in either format.
-
-    Returns:
-        The text to print, never above ``MAX_BYTES`` bytes.
-
-    Raises:
-        ValueError: When ``result`` has no terminal line.
     """
     terminal = result.terminal
     if terminal is None:
-        msg = "result has no terminal line"
-        raise ValueError(msg)
+        _refuse("result has no terminal line")
     lines = _capped_lines(result, repo_root)
     text = _format(result, terminal, lines, output_format)
     while len(text.encode("utf-8")) > MAX_BYTES:
@@ -368,11 +333,7 @@ def render(result: Result, output_format: str, repo_root: Path | None) -> str:
 def emit(result: Result, output_format: str, repo_root: Path | None) -> int:
     """Print ``result`` and return its exit code. ``python3 -I`` ignores
     PYTHONIOENCODING, so a character outside a Windows pipe's code page is
-    replaced, never raised, and the terminal line always prints.
-
-    Returns:
-        The exit code of ``result``.
-    """
+    replaced, never raised, and the terminal line always prints."""
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if reconfigure is not None:
         reconfigure(errors="replace")
@@ -388,32 +349,8 @@ class Completed:
     stderr: str
 
 
-# Variables that would point a child at another repository or host than the
-# checkout and its origin (ADR-127 decision 3 item 6). Calls that do not read
-# the origin remote, such as gh api, name the host with --hostname instead.
-# Git configuration (GIT_CONFIG_*, GIT_SSH_COMMAND) is user setup, not a
-# target, and passes through.
-CHILD_ENV_DROP = frozenset(
-    {
-        "GH_REPO",
-        "GH_HOST",
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_COMMON_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-        "GIT_NAMESPACE",
-    }
-)
-
-
 def child_env() -> dict[str, str]:
-    """The environment for child processes, without target-changing variables.
-
-    Returns:
-        A copy of ``os.environ`` without the keys in ``CHILD_ENV_DROP``.
-    """
+    """The environment for child processes, without target-changing variables."""
     return {key: value for key, value in os.environ.items() if key not in CHILD_ENV_DROP}
 
 
@@ -430,23 +367,14 @@ _FOOTER_RE = re.compile(
 
 
 def cause_line(stderr: str, fallback: str) -> str:
-    """The last stderr line that states a cause, skipping helper footer lines.
-
-    Returns:
-        The last line of ``stderr`` that is not a footer line; else its last line; else
-        ``fallback``.
-    """
+    """The last stderr line that states a cause, skipping helper footer lines."""
     lines = [line.strip() for line in stderr.splitlines() if line.strip()]
     causes = [line for line in lines if not _FOOTER_RE.match(line)]
     return (causes or lines or [fallback])[-1]
 
 
 def remaining_seconds() -> float:
-    """Seconds left in this run's shared budget, or zero once it expires.
-
-    Returns:
-        The seconds left, never below zero.
-    """
+    """Seconds left in this run's shared budget, or zero once it expires."""
     return max(0.0, _RUN_DEADLINE - time.monotonic())
 
 
@@ -464,9 +392,6 @@ def run(
     ``env`` extends ``child_env()``. ``group`` starts a POSIX session. Cleanup
     uses ``kill_child``; Windows lookup refuses unsafe ``.cmd`` arguments (126).
     Both deadlines bound the wait. A spent budget returns 124 without spawning.
-
-    Returns:
-        The child's ``Completed``, or one with code 124, 126, or 127 when it did not run to an end.
     """
     timeout = min(timeout, remaining_seconds())
     if timeout <= 0:
@@ -488,11 +413,7 @@ def _spawn(
     cancel: _signals.Cancellation | None,
     deadline: float,
 ) -> Completed:
-    """``run`` after the signals are set up; ``cancel`` is set exactly when the child is grouped.
-
-    Returns:
-        The child's ``Completed``, or one with code 124, 126, or 127 when it did not run to an end.
-    """
+    """``run`` after the signals are set up; ``cancel`` is set exactly when the child is grouped."""
     group = cancel is not None
     try:
         command = _windows.command(argv)
@@ -546,11 +467,7 @@ def repo_root(cwd: Path | None = None) -> Path | None:
 
 
 def safe_ref(value: str) -> bool:
-    """Return whether ``value`` is a plain branch name safe to pass as an argument.
-
-    Returns:
-        True when ``value`` passes every rule for a plain branch name.
-    """
+    """Return whether ``value`` is a plain branch name safe to pass as an argument."""
     return (
         _REF_RE.fullmatch(value) is not None
         and ".." not in value
@@ -561,20 +478,12 @@ def safe_ref(value: str) -> bool:
 
 
 def skill_script(skill: str, *parts: str) -> Path:
-    """Path of a script in a sibling skill of the same install tree.
-
-    Returns:
-        The script path. The file need not exist.
-    """
+    """Path of a script in a sibling skill of the same install tree."""
     return Path(__file__).resolve().parents[2].joinpath(skill, "scripts", *parts)
 
 
 def parse_json(text: str) -> object | None:
-    """Parse ``text`` as JSON; return None when it does not parse.
-
-    Returns:
-        The parsed value, or None when ``text`` is not valid JSON.
-    """
+    """Parse ``text`` as JSON; return None when it does not parse."""
     try:
         value: object = json.loads(text)
     except (json.JSONDecodeError, ValueError):

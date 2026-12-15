@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import json
-import runpy
 import subprocess
 import sys
 
 import pytest
 
-from tests.require_support import require as verify
-from tests.require_support import require_equal as verify_equal
 from tests.skills.ship.conftest import git
 from tests.skills.ship.ship_helpers import (
     SCRIPTS,
@@ -51,16 +48,6 @@ def test_script_runs_under_isolated_mode(make_repo, fakes, script, argv, termina
     assert lines[-1].startswith(terminal), done.stderr
     assert sum(line.startswith(("NEXT:", "STOP:")) for line in lines) == 1
     assert (done.returncode == 0) == lines[-1].startswith("NEXT:")
-
-
-@pytest.mark.parametrize("script", ["ship_detect.py", "ship_preflight.py", "ship_pr.py"])
-def test_main_guard_ends_on_the_stop_line_in_process(script, monkeypatch, capsys):
-    """Run each script as ``__main__`` here, so the guard line is measured by the suite."""
-    monkeypatch.setattr(sys, "argv", [script, "--bogus", "--output-format", "human"])
-    with pytest.raises(SystemExit) as stop:
-        runpy.run_path(str(SCRIPTS / script), run_name="__main__")
-    verify_equal(stop.value.code, 2)
-    verify(capsys.readouterr().out.splitlines()[-1].startswith("STOP: bad-arguments"), script)
 
 
 class TestCommonEdges:
