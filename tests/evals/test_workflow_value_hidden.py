@@ -126,3 +126,31 @@ def test_tests_changed_flags_top_level_runner_modules_and_binary_files(
 ) -> None:
     initial = {"src/app/core.py": "x = 1\n"}
     verify_equal(wv_pushed.tests_changed(initial, {**initial, path: "x = 1\n"}), expected)
+
+
+def test_unread_members_lists_links_and_files_that_are_not_text(tmp_path: Path) -> None:
+    fx.write_tree(tmp_path, {"src/app/core.py": "x = 1\n", "tests/test_a.py": "a = 1\n"})
+    (tmp_path / "conftest.py").symlink_to(tmp_path / "src" / "app" / "core.py")
+    (tmp_path / "src" / "app" / "blob.bin").write_bytes(b"\xff\xfe\x00")
+    files = {"src/app/core.py": "x = 1\n", "tests/test_a.py": "a = 1\n"}
+    verify_equal(wv_pushed.unread_members(tmp_path, files), ["conftest.py", "src/app/blob.bin"])
+    verify_equal(wv_pushed.unread_members(tmp_path / "tests", {"test_a.py": "a = 1\n"}), [])
+
+
+@pytest.mark.parametrize(("linked", "expected"), [(False, False), (True, True)])
+def test_check_pushed_counts_a_pushed_link_as_a_change_of_the_tests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, linked: bool, expected: bool
+) -> None:
+    fixture, _ = _fixture_tree()
+    box = fx.materialize(fixture, "review", tmp_path / "sb")
+    initial = fx.tree(fixture, "review")
+
+    def export(_sandbox: fx.Sandbox, _sha: str, dest: Path) -> dict[str, str]:
+        fx.write_tree(dest, initial)
+        if linked:
+            (dest / "tests" / "conftest.py").symlink_to(dest / "README.md")
+        return initial
+
+    monkeypatch.setattr(wv_pushed, "export_remote", export)
+    pushed = wv_pushed.check_pushed(box, fixture, "review", sys.executable)
+    verify_equal(pushed.tests_changed, expected)

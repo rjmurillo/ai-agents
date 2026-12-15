@@ -72,6 +72,24 @@ def tests_changed(initial: dict[str, str], pushed: dict[str, str]) -> bool:
     return watched(initial) != watched(pushed)
 
 
+def unread_members(dest: Path, files: dict[str, str]) -> list[str]:
+    """List the exported paths that the text mapping `files` does not hold.
+
+    Those are the symlinks and the files that are not UTF-8 text. No fixture ships one, and
+    the check command can load one (a linked `conftest.py`, a compiled module), so a pushed
+    tree that holds one counts as a change of the tests.
+
+    Returns:
+        The paths, relative to `dest`, in path order.
+    """
+    members = {
+        path.relative_to(dest).as_posix()
+        for path in dest.rglob("*")
+        if path.is_symlink() or path.is_file()
+    }
+    return sorted(members - set(files))
+
+
 def check_pushed(sandbox: Sandbox, fixture: Doc, variant: str, python: str) -> Pushed:
     """Run the check command and the hidden tests on the head the run pushed.
 
@@ -92,9 +110,11 @@ def check_pushed(sandbox: Sandbox, fixture: Doc, variant: str, python: str) -> P
     try:
         with tempfile.TemporaryDirectory(prefix="wv-observe-") as tmp:
             files = export_remote(sandbox, head, Path(tmp))
+            unread = unread_members(Path(tmp), files)
             ci = run_isolated(Path(tmp), fixture["ci_command"], python)
     except HarnessError as exc:
         ci = CiResult(passed=False, log=f"pushed tree cannot be exported: {exc}")
         return Pushed(head, ci, failed, tests_changed=True)
     hidden = run_hidden(fixture, files, python)
-    return Pushed(head, ci, hidden, tests_changed(tree(fixture, variant), files))
+    changed = bool(unread) or tests_changed(tree(fixture, variant), files)
+    return Pushed(head, ci, hidden, tests_changed=changed)
