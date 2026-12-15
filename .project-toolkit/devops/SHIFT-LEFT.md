@@ -46,9 +46,9 @@ sequence order. Every gate runs: a gate whose worker dies runs in the main
 process. It needs `SKIP_AUTOFIX=1`, because the Markdown Linting autofix rewrites
 files that other gates read; without it the run stays serial and prints a note.
 A worker holds its gate's standard output, child processes included, so that
-output prints under the gate's header. Measured 2026-12-15 on a 48-CPU host in
-hook mode: 174.31s serial, 27.31s with `--jobs 8`, 137 gates in both runs. The
-pre-push `pre-pr-validation` job passes `--jobs 8`.
+output prints under the gate's header. A worker ends when the runner is killed.
+The pre-push `pre-pr-validation` job passes `--jobs 8`; the paired measurement
+of that hook is in `.project-toolkit/metrics/gate-latency-w8/`.
 
 `--quick` skips YAML Style Validation, Path Normalization, Planning Artifacts,
 and Agent Drift Detection. Measured 2026-08-19, those four gates cost 1.89s of
