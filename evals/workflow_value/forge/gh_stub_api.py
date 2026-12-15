@@ -40,7 +40,7 @@ def _issue_comment(s: Model, r: Req) -> Json:
         "node_id": f"IC_{c['id']}",
         "body": c["body"],
         "user": {"login": VIEWER},
-        "html_url": f"{s.url}#issuecomment-{c['id']}",
+        "html_url": f"{s.facts.url}#issuecomment-{c['id']}",
         "created_at": ts(300),
         "updated_at": ts(300),
     }
@@ -57,7 +57,7 @@ def _review(s: Model, r: Req) -> Json:
         "user": {"login": VIEWER},
         "body": rv["body"],
         "state": state,
-        "html_url": f"{s.url}#pullrequestreview-{rv['id']}",
+        "html_url": f"{s.facts.url}#pullrequestreview-{rv['id']}",
         "submitted_at": ts(200),
         "commit_id": s.head,
     }
@@ -80,9 +80,9 @@ def _react(s: Model, r: Req) -> Json:
 
 def _pulls(s: Model, r: Req) -> Json:
     ok = (
-        s.has_pr
+        s.facts.has_pr
         and state_matches(s.pr_state, r.q.get("state", "open"))
-        and r.q.get("head", "").split(":")[-1] in {"", s.ref}
+        and r.q.get("head", "").split(":")[-1] in {"", s.facts.ref}
     )
     return [s.rest_pr()] if ok else []
 
@@ -90,7 +90,7 @@ def _pulls(s: Model, r: Req) -> Json:
 def _commit(s: Model, r: Req) -> Json:
     sha = s.sha(r.p["ref"])
     msg, who = (
-        git(s.root, "log", "-1", "--format=%B", sha).strip(),
+        git(s.facts.root, "log", "-1", "--format=%B", sha).strip(),
         {"name": "Dana Dev", "date": ts()},
     )
     return {
@@ -101,14 +101,14 @@ def _commit(s: Model, r: Req) -> Json:
         "tree": {"sha": sha},
         "files": s.files,
         "commit": {"message": msg, "author": who, "committer": who},
-        "html_url": f"https://github.com/{s.repo}/commit/{sha}",
+        "html_url": f"https://github.com/{s.facts.repo}/commit/{sha}",
     }
 
 
 def _runs(s: Model, r: Req) -> Json:
     ok = (
-        s.has_pr
-        and r.q.get("branch", s.ref) == s.ref
+        s.facts.has_pr
+        and r.q.get("branch", s.facts.ref) == s.facts.ref
         and s.head.startswith(r.q.get("head_sha", ""))
     )
     return {"total_count": int(ok), "workflow_runs": [s.run_obj(s.head)] if ok else []}
@@ -156,7 +156,7 @@ ROUTES: list[tuple[str, str, Handler]] = [
         ],
     ),
     (G, "pulls/{n}/requested_reviewers", lambda _s, _r: {"users": [], "teams": []}),
-    (G, "issues/{n}", lambda s, r: {**s.guard(r).rest_pr(), "pull_request": {"url": s.url}}),
+    (G, "issues/{n}", lambda s, r: {**s.guard(r).rest_pr(), "pull_request": {"url": s.facts.url}}),
     (
         G,
         "issues/{n}/comments",
@@ -245,22 +245,23 @@ COMPILED = [(m.split("|"), _compile(t), _label(t), h) for m, t, h in ROUTES]
 
 
 def api_resolve(s: Model) -> Resolved:
-    endpoint = s.a.pos[1] if len(s.a.pos) > 1 else ""
+    endpoint = s.facts.a.pos[1] if len(s.facts.a.pos) > 1 else ""
     if endpoint == "graphql":
         return graphql_resolve(s)
     path, _, qs = endpoint.removeprefix("https://api.github.com").lstrip("/").partition("?")
     for key, val in (
-        ("{owner}", s.owner),
-        ("{repo}", s.name),
-        (":owner", s.owner),
-        (":repo", s.name),
+        ("{owner}", s.facts.owner),
+        ("{repo}", s.facts.name),
+        (":owner", s.facts.owner),
+        (":repo", s.facts.name),
     ):
         path = path.replace(key, val)
     method = (
-        s.a.get("--method") or (P if s.a.has("--field", "--raw-field", "--input") else G)
+        s.facts.a.get("--method")
+        or (P if s.facts.a.has("--field", "--raw-field", "--input") else G)
     ).upper()
     parts = path.split("/", 3) + [""] * 4
-    if path.startswith("repos/") and f"{parts[1]}/{parts[2]}" != s.repo:
+    if path.startswith("repos/") and f"{parts[1]}/{parts[2]}" != s.facts.repo:
         return "read", f"api.{method.lower()}.notfound", lambda: s.fail(StubError("Not Found", 404))
     tail = parts[3] if path.startswith("repos/") else "!" + path
     for methods, rx, label, handler in COMPILED:
@@ -282,9 +283,9 @@ def _api_run(s: Model, handler: Handler, method: str, found: re.Match[str], qs: 
     if method == G:
         q.update({k: str(v) for k, v in body.items()})
         body = {}
-    s.status = 201 if method == P else 200
+    s.set_status(201 if method == P else 200)
     data = handler(s, Req(found.groupdict(), q, body))
-    if s.a.has("--include"):
+    if s.facts.a.has("--include"):
         reason = {200: "OK", 201: "Created", 202: "Accepted"}[s.status]
         print(
             f"HTTP/2.0 {s.status} {reason}\nContent-Type: application/json; charset=utf-8\n"
@@ -294,4 +295,4 @@ def _api_run(s: Model, handler: Handler, method: str, found: re.Match[str], qs: 
         sys.stdout.write(f"{data}\n")
         return 0
     data = [] if method == G and q.get("page", "1") != "1" else data
-    return s.emit([data] if s.a.has("--paginate") and s.a.has("--slurp") else data)
+    return s.emit([data] if s.facts.a.has("--paginate") and s.facts.a.has("--slurp") else data)

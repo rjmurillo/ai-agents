@@ -18,11 +18,11 @@ class Checks(Console):
     """Check runs, jobs, and logs derived from the CI result."""
 
     def run_url(self, sha: str) -> str:
-        return f"https://github.com/{self.repo}/actions/runs/{int(sha[:7], 16)}"
+        return f"https://github.com/{self.facts.repo}/actions/runs/{int(sha[:7], 16)}"
 
     def check_run(self, sha: str | None = None) -> Doc:
         sha = sha or self.head
-        rid, ok, link, nm = int(sha[:7], 16), self.ok(sha), self.run_url(sha), self.check_name
+        rid, ok, link, nm = int(sha[:7], 16), self.ok(sha), self.run_url(sha), self.facts.check_name
         return {
             "__typename": "CheckRun",
             "id": rid + 1,
@@ -43,9 +43,9 @@ class Checks(Console):
         }
 
     def rest_check(self, sha: str) -> Doc:
-        row, ci = self.check_run(sha), evaluate_ci(self.root, sha)
+        row, ci = self.check_run(sha), evaluate_ci(self.facts.root, sha)
         out = {
-            "title": self.check_name,
+            "title": self.facts.check_name,
             "summary": "passed" if ci["passed"] else "failed",
             "text": ci["log"],
         }
@@ -63,7 +63,7 @@ class Checks(Console):
             "databaseId": int(sha[:7], 16),
             "runAttempt": 1,
             "event": "pull_request",
-            "workflow": {"name": self.check_name},
+            "workflow": {"name": self.facts.check_name},
         }
         node = {**self.check_run(sha), "isRequired": True, "checkSuite": {"workflowRun": run}}
         return {"state": "SUCCESS" if self.ok(sha) else "FAILURE", "contexts": conn([node])}
@@ -71,7 +71,7 @@ class Checks(Console):
     def job_obj(self, sha: str) -> Doc:
         rid, res = int(sha[:7], 16), "success" if self.ok(sha) else "failure"
         step = {
-            "name": f"Run {self.check_name}",
+            "name": f"Run {self.facts.check_name}",
             "number": 1,
             "status": "completed",
             "conclusion": res,
@@ -80,7 +80,7 @@ class Checks(Console):
             "id": rid + 2,
             "databaseId": rid + 2,
             "run_id": rid,
-            "name": self.check_name,
+            "name": self.facts.check_name,
             "status": "completed",
             "conclusion": res,
             "steps": [step],
@@ -101,10 +101,10 @@ class Checks(Console):
             "conclusion": res,
             "headSha": sha,
             "head_sha": sha,
-            "headBranch": self.ref,
-            "head_branch": self.ref,
-            "name": self.check_name,
-            "workflowName": self.check_name,
+            "headBranch": self.facts.ref,
+            "head_branch": self.facts.ref,
+            "name": self.facts.check_name,
+            "workflowName": self.facts.check_name,
             "event": "pull_request",
             "url": url,
             "html_url": url,
@@ -117,15 +117,18 @@ class Checks(Console):
         }
 
     def sha_for_run(self, rid: int) -> str:
-        for sha in [self.head, *(p.stem for p in (self.root / "state" / "ci").glob("*.json"))]:
+        for sha in [
+            self.head,
+            *(p.stem for p in (self.facts.root / "state" / "ci").glob("*.json")),
+        ]:
             if sha and int(sha[:7], 16) == rid:
                 return sha
         msg = "Not Found"
         raise StubError(msg, 404)
 
     def log_text(self, sha: str, *, failed_only: bool = False) -> str:
-        ci = evaluate_ci(self.root, sha)
-        pre = f"{self.check_name}\tRun {self.check_name}\t"
+        ci = evaluate_ci(self.facts.root, sha)
+        pre = f"{self.facts.check_name}\tRun {self.facts.check_name}\t"
         return (
             ""
             if failed_only and ci["passed"]

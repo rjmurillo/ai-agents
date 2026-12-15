@@ -35,7 +35,7 @@ class Threads(Checks):
                 "line": c["line"],
                 "comments": [{**c, "reply_to": None, "seq": i + 1}],
             }
-            for i, c in enumerate(self.state.get("comments") or [])
+            for i, c in enumerate(self.facts.state.get("comments") or [])
         }
         for j, r in enumerate(self.store["replies"]):
             t = out.setdefault(
@@ -81,7 +81,7 @@ class Threads(Checks):
         )
 
     def rest_comment(self, c: Doc) -> Doc:
-        cid, when, api = c["id"], ts(c["seq"]), f"https://api.github.com/repos/{self.repo}"
+        cid, when, api = c["id"], ts(c["seq"]), f"https://api.github.com/repos/{self.facts.repo}"
         out = {
             "id": cid,
             "node_id": f"PRRC_{cid}",
@@ -91,10 +91,10 @@ class Threads(Checks):
             "original_line": c["line"],
             "side": "RIGHT",
             "commit_id": self.head,
-            "original_commit_id": self.pr.get("initial_head_sha"),
+            "original_commit_id": self.facts.pr.get("initial_head_sha"),
             "user": {"login": c["author"]},
             "pull_request_review_id": 770001,
-            "html_url": f"{self.url}#discussion_r{cid}",
+            "html_url": f"{self.facts.url}#discussion_r{cid}",
             "url": f"{api}/pulls/comments/{cid}",
             "created_at": when,
             "updated_at": when,
@@ -116,7 +116,7 @@ class Threads(Checks):
             "updatedAt": when,
             "author": {"login": c["author"]},
             "outdated": False,
-            "url": f"{self.url}#discussion_r{cid}",
+            "url": f"{self.facts.url}#discussion_r{cid}",
             "replyTo": {"id": f"PRRC_{c['reply_to']}"} if c["reply_to"] else None,
             "pullRequestReview": {"id": "PRR_1"},
             "diffHunk": f"@@ -{c['line']},1 +{c['line']},1 @@",

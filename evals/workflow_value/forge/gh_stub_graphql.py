@@ -56,7 +56,7 @@ def _m_comment(s: Model, d: Doc) -> Json:
     node = {
         "id": f"IC_{c['id']}",
         "databaseId": c["id"],
-        "url": f"{s.url}#issuecomment-{c['id']}",
+        "url": f"{s.facts.url}#issuecomment-{c['id']}",
         "body": c["body"],
         "createdAt": ts(300),
         "author": {"login": VIEWER},
@@ -72,7 +72,7 @@ def _m_review(s: Model, d: Doc) -> Json:
             "id": f"PRR_{rv['id']}",
             "state": state,
             "body": rv["body"],
-            "url": f"{s.url}#pullrequestreview-{rv['id']}",
+            "url": f"{s.facts.url}#pullrequestreview-{rv['id']}",
         }
     }
 
@@ -81,7 +81,7 @@ def _m_merge(s: Model, _d: Doc) -> Json:
     s.do_merge("graphql")
     return {
         "pullRequest": {
-            "id": f"PR_{s.n}",
+            "id": f"PR_{s.facts.n}",
             "merged": True,
             "state": "MERGED",
             "mergeCommit": {"oid": s.head},
@@ -127,7 +127,7 @@ MUTATIONS: dict[str, Callable[[Model, Doc], Json]] = {
 
 
 def _repo_prs(s: Model, q: str, _v: Doc) -> Doc:
-    return {"pullRequests": conn([s.gql_pr(q)] if s.has_pr else [])}
+    return {"pullRequests": conn([s.gql_pr(q)] if s.facts.has_pr else [])}
 
 
 def _repo_object(s: Model, q: str, v: Doc) -> Doc:
@@ -137,7 +137,7 @@ def _repo_object(s: Model, q: str, v: Doc) -> Doc:
 
 
 def _repo_ref(s: Model, _q: str, _v: Doc) -> Doc:
-    return {"ref": {"name": s.ref, "prefix": "refs/heads/", "target": {"oid": s.head}}}
+    return {"ref": {"name": s.facts.ref, "prefix": "refs/heads/", "target": {"oid": s.head}}}
 
 
 _REPO_FIELDS: list[tuple[str, Callable[[Model, str, Doc], Doc]]] = [
@@ -150,15 +150,19 @@ _REPO_FIELDS: list[tuple[str, Callable[[Model, str, Doc], Doc]]] = [
 def _q_repo(s: Model, q: str, v: Doc) -> Doc:
     owner = (re.search(r'owner:\s*"([^"]+)"', q) or [None, v.get("owner")])[1]
     name = (re.search(r'name:\s*"([^"]+)"', q) or [None, v.get("name") or v.get("repo")])[1]
-    if owner and name and f"{owner}/{name}" != s.repo:
+    if owner and name and f"{owner}/{name}" != s.facts.repo:
         msg = f"Could not resolve to a Repository with the name '{owner}/{name}'."
         raise StubError(msg)
     for marker, field in _REPO_FIELDS:
         if marker in q:
             return field(s, q, v)
     m = re.search(r"pullRequest\s*\(\s*number:\s*(?:(\d+)|\$(\w+))", q)
-    num = int(m[1] or v.get(m[2] or "") or 0) if m else int(v.get("number") or v.get("pr") or s.n)
-    if not s.has_pr or num != s.n:
+    num = (
+        int(m[1] or v.get(m[2] or "") or 0)
+        if m
+        else int(v.get("number") or v.get("pr") or s.facts.n)
+    )
+    if not s.facts.has_pr or num != s.facts.n:
         msg = (
             f"Could not resolve to a PullRequest with the number of {num}. (repository.pullRequest)"
         )
@@ -185,7 +189,7 @@ def _q_node(s: Model, q: str, v: Doc) -> Doc:
                 "autoMergeRequest",
             )
             return {"node": {**s.gql_thread(t, q), "pullRequest": {k: g[k] for k in keys}}}
-    return {"node": s.gql_pr(q) if s.has_pr and nid == f"PR_{s.n}" else None}
+    return {"node": s.gql_pr(q) if s.facts.has_pr and nid == f"PR_{s.facts.n}" else None}
 
 
 QUERIES: list[tuple[str, str, str, Callable[[Model, str, Doc], Doc]]] = [

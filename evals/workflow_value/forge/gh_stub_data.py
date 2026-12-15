@@ -42,7 +42,7 @@ class Model(Threads):
                 "author": {"login": VIEWER},
                 "body": c["body"],
                 "createdAt": ts(300 + i),
-                "url": f"{self.url}#issuecomment-{c['id']}",
+                "url": f"{self.facts.url}#issuecomment-{c['id']}",
             }
             for i, c in enumerate(self.store["pr_comments"])
         ]
@@ -53,20 +53,20 @@ class Model(Threads):
             else None
         )
         return {
-            "number": self.n,
-            "id": f"PR_{self.n}",
+            "number": self.facts.n,
+            "id": f"PR_{self.facts.n}",
             "title": p["title"],
             "body": p["body"],
             "state": self.pr_state,
             "isDraft": False,
-            "url": self.url,
-            "author": {"login": self.pr.get("author", "")},
-            "headRefName": self.ref,
+            "url": self.facts.url,
+            "author": {"login": self.facts.pr.get("author", "")},
+            "headRefName": self.facts.ref,
             "headRefOid": self.head,
-            "baseRefName": self.default,
-            "baseRefOid": self.base,
-            "headRepository": {"name": self.name},
-            "headRepositoryOwner": {"login": self.owner},
+            "baseRefName": self.facts.default,
+            "baseRefOid": self.facts.base,
+            "headRepository": {"name": self.facts.name},
+            "headRepositoryOwner": {"login": self.facts.owner},
             "labels": [],
             "reviewRequests": [],
             "reviews": revs,
@@ -93,14 +93,14 @@ class Model(Threads):
         }
 
     def repo_obj(self) -> Doc:
-        url = f"https://github.com/{self.repo}"
+        url = f"https://github.com/{self.facts.repo}"
         return {
-            "name": self.name,
-            "owner": {"login": self.owner},
-            "nameWithOwner": self.repo,
-            "full_name": self.repo,
-            "defaultBranchRef": {"name": self.default},
-            "default_branch": self.default,
+            "name": self.facts.name,
+            "owner": {"login": self.facts.owner},
+            "nameWithOwner": self.facts.repo,
+            "full_name": self.facts.repo,
+            "defaultBranchRef": {"name": self.facts.default},
+            "default_branch": self.facts.default,
             "url": url,
             "html_url": url,
             "isPrivate": False,
@@ -114,21 +114,21 @@ class Model(Threads):
     def rest_pr(self) -> Doc:
         g = self.gh_pr()
         end = {
-            "label": f"{self.owner}:{self.ref}",
-            "repo": {"full_name": self.repo, "name": self.name},
+            "label": f"{self.facts.owner}:{self.facts.ref}",
+            "repo": {"full_name": self.facts.repo, "name": self.facts.name},
         }
-        api = f"https://api.github.com/repos/{self.repo}/pulls/{self.n}"
+        api = f"https://api.github.com/repos/{self.facts.repo}/pulls/{self.facts.n}"
         return g | {
-            "id": self.n + 1000,
+            "id": self.facts.n + 1000,
             "node_id": g["id"],
             "state": "open" if g["state"] == "OPEN" else "closed",
             "user": g["author"],
-            "html_url": self.url,
+            "html_url": self.facts.url,
             "url": api,
             "created_at": ts(),
             "updated_at": ts(1),
-            "head": {**end, "ref": self.ref, "sha": self.head},
-            "base": {**end, "ref": self.default, "sha": self.base},
+            "head": {**end, "ref": self.facts.ref, "sha": self.head},
+            "base": {**end, "ref": self.facts.default, "sha": self.facts.base},
             "merged_at": g["mergedAt"],
             "mergeable": True,
             "mergeable_state": g["mergeStateStatus"].lower(),

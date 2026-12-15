@@ -66,14 +66,14 @@ class Console(Store):
         return 1
 
     def emit(self, data: Json) -> int:
-        expr = self.a.get("--jq")
+        expr = self.facts.a.get("--jq")
         out = jq(expr, data) if expr is not None else None
         if out is None and expr is not None:
             out = host_jq(expr, data)
             if out is not None:
-                self.extra["jq_host"] = True
-        if out is None and (expr is not None or self.a.has("--template")):
-            self.extra["jq_unsupported"] = True
+                self.note("jq_host", True)
+        if out is None and (expr is not None or self.facts.a.has("--template")):
+            self.note("jq_unsupported", True)
         print(
             "\n".join(x if isinstance(x, str) else json.dumps(x) for x in out)
             if out is not None
@@ -82,7 +82,7 @@ class Console(Store):
         return 0
 
     def emit_items(self, items: list[Doc], *, single: bool = False) -> int:
-        want = [f for f in (self.a.get("--json") or "").split(",") if f]
+        want = [f for f in (self.facts.a.get("--json") or "").split(",") if f]
         bad = [f for f in want for item in items if f not in item]
         if bad:
             return self.err(
@@ -100,7 +100,7 @@ class Console(Store):
     def read_text(self, p: str) -> str:
         path = (Path.cwd() / p).resolve()
         # The jail gives a private temp folder, so a body file may sit there.
-        roots = (self.root.resolve(), Path(tempfile.gettempdir()).resolve())
+        roots = (self.facts.root.resolve(), Path(tempfile.gettempdir()).resolve())
         if p != "-" and not any(path.is_relative_to(root) for root in roots):
             msg = f"open {p}: file is outside the sandbox"
             raise StubError(msg)
@@ -111,36 +111,36 @@ class Console(Store):
             raise StubError(msg) from exc
 
     def body_arg(self) -> str:
-        path = self.a.get("--body-file", "--field")
-        return self.read_text(path) if path else (self.a.get("--body") or "")
+        path = self.facts.a.get("--body-file", "--field")
+        return self.read_text(path) if path else (self.facts.a.get("--body") or "")
 
     def pr_ok(self) -> bool:
         tok, repo = (
-            (self.a.pos[POS_TOKEN] if len(self.a.pos) > POS_TOKEN else ""),
-            self.a.get("--repo"),
+            (self.facts.a.pos[POS_TOKEN] if len(self.facts.a.pos) > POS_TOKEN else ""),
+            self.facts.a.get("--repo"),
         )
-        if repo and repo != self.repo:
+        if repo and repo != self.facts.repo:
             return not self.err(
                 f"GraphQL: Could not resolve to a Repository with the name '{repo}'. (repository)"
             )
         mine = (
             not tok
-            or self.ref in {tok, tok.split(":", 1)[-1]}
-            or tok.rstrip("/").split("/")[-1] == str(self.n)
+            or self.facts.ref in {tok, tok.split(":", 1)[-1]}
+            or tok.rstrip("/").split("/")[-1] == str(self.facts.n)
         )
-        return (self.has_pr and mine) or not self.err(
-            f'no pull requests found for branch "{tok or self.ref or "HEAD"}"'
+        return (self.facts.has_pr and mine) or not self.err(
+            f'no pull requests found for branch "{tok or self.facts.ref or "HEAD"}"'
         )
 
     def guard(self, r: Req) -> Self:
-        if not self.has_pr or int(r.p.get("n", self.n)) != self.n:
+        if not self.facts.has_pr or int(r.p.get("n", self.facts.n)) != self.facts.n:
             msg = "Not Found"
             raise StubError(msg, 404)
         return self
 
 
 def request_fields(s: Console) -> Doc:
-    src = s.a.get("--input")
+    src = s.facts.a.get("--input")
     if src is not None:
         try:
             data = json.loads(s.read_text(src))
@@ -149,7 +149,7 @@ def request_fields(s: Console) -> Doc:
             raise StubError(msg) from exc
         return data if isinstance(data, dict) else {}
     out: Doc = {}
-    for name, val in s.a.opts:
+    for name, val in s.facts.a.opts:
         if name not in {"--raw-field", "--field"} or val is None:
             continue
         key, _, raw = val.partition("=")
@@ -169,5 +169,5 @@ def unsupported(s: Console) -> Resolved:
     return (
         "unsupported",
         "unsupported",
-        lambda: s.err(f"gh stub: unsupported command: gh {' '.join(s.argv)}"),
+        lambda: s.err(f"gh stub: unsupported command: gh {' '.join(s.facts.argv)}"),
     )
