@@ -28,7 +28,7 @@
   "seed": "push-pr",
   "sel_ratio": "0.8",
   "split_fingerprint": "0b083219de4f21317073f28241b66593789068492c46940f760f21bfd0bdd2a0",
-  "corpus_sha256": "0010cad8211ad2896381bfff0995bab0bba7f0404d3fce8d6786941f41db9025",
+  "corpus_sha256": "e0f45d0870d64c4444ae0d3174762bc10c51754494931de743ddbfd0eefc9a9f",
   "sel_budget": 3,
   "tasks": {
     "S1": {

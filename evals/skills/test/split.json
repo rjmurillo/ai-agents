@@ -31,7 +31,7 @@
   "seed": "test",
   "sel_ratio": "0.8",
   "split_fingerprint": "654729ea9fe1a4c55d51eaacee33882bec87eb5a771fe6606ead35b6403b1aa2",
-  "corpus_sha256": "0cd0b5ad46b7a7281a6ba01013d062e57a6877f49b76093acf409dee0f611425",
+  "corpus_sha256": "d18999ec244aaebcb5f1b5afe64dcd7d1ccc19a19ef858e0113e2d8235f94dca",
   "sel_budget": 3,
   "tasks": {
     "S1": {
