@@ -1,0 +1,98 @@
+{
+  "run_commit": "d585840591853af5e2e11a01039f899ee462f17c",
+  "run_date": "2026-12-15",
+  "seed_source": "local",
+  "scope_note": "Local seed, scoped run. The main artifact was unavailable (see seed_attempt). Each item ran the selection flags (--testmon --testmon-forceselect -pscripts.validation.testmon_scoped_sync, COVERAGE_CORE=ctrace) restricted to the six sample test files, on a database built from those six files on the clean tree. This is NOT the unscoped selection command. Verdicts measure what testmon selects among those six files, not whole-suite recall and not the 180 s budget. An item is CAUGHT when at least one listed regression test ran and failed; per-item counts are given.",
+  "seed_attempt": "testmon_seed.fetch_seed returned: no main push run has an unexpired testmon-db-5809359a89d729885c7ca52ae4348e51819d1c0abf625564f055671f0db66e5c artifact. Last main change to uv.lock or pyproject.toml: 6886d5b876 2026-12-15T05:01:07Z (#8143).",
+  "timing_note": "Wall seconds taken at host load average 10 to 13 on 48 CPUs, while other threads measured. Not evidence about the 180 s budget.",
+  "unscoped_full_command_run": {
+    "item": "S1",
+    "exit_code": 3,
+    "wall_seconds": 187.7,
+    "result": "regression test never reached",
+    "evidence": "ERROR: pytest partition tests/test_safe_push_pr_branch.py (+1 more): exit 3 in 180.1s, stopped at the 180s budget",
+    "note": "The local database knew only 181 tests in six files, so testmon selected most of the suite (54 of 63 in the first partition). Host load average was 72. Items S2 to S6 were NOT RUN with the unscoped command for that reason."
+  },
+  "items": [
+    {
+      "id": "S1",
+      "selected": true,
+      "regression_tests_ran": 5,
+      "regression_tests_failed": 5,
+      "regression_tests_listed": 5,
+      "exit_code": 1,
+      "wall_seconds": 2.2,
+      "tests_selected": 29,
+      "verdict": "CAUGHT",
+      "evidence": "FAILED tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_full_run_creates_nested_parent_and_writes_results",
+      "cause_if_missed": null
+    },
+    {
+      "id": "S2",
+      "selected": true,
+      "regression_tests_ran": 5,
+      "regression_tests_failed": 5,
+      "regression_tests_listed": 5,
+      "exit_code": 1,
+      "wall_seconds": 1.8,
+      "tests_selected": 30,
+      "verdict": "CAUGHT",
+      "evidence": "FAILED tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include0]",
+      "cause_if_missed": null
+    },
+    {
+      "id": "S3",
+      "selected": true,
+      "regression_tests_ran": 4,
+      "regression_tests_failed": 4,
+      "regression_tests_listed": 4,
+      "exit_code": 1,
+      "wall_seconds": 1.2,
+      "tests_selected": 7,
+      "verdict": "CAUGHT",
+      "evidence": "FAILED tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[merge-then-double]",
+      "cause_if_missed": null
+    },
+    {
+      "id": "S4",
+      "selected": true,
+      "regression_tests_ran": 2,
+      "regression_tests_failed": 2,
+      "regression_tests_listed": 2,
+      "exit_code": 1,
+      "wall_seconds": 44.8,
+      "tests_selected": 32,
+      "verdict": "CAUGHT",
+      "evidence": "FAILED tests/ci/test_verify_dispatch_closure_exempt_links.py::TestExemptInstallLinks::test_new_rule_and_instruction_links_exit_zero",
+      "cause_if_missed": null
+    },
+    {
+      "id": "S5",
+      "selected": true,
+      "regression_tests_ran": 5,
+      "regression_tests_failed": 5,
+      "regression_tests_listed": 5,
+      "exit_code": 1,
+      "wall_seconds": 2.1,
+      "tests_selected": 34,
+      "verdict": "CAUGHT",
+      "evidence": "FAILED tests/validation/test_validate_review_marker_axes.py::test_validate_ref_deep_marker_declares_every_axis",
+      "cause_if_missed": null
+    },
+    {
+      "id": "S6",
+      "selected": true,
+      "regression_tests_ran": 3,
+      "regression_tests_failed": 3,
+      "regression_tests_listed": 5,
+      "exit_code": 1,
+      "wall_seconds": 1.4,
+      "tests_selected": 20,
+      "verdict": "CAUGHT",
+      "evidence": "FAILED tests/test_lefthook_delete_only.py::test_delete_only_push_adds_the_ref_guard_tag",
+      "cause_if_missed": "2 of 5 listed regression tests were deselected by testmon (test_runner_tag_matches_the_config_tag, test_exactly_the_ref_guard_jobs_carry_the_tag); the item still fails on the other 3"
+    }
+  ],
+  "caught": 6,
+  "missed": 0
+}
