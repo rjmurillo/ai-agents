@@ -2,6 +2,8 @@
 
 Protocol frozen at commit 110cf2e144. Arm commit e5aa2497f9. Date 2026-12-15.
 
+This is run 1, a prior run under the earlier freeze commit `110cf2e144` (2026-12-15). It is void as the scored run of record under the protocol: the review of the harness code found structure defects in files that this run froze, and the owner ruled (decision D4, 2026-12-15) that the code gets the fixes, a new freeze, and a new run. Run 2 in `../run-2/` is the run of record. Each number of this report is unchanged. `../report.md` compares the two runs, and no table pools them. This text was built from the run-1 rows with the report code at commit `a7d81466e9` (2026-12-15).
+
 ## Coverage
 
 Coverage: 1750 of 1750 expected slots are filled; 0 of them are void at the attempt limit and count as not accepted. (at 110cf2e144, 2026-12-15)
