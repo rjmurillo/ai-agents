@@ -13,12 +13,18 @@ How the count is taken, so a later reader counts the same things:
   every group depth. Both are counted because a gate moved from the sequence
   into a hook job is still a validator.
 
-Each cap equals the count measured when it was set. There is no headroom, so:
+Each cap equals the count measured when it was set, so there is no room under
+it at the start:
 
-- adding a validator fails here until one is removed, or the cap is raised in
-  the same change with the reason written next to the new number;
-- removing a validator fails here until the cap is lowered to the new count,
-  so the room a removal makes is not spent later without a decision.
+- adding a validator fails here until one is removed or merged, or the cap is
+  raised in the same change with the reason written next to the new number;
+- removing a validator passes. Lower the cap in the same change when the room
+  must not be spent later; the test does not force it, because a cap that
+  fails on a removal makes the removal harder than the addition it undoes and
+  puts two unrelated changes in conflict on one number.
+
+The per-stage cost that the count stands for is recorded in
+``.project-toolkit/metrics/gate-latency-w8/``.
 
 The numbers are literals on purpose. An expectation read back from the module
 under test moves with it and cannot fail
@@ -26,11 +32,12 @@ under test moves with it and cannot fail
 
 Coverage:
 
-- positive: both live counts sit exactly at their caps.
-- negative: one over the cap and one under it are each reported, with the
-  action to take.
-- edge: a count equal to the cap passes; a job nested in a group, and a job
-  inside a group inside a group, are counted; an unnamed group is not a job.
+- positive: both live counts are at or under their caps.
+- negative: one over the cap is reported, with the count to remove and the
+  other action to take.
+- edge: a count equal to the cap passes, and so does a count under it; a job
+  nested in a group, and a job inside a group inside a group, are counted; an
+  unnamed group is not a job.
 """
 
 from __future__ import annotations
@@ -60,16 +67,11 @@ LEFTHOOK_JOB_CAP = 77
 
 
 def cap_problem(kind: str, count: int, cap: int) -> str | None:
-    """Return why ``count`` breaks ``cap``, or ``None`` when it sits at the cap."""
+    """Return why ``count`` breaks ``cap``, or ``None`` when it is at or under the cap."""
     if count > cap:
         return (
             f"{count} {kind} against a cap of {cap}: remove or merge {count - cap}, "
             "or raise the cap in this change and write the reason next to it"
-        )
-    if count < cap:
-        return (
-            f"{count} {kind} against a cap of {cap}: lower the cap to {count}, "
-            "so the room this removal made is not spent without a decision"
         )
     return None
 
@@ -97,12 +99,12 @@ def named_jobs(document: Mapping[str, object]) -> list[str]:
 
 
 class TestLiveCounts:
-    def test_pre_pr_gates_sit_at_the_cap(self) -> None:
+    def test_pre_pr_gates_are_within_the_cap(self) -> None:
         count = len(pre_pr_sequence._SEQUENCE)
 
         assert cap_problem("pre-PR gates", count, PRE_PR_GATE_CAP) is None
 
-    def test_lefthook_jobs_sit_at_the_cap(self) -> None:
+    def test_lefthook_jobs_are_within_the_cap(self) -> None:
         document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
 
         assert cap_problem("lefthook jobs", len(named_jobs(document)), LEFTHOOK_JOB_CAP) is None
@@ -118,12 +120,17 @@ class TestCapProblem:
         assert problem is not None
         assert "138 pre-PR gates against a cap of 137" in problem
         assert "remove or merge 1" in problem
+        assert "raise the cap in this change" in problem
 
-    def test_one_under_the_cap_is_reported_with_the_action(self) -> None:
-        problem = cap_problem("lefthook jobs", 76, 77)
+    def test_far_over_the_cap_names_the_count_to_remove(self) -> None:
+        problem = cap_problem("lefthook jobs", 90, 77)
 
         assert problem is not None
-        assert "lower the cap to 76" in problem
+        assert "remove or merge 13" in problem
+
+    @pytest.mark.parametrize("count", [136, 77, 0])
+    def test_a_count_under_the_cap_passes(self, count: int) -> None:
+        assert cap_problem("pre-PR gates", count, 137) is None
 
     @pytest.mark.parametrize(("count", "cap"), [(0, 0), (1, 1)])
     def test_small_counts_at_the_cap_pass(self, count: int, cap: int) -> None:
