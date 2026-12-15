@@ -11,12 +11,15 @@ import argparse
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 from scripts.validation.evidence import CheckOutcome
 
 CHILD_LINE = "line from a child process"
+# Names the directory where ``_waits_to_be_killed`` leaves one file per worker.
+PID_DIR_ENV = "PRE_PR_POOL_TEST_PID_DIR"
 FAILED_DETAIL = "two findings"
 
 
@@ -80,6 +83,12 @@ def _writes_to_stderr(_repo_root: Path, _args: argparse.Namespace) -> bool:
     return True
 
 
+def _waits_to_be_killed(_repo_root: Path, _args: argparse.Namespace) -> bool:
+    (Path(os.environ[PID_DIR_ENV]) / f"{os.getpid()}.pid").write_text("", encoding="utf-8")
+    time.sleep(120)
+    return True
+
+
 def adopt(_state: str) -> None:
     """Worker initializer for the test that checks one is accepted."""
 
@@ -94,6 +103,7 @@ UNPICKLABLE_VALUE = 6
 UNPICKLABLE_ERROR = 7
 READS_QUICK = 8
 WRITES_TO_STDERR = 9
+WAITS_TO_BE_KILLED = 10
 
 GATES = (
     SimpleNamespace(run=_passes),
@@ -106,6 +116,7 @@ GATES = (
     SimpleNamespace(run=_raises_an_unpicklable_error),
     SimpleNamespace(run=_reads_quick),
     SimpleNamespace(run=_writes_to_stderr),
+    SimpleNamespace(run=_waits_to_be_killed),
 )
 
 REGISTRY = (__name__, "GATES")

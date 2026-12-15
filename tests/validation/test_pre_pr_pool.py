@@ -1,9 +1,8 @@
 """``pre_pr.py --jobs`` runs gates in worker processes and drops none of them.
 
-The pre-push ``pre-pr-validation`` job ran 137 gates one after another:
-142.6s of wall clock on a 48-CPU host on 2026-12-15, the largest part of a
-push. ``pre_pr_pool`` starts each gate in a worker process, and the runner
-still reads the results in sequence order.
+The pre-push ``pre-pr-validation`` job ran its gates one after another and was
+the largest part of a push. ``pre_pr_pool`` starts each gate in a worker
+process, and the runner still reads the results in sequence order.
 
 The tests in ``TestRealWorkers`` start real ``forkserver`` workers on the gate
 table in ``pre_pr_pool_gates.py``, because the claims are about a process
@@ -19,7 +18,11 @@ Coverage:
   dead worker, a result that cannot cross the process boundary, and a pool that
   refuses work all run the gate in the caller, so no failure mode loses a gate.
 - edge: ``--jobs 1`` and a platform with no ``forkserver`` open no pool; the
-  worker restores the standard output descriptor; standard error is not held.
+  worker restores the standard output descriptor; standard error is not held;
+  a worker start in a process with no caller watches nothing.
+
+``test_pre_pr_pool_kill.py`` covers a caller that is killed in the middle of a
+run.
 
 ``test_pre_pr_jobs.py`` covers the sequence loop, the CLI flag, and the hook.
 """
@@ -146,6 +149,25 @@ class TestRealWorkers:
         # After exit a result is either done or cancelled; a cancelled gate
         # runs in the caller, so asking for it still yields a result.
         assert all(result() in (True, _INLINE_VALUE) for result in pending)
+
+
+class TestWorkerStart:
+    """``_start_worker`` in this process, which has no caller to watch."""
+
+    def test_a_process_with_no_caller_is_left_alone(self) -> None:
+        assert multiprocessing.parent_process() is None
+
+        pre_pr_pool._end_with_the_caller()
+
+    def test_it_adopts_the_state_the_caller_computed(self) -> None:
+        adopted: list[tuple[object, ...]] = []
+
+        pre_pr_pool._start_worker(lambda *state: adopted.append(state), ("cache", "notes"))
+
+        assert adopted == [("cache", "notes")]
+
+    def test_it_accepts_no_state(self) -> None:
+        pre_pr_pool._start_worker(None, ())
 
 
 class TestWorkerEntry:

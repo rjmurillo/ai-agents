@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Run pre-PR gates in worker processes and report them in sequence order.
 
-``pre_pr.py`` ran its gates one after another on one core. Measured on a
-48-CPU host on 2026-12-15, a hook-mode run of 137 gates took 142.6s of wall
-clock for 142.6s of summed gate time, and was the largest part of a pre-push.
-The gates only read the tree, so they can overlap. This module starts each
-gate in a worker process; the caller still reads the results in sequence
-order, so the report, the summary, and the exit code match the serial run.
+``pre_pr.py`` ran its gates one after another on one core, so its wall clock
+was the sum of the gate times and the largest part of a pre-push. The paired
+measurement is in ``.project-toolkit/metrics/gate-latency-w8/``. The gates only
+read the tree, so they can overlap. This module starts each gate in a worker
+process; the caller still reads the results in sequence order, so the report,
+the summary, and the exit code match the serial run.
 
 No gate is dropped. A gate whose worker dies, or a pool that cannot start,
 runs in the calling process as before.
@@ -21,6 +21,10 @@ One worker holds one gate's standard output, from Python and from child
 processes alike, and hands the text back with the result. The caller prints it
 at the gate's place in the sequence. Standard error is not held, in a worker
 or in the serial run.
+
+A worker ends when the process that started the pool is gone. A hook that is
+killed (a lefthook timeout, a push driver that gave up) cannot shut the pool
+down, and a worker with no caller would wait for work that never comes.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ import multiprocessing
 import os
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ProcessPoolExecutor
@@ -48,6 +53,8 @@ if TYPE_CHECKING:
 Registry = tuple[str, str]
 
 _STDOUT_FD = 1
+# A worker's exit status when it ends because its caller is gone.
+_CALLER_GONE_EXIT = 70
 
 
 @dataclass(frozen=True)
@@ -91,6 +98,27 @@ def _run_gate(
             os.close(saved)
         sink.seek(0)
         return _GateRun(value=value, error=error, output=sink.read(), seconds=seconds)
+
+
+def _end_with_the_caller() -> None:
+    """Block until the process that started the pool is gone, then end this one.
+
+    ``os._exit`` and not ``sys.exit``: the main thread may sit inside a gate,
+    and nobody is left to read a result. A child process the gate started is
+    not stopped; it ends under its own timeout.
+    """
+    caller = multiprocessing.parent_process()
+    if caller is None:
+        return
+    caller.join()
+    os._exit(_CALLER_GONE_EXIT)
+
+
+def _start_worker(adopt: Callable[..., None] | None, state: tuple[object, ...]) -> None:
+    """Worker initializer: watch the caller, then adopt the state it computed."""
+    threading.Thread(target=_end_with_the_caller, name="pre-pr-caller-watch", daemon=True).start()
+    if adopt is not None:
+        adopt(*state)
 
 
 class PooledGate:
@@ -170,19 +198,17 @@ def open_gate_pool(
     ``worker_state`` is called only when a pool will start. It returns an
     importable function and its arguments; every worker calls the function
     once before its first gate, to adopt state the caller already computed.
+    Every worker also ends when this process is gone (``_end_with_the_caller``).
     """
     if jobs <= 1:
         yield None
         return
     try:
         context = multiprocessing.get_context("forkserver")
-        if worker_state is None:
-            executor = ProcessPoolExecutor(max_workers=jobs, mp_context=context)
-        else:
-            initializer, initargs = worker_state()
-            executor = ProcessPoolExecutor(
-                max_workers=jobs, mp_context=context, initializer=initializer, initargs=initargs
-            )
+        adopt, state = (None, ()) if worker_state is None else worker_state()
+        executor = ProcessPoolExecutor(
+            max_workers=jobs, mp_context=context, initializer=_start_worker, initargs=(adopt, state)
+        )
     except (ValueError, OSError):
         yield None
         return
