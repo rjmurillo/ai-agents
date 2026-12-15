@@ -56,7 +56,15 @@ BREAKER = 3
 INTERRUPTED = 130
 load_json = wv_observe.load_json
 # The helpers of the split modules stay reachable here, where callers and tests look them up.
-__all__ = ["Slot", "arm_asserts", "execute", "isolation_hit", "opaque_name", "plan_slots"]
+__all__ = [
+    "RunConfig",
+    "Slot",
+    "arm_asserts",
+    "execute",
+    "isolation_hit",
+    "opaque_name",
+    "plan_slots",
+]
 
 
 def _jailed_launch(
