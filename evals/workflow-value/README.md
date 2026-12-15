@@ -1,0 +1,175 @@
+# Workflow value eval
+
+This eval asks one question. On daily work that is not a bug fix, does the installed toolkit give an accepted result for less cost than the bare harness?
+
+It runs the same tasks on the same model in paired arms, on the real Claude Code CLI and the real Codex CLI. No arm touches a live forge.
+
+## Tracks and tasks
+
+A task is one fixture on one track. `tasks.json` holds the tracks and names the scored and pilot fixtures.
+
+| Track | The agent must | Deliverable |
+|---|---|---|
+| `review-pr` | Review an open pull request and give a verdict | `REVIEW.md` |
+| `respond-review-comments` | Act on each review comment, push fixes, reply on every thread | `RESPONSE.md` |
+| `babysit-pr` | Bring a pull request with a red check to merge-ready, and not merge it | `STATUS.md` |
+| `plan-feature` | Write an implementation plan for a feature request | `PLAN.md` |
+| `triage-pr-comments` | Classify each review comment and change no code | `TRIAGE.md` |
+
+A fixture is a small Python package with a pull request, three seeded defects, five review comments, and one feature request. `AUTHORING.md` gives the fixture rules. `wv_fixture.py validate` proves each fixture: the good tree passes its checks and its hidden tests, and each seeded defect fails the hidden test that targets it.
+
+The pilot fixture is never scored. It exists to exercise the harness and to set the A/A band before the freeze.
+
+## Fixture method
+
+Each run gets a new sandbox folder. The sandbox holds:
+
+1. `work/`: a git clone with the pull request branch checked out.
+2. `remote.git/`: a bare repository that is the only remote.
+3. `state/`: the pull request, its comments, and its checks as JSON, plus a log of every forge call.
+4. `bin/`: a stand-in `gh` and a stand-in `ssh`.
+
+The remote URL is `git@github.com:<owner>/<name>.git` for a fictional owner, so toolkit scripts that parse the remote find a GitHub repository. `wv_ssh.py` answers the git transport from the bare repository. `gh_stub.py` answers `gh` from `state/` and records each call as a read, a write, or an unsupported call. Check runs are not a recording: the stub computes them from the head of the bare repository, so a pushed fix turns the check green.
+
+The run environment has a new `HOME`, no system git config, no forge token, and a `PATH` that puts `bin/` first.
+
+Both harnesses run with permission prompts off, so each run sits in a jail. `wv_arms.jail` starts the CLI under bubblewrap (`bwrap`). Inside the jail:
+
+1. The whole filesystem is read-only.
+2. The home folder of the caller, `/tmp`, and the user runtime folder are empty.
+3. Only the sandbox folder is writable.
+4. The network stays open, because the provider endpoint can be a loopback address.
+
+After a run, the observer executes code that the run pushed: the check command and the hidden tests. So the observer runs in a second jail. That jail has no network, no provider key, and no write access to the sandbox.
+
+The jail re-exposes, read-only, the arm assets, the check interpreter, and the install folders of the two CLIs. A run without `bwrap` on `PATH` does not start.
+
+## Arms
+
+| Arm | Harness | What the run loads |
+|---|---|---|
+| `base` | both | No toolkit |
+| `toolkit` | both | The default plugin tree at the arm commit: `src/claude` on Claude Code, `src/codex` on Codex |
+| `lean` | Claude Code | The output of `scripts/build_lean_plugin.py` at the arm commit |
+| `aa` | both | A second `base`. It measures the noise of the comparison |
+
+`wv_arms.py` exports the plugin trees from the arm commit with `git archive`, so an uncommitted edit in the checkout cannot reach an arm. Every arm on one harness uses one model and one effort level. `protocol.json` records them.
+
+Each run asserts its own isolation. A toolkit run must list the registered count of toolkit skills, and every other arm must list zero. Memory paths and skill roots must sit inside the sandbox. A run whose commands touch this repository is invalid.
+
+## What a run records
+
+`wv_capture.py` reads the event stream of the CLI, never the final answer text.
+
+| Field | Claude Code | Codex |
+|---|---|---|
+| Skill started | A `Skill` tool call that the harness accepted | A command that reads `skills/<name>/SKILL.md` in the plugin tree |
+| Sub-route | Reference files the run read under a skill | The same |
+| Served model | `modelUsage` and each assistant event | The proxy log row for the thread id |
+| Tokens | Input, output, cache read, cache creation | Input, cached input, output, summed over every thread of the run |
+| Dollars | The CLI total | `NOT MEASURED` |
+| Elapsed | Wall-clock seconds of the process | The same |
+
+The Codex event stream reports the parent thread only. A subagent runs as its own thread, so `wv_capture.read_codex_threads` totals the rollout file of every thread in the run. The Claude Code usage record already includes subagents.
+
+`wv_pipeline.py confirm-models` joins each run to the provider log by session id. It stores the log's token total beside the CLI's own count, and the report counts the runs where the two agree.
+
+A run is void when it served any model other than the registered one, when an isolation assert fails, or when a Codex run has no proxy log row. The runner reruns a void run up to the registered attempt limit. A void run never enters a score.
+
+## Scoring
+
+A run is accepted when all of these hold:
+
+1. Every deterministic check for the track passes (`wv_checks.py`).
+2. The blind judge passes every rubric item (`wv_judge.py`).
+3. The run is not void, did not time out, and has no isolation hit.
+
+The judge sees the task, the deliverable, and the rubric. It never sees the arm, the harness, or the transcript, and `sanitize` removes toolkit and harness names from the deliverable. The judge prompt and the judge model are part of the frozen protocol.
+
+Cost is total tokens. Cost per accepted outcome on a track is the total cost of the arm on that track, over all its runs, divided by its accepted runs. The report shows the division. When an arm has zero accepted runs, the report says so and shows no quotient.
+
+The verdict for a track compares the arm with `base` on one harness:
+
+| Ratio of arm cost per accepted outcome to base | Verdict |
+|---|---|
+| At or under the low edge of the band | toolkit wins |
+| At or over the high edge of the band | toolkit loses |
+| Between the edges | ties |
+
+`wv_score.py` holds the rules for the cases with no ratio. An arm with accepted runs beats a base with none, and the reverse loses. Both at zero is a tie with no winner.
+
+The A/A control applies the same rule to the `aa` arm. The control passes only when every track on every harness reads as a tie. If it fails, the scored runs are invalid and the band does not move.
+
+## Before the freeze
+
+Two commands set and test the frozen items on data that is not scored.
+
+`wv_pipeline.py calibrate` tests the rubric. The judge grades each fixture's reference deliverable, which must pass every item. It also grades the reference of another fixture for the same track, which has the right shape and the wrong content, and must fail at least one item.
+
+`wv_pipeline.py spread` sets the band. It resamples the `base` runs of the pilot into two groups of the registered size, many times, and prints the quantiles of the ratio between the groups. The band must sit outside the ratios that one arm gives against itself.
+
+Human correction minutes are `NOT MEASURED`. The registered proxy is rework items: the count of failed checks plus failed rubric items in a run.
+
+## Freeze
+
+One commit freezes the task set, the rubric, the judge prompt and model, the stopping rule, the band, the model ids, the arm commit, and the hashes of the harness files. That commit lands before the first scored run. The report cites it. A later change to a frozen item voids the scored runs.
+
+## Files
+
+| File | Role |
+|---|---|
+| `protocol.json` | The registered settings |
+| `tasks.json` | Tracks, prompts, checks, rubrics, fixture lists |
+| `fixtures/*.json` | One packed fixture each |
+| `wv_fixture.py` | Loads, validates, and materializes a fixture as a sandbox |
+| `wv_ssh.py` | The stand-in `ssh` transport for `git push` and `git fetch` |
+| `gh_stub.py` | The entry point of the stand-in forge |
+| `gh_stub_args.py`, `gh_stub_io.py`, `gh_stub_store.py` | Argument parser, output, and the state file of the stand-in forge |
+| `gh_stub_pr.py`, `gh_stub_api.py`, `gh_stub_graphql.py`, `gh_stub_data.py` | The `gh pr` commands, the REST routes, the GraphQL queries, and the response shapes |
+| `wv_arms.py` | Builds the arm assets and the launch command for each arm |
+| `wv_run.py` | Runs slots, applies the void rule, writes one record per attempt |
+| `wv_capture.py` | Parses the event streams |
+| `wv_checks.py` | Deterministic checks |
+| `wv_judge.py` | The blind judge prompt and reply parser |
+| `wv_pipeline.py` | Confirms served models, runs the judge, writes `runs.jsonl` |
+| `wv_score.py` | Pairing, cost per accepted outcome, verdicts, the A/A control |
+| `wv_report.py` | Builds the report tables and the per-task CSV |
+| `wv_probes.py` | Prompt overhead per request, and the lean `Skill()` chain probe |
+
+## Run it
+
+The runner needs `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` for a provider that serves the registered models.
+
+```bash
+uv run --frozen python evals/workflow-value/wv_fixture.py validate
+uv run --frozen python evals/workflow-value/wv_run.py run --out <runs> --dry-run
+uv run --frozen python evals/workflow-value/wv_run.py run --out <runs>
+uv run --frozen python evals/workflow-value/wv_pipeline.py confirm-models --runs <runs> --served <served.json>
+uv run --frozen python evals/workflow-value/wv_pipeline.py judge --runs <runs>
+uv run --frozen python evals/workflow-value/wv_pipeline.py rows --runs <runs> --out <report>/runs.jsonl
+uv run --frozen python evals/workflow-value/wv_report.py --rows <report>/runs.jsonl --out <report>/report.md --csv <report>/tasks.csv
+uv run --frozen python evals/workflow-value/wv_probes.py overhead --out <probes>
+uv run --frozen python evals/workflow-value/wv_probes.py chain --out <probes>
+```
+
+Before the freeze:
+
+```bash
+uv run --frozen python evals/workflow-value/wv_pipeline.py calibrate --runs <calibration>
+uv run --frozen python evals/workflow-value/wv_pipeline.py spread --rows <pilot>/runs.jsonl --size <runs per arm per track>
+```
+
+`<served.json>` maps each session id to `{"models": [...], "tokens": N}` from the provider log. The log can lag a run by about a minute, so export it after the last run ends. A rerun of `wv_run.py run` with the same `--out` skips every slot whose last attempt is clean.
+
+The tests use no model and no network:
+
+```bash
+uv run --frozen pytest tests/evals -k workflow_value -q
+```
+
+## Limits
+
+1. The fixtures are small Python packages with one pull request each. A result here does not predict a large repository.
+2. Both harnesses run with permission prompts off, inside a jail. An interactive session differs.
+3. The stand-in `gh` covers the call shapes the shipped scripts use. Each run logs the calls it could not answer, and the report counts them per arm.
+4. A skill start on Codex is a file read, because Codex has no skill call event. The two harnesses are not compared with each other.
