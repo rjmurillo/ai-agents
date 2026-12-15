@@ -31,6 +31,8 @@ def marker_value_re() -> re.Pattern[str]:
     """
     name = "validate_review_marker_canonical"
     spec = importlib.util.spec_from_file_location(name, VALIDATOR)
+    if spec is None or spec.loader is None:
+        pytest.fail(f"cannot load the marker validator at {VALIDATOR}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     try:
