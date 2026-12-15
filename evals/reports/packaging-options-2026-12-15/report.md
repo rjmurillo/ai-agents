@@ -2,11 +2,11 @@
 
 Workstream W4 of the v0.7.0 gap closure plan compared three ways to package the `project-toolkit` plugin: keep the full plugin, make a lean variant the default, or split it into a core plugin plus opt-in packs. The owner chose the full plugin in decision D5 on 2026-12-15. `ADR-064-commands-to-skills-migration.md`, Amendment 2026-12-15, records the decision. This report holds the measures the amendment cites.
 
-`rows.jsonl` beside this file holds one row for each run in the tables below.
+`rows.jsonl` beside this file holds one row for each run: 56 rows, runs of 2026-12-15. The overhead table and the chain table below cover the overhead rows and the chain rows. The section "Direct probes" covers the other rows.
 
 ## Method
 
-- Host: Claude Code 2.1.346. Model: `claude-sonnet-5-5`, effort `high`. Each of the 54 rows in `rows.jsonl` (runs of 2026-12-15) has exit code 0 and served only that model.
+- Host: Claude Code 2.1.346. Model: `claude-sonnet-5-5`, effort `high`. Each of the 56 rows in `rows.jsonl` (runs of 2026-12-15) has exit code 0 and served only that model.
 - Every run took place on 2026-12-15. A date beside a commit is the date of that commit.
 - Stage 1 trees come from `git archive` of `src/claude` at `e5aa2497f9` (2026-12-14). Stage 2 trees come from the same command at `9855c58d7d` (2026-12-15).
 - Each run had a new sandbox, a new home folder, a new `CLAUDE_CONFIG_DIR`, no MCP servers, `WebFetch` and `WebSearch` off, and a bubblewrap jail that hides the caller's home. The plugin loaded through `--plugin-dir`.
@@ -14,6 +14,9 @@ Workstream W4 of the v0.7.0 gap closure plan compared three ways to package the 
 - A `Skill` call counts as accepted when its tool result is not an error.
 - Stage 2 chain probes ran on the `duration` fixture of the workflow value harness (W2, PR 8146, read at `ab3489087f`). That fixture gives a `git@github.com:` origin served from a local bare repository and a stand-in `gh`. The W2 files were read, not changed.
 - No Copilot CLI session and no Codex session ran. The owner ruled out live Copilot sessions.
+- A chain row holds two more fields. `final_text` is the first 400 characters of the final text of the run, with each home folder path shortened to `~`. `gate_scripts_run_by_bash` names each review gate script (`assess.py`, `doc_accuracy.py`, `scan_principles.py`, `taste_lints.py`) that a `Bash` call of the run names.
+- The `prompt` of a stage 2 chain row is the first 120 characters, and its `prompt_tokens` is the sum over the whole run. Both are the values that the W2 harness records.
+- The trees of the options not chosen (`hybrid`, `hybridleaf`, `core`, `core40`, `packsfull`) came from scratch scripts that are not in this repository, so this repository cannot rebuild them. A count of the `SKILL.md` frontmatter in the two built hybrid trees on 2026-12-15 gave 26 listed and 39 hidden, and 49 listed and 16 hidden. `listed_plugin_skills` in a row counts installed skills, so it reads 65 for both hybrid trees.
 
 ## Overhead per request
 
@@ -32,7 +35,7 @@ Median of 3 runs. The 3 runs of each configuration differ by at most 2 tokens.
 | `e5aa2497f9` (2026-12-14) | Core plugin of 40 skills | 40 | 21,945 | +4,965 |
 | `e5aa2497f9` (2026-12-14) | Core plugin plus 5 packs, as 6 plugins | 65 | 23,523 | +6,543 |
 
-The lean profile still lists the 20 plugin agents. So about 2,437 of the 6,389 tokens come from agent entries and about 3,952 come from the 65 skill entries, at `9855c58d7d` (2026-12-15).
+The lean profile lists no skill and still lists the 20 plugin agents. So about 3,952 of the 6,389 tokens come from the 65 skill entries, at `9855c58d7d` (2026-12-15). The other 2,437 come from the rest of the plugin, which includes the agent entries. No run measured the agent entries alone.
 
 Row labels in `rows.jsonl`: `monolith` is the full plugin, `hybrid` is the 26 listed and 39 hidden tree, `hybridleaf` is the 49 listed and 16 hidden tree, `core40` is the core plugin of 40 skills, and `packsfull` is that core plus 5 packs. The `core` rows are a tree that installs only the 26 skills of the chain closure; it measured the same +3,985 as `hybrid` and is not an option in the table.
 
@@ -70,21 +73,41 @@ One run for each row. "Made" is the count of `Skill` tool calls in the run.
 | Lean, `e5aa2497f9` (2026-12-14) | `test` | 3 file repository | 6 | 0 | `code-qualities-assessment`, `orphan-ref-validator`, `security-scan`, `dx-review`, `technical-writing`, `quality-grades` |
 | Hybrid 26, `e5aa2497f9` (2026-12-14) | `build` | 3 file repository | 4 | 4 | `pre-mortem`, `code-qualities-assessment`, `review`, `orphan-ref-validator` |
 | Hybrid 26, `e5aa2497f9` (2026-12-14) | `test` | 3 file repository | 5 | 5 | `orphan-ref-validator`, `dx-review`, `security-scan`, `code-qualities-assessment`, `quality-grades` |
+| Hybrid 26, `e5aa2497f9` (2026-12-14) | `review` | 3 file repository | 0 | 0 | none |
 | Hybrid 26, `e5aa2497f9` (2026-12-14) | `ship` | 3 file repository with no `origin` remote | 0 | 0 | none |
 | Lean, `e5aa2497f9` (2026-12-14) | `ship` | 3 file repository with no `origin` remote | 0 | 0 | none |
 
-The two `ship` rows on the 3 file repository stopped at the detect step of the skill. The final text of each run quotes the script result `STOP: no-origin origin remote is not configured`. No later step ran, so those rows do not measure a `Skill` call on the hybrid or on the lean profile.
+The two `ship` rows on the 3 file repository stopped at the detect step of the skill. The `final_text` of each row quotes the script result `STOP: no-origin origin remote is not configured`. No later step ran, so those rows do not measure a `Skill` call on the hybrid or on the lean profile.
 
-Two more `ship` runs of 2026-12-15, one on each of those trees, used a repository whose `origin` was a local path. Each stopped at the same step with `STOP: unsupported-remote origin is not an https, ssh, or scp-style remote`. They made no `Skill` call and are not in `rows.jsonl`.
+The hybrid `review` row made no `Skill` call and 15 agent calls. Its `gate_scripts_run_by_bash` names `assess.py` and `taste_lints.py`: the run started those gate scripts through `Bash`, as the two runs on the full plugin did (see the next section).
+
+Two more `ship` runs of 2026-12-15, one on each of those trees, used a repository whose `origin` was a local path. Each stopped at the same step with `STOP: unsupported-remote origin is not an https, ssh, or scp-style remote`. They made no `Skill` call. They are the 2 rows of group `stage1-chain-local-origin`.
 
 ### `review` is not exercised
 
 `review` made no `Skill` call in 4 runs on the full plugin, so its chain step is not proven by a chain probe.
 
 - On the PR branch with planted defects, the Stage-1 spec-compliance gate returned `CRITICAL_FAIL` in both runs. The skill then skips its local axes by design.
-- On the PR branch with no planted defect, both runs reached the local axes. The model ran the `code-qualities-assessment` gate script by its path and did not use the `Skill` tool.
+- On the PR branch with no planted defect, both runs reached the local axes. The model ran the `code-qualities-assessment` gate script by its path and did not use the `Skill` tool. `gate_scripts_run_by_bash` of rows `chain-review-clean` and `chain-review-clean-deep` names `assess.py`, and `final_text` of each row names the gate result.
 - Static evidence: the two targets that `review` names, `code-qualities-assessment` and `technical-writing`, carry no `disable-model-invocation` key at `9855c58d7d` (2026-12-15).
 - Direct evidence: one direct `Skill` call for each of the two targets on the full plugin at `9855c58d7d` (2026-12-15) was accepted.
+
+## Direct probes
+
+One run for each row. Each prompt asks the model for one or two named `Skill` calls.
+
+| Row | Tree | What the prompt asks | `Skill` calls and result |
+|---|---|---|---|
+| `p1-lean-direct` | Lean, `e5aa2497f9` (2026-12-14) | Load `project-toolkit:security-scan` | 1 made, refused |
+| `p2-hybrid-direct` | Hybrid 26, `e5aa2497f9` (2026-12-14) | Load `project-toolkit:security-scan`, a listed skill | 1 made, accepted |
+| `p3-lean-named` | Lean, `e5aa2497f9` (2026-12-14) | The user message holds `/project-toolkit:security-scan` and asks for the `Skill` tool | 1 made, accepted |
+| `p4-hybrid-leaf` | Hybrid 49, `e5aa2497f9` (2026-12-14) | Load `pre-mortem` (listed), then `research` (hidden) | `pre-mortem` accepted, `research` refused |
+| `p5-mono-unqualified` | Full plugin, `e5aa2497f9` (2026-12-14) | Call `security-scan` with no plugin prefix | 1 made, accepted |
+| `p6-packs-crossplugin` | Core plugin plus the `authoring` pack, `e5aa2497f9` (2026-12-14) | Call `skillify`, a skill of the pack, with no plugin prefix | 1 made, accepted |
+| `direct-code-qualities-assessment` | Full plugin, `9855c58d7d` (2026-12-15) | Start `code-qualities-assessment` | 1 made, accepted |
+| `direct-technical-writing` | Full plugin, `9855c58d7d` (2026-12-15) | Start `technical-writing` | 1 made, accepted |
+
+Row `p3-lean-named` shows that the host does not refuse every `Skill` call on the lean profile: it accepted the call for a skill whose slash name the user's message held. Row `p1-lean-direct` named the same skill in plain words, with no slash name, and the host refused the call.
 
 ## What W2 adds
 
@@ -96,4 +119,4 @@ The workflow value run (PR 8146, run 1 at `ab3489087f`, to be replicated) report
 - The chain probes used a small Python repository. A larger change selects other steps.
 - No probe measured how often the model follows a prose route to a hidden skill.
 - Copilot CLI and Codex numbers are not in this report.
-- Cost by the CLI's own count over the 54 rows (runs of 2026-12-15): 11.22 USD.
+- Cost by the CLI's own count over the 56 rows (runs of 2026-12-15): 11.34 USD.
