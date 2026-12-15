@@ -19,12 +19,20 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from host_tier_matrix_inputs import PRESET_NAME, WORKFLOW, YamlValue
+from host_tier_matrix_inputs import WORKFLOW, YamlValue
+from host_tier_matrix_result import (
+    RESULT_JOB,
+    continues_on_error,
+    leg_result_violations,
+    live_run,
+    needs_list,
+    result_job_violations,
+    steps,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-RESULT_JOB = "smoke-result"
 # Every other job in the workflow is a smoke leg.
 NON_LEG_JOBS: tuple[str, ...] = ("changes", "authorize", RESULT_JOB)
 _ASSERT_SCRIPT = "assert_smoke_ran.py"
@@ -33,7 +41,6 @@ _ASSERT_COMMAND = re.compile(
     r"(?m)^\s*(?:uv\s+run\s+(?:\S+\s+)*?)?python[0-9.]*\s+(?:-\S+\s+)*\S*assert_smoke_ran\.py(?=\s|$)"
 )
 _ASSERT_IF = "always()"
-_EXPECTED_RESULT = "success"
 
 _EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 _SECRETS_WORD = re.compile(r"\bsecrets\b")
@@ -44,62 +51,24 @@ _GITHUB_TOKEN_WORD = re.compile(
 # The only permissions a smoke leg may declare for itself.
 LEG_PERMISSIONS: dict[str, YamlValue] = {"contents": "read"}
 _TRUSTED_IF = re.compile(r"needs\.authorize\.outputs\.trusted\s*==\s*'true'")
-_PRESET_STEP = re.compile(
-    r"(?<![\w.-])smoke_result\.py(?:[^\n]|\\\n)*?--preset[ =]+"
-    + re.escape(PRESET_NAME)
-    + r"(?![\w-])"
-)
 
 
 def leg_ids(jobs: dict[str, YamlValue]) -> list[str]:
     return [key for key in jobs if key not in NON_LEG_JOBS]
 
 
-def _steps(job: YamlValue) -> list[dict[str, YamlValue]]:
-    match job:
-        case {"steps": list() as steps}:
-            return [step for step in steps if isinstance(step, dict)]
-        case _:
-            return []
-
-
 def _as_text(value: YamlValue) -> str:
     return str(yaml.safe_dump(value, default_flow_style=False, sort_keys=True))
 
 
-def _live_run(step: dict[str, YamlValue]) -> str:
-    """Drop the full-line comments from a step's ``run`` text.
-
-    Returns:
-        The ``run`` text with each line that starts with ``#`` removed.
-    """
-    lines = str(step.get("run", "")).splitlines()
-    return "\n".join(line for line in lines if not line.lstrip().startswith("#"))
-
-
 def _is_assert_step(step: dict[str, YamlValue]) -> bool:
-    run = _live_run(step)
+    run = live_run(step)
     return "--require-pass" in run and bool(_ASSERT_COMMAND.search(run))
-
-
-def _continues_on_error(node: YamlValue) -> bool:
-    """Report a ``continue-on-error`` key set to anything but the literal false.
-
-    Returns:
-        True when the key is present and not the literal ``false``.
-    """
-    match node:
-        case {"continue-on-error": False}:
-            return False
-        case {"continue-on-error": _}:
-            return True
-        case _:
-            return False
 
 
 def _assert_step_violations(leg: str, step: dict[str, YamlValue]) -> list[str]:
     violations: list[str] = []
-    if _continues_on_error(step):
+    if continues_on_error(step):
         violations.append(f"{WORKFLOW}: leg {leg!r} {_ASSERT_SCRIPT} step has continue-on-error")
     if str(step.get("if", "")).strip() != _ASSERT_IF:
         violations.append(
@@ -110,16 +79,16 @@ def _assert_step_violations(leg: str, step: dict[str, YamlValue]) -> list[str]:
 
 def _leg_smoke_violations(leg: str, job: YamlValue) -> list[str]:
     violations: list[str] = []
-    assert_steps = [step for step in _steps(job) if _is_assert_step(step)]
+    assert_steps = [step for step in steps(job) if _is_assert_step(step)]
     if not assert_steps:
         violations.append(
             f"{WORKFLOW}: leg {leg!r} has no step that runs {_ASSERT_SCRIPT} with --require-pass"
         )
     for step in assert_steps:
         violations += _assert_step_violations(leg, step)
-    if _continues_on_error(job):
+    if continues_on_error(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} has job-level continue-on-error")
-    if any("--allow-skip-marker" in _as_text(step) for step in _steps(job)):
+    if any("--allow-skip-marker" in _as_text(step) for step in steps(job)):
         violations.append(f"{WORKFLOW}: leg {leg!r} uses --allow-skip-marker")
     return violations
 
@@ -193,83 +162,6 @@ def workflow_env_violations(workflow: dict[str, YamlValue]) -> list[str]:
     return []
 
 
-def _needs_list(job: YamlValue) -> list[str]:
-    match job:
-        case {"needs": str() as needs}:
-            return [needs]
-        case {"needs": list() as needs}:
-            return [str(item) for item in needs]
-        case _:
-            return []
-
-
-def _env_of(node: YamlValue) -> dict[str, YamlValue]:
-    match node:
-        case {"env": dict() as env}:
-            return env
-        case _:
-            return {}
-
-
-def _result_env(job: YamlValue) -> dict[str, str]:
-    """Build the env the reporter step sees: job-level env overlaid with its own.
-
-    A step never sees a sibling step's ``env``. With no reporter step, only the
-    job-level env remains; ``_preset_step_violations`` reports the missing step.
-
-    Returns:
-        The env names mapped to their stripped string values.
-    """
-    reporter = next((s for s in _steps(job) if _PRESET_STEP.search(_live_run(s))), {})
-    merged = {**_env_of(job), **_env_of(reporter)}
-    return {str(key): str(value).strip() for key, value in merged.items()}
-
-
-def _env_entry_violations(
-    leg: str, expected: str, env: dict[str, str], checks: dict[str, str]
-) -> list[str]:
-    names = [name for name, value in env.items() if value == expected]
-    known = [name for name in names if name in checks]
-    if not names:
-        return [f"{WORKFLOW}: {RESULT_JOB!r} has no env entry set to {expected!r}"]
-    if not known:
-        return [
-            (
-                f"{WORKFLOW}: env entry {names[0]!r} for leg {leg!r} is not a check name "
-                f"in PRESETS[{PRESET_NAME!r}]"
-            )
-        ]
-    if any(checks[name] == _EXPECTED_RESULT for name in known):
-        return []
-    return [
-        (
-            f"{WORKFLOW}: check {known[0]!r} for leg {leg!r} in PRESETS[{PRESET_NAME!r}] "
-            f"expects {checks[known[0]]!r}, not {_EXPECTED_RESULT!r}"
-        )
-    ]
-
-
-def _leg_result_violations(
-    leg: str, needs: list[str], env: dict[str, str], checks: dict[str, str]
-) -> list[str]:
-    missing = (
-        [] if leg in needs else [f"{WORKFLOW}: leg {leg!r} is missing from needs of {RESULT_JOB!r}"]
-    )
-    expected = "${{ needs." + leg + ".result }}"
-    return missing + _env_entry_violations(leg, expected, env, checks)
-
-
-def _preset_step_violations(result_job: YamlValue) -> list[str]:
-    if any(_PRESET_STEP.search(_live_run(step)) for step in _steps(result_job)):
-        return []
-    return [
-        (
-            f"{WORKFLOW}: {RESULT_JOB!r} has no step that runs smoke_result.py "
-            f"with --preset {PRESET_NAME}"
-        )
-    ]
-
-
 def _leg_trust_violations(leg: str, job: YamlValue) -> list[str]:
     """List why a leg can run without the ``authorize`` job's trusted output.
 
@@ -277,7 +169,7 @@ def _leg_trust_violations(leg: str, job: YamlValue) -> list[str]:
         One message per violation; empty when the leg needs ``authorize`` and tests its output.
     """
     violations: list[str] = []
-    if "authorize" not in _needs_list(job):
+    if "authorize" not in needs_list(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} does not list 'authorize' in needs")
     if not _TRUSTED_IF.search(str(job.get("if") if isinstance(job, dict) else "")):
         violations.append(f"{WORKFLOW}: leg {leg!r} if: lacks the authorize trusted check")
@@ -289,11 +181,10 @@ def workflow_violations(jobs: dict[str, YamlValue], checks: dict[str, str]) -> l
         case None:
             return [f"{WORKFLOW}: job {RESULT_JOB!r} is missing"]
         case result_job:
-            needs, env = _needs_list(result_job), _result_env(result_job)
-            violations = _preset_step_violations(result_job)
+            violations = result_job_violations(result_job)
     for leg in leg_ids(jobs):
         violations += _leg_smoke_violations(leg, jobs[leg])
         violations += leg_credential_violations(leg, jobs[leg])
         violations += _leg_trust_violations(leg, jobs[leg])
-        violations += _leg_result_violations(leg, needs, env, checks)
+        violations += leg_result_violations(leg, result_job, checks)
     return violations
