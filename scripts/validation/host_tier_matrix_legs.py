@@ -2,10 +2,12 @@
 
 Reports every leg of the workflow that ``host_tier_matrix_inputs.py`` loads
 that could let a skip or failure read as a pass, that is not credential-free (an
-``environment`` or ``secrets`` key, an expression that names ``secrets``, has no end, or
-reads ``github`` other than by a property name that is not ``token``, or ``permissions`` other
-than ``contents: read``), that can run without the ``authorize`` trusted output, or that
-``smoke-result`` does not gate on. The CLI and doc checks live in ``check_host_tier_matrix.py``.
+``environment`` or ``secrets`` key, a ``${{ }}`` expression that names ``secrets`` in any
+letter case, has no end, or reads ``github`` other than by a property name that is not
+``token``, or ``permissions`` other than ``contents: read``), that can run without the
+``authorize`` trusted output, or that ``smoke-result`` does not gate on. The workflow
+top-level ``env`` reaches every leg, so its ``${{ }}`` expressions get the same three
+expression rules. The CLI and doc checks live in ``check_host_tier_matrix.py``.
 """
 
 from __future__ import annotations
@@ -194,6 +196,11 @@ def workflow_env_violations(workflow: dict[str, YamlValue]) -> list[str]:
         violations.append(f"{WORKFLOW}: workflow-level env uses secrets in an expression")
     if _has_open_expression(env):
         violations.append(f"{WORKFLOW}: workflow-level env has a {OPEN} expression with no end")
+    if _misuses_github_context(env):
+        violations.append(
+            f"{WORKFLOW}: workflow-level env uses github.token in an expression "
+            "(only a property read by name, such as github.sha, is allowed; never github.token)"
+        )
     return violations
 
 

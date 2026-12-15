@@ -325,3 +325,42 @@ def test_class_9_names_that_only_contain_secrets_are_allowed(repo: Path, express
     data["env"] = {"VALUE": expression}
     write_workflow(repo, data)
     expect_exit(repo, EXIT_OK)
+
+
+def _set_workflow_env(repo: Path, env: dict[str, YamlValue]) -> None:
+    data = yaml.safe_load((repo / gate.WORKFLOW).read_text(encoding="utf-8"))
+    data["env"] = env
+    write_workflow(repo, data)
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "${{ github.token }}",
+        "${{ GitHub.Token }}",
+        "${{ toJSON(github) }}",
+        "${{ github['token'] }}",
+        "${{ github }}",
+    ],
+)
+def test_class_9_github_token_in_workflow_top_level_env(
+    repo: Path, capsys: pytest.CaptureFixture[str], expression: str
+) -> None:
+    """Negative: GitHub copies the top-level env into every job, so the token reaches each leg."""
+    _set_workflow_env(repo, {"TOKEN": expression})
+    expect_in("workflow-level env uses github.token in an expression", failures(repo, capsys))
+
+
+@pytest.mark.parametrize("expression", ["${{ github.sha }}", "${{ github.event_name }}"])
+def test_class_9_named_github_property_in_workflow_top_level_env_is_allowed(
+    repo: Path, expression: str
+) -> None:
+    """Positive: a github property read by name, other than token, is not a credential read."""
+    _set_workflow_env(repo, {"VALUE": expression})
+    expect_exit(repo, EXIT_OK)
+
+
+def test_class_9_github_token_word_in_workflow_env_text_is_allowed(repo: Path) -> None:
+    """Edge: plain text that says github.token, outside ${{ }}, is not a credential read."""
+    _set_workflow_env(repo, {"NOTE": "this env never reads github.token"})
+    expect_exit(repo, EXIT_OK)
