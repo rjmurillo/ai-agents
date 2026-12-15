@@ -43,9 +43,9 @@ def begin_heredoc(line: str, i: int, out: list[str], pending: deque[Heredoc]) ->
         return i + 3
     match = _HEREDOC_RE.match(line, i)
     if match:
-        dash, *words = match.groups()
-        quoted = any(w is not None for w in words[:3])
-        word = next(w for w in words if w is not None)
+        dash, single, double, escaped, bare = match.groups()
+        quoted = any(w is not None for w in (single, double, escaped))
+        word = next(w for w in (single, double, escaped, bare) if w is not None)
         pending.append(Heredoc(word, dash == "-", quoted))
     out.append("<<")
     return i + 2
