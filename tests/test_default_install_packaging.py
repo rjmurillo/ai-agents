@@ -61,17 +61,26 @@ def hidden_skills(tree: Path) -> list[str]:
     )
 
 
+def unread_skills(tree: Path) -> list[str]:
+    """Name each skill under `tree` whose frontmatter this file cannot read.
+
+    The key check cannot see such a skill, so the shipped trees must hold none.
+
+    Returns:
+        The folder name of each such skill, sorted.
+    """
+    return sorted(
+        skill_md.parent.name
+        for skill_md in tree.glob("skills/*/SKILL.md")
+        if not frontmatter_keys(skill_md.read_text(encoding="utf-8"))
+    )
+
+
 @pytest.mark.parametrize("host", sorted(HOSTS))
 def test_no_shipped_skill_hides_from_the_model(host: str) -> None:
     tree = REPO / HOSTS[host][1]
-    skill_files = sorted(tree.glob("skills/*/SKILL.md"))
-    expect(f"{tree} has no skills", ok=bool(skill_files))
-    unread = [
-        skill_md.parent.name
-        for skill_md in skill_files
-        if not frontmatter_keys(skill_md.read_text(encoding="utf-8"))
-    ]
-    # A skill file with no frontmatter that this test can read would pass unseen.
+    expect(f"{tree} has no skills", ok=any(tree.glob("skills/*/SKILL.md")))
+    unread = unread_skills(tree)
     expect(f"{host}: no frontmatter read for {unread}", ok=not unread)
     hidden = hidden_skills(tree)
     expect(
@@ -84,7 +93,7 @@ def test_no_shipped_skill_hides_from_the_model(host: str) -> None:
 @pytest.mark.parametrize(
     "line", [f"{KEY}: true", f"{KEY}: false", "Disable-Model-Invocation: true"]
 )
-def test_hidden_skills_finds_the_key_with_any_value_or_case(tmp_path: Path, line: str) -> None:
+def test_the_scan_finds_the_key_and_names_an_unread_file(tmp_path: Path, line: str) -> None:
     skills = {
         "open": "---\nname: open\n---\nbody\n",
         "shut": f"---\nname: shut\n{line}\n---\nbody\n",
@@ -95,6 +104,8 @@ def test_hidden_skills_finds_the_key_with_any_value_or_case(tmp_path: Path, line
         (tmp_path / "skills" / name / "SKILL.md").write_text(text, encoding="utf-8")
     found = hidden_skills(tmp_path)
     expect(f"expected ['shut'], got {found}", ok=found == ["shut"])
+    unread = unread_skills(tmp_path)
+    expect(f"expected ['bare'], got {unread}", ok=unread == ["bare"])
 
 
 @pytest.mark.parametrize("host", sorted(HOSTS))
