@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One ``git fetch`` of the base ref at a time per checkout.
+"""One ``git fetch`` of the base ref at a time per clone.
 
 Several pre-PR gates refresh the base ref before they diff against it
 (``checks_common._refresh_remote_base``). One after another that is safe: the
@@ -13,7 +13,8 @@ fetch is a failed gate, so the fetch takes this lock.
 
 The lock is an ``fcntl.flock`` on a file in the user's cache directory, next
 to the heavy-stage slots of ``host_headroom``. The kernel releases it when the
-holder ends, so a killed gate leaves no stale lock. Where there is no
+holder ends, so a killed gate leaves no stale lock. The linked worktrees of one
+clone share its remote-tracking refs, so they share one lock. Where there is no
 ``flock`` (Windows, which has no worker pool either) or the lock file cannot
 be opened, the fetch runs without a lock, as it did before.
 """
@@ -32,20 +33,42 @@ except ImportError:  # pragma: no cover - Windows has no flock.
     fcntl = None  # type: ignore[assignment]
 
 
+def _ref_store(repo_root: Path) -> Path:
+    """The git directory that holds ``refs/remotes`` for ``repo_root``.
+
+    In a linked worktree ``.git`` is a file that names the worktree's own git
+    directory, and ``commondir`` there names the clone's. Read from the files:
+    a ``git`` call here would cost every fetch a process.
+    """
+    dot_git = repo_root / ".git"
+    try:
+        pointer = dot_git.read_text(encoding="utf-8").strip()
+    except OSError:
+        return dot_git.resolve()
+    if not pointer.startswith("gitdir:"):
+        return dot_git.resolve()
+    git_dir = (repo_root / pointer.removeprefix("gitdir:").strip()).resolve()
+    try:
+        common = (git_dir / "commondir").read_text(encoding="utf-8").strip()
+    except OSError:
+        return git_dir
+    return (git_dir / common).resolve()
+
+
 def lock_path(repo_root: Path, environ: dict[str, str] | None = None) -> Path:
-    """The lock file for ``repo_root``: one per checkout, under the user's cache."""
+    """The lock file for ``repo_root``: one per clone, under the user's cache."""
     source = os.environ if environ is None else environ
     if cache := source.get("XDG_CACHE_HOME"):
         base = Path(cache)
     else:
         base = Path(source.get("HOME") or str(Path.home())) / ".cache"
-    checkout = hashlib.sha256(str(repo_root.resolve()).encode("utf-8")).hexdigest()[:16]
-    return base / "ai-agents" / "base-fetch-locks" / f"{checkout}.lock"
+    clone = hashlib.sha256(str(_ref_store(repo_root)).encode("utf-8")).hexdigest()[:16]
+    return base / "ai-agents" / "base-fetch-locks" / f"{clone}.lock"
 
 
 @contextlib.contextmanager
 def one_fetch_at_a_time(repo_root: Path) -> Iterator[bool]:
-    """Hold the checkout's fetch lock for the block; yield whether it is held."""
+    """Hold the clone's fetch lock for the block; yield whether it is held."""
     if fcntl is None:
         yield False
         return

@@ -9,23 +9,22 @@ fetches take turns.
 Coverage:
 
 - positive: the lock is held for the whole block and free after it; the
-  fetch in ``_refresh_remote_base`` runs while the lock is held; two real
-  processes that fetch into one repository at the same time both succeed.
+  fetch in ``_refresh_remote_base`` runs while the lock is held.
 - negative: with no ``flock``, with a lock file that cannot be opened, and
   with a ``flock`` that fails, the block still runs, without a lock, and the
   descriptor is closed.
 - edge: the lock file is under ``XDG_CACHE_HOME`` when that is set and under
-  ``~/.cache`` when it is not; two checkouts have two lock files; the lock is
-  free again when the block raises.
+  ``~/.cache`` when it is not; two clones have two lock files, and the linked
+  worktrees of one clone share one; the lock is free again when the block
+  raises.
 
-Only ``TestRealFetches`` starts ``git``. It fetches from a repository in
-``tmp_path``, so no test reaches a network.
+No test here starts ``git``. ``test_base_fetch_lock_race.py`` does: real
+processes that fetch at the same time.
 """
 
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -63,7 +62,40 @@ def _is_held(path: Path) -> bool:
     return False
 
 
+def _linked_worktree(clone: Path, name: str) -> Path:
+    """Make the files git leaves for a linked worktree of ``clone``; return its root."""
+    git_dir = clone / ".git" / "worktrees" / name
+    git_dir.mkdir(parents=True)
+    (git_dir / "commondir").write_text("../..\n", encoding="utf-8")
+    worktree = clone.parent / f"worktree-{name}"
+    worktree.mkdir()
+    (worktree / ".git").write_text(f"gitdir: {git_dir}\n", encoding="utf-8")
+    return worktree
+
+
 class TestLockPath:
+    def test_the_worktrees_of_one_clone_share_one_lock_file(self, tmp_path: Path) -> None:
+        # They share ``refs/remotes``, so their fetches move the same ref.
+        environ = {"XDG_CACHE_HOME": str(tmp_path / "cache")}
+        clone = tmp_path / "clone"
+        (clone / ".git").mkdir(parents=True)
+        first, second = _linked_worktree(clone, "one"), _linked_worktree(clone, "two")
+
+        paths = {base_fetch_lock.lock_path(root, environ) for root in (clone, first, second)}
+
+        assert len(paths) == 1
+
+    def test_a_worktree_with_no_commondir_file_has_its_own_lock_file(self, tmp_path: Path) -> None:
+        environ = {"XDG_CACHE_HOME": str(tmp_path / "cache")}
+        clone = tmp_path / "clone"
+        (clone / ".git").mkdir(parents=True)
+        worktree = _linked_worktree(clone, "one")
+        (clone / ".git" / "worktrees" / "one" / "commondir").unlink()
+
+        assert base_fetch_lock.lock_path(worktree, environ) != base_fetch_lock.lock_path(
+            clone, environ
+        )
+
     def test_it_is_under_the_xdg_cache_directory_when_that_is_set(self, tmp_path: Path) -> None:
         path = base_fetch_lock.lock_path(
             tmp_path, {"XDG_CACHE_HOME": "/x/cache", "HOME": "/home/u"}
@@ -77,7 +109,7 @@ class TestLockPath:
 
         assert path.parent == Path("/home/u/.cache/ai-agents/base-fetch-locks")
 
-    def test_two_checkouts_have_two_lock_files(self, tmp_path: Path) -> None:
+    def test_two_clones_have_two_lock_files(self, tmp_path: Path) -> None:
         environ = {"XDG_CACHE_HOME": str(tmp_path)}
         first, second = tmp_path / "one", tmp_path / "two"
 
@@ -203,67 +235,3 @@ class TestRefreshRemoteBase:
 
         assert checks_common._refresh_remote_base("main", tmp_path) is None
         assert not cache.exists()
-
-
-# One process: wait for the start file, then fetch the way a gate does.
-_FETCH_WHEN_TOLD = """
-import sys, time
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-import checks_common
-checkout, start = Path(sys.argv[2]), Path(sys.argv[3])
-while not start.exists():
-    time.sleep(0.01)
-error = checks_common._refresh_remote_base("origin/main", checkout)
-sys.exit(0 if error == "" else f"fetch failed: {error}")
-"""
-
-
-def _git(*arguments: str, cwd: Path) -> None:
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *arguments],
-        cwd=cwd,
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-    )
-
-
-class TestRealFetches:
-    def test_eight_processes_fetch_a_moved_ref_and_none_fails(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, cache: Path
-    ) -> None:
-        remote, checkout, start = tmp_path / "remote", tmp_path / "checkout", tmp_path / "start"
-        remote.mkdir()
-        _git("init", "--quiet", "--initial-branch=main", cwd=remote)
-        _git("commit", "--quiet", "--allow-empty", "-m", "first", cwd=remote)
-        _git("clone", "--quiet", str(remote), str(checkout), cwd=tmp_path)
-        # The remote moves, so every fetch has a ref to update.
-        _git("commit", "--quiet", "--allow-empty", "-m", "second", cwd=remote)
-        monkeypatch.delenv("CI", raising=False)
-        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-
-        command = [sys.executable, "-c", _FETCH_WHEN_TOLD, str(_VALIDATION_DIR)]
-        fetchers = [
-            subprocess.Popen(
-                [*command, str(checkout), str(start)],
-                cwd=REPO_ROOT,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                encoding="utf-8",
-                errors="replace",
-            )
-            for _ in range(8)
-        ]
-        start.write_text("", encoding="utf-8")
-        failures = [
-            stderr.strip()
-            for fetcher in fetchers
-            for _stdout, stderr in [fetcher.communicate(timeout=90)]
-            if fetcher.returncode != 0
-        ]
-
-        assert failures == []
-        assert cache.exists()
