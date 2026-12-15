@@ -3,9 +3,8 @@
 Parses `scripts/skill_description_budget.json` into typed limits. Any bad shape
 raises `BudgetFileError`, which the CLI maps to exit 2.
 
-Three optional top-level values have their own modules: `description_cap`
-(`skill_description_budget_cap.py`), `claude_code_listing`
-(`skill_description_budget_claude.py`), and `host_budgets`
+Three optional top-level values have their own parsers: `description_cap`
+(`skill_description_budget_cap.py`), and `claude_code_listing` and `host_budgets`
 (`skill_description_budget_host_config.py`).
 """
 
@@ -16,13 +15,17 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.skill_description_budget_cap import DescriptionCap, parse_description_cap
-from scripts.skill_description_budget_claude import ClaudeCodeListing, parse_claude_code_listing
 from scripts.skill_description_budget_fields import (
     BudgetFileError,
     is_non_negative_int,
     is_positive_int,
 )
-from scripts.skill_description_budget_host_config import HostBudget, parse_host_budgets
+from scripts.skill_description_budget_host_config import (
+    ClaudeCodeListing,
+    HostBudget,
+    parse_claude_code_listing,
+    parse_host_budgets,
+)
 
 __all__ = [
     "BudgetConfig",

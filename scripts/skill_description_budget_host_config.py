@@ -1,19 +1,23 @@
-"""Host listing budget entries for `skill_description_budget.py` (ADR-131).
+"""Host listing limits of a budget file for `skill_description_budget.py` (ADR-131).
 
-Parses the `host_budgets` list of a budget file into `HostBudget` values. Any bad
-shape raises `BudgetFileError`, which the CLI maps to exit 2.
+Parses the `host_budgets` list into `HostBudget` values and the
+`claude_code_listing` object into a `ClaudeCodeListing`. Any bad shape raises
+`BudgetFileError`, which the CLI maps to exit 2.
 
-An entry that names `gate_roots` binds the budget to those roots as a gate.
-`skill_description_budget_host.py` measures a root against its gate.
+A `host_budgets` entry that names `gate_roots` binds the budget to those roots
+as a gate. `skill_description_budget_host.py` measures a root against its gate.
+`skill_description_budget_claude.py` measures a root against the Claude Code
+listing.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, NoReturn
+from dataclasses import dataclass, fields
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from scripts.skill_description_budget_fields import (
     BudgetFileError,
+    is_non_negative_int,
     is_positive_int,
     require_iso_date,
     require_object,
@@ -120,3 +124,64 @@ def parse_host_budgets(
                 )
             seen[root] = budget
     return hosts
+
+
+_TEXT_KEYS = ("root", "version", "state", "source", "date")
+_POSITIVE_KEYS = ("listing_cap_chars", "other_listing_chars", "entry_overhead_chars")
+
+
+@dataclass(frozen=True)
+class ClaudeCodeListing:
+    """Measured Claude Code skill listing budget for one plugin root.
+
+    `listing_cap_chars` is the cap on the whole listing. `other_listing_chars`
+    is what the header and the built-in skills took in the same reading.
+    `entry_overhead_chars` is the cost of one plugin entry before its name and
+    description. `margin_chars` is held back for other plugins and for built-in
+    growth. `enforce` false reports the fit and never fails the run.
+    """
+
+    root: str
+    version: str
+    state: str
+    source: str
+    date: str
+    listing_cap_chars: int
+    other_listing_chars: int
+    entry_overhead_chars: int
+    margin_chars: int
+    enforce: bool
+
+    @property
+    def plugin_chars_at_cap(self) -> int:
+        """Chars the plugin entries get when nothing else grows (no margin)."""
+        return self.listing_cap_chars - self.other_listing_chars
+
+    @property
+    def budget_chars(self) -> int:
+        """Chars the plugin entries may use: the cap share minus the margin."""
+        return self.plugin_chars_at_cap - self.margin_chars
+
+
+def parse_claude_code_listing(entry: object, roots: Collection[str]) -> ClaudeCodeListing:
+    where = "claude_code_listing"
+    raw = require_object(where, entry)
+    require_text(where, raw, _TEXT_KEYS)
+    for key in _POSITIVE_KEYS:
+        if not is_positive_int(raw.get(key)):
+            raise BudgetFileError(f"{where} needs a positive integer {key!r}")
+    if not is_non_negative_int(raw.get("margin_chars")):
+        raise BudgetFileError(f"{where} needs a non-negative integer 'margin_chars'")
+    if not isinstance(raw.get("enforce"), bool):
+        raise BudgetFileError(f"{where} needs a boolean 'enforce'")
+    require_iso_date(where, raw["date"])
+    if raw["root"] not in roots:
+        raise BudgetFileError(f"{where} 'root' {raw['root']!r} is not one of the budget roots")
+    values: dict[str, Any] = {f.name: raw[f.name] for f in fields(ClaudeCodeListing)}
+    listing = ClaudeCodeListing(**values)
+    if listing.budget_chars <= 0:
+        raise BudgetFileError(
+            f"{where} leaves no chars for plugin entries: listing_cap_chars minus "
+            "other_listing_chars minus margin_chars must be positive"
+        )
+    return listing
