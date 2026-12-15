@@ -338,9 +338,9 @@ The reason on record is the text of option A as the orchestrator relayed it:
 no behavior change; chaining is proven; the lean chaining breakage is resolved
 by retiring `disable-model-invocation` as a default path; the lean profile
 stays opt-in with its limit documented; the hybrid is revisited after W2 run 2
-plus a prose-route probe; the overhead per request stays for v0.7.0. The
-relayed answer holds no other reason. The orchestrator's message is not a file
-of this repository. The description of the pull request that adds this
+plus a prose-route probe; the overhead per request stays for v0.7.0.
+"Chaining is proven" is the wording of the option that the owner chose. It is not a measure of this record: Consequences, Positive, gives the measured scope (accepted `Skill` calls from 3 started skills, `build`, `test`, and `ship`; the chain step of `review` not exercised). The relayed answer holds no other reason. The orchestrator's message is not a file of this repository.
+The description of the pull request that adds this
 amendment repeats the relayed text, so a reader can open it there.
 
 ### Context
@@ -421,7 +421,7 @@ Positive:
 - No `Skill` call was refused on the full plugin at `9855c58d7d` (2026-12-15): in 1 run each, `build` made 2 calls, `test` made 3, and `ship` made 1, and each was accepted.
   `review` made no `Skill` call in 4 runs on 2026-12-15, so no probe exercised its chain step. The two skills it names carry no key, and one direct call for each was accepted; that shows no refusal, not that `review` chains.
   How often the model follows each call step is not measured. The report, section "Chain probes", holds each run.
-- W2 run 1 at `ab3489087f` (to be replicated) accepted 19 of 19 `Skill` calls on its toolkit arm, which is this default install. W2 run 2 closes the task-set half of the W4 done condition when PR 8146 merges.
+- W2 run 1 at `ab3489087f` (2026-12-15, to be replicated) reports 19 of 19 `Skill` calls accepted on its toolkit arm, which is this default install. Those 19 calls come from a chain probe of 12 runs, on the tree of `e5aa2497f9` (2026-12-14), that started `build`, `review`, `ship`, or `test` by name. The probe is not scored, and its 3 `review` runs made no `Skill` call. The 250 task runs of that arm on Claude Code hold 1 `Skill` call. W2 run 2 closes the task-set half of the W4 done condition when PR 8146 merges.
 - One packaging path stays in the generator and in the marketplace files.
 
 Negative:
