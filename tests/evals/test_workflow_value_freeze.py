@@ -56,7 +56,6 @@ def test_manifest_holds_the_frozen_files_and_leaves_out_the_report_and_the_docs(
         "evals/workflow_value/splits.json",
         "evals/workflow_value/tasks.json",
         "evals/workflow_value/wv_score.py",
-        "tests/bash_runner.py",
     ]
     verify_equal(list(files), expected)
 
@@ -152,6 +151,7 @@ def test_stamp_binds_a_run_folder_and_logs_each_start(tmp_path: Path) -> None:
     [
         ("protocol", "protocol_sha256"),
         ("code", "manifest_digest"),
+        ("runner", "runner_sha256"),
     ],
 )
 def test_stamp_refuses_a_run_folder_of_another_protocol_or_code(
@@ -160,14 +160,24 @@ def test_stamp_refuses_a_run_folder_of_another_protocol_or_code(
     repo = _repo(tmp_path)
     out = tmp_path / "runs"
     wv_freeze.stamp(out, _protocol(repo), repo)
-    if change == "protocol":
-        _protocol(repo).write_text(json.dumps({**_cfg(repo), "reps": 3}), encoding="utf-8")
-    else:
-        (repo / PACKAGE / "wv_score.py").write_text("X = 3\n", encoding="utf-8")
+    changed = {
+        "protocol": (_protocol(repo), json.dumps({**_cfg(repo), "reps": 3})),
+        "code": (repo / PACKAGE / "wv_score.py", "X = 3\n"),
+        "runner": (repo / "tests" / "bash_runner.py", "B = 2\n"),
+    }
+    path, text = changed[change]
+    path.write_text(text, encoding="utf-8")
     found = wv_freeze.stamp(out, _protocol(repo), repo)
     verify_equal(len(found), 1)
     verify(found[0].startswith(f"{field}: the run folder holds attempts of another value"))
     verify_equal(len((out / wv_freeze.INVOCATIONS).read_text(encoding="utf-8").splitlines()), 1)
+
+
+def test_a_change_to_the_shared_runner_is_no_freeze_problem(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    wv_freeze.write(_protocol(repo), repo)
+    (repo / "tests" / "bash_runner.py").write_text("B = 2\n", encoding="utf-8")
+    verify_equal(wv_freeze.problems(_cfg(repo), repo), [])
 
 
 def test_stamp_refuses_a_frozen_tree_that_changed_and_writes_nothing(tmp_path: Path) -> None:
@@ -187,9 +197,9 @@ def test_main_show_check_and_write(
     monkeypatch.setattr(wv_freeze, "REPO", repo)
     protocol = ["--protocol", str(_protocol(repo))]
     verify_equal(wv_freeze.main(["show", *protocol]), 0)
-    verify_equal(len(json.loads(capsys.readouterr().out)["files"]), 6)
+    verify_equal(len(json.loads(capsys.readouterr().out)["files"]), 5)
     verify_equal(wv_freeze.main(["write", *protocol]), 0)
-    verify(capsys.readouterr().out.startswith("frozen: 6 files, digest "))
+    verify(capsys.readouterr().out.startswith("frozen: 5 files, digest "))
     verify_equal(wv_freeze.main(["check", *protocol]), 0)
     (repo / PACKAGE / "tasks.json").write_text("[]\n", encoding="utf-8")
     verify_equal(wv_freeze.main(["check", *protocol]), 1)

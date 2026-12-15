@@ -7,11 +7,13 @@ The freeze commit writes that manifest into `protocol.json` under `frozen`.
 From then on `problems` names each file that differs from it, the runner
 refuses to start when one does, and a test checks it at every commit.
 
-Outside the freeze, on purpose: `wv_report.py` and `wv_report_tables.py` only
-render scored rows, and `wv_probes.py` produces no scored row. `protocol.json`
-cannot hold the hash of its own bytes, so `frozen.protocol` holds the hash of
-its fields without the `frozen` block, and each run folder records the file
-hash it ran under.
+Outside the freeze, on purpose: the files in `UNFROZEN` only render scored
+rows or produce no scored row. `tests/bash_runner.py` is the shared command
+runner of the repository and other work changes it, so the manifest leaves it
+out; each run folder records its hash, and a resumed run must match it.
+`protocol.json` cannot hold the hash of its own bytes, so `frozen.protocol`
+holds the hash of its fields without the `frozen` block, and each run folder
+records the file hash it ran under.
 
 Usage:
   python -m evals.workflow_value.wv_freeze show
@@ -45,13 +47,16 @@ FROZEN_GLOBS = (
     f"{PACKAGE}/tasks.json",
     f"{PACKAGE}/splits.json",
     f"{PACKAGE}/fixtures/*/*.json",
-    "tests/bash_runner.py",
 )
 UNFROZEN = (
     f"{PACKAGE}/wv_report.py",
     f"{PACKAGE}/wv_report_tables.py",
     f"{PACKAGE}/wv_probes.py",
 )
+# The shared command runner of the repository. Other work changes it, so it is
+# not in the manifest. Each run folder records its hash, and a resumed run
+# must match it.
+RUNNER = "tests/bash_runner.py"
 EXPERIMENT = "experiment.json"
 INVOCATIONS = "invocations.jsonl"
 
@@ -134,6 +139,7 @@ def _identity(protocol: Path, repo: Path) -> Doc:
     return {
         "protocol_sha256": sha256_file(protocol),
         "manifest_digest": digest(manifest(repo)),
+        "runner_sha256": sha256_file(repo / RUNNER),
         "arm_commit": cfg.get("arm_commit"),
         "status": cfg.get("status"),
     }
@@ -143,8 +149,8 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
     """Bind the run folder `out` to one protocol and one set of frozen files.
 
     The first call writes `experiment.json`. Each later call compares the
-    protocol hash and the manifest digest with it, so a resumed run cannot mix
-    attempts of two protocols. Each call with no problem appends one line to
+    protocol hash, the manifest digest, and the hash of the shared command
+    runner with it, so a resumed run cannot mix attempts of two protocols. Each call with no problem appends one line to
     `invocations.jsonl`.
 
     Returns:
@@ -158,7 +164,7 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
         first = json.loads(record.read_text(encoding="utf-8"))
         found += [
             f"{name}: the run folder holds attempts of another value ({first.get(name)})"
-            for name in ("protocol_sha256", "manifest_digest", "arm_commit")
+            for name in ("protocol_sha256", "manifest_digest", "runner_sha256", "arm_commit")
             if first.get(name) != now[name]
         ]
     if not found:
