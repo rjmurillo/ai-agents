@@ -217,6 +217,16 @@ def test_a_wrapped_command_runs_through_the_reporter_without_a_shell_swallow(
     assert "|| :" not in run
 
 
+@pytest.mark.parametrize(("workflow", "job", "name", "validator"), RUN_MODE_ROWS)
+def test_a_wrapped_command_step_does_not_swallow_a_reporter_that_cannot_run(
+    workflow: str, job: str, name: str, validator: str
+) -> None:
+    """The reporter exits 0 for each result of the command, so the flag hides only its own crash."""
+    steps = _steps(workflow, job)
+
+    assert "continue-on-error" not in steps[_index(steps, name)], validator
+
+
 def test_the_audit_workflow_no_longer_swallows_the_detector_exit_code() -> None:
     text = (WORKFLOWS / "audit-hook-bypass.yml").read_text(encoding="utf-8")
 
