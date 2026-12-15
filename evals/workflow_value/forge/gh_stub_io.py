@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING
 
 from . import proc
 from .gh_stub_args import Doc, Json, jq
-from .gh_stub_store import Req, Store, StubError
+from .gh_stub_state import Store
+from .gh_stub_store import Req, StubError
 
 if TYPE_CHECKING:
     from typing import Self
