@@ -64,14 +64,14 @@ Usage examples in Copilot Chat:
 Seven more hosts have an install route. The [install training page](training/install-on-every-host.md) has a section for each, with a check that shows the toolkit loaded, plus update, stale-install, and uninstall steps:
 
 - [Codex](training/install-on-every-host.md#install-on-codex)
-- [Cursor](training/install-on-every-host.md#install-on-cursor)
+- [Cursor](training/install-on-every-host.md#install-on-cursor) (experimental)
 - [Grok Build](training/install-on-every-host.md#install-on-grok-build)
 - [Pi](training/install-on-every-host.md#install-on-pi)
 - [Hermes](training/install-on-every-host.md#install-on-hermes)
 - [Muse personal agent](training/install-on-every-host.md#install-on-muse) (experimental)
 - [Muse Code](training/install-on-every-host.md#install-on-muse-code) (experimental)
 
-The same page compares all ten hosts, including Claude Code, Copilot CLI, and VS Code.
+The same page compares all ten hosts, including Claude Code, Copilot CLI, and VS Code. Its [host tiers](training/install-on-every-host.md#host-tiers) table says which hosts a CI job checks. An experimental host has no CI job.
 
 ## Component-Level Installation
 

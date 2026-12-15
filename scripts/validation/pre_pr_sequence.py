@@ -61,6 +61,7 @@ from check_equivalence_predicates import validate_equivalence_predicates
 from check_generated_staleness import validate_generated_staleness
 from check_git_hook_health import validate_git_hook_health
 from check_host_marketplaces import validate_host_marketplaces
+from check_host_tier_matrix import validate_host_tier_matrix
 from check_in_root_worktrees import validate_in_root_worktrees
 from check_index_line_endings import validate_index_line_endings
 from check_io_portability import validate_io_portability
@@ -770,6 +771,10 @@ _SEQUENCE: tuple[_Gate, ...] = (
     # Each root host marketplace file must name a real plugin tree whose manifest
     # name matches the listing (ADR-115 Decision 11).
     _Gate("Host Marketplaces", _root_only(validate_host_marketplaces)),
+    # The host tier tables in README.md and the install guide must match each other
+    # and the smoke legs in plugin-cli-smoke.yml, and every leg must feed the
+    # required "CLI Smoke Result" check without credentials.
+    _Gate("Host Tier Matrix", _root_only(validate_host_tier_matrix)),
     # A source change requires a plugin.json bump (issue #2118).
     _Gate("Plugin Version Bump", _root_only(validate_plugin_version_bump)),
     # Claude and Copilot plugin hooks.json must anchor to the plugin root. Bare

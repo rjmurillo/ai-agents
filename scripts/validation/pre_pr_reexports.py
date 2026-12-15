@@ -30,6 +30,7 @@ from check_equivalence_predicates import validate_equivalence_predicates
 from check_generated_staleness import validate_generated_staleness
 from check_git_hook_health import validate_git_hook_health
 from check_host_marketplaces import validate_host_marketplaces
+from check_host_tier_matrix import validate_host_tier_matrix
 from check_in_root_worktrees import validate_in_root_worktrees
 from check_index_line_endings import validate_index_line_endings
 from check_orchestrator_vocabulary import validate_orchestrator_vocabulary
@@ -132,6 +133,7 @@ __all__ = [
     "validate_skill_shell_placeholders",
     "validate_skill_skip_clauses",
     "validate_host_marketplaces",
+    "validate_host_tier_matrix",
     "validate_skill_tree_layout",
     "validate_skill_frontmatter",
     "validate_skill_trigger_resolution",

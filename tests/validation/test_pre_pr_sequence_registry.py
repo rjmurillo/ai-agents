@@ -168,6 +168,7 @@ EXPECTED_ORDER: tuple[str, ...] = (
     "Template Repo References (templates/skills, templates/agents)",
     "Skill Shell Placeholders (.claude/skills)",
     "Host Marketplaces",
+    "Host Tier Matrix",
     "Plugin Version Bump",
     "Hook Anchoring (Claude + Copilot)",
     "Copilot Agent Frontmatter",

@@ -20,7 +20,7 @@ Built for platform teams, engineering managers, and organizations that want AI-a
 - **Plan-to-ship lifecycle.** Six commands cover the path in Claude Code: `/spec`, `/plan`, `/build`, `/test`, `/review`, `/ship`. After a marketplace install, type them with the plugin prefix, such as `/project-toolkit:spec`. See [Call agents and skills](docs/call-agents-and-skills.md).
 - **Review gates that loop back.** The critic returns APPROVED, APPROVED_WITH_CONCERNS, NEEDS_REVISION, or BLOCKED. NEEDS_REVISION sends the plan back to the agent that produced it. A QA failure sends the work back to the implementer.
 - **One marketplace URL, two CLIs.** The same repository URL installs as a plugin marketplace in Claude Code and in GitHub Copilot CLI.
-- **VS Code Copilot Chat support.** Agents also load in VS Code Copilot Chat from `.github/agents/`.
+- **VS Code Copilot Chat agents.** Agent files for VS Code Copilot Chat ship in `.github/agents/`. No CI job loads them there (see [Host tiers](#host-tiers)).
 - **Apache 2.0 licensed.**
 
 ## Is AI Agents right for you?
@@ -34,7 +34,7 @@ Built for platform teams, engineering managers, and organizations that want AI-a
 **Not a fit:**
 
 - You only want a single-agent assistant. Claude Code or Copilot CLI alone covers that.
-- You need Gemini CLI. This README covers Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat; Codex, Cursor, Grok Build, Pi, Hermes, and Muse have install routes in [docs/installation.md](docs/installation.md#other-hosts).
+- You need Gemini CLI. This README covers Claude Code, GitHub Copilot CLI, and VS Code Copilot Chat; Codex, Cursor, Grok Build, Pi, Hermes, and Muse have install routes in [docs/installation.md](docs/installation.md#other-hosts). [Host tiers](#host-tiers) says which hosts CI checks.
 - You want a tmux-driven pipeline across many CLIs. [AgentMux](https://github.com/markuswondrak/AgentMux) is an option there.
 
 More answers: [FAQ](docs/faq.md). Copilot CLI install: [docs/installation.md](docs/installation.md#github-copilot-cli). Which lifecycle phases fit which task: [docs/when-to-use.md](docs/when-to-use.md). Every agent: [docs/agents/README.md](docs/agents/README.md). Every skill: [docs/skills/README.md](docs/skills/README.md).
@@ -129,6 +129,7 @@ Specialized agent roles include analyst, architect, implementer, QA, security, d
     - [Quick Install (CLI marketplace)](#quick-install-cli-marketplace)
     - [Verify Installation](#verify-installation)
     - [Supported Platforms](#supported-platforms)
+    - [Host tiers](#host-tiers)
   - [Quick Start](#quick-start)
     - [Examples](#examples)
       - [Simple Scenarios](#simple-scenarios)
@@ -247,7 +248,24 @@ The output should include `project-toolkit@ai-agents`. To exercise an agent end-
 | **GitHub Copilot CLI** | `src/copilot-cli/` | Use `--agent` flag, `/agent` to select, or call out agent by name |
 | **VS Code / GitHub Copilot** | `.github/agents/` | Use `@agent` syntax in Copilot Chat |
 
-Additional hosts (Codex, Cursor, Grok Build, Pi, Hermes, and Muse) have install routes in [docs/installation.md](docs/installation.md#other-hosts). See [docs/installation.md](docs/installation.md) for full installation documentation, including platform-specific paths, troubleshooting, and post-installation steps.
+### Host tiers
+
+A tier says how much proof CI gives for a host. A verified host has a CI job that loads the plugin on it. A reduced surface host is verified and ships fewer skills or agents. An experimental host has an install route and no CI job. [Install the toolkit on your host](docs/training/install-on-every-host.md#host-tiers) defines the tiers, says what each job checks, and gives the measured skill and agent numbers.
+
+| Host | Tier | CI job |
+|------|------|--------|
+| Claude Code | Verified | `smoke-claude-plugin`, `smoke-claude-hooks` |
+| GitHub Copilot CLI | Reduced surface | `smoke-copilot` |
+| Codex | Reduced surface | `smoke-codex` |
+| Grok Build | Verified | `smoke-grok` |
+| Pi | Reduced surface | `smoke-pi` |
+| Hermes | Reduced surface | `smoke-hermes` |
+| VS Code and Visual Studio | Experimental | None |
+| Cursor | Experimental | None |
+| Muse personal agent | Experimental | None |
+| Muse Code | Experimental | None |
+
+Install routes for the hosts that this README does not cover are in [docs/installation.md](docs/installation.md#other-hosts). See [docs/installation.md](docs/installation.md) for full installation documentation, including platform-specific paths, troubleshooting, and post-installation steps.
 
 ---
 
