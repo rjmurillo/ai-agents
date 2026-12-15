@@ -939,8 +939,11 @@ def skip_reason(gate: _Gate, args: argparse.Namespace, fast_stage_ran: bool | No
     The loop reads this once for every row. ``pre_pr_jobs`` reads it too, to
     start in worker processes only the rows the loop will run. A new reason
     goes here, and the loop needs a branch for it: without one the loop records
-    the row as a ``--quick`` skip. ``fast_stage_ran`` comes from the
-    environment when the caller does not pass it.
+    the row as a ``--quick`` skip. The quick case returns the name of the flag
+    and not a reason constant: the loop reads only that the answer is not
+    empty, and ``run_validation`` records the reason of that skip.
+    ``fast_stage_ran`` comes from the environment when the caller does not
+    pass it.
     """
     if fast_stage_ran is None:
         fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
