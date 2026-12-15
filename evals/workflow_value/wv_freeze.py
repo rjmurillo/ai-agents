@@ -152,8 +152,10 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
 
     The first call writes `experiment.json`. Each later call compares the
     protocol hash, the manifest digest, and the hash of the shared command
-    runner with it, so a resumed run cannot mix attempts of two protocols. Each call with no problem appends one line to
-    `invocations.jsonl`.
+    runner with it, so a resumed run cannot mix attempts of two protocols. Under
+    a frozen protocol the runner must also equal the hash stored at the freeze;
+    a frozen protocol with no stored hash is a problem. Each call with no
+    problem appends one line to `invocations.jsonl`.
 
     Returns:
         One line per problem. An empty list means the run can start.
@@ -161,9 +163,9 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
     cfg = json.loads(protocol.read_text(encoding="utf-8"))
     found = problems(cfg, repo)
     now = _identity(protocol, repo)
-    held = (cfg.get("frozen") or {}).get("runner_sha256")
-    if held and held != now["runner_sha256"]:
-        found.append(f"{RUNNER}: changed after the freeze")
+    frozen = cfg.get("frozen")
+    if frozen and frozen.get("runner_sha256") != now["runner_sha256"]:
+        found.append(f"{RUNNER}: differs from the hash stored at the freeze")
     record = out / EXPERIMENT
     if record.is_file():
         first = json.loads(record.read_text(encoding="utf-8"))

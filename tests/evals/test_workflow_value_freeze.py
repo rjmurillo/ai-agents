@@ -187,11 +187,25 @@ def test_stamp_refuses_a_runner_that_changed_after_the_freeze(tmp_path: Path) ->
     (repo / "tests" / "bash_runner.py").write_text("B = 2\n", encoding="utf-8")
     verify_equal(
         wv_freeze.stamp(out, _protocol(repo), repo),
-        ["tests/bash_runner.py: changed after the freeze"],
+        ["tests/bash_runner.py: differs from the hash stored at the freeze"],
     )
     verify(not out.exists())
     (repo / "tests" / "bash_runner.py").write_text("B = 1\n", encoding="utf-8")
     verify_equal(wv_freeze.stamp(out, _protocol(repo), repo), [])
+
+
+def test_stamp_refuses_a_frozen_protocol_with_no_stored_runner_hash(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    wv_freeze.write(_protocol(repo), repo)
+    cfg = json.loads(_protocol(repo).read_text(encoding="utf-8"))
+    cfg["frozen"].pop("runner_sha256")
+    _protocol(repo).write_text(json.dumps(cfg), encoding="utf-8")
+    out = tmp_path / "runs"
+    verify_equal(
+        wv_freeze.stamp(out, _protocol(repo), repo),
+        ["tests/bash_runner.py: differs from the hash stored at the freeze"],
+    )
+    verify(not out.exists())
 
 
 def test_stamp_refuses_a_frozen_tree_that_changed_and_writes_nothing(tmp_path: Path) -> None:

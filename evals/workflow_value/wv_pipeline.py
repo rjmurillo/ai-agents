@@ -416,8 +416,8 @@ def _spread_command(args: argparse.Namespace) -> Doc:
     """
     lines = args.rows.read_text(encoding="utf-8").splitlines()
     rows = [json.loads(line) for line in lines if line.strip()]
-    floor = wv_score.band_of(json.loads(args.protocol.read_text(encoding="utf-8"))).min_accepted
-    bands = [wv_score.Band(lo, hi, floor) for lo, hi in args.band or []]
+    held = wv_score.band_of(json.loads(args.protocol.read_text(encoding="utf-8")))
+    bands = [held._replace(lo=lo, hi=hi) for lo, hi in args.band or []]
     return spread_report(rows, args.arm, Resample(args.size, args.draws, args.seed), bands)
 
 
