@@ -60,3 +60,13 @@ Open for the owner, not decided here:
 - The next step for the delivery budget: raise `packMaxFiles` to 400, split, or move (issue #7591).
 - The end of the `scripts/codeql_prestep.py:60` exception: `codeql-scan` in the pack that holds `review`, or a sibling-pack helper that delivery can hold.
 - The merge of the pull request that carries this amendment.
+
+## Post-consensus correction (2026-12-15)
+
+`pre_pr.py` failed three gates on the amended text and on `templates/platforms/hermes.yaml`. None of the fixes changes what the amendment states.
+
+- ADR lifecycle check `cited-paths-exist`: lines 135 and 136 named four files by a path relative to the skill (`references/vulnerability-patterns.md`, `resources/codeql-prestep.md`, `scripts/codeql_prestep.py`, `scripts/codeql_scanner_guard.py`). Each now has its full path under `src/claude/skills`. Ledger row C70 records the read.
+- Citation freshness, added lines: the older sentence on line 135 cited line 180 of the `security-scan` skill file. The reader list is at line 194 on 2026-12-15, so the sentence now gives line 180 with its date, 2026-11-25. The amended sentences give line numbers in words.
+- Citation freshness, reverse pass: the first form of the `hermes.yaml` edit added four lines above the pack table, and two records cite that file by line (ADR-131 line 177 and `SPEC-ship-driver.md` line 267). The three skill names now sit on one existing row of the delivery list, and the dated note sits in the `excluded` block in place of the three rows that left it. Every other line of the file keeps the number it has on `main`. Ledger rows C48, C59, and C60 cite the new numbers (21, 60 to 61 and 67 to 68, and 81).
+
+The six seats did not vote again. The text keeps the same content on the same physical lines of the ADR, which stays at 270 lines.

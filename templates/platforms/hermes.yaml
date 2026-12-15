@@ -18,9 +18,6 @@ artifacts:
     # 397 adds room for references/typescript-parser.md (issue #7435).
     # 398 adds references/python-parser.md (issue #7436).
     # 399 adds references/powershell-parser.md (issue #7437), leaving 1 under the cap.
-    # 2026-12-15: security-scan, review, and ship are restored to delivery, which
-    # now holds 399 files. The budget is full: one more delivery pack file fails
-    # the build until the owner rules on the budget or a split (issue #7591).
     packMaxFiles: 399
     # hermes-agent commit whose plugin_guard and install limits this table was
     # measured against. The guard test and the smoke test install this commit.
@@ -54,8 +51,7 @@ artifacts:
            dx-review, git-advanced-workflows,
            github, merge-resolver,
            orphan-ref-validator, plan, pr,
-           push-pr, quality-grades, research, review,
-           security-scan, ship,
+           push-pr, quality-grades, research, review, security-scan, ship,
            steering-matcher, sync, test,
            validate-pr-description]
       quality:
@@ -91,6 +87,9 @@ artifacts:
       cva-analysis: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       memory-search: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
       stuck-detection: "plugin_guard returns dangerous for this skill (ADR-115 Decision 6)."
+      # 2026-12-15: security-scan, review, and ship left this list and ship in
+      # delivery, which now holds 399 files. The budget is full: one more delivery
+      # file fails the build until the owner rules on it (issue #7591).
     # A file of a packed skill that no pack carries. The key is
     # `<skill>/<path inside the skill>`. A key that matches no file fails the build.
     excludedFiles:
