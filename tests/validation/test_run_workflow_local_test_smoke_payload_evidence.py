@@ -357,7 +357,11 @@ def test_the_dry_run_keeps_every_job_of_a_needs_cycle(tmp_path: Path) -> None:
 
 
 def test_the_dry_run_of_the_smoke_workflow_is_one_plan_through_the_reporter() -> None:
-    """smoke-result needs every other job, so one filter plans the whole workflow."""
+    """smoke-result needs every other job, so one filter reaches each job act can plan.
+
+    A leg is gated on outputs the dry run does not produce, so act plans no leg
+    body under any filter. A CI run is the first proof of a leg's steps.
+    """
     workflow = _workflow()
     others = set(workflow["jobs"]) - {"smoke-result"}
     unreached = others - set(workflow["jobs"]["smoke-result"]["needs"])

@@ -1239,8 +1239,9 @@ def _act_job_filters(
             # act plans the needs of a selected job, so a dry run of a job that
             # a kept job needs only repeats that plan. plugin-cli-smoke.yml
             # measured 567s for ten filters, past the 300s pre-PR budget: each
-            # filter planned the two shared jobs again. The full stage keeps
-            # every filter, because its limitation checks read per-job output.
+            # filter planned the two shared jobs again and no leg body, because
+            # a leg is gated on outputs the dry run does not produce. The full
+            # stage keeps every filter: its limitation checks read per-job output.
             needed = {need for job in kept for need in _job_needs(bodies[job])}
             kept = [job for job in kept if job not in needed] or kept
         return [["-j", job] for job in kept]
