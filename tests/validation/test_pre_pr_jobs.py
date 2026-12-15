@@ -110,6 +110,11 @@ class TestSequenceStartsGatesInThePool:
         assert [name for name, _cb, _skip in seen] == [g.name for g in pre_pr_sequence._SEQUENCE]
         assert [cb() for _name, cb, _skip in seen] == [("pooled", i) for i in range(count)]
 
+    def test_gate_names_are_unique_because_a_result_is_read_by_name(self) -> None:
+        names = [gate.name for gate in pre_pr_sequence._SEQUENCE]
+
+        assert len(set(names)) == len(names)
+
     def test_a_deferred_gate_is_never_started(
         self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -88,6 +88,8 @@ def started_gates(repo_root: Path, args: argparse.Namespace) -> Iterator[_Starte
 
     Yields an empty mapping when the run is serial (``requested_jobs`` is 1, or
     the platform has no ``forkserver``), so every gate runs in the loop.
+    The gate name is the key, so two rows with one name would share a result;
+    ``test_gate_names_are_unique_because_a_result_is_read_by_name`` fails first.
     """
     fast_stage_ran = os.environ.get(pre_pr_sequence.FAST_STAGE_RAN_ENV) == "1"
     registry = (pre_pr_sequence.__name__, "_SEQUENCE")
