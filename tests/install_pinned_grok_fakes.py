@@ -90,17 +90,22 @@ def install_fake_time(monkeypatch: pytest.MonkeyPatch, extra_per_sleep: float = 
 
 
 class FakeResponse:
-    """In-memory response with ``read``, ``geturl``, and context-manager support."""
+    """In-memory response with ``read``, ``geturl``, ``getheader``, and context-manager support."""
 
     def __init__(
         self,
         body: bytes,
         final_url: str = GOOD_URL,
         read_error: BaseException | None = None,
+        content_length: str | None = None,
     ) -> None:
         self._stream = io.BytesIO(body)
         self._final_url = final_url
         self._read_error = read_error
+        self._content_length = content_length
+
+    def getheader(self, name: str, /) -> str | None:
+        return self._content_length if name.lower() == "content-length" else None
 
     def read(self, size: int = -1, /) -> bytes:
         if self._read_error is not None:

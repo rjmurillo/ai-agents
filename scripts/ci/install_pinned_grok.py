@@ -18,9 +18,14 @@ hash per platform in ``.github/cli-smoke/grok/pin.json`` in one change.
 No automation bumps the pin. ``renovate.json`` has no rule for
 ``.github/cli-smoke/grok/pin.json`` (``grep -c grok renovate.json`` prints
 ``0``). A maintainer bumps ``pin.json`` by hand. When the vendor removes the
-pinned version, the installer exits 3 and the message has ``HTTP 404``. The
+pinned version, the installer exits 3 and the message has ``HTTP 404``. The pin
+assumes that the vendor keeps old versions online. On 2026-12-15 the URL
+answered HTTP 200 for versions 1.0.52, 1.0.80, 1.0.90, 1.0.91, and 1.0.92. If
+the vendor stops, ``smoke-grok`` fails, and ``CLI Smoke Result`` fails with it
+on each pull request that touches a smoke path, until the pin moves. The
 download makes at most 3 attempts (2 retries) for a transient failure (socket
-error, HTTP protocol error, HTTP 408, 429, or 5xx) under one deadline. A TLS
+error, HTTP protocol error, HTTP 408, 429, 5xx, or a body shorter than
+``Content-Length``) under one deadline. A TLS
 certificate failure, any other HTTP status, and a local write failure are not
 retried. The deadline is checked before each attempt, each redirect hop, and
 each chunk. It does not interrupt a read that is in progress, so the job

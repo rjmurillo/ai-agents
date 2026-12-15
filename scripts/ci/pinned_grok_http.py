@@ -56,6 +56,8 @@ class Response(Protocol):
 
     def geturl(self) -> str: ...
 
+    def getheader(self, name: str, /) -> str | None: ...
+
     def __enter__(self) -> Self: ...
 
     def __exit__(
@@ -101,6 +103,9 @@ class _Fetched:
 
     def geturl(self) -> str:
         return self._url
+
+    def getheader(self, name: str, /) -> str | None:
+        return self._response.getheader(name)
 
     def __enter__(self) -> Self:
         return self
@@ -156,12 +161,17 @@ def _send_get(
 
     Returns:
         The open connection and its response. The caller closes the connection.
+        When ``request`` or ``getresponse`` raises, this function closes it first.
     """
     parts = split_https(url)
     connection = http.client.HTTPSConnection(str(parts.hostname), parts.port, timeout=timeout)
     target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
-    connection.request("GET", target, headers={"User-Agent": USER_AGENT})
-    return connection, connection.getresponse()
+    try:
+        connection.request("GET", target, headers={"User-Agent": USER_AGENT})
+        return connection, connection.getresponse()
+    except BaseException:
+        connection.close()
+        raise
 
 
 def open_url(url: str, timeout: float, deadline: float) -> Response:
