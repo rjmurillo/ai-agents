@@ -22,9 +22,14 @@ from tests.lib.cli_smoke_workflow import (
     SEMVER,
     WORKFLOW,
     _step_by_name,
+    expect,
+    expect_equal,
 )
 
 pytest_plugins = ["tests.lib.cli_smoke_fixtures"]
+
+GIT_SHA_LENGTH = 40
+SHA256_HEX_LENGTH = 64
 
 
 def load_package_json(package: str) -> dict[str, Any]:
@@ -120,7 +125,7 @@ def test_copilot_install_skips_lifecycle_scripts() -> None:
     """Edge: the Copilot leg runs no npm lifecycle script, as the Pi leg does."""
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     step = _step_by_name(workflow["jobs"]["smoke-copilot"], "Install pinned Copilot CLI")
-    assert "npm ci --ignore-scripts" in step["run"]
+    expect("npm ci --ignore-scripts" in step["run"], "the Copilot install runs lifecycle scripts")
 
 
 def test_copilot_leg_selects_only_the_zero_token_test() -> None:
@@ -128,8 +133,8 @@ def test_copilot_leg_selects_only_the_zero_token_test() -> None:
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     job = workflow["jobs"]["smoke-copilot"]
     run = _step_by_name(job, "Run real-CLI plugin-load smoke (copilot)")["run"]
-    assert "-k test_copilot_plugin_loads_expected_skills" in run
-    assert "-m " not in run
+    expect("-k test_copilot_plugin_loads_expected_skills" in run, "the leg names no single test")
+    expect("-m " not in run, "the leg selects by marker")
 
 
 def test_hermes_leg_checks_out_the_commit_hermes_yaml_pins() -> None:
@@ -140,34 +145,35 @@ def test_hermes_leg_checks_out_the_commit_hermes_yaml_pins() -> None:
     )
     stanza = yaml.safe_load(HERMES_YAML.read_text(encoding="utf-8"))["artifacts"]["skills"]
 
-    assert step["with"]["repository"] == "NousResearch/hermes-agent"
-    assert step["with"]["ref"] == stanza["hermesCommit"]
-    assert len(step["with"]["ref"]) == 40
-    assert step["with"]["persist-credentials"] is False
+    expect_equal(step["with"]["repository"], "NousResearch/hermes-agent")
+    expect_equal(step["with"]["ref"], stanza["hermesCommit"])
+    expect_equal(len(step["with"]["ref"]), GIT_SHA_LENGTH)
+    expect_equal(str(step["with"]["persist-credentials"]), "False")
 
 
 def test_hermes_install_uses_the_hermes_lockfile() -> None:
     """Edge: `uv sync --frozen` installs the locked versions, never a fresh resolve."""
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     step = _step_by_name(workflow["jobs"]["smoke-hermes"], "Install pinned Hermes")
-    assert step["working-directory"] == "hermes-agent"
-    assert step["run"].strip().startswith("uv sync --frozen")
+    expect_equal(step["working-directory"], "hermes-agent")
+    expect(step["run"].strip().startswith("uv sync --frozen"), "Hermes does not sync frozen")
 
 
 def test_grok_leg_installs_through_the_hash_checked_installer() -> None:
     """Positive: the Grok binary reaches PATH only through the installer that checks its hash."""
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     step = _step_by_name(workflow["jobs"]["smoke-grok"], "Install pinned Grok CLI")
-    assert 'python -I scripts/ci/install_pinned_grok.py --dest "$BIN_DIR"' in step["run"]
-    assert 'echo "$BIN_DIR" >> "$GITHUB_PATH"' in step["run"]
-    assert "curl" not in step["run"]
+    installer = 'python -I scripts/ci/install_pinned_grok.py --dest "$BIN_DIR"'
+    expect(installer in step["run"], "the Grok step skips the hash-checked installer")
+    expect('echo "$BIN_DIR" >> "$GITHUB_PATH"' in step["run"], "the Grok step skips GITHUB_PATH")
+    expect("curl" not in step["run"], "the Grok step downloads with curl")
 
 
 def test_grok_pin_names_one_exact_version_and_a_hash() -> None:
     """Positive: the pin file holds an exact version and a SHA-256 for the runner platform."""
     pin = json.loads(GROK_PIN.read_text(encoding="utf-8"))
-    assert SEMVER.fullmatch(pin["version"])
-    assert len(pin["sha256"]["linux-x86_64"]) == 64
+    expect(bool(SEMVER.fullmatch(pin["version"])), f"{pin['version']} is not exact")
+    expect_equal(len(pin["sha256"]["linux-x86_64"]), SHA256_HEX_LENGTH)
 
 
 @pytest.mark.parametrize("package", sorted(PACKAGE_DIR))
@@ -178,11 +184,11 @@ def test_lockfile_resolves_every_optional_platform_package(package: str) -> None
     Claude leg failed at install on every runner, Linux included.
     """
     packages = load_package_lock(package)["packages"]
-    optional = packages[f"node_modules/{package}"].get("optionalDependencies", {})
+    optional = packages[f"node_modules/{package}"].get("optionalDependencies") or {}
 
     missing = [name for name in optional if f"node_modules/{name}" not in packages]
-    assert not missing, f"{PACKAGE_DIR[package]}/package-lock.json has no entry for {missing}"
+    expect(not missing, f"{PACKAGE_DIR[package]}/package-lock.json has no entry for {missing}")
     for name in optional:
         entry = packages[f"node_modules/{name}"]
-        assert entry["integrity"].startswith("sha512-"), name
-        assert entry["optional"] is True, name
+        expect(entry["integrity"].startswith("sha512-"), f"{name} has no sha512 integrity")
+        expect_equal((name, entry["optional"]), (name, True))

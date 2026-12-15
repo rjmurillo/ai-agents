@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -60,6 +61,18 @@ BASE_CHECKOUT_PATH = "trusted-base"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 
 
+def expect(condition, message: str) -> None:
+    """Fail the running test with ``message`` unless the truth value of ``condition`` is true."""
+    if not condition:
+        pytest.fail(message)
+
+
+def expect_equal(actual, expected) -> None:
+    """Fail the running test unless the two values are equal, and show both."""
+    if actual != expected:
+        pytest.fail(f"{actual!r} != {expected!r}")
+
+
 def load_workflow() -> dict[Any, Any]:
     return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
 
@@ -78,7 +91,11 @@ def _collected_count(test_file: str, cli: str) -> int:
 
 
 def _collected_ids(test_file: str, option: str, value: str) -> list[str]:
-    """List the test ids that ``-m <value>`` or ``-k <value>`` selects, with RUN_CLI_E2E unset."""
+    """List the test ids that ``-m <value>`` or ``-k <value>`` selects, with RUN_CLI_E2E unset.
+
+    Returns:
+        One ``path::name`` line per selected test.
+    """
     env = {k: v for k, v in os.environ.items() if k != "RUN_CLI_E2E"}
     result = subprocess.run(
         [

@@ -20,12 +20,16 @@ def _should_run(changed: list[str]) -> bool:
 def test_union_contains_every_hook_and_plugin_glob() -> None:
     assert set(paths.HOOK_E2E_GLOBS) <= set(paths.SMOKE_PATH_GLOBS)
     assert set(paths.PLUGIN_E2E_GLOBS) <= set(paths.SMOKE_PATH_GLOBS)
-    assert set(paths.CI_LEG_GLOBS) <= set(paths.SMOKE_PATH_GLOBS)
+    missing = set(paths.CI_LEG_GLOBS) - set(paths.SMOKE_PATH_GLOBS)
+    if missing:
+        pytest.fail(f"CI leg globs missing from the union: {sorted(missing)}")
 
 
 def test_ci_leg_globs_stay_out_of_the_tuples_lefthook_copies() -> None:
     lefthook_copied = set(paths.HOOK_E2E_GLOBS) | set(paths.PLUGIN_E2E_GLOBS)
-    assert not set(paths.CI_LEG_GLOBS) & lefthook_copied
+    shared = set(paths.CI_LEG_GLOBS) & lefthook_copied
+    if shared:
+        pytest.fail(f"CI leg globs also in a lefthook-copied tuple: {sorted(shared)}")
 
 
 def test_union_has_no_duplicates() -> None:
