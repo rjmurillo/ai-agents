@@ -9,13 +9,13 @@ import re
 from collections import deque
 from dataclasses import dataclass, replace
 
-# A here-document opener: `<<`, optional `-`, then the delimiter word. Groups
-# 2 to 4 are the quoted forms ('X', "X", \X); group 5 is a bare word.
+# Here-document opener: `<<`, optional `-`, quoted ('X', "X", \X) or `bare` word.
 # A bare word is any run of non-metacharacters, so `<<!`, `<<1`, and `1<<2` are
 # openers, as in bash. Arithmetic shifts are screened out by the lexer mode.
 _HEREDOC_RE = re.compile(
-    r"<<(-?)[ \t]*(?:'([^']*)'|\"([^\"]*)\"|\\([^\s;|&<>()'\"\\$`]+)"
-    r"|([^\s;|&<>()'\"\\$`]+))"
+    r"<<(?P<dash>-?)[ \t]*(?:'(?P<single>[^']*)'|\"(?P<double>[^\"]*)\""
+    r"|\\(?P<escaped>[^\s;|&<>()'\"\\$`]+)"
+    r"|(?P<bare>[^\s;|&<>()'\"\\$`]+))"
 )
 
 
@@ -43,10 +43,10 @@ def begin_heredoc(line: str, i: int, out: list[str], pending: deque[Heredoc]) ->
         return i + 3
     match = _HEREDOC_RE.match(line, i)
     if match:
-        dash, single, double, escaped, bare = match.groups()
-        quoted = any(w is not None for w in (single, double, escaped))
-        word = next(w for w in (single, double, escaped, bare) if w is not None)
-        pending.append(Heredoc(word, dash == "-", quoted))
+        quoted = any(match[k] is not None for k in ("single", "double", "escaped"))
+        words = match.group("single", "double", "escaped", "bare")
+        word = next(w for w in words if w is not None)
+        pending.append(Heredoc(word, match["dash"] == "-", quoted))
     out.append("<<")
     return i + 2
 
