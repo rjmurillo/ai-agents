@@ -113,7 +113,8 @@ def test_split_sections_hold_the_release_gate_line_from_the_judgment_split() -> 
         "Release gate: met. The toolkit arm wins on `judgment` tasks on claude. "
         "A `judgment` win is the release-grade evidence."
     )
-    verify_equal(gate, [met])
+    verify_equal(len(gate), 1)
+    verify(gate[0].startswith(met), gate[0])
     rows = [row for row in _rows() if row["track"] == "babysit-pr"]
     gate = [x for x in wv_report.split_sections(rows, CFG, SPLITS) if x.startswith("Release")]
     verify(gate[0].startswith("Release gate: not met. The only wins"), gate[0])

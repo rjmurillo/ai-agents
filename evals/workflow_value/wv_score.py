@@ -13,12 +13,22 @@ Terms:
   outcome (CPAO)     outcomes on that track. With zero accepted outcomes there
                      is no quotient.
 
-Verdict for an arm against base on one track, with band (lo, hi):
+Verdict for an arm against base in one cell (a track, or a tag on one
+harness), with band (lo, hi) and floor min_accepted:
 
-  both arms have zero accepted outcomes    ties (no quotient)
-  arm zero, base above zero                loses
-  arm above zero, base zero                wins
-  ratio = arm CPAO / base CPAO: ratio <= lo wins, ratio >= hi loses, else ties
+  1. both arms have fewer than min_accepted accepted outcomes   no reading
+  2. arm has zero accepted outcomes (base has min_accepted or
+     more)                                                      loses
+  3. base has zero accepted outcomes (arm has min_accepted or
+     more)                                                      wins
+  4. a cost of zero on either side with accepted outcomes above
+     zero (no usage record in the cell)                         no reading
+  5. otherwise ratio = arm CPAO / base CPAO: ratio <= lo wins,
+     ratio >= hi loses, else ties
+
+A/A control on one harness: it holds when every registered track has an A/A
+reading and each reading is ties or no reading. A registered track with no
+A/A runs or no base runs breaks the control.
 
 A run with no usage record (a timeout) enters the cost twice: once as zero
 and once as the largest cost of a run in the same arm and track. When the two
@@ -35,36 +45,49 @@ if TYPE_CHECKING:
     from .wv_types import Doc
 
 WINS, TIES, LOSES = "wins", "ties", "loses"
-_RANK = {WINS: 0, TIES: 1, LOSES: 2}
+NO_READING = "no reading"
+# Best to worst for the arm. The worst reading stands; `no reading` is no win.
+_RANK = {WINS: 0, TIES: 1, NO_READING: 2, LOSES: 3}
+_NO_COUNTS = {WINS: 0, TIES: 0, NO_READING: 0, LOSES: 0}
 Key = tuple[str, str, str]
-# One run in a resampling pool: its tokens, and whether it was accepted.
-Pair = tuple[int, bool]
+Slot = tuple[str, str, str, str, int]
+# One scored run in a resampling pool: tokens (None without usage), accepted, void.
+Pair = tuple[int | None, bool, bool]
 DRAW_BYTES = 8
 
 
 class _BandFields(NamedTuple):
     lo: float
     hi: float
+    min_accepted: int = 1
 
 
 class Band(_BandFields):
-    """Ratio band. A ratio strictly inside (lo, hi) reads as a tie."""
+    """Ratio band and floor. A ratio strictly inside (lo, hi) reads as a tie."""
 
     __slots__ = ()
 
-    def __new__(cls, lo: float, hi: float) -> Self:
+    def __new__(cls, lo: float, hi: float, min_accepted: int = 1) -> Self:
         """Build a band.
 
         Returns:
             The band.
 
         Raises:
-            ValueError: When `lo` and `hi` do not satisfy 0 < lo < 1 < hi.
+            ValueError: When `lo` and `hi` do not satisfy 0 < lo < 1 < hi, or
+                `min_accepted` is below 1.
         """
         if not 0 < lo < 1 < hi:
             msg = f"band needs 0 < lo < 1 < hi, got ({lo}, {hi})"
             raise ValueError(msg)
-        return super().__new__(cls, lo, hi)
+        if min_accepted < 1:
+            msg = f"band needs min_accepted >= 1, got {min_accepted}"
+            raise ValueError(msg)
+        return super().__new__(cls, lo, hi, min_accepted)
+
+
+# Resampling keeps only the ratio of a draw, so the band edges do not matter.
+_SPREAD_BAND = Band(0.5, 2.0)
 
 
 class TrackCost(NamedTuple):
@@ -119,25 +142,63 @@ def score_run(
     return failed == 0 and bool(checks), failed
 
 
-def scored_runs(runs: list[Doc]) -> list[Doc]:
-    """Pick the runs that enter the score: the last attempt of each slot.
+def _slot(run: Doc) -> Slot:
+    """Name the slot (harness, arm, fixture, track, rep) of a run.
 
-    A slot is (harness, arm, fixture, track, rep). A void attempt is replaced
-    by its rerun. A slot whose last attempt is still void stays in, counts as
-    not accepted, and keeps its recorded cost.
+    Returns:
+        The slot key.
+    """
+    return run["harness"], run["arm"], run["fixture"], run["track"], int(run["rep"])
+
+
+def scored_runs(runs: list[Doc]) -> list[Doc]:
+    """Pick the last attempt of each slot (harness, arm, fixture, track, rep).
+
+    A void attempt is replaced by its rerun. A slot whose last attempt is
+    still void stays in, counts as not accepted, and keeps its recorded cost.
+    A row needs only the slot fields, `attempt`, and `void`.
 
     Returns:
         One run per slot, in slot order.
     """
-    last: dict[tuple[str, str, str, str, int], Doc] = {}
-    for run in sorted(runs, key=lambda r: int(r.get("attempt", 1))):
-        slot = (run["harness"], run["arm"], run["fixture"], run["track"], int(run["rep"]))
-        last[slot] = run
+    last = {_slot(run): run for run in sorted(runs, key=lambda r: int(r.get("attempt", 1)))}
     return [last[slot] for slot in sorted(last)]
 
 
+def expected_slots(cfg: Doc, tasks: Doc) -> list[Slot]:
+    """List every slot the run must fill.
+
+    A slot is (harness, arm of that harness, scored fixture, track, rep from 1
+    to `reps`). `cfg` is `protocol.json`; `tasks` is `tasks.json`.
+
+    Returns:
+        The slots in order.
+    """
+    reps = int(cfg["reps"])
+    return sorted(
+        (harness, arm, fixture, track, rep)
+        for harness, spec in cfg["harnesses"].items()
+        for arm in spec["arms"]
+        for fixture in tasks["scored_fixtures"]
+        for track in tasks["tracks"]
+        for rep in range(1, reps + 1)
+    )
+
+
+def missing_slots(runs: list[Doc], expected: list[Slot]) -> list[Slot]:
+    """Name the expected slots that hold no scored run.
+
+    A slot with a row, void or not, is present.
+
+    Returns:
+        The expected slots with no row, in the order of `expected`.
+    """
+    present = {_slot(run) for run in scored_runs(runs)}
+    return [slot for slot in expected if slot not in present]
+
+
 def _group_key(run: Doc) -> Key:
-    """Name the (harness, arm, track) group of one run.
+    """Name the (harness, arm, track) group of a run.
 
     Returns:
         The group key.
@@ -145,36 +206,58 @@ def _group_key(run: Doc) -> Key:
     return run["harness"], run["arm"], run["track"]
 
 
+def discarded(runs: list[Doc]) -> dict[Key, tuple[int, int]]:
+    """Count the attempts that are not the scored run of their slot.
+
+    A row with no `tokens` adds zero tokens.
+
+    Returns:
+        Per (harness, arm, track): the count of attempts and their known tokens.
+    """
+    kept = {id(run) for run in scored_runs(runs)}
+    out: dict[Key, tuple[int, int]] = {}
+    for run in runs:
+        if id(run) in kept:
+            continue
+        count, tokens = out.get(_group_key(run), (0, 0))
+        out[_group_key(run)] = (count + 1, tokens + int(run.get("tokens") or 0))
+    return out
+
+
+def _cost(rows: list[Doc]) -> TrackCost:
+    """Total rows of one cell. Track totals and resampling draws share it.
+
+    Returns:
+        The totals of the rows.
+    """
+    known = [int(r["tokens"]) for r in rows if r.get("tokens") is not None]
+    missing = len(rows) - len(known)
+    dollars = [r.get("cost_usd") for r in rows]
+    return TrackCost(
+        runs=len(rows),
+        accepted=sum(1 for r in rows if r.get("accepted") and not r.get("void")),
+        tokens_low=sum(known),
+        tokens_high=sum(known) + missing * (max(known) if known else 0),
+        missing_usage=missing,
+        dollars=None if any(d is None for d in dollars) else float(sum(d for d in dollars if d)),
+        rework_items=sum(int(r.get("rework_items") or 0) for r in rows),
+        skill_started=sum(1 for r in rows if r.get("started_skills")),
+        seconds=float(sum(float(r.get("elapsed_s") or 0) for r in rows)),
+    )
+
+
 def track_costs(runs: list[Doc]) -> dict[Key, TrackCost]:
     """Total the scored runs by (harness, arm, track).
 
     Returns:
-        The totals keyed by (harness, arm, track).
+        The totals per key.
     """
     scored = scored_runs(runs)
     groups: dict[Key, list[Doc]] = {
         key: [run for run in scored if _group_key(run) == key]
         for key in dict.fromkeys(_group_key(run) for run in scored)
     }
-    totals: dict[Key, TrackCost] = {}
-    for key, rows in groups.items():
-        known = [int(r["tokens"]) for r in rows if r.get("tokens") is not None]
-        missing = len(rows) - len(known)
-        dollars = [r.get("cost_usd") for r in rows]
-        totals[key] = TrackCost(
-            runs=len(rows),
-            accepted=sum(1 for r in rows if r.get("accepted") and not r.get("void")),
-            tokens_low=sum(known),
-            tokens_high=sum(known) + missing * (max(known) if known else 0),
-            missing_usage=missing,
-            dollars=None
-            if any(d is None for d in dollars)
-            else float(sum(d for d in dollars if d)),
-            rework_items=sum(int(r.get("rework_items") or 0) for r in rows),
-            skill_started=sum(1 for r in rows if r.get("started_skills")),
-            seconds=float(sum(float(r.get("elapsed_s") or 0) for r in rows)),
-        )
-    return totals
+    return {key: _cost(rows) for key, rows in groups.items()}
 
 
 class Draws:
@@ -209,58 +292,80 @@ class Draws:
 
 
 def _pools(runs: list[Doc]) -> dict[str, list[Pair]]:
-    """Group the runs that have a token count into (tokens, accepted) pairs per track.
+    """Group the scored runs into (tokens or None, accepted, void) entries per track.
 
     Returns:
-        The pairs keyed by track, in track order.
+        The entries keyed by track, in track order.
     """
-    return {
-        track: [
-            (int(run["tokens"]), bool(run.get("accepted")))
-            for run in runs
-            if run["track"] == track and run.get("tokens") is not None
-        ]
-        for track in sorted({run["track"] for run in runs if run.get("tokens") is not None})
-    }
+    pools: dict[str, list[Pair]] = {}
+    for run in runs:
+        tokens = run.get("tokens")
+        known = int(tokens) if tokens is not None else None
+        pools.setdefault(run["track"], []).append(
+            (known, bool(run.get("accepted")), bool(run.get("void")))
+        )
+    return dict(sorted(pools.items()))
 
 
-def _one_verdict(arm: float | None, base: float | None, band: Band) -> tuple[str, float | None]:
-    if arm is None and base is None:
-        return TIES, None
-    if arm is None:
+def _verdict(
+    arm: TrackCost, base: TrackCost, band: Band, *, high_arm: bool, high_base: bool
+) -> tuple[str, float | None]:
+    """Apply rules 1 to 5 of the module docstring under one usage reading.
+
+    Returns:
+        The verdict and the ratio, which is None when no quotient is read.
+    """
+    floor = band.min_accepted
+    if arm.accepted < floor and base.accepted < floor:
+        return NO_READING, None
+    if arm.accepted == 0:
         return LOSES, None
-    if base is None:
+    if base.accepted == 0:
         return WINS, None
-    ratio = arm / base
-    verdict = TIES
+    arm_cost, base_cost = arm.cpao(high=high_arm), base.cpao(high=high_base)
+    if not arm_cost or not base_cost:
+        return NO_READING, None
+    ratio = arm_cost / base_cost
     if ratio <= band.lo:
-        verdict = WINS
-    elif ratio >= band.hi:
-        verdict = LOSES
-    return verdict, ratio
+        return WINS, ratio
+    return (LOSES if ratio >= band.hi else TIES), ratio
+
+
+def _note(verdict: str, *, flagged: bool, arm: TrackCost, base: TrackCost, band: Band) -> str:
+    """Explain a reading in one clause.
+
+    Returns:
+        The note, empty when the reading needs none.
+    """
+    counts = f"accepted {arm.accepted} against base {base.accepted}"
+    usage = "runs without a usage record change the reading"
+    if verdict == NO_READING:
+        low = arm.accepted < band.min_accepted and base.accepted < band.min_accepted
+        why = f"floor {band.min_accepted}" if low else "a cost of zero, no usage record"
+        return f"no reading: {counts}, {why}" + (f"; {usage}" if flagged else "")
+    if arm.accepted == 0 or base.accepted == 0:
+        return f"no quotient: {counts}"
+    return f"{usage}; the less favorable one stands" if flagged else ""
 
 
 def read_pair(arm: TrackCost, base: TrackCost, band: Band) -> Reading:
-    """Read one arm against base under both usage imputations.
+    """Read one arm against base under all three usage readings.
+
+    The least favorable verdict to the arm stands.
 
     Returns:
         The reading of the arm against base.
     """
-    low, ratio = _one_verdict(arm.cpao(), base.cpao(), band)
+    low, ratio = _verdict(arm, base, band, high_arm=False, high_base=False)
     readings = [low]
     ratio_high = ratio
     if arm.missing_usage or base.missing_usage:
-        up, ratio_high = _one_verdict(arm.cpao(high=True), base.cpao(), band)
-        down, _ = _one_verdict(arm.cpao(), base.cpao(high=True), band)
+        up, ratio_high = _verdict(arm, base, band, high_arm=True, high_base=False)
+        down, _ = _verdict(arm, base, band, high_arm=False, high_base=True)
         readings += [up, down]
     verdict = max(readings, key=lambda v: _RANK[v])
     flagged = len(set(readings)) > 1
-    if arm.accepted == 0 or base.accepted == 0:
-        note = f"no quotient: accepted {arm.accepted} against base {base.accepted}"
-    elif flagged:
-        note = "runs without a usage record change the reading; the less favorable one stands"
-    else:
-        note = ""
+    note = _note(verdict, flagged=flagged, arm=arm, base=base, band=band)
     return Reading(verdict, ratio, ratio_high, flagged, note)
 
 
@@ -279,103 +384,107 @@ def read_tracks(
     return {t: read_pair(costs[harness, arm, t], costs[harness, base, t], band) for t in tracks}
 
 
-def pooled(costs: dict[Key, TrackCost], harness: str, arm: str) -> TrackCost | None:
-    """Sum one arm's track totals on one harness.
+def aa_passes(verdicts: list[str]) -> bool:
+    """Tell if A/A verdicts are all inside: each one is `ties` or `no reading`.
 
     Returns:
-        The summed totals, or None when the arm has no track on the harness.
+        True when there is at least one verdict and each is inside.
     """
-    rows = [cost for key, cost in costs.items() if key[0] == harness and key[1] == arm]
-    if not rows:
-        return None
-    dollars = [r.dollars for r in rows]
-    return TrackCost(
-        runs=sum(r.runs for r in rows),
-        accepted=sum(r.accepted for r in rows),
-        tokens_low=sum(r.tokens_low for r in rows),
-        tokens_high=sum(r.tokens_high for r in rows),
-        missing_usage=sum(r.missing_usage for r in rows),
-        dollars=None if any(d is None for d in dollars) else float(sum(d for d in dollars if d)),
-        rework_items=sum(r.rework_items for r in rows),
-        skill_started=sum(r.skill_started for r in rows),
-        seconds=sum(r.seconds for r in rows),
-    )
+    return bool(verdicts) and all(v in {TIES, NO_READING} for v in verdicts)
 
 
-def aa_control(costs: dict[Key, TrackCost], harness: str, aa: str, base: str, band: Band) -> Doc:
-    """Apply the verdict rule to the A/A arm. The control holds when every track ties.
+def aa_control(
+    costs: dict[Key, TrackCost], harness: str, pair: tuple[str, str], band: Band, tracks: list[str]
+) -> Doc:
+    """Apply the verdict rule to the A/A arm on the registered tracks.
+
+    `pair` is the (aa, base) arm names. With no registered track the control
+    does not hold.
 
     Returns:
-        A document with `holds`, the `outside` tracks, and the `readings`.
+        A document with `holds`, `outside` (tracks that read wins or loses),
+        `missing` (registered tracks with no reading), `no_reading` (tracks),
+        and `readings` (per registered track that has one).
     """
-    readings = read_tracks(costs, harness, aa, base, band)
-    outside = sorted(track for track, reading in readings.items() if reading.verdict != TIES)
-    return {"holds": bool(readings) and not outside, "outside": outside, "readings": readings}
+    shared = read_tracks(costs, harness, pair[0], pair[1], band)
+    registered = sorted(set(tracks))
+    readings = {track: shared[track] for track in registered if track in shared}
+    outside = [t for t, r in readings.items() if r.verdict in {WINS, LOSES}]
+    missing = [t for t in registered if t not in readings]
+    unread = [t for t, r in readings.items() if r.verdict == NO_READING]
+    holds = bool(registered) and not outside and not missing
+    return {
+        "holds": holds,
+        "outside": outside,
+        "missing": missing,
+        "no_reading": unread,
+        "readings": readings,
+    }
+
+
+def _draw_reading(rng: Draws, pool: list[Pair], size: int, band: Band) -> Reading:
+    """Draw two groups from `pool`, total each with `_cost`, and `read_pair` them.
+
+    Returns:
+        The reading of the first group against the second.
+    """
+    costs = []
+    for _ in range(2):
+        group = rng.choices(pool, k=size)
+        costs.append(_cost([{"tokens": t, "accepted": a, "void": v} for t, a, v in group]))
+    return read_pair(costs[0], costs[1], band)
 
 
 def aa_spread(runs: list[Doc], size: int, draws: int, seed: int) -> dict[str, Doc]:
     """Resample same-arm runs to show how far an A/A ratio moves by chance.
 
     `runs` are scored runs of one arm on one harness. For each track, draw two
-    groups of `size` runs with replacement, `draws` times, and take the ratio
-    of their costs per accepted outcome. Return per track the sorted ratios
-    and the count of draws with no quotient (a group with zero accepted). The
+    groups of `size` runs with replacement, `draws` times, and read one group
+    against the other with `read_pair`. Return per track the sorted ratios and
+    the count of draws with no quotient (the reading holds no ratio). The
     registered band comes from these ratios before any scored run.
 
     Returns:
         Per track, a document with `pool`, `accepted`, `ratios`, and `no_quotient`.
     """
     rng = Draws(seed)
-    by_track = _pools(runs)
     spread: dict[str, Doc] = {}
-    for track, pool in sorted(by_track.items()):
-        ratios: list[float] = []
-        no_quotient = 0
-        for _ in range(draws):
-            left = rng.choices(pool, k=size)
-            right = rng.choices(pool, k=size)
-            won = (sum(1 for _, ok in left if ok), sum(1 for _, ok in right if ok))
-            if 0 in won:
-                no_quotient += 1
-                continue
-            ratios.append((sum(t for t, _ in left) / won[0]) / (sum(t for t, _ in right) / won[1]))
+    for track, pool in _pools(runs).items():
+        readings = [_draw_reading(rng, pool, size, _SPREAD_BAND) for _ in range(draws)]
+        ratios = [r.ratio for r in readings if r.ratio is not None]
         spread[track] = {
             "pool": len(pool),
-            "accepted": sum(1 for _, ok in pool if ok),
+            "accepted": sum(1 for _, ok, void in pool if ok and not void),
             "ratios": sorted(ratios),
-            "no_quotient": no_quotient,
+            "no_quotient": len(readings) - len(ratios),
         }
     return spread
 
 
 def aa_hold(runs: list[Doc], size: int, draws: int, seed: int, band: Band) -> Doc:
-    """Simulate the A/A control on the runs of one arm on one harness.
+    """Simulate the A/A control on the scored runs of one arm on one harness.
 
-    Each draw splits nothing: for every track it resamples two groups of
-    `size` runs with replacement and reads one against the other with the
-    verdict rule, as `aa_control` does. The share `all_tie / draws` estimates
-    how often a true A/A passes under `band`.
+    For every track each draw resamples two groups of `size` runs with
+    replacement and reads one against the other with `read_pair`, as
+    `aa_control` does. The share `all_tie / draws` estimates how often a true
+    A/A passes under `band`. A draw is inside when every reading is `ties` or
+    `no reading`.
 
     Returns:
         A document with the verdict counts per track, `all_tie` (the count of
-        draws in which every track tied), and `draws`.
+        draws that are inside on every track), and `draws`.
     """
     rng = Draws(seed)
-    by_track = _pools(runs)
-    tracks = {track: {WINS: 0, TIES: 0, LOSES: 0} for track in sorted(by_track)}
+    pools = _pools(runs)
+    tracks = {track: dict(_NO_COUNTS) for track in pools}
     all_tie = 0
     for _ in range(draws):
-        every = bool(tracks)
+        verdicts = []
         for track, counts in tracks.items():
-            costs = []
-            for _group in range(2):
-                group = rng.choices(by_track[track], k=size)
-                won = sum(1 for _, ok in group if ok)
-                costs.append(sum(t for t, _ in group) / won if won else None)
-            verdict, _ratio = _one_verdict(costs[0], costs[1], band)
+            verdict = _draw_reading(rng, pools[track], size, band).verdict
             counts[verdict] += 1
-            every = every and verdict == TIES
-        all_tie += every
+            verdicts.append(verdict)
+        all_tie += aa_passes(verdicts)
     return {"tracks": tracks, "all_tie": all_tie, "draws": draws}
 
 
@@ -388,24 +497,3 @@ def quantile(ordered: list[float], q: float) -> float | None:
     if not ordered:
         return None
     return ordered[min(len(ordered) - 1, max(0, round(q * (len(ordered) - 1))))]
-
-
-def pair_tasks(runs: list[Doc], harness: str, arms: list[str]) -> list[Doc]:
-    """Pair the scored runs of each arm per (fixture, track, rep).
-
-    A slot that an arm did not run holds None for that arm, so a missing run
-    shows in the table and never drops a row.
-
-    Returns:
-        One row per slot with each arm's scored run.
-    """
-    table: dict[tuple[str, str, int], Doc] = {}
-    for run in scored_runs(runs):
-        if run["harness"] != harness or run["arm"] not in arms:
-            continue
-        slot = (run["track"], run["fixture"], int(run["rep"]))
-        row = table.setdefault(
-            slot, {"track": slot[0], "fixture": slot[1], "rep": slot[2], **dict.fromkeys(arms)}
-        )
-        row[run["arm"]] = run
-    return [table[slot] for slot in sorted(table)]

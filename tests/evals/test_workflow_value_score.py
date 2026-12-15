@@ -15,6 +15,7 @@ from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 BAND = ws.Band(0.8, 1.25)
+TRACKS = ["t1", "t2"]
 
 
 # ---------------------------------------------------------------- score_run
@@ -162,33 +163,6 @@ def test_track_costs_drops_replaced_void_attempt_from_totals():
     verify_equal(ws.track_costs(rows)["claude", "base", "t1"].tokens_low, 5)
 
 
-# ------------------------------------------------------------------- pooled
-
-
-def test_pooled_sums_tracks_of_one_arm_and_harness():
-    rows = [
-        row(track="t1", tokens=100, cost_usd=0.1, rework_items=1),
-        row(track="t2", tokens=250, cost_usd=0.2, accepted=False, rework_items=2),
-        row(track="t1", arm="toolkit", tokens=1),
-        row(track="t1", harness="codex", tokens=2),
-    ]
-    pool = ws.pooled(ws.track_costs(rows), "claude", "base")
-    verify_equal((pool.runs, pool.accepted, pool.tokens_low, pool.tokens_high), (2, 1, 350, 350))
-    verify_equal(pool.dollars, pytest.approx(0.3))
-    verify_equal(pool.rework_items, 3)
-    verify_equal(pool.seconds, pytest.approx(2.0))
-
-
-def test_pooled_none_when_arm_absent():
-    verify(ws.pooled(ws.track_costs([row()]), "claude", "lean") is None)
-    verify(ws.pooled({}, "claude", "base") is None)
-
-
-def test_pooled_dollars_none_when_any_track_lacks_dollars():
-    rows = [row(track="t1", cost_usd=0.1), row(track="t2", cost_usd=None)]
-    verify(ws.pooled(ws.track_costs(rows), "claude", "base").dollars is None)
-
-
 # ------------------------------------------------------------------ Band
 
 
@@ -249,12 +223,12 @@ def test_read_pair_base_zero_accepted_wins():
     verify_equal(reading.note, "no quotient: accepted 3 against base 0")
 
 
-def test_read_pair_both_zero_accepted_ties_with_note():
+def test_read_pair_both_zero_accepted_is_no_reading_with_note():
     reading = ws.read_pair(tc(0, 10), tc(0, 20), BAND)
-    verify_equal(reading.verdict, "ties")
+    verify_equal(reading.verdict, ws.NO_READING)
     verify(reading.ratio is None)
     verify_equal(reading.flagged, expected=False)
-    verify("no quotient" in reading.note)
+    verify("accepted 0 against base 0" in reading.note)
 
 
 def test_read_pair_missing_usage_disagreement_takes_less_favorable():
@@ -311,7 +285,7 @@ def test_aa_control_holds_when_every_track_ties():
         ("claude", "base", "t2"): tc(2, 2000),
         ("claude", "aa", "t2"): tc(2, 1900),
     }
-    result = ws.aa_control(costs, "claude", "aa", "base", BAND)
+    result = ws.aa_control(costs, "claude", ("aa", "base"), BAND, TRACKS)
     verify_equal(result["holds"], expected=True)
     verify_equal(result["outside"], [])
     verify_equal(sorted(result["readings"]), ["t1", "t2"])
@@ -324,61 +298,15 @@ def test_aa_control_names_the_track_outside_the_band():
         ("claude", "base", "t2"): tc(1, 1000),
         ("claude", "aa", "t2"): tc(1, 1300),  # ratio 1.3 loses
     }
-    result = ws.aa_control(costs, "claude", "aa", "base", BAND)
+    result = ws.aa_control(costs, "claude", ("aa", "base"), BAND, TRACKS)
     verify_equal(result["holds"], expected=False)
     verify_equal(result["outside"], ["t2"])
 
 
 def test_aa_control_no_shared_track_does_not_hold():
     costs = {("claude", "base", "t1"): tc(1, 1000), ("claude", "aa", "t2"): tc(1, 1000)}
-    result = ws.aa_control(costs, "claude", "aa", "base", BAND)
+    result = ws.aa_control(costs, "claude", ("aa", "base"), BAND, TRACKS)
     verify_equal(result["holds"], expected=False)
     verify_equal(result["outside"], [])
+    verify_equal(result["missing"], TRACKS)
     verify_equal(result["readings"], {})
-
-
-# --------------------------------------------------------------- pair_tasks
-
-
-def test_pair_tasks_missing_arm_shows_none_and_row_stays():
-    rows = [row(arm="base"), row(arm="toolkit", fixture="f2")]
-    table = ws.pair_tasks(rows, "claude", ["base", "toolkit"])
-    verify_equal(
-        [(r["fixture"], r["base"] is None, r["toolkit"] is None) for r in table],
-        [
-            ("f1", False, True),
-            ("f2", True, False),
-        ],
-    )
-
-
-def test_pair_tasks_sorts_by_track_fixture_rep():
-    rows = [
-        row(track="b", fixture="a", rep=1),
-        row(track="a", fixture="z", rep=1),
-        row(track="a", fixture="b", rep=2),
-        row(track="a", fixture="b", rep=1),
-    ]
-    table = ws.pair_tasks(rows, "claude", ["base"])
-    verify_equal(
-        [(r["track"], r["fixture"], r["rep"]) for r in table],
-        [
-            ("a", "b", 1),
-            ("a", "b", 2),
-            ("a", "z", 1),
-            ("b", "a", 1),
-        ],
-    )
-
-
-def test_pair_tasks_ignores_other_harness_and_unlisted_arms():
-    rows = [row(harness="codex", tokens=1), row(arm="aa", tokens=2), row(tokens=3)]
-    table = ws.pair_tasks(rows, "claude", ["base"])
-    verify_equal(len(table), 1)
-    verify_equal(table[0]["base"]["tokens"], 3)
-
-
-def test_pair_tasks_uses_scored_attempt_and_handles_empty():
-    rows = [row(attempt=1, void=True, tokens=1), row(attempt=2, tokens=2)]
-    verify_equal(ws.pair_tasks(rows, "claude", ["base"])[0]["base"]["tokens"], 2)
-    verify_equal(ws.pair_tasks([], "claude", ["base"]), [])

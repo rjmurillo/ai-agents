@@ -20,6 +20,11 @@ EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
 SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
 TASKS: Doc = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
 BAND = wv_score.Band(0.8, 1.25)
+EXTRA = wv_splits.GateExtra({}, {})
+NO_EVIDENCE = (
+    " The `judgment` tracks by harness: none."
+    " Under the second rater's tags the `judgment` reading is none."
+)
 MINI: Doc = {
     "task_tags": {
         "review/a": {"tag": "judgment", "reason": "r"},
@@ -156,11 +161,13 @@ def test_release_gate_is_met_by_a_judgment_win() -> None:
         "claude": {"judgment": _reading(wv_score.WINS), "procedure": _reading(wv_score.TIES)},
         "codex": {"judgment": _reading(wv_score.TIES), "procedure": _reading(wv_score.WINS)},
     }
-    line = wv_splits.release_gate(readings, "toolkit", control_holds=True)
+    line = wv_splits.release_gate(
+        readings, "toolkit", control_holds=True, complete=True, extra=EXTRA
+    )
     verify_equal(
         line,
         "Release gate: met. The toolkit arm wins on `judgment` tasks on claude. "
-        "A `judgment` win is the release-grade evidence.",
+        "A `judgment` win is the release-grade evidence." + NO_EVIDENCE,
     )
 
 
@@ -169,7 +176,9 @@ def test_release_gate_names_a_judgment_loss_on_the_other_harness() -> None:
         "claude": {"judgment": _reading(wv_score.WINS)},
         "codex": {"judgment": _reading(wv_score.LOSES)},
     }
-    line = wv_splits.release_gate(readings, "toolkit", control_holds=True)
+    line = wv_splits.release_gate(
+        readings, "toolkit", control_holds=True, complete=True, extra=EXTRA
+    )
     verify(line.startswith("Release gate: met."), line)
     verify(
         "wins on `judgment` tasks on claude. It loses on `judgment` tasks on codex." in line, line
@@ -178,7 +187,9 @@ def test_release_gate_names_a_judgment_loss_on_the_other_harness() -> None:
 
 def test_release_gate_has_no_reading_when_the_control_fails() -> None:
     readings = {"claude": {"judgment": _reading(wv_score.WINS)}}
-    line = wv_splits.release_gate(readings, "toolkit", control_holds=False)
+    line = wv_splits.release_gate(
+        readings, "toolkit", control_holds=False, complete=True, extra=EXTRA
+    )
     verify_equal(
         line,
         "Release gate: no reading. The registered A/A control does not hold on every "
@@ -191,7 +202,9 @@ def test_release_gate_names_procedure_only_wins_as_weak() -> None:
         "claude": {"judgment": _reading(wv_score.TIES), "procedure": _reading(wv_score.WINS)},
         "codex": {"judgment": _reading(wv_score.LOSES), "procedure": _reading(wv_score.WINS)},
     }
-    line = wv_splits.release_gate(readings, "toolkit", control_holds=True)
+    line = wv_splits.release_gate(
+        readings, "toolkit", control_holds=True, complete=True, extra=EXTRA
+    )
     verify(line.startswith("Release gate: not met. The only wins"), line)
     verify("(claude, codex). It loses on `judgment` tasks on codex." in line, line)
     verify("weak evidence" in line, line)
@@ -201,10 +214,13 @@ def test_release_gate_with_no_win_and_with_no_reading() -> None:
     none = {"claude": {"judgment": _reading(wv_score.TIES), "procedure": _reading(wv_score.LOSES)}}
     cases: list[dict[str, dict[str, wv_score.Reading]]] = [none, {}, {"codex": {}}]
     for readings in cases:
-        line = wv_splits.release_gate(readings, "lean", control_holds=True)
+        line = wv_splits.release_gate(
+            readings, "lean", control_holds=True, complete=True, extra=EXTRA
+        )
         verify_equal(
             line,
-            "Release gate: not met. The lean arm wins on neither `judgment` nor `procedure` tasks.",
+            "Release gate: not met. The lean arm wins on neither `judgment` nor `procedure` tasks."
+            + NO_EVIDENCE,
         )
 
 
@@ -243,17 +259,18 @@ def _broken(change: str) -> Doc:
 
 
 @pytest.mark.parametrize(
-    ("change", "text"),
+    ("change", "text", "count"),
     [
-        ("missing task", "task tags differ from the scored tasks: ['review-pr/csvmerge']"),
-        ("bad tag", "review-pr/csvmerge: tag must be one of"),
-        ("no reason", "review-pr/csvmerge: the tag has no reason"),
-        ("no resolution", "review-pr/csvmerge: the two ratings differ and no resolution"),
-        ("missing item", "babysit-pr: mapping differs from the items: ['root_cause']"),
-        ("bad type", "babysit-pr/root_cause: type must be one of"),
+        ("missing task", "task tags differ from the scored tasks: ['review-pr/csvmerge']", 2),
+        ("bad tag", "review-pr/csvmerge: tag must be one of", 2),
+        ("no reason", "review-pr/csvmerge: the tag has no reason", 1),
+        ("no resolution", "review-pr/csvmerge: the two ratings differ and no resolution", 2),
+        ("missing item", "babysit-pr: mapping differs from the items: ['root_cause']", 1),
+        ("bad type", "babysit-pr/root_cause: type must be one of", 1),
     ],
 )
-def test_validate_reports_each_problem(change: str, text: str) -> None:
+def test_validate_reports_each_problem(change: str, text: str, count: int) -> None:
+    # The first three changes also break the agreement count or the tag source.
     problems = wv_splits.validate(_broken(change), TASKS)
-    verify_equal(len(problems), 1)
-    verify(problems[0].startswith(text), problems[0])
+    verify_equal(len(problems), count)
+    verify(any(problem.startswith(text) for problem in problems), "\n".join(problems))

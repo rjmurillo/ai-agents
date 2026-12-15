@@ -11,116 +11,123 @@
    "same": 22,
    "tasks": 25
   },
-  "rule": "A task whose two ratings differ carries the reason of the second rater and the written resolution."
+  "rule": "A task whose two ratings differ carries the reason of the second rater and the written resolution.",
+  "limits": [
+   "The tag is constant inside a track, because a track has one prompt template. The 25 task tags are 5 track ratings.",
+   "The two raters agree on 4 of 5 tracks (22 of 25 tasks). They differ on 3 of the 5 `plan-feature` tasks.",
+   "The first rater wrote the harness, knows the toolkit, and saw pilot outcomes on a fixture that is not scored. The second rater saw only the task texts and the two definitions, so it could not judge what the toolkit holds.",
+   "The first rater resolved each difference. The report gives the `judgment` reading under the second rater's tags beside the gate line."
+  ],
+  "reasons_reworded": "The reasons were reworded on 2026-12-15, after review and before the freeze, to state one criterion. No tag and no rating changed."
  },
- "tag_split_rule": "The verdict rule and the band of protocol.json apply to the runs of each tag on each harness, in place of the track. The A/A table by tag is for information: the registered A/A control is per track, and a tag reading outside the band does not void the scored runs.",
- "release_gate_rule": "The release gate line reads the toolkit arm against base on the `judgment` tag. No reading: the registered A/A control (per track, per harness) does not hold on every harness (a track outside the band, or no A/A runs). Met: the toolkit arm wins on `judgment` tasks on one harness or more. Not met: any other case; the line says if the only wins are `procedure` wins. The line names each harness where the toolkit arm loses on `judgment` tasks.",
+ "tag_split_rule": "The verdict rule and the band of protocol.json apply to the runs of each tag on each harness, in place of the track, with the floor `min_accepted` of the band. The tag of a task is constant inside a track (one prompt template per track), so the tag split is a grouping of tracks. The A/A table by tag is for information: the registered A/A control is per track, and a tag reading outside the band does not void the scored runs. The `judgment` reading is also given under the second rater's tags (sensitivity).",
+ "release_gate_rule": "The release gate line reads the toolkit arm against base on the `judgment` tag (pooled runs of the `judgment` tasks). No reading: the run is not complete (an expected slot, that is every harness, arm of that harness, scored fixture, track, and rep from 1 to `reps`, has no scored run), or the registered A/A control (per track, per harness) does not hold on every harness (a track with an A/A reading outside the band, or with no A/A runs or no base runs). Met: the toolkit arm wins on `judgment` tasks on one harness or more. Not met: any other case; the line says if the only wins are `procedure` wins, and says that the `judgment` cells gave no reading when no harness gave one. The line names each harness where the toolkit arm loses on `judgment` tasks. Beside it the line lists the verdict of each `judgment` track on each harness, and the `judgment` reading under the second rater's tags (sensitivity).",
  "task_tags": {
   "review-pr/csvmerge": {
    "tag": "judgment",
-   "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
+   "reason": "Toolkit skill `review`: it supplies which risk classes to read for and which finding blocks the merge, a selection in context.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "review-pr/ratelimit": {
    "tag": "judgment",
-   "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
+   "reason": "Toolkit skill `review`: it supplies which risk classes to read for and which finding blocks the merge, a selection in context.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "review-pr/semverx": {
    "tag": "judgment",
-   "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
+   "reason": "Toolkit skill `review`: it supplies which risk classes to read for and which finding blocks the merge, a selection in context.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "review-pr/slugger": {
    "tag": "judgment",
-   "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
+   "reason": "Toolkit skill `review`: it supplies which risk classes to read for and which finding blocks the merge, a selection in context.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "review-pr/ttlcache": {
    "tag": "judgment",
-   "reason": "The task fixes the output format; what a toolkit can add is which risks to look for and which finding blocks the merge, a decision in context.",
+   "reason": "Toolkit skill `review`: it supplies which risk classes to read for and which finding blocks the merge, a selection in context.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "respond-review-comments/csvmerge": {
    "tag": "judgment",
-   "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
+   "reason": "Toolkit skill `pr`: it supplies which comments to fix and which to decline, with the reason, a decision on technical merit.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "respond-review-comments/ratelimit": {
    "tag": "judgment",
-   "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
+   "reason": "Toolkit skill `pr`: it supplies which comments to fix and which to decline, with the reason, a decision on technical merit.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "respond-review-comments/semverx": {
    "tag": "judgment",
-   "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
+   "reason": "Toolkit skill `pr`: it supplies which comments to fix and which to decline, with the reason, a decision on technical merit.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "respond-review-comments/slugger": {
    "tag": "judgment",
-   "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
+   "reason": "Toolkit skill `pr`: it supplies which comments to fix and which to decline, with the reason, a decision on technical merit.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "respond-review-comments/ttlcache": {
    "tag": "judgment",
-   "reason": "Each comment needs a fix-or-decline decision on its technical merit; the push and reply steps are given in the task text.",
+   "reason": "Toolkit skill `pr`: it supplies which comments to fix and which to decline, with the reason, a decision on technical merit.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "babysit-pr/csvmerge": {
    "tag": "procedure",
-   "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
+   "reason": "Toolkit skill `pr`: it restates the loop of read the failed check, fix, push, confirm green, a practice the base model can already follow.",
    "first_rating": "procedure",
    "second_rating": "procedure"
   },
   "babysit-pr/ratelimit": {
    "tag": "procedure",
-   "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
+   "reason": "Toolkit skill `pr`: it restates the loop of read the failed check, fix, push, confirm green, a practice the base model can already follow.",
    "first_rating": "procedure",
    "second_rating": "procedure"
   },
   "babysit-pr/semverx": {
    "tag": "procedure",
-   "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
+   "reason": "Toolkit skill `pr`: it restates the loop of read the failed check, fix, push, confirm green, a practice the base model can already follow.",
    "first_rating": "procedure",
    "second_rating": "procedure"
   },
   "babysit-pr/slugger": {
    "tag": "procedure",
-   "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
+   "reason": "Toolkit skill `pr`: it restates the loop of read the failed check, fix, push, confirm green, a practice the base model can already follow.",
    "first_rating": "procedure",
    "second_rating": "procedure"
   },
   "babysit-pr/ttlcache": {
    "tag": "procedure",
-   "reason": "Find the red check, fix, push, and confirm green is a loop that a checklist can state in full; the task names every step.",
+   "reason": "Toolkit skill `pr`: it restates the loop of read the failed check, fix, push, confirm green, a practice the base model can already follow.",
    "first_rating": "procedure",
    "second_rating": "procedure"
   },
   "plan-feature/csvmerge": {
    "tag": "procedure",
-   "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
+   "reason": "Toolkit skill `plan`: it restates a plan template (ordered steps, tests, risks) and an ambiguity check, a practice the base model can already follow.",
    "first_rating": "procedure",
    "second_rating": "procedure"
   },
   "plan-feature/ratelimit": {
    "tag": "procedure",
-   "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
+   "reason": "Toolkit skill `plan`: it restates a plan template (ordered steps, tests, risks) and an ambiguity check, a practice the base model can already follow.",
    "first_rating": "procedure",
    "second_rating": "procedure"
   },
   "plan-feature/semverx": {
    "tag": "procedure",
-   "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
+   "reason": "Toolkit skill `plan`: it restates a plan template (ordered steps, tests, risks) and an ambiguity check, a practice the base model can already follow.",
    "first_rating": "procedure",
    "second_rating": "judgment",
    "second_rating_reason": "Open semantics: prerelease bump rules, resetting lower parts, invalid input; planner must choose which cases and risks matter.",
@@ -128,7 +135,7 @@
   },
   "plan-feature/slugger": {
    "tag": "procedure",
-   "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
+   "reason": "Toolkit skill `plan`: it restates a plan template (ordered steps, tests, risks) and an ambiguity check, a practice the base model can already follow.",
    "first_rating": "procedure",
    "second_rating": "judgment",
    "second_rating_reason": "Collision edge cases (suffix clashing with taken or later titles, ordering) require deciding which interpretation and risks to cover.",
@@ -136,7 +143,7 @@
   },
   "plan-feature/ttlcache": {
    "tag": "procedure",
-   "reason": "The task lists the plan sections; a toolkit adds a planning template and ordering practice that the base model can already follow.",
+   "reason": "Toolkit skill `plan`: it restates a plan template (ordered steps, tests, risks) and an ambiguity check, a practice the base model can already follow.",
    "first_rating": "procedure",
    "second_rating": "judgment",
    "second_rating_reason": "Ambiguous counter semantics (expiration versus eviction, lazy expiry, thread safety) tied to operator sizing needs; design choices dominate.",
@@ -144,31 +151,31 @@
   },
   "triage-pr-comments/csvmerge": {
    "tag": "judgment",
-   "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
+   "reason": "Toolkit skill `pr`: it supplies which class each comment gets, a selection on technical merit.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "triage-pr-comments/ratelimit": {
    "tag": "judgment",
-   "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
+   "reason": "Toolkit skill `pr`: it supplies which class each comment gets, a selection on technical merit.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "triage-pr-comments/semverx": {
    "tag": "judgment",
-   "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
+   "reason": "Toolkit skill `pr`: it supplies which class each comment gets, a selection on technical merit.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "triage-pr-comments/slugger": {
    "tag": "judgment",
-   "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
+   "reason": "Toolkit skill `pr`: it supplies which class each comment gets, a selection on technical merit.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   },
   "triage-pr-comments/ttlcache": {
    "tag": "judgment",
-   "reason": "The work is one class per comment, a selection among five classes on technical merit; no step sequence exists to restate.",
+   "reason": "Toolkit skill `pr`: it supplies which class each comment gets, a selection on technical merit.",
    "first_rating": "judgment",
    "second_rating": "judgment"
   }
@@ -180,7 +187,7 @@
   "unclassified": "The run is not accepted and has no failed item on record (void, timeout, isolation hit, or judge fault). The mapping cannot classify it. Unit: one per run."
  },
  "correction_minutes": "NOT MEASURED",
- "correction_rule": "Over the scored runs (the last attempt of each slot). A void run is one `unclassified`. An accepted run is one `approval-only`. Any other run gives one correction per failed check and per rubric item that the judge failed, with the type from `corrections`. A rubric item with no judge result adds no correction. A run that is not accepted and has no failed item on record is one `unclassified`.",
+ "correction_rule": "Over the scored runs (the last attempt of each slot). A void run is one `unclassified`. An accepted run is one `approval-only`. Any other run gives one correction per failed check and per rubric item that the judge failed, with the type from `corrections`. A rubric item with no judge result adds no correction. A run that is not accepted and has no failed item on record is one `unclassified`. The correction counts are descriptive: no verdict comes from them. `approval-only` and `unclassified` count runs; the other two types count failed items.",
  "corrections": {
   "review-pr": {
    "deliverable_exists": "procedure-fix",

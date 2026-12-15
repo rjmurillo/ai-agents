@@ -49,7 +49,7 @@ def test_aa_spread_mixed_pool_counts_every_draw_once():
     verify(0 < cell["no_quotient"] < MIXED_DRAWS)
 
 
-def test_aa_spread_skips_runs_without_usage_and_splits_tracks():
+def test_aa_spread_keeps_runs_without_usage_and_splits_tracks():
     runs = [
         row(track="a", tokens=None, accepted=True),
         row(track="a", rep=2, tokens=50, accepted=True),
@@ -57,7 +57,7 @@ def test_aa_spread_skips_runs_without_usage_and_splits_tracks():
     ]
     spread = ws.aa_spread(runs, size=2, draws=5, seed=3)
     verify_equal(sorted(spread), ["a", "b"])
-    verify_equal(spread["a"]["pool"], 1)
+    verify_equal(spread["a"]["pool"], 2)
     verify_equal(spread["b"]["pool"], 1)
 
 
@@ -95,29 +95,30 @@ def test_aa_hold_identical_runs_always_tie():
     verify_equal(
         held["tracks"],
         {
-            "a": {"wins": 0, "ties": 40, "loses": 0},
-            "b": {"wins": 0, "ties": 40, "loses": 0},
+            "a": {"wins": 0, "ties": 40, "no reading": 0, "loses": 0},
+            "b": {"wins": 0, "ties": 40, "no reading": 0, "loses": 0},
         },
     )
 
 
-def test_aa_hold_zero_accepted_on_both_sides_is_a_tie():
+def test_aa_hold_zero_accepted_on_both_sides_is_no_reading_and_inside():
     runs = [row(rep=i, tokens=200, accepted=False) for i in (1, 2)]
     held = ws.aa_hold(runs, size=2, draws=25, seed=1, band=BAND)
     verify_equal(held["all_tie"], 25)
+    verify_equal(held["tracks"]["t1"]["no reading"], 25)
 
 
 def test_aa_hold_counts_a_one_sided_zero_as_a_failed_control():
     # Groups of one run from a pool with one accepted and one rejected run:
-    # a draw ties only when both groups hold the same run.
+    # (A, A) ties, (B, B) has no reading, (A, B) wins, (B, A) loses: one quarter each.
     runs = [row(tokens=100, accepted=True), row(rep=2, tokens=100, accepted=False)]
     held = ws.aa_hold(runs, size=1, draws=600, seed=3, band=BAND)
     counts = held["tracks"]["t1"]
     verify(counts["wins"] > 0)
     verify(counts["loses"] > 0)
-    verify_equal(counts["wins"] + counts["ties"] + counts["loses"], 600)
-    verify_equal(held["all_tie"], counts["ties"])
-    verify(TIE_FLOOR < counts["ties"] < TIE_CEILING)  # the expected share is one half
+    verify_equal(sum(counts.values()), 600)
+    verify_equal(held["all_tie"], counts["ties"] + counts["no reading"])
+    verify(TIE_FLOOR < held["all_tie"] < TIE_CEILING)  # the expected share is one half
 
 
 def test_aa_hold_one_noisy_track_lowers_the_all_tie_count_only():

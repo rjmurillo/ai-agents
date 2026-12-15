@@ -170,12 +170,13 @@ def aa_table(
     Returns:
         The Markdown table, and whether every track stays inside the band.
     """
-    control = wv_score.aa_control(costs, harness, aa, base, band)
+    registered = sorted({key[2] for key in costs if key[:2] == (harness, aa)})
+    control = wv_score.aa_control(costs, harness, (aa, base), band, registered)
     body = []
     for track, reading in sorted(control["readings"].items()):
         a, b = costs[harness, aa, track], costs[harness, base, track]
         ratio = f"{reading.ratio:.3f}" if reading.ratio is not None else "no quotient"
-        inside = "inside" if reading.verdict == wv_score.TIES else "OUTSIDE"
+        inside = "inside" if wv_score.aa_passes([reading.verdict]) else "OUTSIDE"
         body.append([track, cpao_cell(b), cpao_cell(a), ratio, inside])
     return table(
         ["Track", "base", "A/A", "A/A over base", f"Band ({band.lo}, {band.hi})"], body
@@ -203,8 +204,17 @@ def split_sections(rows: list[Doc], cfg: Doc, splits: Doc) -> list[str]:
             parts += [f"### {arm} against base, by task tag", "", text, ""]
     readings = {h: wv_score.read_tracks(costs, h, "toolkit", "base", band) for h in harnesses}
     tracks = wv_score.track_costs(rows)
-    holds = all(wv_score.aa_control(tracks, h, "aa", "base", band)["holds"] for h in harnesses)
-    parts += [wv_splits.release_gate(readings, "toolkit", control_holds=holds), ""]
+    holds = all(
+        wv_score.aa_control(
+            tracks, h, ("aa", "base"), band, sorted({k[2] for k in tracks if k[:2] == (h, "aa")})
+        )["holds"]
+        for h in harnesses
+    )
+    extra = wv_splits.GateExtra({}, {})
+    gate = wv_splits.release_gate(
+        readings, "toolkit", control_holds=holds, complete=True, extra=extra
+    )
+    parts += [gate, ""]
     for harness, arms in sorted(harnesses.items()):
         aa_text, inside = aa_table(costs, harness, "aa", "base", band)
         state = "inside the band on every tag" if inside else "OUTSIDE the band"
