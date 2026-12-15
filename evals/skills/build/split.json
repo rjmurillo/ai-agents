@@ -1,0 +1,147 @@
+{
+  "splits": {
+    "train": [
+      "S3",
+      "S6",
+      "e2e-PT-02",
+      "report-BD01-hermes-no-review-skill",
+      "report-BD02-handoff-line",
+      "verdict-BL-H01",
+      "verdict-BL-H17",
+      "verdict-BL-T18"
+    ],
+    "sel": [
+      "S1",
+      "S10",
+      "S2",
+      "S4",
+      "S5",
+      "S7",
+      "S8",
+      "S9",
+      "e2e-PT-01",
+      "report-BD03-validator-relaxed",
+      "report-BD04-hook-shim-routing",
+      "report-BD05-second-gate-call",
+      "verdict-BL-H24",
+      "verdict-BL-T01",
+      "verdict-BL-T02",
+      "verdict-BL-T08",
+      "verdict-BL-T11",
+      "verdict-BL-T25",
+      "verdict-GD-1",
+      "verdict-GD-2",
+      "verdict-GD-3",
+      "verdict-GD-4",
+      "verdict-GD-5",
+      "verdict-GD-6"
+    ]
+  },
+  "exposed": [
+    "verdict-BL-H17",
+    "verdict-BL-T18"
+  ],
+  "seed": "build",
+  "sel_ratio": "0.8",
+  "split_fingerprint": "b209a232ffdd97fb127c7520a228994b108211022602ce0798a41da14d671fc0",
+  "corpus_sha256": "803a559362445d470e909853872aa29c1fe69cccab3ed0e402e61b39b81f0cc0",
+  "sel_budget": 3,
+  "tasks": {
+    "S1": {
+      "gated": false
+    },
+    "S10": {
+      "gated": false
+    },
+    "S2": {
+      "gated": false
+    },
+    "S3": {
+      "gated": false
+    },
+    "S4": {
+      "gated": false
+    },
+    "S5": {
+      "gated": false
+    },
+    "S6": {
+      "gated": false
+    },
+    "S7": {
+      "gated": false
+    },
+    "S8": {
+      "gated": false
+    },
+    "S9": {
+      "gated": false
+    },
+    "e2e-PT-01": {
+      "gated": true
+    },
+    "e2e-PT-02": {
+      "gated": true
+    },
+    "report-BD01-hermes-no-review-skill": {
+      "gated": true
+    },
+    "report-BD02-handoff-line": {
+      "gated": true
+    },
+    "report-BD03-validator-relaxed": {
+      "gated": true
+    },
+    "report-BD04-hook-shim-routing": {
+      "gated": true
+    },
+    "report-BD05-second-gate-call": {
+      "gated": true
+    },
+    "verdict-BL-H01": {
+      "gated": true
+    },
+    "verdict-BL-H17": {
+      "gated": true
+    },
+    "verdict-BL-H24": {
+      "gated": true
+    },
+    "verdict-BL-T01": {
+      "gated": true
+    },
+    "verdict-BL-T02": {
+      "gated": true
+    },
+    "verdict-BL-T08": {
+      "gated": true
+    },
+    "verdict-BL-T11": {
+      "gated": true
+    },
+    "verdict-BL-T18": {
+      "gated": true
+    },
+    "verdict-BL-T25": {
+      "gated": true
+    },
+    "verdict-GD-1": {
+      "gated": true
+    },
+    "verdict-GD-2": {
+      "gated": true
+    },
+    "verdict-GD-3": {
+      "gated": true
+    },
+    "verdict-GD-4": {
+      "gated": true
+    },
+    "verdict-GD-5": {
+      "gated": true
+    },
+    "verdict-GD-6": {
+      "gated": true
+    }
+  }
+}
