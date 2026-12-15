@@ -100,18 +100,6 @@ def draft_exempt(ctx: Context, draft: bool) -> bool:
     return draft and (ctx.pr is None or ctx.pr_draft is True)
 
 
-def _signal_name(number: int) -> str:
-    """Name signal ``number``.
-
-    Returns:
-        The signal name, or ``unknown`` when this platform has none.
-    """
-    try:
-        return signal.Signals(number).name
-    except ValueError:
-        return "unknown"
-
-
 def check_reviewed(ctx: Context, draft: bool, require_axes: list[str]) -> Check | Halt:
     exempt = draft_exempt(ctx, draft)
     if require_axes and (exempt or ctx.mode == "contributor"):
@@ -155,13 +143,13 @@ def _no_verdict(done: common.Completed) -> Halt:
         Exit 3 when the validator gave no verdict: a signal, a timeout, or a failed start.
         Exit 2 for any other code.
     """
-    if done.returncode < 0:
-        # A negative code is the signal that killed the child, so it carries no verdict.
-        detail = f"validator killed by signal {-done.returncode} ({_signal_name(-done.returncode)})"
-        return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
     last = [line for line in done.stderr.splitlines() if line.strip()][-1:]
     detail = f"validator exit {done.returncode}" + (f": {last[0]}" if last else "")
-    if done.returncode in common.NO_RESULT_CODES:
+    if done.returncode < 0:
+        # A negative code is the signal that killed the child, so it carries no verdict.
+        name = {item.value: item.name for item in signal.Signals}.get(-done.returncode, "unknown")
+        detail = f"validator killed by signal {-done.returncode} ({name})"
+    if done.returncode < 0 or done.returncode in common.NO_RESULT_CODES:
         # A timeout or a child that could not start gave no verdict either.
         return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
     return Halt("validator-config", common.EXIT_CONFIG, detail)
