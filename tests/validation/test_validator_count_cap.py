@@ -32,7 +32,7 @@ it at the start:
   puts two unrelated changes in conflict on one number.
 
 The per-stage cost that the count stands for is recorded in
-``.project-toolkit/metrics/gate-latency-w8.md``.
+``.project-toolkit/metrics/gate-latency-w8-stages.md``.
 
 The numbers are literals on purpose. An expectation read back from the module
 under test moves with it and cannot fail
