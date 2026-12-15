@@ -12,7 +12,7 @@ Subject: one clause in decision 3 of the section `## Amendment 2026-12-15: the f
 so it has its own log, as `src/claude/skills/adr-review/references/debate-protocol.md` (section "Round Cap") requires.
 
 - Before (lines 382 to 383 on 2026-12-15): "(7 of 7 calls in 2 runs; one of those prompts named the skill in plain words)".
-- After: "(7 of 7 calls in 2 runs; one of those prompts held the skill id `project-toolkit:security-scan` with no leading slash)".
+- After (2026-12-15): "(7 of 7 calls in 2 runs; one of those prompts held the skill id `project-toolkit:security-scan` with no leading slash)".
 
 No term of a decision changed. The record has 499 lines on 2026-12-15, as before the edit.
 
@@ -35,9 +35,9 @@ Reduced panel: architect and critic. `AGENTS.md` says "full panel for executable
 
 Phase 1. Each seat read the rows `p1-lean-direct`, `p3-lean-named`, and `chain-test-lean` of `rows.jsonl`. Each seat found:
 
-- The prompt of `p1-lean-direct` reads "Use the Skill tool to load the project-toolkit:security-scan skill, then say DONE." Its 1 `Skill` call was refused.
-- The prompt of `p3-lean-named` holds `/project-toolkit:security-scan`. Its 1 `Skill` call was accepted.
-- The prompt of `chain-test-lean` is `/project-toolkit:test`. Its 6 `Skill` calls were refused. With the call of `p1-lean-direct`, that gives 7 of 7 calls refused in 2 runs.
+- The prompt of `p1-lean-direct` reads "Use the Skill tool to load the project-toolkit:security-scan skill, then say DONE." Its 1 `Skill` call was refused (run of 2026-12-15, lean copy of `e5aa2497f9`).
+- The prompt of `p3-lean-named` holds `/project-toolkit:security-scan`. Its 1 `Skill` call was accepted (run of 2026-12-15, lean copy of `e5aa2497f9`).
+- The prompt of `chain-test-lean` is `/project-toolkit:test`. Its 6 `Skill` calls were refused. With the call of `p1-lean-direct`, that gives 7 of 7 calls refused in 2 runs (both of 2026-12-15, lean copy of `e5aa2497f9`).
 - A prompt that holds the id with no leading slash does not hold the slash name. It is a case of the limit that decision 3 states, so the clause supports the decision and adds no term.
 
 No seat found a P0 or a P1.
