@@ -70,14 +70,25 @@ suite.
 
 W8 changes one thing in the hook: the `pre-pr-validation` job passes
 `--jobs 8`, so the pre-PR gates run in up to 8 worker processes. The loop
-still reads the results in table order, so the printed rows, the verdict of
-each gate, and the exit code are those of a run in one process. A hook-mode run of each kind gave the same 137 rows in the same order, with no verdict that differs, at `6cd7e635ad` on 2026-12-15.
-Both exited 0.
+still reads the results in table order, so the rows, the verdict of each gate,
+and the exit code are those of a run in one process.
 
-No validator was retired, cached, or moved to CI only. Two unscored probe
-pairs on 2026-12-15 gave 172.4 s and 170.6 s for arm A, and 57.3 s and 54.2 s
-for arm B. With arm B under the 120 s target, the three other levers were not
-built. Each one costs something that worker processes do not:
+The record of that is `gate-latency-w8/pre-pr-one-process-against-workers.json`.
+It holds one hook-mode run of each kind on one clean tree, with the state and
+the time of every gate in both runs:
+
+| Run at `82a50703be` (2026-12-15) | Exit | Wall clock (s) | 1-minute load at start | Gate rows |
+|---|---|---|---|---|
+| One process | 0 | 140.0 | 1.77 | 137 |
+| 8 workers | 0 | 27.9 | 2.34 | 137 |
+
+The two runs gave the same 137 rows in the same order at `82a50703be` on 2026-12-15, and no gate differs in state.
+This is the `pre-pr-validation` job alone, not the whole hook. The paired runs
+of the whole hook are the measure of the 120 s target.
+
+No validator was retired, cached, or moved to CI only. Worker processes cut
+this job by about 112 s with no check removed, so the three other levers were
+not built. Each one costs something that worker processes do not:
 
 | Option | Cost that kept it out |
 |---|---|
@@ -107,7 +118,7 @@ workers stop paying.
 | 12 | 24.1 | 24.2 | 7.77, 7.71 |
 | 16 | 22.5 | 22.6 | 8.28, 7.42 |
 
-One process took 140.3 s in the same mode at `6cd7e635ad` on 2026-12-15. From 8 to 16
+One process took 140.0 s in the same mode at `82a50703be` on 2026-12-15. From 8 to 16
 workers the run gains about 5 s and holds twice the processes on a host that
 other work shares, so the hook passes 8. `pre_pr_jobs.requested_jobs` holds
 the count to the CPUs of the host.
@@ -119,8 +130,13 @@ cap. It runs in the CI check `Run Python Tests`.
 
 | Count | How it is taken | Measured | Cap |
 |---|---|---|---|
-| Pre-PR gates | Rows of `pre_pr_sequence._SEQUENCE`, the `Total Validations` figure that `pre_pr.py` prints | 137 at `5c18e32cf5` (2026-12-15) | 137 |
-| lefthook jobs | Every named job in `lefthook.yml`, in every hook and at every group depth | 77 at `5c18e32cf5` (2026-12-15) | 77 |
+| Pre-PR gates | Rows of `pre_pr_sequence._SEQUENCE`, the `Total Validations` figure that `pre_pr.py` prints | 137 at `9855c58d7d` (2026-12-15) | 137 |
+| lefthook jobs | Every named job in `lefthook.yml`, in every hook and at every group depth | 77 at `9855c58d7d` (2026-12-15) | 77 |
+
+`9855c58d7d` is the commit of `main` that this branch started from, and the cap
+test names the same commit. A count at `82a50703be` on 2026-12-15 gave the same 137 and 77.
+The same test fails on a lefthook job that has no name, and on an entry of a
+`commands` or `scripts` map, because the count cannot see those.
 
 Each cap equals the measured count, so a new validator fails the test until
 one is removed or merged, or the cap is raised in the same change with its
