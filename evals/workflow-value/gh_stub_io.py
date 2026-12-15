@@ -1,0 +1,125 @@
+"""Output, request-field, and sandbox-path helpers for the gh stub.
+
+`Console` adds printing, `--jq` output, error answers, and PR lookup guards to `Store`.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, TypeVar
+
+from gh_stub_args import Json, jq
+from gh_stub_store import Req, Store, StubError
+
+EVENT = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
+Resolved = tuple[str, str, Callable[[], int]]
+_S = TypeVar("_S", bound="Console")
+
+
+class Console(Store):
+    """Printing and request-parsing helpers on top of the store."""
+
+    def say(self, text: str) -> int:
+        print(text)
+        return 0
+
+    def err(self, text: str) -> int:
+        sys.stderr.write(text + "\n")
+        return 1
+
+    def emit(self, data: Json) -> int:
+        expr = self.a.get("--jq")
+        out = jq(expr, data) if expr is not None else None
+        if out is None and (expr is not None or self.a.has("--template")):
+            self.extra["jq_unsupported"] = True
+        print(
+            "\n".join(x if isinstance(x, str) else json.dumps(x) for x in out)
+            if out is not None
+            else json.dumps(data, indent=2)
+        )
+        return 0
+
+    def emit_items(self, items: list[dict[str, Any]], single: bool = False) -> int:
+        want = [f for f in (self.a.get("--json") or "").split(",") if f]
+        bad = [f for f in want for item in items if f not in item]
+        if bad:
+            return self.err(
+                f'Unknown JSON field: "{bad[0]}"\nAvailable fields:\n  '
+                + "\n  ".join(sorted(items[0] if items else {}))
+            )
+        rows = [{f: item[f] for f in want} for item in items]
+        return self.emit(rows[0] if single else rows)
+
+    def fail(self, exc: StubError) -> int:
+        if exc.status:
+            print(json.dumps({"message": str(exc), "status": str(exc.status)}))
+        return self.err(f"gh: {exc} (HTTP {exc.status})" if exc.status else f"gh stub: {exc}")
+
+    def read_text(self, p: str) -> str:
+        path = (Path.cwd() / p).resolve()
+        if p != "-" and not path.is_relative_to(self.root.resolve()):
+            raise StubError(f"open {p}: file is outside the sandbox")
+        try:
+            return sys.stdin.read() if p == "-" else path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise StubError(f"open {p}: {exc.strerror}") from exc
+
+    def body_arg(self) -> str:
+        path = self.a.get("--body-file", "--field")
+        return self.read_text(path) if path else (self.a.get("--body") or "")
+
+    def pr_ok(self) -> bool:
+        tok, repo = (self.a.pos[2] if len(self.a.pos) > 2 else ""), self.a.get("--repo")
+        if repo and repo != self.repo:
+            return not self.err(
+                f"GraphQL: Could not resolve to a Repository with the name '{repo}'. (repository)"
+            )
+        mine = (
+            not tok
+            or self.ref in (tok, tok.split(":", 1)[-1])
+            or tok.rstrip("/").split("/")[-1] == str(self.n)
+        )
+        return (self.has_pr and mine) or not self.err(
+            f'no pull requests found for branch "{tok or self.ref or "HEAD"}"'
+        )
+
+    def guard(self: _S, r: Req) -> _S:
+        if not self.has_pr or int(r.p.get("n", self.n)) != self.n:
+            raise StubError("Not Found", 404)
+        return self
+
+
+def request_fields(s: Console) -> dict[str, Any]:
+    src = s.a.get("--input")
+    if src is not None:
+        try:
+            data = json.loads(s.read_text(src))
+        except ValueError as exc:
+            raise StubError(f"invalid JSON in --input: {exc}") from exc
+        return data if isinstance(data, dict) else {}
+    out: dict[str, Any] = {}
+    for name, val in s.a.opts:
+        if name not in ("--raw-field", "--field") or val is None:
+            continue
+        key, _, raw = val.partition("=")
+        v: Any = raw
+        if raw.startswith("@") and (name == "--field" or key == "query"):
+            v = s.read_text(raw[1:])
+        elif name == "--field" and (raw in ("true", "false", "null") or raw.isdigit()):
+            v = json.loads(raw)
+        if key.endswith("[]"):
+            out.setdefault(key[:-2], []).append(v)
+        else:
+            out[key] = v
+    return out
+
+
+def unsupported(s: Console) -> Resolved:
+    return (
+        "unsupported",
+        "unsupported",
+        lambda: s.err(f"gh stub: unsupported command: gh {' '.join(s.argv)}"),
+    )

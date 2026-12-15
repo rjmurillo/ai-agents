@@ -1,0 +1,68 @@
+"""Stand-in for the GitHub CLI `gh` inside a workflow-value eval sandbox.
+
+The stub serves one recorded pull request, computes check results from the
+sandbox's bare git remote, records every write in `state/store.json`, and logs
+every call to `state/log.jsonl`. It opens no network connection. Runs standalone
+under Python 3.10+ with its sibling `gh_stub_*.py` modules.
+The harness imports `read_log`, `read_store`, and `evaluate_ci`.
+"""
+
+from __future__ import annotations
+
+import sys
+from functools import partial
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gh_stub_api import api_resolve
+from gh_stub_data import Model
+from gh_stub_io import Resolved, unsupported
+from gh_stub_pr import COMMANDS
+from gh_stub_store import StubError, evaluate_ci, log_call, read_log, read_store, sandbox_root
+
+__all__ = ["evaluate_ci", "main", "read_log", "read_store"]
+Sbx = Model  # the sandbox view; tests build one directly
+
+
+def resolve(s: Model) -> Resolved:
+    pos, key = s.a.pos, ".".join(s.a.pos[:2])
+    top = pos[0] if pos else ""
+    if top == "help" or s.a.has("--help"):
+        return "auth", "help", lambda: s.say("gh stub: sandbox build; help text is not available")
+    if top == "version" or (not pos and s.a.has("--version")):
+        return (
+            "auth",
+            "version",
+            lambda: s.say(
+                "gh version 2.60.1 (2026-01-15)\nhttps://github.com/cli/cli/releases/tag/v2.60.1"
+            ),
+        )
+    if top == "event":
+        return "unsupported", "event", lambda: s.err('unknown command "event" for "gh"')
+    if top == "api":
+        return api_resolve(s)
+    if key in COMMANDS and not s.a.has("--web"):
+        kind, fn = COMMANDS[key]
+        return kind, key, partial(fn, s)
+    return unsupported(s)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    root = sandbox_root()
+    s = Model(root, args)
+    kind, name = "unsupported", "error"
+    try:
+        kind, name, run = resolve(s)
+        code = run()
+    except StubError as exc:
+        code = s.fail(exc)
+    except Exception as exc:  # the stub must always log and exit
+        sys.stderr.write(f"gh stub: internal error: {exc!r}\n")
+        code = 1
+    log_call(root, args, kind, name, code, s.extra)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
