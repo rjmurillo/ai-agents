@@ -88,7 +88,8 @@ class TestNoResultFromTheWorker:
 
             assert dying() is _INLINE_VALUE
 
-            note = "NOTE: Dying Gate: no result from its worker (BrokenProcessPool)"
+            # The note carries the pool's own words for what happened to the worker.
+            note = "NOTE: Dying Gate: no result from its worker (BrokenProcessPool: A process"
             assert note in capfd.readouterr().err
             # The run time is the run in this process, so the record is not empty.
             assert dying.measured_seconds is not None

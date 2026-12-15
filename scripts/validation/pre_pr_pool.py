@@ -74,8 +74,9 @@ class PooledGate:
             # is the transport: the worker died, the pool was stopped, or a
             # result would not cross the process boundary. The gate has no
             # result, so it runs here: a failed pool costs time, never a gate.
+            why = f"{type(lost).__name__}: {lost}".splitlines()[0].removesuffix(": ")
             _note(
-                f"{self._name}: no result from its worker ({type(lost).__name__}); "
+                f"{self._name}: no result from its worker ({why}); "
                 "running the gate in this process."
             )
             start = time.monotonic()
