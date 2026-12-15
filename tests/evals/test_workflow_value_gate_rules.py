@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import operator
 import re
+from pathlib import Path
 
 from evals.workflow_value import (
+    wv_freeze,
     wv_report,
     wv_report_cells,
     wv_report_gate,
@@ -211,16 +213,11 @@ def test_aa_inside_cell_stays_short() -> None:
     verify("| 1.000 | inside |" in claude, claude[:200])
 
 
-# G6: the three unfrozen modules print values. They compute none of them.
+# G6: the unfrozen text modules print values. They compute none of them.
 
-UNFROZEN_MODULES = (
-    "wv_report.py",
-    "wv_report_sections.py",
-    "wv_replicate.py",
-    "wv_replicate_tables.py",
-    "wv_report_cost.py",
-    "wv_report_tables.py",
-    "wv_report_notes.py",
+# `wv_probes.py` is left out: it runs the arms, so it names them and is no text module.
+UNFROZEN_MODULES = tuple(
+    Path(name).name for name in wv_freeze.UNFROZEN if not name.endswith("wv_probes.py")
 )
 COMPUTING = (
     "read_pair|read_tracks|aa_control|aa_passes|band_of|track_costs|tag_costs|missing_slots"

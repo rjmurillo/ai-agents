@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import copy
 import re
+from pathlib import Path
 
 from evals.workflow_value import (
+    wv_freeze,
     wv_report_cells,
     wv_report_cost,
     wv_report_gate,
@@ -35,18 +37,10 @@ from tests.require_support import require_equal as verify_equal
 
 def test_band_has_the_floor_of_the_protocol_and_is_built_in_one_place() -> None:
     verify_equal(BAND, wv_score.Band(0.667, 1.5, 5))
-    sources = [
-        (EVAL_DIR / name).read_text(encoding="utf-8")
-        for name in (
-            "wv_report.py",
-            "wv_report_sections.py",
-            "wv_replicate.py",
-            "wv_replicate_tables.py",
-            "wv_report_tables.py",
-            "wv_report_gate.py",
-            "wv_report_notes.py",
-        )
-    ]
+    names = [Path(n).name for n in wv_freeze.UNFROZEN if not n.endswith("wv_probes.py")]
+    names.append("wv_report_gate.py")
+    sources = [(EVAL_DIR / name).read_text(encoding="utf-8") for name in names]
+    verify("wv_report_cost.py" in names, "the cost tables are in the list")
     verify_equal(sum(text.count("Band(") for text in sources), 0)
     verify(not hasattr(wv_report_gate, "band_of"), "the report builds no band of its own")
 
