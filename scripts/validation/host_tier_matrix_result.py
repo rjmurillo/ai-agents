@@ -24,8 +24,9 @@ _PRESET_STEP = re.compile(
     + re.escape(PRESET_NAME)
     + r"(?![\w-])"
 )
-# A job with needs and no such if: is skipped when a need fails or is skipped.
-_RUNS_AFTER_FAILURE = re.compile(r"always\(\)|!\s*cancelled\(\)")
+# A job with needs and no such if: is skipped when a need fails or is skipped. Any other
+# expression can still skip the job, so the whole value must be one of these two.
+_RUNS_AFTER_FAILURE = ("always()", "!cancelled()")
 
 
 def bare_condition(value: YamlValue) -> str:
@@ -162,8 +163,8 @@ def _job_hiding_violations(result_job: YamlValue) -> list[str]:
         [f"{where} has job-level continue-on-error"] if continues_on_error(result_job) else []
     )
     condition = result_job.get("if") if isinstance(result_job, dict) else None
-    if not _RUNS_AFTER_FAILURE.search(str(condition)):
-        violations.append(f"{where} if: must contain always() or !cancelled()")
+    if "".join(bare_condition(condition).split()) not in _RUNS_AFTER_FAILURE:
+        violations.append(f"{where} if: must be exactly always() or !cancelled()")
     return violations
 
 

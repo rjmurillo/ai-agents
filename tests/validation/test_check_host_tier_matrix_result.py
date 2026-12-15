@@ -79,7 +79,20 @@ def test_result_job_with_continue_on_error(repo: Path, capsys: pytest.CaptureFix
     expect_in("'smoke-result' has job-level continue-on-error", failures(repo, capsys))
 
 
-@pytest.mark.parametrize("condition", [None, "success()", "needs.changes.result == 'success'"])
+@pytest.mark.parametrize(
+    "condition",
+    [
+        None,
+        "success()",
+        "needs.changes.result == 'success'",
+        "!cancelled() && false",
+        "always() && false",
+        "always() || failure()",
+        "!cancelled() && needs.changes.result == 'success'",
+        "${{ always() && false }}",
+        "always() && always()",
+    ],
+)
 def test_result_job_that_skips_after_a_failed_or_skipped_leg(
     repo: Path, capsys: pytest.CaptureFixture[str], condition: str | None
 ) -> None:
@@ -93,7 +106,7 @@ def test_result_job_that_skips_after_a_failed_or_skipped_leg(
             job["if"] = condition
 
     mutate(repo, change)
-    expect_in("'smoke-result' if: must contain always() or !cancelled()", failures(repo, capsys))
+    expect_in("'smoke-result' if: must be exactly always() or !cancelled()", failures(repo, capsys))
 
 
 @pytest.mark.parametrize(
