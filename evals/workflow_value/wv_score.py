@@ -149,7 +149,12 @@ class TrackCost(NamedTuple):
 
 
 class Reading(NamedTuple):
-    """One arm against base on one track."""
+    """One arm against base on one track.
+
+    `ratio` is the ratio under recorded usage, or the ratio of the usage reading
+    that gave the verdict when recorded usage has none (see `read_pair`).
+    `ratio_high` is the ratio with the high usage of the arm.
+    """
 
     verdict: str
     ratio: float | None
@@ -418,10 +423,12 @@ def read_pair(arm: TrackCost, base: TrackCost, band: Band) -> Reading:
         usages += [(True, False), (False, True)]
     pairs = [_verdict(arm, base, band, high_arm=a, high_base=b) for a, b in usages]
     verdict, standing = max(pairs, key=lambda pair: _RANK[pair[0]])
-    ratio = pairs[0][1] if pairs[0][1] is not None else standing
+    recorded = pairs[0][1]
+    arm_high = pairs[1][1] if len(pairs) > 1 else recorded
+    ratio = recorded if recorded is not None else standing
     flagged = len({pair[0] for pair in pairs}) > 1
     note = _note(verdict, flagged=flagged, arm=arm, base=base, band=band)
-    return Reading(verdict, ratio, pairs[min(1, len(pairs) - 1)][1], flagged, note)
+    return Reading(verdict, ratio, arm_high, flagged, note)
 
 
 def read_tracks(

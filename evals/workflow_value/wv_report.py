@@ -327,8 +327,9 @@ def render(
     so the report can state coverage and run the A/A control on every track. `cfg` may
     carry a stamp (`wv_report_notes.with_stamp`): the freeze commit and the date that
     every count line carries. With a frozen protocol and a run that is not complete,
-    the report holds no verdict and no cost. Every value that is a result comes from
-    `wv_report_gate.evidence`.
+    the report holds no verdict and no cost. Each verdict, each ratio, the A/A control,
+    coverage, and the gate line come from `wv_report_gate.evidence`. The docstring of
+    `wv_report_gate` lists what this module and the table module still add up.
 
     Returns:
         The Markdown report, ending in one newline.

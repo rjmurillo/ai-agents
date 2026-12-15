@@ -168,7 +168,7 @@ Two commands set and test the frozen items on data that is not scored.
 
 `wv_pipeline.py calibrate` tests the rubric. The judge grades each fixture's reference deliverable, which must pass every item. It also grades the reference of another fixture for the same track, which has the right shape and the wrong content, and must fail at least one item.
 
-`wv_pipeline.py spread` sets the band. It resamples the `base` runs of the pilot into two groups of the registered size, many times, and reads the ratio of each pair. It prints the quantiles of the ratio, read with a floor of one accepted outcome so that every draw with a quotient enters, and the share of draws where every track holds under the registered band and the registered floor. The band must sit outside the ratios that one arm gives against itself.
+`wv_pipeline.py spread` sets the band. It resamples the `base` runs of the pilot into two groups of the registered size, many times, and reads the ratio of each pair. It prints the quantiles of the ratio, read with a floor of one accepted outcome so that every draw with a quotient enters, and the share of draws where every track holds under the registered band, the registered floor, and the registered count level. The band must sit outside the ratios that one arm gives against itself.
 
 Human correction minutes are `NOT MEASURED`. The registered proxy is rework items: the count of failed checks plus failed rubric items in a run. The section "Splits by task tag and by correction type" above splits that proxy by correction type.
 
@@ -212,7 +212,7 @@ The runner binds each run folder to one protocol hash and one manifest. It refus
 | `wv_calibrate.py` | The calibration of the rubric: reference and swapped deliverables through the judge |
 | `wv_splits.py` | The split by task tag, the corrections by type, the release gate line |
 | `splits.json` | The registered task tags and the mapping from each item to a correction type |
-| `wv_report_gate.py` | Computes every report value from the rows: coverage, health counts, costs, readings, dollar readings, the A/A control, and the release gate line (frozen) |
+| `wv_report_gate.py` | Computes the values that decide a report from the rows: coverage, health counts, costs, readings, dollar readings, the A/A control, and the release gate line (frozen). Its docstring lists what the report text modules still add up |
 | `wv_report.py`, `wv_report_tables.py`, `wv_report_notes.py` | Print the report tables, the notes, and the per-task CSV (not frozen) |
 | `wv_probes.py` | Prompt overhead per request, and the lean `Skill()` chain probe |
 
