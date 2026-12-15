@@ -1,17 +1,22 @@
 """Read one run's event stream into facts: skill starts, served models, tokens.
 
 Skill activation comes from the event stream, never from the final answer.
+`started_skills` counts a Claude Code `Skill` call that has a name and no
+error result, and on Codex a skill whose `SKILL.md` a command printed (parent
+or child thread, see wv_shellread.py).
 
 Claude Code (`--output-format stream-json`): a skill starts when the model
 calls the `Skill` tool and the tool result is not an error. A refused call is
 recorded with `ok` false. A `Read` or `Bash` call that opens
-`skills/<name>/SKILL.md` is recorded as a direct read, because the lean arm
-can reach a skill only that way.
+`skills/<name>/SKILL.md` is recorded as a direct read in `skill_reads`, not as
+a start, because the lean arm can reach a skill only that way.
 
 Codex (`codex exec --json`): Codex has no skill tool. Its instructions tell
 the model to open a skill's `SKILL.md` file, so a skill starts when a command
-reads `skills/<name>/SKILL.md`. Codex stdout names no model; the served model
-comes from the provider log, joined by thread id (see wv_models.py).
+that prints file content (`cat`, `sed`, `head`, and so on) names
+`skills/<name>/SKILL.md`. A listing or a test of the file does not start it.
+Codex stdout names no model; the served model comes from the provider log,
+joined by session id in `wv_pipeline.confirm_models`.
 
 Both: a read of `skills/<name>/references/<file>.md` is recorded as a loaded
 reference. The three pull-request tracks route to one `pr` skill, so the
@@ -25,6 +30,7 @@ import re
 from collections import Counter
 from typing import TYPE_CHECKING, ClassVar
 
+from . import wv_shellread
 from .wv_types import Doc, Json, Record
 
 if TYPE_CHECKING:
@@ -64,6 +70,8 @@ _FACTS_DEFAULTS: Doc = {
     "touched": [],
     "threads": 1,
     "child_skill_reads": [],
+    "model_events": 0,
+    "skipped_lines": 0,
 }
 
 
@@ -96,6 +104,8 @@ class RunFacts(Record):
     touched: list[str]
     threads: int
     child_skill_reads: list[str]
+    model_events: int
+    skipped_lines: int
 
     def __init__(self, harness: str, **fields: Json) -> None:
         super().__init__(harness=harness, **fields)
@@ -103,12 +113,15 @@ class RunFacts(Record):
     def started_skills(self) -> list[str]:
         """Return toolkit skills that started, in order, without repeats.
 
+        A Claude Code call with no skill name is not a start. On Codex the
+        parent thread's reads come first, then the child threads' reads.
+
         Returns:
             Skill names.
         """
-        names = [c["skill"] for c in self.skill_calls if c["ok"]]
+        names = [c["skill"] for c in self.skill_calls if c["ok"] and c["skill"]]
         if self.harness == "codex":
-            names = list(self.skill_reads)
+            names = [*self.skill_reads, *self.child_skill_reads]
         return list(dict.fromkeys(names))
 
     def to_json(self) -> Doc:
@@ -140,8 +153,10 @@ def _list(value: Json) -> list[Json]:
     return value if isinstance(value, list) else []
 
 
-def events(stdout: str) -> list[Doc]:
+def events(stdout: str, facts: RunFacts | None = None) -> list[Doc]:
     """Return every JSON object line of a stream. Other lines are skipped.
+
+    A skipped line that is not blank adds one to `facts.skipped_lines`.
 
     Returns:
         The decoded objects, in stream order.
@@ -151,9 +166,11 @@ def events(stdout: str) -> list[Doc]:
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
-            continue
+            event = None
         if isinstance(event, dict):
             found.append(event)
+        elif facts is not None and line.strip():
+            facts.skipped_lines += 1
     return found
 
 
@@ -171,15 +188,29 @@ PATH_ARGS = ("file_path", "notebook_path", "path", "pattern")
 MAX_CHILD_CALL = 2000
 
 
-def _note_paths(facts: RunFacts, text: str) -> None:
+def _note_references(facts: RunFacts, text: str) -> None:
     for match in REFERENCE_FILE.finditer(text):
         ref = f"{match.group(1)}/{match.group(2)}"
         if ref not in facts.references:
             facts.references.append(ref)
+
+
+def _note_skills(facts: RunFacts, text: str) -> None:
     if SYSTEM_SKILL.search(text):
         return
     found = dict.fromkeys(match.group(1) for match in SKILL_FILE.finditer(text))
     facts.skill_reads.extend(name for name in found if name not in facts.skill_reads)
+
+
+def _note_paths(facts: RunFacts, text: str) -> None:
+    _note_references(facts, text)
+    _note_skills(facts, text)
+
+
+def _note_command(facts: RunFacts, command: str) -> None:
+    """Note references named anywhere, and skill files only where a command prints them."""
+    _note_references(facts, command)
+    _note_skills(facts, wv_shellread.read_text(command))
 
 
 def _result_text(block: Doc) -> str:
@@ -258,6 +289,8 @@ def _claude_result(facts: RunFacts, event: Doc) -> None:
 def _claude_assistant(facts: RunFacts, message: Doc, pending: dict[str, int]) -> None:
     model = message.get("model")
     is_new = model not in facts.served_models
+    if model != SYNTHETIC_MODEL:
+        facts.model_events += 1
     if isinstance(model, str) and model not in {"", SYNTHETIC_MODEL} and is_new:
         facts.served_models.append(model)
     for block in _list(message.get("content")):
@@ -283,7 +316,7 @@ def parse_claude(stdout: str) -> RunFacts:
     """
     facts = RunFacts(harness="claude")
     pending: dict[str, int] = {}
-    for event in events(stdout):
+    for event in events(stdout, facts):
         kind = event.get("type")
         message = _dict(event.get("message"))
         if kind == "system" and event.get("subtype") == "init":
@@ -303,7 +336,9 @@ def _codex_item(facts: RunFacts, item: Doc) -> None:
         facts.tool_calls += 1
         command = str(item.get("command") or "")
         facts.commands.append(command)
-        _note_paths(facts, command)
+        _note_command(facts, command)
+    elif kind == "agent_message":
+        facts.model_events += 1
     elif kind in {"file_change", "mcp_tool_call", "web_search"}:
         facts.tool_calls += 1
         changes = [c for c in _list(item.get("changes")) if isinstance(c, dict)]
@@ -337,7 +372,7 @@ def parse_codex(stdout: str) -> RunFacts:
     """
     facts = RunFacts(harness="codex")
     turns = 0
-    for event in events(stdout):
+    for event in events(stdout, facts):
         kind = event.get("type")
         if kind == "thread.started":
             thread = event.get("thread_id")
@@ -391,7 +426,7 @@ def read_codex_threads(rollouts: list[str]) -> Doc:
             elif index and payload.get("type") in {"custom_tool_call", "function_call"}:
                 call = str(payload.get("input") or payload.get("arguments") or "")
                 child.touched.append(call[:MAX_CHILD_CALL])
-                _note_paths(child, call)
+                _note_skills(child, wv_shellread.read_call_text(call))
         if last:
             seen = True
             cached = int(last.get("cached_input_tokens") or 0)

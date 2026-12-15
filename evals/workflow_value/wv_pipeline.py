@@ -3,14 +3,16 @@
 Subcommands, each over one run folder written by `wv_run.py`:
 
   confirm-models  Join runs to a provider-log export by session id. A run that
-                  another model served, or a Codex run with no log row, becomes
-                  void in its `record.json`, so `wv_run.py run` reruns it. The
-                  log's token total is stored beside the CLI's own count. The
-                  export is a JSON object: session id to the list of
-                  model ids that served it, or to an object with `models` and
-                  the session's `tokens` total.
+                  another model served, a run that ended in an error while the
+                  log shows failed requests, or a Codex run with no log row,
+                  becomes void in its `record.json`, so `wv_run.py run` reruns
+                  it. The log's token total, failed request count, and efforts
+                  are stored beside the CLI's own count. The export is a JSON
+                  object: session id to the list of model ids that served it,
+                  or to an object `{"models": [...], "tokens": N, "errors": N,
+                  "efforts": [...]}` (the last three keys are optional).
   judge           Call the blind judge once for each scored attempt that has a
-                  deliverable and no `judge.json` yet.
+                  deliverable and no `judge.json` yet, or a stored judge fault.
   rows            Write `runs.jsonl`: one compact row per attempt, with the
                   acceptance result.
   calibrate       Judge each fixture's reference deliverable (it must pass
@@ -32,7 +34,7 @@ Usage:
     uv run --frozen python evals/workflow_value/wv_pipeline.py calibrate --runs <dir>
     uv run --frozen python evals/workflow_value/wv_pipeline.py spread --rows <runs.jsonl> --size 15
 
-Exit codes: 0 ok, 1 a judge call still has a fault or a run became void,
+Exit codes: 0 ok, 1 a `judge.json` on disk still has a fault or a run became void,
 2 bad arguments or missing provider settings.
 """
 
@@ -49,6 +51,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from . import wv_arms, wv_fixture, wv_judge, wv_score
 from .forge import proc
+from .wv_records import has_fault, load_records, stored_judge, write_json
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
@@ -59,64 +62,93 @@ HERE = Path(__file__).resolve().parent
 JUDGE_TIMEOUT = 300
 
 
-def load_records(runs: Path) -> list[tuple[Path, Doc]]:
-    """Return (folder, record) for every attempt under `runs`, by folder name.
+class Served(NamedTuple):
+    """What the provider log holds for one session. `tokens` is None when it has no total."""
+
+    models: list[str]
+    tokens: int | None
+    errors: int
+    efforts: list[str]
+
+
+def _count(value: Json) -> int:
+    return value if isinstance(value, int) else 0
+
+
+def _served(entry: Json) -> Served:
+    """Read one export entry.
+
+    The entry is a list of model ids, or an object
+    `{"models": [...], "tokens": N, "errors": N, "efforts": [...]}`. The last
+    three keys are optional. `errors` counts the failed requests of the session.
 
     Returns:
-        One pair per `record.json` that holds a JSON object.
+        The model ids, the token total, the failed request count, and the efforts.
     """
-    found = []
-    for path in sorted(runs.glob("*/record.json")):
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            found.append((path.parent, data))
-    return found
+    doc = entry if isinstance(entry, dict) else {"models": entry}
+    models = doc.get("models")
+    tokens = doc.get("tokens")
+    return Served(
+        list(models) if isinstance(models, list) else [],
+        tokens if isinstance(tokens, int) else None,
+        _count(doc.get("errors")),
+        list(doc.get("efforts") or []),
+    )
 
 
-def _served(entry: Json) -> tuple[list[str], int | None]:
-    """Read one export entry: a list of model ids, or `{"models": [...], "tokens": N}`.
+def _void_reason(record: Doc, served: Served) -> str | None:
+    """Return the R-VOID cause (4, 5, or 6) that the provider log shows, or None.
 
     Returns:
-        The model ids and the log's token total, or None when it has none.
+        The void reason text, or None when the attempt stands.
     """
-    if isinstance(entry, dict):
-        tokens = entry.get("tokens")
-        return list(entry.get("models") or []), tokens if isinstance(tokens, int) else None
-    return (list(entry), None) if isinstance(entry, list) else ([], None)
+    facts = record["facts"]
+    seen = list(dict.fromkeys([*(facts.get("served_models") or []), *served.models]))
+    unconfirmed = record.get("harness") == "codex" and not served.models
+    causes = [
+        (set(seen) - {record["requested_model"]}, f"foreign model: {seen}"),
+        (
+            facts.get("error") and served.errors > 0,
+            f"provider error: {served.errors} failed requests",
+        ),
+        (
+            unconfirmed and not record.get("timed_out"),
+            "served model not confirmed by the provider log",
+        ),
+    ]
+    return next((reason for hit, reason in causes if hit), None)
 
 
 def confirm_models(runs: Path, served: Doc) -> list[str]:
     """Join attempts to the provider log by session id. Return the run ids that became void.
 
-    A Codex attempt is void when the log shows another model or has no row for
-    it: the Codex stream names no model, so the log is its only proof. A timed
-    out Codex attempt with no row stays as it is, because it is already not
-    accepted. A
-    Claude Code attempt is void when the log shows another model. The log's
-    token total for the session is stored as `provider_tokens`, an independent
-    count beside the CLI's own.
+    An attempt is void when the stream or the log shows a model other than the
+    requested one (compared as sets), or when it ended in an error and the log
+    shows failed requests for the session. A Codex attempt is also void when the
+    log has no row for it: the Codex stream names no model, so the log is its
+    only proof. A timed out Codex attempt with no row stays as it is, because
+    it is already not accepted. The log's token total, failed request count,
+    and efforts are stored as `provider_tokens`, `provider_errors`, and
+    `provider_efforts`. A record with no `facts` (a setup failure) is left alone.
 
     Returns:
         The run ids that became void in this call.
     """
     changed = []
     for folder, record in load_records(runs):
-        if record.get("void"):
+        if record.get("void") or "facts" not in record:
             continue
-        models, tokens = _served(served.get(record["facts"].get("session") or ""))
-        record["provider_tokens"] = tokens
-        wanted = [record["requested_model"]]
-        reason = None
-        if models and models != wanted:
-            reason = f"foreign model: {models}"
-        elif record.get("harness") == "codex":
-            record["facts"]["served_models"] = models
-            if not models and not record.get("timed_out"):
-                reason = "served model not confirmed by the provider log"
+        entry = _served(served.get(record["facts"].get("session") or ""))
+        record["provider_tokens"] = entry.tokens
+        record["provider_errors"] = entry.errors
+        record["provider_efforts"] = entry.efforts
+        if record.get("harness") == "codex":
+            record["facts"]["served_models"] = entry.models
+        reason = _void_reason(record, entry)
         if reason:
             record["void"] = reason
             changed.append(record["run_id"])
-        (folder / "record.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
+        write_json(folder / "record.json", record)
     return changed
 
 
@@ -150,7 +182,7 @@ def judge_one(folder: Path, record: Doc, tasks: Doc, cfg: Doc) -> Doc:
     fixture = wv_fixture.load(record["fixture"])
     ids = [item["id"] for item in track["rubric"]]
     deliverable = record["observation"].get("deliverable") or ""
-    result: Doc = {"items": None, "fault": "no deliverable", "attempts": 0, "notes": ""}
+    result: Doc = {"items": None, "fault": wv_judge.NO_DELIVERABLE, "attempts": 0, "notes": ""}
     if deliverable.strip():
         diff = wv_judge.unified_diff(
             wv_fixture.tree(fixture, "plan"), wv_fixture.tree(fixture, "review")
@@ -169,24 +201,29 @@ def judge_one(folder: Path, record: Doc, tasks: Doc, cfg: Doc) -> Doc:
             result = {"items": items, "fault": fault, "attempts": attempt, "notes": notes}
             if items is not None:
                 break
-    (folder / "judge.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    write_json(folder / "judge.json", result)
     return result
 
 
 def run_judge(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> int:
-    """Judge every attempt that needs it.
+    """Judge every attempt that has no result yet or a stored fault.
 
     Returns:
-        The count of attempts whose judge call still has a fault.
+        The count of scored attempts whose `judge.json` is missing or holds a fault
+        after this pass, new or stored.
     """
-    todo = [
-        (folder, record)
-        for folder, record in load_records(runs)
-        if not record.get("void") and not (folder / "judge.json").is_file()
-    ]
+    todo = []
+    for folder, record in load_records(runs):
+        stored = stored_judge(folder)
+        if not record.get("void") and (stored is None or has_fault(stored)):
+            todo.append((folder, record))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(lambda pair: judge_one(pair[0], pair[1], tasks, cfg), todo))
-    faults = sum(1 for r in results if r["items"] is None and r["fault"] != "no deliverable")
+    faults = sum(
+        1
+        for folder, record in load_records(runs)
+        if not record.get("void") and has_fault(stored_judge(folder) or {})
+    )
     print(f"judged {len(results)} attempts, {faults} judge faults")
     return faults
 
@@ -199,11 +236,12 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
     """
     track = tasks["tracks"][record["track"]]
     ids = [item["id"] for item in track["rubric"]]
-    judge_path = folder / "judge.json"
-    judged = json.loads(judge_path.read_text(encoding="utf-8")) if judge_path.is_file() else {}
+    judged = stored_judge(folder) or {}
     items = judged.get("items")
-    passed, rework = wv_score.score_run(record["checks"], items, ids)
-    facts, obs = record["facts"], record["observation"]
+    measured = "facts" in record  # a setup failure has no facts, checks, or observation
+    checks = record["checks"] if measured else {}
+    facts, obs = (record["facts"], record["observation"]) if measured else ({}, {})
+    passed, rework = wv_score.score_run(checks, items, ids)
     clean = (
         not record.get("void") and not record.get("timed_out") and not record.get("isolation_hit")
     )
@@ -218,7 +256,7 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
         "void": record.get("void"),
         "timed_out": record.get("timed_out", False),
         "isolation_hit": record.get("isolation_hit", False),
-        "requested_model": record["requested_model"],
+        "requested_model": record.get("requested_model"),
         "served_models": facts.get("served_models") or [],
         "session": facts.get("session"),
         "cli_version": facts.get("cli_version"),
@@ -231,6 +269,10 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
         "agent_calls": len(facts.get("agent_calls") or []),
         "tokens": facts.get("tokens"),
         "provider_tokens": record.get("provider_tokens"),
+        "provider_errors": record.get("provider_errors"),
+        "provider_efforts": record.get("provider_efforts"),
+        "model_events": facts.get("model_events"),
+        "skipped_lines": facts.get("skipped_lines"),
         "threads": facts.get("threads", 1),
         "child_skill_reads": facts.get("child_skill_reads") or [],
         "token_parts": facts.get("token_parts") or {},
@@ -238,7 +280,7 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
         "elapsed_s": record.get("elapsed_s"),
         "turns": facts.get("turns"),
         "tool_calls": facts.get("tool_calls"),
-        "checks": record["checks"],
+        "checks": checks,
         "judge": items,
         "judge_fault": judged.get("fault") or None,
         "accepted": bool(passed and clean),
@@ -308,9 +350,9 @@ def calibrate(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> list[str]:
     def one(case: Doc) -> tuple[Doc, Doc]:
         folder = runs / case["run_id"]
         folder.mkdir(parents=True, exist_ok=True)
-        done = folder / "judge.json"
-        if done.is_file():
-            return case, json.loads(done.read_text(encoding="utf-8"))
+        stored = stored_judge(folder)
+        if stored is not None and not has_fault(stored):
+            return case, stored
         return case, judge_one(folder, case, tasks, cfg)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -353,7 +395,7 @@ def spread_report(
     """
     size, draws, seed = sample
     report: Doc = {}
-    scored = [r for r in wv_score.scored_runs(rows) if r["arm"] == arm and not r.get("void")]
+    scored = [r for r in wv_score.scored_runs(rows) if r["arm"] == arm]
     for harness in sorted({r["harness"] for r in scored}):
         pool = [r for r in scored if r["harness"] == harness]
         cells: Doc = wv_score.aa_spread(pool, size, draws, seed)

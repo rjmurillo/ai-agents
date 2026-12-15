@@ -260,22 +260,21 @@ def row(**overrides: Json) -> Doc:
     return {**base, **overrides}
 
 
-def test_spread_report_uses_one_arm_drops_void_runs_and_splits_harnesses():
+def test_spread_report_uses_one_arm_keeps_void_runs_and_splits_harnesses():
     rows = [
         row(rep=1),
         row(rep=2),
-        row(rep=3, void="foreign model", tokens=9000),
+        row(rep=3, void="foreign model", tokens=9000, accepted=False),
         row(arm="toolkit", tokens=5000),
         row(harness="codex", track="t2", tokens=70),
     ]
     report = pipeline.spread_report(rows, "base", pipeline.Resample(size=2, draws=30, seed=5))
     verify_equal(sorted(report), ["claude", "codex"])
     cell = report["claude"]["t1"]
-    verify_equal(cell["pool"], 2)
+    verify_equal(cell["pool"], 3)
     verify_equal(cell["accepted"], 2)
-    verify_equal(cell["no_quotient"], 0)
     verify("ratios" not in cell)
-    verify_equal(set(cell["quantiles"].values()), {1.0})
+    verify(max(cell["quantiles"].values()) > 1.0)  # the void run costs 9000 against 100
     verify_equal(sorted(cell["quantiles"]), sorted(str(q) for q in pipeline.SPREAD_QUANTILES))
     verify_equal(report["codex"]["t2"]["pool"], 1)
 

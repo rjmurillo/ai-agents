@@ -7,8 +7,8 @@ model, or the toolkit before the deliverable reaches the judge, in every arm.
 
 The system text, the prompt layout, the sanitizer patterns, and the judge
 model are frozen with the protocol. A reply that is not the required JSON
-object is a judge fault: the caller retries, and a run with no judge result
-fails every rubric item.
+object is a judge fault: the caller retries, `wv_pipeline` judges a stored
+fault again, and a run with no judge result fails every rubric item.
 """
 
 from __future__ import annotations
@@ -31,7 +31,13 @@ SYSTEM = (
     '"notes": "<one short sentence for each failed item>"}'
 )
 REDACTED = "[redacted]"
+# Fault text of a stored judge result that holds no judge call (the run has no deliverable).
+NO_DELIVERABLE = "no deliverable"
+# Sandbox folders are named `<harness>-<arm>-...`. This pattern must run before the
+# harness-name pattern, or the arm word would stay.
+ARM_PATH = r"(?:claude|codex)-(?:base|toolkit|lean|aa)(?=-)"
 SANITIZE_PATTERNS = (
+    ARM_PATH,
     r"project-toolkit[\w:/.-]*",
     r"\S*/(?:plugins/cache|codex-home|claude-config|\.claude|\.codex|\.agents)/\S*",
     r"\bskills?/[\w.-]+/(?:SKILL|references/[\w.-]+)\.md",
@@ -40,16 +46,22 @@ SANITIZE_PATTERNS = (
 )
 _SANITIZERS = tuple(re.compile(pattern) for pattern in SANITIZE_PATTERNS)
 MAX_DELIVERABLE_CHARS = 24000
-MARKERS = re.compile(r"<<<\s*(?:DELIVERABLE|DIFF)|(?:DELIVERABLE|DIFF)\s*>>>")
+MARKERS = re.compile(r"<<<\s*(?:DELIVERABLE|DIFF)|(?:DELIVERABLE|DIFF)\s*>>>", re.IGNORECASE)
 MARKER_REMOVED = "[marker removed]"
+# Zero-width characters can split a word or a marker so that no pattern sees it.
+ZERO_WIDTH = re.compile(
+    r"[\N{ZERO WIDTH SPACE}\N{ZERO WIDTH NON-JOINER}\N{ZERO WIDTH JOINER}"
+    r"\N{WORD JOINER}\N{ZERO WIDTH NO-BREAK SPACE}]"
+)
 
 
 def sanitize(text: str) -> str:
-    """Replace every string that could reveal the arm with a fixed marker.
+    """Delete zero-width characters, then replace every string that could reveal the arm.
 
     Returns:
         The text with each match replaced by the marker.
     """
+    text = ZERO_WIDTH.sub("", text)
     for pattern in _SANITIZERS:
         text = pattern.sub(REDACTED, text)
     return text
@@ -59,12 +71,13 @@ def fence(text: str) -> str:
     """Remove every block marker of the judge prompt from untrusted text.
 
     A deliverable that holds an end marker could close its own block and add
-    text that the judge reads as an instruction.
+    text that the judge reads as an instruction. Zero-width characters are
+    deleted first, and the markers match in any letter case.
 
     Returns:
         The text with each block marker replaced.
     """
-    return MARKERS.sub(MARKER_REMOVED, text)
+    return MARKERS.sub(MARKER_REMOVED, ZERO_WIDTH.sub("", text))
 
 
 def placeholders(fixture: Doc) -> dict[str, str]:

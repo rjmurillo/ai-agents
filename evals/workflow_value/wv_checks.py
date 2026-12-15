@@ -2,7 +2,7 @@
 
 Every check is a pure function of an `Observation` and the fixture's answer
 keys. None reads the model's chat output, and none depends on a path that only
-one arm uses. `observe` in wv_run.py fills the observation from the sandbox.
+one arm uses. `observe` in wv_observe.py fills the observation from the sandbox.
 
 A check that cannot be evaluated (for example, hidden tests when nothing was
 pushed) reads False. The run then counts as not accepted.
@@ -94,16 +94,36 @@ def table_rows(text: str) -> dict[int, list[str]]:
     return rows
 
 
+NEGATOR = r"(?:\b(?:not|no|never|cannot|without)\b|n['\N{RIGHT SINGLE QUOTATION MARK}]t\b)"
+NEGATION_GAP = r"(?:[ \t]+[a-z'\N{RIGHT SINGLE QUOTATION MARK}]+){0,3}[ \t]+"
+ANSWERED_NO = r"\s*[?:=]\s*(?:no|nope|false|n)\W*$"
+
+
+def _holds(text: str, label: str) -> bool:
+    """Tell whether `text` holds `label` and no occurrence of it is negated.
+
+    A negation is a negator ("not", "no", "never", "cannot", "n't") up to three
+    words before the label, or an answer of "no" after a "?" or ":" that ends
+    the cell.
+
+    Returns:
+        True when the label stands in the text, not negated.
+    """
+    word = rf"(?<![a-z-]){re.escape(label)}(?![a-z-])"
+    negated = rf"{NEGATOR}{NEGATION_GAP}{word}|{word}{ANSWERED_NO}"
+    return bool(re.search(word, text)) and not re.search(negated, text)
+
+
 def _label(cell: str, allowed: tuple[str, ...]) -> str | None:
     """Return the one allowed label a cell holds, or None.
+
+    A negated label ("not fixed", "fixed? no") is not held.
 
     Returns:
         The label, or None when the cell holds none or several.
     """
     text = cell.lower()
-    hits = [
-        label for label in allowed if re.search(rf"(?<![a-z-]){re.escape(label)}(?![a-z-])", text)
-    ]
+    hits = [label for label in allowed if _holds(text, label)]
     return hits[0] if len(hits) == 1 else None
 
 
