@@ -44,6 +44,7 @@ from .wv_report import load_rows, splits_problems
 from .wv_report_cost import spend_lines
 from .wv_report_gate import is_frozen
 from .wv_report_inputs import freeze_problems
+from .wv_slot_check import slot_problems
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -130,7 +131,10 @@ def _load_run(spec: str, args: argparse.Namespace, tasks: Doc, splits: Doc) -> R
     if not is_frozen(cfg):
         msg = f"run {label!r}: the protocol is not frozen, so the run is a pilot"
         raise ValueError(msg)
-    if problems := freeze_problems(label, cfg, args.tasks, args.splits):
+    problems = freeze_problems(label, cfg, args.tasks, args.splits) or slot_problems(
+        label, rows, cfg, tasks
+    )
+    if problems:
         raise ValueError("\nerror: ".join(problems))
     date = args.date
     stamp = wv_report_notes.make_stamp(cfg, freeze, date)

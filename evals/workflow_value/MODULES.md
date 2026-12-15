@@ -114,6 +114,7 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 | `wv_report_tables.py` | The task, routing, validity, and token tables and the per-task CSV (not frozen) |
 | `wv_report_notes.py` | The header, coverage, health, and discard text (not frozen) |
 | `wv_report_inputs.py` | Checks the task and split files of a report against the hashes of the freeze (not frozen) |
+| `wv_slot_check.py` | Names the rows outside the slots that a frozen protocol owes, so a report refuses them (frozen) |
 | `wv_replicate.py` | The command that compares two runs of the experiment in one file. It never pools rows (not frozen) |
 | `wv_replicate_tables.py` | The tables of that file: verdict changes, A/A control, accepted outcomes, spend (not frozen) |
 | `wv_probes.py` | Prompt overhead per request, and the lean `Skill()` chain probe (not frozen) |

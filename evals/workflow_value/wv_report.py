@@ -51,6 +51,7 @@ from . import (
 from .wv_report_inputs import freeze_problems
 from .wv_report_sections import head, split_sections
 from .wv_report_tables import csv_text, parts_table, routing_table
+from .wv_slot_check import slot_problems
 
 if TYPE_CHECKING:
     from .wv_report_cells import Evidence
@@ -241,7 +242,10 @@ def main(argv: list[str] | None = None) -> int:
         notes = {p.stem: p.read_text(encoding="utf-8") for p in sorted(args.notes.glob("*.md"))}
     tasks = json.loads(args.tasks.read_text(encoding="utf-8"))
     used_splits = None if args.no_splits else args.splits
-    if found := freeze_problems("this report", cfg, args.tasks, used_splits):
+    found = freeze_problems("this report", cfg, args.tasks, used_splits)
+    if not found:
+        found = slot_problems("this report", rows, cfg, tasks)
+    if found:
         print("\n".join(f"error: {line}" for line in found), file=sys.stderr)
         return 2
     splits = None
