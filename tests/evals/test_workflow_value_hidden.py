@@ -7,13 +7,16 @@ network.
 from __future__ import annotations
 
 import sys
+from typing import TYPE_CHECKING
 
 import pytest
 
 from evals.workflow_value import wv_fixture as fx
 from evals.workflow_value import wv_pushed
-from evals.workflow_value.wv_types import Doc
 from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    from evals.workflow_value.wv_types import Doc
 
 
 def _fixture_tree() -> tuple[Doc, dict[str, str]]:
