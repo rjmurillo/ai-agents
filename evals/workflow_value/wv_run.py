@@ -17,7 +17,8 @@ Usage:
         [--tracks plan-feature] [--reps 1] [--workers 3] [--dry-run]
 
 Exit codes: 0 every slot is scored, 1 a slot is still void, 2 a config or start
-check failed, 3 the breaker stopped a harness, 130 interrupted.
+check failed or the filters select no slot, 3 the breaker stopped a harness, 130
+interrupted.
 """
 
 from __future__ import annotations
@@ -248,8 +249,8 @@ def main(argv: list[str] | None = None) -> int:
     """Run the plan.
 
     Returns:
-        0 every slot scored, 1 a slot still void, 2 a config or start check failed,
-        3 the breaker stopped a harness, 130 interrupted.
+        0 every slot scored, 1 a slot still void, 2 a config or start check failed or
+        the filters select no slot, 3 the breaker stopped a harness, 130 interrupted.
     """
     args = _parser().parse_args(argv)
     args.protocol, args.out, args.cache = (
@@ -262,6 +263,9 @@ def main(argv: list[str] | None = None) -> int:
             print(slot.name())
         print(f"{len(slots)} slots")
         return 0
+    if not slots:
+        print("error: the filters select no slot", file=sys.stderr)
+        return 2
     assets = _start(args, cfg, slots)
     if assets is None:
         return 2

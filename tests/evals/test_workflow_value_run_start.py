@@ -192,3 +192,58 @@ def test_main_exits_1_when_a_slot_stays_void(
     void = {**VOID, "void": "foreign model: ['m']"}
     monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: void)
     verify_equal(wv_run.main(_argv(run_env, protocol)), 1)
+
+
+def _spy_build(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    built: list[str] = []
+
+    def build(*_a: Json, **_k: Json) -> wv_arms.Assets:
+        built.append("built")
+        return _assets(Path("/x"))
+
+    monkeypatch.setattr(wv_arms, "build_assets", build)
+    return built
+
+
+@pytest.mark.parametrize(("flag", "value"), [("--arms", "nosuch"), ("--reps", "-1")])
+def test_main_exits_2_with_one_error_line_and_builds_no_asset_when_no_slot_is_selected(
+    run_env: Json,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flag: str,
+    value: str,
+) -> None:
+    protocol = _protocol(run_env)
+    _patch_start(monkeypatch)
+    built = _spy_build(monkeypatch)
+    monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: pytest.fail("no slot may run"))
+    argv = _argv(run_env, protocol)
+    argv[argv.index(flag) + 1] = value
+    verify_equal(wv_run.main(argv), 2)
+    err = capsys.readouterr().err.splitlines()
+    verify_equal(len(err), 1)
+    verify(err[0].startswith("error: "))
+    verify_equal(built, [])
+
+
+def test_main_builds_the_assets_once_and_prints_no_error_for_a_normal_plan(
+    run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    protocol = _protocol(run_env)
+    _patch_start(monkeypatch)
+    built = _spy_build(monkeypatch)
+    monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: SCORED)
+    verify_equal(wv_run.main(_argv(run_env, protocol)), 0)
+    verify_equal(built, ["built"])
+    verify("error:" not in capsys.readouterr().err)
+
+
+def test_a_dry_run_of_an_empty_plan_still_prints_zero_slots_and_exits_0(
+    run_env: Json, capsys: pytest.CaptureFixture[str]
+) -> None:
+    protocol = _protocol(run_env)
+    argv = [*_argv(run_env, protocol), "--dry-run"]
+    argv[argv.index("--arms") + 1] = "nosuch"
+    code = wv_run.main(argv)
+    verify_equal(code, 0)
+    verify_equal(capsys.readouterr().out.splitlines(), ["0 slots"])
