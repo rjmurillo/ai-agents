@@ -119,6 +119,7 @@ Tracks: 0 of 15 verdicts changed (toolkit 10, lean 5). Task tags: 0 of 6 verdict
 - The Spend table counts the recorded attempts of the paired runs. The judge calls are not in it: the provider log shows 1750 judge requests with 5,253,724 tokens for run 1 and 1750 judge requests with 5,251,254 tokens for run 2, each served by `claude-opus-5-5` (2026-12-15). The pilot, calibration, and probe runs are not in it.
 - Human correction minutes are `NOT MEASURED` in both runs. Codex dollars are `NOT MEASURED` in both runs.
 - The run-1 report text in `run-1/` was built again from the run-1 rows with the report code at commit `a7d81466e9` (2026-12-15). The rows, the protocol of the freeze, and each number are the ones of run 1.
+- The judge token counts above come from the provider log, and the statement on the Claude Code update of the host comes from the run log of run 1. Neither source is in the repository.
 - Each run report has its own Limits section. A limit of one run is not repeated here.
 
 ## Reports

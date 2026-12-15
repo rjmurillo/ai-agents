@@ -37,7 +37,8 @@ Human correction minutes are `NOT MEASURED`: no human read a run. The registered
 - Three runner processes wrote into one run folder, one after the other. A planned interrupt stopped the first at 2026-12-15T20:32Z: it let its running attempts end and left 1614 filled slots. The second filled the other 136 slots. The third ran the 5 void slots again. Each attempt folder holds a record (2026-12-15).
 - `confirm-models` made 5 Codex attempts void: the provider log holds a request with an empty model name for each of those sessions (`foreign model`). The runner ran those slots again, and `confirm-models` then made 0 attempts void (2026-12-15).
 - The judge read 1750 scored attempts with 0 faults (2026-12-15). The provider log shows 1750 requests from the registered CLI version in the time of the judge step, each served by `claude-opus-5-5` at effort `high`.
-- No frozen file changed. `wv_freeze.py check` reports 0 problems at the report commit.
+- No frozen file changed. `wv_freeze.py check` reports 0 problems at the report commit (2026-12-15).
+- The times, the process steps, and the provider log statements of this record come from the run log, the run folder, and the provider log. The two probe tables below come from the probe rows. None of these sources is in the repository.
 
 ### Prompt overhead for each request
 

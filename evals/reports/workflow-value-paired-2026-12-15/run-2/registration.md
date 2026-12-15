@@ -1,6 +1,6 @@
 # Workflow value paired run 2: registration
 
-Date: 2026-12-15. This file lands in the freeze commit of run 2, before the first scored run of run 2. Run 2 is a replication of run 1 under a new freeze. The report of run 2 cites the freeze commit.
+Date: 2026-12-15. This file lands in the freeze commit of run 2, before the first scored run of run 2. Later commits changed its text and no registered item: the last section lists each one. Run 2 is a replication of run 1 under a new freeze. The report of run 2 cites the freeze commit.
 
 ## Why a second run
 
@@ -96,7 +96,7 @@ The review also named behavior that run 1 had and that is not a structure defect
 - `uv run --frozen pytest tests/evals -k workflow_value` at `00007bd5cb` (2026-12-15): 1256 tests pass.
 - The freeze manifest of this commit names the same files and hashes that `wv_freeze.py show` printed at `00007bd5cb` (2026-12-15).
 
-The freeze stored four values (2026-12-15). Protocol hash: `b313445cbde3dde9ef1d039de328af89d94ec31c4bb893de22b9149d6fb7d20f`. Manifest digest: `829b7a6ad442dfe7a6cd3a9536cccdeba6eb227bfb811555be65bcdbd78a1ec0`. Runner hash: `e16bd27f58507fdbb08c0718465fd967a4970a70f1c3dad7fae1298f99be00b1`, the same as in run 1. File count: 81 (run 1: 49, before the modules were split).
+The freeze stored five values (2026-12-15): the four below and the map of file hashes. Protocol hash: `b313445cbde3dde9ef1d039de328af89d94ec31c4bb893de22b9149d6fb7d20f`. Manifest digest: `829b7a6ad442dfe7a6cd3a9536cccdeba6eb227bfb811555be65bcdbd78a1ec0`. Runner hash: `e16bd27f58507fdbb08c0718465fd967a4970a70f1c3dad7fae1298f99be00b1`, the same as in run 1. File count: 81 (run 1: 49, before the modules were split). Lean builder hash: `a814d28260608d0314667dd991db0161a7148b31691100cce3d4fd1ad1067b40`.
 
 ## Run plan
 
@@ -113,3 +113,12 @@ If a verdict of run 2 differs from run 1, the report says so in the replication 
 - Human correction minutes.
 - The Copilot CLI harness. No Copilot session runs.
 - More than one model for each harness.
+
+## Changes to this file after the freeze commit
+
+The freeze manifest does not hold this file. These commits changed its text after the freeze commit `761938d122` (2026-12-15). None changed a registered item, a frozen file, or a number of a run.
+
+- `b601a36827` (2026-12-15): new words for the sentence on where the earlier run stays.
+- `c222f815d8` (2026-12-15): the row on GraphQL calls states the kind of the 454 calls by query text, 322 review thread reads and 132 check status reads. The earlier text named all 454 as review thread reads.
+- `f43fe4b4a0` (2026-12-15): the row on the Codex skill read states the rule of the parent thread and the rule of a child thread.
+- The commit that adds this section (2026-12-15): the freeze values line names five values and gives the lean builder hash. The earlier text said four.
