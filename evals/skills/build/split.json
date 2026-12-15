@@ -20,7 +20,6 @@
       "S8",
       "S9",
       "e2e-PT-01",
-      "report-BD05-second-gate-call",
       "verdict-BL-H24",
       "verdict-BL-T01",
       "verdict-BL-T02",
@@ -42,8 +41,8 @@
   ],
   "seed": "build",
   "sel_ratio": "0.8",
-  "split_fingerprint": "97a113d614401803c682c5f79547d718220e245de3a7fd10b906cb64b9aa8ac5",
-  "corpus_sha256": "20c337de3b59e6b39770828c0d6cbb65054e1f153c58614f0f6578125c664549",
+  "split_fingerprint": "a41b09000f7983105a42b4595e50e791a5e5b813fb1736d399cac406d475837c",
+  "corpus_sha256": "380ac793d799fdd588efb8b37940da8248bf15c9e7eed984143da1d221a6a7ee",
   "sel_budget": 3,
   "tasks": {
     "S1": {
@@ -86,9 +85,6 @@
       "gated": true
     },
     "report-BD02-handoff-line": {
-      "gated": true
-    },
-    "report-BD05-second-gate-call": {
       "gated": true
     },
     "verdict-BL-H01": {
