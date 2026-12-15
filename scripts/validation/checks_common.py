@@ -422,20 +422,13 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
         clean_env.pop(var, None)
     clean_env["LC_ALL"] = "C"
 
-    exit_code, _, stderr = _run_subprocess(
-        [
-            "git",
-            "-C",
-            str(repo_root),
-            "fetch",
-            "--no-tags",
-            "--quiet",
-            "origin",
-            branch,
-        ],
-        env=clean_env,
-        timeout=15,
-    )
+    # Imported here so no line above moves: other documents cite them by number.
+    from base_fetch_lock import one_fetch_at_a_time
+
+    command = ["git", "-C", str(repo_root), "fetch", "--no-tags", "--quiet", "origin", branch]
+    # Two fetches at once both try to move the same ref, and git fails the loser.
+    with one_fetch_at_a_time(repo_root):
+        exit_code, _, stderr = _run_subprocess(command, env=clean_env, timeout=15)
     if exit_code == 0:
         return ""
     return stderr.strip() or f"git fetch exit {exit_code}"
