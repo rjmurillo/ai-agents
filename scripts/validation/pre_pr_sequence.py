@@ -901,7 +901,7 @@ def run_all_validations(
     """
     fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
     for gate in _SEQUENCE:
-        if fast_stage_ran and gate.already_run_by:
+        if _deferred_by(gate, fast_stage_ran) == REASON_ALREADY_RUN:
             detail = (
                 f"covered by the unconditional pre-push job {gate.already_run_by}, "
                 "which blocks the push when it fails"
@@ -912,7 +912,7 @@ def run_all_validations(
             state.record(gate.name, outcome)
             continue
 
-        if fast_stage_ran and gate.ci_owned_by:
+        if _deferred_by(gate, fast_stage_ran) == REASON_CI_OWNED:
             detail = (
                 f"owned by CI job {gate.ci_owned_by}; "
                 "not re-run in the pre-push hook (owner ruling 2026-11-27)"
@@ -929,25 +929,36 @@ def run_all_validations(
             gate.name,
             state,
             lambda g=gate: g.run(repo_root, args),
-            skip=gate.skip_when_quick and args.quick,
+            skip=_skipped_by_quick(gate, args),
         )
+
+
+def _deferred_by(gate: _Gate, fast_stage_ran: bool) -> str:
+    """Why the pre-push hook does not run ``gate`` in this sequence; empty when it runs."""
+    if fast_stage_ran and gate.already_run_by:
+        return REASON_ALREADY_RUN
+    if fast_stage_ran and gate.ci_owned_by:
+        return REASON_CI_OWNED
+    return ""
+
+
+def _skipped_by_quick(gate: _Gate, args: argparse.Namespace) -> bool:
+    return gate.skip_when_quick and args.quick
 
 
 def rows_the_loop_runs(table: tuple[_Gate, ...], args: argparse.Namespace) -> dict[int, _Gate]:
     """The rows of ``table`` the loop above runs and does not skip, by index.
 
     ``pre_pr_jobs`` starts these rows in worker processes before the loop
-    reads them. The loop above is the rule; this is its second statement, kept
-    beside it so that a skip rule added there is added here in the same edit.
-    ``tests/validation/test_pre_pr_jobs.py`` runs the loop and fails when the
-    two differ. A wrong answer here costs time and never a verdict: the loop
-    runs a row that was not started and never reads one it skips.
+    reads them. The loop and this function read the same two rules,
+    ``_deferred_by`` and ``_skipped_by_quick``, so a new skip rule goes in one
+    place. ``tests/validation/test_pre_pr_jobs.py`` runs the loop and fails
+    when the two differ. A wrong answer here costs time and never a verdict:
+    the loop runs a row that was not started and never reads one it skips.
     """
     fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
-    chosen: dict[int, _Gate] = {}
-    for index, gate in enumerate(table):
-        deferred = fast_stage_ran and (gate.already_run_by or gate.ci_owned_by)
-        quick = gate.skip_when_quick and args.quick
-        if not deferred and not quick:
-            chosen[index] = gate
-    return chosen
+    return {
+        index: gate
+        for index, gate in enumerate(table)
+        if not _deferred_by(gate, fast_stage_ran) and not _skipped_by_quick(gate, args)
+    }

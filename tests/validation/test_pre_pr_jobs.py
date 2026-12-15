@@ -160,7 +160,7 @@ class TestSequenceStartsGatesInThePool:
 
         seen = _drive(jobs=8, quick=quick)
 
-        # The loop decides what runs; ``_to_start`` must reach the same answer.
+        # The loop decides what runs; ``rows_the_loop_runs`` must reach the same answer.
         run_by_the_loop = [name for name, _cb, skip in seen if not skip]
         assert run_by_the_loop
         assert recording_pool.names == run_by_the_loop

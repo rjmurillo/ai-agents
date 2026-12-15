@@ -18,10 +18,11 @@ decisions that keep that true live here:
   count is also held to the CPUs this process may use.
 - which gates start. Only a gate the loop will run: not one the pre-push hook
   defers (``already_run_by``, ``ci_owned_by``) and not one ``--quick`` skips.
-  That rule is ``pre_pr_sequence.rows_the_loop_runs``, beside the loop it
-  restates. A started gate the loop never reads would run for nothing, and a
-  gate that was not started runs in the loop, so a wrong answer there costs
-  time and never a verdict. ``test_pre_pr_jobs.py`` checks it against the loop.
+  That rule is ``pre_pr_sequence.rows_the_loop_runs``, which reads the two
+  skip rules the loop reads. A started gate the loop never reads would run for
+  nothing, and a gate that was not started runs in the loop, so a wrong answer
+  there costs time and never a verdict. ``test_pre_pr_jobs.py`` checks it
+  against the loop.
 - what a worker adopts from the caller. A worker starts with an empty base-ref
   cache, so each one would repeat the ``gh pr view`` query and print the
   ``[base-ref] selected`` note again. The caller resolves the base ref once
