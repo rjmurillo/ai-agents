@@ -11,7 +11,9 @@ Coverage:
   forkserver, and the resource tracker are all gone.
 - edge: a gate's child process runs in a session of its own, outside the
   caller's process group; it is gone too, because the worker stops through
-  the gate and the gate stops its child.
+  the gate and the gate stops its child. The children of a gate that waits on
+  threads are gone too: that gate does not unwind, so the worker kills them at
+  its hard exit.
 
 The tests start real processes, because the claim is about which processes are
 still alive. Each wait is short enough that a failed test ends inside the
@@ -31,9 +33,11 @@ from pathlib import Path
 
 import pytest
 
+from scripts.validation import pre_pr_pool_worker
 from tests.validation import pre_pr_pool_gates as gates
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+_SOONER_THAN_THE_HARD_EXIT = pre_pr_pool_worker._STOP_GRACE_SECONDS - 2
 
 # A caller that starts two gates that never return, then waits to be killed.
 # The gate to start is the first argument.
@@ -108,31 +112,40 @@ class TestWorkersEndWithTheCaller:
     def test_no_process_outlives_a_killed_caller(self, tmp_path: Path, kill_with: int) -> None:
         with _caller(gates.WAITS_TO_BE_KILLED, tmp_path) as caller:
             # Both workers are inside a gate before the caller dies.
-            assert _wait_until(lambda: len(list(tmp_path.glob("*.pid"))) == 2, 40)
+            assert _wait_until(lambda: len(list(tmp_path.glob("*.pid"))) == 2, 30)
 
             caller.send_signal(kill_with)
             caller.wait(timeout=10)
 
             # The caller led its own process group, so an empty group means the
             # workers, the forkserver, and the resource tracker are all gone.
-            assert _wait_until(lambda: _group_is_empty(caller.pid), 30)
+            # Sooner than the hard exit: the workers stopped through their gates.
+            assert _wait_until(lambda: _group_is_empty(caller.pid), _SOONER_THAN_THE_HARD_EXIT)
 
-    def test_a_gate_child_in_its_own_session_ends_too(self, tmp_path: Path) -> None:
-        children: list[int] = []
+    @pytest.mark.parametrize(
+        ("gate", "children"),
+        [(gates.WAITS_WITH_A_CHILD, 2), (gates.WAITS_WITH_CHILDREN_IN_THREADS, 4)],
+    )
+    def test_a_gate_child_in_its_own_session_ends_too(
+        self, tmp_path: Path, gate: int, children: int
+    ) -> None:
+        def started() -> list[int]:
+            return [int(path.stem) for path in tmp_path.glob("*.child")]
+
         try:
-            with _caller(gates.WAITS_WITH_A_CHILD, tmp_path) as caller:
-                assert _wait_until(lambda: len(list(tmp_path.glob("*.child"))) == 2, 40)
-                children.extend(int(path.stem) for path in tmp_path.glob("*.child"))
+            with _caller(gate, tmp_path) as caller:
+                assert _wait_until(lambda: len(started()) == children, 30)
                 # The children are outside the caller's group: killing the
                 # group would not reach them.
-                assert all(os.getpgid(child) != caller.pid for child in children)
+                assert all(os.getpgid(child) != caller.pid for child in started())
 
                 caller.kill()
                 caller.wait(timeout=10)
 
+                # A gate that waits on threads ends at the worker's hard exit.
                 assert _wait_until(lambda: _group_is_empty(caller.pid), 30)
-                assert _wait_until(lambda: not any(_is_alive(c) for c in children), 20)
+                assert _wait_until(lambda: not any(_is_alive(c) for c in started()), 20)
         finally:
-            for child in children:
+            for child in started():
                 with contextlib.suppress(ProcessLookupError):
                     os.kill(child, signal.SIGKILL)

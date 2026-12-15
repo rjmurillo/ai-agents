@@ -36,10 +36,14 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import io
 import multiprocessing
 import os
 import signal
+import sys
+import time
 from collections.abc import Iterator
+from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
@@ -89,15 +93,17 @@ class TestRealWorkers:
         assert isinstance(failed, CheckOutcome)
         assert (failed.state, failed.detail) == (EvidenceState.FAIL, gates.FAILED_DETAIL)
 
-    def test_a_worker_reports_its_own_run_time(self) -> None:
+    def test_a_worker_reports_its_own_run_time_not_the_wait_for_it(self) -> None:
         with _pool() as pool:
-            pooled = pool.submit(gates.PASSES, _inline)
+            pooled = pool.submit(gates.SLEEPS_BRIEFLY, _inline)
             assert isinstance(pooled, pre_pr_pool.PooledGate)
             assert pooled.measured_seconds is None
+            # The caller asks late, as it does for a gate far down the order.
+            time.sleep(gates.SLEEP_SECONDS * 4)
             pooled()
 
         assert pooled.measured_seconds is not None
-        assert pooled.measured_seconds >= 0.0
+        assert gates.SLEEP_SECONDS <= pooled.measured_seconds < gates.SLEEP_SECONDS * 3
 
     def test_a_child_process_output_is_held_with_the_gate_output(
         self, capfd: pytest.CaptureFixture[str]
@@ -122,6 +128,14 @@ class TestRealWorkers:
             assert pooled() is True
 
         assert capfd.readouterr() == ("line on stdout\n", "line on stderr\n")
+
+    def test_carriage_returns_arrive_as_the_gate_wrote_them(
+        self, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        with _pool() as pool:
+            assert pool.submit(gates.PRINTS_CARRIAGE_RETURNS, _inline)() is True
+
+        assert capfd.readouterr().out == "progress 10%\rprogress 100%\r\n"
 
     def test_the_worker_receives_the_caller_arguments(self) -> None:
         with _pool(args=argparse.Namespace(quick=True)) as pool:
@@ -150,6 +164,25 @@ class TestRealWorkers:
                 exiting()
             assert raised.value.code == 3
             assert later() is True
+
+
+class TestPooledGate:
+    """``PooledGate`` over a result this test supplies: no worker needed."""
+
+    def test_standard_error_is_written_before_standard_output(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # One stream for both, so their order shows.
+        both = io.StringIO()
+        monkeypatch.setattr(sys, "stdout", both)
+        monkeypatch.setattr(sys, "stderr", both)
+        future: Future[pre_pr_pool_worker.GateRun] = Future()
+        future.set_result(pre_pr_pool_worker.GateRun(True, None, "out\n", "err\n", 12.5))
+        pooled = pre_pr_pool.PooledGate(future, _inline, "Gate")
+
+        assert pooled() is True
+        assert both.getvalue() == "err\nout\n"
+        assert pooled.measured_seconds == 12.5
 
 
 class TestWorkerStart:

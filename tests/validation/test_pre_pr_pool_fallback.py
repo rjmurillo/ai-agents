@@ -48,6 +48,14 @@ _NO_RESULT = "no result from its worker"
 _REFUSED = "the worker pool takes no more gates"
 
 
+# Files in the pid directory when both workers wait: one per worker, one per child.
+_FILES_WHEN_WAITING = {
+    gates.WAITS_TO_BE_KILLED: 2,
+    gates.WAITS_WITH_A_CHILD: 4,
+    gates.WAITS_WITH_CHILDREN_IN_THREADS: 6,
+}
+
+
 def _inline() -> CheckOutcome:
     return _INLINE_VALUE
 
@@ -102,6 +110,21 @@ class TestNoResultFromTheWorker:
         # A gate with no name in the call is named by its place in the table.
         assert f"NOTE: gate {index}: {_NO_RESULT}" in capfd.readouterr().err
 
+    @pytest.mark.parametrize("index", [gates.REWRITES_ITS_MESSAGE, gates.TWO_ARGUMENT_ERROR])
+    def test_a_raise_that_would_arrive_changed_runs_in_the_caller_and_keeps_the_pool(
+        self, index: int, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
+            assert pool is not None
+            changed = pool.submit(index, _inline, "Changed")
+            later = pool.submit(gates.PASSES, _inline, "Later")
+
+            assert changed() is _INLINE_VALUE
+            # One gate had no result. The pool is whole: the next one has its own.
+            assert later() is True
+
+        assert capfd.readouterr().err.count(_NO_RESULT) == 1
+
     def test_work_not_asked_for_is_done_or_cancelled_on_a_normal_exit(self) -> None:
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2) as pool:
             assert pool is not None
@@ -117,9 +140,18 @@ class TestABlockThatRaises:
     ``WAITS_WITH_A_CHILD`` is the hard case. Its gate waits in
     ``subprocess_runner``, which turns SIGTERM into ``SystemExit``; a worker
     that returned that as the gate's result would live on with nothing to do.
+    ``WAITS_WITH_CHILDREN_IN_THREADS`` does not unwind at all, so the worker
+    ends at its time limit and kills the children it still has.
     """
 
-    @pytest.mark.parametrize("gate", [gates.WAITS_TO_BE_KILLED, gates.WAITS_WITH_A_CHILD])
+    @pytest.mark.parametrize(
+        "gate",
+        [
+            gates.WAITS_TO_BE_KILLED,
+            gates.WAITS_WITH_A_CHILD,
+            gates.WAITS_WITH_CHILDREN_IN_THREADS,
+        ],
+    )
     def test_running_workers_end_at_once_and_pending_gates_run_in_the_caller(
         self, tmp_path: Path, capfd: pytest.CaptureFixture[str], gate: int
     ) -> None:
@@ -133,15 +165,15 @@ class TestABlockThatRaises:
             waiting = [pool.submit(gate, _inline, "Waiting") for _ in range(2)]
             pending = [pool.submit(gates.PASSES, _inline, "Pending") for _ in range(2)]
             # Both workers are inside a gate that waits 120s.
-            suffix = "*.child" if gate == gates.WAITS_WITH_A_CHILD else "*.pid"
-            assert _wait_until(lambda: len(list(tmp_path.glob(suffix))) == 2, 30)
+            files = _FILES_WHEN_WAITING[gate]
+            assert _wait_until(lambda: len(list(tmp_path.iterdir())) == files, 30)
             raise RuntimeError("the loop raised")
 
         # The exit did not wait for the two gates.
         assert time.monotonic() - started < 60
         processes = [int(path.stem) for path in tmp_path.iterdir()]
-        assert len(processes) >= 2
-        assert _wait_until(lambda: not any(_is_alive(pid) for pid in processes), 20)
+        # A gate that waits on threads ends at the worker's hard exit, not before.
+        assert _wait_until(lambda: not any(_is_alive(pid) for pid in processes), 30)
         assert all(result() is _INLINE_VALUE for result in waiting + pending)
         assert capfd.readouterr().err.count(_NO_RESULT) == 4
 
@@ -191,9 +223,11 @@ class TestNoPool:
 
         with pre_pr_pool.open_gate_pool(gates.REGISTRY, REPO_ROOT, _ARGS, 2, worker_state) as pool:
             assert pool is not None
-            assert pool.submit(gates.PASSES, _inline)() is True
+            # The gate runs in a worker and reads what that worker adopted.
+            assert pool.submit(gates.READS_WHAT_THE_WORKER_ADOPTED, _inline)() is True
 
         assert calls == [1]
+        assert gates.ADOPTED == []
 
     def test_worker_state_that_raises_leaves_a_pool_that_works(
         self, capfd: pytest.CaptureFixture[str]

@@ -16,6 +16,7 @@ import os
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -31,6 +32,9 @@ _CHILD_THAT_WAITS = (
     "time.sleep(120)"
 )
 FAILED_DETAIL = "two findings"
+SLEEP_SECONDS = 0.3
+# What ``adopt`` received in this process. Empty in the test process.
+ADOPTED: list[str] = []
 
 
 class GateSignalError(Exception):
@@ -105,17 +109,71 @@ def _waits_to_be_killed(_repo_root: Path, args: argparse.Namespace) -> bool:
     return True
 
 
-def _waits_with_a_child(_repo_root: Path, args: argparse.Namespace) -> bool:
-    """Wait on a child that runs in its own session, as a real gate's child does."""
+def _wait_on_a_child(pid_dir: str) -> None:
     from scripts.validation.subprocess_runner import _run_subprocess
 
+    _run_subprocess([sys.executable, "-c", _CHILD_THAT_WAITS, pid_dir], timeout=120)
+
+
+def _waits_with_a_child(_repo_root: Path, args: argparse.Namespace) -> bool:
+    """Wait on a child that runs in its own session, as a real gate's child does."""
     (Path(args.pid_dir) / f"{os.getpid()}.pid").write_text("", encoding="utf-8")
-    _run_subprocess([sys.executable, "-c", _CHILD_THAT_WAITS, str(args.pid_dir)], timeout=120)
+    _wait_on_a_child(str(args.pid_dir))
     return True
 
 
-def adopt(_state: str) -> None:
-    """Worker initializer for the test that checks one is accepted."""
+def _waits_with_children_in_threads(_repo_root: Path, args: argparse.Namespace) -> bool:
+    """Wait on two children from two threads, as the gates that fan out do.
+
+    A stop in the main thread does not reach the threads, so this gate does
+    not unwind until its children end.
+    """
+    (Path(args.pid_dir) / f"{os.getpid()}.pid").write_text("", encoding="utf-8")
+    with ThreadPoolExecutor(max_workers=2) as threads:
+        list(threads.map(_wait_on_a_child, [str(args.pid_dir)] * 2))
+    return True
+
+
+class RewritesItsMessageError(Exception):
+    """Its ``__init__`` changes the message, so a rebuilt copy reads differently."""
+
+    def __init__(self, key: str) -> None:
+        super().__init__(f"duplicate key {key!r}")
+
+
+class TwoArgumentError(Exception):
+    """Its ``__init__`` needs two arguments, so it cannot be rebuilt from ``args``."""
+
+    def __init__(self, message: str, code: int) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _raises_an_error_that_rewrites_its_message(_root: Path, _args: argparse.Namespace) -> bool:
+    raise RewritesItsMessageError("name")
+
+
+def _raises_a_two_argument_error(_root: Path, _args: argparse.Namespace) -> bool:
+    raise TwoArgumentError("the scan failed", 3)
+
+
+def _prints_carriage_returns(_repo_root: Path, _args: argparse.Namespace) -> bool:
+    sys.stdout.write("progress 10%\rprogress 100%\r\n")
+    return True
+
+
+def _sleeps_briefly(_repo_root: Path, _args: argparse.Namespace) -> bool:
+    time.sleep(SLEEP_SECONDS)
+    return True
+
+
+def _reads_what_the_worker_adopted(_repo_root: Path, _args: argparse.Namespace) -> bool:
+    return ADOPTED == ["adopted"]
+
+
+def adopt(state: str) -> None:
+    """Worker initializer: keep the state, so a gate can show the worker has it."""
+    ADOPTED.append(state)
 
 
 PASSES = 0
@@ -131,6 +189,12 @@ WRITES_TO_STDERR = 9
 WAITS_TO_BE_KILLED = 10
 WRITES_TO_BOTH_STREAMS = 11
 WAITS_WITH_A_CHILD = 12
+WAITS_WITH_CHILDREN_IN_THREADS = 13
+REWRITES_ITS_MESSAGE = 14
+TWO_ARGUMENT_ERROR = 15
+PRINTS_CARRIAGE_RETURNS = 16
+SLEEPS_BRIEFLY = 17
+READS_WHAT_THE_WORKER_ADOPTED = 18
 
 GATES = (
     SimpleNamespace(run=_passes),
@@ -146,6 +210,12 @@ GATES = (
     SimpleNamespace(run=_waits_to_be_killed),
     SimpleNamespace(run=_writes_to_both_streams),
     SimpleNamespace(run=_waits_with_a_child),
+    SimpleNamespace(run=_waits_with_children_in_threads),
+    SimpleNamespace(run=_raises_an_error_that_rewrites_its_message),
+    SimpleNamespace(run=_raises_a_two_argument_error),
+    SimpleNamespace(run=_prints_carriage_returns),
+    SimpleNamespace(run=_sleeps_briefly),
+    SimpleNamespace(run=_reads_what_the_worker_adopted),
 )
 
 REGISTRY = (__name__, "GATES")

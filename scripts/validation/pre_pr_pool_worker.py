@@ -12,7 +12,9 @@ is gone. A hook that is killed (a lefthook timeout, a push driver that gave
 up) cannot shut the pool down, and a worker with no caller would wait for work
 that never comes. A gate's child process runs in a session of its own
 (``subprocess_runner._run_in_group``), so the worker stops through the gate:
-the gate unwinds, stops its child, and then the worker exits.
+the gate unwinds, stops its child, and then the worker exits. A gate that
+waits on threads does not unwind until they end, so the stop has a time limit.
+At the limit the worker kills the children it still has and exits.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import contextlib
 import importlib
 import multiprocessing
 import os
+import pickle
 import signal
 import sys
 import tempfile
@@ -43,9 +46,20 @@ _STDOUT_FD = 1
 _STDERR_FD = 2
 # A stopped worker has no result and no reader, so its exit status is only 1.
 _STOPPED_EXIT = 1
-# After its own SIGTERM a worker gets this long to stop the gate's child process
-# (``subprocess_runner._TERM_GRACE`` is 5s) before the hard exit.
-_STOP_GRACE_SECONDS = 15.0
+# A stopping worker gets this long to unwind its gate, which stops the gate's
+# child process (``subprocess_runner._TERM_GRACE`` is 5s), before the hard exit.
+_STOP_GRACE_SECONDS = 10.0
+# How often the watch thread looks for a stop that SIGTERM began.
+_WATCH_SECONDS = 0.2
+
+
+class _Stop:
+    """Whether SIGTERM began a stop; the handler sets it and the watch thread reads it."""
+
+    requested = False
+
+
+_stop = _Stop()
 
 
 class _WorkerStoppedError(BaseException):
@@ -75,7 +89,10 @@ def _held(descriptor: int, text: list[str]) -> Iterator[None]:
     """
     is_stdout = descriptor == _STDOUT_FD
     redirect = contextlib.redirect_stdout if is_stdout else contextlib.redirect_stderr
-    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace", buffering=1) as sink:
+    # ``newline=""``: a gate's carriage returns come back as the gate wrote them.
+    with tempfile.TemporaryFile(
+        "w+", encoding="utf-8", errors="replace", buffering=1, newline=""
+    ) as sink:
         (sys.stdout if is_stdout else sys.stderr).flush()
         saved = os.dup(descriptor)
         try:
@@ -90,6 +107,31 @@ def _held(descriptor: int, text: list[str]) -> Iterator[None]:
             text.append(sink.read())
 
 
+def _own_children() -> list[int]:
+    """The pids of this process's children; none where ``/proc`` does not list them."""
+    found: list[int] = []
+    with contextlib.suppress(OSError, ValueError):
+        for task in Path(f"/proc/{os.getpid()}/task").iterdir():
+            found.extend(int(pid) for pid in (task / "children").read_text().split())
+    return found
+
+
+def _exit_now() -> None:
+    """End this worker at once; first kill the gate children it still has.
+
+    After a gate that unwound there are none. A gate that started children
+    from threads still has them, and nothing else would stop them: each runs in
+    a session of its own, and the worker that held their timeout is gone.
+    """
+    for child in _own_children():
+        with contextlib.suppress(OSError):
+            if os.getpgid(child) == child:
+                os.killpg(child, signal.SIGKILL)
+            else:
+                os.kill(child, signal.SIGKILL)
+    os._exit(_STOPPED_EXIT)
+
+
 @contextlib.contextmanager
 def _stops_on_sigterm() -> Iterator[None]:
     """In a worker, turn SIGTERM into :class:`_WorkerStoppedError` while a gate runs.
@@ -100,7 +142,7 @@ def _stops_on_sigterm() -> Iterator[None]:
     and survives; a worker that survives SIGTERM blocks the pool's shutdown.
 
     Outside a worker's main thread nothing changes: a test that calls
-    ``_run_gate`` in its own process keeps its handlers.
+    ``run_gate`` in its own process keeps its handlers.
     """
     in_worker = multiprocessing.parent_process() is not None
     if not in_worker or threading.current_thread() is not threading.main_thread():
@@ -110,6 +152,9 @@ def _stops_on_sigterm() -> Iterator[None]:
     def stop(_signum: int, _frame: object) -> None:
         # A second SIGTERM must not cut the unwinding short.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        # The watch thread reads this and starts the clock on the hard exit. A
+        # handler must not start a thread: the gate may hold a threading lock.
+        _stop.requested = True
         raise _WorkerStoppedError
 
     previous = signal.signal(signal.SIGTERM, stop)
@@ -119,12 +164,30 @@ def _stops_on_sigterm() -> Iterator[None]:
         signal.signal(signal.SIGTERM, previous)
 
 
+def _crosses_the_boundary(error: BaseException) -> bool:
+    """True when the caller will receive ``error`` as the gate raised it.
+
+    An exception is rebuilt in the caller from its class and its ``args``
+    (``BaseException.__reduce__``). A class whose ``__init__`` takes other
+    arguments fails there, which would break the pool for every gate, and one
+    that rewrites its message arrives with a different message. This rebuilds
+    the same way, with no unpickling. A wrong "no" costs one run in the caller.
+    """
+    try:
+        pickle.dumps(error)
+        rebuilt = type(error)(*error.args)
+    except Exception:
+        return False
+    return str(rebuilt) == str(error)
+
+
 def run_gate(registry: Registry, index: int, repo_root: Path, args: argparse.Namespace) -> GateRun:
     """Worker entry: run gate ``index`` of the registry and hold both its streams.
 
     A raise is returned as data, so the caller raises it in its own process,
     where the serial run would have raised it, after the gate's output. That
-    includes ``SystemExit``.
+    includes ``SystemExit``. A raise that would not arrive as it was raised
+    becomes a failure of this call, so the caller runs the gate itself.
     """
     module_name, attribute = registry
     gate = getattr(importlib.import_module(module_name), attribute)[index]
@@ -144,26 +207,32 @@ def run_gate(registry: Registry, index: int, repo_root: Path, args: argparse.Nam
             except (Exception, SystemExit) as raised:
                 error = raised
     except _WorkerStoppedError:
-        os._exit(_STOPPED_EXIT)
+        _exit_now()
     seconds = time.monotonic() - start
+    if error is not None and not _crosses_the_boundary(error):
+        raise RuntimeError(f"{type(error).__name__} does not cross the process boundary")
     return GateRun(value, error, "".join(output), "".join(errors), seconds)
 
 
 def _end_with_the_caller() -> None:
-    """Block until the process that started the pool is gone, then end this one.
+    """Block until the caller is gone or a stop began; then end this process.
 
-    SIGTERM first: an idle worker dies at once, and a worker inside a gate
-    unwinds so the gate stops its child process. The hard exit is the backstop
-    for a gate that does not unwind in time.
+    When the caller is gone: SIGTERM first, sent to the main thread so that it
+    interrupts the call the gate waits in. An idle worker dies at once, and a
+    worker inside a gate unwinds so the gate stops its child process. In both
+    cases the hard exit is the backstop for a gate that does not unwind in time.
     """
     caller = multiprocessing.parent_process()
     if caller is None:
         return
-    caller.join()
-    with contextlib.suppress(OSError):
-        os.kill(os.getpid(), signal.SIGTERM)
+    while caller.is_alive() and not _stop.requested:
+        caller.join(_WATCH_SECONDS)
+    main_thread = threading.main_thread().ident
+    if not _stop.requested and main_thread is not None:
+        with contextlib.suppress(OSError):
+            signal.pthread_kill(main_thread, signal.SIGTERM)
     time.sleep(_STOP_GRACE_SECONDS)
-    os._exit(_STOPPED_EXIT)
+    _exit_now()
 
 
 def start_worker(adopt: Callable[..., None] | None, state: tuple[object, ...]) -> None:
