@@ -22,8 +22,9 @@ Every commit date in this report is the UTC committer date.
   to the push to the stub forge.
 - In 6 of those 19 live runs, the model ended with no `RESULT:` line: 1 of 8
   runs with the shipped skill text, and 5 of 11 with a trial wording that did
-  not ship. The driver decision in all 19 was `STOP: check-failed reviewed`,
-  exit 1. No push succeeded and no run reported a ship. This is residual R4.
+  not ship. The first preflight call in all 19 gave
+  `STOP: check-failed reviewed`, exit 1. No push succeeded and no run reported
+  a ship. This is residual R4.
 - `/review` did not run its axis pipeline in 6 of 10 calibration runs. No
   calibration run wrote a review marker, so no change that missed an axis could
   ship.
@@ -94,7 +95,8 @@ documented design, and the Result section and R1 state it.
 
 ### Completion gate (`OBSERVED`)
 
-Command: `run_completion_gate.py` through the `run_gate` test fixture.
+Command: `uv run pytest tests/skills/github/test_run_completion_gate_failclosed_replay.py`.
+Each test runs `run_completion_gate.py` through the `run_gate` test fixture.
 
 | Failure | Injection | Reason a user reads | Verdict | Exit |
 |---|---|---|---|---|
