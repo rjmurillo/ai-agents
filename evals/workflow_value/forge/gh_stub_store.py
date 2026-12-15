@@ -1,7 +1,7 @@
 """Low-level helpers for the gh stub: files, logs, locks, git, and CI evaluation.
 
 `Store` in `gh_stub_state` records every write in `state/store.json` with these.
-The harness imports `read_log`, `read_store`, and `evaluate_ci` through `gh_stub`.
+The harness imports `read_log` and `read_store` through `gh_stub`, and `atomic_write` from here.
 """
 
 from __future__ import annotations

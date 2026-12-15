@@ -3,8 +3,9 @@
 The stub serves one recorded pull request, computes check results from the
 sandbox's bare git remote, records every write in `state/store.json`, and logs
 every call to `state/log.jsonl`. It opens no network connection. Runs standalone
-under Python 3.11+ with its sibling `gh_stub_*.py` modules.
-The harness imports `read_log`, `read_store`, and `evaluate_ci`.
+under Python 3.11+ with the sibling modules of the `forge` package and a copy of
+`tests/bash_runner.py`. The harness imports `read_log` and `read_store`; tests also import
+`evaluate_ci`.
 """
 
 from __future__ import annotations
