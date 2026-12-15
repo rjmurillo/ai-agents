@@ -1,0 +1,55 @@
+{
+  "record": "selection-regression-result-unscoped.json",
+  "why": "The clean-tree control selected 5684 tests, so a listed test that ran and failed shows a catch only when the control did not select it.",
+  "how": "For each item, each listed test that failed in the item log was looked up in the control log, by its result line and by its name anywhere in the log.",
+  "items": [
+    {
+      "id": "S1",
+      "listed": 5,
+      "failed_and_not_selected_by_the_control": 5,
+      "failed_and_also_selected_by_the_control": [],
+      "listed_and_not_selected_by_the_item_run": []
+    },
+    {
+      "id": "S2",
+      "listed": 5,
+      "failed_and_not_selected_by_the_control": 5,
+      "failed_and_also_selected_by_the_control": [],
+      "listed_and_not_selected_by_the_item_run": []
+    },
+    {
+      "id": "S3",
+      "listed": 4,
+      "failed_and_not_selected_by_the_control": 4,
+      "failed_and_also_selected_by_the_control": [],
+      "listed_and_not_selected_by_the_item_run": []
+    },
+    {
+      "id": "S4",
+      "listed": 2,
+      "failed_and_not_selected_by_the_control": 1,
+      "failed_and_also_selected_by_the_control": [
+        "tests/ci/test_verify_dispatch_closure_exempt_links.py::test_the_live_closure_stays_clear_of_every_exempt_install_tree"
+      ],
+      "listed_and_not_selected_by_the_item_run": []
+    },
+    {
+      "id": "S5",
+      "listed": 5,
+      "failed_and_not_selected_by_the_control": 5,
+      "failed_and_also_selected_by_the_control": [],
+      "listed_and_not_selected_by_the_item_run": []
+    },
+    {
+      "id": "S6",
+      "listed": 5,
+      "failed_and_not_selected_by_the_control": 3,
+      "failed_and_also_selected_by_the_control": [],
+      "listed_and_not_selected_by_the_item_run": [
+        "tests/test_lefthook_delete_only.py::test_runner_tag_matches_the_config_tag",
+        "tests/test_lefthook_delete_only.py::test_exactly_the_ref_guard_jobs_carry_the_tag"
+      ]
+    }
+  ],
+  "result": "Each of the 6 items has at least one listed failing test that the control did not select."
+}

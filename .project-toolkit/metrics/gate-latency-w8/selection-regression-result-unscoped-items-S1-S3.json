@@ -1,0 +1,179 @@
+{
+  "record": "selection-regression-result-unscoped.json",
+  "items": [
+    {
+      "id": "S1",
+      "fix_commit": "fa02d075e6a9fb4feaebde947560acbe9eeeb983",
+      "source_paths": [
+        "scripts/eval/eval-prompt-change.py"
+      ],
+      "regression_applied": true,
+      "diff_stat": "scripts/eval/eval-prompt-change.py | 44 +-------------------------------------\n 1 file changed, 1 insertion(+), 43 deletions(-)",
+      "verdict": "CAUGHT",
+      "verdict_basis": "listed tests that do not already fail on the clean tree",
+      "listed_tests": [
+        {
+          "test": "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_full_run_creates_nested_parent_and_writes_results",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_relative_nested_output_is_created_under_cwd",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_dry_run_creates_parent_but_not_the_results_file",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/eval/test_eval_prompt_change_output_path.py::TestMissingParentIsCreated::test_results_shape_matches_a_run_into_an_existing_folder",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/eval/test_eval_prompt_change_output_path.py::TestUnwritableOutputFailsBeforeAnyCall::test_file_in_the_parent_chain_exits_two[parent-is-file-full-run]",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        }
+      ],
+      "listed_selected": 5,
+      "listed_failed": 5,
+      "listed_passed": 0,
+      "exit_code": 1,
+      "wall_seconds": 43.6,
+      "selected_tests": 5972,
+      "failed_tests_total": 26,
+      "load_at_start": 5.95,
+      "load_wait_seconds": 0.0,
+      "seed_restored_sha256_ok": true,
+      "seed_changed_by_run": false,
+      "git_status_after_restore": "",
+      "testmon_header_lines": [
+        "testmon: changed files: 12, unchanged files: 4562, environment: default"
+      ],
+      "budget_stop_line": false,
+      "log": ".project-toolkit/scratch/w8/ac3/S1.log"
+    },
+    {
+      "id": "S2",
+      "fix_commit": "1e40b872f7582b29799fa39628226c2fd9a385c9",
+      "source_paths": [
+        "build/scripts/check_surface_parity.py"
+      ],
+      "regression_applied": true,
+      "diff_stat": "build/scripts/check_surface_parity.py | 27 +++------------------------\n 1 file changed, 3 insertions(+), 24 deletions(-)",
+      "verdict": "CAUGHT",
+      "verdict_basis": "listed tests that do not already fail on the clean tree",
+      "listed_tests": [
+        {
+          "test": "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include0]",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include1]",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/build_scripts/test_check_surface_parity.py::test_include_matching_a_file_is_clean[include2]",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/build_scripts/test_check_surface_parity.py::test_include_matching_no_file_is_reported[gone.md]",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/build_scripts/test_check_surface_parity.py::test_include_matching_no_file_is_reported[*.txt]",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        }
+      ],
+      "listed_selected": 5,
+      "listed_failed": 5,
+      "listed_passed": 0,
+      "exit_code": 1,
+      "wall_seconds": 47.3,
+      "selected_tests": 5829,
+      "failed_tests_total": 11,
+      "load_at_start": 9.22,
+      "load_wait_seconds": 0.0,
+      "seed_restored_sha256_ok": true,
+      "seed_changed_by_run": false,
+      "git_status_after_restore": "",
+      "testmon_header_lines": [
+        "testmon: changed files: 5, unchanged files: 4569, environment: default"
+      ],
+      "budget_stop_line": false,
+      "log": ".project-toolkit/scratch/w8/ac3/S2.log"
+    },
+    {
+      "id": "S3",
+      "fix_commit": "fcc294fe8e5e08716a82afd45402de0e8884d3d9",
+      "source_paths": [
+        "scripts/hook_utilities/frontmatter_block.py"
+      ],
+      "regression_applied": true,
+      "diff_stat": "scripts/hook_utilities/frontmatter_block.py | 13 ++++---------\n 1 file changed, 4 insertions(+), 9 deletions(-)",
+      "verdict": "CAUGHT",
+      "verdict_basis": "listed tests that do not already fail on the clean tree",
+      "listed_tests": [
+        {
+          "test": "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[merge-then-double]",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[double-then-merge]",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[merge-then-single]",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        },
+        {
+          "test": "tests/test_frontmatter_block_merge_keys.py::test_a_quoted_merge_spelling_beside_a_real_merge_key_loads[single-then-merge]",
+          "selected": true,
+          "result": "FAILED",
+          "fails_on_clean_tree_control": false
+        }
+      ],
+      "listed_selected": 4,
+      "listed_failed": 4,
+      "listed_passed": 0,
+      "exit_code": 1,
+      "wall_seconds": 58.0,
+      "selected_tests": 5850,
+      "failed_tests_total": 7,
+      "load_at_start": 10.02,
+      "load_wait_seconds": 0.0,
+      "seed_restored_sha256_ok": true,
+      "seed_changed_by_run": false,
+      "git_status_after_restore": "",
+      "testmon_header_lines": [
+        "testmon: changed files: 14, unchanged files: 4560, environment: default"
+      ],
+      "budget_stop_line": false,
+      "log": ".project-toolkit/scratch/w8/ac3/S3.log"
+    }
+  ]
+}
