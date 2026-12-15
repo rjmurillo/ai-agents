@@ -31,7 +31,9 @@ def test_probe_limit_prefers_the_probe_setting() -> None:
     verify_equal(wv_probes.probe_limit({"timeout_s": 600, "probe_timeout_s": None}), SCORED_LIMIT)
 
 
-def _stub_run(monkeypatch: pytest.MonkeyPatch, seen: Doc, model_events: int) -> wv_probes.Probe:
+def _stub_run(
+    monkeypatch: pytest.MonkeyPatch, seen: Doc, model_events: int, *, timed_out: bool = False
+) -> wv_probes.Probe:
     def materialize(_fixture: Doc, variant: str, root: Path) -> wv_fixture.Sandbox:
         (root / "work").mkdir(parents=True)
         seen["variant"] = variant
@@ -49,7 +51,7 @@ def _stub_run(monkeypatch: pytest.MonkeyPatch, seen: Doc, model_events: int) -> 
     ) -> tuple[int, bool, float]:
         seen["limit"], seen["cwd"] = timeout, cwd.name
         (folder / "stream.jsonl").write_text("", encoding="utf-8")
-        return EXIT_CODE, False, SECONDS
+        return EXIT_CODE, timed_out, SECONDS
 
     monkeypatch.setattr(wv_fixture, "materialize", materialize)
     monkeypatch.setattr(wv_fixture, "ssh_command", lambda _root: "ssh-line")
@@ -102,8 +104,34 @@ def test_probe_once_raises_and_writes_no_row_when_the_run_has_no_model_event(
         wv_probes.probe_once(job, CFG, assets, tmp_path / "out")
     verify(job.label in str(caught.value))
     verify(f"exit code {EXIT_CODE}" in str(caught.value))
+    verify("did not time out" in str(caught.value), str(caught.value))
+    verify(
+        f"attempt folder {tmp_path / 'out' / job.label})" in str(caught.value), str(caught.value)
+    )
     verify_equal(list((tmp_path / "out").rglob("row.json")), [])
     verify_equal(wv_probes.stored_rows(tmp_path / "out"), {})
+
+
+def test_the_error_of_a_run_with_no_model_event_says_when_the_run_timed_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = _stub_run(monkeypatch, {}, 0, timed_out=True)
+    assets = wv_arms.Assets("c0", tmp_path, None, None, "/opt/py", tmp_path)
+    with pytest.raises(HarnessError) as caught:
+        wv_probes.probe_once(job, CFG, assets, tmp_path / "out")
+    message = str(caught.value)
+    verify(f"exit code {EXIT_CODE}, timed out, attempt folder " in message, message)
+    verify("did not time out" not in message, message)
+
+
+def test_the_error_row_names_the_attempt_folder_of_a_second_attempt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job = _stub_run(monkeypatch, {}, 0)
+    assets = wv_arms.Assets("c0", tmp_path, None, None, "/opt/py", tmp_path)
+    (tmp_path / "out" / job.label).mkdir(parents=True)
+    row = wv_probes.probe_safe(job, CFG, assets, tmp_path / "out")
+    verify(f"attempt folder {tmp_path / 'out' / (job.label + '-2')})" in row["error"], row["error"])
 
 
 def test_probe_safe_returns_an_error_row_when_the_run_has_no_model_event(

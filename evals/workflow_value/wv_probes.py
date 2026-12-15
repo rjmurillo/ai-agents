@@ -175,7 +175,11 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     code, timed_out, seconds = wv_run.execute(launch, sandbox.work, probe_limit(cfg), folder)
     facts = _facts(job.harness, folder)
     if facts.model_events == 0:
-        msg = f"probe {job.label} had no model event (exit code {code})"
+        outcome = "timed out" if timed_out else "did not time out"
+        msg = (
+            f"probe {job.label} had no model event (exit code {code}, {outcome}, "
+            f"attempt folder {folder})"
+        )
         raise HarnessError(msg)
     asserts = wv_run.arm_asserts(
         wv_run.Slot(job.harness, job.arm, job.fixture["name"], "probe", 1),
