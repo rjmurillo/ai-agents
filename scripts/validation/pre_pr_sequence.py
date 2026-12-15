@@ -200,7 +200,6 @@ from validate_python_syntax import validate_python_syntax
 from scripts.validation.evidence import (
     REASON_ALREADY_RUN,
     REASON_CI_OWNED,
-    REASON_QUICK_MODE,
     CheckOutcome,
     GateResult,
 )
@@ -900,9 +899,9 @@ def run_all_validations(
 
     The order is ``_SEQUENCE``. Read that table, not this loop.
     """
+    fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
     for gate in _SEQUENCE:
-        reason = skip_reason(gate, args)
-        if reason == REASON_ALREADY_RUN:
+        if skip_reason(gate, args, fast_stage_ran) == REASON_ALREADY_RUN:
             detail = (
                 f"covered by the unconditional pre-push job {gate.already_run_by}, "
                 "which blocks the push when it fails"
@@ -913,7 +912,7 @@ def run_all_validations(
             state.record(gate.name, outcome)
             continue
 
-        if reason == REASON_CI_OWNED:
+        if skip_reason(gate, args, fast_stage_ran) == REASON_CI_OWNED:
             detail = (
                 f"owned by CI job {gate.ci_owned_by}; "
                 "not re-run in the pre-push hook (owner ruling 2026-11-27)"
@@ -930,20 +929,22 @@ def run_all_validations(
             gate.name,
             state,
             lambda g=gate: g.run(repo_root, args),
-            skip=reason == REASON_QUICK_MODE,
+            skip=bool(skip_reason(gate, args, fast_stage_ran)),
         )
 
 
-def skip_reason(gate: _Gate, args: argparse.Namespace) -> str:
+def skip_reason(gate: _Gate, args: argparse.Namespace, fast_stage_ran: bool | None = None) -> str:
     """Why the loop above does not run ``gate``; empty when it runs it.
 
     The loop reads this for every row. ``pre_pr_jobs`` reads it too, to start
     in worker processes only the rows the loop will run, so a new skip rule
-    goes here and both follow it.
+    goes here and both follow it. ``fast_stage_ran`` comes from the
+    environment when the caller does not pass it.
     """
-    if os.environ.get(FAST_STAGE_RAN_ENV) == "1":
-        if gate.already_run_by:
-            return REASON_ALREADY_RUN
-        if gate.ci_owned_by:
-            return REASON_CI_OWNED
-    return REASON_QUICK_MODE if gate.skip_when_quick and args.quick else ""
+    if fast_stage_ran is None:
+        fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
+    if fast_stage_ran and gate.already_run_by:
+        return REASON_ALREADY_RUN
+    if fast_stage_ran and gate.ci_owned_by:
+        return REASON_CI_OWNED
+    return "--quick" if gate.skip_when_quick and args.quick else ""
