@@ -25,9 +25,8 @@ measured host limit: the real cap or fill order may differ.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, NamedTuple, NoReturn, Protocol
 
 from scripts.skill_description_budget_cap import EDIT_HINT, LOCAL_COMMAND
 from scripts.skill_description_budget_fields import (
@@ -38,12 +37,17 @@ from scripts.skill_description_budget_fields import (
     require_text,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Collection, Sequence
+
 FIT_MODEL = "name-order, first-miss stop (INFERRED; Copilot fill order not determined)"
 
 # Evidence states that may gate a root. A DISPUTED budget reports only.
 GATE_STATES = ("MEASURED", "INFERRED")
 
 _LARGEST_SHOWN = 5
+
+JsonObject = dict[str, object]
 
 
 @dataclass(frozen=True)
@@ -62,27 +66,35 @@ class HostBudget:
     gate_roots: tuple[str, ...] = ()
 
 
-def _parse_gate_roots(
-    where: str, raw: dict[str, object], roots: Collection[str]
-) -> tuple[str, ...]:
-    """Roots a host budget gates: the budget must be in a gating state and name known roots.
+def _reject(where: str, problem: str) -> NoReturn:
+    message = f"{where} {problem}"
+    raise BudgetFileError(message)
+
+
+def _parse_gate_roots(where: str, raw: JsonObject, roots: Collection[str]) -> tuple[str, ...]:
+    """Read the roots a host budget gates. Only a budget in a gating state may name one.
 
     The loader also rejects a root ratchet above the budget, so no `roots` value can
     loosen the gate. A change to the entry itself (`chars`, `state`, `gate_roots`) does
     move the gate; `tests/test_skill_description_budget_host.py` pins the live entry.
+
+    Returns:
+        The gated root names. Empty when the entry gates no root.
     """
-    gate_roots = raw.get("gate_roots", [])
+    if "gate_roots" not in raw:
+        return ()
+    gate_roots = raw["gate_roots"]
     if not isinstance(gate_roots, list) or not all(isinstance(r, str) for r in gate_roots):
-        raise BudgetFileError(f"{where} 'gate_roots' must be a list of root names")
+        _reject(where, "'gate_roots' must be a list of root names")
     if len(set(gate_roots)) != len(gate_roots):
-        raise BudgetFileError(f"{where} 'gate_roots' names a root more than once")
+        _reject(where, "'gate_roots' names a root more than once")
     if gate_roots and raw["state"] not in GATE_STATES:
-        raise BudgetFileError(
-            f"{where} is {raw['state']}: only a {' or '.join(GATE_STATES)} budget may gate a root"
+        _reject(
+            where, f"is {raw['state']}: only a {' or '.join(GATE_STATES)} budget may gate a root"
         )
-    for root in gate_roots:
-        if root not in roots:
-            raise BudgetFileError(f"{where} 'gate_roots' {root!r} is not one of the budget roots")
+    unknown = [root for root in gate_roots if root not in roots]
+    if unknown:
+        _reject(where, f"'gate_roots' {unknown[0]!r} is not one of the budget roots")
     return tuple(gate_roots)
 
 
@@ -92,7 +104,7 @@ def _parse_host_budget(index: int, entry: object, roots: Collection[str]) -> Hos
     require_text(where, raw, ("host", "state", "source", "date"))
     chars = raw.get("chars")
     if not isinstance(chars, int) or not is_positive_int(chars):
-        raise BudgetFileError(f"{where} needs a positive integer 'chars'")
+        _reject(where, "needs a positive integer 'chars'")
     require_iso_date(where, raw["date"])
     return HostBudget(
         host=str(raw["host"]),
@@ -105,22 +117,27 @@ def _parse_host_budget(index: int, entry: object, roots: Collection[str]) -> Hos
 
 
 def parse_host_budgets(
-    origin: str, raw_hosts: object, roots: Collection[str]
+    origin: str, data: JsonObject, roots: Collection[str]
 ) -> tuple[HostBudget, ...]:
-    """Parse `host_budgets`. `roots` holds the budget root names.
+    """Parse the `host_budgets` list of a budget file. `roots` holds the budget root names.
 
     Two budgets on one root would leave the gate to entry order, so that is an error.
+
+    Returns:
+        One `HostBudget` per entry, in file order. Empty when the file has no list.
     """
+    raw_hosts = data.get("host_budgets", [])
     if not isinstance(raw_hosts, list):
-        raise BudgetFileError(f"budget file {origin} 'host_budgets' must be a list")
+        _reject(f"budget file {origin}", "'host_budgets' must be a list")
     hosts = tuple(_parse_host_budget(i, entry, roots) for i, entry in enumerate(raw_hosts))
     seen: dict[str, HostBudget] = {}
     for budget in hosts:
         for root in budget.gate_roots:
             if root in seen:
-                raise BudgetFileError(
-                    f"host_budgets gates root {root!r} twice ({seen[root].host} "
-                    f"{seen[root].chars} and {budget.host} {budget.chars}); name it in one entry"
+                _reject(
+                    "host_budgets",
+                    f"gates root {root!r} twice ({seen[root].host} {seen[root].chars} and "
+                    f"{budget.host} {budget.chars}); name it in one entry",
                 )
             seen[root] = budget
     return hosts
@@ -157,8 +174,7 @@ class Listing(Protocol):
     def fit_count(self, budget_chars: int) -> int: ...
 
 
-@dataclass(frozen=True)
-class HostGate:
+class HostGate(NamedTuple):
     """One root measured against the host budget that gates it."""
 
     budget: HostBudget
@@ -192,27 +208,34 @@ class HostGate:
 
 
 def host_gate(label: str, report: Listing, budgets: Sequence[HostBudget]) -> HostGate | None:
-    """Measure `label` against the host budget that gates it. None when no entry does.
+    """Measure `label` against the host budget that gates it.
 
     The loader allows at most one gating entry per root.
+
+    Returns:
+        The gate result, or None when no entry gates `label`.
     """
-    for budget in budgets:
-        if label in budget.gate_roots:
-            largest = sorted(report.skills, key=lambda s: (-s.listing_chars, s.name))
-            return HostGate(
-                budget=budget,
-                skills=report.count,
-                listing_chars=report.listing_chars,
-                fitted=report.fit_count(budget.chars),
-                largest=tuple((s.name, s.listing_chars) for s in largest[:_LARGEST_SHOWN]),
-                unmeasured=report.skills_without_description,
-                undescribed=tuple(report.undescribed),
-            )
-    return None
+    budget = next((b for b in budgets if label in b.gate_roots), None)
+    if budget is None:
+        return None
+    largest = sorted(report.skills, key=lambda s: (-s.listing_chars, s.name))
+    return HostGate(
+        budget=budget,
+        skills=report.count,
+        listing_chars=report.listing_chars,
+        fitted=report.fit_count(budget.chars),
+        largest=tuple((s.name, s.listing_chars) for s in largest[:_LARGEST_SHOWN]),
+        unmeasured=report.skills_without_description,
+        undescribed=tuple(report.undescribed),
+    )
 
 
 def fit_lines(report: Listing, budgets: Sequence[HostBudget]) -> list[str]:
-    """One report line per host budget. These lines do not gate."""
+    """Report how many skills fit each host budget. These lines do not gate.
+
+    Returns:
+        One report line per host budget.
+    """
     return [
         f"  fit [{b.state}] {b.host} {b.chars}: "
         f"{report.fit_count(b.chars)} of {report.count} skills keep a full entry "
@@ -221,7 +244,7 @@ def fit_lines(report: Listing, budgets: Sequence[HostBudget]) -> list[str]:
     ]
 
 
-def fit_to_json(report: Listing, budgets: Sequence[HostBudget]) -> list[dict[str, object]]:
+def fit_to_json(report: Listing, budgets: Sequence[HostBudget]) -> list[JsonObject]:
     return [
         {
             "host": b.host,
@@ -238,7 +261,11 @@ def fit_to_json(report: Listing, budgets: Sequence[HostBudget]) -> list[dict[str
 
 
 def gate_lines(gate: HostGate | None) -> list[str]:
-    """Human report for the host budget gate, with the fix when it fails."""
+    """Report the host budget gate for people, with the fix when it fails.
+
+    Returns:
+        The report lines. Empty when no host budget gates the root.
+    """
     if gate is None:
         return []
     budget = gate.budget
@@ -274,16 +301,20 @@ def gate_lines(gate: HostGate | None) -> list[str]:
         *lines,
         "  How to fix:",
         f"    1. {cut}: fold a skill or shorten a description. Largest entries: {largest}.",
-        "       ADR-131 Decision 2 governs both: a fold needs an owner-approved CutList entry "
-        "and a RoutingEval, and a shorten needs a RoutingEval. The owner decides, not an agent.",
+        (
+            "       ADR-131 Decision 2 governs both: a fold needs an owner-approved CutList entry "
+            "and a RoutingEval, and a shorten needs a RoutingEval. The owner decides, not an agent."
+        ),
         f"    2. {EDIT_HINT}",
         f"    3. Check before you push: `{LOCAL_COMMAND}`",
-        "    Never change `chars`, `state`, or `gate_roots` in `host_budgets` to pass. "
-        "A host budget changes only with a dated ADR-131 amendment that cites new evidence.",
+        (
+            "    Never change `chars`, `state`, or `gate_roots` in `host_budgets` to pass. "
+            "A host budget changes only with a dated ADR-131 amendment that cites new evidence."
+        ),
     ]
 
 
-def gate_to_json(gate: HostGate) -> dict[str, object]:
+def gate_to_json(gate: HostGate) -> JsonObject:
     budget = gate.budget
     return {
         "host": budget.host,

@@ -64,14 +64,13 @@ from pathlib import Path
 
 import yaml
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_REPO_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts import skill_description_budget_cap as cap_check  # noqa: E402
-from scripts import skill_description_budget_claude as claude_listing  # noqa: E402
-from scripts import skill_description_budget_host as host_listing  # noqa: E402
-from scripts.hook_utilities.frontmatter_block import load_frontmatter  # noqa: E402
-from scripts.skill_description_budget_config import (  # noqa: E402
+from scripts import skill_description_budget_cap as cap_check
+from scripts import skill_description_budget_claude as claude_listing
+from scripts import skill_description_budget_host as host_listing
+from scripts.hook_utilities.frontmatter_block import load_frontmatter
+from scripts.skill_description_budget_config import (
     BudgetConfig,
     BudgetFileError,
     HostBudget,
@@ -79,6 +78,8 @@ from scripts.skill_description_budget_config import (  # noqa: E402
     load_budget_config,
     load_root_budgets,
 )
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
 
 __all__ = ["BudgetFileError", "RootBudget", "load_root_budgets"]
 

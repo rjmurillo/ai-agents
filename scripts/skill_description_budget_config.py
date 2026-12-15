@@ -73,9 +73,12 @@ def _parse_root_budget(root: str, entry: object) -> RootBudget:
 def _require_ratchets_under_gates(
     roots: dict[str, RootBudget], hosts: tuple[HostBudget, ...]
 ) -> None:
-    """A `max_listing_chars` ratchet above the host budget that gates its root is an error.
+    """Reject a `max_listing_chars` ratchet above the host budget that gates its root.
 
     With it, no value in the `roots` block can loosen a host budget gate.
+
+    Raises:
+        BudgetFileError: A ratchet sits above the host budget that gates its root.
     """
     for index, host in enumerate(hosts):
         for root in host.gate_roots:
@@ -98,7 +101,7 @@ def load_budget_config(path: Path) -> BudgetConfig:
     if not isinstance(roots, dict) or not roots:
         raise BudgetFileError(f"budget file {path} needs a non-empty 'roots' object")
     parsed_roots = {root: _parse_root_budget(root, entry) for root, entry in roots.items()}
-    hosts = parse_host_budgets(str(path), data.get("host_budgets", []), parsed_roots)
+    hosts = parse_host_budgets(str(path), data, parsed_roots)
     _require_ratchets_under_gates(parsed_roots, hosts)
     cap = parse_description_cap(data["description_cap"]) if "description_cap" in data else None
     claude = (
