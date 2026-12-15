@@ -15,6 +15,8 @@ import yaml
 
 from tests.lib.cli_smoke_workflow import (
     CLI_SMOKE_DIR,
+    GROK_PIN,
+    HERMES_YAML,
     INSTALLED_PACKAGES,
     PACKAGE_DIR,
     SEMVER,
@@ -114,7 +116,55 @@ def test_cli_pins_receive_native_renovate_updates(renovate_config: dict[str, Any
     assert set(package_rule["matchUpdateTypes"]) == {"major", "minor", "patch"}
 
 
-def test_the_copilot_manifest_has_no_install_step() -> None:
-    """Guard: the Copilot manifest stays for Renovate, and no workflow step installs it."""
-    assert "@github/copilot" in PACKAGE_DIR
-    assert "@github/copilot" not in _install_steps()
+def test_copilot_install_skips_lifecycle_scripts() -> None:
+    """Edge: the Copilot leg runs no npm lifecycle script, as the Pi leg does."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = _step_by_name(workflow["jobs"]["smoke-copilot"], "Install pinned Copilot CLI")
+    assert "npm ci --ignore-scripts" in step["run"]
+
+
+def test_copilot_leg_selects_only_the_zero_token_test() -> None:
+    """Negative: the `copilot` marker also selects prompt tests, so the leg names one test."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    job = workflow["jobs"]["smoke-copilot"]
+    run = _step_by_name(job, "Run real-CLI plugin-load smoke (copilot)")["run"]
+    assert "-k test_copilot_plugin_loads_expected_skills" in run
+    assert "-m " not in run
+
+
+def test_hermes_leg_checks_out_the_commit_hermes_yaml_pins() -> None:
+    """Conformance: the workflow ref equals `hermesCommit`, the commit the guard is measured at."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = _step_by_name(
+        workflow["jobs"]["smoke-hermes"], "Checkout hermes-agent at the pinned commit"
+    )
+    stanza = yaml.safe_load(HERMES_YAML.read_text(encoding="utf-8"))["artifacts"]["skills"]
+
+    assert step["with"]["repository"] == "NousResearch/hermes-agent"
+    assert step["with"]["ref"] == stanza["hermesCommit"]
+    assert len(step["with"]["ref"]) == 40
+    assert step["with"]["persist-credentials"] is False
+
+
+def test_hermes_install_uses_the_hermes_lockfile() -> None:
+    """Edge: `uv sync --frozen` installs the locked versions, never a fresh resolve."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = _step_by_name(workflow["jobs"]["smoke-hermes"], "Install pinned Hermes")
+    assert step["working-directory"] == "hermes-agent"
+    assert step["run"].strip().startswith("uv sync --frozen")
+
+
+def test_grok_leg_installs_through_the_hash_checked_installer() -> None:
+    """Positive: the Grok binary reaches PATH only through the installer that checks its hash."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = _step_by_name(workflow["jobs"]["smoke-grok"], "Install pinned Grok CLI")
+    assert 'python -I scripts/ci/install_pinned_grok.py --dest "$BIN_DIR"' in step["run"]
+    assert 'echo "$BIN_DIR" >> "$GITHUB_PATH"' in step["run"]
+    assert "curl" not in step["run"]
+
+
+def test_grok_pin_names_one_exact_version_and_a_hash() -> None:
+    """Positive: the pin file holds an exact version and a SHA-256 for the runner platform."""
+    pin = json.loads(GROK_PIN.read_text(encoding="utf-8"))
+    assert SEMVER.fullmatch(pin["version"])
+    assert len(pin["sha256"]["linux-x86_64"]) == 64

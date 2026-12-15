@@ -1481,12 +1481,14 @@ def _is_act_duplicate_base_limitation(text: str) -> bool:
 #      ``couldn't find remote ref`` instead, and keeps blocking. git prints the
 #      same line for any unknown 40-hex SHA, so a test pins what the workflow
 #      can feed it: every trusted checkout takes the base.sha expression with a
-#      github.sha fallback and sets no ``repository:``.
+#      github.sha fallback and sets no ``repository:``. The one checkout that
+#      names another repository (hermes-agent, a literal 40-hex ref) is not in
+#      _ACT_SMOKE_CHECKOUT_STEPS, so its failure always blocks.
 #   2. With a pushed commit the checkout works, and cli_smoke_paths.py exits 2
 #      with "--base and --head are required for pull_request".
 # GitHub populates both SHAs, so CI never hits either. The hook skipped this
 # workflow while it referenced provider secrets; it runs under act since the
-# Claude and Copilot smoke legs were deleted (2026-11-25).
+# Claude and Copilot smoke legs that read them were deleted (2026-11-25).
 #
 # Pinned like the rules above: a job of this workflow, the two act lines
 # adjacent and carrying the same label, and every ``Failure - Main`` line in the

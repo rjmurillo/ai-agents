@@ -8,6 +8,8 @@ The hint-matching tests live in ``test_run_workflow_local_test_smoke_payload.py`
 
 from __future__ import annotations
 
+import re
+
 import pytest
 import yaml
 
@@ -161,19 +163,40 @@ def test_hint_accepts_git_s_three_fold_fetch_retry() -> None:
     assert _hint(text) is not None
 
 
-def test_no_checkout_in_the_workflow_names_another_repository() -> None:
-    """git prints the same unknown-SHA line for a foreign repository, so none may be set."""
-    workflow = _workflow()
-    checkouts = [
+def _checkout_steps() -> list[dict]:
+    return [
         step
-        for job in workflow["jobs"].values()
+        for job in _workflow()["jobs"].values()
         for step in job["steps"]
         if str(step.get("uses", "")).startswith("actions/checkout@")
     ]
 
-    assert checkouts
-    for step in checkouts:
+
+def test_no_allowed_checkout_names_another_repository() -> None:
+    """git prints the same unknown-SHA line for a foreign repository, so no excused step sets it."""
+    allowed = [s for s in _checkout_steps() if s.get("name") in w._ACT_SMOKE_CHECKOUT_STEPS]
+
+    assert allowed
+    for step in allowed:
         assert "repository" not in (step.get("with") or {}), step.get("name")
+
+
+def test_a_checkout_of_another_repository_is_not_an_allowed_step() -> None:
+    """The Hermes checkout names another repository, so the allowance must never cover it."""
+    foreign = [s for s in _checkout_steps() if "repository" in (s.get("with") or {})]
+
+    assert [s["with"]["repository"] for s in foreign] == ["NousResearch/hermes-agent"]
+    for step in foreign:
+        assert step["name"] not in w._ACT_SMOKE_CHECKOUT_STEPS
+        assert re.fullmatch(r"[0-9a-f]{40}", step["with"]["ref"]), step["with"]["ref"]
+
+
+def test_a_failed_checkout_of_another_repository_still_blocks() -> None:
+    """The unknown-SHA fatal line cannot excuse a step outside the allowed list."""
+    foreign = next(s["name"] for s in _checkout_steps() if "repository" in (s.get("with") or {}))
+
+    assert _hint(_checkout_failure(_GATE_JOB, _SCRIPTS_STEP)) is not None
+    assert _hint(_checkout_failure(_GATE_JOB, foreign)) is None
 
 
 def test_the_path_filter_failure_needs_its_own_jobs_error_line() -> None:
@@ -210,7 +233,8 @@ def test_the_allowed_checkout_steps_are_actions_checkout_steps() -> None:
     ]
 
     assert {step["name"] for step in steps} == set(w._ACT_SMOKE_CHECKOUT_STEPS)
-    assert len(steps) == 6  # four jobs share one step name; the filter and reporter have their own
+    # Eight jobs share one step name; the filter and the reporter have their own.
+    assert len(steps) == 10
     for step in steps:
         assert str(step.get("uses", "")).startswith("actions/checkout@"), step["name"]
         assert "run" not in step, step["name"]

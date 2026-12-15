@@ -35,15 +35,21 @@ PACKAGE_DIR = {
     "@openai/codex": "codex",
     "@earendil-works/pi-coding-agent": "pi",
 }
-# Packages a workflow step installs. Copilot keeps a manifest and lockfile, but no
-# step installs it since the Copilot smoke leg was deleted.
-INSTALLED_PACKAGES = tuple(p for p in PACKAGE_DIR if p != "@github/copilot")
-# job id -> (package, install step name) for every job that installs a CLI.
+# Packages a workflow step installs with `npm ci`. The Copilot leg that sent a
+# prompt was deleted with its agent-copilot environment. The leg that replaced
+# it lists skills only: no prompt, no token.
+INSTALLED_PACKAGES = tuple(PACKAGE_DIR)
+# job id -> (package, install step name) for every job that installs a CLI from npm.
 INSTALL_JOBS = {
     "smoke-codex": ("@openai/codex", "Install pinned Codex CLI"),
     "smoke-claude-hooks": ("@anthropic-ai/claude-code", "Install pinned Claude CLI"),
+    "smoke-claude-plugin": ("@anthropic-ai/claude-code", "Install pinned Claude CLI"),
+    "smoke-copilot": ("@github/copilot", "Install pinned Copilot CLI"),
     "smoke-pi": ("@earendil-works/pi-coding-agent", "Install pinned Pi CLI"),
 }
+# The Grok Build CLI ships no npm package. Its pin is a version and a SHA-256.
+GROK_PIN = CLI_SMOKE_DIR / "grok" / "pin.json"
+HERMES_YAML = REPO_ROOT / "templates" / "platforms" / "hermes.yaml"
 OPERATING_SYSTEMS = ["ubuntu-latest", "macos-latest", "windows-latest"]
 SMOKE_FILES = {
     "hook": "tests/e2e/test_cli_hook_e2e.py",
@@ -68,6 +74,11 @@ def _step_by_name(job: dict[str, Any], name: str) -> dict[str, Any]:
 
 def _collected_count(test_file: str, cli: str) -> int:
     """Count the tests ``-m "smoke and <cli>"`` selects, with RUN_CLI_E2E unset."""
+    return len(_collected_ids(test_file, "-m", f"smoke and {cli}"))
+
+
+def _collected_ids(test_file: str, option: str, value: str) -> list[str]:
+    """List the test ids that ``-m <value>`` or ``-k <value>`` selects, with RUN_CLI_E2E unset."""
     env = {k: v for k, v in os.environ.items() if k != "RUN_CLI_E2E"}
     result = subprocess.run(
         [
@@ -75,8 +86,8 @@ def _collected_count(test_file: str, cli: str) -> int:
             "-m",
             "pytest",
             test_file,
-            "-m",
-            f"smoke and {cli}",
+            option,
+            value,
             "--collect-only",
             "-q",
             "-o",
@@ -92,7 +103,7 @@ def _collected_count(test_file: str, cli: str) -> int:
     )
     # Exit 5 means "no tests collected", which is a valid count of zero.
     assert result.returncode in (0, 5), result.stdout + result.stderr
-    return sum(1 for line in result.stdout.splitlines() if "::" in line)
+    return [line for line in result.stdout.splitlines() if "::" in line]
 
 
 def _expected_count(step: dict[str, Any]) -> int:
