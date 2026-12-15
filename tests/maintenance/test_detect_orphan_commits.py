@@ -197,8 +197,11 @@ def test_the_hourly_sweep_runs_the_detector_without_blocking() -> None:
     ]
 
     assert len(matching) == 1, "hourly sweep must invoke the orphan-commit detector once"
-    assert matching[0]["continue-on-error"] is True, (
-        "the detector warns; a finding must not fail the maintenance sweep"
+    run = matching[0]["run"]
+    advisory = "report_advisory_result.py run" in run and "--propagate-errors" not in run
+    assert advisory and "continue-on-error" not in matching[0], (
+        "the detector warns through the reporter, which exits 0 for a finding; "
+        "a finding must not fail the maintenance sweep, and the step needs no flag"
     )
 
 

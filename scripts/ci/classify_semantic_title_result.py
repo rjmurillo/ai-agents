@@ -144,7 +144,6 @@ def _render(result: Classification, pr_title: str) -> str:
     elif result.is_transient:
         lines.append("Result: PASS (transient infrastructure flake, not blocking)")
         lines.append(f"Detail: {result.message}")
-        lines.append(_NOT_CHECKED_WARNING)
     else:
         lines.append("Result: PASS")
         lines.append(f"Detail: {result.message}")
@@ -173,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
     log = _read_log(args.log_file)
     result = classify(outcome=args.outcome, error_message=args.error_message, log=log)
     print(_render(result, args.pr_title))
+    if result.is_transient:
+        print(_NOT_CHECKED_WARNING)
     return result.exit_code
 
 

@@ -462,7 +462,10 @@ workflow file at its `e5aa2497f9` (2026-12-14) content, `uv run pytest
 tests/ci/test_advisory_step_reporting_wiring.py -q` gives 1 failed and 44
 passed: the failure is
 `test_a_wrapped_command_step_does_not_swallow_a_reporter_that_cannot_run` for
-this step. With the edit it gives 45 passed. The same test checks that the
+this step. With the edit it gives 45 passed. An older test,
+`test_the_hourly_sweep_runs_the_detector_without_blocking` in
+`tests/maintenance/test_detect_orphan_commits.py`, required the flag. It now
+checks that the step runs the reporter with no flag. The same test checks that the
 step does not pass `--propagate-errors`, because the reporter exits 0 for a
 detector crash only without that flag. The inventory row is now `RESOLVED`, and the allowlist entry
 is gone. The inventory recorded the owner's intent for this step as "Warn,
@@ -488,7 +491,7 @@ scheduled run after merge is `NOT RUN` here.
 ## Reproduce
 
 ```text
-uv run pytest tests/skills/ship/test_ship_failclosed_replay.py tests/skills/github/test_run_completion_gate_failclosed_replay.py tests/skills/ship/test_ship_preflight.py tests/validation/test_pre_pr_evidence_states.py tests/ci/test_advisory_step_reporting_wiring.py -q
+uv run pytest tests/skills/ship/test_ship_failclosed_replay.py tests/skills/github/test_run_completion_gate_failclosed_replay.py tests/skills/ship/test_ship_preflight.py tests/maintenance/test_detect_orphan_commits.py tests/ci/test_classify_semantic_title_result.py tests/validation/test_pre_pr_evidence_states.py tests/ci/test_advisory_step_reporting_wiring.py -q
 ```
 
 The real-process results are in `failclosed-verification-v0.7.0/ship-replays.json`.
