@@ -223,3 +223,66 @@ def test_zero_legs_is_a_violation(
     err = failures(tmp_path, capsys)
     expect_in("no smoke legs", err)
     expect_in("no hosts found", err)
+
+
+def test_class_10_result_env_hoisted_to_job_level_passes(repo: Path) -> None:
+    """Edge: a result variable in job-level env reaches the reporter step."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        job_of(jobs, "smoke-result")["env"] = dict(result_env(jobs))
+        del step_of(jobs, "smoke-result")["env"]
+
+    mutate(repo, change)
+    expect_exit(repo, EXIT_OK)
+
+
+def test_class_10_result_env_on_a_sibling_step_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Negative: a step never sees a sibling step's env, so the reporter lacks the variable."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        sibling = {
+            "name": "sibling",
+            "run": "echo hi",
+            "env": {"PI_RESULT": "${{ needs.smoke-pi.result }}"},
+        }
+        del result_env(jobs)["PI_RESULT"]
+        match job_of(jobs, "smoke-result")["steps"]:
+            case list() as steps:
+                steps.insert(0, sibling)
+
+    mutate(repo, change)
+    expect_in("no env entry set to '${{ needs.smoke-pi.result }}'", failures(repo, capsys))
+
+
+def test_class_8_assertion_only_in_comment_lines_is_not_an_assert_step(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Negative: a commented-out assertion command does not count."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        step_of(jobs, "smoke-pi")["run"] = (
+            "# python assert_smoke_ran.py \\\n"
+            "#   --require-pass t\n"
+            "  # python assert_smoke_ran.py --require-pass t\n"
+            "echo done"
+        )
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-pi' has no step that runs assert_smoke_ran.py", failures(repo, capsys))
+
+
+def test_class_8_multi_line_assert_command_still_passes(repo: Path) -> None:
+    """Edge: the script name and --require-pass on different continued lines count."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        step_of(jobs, "smoke-pi")["run"] = (
+            "# check the report\n"
+            "python -I trusted-base/scripts/validation/assert_smoke_ran.py \\\n"
+            "  --smoke-substr x \\\n"
+            "  --require-pass t\n"
+        )
+
+    mutate(repo, change)
+    expect_exit(repo, EXIT_OK)

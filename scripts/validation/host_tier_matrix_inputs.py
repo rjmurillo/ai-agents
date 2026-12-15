@@ -163,6 +163,21 @@ def _to_row(line: str) -> Row:
     return Row(host=cells[0], tier=cells[1], jobs=jobs)
 
 
+def _opens_table(header: str, delimiter: str) -> bool:
+    """Check that a header and delimiter row open a table GitHub renders.
+
+    GitHub renders no table when the two rows differ in cell count.
+
+    Returns:
+        True when the header is the tier header and both rows have equal cell counts.
+    """
+    return (
+        _is_tier_header(header)
+        and _is_delimiter(delimiter)
+        and len(_split_cells(header)) == len(_split_cells(delimiter))
+    )
+
+
 def parse_tier_tables(text: str) -> DocTable:
     """Find the tier tables in Markdown ``text`` and parse the first one's rows.
 
@@ -174,11 +189,7 @@ def parse_tier_tables(text: str) -> DocTable:
     rows: list[Row] = []
     index = 0
     while index < len(lines):
-        is_table = (
-            _is_tier_header(lines[index])
-            and index + 1 < len(lines)
-            and _is_delimiter(lines[index + 1])
-        )
+        is_table = index + 1 < len(lines) and _opens_table(lines[index], lines[index + 1])
         if not is_table:
             index += 1
             continue
