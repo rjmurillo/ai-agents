@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Gate: the host tier matrix in two docs matches the CI smoke job list.
 
 ``README.md`` and ``docs/training/install-on-every-host.md`` each carry a tier
@@ -48,8 +47,8 @@ from __future__ import annotations
 
 import re
 import sys
-from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -85,19 +84,18 @@ _BACKTICK_SPAN = re.compile(r"`([^`]+)`")
 _UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 
 
-@dataclass(frozen=True)
-class Row:
+class Row(NamedTuple):
     host: str
     tier: str
     jobs: tuple[str, ...]
 
 
-@dataclass
 class DocTable:
     """Tier tables found in one doc, and the rows of the single usable one."""
 
-    table_count: int = 0
-    rows: list[Row] = field(default_factory=list)
+    def __init__(self) -> None:
+        self.table_count = 0
+        self.rows: list[Row] = []
 
 
 def _split_cells(line: str) -> list[str]:
@@ -107,20 +105,24 @@ def _split_cells(line: str) -> list[str]:
 
 
 def _is_delimiter(line: str) -> bool:
-    if not line.strip().startswith("|"):
-        return False
     cells = _split_cells(line)
-    return bool(cells) and all(_DELIMITER_CELL.match(cell) for cell in cells)
+    return (
+        line.strip().startswith("|")
+        and bool(cells)
+        and all(_DELIMITER_CELL.match(cell) for cell in cells)
+    )
 
 
 def _is_tier_header(line: str) -> bool:
-    if not line.strip().startswith("|"):
-        return False
-    return tuple(_split_cells(line)[:3]) == _HEADER
+    return line.strip().startswith("|") and tuple(_split_cells(line)[:3]) == _HEADER
 
 
 def _unfenced_lines(text: str) -> list[str]:
-    """Return the lines of ``text`` that sit outside fenced code blocks."""
+    """Drop fenced code blocks.
+
+    Returns:
+        The lines of ``text`` that sit outside fenced code blocks.
+    """
     kept: list[str] = []
     fence: str | None = None
     for line in text.splitlines():
@@ -142,7 +144,11 @@ def _to_row(line: str) -> Row:
 
 
 def parse_tier_tables(text: str) -> DocTable:
-    """Find the tier tables in Markdown ``text`` and parse the first one's rows."""
+    """Find the tier tables in Markdown ``text`` and parse the first one's rows.
+
+    Returns:
+        The table count and the rows of the first table.
+    """
     lines = _unfenced_lines(text)
     result = DocTable()
     index = 0
@@ -165,30 +171,36 @@ def parse_tier_tables(text: str) -> DocTable:
     return result
 
 
+def _tier_violations(doc: str, row: Row, tier: str) -> list[str]:
+    if tier not in TIERS:
+        return [f"{doc}: host {row.host!r} has unknown tier {row.tier!r}"]
+    if tier in _JOB_REQUIRED_TIERS and not row.jobs:
+        return [f"{doc}: host {row.host!r} is {tier} but names no CI job"]
+    if tier == "experimental" and row.jobs:
+        return [
+            f"{doc}: host {row.host!r} is experimental but names CI job(s) {', '.join(row.jobs)}"
+        ]
+    return []
+
+
+def _row_violations(doc: str, row: Row, legs: set[str], *, duplicate: bool) -> list[str]:
+    repeated = [f"{doc}: host {row.host!r} appears more than once"] if duplicate else []
+    unknown_jobs = [
+        f"{doc}: host {row.host!r} names job {job!r}, which is not a smoke leg in {WORKFLOW}"
+        for job in row.jobs
+        if job not in legs
+    ]
+    return repeated + _tier_violations(doc, row, row.tier.strip().casefold()) + unknown_jobs
+
+
 def _doc_row_violations(doc: str, rows: list[Row], legs: set[str]) -> list[str]:
-    violations: list[str] = []
-    seen: set[str] = set()
-    for row in rows:
-        tier = row.tier.strip().casefold()
-        if row.host in seen:
-            violations.append(f"{doc}: host {row.host!r} appears more than once")
-        seen.add(row.host)
-        if tier not in TIERS:
-            violations.append(f"{doc}: host {row.host!r} has unknown tier {row.tier!r}")
-        elif tier in _JOB_REQUIRED_TIERS and not row.jobs:
-            violations.append(f"{doc}: host {row.host!r} is {tier} but names no CI job")
-        elif tier == "experimental" and row.jobs:
-            violations.append(
-                f"{doc}: host {row.host!r} is experimental but names CI job(s) "
-                f"{', '.join(row.jobs)}"
-            )
-        for job in row.jobs:
-            if job not in legs:
-                violations.append(
-                    f"{doc}: host {row.host!r} names job {job!r}, which is not a "
-                    f"smoke leg in {WORKFLOW}"
-                )
-    return violations
+    return [
+        violation
+        for index, row in enumerate(rows)
+        for violation in _row_violations(
+            doc, row, legs, duplicate=row.host in {earlier.host for earlier in rows[:index]}
+        )
+    ]
 
 
 def _doc_coverage_violations(doc: str, rows: list[Row], legs: set[str]) -> list[str]:
@@ -246,9 +258,11 @@ def _cross_doc_violations(first: str, a: list[Row], second: str, b: list[Row]) -
 
 
 def find_violations(repo_root: Path) -> tuple[list[str], int, int]:
-    """Return ``(violations, hosts examined, legs examined)``.
+    """Check both docs and the workflow.
 
-    Raises ``TierMatrixConfigError`` when an input is missing or malformed.
+    Returns:
+        ``(violations, hosts examined, legs examined)``. A missing or malformed
+        input surfaces as ``TierMatrixConfigError`` from the loaders.
     """
     workflow, jobs = load_workflow(repo_root)
     checks = preset_checks()
@@ -272,7 +286,11 @@ def find_violations(repo_root: Path) -> tuple[list[str], int, int]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point. Returns an ADR-035 exit code."""
+    """CLI entry point.
+
+    Returns:
+        An ADR-035 exit code.
+    """
     args = argv if argv is not None else sys.argv[1:]
     repo_root = Path(args[0]).resolve() if args else Path(__file__).resolve().parents[2]
     if not repo_root.is_dir():

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 import yaml
+
+_T = TypeVar("_T")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -18,23 +19,42 @@ if str(_VALIDATION_DIR) not in sys.path:
 
 import check_host_tier_matrix as gate
 import smoke_result
+from host_tier_matrix_legs import YamlValue
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 __all__ = [
+    "EXIT_CONFIG",
+    "EXIT_OK",
+    "EXIT_VIOLATION",
     "GUIDE",
     "PRESET",
     "README",
     "REPO_ROOT",
     "TABLE",
+    "YamlValue",
+    "expect_equal",
+    "expect_exit",
+    "expect_in",
+    "expect_true",
     "failures",
     "gate",
+    "job_of",
     "leg",
     "make_repo",
     "mutate",
+    "result_env",
     "smoke_result",
+    "step_of",
     "workflow",
     "write",
     "write_workflow",
 ]
+
+EXIT_OK = 0
+EXIT_VIOLATION = 1
+EXIT_CONFIG = 2
 
 README = "README.md"
 GUIDE = "docs/training/install-on-every-host.md"
@@ -63,8 +83,8 @@ TABLE = (
 )
 
 
-def leg(extra_step: dict[str, object] | None = None) -> dict[str, object]:
-    steps: list[dict[str, object]] = [
+def leg(extra_step: dict[str, YamlValue] | None = None) -> dict[str, YamlValue]:
+    steps: list[YamlValue] = [
         {
             "if": "always()",
             "run": "python -I trusted-base/scripts/validation/assert_smoke_ran.py --require-pass t",
@@ -75,7 +95,7 @@ def leg(extra_step: dict[str, object] | None = None) -> dict[str, object]:
     return {"runs-on": "ubuntu-latest", "steps": steps}
 
 
-def workflow() -> dict[str, object]:
+def workflow() -> dict[str, YamlValue]:
     return {
         "jobs": {
             "changes": {"steps": []},
@@ -104,12 +124,16 @@ def write(repo: Path, rel: str, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def write_workflow(repo: Path, data: dict[str, object]) -> None:
+def write_workflow(repo: Path, data: dict[str, YamlValue]) -> None:
     write(repo, gate.WORKFLOW, yaml.safe_dump(data))
 
 
 def make_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Build a synthetic repo whose docs, workflow, and preset agree."""
+    """Build a synthetic repo whose docs, workflow, and preset agree.
+
+    Returns:
+        The repository root, which is ``tmp_path``.
+    """
     monkeypatch.setitem(smoke_result.PRESETS, gate.PRESET_NAME, PRESET)
     write_workflow(tmp_path, workflow())
     write(tmp_path, README, "# Readme\n\n" + TABLE)
@@ -117,12 +141,65 @@ def make_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
+def expect_equal(actual: _T, expected: _T) -> None:
+    if actual != expected:
+        pytest.fail(f"expected {expected!r}, got {actual!r}")
+
+
+def expect_true(message: str, *, condition: bool) -> None:
+    if not condition:
+        pytest.fail(message)
+
+
+def expect_in(needle: str, haystack: str) -> None:
+    if needle not in haystack:
+        pytest.fail(f"{needle!r} not found in {haystack!r}")
+
+
+def expect_exit(repo: Path, code: int) -> None:
+    """Run the gate on ``repo`` and fail unless it exits with ``code``."""
+    expect_equal(gate.main([str(repo)]), code)
+
+
 def failures(repo: Path, capsys: pytest.CaptureFixture[str]) -> str:
-    assert gate.main([str(repo)]) == 1
+    """Run the gate, require a violation exit, and return what it wrote to stderr.
+
+    Returns:
+        The captured stderr text.
+    """
+    expect_exit(repo, EXIT_VIOLATION)
     return capsys.readouterr().err
 
 
-def mutate(repo: Path, change: Callable[[dict[str, Any]], None]) -> None:
+def _mapping(value: YamlValue, what: str) -> dict[str, YamlValue]:
+    match value:
+        case dict() as found:
+            return found
+        case _:
+            pytest.fail(f"{what} is not a mapping")
+
+
+def job_of(jobs: dict[str, YamlValue], name: str) -> dict[str, YamlValue]:
+    return _mapping(jobs[name], f"job {name!r}")
+
+
+def step_of(jobs: dict[str, YamlValue], name: str, index: int = 0) -> dict[str, YamlValue]:
+    match job_of(jobs, name):
+        case {"steps": list() as steps}:
+            return _mapping(steps[index], f"step {index} of job {name!r}")
+        case _:
+            pytest.fail(f"job {name!r} has no steps list")
+
+
+def result_env(jobs: dict[str, YamlValue]) -> dict[str, YamlValue]:
+    return _mapping(step_of(jobs, "smoke-result")["env"], "smoke-result env")
+
+
+def mutate(repo: Path, change: Callable[[dict[str, YamlValue]], None]) -> None:
     data = yaml.safe_load((repo / gate.WORKFLOW).read_text(encoding="utf-8"))
-    change(data["jobs"])
-    write_workflow(repo, data)
+    match data:
+        case {"jobs": dict() as jobs}:
+            change(jobs)
+            write_workflow(repo, data)
+        case _:
+            pytest.fail("workflow fixture has no jobs mapping")

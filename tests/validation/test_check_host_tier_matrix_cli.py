@@ -2,19 +2,29 @@
 
 from __future__ import annotations
 
+import importlib
 import sys
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from tests.validation.host_tier_matrix_helpers import (
+    EXIT_CONFIG,
+    EXIT_OK,
     GUIDE,
     REPO_ROOT,
+    expect_equal,
+    expect_exit,
+    expect_in,
+    expect_true,
     gate,
     make_repo,
     smoke_result,
     write,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.fixture
@@ -24,32 +34,32 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_workflow_missing_is_a_config_error(repo: Path) -> None:
     (repo / gate.WORKFLOW).unlink()
-    assert gate.main([str(repo)]) == 2
+    expect_exit(repo, EXIT_CONFIG)
 
 
 def test_workflow_without_jobs_mapping_is_a_config_error(repo: Path) -> None:
     write(repo, gate.WORKFLOW, "name: x\n")
-    assert gate.main([str(repo)]) == 2
+    expect_exit(repo, EXIT_CONFIG)
 
 
 def test_workflow_that_is_a_list_is_a_config_error(repo: Path) -> None:
     write(repo, gate.WORKFLOW, "- a\n- b\n")
-    assert gate.main([str(repo)]) == 2
+    expect_exit(repo, EXIT_CONFIG)
 
 
 def test_invalid_yaml_is_a_config_error(repo: Path) -> None:
     write(repo, gate.WORKFLOW, "jobs: [unclosed\n")
-    assert gate.main([str(repo)]) == 2
+    expect_exit(repo, EXIT_CONFIG)
 
 
 def test_missing_doc_is_a_config_error(repo: Path) -> None:
     (repo / GUIDE).unlink()
-    assert gate.main([str(repo)]) == 2
+    expect_exit(repo, EXIT_CONFIG)
 
 
 def test_missing_preset_is_a_config_error(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delitem(smoke_result.PRESETS, gate.PRESET_NAME)
-    assert gate.main([str(repo)]) == 2
+    expect_exit(repo, EXIT_CONFIG)
 
 
 def test_preset_import_failure_is_a_config_error(
@@ -57,8 +67,8 @@ def test_preset_import_failure_is_a_config_error(
 ) -> None:
     """Negative: a smoke_result module that cannot import exits 2 with a stderr message."""
     monkeypatch.setitem(sys.modules, "smoke_result", None)
-    assert gate.main([str(repo)]) == 2
-    assert "cannot import PRESETS" in capsys.readouterr().err
+    expect_exit(repo, EXIT_CONFIG)
+    expect_in("cannot import PRESETS", capsys.readouterr().err)
 
 
 def test_preset_source_with_a_syntax_error_is_a_config_error(
@@ -72,23 +82,22 @@ def test_preset_source_with_a_syntax_error_is_a_config_error(
     (broken / "smoke_result.py").write_text("def (:\n", encoding="utf-8")
     monkeypatch.delitem(sys.modules, "smoke_result")
     monkeypatch.syspath_prepend(str(broken))
-    assert gate.main([str(repo)]) == 2
-    assert "cannot import PRESETS" in capsys.readouterr().err
+    expect_exit(repo, EXIT_CONFIG)
+    expect_in("cannot import PRESETS", capsys.readouterr().err)
 
 
 def test_invalid_root_is_a_config_error(tmp_path: Path) -> None:
-    assert gate.main([str(tmp_path / "nope")]) == 2
+    expect_exit(tmp_path / "nope", EXIT_CONFIG)
 
 
 def test_importable_as_a_package_module() -> None:
-    from scripts.validation import check_host_tier_matrix as packaged
-
-    assert packaged.find_violations is not None
+    packaged = importlib.import_module("scripts.validation.check_host_tier_matrix")
+    expect_true("find_violations is not callable", condition=callable(packaged.find_violations))
 
 
 def test_repository_matrix_matches_the_workflow(capsys: pytest.CaptureFixture[str]) -> None:
     """Positive: the real README, install guide, and workflow agree. CI enforces the gate here."""
     code = gate.main([str(REPO_ROOT)])
     captured = capsys.readouterr()
-    assert code == 0, captured.err
-    assert "[PASS] host tier matrix:" in captured.out
+    expect_equal((code, captured.err), (EXIT_OK, ""))
+    expect_in("[PASS] host tier matrix:", captured.out)
