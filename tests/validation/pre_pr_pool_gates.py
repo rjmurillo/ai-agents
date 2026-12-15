@@ -158,8 +158,8 @@ def _raises_a_two_argument_error(_root: Path, _args: argparse.Namespace) -> bool
 
 
 def _raises_a_standard_error_with_fields(_root: Path, _args: argparse.Namespace) -> bool:
-    """Its ``args`` do not rebuild it, and its pickle does."""
-    raise subprocess.TimeoutExpired(["scan"], 30)
+    """Its ``args`` do not rebuild it (they hold no file name), and its pickle does."""
+    raise FileNotFoundError(2, "No such file or directory", "scripts/gone.py")
 
 
 def _prints_carriage_returns(_repo_root: Path, _args: argparse.Namespace) -> bool:

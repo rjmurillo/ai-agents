@@ -40,7 +40,6 @@ import io
 import multiprocessing
 import os
 import signal
-import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -162,7 +161,7 @@ class TestRealWorkers:
     ) -> None:
         with _pool() as pool:
             pooled = pool.submit(gates.STANDARD_ERROR_WITH_FIELDS, _inline)
-            with pytest.raises(subprocess.TimeoutExpired, match="timed out after 30 seconds"):
+            with pytest.raises(FileNotFoundError, match="scripts/gone.py"):
                 pooled()
 
         assert capfd.readouterr().err == ""

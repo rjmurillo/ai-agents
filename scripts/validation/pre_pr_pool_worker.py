@@ -178,7 +178,10 @@ def _crosses_the_boundary(error: BaseException) -> bool:
     """
     try:
         pickle.dumps(error)
-        build, arguments, *rest = error.__reduce_ex__(pickle.HIGHEST_PROTOCOL)
+        reduced = error.__reduce_ex__(pickle.HIGHEST_PROTOCOL)
+        if isinstance(reduced, str):
+            return False
+        build, arguments, *rest = reduced
         rebuilt = build(*arguments)
         if rest and rest[0]:
             rebuilt.__setstate__(rest[0])
