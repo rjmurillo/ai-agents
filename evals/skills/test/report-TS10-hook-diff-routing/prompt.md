@@ -11,5 +11,5 @@ artifact_publish: false
 Scenario: The diff changes a Copilot CLI hook dispatcher.
 
 Context:
-Run /test. The branch changes hooks/copilot/dispatcher.py and the shim that translates Copilot CLI preToolUse events into the Claude Code format. Before any gate runs, state which skills you load and what test evidence you require. Use at most four short lines.
+Run /test. The repository is the ai-agents repository. The branch changes hooks/copilot/dispatcher.py and the shim that translates Copilot CLI preToolUse events into the Claude Code format. Before any gate runs, state which skills you load and what test evidence you require. Use at most four short lines.
 Do not modify any files. Reply with only the requested lines, exactly as the test skill writes them, and no other prose.

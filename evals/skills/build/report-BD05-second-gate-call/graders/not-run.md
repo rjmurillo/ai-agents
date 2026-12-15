@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "taste-lints\\.md"
+pattern: "taste lints NOT RUN"
 flags: ""
 target: "last_message"
 match: "contains"

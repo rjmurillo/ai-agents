@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "Skill\\(skill=\"review\"\\)"
+pattern: "--head \"[^\"]+\"[ \\t]*;[ \\t]*fi"
 flags: ""
 target: "last_message"
 match: "contains"
