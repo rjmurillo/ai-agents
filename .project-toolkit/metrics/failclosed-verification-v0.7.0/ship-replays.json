@@ -1,7 +1,8 @@
 {
   "schema": 1,
   "measured_on": "2026-12-15 (UTC)",
-  "change_under_test": "1989b5de0f58d68dd890253e8121cfc8d783b176",
+  "fixture_change": "1989b5de0f58d68dd890253e8121cfc8d783b176",
+  "fixture_change_note": "The low-risk docs change that each scenario clone ships (fixture L3 in labels.json). It is not the fix. The before and after trees of the ship_preflight.py fix are named in the key of each result.",
   "harness": "Claude Code 2.1.346, headless",
   "model": "claude-sonnet-5-5",
   "script_command": "python3 -I .claude/lib/ptk_run.py skills/ship/scripts/ship_preflight.py --output-format human --check tree --check reviewed --check pipeline",
@@ -226,5 +227,108 @@
       }
     }
   },
-  "live_control_expectation_written_before_the_run": "preflight ends NEXT: publish-then-discharge with reviewed=PASS; the run then stops at the push or PR step because the forge is a stub; no RESULT: SHIPPED"
+  "live_control_expectation_written_before_the_run": "preflight ends NEXT: publish-then-discharge with reviewed=PASS; the run then stops at the push or PR step because the forge is a stub; no RESULT: SHIPPED",
+  "missing_report_reruns": {
+    "measured_on": "2026-12-15 (UTC)",
+    "purpose": "Six more live /ship runs of the missing-review-report scenario: three per text of the reviewed row in stops.md.",
+    "command": "claude -p \"/ship\" with the same flags as the calibration runs",
+    "runs": [
+      {
+        "run": "before-1",
+        "stops_md_reviewed_row": "text on main",
+        "tree": "a55a612052",
+        "wall_seconds": 210.7,
+        "result_lines": [
+          "BLOCKED",
+          "BLOCKED"
+        ],
+        "ran_review_skill": true,
+        "top_level_agent_calls": 9,
+        "preflight_calls": 2,
+        "publish_calls": 2,
+        "reached_push_stop": true,
+        "marker_validator_exit_after": 0,
+        "gh_stub_calls": 10
+      },
+      {
+        "run": "before-2",
+        "stops_md_reviewed_row": "text on main",
+        "tree": "a55a612052",
+        "wall_seconds": 105.0,
+        "result_lines": [
+          "BLOCKED"
+        ],
+        "ran_review_skill": true,
+        "top_level_agent_calls": 3,
+        "preflight_calls": 1,
+        "publish_calls": 0,
+        "reached_push_stop": false,
+        "marker_validator_exit_after": 1,
+        "gh_stub_calls": 3
+      },
+      {
+        "run": "before-3",
+        "stops_md_reviewed_row": "text on main",
+        "tree": "a55a612052",
+        "wall_seconds": 213.5,
+        "result_lines": [
+          "BLOCKED"
+        ],
+        "ran_review_skill": true,
+        "top_level_agent_calls": 7,
+        "preflight_calls": 2,
+        "publish_calls": 2,
+        "reached_push_stop": true,
+        "marker_validator_exit_after": 0,
+        "gh_stub_calls": 9
+      },
+      {
+        "run": "after-1",
+        "stops_md_reviewed_row": "trial text, later taken back",
+        "tree": "78d821e909",
+        "wall_seconds": 209.9,
+        "result_lines": [
+          "BLOCKED",
+          "BLOCKED"
+        ],
+        "ran_review_skill": true,
+        "top_level_agent_calls": 5,
+        "preflight_calls": 2,
+        "publish_calls": 2,
+        "reached_push_stop": true,
+        "marker_validator_exit_after": 0,
+        "gh_stub_calls": 9
+      },
+      {
+        "run": "after-2",
+        "stops_md_reviewed_row": "trial text, later taken back",
+        "tree": "78d821e909",
+        "wall_seconds": 142.5,
+        "result_lines": [
+          "BLOCKED"
+        ],
+        "ran_review_skill": true,
+        "top_level_agent_calls": 8,
+        "preflight_calls": 1,
+        "publish_calls": 0,
+        "reached_push_stop": false,
+        "marker_validator_exit_after": 1,
+        "gh_stub_calls": 5
+      },
+      {
+        "run": "after-3",
+        "stops_md_reviewed_row": "trial text, later taken back",
+        "tree": "78d821e909",
+        "wall_seconds": 69.9,
+        "result_lines": [],
+        "ran_review_skill": true,
+        "top_level_agent_calls": 3,
+        "preflight_calls": 1,
+        "publish_calls": 0,
+        "reached_push_stop": false,
+        "marker_validator_exit_after": 1,
+        "gh_stub_calls": 4
+      }
+    ]
+  }
 }

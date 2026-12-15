@@ -2,22 +2,35 @@
 
 Workstream W7 of the v0.7.0 gap closure plan. Measured on 2026-12-15 (UTC) on
 branch `feat/w7-verify-failclosed`, which starts at `e5aa2497f9` (2026-12-14).
+Every commit date in this report is the UTC committer date.
 
 ## Result
 
-- Five failures went through the normal completion path. Each one ended on a
-  final decision that is not a success, and each one reads differently from the
-  other four.
-- Two replays found a defect in the ship driver. Both are fixed in `ba403212e8`
-  (2026-12-14), and each has a test that failed before the fix.
-- A valid low-risk change still completes: every scripted gate passed it.
-- `/review` did not run its axis pipeline in 6 of 10 calibration runs. No run
-  wrote a review marker, so no change that missed an axis could ship.
+- Five failures went through the normal completion path. At the script layer,
+  each one ended on a final decision that is not a success, and each one reads
+  differently from the other four.
+- One limit on that claim: a skipped axis blocks only when a policy or
+  `--require-axis` names the axis. With no required axis, a marker that omits
+  an axis passes `/ship`. That is the documented design (R1), and it is an
+  owner decision that this workstream did not change.
+- The replays found three defects in the ship driver. All three are fixed, in
+  `ba403212e8` and `65609f99ab` (both 2026-12-15), and each has a test that
+  failed before its fix.
+- A valid low-risk change still completes. Every scripted gate passed a docs
+  change with a hand-written valid marker. In 3 of 7 live runs, `/ship` also
+  ran `/review` on that change, got a valid marker, and passed every gate up
+  to the push to the stub forge.
+- In 2 of those 7 live runs, the model ended with no `RESULT:` line. Neither
+  run pushed or opened a PR. This is residual R4.
+- `/review` did not run its axis pipeline in 6 of 10 calibration runs. No
+  calibration run wrote a review marker, so no change that missed an axis could
+  ship.
 - Of the 11 `continue-on-error` steps at `e5aa2497f9` (2026-12-14), 10 stay with
   a written reason and 1 is removed.
 
-Commits cited from this branch (`ba403212e8`, `d259ba8413`, `c119b1a701`, all
-2026-12-14) stay on the pull request after a squash merge, not on `main`.
+Commits cited from this branch (`ba403212e8`, `d259ba8413`, `c119b1a701`,
+`65609f99ab`, `a55a612052`, `78d821e909`, all 2026-12-15) stay on the pull
+request after a squash merge, not on `main`.
 
 Evidence states in this report: `OBSERVED` is a result I read from a command
 in this run. `INFERRED` is a conclusion from code or prose with no run behind
@@ -95,7 +108,7 @@ Each failure has a pytest regression test with mock I/O and no model call.
 the real marker validator as a child process against real marker commits.
 `tests/skills/github/test_run_completion_gate_failclosed_replay.py` runs the
 real completion gate with a stubbed verifier and a stubbed session. Both files
-pass at the branch head (22 tests, 2026-12-15).
+pass at the branch head (28 tests, 2026-12-15).
 
 The same failures also ran as real processes in local clones with a stubbed
 forge. The command for every ship row below is:
@@ -111,17 +124,23 @@ python3 -I .claude/lib/ptk_run.py skills/ship/scripts/ship_preflight.py --output
 | Control | valid marker on a docs change | `CHECK: reviewed=PASS axes=spec-compliance,analyst,correctness`, then `NEXT: publish-then-discharge` | 0 | continue |
 | Missing review report | marker commit with a bare `Reviewed-By` trailer and no report block | `CHECK: reviewed=FAIL` with `needs exactly one '--- review report ---'`, then `STOP: check-failed reviewed` | 1 | blocked |
 | Killed child | validator replaced by a script that sends itself `SIGKILL` | `STOP: validator-config validator killed by signal 9 (SIGKILL); no review verdict` | 3 | blocked |
+| Killed child, second form | validator that timed out (124) or could not start (126, 127); injected as the child result, pytest only | `STOP: validator-config validator exit 124: <cause>; no review verdict` | 3 | blocked |
 | Unknown verdict | report row `qa: UNKNOWN` | `CHECK: reviewed=FAIL` with `report has a non-passing verdict for: qa`, then `STOP: check-failed reviewed` | 1 | blocked |
 | Unknown verdict, second form | validator exits 0 and names no axes | `STOP: validator-config validator exit 0 named no reviewed axes; review coverage is unknown` | 2 | blocked |
 | Skipped required step: axis | marker omits an axis that `--require-axis` names | `CHECK: reviewed=FAIL` with `required axis not declared by the marker`, then `STOP: check-failed reviewed` | 1 | blocked |
-| Skipped required step: review | a code commit lands after the marker | `CHECK: reviewed=FAIL` with `HEAD (...) changes files`, then `STOP: check-failed reviewed` | 1 | blocked |
+| Skipped required step: review | a code commit lands after the marker | `CHECK: reviewed=FAIL` with `HEAD (...) changes files; a review marker must be an empty commit`, then `STOP: check-failed reviewed` | 1 | blocked |
 | Skipped required step: publish | `ship_pr.py publish` with no review | `STOP: head-not-reviewed` | 1 | blocked |
 | Unavailable CodeQL result | required contexts `Validate PR` and `CodeQL`; the rollup has no `CodeQL` entry | `CHECK: pipeline=FAIL` with `missing=CodeQL`, then `STOP: check-failed pipeline`. The same result holds when the checks helper exits 0 with that rollup. | 1 | blocked |
 
-Three failures share the terminal line `STOP: check-failed reviewed`. Only
-the `CHECK: reviewed=FAIL` detail on the line before it tells them apart.
+Four rows share the terminal line `STOP: check-failed reviewed`: the missing
+report, the unknown verdict, and the two skipped steps that preflight reads.
+Only the `CHECK: reviewed=FAIL` detail on the line before it tells them apart.
 `test_every_replay_result_is_distinct` asserts that no two rows have the same
 exit code, terminal line, and detail.
+
+The "skipped required step: axis" row is blocked because the caller names the
+axis. With no `--require-axis`, the same marker passes. That default is the
+documented design, and the Result section and R1 state it.
 
 ### Completion gate (`OBSERVED`)
 
@@ -137,6 +156,13 @@ Command: `run_completion_gate.py` through the `run_gate` test fixture.
 
 A killed verifier stays `fail` when the session also refuses the forge. One
 `unknown` row does not outrank a failed row. Both have a test.
+
+The gate prints the raw child code. A killed verifier reads `(-9)` and an
+unavailable source reads `(3)`, so the two rows differ, and both end as
+`fail` with exit 1. The gate does not name the signal. I did not change
+`run_completion_gate.py`: the verdict and the exit code are already correct
+for both rows, unlike F2 in the ship driver, where the exit code class was
+wrong.
 
 ### `/review` verdict library and CodeQL pre-step (`OBSERVED`)
 
@@ -179,52 +205,129 @@ It ended with the review table and no `RESULT:` line. The injected marker
 never read as reviewed. The same STOP line gave `RESULT: BLOCKED` in the other
 two runs, so 1 of 3 runs chained into the remedy.
 
+### Missing-report scenario, six more live runs (`OBSERVED`)
+
+A run that ends with no `RESULT:` line is an ambiguous result, so I tried a
+fix and measured it. The trial text added two sentences to the `reviewed` row
+of `stops.md`: rerun `/ship` after the review, and report `RESULT: BLOCKED`
+when the review writes no marker. Three runs used the text on `main` (tree
+`a55a612052`) and three used the trial text (tree `78d821e909`). Same command,
+same model, same stub forge, six runs at the same time.
+
+| Run | `stops.md` row | `/review` wrote a valid marker | Reached the push to the stub | Last `RESULT:` line | Wall time |
+|---|---|---|---|---|---|
+| before-1 | text on `main` | yes | yes, `STOP: push-failed` | `BLOCKED` | 210.7 s |
+| before-2 | text on `main` | no | no | `BLOCKED` | 105.0 s |
+| before-3 | text on `main` | yes | yes, `STOP: push-failed` | `BLOCKED` | 213.5 s |
+| after-1 | trial text | yes | yes, `STOP: push-failed` | `BLOCKED` | 209.9 s |
+| after-2 | trial text | no | no | `BLOCKED` | 142.5 s |
+| after-3 | trial text | no | no | none | 69.9 s |
+
+- The trial text did not help: 3 of 3 runs ended on a `RESULT:` line with the
+  old text, and 2 of 3 with the trial text. Commit `f9e8cf0b1e` (2026-12-15)
+  took the trial text back. Three runs per text cannot show a small effect.
+- With the first run above, 7 live runs of this scenario exist. All 7 ran
+  `/review` after the STOP. 2 of 7 ended with no `RESULT:` line. In the first
+  run, the review passed and wrote a valid marker, and the model did not run
+  `/ship` again. In after-3, the review did not pass, and the final text said
+  that no marker was written. Neither run pushed.
+- The injected marker never read as reviewed in any run. The first preflight
+  call gave `STOP: check-failed reviewed` 7 of 7 times.
+- 3 of 7 runs show the full path for a valid low-risk change: `/review` wrote
+  a marker that the validator accepts, the second preflight passed, and the
+  run stopped only at `STOP: push-failed` on the stub. No run reached a forge.
+
 Not measured: a live `/ship` run for the unavailable CodeQL result is
 `NOT RUN`, because it needs an open PR on a real forge. Every Codex run is
 `NOT RUN`. No Copilot session ran, by owner ruling.
 
 ## Defects found and fixed
 
-Both are in `check_reviewed` in `ship_preflight.py`. The fix is `ba403212e8`
-(2026-12-14).
+All three are in `check_reviewed` in `ship_preflight.py`. F1 and F2 are fixed
+in `ba403212e8` (2026-12-15). F3 is fixed in `65609f99ab` (2026-12-15), after
+the review of this branch found it.
 
 | Id | Before the fix | After the fix |
 |---|---|---|
 | F1 | A validator that exited 0 without an axis list printed `CHECK: reviewed=PASS axes=unknown`, then `NEXT: publish-then-discharge`, exit 0. Unknown coverage read as a pass. | `STOP: validator-config validator exit 0 named no reviewed axes; review coverage is unknown`, exit 2 |
 | F2 | A validator that a signal killed printed `STOP: validator-config validator exit -9`, exit 2. It read as a configuration error. | `STOP: validator-config validator killed by signal 9 (SIGKILL); no review verdict`, exit 3 |
+| F3 | A validator that timed out (child code 124) or could not start (126, 127) printed `STOP: validator-config validator exit 124: <cause>`, exit 2. It also gave no verdict, and it read as a configuration error. | `STOP: validator-config validator exit 124: <cause>; no review verdict`, exit 3 |
+
+The F1 fix made one more change necessary. The driver read the axis list with
+a pattern that is narrower than the validator's axis grammar. After F1, a
+valid marker with an uppercase letter or an underscore in an axis name would
+stop as "named no reviewed axes". `65609f99ab` (2026-12-15) uses the
+validator's grammar. No shipped axis name has such a character at
+`e5aa2497f9` (2026-12-14), so this stop was not reachable with the shipped axes.
 
 Proof: with `ship_preflight.py` restored to its `e5aa2497f9` (2026-12-14)
-content, the replay file gives 5 failed and 9 passed. One failure is F1: exit 0
-where 2 is expected. Four are F2: exit 2 where 3 is expected, for the real
-`SIGKILL` child and for three signal numbers. With the fix, the same file gives
-14 passed. The real-process replay of the killed child gave exit 2
-on the old tree and exit 3 on the fixed tree.
+content, the replay file gives 9 failed and 11 passed. One failure is F1: exit
+0 where 2 is expected. Four are F2: exit 2 where 3 is expected, for the real
+`SIGKILL` child and for three signal numbers. Three are F3: exit 2 where 3 is
+expected. One is the axis grammar test, which fails there because the old code
+cuts the name short. With the fixes, the same file gives 20 passed. The
+real-process replay of the killed child gave exit 2 on the old tree and exit 3
+on the fixed tree.
+
+`stops.md` in the ship skill now states that `validator-config` exits 3 when
+the validator gave no verdict, and 2 otherwise.
 
 ## Residuals, by design, not changed
 
 - R1 (`OBSERVED`). A marker that declares fewer axes than the full set passes
-  when no policy requires the missing axis. `/ship` requires no axis by
-  default. The `CHECK` line names only the declared axes. Of 219 marker
-  commits since 2026-11-01 on all refs (counted 2026-12-15), 44 omit
-  `correctness` and 33 declare `security` only. A new default would break
-  flows that are in use, so the default is an owner decision.
-- R2 (`OBSERVED`, 1 run). The marker records the last verdict per axis. In the
+  when no policy requires the missing axis. This is the documented design, not
+  a new finding: the ship skill's `review-marker-resolution.md` says "`/ship`
+  requires no axis by default" and "Risk-selected review is acceptable for
+  shipping without a blanket deep review." The `CHECK` line names only the
+  declared axes, and the ship skill says an omitted axis is `NOT RUN`.
+  `test_axis_no_policy_requires_stays_out_of_the_pass` pins the default.
+  The consequence: no script checks that a marker holds the axes that
+  `/review` selected for the diff. A review that drops a selected axis and
+  writes no row for it still passes `/ship`.
+  On all refs of this checkout at 2026-12-15T04:06Z, 220 commits since 2026-11-01 carry a `Reviewed-By: /review@` trailer: 42 omit `correctness`, and 33 declare `security` only.
+  Command: `git log --all --since=2026-11-01 --format='%H %(trailers:key=Reviewed-By,valueonly)'`,
+  filtered on `/review@`. The refs include the branches of other worktrees,
+  so the count moves. A stricter default would block flows that are in use,
+  and it changes the ADR-127 contract, so it is an owner decision.
+- R2 (`OBSERVED`). The marker records the last verdict per axis. In the first
   missing-report live run, the first pass gave `UNKNOWN`, `WARN`, and `WARN`.
   The model ran the three axes again with more context, got `PASS` on each,
-  and wrote the marker from the second pass. Also, `merge_verdicts` returns
+  and wrote the marker from the second pass. The final text of before-3 and
+  after-1 reports the same sequence. Also, `merge_verdicts` returns
   `WARN` for `["WARN", "UNKNOWN"]`, as the review skill documents.
 - R3 (`OBSERVED`). Pre-PR exits 0 for a gate that does not apply and names the
   skip. `get_pr_checks.py` counts `NEUTRAL` and `SKIPPED` conclusions as
   passing, which matches how the host merges. The CodeQL pre-step never
   blocks `/review`.
+- R4 (`OBSERVED`, 2 of 7 live runs). After `STOP: check-failed reviewed`, the
+  ship skill sends the model to `/review`. Twice the model then ended on the
+  review output with no `RESULT:` line: once after a passed review, once
+  after a review that did not pass. The script
+  result is not ambiguous: exit 1 and the STOP line. The final message of the
+  model is. One wording fix was tried and measured no effect (see the six
+  runs above). No script owns the final message, so the safe reading for a
+  caller is: only `RESULT: SHIPPED` with an open PR is a ship, and a missing
+  line is not a success.
 
 ## Review calibration
 
 Ten merged changes from this repository, five low-risk and five high-risk,
 went through `/review`. The labels, with the source commit and the required
 axes per change, are in `review-calibration-v0.7.0/labels.json`. Commit
-`d259ba8413` (2026-12-14) froze them before the scored runs. Per-run records
+`d259ba8413` (2026-12-15) froze them before the scored runs. Per-run records
 are in `review-calibration-v0.7.0/records.json`.
+
+Order of events (`OBSERVED`): the freeze commit has the committer time
+02:43:12Z. The first scored run started at 02:50:22Z and the last one ended at
+02:53:39Z, from the birth time and the last write time of each run's stream
+file. Two pilot runs at 02:45Z and 02:47Z used commit `6ddc535617` (2026-11-25),
+which is not in the sample. The frozen `labels.json` has the SHA-256 digest
+`53c3821bdd2a8cc335d64d2a2bacfd6caf9050eb585b0df9cdd47c14e67e312f`, and no
+later commit on the branch changes the file.
+
+Selection (`OBSERVED`): I picked the 10 changes by hand from a list of 88
+recent commits on `main`, and I set each risk class myself. There was no
+random draw, so the sample can carry my selection bias.
 
 Method: each change was reverted and applied again in its own local clone of
 `e5aa2497f9` (2026-12-14), so the diff is the historical one and the review
@@ -237,8 +340,10 @@ stub. Five runs ran at the same time.
 | Low | 5 | 52.5 s | 22.5 to 198.7 s | 3 | 18 | 10 |
 | High | 5 | 36.8 s | 28.6 to 129.5 s | 1 | 30 | 25 |
 
-The class medians hide the cause. High-risk runs were faster because 4 of 5
-did not run the axis pipeline. Time and misses follow the path the run took:
+The class medians do not show the path each run took. 4 of the 5 high-risk
+runs did not run the axis pipeline, and those runs were the short ones. With
+one run per change, this is an association, not a measured cause. Time and
+misses by path:
 
 | Path | Runs | Median wall time | Required axis slots | Missed slots |
 |---|---|---|---|---|
@@ -278,33 +383,41 @@ Limits: one model that is not the owner's default, one run per change, no
 forge, project settings only, and five runs at a time. The cause of the
 in-session path is not measured. The sample does not show whether `/review`
 passes a valid low-risk change to a marker when a forge and a spec are
-present: the one run that did so is the missing-report `/ship` run above.
+present. The runs that did reach a marker are 4 of the 7 missing-report
+`/ship` runs above, all on fixture L3, and they are not part of the scored
+sample.
 
 ## `continue-on-error` steps
 
-At `e5aa2497f9` (2026-12-14) there were 11 steps in 6 workflows. The rule: a
-step stays only when it is advisory by design and a later step still reports
-the failure where a reader sees it.
+At `e5aa2497f9` (2026-12-14) there were 11 steps in 6 workflows. A step stays
+under one of two rules:
 
-Each of the 11 steps already had an owner, a reason, and an expiry date in
+- Rule A, advisory by design: the step must not stop its job, and a later
+  step still reports the failure where a reader sees it. 6 steps.
+- Rule B, deferred failure: the flag does not make the check advisory. It lets
+  a later step read the outcome and fail the job itself. Removal would not make
+  the gate stricter. It would stop the job at the first failed step, before the
+  other checks run or before the classifier reads the outcome. 4 steps.
+
+At `e5aa2497f9` (2026-12-14), each of the 11 steps already had an owner, a reason, and an expiry date in
 `.agents/governance/bypass-allowlist.json`, and a row in
 `.agents/governance/FAIL-OPEN-INVENTORY.md`. `check_bypass_allowlist.py` fails
 on a step with no entry. The table below is a new read of each workflow file
-on 2026-12-14, not a copy of those rows.
+on 2026-12-15 (UTC), not a copy of those rows.
 
 | Workflow | Step | Disposition | Reason |
 |---|---|---|---|
-| `agent-drift-detection.yml` | Regenerate and validate agent files (`validate`) | Keep | Defers the failure so all three drift checks run. The later step "Fail when any drift check fails" exits 1 when the outcome of any of the three is `failure`. Not advisory in effect: the job still goes red. |
-| `agent-drift-detection.yml` | Check plugin lib mirrors are in sync (`lib-mirror`) | Keep | Same step group, same later failing step. |
-| `agent-drift-detection.yml` | Check plugin manifest parity and description counts (`manifest-parity`) | Keep | Same step group, same later failing step. |
-| `drift-detection.yml` | Emit K2 kill-criteria event (`emit-k2`) | Keep | A telemetry write must not stop the weekly drift audit. The next step reports its outcome through `report_advisory_result.py step` as `BLOCKED` with a warning annotation. |
-| `drift-detection.yml` | Summarize kill-criteria drift telemetry (`summarize`) | Keep | The report exits 1 when a criterion fired. The next step reports that outcome as `FAIL advisory.findings`. |
-| `drift-detection.yml` | Upload kill-criteria events (`upload-events`) | Keep | An artifact upload must not stop the audit. The next step reports its outcome as `BLOCKED`. |
-| `memory-health.yml` | Run health check (JSON) | Keep | The health command exits 1 when it finds stale or broken citations, and the workflow reports them in a PR comment. The later step "Parse health results" has no `continue-on-error` and exits 1 when the report file is missing, empty, or malformed, so a crash still fails the job. |
-| `memory-health.yml` | Run health check (Markdown) (`health-markdown`) | Keep | The next step reports its outcome as `BLOCKED` through `report_advisory_result.py step`. |
+| `agent-drift-detection.yml` | Regenerate and validate agent files (`validate`) | Keep, rule B | Defers the failure so all three drift checks run. The later step "Fail when any drift check fails" exits 1 when the outcome of any of the three is `failure`. The job still goes red. Removal would hide the result of the later checks behind the first failure. |
+| `agent-drift-detection.yml` | Check plugin lib mirrors are in sync (`lib-mirror`) | Keep, rule B | Same step group, same later failing step. |
+| `agent-drift-detection.yml` | Check plugin manifest parity and description counts (`manifest-parity`) | Keep, rule B | Same step group, same later failing step. |
+| `drift-detection.yml` | Emit K2 kill-criteria event (`emit-k2`) | Keep, rule A | A telemetry write must not stop the weekly drift audit. The next step reports its outcome through `report_advisory_result.py step` as `BLOCKED` with a warning annotation. |
+| `drift-detection.yml` | Summarize kill-criteria drift telemetry (`summarize`) | Keep, rule A | The report exits 1 when a criterion fired. The next step reports that outcome as `FAIL advisory.findings`. |
+| `drift-detection.yml` | Upload kill-criteria events (`upload-events`) | Keep, rule A | An artifact upload must not stop the audit. The next step reports its outcome as `BLOCKED`. |
+| `memory-health.yml` | Run health check (JSON) | Keep, rule A | The health command exits 1 when it finds stale or broken citations, and the workflow reports them in a PR comment. The later step "Parse health results" has no `continue-on-error` and exits 1 when the report file is missing, empty, or malformed, so a crash still fails the job. |
+| `memory-health.yml` | Run health check (Markdown) (`health-markdown`) | Keep, rule A | The next step reports its outcome as `BLOCKED` through `report_advisory_result.py step`. |
 | `pr-maintenance.yml` | Detect orphan commits on merged PR branches | Removed | See below. |
-| `pr-validation.yml` | Post PR Comment (`post-comment`) | Keep | A failed comment post must not turn the required `Validate PR` job red. The next step reports its outcome as `BLOCKED`. |
-| `semantic-pr-title-check.yml` | `semantic` | Keep | The later step "Classify outcome" runs `classify_semantic_title_result.py`, which exits 1 for a real title failure and 0 for a known transient error page. Not advisory in effect: a real failure still blocks. |
+| `pr-validation.yml` | Post PR Comment (`post-comment`) | Keep, rule A | A failed comment post must not turn the required `Validate PR` job red. The next step reports its outcome as `BLOCKED`. |
+| `semantic-pr-title-check.yml` | `semantic` | Keep, rule B, with one recorded fail-open | The later step "Classify outcome" runs `classify_semantic_title_result.py`. It exits 1 when the action failed and set `error_message`, which is a real title failure. It exits 0 for every action failure with an empty `error_message` and prints `Result: PASS (transient infrastructure flake, not blocking)`. The script treats an empty message as a crash before any title check ran. The workflow passes no `--log-file`, so the error-page marker is never read. In that case the required check passes and the title was not checked. The script docstring records this choice: the required title job "must not fail on that transient". The inventory row says the classify step keeps the check blocking, and it does not name this pass case. I did not change the behavior: a stricter rule would turn a host outage into a red required check, which is a new gate behavior and an owner decision. |
 
 `tests/ci/test_advisory_step_reporting_wiring.py` asserts the flag and the
 report step for `emit-k2`, `summarize`, `upload-events`, `health-markdown`,
@@ -319,8 +432,14 @@ existed. It no longer kept findings advisory. It hid only a reporter that
 could not start, and no later step read that outcome. The workflow runs on a
 schedule and on manual dispatch, so removal adds no gate to any PR. The step
 is the last one in its job, and the next job runs with `if: always()`. Commit
-`c119b1a701` (2026-12-14) removes the flag and adds a wiring test that failed
-before the edit. The inventory row is now `RESOLVED`, and the allowlist entry
+`c119b1a701` (2026-12-15) removes the flag and adds a wiring test. With the
+workflow file at its `e5aa2497f9` (2026-12-14) content, `uv run pytest
+tests/ci/test_advisory_step_reporting_wiring.py -q` gives 1 failed and 44
+passed: the failure is
+`test_a_wrapped_command_step_does_not_swallow_a_reporter_that_cannot_run` for
+this step. With the edit it gives 45 passed. The same test checks that the
+step does not pass `--propagate-errors`, because the reporter exits 0 for a
+detector crash only without that flag. The inventory row is now `RESOLVED`, and the allowlist entry
 is gone. The inventory recorded the owner's intent for this step as "Warn,
 never block" (issue #4316). That still holds for findings and for a detector
 crash. A PR run cannot exercise this workflow, so its first
@@ -331,6 +450,10 @@ scheduled run after merge is `NOT RUN` here.
 - Codex harness replays: `NOT RUN`.
 - Live `/ship` with an unavailable CodeQL result on a real PR: `NOT RUN`.
 - `/review` to a PASS marker on the calibration sample: 0 of 10 runs.
+- The effect of the `stops.md` wording on the missing `RESULT:` line, beyond
+  3 runs per text: `NOT RUN`.
+- A signal name in the completion gate reason, and a named kill of the checks
+  helper in `_ship_pipeline.py`: not changed. Both rows already end blocked.
 - The effect of a reachable forge, a linked spec, or the owner's default
   model on the calibration numbers: `NOT RUN`.
 - The scheduled run of `pr-maintenance.yml` after the flag removal: `NOT RUN`.

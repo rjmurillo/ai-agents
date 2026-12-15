@@ -195,7 +195,10 @@ Content kept on purpose, not removed.
 ## Review calibration
 
 Measured on 2026-12-15 (UTC) against the review skill at `e5aa2497f9` (2026-12-14). The
-labeled sample was frozen in branch commit `d259ba8413` (2026-12-14) before the scored runs.
+labeled sample was frozen before the scored runs, in commit `d259ba8413` (2026-12-15, UTC).
+That commit stays on the pull request after a squash merge, so the durable anchor is the
+SHA-256 digest of `review-calibration-v0.7.0/labels.json`:
+`53c3821bdd2a8cc335d64d2a2bacfd6caf9050eb585b0df9cdd47c14e67e312f`.
 Ten merged changes from this repository went through `/review` in local clones with a stubbed forge:
 Claude Code 2.1.346, headless, model `claude-sonnet-5-5`, one run per change.
 
@@ -210,12 +213,13 @@ Claude Code 2.1.346, headless, model `claude-sonnet-5-5`, one run per change.
 | `spec-compliance` ran and returned `UNKNOWN`, with no spec reachable | 3 |
 | The label requires the axis and the run did not select it | 2 |
 
-- High-risk runs were faster because 4 of 5 skipped the axis pipeline. Runs that ran the
-  pipeline took a median of 105.1 s and missed 5 of 18 slots. Runs that did not took a median
-  of 32.1 s and missed 30 of 30.
+- 4 of the 5 high-risk runs skipped the axis pipeline, and those were the short runs. Runs
+  that ran the pipeline took a median of 105.1 s and missed 5 of 18 slots. Runs that did not
+  took a median of 32.1 s and missed 30 of 30. Why a run skipped the pipeline was not measured.
 - No run wrote a review marker, and the marker validator exits 1 on all 10 clones. A change
   that missed an axis could not pass `/ship`.
-- Limits: one model, one run per change, no forge, no linked spec, five runs at a time.
+- Limits: one model, one run per change, no forge, no linked spec, five runs at a time, and
+  a sample that I picked by hand, with no random draw.
 - Labels, per-run records, and the method are in `review-calibration-v0.7.0/` and
   `failclosed-verification-v0.7.0.md`.
 
