@@ -43,7 +43,10 @@ published or observed host listing budgets, each with `host`, `chars`, `state`,
 `source`, and `date`. For each root and each host budget the run reports how many
 skills keep a full entry under a name-order model: sort by name, add entries in
 order, stop at the first entry that does not fit. That is a model. Copilot fill
-order is not determined, so the count is INFERRED and does not gate.
+order is not determined, so the count is INFERRED. An entry that names
+`gate_roots` also gates those roots (`skill_description_budget_host.py`): the
+run fails (exit 1) when ListingChars is over `chars` or a skill loses its full
+entry, and a `max_listing_chars` above `chars` is a config error (exit 2).
 
 Exit codes (AGENTS.md): 0 ok (and within budget if one is set), 1 over budget,
 2 config (bad root / no skills found / bad budget file).
@@ -65,6 +68,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 
 from scripts import skill_description_budget_cap as cap_check  # noqa: E402
 from scripts import skill_description_budget_claude as claude_listing  # noqa: E402
+from scripts import skill_description_budget_host as host_listing  # noqa: E402
 from scripts.hook_utilities.frontmatter_block import load_frontmatter  # noqa: E402
 from scripts.skill_description_budget_config import (  # noqa: E402
     BudgetConfig,
@@ -86,7 +90,7 @@ _CHARS_PER_TOKEN = 4
 # Copilot CLI per-entry markup cost for `<location>project</location>` entries.
 COPILOT_ENTRY_MARKUP_CHARS = 93
 
-FIT_MODEL = "name-order, first-miss stop (INFERRED; Copilot fill order not determined)"
+FIT_MODEL = host_listing.FIT_MODEL
 
 
 def estimate_tokens(chars: int) -> int:
@@ -310,6 +314,7 @@ class RootResult:
     host_budgets: tuple[HostBudget, ...] = ()
     cap: cap_check.CapResult | None = None
     claude_code: claude_listing.ListingFit | None = None
+    host_gate: host_listing.HostGate | None = None
 
     @property
     def within(self) -> bool:
@@ -321,7 +326,7 @@ class RootResult:
 
     @property
     def passed(self) -> bool:
-        guards = (self.cap, self.claude_code)
+        guards = (self.cap, self.claude_code, self.host_gate)
         ceilings = self.within and self.within_listing_ceiling
         return ceilings and all(g is None or g.passed for g in guards)
 
@@ -343,12 +348,8 @@ def _root_to_human(result: RootResult, *, top: int) -> str:
         )
         largest = sorted(report.skills, key=lambda s: (-s.listing_chars, s.name))[:top]
         lines.extend(f"    {s.listing_chars:>5} chars  {s.name}" for s in largest)
-    for host in result.host_budgets:
-        lines.append(
-            f"  fit [{host.state}] {host.host} {host.chars}: "
-            f"{report.fit_count(host.chars)} of {report.count} skills keep a full entry "
-            f"(model: {FIT_MODEL})"
-        )
+    lines.extend(host_listing.fit_lines(report, result.host_budgets))
+    lines.extend(host_listing.gate_lines(result.host_gate))
     if not result.within:
         lines.append(f"  over by {report.total_chars - result.budget} chars; largest contributors:")
         lines.extend(f"    {s.chars:>5} chars  {s.name}" for s in report.top(top))
@@ -367,20 +368,10 @@ def _root_to_json(result: RootResult, *, top: int) -> dict[str, object]:
         listing_chars=result.report.listing_chars,
         max_listing_chars=result.max_listing_chars,
         within_listing_ceiling=result.within_listing_ceiling,
-        host_fit=[
-            {
-                "host": h.host,
-                "chars": h.chars,
-                "state": h.state,
-                "source": h.source,
-                "date": h.date,
-                "fit_count": result.report.fit_count(h.chars),
-                "skills": result.report.count,
-                "fit_model": FIT_MODEL,
-            }
-            for h in result.host_budgets
-        ],
+        host_fit=host_listing.fit_to_json(result.report, result.host_budgets),
     )
+    if result.host_gate is not None:
+        payload["host_budget_gate"] = host_listing.gate_to_json(result.host_gate)
     if result.cap is not None:
         payload["description_cap"] = cap_check.cap_to_json(result.cap)
     if result.claude_code is not None:
@@ -412,6 +403,7 @@ def _measure_roots(config: BudgetConfig) -> list[RootResult]:
                 host_budgets=config.host_budgets,
                 cap=capped,
                 claude_code=fit,
+                host_gate=host_listing.host_gate(label, report, config.host_budgets),
             )
         )
     return results
