@@ -131,5 +131,6 @@ def test_lockfile_resolves_every_optional_platform_package(package: str) -> None
         entry = packages[f"node_modules/{name}"]
         if not entry["integrity"].startswith("sha512-"):
             pytest.fail(f"{name} has no sha512 integrity")
-        if not entry["optional"]:
-            pytest.fail(f"{package}: {name} is not marked optional")
+    marked = [(name, packages[f"node_modules/{name}"]["optional"]) for name in optional]
+    if marked != [(name, True) for name in optional]:
+        pytest.fail(f"{package}: a platform package is not marked optional: {marked}")
