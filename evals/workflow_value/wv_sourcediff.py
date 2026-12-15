@@ -63,8 +63,9 @@ def _base_ignore_rules(sandbox: wv_fixture.Sandbox) -> list[str] | None:
     shown = _git(sandbox, ("show", f"{sandbox.head_sha}:.gitignore"))
     if shown.returncode != 0:
         return None
-    lines = shown.stdout.removeprefix("\ufeff").splitlines()
-    trimmed = (_trim_trailing_spaces(line) for line in lines)
+    # Git ends a rule at a line feed only, and drops one carriage return before it.
+    lines = shown.stdout.removeprefix("\ufeff").split("\n")
+    trimmed = (_trim_trailing_spaces(line.removesuffix("\r")) for line in lines)
     return [rule for rule in trimmed if rule and not rule.startswith("#")]
 
 

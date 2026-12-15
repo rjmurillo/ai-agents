@@ -185,6 +185,14 @@ def test_a_comment_line_of_the_head_gitignore_is_not_a_rule(box: wv_fixture.Sand
     verify_equal(wv_sourcediff.source_changed(moved, DELIVERABLE), expected=True)
 
 
+def test_a_form_feed_inside_a_rule_does_not_end_the_rule(box: wv_fixture.Sandbox) -> None:
+    moved = _commit_gitignore(box, "a\x0cb.py\n")
+    (box.work / "src" / "a\x0cb.py").write_text("x\n", encoding="utf-8")
+    verify_equal(wv_sourcediff.source_changed(moved, DELIVERABLE), expected=False)
+    (box.work / "src" / "b.py").write_text("x\n", encoding="utf-8")
+    verify_equal(wv_sourcediff.source_changed(moved, DELIVERABLE), expected=True)
+
+
 def test_an_edit_of_the_tracked_gitignore_counts(box: wv_fixture.Sandbox) -> None:
     with (box.work / ".gitignore").open("a", encoding="utf-8") as handle:
         handle.write("*.tmp\n")
