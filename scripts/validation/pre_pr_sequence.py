@@ -32,6 +32,7 @@ from __future__ import annotations
 import os
 import sys
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -940,7 +941,7 @@ def run_all_validations(
             for index, gate in enumerate(_SEQUENCE):
                 if _deferred(gate, fast_stage_ran) or (gate.skip_when_quick and args.quick):
                     continue
-                started[index] = pool.submit(index, lambda g=gate: g.run(repo_root, args))
+                started[index] = pool.submit(index, partial(gate.run, repo_root, args))
 
         for index, gate in enumerate(_SEQUENCE):
             if fast_stage_ran and gate.already_run_by:
@@ -970,6 +971,6 @@ def run_all_validations(
             run_validation(
                 gate.name,
                 state,
-                started.get(index) or (lambda g=gate: g.run(repo_root, args)),
+                started.get(index) or partial(gate.run, repo_root, args),
                 skip=gate.skip_when_quick and args.quick,
             )

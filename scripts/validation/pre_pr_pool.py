@@ -176,10 +176,13 @@ def open_gate_pool(
         return
     try:
         context = multiprocessing.get_context("forkserver")
-        initializer, initargs = worker_state() if worker_state is not None else (None, ())
-        executor = ProcessPoolExecutor(
-            max_workers=jobs, mp_context=context, initializer=initializer, initargs=initargs
-        )
+        if worker_state is None:
+            executor = ProcessPoolExecutor(max_workers=jobs, mp_context=context)
+        else:
+            initializer, initargs = worker_state()
+            executor = ProcessPoolExecutor(
+                max_workers=jobs, mp_context=context, initializer=initializer, initargs=initargs
+            )
     except (ValueError, OSError):
         yield None
         return
