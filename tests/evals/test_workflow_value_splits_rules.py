@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 SPLITS: Doc = registered("splits.json")
 TASKS: Doc = registered("tasks.json")
 BAND = wv_score.Band(0.8, 1.25)
-EMPTY = wv_splits_gate.GateExtra({}, {})
+EMPTY = wv_splits_gate.GateExtra({}, {}, {})
 TWO_RATERS: Doc = {
     "task_tags": {
         "plan/a": {"tag": "procedure", "first_rating": "procedure", "second_rating": "judgment"},
@@ -116,19 +116,26 @@ def test_gate_lists_the_judgment_tracks_and_the_second_raters_reading() -> None:
             "codex": {"review-pr": _reading(wv_score.NO_READING)},
         },
         {"claude": _reading(wv_score.WINS), "codex": _reading(wv_score.NO_READING)},
+        {"claude": {"review-pr": _reading(wv_score.TIES), "babysit": _reading(wv_score.LOSES)}},
     )
     line = _gate(readings, extra=extra)
     verify(line.startswith("Release gate: met. The toolkit arm wins"), line)
-    verify("claude (babysit ties, review-pr wins); codex (review-pr no reading)" in line, line)
+    toolkit = "The `judgment` tracks of the toolkit arm on"
+    verify(f" {toolkit} claude: babysit ties, review-pr wins." in line, line)
+    verify(f" {toolkit} codex: review-pr no reading." in line, line)
+    lean = " The `judgment` tracks of the lean arm on claude: babysit loses, review-pr ties."
+    verify(lean in line, line)
+    verify(line.index(toolkit) < line.index(lean) < line.index("Under the second"), line)
     verify("`judgment` reading is claude wins; codex no reading." in line, line)
 
 
 def test_gate_names_the_evidence_on_a_gate_that_is_not_met() -> None:
     readings = {"claude": {"judgment": _reading(wv_score.TIES)}}
-    extra = wv_splits_gate.GateExtra({"claude": {"x": _reading(wv_score.TIES)}}, {})
+    extra = wv_splits_gate.GateExtra({"claude": {"x": _reading(wv_score.TIES)}}, {}, {})
     line = _gate(readings, extra=extra)
     verify(line.startswith("Release gate: not met."), line)
-    verify("claude (x ties)" in line, line)
+    verify("toolkit arm on claude: x ties." in line, line)
+    verify("lean arm" not in line, line)
 
 
 def test_gate_with_no_reading_on_judgment_on_every_harness_is_not_met() -> None:

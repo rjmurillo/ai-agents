@@ -18,9 +18,9 @@ if TYPE_CHECKING:
 SPLITS: Doc = registered("splits.json")
 TASKS: Doc = registered("tasks.json")
 BAND = wv_score.Band(0.8, 1.25)
-EXTRA = wv_splits_gate.GateExtra({}, {})
+EXTRA = wv_splits_gate.GateExtra({}, {}, {})
 NO_EVIDENCE = (
-    " The `judgment` tracks by harness: none."
+    " The `judgment` tracks of the toolkit arm: none."
     " Under the second rater's tags the `judgment` reading is none."
 )
 MINI: Doc = {

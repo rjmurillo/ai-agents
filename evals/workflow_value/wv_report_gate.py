@@ -196,27 +196,17 @@ def judgment_tracks(splits: Doc) -> list[str]:
 def _track_readings(
     costs: dict[wv_score.Key, wv_score.TrackCost],
     harness: str,
-    arms: list[str],
+    arm: str,
     band: wv_score.Band,
     tracks: list[str],
 ) -> dict[str, wv_score.Reading]:
-    """Read the toolkit arm, and the lean arm where it ran, against base on `tracks`.
+    """Read one arm against base on `tracks`.
 
     Returns:
-        The reading per track. A lean reading carries ` (lean)` after the track name.
+        The reading per track that both arms ran.
     """
-    suffixes = {TOOLKIT: "", LEAN: " (lean)"}
-    reads = {
-        arm: wv_score.read_tracks(costs, harness, arm, BASE, band)
-        for arm in suffixes
-        if arm in arms
-    }
-    return {
-        track + suffixes[arm]: read[track]
-        for arm, read in reads.items()
-        for track in tracks
-        if track in read
-    }
+    read = wv_score.read_tracks(costs, harness, arm, BASE, band)
+    return {track: read[track] for track in tracks if track in read}
 
 
 def gate_extra(
@@ -224,9 +214,10 @@ def gate_extra(
 ) -> wv_splits_gate.GateExtra:
     """Collect the evidence that the release gate line lists.
 
-    The track readings are the toolkit arm, and the lean arm where it ran,
-    against base on each `judgment` track. The second reading is the
-    `judgment` tag under the tags of the second rater.
+    The track readings are the toolkit arm against base on each `judgment`
+    track. The lean readings are the lean arm against base, for each harness
+    where it ran. The second reading is the `judgment` tag under the tags of
+    the second rater.
 
     Returns:
         The evidence for `wv_splits_gate.release_gate`.
@@ -235,8 +226,14 @@ def gate_extra(
     second = wv_splits.tag_costs(rows, splits, SECOND_RATING)
     judged = judgment_tracks(splits)
     tracks = {
-        harness: _track_readings(costs, harness, arms, band, judged)
-        for harness, arms in sorted(harnesses.items())
+        harness: _track_readings(costs, harness, TOOLKIT, band, judged)
+        for harness in sorted(harnesses)
+    }
+    lean = {
+        harness: per
+        for harness in sorted(harnesses)
+        if LEAN in harnesses[harness]
+        and (per := _track_readings(costs, harness, LEAN, band, judged))
     }
     reads = {
         harness: wv_score.read_tracks(second, harness, TOOLKIT, BASE, band)
@@ -245,7 +242,7 @@ def gate_extra(
     sensitivity = {
         h: read[wv_splits.JUDGMENT] for h, read in reads.items() if wv_splits.JUDGMENT in read
     }
-    return wv_splits_gate.GateExtra(tracks, sensitivity)
+    return wv_splits_gate.GateExtra(tracks, sensitivity, lean)
 
 
 def release_gate_line(rows: list[Doc], cfg: Doc, tasks: Doc, splits: Doc) -> str:

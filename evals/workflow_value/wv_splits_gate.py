@@ -15,28 +15,48 @@ from .wv_splits import JUDGMENT, PROCEDURE, TAGS
 class GateExtra(NamedTuple):
     """Evidence that the release gate line lists beside its verdict.
 
-    `tracks` maps a harness to the reading of each `judgment` track. `second`
-    maps a harness to its `judgment` reading under the second rater's tags.
+    `tracks` maps a harness to the reading of the toolkit arm on each `judgment`
+    track. `lean` maps a harness where the lean arm ran to the reading of the
+    lean arm on each `judgment` track. `second` maps a harness to its `judgment`
+    reading under the second rater's tags.
     """
 
     tracks: dict[str, dict[str, wv_score.Reading]]
     second: dict[str, wv_score.Reading]
+    lean: dict[str, dict[str, wv_score.Reading]]
+
+
+def _listed(readings: dict[str, wv_score.Reading]) -> str:
+    """Name the verdict of each track, in track order.
+
+    Returns:
+        The tracks with their verdicts, or `none`.
+    """
+    return ", ".join(f"{t} {r.verdict}" for t, r in sorted(readings.items())) or "none"
 
 
 def _gate_evidence(extra: GateExtra) -> str:
     """Write the sentences that list the `judgment` tracks and the sensitivity reading.
 
+    Each sentence holds one harness and one arm, so none runs long. The lean
+    readings stand in their own sentences, which name the lean arm.
+
     Returns:
-        Two sentences that start with a space.
+        The sentences, each starting with a space.
     """
-    harnesses = [
-        f"{harness} ({', '.join(f'{t} {r.verdict}' for t, r in sorted(per.items())) or 'none'})"
+    toolkit = [
+        f" The `judgment` tracks of the toolkit arm on {harness}: {_listed(per)}."
         for harness, per in sorted(extra.tracks.items())
+    ]
+    lean = [
+        f" The `judgment` tracks of the lean arm on {harness}: {_listed(per)}."
+        for harness, per in sorted(extra.lean.items())
     ]
     second = [f"{harness} {r.verdict}" for harness, r in sorted(extra.second.items())]
     return (
-        f" The `judgment` tracks by harness: {'; '.join(harnesses) or 'none'}."
-        f" Under the second rater's tags the `judgment` reading is {'; '.join(second) or 'none'}."
+        "".join(toolkit or [" The `judgment` tracks of the toolkit arm: none."])
+        + "".join(lean)
+        + f" Under the second rater's tags the `judgment` reading is {'; '.join(second) or 'none'}."
     )
 
 

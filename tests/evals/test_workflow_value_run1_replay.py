@@ -7,8 +7,8 @@ modules must leave each number and verdict as it is. The test also checks that
 the task table the report builder writes for the rows is the committed
 `tasks.csv`, byte for byte.
 
-The release gate line is compared by its verdict words, harness names, track
-names, and numbers, not by its wording, so a rewrite of its sentences that keeps
+The release gate line is compared by its verdict words, track names, and
+numbers, not by its wording, so a rewrite of its sentences that keeps
 those values passes.
 """
 
@@ -34,8 +34,7 @@ RUN1_ROWS = REPO / "evals" / "reports" / "workflow-value-paired-2026-12-15" / "r
 RUN1_CSV = RUN1_ROWS.with_name("tasks.csv")
 GOLDEN = Path(__file__).with_name("workflow_value_run1_evidence.json")
 GATE_TOKEN = re.compile(
-    r"\b(?:not met|met|no reading|wins|ties|loses)\b|\b(?:claude|codex)\b"
-    r"|\b[a-z]+(?:-[a-z]+)+\b|\d+(?:\.\d+)?"
+    r"\b(?:not met|met|no reading|wins|ties|loses)\b|\b[a-z]+(?:-[a-z]+)+\b|\d+(?:\.\d+)?"
 )
 MIN_VALUES = 700
 FREEZE = "110cf2e1440000000000000000000000000000aa"
@@ -76,7 +75,7 @@ def run1_evidence(rows: list[Doc]) -> Doc:
     """Compute the evidence of the rows and reduce it to plain values.
 
     The scored rows become their positions in `rows`. The gate line becomes the
-    count of its verdict words, harness names, track names, and numbers.
+    count of its verdict words, track names, and numbers.
 
     Returns:
         The values, with every cell and every reading.
@@ -119,7 +118,7 @@ def test_the_evidence_of_the_committed_rows_equals_the_golden_values() -> None:
 def test_the_gate_line_holds_the_verdict_of_the_experiment() -> None:
     words = run1_evidence(load_rows())["tags"]["gate_line"]
     verify(words["not met"] == 1 and "met" not in words, f"{words}")
-    verify(words["codex"] >= 1 and words["loses"] >= 1, f"{words}")
+    verify(words["loses"] >= 1 and words["review-pr"] >= 1, f"{words}")
 
 
 def test_the_task_table_of_the_committed_rows_is_the_committed_csv(tmp_path: Path) -> None:

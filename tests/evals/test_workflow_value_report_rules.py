@@ -142,10 +142,10 @@ def test_aa_control_names_the_tracks_with_no_reading() -> None:
 def test_gate_line_lists_each_judgment_track_and_the_second_raters_reading() -> None:
     text = _render(_complete())
     gate = _line(text, "Release gate")
-    verify("The `judgment` tracks by harness:" in gate, gate)
+    verify("The `judgment` tracks of the toolkit arm on claude:" in gate, gate)
     for track in ("review-pr", "respond-review-comments", "triage-pr-comments"):
         verify(f"{track} wins" in gate, gate)
-    verify("claude (lean" not in gate)
+    verify("(lean)" not in gate, gate)
     verify(
         "Under the second rater's tags the `judgment` reading is claude wins; codex wins." in gate,
         gate,
@@ -154,13 +154,17 @@ def test_gate_line_lists_each_judgment_track_and_the_second_raters_reading() -> 
 
 def test_gate_line_shows_the_lean_arm_where_it_ran() -> None:
     gate = _line(_render(_complete()), "Release gate")
-    verify("review-pr (lean) ties" in gate, gate)
+    verify(" The `judgment` tracks of the lean arm on claude: " in gate, gate)
+    lean = gate.split("of the lean arm on claude: ", 1)[1].split(".", 1)[0]
+    verify("review-pr ties" in lean, gate)
+    toolkit = gate.split("of the toolkit arm on claude: ", 1)[1].split(".", 1)[0]
+    verify("review-pr wins" in toolkit and "review-pr ties" not in toolkit, gate)
     no_lean = copy.deepcopy(CFG)
     no_lean["harnesses"]["claude"]["arms"].remove("lean")
     rows = [r for r in _complete() if r["arm"] != "lean"]
     plain = _line(_render(rows, no_lean), "Release gate")
     verify("Release gate: met." in plain, plain)
-    verify("(lean)" not in plain, plain)
+    verify("lean arm" not in plain, plain)
 
 
 def test_gate_line_second_rater_reading_can_differ_from_the_registered_one() -> None:

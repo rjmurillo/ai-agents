@@ -63,7 +63,7 @@ _CORRECTION_PROXY = (
     "and each rubric item that the judge failed is one `procedure-fix` or one "
     "`technical-or-system-decision`. A run that is void, or that is not accepted with no failed "
     "item on record, is one `unclassified`. A rubric item with no judge result adds no correction "
-    "here, so these counts can be lower than the rework items of the track tables, which count "
+    "here. So these counts can be lower than the rework items of the track tables, which count "
     "such an item as failed."
 )
 _CORRECTION_RULE = (
