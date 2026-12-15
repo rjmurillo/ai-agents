@@ -24,7 +24,11 @@ CHARACTER_CLASS = re.compile(r"\[[^\]]+\]")
 
 @pytest.fixture(scope="module")
 def marker_value_re() -> re.Pattern[str]:
-    """The canonical marker pattern, read from the real validator module."""
+    """Load the real validator module.
+
+    Returns:
+        Its ``_MARKER_VALUE_RE``, the canonical marker pattern.
+    """
     name = "validate_review_marker_canonical"
     spec = importlib.util.spec_from_file_location(name, VALIDATOR)
     module = importlib.util.module_from_spec(spec)
