@@ -1,0 +1,91 @@
+{
+  "ablation": "with-without",
+  "aggregate_sha256": "2cf942c666795ee5315a636177793e28f59f89d82fcfec002cfe3665f2a6b129",
+  "base_commit": "56dd2cd55260a0c6f60467dd711f5d25e0e51f7d",
+  "cases_sha256": "0a9af513383b1e8eeacbce5c27705bc3e58f28058a5cc314725ef54ee8ef93dd",
+  "claude_version": "2.1.346",
+  "cost_usd": 1.555316,
+  "gate": {
+    "accepted": false,
+    "flips": [],
+    "floor": 0.06666666666666667,
+    "gains": [],
+    "gated": 15,
+    "high_flake": [],
+    "insufficient_candidate": [],
+    "mode": "regress",
+    "refusals": [
+      "split_fingerprint cannot be recomputed: sel_ratio must be a decimal ratio, got None",
+      "manifest has no corpus_sha256",
+      "baseline result carries no corpus identity",
+      "candidate result carries no corpus identity"
+    ],
+    "sel_gain": -0.022222222222222254,
+    "stable_base": 15,
+    "unstable_base": [],
+    "verdict": "REJECT_MANIFEST"
+  },
+  "judge_model": "haiku",
+  "pass_kind": "candidate",
+  "prompt_surface_sha256": "53c8821d6d94d02e03bc7bf18bb2f99f7e249e01df697d49d4654953fece1910",
+  "runs": 90,
+  "schema": 2,
+  "served_model": "claude-sonnet-5-5",
+  "served_model_verified": false,
+  "skill": "pr-test-analyzer",
+  "skill_tree_sha256": "30f283ec401d4407dba04a7204dbf3078dd4c65269a0946809d00cf6463e1f67",
+  "split_fingerprint": "15bd9f13ebe1e3c6606d8a19f9d8e0d24f5d292a5478252d00af229096fb7fbc",
+  "trust": {
+    "floor": {
+      "df": 14,
+      "floor": 0.06666666666666667,
+      "m": 15,
+      "pairs": 15,
+      "s": 0.0,
+      "t": 2.1448,
+      "valid": true
+    },
+    "oracle": {
+      "known_bad": 0.0,
+      "ok": true,
+      "oracle": 1.0
+    },
+    "probe": {
+      "drop": 0.3555555555555556,
+      "floor": 0.06666666666666667,
+      "passed": true,
+      "refused": false,
+      "subset": [
+        "verdict-PTA1",
+        "verdict-PTA10",
+        "verdict-PTA11",
+        "verdict-PTA12",
+        "verdict-PTA13",
+        "verdict-PTA14",
+        "verdict-PTA15",
+        "verdict-PTA2",
+        "verdict-PTA3",
+        "verdict-PTA4",
+        "verdict-PTA5",
+        "verdict-PTA6",
+        "verdict-PTA7",
+        "verdict-PTA8",
+        "verdict-PTA9"
+      ]
+    },
+    "samples": {
+      "probe": {
+        "aggregate_sha256_file": "c4ac78207af296fad84f042a95a9090ea0b5056b09aaff44ecf97fd8332215cc"
+      },
+      "rerun": {
+        "aggregate_sha256_file": "0308732c241d5e067c6c42d6f7342837df29540f85df5d8cb2781f545c374a27"
+      }
+    },
+    "served_model": {
+      "models": [],
+      "note": "no model field in traces",
+      "served_model": "claude-sonnet-5-5",
+      "served_model_verified": false
+    }
+  }
+}
