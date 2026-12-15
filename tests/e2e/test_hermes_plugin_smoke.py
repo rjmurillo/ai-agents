@@ -97,6 +97,12 @@ SCRIPTS_UNDER_TEST = (
 )
 NEGATIVE_CONTROL_PACK = "project-toolkit-negctl"
 
+# The module fixture installs every pack before the first test runs. On
+# 2026-12-14 that setup took 89 s of the default 120 s budget on a 48-core
+# host, so the module sets its own budget for a slower CI runner.
+_MODULE_BUDGET_SECONDS = 600
+pytestmark = pytest.mark.timeout(_MODULE_BUDGET_SECONDS)
+
 _RUN = os.environ.get("RUN_CLI_E2E") == "1"
 _BIN = os.environ.get("HERMES_SMOKE_BIN") or shutil.which("hermes")
 needs_hermes = pytest.mark.skipif(
