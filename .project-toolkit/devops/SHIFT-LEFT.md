@@ -30,8 +30,8 @@ uv run --frozen python scripts/validation/pre_pr.py
 uv run --frozen python scripts/validation/pre_pr.py --quick
 ```
 
-`--quick`, `--markdown-lint-only`, `--compact`, and `--summary-json` are the
-flags. The runner reads every argument it declares.
+`--quick`, `--markdown-lint-only`, `--compact`, `--jobs`, and `--summary-json` are
+the flags. The runner reads every argument it declares.
 
 `--compact` prints only the gates that did not pass. A gate that passes, or that
 the pre-push fast stage already ran, prints nothing. Any other skip, and every
@@ -40,6 +40,15 @@ name, so a job that Lefthook kills at its timeout still leaves the hung gate's n
 in the log. A child process a gate starts writes to the terminal directly, so its
 output can print above that gate's `=== name ===` header. The pre-push
 `pre-pr-validation` job passes `--compact`.
+
+`--jobs N` starts the gates in N worker processes and still reports them in
+sequence order. Every gate runs: a gate whose worker dies runs in the main
+process. It needs `SKIP_AUTOFIX=1`, because the Markdown Linting autofix rewrites
+files that other gates read; without it the run stays serial and prints a note.
+A worker holds its gate's standard output, child processes included, so that
+output prints under the gate's header. Measured 2026-12-15 on a 48-CPU host in
+hook mode: 174.31s serial, 27.31s with `--jobs 8`, 137 gates in both runs. The
+pre-push `pre-pr-validation` job passes `--jobs 8`.
 
 `--quick` skips YAML Style Validation, Path Normalization, Planning Artifacts,
 and Agent Drift Detection. Measured 2026-08-19, those four gates cost 1.89s of

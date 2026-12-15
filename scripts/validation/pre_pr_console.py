@@ -48,3 +48,13 @@ def note_once(message: str) -> None:
 def reset_noted() -> None:
     """Forget every printed note so the next run prints them again."""
     _noted.clear()
+
+
+def noted() -> frozenset[str]:
+    """Return the notes this run already printed."""
+    return frozenset(_noted)
+
+
+def adopt_noted(messages: frozenset[str]) -> None:
+    """Treat ``messages`` as printed, so this process does not print them again."""
+    _noted.update(messages)

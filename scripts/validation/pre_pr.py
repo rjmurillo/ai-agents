@@ -276,7 +276,10 @@ def run_validation(
                 name, reason=REASON_VALIDATOR_RAISED, detail=f"Validation error: {exc}"
             )
 
-    outcome = outcome.with_duration(time.monotonic() - start)
+    # A gate that ran in a worker process (--jobs) carries its own run time; the
+    # clock here would count the wait for it, which overlaps other gates.
+    measured = getattr(callback, "measured_seconds", None)
+    outcome = outcome.with_duration(time.monotonic() - start if measured is None else measured)
     state.record(name, outcome)
 
     if state.hides(outcome):
@@ -324,6 +327,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--compact",
         action="store_true",
         help="Print only the gates that did not pass (the pre-push hook uses this)",
+    )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        metavar="N",
+        help=(
+            "Run the gates in N worker processes and report them in sequence order "
+            "(the pre-push hook uses this). Needs SKIP_AUTOFIX=1. Default 1."
+        ),
     )
     parser.add_argument(
         "--summary-json",
