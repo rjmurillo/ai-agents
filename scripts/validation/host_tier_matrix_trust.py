@@ -10,8 +10,8 @@ top-level ``&&`` chain that holds the trusted term. The expression text helpers
 
 from __future__ import annotations
 
+import re
 import sys
-from itertools import accumulate
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -23,14 +23,24 @@ from host_tier_matrix_result import needs_list
 _TRUSTED_TERM = "needs.authorize.outputs.trusted == 'true'"
 
 
+_NOT_BRACKET = re.compile(r"[^()\[\]]")
+_EMPTY_PAIR = re.compile(r"\(\)|\[\]")
+
+
 def _balanced(term: str) -> bool:
-    """Report whether the parentheses of ``term`` never close more than they open.
+    """Report whether the parentheses and index brackets of ``term`` nest and all close.
+
+    An index ``[...]`` holds a full expression, so an ``&&`` inside it is not a
+    top-level term. A term that cuts an index or a group in two is therefore a
+    violation, not a chain link.
 
     Returns:
-        True when the count never goes negative and ends at zero.
+        True when each closer matches the latest open ``(`` or ``[`` and none stays open.
     """
-    depths = list(accumulate((char == "(") - (char == ")") for char in term))
-    return min(depths, default=0) >= 0 and depths[-1:] in ([], [0])
+    brackets = _NOT_BRACKET.sub("", term)
+    while (reduced := _EMPTY_PAIR.sub("", brackets)) != brackets:
+        brackets = reduced
+    return not brackets
 
 
 def mask_literals(text: str) -> str:
@@ -66,8 +76,10 @@ def _trust_condition_violations(leg: str, value: YamlValue) -> list[str]:
     says a condition that is not one expression is read as a string, and a string that
     is not empty is true, so the leg would always run. Only a value with no expression
     or with one whole-value expression goes on. With no ``||`` and balanced terms, the
-    leg then runs only when the term is true. The ``&&`` and ``||`` operators and the
-    parentheses count only outside a string literal, and so does a stray ``}}``.
+    leg then runs only when the term is true. The ``&&`` and ``||`` operators, the
+    parentheses, the index brackets, and a stray ``}}`` count only outside a string
+    literal. Each top-level term must have balanced parentheses and brackets, so an
+    ``&&`` inside an index such as ``x[a && trusted && b]`` never reads as a term.
 
     Returns:
         One message when the chain can be bypassed or lacks the term; empty otherwise.

@@ -127,6 +127,10 @@ _VIOLATING_IFS: dict[str, list[str]] = {
         f"{_CHANGES} && {_TRUSTED} || 'a&&b' == 'c'",
         f"x == 'a||b' && {_TRUSTED} || true",
         f"(x == '(' && {_TRUSTED}",
+        # An index holds a full expression, so an && inside [ ] is not a top-level term.
+        f"fromJSON('[true]')[0 && {_TRUSTED} && 0]",
+        f"fromJSON('[true,true]')[true && {_TRUSTED} && true]",
+        f"{_CHANGES} && x[{_TRUSTED} || true] && y",
     ],
     # A term that is not exactly the trusted comparison does not count.
     _LACKS: [
@@ -136,6 +140,8 @@ _VIOLATING_IFS: dict[str, list[str]] = {
         "needs.authorize.outputs.trusted != 'true'",
         f"{_CHANGES} && needs.authorize.outputs.trusted == 'false'",
         f"{_CHANGES} && needs.authorize.outputs.trusted",
+        # The trusted comparison inside an index is not a term of the chain.
+        f"x[{_TRUSTED}]",
     ],
     # Text mixed with ${{ }} reads as a non-empty string, so the leg always runs. The runner
     # does not strip the value, so a trailing newline or a leading space also makes a format
@@ -172,6 +178,10 @@ _PASSING_IFS: list[str] = [
     f"needs.changes.outputs.run == '(' && {_TRUSTED}",
     f"needs.changes.outputs.run == 'it''s || (' && {_TRUSTED}",
     f"{_TRUSTED} && needs.changes.outputs.run == 'a && b'",
+    # A balanced index in another term is data, and a bracket in a literal is not an index.
+    f"{_TRUSTED} && fromJSON('[1]')[0] == 1",
+    f"{_TRUSTED} && x == '['",
+    f"{_TRUSTED} && x == ']' && y == '['",
 ]
 
 
