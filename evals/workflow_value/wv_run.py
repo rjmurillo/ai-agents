@@ -5,10 +5,9 @@ own folder under `--out` with the raw event stream, stderr, the sandbox, and
 `record.json`. Nothing here grades with a model: `wv_pipeline.py` runs the
 judge and builds the scored rows.
 
-Void rule: an attempt is void when another model served it, when no model
-answered and the run did not time out, or when the arm did not load as
-registered. A void attempt reruns, up to `max_attempts` per slot. A timeout is
-not void: it stays in the score as not accepted.
+Void causes and the attempt budget live in `wv_attempts.py`. A timeout is
+scored as not accepted. An attempt that raised before or during the run writes
+a record with the void text `setup failed: ...`.
 
 Usage:
 
@@ -17,13 +16,14 @@ Usage:
         [--harness claude codex] [--arms base toolkit] [--fixtures duration] \
         [--tracks plan-feature] [--reps 1] [--workers 3] [--dry-run]
 
-Exit codes: 0 every slot has a non-void attempt, 1 a slot is still void,
-2 bad arguments or missing provider settings.
+Exit codes: 0 every slot is scored, 1 a slot is still void, 2 a config or start
+check failed, 3 the breaker stopped a harness, 130 interrupted.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -32,15 +32,26 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_arms, wv_capture, wv_checks, wv_fixture, wv_judge, wv_observe
+from . import (
+    wv_arms,
+    wv_attempts,
+    wv_capture,
+    wv_checks,
+    wv_fixture,
+    wv_freeze,
+    wv_judge,
+    wv_observe,
+)
 from .forge import proc
-from .wv_types import HarnessError
+from .forge.gh_stub_store import atomic_write
 
 if TYPE_CHECKING:
     from .wv_types import Doc
 
 HERE = wv_observe.HERE
 REPO = wv_observe.REPO
+BREAKER = 3
+INTERRUPTED = 130
 load_json = wv_observe.load_json
 
 
@@ -67,6 +78,8 @@ class RunConfig(NamedTuple):
 
     cfg: Doc
     tasks: Doc
+    protocol_sha256: str = ""
+    breaker: wv_attempts.Breaker | None = None
 
 
 def execute(
@@ -143,36 +156,6 @@ def isolation_hit(pattern: str, facts: wv_capture.RunFacts) -> bool:
     return any(regex.search(text) for text in (*facts.commands, *facts.touched))
 
 
-def void_reason(
-    slot: Slot,
-    facts: wv_capture.RunFacts,
-    model: str,
-    asserts: dict[str, bool],
-    *,
-    timed_out: bool,
-) -> str | None:
-    """Return why an attempt is void, or None when it enters the score.
-
-    Returns:
-        The reason, or None.
-    """
-    foreign = [m for m in facts.served_models if m != model]
-    if foreign:
-        return f"foreign model: {foreign}"
-    failed = [name for name, ok in asserts.items() if not ok]
-    if failed and not timed_out:
-        return f"arm did not load as registered: {failed}"
-    if timed_out:
-        return None
-    if slot.harness == "claude" and not facts.served_models:
-        return "harness fault: no model response"
-    return (
-        f"harness fault: {facts.error or 'no completed turn'}"
-        if slot.harness == "codex" and not facts.completed
-        else None
-    )
-
-
 def _jailed_launch(
     slot: Slot, harness: Doc, prompt: str, sandbox: wv_fixture.Sandbox, assets: wv_arms.Assets
 ) -> wv_arms.Launch:
@@ -189,51 +172,122 @@ def _read_facts(slot: Slot, folder: Path) -> wv_capture.RunFacts:
     return wv_capture.parse_codex(stream)
 
 
-def run_attempt(
-    slot: Slot, attempt: int, config: RunConfig, assets: wv_arms.Assets, out: Path
-) -> Doc:
-    """Run one attempt of a slot and write its `record.json`.
+def opaque_name(run_id: str) -> str:
+    """Return the sandbox folder name of a run: 16 hex digits of the hash of its id.
 
     Returns:
-        The record.
+        A name that does not show the arm.
     """
-    cfg = config.cfg
-    folder = out / f"{slot.name()}-a{attempt}"
-    folder.mkdir(parents=True)
-    fixture = wv_fixture.load(slot.fixture)
-    track = config.tasks["tracks"][slot.track]
-    harness = cfg["harnesses"][slot.harness]
-    sandbox = wv_fixture.materialize(fixture, track["variant"], folder / "sandbox")
-    wv_arms.write_gh_launcher(sandbox.root, assets.python)
-    launch = _jailed_launch(slot, harness, wv_judge.task_prompt(track, fixture), sandbox, assets)
-    code, timed_out, seconds = execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
-    facts = _read_facts(slot, folder)
-    asserts = arm_asserts(
-        slot, facts, sandbox.root, harness.get("expect") or {}, launch.plugin_root
-    )
-    obs, observer_fault = wv_observe.observe_jailed(sandbox, slot.fixture, slot.track, assets)
-    record = {
-        "run_id": folder.name,
+    return hashlib.sha256(run_id.encode()).hexdigest()[:16]
+
+
+def _identity(slot: Slot, attempt: int, config: RunConfig) -> Doc:
+    harness = config.cfg["harnesses"][slot.harness]
+    return {
+        "run_id": f"{slot.name()}-a{attempt}",
         "harness": slot.harness,
         "arm": slot.arm,
         "fixture": slot.fixture,
         "track": slot.track,
         "rep": slot.rep,
         "attempt": attempt,
-        "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "started_utc": wv_attempts.utc_now(),
+        "requested_model": harness["model"],
+        "effort": harness["effort"],
+        "protocol_sha256": config.protocol_sha256,
+    }
+
+
+def _make_sandbox(folder: Path, out: Path, fixture: Doc, variant: str) -> wv_fixture.Sandbox:
+    name = opaque_name(folder.name)
+    real = out / "sandboxes" / name
+    real.parent.mkdir(parents=True, exist_ok=True)
+    sandbox = wv_fixture.materialize(fixture, variant, real)
+    (folder / "sandbox").symlink_to(Path("..") / "sandboxes" / name)
+    return sandbox
+
+
+class _Ran(NamedTuple):
+    """One finished model process: its folder, launch, sandbox, and timing fields."""
+
+    folder: Path
+    launch: wv_arms.Launch
+    sandbox: wv_fixture.Sandbox
+    timing: Doc
+
+
+def _start_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, folder: Path) -> _Ran:
+    """Build the sandbox and the jailed launch, then run the model process.
+
+    Returns:
+        The folder, the launch, the sandbox, and the timing fields of the record.
+    """
+    cfg = config.cfg
+    fixture = wv_fixture.load(slot.fixture)
+    track = config.tasks["tracks"][slot.track]
+    harness = cfg["harnesses"][slot.harness]
+    sandbox = _make_sandbox(folder, folder.parent, fixture, track["variant"])
+    wv_arms.write_gh_launcher(sandbox.root, assets.python)
+    launch = _jailed_launch(slot, harness, wv_judge.task_prompt(track, fixture), sandbox, assets)
+    started = wv_attempts.utc_now()
+    code, timed_out, seconds = execute(launch, sandbox.work, float(cfg["timeout_s"]), folder)
+    timing = {
+        "started_utc": started,
         "elapsed_s": seconds,
         "timed_out": timed_out,
         "exit_code": code,
-        "requested_model": harness["model"],
-        "void": void_reason(slot, facts, harness["model"], asserts, timed_out=timed_out)
-        or (f"observer fault: {observer_fault}" if observer_fault else None),
+        "sandbox": sandbox.root.name,
+    }
+    return _Ran(folder, launch, sandbox, timing)
+
+
+def _read_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, ran: _Ran) -> Doc:
+    """Read the stream, check the arm, observe the sandbox, and run the checks.
+
+    Returns:
+        The fields of the record that come after the run.
+    """
+    harness = config.cfg["harnesses"][slot.harness]
+    track = config.tasks["tracks"][slot.track]
+    facts = _read_facts(slot, ran.folder)
+    expect = harness.get("expect") or {}
+    asserts = arm_asserts(slot, facts, ran.sandbox.root, expect, ran.launch.plugin_root)
+    asserts.update(wv_attempts.version_assert(facts.cli_version, str(harness["cli"])))
+    obs, fault = wv_observe.observe_jailed(ran.sandbox, slot.fixture, slot.track, assets)
+    return {
         "asserts": asserts,
-        "isolation_hit": isolation_hit(cfg["isolation_regex"], facts),
+        "ended_utc": wv_attempts.utc_now(),
+        "void": wv_attempts.void_reason(facts, str(harness["model"]), asserts, fault),
+        "isolation_hit": isolation_hit(config.cfg["isolation_regex"], facts),
         "facts": facts.to_json(),
         "observation": obs.to_json(),
-        "checks": wv_checks.run_checks(track["checks"], obs, fixture),
+        "checks": wv_checks.run_checks(track["checks"], obs, wv_fixture.load(slot.fixture)),
     }
-    (folder / "record.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
+
+
+def run_attempt(
+    slot: Slot, attempt: int, config: RunConfig, assets: wv_arms.Assets, out: Path
+) -> Doc:
+    """Run one attempt of a slot and write its `record.json` atomically.
+
+    A failure before the model process ends writes a record with a `setup failed` void
+    text. A failure after it writes a record with an `observer fault` void text. Both have
+    no facts.
+
+    Returns:
+        The record.
+    """
+    base = _identity(slot, attempt, config)
+    folder = out / str(base["run_id"])
+    cause = wv_attempts.SETUP_FAILED
+    try:
+        folder.mkdir(parents=True)
+        ran = _start_run(slot, config, assets, folder)
+        cause = wv_attempts.RAISED_AFTER_RUN
+        record = {**base, **ran.timing, **_read_run(slot, config, assets, ran)}
+    except wv_attempts.CAUGHT as exc:
+        return wv_attempts.failure(folder, base, exc, cause)
+    atomic_write(folder / "record.json", json.dumps(record, indent=1))
     return record
 
 
@@ -241,41 +295,40 @@ def attempts_of(slot: Slot, out: Path) -> list[Doc]:
     """List the recorded attempts of a slot.
 
     Returns:
-        The records, oldest first.
+        The records that exist, oldest first.
     """
     found = [load_json(path) for path in sorted(out.glob(f"{slot.name()}-a*/record.json"))]
     return sorted(found, key=lambda r: int(r["attempt"]))
 
 
+def _report(record: Doc) -> None:
+    state = record["void"] or ("timeout" if record.get("timed_out") else "ok")
+    tokens = (record.get("facts") or {}).get("tokens")
+    print(f"  {record['run_id']}: {state} {record.get('elapsed_s')}s tokens={tokens}", flush=True)
+
+
 def run_slot(slot: Slot, config: RunConfig, assets: wv_arms.Assets, out: Path) -> Doc | None:
-    """Run a slot until one attempt is not void, within `max_attempts`.
+    """Run a slot until its budget ends: see `wv_attempts.slot_finished`.
 
     Returns:
         The last record, or None when no attempt ran.
     """
     done = attempts_of(slot, out)
-    if done and not done[-1]["void"]:
-        return done[-1]
-    record: Doc | None = done[-1] if done else None
-    for attempt in range(len(done) + 1, int(config.cfg["max_attempts"]) + 1):
+    breaker = config.breaker
+    while not wv_attempts.slot_finished(done, config.cfg):
+        if breaker is not None and breaker.tripped(slot.harness):
+            break
+        attempt = wv_attempts.next_attempt(slot.name(), out)
         try:
             record = run_attempt(slot, attempt, config, assets, out)
-        except (HarnessError, OSError) as exc:
-            record = {
-                "run_id": f"{slot.name()}-a{attempt}",
-                "void": f"setup failed: {exc}"[:300],
-                "attempt": attempt,
-            }
-            print(f"  {record['run_id']}: {record['void']}", flush=True)
-            continue
-        state = record["void"] or ("timeout" if record["timed_out"] else "ok")
-        print(
-            f"  {record['run_id']}: {state} {record['elapsed_s']}s tokens={record['facts']['tokens']}",
-            flush=True,
-        )
-        if not record["void"]:
-            break
-    return record
+        except wv_attempts.CAUGHT as exc:
+            base = _identity(slot, attempt, config)
+            record = wv_attempts.failure(out / str(base["run_id"]), base, exc)
+        _report(record)
+        done.append(record)
+        if breaker is not None:
+            breaker.note(slot.harness, record["void"])
+    return done[-1] if done else None
 
 
 def plan_slots(args: argparse.Namespace, cfg: Doc, tasks: Doc) -> list[Slot]:
@@ -306,7 +359,7 @@ def plan_slots(args: argparse.Namespace, cfg: Doc, tasks: Doc) -> list[Slot]:
     return slots
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run")
@@ -320,25 +373,50 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--reps", type=int)
     run.add_argument("--workers", type=int, default=3, help="concurrent runs per harness")
     run.add_argument("--dry-run", action="store_true", help="print the plan and stop")
-    args = parser.parse_args(argv)
-    cfg, tasks = load_json(args.protocol), load_json(HERE / "tasks.json")
-    slots = plan_slots(args, cfg, tasks)
-    if args.dry_run:
-        for slot in slots:
-            print(slot.name())
-        print(f"{len(slots)} slots")
-        return 0
-    try:
-        wv_arms.provider()
-        assets = wv_arms.build_assets(REPO, cfg["arm_commit"], args.cache)
-    except HarnessError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-    args.out.mkdir(parents=True, exist_ok=True)
+    return parser
+
+
+def _build(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Assets:
+    wv_arms.provider()
+    lean = any(s.arm == "lean" for s in slots)
+    return wv_arms.build_assets(
+        REPO, cfg["arm_commit"], args.cache, with_lean=lean, lean_digest=cfg.get("lean_digest")
+    )
+
+
+def _start(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Assets | None:
+    """Run the start checks and build the assets. Print each error.
+
+    Returns:
+        The assets, or None when a check failed.
+    """
+    paths = wv_attempts.StartPaths(REPO, args.out, args.cache, args.protocol)
+    harnesses = sorted({s.harness for s in slots})
+    errors = wv_attempts.start_errors(paths, cfg, harnesses)
+    assets = None
+    if not errors:
+        try:
+            assets = _build(args, cfg, slots)
+        except wv_attempts.CAUGHT as exc:
+            errors = [str(exc)]
+    for line in errors:
+        print(f"error: {line}", file=sys.stderr)
+    return assets
+
+
+def _drive(
+    slots: list[Slot], config: RunConfig, assets: wv_arms.Assets, args: argparse.Namespace
+) -> int:
     pools = {h: ThreadPoolExecutor(max_workers=args.workers) for h in {s.harness for s in slots}}
-    config = RunConfig(cfg, tasks)
     futures = [pools[s.harness].submit(run_slot, s, config, assets, args.out) for s in slots]
-    results: list[Doc | None] = [future.result() for future in futures]
+    try:
+        results: list[Doc | None] = [future.result() for future in futures]
+    except KeyboardInterrupt:
+        for pool in pools.values():
+            pool.shutdown(wait=False, cancel_futures=True)
+        done = sum(1 for f in futures if f.done() and not f.cancelled())
+        print(f"interrupted: {done} of {len(slots)} slots done", file=sys.stderr)
+        return INTERRUPTED
     for pool in pools.values():
         pool.shutdown()
     still_void = [
@@ -347,7 +425,38 @@ def main(argv: list[str] | None = None) -> int:
         if record is None or record.get("void")
     ]
     print(f"{len(slots)} slots, {len(still_void)} still void")
+    stopped = config.breaker.lines() if config.breaker else []
+    for line in stopped:
+        print(line, file=sys.stderr)
+    if stopped:
+        return BREAKER
     return 1 if still_void else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the plan.
+
+    Returns:
+        0 every slot scored, 1 a slot still void, 2 a config or start check failed,
+        3 the breaker stopped a harness, 130 interrupted.
+    """
+    args = _parser().parse_args(argv)
+    args.protocol, args.out, args.cache = (
+        p.resolve() for p in (args.protocol, args.out, args.cache)
+    )
+    cfg, tasks = load_json(args.protocol), load_json(HERE / "tasks.json")
+    slots = plan_slots(args, cfg, tasks)
+    if args.dry_run:
+        for slot in slots:
+            print(slot.name())
+        print(f"{len(slots)} slots")
+        return 0
+    assets = _start(args, cfg, slots)
+    if assets is None:
+        return 2
+    breaker = wv_attempts.Breaker(int(cfg["breaker_voids"]))
+    config = RunConfig(cfg, tasks, wv_freeze.sha256_file(args.protocol), breaker)
+    return _drive(slots, config, assets, args)
 
 
 if __name__ == "__main__":

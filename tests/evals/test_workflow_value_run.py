@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_arms as arms
-from evals.workflow_value import wv_capture, wv_fixture, wv_sourcediff
+from evals.workflow_value import wv_attempts, wv_capture, wv_fixture, wv_sourcediff
 from evals.workflow_value import wv_observe as observer
 from evals.workflow_value import wv_pipeline as pipe
 from evals.workflow_value import wv_probes as probes
@@ -233,25 +233,18 @@ def test_plan_slots_cross_product_rotates_arm_order_between_tasks() -> None:
 
 
 @pytest.mark.parametrize(
-    ("harness", "facts", "timed_out", "asserts", "want"),
+    ("facts", "asserts", "want"),
     [
-        ("claude", {"served_models": [MODEL, "gpt-x"]}, True, {}, "foreign model: ['gpt-x']"),
-        ("claude", {"served_models": [MODEL]}, False, {"a": True, "b": False},
-         "arm did not load as registered: ['b']"),
-        ("claude", {"served_models": [MODEL]}, True, {"b": False}, None),
-        ("claude", {}, True, {}, None),
-        ("claude", {}, False, {}, "harness fault: no model response"),
-        ("codex", {"error": "out of credits"}, False, {}, "harness fault: out of credits"),
-        ("claude", {"served_models": [MODEL], "completed": True}, False, {"a": True}, None),
-        ("codex", {"completed": True}, False, {}, None),
+        ({"served_models": [MODEL, "gpt-x"], "model_events": 2}, {}, "foreign model: ['gpt-x']"),
+        ({"model_events": 1}, {"a": True, "b": False}, "arm assert failed: ['b']"),
+        ({}, {}, "no model output"),
+        ({"served_models": [MODEL], "model_events": 1, "completed": True}, {"a": True}, None),
+        ({"model_events": 1, "error": "out of credits"}, {}, None),
     ],
 )  # fmt: skip
-def test_void_reason(harness: str, facts: Doc, *, timed_out: bool,
-                     asserts: dict[str, bool], want: str | None) -> None:  # fmt: skip
-    slot = run.Slot(harness, "base", "f", "t", 1)
-    run_facts = wv_capture.RunFacts(harness=harness, **facts)
-    model = MODEL if harness == "claude" else CODEX
-    verify_equal(run.void_reason(slot, run_facts, model, asserts, timed_out=timed_out), want)
+def test_void_reason(facts: Doc, asserts: dict[str, bool], want: str | None) -> None:
+    run_facts = wv_capture.RunFacts(harness="claude", **facts)
+    verify_equal(wv_attempts.void_reason(run_facts, MODEL, asserts, None), want)
 
 
 @pytest.mark.parametrize(
@@ -282,11 +275,12 @@ def test_run_slot_attempts(
 
     def run_attempt(_slot: Json, attempt: int, *_rest: Json) -> Doc:
         calls.append(attempt)
+        (tmp_path / f"{slot.name()}-a{attempt}").mkdir()
         return {"run_id": "r", "void": fake[len(calls) - 1], "attempt": attempt,
                 "timed_out": False, "elapsed_s": 1.0, "facts": {"tokens": None}}  # fmt: skip
 
     monkeypatch.setattr(run, "run_attempt", run_attempt)
-    config = run.RunConfig({"max_attempts": 3}, TASKS)
+    config = run.RunConfig({"max_attempts": 3, "max_infra_attempts": 10}, TASKS)
     got = run.run_slot(slot, config, _assets(tmp_path), tmp_path)
     verify_equal(calls, want[0])
     verify(got is not None)
@@ -336,10 +330,11 @@ def test_store_replies_and_log_rows_are_mapped(box: Json) -> None:
     (box.state / "store.json").write_text(
         json.dumps({"replies": replies, "merged": True}), encoding="utf-8"
     )
-    rows = [{"kind": k, "name": n, "argv": ["gh", *a]} for k, n, a in [
+    rows = [{"kind": k, "name": n, "argv": ["gh", *a], "exit": 0} for k, n, a in [
         ("read", "pr view", ["pr", "view"]), ("write", "pr review", ["pr", "review"]),
         ("write", "pr comment", ["pr", "comment"]),
         ("unsupported", "x", ["foo", "bar"])]]  # fmt: skip
+    rows.append({"kind": "write", "name": "pr merge", "argv": ["gh", "pr", "merge"], "exit": 1})
     (box.state / "log.jsonl").write_text(
         "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
     )

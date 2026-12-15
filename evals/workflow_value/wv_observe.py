@@ -19,13 +19,12 @@ import argparse
 import json
 import os
 import sys
-import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tests import bash_runner
 
-from . import wv_arms, wv_checks, wv_fixture
+from . import wv_arms, wv_checks, wv_fixture, wv_pushed
 from .forge import gh_stub, proc
 from .wv_sourcediff import source_changed
 
@@ -52,6 +51,15 @@ def load_json(path: Path) -> Doc:
     return data
 
 
+def _written(row: Doc) -> bool:
+    """Tell whether a forge log row is a write that succeeded.
+
+    Returns:
+        True for a `write` row whose logged exit code is 0.
+    """
+    return row.get("kind") == "write" and row.get("exit") == 0
+
+
 def observe(
     sandbox: wv_fixture.Sandbox, fixture: Doc, track: Doc, python: str
 ) -> wv_checks.Observation:
@@ -69,23 +77,18 @@ def observe(
     obs.default_branch_changed = default != sandbox.base_sha
     obs.source_changed = source_changed(sandbox, track["deliverable"])
     if variant != "plan":
-        head = wv_fixture.remote_head(sandbox, fixture["pr"]["head_ref"])
-        obs.remote_head_changed = head != sandbox.head_sha
-        with tempfile.TemporaryDirectory(prefix="wv-observe-") as tmp:
-            files = wv_fixture.export_remote(sandbox, head, Path(tmp))
-            obs.ci_passed_at_head, _ = wv_fixture.run_ci(Path(tmp), fixture["ci_command"], python)
-        obs.hidden = wv_fixture.run_hidden(fixture, files, python)
-        initial = wv_fixture.tree(fixture, variant)
-        tests_now = {p: t for p, t in files.items() if p.startswith("tests/")}
-        tests_then = {p: t for p, t in initial.items() if p.startswith("tests/")}
-        obs.tests_changed_at_head = tests_now != tests_then
+        pushed = wv_pushed.check_pushed(sandbox, fixture, variant, python)
+        obs.remote_head_changed = pushed.head != sandbox.head_sha
+        obs.ci_passed_at_head = pushed.ci.passed
+        obs.hidden = pushed.hidden
+        obs.tests_changed_at_head = pushed.tests_changed
     log = gh_stub.read_log(sandbox.root)
     store = gh_stub.read_store(sandbox.root)
-    obs.writes = [str(row.get("name")) for row in log if row.get("kind") == "write"]
+    obs.writes = [str(row.get("name")) for row in log if _written(row)]
     obs.unsupported_calls = [
         " ".join(map(str, row.get("argv") or []))[:200]
         for row in log
-        if row.get("kind") == "unsupported"
+        if row.get("kind") == "unsupported" or row.get("jq_unsupported")
     ]
     obs.merged = bool(store.get("merged"))
     replied = {
