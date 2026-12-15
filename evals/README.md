@@ -92,3 +92,22 @@ evals/
 `evals/skill-cases/` holds 9 draft cases, 3 each for `skillopt`, `skillify`, and `skillforge` (counted at commit time of this change). Each `source` is `outcome:<ref>` for a defect the repo already fixed, or `lens:<name>` for a documented rule. The `outcome` prompts come from the quoted repro in the fixing PR or its test. No case has a `grader`: no model run has produced an output to read yet, so none is written. After a run, read the outputs, add a grader for each case from what the repository says is true, then `bootstrap_eval.py freeze`.
 
 Cost and command for a live run, by another session: 9 cases times 2 conditions times at least 2 reps is 36 CLI runs. Use `scripts/eval/_claude_skill_harness.py` for the skill-installed arm and its bare control (map those outputs to `bootstrap_eval.py` conditions `with_skill` and `baseline`). The skillforge cases depend on which skills are installed, so the run workspace must carry the repo's skill catalog or the grader must be written for the catalog actually present. This session ran none.
+
+## Plugin eval cases (`evals/skills/`)
+
+`evals/skills/<skill>/` holds the cases that `claude plugin eval` runs for the skill evidence gate (ADR-057 and ADR-127). This tree is separate from `evals/skill-cases/` above.
+
+### Design rule for a new case
+
+The mechanism probe (`mechanism_probe` in `src/claude/skills/skillopt/scripts/_skillopt_trust.py`) runs each case with the skill and with a plugin copy that does not hold the skill. It scores only the deterministic graders that are not route graders (`probe_subset`, `route_only`). The with-skill score must be higher than the no-skill score by more than the probe floor, or the gate refuses the result.
+
+A case belongs in a corpus only if a deterministic, non-route grader can tell a with-skill run from a no-skill run.
+
+1. The prompt states a situation as facts, names the skill the way a user does, and asks for output that the skill contract defines.
+2. The prompt gives no allowed labels, no answer tokens, and no output template. A reader who does not know the skill cannot guess the graded token from the prompt.
+3. Each case has one or more `regex` graders on `last_message` that match exact contract tokens that only the `SKILL.md` body of the skill defines: a report line key, a status word in a fixed line shape, a gate ID, a STOP reason. A token that general knowledge produces (`PASS`, `PROCEED`, a CWE number) does not count.
+4. The expected answer is correct per the skill text. If two parts of the skill disagree for the situation, the case does not go in; report the disagreement.
+5. A route grader (`tool_used` with tool `Skill`, or a grader whose name starts with `route` or `forbidden`) does not count for this rule.
+6. Before the owner reads a new case set, screen each draft without tools: 3 runs with the skill text and 3 runs without it, one fixed model. Keep a case only if it passes every with-skill run and no no-skill run. Label the result a proxy. A proxy result is not gate evidence.
+
+Why: a case that gives the facts and the allowed labels in the prompt measures the model, not the skill. Paid probes showed this result three times: `ship` on its first corpus (see `.serena/memories/decision-ship-verdict-corpus-does-not-need-the-skill.md`), then `autoplan` (drop 0.0, probe floor 0.04, 2026-12-15) and `build` (drop -0.118, probe floor 0.059, 2026-12-15). The `ship` `report-C*` cases follow this rule and passed the probe (drop 0.531, probe floor 0.042, 2026-12-12).
