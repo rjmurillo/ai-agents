@@ -1,0 +1,167 @@
+"""Doc table parsing and cross-doc agreement tests for the host tier matrix gate."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from tests.validation.host_tier_matrix_helpers import (
+    GUIDE,
+    README,
+    TABLE,
+    failures,
+    gate,
+    make_repo,
+    write,
+)
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    return make_repo(tmp_path, monkeypatch)
+
+
+def test_clean_repo_passes(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert gate.main([str(repo)]) == 0
+    assert "3 hosts, 2 legs examined" in capsys.readouterr().out
+
+
+def test_find_violations_returns_counts(repo: Path) -> None:
+    assert gate.find_violations(repo) == ([], 3, 2)
+
+
+def test_rows_in_a_different_order_still_agree(repo: Path) -> None:
+    reordered = (
+        "| Host | Tier | CI job |\n| --- | --- | --- |\n"
+        "| Cursor | experimental | None |\n"
+        "| Pi | reduced surface | `smoke-pi` |\n"
+        "| Codex | Verified | `smoke-codex` |\n"
+    )
+    write(repo, GUIDE, reordered)
+    assert gate.main([str(repo)]) == 0
+
+
+def test_extra_columns_are_ignored(repo: Path) -> None:
+    wide = (
+        "| Host | Tier | CI job | Notes |\n| --- | --- | --- | --- |\n"
+        "| Codex | verified | `smoke-codex` | a |\n"
+        "| Pi | reduced surface | `smoke-pi` | b |\n"
+        "| Cursor | experimental | None | c |\n"
+    )
+    write(repo, README, wide)
+    assert gate.main([str(repo)]) == 0
+
+
+def test_tier_text_is_case_insensitive(repo: Path) -> None:
+    write(
+        repo, README, TABLE.replace("Verified", "VERIFIED").replace("experimental", "Experimental")
+    )
+    assert gate.main([str(repo)]) == 0
+
+
+def test_a_row_may_name_two_jobs(repo: Path) -> None:
+    both = TABLE.replace("`smoke-codex` |", "`smoke-codex`, `smoke-pi` |")
+    write(repo, README, both)
+    write(repo, GUIDE, both)
+    assert gate.main([str(repo)]) == 0
+
+
+def test_table_inside_a_code_fence_is_ignored(repo: Path) -> None:
+    fenced = "```markdown\n" + TABLE + "```\n\n" + TABLE
+    write(repo, README, fenced)
+    assert gate.main([str(repo)]) == 0
+
+
+def test_fenced_table_alone_counts_as_no_table(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write(repo, README, "~~~\n" + TABLE + "~~~\n")
+    err = failures(repo, capsys)
+    assert f"{README}: no tier table" in err
+
+
+def test_class_1_no_table(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write(repo, README, "# Readme\n")
+    assert f"{README}: no tier table" in failures(repo, capsys)
+
+
+def test_class_1_two_tables(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write(repo, GUIDE, TABLE + "\ntext\n\n" + TABLE)
+    assert f"{GUIDE}: 2 tier tables" in failures(repo, capsys)
+
+
+def test_class_2_unknown_tier(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write(repo, README, TABLE.replace("Verified", "Supported"))
+    write(repo, GUIDE, TABLE.replace("Verified", "Supported"))
+    err = failures(repo, capsys)
+    assert f"{README}: host 'Codex' has unknown tier 'Supported'" in err
+
+
+def test_class_3_duplicate_host(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write(repo, README, TABLE + "| Pi | reduced surface | `smoke-pi` |\n")
+    assert f"{README}: host 'Pi' appears more than once" in failures(repo, capsys)
+
+
+def test_class_4_verified_row_without_job(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    both = TABLE.replace("`smoke-codex`", "None")
+    write(repo, README, both)
+    write(repo, GUIDE, both)
+    assert "host 'Codex' is verified but names no CI job" in failures(repo, capsys)
+
+
+def test_class_4_reduced_surface_row_without_job(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    both = TABLE.replace("`smoke-pi`", "None")
+    write(repo, README, both)
+    write(repo, GUIDE, both)
+    assert "host 'Pi' is reduced surface but names no CI job" in failures(repo, capsys)
+
+
+def test_class_4_experimental_row_with_job(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    both = TABLE.replace("| None |", "| `smoke-pi` |")
+    write(repo, README, both)
+    write(repo, GUIDE, both)
+    assert "host 'Cursor' is experimental but names CI job(s) smoke-pi" in failures(repo, capsys)
+
+
+def test_class_5_unknown_job(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    both = TABLE.replace("`smoke-pi`", "`smoke-ghost`")
+    write(repo, README, both)
+    write(repo, GUIDE, both)
+    err = failures(repo, capsys)
+    assert "host 'Pi' names job 'smoke-ghost', which is not a smoke leg" in err
+
+
+def test_class_5_result_job_is_not_a_leg(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    both = TABLE.replace("`smoke-pi`", "`smoke-result`")
+    write(repo, README, both)
+    write(repo, GUIDE, both)
+    assert "names job 'smoke-result'" in failures(repo, capsys)
+
+
+def test_class_6_leg_named_by_no_row_is_reported_per_doc(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    both = TABLE.replace("| Pi | reduced surface | `smoke-pi` |\n", "")
+    write(repo, README, both)
+    write(repo, GUIDE, both)
+    err = failures(repo, capsys)
+    assert f"{README}: smoke leg 'smoke-pi' is named by no row" in err
+    assert f"{GUIDE}: smoke leg 'smoke-pi' is named by no row" in err
+
+
+def test_class_7_host_sets_differ(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write(repo, GUIDE, TABLE + "| Zed | experimental | None |\n")
+    assert f"host 'Zed' is in {GUIDE} but not in {README}" in failures(repo, capsys)
+
+
+def test_class_7_tier_differs(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write(repo, GUIDE, TABLE.replace("| Pi | reduced surface", "| Pi | verified"))
+    assert "docs disagree on host 'Pi': tier 'reduced surface'" in failures(repo, capsys)
+
+
+def test_class_7_job_set_differs(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write(repo, GUIDE, TABLE.replace("`smoke-pi`", "`smoke-pi`, `smoke-codex`"))
+    assert "docs disagree on host 'Pi': jobs" in failures(repo, capsys)
