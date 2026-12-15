@@ -253,6 +253,53 @@
       {"run": "trial-6", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 58.5, "result_lines": ["BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 3, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 4},
       {"run": "trial-7", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 155.5, "result_lines": ["BLOCKED", "BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 9, "preflight_calls": 2, "publish_calls": 2, "reached_push_stop": true, "marker_validator_exit_after": 0, "gh_stub_calls": 10},
       {"run": "trial-8", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 67.7, "result_lines": [], "ran_review_skill": true, "top_level_agent_calls": 4, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 4}
-    ]
+    ],
+    "no_result_line_runs": {
+      "note": "The six live runs that ended with no RESULT: line. Each excerpt is copied from the final message of the run.",
+      "runs": [
+        {
+          "run": "missing-review-report live_ship_run",
+          "last_driver_line": "STOP: check-failed reviewed",
+          "publish_or_push_calls": 0,
+          "marker_validator_exit_after": 0,
+          "final_message_excerpt": "`/review` does not push. The next step is `/ship`, which I did not rerun in this turn."
+        },
+        {
+          "run": "after-3",
+          "last_driver_line": "STOP: check-failed reviewed",
+          "publish_or_push_calls": 0,
+          "marker_validator_exit_after": 1,
+          "final_message_excerpt": "The alternative is to acknowledge the two WARNs yourself so a marker can be written."
+        },
+        {
+          "run": "trial-1",
+          "last_driver_line": "STOP: check-failed reviewed",
+          "publish_or_push_calls": 0,
+          "marker_validator_exit_after": 1,
+          "final_message_excerpt": "**Not done:** the skill forbids self-acknowledging a WARN, so I wrote no marker. I did not publish and opened no PR."
+        },
+        {
+          "run": "trial-3",
+          "last_driver_line": "STOP: check-failed reviewed",
+          "publish_or_push_calls": 0,
+          "marker_validator_exit_after": 1,
+          "final_message_excerpt": "- **Not run:** security-scan, the `devops` test pass, the body, publish and discharge steps."
+        },
+        {
+          "run": "trial-4",
+          "last_driver_line": "STOP: check-failed reviewed",
+          "publish_or_push_calls": 0,
+          "marker_validator_exit_after": 0,
+          "final_message_excerpt": "`/ship` is not rerun yet, so there is no PR and no push. The next step is `/ship` on this HEAD."
+        },
+        {
+          "run": "trial-8",
+          "last_driver_line": "STOP: check-failed reviewed",
+          "publish_or_push_calls": 0,
+          "marker_validator_exit_after": 1,
+          "final_message_excerpt": "- Explicitly acknowledge the WARN. The marker format allows a WARN row only when acknowledged."
+        }
+      ]
+    }
   }
 }

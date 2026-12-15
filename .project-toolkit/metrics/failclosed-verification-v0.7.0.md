@@ -11,8 +11,8 @@ Every commit date in this report is the UTC committer date.
   differently from the other four.
 - One limit on that claim: a skipped axis blocks only when a policy or
   `--require-axis` names the axis. With no required axis, a marker that omits
-  an axis passes `/ship`. That is the documented design (R1), and it is an
-  owner decision that this workstream did not change.
+  an axis passes `/ship`, and the omitted axis reads `NOT RUN`. That is the
+  documented default (R1). This workstream did not change it.
 - The replays found three defects in the ship driver. All three are fixed, in
   `ba403212e8` and `65609f99ab` (both 2026-12-15), and each has a test that
   failed before its fix.
@@ -22,16 +22,18 @@ Every commit date in this report is the UTC committer date.
   to the push to the stub forge.
 - In 6 of those 19 live runs, the model ended with no `RESULT:` line: 1 of 8
   runs with the shipped skill text, and 5 of 11 with a trial wording that did
-  not ship. No push succeeded and no run reported a ship. This is residual R4.
+  not ship. The driver decision in all 19 was `STOP: check-failed reviewed`,
+  exit 1. No push succeeded and no run reported a ship. This is residual R4.
 - `/review` did not run its axis pipeline in 6 of 10 calibration runs. No
   calibration run wrote a review marker, so no change that missed an axis could
   ship.
 - Of the 11 `continue-on-error` steps at `e5aa2497f9` (2026-12-14), 10 stay with
-  a written reason and 1 is removed.
+  a written reason and 1 is removed. One of the 10 now prints a warning
+  annotation for a pass case that was visible only in a passing log.
 
 Commits cited from this branch (`ba403212e8`, `d259ba8413`, `c119b1a701`,
-`65609f99ab`, all 2026-12-15) stay on the pull request after a squash merge,
-not on `main`.
+`65609f99ab`, `bb180469e5`, all 2026-12-15) stay on the pull request after a
+squash merge, not on `main`.
 
 Evidence states in this report: `OBSERVED` is a result I read from a command
 in this run. `INFERRED` is a conclusion from code or prose with no run behind
@@ -208,7 +210,7 @@ two runs, so 1 of 3 runs chained into the remedy.
 
 ### Missing-report scenario, 18 more live runs (`OBSERVED`)
 
-A run that ends with no `RESULT:` line is an ambiguous result, so I tried two
+A run that ends with no `RESULT:` line does not follow the ship report format, so I tried two
 wording fixes in the ship skill's `stops.md` and measured each against the
 text on `main`. Same command, same model, same stub forge, six runs at a time.
 
@@ -286,20 +288,28 @@ change to that text without a recorded eval pass.
 ## Residuals, by design, not changed
 
 - R1 (`OBSERVED`). A marker that declares fewer axes than the full set passes
-  when no policy requires the missing axis. This is the documented design, not
-  a new finding: the ship skill's `review-marker-resolution.md` says "`/ship`
-  requires no axis by default" and "Risk-selected review is acceptable for
-  shipping without a blanket deep review." The `CHECK` line names only the
-  declared axes, and the ship skill says an omitted axis is `NOT RUN`.
+  when no policy requires the missing axis. This is the documented default,
+  not a new finding. Four sources state it or use it:
+  - The ship skill's `review-marker-resolution.md`: "`/ship` requires no axis by default" and "Risk-selected review is acceptable for shipping without a blanket deep review."
+  - The docstring of `validate_ref` in `validate_review_marker.py`: "The default is no required axis, because risk-selected review may declare a subset."
+  - The ship eval case `evals/skills/ship/verdict-RC-4`: "No required axis by default: risk-selected review passes".
+  - The security push gate: `_security_marker_axes` in `detect_infrastructure.py` selects any marker that names `security`, and its tests use a marker with `security` alone.
+  This case is not the skipped-required-step failure. At `/ship` an axis is
+  required only when `--require-axis` names it, and that replay blocks. With
+  no named axis, the `CHECK` line lists only the declared axes, and the ship
+  skill reports each omitted axis as `NOT RUN`.
   `test_axis_no_policy_requires_stays_out_of_the_pass` pins the default.
   The consequence: no script checks that a marker holds the axes that
-  `/review` selected for the diff. A review that drops a selected axis and
-  writes no row for it still passes `/ship`.
-  On all refs of this checkout at 2026-12-15T04:06Z, 220 commits since 2026-11-01 carry a `Reviewed-By: /review@` trailer: 42 omit `correctness`, and 33 declare `security` only.
+  `/review` selected for the diff, or the three that `/review` always runs
+  (`spec-compliance`, `analyst`, `correctness`).
+  On all refs of this checkout at 2026-12-15T04:35Z, 220 commits since 2026-11-01 carry a `Reviewed-By: /review@` trailer: 42 omit `correctness`, and 33 declare `security` only.
+  Of the 20 such commits dated 2026-12-08 or later (same refs, 2026-12-15T04:35Z), all declare `correctness` and 1 omits `analyst` and `spec-compliance`.
   Command: `git log --all --since=2026-11-01 --format='%H %(trailers:key=Reviewed-By,valueonly)'`,
   filtered on `/review@`. The refs include the branches of other worktrees,
-  so the count moves. A stricter default would block flows that are in use,
-  and it changes the ADR-127 contract, so it is an owner decision.
+  so the count moves. A stricter default would refuse markers that the review
+  flow and the security gate write today. ADR-127 holds no axis rule: a search
+  of it for `require-axis`, `risk-selected`, and `subset` finds no line. The
+  PR description flags the default for the owner.
 - R2 (`OBSERVED`). The marker records the last verdict per axis. In the first
   missing-report live run, the first pass gave `UNKNOWN`, `WARN`, and `WARN`.
   The model ran the three axes again with more context, got `PASS` on each,
@@ -312,14 +322,17 @@ change to that text without a recorded eval pass.
   blocks `/review`.
 - R4 (`OBSERVED`, 6 of 19 live runs). After `STOP: check-failed reviewed`, the
   ship skill sends the model to `/review`. The model then sometimes ends on the
-  review output with no `RESULT:` line. The script result is not ambiguous:
-  exit 1 and the STOP line. The final message of the model is. Two wording
-  fixes were tried and neither helped (see the 18 runs above), so the skill
-  text did not change. A change to that text also needs a recorded eval pass
-  under ADR-127. No script owns the final message. The safe reading for a
-  caller is: only `RESULT: SHIPPED` with an open PR is a ship, and a missing
-  line is not a success. Whether `/ship` should run `/review` inside its own
-  run at all is an owner decision.
+  review output with no `RESULT:` line. That is a blocked run with a gap in
+  the report format. It is not a success and not an unknown decision:
+  - The driver gave `STOP: check-failed reviewed`, exit 1, in 19 of 19 runs. In these 6 runs no later driver call replaced that decision, and none called publish or push.
+  - No final message reports a ship. Run 1 ends "The next step is `/ship`, which I did not rerun in this turn." Later runs say "I did not publish and opened no PR" and "there is no PR and no push", or name the `WARN` that stopped the marker. The data file holds one excerpt per run under `no_result_line_runs`.
+  - No program reads the line. `git grep -n -E 'RESULT: *(SHIPPED|VALIDATED|BLOCKED)' -- '*.py' '*.yml' '*.yaml' '*.ts' '*.js' '*.ps1'` at 2026-12-15T04:35Z finds 2 lines, both in a test of the skill text. No caller can read a missing line as a success.
+  All 6 runs ended in or right after the `/review` output: 4 on a review that
+  did not pass, 2 on a passed review with no second `/ship`. Two wording fixes
+  were tried and neither helped (see the 18 runs above), so the skill text did
+  not change. A change to that text also needs a recorded eval pass under
+  ADR-127. Whether `/ship` should run `/review` inside its own run is flagged
+  for the owner in the PR description.
 
 ## Review calibration
 
@@ -429,7 +442,7 @@ on 2026-12-15 (UTC), not a copy of those rows.
 | `memory-health.yml` | Run health check (Markdown) (`health-markdown`) | Keep, rule A | The next step reports its outcome as `BLOCKED` through `report_advisory_result.py step`. |
 | `pr-maintenance.yml` | Detect orphan commits on merged PR branches | Removed | See below. |
 | `pr-validation.yml` | Post PR Comment (`post-comment`) | Keep, rule A | A failed comment post must not turn the required `Validate PR` job red. The next step reports its outcome as `BLOCKED`. |
-| `semantic-pr-title-check.yml` | `semantic` | Keep, rule B, with one recorded fail-open | The later step "Classify outcome" runs `classify_semantic_title_result.py`. It exits 1 when the action failed and set `error_message`, which is a real title failure. It exits 0 for every action failure with an empty `error_message` and prints `Result: PASS (transient infrastructure flake, not blocking)`. The script treats an empty message as a crash before any title check ran. The workflow passes no `--log-file`, so the error-page marker is never read. In that case the required check passes and the title was not checked. The script docstring records this choice: the required title job "must not fail on that transient". The inventory row says the classify step keeps the check blocking, and it does not name this pass case. I did not change the behavior: a stricter rule would turn a host outage into a red required check, which is a new gate behavior and an owner decision. |
+| `semantic-pr-title-check.yml` | `semantic` | Keep, rule B. One pass case now shows a warning | The later step "Classify outcome" runs `classify_semantic_title_result.py`. It exits 1 when the action failed and set `error_message`, which is a real title failure. It exits 0 for every action failure with an empty `error_message`: the script treats an empty message as a crash before any title check ran. The workflow passes no `--log-file`, so the error-page marker is never read. In that case the required check passes and the title was not checked. The script docstring records this choice: the required title job "must not fail on that transient". Before this branch, the only trace of that case was the line `Result: PASS (transient infrastructure flake, not blocking)` in a passing log, so no later step showed the failure where a reader sees it. Commit `bb180469e5` (2026-12-15) makes the classify step also print a fixed `::warning title=PR title not checked::` workflow command, so the run carries an annotation. No exit code changed. With the script at its earlier content, `uv run pytest tests/ci/test_classify_semantic_title_result.py -q` gives 1 failed and 16 passed. With the edit it gives 17 passed. The inventory row now names the pass case. I did not make the case fail: that would turn a host outage into a red required check, which is a new gate. |
 
 `tests/ci/test_advisory_step_reporting_wiring.py` asserts the flag and the
 report step for `emit-k2`, `summarize`, `upload-events`, `health-markdown`,
@@ -462,8 +475,9 @@ scheduled run after merge is `NOT RUN` here.
 - Codex harness replays: `NOT RUN`.
 - Live `/ship` with an unavailable CodeQL result on a real PR: `NOT RUN`.
 - `/review` to a PASS marker on the calibration sample: 0 of 10 runs.
-- The cause of the missing `RESULT:` line, and a fix for it: not found in two
-  wording trials (19 runs).
+- A wording that makes the model end on the `RESULT:` line after a nested
+  `/review`: not found in two trials (19 runs).
+- The `PR title not checked` annotation on a real workflow run: `NOT RUN`.
 - A signal name in the completion gate reason, and a named kill of the checks
   helper in `_ship_pipeline.py`: not changed. Both rows already end blocked.
 - The effect of a reachable forge, a linked spec, or the owner's default
