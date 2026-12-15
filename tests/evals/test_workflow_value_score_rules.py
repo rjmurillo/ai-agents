@@ -172,7 +172,8 @@ def _costs(*cells: tuple[str, str, ws.TrackCost]) -> dict[ws.Key, ws.TrackCost]:
 
 
 def _control(costs: dict[ws.Key, ws.TrackCost], tracks: list[str] | None = None) -> Doc:
-    return ws.aa_control(costs, "claude", ("aa", "base"), BAND, tracks or TRACKS)
+    registered = tracks if tracks is not None else TRACKS
+    return ws.aa_control(costs, "claude", ("aa", "base"), BAND, registered)
 
 
 def test_control_holds_when_every_registered_track_ties() -> None:
@@ -234,7 +235,8 @@ def test_control_ignores_unregistered_tracks_and_needs_a_registered_one() -> Non
     verify_equal(_control(costs, ["t9"])["holds"], expected=False)
     other = _control(costs, ["t1"])
     verify_equal((other["holds"], other["missing"], other["readings"]), (False, ["t1"], {}))
-    verify_equal(_control(costs, [])["holds"], expected=False)
+    empty = _control(costs, [])  # an empty registry holds nothing and misses nothing
+    verify_equal((empty["holds"], empty["missing"]), (False, []))
 
 
 # ------------------------------------------------------------- R-COVERAGE
