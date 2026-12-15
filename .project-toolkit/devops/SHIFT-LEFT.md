@@ -41,12 +41,17 @@ in the log. A child process a gate starts writes to the terminal directly, so it
 output can print above that gate's `=== name ===` header. The pre-push
 `pre-pr-validation` job passes `--compact`.
 
-`--jobs N` starts the gates in N worker processes and still reports them in
-sequence order. Every gate runs: a gate whose worker dies runs in the main
-process. It needs `SKIP_AUTOFIX=1`, because the Markdown Linting autofix rewrites
-files that other gates read; without it the run stays serial and prints a note.
-A worker holds its gate's standard output, child processes included, so that
-output prints under the gate's header. A worker ends when the runner is killed.
+`--jobs N` starts the gates in N worker processes, never more than the CPUs,
+and still reports them in sequence order. Every gate runs: a gate with no
+result from its worker runs in the main process, and a `NOTE:` line on standard
+error names it. A worker holds both output streams of its gate, child processes
+included, and the runner prints them at the gate's place in the order. A worker
+ends when the runner is killed. The run stays serial, and a `NOTE:` line says
+why, in two cases: without `SKIP_AUTOFIX=1`, because the Markdown Linting
+autofix rewrites files that other gates read; and when Generated Artifact
+Staleness will run, because it rewrites the generated trees while it checks
+them (the pre-push hook defers that gate to CI). The gates that refresh the
+base ref take turns at `git fetch` (`scripts/validation/base_fetch_lock.py`).
 The pre-push `pre-pr-validation` job passes `--jobs 8`; the paired measurement
 of that hook is in `.project-toolkit/metrics/gate-latency-w8/`.
 
