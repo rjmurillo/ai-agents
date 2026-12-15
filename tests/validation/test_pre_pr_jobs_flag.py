@@ -5,12 +5,14 @@
 Coverage:
 
 - positive: ``--jobs 8`` parses; ``main`` records the result of a started gate,
-  not a second run of it; a callback that carries a worker's run time sets the
+  not a second run of it; the wrapped runner hands a started gate's result to
+  the real runner; a callback that carries a worker's run time sets the
   recorded duration; the lefthook pre-push job passes ``--jobs`` above 1 and
   sets the ``SKIP_AUTOFIX=1`` it needs.
 - negative: ``--jobs`` rejects a word with exit 2.
 - edge: ``--jobs`` defaults to 1; a callback with no measured time, and a plain
-  function, use the runner's own clock.
+  function, use the runner's own clock; a gate that was not started runs the
+  callback the loop gave; the skip flag and the runner's verdict pass through.
 """
 
 from __future__ import annotations
@@ -161,3 +163,41 @@ class TestLefthookPassesJobs:
 
         assert isinstance(env, dict)
         assert env["SKIP_AUTOFIX"] == "1"
+
+
+class TestReadingStarted:
+    """The wrapped runner hands the loop's gate to the real runner, started or not."""
+
+    @staticmethod
+    def _runner(
+        calls: list[tuple[str, object, object, bool]], verdict: bool
+    ) -> Callable[..., bool]:
+        def run(
+            name: str, state: object, callback: Callable[[], object], skip: bool = False
+        ) -> bool:
+            calls.append((name, state, callback(), skip))
+            return verdict
+
+        return run
+
+    def test_a_started_gate_returns_the_worker_result(self) -> None:
+        calls: list[tuple[str, object, object, bool]] = []
+        run = pre_pr.reading_started(self._runner(calls, True), {"Gate": lambda: False})
+
+        assert run("Gate", "state", lambda: True) is True
+        assert calls == [("Gate", "state", False, False)]
+
+    def test_a_gate_that_was_not_started_runs_the_callback_the_loop_gave(self) -> None:
+        calls: list[tuple[str, object, object, bool]] = []
+        run = pre_pr.reading_started(self._runner(calls, True), {"Gate": lambda: False})
+
+        run("Other", "state", lambda: True)
+
+        assert calls == [("Other", "state", True, False)]
+
+    def test_the_skip_flag_and_the_runner_verdict_pass_through(self) -> None:
+        calls: list[tuple[str, object, object, bool]] = []
+        run = pre_pr.reading_started(self._runner(calls, False), {})
+
+        assert run("Gate", "state", lambda: True, skip=True) is False
+        assert calls == [("Gate", "state", True, True)]

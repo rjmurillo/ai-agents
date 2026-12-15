@@ -36,7 +36,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.validation import pre_pr_pool
+from scripts.validation import pre_pr_pool, pre_pr_pool_worker
 from scripts.validation.evidence import CheckOutcome
 from tests.validation import pre_pr_pool_gates as gates
 
@@ -214,7 +214,7 @@ class TestPooledGateWithoutAProcess:
     """``PooledGate`` over a future this test completes: no worker needed."""
 
     def test_a_cancelled_gate_runs_in_the_caller(self, capsys: pytest.CaptureFixture[str]) -> None:
-        future: Future[pre_pr_pool._GateRun] = Future()
+        future: Future[pre_pr_pool_worker.GateRun] = Future()
         future.cancel()
         pooled = pre_pr_pool.PooledGate(future, _inline, "Cancelled Gate")
 
@@ -227,7 +227,7 @@ class TestPooledGateWithoutAProcess:
         def raises() -> CheckOutcome:
             raise ValueError("the gate raised in the caller")
 
-        future: Future[pre_pr_pool._GateRun] = Future()
+        future: Future[pre_pr_pool_worker.GateRun] = Future()
         future.cancel()
         pooled = pre_pr_pool.PooledGate(future, raises, "Cancelled Gate")
 

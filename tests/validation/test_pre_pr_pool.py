@@ -44,7 +44,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.validation import pre_pr_pool
+from scripts.validation import pre_pr_pool, pre_pr_pool_worker
 from scripts.validation.evidence import CheckOutcome, EvidenceState
 from tests.validation import pre_pr_pool_gates as gates
 
@@ -153,32 +153,32 @@ class TestRealWorkers:
 
 
 class TestWorkerStart:
-    """``_start_worker`` in this process, which has no caller to watch."""
+    """``start_worker`` in this process, which has no caller to watch."""
 
     def test_a_process_with_no_caller_is_left_alone(self) -> None:
         assert multiprocessing.parent_process() is None
 
-        pre_pr_pool._end_with_the_caller()
+        pre_pr_pool_worker._end_with_the_caller()
 
     def test_it_adopts_the_state_the_caller_computed(self) -> None:
         adopted: list[tuple[object, ...]] = []
 
-        pre_pr_pool._start_worker(lambda *state: adopted.append(state), ("cache", "notes"))
+        pre_pr_pool_worker.start_worker(lambda *state: adopted.append(state), ("cache", "notes"))
 
         assert adopted == [("cache", "notes")]
 
     def test_it_accepts_no_state(self) -> None:
-        pre_pr_pool._start_worker(None, ())
+        pre_pr_pool_worker.start_worker(None, ())
 
 
 class TestWorkerEntry:
-    """``_run_gate`` in this process: what one worker does around one gate."""
+    """``run_gate`` in this process: what one worker does around one gate."""
 
     def test_it_holds_standard_output_and_restores_the_descriptor(
         self, capfd: pytest.CaptureFixture[str]
     ) -> None:
         before = _descriptor(1)
-        run = pre_pr_pool._run_gate(gates.REGISTRY, gates.PASSES, REPO_ROOT, _ARGS)
+        run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.PASSES, REPO_ROOT, _ARGS)
         print("printed after the gate")
 
         assert _descriptor(1) == before
@@ -189,7 +189,7 @@ class TestWorkerEntry:
         self, capfd: pytest.CaptureFixture[str]
     ) -> None:
         before = _descriptor(2)
-        run = pre_pr_pool._run_gate(gates.REGISTRY, gates.WRITES_TO_STDERR, REPO_ROOT, _ARGS)
+        run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.WRITES_TO_STDERR, REPO_ROOT, _ARGS)
 
         assert _descriptor(2) == before
         assert (run.output, run.errors) == ("", "note on stderr\n")
@@ -197,14 +197,14 @@ class TestWorkerEntry:
 
     def test_it_restores_both_descriptors_when_the_gate_raises(self) -> None:
         before = _descriptor(1), _descriptor(2)
-        run = pre_pr_pool._run_gate(gates.REGISTRY, gates.RAISES, REPO_ROOT, _ARGS)
+        run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.RAISES, REPO_ROOT, _ARGS)
 
         assert (_descriptor(1), _descriptor(2)) == before
         assert isinstance(run.error, gates.GateSignalError)
         assert run.output == "before the raise\n"
 
     def test_it_returns_a_system_exit_as_data(self) -> None:
-        run = pre_pr_pool._run_gate(gates.REGISTRY, gates.EXITS, REPO_ROOT, _ARGS)
+        run = pre_pr_pool_worker.run_gate(gates.REGISTRY, gates.EXITS, REPO_ROOT, _ARGS)
 
         assert isinstance(run.error, SystemExit)
         assert run.error.code == 3
@@ -213,7 +213,7 @@ class TestWorkerEntry:
         seen: list[object] = []
         before = signal.getsignal(signal.SIGTERM)
 
-        with pre_pr_pool._stops_on_sigterm():
+        with pre_pr_pool_worker._stops_on_sigterm():
             seen.append(signal.getsignal(signal.SIGTERM))
 
         assert seen == [before]

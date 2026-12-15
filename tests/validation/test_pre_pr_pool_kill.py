@@ -99,7 +99,7 @@ def _caller(gate: int, pid_dir: Path) -> Iterator[subprocess.Popen[bytes]]:
 class TestWorkersEndWithTheCaller:
     """A killed hook must leave no worker behind.
 
-    Without the watch in ``pre_pr_pool._end_with_the_caller``, killing only
+    Without the watch in ``pre_pr_pool_worker._end_with_the_caller``, killing only
     the caller leaves its forkserver, its resource tracker, and its workers
     alive, and these tests fail.
     """
