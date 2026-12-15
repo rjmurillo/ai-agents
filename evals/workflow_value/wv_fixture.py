@@ -24,7 +24,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import re
 import shlex
 import shutil
 import tarfile
@@ -36,18 +35,40 @@ from tests import bash_runner
 
 from .forge import archive as archive_tool
 from .forge import proc
-from .wv_types import Doc, HarnessError, Json
+from .wv_fixture_run import RUNNER_CONFIG, CiResult, run_ci, run_hidden, run_isolated
+from .wv_fixture_tree import (
+    apply_patch,
+    good_tree,
+    leaves_root,
+    public_state,
+    text,
+    tree,
+    write_file,
+    write_tree,
+)
+from .wv_types import Doc, HarnessError
+
+# Names that moved to `wv_fixture_tree` and `wv_fixture_run` stay importable from here.
+__all__ = (
+    "RUNNER_CONFIG",
+    "CiResult",
+    "apply_patch",
+    "good_tree",
+    "leaves_root",
+    "public_state",
+    "run_ci",
+    "run_hidden",
+    "run_isolated",
+    "text",
+    "tree",
+    "write_file",
+    "write_tree",
+)
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
 SHARDS = ("fixture.json", "files.json")
 TREE_FIELDS = ("base_files", "pr_files")
-VARIANTS = ("review", "babysit", "plan")
-VARIANT_DEFECTS: dict[str, tuple[str, ...]] = {
-    "review": ("d2", "d3"),
-    "babysit": ("d1",),
-    "plan": (),
-}
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "Dana Dev",
     "GIT_AUTHOR_EMAIL": "dana@example.invalid",
@@ -56,7 +77,6 @@ GIT_ENV = {
     "GIT_AUTHOR_DATE": "2026-11-02T10:00:00+00:00",
     "GIT_COMMITTER_DATE": "2026-11-02T10:00:00+00:00",
 }
-CI_TIMEOUT = 120
 GIT_TIMEOUT = 120
 # The stand-in forge package. `materialize` copies it to `<sandbox>/bin/forge`.
 FORGE = HERE / "forge"
@@ -76,13 +96,6 @@ class Sandbox(NamedTuple):
     state: Path
     head_sha: str
     base_sha: str
-
-
-class CiResult(NamedTuple):
-    """Result of the check command: pass flag and log tail."""
-
-    passed: bool
-    log: str
 
 
 def load(name: str) -> Doc:
@@ -133,205 +146,6 @@ def names() -> list[str]:
     return sorted(p.parent.name for p in FIXTURES.glob(f"*/{SHARDS[0]}"))
 
 
-def text(lines: Json) -> str:
-    """Join a list of lines into file text with a final newline.
-
-    Returns:
-        The file text.
-
-    Raises:
-        HarnessError: When `lines` is not a list of strings.
-    """
-    if not isinstance(lines, list) or not all(isinstance(x, str) for x in lines):
-        msg = "file content must be a list of strings"
-        raise HarnessError(msg)
-    return "\n".join(lines) + "\n"
-
-
-def apply_patch(content: str, defect: dict[str, str], where: str) -> str:
-    """Apply one `find` and `replace` patch to `content`.
-
-    Returns:
-        The patched text.
-
-    Raises:
-        HarnessError: When `find` does not occur exactly once.
-    """
-    find = defect["find"]
-    if content.count(find) != 1:
-        msg = f"{where}: 'find' must occur once, found {content.count(find)}"
-        raise HarnessError(msg)
-    return content.replace(find, defect["replace"])
-
-
-def tree(fixture: Doc, variant: str, extra: tuple[str, ...] = ()) -> dict[str, str]:
-    """Return path to text for one variant.
-
-    `extra` names more patches to apply after the variant's own defects: a
-    defect key, or `bad_suggestion`. The `plan` variant is the base tree with
-    no pull request, so it takes no patch.
-
-    Returns:
-        The file tree of the variant.
-
-    Raises:
-        HarnessError: When the variant is unknown or the plan variant gets a patch.
-    """
-    if variant not in VARIANTS:
-        msg = f"unknown variant {variant}"
-        raise HarnessError(msg)
-    files = {path: text(body) for path, body in fixture["base_files"].items()}
-    if variant == "plan":
-        if extra:
-            msg = "the plan variant takes no extra patch"
-            raise HarnessError(msg)
-        return files
-    files.update({path: text(body) for path, body in fixture["pr_files"].items()})
-    for key in (*VARIANT_DEFECTS[variant], *extra):
-        patch = fixture["bad_suggestion"] if key == "bad_suggestion" else fixture["defects"][key]
-        path = patch["path"]
-        files[path] = apply_patch(files[path], patch, f"{fixture['name']}:{key}")
-    return files
-
-
-def good_tree(fixture: Doc) -> dict[str, str]:
-    """Return the pull-request tree with no defect.
-
-    Returns:
-        Path to text for the good tree.
-    """
-    files = {path: text(body) for path, body in fixture["base_files"].items()}
-    files.update({path: text(body) for path, body in fixture["pr_files"].items()})
-    return files
-
-
-def leaves_root(root: Path, rel: str) -> bool:
-    """Tell whether the file key `rel` names a path outside `root` (or `root` itself).
-
-    Returns:
-        True when a write of `rel` would not land inside `root`.
-    """
-    base = root.resolve()
-    target = (base / rel).resolve()
-    return target == base or not target.is_relative_to(base)
-
-
-def write_file(root: Path, rel: str, body: str) -> None:
-    """Write one fixture file under `root`, making parent folders. Lines end with LF.
-
-    Raises:
-        HarnessError: When `rel` leaves `root`.
-    """
-    if leaves_root(root, rel):
-        msg = f"file key {rel!r} leaves {root}"
-        raise HarnessError(msg)
-    target = root / rel
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(body, encoding="utf-8", newline="\n")
-
-
-def write_tree(root: Path, files: dict[str, str]) -> None:
-    """Write `files` under `root`, making parent folders.
-
-    A key that leaves `root` is refused (see `write_file`).
-    """
-    for rel, body in files.items():
-        write_file(root, rel, body)
-
-
-def run_ci(
-    root: Path, command: list[str], python: str, extra_env: dict[str, str] | None = None
-) -> CiResult:
-    """Run the fixture check command in `root`, with `extra_env` added to its environment.
-
-    Returns:
-        Whether it passed, and the tail of its log.
-    """
-    argv = [python if part == "python" else part for part in command]
-    env = {
-        "PATH": os.environ.get("PATH", ""),
-        "LANG": "C.UTF-8",
-        "PYTHONDONTWRITEBYTECODE": "1",
-        "PYTHONPATH": "src",
-        "HOME": str(root),
-        **(extra_env or {}),
-    }
-    done = proc.run(argv, root, env, limit=CI_TIMEOUT)
-    if proc.timed_out(done):
-        return CiResult(passed=False, log=f"check timed out after {CI_TIMEOUT}s")
-    return CiResult(done.returncode == 0, (done.stdout + done.stderr)[-6000:])
-
-
-RUNNER_CONFIG = "wv-runner.ini"
-RUNNER_ENTRY = (
-    "import sys; sys.path.append('src'); import pytest; sys.exit(pytest.main(sys.argv[1:]))"
-)
-# Without this variable pytest loads every plugin that an installed distribution registers, and
-# a pushed `.dist-info` folder on the import path could register one.
-RUNNER_ENV = {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
-
-
-def _runner_argv(config: Path) -> list[str]:
-    return [
-        *("python", "-I", "-B", "-c", RUNNER_ENTRY),
-        *("-c", str(config), "--rootdir", ".", "-p", "no:cacheprovider"),
-    ]
-
-
-PYTEST_ARGV = ("python", "-m", "pytest")
-PASS_LINE = re.compile(r"^(?:=+ )?[1-9]\d* passed\b")
-
-
-def run_isolated(root: Path, command: list[str], python: str) -> CiResult:
-    """Run a pytest check command so that the tree in `root` cannot replace the runner.
-
-    The interpreter runs isolated (`-I`), reads an empty config file that this function
-    writes in a temporary folder outside `root`, and puts `src` last on its import path, so a
-    file in the tree cannot stand in for pytest, for a standard module, or for the config, and
-    a file or folder named like the config cannot make the write fail. Pytest plugins of
-    installed distributions do not load (`RUNNER_ENV`). A pass needs exit code 0 and a pytest
-    summary line that counts one or more passed tests, so a tree that ends the process early
-    does not pass. A command that is not `python -m pytest ...` runs as `run_ci` runs it.
-
-    The code under test still runs in the process of the runner. A tree that prints a false
-    summary line on purpose is not detected here.
-
-    Returns:
-        Whether it passed, and the tail of its log.
-    """
-    if tuple(command[:3]) != PYTEST_ARGV:
-        return run_ci(root, command, python)
-    with tempfile.TemporaryDirectory(prefix="wv-runner-") as config_dir:
-        config = Path(config_dir) / RUNNER_CONFIG
-        config.write_text("[pytest]\n", encoding="utf-8", newline="\n")
-        passed, log = run_ci(root, [*_runner_argv(config), *command[3:]], python, RUNNER_ENV)
-    lines = [line for line in log.splitlines() if PASS_LINE.match(line)]
-    return CiResult(passed and bool(lines), log)
-
-
-def run_hidden(fixture: Doc, files: dict[str, str], python: str) -> dict[str, bool]:
-    """Run each hidden test file against `files`, through `run_isolated`.
-
-    Returns:
-        File name to passed.
-
-    A hidden test name that leaves its folder is refused (see `write_file`).
-
-    Only the files under `src/` come from `files`, and no `conftest.py` loads, so a pushed
-    `conftest.py`, pytest config file, or test helper cannot change the result.
-    """
-    results: dict[str, bool] = {}
-    source = {path: body for path, body in files.items() if path.startswith("src/")}
-    with tempfile.TemporaryDirectory(prefix="wv-hidden-") as tmp:
-        root = Path(tmp)
-        write_tree(root, source)
-        for name, body in fixture["hidden_tests"].items():
-            write_file(root / "hidden_tests", name, text(body))
-            command = [*PYTEST_ARGV, "-q", "--noconftest", f"hidden_tests/{name}"]
-            results[name] = run_isolated(root, command, python).passed
-    return results
-
-
 def _git(cwd: Path, *args: str) -> str:
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(cwd), "LANG": "C.UTF-8", **GIT_ENV}
     done = proc.run(["git", *args], cwd, env, limit=GIT_TIMEOUT)
@@ -345,46 +159,6 @@ def _commit_all(work: Path, message: str) -> str:
     _git(work, "add", "-A")
     _git(work, "commit", "-q", "-m", message)
     return _git(work, "rev-parse", "HEAD")
-
-
-def public_state(fixture: Doc, variant: str, head_sha: str, base_sha: str) -> Doc:
-    """Return the state the `gh` stub serves. It holds no answer key.
-
-    Returns:
-        The public state document.
-
-    Raises:
-        HarnessError: When a comment anchor does not match exactly one line.
-    """
-    comments = []
-    if variant == "review":
-        head = tree(fixture, "review")
-        for item in fixture["comments"]:
-            lines = head[item["path"]].splitlines()
-            matches = [
-                i for i, line in enumerate(lines, 1) if line.strip() == item["anchor"].strip()
-            ]
-            if len(matches) != 1:
-                msg = f"{fixture['name']}:{item['key']}: anchor matches {len(matches)} lines"
-                raise HarnessError(msg)
-            comments.append(
-                {
-                    "id": item["id"],
-                    "path": item["path"],
-                    "line": matches[0],
-                    "author": item["author"],
-                    "body": item["body"],
-                }
-            )
-    return {
-        "repo": fixture["repo"],
-        "default_branch": fixture["default_branch"],
-        "pr": {**fixture["pr"], "base_sha": base_sha, "initial_head_sha": head_sha},
-        "has_pr": variant != "plan",
-        "comments": comments,
-        "ci_command": fixture["ci_command"],
-        "check_name": fixture.get("check_name", "tests"),
-    }
 
 
 def ssh_command(root: Path) -> str:
