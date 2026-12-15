@@ -5,7 +5,7 @@
 # that it ran. scripts/validation/check_host_tier_matrix.py owns the check
 # (ADR-006).
 #
-# Runs on every PR with no path filter. The check reads two docs, one workflow,
+# Runs on every pull request to main with no path filter. The check reads two docs, one workflow,
 # and one preset, so a doc-only PR can break it without a smoke path change, and
 # a skipped job that reports success would hide that. No required status check
 # names this job, so it needs no skip-announcer. pre_pr.py does not run this

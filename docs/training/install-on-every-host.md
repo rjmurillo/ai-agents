@@ -62,7 +62,7 @@ Skills and Agents give the number of items in the host tree at the measured comm
 
 All jobs but `smoke-codex` run on Ubuntu only. No job runs a model turn, so no tier is proof that a host model selects or runs a skill. `scripts/validation/check_host_tier_matrix.py` fails when this table, the same table in the [README](../../README.md#host-tiers), and the workflow job list disagree.
 
-The table in Goal records the runs by hand on 2026-11-11. Where the two tables differ, this table is the current claim.
+The table in Goal records the runs by hand on 2026-11-11. Where the two tables differ, this table is the current claim. The host trees hold fewer skills and agents now than on 2026-11-11, so the numbers in Goal are higher.
 
 ## Before you start
 

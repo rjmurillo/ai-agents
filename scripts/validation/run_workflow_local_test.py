@@ -1202,7 +1202,9 @@ def _act_job_filters(
     once and measured 9m30s per leg on an idle machine, past the stage budget.
     It also skips a reporter job whose inputs act's synthetic payload cannot
     produce (``_ACT_REPORTER_JOBS``). Only the full act stage sets it: the dry
-    run starts no container, so it still checks the job's wiring.
+    run starts no container, so it still checks the job's wiring. When
+    ``full_stage`` is false the function also drops any job that a kept job
+    needs, because act plans the needs of a selected job. It keeps every job when that leaves none.
     """
     wf_path = repo_root / wf
     bodies = _workflow_job_bodies(wf_path)
