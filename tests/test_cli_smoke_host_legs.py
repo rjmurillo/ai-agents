@@ -8,12 +8,16 @@ that step collects.
 
 from __future__ import annotations
 
+import json
 import shlex
 
 import pytest
 import yaml
 
 from tests.lib.cli_smoke_workflow import (
+    GROK_PIN,
+    HERMES_YAML,
+    SEMVER,
     WORKFLOW,
     _collected_ids,
     _expected_count,
@@ -31,6 +35,8 @@ GATE_STEP = {
     "smoke-grok": "Assert the Grok plugin smoke actually ran",
 }
 LEGS = sorted(GATE_STEP)
+GIT_SHA_LENGTH = 40
+SHA256_HEX_LENGTH = 64
 
 
 @pytest.fixture(scope="module")
@@ -138,3 +144,58 @@ def test_copilot_and_grok_legs_select_one_test_by_name(jobs) -> None:
         argv = _pytest_argv(jobs[leg])
         expect("-m" not in argv, shlex.join(argv))
         expect_equal(len(_selected_ids(jobs[leg])), 1)
+
+
+def test_copilot_install_skips_lifecycle_scripts() -> None:
+    """Edge: the Copilot leg runs no npm lifecycle script, as the Pi leg does."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = _step_by_name(workflow["jobs"]["smoke-copilot"], "Install pinned Copilot CLI")
+    expect("npm ci --ignore-scripts" in step["run"], "the Copilot install runs lifecycle scripts")
+
+
+def test_copilot_leg_selects_only_the_zero_token_test() -> None:
+    """Negative: the `copilot` marker also selects prompt tests, so the leg names one test."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    job = workflow["jobs"]["smoke-copilot"]
+    run = _step_by_name(job, "Run real-CLI plugin-load smoke (copilot)")["run"]
+    expect("-k test_copilot_plugin_loads_expected_skills" in run, "the leg names no single test")
+    expect("-m " not in run, "the leg selects by marker")
+
+
+def test_hermes_leg_checks_out_the_commit_hermes_yaml_pins() -> None:
+    """Conformance: the workflow ref equals `hermesCommit`, the commit the guard is measured at."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = _step_by_name(
+        workflow["jobs"]["smoke-hermes"], "Checkout hermes-agent at the pinned commit"
+    )
+    stanza = yaml.safe_load(HERMES_YAML.read_text(encoding="utf-8"))["artifacts"]["skills"]
+
+    expect_equal(step["with"]["repository"], "NousResearch/hermes-agent")
+    expect_equal(step["with"]["ref"], stanza["hermesCommit"])
+    expect_equal(len(step["with"]["ref"]), GIT_SHA_LENGTH)
+    expect_equal(str(step["with"]["persist-credentials"]), "False")
+
+
+def test_hermes_install_uses_the_hermes_lockfile() -> None:
+    """Edge: `uv sync --frozen` installs the locked versions, never a fresh resolve."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = _step_by_name(workflow["jobs"]["smoke-hermes"], "Install pinned Hermes")
+    expect_equal(step["working-directory"], "hermes-agent")
+    expect(step["run"].strip().startswith("uv sync --frozen"), "Hermes does not sync frozen")
+
+
+def test_grok_leg_installs_through_the_hash_checked_installer() -> None:
+    """Positive: the Grok binary reaches PATH only through the installer that checks its hash."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = _step_by_name(workflow["jobs"]["smoke-grok"], "Install pinned Grok CLI")
+    installer = 'python -I scripts/ci/install_pinned_grok.py --dest "$BIN_DIR"'
+    expect(installer in step["run"], "the Grok step skips the hash-checked installer")
+    expect('echo "$BIN_DIR" >> "$GITHUB_PATH"' in step["run"], "the Grok step skips GITHUB_PATH")
+    expect("curl" not in step["run"], "the Grok step downloads with curl")
+
+
+def test_grok_pin_names_one_exact_version_and_a_hash() -> None:
+    """Positive: the pin file holds an exact version and a SHA-256 for the runner platform."""
+    pin = json.loads(GROK_PIN.read_text(encoding="utf-8"))
+    expect(bool(SEMVER.fullmatch(pin["version"])), f"{pin['version']} is not exact")
+    expect_equal(len(pin["sha256"]["linux-x86_64"]), SHA256_HEX_LENGTH)

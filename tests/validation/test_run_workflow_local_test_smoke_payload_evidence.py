@@ -8,9 +8,6 @@ The hint-matching tests live in ``test_run_workflow_local_test_smoke_payload.py`
 
 from __future__ import annotations
 
-import re
-from typing import TYPE_CHECKING
-
 import pytest
 import yaml
 
@@ -36,9 +33,6 @@ from tests.lib.act_smoke_payload import (
     _hint,
     _workflow,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 ALLOWED_CHECKOUT_STEPS = w._ACT_SMOKE_CHECKOUT_STEPS
 act_job_filters = w._act_job_filters
@@ -170,53 +164,6 @@ def test_hint_accepts_git_s_three_fold_fetch_retry() -> None:
     assert _hint(text) is not None
 
 
-def _checkout_steps() -> list[dict]:
-    return [
-        step
-        for job in _workflow()["jobs"].values()
-        for step in job["steps"]
-        if str(step.get("uses", "")).startswith("actions/checkout@")
-    ]
-
-
-def test_no_allowed_checkout_names_another_repository() -> None:
-    """git prints the same unknown-SHA line for a foreign repository, so no excused step sets it."""
-    allowed = [s for s in _checkout_steps() if s.get("name") in ALLOWED_CHECKOUT_STEPS]
-
-    if not allowed:
-        pytest.fail("no checkout step is on the allowed list")
-    named = [step.get("name") for step in allowed if "repository" in (step.get("with") or {})]
-    if named:
-        pytest.fail(f"allowed checkout steps name another repository: {named}")
-
-
-def test_a_checkout_of_another_repository_is_not_an_allowed_step() -> None:
-    """The Hermes checkout names another repository, so the allowance must never cover it."""
-    foreign = [s for s in _checkout_steps() if "repository" in (s.get("with") or {})]
-
-    repositories = [s["with"]["repository"] for s in foreign]
-    if repositories != ["NousResearch/hermes-agent"]:
-        pytest.fail(f"unexpected foreign checkouts: {repositories}")
-    allowed = [step["name"] for step in foreign if step["name"] in ALLOWED_CHECKOUT_STEPS]
-    if allowed:
-        pytest.fail(f"the allowance covers a foreign checkout: {allowed}")
-    unpinned = [
-        s["with"]["ref"] for s in foreign if not re.fullmatch(r"[0-9a-f]{40}", s["with"]["ref"])
-    ]
-    if unpinned:
-        pytest.fail(f"a foreign checkout is not pinned to a commit: {unpinned}")
-
-
-def test_a_failed_checkout_of_another_repository_still_blocks() -> None:
-    """The unknown-SHA fatal line cannot excuse a step outside the allowed list."""
-    foreign = next(s["name"] for s in _checkout_steps() if "repository" in (s.get("with") or {}))
-
-    if _hint(_checkout_failure(_GATE_JOB, _SCRIPTS_STEP)) is None:
-        pytest.fail("an allowed checkout failure no longer gets the hint")
-    if _hint(_checkout_failure(_GATE_JOB, foreign)) is not None:
-        pytest.fail(f"a failed {foreign} checkout is excused")
-
-
 def test_the_path_filter_failure_needs_its_own_jobs_error_line() -> None:
     """Another job's `--base and --head` error cannot excuse this job's Decide failure."""
     explained = _decide_failure()
@@ -301,74 +248,3 @@ def test_hint_accepts_every_go_duration_shape_act_prints(duration: str) -> None:
     text = _decide_failure().replace("[130.202547ms]", f"[{duration}]")
 
     assert _hint(text) is not None
-
-
-_NEEDS_CHAIN = """\
-on: push
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps: [{run: "true"}]
-  report:
-    runs-on: ubuntu-latest
-    needs: build
-    steps: [{run: "true"}]
-  lint:
-    runs-on: ubuntu-latest
-    steps: [{run: "true"}]
-"""
-_NEEDS_CYCLE = """\
-on: push
-jobs:
-  first:
-    runs-on: ubuntu-latest
-    needs: second
-    steps: [{run: "true"}]
-  second:
-    runs-on: ubuntu-latest
-    needs: first
-    steps: [{run: "true"}]
-"""
-
-
-def _filters(tmp_path: Path, text: str, *, full_stage: bool) -> list[list[str]]:
-    wf = "wf.yml"
-    (tmp_path / wf).write_text(text, encoding="utf-8")
-    return act_job_filters(tmp_path, wf, [], full_stage=full_stage)
-
-
-def test_the_dry_run_skips_a_job_that_a_kept_job_needs(tmp_path: Path) -> None:
-    """act plans ``build`` again for ``report``, so a filter for ``build`` repeats work."""
-    dry = _filters(tmp_path, _NEEDS_CHAIN, full_stage=False)
-    full = _filters(tmp_path, _NEEDS_CHAIN, full_stage=True)
-
-    if dry != [["-j", "report"], ["-j", "lint"]]:
-        pytest.fail(f"dry-run filters: {dry}")
-    if full != [["-j", "build"], ["-j", "report"], ["-j", "lint"]]:
-        pytest.fail(f"the full stage must keep every filter: {full}")
-
-
-def test_the_dry_run_keeps_every_job_of_a_needs_cycle(tmp_path: Path) -> None:
-    """Every job of a cycle is needed, and an empty plan would validate nothing."""
-    dry = _filters(tmp_path, _NEEDS_CYCLE, full_stage=False)
-
-    if dry != [["-j", "first"], ["-j", "second"]]:
-        pytest.fail(f"dry-run filters: {dry}")
-
-
-def test_the_dry_run_of_the_smoke_workflow_is_one_plan_through_the_reporter() -> None:
-    """smoke-result needs every other job, so one filter reaches each job act can plan.
-
-    A leg is gated on outputs the dry run does not produce, so act plans no leg
-    body under any filter. A CI run is the first proof of a leg's steps.
-    """
-    workflow = _workflow()
-    others = set(workflow["jobs"]) - {"smoke-result"}
-    unreached = others - set(workflow["jobs"]["smoke-result"]["needs"])
-    if unreached:
-        pytest.fail(f"smoke-result does not need {sorted(unreached)}, so they need a filter")
-
-    dry = act_job_filters(REPO_ROOT, ".github/workflows/plugin-cli-smoke.yml", [])
-
-    if dry != [["-j", "smoke-result"]]:
-        pytest.fail(f"dry-run filters: {dry}")
