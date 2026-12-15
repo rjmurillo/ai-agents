@@ -6,13 +6,16 @@ A new module that is in none of the three places fails here, so a freeze cannot 
 from __future__ import annotations
 
 import os
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_freeze
 from tests.bash_runner import run_command
 from tests.evals.workflow_value_freeze_support import PACKAGE, _repo
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # Files that are not code or data of a run. The freeze leaves them out on purpose.
 NOT_RUN_FILES = ("README.md", "AUTHORING.md", "protocol.json")

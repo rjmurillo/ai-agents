@@ -149,14 +149,12 @@ def _builder_problems(frozen: Doc, repo: Path) -> list[str]:
         One line when the script is missing, the frozen block holds no hash, or it differs.
     """
     script = repo / LEAN_BUILDER
-    held = frozen.get("lean_builder_sha256")
     if not script.is_file():
         return [f"{LEAN_BUILDER}: missing"]
-    if held is None:
+    if "lean_builder_sha256" not in frozen:
         return [f"{LEAN_BUILDER}: the frozen block holds no lean_builder_sha256"]
-    if held != sha256_file(script):
-        return [f"{LEAN_BUILDER}: changed after the freeze"]
-    return []
+    held = frozen["lean_builder_sha256"]
+    return [] if held == sha256_file(script) else [f"{LEAN_BUILDER}: changed after the freeze"]
 
 
 def _identity(protocol: Path, repo: Path) -> Doc:

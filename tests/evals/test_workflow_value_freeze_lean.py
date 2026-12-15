@@ -6,18 +6,28 @@ Each test builds a small repository tree under `tmp_path`.
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_freeze
-from tests.evals.workflow_value_freeze_support import _cfg, _protocol, _repo
+from tests.evals.workflow_value_freeze_support import _protocol, _repo
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from evals.workflow_value.wv_types import Doc
 
 BUILDER = "scripts/build_lean_plugin.py"
 
 
 def _builder(repo: Path) -> Path:
     return repo / BUILDER
+
+
+def _cfg(repo: Path) -> Doc:
+    doc: Doc = json.loads(_protocol(repo).read_text(encoding="utf-8"))
+    return doc
 
 
 def test_write_stores_the_hash_of_the_lean_builder(tmp_path: Path) -> None:

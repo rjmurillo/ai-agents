@@ -6,7 +6,7 @@ Each test builds a small repository tree under `tmp_path`.
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -14,6 +14,9 @@ from evals.workflow_value import wv_freeze
 from tests.evals.workflow_value_freeze_support import PACKAGE, _cfg, _protocol, _repo
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_manifest_holds_the_frozen_files_and_leaves_out_the_report_and_the_docs(
