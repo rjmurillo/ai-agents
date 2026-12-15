@@ -131,9 +131,35 @@ def test_arm_asserts_reads_no_rollout_that_is_a_link(tmp_path: Path):
         outside
     )
     facts = capture.RunFacts(harness="codex")
-    run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, root, {}, None)
+    asserts = run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, root, {}, None)
     verify_equal(facts.threads, 1)
     verify_equal(facts.tokens, 10)
+    verify_equal(facts.unsafe_rollouts, 1)
+    verify_equal(asserts, {"roots_inside_sandbox": True, "toolkit_skills_listed": True})
+
+
+def test_arm_asserts_hold_when_the_only_rollout_is_a_link_so_the_attempt_is_scored(
+    tmp_path: Path,
+):
+    outside = tmp_path / "host.jsonl"
+    outside.write_text(rollout({"input_tokens": 999, "output_tokens": 1}), encoding="utf-8")
+    sessions = tmp_path / "sandbox" / "codex-home" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "rollout-1-link.jsonl").symlink_to(outside)
+    facts = capture.RunFacts(harness="codex", tokens=5)
+    expect = {"toolkit": {"toolkit_skills": 65}}
+    slot = run.Slot("codex", "toolkit", "f", "t", 1)
+    asserts = run.arm_asserts(slot, facts, tmp_path / "sandbox", expect, None)
+    verify_equal(asserts, {"roots_inside_sandbox": True, "toolkit_skills_listed": True})
+    verify_equal(facts.unsafe_rollouts, 1)
+    verify_equal(facts.tokens, 5)
+
+
+def test_arm_asserts_fail_when_no_rollout_exists(tmp_path: Path):
+    facts = capture.RunFacts(harness="codex")
+    asserts = run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, tmp_path, {}, None)
+    verify_equal(asserts["roots_inside_sandbox"], expected=False)
+    verify_equal(facts.unsafe_rollouts, 0)
 
 
 def test_arm_asserts_keeps_the_stream_count_when_no_rollout_has_usage(tmp_path: Path):

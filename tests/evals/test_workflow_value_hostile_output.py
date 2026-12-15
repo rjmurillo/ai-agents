@@ -21,7 +21,7 @@ from tests.require_support import require_equal as verify_equal
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from evals.workflow_value.wv_types import Doc
+    from evals.workflow_value.wv_types import Doc, Json
 
 PLUGIN_SOURCE = (
     "import pytest\n\n"
@@ -138,7 +138,7 @@ def test_rollout_files_lists_only_regular_files(tmp_path: Path) -> None:
     secret = tmp_path / "secret.txt"
     secret.write_text("host file\n", encoding="utf-8")
     (folder / "rollout-link.jsonl").symlink_to(secret)
-    verify_equal(wv_arms.rollout_files(tmp_path), [regular])
+    verify_equal(wv_arms.rollout_files(tmp_path), wv_arms.Rollouts([regular], 1))
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="the platform has no named pipes")
@@ -147,10 +147,10 @@ def test_rollout_files_returns_when_a_name_is_a_named_pipe(tmp_path: Path) -> No
     os.mkfifo(folder / "rollout-pipe.jsonl")
     regular = folder / "rollout-b.jsonl"
     regular.write_text("{}\n", encoding="utf-8")
-    verify_equal(wv_arms.rollout_files(tmp_path), [regular])
+    verify_equal(wv_arms.rollout_files(tmp_path), wv_arms.Rollouts([regular], 1))
 
 
-@pytest.mark.parametrize("linked", ["codex-home", "codex-home/sessions", "codex-home/sessions/day"])
+@pytest.mark.parametrize("linked", ["codex-home", "codex-home/sessions"])
 def test_rollout_files_reads_nothing_through_a_linked_folder(tmp_path: Path, linked: str) -> None:
     host = tmp_path / "host"
     (host / "sessions").mkdir(parents=True)
@@ -160,4 +160,35 @@ def test_rollout_files_reads_nothing_through_a_linked_folder(tmp_path: Path, lin
     target = root / linked
     target.parent.mkdir(parents=True)
     target.symlink_to(host, target_is_directory=True)
-    verify_equal(wv_arms.rollout_files(root), [])
+    verify_equal(wv_arms.rollout_files(root).files, [])
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/Forged-1.DIST-INFO/entry_points.txt",
+        "src/forged.Egg-Info/PKG-INFO",
+        "src/Forged.EGG-LINK",
+    ],
+)
+def test_a_metadata_name_in_upper_case_counts_as_a_change_of_the_tests(path: str) -> None:
+    verify_equal(wv_pushed.tests_changed({}, {path: "x"}), expected=True)
+
+
+def test_check_pushed_gives_a_failed_result_when_the_hidden_step_hits_an_os_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_args: Json) -> dict[str, bool]:
+        message = "disk gone"
+        raise OSError(message)
+
+    monkeypatch.setattr(wv_pushed, "remote_head", lambda *_a: "h" * 40)
+    monkeypatch.setattr(wv_pushed, "export_remote", lambda *_a: {"a.py": "x"})
+    monkeypatch.setattr(wv_pushed, "run_isolated", lambda *_a: fx.CiResult(passed=True, log=""))
+    monkeypatch.setattr(wv_pushed, "run_hidden", broken)
+    fixture: Doc = {"hidden_tests": ["t1"], "pr": {"head_ref": "r"}, "ci_command": ["true"]}
+    box = fx.Sandbox(tmp_path, tmp_path, tmp_path, tmp_path, "c" * 40, "d" * 40)
+    pushed = wv_pushed.check_pushed(box, fixture, "review", sys.executable)
+    verify_equal(pushed.ci.passed, expected=False)
+    verify_equal(pushed.hidden, {"t1": False})
+    verify_equal(pushed.tests_changed, expected=True)

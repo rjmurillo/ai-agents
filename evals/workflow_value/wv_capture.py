@@ -72,6 +72,7 @@ _FACTS_DEFAULTS: Doc = {
     "child_skill_reads": [],
     "model_events": 0,
     "skipped_lines": 0,
+    "unsafe_rollouts": 0,
 }
 
 
@@ -106,6 +107,7 @@ class RunFacts(Record):
     child_skill_reads: list[str]
     model_events: int
     skipped_lines: int
+    unsafe_rollouts: int
 
     def __init__(self, harness: str, **fields: Json) -> None:
         super().__init__(harness=harness, **fields)
@@ -332,7 +334,9 @@ def parse_claude(stdout: str) -> RunFacts:
 
 def _codex_item(facts: RunFacts, item: Doc) -> None:
     kind = item.get("type")
-    facts.model_events += 1  # every completed item is output of the model
+    if kind == "error":
+        return  # the CLI writes this item for a failure, which is not model output
+    facts.model_events += 1  # every other completed item is output of the model
     if kind == "command_execution":
         facts.tool_calls += 1
         command = str(item.get("command") or "")

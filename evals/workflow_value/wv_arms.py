@@ -373,27 +373,37 @@ def jail_command(
     return [*out, "--", *argv]
 
 
-def rollout_files(root: Path) -> list[Path]:
+class Rollouts(NamedTuple):
+    """The Codex rollout files of one sandbox: the ones safe to read, and the count of the rest."""
+
+    files: list[Path]
+    unsafe: int
+
+
+def rollout_files(root: Path) -> Rollouts:
     """List the Codex rollout files of the sandbox `root` that are safe to read on the host.
 
     The run can write `root/codex-home`, so a name that matches `rollout-*.jsonl` may be a
     symlink to a host file or a FIFO that blocks a reader with no limit, and any folder on
-    the way may be a link too. Only a regular file whose real path is under `root` is listed.
+    the way may be a link too. Only a regular file whose real path is under `root` is safe.
+    The other names are counted, so the record shows that the run planted them.
 
     Returns:
-        The paths, in path order.
+        The safe paths in path order, and the count of names that are not safe.
     """
     real = root.resolve()
     found: list[Path] = []
+    unsafe = 0
     for path in sorted((root / "codex-home" / "sessions").rglob("rollout-*.jsonl")):
         try:
-            mode = path.lstat().st_mode
-            inside = path.resolve().is_relative_to(real)
+            safe = stat.S_ISREG(path.lstat().st_mode) and path.resolve().is_relative_to(real)
         except OSError:
-            continue
-        if stat.S_ISREG(mode) and inside:
+            safe = False
+        if safe:
             found.append(path)
-    return found
+        else:
+            unsafe += 1
+    return Rollouts(found, unsafe)
 
 
 def jail(launch: Launch, root: Path, binds: list[Path], home: Path | None = None) -> Launch:

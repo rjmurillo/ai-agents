@@ -35,6 +35,15 @@ def test_a_codex_stream_with_reasoning_only_counts_a_model_event() -> None:
     verify_equal(wv_capture.parse_codex(_stream(_item("reasoning"))).model_events, 1)
 
 
+def test_a_codex_stream_with_only_an_error_item_counts_no_model_event() -> None:
+    verify_equal(wv_capture.parse_codex(_stream(_item("error"))).model_events, 0)
+
+
+def test_a_codex_stream_with_an_error_item_and_a_command_item_counts_one_model_event() -> None:
+    facts = wv_capture.parse_codex(_stream(_item("error"), _item("command_execution")))
+    verify_equal(facts.model_events, 1)
+
+
 def test_an_empty_codex_stream_counts_no_model_event() -> None:
     verify_equal(wv_capture.parse_codex("").model_events, 0)
 

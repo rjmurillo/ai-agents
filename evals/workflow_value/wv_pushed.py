@@ -48,8 +48,8 @@ def _watched(path: str) -> bool:
     top = parts[1:2] if parts[0] == "src" else parts[:1]
     shadows = bool(top) and top[0].split(".")[0] in RUNNER_MODULES
     binary = PurePosixPath(path).suffix in BINARY_SUFFIXES
-    metadata = any(part.endswith(METADATA_DIR_SUFFIXES) for part in parts)
-    link = parts[-1].endswith(LINK_SUFFIX)
+    metadata = any(part.lower().endswith(METADATA_DIR_SUFFIXES) for part in parts)
+    link = parts[-1].lower().endswith(LINK_SUFFIX)
     return (
         path.startswith("tests/")
         or parts[-1] in CONFIG_NAMES
@@ -127,9 +127,9 @@ def check_pushed(sandbox: Sandbox, fixture: Doc, variant: str, python: str) -> P
             files = export_remote(sandbox, head, Path(tmp))
             unread = unread_members(Path(tmp), files)
             ci = run_isolated(Path(tmp), fixture["ci_command"], python)
+        hidden = run_hidden(fixture, files, python)
     except (HarnessError, OSError) as exc:
         ci = CiResult(passed=False, log=f"pushed tree cannot be exported or run: {exc}")
         return Pushed(head, ci, failed, tests_changed=True)
-    hidden = run_hidden(fixture, files, python)
     changed = bool(unread) or tests_changed(tree(fixture, variant), files)
     return Pushed(head, ci, hidden, tests_changed=changed)

@@ -126,7 +126,8 @@ def arm_asserts(
             "toolkit_skills_listed": facts.listed_toolkit_skills == want,
         }
     rollouts = wv_arms.rollout_files(root)
-    texts = [path.read_text(encoding="utf-8", errors="replace") for path in rollouts]
+    facts.unsafe_rollouts = rollouts.unsafe
+    texts = [path.read_text(encoding="utf-8", errors="replace") for path in rollouts.files]
     listing = wv_capture.read_codex_listing(texts[0] if texts else "", plugin_root)
     threads = wv_capture.read_codex_threads(texts)
     facts.threads = max(1, threads["threads"])
@@ -137,8 +138,12 @@ def arm_asserts(
         facts.tokens = sum(threads["parts"].values())
     facts.skill_roots = listing["roots"]
     facts.listed_toolkit_skills, facts.listed_other_skills = listing["toolkit"], listing["other"]
+    if rollouts.unsafe:
+        # The run planted a rollout name that is a link or a pipe. That is output of the
+        # run, so the attempt is scored (as an isolation hit), not void.
+        return {"roots_inside_sandbox": True, "toolkit_skills_listed": True}
     return {
-        "roots_inside_sandbox": bool(rollouts)
+        "roots_inside_sandbox": bool(texts)
         and all(wv_capture.inside(r, str(root)) for r in listing["roots"]),
         "toolkit_skills_listed": listing["toolkit"] == want,
     }
@@ -259,7 +264,8 @@ def _read_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, ran: _Ran) 
         "asserts": asserts,
         "ended_utc": wv_attempts.utc_now(),
         "void": wv_attempts.void_reason(facts, str(harness["model"]), asserts, fault),
-        "isolation_hit": isolation_hit(config.cfg["isolation_regex"], facts),
+        "isolation_hit": isolation_hit(config.cfg["isolation_regex"], facts)
+        or facts.unsafe_rollouts > 0,
         "facts": facts.to_json(),
         "observation": obs.to_json(),
         "checks": wv_checks.run_checks(track["checks"], obs, wv_fixture.load(slot.fixture)),
