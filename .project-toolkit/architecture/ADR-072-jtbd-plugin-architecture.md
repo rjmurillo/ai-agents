@@ -4,7 +4,7 @@
 # them out would separate each claim from its proof.
 id: ADR-072
 status: accepted
-date: 2026-06-09
+date: 2026-12-15
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -370,7 +370,7 @@ capability-plugin root at any other path is unaffected by it today.
   section and quoted it as saying the two records "cannot both stand as written".
   No such sentence exists. `grep -rn "cannot both stand as written" .
   --include=*.md` returns only this record, and ADR-064 does not mention ADR-072
-  anywhere: `grep -n '072' .project-toolkit/architecture/ADR-064-commands-to-skills-migration.md`
+  at `2638cc2d8e` (2026-12-15), a commit without the ADR-064 amendment of 2026-12-15 that names ADR-072: `git show 2638cc2d8e:.project-toolkit/architecture/ADR-064-commands-to-skills-migration.md | grep -n '072'`
   exits 1. The point stands on the shipped change alone and never needed the
   citation.
 
