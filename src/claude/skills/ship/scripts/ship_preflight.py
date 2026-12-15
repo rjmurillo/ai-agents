@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import re
+import signal
 import sys
 import time
 from pathlib import Path
@@ -65,7 +66,12 @@ TOTAL_WAIT_SECONDS = 1800
 DEFAULT_CALL_WAIT = 480
 MAX_CALL_WAIT = 540
 AXIS_RE = re.compile(r"^[a-z][a-z0-9-]*$")
-_PASS_AXES_RE = re.compile(r"/review@([a-z0-9,-]+)")
+# Axis names use the character class of ``_MARKER_VALUE_RE`` in the review skill's
+# validate_review_marker.py, so a name the validator accepts is never cut short here.
+# test_pass_axes_grammar_matches_the_marker_validator fails when the two differ.
+# Looser than canonical: comma placement is not checked, because only a list the
+# validator accepted reaches this pattern.
+_PASS_AXES_RE = re.compile(r"/review@([A-Za-z0-9_,-]+)")
 
 
 def check_tree(root: Path) -> Check | Halt:
@@ -74,7 +80,8 @@ def check_tree(root: Path) -> Check | Halt:
     done = common.git(["status", "--porcelain", "--", ".", scratch], cwd=root)
     if done.returncode != 0:
         cause = common.cause_line(done.stderr, "git status failed")
-        code = common.EXIT_EXTERNAL if done.returncode in (124, 126, 127) else common.EXIT_CONFIG
+        gave_no_result = done.returncode in common.NO_RESULT_CODES
+        code = common.EXIT_EXTERNAL if gave_no_result else common.EXIT_CONFIG
         return Halt("no-repo", code, cause)
     entries = [line for line in done.stdout.splitlines() if line.strip()]
     if not entries:
@@ -115,15 +122,37 @@ def check_reviewed(ctx: Context, draft: bool, require_axes: list[str]) -> Check 
     done = common.run(argv, cwd=ctx.root)
     if done.returncode == 0:
         match = _PASS_AXES_RE.search(done.stdout)
-        axes = match.group(1) if match else "unknown"
+        if match is None:
+            # Exit 0 with no axis list leaves the coverage unknown, and unknown is never a PASS.
+            detail = "validator exit 0 named no reviewed axes; review coverage is unknown"
+            return Halt("validator-config", common.EXIT_CONFIG, detail)
         # The spec shape is ``axes=<list>``, so a refusal note follows it.
+        axes = match.group(1)
         return Check("reviewed", "PASS", f"axes={axes}" + (f"; {refused}" if refused else ""))
     if done.returncode == 1:
         lines = [line for line in done.stderr.splitlines() if line.strip()]
         cause = lines[-1] if lines else "no valid review marker"
         return Check("reviewed", "FAIL", f"{refused}; {cause}" if refused else cause)
+    return _no_verdict(done)
+
+
+def _no_verdict(done: common.Completed) -> Halt:
+    """Stop for a validator result that is neither a pass nor a refusal.
+
+    Returns:
+        Exit 3 when the validator gave no verdict: a signal, a timeout, or a failed start.
+        Exit 2 for any other code.
+    """
+    if done.returncode < 0:
+        # A negative code is the signal that killed the child, so it carries no verdict.
+        name = {item.value: item.name for item in signal.Signals}.get(-done.returncode, "unknown")
+        detail = f"validator killed by signal {-done.returncode} ({name})"
+        return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
     last = [line for line in done.stderr.splitlines() if line.strip()][-1:]
     detail = f"validator exit {done.returncode}" + (f": {last[0]}" if last else "")
+    if done.returncode in common.NO_RESULT_CODES:
+        # A timeout or a child that could not start gave no verdict either.
+        return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
     return Halt("validator-config", common.EXIT_CONFIG, detail)
 
 
