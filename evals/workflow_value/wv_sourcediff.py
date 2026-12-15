@@ -17,12 +17,16 @@ GIT_TIMEOUT = 60
 def _changed_paths(sandbox: wv_fixture.Sandbox) -> list[str] | None:
     """List the paths that differ from the head and the untracked source and test paths.
 
+    Only the `.gitignore` files hide an untracked path. A run can list a new
+    source file in `.git/info/exclude`, and a global excludes file can name it
+    too, so neither of them may hide a path.
+
     Returns:
         The paths, or None when a git command exits non-zero.
     """
     commands = (
         ("diff", "--name-only", sandbox.head_sha),
-        ("ls-files", "--others", "--exclude-standard", "src", "tests"),
+        ("ls-files", "--others", "--exclude-per-directory=.gitignore", "src", "tests"),
     )
     paths: list[str] = []
     for args in commands:
