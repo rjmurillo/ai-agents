@@ -93,10 +93,9 @@ def check_tree(root: Path) -> Check | Halt:
 def draft_exempt(ctx: Context, *, draft: bool) -> bool:
     """Return whether ``--draft`` may skip the marker check.
 
-    Only a new draft PR, or an open PR the host reports as a draft, is
-    exempt. An existing non-draft PR, or one whose draft state is unknown,
-    still needs the review marker, because a push there lands on a PR that
-    can merge.
+    Only a new draft PR, or an open PR the host reports as a draft, is exempt. An
+    existing non-draft PR, or one whose draft state is unknown, still needs the review
+    marker, because a push there lands on a PR that can merge.
     """
     return draft and (ctx.pr is None or bool(ctx.pr_draft))
 
@@ -185,8 +184,7 @@ def _list_problem(args: argparse.Namespace) -> str | None:
     """Check the repeatable options: the axis names, then the checks."""
     if not all(AXIS_RE.fullmatch(axis) for axis in args.require_axis):
         return "--require-axis must be a lowercase axis name"
-    repeated = len(set(args.check)) != len(args.check)
-    return "--check repeats a check" if repeated else None
+    return "--check repeats a check" if len(set(args.check)) != len(args.check) else None
 
 
 @overload
@@ -225,6 +223,11 @@ def bound_deadline(
     return min(stored, requested)
 
 
+def _target_pr(ctx: Context, args: argparse.Namespace) -> tuple[int | None, bool]:
+    """Return the PR to check and whether this run follows a publish (``--pr`` was given)."""
+    return (args.pr if args.pr is not None else ctx.pr), args.pr is not None
+
+
 def _run_check(
     name: str, ctx: Context, args: argparse.Namespace, wait_seconds: int, deadline: int
 ) -> Check | Halt:
@@ -234,8 +237,8 @@ def _run_check(
             return check_tree(ctx.root)
         case "reviewed":
             return check_reviewed(ctx, draft=args.draft, require_axes=args.require_axis)
-    pr = args.pr if args.pr is not None else ctx.pr
-    outcome = check_pipeline(ctx, pr, wait_seconds, after_publish=args.pr is not None)
+    pr, after_publish = _target_pr(ctx, args)
+    outcome = check_pipeline(ctx, pr, wait_seconds, after_publish=after_publish)
     if isinstance(outcome, Check) and outcome.state == "PENDING" and time.time() >= deadline:
         waited = f"{TOTAL_WAIT_SECONDS // 60} minutes"
         return Check("pipeline", "FAIL", f"still pending after {waited}: {outcome.detail}")
@@ -278,8 +281,7 @@ def run(argv: list[str]) -> tuple[common.Result, str, Path | None]:
     if isinstance(ctx, detect_mod.Halt):
         return result.stop(ctx.reason, ctx.code, ctx.detail), fmt, common.repo_root()
     detect_mod.add_context_lines(result, ctx)
-    pr = args.pr if args.pr is not None else ctx.pr
-    after_publish = args.pr is not None
+    pr, after_publish = _target_pr(ctx, args)
     deadline = bound_deadline(ctx, pr, args.deadline)
     wait_seconds = max(0, min(args.wait_seconds, deadline - int(time.time())))
 
@@ -293,16 +295,13 @@ def run(argv: list[str]) -> tuple[common.Result, str, Path | None]:
     if any(check.name == "pipeline" and check.state == "PENDING" for check in checks):
         stored = bound_deadline(ctx, pr, args.deadline, store=True)
         if stored is None:
-            detail = f"cannot store the pipeline deadline under {common.SCRATCH_REL.as_posix()}"
-            return result.stop("deadline-unstored", common.EXIT_CONFIG, detail), fmt, ctx.root
+            problem = f"cannot store the pipeline deadline under {common.SCRATCH_REL.as_posix()}"
+            return result.stop("deadline-unstored", common.EXIT_CONFIG, problem), fmt, ctx.root
         deadline = stored
     contributor = ctx.mode == "contributor"
-    ends_on_report = after_publish or contributor
-    return (
-        _terminal(result, checks, deadline, ends_on_report=ends_on_report, contributor=contributor),
-        fmt,
-        ctx.root,
-    )
+    ends = after_publish or contributor
+    done = _terminal(result, checks, deadline, ends_on_report=ends, contributor=contributor)
+    return done, fmt, ctx.root
 
 
 def main(argv: list[str] | None = None) -> int:
