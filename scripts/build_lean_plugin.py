@@ -8,9 +8,27 @@ copy and the user can still start it with `/project-toolkit:<skill>`. Agents
 and the plugin name do not change. In the hook files, the reinstall hint
 `/plugin install project-toolkit@ai-agents` points to the lean marketplace.
 
-The cost: Claude Code refuses every `Skill` tool call for a toolkit skill. A
-step in a skill or agent prompt that starts another skill gets that refusal,
-so the user must start that skill.
+The full plugin is the default install (ADR-064, amendment 2026-12-15). The
+lean copy is for evaluations and for users who start each skill by name.
+
+The limit: Claude Code refuses every `Skill` tool call for a toolkit skill,
+and the refusal tells the model not to do the work another way. A step in a
+skill or agent prompt that starts another skill stops there until the user
+starts that skill. The refusal for `security-scan` on Claude Code 2.1.346
+(2026-12-15), with `[...]` in place of each long dash in the host text:
+
+    Skill project-toolkit:security-scan cannot be used with Skill tool due to
+    disable-model-invocation. Ask the user to run
+    /project-toolkit:security-scan themselves [...] it cannot be invoked via
+    the Skill tool. Do not replicate this skill's workflow by other means
+    [...] it is reserved for explicit user invocation.
+
+At `9855c58d7d` (2026-12-15), 9 files under `src/claude` hold a
+`Skill(skill="...")` call step, and those steps name 25 skills. In one
+`/project-toolkit:test` run on 2026-12-15, on a lean copy built from
+`e5aa2497f9` (2026-12-14), the model made 6 `Skill` calls and Claude Code
+refused all 6.
+`--help` prints a short form of this limit.
 
 Output layout, under --out:
 
@@ -64,6 +82,14 @@ EXIT_CONFIG = 2
 REPO_ROOT = _REPO
 DEFAULT_SOURCE = REPO_ROOT / "src" / "claude"
 MARKETPLACE_NAME = "ai-agents-lean"
+# Shown by --help, where a user meets the limit before the build runs.
+LIMIT_NOTE = (
+    "Limit: in the lean copy, Claude Code refuses every Skill tool call for a "
+    "toolkit skill and tells the model not to do the work another way. A step "
+    "that starts another skill (in build, review, ship, test, spec) stops until "
+    "you start that skill with /project-toolkit:<skill>. The full plugin is the "
+    "default install. See docs/installation.md, Lean profile."
+)
 _SKIP = ("__pycache__", "*.pyc")
 # A plugin name becomes a folder under --out, and cleanup removes that folder.
 # Accept only one plain folder name, so no path can reach outside --out.
@@ -255,7 +281,7 @@ def _check_out(out: Path, source: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], epilog=LIMIT_NOTE)
     ap.add_argument(
         "--out", required=True, type=Path, help="Output directory; must be absent or empty."
     )

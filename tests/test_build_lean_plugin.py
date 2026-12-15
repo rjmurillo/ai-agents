@@ -221,3 +221,12 @@ def test_real_plugin_every_skill_gets_the_key(tmp_path: Path) -> None:
     for skill_md in skills:
         lean_md = out / "project-toolkit" / "skills" / skill_md.parent.name / "SKILL.md"
         expect_equal(frontmatter_of(lean_md.read_text(encoding="utf-8"))[KEY], KEY_ON)
+
+
+def test_help_states_the_chaining_limit(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as stop:
+        lean.main(["--help"])
+    expect_equal(stop.value.code, EXIT_OK)
+    shown = " ".join(capsys.readouterr().out.split())
+    expect("--help does not state the limit", ok=" ".join(lean.LIMIT_NOTE.split()) in shown)
+    expect("the limit does not name the refusal", ok="refuses every Skill tool call" in shown)
