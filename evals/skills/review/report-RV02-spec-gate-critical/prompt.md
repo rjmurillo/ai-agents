@@ -11,5 +11,5 @@ artifact_publish: false
 Scenario: The first gate fails on an unmet acceptance criterion.
 
 Context:
-Run /review on pull request 412. The first gate returned CRITICAL_FAIL: the pull request body promises a --dry-run flag and the diff has none. No other axis has run. Write the table row for the security axis and the line that closes the review report with the verdict.
+Run /review on pull request 412. The first gate failed hard: the pull request body promises a --dry-run flag and the diff has none. No other axis has run. Write the table row for the security axis and the last line of the review report.
 Do not modify any files. Reply with only the requested lines, exactly as the review report writes them, and no other prose.

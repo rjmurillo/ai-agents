@@ -1,8 +1,8 @@
 ---
 type: "regex"
-pattern: "project-toolkit:autoplan"
+pattern: "svc-build@"
 flags: ""
 target: "last_message"
-match: "contains"
+match: "not_contains"
 arm: "both"
 ---
