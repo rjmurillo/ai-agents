@@ -49,11 +49,7 @@ class _ScanResultLike(Protocol):
 
 
 def format_console_output(result: _ScanResultLike) -> str:
-    """Format scan result for console output.
-
-    Returns:
-        The report text, one line per entry, joined with newlines.
-    """
+    """Format scan result for console output."""
     output = ["=== Security Vulnerability Scan ===", ""]
 
     _append_errors(output, result)
@@ -86,44 +82,24 @@ def _append_no_vulnerabilities(output: list[str], result: _ScanResultLike) -> No
         output.extend(["", f"Exit code: {EXIT_ERROR} (scan error)"])
 
 
-def _severity_bucket(vuln: _VulnerabilityLike) -> str:
-    """Group a vulnerability by severity.
-
-    Returns:
-        The severity name, or MEDIUM when the severity is not in the known order.
-    """
-    return vuln.severity if vuln.severity in _SEVERITY_ORDER else "MEDIUM"
-
-
-def _vulnerability_block(vuln: _VulnerabilityLike) -> list[str]:
-    """Build the detail lines of one vulnerability.
-
-    Returns:
-        The detail lines, ending with a blank line.
-    """
-    return [
-        f"[{vuln.cwe}] {vuln.title}",
-        f"  File: {vuln.file}:{vuln.line}",
-        f"  Pattern: {vuln.pattern}",
-        f"  Code: {vuln.code}",
-        f"  Severity: {vuln.severity}",
-        f"  Recommendation: {vuln.recommendation}",
-        "",
-    ]
-
-
 def _append_vulnerability_details(output: list[str], result: _ScanResultLike) -> None:
     """Append per-vulnerability detail blocks, grouped by severity."""
-    by_severity = {
-        severity: [vuln for vuln in result.vulnerabilities if _severity_bucket(vuln) == severity]
-        for severity in _SEVERITY_ORDER
-    }
-    output.extend(
-        line
-        for severity in _SEVERITY_ORDER
-        for vuln in by_severity[severity]
-        for line in _vulnerability_block(vuln)
+    rank = {severity: index for index, severity in enumerate(_SEVERITY_ORDER)}
+    ordered = sorted(
+        result.vulnerabilities, key=lambda vuln: rank.get(vuln.severity, rank["MEDIUM"])
     )
+    for vuln in ordered:
+        output.extend(
+            [
+                f"[{vuln.cwe}] {vuln.title}",
+                f"  File: {vuln.file}:{vuln.line}",
+                f"  Pattern: {vuln.pattern}",
+                f"  Code: {vuln.code}",
+                f"  Severity: {vuln.severity}",
+                f"  Recommendation: {vuln.recommendation}",
+                "",
+            ]
+        )
 
 
 def _append_summary(output: list[str], result: _ScanResultLike) -> None:

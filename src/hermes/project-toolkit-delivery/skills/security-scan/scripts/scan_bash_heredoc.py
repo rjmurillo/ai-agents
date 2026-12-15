@@ -37,9 +37,6 @@ def begin_heredoc(line: str, i: int, out: list[str], pending: deque[Heredoc]) ->
 
     `<<<` is a here-string, not a here-document. The delimiter word itself is
     left for the normal lexer, which handles its quotes.
-
-    Returns:
-        The index just past the consumed operator.
     """
     if line.startswith("<<<", i):
         out.append("<<<")
@@ -55,11 +52,7 @@ def begin_heredoc(line: str, i: int, out: list[str], pending: deque[Heredoc]) ->
 
 
 def is_terminator(line: str, heredoc: Heredoc) -> bool:
-    """A body ends at a line equal to the delimiter. Trailing blanks do not match.
-
-    Returns:
-        True when the line ends the here-document body.
-    """
+    """A body ends at a line equal to the delimiter. Trailing blanks do not match."""
     text = line.rstrip("\n")
     if heredoc.strip_tabs:
         text = text.lstrip("\t")
