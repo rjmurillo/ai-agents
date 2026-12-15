@@ -190,6 +190,38 @@ def test_main_ignores_log_file_outside_repo(capsys, external_tmp_path):
     assert "without a semantic-title reason" in captured.out
 
 
+# --- A green job that checked no title must say so on the run ---------------
+
+WARNING_PREFIX = "::warning title=PR title not checked::"
+
+
+def test_main_flake_prints_a_warning_annotation_and_exits_zero(capsys):
+    """The job passes with no title check, so the run must carry an annotation."""
+    title = "fix(x): valid title"
+    exit_code = main(["--outcome", "failure", "--error-message", "", "--pr-title", title])
+    lines = capsys.readouterr().out.splitlines()
+    flagged = [line.startswith(WARNING_PREFIX) for line in lines]
+    if exit_code != 0 or flagged != [False, False, False, True]:
+        pytest.fail(f"exit {exit_code}, output lines {lines}")
+    if title in lines[-1]:
+        pytest.fail("a workflow command must not carry the PR title")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "error_message", "expected_exit"),
+    [("success", "", 0), ("skipped", "", 0), ("failure", SEMANTIC_REASON, 1)],
+)
+def test_main_checked_title_prints_no_warning_annotation(
+    capsys, outcome, error_message, expected_exit
+):
+    """A title the action checked, pass or fail, gets no not-checked annotation."""
+    argv = ["--outcome", outcome, "--error-message", error_message, "--pr-title", "x"]
+    exit_code = main(argv)
+    out = capsys.readouterr().out
+    if exit_code != expected_exit or "::warning" in out:
+        pytest.fail(f"exit {exit_code}, expected {expected_exit}, output {out!r}")
+
+
 def test_classification_is_a_dataclass_instance():
     result = classify(outcome="success", error_message="", log="")
     assert isinstance(result, Classification)

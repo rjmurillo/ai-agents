@@ -84,7 +84,6 @@ BODY_MARKER = checks_mod.BODY_MARKER
 # A timeout kills the push's hooks.
 PUSH_TIMEOUT_SECONDS = 540
 PR_RESERVE_SECONDS = 120
-_EXTERNAL_RETURN_CODES = (124, 126, 127)  # timeout, cannot run, not found
 _UNSURE_PUSH_NOTE = "check the remote, then rerun publish"
 _LOCK_BUSY = "another push of this branch holds the shared push lock; rerun publish after it ends"
 _BRANCH_RE = re.compile(
@@ -142,7 +141,7 @@ def _windows_body_file(args: argparse.Namespace, result: common.Result, root: Pa
     argv = [sys.executable, "-I", "-c", _SEED_CHILD, str(helper), str(root), _base_ref(args.base)]
     done = common.run(argv, cwd=root)
     if done.returncode != 0:
-        external = done.returncode in _EXTERNAL_RETURN_CODES or "cannot run git" in done.stderr
+        external = done.returncode in common.NO_RESULT_CODES or "cannot run git" in done.stderr
         code = common.EXIT_EXTERNAL if external else common.EXIT_CONFIG
         result.stop("prepare-failed", code, common.cause_line(done.stderr, "seed failed"))
         return None
@@ -174,7 +173,7 @@ def cmd_prepare(args: argparse.Namespace, result: common.Result, root: Path) -> 
     if done.returncode != 0 or not path_text:
         code = (
             common.EXIT_EXTERNAL
-            if done.returncode in _EXTERNAL_RETURN_CODES
+            if done.returncode in common.NO_RESULT_CODES
             else common.EXIT_CONFIG
         )
         return result.stop("prepare-failed", code, done.stderr.strip()[-200:])
