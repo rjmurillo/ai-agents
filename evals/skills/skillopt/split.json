@@ -32,7 +32,7 @@
   "seed": "skillopt",
   "sel_ratio": "0.8",
   "split_fingerprint": "5b497c19de2296cda2e92e32e0ed8508d40dc5f456546280c2730016489e6c52",
-  "corpus_sha256": "73f6d792b8cc9aa68c3d6e6f2ef26501702ccbfa5a34ef82f7454dd02149347a",
+  "corpus_sha256": "4ec125b4c38c73b30067ad4f849ecebac628b607e1177ae7f49bcc4d10e2169d",
   "sel_budget": 3,
   "tasks": {
     "S1": {
