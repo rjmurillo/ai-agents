@@ -114,7 +114,23 @@ def test_cli_pins_receive_native_renovate_updates(renovate_config: dict[str, Any
     assert set(package_rule["matchUpdateTypes"]) == {"major", "minor", "patch"}
 
 
-def test_the_copilot_manifest_has_no_install_step() -> None:
-    """Guard: the Copilot manifest stays for Renovate, and no workflow step installs it."""
-    assert "@github/copilot" in PACKAGE_DIR
-    assert "@github/copilot" not in _install_steps()
+@pytest.mark.parametrize("package", sorted(PACKAGE_DIR))
+def test_lockfile_resolves_every_optional_platform_package(package: str) -> None:
+    """Negative: `npm ci` exits EUSAGE when a lockfile omits one optional dependency.
+
+    The 2.1.339 bump of the Claude lockfile lost its win32-arm64 entry, and the
+    Claude leg failed at install on every runner, Linux included.
+    """
+    packages = load_package_lock(package)["packages"]
+    optional = packages[f"node_modules/{package}"].get("optionalDependencies") or {}
+
+    missing = [name for name in optional if f"node_modules/{name}" not in packages]
+    if missing:
+        pytest.fail(f"{PACKAGE_DIR[package]}/package-lock.json has no entry for {missing}")
+    for name in optional:
+        entry = packages[f"node_modules/{name}"]
+        if not entry["integrity"].startswith("sha512-"):
+            pytest.fail(f"{name} has no sha512 integrity")
+    marked = [(name, packages[f"node_modules/{name}"]["optional"]) for name in optional]
+    if marked != [(name, True) for name in optional]:
+        pytest.fail(f"{package}: a platform package is not marked optional: {marked}")

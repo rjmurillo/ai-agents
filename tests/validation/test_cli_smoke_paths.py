@@ -20,6 +20,16 @@ def _should_run(changed: list[str]) -> bool:
 def test_union_contains_every_hook_and_plugin_glob() -> None:
     assert set(paths.HOOK_E2E_GLOBS) <= set(paths.SMOKE_PATH_GLOBS)
     assert set(paths.PLUGIN_E2E_GLOBS) <= set(paths.SMOKE_PATH_GLOBS)
+    missing = set(paths.CI_LEG_GLOBS) - set(paths.SMOKE_PATH_GLOBS)
+    if missing:
+        pytest.fail(f"CI leg globs missing from the union: {sorted(missing)}")
+
+
+def test_ci_leg_globs_stay_out_of_the_tuples_lefthook_copies() -> None:
+    lefthook_copied = set(paths.HOOK_E2E_GLOBS) | set(paths.PLUGIN_E2E_GLOBS)
+    shared = set(paths.CI_LEG_GLOBS) & lefthook_copied
+    if shared:
+        pytest.fail(f"CI leg globs also in a lefthook-copied tuple: {sorted(shared)}")
 
 
 def test_union_has_no_duplicates() -> None:
@@ -59,6 +69,23 @@ def test_union_has_no_duplicates() -> None:
         "src/codex/install_agents.py",
         "pyproject.toml",
         "uv.lock",
+        "src/hermes/project-toolkit-delivery/plugin.json",
+        "templates/platforms/hermes.yaml",
+        "build/scripts/hermes_packs.py",
+        "tests/e2e/test_hermes_plugin_smoke.py",
+        "tests/e2e/hermes_runtime.py",
+        "tests/e2e/test_claude_plugin_discovery_smoke.py",
+        "tests/lib/expectations.py",
+        ".grok-plugin/marketplace.json",
+        ".github/cli-smoke/grok/pin.json",
+        "scripts/ci/install_pinned_grok.py",
+        "scripts/ci/pinned_grok_download.py",
+        "scripts/ci/pinned_grok_http.py",
+        "scripts/cli_exec.py",
+        "tests/require_support.py",
+        "tests/step_mutants.py",
+        "tests/conftest.py",
+        "tests/e2e/conftest.py",
     ],
 )
 def test_smoke_paths_trigger_a_run(changed: str) -> None:

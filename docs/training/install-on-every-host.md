@@ -25,6 +25,50 @@ We ran the commands on 2026-11-11 with main at `d34536c95c`. Counts come from th
 
 Devin and Grok Bot have no section. This repository has no Devin tree, and Grok Bot is unsupported ([ADR-115](../../.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md) Decision 8).
 
+## Host tiers
+
+A tier says how much proof CI gives for a host. The `Plugin CLI Smoke` workflow (`.github/workflows/plugin-cli-smoke.yml`) runs the CI jobs in this table on a pull request that can change how a plugin loads. No job signs in, reads a secret, or calls a model.
+
+- **Verified**: a CI job loads the plugin on that host, and `scripts/validation/assert_smoke_ran.py` proves that the job ran its tests and did not skip them.
+- **Reduced surface**: a verified host that ships fewer skills or agents than Claude Code. The table gives the measured number.
+- **Experimental**: the host has an install route and no CI job. Its section says what we ran by hand, and its "Not run" notes say what we did not check.
+
+| Host | Tier | CI job | Skills | Agents | Measured |
+|------|------|--------|--------|--------|----------|
+| Claude Code | Verified | `smoke-claude-plugin`, `smoke-claude-hooks` | 65 | 20 | 2026-12-14, `71bb4772db` |
+| GitHub Copilot CLI | Reduced surface | `smoke-copilot` | 64 of 65, no `merge-resolver` | 20 | 2026-12-14, `71bb4772db` |
+| Codex | Reduced surface | `smoke-codex` | 65 | 15 of 20, from a script | 2026-12-14, `71bb4772db` |
+| Grok Build | Verified | `smoke-grok` | 65, the Claude Code tree | 20, the Claude Code tree | 2026-12-14, `71bb4772db` |
+| Pi | Reduced surface | `smoke-pi` | 65 | None | 2026-12-14, `71bb4772db` |
+| Hermes | Reduced surface | `smoke-hermes` | 57 of 65, in five packs | None | 2026-12-14, `71bb4772db` |
+| VS Code and Visual Studio | Experimental | None | None | 20 | 2026-12-14, `71bb4772db` |
+| Cursor | Experimental | None | 65 | 19 of 20 | 2026-12-14, `71bb4772db` |
+| Muse personal agent | Experimental | None | 65 | None | 2026-12-14, `71bb4772db` |
+| Muse Code | Experimental | None | 65 | 15 of 20 | 2026-12-14, `71bb4772db` |
+
+The Hermes packs leave out these skills: `adr-review`, `cva-analysis`, `memory-search`, `review`, `security-scan`, `ship`, `skill-doctor`, and `stuck-detection`.
+
+Skills and Agents give the number of items in the host tree at the measured commit. A verified tier covers what its job loads, and no more:
+
+| CI job | What the job checks |
+|--------|---------------------|
+| `smoke-claude-plugin` | `claude plugin details` lists every skill and agent in `src/claude`. A copy of the tree with one skill and one agent removed loses them from the list. |
+| `smoke-claude-hooks` | `claude plugin details` lists the hooks in `src/claude/hooks/hooks.json`. |
+| `smoke-copilot` | `copilot --plugin-dir src/copilot-cli skill list --json` exits 0 and lists the seven lifecycle skills (`spec`, `plan`, `build`, `test`, `review`, `ship`, `sync`) from the plugin. It does not check the other skills or the agents. |
+| `smoke-codex` | `codex plugin add` installs the plugin, and `codex debug prompt-input` lists the seven lifecycle skills. After `install_agents.py` runs, it lists every shipped agent. It runs on Ubuntu, macOS, and Windows. |
+| `smoke-grok` | `grok plugin install` and `grok plugin validate` accept the plugin, and an installed skill script finds `lib/`. It does not compare the skill and agent lists with the tree. |
+| `smoke-pi` | Pi loads every skill in the package, and a skill script finds `lib/`. |
+| `smoke-hermes` | The `plugin_guard` scanner at the pinned Hermes commit rates no pack dangerous. Each pack installs, and Hermes lists its skills. |
+
+All jobs but `smoke-codex` run on Ubuntu only. No job runs a model turn, so no tier is proof that a host model selects or runs a skill. `scripts/validation/check_host_tier_matrix.py` fails when this table, the same table in the [README](../../README.md#host-tiers), and the workflow job list disagree.
+
+A green `CLI Smoke Result` check does not prove that a job ran. The `Smoke path filter` job skips every job in the table when a pull request changes no path that can change how a plugin loads. `CLI Smoke Result` then passes, and its log says `No smoke path changed; CLI smoke legs skipped.` So a defect in what a job loads can stay hidden on `main` until a pull request changes one of those paths. To tell the two results apart, read the check of the job on the pull request:
+
+- **The job ran and passed**: its check shows success, and its log has a line that starts with `smoke gate OK:`.
+- **The job did not run**: its check shows skipped.
+
+The table in Goal records the runs by hand on 2026-11-11. Where the two tables differ, this table is the current claim. The host trees hold fewer skills and agents now than on 2026-11-11, so the numbers in Goal are higher. The skill totals in "Install on Hermes" are from an earlier count too, and this table is the current claim for Hermes.
+
 ## Before you start
 
 - `git`, and network access to github.com.
