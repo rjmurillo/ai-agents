@@ -296,9 +296,7 @@ def base_arg_error(base: str | None, *, strict: bool = False) -> str | None:
     Returns:
         The refusal message, or None when ``base`` may go on.
     """
-    if base is None:
-        return None
-    if common.safe_ref(base) or (not strict and pr_query_mod.valid_branch(base)):
+    if base is None or common.safe_ref(base) or (not strict and pr_query_mod.valid_branch(base)):
         return None
     return "--base is not a plain ref"
 
