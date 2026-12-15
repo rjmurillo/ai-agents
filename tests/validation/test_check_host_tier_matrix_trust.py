@@ -169,3 +169,30 @@ def test_if_that_is_an_and_chain_with_the_trusted_term_passes(repo: Path, condit
     """Positive: the real text, wrapped, reordered, or with extra spaces."""
     _set_if(repo, condition)
     expect_exit(repo, EXIT_OK)
+
+
+_MIXED_MESSAGE = "if: has a ${{ }} that is not the whole value"
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        f"{_TRUSTED} && ${{{{ false }}}}",
+        f"${{{{ 'a' }}}} && {_TRUSTED} && ${{{{ 'b' }}}}",
+        f"${{{{ 'a' }}}} && {_TRUSTED}",
+        f"${{{{ {_CHANGES} }}}}${{{{ {_TRUSTED} }}}}",
+        f"{_TRUSTED} && {_CHANGES} }}}}",
+    ],
+)
+def test_if_with_a_wrapper_that_is_not_the_whole_value(
+    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
+) -> None:
+    """Negative: text mixed with ${{ }} reads as a non-empty string, so the leg always runs."""
+    _set_if(repo, condition)
+    expect_in(f"leg 'smoke-pi' {_MIXED_MESSAGE}", failures(repo, capsys))
+
+
+def test_if_with_wrapper_text_inside_a_string_literal_passes(repo: Path) -> None:
+    """Edge: ${{ and }} inside a quoted string are data, not a wrapper."""
+    _set_if(repo, f"needs.changes.outputs.run == '${{{{ }}}}' && {_TRUSTED}")
+    expect_exit(repo, EXIT_OK)

@@ -20,7 +20,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from host_tier_matrix_expressions import OPEN, scan_expressions
+from host_tier_matrix_expressions import CLOSE, OPEN, scan_expressions
 from host_tier_matrix_inputs import WORKFLOW, YamlValue
 from host_tier_matrix_result import (
     RESULT_JOB,
@@ -206,14 +206,33 @@ def _balanced(term: str) -> bool:
     return min(depths, default=0) >= 0 and depths[-1:] in ([], [0])
 
 
+def _mask_literals(text: str) -> str:
+    """Overwrite each single-quoted string literal with ``_``, keeping every index in place.
+
+    Returns:
+        ``text`` with the same length, so an index found in it is valid in ``text``.
+    """
+    return _STRING_LITERAL.sub(lambda match: "_" * len(match.group()), text)
+
+
 def _trust_condition_violations(leg: str, condition: str) -> list[str]:
     """Check that ``condition`` is a top-level AND chain with the trusted term in it.
 
-    With no ``||`` and balanced terms, the leg runs only when the term is true.
+    With no ``||`` and balanced terms, the leg runs only when the term is true. A
+    ``${{`` or ``}}`` left after ``bare_condition`` removed the whole-value wrapper
+    makes the value text mixed with expressions. The GitHub Actions expressions
+    reference says a condition that is not one expression is read as a string, and
+    a string that is not empty is true, so the leg would always run.
 
     Returns:
         One message when the chain can be bypassed or lacks the term; empty otherwise.
     """
+    masked = _mask_literals(condition)
+    if OPEN in masked or CLOSE in masked:
+        return [
+            f"{WORKFLOW}: leg {leg!r} if: has a {OPEN} {CLOSE} that is not the whole value, "
+            "so GitHub reads it as a string that is always true"
+        ]
     terms = [term.strip() for term in condition.split("&&")]
     if "||" in condition or not all(_balanced(term) for term in terms):
         return [
