@@ -27,10 +27,10 @@ if TYPE_CHECKING:
 # environment root is the fallback for a script copied outside its plugin.
 _PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-if _PLUGIN_ROOT and not (_LIB_DIR / "hook_utilities" / "frontmatter_block.py").is_file():
+if _PLUGIN_ROOT and not os.path.isfile(_LIB_DIR / "hook_utilities" / "frontmatter_block.py"):
     _LIB_DIR = Path(_PLUGIN_ROOT) / "lib"
 
-if not _LIB_DIR.is_dir():
+if not os.path.isdir(_LIB_DIR):
     _MISSING_LIB_MESSAGE = (
         "Expected portability helper lib directory not found: "
         f"{_LIB_DIR}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT to the "
@@ -1119,7 +1119,7 @@ def run_lint(
         # CWE-22: Validate path before processing
         if (
             not is_safe_path(filepath)
-            or not Path(filepath).is_file()
+            or not os.path.isfile(filepath)
             or Path(filepath).suffix not in SCANNABLE_EXTENSIONS
         ):
             continue

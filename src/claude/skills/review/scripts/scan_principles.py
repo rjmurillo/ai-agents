@@ -24,9 +24,9 @@ from pathlib import Path
 # fallback for a copy outside its plugin.
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 _PLUGIN_ROOT = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("CLAUDE_PLUGIN_ROOT")
-if _PLUGIN_ROOT and not (_LIB_DIR / "hook_utilities" / "scan_rules.py").is_file():
+if _PLUGIN_ROOT and not os.path.isfile(_LIB_DIR / "hook_utilities" / "scan_rules.py"):
     _LIB_DIR = Path(_PLUGIN_ROOT) / "lib"
-if not _LIB_DIR.is_dir():
+if not os.path.isdir(_LIB_DIR):
     _MISSING_LIB_MESSAGE = (
         f"Plugin lib not found at {_LIB_DIR}. Set COPILOT_PLUGIN_ROOT or CLAUDE_PLUGIN_ROOT."
     )

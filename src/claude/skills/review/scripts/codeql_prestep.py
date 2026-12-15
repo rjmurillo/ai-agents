@@ -44,10 +44,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, cast
-
-if TYPE_CHECKING:
-    import types
+from types import ModuleType, SimpleNamespace
 
 _HERE = Path(__file__).absolute().parent
 if str(_HERE) not in sys.path:
@@ -66,12 +63,7 @@ _UNATTENDED_ENV = ("CI", "GITHUB_ACTIONS")
 
 
 def skipped(reason: str, **extra: JsonValue) -> dict[str, JsonValue]:
-    """Build a SKIPPED outcome. ``reason`` is always a fixed string.
-
-    Returns:
-        The outcome mapping with outcome SKIPPED, the reason, a status line, an empty alerts
-        list, and any extra fields.
-    """
+    """Build a SKIPPED outcome. ``reason`` is always a fixed string."""
     return {
         "outcome": "SKIPPED",
         "reason": reason,
@@ -86,10 +78,6 @@ def is_unattended(flag: bool, environ: dict[str, str] | None = None) -> bool:
 
     ``--unattended`` is the contract. ``CI`` and ``GITHUB_ACTIONS`` also count:
     nobody is at the keyboard there, whatever the caller remembered to pass.
-
-    Returns:
-        True when the flag is set or CI or GITHUB_ACTIONS has a non-empty value, otherwise
-        False.
     """
     env = environ if environ is not None else os.environ
     return flag or any(env.get(name) for name in _UNATTENDED_ENV)
@@ -102,10 +90,6 @@ def read_tier1(
 
     Any failure to run or parse the reader is ``SKIPPED``: the reader's own JSON is
     the only evidence of a read, and none means nothing was read.
-
-    Returns:
-        The reader's Data mapping with an alerts list and source tier1, or a SKIPPED outcome
-        when the reader fails.
     """
     command = [
         sys.executable,
@@ -150,30 +134,20 @@ def _outcome_from_reader(stdout: str) -> dict[str, JsonValue]:
     return outcome
 
 
-def _load_scope_helpers() -> types.ModuleType | None:
-    """Import the github skill's scope helpers, the one reduction both sources use.
-
-    Returns:
-        The imported code_scanning_scope module, or None when the directory or module is
-        missing.
-    """
+def _load_scope_helpers() -> ModuleType | None:
+    """Import the github skill's scope helpers, the one reduction both sources use."""
     if not _READER_DIR.is_dir():
         return None
     if str(_READER_DIR) not in sys.path:
         sys.path.insert(0, str(_READER_DIR))
     try:
-        import code_scanning_scope
+        return __import__("code_scanning_scope")
     except ImportError:
         return None
-    return cast("types.ModuleType", code_scanning_scope)
 
 
 def local_outcome(scan: LocalScanOutcome, files: list[str]) -> dict[str, JsonValue]:
-    """Turn a local scan result into the pre-step outcome.
-
-    Returns:
-        The pre-step outcome mapping: SKIPPED, CLEAN, or the FINDINGS outcome.
-    """
+    """Turn a local scan result into the pre-step outcome."""
     langs = ", ".join(scan.languages)
     if scan.outcome == "SKIPPED":
         return skipped(scan.reason, source="local")
@@ -204,39 +178,19 @@ def _findings_outcome(scan: LocalScanOutcome, files: list[str], langs: str) -> d
     return {"outcome": "FINDINGS", "source": "local", "status_line": line, **scoped}
 
 
-class _DiffFacts(NamedTuple):
-    """Repository facts read once from git for a run."""
-
-    root: Path
-    head: str
-    clean: bool
-    files: list[str]
-    links: dict[str, str | None]
-
-
-def _read_diff(args: argparse.Namespace) -> _DiffFacts:
-    """Read the repository root, HEAD, tree state, changed files, and changed symlinks.
-
-    A ``GitError`` from the guard helpers propagates to the caller.
-
-    Returns:
-        The repository facts for this run.
-    """
+def _read_diff(args: argparse.Namespace) -> SimpleNamespace:
+    """Read root, head, clean, files, and links from git. ``GitError`` propagates."""
     root = guard.repo_toplevel(Path(args.repo_root))
     head = guard.head_sha(root)
     clean = guard.tree_is_clean(root)
     base_ref = guard.resolve_base_ref(root, args.base_branch)
     files = guard.changed_files(root, base_ref)
     links = guard.changed_symlinks(root, base_ref)
-    return _DiffFacts(root, head, clean, files, links)
+    return SimpleNamespace(root=root, head=head, clean=clean, files=files, links=links)
 
 
 def run(args: argparse.Namespace) -> dict[str, JsonValue]:
-    """Run the guard, then the preferred source, and return the outcome.
-
-    Returns:
-        The outcome mapping from the Tier 1 reader, the local scan, or a SKIPPED outcome.
-    """
+    """Run the guard, then the preferred source, and return the outcome."""
     try:
         facts = _read_diff(args)
     except guard.GitError:

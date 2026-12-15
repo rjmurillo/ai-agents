@@ -53,8 +53,6 @@ _CLI_RELATIVE = Path(".codeql") / "cli" / "codeql"
 _CACHE_METADATA = Path(".codeql") / "db" / ".cache-metadata.json"
 _RESULTS_DIR = Path(".codeql") / "results"
 _WRAPPER_ARGS = ("--operation", "quick", "--ci", "--languages")
-
-#: A value parsed from JSON. SARIF results come from ``json.loads``, so each one has this shape.
 JsonValue = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
 
 
@@ -83,20 +81,13 @@ def scan_environment(source: dict[str, str] | None = None) -> dict[str, str]:
     Only ``PATH``, ``HOME``, ``LANG``, and ``TMPDIR`` pass, and only when set. No
     token, no ``CODEQL_*`` override, no ``PYTHONPATH`` reaches the branch-adjacent
     process.
-
-    Returns:
-        Mapping of each allowlisted variable that is set to its value.
     """
     env = source if source is not None else os.environ
     return {name: env[name] for name in ENV_ALLOWLIST if name in env}
 
 
 def precheck(repo_root: Path, wrapper: Path, head: str) -> str | None:
-    """Return the failed guard's name, or None when every pre-run guard holds.
-
-    Returns:
-        The name of the first failed guard, or None when every guard holds.
-    """
+    """Return the failed guard's name, or None when every pre-run guard holds."""
     if platform.system() == "Windows":
         return "platform has no process group kill"
     if not (repo_root / ".codeql").is_dir():
@@ -135,10 +126,6 @@ def run_wrapper(
 
     ``exit_code`` is None on timeout (the group is killed) or when the process
     cannot start. A negative code means a signal ended it.
-
-    Returns:
-        Tuple of exit code and stderr text. The exit code is None on timeout or when the process
-        cannot start.
     """
     command = [sys.executable, str(wrapper), *_WRAPPER_ARGS, *languages]
     try:
@@ -177,12 +164,7 @@ def sarif_path(repo_root: Path, language: str) -> Path:
 
 
 def snapshot_sarif(repo_root: Path, languages: tuple[str, ...]) -> dict[str, FileSignature | None]:
-    """Record each language's SARIF file identity before the run, None when absent.
-
-    Returns:
-        Mapping of each language to its (mtime_ns, size, inode) signature, or None when the file
-        is absent.
-    """
+    """Record each language's SARIF file identity before the run, None when absent."""
     snapshot: dict[str, FileSignature | None] = {}
     for language in languages:
         try:
@@ -208,10 +190,6 @@ def read_fresh_sarif(
     keeps a quick cache-hit run from being judged stale on a coarse-mtime file system.
     The snapshot comparison keeps an old file from passing because of that rounding. One
     missing, unchanged, stale, or unreadable file returns None: fail closed.
-
-    Returns:
-        One results list per language in input order, or None when any file fails the freshness
-        check.
     """
     floor_ns = started_ns - started_ns % MTIME_GRANULARITY_NS
     per_language: list[list[JsonValue]] = []
@@ -246,25 +224,6 @@ def _read_one_sarif(
     return results
 
 
-def _skip_reason(exit_code: int | None, stderr: str) -> str:
-    """Name the reason the wrapper exit code cannot count as a scan.
-
-    Returns:
-        The fixed reason string, or an empty string when the exit code is 0 or 1.
-    """
-    if exit_code is None:
-        reason = "scan timed out or did not start"
-    elif exit_code < 0:
-        reason = "scan ended by a signal"
-    elif exit_code == 0 and SKIP_MARKER in stderr:
-        reason = "wrapper skipped the scan"
-    elif exit_code not in {0, 1}:
-        reason = f"scan exited {exit_code}"
-    else:
-        reason = ""
-    return reason
-
-
 def classify(
     exit_code: int | None,
     stderr: str,
@@ -273,9 +232,7 @@ def classify(
 ) -> LocalScanOutcome:
     """Map the wrapper exit code and SARIF evidence to an outcome.
 
-    Returns:
-        A SKIPPED outcome when the evidence is missing or inconsistent, otherwise CLEAN or
-        FINDINGS.
+    Exit codes 0 and 1 count as a scan only when a fresh SARIF backs them.
     """
     reason = _skip_reason(exit_code, stderr)
     if reason:
@@ -297,11 +254,7 @@ def run_local_scan(
     tree_clean: bool,
     languages: list[str],
 ) -> LocalScanOutcome:
-    """Run every guard, then the wrapper, and classify the outcome.
-
-    Returns:
-        A SKIPPED outcome when a guard fails, otherwise the classified scan outcome.
-    """
+    """Run every guard, then the wrapper, and classify the outcome."""
     if not tree_clean:
         return _skipped("working tree not clean")
     failed = precheck(repo_root, wrapper, head)
@@ -315,3 +268,18 @@ def run_local_scan(
     exit_code, stderr = run_wrapper(repo_root, wrapper, chosen)
     sarif_results = read_fresh_sarif(repo_root, chosen, started_ns, before)
     return classify(exit_code, stderr, chosen, sarif_results)
+
+
+def _skip_reason(exit_code: int | None, stderr: str) -> str:
+    """Name the reason the wrapper exit code cannot count as a scan."""
+    if exit_code is None:
+        reason = "scan timed out or did not start"
+    elif exit_code < 0:
+        reason = "scan ended by a signal"
+    elif exit_code == 0 and SKIP_MARKER in stderr:
+        reason = "wrapper skipped the scan"
+    elif exit_code not in {0, 1}:
+        reason = f"scan exited {exit_code}"
+    else:
+        reason = ""
+    return reason

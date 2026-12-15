@@ -247,7 +247,7 @@ def _repo_relative_path(file_path: str, repo_root: Path | None) -> str:
     normalized = file_path.replace("\\", "/")
     while normalized.startswith("./"):
         normalized = normalized[2:]
-    if repo_root is None or not Path(normalized).is_absolute():
+    if repo_root is None or not os.path.isabs(normalized):
         return normalized
 
     root = os.path.realpath(os.fspath(repo_root))

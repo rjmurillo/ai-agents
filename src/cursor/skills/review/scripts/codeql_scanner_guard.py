@@ -37,11 +37,8 @@ from __future__ import annotations
 import os
 import posixpath
 import subprocess
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
 
 GIT_TIMEOUT_SECONDS = 20
 
