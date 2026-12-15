@@ -88,6 +88,7 @@ REPORT_ONLY_WORKFLOWS: dict[str, str] = {
     "test-codeql-integration.yml": DETERMINISTIC,
     "validate-adr-number-uniqueness.yml": DETERMINISTIC,
     "validate-artifact-retention.yml": DETERMINISTIC,
+    "validate-host-tier-matrix.yml": DETERMINISTIC,
     "validate-planning-artifacts.yml": DETERMINISTIC,
     "validate-plugin-manifests.yml": DETERMINISTIC,
     "validate-rule-activation-coverage.yml": DETERMINISTIC,

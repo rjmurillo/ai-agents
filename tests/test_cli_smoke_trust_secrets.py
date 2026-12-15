@@ -23,7 +23,7 @@ pytest_plugins = ["tests.lib.cli_smoke_fixtures"]
 
 
 def test_no_step_reads_the_copilot_token(workflow_doc: dict[Any, Any]) -> None:
-    """REQ-047 AC3: the Copilot smoke legs were deleted, so nothing reads the token."""
+    """REQ-047 AC3: the Copilot prompt legs were deleted, so nothing reads the token."""
     readers = [
         (job_name, step.get("name"))
         for job_name, job in workflow_doc["jobs"].items()
