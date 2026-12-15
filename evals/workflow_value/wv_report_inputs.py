@@ -5,7 +5,8 @@ block. A report or a replication summary scores the rows with the files given to
 command. If those files differ from the frozen ones, the tables and the gate line change
 while the report still cites the freeze commit. `freeze_problems` finds that; a draft
 protocol has no freeze and gets no problem from it. `model_problems` refuses rows of a
-model the protocol does not register, for a draft too. `input_problems` runs them all.
+model the protocol does not register, for a draft too. `input_problems` runs the checks
+in order and stops at the first that finds a problem.
 """
 
 from __future__ import annotations
