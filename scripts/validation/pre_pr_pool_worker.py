@@ -112,7 +112,9 @@ def _own_children() -> list[int]:
     found: list[int] = []
     with contextlib.suppress(OSError, ValueError):
         for task in Path(f"/proc/{os.getpid()}/task").iterdir():
-            found.extend(int(pid) for pid in (task / "children").read_text().split())
+            found.extend(
+                int(pid) for pid in (task / "children").read_text(encoding="utf-8").split()
+            )
     return found
 
 
