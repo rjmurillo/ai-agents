@@ -7,8 +7,9 @@ REQ-047 (issue #6069). Two consumers read this module so they cannot drift:
   decide whether the lefthook pre-push gates run the local CLI smoke.
 - ``.github/workflows/plugin-cli-smoke.yml`` runs this file as a CLI. It diffs
   ``base...head`` and writes ``run=true`` or ``run=false`` to ``GITHUB_OUTPUT``
-  using ``SMOKE_PATH_GLOBS``, the union of both tuples. A ``workflow_dispatch``
-  event always writes ``run=true``; any other event is a usage error.
+  using ``SMOKE_PATH_GLOBS``, the union of both tuples and ``CI_LEG_GLOBS``. A
+  ``workflow_dispatch`` event always writes ``run=true``; any other event is a
+  usage error.
 
 ``lefthook.yml`` keeps a copy of each tuple as its ``glob:`` filter. A test in
 ``tests/validation/test_cli_smoke_paths.py`` fails when those copies differ, so
@@ -85,8 +86,34 @@ PLUGIN_E2E_GLOBS: tuple[str, ...] = (
     "uv.lock",
 )
 
-# Union in first-seen order: a change to either smoke runs the whole matrix.
-SMOKE_PATH_GLOBS: tuple[str, ...] = tuple(dict.fromkeys((*HOOK_E2E_GLOBS, *PLUGIN_E2E_GLOBS)))
+# Paths that only a CI leg covers: the Hermes packs, the Grok Build installer and marketplace file,
+# the Claude discovery test, scripts/cli_exec.py, and helpers and conftests the leg tests load.
+# lefthook runs no smoke for them, so they stay out of the two tuples lefthook.yml copies.
+CI_LEG_GLOBS: tuple[str, ...] = (
+    "src/hermes/**",
+    "templates/platforms/hermes.yaml",
+    "build/scripts/hermes_packs.py",
+    "build/scripts/hermes_pack_config.py",
+    "build/scripts/hermes_pack_checks.py",
+    "tests/e2e/test_hermes_plugin_smoke.py",
+    "tests/e2e/hermes_runtime.py",
+    "tests/e2e/test_claude_plugin_discovery_smoke.py",
+    "tests/lib/expectations.py",
+    ".grok-plugin/marketplace.json",
+    "scripts/ci/install_pinned_grok.py",
+    "scripts/ci/pinned_grok_download.py",
+    "scripts/ci/pinned_grok_http.py",
+    "scripts/cli_exec.py",
+    "tests/require_support.py",
+    "tests/step_mutants.py",
+    "tests/conftest.py",
+    "tests/e2e/conftest.py",
+)
+
+# Union in first-seen order: a change to any smoke path runs the whole matrix.
+SMOKE_PATH_GLOBS: tuple[str, ...] = tuple(
+    dict.fromkeys((*HOOK_E2E_GLOBS, *PLUGIN_E2E_GLOBS, *CI_LEG_GLOBS))
+)
 
 
 class DiffError(RuntimeError):
