@@ -435,12 +435,13 @@ def _spread_main(args: argparse.Namespace) -> int:
     """Print the spread report.
 
     Returns:
-        0 when the report printed, 2 when the protocol band is missing or not valid.
+        0 when the report printed, 2 when the protocol band, a `--band` pair, or a
+        rows line is not valid.
     """
     try:
         report = _spread_command(args)
     except (KeyError, TypeError, ValueError) as exc:
-        print(f"error: protocol input is not valid: {exc!r}", file=sys.stderr)
+        print(f"error: spread input is not valid: {exc!r}", file=sys.stderr)
         return 2
     print(json.dumps(report, indent=1, sort_keys=True))
     return 0

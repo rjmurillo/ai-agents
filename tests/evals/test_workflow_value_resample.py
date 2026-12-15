@@ -271,4 +271,26 @@ def test_spread_refuses_edges_that_are_no_band(
     proto.write_text(json.dumps({"band": band}), encoding="utf-8")
     argv = ["spread", "--rows", str(rows), "--size", "2", "--protocol", str(proto)]
     verify_equal(pipe.main([*argv, "--band", *edges]), 2)
-    verify("band needs" in capsys.readouterr().err)
+    err = capsys.readouterr().err
+    verify(err.startswith("error: spread input is not valid:") and "band needs" in err, err)
+
+
+def test_spread_reads_its_bands_with_the_registered_floor_and_count_level(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[list[ws.Band]] = []
+
+    def record(*given: list[ws.Band]) -> dict[str, str]:
+        seen.append(given[-1])
+        return {}
+
+    monkeypatch.setattr(pipe, "spread_report", record)
+    rows = tmp_path / "rows.jsonl"
+    rows.write_text("", encoding="utf-8")
+    proto = tmp_path / "protocol.json"
+    band = {"lo": 0.6, "hi": 1.667, "min_accepted": 7, "count_alpha": 0.01}
+    proto.write_text(json.dumps({"band": band}), encoding="utf-8")
+    argv = ["spread", "--rows", str(rows), "--size", "2", "--protocol", str(proto)]
+    verify_equal(pipe.main([*argv, "--band", "0.5", "2.0"]), 0)
+    verify_equal(seen, [[ws.Band(0.5, 2.0, 7, 0.01)]])
+    verify_equal(capsys.readouterr().out.strip(), "{}")
