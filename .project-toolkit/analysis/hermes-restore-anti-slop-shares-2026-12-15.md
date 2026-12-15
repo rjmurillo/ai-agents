@@ -145,11 +145,11 @@ Totals on 2026-12-15 at `3fc0a402db`: 117 rules, growth 1058, cut needed 241.
 
 `py:ruff:PLR6201` has growth 24 and 23 findings in the three source directories. The scanner reports one more finding when it reads the whole tree in batches. The gate count decides.
 
-## After the cleanup (2026-12-15, `593e66c50d` against `2638cc2d8e`)
+## After the cleanup (2026-12-15, `f3e053bc13` against `2638cc2d8e`)
 
-The source cleanup changed 28 of the 33 scripts and kept behavior. On 2026-12-15 at `593e66c50d` the gate reports 20 rules above the base, with a total growth of 92 findings (before the cleanup: 117 rules and 1058 findings, at `3fc0a402db` on 2026-12-15). The gate, its rule list, and its scope did not change.
+The source cleanup changed 28 of the 33 scripts and kept behavior. On 2026-12-15 at `f3e053bc13` the gate reports 20 rules above the base, with a total growth of 92 findings (before the cleanup: 117 rules and 1058 findings, at `3fc0a402db` on 2026-12-15). The gate, its rule list, and its scope did not change.
 
-Each rule below had two attempts. The second attempt stopped when the fix changed behavior, or when the fix raised the count of another rule. The count columns are whole-tree counts from the gate. "Cut needed" is the number of findings that one copy of the source must lose.
+The cleanup ran in passes: a first pass on each skill, a second set of fixes for the rules still above the base, a third pass that reverted each form that was not equal to the old code, and the fixes from the code review. Each row gives the reason the rule still stands, and three kinds of reason occur. First, the fix changes behavior: the five `PTH` rows, `type-equality`, `empty-exception-subclass`, and `dataclass-count-explosion`. Second, the fix that was tried raised the count of another rule: each row that names a second rule. Third, the fix needs something outside the allowed method: a higher Python floor (`UP017`, `PLR6301`), a new pack file (`INP001`), or a change to what the gate selects (`RUF100`). The `S404` row is a judgment from reading the call sites, not a measured attempt. The count columns are whole-tree counts from the gate. "Cut needed" is the number of findings that one copy of the source must lose.
 
 | Rule | Base | Head | Growth | Cut needed | Why the rule stopped |
 |---|---:|---:|---:|---:|---|
@@ -169,9 +169,21 @@ Each rule below had two attempts. The second attempt stopped when the fix change
 | `py:scb:defensive-function-isinstance-heavy` | 438 | 440 | 2 | 1 | A split of `ado_pr` raised `py:scb:object-type-annotation` from 9 to 10. |
 | `py:scb:isinstance-bool-exclusion` | 876 | 878 | 2 | 1 | The exact identity form (`is True or is False`) raised `py:scb:is-true-false-strict` from 5 to 7. |
 | `py:scb:verbose-none-default` | 433 | 435 | 2 | 1 | The conditional expression in `_ship_signals.py` raised `py:scb:ternary-none-comparison` from 0 to 1. The other finding is in the mirror `validate_review_marker.py`. |
-| `py:ruff:PLR6301` | 24179 | 24180 | 1 | 1 | `ResultParser.error` overrides `argparse.ArgumentParser.error` and needs no `self`. `typing.override` needs Python 3.12; ruff checks these scripts against a Python 3.10 floor. |
+| `py:ruff:PLR6301` | 24179 | 24180 | 1 | 1 | `ResultParser.error` overrides `argparse.ArgumentParser.error` and needs no `self`. `typing.override` needs Python 3.12, and the scripts support Python 3.10 (`_SUPPORT_FLOOR` in `scripts/validation/validate_python_syntax.py`). This needs the same owner decision as `UP017`. |
 | `py:ruff:PTH120` | 1238 | 1239 | 1 | 1 | The truth value of `os.path.dirname(argv[0])` in `_ship_windows.py` decides if a Windows program name has a directory part (a CWE-427 guard). The `PureWindowsPath` form gives another result for `.`. |
 | `py:ruff:UP017` | 414 | 415 | 1 | 1 | `datetime.now(timezone.utc)` in `_ship_common.py`. `datetime.UTC` needs Python 3.11, which removes Python 3.10 for the ship scripts. This needs an owner decision on the Python floor. |
 | `py:scb:type-equality` | 170 | 171 | 1 | 1 | `type(pid) is int and pid > 1` in `_ship_signals.py` refuses a `bool` and an `int` subclass before a kill. `isinstance` changes that result. |
 
-Totals on 2026-12-15 at `593e66c50d`: 20 rules, growth 92, cut needed 26.
+Totals on 2026-12-15 at `f3e053bc13`: 20 rules, growth 92, cut needed 26.
+
+## Open for the owner
+
+The gate is red on the 20 rules above (2026-12-15, `f3e053bc13`). An agent may not change the gate, its rule list, its scope, or its baseline, and the gate has no waiver. The options found are listed here. None is chosen here.
+
+1. Python floor. `UP017` and `PLR6301` clear when the ship scripts need Python 3.12. `_SUPPORT_FLOOR` in `scripts/validation/validate_python_syntax.py` is `(3, 10)` on 2026-12-15.
+2. Pack file slots. `INP001` clears with an `__init__.py` in the script directory of `review` and of `security-scan`. Each is a new pack file, and the delivery pack holds 399 of `packMaxFiles` 399 files on 2026-12-15 (`f3e053bc13`).
+3. A wider cleanup. The gate counts the whole tree, so a cut of the same rule in a Python file outside the three skills also lowers the count. The brief for this change did not allow that method.
+4. A gate decision. Any waiver or scope change for the generated copies is a change to the gate, which only the owner can decide.
+5. No restore. With the three skills left out of the Hermes pack the growth is 0, and the Hermes part of issue #7591 stays open.
+
+Why one pull request holds the cleanup and the restore: the gate compares each count with the merge base. A cleanup that merges first lowers the base counts of the five existing copies. The restore then adds a sixth copy, and nothing offsets it.
