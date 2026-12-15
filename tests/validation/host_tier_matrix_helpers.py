@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
 import pytest
 import yaml
 
-_T = TypeVar("_T")
+from tests.lib.expectations import expect_equal
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -141,11 +141,6 @@ def make_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     write(tmp_path, README, "# Readme\n\n" + TABLE)
     write(tmp_path, GUIDE, "# Guide\n\n" + TABLE)
     return tmp_path
-
-
-def expect_equal(actual: _T, expected: _T) -> None:
-    if actual != expected:
-        pytest.fail(f"expected {expected!r}, got {actual!r}")
 
 
 def expect_true(message: str, *, condition: bool) -> None:
