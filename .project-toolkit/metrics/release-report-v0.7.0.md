@@ -201,7 +201,7 @@ each Claude Code request.
 | Configuration | Prompt tokens per request | Added by the plugin |
 |---|---|---|
 | No plugin | 16,979 | 0 |
-| Default install, full plugin, 65 skills and 20 agents listed | 23,368 | +6,389 |
+| Default install, full plugin, 65 skills and 20 agents listed at `9855c58d7d` (2026-12-15) | 23,368 | +6,389 |
 | Opt-in lean profile, for comparison | 19,416 | +2,437 |
 
 - Commit and date: plugin tree `src/claude` at `9855c58d7d` (2026-12-15), read from `git archive`. Runs of 2026-12-15.
@@ -215,6 +215,7 @@ each Claude Code request.
 - The same method on 2026-12-15 at `e5aa2497f9` (2026-12-14) gave +6,388 for the full plugin, and
   W2 run 1 at `ab3489087f` (to be replicated) reports +6,398.
 - Not measured: Copilot CLI and Codex. No Copilot session ran, by owner ruling.
+- Open after this measure: the ADR-064 amendment of 2026-12-15 keeps this overhead for v0.7.0. It sets no rule for the case where W2 run 2 also reads a tie, and its condition to reopen the hybrid has no owner, threshold, or date.
 - Rows and method detail: `evals/reports/packaging-options-2026-12-15/report.md`.
 
 ## Not done, not run
