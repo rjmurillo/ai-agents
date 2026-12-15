@@ -10,6 +10,7 @@ at call time. It is stdlib only, so ``python -I`` can start the installer.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import secrets
@@ -53,6 +54,13 @@ def _close_temp(handle: BinaryIO, temp_path: Path) -> None:
         handle.close()
     except OSError as exc:
         _fail(net.EXIT_CONFIG, f"cannot write {temp_path}: {exc}")
+
+
+def _abandon_temp(handle: BinaryIO) -> None:
+    # The error already in flight is the one the caller must see, so a close error here is
+    # dropped. CPython keeps buffered data after a failed flush, so this close can fail again.
+    with contextlib.suppress(OSError):
+        handle.close()
 
 
 def _write_chunk(handle: BinaryIO, chunk: bytes, temp_path: Path) -> None:
@@ -107,9 +115,13 @@ def _attempt(url: str, temp_path: Path, deadline: float) -> tuple[str, int]:
     # Each attempt truncates the temp file and starts a fresh hash.
     with net.open_url(url, net.SOCKET_TIMEOUT_SECONDS, deadline) as response:
         net.split_https(response.geturl())
-        with _open_temp(temp_path) as handle:
+        handle = _open_temp(temp_path)
+        try:
             result = _stream_to_file(response, handle, temp_path, deadline)
             _close_temp(handle, temp_path)
+        except BaseException:
+            _abandon_temp(handle)
+            raise
     return result
 
 
