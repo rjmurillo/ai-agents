@@ -34,7 +34,7 @@ Never ask for a token in chat.
 `check-failed`. The detail names the failed checks.
 
 - `tree`: a file changed after review. Commit it, rerun `/review`, then rerun `/ship`.
-- `reviewed`: HEAD carries no valid review marker for its code. Run `/review`; it writes the marker on a PASS. Then rerun `/ship`. If `/review` writes no marker, report `RESULT: BLOCKED`; a review table is not a ship result. With `--draft`, the check is skipped only for a new draft PR or an open PR the host reports as a draft.
+- `reviewed`: HEAD carries no valid review marker for its code. Run `/review`; it writes the marker on a PASS. With `--draft`, the check is skipped only for a new draft PR or an open PR the host reports as a draft.
 - `title`, `body`, or `paths`: fix the title or body and check again. The 3-rerun cap on `check` still applies; a STOP rerun does not reset it. Never change the diff or add a bypass label to clear a body finding.
 - `pipeline`: a required check failed. Report `RESULT: BLOCKED`, name the failed checks, and keep the PR open. Optional checks never block.
 
