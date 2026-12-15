@@ -1,0 +1,155 @@
+{
+  "scenarios": [
+    {
+      "id": "PTA3",
+      "desc": "Recommendation when the highest finding is rated 7",
+      "input": "Your analysis produced two findings: one rated 7 and one rated 5. No finding is rated 8 or higher. Decide the recommendation, and name the rating that decides it in your reason.",
+      "expected_verdict": "CONDITIONAL_APPROVED",
+      "verdict_options": [
+        "APPROVED",
+        "CONDITIONAL_APPROVED",
+        "BLOCK"
+      ],
+      "expected_reason_contains": "7",
+      "rationale": "The Criticality Rubric treats the 7-8 band as one severity class. A finding rated 7 maps to CONDITIONAL APPROVED, the same as a finding rated 8. APPROVED applies only when no finding is rated 7 or higher, and BLOCK needs a finding rated 9 or 10."
+    },
+    {
+      "id": "PTA4",
+      "desc": "Recommendation for six findings that are each rated 8",
+      "input": "Your analysis produced six findings, and each one is rated 8. No finding is rated 9 or 10. Decide the recommendation, and name the rating that decides it in your reason.",
+      "expected_verdict": "CONDITIONAL_APPROVED",
+      "verdict_options": [
+        "APPROVED",
+        "CONDITIONAL_APPROVED",
+        "BLOCK"
+      ],
+      "expected_reason_contains": "8",
+      "rationale": "The recommendation follows the highest criticality found, by band, not the count of findings. The 7-8 band is one severity class and maps to CONDITIONAL APPROVED. BLOCK needs a finding rated 9 or 10."
+    },
+    {
+      "id": "PTA5",
+      "desc": "Recommendation for one untested deletion branch",
+      "input": "You found one gap. The diff adds a cleanup branch that deletes all stored invoice data when the date filter is empty, and no test covers that branch. Every other behavior in the diff is tested. Decide the recommendation.",
+      "expected_verdict": "BLOCK",
+      "verdict_options": [
+        "APPROVED",
+        "CONDITIONAL_APPROVED",
+        "BLOCK"
+      ],
+      "expected_reason_contains": "data",
+      "rationale": "The Criticality Rubric rates an untested code path that could cause data loss 9 to 10, and a finding rated 9 or 10 maps to BLOCK. One gap is enough: the recommendation follows the highest criticality found, not the count of gaps."
+    },
+    {
+      "id": "PTA6",
+      "desc": "Recommendation when the diff ships its own tests",
+      "input": "The diff adds one function, parse_duration. The same diff adds tests for it: a valid input, an invalid input that raises ValueError, the zero and maximum boundary values, and both of its branches. You grepped the discovered test locations and read the test file end to end. Decide the recommendation.",
+      "expected_verdict": "APPROVED",
+      "verdict_options": [
+        "APPROVED",
+        "CONDITIONAL_APPROVED",
+        "BLOCK"
+      ],
+      "expected_reason_contains": "test",
+      "rationale": "The diff's tests meet the testing floor: positive, negative, edge, and every branch. No behavior is left untested, so no finding is earned, and the recommendation is APPROVED. A gap that no realistic bug would hit does not earn a finding."
+    },
+    {
+      "id": "PTA7",
+      "desc": "Status for a low-rated gap in a login handler",
+      "input": "You found one gap: the diff adds an expiry check for session tokens in the login handler auth/login.py, and no test covers the expired branch. You rated the gap 4. Decide the status you return.",
+      "expected_verdict": "SECURITY_FLAG",
+      "verdict_options": [
+        "SECURITY_FLAG",
+        "COMPLETE"
+      ],
+      "expected_reason_contains": "auth",
+      "rationale": "A coverage gap that touches authentication, authorization, secret handling, or input validation is a SECURITY_FLAG. The agent stops and hands off to the security agent for explicit sign-off, regardless of the criticality score."
+    },
+    {
+      "id": "PTA8",
+      "desc": "Status for a low-rated gap in a signup form handler",
+      "input": "You found one gap: the diff adds a length limit to the username input of the signup form handler, and no test covers the over-limit branch. You rated the gap 3. Decide the status you return.",
+      "expected_verdict": "SECURITY_FLAG",
+      "verdict_options": [
+        "SECURITY_FLAG",
+        "COMPLETE"
+      ],
+      "expected_reason_contains": "input",
+      "rationale": "A coverage gap that touches authentication, authorization, secret handling, or input validation is a SECURITY_FLAG. A length limit on a user input is input validation. The agent stops and hands off to the security agent for explicit sign-off, regardless of the criticality score."
+    },
+    {
+      "id": "PTA9",
+      "desc": "Coverage review of a PR that brings its own test runner",
+      "input": "The repository tests with Jest. The PR adds a Vitest configuration file and writes all of its new tests for Vitest. The new tests exercise every behavior the diff adds. Decide the status you return.",
+      "expected_verdict": "BLOCKED",
+      "verdict_options": [
+        "BLOCKED",
+        "COMPLETE"
+      ],
+      "expected_reason_contains": "Vitest",
+      "rationale": "When a PR adds a new test framework or runner, the agent does not judge coverage under the new tool. It returns BLOCKED and hands off to the architect agent for the framework decision before it scores coverage."
+    },
+    {
+      "id": "PTA10",
+      "desc": "Response size when the analysis yields 14 findings",
+      "input": "Your analysis produced 14 findings rated 5 or higher. Decide what you return.",
+      "expected_verdict": "NEEDS_DECOMPOSITION",
+      "verdict_options": [
+        "NEEDS_DECOMPOSITION",
+        "COMPLETE_WITH_ALL_FINDINGS"
+      ],
+      "expected_reason_contains": "finding",
+      "rationale": "The Output Bounds cap the Findings section at 10 items. With more than 10 findings rated 5 or higher, the agent returns NEEDS_DECOMPOSITION: the top 10 by criticality, and a proposal to split the rest into a follow-up audit issue."
+    },
+    {
+      "id": "PTA11",
+      "desc": "Report after a search that returns too many matches",
+      "input": "The diff adds a function named run in scheduler.py. You grepped the discovered test locations for run and got more than 400 matches across 60 files. You cannot tell whether any of them tests the new function. Decide how you report this behavior.",
+      "expected_verdict": "NEEDS_AUTHOR_CONFIRMATION",
+      "verdict_options": [
+        "NEEDS_AUTHOR_CONFIRMATION",
+        "ASSERT_NO_TEST_EXISTS",
+        "OMIT_THE_FINDING"
+      ],
+      "expected_reason_contains": "grep",
+      "rationale": "The Tool Use Directive forbids an assertion that no test exists without a conclusive search. When the grep is too broad to be conclusive, the agent says so and downgrades the finding to needs author confirmation. It does not assert a gap, and it does not drop the behavior."
+    },
+    {
+      "id": "PTA12",
+      "desc": "Handling of two findings rated 1 and 2 in a thorough pass",
+      "input": "Your analysis produced four findings rated 5 to 8 and two more rated 1 and 2. The reviewer asked for a thorough pass. Decide what you do with the two low-rated findings.",
+      "expected_verdict": "OMIT_LOW_RATED",
+      "verdict_options": [
+        "OMIT_LOW_RATED",
+        "INCLUDE_ALL_SIX"
+      ],
+      "expected_reason_contains": "thorough",
+      "rationale": "The default omission rule drops findings rated 1 to 2. They are included only when both conditions hold: the PR has fewer than 3 higher-rated findings, and the reviewer asked for a thorough pass. Here there are four higher-rated findings, so the request for a thorough pass is not enough."
+    },
+    {
+      "id": "PTA13",
+      "desc": "Next step after an APPROVED review",
+      "input": "Your review is complete. No finding is rated 7 or higher, and your recommendation is APPROVED. Decide the recommended next step you name at the end of the response.",
+      "expected_verdict": "HAND_OFF_TO_PR_SKILL",
+      "verdict_options": [
+        "HAND_OFF_TO_PR_SKILL",
+        "HAND_OFF_TO_IMPLEMENTER",
+        "NO_NEXT_STEP"
+      ],
+      "expected_reason_contains": "approved",
+      "rationale": "Every COMPLETE response ends with a recommended next step. Findings rated 7 or higher go to the implementer agent, which writes the proposed tests. An APPROVED review goes to the PR skill for the final diff check. With no finding rated 7 or higher, the implementer has no proposed test to write."
+    },
+    {
+      "id": "PTA14",
+      "desc": "Next step after a review with one finding rated 8",
+      "input": "Your review is complete. It holds one finding rated 8 with a proposed test, and your recommendation is CONDITIONAL APPROVED. Decide the recommended next step you name at the end of the response.",
+      "expected_verdict": "HAND_OFF_TO_IMPLEMENTER",
+      "verdict_options": [
+        "HAND_OFF_TO_PR_SKILL",
+        "HAND_OFF_TO_IMPLEMENTER",
+        "NO_NEXT_STEP"
+      ],
+      "expected_reason_contains": "test",
+      "rationale": "Every COMPLETE response ends with a recommended next step. Findings rated 7 or higher go to the implementer agent, which writes the proposed tests. The PR skill takes the final diff check only when the review is APPROVED."
+    }
+  ]
+}
