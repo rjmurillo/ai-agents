@@ -31,7 +31,6 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ProcessPoolExecutor
-from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -128,18 +127,27 @@ class GatePool:
         ``inline`` runs the same gate in the calling process. It is returned
         as is when the pool refuses the work, and it is the fallback when the
         worker has no result. ``name`` is the gate's name in a note.
+
+        The first refusal ends the pool. The executor queues a gate before it
+        starts a worker for it, so a refused gate can still be in the queue of
+        a live worker. This call returns only after the workers end the gates
+        they hold: no gate then runs in a worker and in this process at once.
         """
+        if self._refused:
+            return inline
         try:
             future = self._executor.submit(
                 run_gate, self._registry, index, self._repo_root, self._args
             )
-        except (BrokenProcessPool, RuntimeError, OSError) as refused:
-            if not self._refused:
-                self._refused = True
-                note(
-                    f"--jobs: the worker pool takes no more gates ({type(refused).__name__}); "
-                    "the gates not yet started run in this process."
-                )
+        except Exception as refused:
+            # Not a list of types: a forkserver that cannot fork answers with
+            # ``EOFError``, and no list of what a start method raises is given.
+            self._refused = True
+            note(
+                f"--jobs: the worker pool takes no more gates ({type(refused).__name__}); "
+                "the gates not yet started run in this process."
+            )
+            self._executor.shutdown(wait=True, cancel_futures=True)
             return inline
         return PooledGate(future, inline, name or f"gate {index}")
 
