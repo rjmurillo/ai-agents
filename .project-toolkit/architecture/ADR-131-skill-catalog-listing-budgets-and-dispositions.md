@@ -1,7 +1,7 @@
 ---
 id: ADR-131
 status: accepted
-date: 2026-12-14
+date: 2026-12-15
 decision-makers: [rjmurillo]
 supersedes: []
 superseded-by: null
@@ -13,7 +13,7 @@ review-by: 2027-03-01
 
 ## Status
 
-Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01 (an owner decision relayed in a work session not readable from the repository), after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5. The next review is due by 2027-03-01 (`review-by`). In Amendment 2026-12-04, Azure DevOps, the owner reversed the retire of `windows-image-updater` and `pipeline-validator` after its RoutingEval failed. Both skills are keep. Decisions 4 to 7 and the sections after them state the current record; the Amendment 2026-12-04, Azure DevOps section states the change and its evidence. Amendment 2026-12-05 changed Decision 2 item 2. Amendment 2026-12-08, Copilot listing folds, adds eight fold rows to the Decision 5 CutList, registers the 1-in-12 margin for them and the `pr` family row, and makes the Copilot CLI 15,000-char listing the design point for `src/copilot-cli/skills`. Amendment 2026-12-14, Copilot budget gate, makes that INFERRED budget a gate for `src/copilot-cli/skills`. No owner acceptance of Amendment 2026-12-14 is on record: its direction came from an orchestrator brief, and its review is the `adr-review` debate of 2026-12-14 (six seats) and a later reduced-panel review (architect and critic) of edits to its items 2, 5, and 10.
+Accepted. The owner (rjmurillo) accepted this record and approved the Decision 5 CutList on 2026-12-01 (an owner decision relayed in a work session not readable from the repository), after `adr-review` consensus (architect and critic, 2 rounds). Decision 2 and Decision 4 text changed after those rounds, before the merge as `a7964b6809` (2026-12-03); no agent review round covers that later text. Owner acceptance of this record is the durable approval record for the CutList in Decision 5. The next review is due by 2027-03-01 (`review-by`). In Amendment 2026-12-04, Azure DevOps, the owner reversed the retire of `windows-image-updater` and `pipeline-validator` after its RoutingEval failed. Both skills are keep. Decisions 4 to 7 and the sections after them state the current record; the Amendment 2026-12-04, Azure DevOps section states the change and its evidence. Amendment 2026-12-05 changed Decision 2 item 2. Amendment 2026-12-08, Copilot listing folds, adds eight fold rows to the Decision 5 CutList, registers the 1-in-12 margin for them and the `pr` family row, and makes the Copilot CLI 15,000-char listing the design point for `src/copilot-cli/skills`. Amendment 2026-12-14, Copilot budget gate, makes that INFERRED budget a gate for `src/copilot-cli/skills`. No owner acceptance of Amendment 2026-12-14 is on record: its direction came from an orchestrator brief, and its review is the `adr-review` debate of 2026-12-14 (six seats) and a later reduced-panel review (architect and critic) of edits to its items 2, 5, and 10. The orchestrator of the work states that the goal brief of the plan chair authorizes an amendment in place, in these words: "Amend ADR-131 in place with a dated amendment if a ruling changes". That brief is not readable from the repository. By that statement, the brief authorizes an amendment; it is not an acceptance of this amendment text.
 
 ## Context
 
@@ -352,7 +352,7 @@ Problem. The listing ceiling of `src/copilot-cli/skills` was a ratchet that foll
 
 - `.project-toolkit/specs/SPEC-skill-catalog-listing-caps.md` (source of requirements and terms).
 - `.project-toolkit/analysis/copilot-cli-skill-char-budget-2026-11-28.md` (PR #7871 evidence note).
-- `scripts/skill_description_budget.py`, `scripts/skill_description_budget.json`, `scripts/skill_description_budget_host.py`, `scripts/skill_description_budget_config.py`.
+- `scripts/skill_description_budget.py`, `scripts/skill_description_budget.json`, `scripts/skill_description_budget_host.py`, `scripts/skill_description_budget_host_config.py`, `scripts/skill_description_budget_config.py`.
 - `scripts/validation/check_capability_graph.py`, `scripts/validation/check_skill_rewrite_evidence.py`.
 - `.github/workflows/skill-passive-compliance.yml`.
 - `.project-toolkit/specs/design/DESIGN-007-skill-catalog-prune-m1.md`.
