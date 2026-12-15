@@ -901,7 +901,7 @@ def run_all_validations(
     """
     fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
     for gate in _SEQUENCE:
-        if skip_reason(gate, args, fast_stage_ran) == REASON_ALREADY_RUN:
+        if (reason := skip_reason(gate, args, fast_stage_ran)) == REASON_ALREADY_RUN:
             detail = (
                 f"covered by the unconditional pre-push job {gate.already_run_by}, "
                 "which blocks the push when it fails"
@@ -912,7 +912,7 @@ def run_all_validations(
             state.record(gate.name, outcome)
             continue
 
-        if skip_reason(gate, args, fast_stage_ran) == REASON_CI_OWNED:
+        if reason == REASON_CI_OWNED:
             detail = (
                 f"owned by CI job {gate.ci_owned_by}; "
                 "not re-run in the pre-push hook (owner ruling 2026-11-27)"
@@ -929,16 +929,17 @@ def run_all_validations(
             gate.name,
             state,
             lambda g=gate: g.run(repo_root, args),
-            skip=bool(skip_reason(gate, args, fast_stage_ran)),
+            skip=bool(reason),
         )
 
 
 def skip_reason(gate: _Gate, args: argparse.Namespace, fast_stage_ran: bool | None = None) -> str:
     """Why the loop above does not run ``gate``; empty when it runs it.
 
-    The loop reads this for every row. ``pre_pr_jobs`` reads it too, to start
-    in worker processes only the rows the loop will run, so a new skip rule
-    goes here and both follow it. ``fast_stage_ran`` comes from the
+    The loop reads this once for every row. ``pre_pr_jobs`` reads it too, to
+    start in worker processes only the rows the loop will run. A new reason
+    goes here, and the loop needs a branch for it: without one the loop records
+    the row as a ``--quick`` skip. ``fast_stage_ran`` comes from the
     environment when the caller does not pass it.
     """
     if fast_stage_ran is None:
