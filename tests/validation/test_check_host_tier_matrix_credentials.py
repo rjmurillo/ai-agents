@@ -193,7 +193,6 @@ def test_class_9_github_token_expression_forms(
     "expression",
     [
         "${{ github.sha }}",
-        "${{ github['sha'] }}",
         "${{ toJSON(matrix) }}",
         "${{ github.event_name }}",
     ],
@@ -203,6 +202,80 @@ def test_class_9_other_github_context_reads_are_allowed(repo: Path, expression: 
 
     def change(jobs: dict[str, YamlValue]) -> None:
         jobs["smoke-codex"] = leg({"env": {"VALUE": expression}})
+
+    mutate(repo, change)
+    expect_exit(repo, EXIT_OK)
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "${{ toJSON(github.*) }}",
+        "${{ github.* }}",
+        "${{ github['sha'] }}",
+        "${{ github[format('{0}', 'token')] }}",
+        "${{ toJSON(GitHub) }}",
+        "${{ github . Token }}",
+        "${{ github.token }}",
+        "${{ format('{0}', github) }}",
+    ],
+)
+def test_class_9_github_context_must_be_a_named_property_read(
+    repo: Path, capsys: pytest.CaptureFixture[str], expression: str
+) -> None:
+    """Negative: any use of github that is not a property read by name, or reads token."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"env": {"VALUE": expression}})
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-codex' uses github.token in an expression", failures(repo, capsys))
+
+
+@pytest.mark.parametrize("target", ["step", "job"])
+def test_class_9_github_token_in_a_bare_if_is_a_violation(
+    repo: Path, capsys: pytest.CaptureFixture[str], target: str
+) -> None:
+    """Negative: GitHub reads an if: without the ${{ }} wrapper, so the gate does too."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        if target == "job":
+            job_of(jobs, "smoke-codex")["if"] = "github.token != ''"
+        else:
+            jobs["smoke-codex"] = leg({"if": "github.token != ''", "run": "echo hi"})
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-codex' uses github.token in an expression", failures(repo, capsys))
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "${{ github.sha }}",
+        "${{ github.event.pull_request.base.sha }}",
+        "${{ github.event.pull_request.head.repo.full_name }}",
+        "${{ github.actor == 'github-actions[bot]' }}",
+        "${{ contains(github.ref, 'token') }}",
+        "${{ github.actor == 'it''s github.token' }}",
+        "${{ needs.github.outputs.value }}",
+        "${{ github.tokens }}",
+    ],
+)
+def test_class_9_named_github_property_reads_are_allowed(repo: Path, expression: str) -> None:
+    """Positive: a named property read, and the word github inside a literal, is allowed."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"env": {"VALUE": expression}})
+
+    mutate(repo, change)
+    expect_exit(repo, EXIT_OK)
+
+
+def test_class_9_github_property_read_in_a_bare_if_is_allowed(repo: Path) -> None:
+    """Positive: a bare if: that reads a named github property passes."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"if": "github.event_name == 'pull_request'", "run": "echo hi"})
 
     mutate(repo, change)
     expect_exit(repo, EXIT_OK)

@@ -98,3 +98,74 @@ def test_reporter_command_after_a_comment_line(repo: Path) -> None:
 
     mutate(repo, change)
     expect_exit(repo, EXIT_OK)
+
+
+_CHANGES = "needs.changes.outputs.run == 'true'"
+_TRUSTED = "needs.authorize.outputs.trusted == 'true'"
+_CHAIN_MESSAGE = (
+    "if: must be an && chain with no ||, so the authorize trusted check cannot be bypassed"
+)
+
+
+def _wrap(text: str) -> str:
+    return "${{ " + text + " }}"
+
+
+def _set_if(repo: Path, condition: str) -> None:
+    def change(jobs: dict[str, YamlValue]) -> None:
+        job_of(jobs, "smoke-pi")["if"] = condition
+
+    mutate(repo, change)
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        f"always() && ({_TRUSTED} || true)",
+        f"{_TRUSTED} || true",
+        f"({_CHANGES} && {_TRUSTED} && true) == false",
+        _wrap(f"{_TRUSTED} || {_CHANGES}"),
+    ],
+)
+def test_if_that_can_bypass_the_trusted_term(
+    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
+) -> None:
+    """Negative: an if: that is not a top-level AND chain can run without the trusted term."""
+    _set_if(repo, condition)
+    expect_in(f"leg 'smoke-pi' {_CHAIN_MESSAGE}", failures(repo, capsys))
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        f"!({_TRUSTED})",
+        f"{_CHANGES} && !({_TRUSTED}) && true",
+        "needs.authorize.outputs.trusted == 'true ' && true",
+        "needs.authorize.outputs.trusted != 'true'",
+        f"{_CHANGES} && needs.authorize.outputs.trusted == 'false'",
+        f"{_CHANGES} && needs.authorize.outputs.trusted",
+    ],
+)
+def test_if_with_the_wrong_trusted_term(
+    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
+) -> None:
+    """Negative: a term that is not exactly the trusted comparison does not count."""
+    _set_if(repo, condition)
+    expect_in("leg 'smoke-pi' if: lacks the authorize trusted check", failures(repo, capsys))
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        f"{_CHANGES} && {_TRUSTED}",
+        _wrap(f"{_CHANGES} && {_TRUSTED}"),
+        f"{_TRUSTED} && {_CHANGES}",
+        _TRUSTED,
+        "needs.changes.outputs.run == 'true'   &&   needs.authorize.outputs.trusted  ==  'true'",
+        f"always() && ({_CHANGES}) && {_TRUSTED}",
+    ],
+)
+def test_if_that_is_an_and_chain_with_the_trusted_term_passes(repo: Path, condition: str) -> None:
+    """Positive: the real text, wrapped, reordered, or with extra spaces."""
+    _set_if(repo, condition)
+    expect_exit(repo, EXIT_OK)

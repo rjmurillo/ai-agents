@@ -132,12 +132,16 @@ class FullDiskHandle:
 
     def __init__(self) -> None:
         self._error = OSError(errno.ENOSPC, "No space left on device")
+        self._closed = False
 
     def write(self, _data: bytes) -> int:
         raise self._error
 
     def flush(self) -> None:
         raise self._error
+
+    def close(self) -> None:
+        self._closed = True
 
     def __enter__(self) -> Self:
         return self
@@ -159,6 +163,40 @@ class FailingCloseHandle(io.BytesIO):
             return
         super().close()
         raise OSError(errno.EIO, "Input/output error")
+
+
+class BrokenHandle:
+    """A handle whose ``close`` always fails, and whose ``flush`` fails on request.
+
+    CPython keeps buffered data after a failed flush, so the close that follows fails too.
+    """
+
+    def __init__(self, *, fail_flush: bool) -> None:
+        self._fail_flush = fail_flush
+        self._written = 0
+        self._close_error = OSError(errno.EIO, "Input/output error")
+
+    def write(self, data: bytes) -> int:
+        self._written += len(data)
+        return len(data)
+
+    def flush(self) -> None:
+        if self._fail_flush:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    def close(self) -> None:
+        raise self._close_error
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
 
 
 class Seam:

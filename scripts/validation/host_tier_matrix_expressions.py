@@ -1,0 +1,52 @@
+"""Split ``${{ }}`` expressions out of workflow text the way the Actions runner does.
+
+A regex that ends a body at the first ``}}`` also ends it inside a single-quoted
+string, so ``${{ format('}}') == github.token }}`` would hide ``github.token``.
+The scanner keeps string state instead. This module imports nothing from the
+other host tier matrix modules.
+"""
+
+from __future__ import annotations
+
+OPEN = "${{"
+CLOSE = "}}"
+_QUOTE = "'"
+
+
+def _end_of(text: str, start: int) -> int:
+    """Find the ``}}`` that ends an expression whose body starts at ``start``.
+
+    Each quote flips the string state, so the ``''`` escape returns to the same
+    state and needs no special case.
+
+    Returns:
+        The index of the closing ``}}`` outside a string, or -1 when there is none.
+    """
+    in_string = False
+    for index in range(start, len(text)):
+        if text[index] == _QUOTE:
+            in_string = not in_string
+        elif not in_string and text.startswith(CLOSE, index):
+            return index
+    return -1
+
+
+def scan_expressions(text: str) -> tuple[list[str], bool]:
+    """List the bodies of the ``${{ }}`` expressions in ``text``.
+
+    An expression with no end contributes the rest of the text as its body, so a
+    caller that scans the bodies still sees what follows the opening.
+
+    Returns:
+        The expression bodies, and True when one expression has no end.
+    """
+    bodies: list[str] = []
+    position = text.find(OPEN)
+    while position != -1:
+        start = position + len(OPEN)
+        end = _end_of(text, start)
+        if end == -1:
+            return [*bodies, text[start:]], True
+        bodies.append(text[start:end])
+        position = text.find(OPEN, end + len(CLOSE))
+    return bodies, False

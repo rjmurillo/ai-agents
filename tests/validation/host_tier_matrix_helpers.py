@@ -114,6 +114,7 @@ def workflow() -> dict[str, YamlValue]:
             "smoke-pi": leg(),
             "smoke-result": {
                 "needs": ["changes", "smoke-codex", "smoke-pi"],
+                "if": "${{ !cancelled() }}",
                 "steps": [
                     {
                         "env": {
