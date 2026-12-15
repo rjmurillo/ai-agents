@@ -106,8 +106,8 @@ Every file of `evals/workflow_value/`, grouped by job. The README links here.
 
 | File | Role |
 |---|---|
-| `wv_report_gate.py` | Computes the values that decide a report from the rows: coverage, health counts, costs, the A/A control, and the release gate line (frozen) |
-| `wv_report_cells.py` | Computes the readings, the dollar readings, and the discards, and hands every value over in `evidence` (frozen) |
+| `wv_report_gate.py` | Computes the values that decide a report from the rows: coverage, health counts, the A/A control, and the release gate line (frozen) |
+| `wv_report_cells.py` | Computes the cost cells, the readings, the dollar readings, and the discards, and hands every value over in `evidence` (frozen) |
 | `wv_report.py` | The report command. It writes one run as part files in a folder (not frozen) |
 | `wv_report_sections.py` | The sections of a report: splits, one harness, validity (not frozen) |
 | `wv_report_cost.py` | The cost, verdict, and A/A tables (not frozen) |
