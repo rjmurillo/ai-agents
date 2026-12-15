@@ -25,7 +25,8 @@ Usage:
         --out <report folder> --csv <per-task-results.csv> \
         --freeze-commit <sha> --date <YYYY-MM-DD>
 
-The folder is created when it is absent. With a frozen protocol, `--freeze-commit`
+The folder is created when it is absent. A run removes the report files of an earlier
+run that it does not write again, and leaves every other file in the folder. With a frozen protocol, `--freeze-commit`
 and `--date` are required, `--tasks` and `--splits` must match the hashes in its
 `frozen` block (`wv_report_inputs`; exit 2 otherwise), and a run that is not complete gets no verdict table,
 no cost table, and no gate line. With a draft protocol the report renders
@@ -214,6 +215,17 @@ def render_parts(
     return _part_files(_blocks(ev, rows, cfg, notes, splits), cfg, stamp, notes)
 
 
+def _drop_stale_parts(out: Path, cfg: Doc, files: dict[str, str]) -> None:
+    """Remove the report files of an earlier run that this run did not write.
+
+    The report owns `report.md`, `splits.md`, `record.md`, and one file per harness.
+    Every other file in `out` stays.
+    """
+    owned = {REPORT_FILE, SPLITS_FILE, RECORD_FILE, *(f"{key}.md" for key in cfg["harnesses"])}
+    for name in sorted(owned - files.keys()):
+        (out / name).unlink(missing_ok=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--rows", type=Path, required=True)
@@ -259,6 +271,7 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     for name, text in files.items():
         (args.out / name).write_text(text, encoding="utf-8")
+    _drop_stale_parts(args.out, cfg, files)
     if args.csv:
         args.csv.write_text(csv_text(rows), encoding="utf-8")
     print(f"wrote {len(files)} files to {args.out} from {len(rows)} rows")

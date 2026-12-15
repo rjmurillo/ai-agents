@@ -165,3 +165,18 @@ def test_main_writes_the_files_into_a_new_folder_and_refuses_a_file(tmp_path: Pa
     taken = tmp_path / "taken.md"
     taken.write_text("x", encoding="utf-8")
     verify_equal(wv_report.main([*argv, "--out", str(taken)]), 2)
+
+
+def test_main_removes_stale_report_parts_and_keeps_other_files(tmp_path: Path) -> None:
+    protocol = tmp_path / "protocol.json"
+    protocol.write_text(json.dumps(frozen_protocol()), encoding="utf-8")
+    argv = ["--protocol", str(protocol), "--freeze-commit", FREEZE, "--date", DATE]
+    out = tmp_path / "report"
+    verify_equal(wv_report.main(["--rows", str(RUN1_ROWS), *argv, "--out", str(out)]), 0)
+    (out / "registration.md").write_text("keep", encoding="utf-8")
+    partial = tmp_path / "partial.jsonl"
+    lines = RUN1_ROWS.read_text(encoding="utf-8").splitlines()
+    partial.write_text("\n".join(lines[1:]) + "\n", encoding="utf-8")
+    verify_equal(wv_report.main(["--rows", str(partial), *argv, "--out", str(out)]), 0)
+    verify_equal(sorted(p.name for p in out.iterdir()), ["registration.md", "report.md"])
+    verify_equal((out / "registration.md").read_text(encoding="utf-8"), "keep")
