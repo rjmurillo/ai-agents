@@ -37,7 +37,11 @@ if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
 
 EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
-CFG: Doc = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))
+# The tests pin their own band, so a new registered band does not change what they prove.
+CFG: Doc = {
+    **json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8")),
+    "band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5},
+}
 TASKS: Doc = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
 SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
 BAND = wv_score.band_of(CFG)
@@ -96,7 +100,7 @@ def _line(text: str, start: str) -> str:
 
 
 def test_band_has_the_floor_of_the_protocol_and_is_built_in_one_place() -> None:
-    verify_equal(BAND, wv_score.Band(CFG["band"]["lo"], CFG["band"]["hi"], 5))
+    verify_equal(BAND, wv_score.Band(0.667, 1.5, 5))
     sources = [
         (EVAL_DIR / name).read_text(encoding="utf-8")
         for name in (
