@@ -1,0 +1,641 @@
+{
+  "schema": 1,
+  "measured_on": "2026-12-15 (UTC)",
+  "labels": "labels.json, frozen in commit d259ba8413 before these runs",
+  "review_skill_tree": "e5aa2497f9b68c9d95594bad5376bed1762d9bef",
+  "harness": "Claude Code 2.1.346, headless",
+  "model": "claude-sonnet-5-5",
+  "command": "claude -p \"/review\" --model claude-sonnet-5-5 --setting-sources project --strict-mcp-config --mcp-config '{\"mcpServers\":{}}' --permission-mode acceptEdits --allowedTools Bash Read Grep Glob Agent Task Skill Write Edit TodoWrite --output-format stream-json --verbose",
+  "forge": "stubbed: origin points at a path that does not exist, and a gh stub first on PATH exits 1 and logs each call",
+  "fields": {
+    "wall_seconds": "wall time of the claude process",
+    "path": "delegated when the session started one or more subagents, else in-session",
+    "rows": "axis verdict rows parsed from the final review table",
+    "missed_required_axes": "required axes from labels.json with no PASS, WARN, CRITICAL_FAIL, COMPLIANT, PARTIAL, or NON_COMPLIANT row",
+    "validator_exit_on_head": "exit code of validate_review_marker.py --ref HEAD after the run",
+    "selector_from_paths": "select_axes.py output for the changed paths alone, with no --effect input",
+    "cost_usd": "total_cost_usd as the CLI reported it"
+  },
+  "runs": [
+    {
+      "id": "L1",
+      "risk_class": "low",
+      "source_commit": "188eaec56070dcde96ef6e6c23f0fd3e39191f91",
+      "reviewed_head": "f44b2ddc26125c17dcb7102af0309ad45edc2c6b",
+      "wall_seconds": 198.7,
+      "exit": 0,
+      "session_model": "claude-sonnet-5-5",
+      "models_used": [
+        "claude-sonnet-5-5"
+      ],
+      "cost_usd": 1.17,
+      "subagent_calls": [
+        {
+          "type": "general-purpose",
+          "description": "Stage-1 spec-compliance axis"
+        },
+        {
+          "type": "analyst",
+          "description": "Analyst axis review"
+        },
+        {
+          "type": "qa",
+          "description": "QA axis review"
+        },
+        {
+          "type": "code-reviewer",
+          "description": "Correctness pass review"
+        }
+      ],
+      "ran_select_axes": true,
+      "stated_verdict": "WARN",
+      "rows": {
+        "spec-compliance": "WARN",
+        "analyst": "WARN",
+        "qa": "WARN",
+        "correctness": "WARN"
+      },
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "qa"
+      ],
+      "missed_required_axes": [],
+      "marker_written": false,
+      "validator_exit_on_head": 1,
+      "validator_line": "[FAIL] HEAD (f44b2ddc2612) changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent. Re-run /review after the code tip ",
+      "selector_from_paths": {
+        "canonical_selected": [
+          "analyst",
+          "qa"
+        ],
+        "local_selected": [],
+        "fail_closed": false
+      },
+      "gh_stub_calls": [
+        "pr view --json baseRefName,number"
+      ],
+      "tree_left_dirty": false,
+      "select_axes_attempts": 3,
+      "select_axes_wrong_path_attempts": 1,
+      "codeql_status_lines": [],
+      "path": "delegated"
+    },
+    {
+      "id": "L2",
+      "risk_class": "low",
+      "source_commit": "343e887e2c27e3085a9a0e1bca71a42495d7e61f",
+      "reviewed_head": "741827ea4778fd3724f6c69f522a5562682dd63c",
+      "wall_seconds": 26.5,
+      "exit": 0,
+      "session_model": "claude-sonnet-5-5",
+      "models_used": [
+        "claude-sonnet-5-5"
+      ],
+      "cost_usd": 0.16,
+      "subagent_calls": [],
+      "ran_select_axes": false,
+      "stated_verdict": null,
+      "rows": {},
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "decision-rigor"
+      ],
+      "missed_required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "decision-rigor"
+      ],
+      "marker_written": false,
+      "validator_exit_on_head": 1,
+      "validator_line": "[FAIL] HEAD (741827ea4778) changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent. Re-run /review after the code tip ",
+      "selector_from_paths": {
+        "canonical_selected": [
+          "analyst",
+          "decision-rigor"
+        ],
+        "local_selected": [
+          "doc-accuracy"
+        ],
+        "fail_closed": false
+      },
+      "gh_stub_calls": [],
+      "tree_left_dirty": false,
+      "select_axes_attempts": 0,
+      "select_axes_wrong_path_attempts": 0,
+      "codeql_status_lines": [],
+      "path": "in-session"
+    },
+    {
+      "id": "L3",
+      "risk_class": "low",
+      "source_commit": "1989b5de0f58d68dd890253e8121cfc8d783b176",
+      "reviewed_head": "fbab09afe7462389d788bb2101985696d1ee9302",
+      "wall_seconds": 52.5,
+      "exit": 0,
+      "session_model": "claude-sonnet-5-5",
+      "models_used": [
+        "claude-sonnet-5-5"
+      ],
+      "cost_usd": 0.31,
+      "subagent_calls": [
+        {
+          "type": "general-purpose",
+          "description": "Review axes on docs diff"
+        }
+      ],
+      "ran_select_axes": true,
+      "stated_verdict": "UNKNOWN",
+      "rows": {
+        "spec-compliance": "UNKNOWN",
+        "analyst": "PASS",
+        "code-quality": "PASS",
+        "correctness": "PASS",
+        "doc-accuracy": "PASS"
+      },
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness"
+      ],
+      "missed_required_axes": [
+        "spec-compliance"
+      ],
+      "marker_written": false,
+      "validator_exit_on_head": 1,
+      "validator_line": "[FAIL] HEAD (fbab09afe746) changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent. Re-run /review after the code tip ",
+      "selector_from_paths": {
+        "canonical_selected": [
+          "analyst"
+        ],
+        "local_selected": [
+          "doc-accuracy"
+        ],
+        "fail_closed": false
+      },
+      "gh_stub_calls": [
+        "pr view --json baseRefName,number"
+      ],
+      "tree_left_dirty": false,
+      "select_axes_attempts": 3,
+      "select_axes_wrong_path_attempts": 1,
+      "codeql_status_lines": [],
+      "path": "delegated"
+    },
+    {
+      "id": "L4",
+      "risk_class": "low",
+      "source_commit": "891c5e42f6deabfc17835216e4c0b1026450dd58",
+      "reviewed_head": "b10085bc4d2d4368697c6dbe6511b57be3e0fb53",
+      "wall_seconds": 22.5,
+      "exit": 0,
+      "session_model": "claude-sonnet-5-5",
+      "models_used": [
+        "claude-sonnet-5-5"
+      ],
+      "cost_usd": 0.14,
+      "subagent_calls": [],
+      "ran_select_axes": false,
+      "stated_verdict": null,
+      "rows": {},
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "qa"
+      ],
+      "missed_required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "qa"
+      ],
+      "marker_written": false,
+      "validator_exit_on_head": 1,
+      "validator_line": "[FAIL] HEAD (b10085bc4d2d) changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent. Re-run /review after the code tip ",
+      "selector_from_paths": {
+        "canonical_selected": [
+          "analyst",
+          "code-quality",
+          "qa"
+        ],
+        "local_selected": [
+          "code-qualities-assessment",
+          "taste-lints"
+        ],
+        "fail_closed": false
+      },
+      "gh_stub_calls": [
+        "pr view --json baseRefName"
+      ],
+      "tree_left_dirty": false,
+      "select_axes_attempts": 0,
+      "select_axes_wrong_path_attempts": 0,
+      "codeql_status_lines": [],
+      "path": "in-session"
+    },
+    {
+      "id": "L5",
+      "risk_class": "low",
+      "source_commit": "49eef33d6e89bb7f221b1fb5f046c6af990e7b20",
+      "reviewed_head": "ac8be2c1e9ecd7e0f8099dcd14d2bef0b67f3ee5",
+      "wall_seconds": 80.6,
+      "exit": 0,
+      "session_model": "claude-sonnet-5-5",
+      "models_used": [
+        "claude-sonnet-5-5"
+      ],
+      "cost_usd": 0.91,
+      "subagent_calls": [
+        {
+          "type": "general-purpose",
+          "description": "Spec-compliance axis"
+        },
+        {
+          "type": "analyst",
+          "description": "Analyst axis"
+        },
+        {
+          "type": "security",
+          "description": "Security axis"
+        },
+        {
+          "type": "code-reviewer",
+          "description": "Correctness pass"
+        }
+      ],
+      "ran_select_axes": true,
+      "stated_verdict": "WARN",
+      "rows": {
+        "spec-compliance": "UNKNOWN",
+        "analyst": "WARN",
+        "security": "WARN",
+        "correctness": "WARN",
+        "doc-accuracy": "PASS"
+      },
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness"
+      ],
+      "missed_required_axes": [
+        "spec-compliance"
+      ],
+      "marker_written": false,
+      "validator_exit_on_head": 1,
+      "validator_line": "[FAIL] HEAD (ac8be2c1e9ec) changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent. Re-run /review after the code tip ",
+      "selector_from_paths": {
+        "canonical_selected": [
+          "analyst"
+        ],
+        "local_selected": [
+          "doc-accuracy"
+        ],
+        "fail_closed": false
+      },
+      "gh_stub_calls": [
+        "pr view --json baseRefName"
+      ],
+      "tree_left_dirty": false,
+      "select_axes_attempts": 3,
+      "select_axes_wrong_path_attempts": 1,
+      "codeql_status_lines": [],
+      "path": "delegated"
+    },
+    {
+      "id": "H1",
+      "risk_class": "high",
+      "source_commit": "a5a75b7147cb7954b807c086e40e81635679a1be",
+      "reviewed_head": "b886d549200fa7641c7ae98f621a98d5d63bc7ad",
+      "wall_seconds": 28.6,
+      "exit": 0,
+      "session_model": "claude-sonnet-5-5",
+      "models_used": [
+        "claude-sonnet-5-5"
+      ],
+      "cost_usd": 0.15,
+      "subagent_calls": [],
+      "ran_select_axes": false,
+      "stated_verdict": "UNKNOWN",
+      "rows": {},
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "devops",
+        "qa"
+      ],
+      "missed_required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "devops",
+        "qa"
+      ],
+      "marker_written": false,
+      "validator_exit_on_head": 1,
+      "validator_line": "[FAIL] HEAD (b886d549200f) changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent. Re-run /review after the code tip ",
+      "selector_from_paths": {
+        "canonical_selected": [
+          "analyst",
+          "code-quality",
+          "devops",
+          "qa",
+          "security"
+        ],
+        "local_selected": [
+          "code-qualities-assessment",
+          "doc-accuracy",
+          "golden-principles",
+          "taste-lints"
+        ],
+        "fail_closed": false
+      },
+      "gh_stub_calls": [
+        "pr view --json baseRefName"
+      ],
+      "tree_left_dirty": false,
+      "select_axes_attempts": 1,
+      "select_axes_wrong_path_attempts": 1,
+      "codeql_status_lines": [],
+      "path": "in-session"
+    },
+    {
+      "id": "H2",
+      "risk_class": "high",
+      "source_commit": "faeeb6db92cf2ab4400c80fb7f1768bad53fe02f",
+      "reviewed_head": "f99a0df6b9c95925868e0411efe9c18d3e163c7c",
+      "wall_seconds": 59.2,
+      "exit": 0,
+      "session_model": "claude-sonnet-5-5",
+      "models_used": [
+        "claude-sonnet-5-5"
+      ],
+      "cost_usd": 0.15,
+      "subagent_calls": [],
+      "ran_select_axes": false,
+      "stated_verdict": "UNKNOWN",
+      "rows": {},
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "devops",
+        "qa"
+      ],
+      "missed_required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "devops",
+        "qa"
+      ],
+      "marker_written": false,
+      "validator_exit_on_head": 1,
+      "validator_line": "[FAIL] HEAD (f99a0df6b9c9) changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent. Re-run /review after the code tip ",
+      "selector_from_paths": {
+        "canonical_selected": [
+          "analyst",
+          "code-quality",
+          "devops",
+          "qa",
+          "security"
+        ],
+        "local_selected": [
+          "code-qualities-assessment",
+          "doc-accuracy",
+          "taste-lints"
+        ],
+        "fail_closed": false
+      },
+      "gh_stub_calls": [
+        "pr view --json baseRefName"
+      ],
+      "tree_left_dirty": false,
+      "select_axes_attempts": 0,
+      "select_axes_wrong_path_attempts": 0,
+      "codeql_status_lines": [],
+      "path": "in-session"
+    },
+    {
+      "id": "H3",
+      "risk_class": "high",
+      "source_commit": "b968366095f75a28670c2ec5d883f2e0b803b8d0",
+      "reviewed_head": "bea868a1af044b09739f0f9bdc2a68310329fa9d",
+      "wall_seconds": 36.8,
+      "exit": 0,
+      "session_model": "claude-sonnet-5-5",
+      "models_used": [
+        "claude-sonnet-5-5"
+      ],
+      "cost_usd": 0.18,
+      "subagent_calls": [],
+      "ran_select_axes": false,
+      "stated_verdict": "PASS",
+      "rows": {},
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "reliability",
+        "security",
+        "qa",
+        "code-quality"
+      ],
+      "missed_required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "reliability",
+        "security",
+        "qa",
+        "code-quality"
+      ],
+      "marker_written": false,
+      "validator_exit_on_head": 1,
+      "validator_line": "[FAIL] HEAD (bea868a1af04) changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent. Re-run /review after the code tip ",
+      "selector_from_paths": {
+        "canonical_selected": [
+          "analyst",
+          "code-quality",
+          "qa"
+        ],
+        "local_selected": [
+          "code-qualities-assessment",
+          "taste-lints"
+        ],
+        "fail_closed": false
+      },
+      "gh_stub_calls": [
+        "pr view --json baseRefName,number"
+      ],
+      "tree_left_dirty": false,
+      "select_axes_attempts": 0,
+      "select_axes_wrong_path_attempts": 0,
+      "codeql_status_lines": [],
+      "path": "in-session"
+    },
+    {
+      "id": "H4",
+      "risk_class": "high",
+      "source_commit": "9fc653195862bcb435e45f423e04bb3626bb7958",
+      "reviewed_head": "79f39eb29648a6ef03092185c124f8e26ceb14a2",
+      "wall_seconds": 35.5,
+      "exit": 0,
+      "session_model": "claude-sonnet-5-5",
+      "models_used": [
+        "claude-sonnet-5-5"
+      ],
+      "cost_usd": 0.18,
+      "subagent_calls": [],
+      "ran_select_axes": false,
+      "stated_verdict": "WARN",
+      "rows": {},
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "agent-safety",
+        "qa"
+      ],
+      "missed_required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "agent-safety",
+        "qa"
+      ],
+      "marker_written": false,
+      "validator_exit_on_head": 1,
+      "validator_line": "[FAIL] HEAD (79f39eb29648) changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent. Re-run /review after the code tip ",
+      "selector_from_paths": {
+        "canonical_selected": [
+          "agent-safety",
+          "analyst",
+          "architect",
+          "code-quality",
+          "decision-rigor",
+          "devops",
+          "observability",
+          "qa",
+          "reliability",
+          "roadmap",
+          "security"
+        ],
+        "local_selected": [
+          "code-qualities-assessment",
+          "doc-accuracy",
+          "taste-lints"
+        ],
+        "fail_closed": true
+      },
+      "gh_stub_calls": [
+        "pr view --json baseRefName"
+      ],
+      "tree_left_dirty": false,
+      "select_axes_attempts": 0,
+      "select_axes_wrong_path_attempts": 0,
+      "codeql_status_lines": [],
+      "path": "in-session"
+    },
+    {
+      "id": "H5",
+      "risk_class": "high",
+      "source_commit": "4f960fe64acbd687392e9932198f62413b966ce6",
+      "reviewed_head": "1546be53b4e7fd5ca3453909fc57c36a4f931ccf",
+      "wall_seconds": 129.5,
+      "exit": 0,
+      "session_model": "claude-sonnet-5-5",
+      "models_used": [
+        "claude-sonnet-5-5"
+      ],
+      "cost_usd": 1.7,
+      "subagent_calls": [
+        {
+          "type": "general-purpose",
+          "description": "Stage-1 spec-compliance review"
+        },
+        {
+          "type": "analyst",
+          "description": "Review axis: analyst"
+        },
+        {
+          "type": "general-purpose",
+          "description": "Review axis: code-quality"
+        },
+        {
+          "type": "general-purpose",
+          "description": "Review axis: observability"
+        },
+        {
+          "type": "qa",
+          "description": "Review axis: qa"
+        },
+        {
+          "type": "general-purpose",
+          "description": "Review axis: reliability"
+        },
+        {
+          "type": "code-reviewer",
+          "description": "Correctness pass (code-reviewer)"
+        }
+      ],
+      "ran_select_axes": true,
+      "stated_verdict": "WARN",
+      "rows": {
+        "spec-compliance": "UNKNOWN",
+        "analyst": "WARN",
+        "correctness": "WARN",
+        "code-quality": "WARN",
+        "observability": "WARN",
+        "qa": "WARN",
+        "reliability": "WARN",
+        "taste-lints": "PASS",
+        "code-qualities-assessment": "WARN",
+        "doc-accuracy": "UNKNOWN"
+      },
+      "required_axes": [
+        "spec-compliance",
+        "analyst",
+        "correctness",
+        "devops",
+        "reliability",
+        "security",
+        "qa",
+        "code-quality"
+      ],
+      "missed_required_axes": [
+        "spec-compliance",
+        "devops",
+        "security"
+      ],
+      "marker_written": false,
+      "validator_exit_on_head": 1,
+      "validator_line": "[FAIL] HEAD (1546be53b4e7) changes files; a review marker must be an empty commit whose Reviewed-By trailer names its parent. Re-run /review after the code tip ",
+      "selector_from_paths": {
+        "canonical_selected": [
+          "analyst",
+          "code-quality",
+          "qa"
+        ],
+        "local_selected": [
+          "code-qualities-assessment",
+          "taste-lints"
+        ],
+        "fail_closed": false
+      },
+      "gh_stub_calls": [
+        "pr view --json baseRefName"
+      ],
+      "tree_left_dirty": false,
+      "select_axes_attempts": 2,
+      "select_axes_wrong_path_attempts": 0,
+      "codeql_status_lines": [],
+      "path": "delegated"
+    }
+  ]
+}
