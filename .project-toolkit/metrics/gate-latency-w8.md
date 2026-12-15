@@ -196,18 +196,35 @@ runs, read from the `PRE_PR_SUMMARY_JSON` file of each run.
 
 ### What makes the numbers void
 
-The measured tree is the commit named in Results. A later commit or a later
-merge of `origin/main` voids the numbers when it changes `lefthook.yml`,
-`pyproject.toml`, `uv.lock`, or a file under `scripts/validation/` or
-`scripts/metrics/`. Then the runs are made again. That list is the hook, its
-environment, the gate runner, and the instrument. It is not every file a gate
-reads: a merge that changes other gate inputs can move a gate's time, and the
-numbers stay the record of the measured commit. Proof at the head of the pull
-request is that this command prints nothing:
+The measured tree is the commit named in Results. A later commit of this
+branch voids the numbers when it changes `lefthook.yml`, `pyproject.toml`,
+`uv.lock`, or a file under `scripts/validation/` or `scripts/metrics/`. Then
+the runs are made again. That list is the hook, its environment, the gate
+runner, and the instrument. It is not every file a gate reads: a commit that
+changes other gate inputs can move a gate's time, and the numbers stay the
+record of the measured commit. Proof at the head of the pull request is that
+this command prints nothing:
 
 ```text
-git diff --stat <that commit>..HEAD -- lefthook.yml pyproject.toml uv.lock scripts/validation scripts/metrics
+git log --oneline --first-parent --no-merges <that commit>..HEAD -- lefthook.yml pyproject.toml uv.lock scripts/validation scripts/metrics
 ```
+
+A merge of `origin/main` after the measured commit does not void the numbers.
+A push needs `origin/main` merged in first, and one set of runs takes about
+2 hours. `git log origin/main` over that list showed a commit on each of the
+8 calendar days to 2026-12-15. So a rule that such a merge voids the numbers
+would not end: each new set of runs would be followed by one more merge. For
+the merged tree the record is this:
+
+- Results names the range of `origin/main` merged after the measured commit,
+  and the files on the list that the range changed.
+- The push of the pull request head runs the whole hook on the merged tree,
+  every job included. Results gives the time lefthook reports for that push.
+- If that time is above 120 s, arm B is measured again at the merged head.
+
+This section replaced an earlier rule, under which a merge of `origin/main`
+that changed the list also voided the numbers. The change was made on
+2026-12-15, after two unscored probe pairs and before the first scored run.
 
 ### Records
 
