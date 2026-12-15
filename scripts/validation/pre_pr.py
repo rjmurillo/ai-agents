@@ -247,6 +247,9 @@ def run_validation(
     :func:`pre_pr_policy`, so a SKIP still returns True and a BLOCKED or
     UNKNOWN does not. The exit code is decided in :func:`main` from the recorded
     outcomes, not from this return value.
+
+    A ``callback`` with a ``measured_seconds`` attribute that is not ``None``
+    after the call sets the recorded duration (``pre_pr_pool.PooledGate``).
     """
     if skip:
         outcome = CheckOutcome.skipped(
