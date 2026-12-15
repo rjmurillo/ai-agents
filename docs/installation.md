@@ -242,15 +242,19 @@ and the [plugin manifest fields](https://code.claude.com/docs/en/plugins/manifes
 
 ### Lean profile (opt-in)
 
-The lean profile is for evaluations and for users who start skills by name.
+The full plugin is the default install (ADR-064, amendment 2026-12-15). The
+lean profile is for evaluations and for users who start each skill by name.
+Read the limit below before you install it: in the lean profile, a skill
+cannot start another skill.
+
 The full plugin lists every skill and every agent to the model on each
-request. On 2026-12-07 (Claude Code 2.1.339, `claude-sonnet-5-5`) the full
-plugin added 9,061 prompt tokens to each request: about 6,760 from the 87
-skill entries and about 2,290 from the 19 agent entries. The lean profile is a
-local copy of the plugin in which every skill sets
-`disable-model-invocation: true`. Claude Code then leaves the skills out of the
-model's listing. The same measure gave 2,301 added tokens per request, all
-from the 19 agent entries.
+request. At `9855c58d7d` (2026-12-15, Claude Code 2.1.346,
+`claude-sonnet-5-5`, median of 3 runs) the full plugin added 6,389 prompt
+tokens to each request: about 3,952 from the 65 skill entries and about 2,437
+from the 20 agent entries. The lean profile is a local copy of the plugin in
+which every skill sets `disable-model-invocation: true`. Claude Code then
+leaves the skills out of the model's listing. The same measure gave 2,437
+added tokens per request.
 
 The build script is in this repository and is not part of the installed
 plugin. Run these commands from the root of a clone of this repository, with
@@ -274,11 +278,26 @@ What changes:
   `pre-mortem` and `test` steps and its exit gates (`code-qualities-assessment`,
   `review`, `technical-writing`, `orphan-ref-validator`), the `spec` steps that start
   `adr-generator` and then `adr-review`, the `review` local axes, and the
-  `architect` agent step that starts `adr-review`. The list comes from
-  `grep -rl 'Skill(skill=' src/claude`, which finds 15 files; the full list is
-  in the design report. In a direct test, the model reported the
-  refusal and named the command to type. A refusal in the middle of a longer
-  skill was not tested.
+  `architect` agent step that starts `adr-review`.
+- The list comes from `grep -rl 'Skill(skill=' src/claude`. At `9855c58d7d`
+  (2026-12-15) it finds 11 files. 9 of them hold a call step and 2 hold the
+  string only in a comment. The call steps name 25 skills.
+- The refusal tells the model not to do the work another way, so a refused
+  step is a stopped step. The text for `security-scan` on Claude Code 2.1.346
+  (2026-12-15), with `[...]` in place of each long dash in the host text:
+
+  ```text
+  Skill project-toolkit:security-scan cannot be used with Skill tool due to
+  disable-model-invocation. Ask the user to run /project-toolkit:security-scan
+  themselves [...] it cannot be invoked via the Skill tool. Do not replicate
+  this skill's workflow by other means [...] it is reserved for explicit user
+  invocation.
+  ```
+
+- The same refusal comes in the middle of a longer skill. In one
+  `/project-toolkit:test` run on 2026-12-15, on a lean copy built from
+  `e5aa2497f9` (2026-12-14), the model made 6 `Skill` calls and Claude Code
+  refused all 6.
 - A step that needs a refused skill is not done until that skill runs. For
   `build`, the task stays incomplete until each exit gate passes. Start each
   refused skill yourself in the same session, then ask Claude to continue
@@ -309,7 +328,10 @@ the timestamped backup folder. The build also exits 2 when
 `~/ai-agents-lean.new` is not empty, for example after an earlier build that
 was not moved into place. Move that folder aside before you try again. Then
 restart Claude Code. Evidence:
-`evals/reports/lean-profile-cost-parity-2026-12-07/design.md`.
+`evals/reports/packaging-options-2026-12-15/report.md` for the numbers and the
+refusal above, and
+`evals/reports/lean-profile-cost-parity-2026-12-07/design.md` for the design
+of the lean profile.
 
 Run one refresh at a time, from the build to the last `claude plugin update`.
 A second refresh that starts before the first one ends can move
