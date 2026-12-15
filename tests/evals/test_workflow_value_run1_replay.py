@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
 
 REPO = Path(__file__).resolve().parents[2]
-RUN1_ROWS = REPO / "evals" / "reports" / "workflow-value-paired-2026-12-15" / "runs.jsonl"
+RUN1_ROWS = REPO / "evals" / "reports" / "workflow-value-paired-2026-12-15" / "run-1" / "runs.jsonl"
 RUN1_CSV = RUN1_ROWS.with_name("tasks.csv")
 GOLDEN = Path(__file__).with_name("workflow_value_run1_evidence.json")
 GATE_TOKEN = re.compile(
@@ -124,7 +124,7 @@ def test_the_gate_line_holds_the_verdict_of_the_experiment() -> None:
 def test_the_task_table_of_the_committed_rows_is_the_committed_csv(tmp_path: Path) -> None:
     protocol = tmp_path / "protocol.json"
     protocol.write_text(json.dumps(frozen_protocol()), encoding="utf-8")
-    out, table = tmp_path / "report.md", tmp_path / "tasks.csv"
+    out, table = tmp_path / "out", tmp_path / "tasks.csv"
     argv = ["--rows", str(RUN1_ROWS), "--protocol", str(protocol), "--out", str(out)]
     argv += ["--csv", str(table), "--freeze-commit", FREEZE, "--date", DATE]
     verify(wv_report.main(argv) == 0, "the report builder refused the committed rows")
