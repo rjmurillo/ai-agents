@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import re
+import signal
 import sys
 import time
 from pathlib import Path
@@ -93,6 +94,14 @@ def draft_exempt(ctx: Context, draft: bool) -> bool:
     return draft and (ctx.pr is None or ctx.pr_draft is True)
 
 
+def _signal_name(number: int) -> str:
+    """Return the name of signal ``number``, or ``unknown`` when this platform has none."""
+    try:
+        return signal.Signals(number).name
+    except ValueError:
+        return "unknown"
+
+
 def check_reviewed(ctx: Context, draft: bool, require_axes: list[str]) -> Check | Halt:
     exempt = draft_exempt(ctx, draft)
     if require_axes and (exempt or ctx.mode == "contributor"):
@@ -115,13 +124,21 @@ def check_reviewed(ctx: Context, draft: bool, require_axes: list[str]) -> Check 
     done = common.run(argv, cwd=ctx.root)
     if done.returncode == 0:
         match = _PASS_AXES_RE.search(done.stdout)
-        axes = match.group(1) if match else "unknown"
+        if match is None:
+            # Exit 0 with no axis list leaves the coverage unknown, and unknown is never a PASS.
+            detail = "validator exit 0 named no reviewed axes; review coverage is unknown"
+            return Halt("validator-config", common.EXIT_CONFIG, detail)
         # The spec shape is ``axes=<list>``, so a refusal note follows it.
+        axes = match.group(1)
         return Check("reviewed", "PASS", f"axes={axes}" + (f"; {refused}" if refused else ""))
     if done.returncode == 1:
         lines = [line for line in done.stderr.splitlines() if line.strip()]
         cause = lines[-1] if lines else "no valid review marker"
         return Check("reviewed", "FAIL", f"{refused}; {cause}" if refused else cause)
+    if done.returncode < 0:
+        # A negative code is the signal that killed the child, so it carries no verdict.
+        detail = f"validator killed by signal {-done.returncode} ({_signal_name(-done.returncode)})"
+        return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
     last = [line for line in done.stderr.splitlines() if line.strip()][-1:]
     detail = f"validator exit {done.returncode}" + (f": {last[0]}" if last else "")
     return Halt("validator-config", common.EXIT_CONFIG, detail)
