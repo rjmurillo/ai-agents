@@ -11,7 +11,7 @@ a record with the void text `setup failed: ...`.
 
 Usage:
 
-    uv run --frozen python evals/workflow_value/wv_run.py run \
+    uv run --frozen python -m evals.workflow_value.wv_run run \
         --protocol evals/workflow_value/protocol.json --out <dir> \
         [--harness claude codex] [--arms base toolkit] [--fixtures duration] \
         [--tracks plan-feature] [--reps 1] [--workers 3] [--dry-run]

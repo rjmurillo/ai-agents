@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 # Files that are not code or data of a run. The freeze leaves them out on purpose.
-NOT_RUN_FILES = ("README.md", "AUTHORING.md", "protocol.json")
+NOT_RUN_FILES = ("README.md", "AUTHORING.md", "MODULES.md", "protocol.json")
 
 
 def _covered(repo: Path) -> set[str]:

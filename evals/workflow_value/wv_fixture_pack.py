@@ -124,7 +124,7 @@ def _validate_keys(fixture: Doc) -> list[str]:
 
 
 def pack(source: Path) -> Doc:
-    """Build a fixture from an authoring folder (see README, Authoring).
+    """Build a fixture from an authoring folder (see `AUTHORING.md`).
 
     Returns:
         The fixture document.

@@ -30,16 +30,16 @@ Subcommands, each over one run folder written by `wv_run.py`:
 
 Usage:
 
-    uv run --frozen python evals/workflow_value/wv_pipeline.py confirm-models --runs <dir> --served <file>
-    uv run --frozen python evals/workflow_value/wv_pipeline.py judge --runs <dir> [--workers 4]
-    uv run --frozen python evals/workflow_value/wv_pipeline.py rows --runs <dir> --out <runs.jsonl>
-    uv run --frozen python evals/workflow_value/wv_pipeline.py calibrate --runs <dir>
-    uv run --frozen python evals/workflow_value/wv_pipeline.py spread --rows <runs.jsonl> --size 15
+    uv run --frozen python -m evals.workflow_value.wv_pipeline confirm-models --runs <dir> --served <file>
+    uv run --frozen python -m evals.workflow_value.wv_pipeline judge --runs <dir> [--workers 4]
+    uv run --frozen python -m evals.workflow_value.wv_pipeline rows --runs <dir> --out <runs.jsonl>
+    uv run --frozen python -m evals.workflow_value.wv_pipeline calibrate --runs <dir>
+    uv run --frozen python -m evals.workflow_value.wv_pipeline spread --rows <runs.jsonl> --size 15
 
 Exit codes: 0 ok, 1 a `judge.json` on disk still has a fault, a run became void, or
 `rows` found a scored attempt that was never judged, 2 bad arguments, a protocol
-with no valid band for `spread`, or missing provider settings. The `calibrate`
-code is in `wv_calibrate.py`.
+with no valid band for `spread`, or missing provider settings. `calibrate` exits
+with 1 when the rubric reads a case wrongly; its code is in `wv_calibrate.py`.
 """
 
 from __future__ import annotations

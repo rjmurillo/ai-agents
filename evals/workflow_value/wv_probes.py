@@ -13,8 +13,8 @@ Both write one JSON line per run. Neither result enters a verdict.
 
 Usage:
 
-    uv run --frozen python evals/workflow_value/wv_probes.py overhead --out <dir> [--reps 3]
-    uv run --frozen python evals/workflow_value/wv_probes.py chain --out <dir> [--reps 2]
+    uv run --frozen python -m evals.workflow_value.wv_probes overhead --out <dir> [--reps 3]
+    uv run --frozen python -m evals.workflow_value.wv_probes chain --out <dir> [--reps 2]
 
 A probe that fails writes a row with an `error` field, and the other probes run.
 A rerun never writes into an existing probe folder: it takes the next free name, such

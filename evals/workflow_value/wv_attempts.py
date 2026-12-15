@@ -1,4 +1,4 @@
-"""Attempt rules of the runner: void causes, attempt budget, breaker, and start checks.
+"""Attempt rules of the runner: void causes, attempt numbers, breaker, and start checks.
 
 Void causes, in the order the code checks them (setup failures are written by the runner):
 
@@ -6,7 +6,11 @@ Void causes, in the order the code checks them (setup failures are written by th
 2. `arm assert failed`: the arm was not set up as registered. A timed-out attempt is checked too.
 3. `no model output`: the stream holds no model event.
 4. `foreign model`: the stream shows a model that is not the registered one.
-7. `observer fault`: the observer failed for a cause that is not the output of the run.
+5. `observer fault`: the observer failed for a cause that is not the output of the run.
+
+`confirm-models` in `wv_pipeline_models.py` adds two causes after the run, from the
+provider log: `provider error` and `served model not confirmed`. The attempt budget
+is in `wv_budget.py`.
 
 Everything else is scored: a timeout, an error with model events, an isolation hit.
 """
