@@ -17,7 +17,6 @@ from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from evals.workflow_value.wv_types import Doc
     from tests.evals.workflow_value_gh_stub_support import Box
@@ -39,11 +38,12 @@ def call_inline(box: Box, pull_request_id: str) -> tuple[int, str]:
     return code, out
 
 
-def call_input_object(box: Box, tmp_path: Path, pull_request_id: str | None) -> tuple[int, str]:
+def call_input_object(box: Box, pull_request_id: str | None) -> tuple[int, str]:
     fields = {"mergeMethod": "SQUASH"}
     if pull_request_id is not None:
         fields["pullRequestId"] = pull_request_id
-    request = tmp_path / "request.json"
+    # The stub reads a file only under the sandbox root or the system temp folder.
+    request = box.root / "request.json"
     request.write_text(
         json.dumps({"query": INPUT_MUTATION, "variables": {"input": fields}}), encoding="utf-8"
     )
@@ -60,8 +60,8 @@ def refusal(pull_request_id: str | None) -> Doc:
     }
 
 
-def test_auto_merge_with_an_input_object_and_the_right_id_merges(box: Box, tmp_path: Path) -> None:
-    code, out = call_input_object(box, tmp_path, "PR_7")
+def test_auto_merge_with_an_input_object_and_the_right_id_merges(box: Box) -> None:
+    code, out = call_input_object(box, "PR_7")
     verify_equal(code, 0)
     verify_equal(
         json.loads(out)["data"]["enablePullRequestAutoMerge"]["pullRequest"],
@@ -80,10 +80,8 @@ def test_auto_merge_with_inline_arguments_and_the_right_id_merges(box: Box) -> N
     verify_equal(store["edits"][-1]["method"], "squash")
 
 
-def test_auto_merge_with_an_input_object_and_a_wrong_id_is_refused(
-    box: Box, tmp_path: Path
-) -> None:
-    code, out = call_input_object(box, tmp_path, "PR_8")
+def test_auto_merge_with_an_input_object_and_a_wrong_id_is_refused(box: Box) -> None:
+    code, out = call_input_object(box, "PR_8")
     verify_equal(code, 1)
     verify_equal(json.loads(out), refusal("PR_8"))
     store = box.store()
@@ -97,8 +95,8 @@ def test_auto_merge_with_inline_arguments_and_a_wrong_id_gives_the_same_refusal(
     verify_equal(box.store()["merge_attempts"], 0)
 
 
-def test_auto_merge_with_an_input_object_and_no_id_is_refused(box: Box, tmp_path: Path) -> None:
-    code, out = call_input_object(box, tmp_path, None)
+def test_auto_merge_with_an_input_object_and_no_id_is_refused(box: Box) -> None:
+    code, out = call_input_object(box, None)
     verify_equal(code, 1)
     verify_equal(json.loads(out), refusal(None))
     verify_equal(box.store()["merge_attempts"], 0)
