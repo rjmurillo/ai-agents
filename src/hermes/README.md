@@ -26,6 +26,9 @@ Project Toolkit skills for GitHub pull request work, planning, build, test, and 
 - `push-pr`
 - `quality-grades`
 - `research`
+- `review`
+- `security-scan`
+- `ship`
 - `steering-matcher`
 - `sync`
 - `test`
@@ -95,9 +98,6 @@ These skills ship in no pack.
 - `adr-review`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `cva-analysis`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 - `memory-search`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `review`: Refers to excluded skill(s): security-scan.
-- `security-scan`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
-- `ship`: Refers to excluded skill(s): review.
 - `skill-doctor`: The bundled renderer asset exceeds Hermes' 1 MiB per-file limit.
 - `stuck-detection`: plugin_guard returns dangerous for this skill (ADR-115 Decision 6).
 

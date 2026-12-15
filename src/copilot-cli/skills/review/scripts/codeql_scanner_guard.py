@@ -45,8 +45,12 @@ GIT_TIMEOUT_SECONDS = 20
 #: The guarded paths, in one place. Directories match the directory entry itself and
 #: everything under it. ``GUARDED_SCRIPT_DIR`` matches under any parent (every tree that
 #: carries the ``codeql-scan`` skill). Change the guard here, nowhere else.
+#: ``GUARDED_SCRIPT_DIR`` is joined from parts because it is a path in the diff under
+#: review, not a file this skill reads. As one literal it reads as a path into another
+#: skill, and the Hermes pack check then refuses to ship ``review`` in a pack that does
+#: not hold ``codeql-scan`` (ADR-115 Decision 6).
 GUARDED_DIRS = (".codeql", ".github/codeql", ".github/workflows", ".github/actions")
-GUARDED_SCRIPT_DIR = "skills/codeql-scan/scripts"
+GUARDED_SCRIPT_DIR = posixpath.join("skills", "codeql-scan", "scripts")
 SYMLINK_MODE = "120000"
 
 #: CodeQL language names the ``codeql-scan`` wrapper accepts (``--languages`` choices

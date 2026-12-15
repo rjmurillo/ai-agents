@@ -40,13 +40,13 @@ A tier says how much proof CI gives for a host. The `Plugin CLI Smoke` workflow 
 | Codex | Reduced surface | `smoke-codex` | 65 | 15 of 20, from a script | 2026-12-14, `71bb4772db` |
 | Grok Build | Verified | `smoke-grok` | 65, the Claude Code tree | 20, the Claude Code tree | 2026-12-14, `71bb4772db` |
 | Pi | Reduced surface | `smoke-pi` | 65 | None | 2026-12-14, `71bb4772db` |
-| Hermes | Reduced surface | `smoke-hermes` | 57 of 65, in five packs | None | 2026-12-14, `71bb4772db` |
+| Hermes | Reduced surface | `smoke-hermes` | 60 of 65, in five packs | None | 2026-12-15 |
 | VS Code and Visual Studio | Experimental | None | None | 20 | 2026-12-14, `71bb4772db` |
 | Cursor | Experimental | None | 65 | 19 of 20 | 2026-12-14, `71bb4772db` |
 | Muse personal agent | Experimental | None | 65 | None | 2026-12-14, `71bb4772db` |
 | Muse Code | Experimental | None | 65 | 15 of 20 | 2026-12-14, `71bb4772db` |
 
-The Hermes packs leave out these skills: `adr-review`, `cva-analysis`, `memory-search`, `review`, `security-scan`, `ship`, `skill-doctor`, and `stuck-detection`.
+The Hermes packs leave out these skills: `adr-review`, `cva-analysis`, `memory-search`, `skill-doctor`, and `stuck-detection`. The delivery pack holds `review`, `security-scan`, and `ship` since 2026-12-15. Without the knowledge and quality packs, `review` skips the reading lists that those packs hold. Its guarded local CodeQL scan reports `SKIPPED` on Hermes, also when the quality pack is installed, because `review` looks for `codeql-scan` in its own pack only.
 
 Skills and Agents give the number of items in the host tree at the measured commit. A verified tier covers what its job loads, and no more:
 
@@ -394,7 +394,7 @@ Moving from two or three packs: 19 skills moved into two new packs (`project-too
 What to do depends on what you installed:
 
 - Both delivery and knowledge: reinstall delivery and knowledge over the old copies the way the Update step says, with `--force` after you read the findings. Then install quality and authoring with steps 1 to 3. The new delivery and knowledge packs no longer carry the moved skills, so skipping a new pack loses them. Count your skills afterwards (see "Check Hermes").
-- Only delivery: reinstall it the way the Update step says. Its remaining 29 skills keep working. Every skill that `/test` calls and Hermes ships stays in delivery; `security-scan` ships in no pack, as before. To keep the 12 moved skills, install the quality pack.
+- Only delivery: reinstall it the way the Update step says. Its remaining 29 skills keep working. Every skill that `/test` calls and Hermes ships stays in delivery; `security-scan` ships in delivery since 2026-12-15. To keep the 12 moved skills, install the quality pack.
 - Only knowledge: reinstall it the way the Update step says. Replacing your old copy needs `--force`, though a fresh knowledge install no longer does. Its remaining 28 skills keep working. To keep the 6 moved skills, install the authoring pack. Without it, `retrospective` tells the agent to run `distill_artifact.py`, which you do not have.
 - Only quality: reinstall it the way the Update step says. `style-enforcement` is no longer in quality. It is now part of the `test` skill, which ships in delivery, so a quality-only install has no style check. Install the delivery pack to get it. A pre-commit hook that still calls `skills/style-enforcement/scripts/check_style.py` through `ptk_run.py` exits `2`. Change its path to `skills/test/scripts/check_style.py`.
 - Azure DevOps skills: `pipeline-validator` and `windows-image-updater` moved from delivery to their own pack, `project-toolkit-azure-devops`. To keep them, reinstall delivery the way the Update step says, then install the Azure DevOps pack (step 4). With an old delivery pack still installed, expect Hermes to list both skills twice. We did not measure the duplicate count for this move.
