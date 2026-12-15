@@ -124,7 +124,8 @@ def problems(cfg: Doc, repo: Path) -> list[str]:
     gives no problem.
 
     Returns:
-        One line per file that changed, is missing, or is not registered.
+        One line per file that changed, is missing, or is not registered. One line
+        when `frozen.digest` does not match the stored file hashes.
     """
     if cfg.get("status") != "frozen":
         return []
@@ -136,6 +137,8 @@ def problems(cfg: Doc, repo: Path) -> list[str]:
     found = (
         [] if held == fields_digest(cfg) else ["protocol.json: a field changed after the freeze"]
     )
+    if (cfg.get("frozen") or {}).get("digest") != digest(registered):
+        found.append("protocol.json: frozen.digest does not match the stored file hashes")
     found += [
         f"{name}: changed after the freeze"
         for name in sorted(set(registered) & set(current))

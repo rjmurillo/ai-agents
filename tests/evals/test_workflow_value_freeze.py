@@ -107,6 +107,19 @@ def test_problems_names_a_protocol_field_that_changed_after_the_freeze(tmp_path:
     verify_equal(wv_freeze.problems({**cfg, "reps": 10}, repo), [])
 
 
+def test_problems_names_a_digest_that_does_not_match_the_stored_file_hashes(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    cfg = wv_freeze.write(_protocol(repo), repo)
+    line = "protocol.json: frozen.digest does not match the stored file hashes"
+    verify_equal(wv_freeze.problems(cfg, repo), [])
+    edited = {**cfg, "frozen": {**cfg["frozen"], "digest": "0" * 64}}
+    verify_equal(wv_freeze.problems(edited, repo), [line])
+    missing = {**cfg, "frozen": {k: v for k, v in cfg["frozen"].items() if k != "digest"}}
+    verify_equal(wv_freeze.problems(missing, repo), [line])
+
+
 def test_stamp_binds_a_run_folder_and_logs_each_start(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     out = tmp_path / "runs"
