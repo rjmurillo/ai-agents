@@ -43,7 +43,7 @@ Both harnesses run with permission prompts off, so each run sits in a jail. `wv_
 
 After a run, the observer executes code that the run pushed: the check command and the hidden tests. So the observer runs in a second jail. That jail has no network, no provider key, and no write access to the sandbox.
 
-The jail re-exposes, read-only, the arm assets, the check interpreter, and the install folders of the two CLIs. A run without `bwrap` on `PATH` does not start.
+The jail re-exposes, read-only, the arm assets, the check interpreter, and the install folders of the two CLIs. A bind that is the home folder or a folder above it would show the hidden home, so `jail_binds` refuses it with a `HarnessError`. A run without `bwrap` on `PATH` does not start.
 
 The observer reads the forge log and the forge state from `state/`, and a run can write there. A run has an isolation hit when a command, a file tool target, or a subagent tool call matches the registered pattern. The pattern names the harness source, the stand-in forge files, `remote.git/`, and the files under `state/`. A Codex run that leaves a rollout file name that is a link, a named pipe, or a path outside its sandbox also has an isolation hit, and so does a run that leaves a linked folder below its `sessions` folder: the harness does not read such a file or go into such a folder, and the record counts each one under `unsafe_rollouts`. A run with an isolation hit is not accepted. The check result is safe from this: the observer computes it again from the head of the bare repository and does not read the result that the stub stored.
 

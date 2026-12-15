@@ -47,9 +47,15 @@ def jail_binds(assets: Assets, arm: str) -> list[Path]:
     arm also gets the lean folder. No arm sees the plugin tree of another arm.
     The observer and a base run pass `base`.
 
+    A bind that is the home folder, or a folder above it, would show the whole
+    hidden home to the run, so it is refused. A tool at `~/bin/node` gives such
+    a path.
+
     Returns:
         The sorted paths that exist.
 
+    Raises:
+        HarnessError: When a wanted path is the home folder or a folder above it.
     """
     wanted = [assets.venv_bin.parent, Path(assets.python).resolve().parent.parent]
     wanted += _arm_binds(assets, arm)
@@ -59,6 +65,11 @@ def jail_binds(assets: Assets, arm: str) -> list[Path]:
             wanted += [Path(found).parent, Path(found).resolve().parent]
             if tool == "node":
                 wanted.append(Path(found).resolve().parent.parent)
+    home = Path.home().resolve()
+    shows_home = sorted(str(path) for path in wanted if home.is_relative_to(path.resolve()))
+    if shows_home:
+        msg = f"a bind would show the hidden home {home}: {', '.join(shows_home)}"
+        raise HarnessError(msg)
     return sorted({path for path in wanted if path.exists()})
 
 
