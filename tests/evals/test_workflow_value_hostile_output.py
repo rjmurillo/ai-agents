@@ -220,3 +220,12 @@ def test_check_pushed_gives_a_failed_result_when_the_hidden_step_hits_an_os_erro
     verify_equal(pushed.ci.passed, expected=False)
     verify_equal(pushed.hidden, {"t1": False})
     verify_equal(pushed.tests_changed, expected=True)
+
+
+def test_link_or_skip_raises_a_setup_fault_where_the_platform_makes_links(tmp_path: Path) -> None:
+    taken = tmp_path / "taken"
+    taken.write_text("x\n", encoding="utf-8")
+    if os.name == "nt":
+        pytest.skip("on Windows the helper skips a refused link")
+    with pytest.raises(FileExistsError):
+        link_or_skip(taken, tmp_path / "target")

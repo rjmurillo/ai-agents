@@ -1,12 +1,13 @@
 """Shared helpers for the workflow value tests.
 
 A fresh copy of a registered document, one report row for a slot, and a link that
-skips the test where the platform refuses links.
+skips the test on Windows when the platform refuses links.
 """
 
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -68,8 +69,14 @@ def report_row(slot: wv_score.Slot, **over: Json) -> Doc:
 
 
 def link_or_skip(link: Path, target: Path, *, folder: bool = False) -> None:
-    """Make `link` point to `target`, or skip the test where the platform refuses links."""
+    """Make `link` point to `target`. On Windows, skip the test when the platform refuses.
+
+    Raises:
+        OSError: On every other platform, where a failure is a defect of the test setup.
+    """
     try:
         link.symlink_to(target, target_is_directory=folder)
     except (OSError, NotImplementedError):
+        if os.name != "nt":
+            raise
         pytest.skip("this platform does not let the test make a link")
