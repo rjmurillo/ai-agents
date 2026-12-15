@@ -2,7 +2,7 @@
 
 ## Summary
 
-- **Rounds**: 4 of 10
+- **Rounds**: 6 of 10
 - **Prior debate log**: `.project-toolkit/critique/ADR-064-implementation-close-debate-log.md`
 - **Outcome**: Consensus
 - **Final Status**: accepted (unchanged; this debate reviewed an amendment to an accepted record)
@@ -14,7 +14,7 @@ one line in `## Date`, and three lines in `## Related Decisions`.
 Claims ledger: `.project-toolkit/critique/ADR-064-amendment-2026-12-15-claims-ledger.md`. It was
 written before Phase 1 and each seat received its path with the ADR.
 
-Panel: the full six seats ran each of the 4 rounds on 2026-12-15. Decision 2 of the amendment binds a test
+Panel: the full six seats ran each of the 6 rounds on 2026-12-15. Decision 2 of the amendment binds a test
 (`tests/test_default_install_packaging.py`), so the change touches executable enforcement and the
 reduced panel of architect and critic does not apply. Each seat ran as a subagent, read the tree,
 and edited nothing.
@@ -203,7 +203,89 @@ None. The text did not change after the round 4 votes.
 
 ### Next Steps
 
-None for the record. Status stays `accepted`. The ADR index does not change in rounds 3 and 4: the title, the status, the date, and the decision summary of the record are the same.
+None for the record in rounds 3 and 4. Status stays `accepted`. The ADR index does not change in rounds 3 and 4: the title, the status, the date, and the decision summary of the record are the same. Round 5 follows: the pre-PR gates found that the record was too long.
+
+## Round 5 Summary
+
+Trigger: `scripts/validation/pre_pr.py` ran on the branch for the first time on 2026-12-15, after round 4. Three gates failed on the record. The ADR lifecycle gate reported `size-cap: 70 -> 72`: the file had 553 lines against a cap of 500 lines, and the gate text says to move detail to an analysis or critique file and not to raise the baseline. The taste count ratchet reported the same file over 500 lines. The reverse pass of the citation gate reported 5 citations in 3 spec files that point to lines 309 to 320 of the record; the 2 lines that the amendment added under `## Date` had moved those lines. `/review` round 2 (decision-rigor axis) also raised the round 4 P2 of the high-level-advisor on decision 3 again.
+
+### Major Changes Made
+
+- The record has 499 lines on 2026-12-15 (it had 553). The amendment section went from 188 lines to 136 lines, and from 2,304 words to 1,747 words (counted on 2026-12-15).
+- `## Date` holds the "Amended 2026-12-15" note on the line of the date, so each line above the amendment has the number it has on `main`.
+- The section "Evidence for the default" left the record. Its table and bullets are in `evals/reports/packaging-options-2026-12-15/report.md`, sections "Chain probes", "`review` is not exercised", and "Direct probes". The report gained one sentence: the `build` run did not reach its `review` call step. Two Positive bullets of Consequences keep a summary.
+- Decision 3 lost the sentence "A step of one skill that starts another skill gets that refusal". It gained the W2 run 1 count from Context (14 of 15 refused; the accepted call was `review`, started from `build`). It now says "whose slash name the user's message did not hold" and "held", which is one wording for the exception.
+- Context: the refusal bullet points to decision 3 for the counts. The line on the 2 named skills that do not ship left the record; the report, section "Call sites", holds it. The "Other records" bullet points to `## Related Decisions`.
+- Options not chosen: the table did not change in this round. The paragraph on the case for the hybrid is shorter, and the second Negative bullet holds the saving (2,403 of 6,388 tokens, about 38 percent, on trees built from `e5aa2497f9`, 2026-12-14).
+- The Security bullet is shorter. It keeps each statement on `ship`, `push-pr`, and `pr`, and it says "The lean profile is not a guard for them."
+- "Reversibility" is a paragraph at the end of Consequences.
+- No decision changed and no number changed.
+
+### Key Issues Addressed
+
+Each seat checked that each statement that left the record is in the report, and checked the counts of the new text against `rows.jsonl`. No seat found a gap.
+
+- critic, P1: the "Why not chosen" cell of the hybrid row with 39 hidden skills said "The model cannot start 39 skills by a `Skill` call unless the user's message holds the slash name of the skill." No probe ran on that tree, and W2 run 1 reports 1 accepted call of 15 on its lean arm with no slash name. The architect, the independent-thinker, and the high-level-advisor raised the same point as P2. Applied in round 6.
+
+P2 items on record, not applied:
+
+- architect: Context gives 2,437 tokens for the lean profile at `9855c58d7d` (2026-12-15) and the table gives 2,436 at `e5aa2497f9` (2026-12-14). The text explains the pair 6,389 and 6,388 and not this pair.
+- critic, independent-thinker, analyst, high-level-advisor: the W2 run 1 figures (14 of 15, 19 of 19, the ratios) rest on a report that is on the PR 8146 branch. Each carries "to be replicated", and Context names the branch.
+- critic: the lean row says `build` was "not measured", and decision 3 cites a W2 lean run in which `build` started `review`. The two statements agree; the row means the runs of this report.
+- independent-thinker: the Security bullet statement that the lean profile does not stop a call for a skill whose slash name the user's message holds rests on 1 run (row `p3-lean-named`).
+- security: the count "7 of 7" of decision 3 is for the lean profile. Row `p4-hybrid-leaf` holds one more refused call, on a hybrid tree.
+- security: one sentence of the Security bullet joins three statements with commas.
+
+### Agent Positions
+
+| Agent | Position |
+|-------|----------|
+| architect | ACCEPT |
+| critic | DISAGREE-AND-COMMIT |
+| independent-thinker | ACCEPT |
+| security | ACCEPT |
+| analyst | ACCEPT |
+| high-level-advisor | ACCEPT |
+
+### Next Steps
+
+Apply the P1 of the critic, then a vote on that one cell.
+
+## Round 6 Summary
+
+### Major Changes Made
+
+One cell changed: "Why not chosen" of the row "Hybrid: 26 skills listed, 39 hidden". It now says: "39 skills are hidden from the model. The host refused the 1 direct probe of a hidden skill (`research`, on the tree with 16 hidden skills). No probe ran on the tree with 39 hidden skills, and no probe measured how often a prose route reaches a hidden skill".
+
+### Key Issues Addressed
+
+Each seat read the cell against row `p4-hybrid-leaf` of the report, section "Direct probes". Each seat found the cell supported and found no statement of the amendment that it contradicts. No seat found a P0 or a P1.
+
+P2 items on record, not applied:
+
+- architect, critic, security: "the 1 direct probe of a hidden skill" is the one probe on a hybrid tree. Row `p1-lean-direct` is a second refused direct probe of a hidden skill, on the lean tree.
+- critic, security: the cell does not say that row `p3-lean-named` shows an accepted call for a hidden skill whose slash name the user's message held. Decision 3 says it.
+- architect, independent-thinker: the cell gives a measure that is missing, not a measured reason against the option. The reason of the owner is in "Decision source".
+- analyst, high-level-advisor: "hidden from the model" is a fact of how the tree was built; the refusal on the tree with 16 hidden skills carries to the tree with 39 by likeness, not by a run.
+
+### Agent Positions
+
+| Agent | Position |
+|-------|----------|
+| architect | ACCEPT |
+| critic | ACCEPT |
+| independent-thinker | ACCEPT |
+| security | ACCEPT |
+| analyst | ACCEPT |
+| high-level-advisor | ACCEPT |
+
+### Dissent and recommendations on record
+
+The dissent and the recommendations of rounds 2 to 4 stand. The critic's DISAGREE-AND-COMMIT of round 5 rested on the P1 that round 6 applied; the critic voted ACCEPT on the new cell.
+
+### Next Steps
+
+None for the record. Status stays `accepted`. The text did not change after the round 6 votes. The ADR index does not change in rounds 5 and 6: `build/scripts/generate_adr_index.py` ran on 2026-12-15 and wrote the same file.
 
 ## Strategic review
 
