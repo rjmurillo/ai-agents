@@ -30,7 +30,8 @@ Exit codes:
     0  installed, hash matched
     1  hash mismatch (logic): nothing is left at ``<dest>/grok`` from this run
     2  config: bad pin file, bad platform, or unusable ``--dest`` (this includes
-       a failure to open, write, ``chmod``, or replace a file inside ``--dest``)
+       a failure to open, write, close, ``chmod``, or replace a file inside
+       ``--dest``)
     3  external: network error, HTTP error, timeout, non-https final URL,
        size cap exceeded, or overall deadline exceeded
 """
