@@ -28,6 +28,10 @@ RESULT_JOB = "smoke-result"
 # Every other job in the workflow is a smoke leg.
 NON_LEG_JOBS: tuple[str, ...] = ("changes", "authorize", RESULT_JOB)
 _ASSERT_SCRIPT = "assert_smoke_ran.py"
+# A command line that starts with a Python interpreter and runs the script, not text that names it.
+_ASSERT_COMMAND = re.compile(
+    r"(?m)^\s*(?:uv\s+run\s+(?:\S+\s+)*?)?python[0-9.]*\s+(?:-\S+\s+)*\S*assert_smoke_ran\.py(?=\s|$)"
+)
 _ASSERT_IF = "always()"
 _EXPECTED_RESULT = "success"
 
@@ -75,11 +79,7 @@ def _live_run(step: dict[str, YamlValue]) -> str:
 
 def _is_assert_step(step: dict[str, YamlValue]) -> bool:
     run = _live_run(step)
-    return _ASSERT_SCRIPT in run and "--require-pass" in run
-
-
-def _is_reporter_step(step: dict[str, YamlValue]) -> bool:
-    return bool(_PRESET_STEP.search(_live_run(step)))
+    return "--require-pass" in run and bool(_ASSERT_COMMAND.search(run))
 
 
 def _continues_on_error(node: YamlValue) -> bool:
@@ -220,7 +220,7 @@ def _result_env(job: YamlValue) -> dict[str, str]:
     Returns:
         The env names mapped to their stripped string values.
     """
-    reporter = next((s for s in _steps(job) if _is_reporter_step(s)), {})
+    reporter = next((s for s in _steps(job) if _PRESET_STEP.search(_live_run(s))), {})
     merged = {**_env_of(job), **_env_of(reporter)}
     return {str(key): str(value).strip() for key, value in merged.items()}
 
@@ -260,7 +260,7 @@ def _leg_result_violations(
 
 
 def _preset_step_violations(result_job: YamlValue) -> list[str]:
-    if any(_is_reporter_step(step) for step in _steps(result_job)):
+    if any(_PRESET_STEP.search(_live_run(step)) for step in _steps(result_job)):
         return []
     return [
         (
