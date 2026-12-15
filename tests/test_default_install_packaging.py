@@ -26,6 +26,9 @@ def hidden_skills(tree: Path) -> list[str]:
     """Name each skill under `tree` whose frontmatter holds the key.
 
     The value and the letter case of the key do not matter.
+
+    Returns:
+        The folder name of each such skill, sorted.
     """
     return sorted(
         skill_md.parent.name
