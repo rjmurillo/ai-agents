@@ -34,6 +34,7 @@ __all__ = [
     "README",
     "REPO_ROOT",
     "TABLE",
+    "TRUSTED_IF",
     "YamlValue",
     "expect_equal",
     "expect_exit",
@@ -57,6 +58,8 @@ __all__ = [
 EXIT_OK = 0
 EXIT_VIOLATION = 1
 EXIT_CONFIG = 2
+
+TRUSTED_IF = "needs.changes.outputs.run == 'true' && needs.authorize.outputs.trusted == 'true'"
 
 README = "README.md"
 GUIDE = "docs/training/install-on-every-host.md"
@@ -94,7 +97,13 @@ def leg(extra_step: dict[str, YamlValue] | None = None) -> dict[str, YamlValue]:
     ]
     if extra_step:
         steps.append(extra_step)
-    return {"runs-on": "ubuntu-latest", "permissions": {"contents": "read"}, "steps": steps}
+    return {
+        "runs-on": "ubuntu-latest",
+        "needs": ["changes", "authorize"],
+        "if": TRUSTED_IF,
+        "permissions": {"contents": "read"},
+        "steps": steps,
+    }
 
 
 def workflow() -> dict[str, YamlValue]:
