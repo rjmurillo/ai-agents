@@ -70,17 +70,6 @@ Each of these would add a term to the owner's ruling or act against an instructi
 | Write "the owner chose the monolith to avoid that risk" | independent-thinker | The relayed answer does not say it |
 | Remove "(to be replicated)" and the Cursor note | high-level-advisor | The orchestrator brief requires both |
 
-### Agent Positions
-
-| Agent | Position |
-|-------|----------|
-| architect | BLOCK |
-| critic | BLOCK |
-| independent-thinker | BLOCK |
-| security | BLOCK |
-| analyst | BLOCK |
-| high-level-advisor | BLOCK |
-
 ### Next Steps
 
 Revise the text and take a second vote.
@@ -108,17 +97,6 @@ Each seat read the revised section again and checked the new claims it relied on
 The writer made these five wording edits after the round 2 votes. No seat read the edited text. Each edit applies a P2 item that a seat asked for in round 2, and no edit changes a decision item.
 
 P2 items left as they are: the W2 run 1 figures cannot be checked from this checkout (the text says so and marks each one "to be replicated"); the share of the overhead in a long working request is not measured, so the record adds no sentence on it.
-
-### Agent Positions
-
-| Agent | Position |
-|-------|----------|
-| architect | ACCEPT |
-| critic | ACCEPT |
-| independent-thinker | ACCEPT |
-| security | ACCEPT |
-| analyst | ACCEPT |
-| high-level-advisor | ACCEPT |
 
 ### Dissent and recommendations on record
 
@@ -151,17 +129,6 @@ Why a third round: the writer made five wording edits after the round 2 votes, a
 
 Edits that entered before round 3 and that the seats read in it: the decision source names the pull request description as the place a reader can open the relayed text; decision 2 says the test matches any value and any letter case of the key; the Options table caption says scratch scripts built the trees and are not in the repository, and each row carries its commit and date; one sentence says 6,388 and 6,389 are the same measure on two trees; the evidence bullets point to the `final_text` and `gate_scripts_run_by_bash` fields of `rows.jsonl`, which now holds 56 rows (runs of 2026-12-15).
 
-### Agent Positions
-
-| Agent | Position |
-|-------|----------|
-| architect | ACCEPT |
-| critic | ACCEPT |
-| independent-thinker | ACCEPT |
-| security | ACCEPT |
-| analyst | BLOCK |
-| high-level-advisor | ACCEPT |
-
 ### Next Steps
 
 Apply the P1 and the P2 items above, then take a vote on the final text.
@@ -183,17 +150,6 @@ P2 items on record, not applied:
 ### Major Changes Made
 
 None. The text did not change after the round 4 votes.
-
-### Agent Positions
-
-| Agent | Position |
-|-------|----------|
-| architect | ACCEPT |
-| critic | ACCEPT |
-| independent-thinker | ACCEPT |
-| security | ACCEPT |
-| analyst | ACCEPT |
-| high-level-advisor | ACCEPT |
 
 ### Dissent and recommendations on record
 
@@ -236,17 +192,6 @@ P2 items on record, not applied:
 - security: the count "7 of 7" of decision 3 is for the lean profile. Row `p4-hybrid-leaf` holds one more refused call, on a hybrid tree.
 - security: one sentence of the Security bullet joins three statements with commas.
 
-### Agent Positions
-
-| Agent | Position |
-|-------|----------|
-| architect | ACCEPT |
-| critic | DISAGREE-AND-COMMIT |
-| independent-thinker | ACCEPT |
-| security | ACCEPT |
-| analyst | ACCEPT |
-| high-level-advisor | ACCEPT |
-
 ### Next Steps
 
 Apply the P1 of the critic, then a vote on that one cell.
@@ -267,17 +212,6 @@ P2 items on record, not applied:
 - critic, security: the cell does not say that row `p3-lean-named` shows an accepted call for a hidden skill whose slash name the user's message held. Decision 3 says it.
 - architect, independent-thinker: the cell gives a measure that is missing, not a measured reason against the option. The reason of the owner is in "Decision source".
 - analyst, high-level-advisor: "hidden from the model" is a fact of how the tree was built; the refusal on the tree with 16 hidden skills carries to the tree with 39 by likeness, not by a run.
-
-### Agent Positions
-
-| Agent | Position |
-|-------|----------|
-| architect | ACCEPT |
-| critic | ACCEPT |
-| independent-thinker | ACCEPT |
-| security | ACCEPT |
-| analyst | ACCEPT |
-| high-level-advisor | ACCEPT |
 
 ### Dissent and recommendations on record
 
@@ -305,20 +239,22 @@ P2 items on record, not applied:
 - critic: the same `final_text` says "I ran all 6 gates" and "Gate 5 could not complete". The cell quotes the verdict and makes no statement on the gates.
 - analyst: `final_text` holds the first 400 characters, so the cause stays not known. The cell says so.
 
-### Agent Positions
-
-| Agent | Position |
-|-------|----------|
-| architect | ACCEPT |
-| critic | ACCEPT |
-| independent-thinker | ACCEPT |
-| security | ACCEPT |
-| analyst | ACCEPT |
-| high-level-advisor | ACCEPT |
-
 ### Next Steps
 
 None for the record. Status stays `accepted`. The text did not change after the round 7 votes. The ADR index does not change in round 7.
+
+## Agent Positions
+
+One column for each round. Each cell is the position of the seat at the vote of that round.
+
+| Agent | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Round 7 |
+|-------|---------|---------|---------|---------|---------|---------|---------|
+| architect | BLOCK | ACCEPT | ACCEPT | ACCEPT | ACCEPT | ACCEPT | ACCEPT |
+| critic | BLOCK | ACCEPT | ACCEPT | ACCEPT | DISAGREE-AND-COMMIT | ACCEPT | ACCEPT |
+| independent-thinker | BLOCK | ACCEPT | ACCEPT | ACCEPT | ACCEPT | ACCEPT | ACCEPT |
+| security | BLOCK | ACCEPT | ACCEPT | ACCEPT | ACCEPT | ACCEPT | ACCEPT |
+| analyst | BLOCK | ACCEPT | BLOCK | ACCEPT | ACCEPT | ACCEPT | ACCEPT |
+| high-level-advisor | BLOCK | ACCEPT | ACCEPT | ACCEPT | ACCEPT | ACCEPT | ACCEPT |
 
 ## Strategic review
 
