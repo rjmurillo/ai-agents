@@ -3,7 +3,7 @@
 - **ADR**: `.project-toolkit/architecture/ADR-115-native-plugin-support-per-host.md`, the Status note on the proposed job layout, Decision 6 (the `security-scan` bullet, the "Cross-pack reads become name references" bullet, and the Exclusions bullet), Deferred Items, Consequences, and Reversibility.
 - **Scope**: the branch `feat/w6-hermes-review-ship` restores `security-scan`, `review`, and `ship` to the Hermes `delivery` pack under the Decision 6 rewording rule. It changes the `delivery` row and the `excluded` list of `templates/platforms/hermes.yaml`. It moves no skill between packs and puts no other part of the proposed job layout in force.
 - **Prior debate log**: `.project-toolkit/critique/ADR-115-debate-log-11.md` (closed by consensus; one row of it was corrected on the branch `feat/w6-host-claim-ci`, which this branch follows).
-- **Claims ledger**: `.project-toolkit/critique/ADR-115-claims-ledger.md`, section "Delivery restoration amendment (2026-12-15)", rows C38 to C69.
+- **Claims ledger**: `.project-toolkit/critique/ADR-115-claims-ledger.md`, section "Delivery restoration amendment (2026-12-15)", rows C38 to C70.
 - **Panel**: full (architect, critic, independent-thinker, security, analyst, high-level-advisor). The amendment changes the pack table that the build reads.
 
 ## Triggers
