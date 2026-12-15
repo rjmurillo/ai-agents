@@ -71,7 +71,7 @@ Seven more hosts have an install route. The [install training page](training/ins
 - [Muse personal agent](training/install-on-every-host.md#install-on-muse) (experimental)
 - [Muse Code](training/install-on-every-host.md#install-on-muse-code) (experimental)
 
-The same page compares all ten hosts, including Claude Code, Copilot CLI, and VS Code. Its [host tiers](training/install-on-every-host.md#host-tiers) table says which hosts a CI job checks. An experimental host has no CI job.
+The same page compares every host, including Claude Code, Copilot CLI, and VS Code. Its [host tiers](training/install-on-every-host.md#host-tiers) table says which hosts a CI job checks. An experimental host has no CI job.
 
 ## Component-Level Installation
 

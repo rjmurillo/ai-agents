@@ -250,7 +250,7 @@ The output should include `project-toolkit@ai-agents`. To exercise an agent end-
 
 ### Host tiers
 
-A tier says how much proof CI gives for a host. A verified host has a CI job that loads the plugin on it. A reduced surface host is verified and ships fewer skills or agents. An experimental host has an install route and no CI job. [Install the toolkit on your host](docs/training/install-on-every-host.md#host-tiers) defines the tiers, says what each job checks, and gives the measured skill and agent numbers.
+A tier says how much proof CI gives for a host. [Install the toolkit on your host](docs/training/install-on-every-host.md#host-tiers) defines the tiers, says what each job checks, and gives the measured skill and agent numbers.
 
 | Host | Tier | CI job |
 |------|------|--------|
