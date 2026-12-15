@@ -244,8 +244,9 @@ and the [plugin manifest fields](https://code.claude.com/docs/en/plugins/manifes
 
 The full plugin is the default install (ADR-064, amendment 2026-12-15). The
 lean profile is for evaluations and for users who start each skill by name.
-Read the limit below before you install it: in the lean profile, Claude Code
-refuses the `Skill` call that one skill makes to start another.
+Read the limit below before you install it: in the measured runs of the lean
+profile, Claude Code refused the `Skill` calls that one skill made to start
+another.
 
 The full plugin lists every skill and every agent to the model on each
 request. At `9855c58d7d` (2026-12-15, Claude Code 2.1.346,
@@ -274,9 +275,10 @@ Each command runs only when the one before it exits 0. The build exits 2 when
 What changes:
 
 - Every skill stays installed. You start a skill with `/project-toolkit:<skill>`.
-- Claude Code refuses a `Skill` tool call for a toolkit skill unless your
-  message holds the slash name of that skill. Some steps start another
-  skill that way, so in the lean profile you start those skills yourself.
+- Expect Claude Code to refuse a `Skill` tool call for a toolkit skill when
+  your message does not hold the slash name of that skill. The measured runs
+  are below. Some steps start another skill that way, so in the lean profile
+  you start those skills yourself.
   Examples: the `ship` security check (`security-scan`), the `build`
   `pre-mortem` and `test` steps and its exit gates (`code-qualities-assessment`,
   `review`, `technical-writing`, `orphan-ref-validator`), the `spec` steps that start
@@ -305,6 +307,8 @@ What changes:
   `/project-toolkit:security-scan`, and Claude Code accepted the `Skill` call
   for that skill. In a third run the message named the skill in plain words,
   with no slash name, and Claude Code refused the call.
+- The refusal is not certain. Run 1 of the workflow value harness (W2, PR 8146, at `ab3489087f`, 2026-12-15, to be replicated) reports 14 of 15 such calls refused on its lean arm and 1 accepted.
+  The cause of that accepted call is not known.
 - A step that needs a refused skill is not done until that skill runs. For
   `build`, the task stays incomplete until each exit gate passes. Start each
   refused skill yourself in the same session, then ask Claude to continue
