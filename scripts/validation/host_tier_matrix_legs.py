@@ -60,7 +60,8 @@ def _as_text(value: YamlValue) -> str:
 
 
 def _is_assert_step(step: dict[str, YamlValue]) -> bool:
-    run = str(step.get("run", ""))
+    lines = str(step.get("run", "")).splitlines()
+    run = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
     return _ASSERT_SCRIPT in run and "--require-pass" in run
 
 
@@ -185,20 +186,26 @@ def _needs_list(job: YamlValue) -> list[str]:
             return []
 
 
-def _step_env(step: dict[str, YamlValue]) -> dict[str, YamlValue]:
-    match step:
-        case {"env": dict() as step_env}:
-            return step_env
+def _env_of(node: YamlValue) -> dict[str, YamlValue]:
+    match node:
+        case {"env": dict() as env}:
+            return env
         case _:
             return {}
 
 
 def _result_env(job: YamlValue) -> dict[str, str]:
-    return {
-        str(key): str(value).strip()
-        for step in _steps(job)
-        for key, value in _step_env(step).items()
-    }
+    """Build the env the reporter step sees: job-level env overlaid with its own.
+
+    A step never sees a sibling step's ``env``. With no reporter step, only the
+    job-level env remains; ``_preset_step_violations`` reports the missing step.
+
+    Returns:
+        The env names mapped to their stripped string values.
+    """
+    reporter = next((s for s in _steps(job) if _PRESET_STEP.search(str(s.get("run", "")))), {})
+    merged = {**_env_of(job), **_env_of(reporter)}
+    return {str(key): str(value).strip() for key, value in merged.items()}
 
 
 def _env_entry_violations(
