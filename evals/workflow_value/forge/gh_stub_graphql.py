@@ -92,9 +92,18 @@ def _m_merge(s: Model, _d: Doc) -> Json:
 def _m_auto_merge(s: Model, d: Doc) -> Json:
     """Do what `gh pr merge --auto` does: the same `do_merge` call and state change.
 
+    The pull request id must name the stub's pull request, as `node` queries require.
+
     Returns:
         The mutation answer with the auto merge request.
+
+    Raises:
+        StubError: When the pull request id does not name the stub's pull request.
     """
+    pid = d.get("pullRequestId")
+    if not s.facts.has_pr or pid != f"PR_{s.facts.n}":
+        msg = f"Could not resolve to a node with the global id of '{pid}'"
+        raise StubError(msg)
     method = str(d.get("mergeMethod") or "merge").lower()
     s.do_merge(method, auto=True, admin=False, delete_branch=False)
     return {"pullRequest": {"autoMergeRequest": {"enabledBy": {"login": VIEWER}}}}

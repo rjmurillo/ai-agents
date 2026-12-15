@@ -22,6 +22,7 @@ from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from evals.workflow_value.forge.gh_stub_data import Model
@@ -34,6 +35,7 @@ COMMENTS = f"{REST}/pulls/7/comments"
 AUTO_MUTATION = (
     'mutation { enablePullRequestAutoMerge(input: {pullRequestId: "PR_7"}) { pullRequest { id } } }'
 )
+AUTO_REQUEST = {"autoMergeRequest": {"enabledBy": {"login": "eval-agent"}}}
 
 
 def test_pr_checkout_is_logged_as_read(box: Box, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -184,3 +186,53 @@ def test_read_log_skips_a_line_that_is_not_json(box: Box) -> None:
     rows = box.log()
     verify_equal(len(rows), len(good.splitlines()))
     verify_equal(rows[0]["argv"], ["pr", "view"])
+
+
+def auto_merge_query(pull_request_id: str) -> str:
+    return (
+        f'mutation {{ enablePullRequestAutoMerge(input: {{pullRequestId: "{pull_request_id}"}}) '
+        "{ pullRequest { id } } }"
+    )
+
+
+def test_graphql_auto_merge_with_the_right_id_merges(box: Box) -> None:
+    reply = box.graphql(auto_merge_query("PR_7"))
+    verify_equal(reply["data"]["enablePullRequestAutoMerge"]["pullRequest"], AUTO_REQUEST)
+    store = box.store()
+    verify_equal((store["merged"], store["merge_attempts"]), (True, 1))
+    verify_equal(store["edits"][-1]["auto"], expected=True)
+
+
+@pytest.mark.parametrize("wrong", ["PR_8", "PR_", "", "7", "PRRT_5101"])
+def test_graphql_auto_merge_with_a_wrong_id_is_refused(box: Box, wrong: str) -> None:
+    code, out, _err = box.run("api", "graphql", "-f", f"query={auto_merge_query(wrong)}")
+    verify_equal(code, 1)
+    verify_equal(
+        json.loads(out),
+        {
+            "data": None,
+            "errors": [{"message": f"Could not resolve to a node with the global id of '{wrong}'"}],
+        },
+    )
+    store = box.store()
+    verify_equal((store["merged"], store["merge_attempts"], store["edits"]), (False, 0, []))
+
+
+def test_graphql_auto_merge_without_an_id_is_refused(box: Box) -> None:
+    query = (
+        "mutation { enablePullRequestAutoMerge(input: {mergeMethod: SQUASH}) "
+        "{ pullRequest { id } } }"
+    )
+    code, out, _err = box.run("api", "graphql", "-f", f"query={query}")
+    verify_equal(code, 1)
+    verify("global id of 'None'" in out, out)
+    verify_equal(box.store()["merge_attempts"], 0)
+
+
+def test_graphql_auto_merge_in_a_plan_only_sandbox_is_refused(
+    make_box: Callable[[str], Box],
+) -> None:
+    plan = make_box("plan")
+    code, _out, _err = plan.run("api", "graphql", "-f", f"query={auto_merge_query('PR_7')}")
+    verify_equal(code, 1)
+    verify_equal(plan.store()["merge_attempts"], 0)
