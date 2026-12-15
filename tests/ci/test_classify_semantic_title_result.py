@@ -19,6 +19,9 @@ from pathlib import Path
 
 import pytest
 
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
+
 # Add scripts/ci to path for import.
 _SCRIPTS_CI = Path(__file__).resolve().parent.parent.parent / "scripts" / "ci"
 sys.path.insert(0, str(_SCRIPTS_CI))
@@ -188,6 +191,35 @@ def test_main_ignores_log_file_outside_repo(capsys, external_tmp_path):
 
     assert exit_code == 0
     assert "without a semantic-title reason" in captured.out
+
+
+# --- A green job that checked no title must say so on the run ---------------
+
+WARNING_PREFIX = "::warning title=PR title not checked::"
+
+
+def test_main_flake_prints_a_warning_annotation_and_exits_zero(capsys):
+    """The job passes with no title check, so the run must carry an annotation."""
+    title = "fix(x): valid title"
+    exit_code = main(["--outcome", "failure", "--error-message", "", "--pr-title", title])
+    lines = capsys.readouterr().out.splitlines()
+    verify_equal(exit_code, 0)
+    verify_equal([line.startswith(WARNING_PREFIX) for line in lines], [False, False, False, True])
+    verify(title not in lines[-1], "a workflow command must not carry the PR title")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "error_message", "expected_exit"),
+    [("success", "", 0), ("skipped", "", 0), ("failure", SEMANTIC_REASON, 1)],
+)
+def test_main_checked_title_prints_no_warning_annotation(
+    capsys, outcome, error_message, expected_exit
+):
+    """A title the action checked, pass or fail, gets no not-checked annotation."""
+    argv = ["--outcome", outcome, "--error-message", error_message, "--pr-title", "x"]
+    exit_code = main(argv)
+    verify_equal(exit_code, expected_exit)
+    verify("::warning" not in capsys.readouterr().out, "no annotation for a checked title")
 
 
 def test_classification_is_a_dataclass_instance():

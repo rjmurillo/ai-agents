@@ -24,6 +24,10 @@ Therefore:
     outcome == failure, error_message set   -> real bad title, block (exit 1)
     outcome == failure, error_message empty -> transient flake, pass (exit 0)
 
+The transient case leaves the job green with no title check. The output then
+carries a ``::warning`` workflow command, so the run shows an annotation and
+the unchecked title is not hidden in a passing log.
+
 The Unicorn HTML marker in an optional ``--log-file`` is a secondary positive
 signal used only to label the transient case in output; the workflow does not
 currently pass a log file. The decision keys on whether the action reported a
@@ -43,6 +47,13 @@ from pathlib import Path
 # Marker GitHub serves on its HTML error page (the "Unicorn!" page). Used only
 # to label a transient failure in output, not to drive the pass/fail decision.
 _UNICORN_MARKER = "<title>Unicorn"
+
+# Printed when the job passes although the action never checked the title.
+# Fixed text only: a workflow command must never carry the PR title.
+_NOT_CHECKED_WARNING = (
+    "::warning title=PR title not checked::The title action failed before it checked "
+    "the PR title. This job passed with no title check. Rerun the job to check the title."
+)
 
 # Outcomes (GitHub Actions `steps.<id>.outcome`) that mean the action did not
 # report a bad title and the job should pass.
@@ -133,6 +144,7 @@ def _render(result: Classification, pr_title: str) -> str:
     elif result.is_transient:
         lines.append("Result: PASS (transient infrastructure flake, not blocking)")
         lines.append(f"Detail: {result.message}")
+        lines.append(_NOT_CHECKED_WARNING)
     else:
         lines.append("Result: PASS")
         lines.append(f"Detail: {result.message}")
