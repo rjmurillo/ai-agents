@@ -275,7 +275,7 @@ What changes:
 
 - Every skill stays installed. You start a skill with `/project-toolkit:<skill>`.
 - Claude Code refuses a `Skill` tool call for a toolkit skill unless your
-  message starts that skill by its slash name. Some steps start another
+  message holds the slash name of that skill. Some steps start another
   skill that way, so in the lean profile you start those skills yourself.
   Examples: the `ship` security check (`security-scan`), the `build`
   `pre-mortem` and `test` steps and its exit gates (`code-qualities-assessment`,

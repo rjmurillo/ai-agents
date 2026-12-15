@@ -12,15 +12,14 @@ The full plugin is the default install (ADR-064, amendment 2026-12-15). The
 lean copy is for evaluations and for users who start each skill by name.
 
 The limit: Claude Code refuses a `Skill` tool call for a toolkit skill unless
-the user's message starts that skill by its slash name, and the refusal tells
+the user's message holds the slash name of that skill, and the refusal tells
 the model not to do the work another way. A step in a skill or agent prompt
 that starts another skill gets that refusal, so the user starts the second
-skill by its slash name. In one
-`/project-toolkit:test` run on 2026-12-15, on a lean copy built from
-`e5aa2497f9` (2026-12-14), the model made 6 `Skill` calls and Claude Code
-refused all 6. `docs/installation.md`, section "Lean profile (opt-in)", holds
-the refusal text, the call sites, and the measured runs. `--help` prints a
-short form of this limit.
+skill by its slash name. In one `/project-toolkit:test` run on 2026-12-15, on
+a lean copy built from `e5aa2497f9` (2026-12-14), the model made 6 `Skill`
+calls and Claude Code refused all 6. `docs/installation.md`, section "Lean
+profile (opt-in)", holds the refusal text, the call sites, and the measured
+runs. `--help` prints a short form of this limit.
 
 Output layout, under --out:
 
@@ -77,7 +76,7 @@ MARKETPLACE_NAME = "ai-agents-lean"
 # Shown by --help, where a user meets the limit before the build runs.
 LIMIT_NOTE = (
     "Limit: in the lean copy, Claude Code refuses a Skill tool call for a "
-    "toolkit skill unless your message starts that skill by its slash name, "
+    "toolkit skill unless your message holds the slash name of that skill, "
     "and tells the model not to do the work another way. A step of one skill "
     "that starts another skill gets that refusal; start the second skill "
     "yourself with /project-toolkit:<skill>. The full plugin is the default "
