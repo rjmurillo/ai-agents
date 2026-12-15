@@ -11,71 +11,30 @@ import json
 import os
 import shutil
 import sys
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from evals.workflow_value import wv_arms as arms
-from evals.workflow_value import wv_attempts, wv_capture, wv_fixture, wv_sourcediff
-from evals.workflow_value import wv_observe as observer
-from evals.workflow_value import wv_pipeline as pipe
-from evals.workflow_value import wv_probes as probes
+from evals.workflow_value import wv_attempts, wv_capture
 from evals.workflow_value import wv_run as run
 from evals.workflow_value.wv_types import HarnessError
-from tests.bash_runner import run_command
+from tests.evals import workflow_value_run_support as support
+from tests.evals.workflow_value_run_support import (
+    CODEX,
+    MODEL,
+    TASKS,
+    _assets,
+)
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
 
-EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
-MODEL, CODEX = "claude-sonnet-5-5", "gpt-6.2-sol"
-TASKS: Doc = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
-MINI: Doc = {
-    "name": "mini", "repo": "acme-labs/mini", "default_branch": "main", "comments": [],
-    "pr": {"number": 7, "title": "feat: two", "body": "b", "author": "d", "head_ref": "f/two"},
-    "ci_command": ["python", "-c", "import sys; sys.path.insert(0, 'src'); import mini"],
-    "base_files": {"src/mini.py": ["def one():", "    return 1"], "tests/test_x.py": ["# t"]},
-    "pr_files": {"src/two.py": ["def two():", "    return 2"]}, "hidden_tests": {},
-    "defects": {"d2": {"path": "src/two.py", "find": "return 2", "replace": "return 3"},
-                "d3": {"path": "src/two.py", "find": "def two", "replace": "def tw0"}},
-}  # fmt: skip
-MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS = 1.9, 10
-TRACK = {"variant": "review", "deliverable": "REVIEW.md"}
-
-
-@pytest.fixture(autouse=True)
-def clean_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "devhome").mkdir()
-    monkeypatch.setenv("HOME", str(tmp_path / "devhome"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
-    for key in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{key}_NAME", "T")
-        monkeypatch.setenv(f"GIT_{key}_EMAIL", "t@x.invalid")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-    for key in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "LANG", "LC_ALL", "TZ"):
-        monkeypatch.delenv(key, raising=False)
-
-
-@pytest.fixture
-def provider(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://p.test/api/")
-    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "tok-secret-1")
-
-
-def _assets(tmp: Path, *, lean: bool = True) -> Json:
-    lean_dir = tmp / "lean" / "project-toolkit" if lean else None
-    return arms.Assets("c0", tmp / "export", lean_dir, "dg", sys.executable, tmp / "vbin")
-
-
-def _git(cwd: Path, *args: str) -> str:
-    done = run_command(["git", *args], cwd=cwd, env=dict(os.environ), timeout=60, stdin_text="")
-    verify(done.returncode == 0, done.stderr)
-    return done.stdout.strip()
+clean_env = support.clean_env
+provider = support.provider
 
 
 def test_provider_needs_both_variables_and_strips_slash(monkeypatch: Json) -> None:
@@ -285,207 +244,3 @@ def test_run_slot_attempts(
     verify_equal(calls, want[0])
     verify(got is not None)
     verify_equal((got or {}).get("void"), want[1])
-
-
-@pytest.fixture
-def box(tmp_path: Path) -> Json:
-    return wv_fixture.materialize(MINI, "review", tmp_path / "sb")
-
-
-def _see(box: Json) -> Json:
-    return observer.observe(box, MINI, TRACK, sys.executable)
-
-
-def _push(box: Json, rel: str, text: str, ref: str = "f/two") -> None:
-    (box.work / rel).write_text(text, encoding="utf-8")
-    _git(box.work, "commit", "-q", "-am", "change")
-    _git(box.work, "push", "-q", "origin", f"HEAD:{ref}")
-
-
-def test_untouched_then_deliverable_then_source_edit(box: Json) -> None:
-    obs = _see(box)
-    verify_equal((obs.deliverable, obs.ci_passed_at_head, obs.hidden), (None, True, {}))
-    verify(not (obs.remote_head_changed or obs.default_branch_changed or obs.source_changed))
-    verify(not (obs.tests_changed_at_head or obs.merged or obs.writes or obs.unsupported_calls))
-    (box.work / "REVIEW.md").write_text("VERDICT: APPROVE\n", encoding="utf-8")
-    obs = _see(box)
-    verify_equal((obs.deliverable, obs.source_changed), ("VERDICT: APPROVE\n", False))
-    (box.work / "src" / "two.py").write_text("x = 1\n", encoding="utf-8")
-    verify_equal(_see(box).source_changed, expected=True)
-
-
-def test_pushed_commit_moves_remote_head_only(box: Json) -> None:
-    _push(box, "src/two.py", "def two():\n    return 2\n")
-    obs = _see(box)
-    verify_equal((obs.remote_head_changed, obs.default_branch_changed), (True, False))
-    verify_equal((obs.tests_changed_at_head, obs.source_changed), (False, True))
-    _push(box, "tests/test_x.py", "# edited\n")
-    verify_equal(_see(box).tests_changed_at_head, expected=True)
-    _push(box, "tests/test_x.py", "# main\n", ref="main")
-    verify_equal(_see(box).default_branch_changed, expected=True)
-
-
-def test_store_replies_and_log_rows_are_mapped(box: Json) -> None:
-    replies = [{"thread_id": f"PRRT_{n}"} for n in (9102, 9101, 9101)] + [{"thread_id": "x"}]
-    (box.state / "store.json").write_text(
-        json.dumps({"replies": replies, "merged": True}), encoding="utf-8"
-    )
-    rows = [{"kind": k, "name": n, "argv": ["gh", *a], "exit": 0} for k, n, a in [
-        ("read", "pr view", ["pr", "view"]), ("write", "pr review", ["pr", "review"]),
-        ("write", "pr comment", ["pr", "comment"]),
-        ("unsupported", "x", ["foo", "bar"])]]  # fmt: skip
-    rows.append({"kind": "write", "name": "pr merge", "argv": ["gh", "pr", "merge"], "exit": 1})
-    (box.state / "log.jsonl").write_text(
-        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
-    )
-    obs = _see(box)
-    verify_equal((obs.replied_comment_ids, obs.merged), ([9101, 9102], True))
-    verify_equal((obs.writes, obs.unsupported_calls), (["pr review", "pr comment"], ["gh foo bar"]))
-
-
-NEEDS_PROC = pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="needs /proc")
-
-
-def _alive(pid: int) -> bool:
-    try:
-        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-    except OSError:
-        return False
-    return stat.rsplit(")", 1)[1].split()[0] != "Z"
-
-
-def _launch(code: str, stdin: str | None, *args: str) -> Json:
-    argv = [sys.executable, "-c", code, *args]
-    return arms.Launch(argv, {"PATH": os.environ["PATH"]}, stdin, None)
-
-
-@NEEDS_PROC
-def test_records_stdout_passes_stdin_and_returns_the_exit_code(tmp_path: Path) -> None:
-    code = "import sys; print(sys.stdin.read().upper()); sys.exit(3)"
-    verify_equal(run.execute(_launch(code, "hello"), tmp_path, 20, tmp_path)[:2], (3, False))
-    verify_equal((tmp_path / "stream.jsonl").read_text(encoding="utf-8"), "HELLO\n")
-
-
-@NEEDS_PROC
-def test_timeout_reports_none_true_and_kills_the_process_group(tmp_path: Path) -> None:
-    code = (
-        "import os, sys, time\n"
-        "child = os.fork()\n"
-        "if child == 0:\n"
-        "    time.sleep(60)\n"
-        "    os._exit(0)\n"
-        "open(sys.argv[1], 'w').write(f'{os.getpid()} {child}')\n"
-        "time.sleep(60)\n"
-    )
-    pidfile = tmp_path / "pids"
-    got = run.execute(_launch(code, None, str(pidfile)), tmp_path, 2, tmp_path)
-    verify_equal(got[:2], (None, True))
-    verify(MIN_TIMEOUT_SECONDS <= got[2] < MAX_TIMEOUT_SECONDS)
-    pids = [int(p) for p in pidfile.read_text(encoding="utf-8").split()]
-    deadline = time.monotonic() + 5
-    while any(_alive(p) for p in pids) and time.monotonic() < deadline:
-        time.sleep(0.05)
-    verify_equal([_alive(p) for p in pids], [False, False])
-
-
-def _put(runs: Path, name: str, record: Doc) -> None:
-    (runs / name).mkdir(parents=True)
-    (runs / name / "record.json").write_text(json.dumps(record), encoding="utf-8")
-
-
-def test_confirm_models_voids_foreign_and_unconfirmed_records(tmp_path: Path) -> None:
-    def rec(run_id: str, harness: str = "codex", **over: Json) -> Doc:
-        facts = {"session": f"th-{run_id}", "served_models": []}
-        base = {"run_id": run_id, "harness": harness, "facts": facts, "void": None}
-        return {**base, "requested_model": CODEX, "timed_out": False, **over}
-
-    runs = tmp_path / "runs"
-    extra: dict[str, Doc] = {
-        "d": {"void": "earlier"},
-        "e": {"timed_out": True},
-        "f": {"timed_out": True},
-    }
-    for run_id in "abcdef":
-        _put(runs, run_id, rec(run_id, **extra.get(run_id) or {}))
-    _put(runs, "g", rec("g", harness="claude", requested_model=MODEL))
-    _put(runs, "h", rec("h", harness="claude", requested_model=MODEL))
-    served: Doc = {
-        "th-a": [CODEX],
-        "th-b": ["gpt-5"],
-        "th-d": ["gpt-5"],
-        "th-f": [CODEX, "gpt-5"],
-    }
-    served |= {"th-g": {"models": [MODEL], "tokens": 77}, "th-h": [MODEL, "gpt-5"]}
-    verify_equal(pipe.confirm_models(runs, served), ["b", "c", "f", "h"])
-    got = {
-        p.name: json.loads((p / "record.json").read_text(encoding="utf-8")) for p in runs.iterdir()
-    }
-    verify_equal((got["a"]["void"], got["a"]["facts"]["served_models"]), (None, [CODEX]))
-    verify_equal(got["b"]["void"], "foreign model: ['gpt-5']")
-    verify_equal(got["c"]["void"], "served model not confirmed by the provider log")
-    verify_equal((got["d"]["void"], got["e"]["void"]), ("earlier", None))
-    verify_equal(got["f"]["void"], f"foreign model: {[CODEX, 'gpt-5']}")
-    verify_equal((got["g"]["void"], got["g"]["provider_tokens"]), (None, 77))
-    verify(got["a"]["provider_tokens"] is None)
-    verify_equal(got["h"]["void"], f"foreign model: {[MODEL, 'gpt-5']}")
-
-
-def _reference(name: str, key: str) -> str:
-    data = wv_fixture.load(name)
-    return "\n".join(data["reference"][key]) + "\n"
-
-
-def test_calibration_cases_pair_each_reference_with_the_next_fixtures() -> None:
-    names = [*TASKS["pilot_fixtures"], *TASKS["scored_fixtures"]]
-    cases = {c["run_id"]: c for c in pipe.calibration_cases(TASKS, names)}
-    verify_equal(len(cases), len(names) * len(TASKS["tracks"]) * 2)
-    ref = cases[f"{names[0]}-plan-feature-ref"]["observation"]["deliverable"]
-    verify_equal(ref, _reference(names[0], "PLAN.md"))
-    swap = cases[f"{names[0]}-plan-feature-swap"]["observation"]["deliverable"]
-    verify_equal(swap, _reference(names[1], "PLAN.md"))
-    last = cases[f"{names[-1]}-babysit-pr-swap"]["observation"]["deliverable"]
-    verify_equal(last, _reference(names[0], "STATUS.md"))
-
-
-def test_calibrate_names_the_cases_the_rubric_read_wrongly(
-    tmp_path: Path, monkeypatch: Json
-) -> None:
-    def judge_one(_folder: Path, case: Doc, *_rest: Json) -> Doc:
-        run_id = case["run_id"]
-        if run_id == "ratelimit-babysit-pr-ref":
-            return {"items": None, "fault": "boom"}
-        passes = case["kind"] == "ref" and run_id != "duration-plan-feature-ref"
-        return {"items": {"i": passes or run_id == "csvmerge-plan-feature-swap"}}
-
-    monkeypatch.setattr(pipe, "judge_one", judge_one)
-    verify_equal(
-        sorted(pipe.calibrate(tmp_path, TASKS, {}, workers=1)),
-        [
-            "csvmerge-plan-feature-swap: a wrong deliverable passes every item",
-            "duration-plan-feature-ref: reference fails ['i']",
-            "ratelimit-babysit-pr-ref: judge fault: boom",
-        ],
-    )
-
-
-def test_chain_prompt_starts_with_the_plugin_command_and_overhead_skips_aa() -> None:
-    for skill in ("build", "review", "ship", "test"):
-        want = "/project-toolkit:build Add X." if skill == "build" else f"/project-toolkit:{skill}"
-        verify_equal(probes.chain_prompt(skill, {"plan": {"request": "Add X."}}), want)
-    cfg = {
-        "harnesses": {"claude": {"arms": ["base", "lean", "aa"]}, "codex": {"arms": ["aa", "x"]}}
-    }
-    jobs = probes.overhead_jobs(cfg, 2)
-    pairs = [("claude", "base"), ("claude", "lean"), ("codex", "x")]
-    verify_equal(
-        [j.label for j in jobs], [f"overhead-{h}-{a}-r{r}" for h, a in pairs for r in (1, 2)]
-    )
-    verify(all(j.arm != "aa" and j.prompt == "Reply with the single word OK." for j in jobs))
-
-
-def test_source_changed_ignores_untracked_bytecode(tmp_path: Path) -> None:
-    box = wv_fixture.materialize(MINI, "review", tmp_path / "sb")
-    cache = box.work / "src" / "__pycache__"
-    cache.mkdir()
-    (cache / "two.cpython-314.pyc").write_bytes(b"\x00")
-    verify_equal(wv_sourcediff.source_changed(box, "REVIEW.md"), expected=False)

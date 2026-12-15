@@ -1,0 +1,194 @@
+"""Tests for the start checks and exit codes of wv_run.py and wv_attempts.py."""
+
+from __future__ import annotations
+
+import sys
+from concurrent.futures import Future
+from pathlib import Path
+from typing import TYPE_CHECKING
+from unittest.mock import MagicMock
+
+import pytest
+
+from evals.workflow_value import (
+    wv_arms,
+    wv_attempts,
+    wv_fixture,
+    wv_freeze,
+    wv_observe,
+    wv_run,
+)
+from evals.workflow_value.forge import gh_stub
+from tests.evals import workflow_value_run_rules_support as support
+from tests.evals.workflow_value_run_rules_support import (
+    CFG,
+    FIXTURE,
+    SCORED,
+    VOID,
+    _argv,
+    _assets,
+    _patch_start,
+    _paths,
+    _protocol,
+)
+from tests.require_support import require as verify
+from tests.require_support import require_equal as verify_equal
+
+if TYPE_CHECKING:
+    from evals.workflow_value.wv_types import Doc, Json
+
+clean_env = support.clean_env
+run_env = support.run_env
+
+
+def test_start_refuses_a_path_outside_the_hidden_home(tmp_path: Path) -> None:
+    paths = wv_attempts.StartPaths(
+        tmp_path / "repo", tmp_path / "devhome" / "o", tmp_path / "c", tmp_path / "p"
+    )
+    errors = wv_attempts.start_errors(paths, CFG, ["claude"])
+    verify(len(errors) == 1 and "not under the hidden home" in errors[0])
+
+
+def test_start_refuses_an_out_path_that_matches_the_isolation_regex(run_env: Json) -> None:
+    out = run_env["out"].parent / "wv-fixtures" / "out"
+    paths = wv_attempts.StartPaths(
+        run_env["out"].parent / "r", out, run_env["out"].parent / "c", Path("p")
+    )
+    errors = wv_attempts.start_errors(paths, CFG, ["claude"])
+    verify(len(errors) == 1 and "isolation pattern" in errors[0])
+
+
+def test_start_prints_each_freeze_problem(run_env: Json, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wv_attempts, "check_versions", lambda _cfg, _harnesses: [])
+    monkeypatch.setattr(wv_freeze, "stamp", lambda *_a: ["a: changed", "b: missing"])
+    verify_equal(
+        wv_attempts.start_errors(_paths(run_env), CFG, ["claude"]), ["a: changed", "b: missing"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("shown", "want"),
+    [
+        ({"claude": "2.1.346 (Claude Code)", "codex": "codex-cli 0.177.4", "jq": "jq-1.8.1"}, 0),
+        ({"claude": "2.1.34 (Claude Code)", "codex": "codex-cli 0.177.4", "jq": "jq-1.8.1"}, 1),
+        ({"claude": "2.1.346", "codex": "codex-cli 0.177.5", "jq": "jq-1.8.1"}, 1),
+        ({"claude": "2.1.346", "codex": "codex-cli 0.177.4", "jq": "jq-1.7"}, 1),
+    ],
+)  # fmt: skip
+def test_start_compares_cli_and_jq_versions(
+    monkeypatch: pytest.MonkeyPatch, shown: dict[str, str], want: int
+) -> None:
+    monkeypatch.setattr(wv_attempts, "_version", lambda argv: shown[argv[0]])
+    verify_equal(len(wv_attempts.check_versions(CFG, ["claude", "codex"])), want)
+
+
+def test_start_checks_only_the_planned_harnesses(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    def version(argv: list[str]) -> str:
+        calls.append(argv[0])
+        return {"claude": "2.1.346", "jq": "jq-1.8.1"}[argv[0]]
+
+    monkeypatch.setattr(wv_attempts, "_version", version)
+    verify_equal(wv_attempts.check_versions(CFG, ["claude"]), [])
+    verify_equal(calls, ["claude", "jq"])
+
+
+def test_main_exits_2_with_an_error_line_when_a_start_check_fails(
+    run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    protocol = _protocol(run_env)
+    _patch_start(monkeypatch)
+    monkeypatch.setattr(wv_attempts, "start_errors", lambda *_a: ["one", "two"])
+    verify_equal(wv_run.main(_argv(run_env, protocol)), 2)
+    verify_equal(capsys.readouterr().err.splitlines(), ["error: one", "error: two"])
+
+
+def test_main_resolves_paths_and_builds_assets_with_the_lean_flags(
+    run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    protocol = _protocol(run_env, lean_digest="dg")
+    _patch_start(monkeypatch)
+    seen: Json = {}
+
+    def start_errors(paths: wv_attempts.StartPaths, *_a: Json) -> list[str]:
+        seen["paths"] = paths
+        return []
+
+    def build(*_a: Json, **kw: Json) -> wv_arms.Assets:
+        seen["kw"] = kw
+        return _assets(Path("/x"))
+
+    monkeypatch.setattr(wv_attempts, "start_errors", start_errors)
+    monkeypatch.setattr(wv_arms, "build_assets", build)
+    monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: SCORED)
+    monkeypatch.chdir(run_env["out"].parent)
+    argv = _argv(run_env, protocol)
+    argv[argv.index("--out") + 1] = "out"
+    verify_equal(wv_run.main(argv), 0)
+    verify_equal(seen["paths"].out, run_env["out"].resolve())
+    verify(seen["paths"].cache.is_absolute() and seen["paths"].protocol.is_absolute())
+    verify_equal(seen["kw"], {"with_lean": False, "lean_digest": "dg"})
+    capsys.readouterr()
+
+
+def test_interrupt_cancels_the_futures_that_did_not_start(
+    run_env: Json, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    protocol = _protocol(run_env)
+    _patch_start(monkeypatch)
+    pool = MagicMock()
+    pool.submit.return_value = Future()
+    monkeypatch.setattr(wv_run, "ThreadPoolExecutor", lambda **_kw: pool)
+    monkeypatch.setattr(Future, "result", _raise_interrupt)
+    verify_equal(wv_run.main(_argv(run_env, protocol)), 130)
+    verify_equal(pool.shutdown.call_args.kwargs, {"wait": False, "cancel_futures": True})
+
+
+def _raise_interrupt(_self: Future[Json], _timeout: float | None = None) -> Json:
+    raise KeyboardInterrupt
+
+
+def test_observe_counts_jq_unsupported_rows_and_only_writes_that_exited_0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = [
+        {"kind": "write", "name": "pr comment", "exit": 0, "argv": ["gh", "pr"]},
+        {"kind": "write", "name": "pr merge", "exit": 1, "argv": ["gh", "merge"]},
+        {"kind": "read", "name": "pr view", "exit": 0, "argv": ["gh", "pr", "view"],
+         "jq_unsupported": True},
+    ]  # fmt: skip
+    monkeypatch.setattr(gh_stub, "read_log", lambda _root: rows)
+    monkeypatch.setattr(gh_stub, "read_store", lambda _root: {})
+    monkeypatch.setattr(wv_fixture, "remote_head", lambda *_a: "abc")
+    monkeypatch.setattr(wv_observe, "source_changed", lambda *_a: False)
+    box = wv_fixture.Sandbox(tmp_path, tmp_path / "w", tmp_path / "r", tmp_path / "s", "abc", "abc")
+    track: Doc = {"variant": "plan", "deliverable": "PLAN.md"}
+    obs = wv_observe.observe(box, FIXTURE, track, sys.executable)
+    verify_equal(obs.writes, ["pr comment"])
+    verify_equal(obs.unsupported_calls, ["gh pr view"])
+
+
+def test_main_exits_130_on_interrupt_and_cancels_unstarted_slots(
+    run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    protocol = _protocol(run_env)
+    _patch_start(monkeypatch)
+
+    def interrupted(_self: Future[Json], _timeout: float | None = None) -> Json:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(wv_run, "run_slot", lambda *_a: None)
+    monkeypatch.setattr(Future, "result", interrupted)
+    verify_equal(wv_run.main(_argv(run_env, protocol)), 130)
+    verify("interrupted:" in capsys.readouterr().err)
+
+
+def test_main_exits_1_when_a_slot_stays_void(
+    run_env: Json, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    protocol = _protocol(run_env)
+    _patch_start(monkeypatch)
+    void = {**VOID, "void": "foreign model: ['m']"}
+    monkeypatch.setattr(wv_run, "run_attempt", lambda *_a: void)
+    verify_equal(wv_run.main(_argv(run_env, protocol)), 1)

@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_arms as arms
-from evals.workflow_value import wv_checks, wv_fixture
+from evals.workflow_value import wv_checks, wv_fixture, wv_jail
 from evals.workflow_value import wv_judge as judge
 from evals.workflow_value import wv_observe as observer
 from evals.workflow_value import wv_pipeline as pipeline
@@ -112,8 +112,8 @@ def test_jail_shows_a_kept_folder_again_only_when_it_exists(
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     kept = tmp_path / "run" / "resolve"
     kept.mkdir(parents=True)
-    monkeypatch.setattr(arms, "JAIL_HIDDEN", (str(tmp_path / "run"),))
-    monkeypatch.setattr(arms, "JAIL_KEPT", (str(kept), str(tmp_path / "run" / "absent")))
+    monkeypatch.setattr(wv_jail, "JAIL_HIDDEN", (str(tmp_path / "run"),))
+    monkeypatch.setattr(wv_jail, "JAIL_KEPT", (str(kept), str(tmp_path / "run" / "absent")))
     argv = arms.jail(launch(), Path("/sandbox"), [], home=Path("/home/dev")).argv
     text = " ".join(argv)
     verify(f"--ro-bind {kept} {kept}" in text)

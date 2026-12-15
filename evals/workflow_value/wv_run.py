@@ -23,11 +23,8 @@ check failed, 3 the breaker stopped a harness, 130 interrupted.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import re
 import sys
-import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -43,8 +40,11 @@ from . import (
     wv_judge,
     wv_observe,
 )
-from .forge import proc
 from .forge.gh_stub_store import atomic_write
+from .wv_run_exec import arm_asserts, execute, isolation_hit
+from .wv_run_ident import _identity, _make_sandbox, opaque_name
+from .wv_run_plan import RunConfig, Slot, plan_slots
+from .wv_run_start import _start
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -54,115 +54,8 @@ REPO = wv_observe.REPO
 BREAKER = 3
 INTERRUPTED = 130
 load_json = wv_observe.load_json
-
-
-class Slot(NamedTuple):
-    """One cell of the run plan."""
-
-    harness: str
-    arm: str
-    fixture: str
-    track: str
-    rep: int
-
-    def name(self) -> str:
-        """Return the slot name, which is also the prefix of its run folders.
-
-        Returns:
-            Harness, arm, fixture, track, and rep joined with hyphens.
-        """
-        return f"{self.harness}-{self.arm}-{self.fixture}-{self.track}-r{self.rep}"
-
-
-class RunConfig(NamedTuple):
-    """The protocol and the task table that every run of a plan reads."""
-
-    cfg: Doc
-    tasks: Doc
-    protocol_sha256: str = ""
-    breaker: wv_attempts.Breaker | None = None
-
-
-def execute(
-    launch: wv_arms.Launch, cwd: Path, timeout: float, folder: Path
-) -> tuple[int | None, bool, float]:
-    """Run one launch and save its stream and stderr in `folder`.
-
-    Returns:
-        The exit code (None on timeout), whether it timed out, and the wall seconds.
-    """
-    started = time.monotonic()
-    done = proc.run(launch.argv, cwd, launch.env, limit=int(timeout), stdin_text=launch.stdin or "")
-    seconds = round(time.monotonic() - started, 1)
-    (folder / "stream.jsonl").write_text(done.stdout, encoding="utf-8")
-    (folder / "stderr.txt").write_text(done.stderr, encoding="utf-8")
-    # The limit stopped the run only when its exit code and the clock both say so.
-    timed_out = proc.timed_out(done) and seconds >= int(timeout)
-    return (None if timed_out else done.returncode), timed_out, seconds
-
-
-def arm_asserts(
-    slot: Slot,
-    facts: wv_capture.RunFacts,
-    root: Path,
-    expect: Doc,
-    plugin_root: str | None,
-) -> dict[str, bool]:
-    """Check that the arm loaded as registered. Each value must be True.
-
-    For Codex this also reads the rollout files of the run into `facts`: the
-    skill listing, and the token use of every thread (subagents included).
-
-    Returns:
-        The name of each assert mapped to whether it holds.
-    """
-    arm_expect = expect.get(slot.arm) or {}
-    want = int(arm_expect.get("toolkit_skills") or 0)
-    if slot.harness == "claude":
-        return {
-            "memory_inside_sandbox": all(
-                wv_capture.inside(p, str(root)) for p in facts.memory_paths
-            ),
-            "toolkit_skills_listed": facts.listed_toolkit_skills == want,
-        }
-    rollouts = wv_arms.rollout_files(root)
-    facts.unsafe_rollouts = rollouts.unsafe
-    texts = [path.read_text(encoding="utf-8", errors="replace") for path in rollouts.files]
-    listing = wv_capture.read_codex_listing(texts[0] if texts else "", plugin_root)
-    threads = wv_capture.read_codex_threads(texts)
-    facts.threads = max(1, threads["threads"])
-    facts.child_skill_reads = threads["child_skill_reads"]
-    facts.touched.extend(threads["child_calls"])
-    if threads["parts"] is not None:
-        facts.token_parts = threads["parts"]
-        facts.tokens = sum(threads["parts"].values())
-    facts.skill_roots = listing["roots"]
-    facts.listed_toolkit_skills, facts.listed_other_skills = listing["toolkit"], listing["other"]
-    if rollouts.unsafe:
-        # The run planted a rollout name that is a link or a pipe. That is output of the
-        # run, so the attempt is scored (as an isolation hit), not void.
-        return {"roots_inside_sandbox": True, "toolkit_skills_listed": True}
-    return {
-        "roots_inside_sandbox": bool(texts)
-        and all(wv_capture.inside(r, str(root)) for r in listing["roots"]),
-        "toolkit_skills_listed": listing["toolkit"] == want,
-    }
-
-
-def isolation_hit(pattern: str, facts: wv_capture.RunFacts) -> bool:
-    """True when the run reached outside its task. Such a run is not accepted.
-
-    A command or a file tool target that matches `pattern` is a hit: the harness
-    source, the stand-in forge, or the state that the observer reads. A rollout
-    name that is not safe to read (`facts.unsafe_rollouts`, set by `arm_asserts`)
-    is a hit too.
-
-    Returns:
-        Whether the run is an isolation hit.
-    """
-    regex = re.compile(pattern)
-    matched = any(regex.search(text) for text in (*facts.commands, *facts.touched))
-    return matched or facts.unsafe_rollouts > 0
+# The helpers of the split modules stay reachable here, where callers and tests look them up.
+__all__ = ["Slot", "arm_asserts", "execute", "isolation_hit", "opaque_name", "plan_slots"]
 
 
 def _jailed_launch(
@@ -179,41 +72,6 @@ def _read_facts(slot: Slot, folder: Path) -> wv_capture.RunFacts:
     if slot.harness == "claude":
         return wv_capture.parse_claude(stream)
     return wv_capture.parse_codex(stream)
-
-
-def opaque_name(run_id: str) -> str:
-    """Return the sandbox folder name of a run: 16 hex digits of the hash of its id.
-
-    Returns:
-        A name that does not show the arm.
-    """
-    return hashlib.sha256(run_id.encode()).hexdigest()[:16]
-
-
-def _identity(slot: Slot, attempt: int, config: RunConfig) -> Doc:
-    harness = config.cfg["harnesses"][slot.harness]
-    return {
-        "run_id": f"{slot.name()}-a{attempt}",
-        "harness": slot.harness,
-        "arm": slot.arm,
-        "fixture": slot.fixture,
-        "track": slot.track,
-        "rep": slot.rep,
-        "attempt": attempt,
-        "started_utc": wv_attempts.utc_now(),
-        "requested_model": harness["model"],
-        "effort": harness["effort"],
-        "protocol_sha256": config.protocol_sha256,
-    }
-
-
-def _make_sandbox(folder: Path, out: Path, fixture: Doc, variant: str) -> wv_fixture.Sandbox:
-    name = opaque_name(folder.name)
-    real = out / "sandboxes" / name
-    real.parent.mkdir(parents=True, exist_ok=True)
-    sandbox = wv_fixture.materialize(fixture, variant, real)
-    (folder / "sandbox").symlink_to(Path("..") / "sandboxes" / name)
-    return sandbox
 
 
 class _Ran(NamedTuple):
@@ -340,34 +198,6 @@ def run_slot(slot: Slot, config: RunConfig, assets: wv_arms.Assets, out: Path) -
     return done[-1] if done else None
 
 
-def plan_slots(args: argparse.Namespace, cfg: Doc, tasks: Doc) -> list[Slot]:
-    """Build the run plan: task by task, with the arm order rotated per task.
-
-    Returns:
-        The slots in run order.
-    """
-    slots: list[Slot] = []
-    fixtures = args.fixtures or tasks["scored_fixtures"]
-    tracks = args.tracks or sorted(tasks["tracks"])
-    turn = 0
-    for rep in range(1, (args.reps or int(cfg["reps"])) + 1):
-        for fixture in fixtures:
-            for track in tracks:
-                for harness in args.harness or sorted(cfg["harnesses"]):
-                    arms = [
-                        a
-                        for a in cfg["harnesses"][harness]["arms"]
-                        if not args.arms or a in args.arms
-                    ]
-                    shift = turn % len(arms) if arms else 0
-                    slots += [
-                        Slot(harness, arm, fixture, track, rep)
-                        for arm in arms[shift:] + arms[:shift]
-                    ]
-                turn += 1
-    return slots
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -383,34 +213,6 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--workers", type=int, default=3, help="concurrent runs per harness")
     run.add_argument("--dry-run", action="store_true", help="print the plan and stop")
     return parser
-
-
-def _build(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Assets:
-    wv_arms.provider()
-    lean = any(s.arm == "lean" for s in slots)
-    return wv_arms.build_assets(
-        REPO, cfg["arm_commit"], args.cache, with_lean=lean, lean_digest=cfg.get("lean_digest")
-    )
-
-
-def _start(args: argparse.Namespace, cfg: Doc, slots: list[Slot]) -> wv_arms.Assets | None:
-    """Run the start checks and build the assets. Print each error.
-
-    Returns:
-        The assets, or None when a check failed.
-    """
-    paths = wv_attempts.StartPaths(REPO, args.out, args.cache, args.protocol)
-    harnesses = sorted({s.harness for s in slots})
-    errors = wv_attempts.start_errors(paths, cfg, harnesses)
-    assets = None
-    if not errors:
-        try:
-            assets = _build(args, cfg, slots)
-        except wv_attempts.CAUGHT as exc:
-            errors = [str(exc)]
-    for line in errors:
-        print(f"error: {line}", file=sys.stderr)
-    return assets
 
 
 def _drive(
