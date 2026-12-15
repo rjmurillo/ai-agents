@@ -11,5 +11,5 @@ artifact_publish: false
 Scenario: A baseline run where every finding is already known.
 
 Context:
-Run /orphan-ref-validator with JSON output and a baseline file. The scan finds 3 orphan references, and the key of each one is in the baseline file. There are no other findings. Write the `counts` object of the JSON envelope for this run, with every field the scan prints.
+Run /orphan-ref-validator with JSON output and a baseline file. The scan finds 3 orphan references, and the key of each one is in the baseline file. There are no other findings. The scan reads 20 files, skips none, and checks 55 references in total. No ignore directive applies, and every target scans completely. Write the `counts` object of the JSON envelope for this run, with every field the scan prints.
 Do not modify any files. Reply with only the requested lines, and no other prose.
