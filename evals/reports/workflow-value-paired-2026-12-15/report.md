@@ -41,7 +41,7 @@ What the counts show (2026-12-15, freeze commit `110cf2e144`):
 - Corrections by type do not separate the arms. On Claude Code no arm has a `procedure-fix` correction, and the `technical-or-system-decision` count is 17 for base and 15 for the toolkit. On Codex the toolkit has 3 `procedure-fix` corrections against 1 for base, and both have 20 `technical-or-system-decision` corrections. The toolkit did not remove `procedure-fix` corrections.
 - `plan-feature` is the one track with room below the ceiling. Accepted outcomes there: 36 and 37 of 50 on Claude Code (base, toolkit), and 30 and 30 of 50 on Codex.
 
-Surprise: with the toolkit installed, Claude Code started a skill in 1 of 250 runs on five daily workflow prompts, and Codex read a skill in 239 of 250 runs at 2.62 times the base tokens with no gain in accepted outcomes (227 against 229 of 250).
+Activation on Claude Code is near zero on these prompts. The 250 toolkit runs hold 1 `Skill` call, 0 skill file reads, 0 reference reads, and 0 agent calls, and the 250 lean runs hold none of them (2026-12-15). The capture does record such calls on the same arm: the chain probe below shows 19 accepted `Skill` calls in 12 toolkit runs that start a skill by name. This agrees with the record `.serena/memories/decision-a-skill-only-routing-eval-does-not-predict-activation-on-a-plain-task.md`, which reports no `Skill` call from the Sonnet model on plain coding tasks, and it extends that observation to review and pull request work.
 
 ## Verdict per workflow track
 
@@ -545,9 +545,10 @@ Sum of each token part over the scored runs, as the harness recorded it. The ver
 - The base arm is near the ceiling: 233 of 250 accepted on Claude Code and 229 of 250 on Codex (2026-12-15). On these tasks an arm can win only with a lower cost, because there is little acceptance to gain. The fixtures are small Python packages with seeded defects. A harder task set can give another result.
 - The cost unit is total tokens, and a cached token counts the same as a new token. No price weight is applied. The CLI dollar figure stands beside the token figure on Claude Code. Codex dollars are `NOT MEASURED`.
 - A track has one prompt template, so the 25 task tags are 5 track ratings. The two raters differ on 3 `plan-feature` tasks. The gate line gives the `judgment` reading under both sets of tags, and both give the same verdicts.
-- The judge is a model. It read 60 of 60 calibration cases correctly before the freeze. No human checked the judged runs.
+- The judge is a model. It read 60 of 60 calibration cases correctly before the freeze. No human checked the judged runs. The judge records hold no served model, so the model that served each judge call is not confirmed.
 - The host updated Claude Code in the middle of the run (see the run record). The harness made those attempts void, and every scored run used the registered CLI version.
 - Review after the freeze found three gaps in frozen files, which stay as they are for this run. The stand-in forge does not compare the pull request id of an auto-merge call: 0 run streams hold such a call. The source scan does not see a new file that a run lists in `.git/info/exclude`: no run stream holds a command that writes to that file (3 streams name it in a file listing). A Codex skill read counts when its command failed: all 248 skill read commands of the run have exit code 0. (2026-12-15)
 - The lean chain probe and the overhead probe are not scored. They have no rubric and no band.
 - The freeze commit `110cf2e144` (2026-12-15) is on the branch of pull request #8146. A squash merge keeps the tree of the branch and not that commit id. `wv_freeze.py check` on the merged tree is the durable check that no frozen file changed after the freeze.
 - The report text was built again from the same scored rows after the summary was written. The rows, the band, and the verdict rule did not change.
+- The summary, method, and limits sections are hand-written. Their source files are not in the repository, so a new build of this report from `runs.jsonl` gives the tables and not these three sections.
