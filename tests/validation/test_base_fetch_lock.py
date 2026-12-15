@@ -10,13 +10,14 @@ Coverage:
 
 - positive: the lock is held for the whole block and free after it; the
   fetch in ``_refresh_remote_base`` runs while the lock is held.
-- negative: with no ``flock``, with a lock file that cannot be opened, and
-  with a ``flock`` that fails, the block still runs, without a lock, and the
-  descriptor is closed.
+- negative: with no ``flock``, with a lock file that cannot be opened or is a
+  link, with a ``flock`` that fails, and behind a holder that does not let go
+  before the deadline, the block still runs, without a lock, the descriptor is
+  closed, and a note on standard error says why.
 - edge: the lock file is under ``XDG_CACHE_HOME`` when that is set and under
   ``~/.cache`` when it is not; two clones have two lock files, and the linked
   worktrees of one clone share one; the lock is free again when the block
-  raises.
+  raises; a holder that lets go before the deadline hands the lock over.
 
 No test here starts ``git``. ``test_base_fetch_lock_race.py`` does: real
 processes that fetch at the same time.
@@ -26,6 +27,8 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -152,7 +155,7 @@ class TestOneFetchAtATime:
         assert not cache.exists()
 
     def test_a_lock_file_that_cannot_be_opened_leaves_the_block_with_no_lock(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         # The cache directory is a file, so no directory can be made under it.
         blocker = tmp_path / "not-a-directory"
@@ -162,13 +165,67 @@ class TestOneFetchAtATime:
         with base_fetch_lock.one_fetch_at_a_time(tmp_path) as held:
             assert held is False
 
+        assert "without the clone's fetch lock (lock file: " in capsys.readouterr().err
+
+    def test_a_lock_file_that_is_a_link_is_not_followed(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        path = base_fetch_lock.lock_path(tmp_path)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.write_text("kept", encoding="utf-8")
+        path.parent.mkdir(parents=True)
+        path.symlink_to(elsewhere)
+
+        with base_fetch_lock.one_fetch_at_a_time(tmp_path) as held:
+            assert held is False
+
+        assert "(lock file: " in capsys.readouterr().err
+        assert elsewhere.read_text(encoding="utf-8") == "kept"
+
+    def test_a_holder_that_keeps_the_lock_past_the_deadline_is_not_waited_for(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr(base_fetch_lock, "WAIT_SECONDS", 0.2)
+        with base_fetch_lock.one_fetch_at_a_time(tmp_path) as holder:
+            assert holder is True
+            start = time.monotonic()
+
+            with base_fetch_lock.one_fetch_at_a_time(tmp_path) as held:
+                waited = time.monotonic() - start
+                assert held is False
+
+            # The second block did not take the lock from the holder on its way out.
+            assert _is_held(base_fetch_lock.lock_path(tmp_path))
+
+        assert 0.2 <= waited < 5
+        assert "(another fetch held it for 0.2s)" in capsys.readouterr().err
+
+    def test_a_holder_that_lets_go_before_the_deadline_hands_the_lock_over(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr(base_fetch_lock, "WAIT_SECONDS", 30.0)
+        path = base_fetch_lock.lock_path(tmp_path)
+        path.parent.mkdir(parents=True)
+        holder = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(holder, fcntl.LOCK_EX)
+        release = threading.Timer(0.2, os.close, args=(holder,))
+        release.start()
+        try:
+            with base_fetch_lock.one_fetch_at_a_time(tmp_path) as held:
+                assert held is True
+        finally:
+            release.join()
+
+        assert capsys.readouterr().err == ""
+
     def test_a_flock_that_fails_leaves_the_block_with_no_lock_and_no_open_file(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         opened: list[int] = []
 
         class _NoLocks:
             LOCK_EX = fcntl.LOCK_EX
+            LOCK_NB = fcntl.LOCK_NB
 
             @staticmethod
             def flock(descriptor: int, _operation: int) -> None:
@@ -183,6 +240,7 @@ class TestOneFetchAtATime:
         (descriptor,) = opened
         with pytest.raises(OSError, match="Bad file descriptor"):
             os.fstat(descriptor)
+        assert "(flock: locks are not supported on this file system)" in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("cache")
