@@ -8,6 +8,7 @@ a tag that no table lists.
 from __future__ import annotations
 
 import copy
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -16,13 +17,16 @@ from tests.evals.workflow_value_support import registered
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
+if TYPE_CHECKING:
+    from evals.workflow_value.wv_types import Doc
+
 SPLITS = registered("splits.json")
 TASKS = registered("tasks.json")
 KEY = "review-pr/csvmerge"
 FIELDS = ("tag", "first_rating", "second_rating")
 
 
-def _entry_with(**fields: str) -> dict[str, object]:
+def _entry_with(**fields: str) -> Doc:
     splits = copy.deepcopy(SPLITS)
     splits["task_tags"][KEY].update(fields)
     return splits
@@ -41,17 +45,19 @@ def test_a_typo_in_the_second_rating_names_the_field_even_when_the_tag_is_regist
     problems = wv_splits_check.validate(splits, TASKS)
     verify(f"{KEY}: second_rating must be one of {wv_splits.TAGS}" in problems, f"{problems}")
     verify(not any("first_rating" in line for line in problems), f"{problems}")
-    verify(not any(line.startswith(f"{KEY}: tag must be one of") for line in problems), problems)
+    verify(
+        not any(line.startswith(f"{KEY}: tag must be one of") for line in problems), f"{problems}"
+    )
 
 
 @pytest.mark.parametrize("field", FIELDS)
-@pytest.mark.parametrize("tag", wv_splits.TAGS)
+@pytest.mark.parametrize("tag", list(wv_splits.TAGS))
 def test_a_registered_tag_in_a_field_gives_no_rating_problem(field: str, tag: str) -> None:
     problems = wv_splits_check.validate(_entry_with(**{field: tag}), TASKS)
     verify(not any("must be one of" in line for line in problems), f"{problems}")
 
 
-@pytest.mark.parametrize("field", ("first_rating", "second_rating"))
+@pytest.mark.parametrize("field", ["first_rating", "second_rating"])
 def test_a_missing_rating_is_a_problem(field: str) -> None:
     splits = copy.deepcopy(SPLITS)
     del splits["task_tags"][KEY][field]
