@@ -225,8 +225,11 @@ def test_a_wrapped_command_step_does_not_swallow_a_reporter_that_cannot_run(
 ) -> None:
     """The reporter exits 0 for each result of the command, so the flag hides only its own crash."""
     steps = _steps(workflow, job)
+    step = steps[_index(steps, name)]
 
-    verify("continue-on-error" not in steps[_index(steps, name)], validator)
+    verify("continue-on-error" not in step, validator)
+    # The reporter exits 0 for a command crash only without this flag.
+    verify("--propagate-errors" not in step["run"], validator)
 
 
 def test_the_audit_workflow_no_longer_swallows_the_detector_exit_code() -> None:

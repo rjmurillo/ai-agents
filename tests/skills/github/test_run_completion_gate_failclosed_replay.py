@@ -53,7 +53,9 @@ def seen(rc: int, result: dict, replay: Replay) -> Replay:
         A row equal to ``replay`` only when the exit code, verdict, status, and reason match.
     """
     row = result["criteria"][0]
-    reason = replay.reason if replay.reason in row["reason"] else row["reason"]
+    # An empty expected reason matches only an empty reason, so the control cannot hide one.
+    named = bool(replay.reason) and replay.reason in row["reason"]
+    reason = replay.reason if named else row["reason"]
     return Replay(rc, result["verdict"], row["status"], reason)
 
 
