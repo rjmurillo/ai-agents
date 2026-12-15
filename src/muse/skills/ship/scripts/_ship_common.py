@@ -48,6 +48,7 @@ EXIT_LOGIC = 1
 EXIT_CONFIG = 2
 EXIT_EXTERNAL = 3
 EXIT_AUTH = 4
+NO_RESULT_CODES = (124, 126, 127)  # what ``run`` returns itself: timeout, cannot run, not found
 _STOP_CODES = (EXIT_LOGIC, EXIT_CONFIG, EXIT_EXTERNAL, EXIT_AUTH)
 _ERROR_TYPES = {
     EXIT_LOGIC: "VerificationFailed",

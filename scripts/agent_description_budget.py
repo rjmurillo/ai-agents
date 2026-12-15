@@ -37,12 +37,12 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from scripts import skill_description_budget_cap as cap_check
-from scripts.skill_description_budget import estimate_tokens, extract_frontmatter
 from scripts.skill_description_budget_fields import (
     BudgetFileError,
     is_positive_int,
     require_object,
 )
+from scripts.skill_description_budget_measure import estimate_tokens, extract_frontmatter
 
 EXIT_OK = 0
 EXIT_OVER_BUDGET = 1
