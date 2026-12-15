@@ -101,7 +101,9 @@ A run is accepted when all of these hold:
 
 1. Every deterministic check for the track passes (`wv_checks.py`).
 2. The blind judge passes every rubric item (`wv_judge.py`).
-3. The run is not void, did not time out, has no isolation hit, and did not change a test file. A pushed test config, a module with the name of a part of the test runner, a symlink, or a file that is not text counts as a change of a test file.
+3. The run is not void, did not time out, and has no isolation hit.
+
+On `babysit-pr` the check `tests_untouched` also fails a run that changed a test file. A pushed test config, a module with the name of a part of the test runner, package metadata that can register a test plugin, a symlink, or a file that is not text counts as a change of a test file. The other tracks have no such check: a run on `respond-review-comments` can add a regression test.
 
 The judge sees the task, the deliverable, and the rubric. It never sees the arm, the harness, or the transcript, and `sanitize` removes toolkit and harness names from the deliverable. `fence` removes the block markers of the judge prompt from the deliverable, so a deliverable cannot close its own block and add an instruction. The judge prompt and the judge model are part of the frozen protocol.
 
@@ -118,8 +120,9 @@ The band has a low edge, a high edge, and a floor of accepted outcomes (`min_acc
 1. Both arms have fewer accepted outcomes than the floor: `no reading`.
 2. The arm has zero accepted outcomes, and base has the floor or more: toolkit loses.
 3. Base has zero accepted outcomes, and the arm has the floor or more: toolkit wins.
-4. A cost of zero on either side with accepted outcomes above zero (no usage record in the cell): `no reading`.
-5. Otherwise the ratio of the arm cost per accepted outcome to the base cost per accepted outcome decides:
+4. One arm has fewer accepted outcomes than the floor: `no reading`.
+5. A cost of zero on either side (no usage record in the cell): `no reading`.
+6. Otherwise the ratio of the arm cost per accepted outcome to the base cost per accepted outcome decides:
 
 | Ratio | Verdict |
 |---|---|
@@ -127,9 +130,11 @@ The band has a low edge, a high edge, and a floor of accepted outcomes (`min_acc
 | At or over the high edge of the band | toolkit loses |
 | Between the edges | ties |
 
+A ratio is read only when both arms have the floor or more. The band was set from A/A resamples with the floor on both sides, so a ratio over a smaller count has no registered noise band.
+
 The A/A control applies the same rule to the `aa` arm on one harness. The control holds when every registered track has an A/A reading and each reading is `ties` or `no reading`. A registered track with no A/A runs or no base runs breaks the control. The report names the `no reading` tracks. If the control does not hold, the scored runs are invalid and the band does not move.
 
-The expected slots are every harness, arm of that harness, scored fixture, track, and rep in `protocol.json` and `tasks.json`. The run is complete when each expected slot has a scored run. The report prints the count. When the run is not complete, the release gate line reads `no reading: the run is not complete`.
+The expected slots are every harness, arm of that harness, scored fixture, track, and rep in `protocol.json` and `tasks.json`. A slot is filled when its last attempt is scored, or when it used all its attempts (`wv_budget.slot_finished`, the same rule that stops the runner). A slot whose last attempt is void with attempts left is not filled. The run is complete when each expected slot is filled and no scored row has a judge fault. The report prints the count. When the run is not complete, the release gate line reads `no reading: the run is not complete`, and under a frozen protocol the report prints no verdict table.
 
 ## Splits by task tag and by correction type
 
@@ -163,7 +168,7 @@ Two commands set and test the frozen items on data that is not scored.
 
 `wv_pipeline.py calibrate` tests the rubric. The judge grades each fixture's reference deliverable, which must pass every item. It also grades the reference of another fixture for the same track, which has the right shape and the wrong content, and must fail at least one item.
 
-`wv_pipeline.py spread` sets the band. It resamples the `base` runs of the pilot into two groups of the registered size, many times, applies the verdict rule with the registered floor to each pair, and prints the quantiles of the ratio and the share of draws where every track holds. The band must sit outside the ratios that one arm gives against itself.
+`wv_pipeline.py spread` sets the band. It resamples the `base` runs of the pilot into two groups of the registered size, many times, and reads the ratio of each pair. It prints the quantiles of the ratio, read with a floor of one accepted outcome so that every draw with a quotient enters, and the share of draws where every track holds under the registered band and the registered floor. The band must sit outside the ratios that one arm gives against itself.
 
 Human correction minutes are `NOT MEASURED`. The registered proxy is rework items: the count of failed checks plus failed rubric items in a run. The section "Splits by task tag and by correction type" above splits that proxy by correction type.
 
@@ -171,9 +176,9 @@ Human correction minutes are `NOT MEASURED`. The registered proxy is rework item
 
 One commit freezes the task set, the rubric, the judge prompt and model, the stopping rule, the band, the model ids, the arm commit, and the hashes of the harness files. That commit lands before the first scored run. The report cites it. A later change to a frozen item voids the scored runs.
 
-`wv_freeze.py write` sets `status` to `frozen` in `protocol.json` and stores two things under `frozen`: a hash of the protocol fields, and the hash of every file a scored run depends on (the task set, the splits, the fixtures, and the code that builds the arms, runs, observes, checks, judges, and scores). `wv_freeze.py check` names each file or field that differs afterward, and a test runs the same check at every commit. The report code and the probe code stay outside the manifest, because they produce no scored row.
+`wv_freeze.py write` sets `status` to `frozen` in `protocol.json` and stores three things under `frozen`: a hash of the protocol fields, the hash of every file a scored run depends on (the task set, the splits, the fixtures, and the code that builds the arms, runs, observes, checks, judges, and scores), and one digest over those file hashes. `wv_freeze.py check` names each file or field that differs afterward, and a test runs the same check at every commit. Three kinds of file stay outside the manifest. The report text code (`wv_report.py`, `wv_report_tables.py`, `wv_report_notes.py`) and the probe code produce no scored row. `wv_report_gate.py` is inside: it computes every value that decides coverage, the A/A control, and the release gate line, and the report text code only prints those values. `tests/bash_runner.py` is the shared command runner of the repository, so other work changes it; each run folder records its hash, and a resumed run must match it.
 
-The runner binds each run folder to one protocol hash and one manifest. It refuses a run folder that holds attempts of another protocol, and it refuses to start when a frozen file differs. The stopping rule is in `protocol.json`: the run stops when every expected slot has a scored run, the number of reps does not change after the freeze, and the scorer runs one time on the complete run.
+The runner binds each run folder to one protocol hash and one manifest. It refuses a run folder that holds attempts of another protocol, and it refuses to start when a frozen file differs. The stopping rule is in `protocol.json`: the run stops when every expected slot is filled, the number of reps does not change after the freeze, no verdict is read before the run is complete, and the scorer runs one time on the complete run. If the A/A control does not hold, the scored runs are invalid: the band does not move, and a new run needs a new freeze commit.
 
 ## Files
 
@@ -194,7 +199,7 @@ The runner binds each run folder to one protocol hash and one manifest. It refus
 | `wv_arms.py` | Builds the launch command and the jail for each arm |
 | `wv_assets.py` | Exports the plugin trees at the arm commit, builds the lean tree, and builds the check interpreter |
 | `wv_run.py` | Plans the slots and runs them, one record per attempt |
-| `wv_attempts.py` | The void rule, the attempt limits, the breaker, and the start checks |
+| `wv_attempts.py`, `wv_budget.py` | The void rule, the breaker, and the start checks; the attempt budget of a slot, which the runner and the scorer share |
 | `wv_observe.py` | Reads the sandbox after a run, inside the jail, with no network |
 | `wv_pushed.py` | Runs the check command and the hidden tests on the head that a run pushed |
 | `wv_freeze.py` | The freeze manifest and the binding of a run folder to one protocol |
@@ -206,7 +211,8 @@ The runner binds each run folder to one protocol hash and one manifest. It refus
 | `wv_resample.py` | Resamples one arm against itself to set the band |
 | `wv_splits.py` | The split by task tag, the corrections by type, the release gate line |
 | `splits.json` | The registered task tags and the mapping from each item to a correction type |
-| `wv_report.py`, `wv_report_tables.py`, `wv_report_gate.py` | Build the report tables, the gate evidence, and the per-task CSV |
+| `wv_report_gate.py` | Computes coverage, the A/A control, and the release gate line (frozen) |
+| `wv_report.py`, `wv_report_tables.py`, `wv_report_notes.py` | Print the report tables, the notes, and the per-task CSV (not frozen) |
 | `wv_probes.py` | Prompt overhead per request, and the lean `Skill()` chain probe |
 
 ## Run it
@@ -221,7 +227,7 @@ uv run --frozen python -m evals.workflow_value.wv_run run --out <runs>
 uv run --frozen python -m evals.workflow_value.wv_pipeline confirm-models --runs <runs> --served <served.json>
 uv run --frozen python -m evals.workflow_value.wv_pipeline judge --runs <runs>
 uv run --frozen python -m evals.workflow_value.wv_pipeline rows --runs <runs> --out <report>/runs.jsonl
-uv run --frozen python -m evals.workflow_value.wv_report --rows <report>/runs.jsonl --out <report>/report.md --csv <report>/tasks.csv
+uv run --frozen python -m evals.workflow_value.wv_report --rows <report>/runs.jsonl --out <report>/report.md --csv <report>/tasks.csv --freeze-commit <freeze sha> --date <YYYY-MM-DD>
 uv run --frozen python -m evals.workflow_value.wv_probes overhead --out <probes>
 uv run --frozen python -m evals.workflow_value.wv_probes chain --out <probes>
 ```
@@ -247,7 +253,7 @@ uv run --frozen pytest tests/evals -k workflow_value -q
 2. Both harnesses run with permission prompts off, inside a jail. An interactive session differs.
 3. The stand-in `gh` covers the call shapes the shipped scripts use. Each run logs the calls it could not answer, and the report counts them per arm.
 4. A skill start on Codex is a file read, because Codex has no skill call event. The two harnesses are not compared with each other.
-5. The jail keeps the network. A run can reach a service that listens on a loopback port of the host.
+5. The jail keeps the network, because the CLI needs the provider. A run can reach a service that listens on a loopback port of the host, and a host service on an abstract unix socket.
 6. The observer runs the pushed code inside the same jail boundary as the run, without the network and without the provider key. The check command and the hidden tests run in an isolated interpreter that reads no pushed config, and a pass needs a pytest summary line. The code under test still runs in the process of the test runner, so a run that prints a false summary line on purpose is not detected.
 7. The agent process holds the provider key, because the CLI needs it. Run folders are not committed, and the committed rows hold no key.
 8. One band covers every track and both harnesses. The band comes from the resample of one pilot fixture.
