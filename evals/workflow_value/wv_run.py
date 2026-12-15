@@ -19,6 +19,10 @@ Usage:
 Exit codes: 0 every slot is scored, 1 a slot is still void, 2 a config or start
 check failed or the filters select no slot, 3 the breaker stopped a harness, 130
 interrupted.
+
+An interrupt cancels the slots that did not start and returns 130. The slots in flight
+keep running to their end, and each may use its remaining attempts. The process exits
+when they end. This is on purpose: a cut-off attempt spends tokens that no record holds.
 """
 
 from __future__ import annotations
@@ -227,6 +231,14 @@ def _parser() -> argparse.ArgumentParser:
 def _drive(
     slots: list[Slot], config: RunConfig, assets: wv_arms.Assets, args: argparse.Namespace
 ) -> int:
+    """Run every slot on one pool per harness.
+
+    On `KeyboardInterrupt` the pools cancel the slots that did not start, and this returns 130.
+    The slots in flight run to their end, and each may use its remaining attempts.
+
+    Returns:
+        The exit code of `main`.
+    """
     pools = {h: ThreadPoolExecutor(max_workers=args.workers) for h in {s.harness for s in slots}}
     futures = [pools[s.harness].submit(run_slot, s, config, assets, args.out) for s in slots]
     try:

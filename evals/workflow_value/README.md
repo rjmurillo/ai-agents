@@ -213,7 +213,7 @@ uv run --frozen python -m evals.workflow_value.wv_pipeline calibrate --runs <cal
 uv run --frozen python -m evals.workflow_value.wv_pipeline spread --rows <pilot>/runs.jsonl --size <runs per arm per track>
 ```
 
-`<served.json>` maps each session id to `{"models": [...], "tokens": N, "errors": N, "efforts": [...]}` from the provider log. The log can lag a run by about a minute, so export it after the last run ends. A rerun of `wv_run.py run` with the same `--out` skips every slot that needs no more attempts and never reuses an attempt folder. The runner exits 0 when every slot has a scored run, 1 when a slot is still void, 2 on a failed start check or when the filters select no slot (`--dry-run` skips that check), 3 when the breaker stopped a harness, and 130 on an interrupt.
+`<served.json>` maps each session id to `{"models": [...], "tokens": N, "errors": N, "efforts": [...]}` from the provider log. The log can lag a run by about a minute, so export it after the last run ends. A rerun of `wv_run.py run` with the same `--out` skips every slot that needs no more attempts and never reuses an attempt folder. The runner exits 0 when every slot has a scored run, 1 when a slot is still void, 2 on a failed start check or when the filters select no slot (`--dry-run` skips that check), 3 when the breaker stopped a harness, and 130 on an interrupt. An interrupt cancels the slots that did not start. The slots in flight keep running to their end, and each may use its remaining attempts. The process exits when they end. A cut-off attempt would spend tokens that no record holds.
 
 The tests use no model and no network:
 

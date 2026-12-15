@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sys
+import threading
+import time
 from concurrent.futures import Future
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -182,6 +184,43 @@ def test_main_exits_130_on_interrupt_and_cancels_unstarted_slots(
     monkeypatch.setattr(Future, "result", interrupted)
     verify_equal(wv_run.main(_argv(run_env, protocol)), 130)
     verify("interrupted:" in capsys.readouterr().err)
+
+
+def test_an_interrupt_lets_the_running_slot_finish_and_starts_no_pending_slot(
+    run_env: Json, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    protocol = _protocol(run_env)
+    _patch_start(monkeypatch)
+    started, release = threading.Event(), threading.Event()
+    seen: list[str] = []
+
+    def run_slot(slot: wv_run.Slot, _config: Json, _assets: Json, out: Path) -> None:
+        seen.append(slot.name())
+        started.set()
+        release.wait(20)
+        (out / f"{slot.name()}.json").write_text("{}", encoding="utf-8")
+
+    def interrupted(_self: Future[Json], _timeout: float | None = None) -> Json:
+        started.wait(20)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(wv_run, "run_slot", run_slot)
+    monkeypatch.setattr(Future, "result", interrupted)
+    argv = _argv(run_env, protocol)
+    argv[argv.index("--reps") + 1] = "2"
+    out = run_env["out"]
+    try:
+        verify_equal(wv_run.main(argv), 130)
+        verify_equal(list(out.glob("*.json")), [])
+    finally:
+        release.set()
+    deadline = time.monotonic() + 20
+    while any(t.name.startswith("ThreadPoolExecutor") for t in threading.enumerate()):
+        verify(time.monotonic() < deadline, "the running slot did not end")
+        time.sleep(0.01)
+    verify_equal(len(seen), 1)
+    verify_equal([path.name for path in out.glob("*.json")], [f"{seen[0]}.json"])
+    verify("interrupted: 0 of 2 slots done" in capsys.readouterr().err)
 
 
 def test_main_exits_1_when_a_slot_stays_void(
