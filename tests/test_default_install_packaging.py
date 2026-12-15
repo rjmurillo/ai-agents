@@ -34,15 +34,17 @@ def expect(message: str, *, ok: bool) -> None:
 def frontmatter_keys(text: str) -> list[str]:
     """Read the top-level frontmatter key names of one skill file.
 
+    A fence is a line that holds `---` and nothing else. The first line of the
+    file opens the frontmatter, and the next such line closes it.
+
     Returns:
         Each key name in lower case. The list is empty when the file does not
         start with a frontmatter mapping.
     """
-    before, opened, rest = text.replace("\r\n", "\n").partition("---\n")
-    block_text, closed, _ = rest.partition("---\n")
-    if before.strip() or not opened or not closed:
+    first, *rest = text.replace("\r\n", "\n").split("\n")
+    if first != "---" or "---" not in rest:
         return []
-    block = yaml.safe_load(block_text)
+    block = yaml.safe_load("\n".join(rest[: rest.index("---")]))
     return [str(name).lower() for name in block] if isinstance(block, dict) else []
 
 
@@ -106,6 +108,13 @@ def test_the_scan_finds_the_key_and_names_an_unread_file(tmp_path: Path, line: s
     expect(f"expected ['shut'], got {found}", ok=found == ["shut"])
     unread = unread_skills(tmp_path)
     expect(f"expected ['bare'], got {unread}", ok=unread == ["bare"])
+
+
+def test_a_fence_is_a_whole_line() -> None:
+    # A value that ends in `---` does not close the frontmatter.
+    text = f"---\nname: late\ndescription: ends in ---\n{KEY}: true\n---\nbody\n"
+    keys = frontmatter_keys(text)
+    expect(f"expected the key {KEY} after the value line, got {keys}", ok=KEY in keys)
 
 
 @pytest.mark.parametrize("host", sorted(HOSTS))
