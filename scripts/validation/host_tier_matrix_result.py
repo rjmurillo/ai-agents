@@ -35,13 +35,14 @@ def bare_condition(value: YamlValue) -> str:
 
     Removes one whole-value ``${{ }}`` wrapper, found with ``unwrap_whole_value`` so a
     value such as ``${{ a }} && ${{ b }}`` is not one wrapper, and collapses whitespace
-    runs to one space. A value that mixes text with an expression stays whole, so it
-    never equals a plain condition.
+    runs to one space. The value is not stripped before the wrapper test, because the
+    runner does not strip it. A value that mixes text or whitespace with an expression
+    stays whole, so it never equals a plain condition.
 
     Returns:
         The expression text; empty when ``value`` is ``None``.
     """
-    text = str(value or "").strip()
+    text = str(value or "")
     unwrapped = unwrap_whole_value(text)
     match unwrapped:
         case None:

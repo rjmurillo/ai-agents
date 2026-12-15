@@ -195,6 +195,25 @@ def test_if_with_a_wrapper_that_is_not_the_whole_value(
 @pytest.mark.parametrize(
     "condition",
     [
+        _wrap(f"{_CHANGES} && {_TRUSTED}") + "\n",
+        " " + _wrap(f"{_CHANGES} && {_TRUSTED}"),
+    ],
+)
+def test_if_wrapper_with_outside_whitespace_is_mixed(
+    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
+) -> None:
+    """Negative: a block scalar's trailing newline or a leading space makes a format string.
+
+    The runner does not strip the value, so the leg always runs although the body is a
+    valid trusted chain.
+    """
+    _set_if(repo, condition)
+    expect_in(f"leg 'smoke-pi' {_MIXED_MESSAGE}", failures(repo, capsys))
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
         f"{_TRUSTED} && 'x' == '${{{{ github.sha }}}}'",
         f"needs.changes.outputs.run == '${{{{ false }}}}' && {_TRUSTED}",
         f"needs.changes.outputs.run == '${{{{ }}}}' && {_TRUSTED}",

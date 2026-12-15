@@ -55,19 +55,22 @@ def scan_expressions(text: str) -> tuple[list[str], bool]:
 def unwrap_whole_value(text: str) -> str | None:
     """Read ``text`` the way the runner reads a YAML string value for ``${{ }}`` tokens.
 
-    The runner looks for ``${{`` before it knows about expression quotes, so a quoted
-    ``${{`` in a value with no whole-value wrapper still opens an expression. A value
-    that mixes text with an expression becomes a format string, which is never empty.
+    The runner does not strip the value. Any character outside the one expression,
+    whitespace included, makes the value a format string, which is never empty. A block
+    scalar adds a trailing newline and a quoted value can start with a space, so both
+    are mixed values. The runner also looks for ``${{`` before it knows about expression
+    quotes, so a quoted ``${{`` in a value with no whole-value wrapper still opens an
+    expression.
 
     Returns:
         The stripped text when it holds no expression, the body of the one expression
-        that covers the whole stripped text, or None for any other mix.
+        that starts at the first character and ends at the last, or None for an open
+        expression, two or more expressions, or an expression with any other character.
     """
-    stripped = text.strip()
-    bodies, open_end = scan_expressions(stripped)
+    bodies, open_end = scan_expressions(text)
     if open_end:
         return None
     if not bodies:
-        return stripped
-    whole = len(OPEN) + len(bodies[0]) + len(CLOSE) == len(stripped)
-    return bodies[0] if len(bodies) == 1 and whole else None
+        return text.strip()
+    whole = len(OPEN) + len(bodies[0]) + len(CLOSE) == len(text)
+    return bodies[0] if len(bodies) == 1 and text.startswith(OPEN) and whole else None
