@@ -18,7 +18,6 @@ from tests.require_support import require_equal as verify_equal
 BAND = ws.Band(0.8, 1.25)
 MIXED_DRAWS = 400
 SPREAD_REJECTED_REP = 2
-TIE_FLOOR, TIE_CEILING = 200, 400
 NOISY_DRAWS = 300
 WIDE_DRAWS = 400
 POOL_SIZE, DRAW_COUNT = 5, 200
@@ -109,17 +108,17 @@ def test_aa_hold_zero_accepted_on_both_sides_is_no_reading_and_inside():
     verify_equal(held["tracks"]["t1"]["no reading"], 25)
 
 
-def test_aa_hold_counts_a_one_sided_zero_as_a_failed_control():
-    # Groups of one run from a pool with one accepted and one rejected run:
-    # (A, A) ties, (B, B) has no reading, (A, B) wins, (B, A) loses: one quarter each.
+def test_aa_hold_does_not_count_a_one_sided_zero_in_a_small_group_as_a_failed_control():
+    # Groups of one run from a pool with one accepted and one rejected run. A group with zero
+    # accepted outcomes against one accepted outcome gives a Fisher p of 1, so the count rule
+    # reads no reading: (A, A) ties, (B, B), (A, B) and (B, A) have no reading.
     runs = [row(tokens=100, accepted=True), row(rep=2, tokens=100, accepted=False)]
     held = wr.aa_hold(runs, size=1, draws=600, seed=3, band=BAND)
     counts = held["tracks"]["t1"]
-    verify(counts["wins"] > 0)
-    verify(counts["loses"] > 0)
+    verify_equal((counts["wins"], counts["loses"]), (0, 0))
     verify_equal(sum(counts.values()), 600)
-    verify_equal(held["all_tie"], counts["ties"] + counts["no reading"])
-    verify(TIE_FLOOR < held["all_tie"] < TIE_CEILING)  # the expected share is one half
+    verify(counts["no reading"] > 0)
+    verify_equal(held["all_tie"], 600)
 
 
 def test_aa_hold_one_noisy_track_lowers_the_all_tie_count_only():

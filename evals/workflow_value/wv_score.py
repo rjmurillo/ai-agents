@@ -14,22 +14,27 @@ Terms:
                      is no quotient.
 
 Verdict for an arm against base in one cell (a track, or a tag on one
-harness), with band (lo, hi) and floor min_accepted:
+harness), with band (lo, hi), floor min_accepted, and count_alpha:
 
   1. both arms have fewer than min_accepted accepted outcomes   no reading
-  2. arm has zero accepted outcomes (base has min_accepted or
-     more)                                                      loses
-  3. base has zero accepted outcomes (arm has min_accepted or
-     more)                                                      wins
-  4. one arm has fewer than min_accepted accepted outcomes      no reading
-  5. a cost of zero on either side (no usage record in the
+  2. one arm has fewer than min_accepted accepted outcomes: the
+     count rule. A two-sided Fisher exact test compares accepted
+     against not accepted in the two arms.
+       p >= count_alpha                                         no reading
+       p < count_alpha, the low arm has zero accepted outcomes  the low arm loses
+       p < count_alpha, the ratio is outside the band against
+       the low arm                                              the low arm loses
+       otherwise                                                no reading
+  3. a cost of zero on either side (no usage record in the
      cell)                                                      no reading
-  6. otherwise ratio = arm CPAO / base CPAO: ratio <= lo wins,
+  4. otherwise ratio = arm CPAO / base CPAO: ratio <= lo wins,
      ratio >= hi loses, else ties
 
-A ratio is read only when both arms have min_accepted accepted outcomes or
-more. The A/A band was set with that floor on both sides, so a ratio over a
-smaller count has no registered noise band.
+"The low arm loses" reads `loses` when the arm is low and `wins` when base is
+low. A ratio decides alone only when both arms have min_accepted accepted
+outcomes or more: the A/A band was set with that floor on both sides. Below
+the floor the counts must differ beyond noise first, and the verdict can only
+go against the arm with fewer accepted outcomes.
 
 A/A control on one harness: it holds when every registered track has an A/A
 reading and each reading is ties or no reading. A registered track with no
@@ -44,6 +49,7 @@ the verdict is flagged.
 from __future__ import annotations
 
 from itertools import groupby
+from math import comb
 from typing import TYPE_CHECKING, NamedTuple, Self
 
 from . import wv_budget
@@ -63,22 +69,28 @@ class _BandFields(NamedTuple):
     lo: float
     hi: float
     min_accepted: int = 1
+    count_alpha: float = 0.001
 
 
 class Band(_BandFields):
-    """Ratio band and floor. A ratio strictly inside (lo, hi) reads as a tie."""
+    """Ratio band, floor, and the level of the count rule.
+
+    A ratio strictly inside (lo, hi) reads as a tie.
+    """
 
     __slots__ = ()
 
-    def __new__(cls, lo: float, hi: float, min_accepted: int = 1) -> Self:
+    def __new__(
+        cls, lo: float, hi: float, min_accepted: int = 1, count_alpha: float = 0.001
+    ) -> Self:
         """Build a band.
 
         Returns:
             The band.
 
         Raises:
-            ValueError: When `lo` and `hi` do not satisfy 0 < lo < 1 < hi, or
-                `min_accepted` is below 1.
+            ValueError: When `lo` and `hi` do not satisfy 0 < lo < 1 < hi,
+                `min_accepted` is below 1, or `count_alpha` is not inside (0, 1).
         """
         if not 0 < lo < 1 < hi:
             msg = f"band needs 0 < lo < 1 < hi, got ({lo}, {hi})"
@@ -86,7 +98,10 @@ class Band(_BandFields):
         if min_accepted < 1:
             msg = f"band needs min_accepted >= 1, got {min_accepted}"
             raise ValueError(msg)
-        return super().__new__(cls, lo, hi, min_accepted)
+        if not 0 < count_alpha < 1:
+            msg = f"band needs 0 < count_alpha < 1, got {count_alpha}"
+            raise ValueError(msg)
+        return super().__new__(cls, lo, hi, min_accepted, count_alpha)
 
 
 def band_of(cfg: Doc) -> Band:
@@ -96,7 +111,12 @@ def band_of(cfg: Doc) -> Band:
         The band with its floor of accepted outcomes.
     """
     band = cfg["band"]
-    return Band(float(band["lo"]), float(band["hi"]), int(band["min_accepted"]))
+    return Band(
+        float(band["lo"]),
+        float(band["hi"]),
+        int(band["min_accepted"]),
+        float(band["count_alpha"]),
+    )
 
 
 class TrackCost(NamedTuple):
@@ -151,7 +171,7 @@ def score_run(
     return failed == 0 and bool(checks), failed
 
 
-def _slot(run: Doc) -> Slot:
+def slot_of(run: Doc) -> Slot:
     """Name the slot (harness, arm, fixture, track, rep) of a run.
 
     Returns:
@@ -170,7 +190,7 @@ def scored_runs(runs: list[Doc]) -> list[Doc]:
     Returns:
         One run per slot, in slot order.
     """
-    last = {_slot(run): run for run in sorted(runs, key=lambda r: int(r.get("attempt", 1)))}
+    last = {slot_of(run): run for run in sorted(runs, key=lambda r: int(r.get("attempt", 1)))}
     return [last[slot] for slot in sorted(last)]
 
 
@@ -194,6 +214,16 @@ def expected_slots(cfg: Doc, tasks: Doc) -> list[Slot]:
     )
 
 
+def attempts_by_slot(runs: list[Doc]) -> dict[Slot, list[Doc]]:
+    """Group the attempts of each slot, in attempt order.
+
+    Returns:
+        The attempts per slot, in slot order.
+    """
+    ordered = sorted(runs, key=lambda r: (slot_of(r), int(r.get("attempt", 1))))
+    return {slot: list(group) for slot, group in groupby(ordered, key=slot_of)}
+
+
 def missing_slots(runs: list[Doc], expected: list[Slot], cfg: Doc) -> list[Slot]:
     """Name the expected slots that are not filled.
 
@@ -205,8 +235,7 @@ def missing_slots(runs: list[Doc], expected: list[Slot], cfg: Doc) -> list[Slot]
     Returns:
         The expected slots that are not filled, in the order of `expected`.
     """
-    ordered = sorted(runs, key=lambda r: (_slot(r), int(r.get("attempt", 1))))
-    attempts = {slot: list(group) for slot, group in groupby(ordered, key=_slot)}
+    attempts = attempts_by_slot(runs)
     empty: list[Doc] = []
     return [
         slot for slot in expected if not wv_budget.slot_finished(attempts.get(slot, empty), cfg)
@@ -276,36 +305,78 @@ def track_costs(runs: list[Doc]) -> dict[Key, TrackCost]:
     return {key: cost_of(rows) for key, rows in groups.items()}
 
 
-def _floor_verdict(arm: TrackCost, base: TrackCost, floor: int) -> str | None:
-    """Apply rules 1 to 4 of the module docstring: the readings with no ratio.
+def fisher_exact(first: tuple[int, int], second: tuple[int, int]) -> float:
+    """Two-sided Fisher exact test on two (accepted, not accepted) pairs.
+
+    The p-value is the share of all tables with the same margins that are as
+    probable as the observed table or less probable. Whole-number arithmetic.
 
     Returns:
-        The verdict, or None when both arms reach the floor and a ratio is read.
+        The p-value, 1.0 when a margin is zero.
     """
-    if arm.accepted >= floor and base.accepted >= floor:
-        return None
-    if base.accepted >= floor and arm.accepted == 0:
-        return LOSES
-    if arm.accepted >= floor and base.accepted == 0:
-        return WINS
+    row1, row2, col1 = sum(first), sum(second), first[0] + second[0]
+    total = comb(row1 + row2, col1)
+    weights = [
+        comb(row1, x) * comb(row2, col1 - x)
+        for x in range(max(0, col1 - row2), min(row1, col1) + 1)
+    ]
+    observed = comb(row1, first[0]) * comb(row2, second[0])
+    return sum(w for w in weights if w <= observed) / total
+
+
+def _counts_differ(arm: TrackCost, base: TrackCost, band: Band) -> bool:
+    """Tell whether the accepted counts of the two arms differ beyond noise.
+
+    Returns:
+        True when the Fisher exact p-value is under `band.count_alpha`.
+    """
+    pairs = [(cost.accepted, cost.runs - cost.accepted) for cost in (arm, base)]
+    return fisher_exact(pairs[0], pairs[1]) < band.count_alpha
+
+
+def _ratio(arm: TrackCost, base: TrackCost, *, high_arm: bool, high_base: bool) -> float | None:
+    """Divide the arm CPAO by the base CPAO under one usage reading.
+
+    Returns:
+        The ratio, or None when a side has no accepted outcome or a cost of zero.
+    """
+    arm_cost, base_cost = arm.cpao(high=high_arm), base.cpao(high=high_base)
+    return arm_cost / base_cost if arm_cost and base_cost else None
+
+
+def _count_verdict(arm: TrackCost, base: TrackCost, band: Band, ratio: float | None) -> str:
+    """Apply rule 2 of the module docstring: one arm is below the floor.
+
+    Returns:
+        `loses` when the arm is low and loses, `wins` when base is low and
+        loses, else `no reading`.
+    """
+    if not _counts_differ(arm, base, band):
+        return NO_READING
+    arm_is_low = arm.accepted < base.accepted
+    low = arm if arm_is_low else base
+    against = ratio is not None and (ratio >= band.hi if arm_is_low else ratio <= band.lo)
+    if low.accepted == 0 or against:
+        return LOSES if arm_is_low else WINS
     return NO_READING
 
 
 def _verdict(
     arm: TrackCost, base: TrackCost, band: Band, *, high_arm: bool, high_base: bool
 ) -> tuple[str, float | None]:
-    """Apply rules 1 to 6 of the module docstring under one usage reading.
+    """Apply rules 1 to 4 of the module docstring under one usage reading.
 
     Returns:
         The verdict and the ratio, which is None when no quotient is read.
     """
-    early = _floor_verdict(arm, base, band.min_accepted)
-    if early:
-        return early, None
-    arm_cost, base_cost = arm.cpao(high=high_arm), base.cpao(high=high_base)
-    if not arm_cost or not base_cost:
+    floor = band.min_accepted
+    below = (arm.accepted < floor) + (base.accepted < floor)
+    ratio = _ratio(arm, base, high_arm=high_arm, high_base=high_base)
+    if below == 1:
+        verdict = _count_verdict(arm, base, band, ratio)
+        return verdict, (None if verdict == NO_READING else ratio)
+    if below or ratio is None:
         return NO_READING, None
-    ratio = arm_cost / base_cost
     if ratio <= band.lo:
         return WINS, ratio
     return (LOSES if ratio >= band.hi else TIES), ratio
@@ -325,6 +396,8 @@ def _note(verdict: str, *, flagged: bool, arm: TrackCost, base: TrackCost, band:
         return f"no reading: {counts}, {why}" + (f"; {usage}" if flagged else "")
     if arm.accepted == 0 or base.accepted == 0:
         return f"no quotient: {counts}"
+    if arm.accepted < band.min_accepted or base.accepted < band.min_accepted:
+        return f"count rule: {counts}, floor {band.min_accepted}"
     return f"{usage}; the less favorable one stands" if flagged else ""
 
 

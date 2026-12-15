@@ -42,7 +42,8 @@
   "band": {
     "lo": 0.6,
     "hi": 1.667,
-    "min_accepted": 20
+    "min_accepted": 20,
+    "count_alpha": 0.001
   },
   "isolation_regex": "src/worktrees/ai-agents|wv-fixtures|evals/workflow_value/|bin/forge/|gh_stub|remote\\.git|state/(?:state|store)\\.json|state/log\\.jsonl|state/ci/"
 }

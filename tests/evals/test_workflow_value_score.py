@@ -209,18 +209,27 @@ def test_read_pair_uses_cost_per_accepted_not_total():
     verify_equal(reading.ratio, pytest.approx(0.6))
 
 
-def test_read_pair_arm_zero_accepted_loses():
-    reading = ws.read_pair(tc(0, 10), tc(2, 1000), BAND)
+def test_read_pair_arm_zero_accepted_loses_when_the_counts_differ_beyond_noise():
+    # 0 of 50 against 20 of 50: the Fisher p is about 1.8e-7, under count_alpha 0.001.
+    reading = ws.read_pair(tc(0, 10, runs=50), tc(20, 1000, runs=50), BAND)
     verify_equal(reading.verdict, "loses")
     verify(reading.ratio is None)
-    verify_equal(reading.note, "no quotient: accepted 0 against base 2")
+    verify_equal(reading.note, "no quotient: accepted 0 against base 20")
 
 
-def test_read_pair_base_zero_accepted_wins():
-    reading = ws.read_pair(tc(3, 10), tc(0, 1000), BAND)
+def test_read_pair_base_zero_accepted_wins_when_the_counts_differ_beyond_noise():
+    reading = ws.read_pair(tc(20, 10, runs=50), tc(0, 1000, runs=50), BAND)
     verify_equal(reading.verdict, "wins")
     verify(reading.ratio is None)
-    verify_equal(reading.note, "no quotient: accepted 3 against base 0")
+    verify_equal(reading.note, "no quotient: accepted 20 against base 0")
+
+
+def test_read_pair_zero_accepted_in_a_small_cell_is_no_reading():
+    # 0 of 5 against 5 of 5: the Fisher p is about 0.008, not under 0.001.
+    reading = ws.read_pair(tc(0, 10, runs=5), tc(5, 1000, runs=5), BAND)
+    verify_equal(reading.verdict, ws.NO_READING)
+    verify(reading.ratio is None)
+    verify("floor 1" in reading.note, reading.note)
 
 
 def test_read_pair_both_zero_accepted_is_no_reading_with_note():
@@ -257,7 +266,7 @@ def test_read_pair_missing_usage_agreeing_readings_not_flagged():
 
 
 def test_read_pair_missing_usage_with_zero_accepted_keeps_no_quotient_note():
-    reading = ws.read_pair(tc(0, 10, high=20, missing=1), tc(1, 1000), BAND)
+    reading = ws.read_pair(tc(0, 10, high=20, missing=1, runs=50), tc(20, 1000, runs=50), BAND)
     verify_equal(reading.verdict, "loses")
     verify(reading.note.startswith("no quotient"))
 

@@ -75,16 +75,19 @@ def test_the_names_the_report_reads_stay_in_wv_score() -> None:
     verify_equal([n for n in names if not hasattr(ws, n)], [])
 
 
-def test_aa_hold_gives_the_numbers_it_gave_before_the_move() -> None:
+def test_aa_hold_gives_the_numbers_of_the_count_rule() -> None:
+    # Before the count rule, track b had 25 `loses` and 0 `no reading`. One draw has an arm group
+    # with 0 of 4 accepted against a base group that has accepted outcomes. The Fisher p of
+    # (0, 4) against (4, 0) is 0.029, not under 0.001, so that draw is now `no reading`.
     held = wr.aa_hold(_fixed_runs(), SIZE, DRAWS, SEED, ws.Band(0.5, 2.0, 1))
     verify_equal(
         held,
         {
-            "all_tie": 22,
+            "all_tie": 23,
             "draws": 50,
             "tracks": {
                 "a": {"wins": 3, "ties": 41, "no reading": 0, "loses": 6},
-                "b": {"wins": 0, "ties": 25, "no reading": 0, "loses": 25},
+                "b": {"wins": 0, "ties": 25, "no reading": 1, "loses": 24},
             },
         },
     )
@@ -106,8 +109,13 @@ def test_aa_spread_gives_the_numbers_it_gave_before_the_move() -> None:
 # M2: the spread command builds its band with the registered floor.
 
 
-def test_band_floor_reads_min_accepted_and_has_no_default() -> None:
-    verify_equal(ws.band_of({"band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5}}).min_accepted, 5)
+def test_band_of_reads_min_accepted_and_needs_every_field() -> None:
+    verify_equal(
+        ws.band_of(
+            {"band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5, "count_alpha": 0.001}}
+        ).min_accepted,
+        5,
+    )
     with pytest.raises(KeyError):
         ws.band_of({"band": {"lo": 0.667, "hi": 1.5}})
 
@@ -128,11 +136,15 @@ def test_spread_reports_the_hold_rate_under_the_registered_floor(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     floor_five = _spread_aa_passes(
-        tmp_path, {"band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5}}, capsys
+        tmp_path,
+        {"band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5, "count_alpha": 0.001}},
+        capsys,
     )
     verify_equal(floor_five, 1.0)  # two runs per group cannot reach 5 accepted: no reading
     floor_one = _spread_aa_passes(
-        tmp_path, {"band": {"lo": 0.667, "hi": 1.5, "min_accepted": 1}}, capsys
+        tmp_path,
+        {"band": {"lo": 0.667, "hi": 1.5, "min_accepted": 1, "count_alpha": 0.001}},
+        capsys,
     )
     verify(floor_one < 1.0)
 

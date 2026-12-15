@@ -33,7 +33,7 @@ def _verdict(arm: ws.TrackCost, base: ws.TrackCost, band: ws.Band = BAND) -> str
 # ------------------------------------------------------------- Band
 
 
-def test_band_floor_defaults_to_one_and_must_be_positive() -> None:
+def test_band_min_accepted_defaults_to_one_and_must_be_positive() -> None:
     verify_equal(ws.Band(0.8, 1.25).min_accepted, 1)
     verify_equal(ws.Band(0.8, 1.25, 5).min_accepted, 5)
     with pytest.raises(ValueError, match="min_accepted"):
@@ -57,18 +57,27 @@ def test_rule1_floor_one_makes_two_zero_cells_no_reading() -> None:
     verify("accepted 0 against base 0" in reading.note, reading.note)
 
 
-def test_rule2_arm_zero_loses_when_base_reaches_the_floor() -> None:
-    verify_equal(_verdict(tc(0, 10), tc(5, 1000), FLOOR5), ws.LOSES)
-    verify_equal(_verdict(tc(0, 10), tc(1, 1000), BAND), ws.LOSES)
+def test_rule2_arm_zero_loses_when_base_reaches_the_floor_and_the_counts_differ() -> None:
+    verify_equal(_verdict(tc(0, 10, runs=50), tc(20, 1000, runs=50), FLOOR5), ws.LOSES)
+    verify_equal(_verdict(tc(0, 10, runs=50), tc(20, 1000, runs=50), BAND), ws.LOSES)
+
+
+def test_rule2_arm_zero_in_a_small_cell_is_no_reading() -> None:
+    # 0 of 5 against 5 of 5 with floor 1: the Fisher p is about 0.008.
+    verify_equal(_verdict(tc(0, 10, runs=5), tc(5, 1000, runs=5), BAND), ws.NO_READING)
 
 
 def test_rule2_arm_zero_with_base_just_under_the_floor_is_no_reading() -> None:
     verify_equal(_verdict(tc(0, 10), tc(4, 1000), FLOOR5), ws.NO_READING)
 
 
-def test_rule3_base_zero_wins_when_arm_reaches_the_floor() -> None:
-    verify_equal(_verdict(tc(5, 10), tc(0, 1000), FLOOR5), ws.WINS)
-    verify_equal(_verdict(tc(1, 10), tc(0, 1000), BAND), ws.WINS)
+def test_rule3_base_zero_wins_when_arm_reaches_the_floor_and_the_counts_differ() -> None:
+    verify_equal(_verdict(tc(20, 10, runs=50), tc(0, 1000, runs=50), FLOOR5), ws.WINS)
+    verify_equal(_verdict(tc(20, 10, runs=50), tc(0, 1000, runs=50), BAND), ws.WINS)
+
+
+def test_rule3_base_zero_in_a_small_cell_is_no_reading() -> None:
+    verify_equal(_verdict(tc(5, 10, runs=5), tc(0, 1000, runs=5), BAND), ws.NO_READING)
 
 
 def test_rule3_base_zero_with_arm_just_under_the_floor_is_no_reading() -> None:
@@ -93,9 +102,9 @@ def test_rule4_a_cost_of_zero_with_accepted_outcomes_is_no_reading(
     verify("cost of zero" in reading.note, reading.note)
 
 
-def test_rule4_comes_after_rules_2_and_3() -> None:
-    verify_equal(_verdict(tc(0, 0), tc(1, 1000)), ws.LOSES)
-    verify_equal(_verdict(tc(1, 1000), tc(0, 0)), ws.WINS)
+def test_rule4_comes_after_the_count_rule() -> None:
+    verify_equal(_verdict(tc(0, 0, runs=50), tc(20, 1000, runs=50)), ws.LOSES)
+    verify_equal(_verdict(tc(20, 1000, runs=50), tc(0, 0, runs=50)), ws.WINS)
 
 
 @pytest.mark.parametrize(
@@ -137,8 +146,9 @@ def test_rule6_both_arms_at_the_floor_read_a_ratio() -> None:
 def test_zero_accepted_against_an_arm_below_the_floor_is_no_reading() -> None:
     verify_equal(ws.read_pair(tc(0, 900), tc(4, 900), FLOOR5).verdict, ws.NO_READING)
     verify_equal(ws.read_pair(tc(4, 900), tc(0, 900), FLOOR5).verdict, ws.NO_READING)
-    verify_equal(ws.read_pair(tc(0, 900), tc(5, 900), FLOOR5).verdict, ws.LOSES)
-    verify_equal(ws.read_pair(tc(5, 900), tc(0, 900), FLOOR5).verdict, ws.WINS)
+    arm_zero = ws.read_pair(tc(0, 900, runs=50), tc(20, 900, runs=50), FLOOR5)
+    base_zero = ws.read_pair(tc(20, 900, runs=50), tc(0, 900, runs=50), FLOOR5)
+    verify_equal((arm_zero.verdict, base_zero.verdict), (ws.LOSES, ws.WINS))
 
 
 def test_no_reading_ranks_below_a_tie_when_usage_readings_differ() -> None:

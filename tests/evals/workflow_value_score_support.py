@@ -34,9 +34,21 @@ def row(**overrides: Json) -> Doc:
     return base
 
 
-def tc(accepted: int, low: int, high: int | None = None, missing: int = 0) -> ws.TrackCost:
+def tc(
+    accepted: int,
+    low: int,
+    high: int | None = None,
+    missing: int = 0,
+    *,
+    runs: int | None = None,
+) -> ws.TrackCost:
+    """Build a track cost. `runs` states the cell size when a test needs one.
+
+    Returns:
+        The track cost. Without `runs` the cell has `max(accepted, 1) + missing` runs.
+    """
     return ws.TrackCost(
-        runs=max(accepted, 1) + missing,
+        runs=runs if runs is not None else max(accepted, 1) + missing,
         accepted=accepted,
         tokens_low=low,
         tokens_high=high if high is not None else low,
