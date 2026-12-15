@@ -19,7 +19,8 @@ if str(_VALIDATION_DIR) not in sys.path:
 
 import check_host_tier_matrix as gate
 import smoke_result
-from host_tier_matrix_legs import YamlValue, leg_credential_violations
+from host_tier_matrix_inputs import YamlValue
+from host_tier_matrix_legs import leg_credential_violations
 
 if TYPE_CHECKING:
     from collections.abc import Callable

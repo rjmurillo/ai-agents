@@ -1,0 +1,165 @@
+"""Credential-free leg checks of the host tier matrix gate."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+import yaml
+
+from tests.validation.host_tier_matrix_helpers import (
+    EXIT_OK,
+    expect_equal,
+    expect_exit,
+    expect_in,
+    failures,
+    gate,
+    job_of,
+    leg,
+    leg_credential_violations,
+    make_repo,
+    mutate,
+    write_workflow,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from tests.validation.host_tier_matrix_helpers import YamlValue
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    return make_repo(tmp_path, monkeypatch)
+
+
+def test_class_9_leg_with_environment(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    def change(jobs: dict[str, YamlValue]) -> None:
+        job_of(jobs, "smoke-pi")["environment"] = "agent-claude"
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-pi' has an 'environment' key", failures(repo, capsys))
+
+
+def test_class_9_leg_reading_a_secret(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"env": {"TOKEN": "${{ secrets.TOKEN }}"}})
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-codex' uses secrets in an expression", failures(repo, capsys))
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "${{ secrets.TOKEN }}",
+        "${{ secrets['TOKEN'] }}",
+        "${{ toJSON(secrets) }}",
+        "${{ format('{0}', secrets.TOKEN) }}",
+    ],
+)
+def test_class_9_secret_expression_forms(
+    repo: Path, capsys: pytest.CaptureFixture[str], expression: str
+) -> None:
+    """Negative: every ${{ }} form that names secrets is a violation."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"env": {"TOKEN": expression}})
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-codex' uses secrets in an expression", failures(repo, capsys))
+
+
+def test_class_9_secret_in_job_level_env(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Negative: a secret in the job env, outside any step, is a violation."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        job_of(jobs, "smoke-pi")["env"] = {"TOKEN": "${{ secrets.TOKEN }}"}
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-pi' uses secrets in an expression", failures(repo, capsys))
+
+
+def test_class_9_secret_in_workflow_top_level_env(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Negative: a secret in the workflow top-level env reaches every leg."""
+    data = yaml.safe_load((repo / gate.WORKFLOW).read_text(encoding="utf-8"))
+    data["env"] = {"TOKEN": "${{ secrets.TOKEN }}"}
+    write_workflow(repo, data)
+    expect_in("workflow-level env uses secrets in an expression", failures(repo, capsys))
+
+
+def test_class_9_word_secrets_outside_an_expression_is_allowed(repo: Path) -> None:
+    """Edge: plain text that says secrets, outside ${{ }}, is not a credential read."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"run": "echo 'this leg reads no secrets'"})
+
+    mutate(repo, change)
+    expect_exit(repo, EXIT_OK)
+
+
+def test_class_9_github_token_expression_is_a_violation(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Negative: a ${{ github.token }} expression anywhere in a leg is a violation."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"env": {"TOKEN": "${{ github.token }}"}})
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-codex' uses github.token in an expression", failures(repo, capsys))
+
+
+def test_class_9_github_token_word_outside_an_expression_is_allowed(repo: Path) -> None:
+    """Edge: plain text that says github.token, outside ${{ }}, is not a credential read."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"run": "echo 'this leg never reads github.token'"})
+
+    mutate(repo, change)
+    expect_exit(repo, EXIT_OK)
+
+
+def test_class_9_secrets_key_is_a_violation(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Negative: the reusable-workflow form `secrets: inherit` is a violation."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        job_of(jobs, "smoke-pi")["secrets"] = "inherit"
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-pi' has a 'secrets' key", failures(repo, capsys))
+
+
+def test_class_9_missing_permissions_is_a_violation(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Negative: a leg with no permissions key inherits the workflow default."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        del job_of(jobs, "smoke-pi")["permissions"]
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-pi' permissions are not exactly", failures(repo, capsys))
+
+
+@pytest.mark.parametrize(
+    "permissions",
+    [{"contents": "write"}, {"contents": "read", "id-token": "write"}, {}, "write-all"],
+)
+def test_class_9_permissions_other_than_contents_read(
+    repo: Path, capsys: pytest.CaptureFixture[str], permissions: YamlValue
+) -> None:
+    """Negative: any value but exactly {contents: read} is a violation."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        job_of(jobs, "smoke-codex")["permissions"] = permissions
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-codex' permissions are not exactly", failures(repo, capsys))
+
+
+def test_class_9_leg_with_contents_read_permissions_has_no_credential_violation() -> None:
+    """Positive: the fixture leg is credential-free."""
+    expect_equal(leg_credential_violations("smoke-codex", leg()), [])

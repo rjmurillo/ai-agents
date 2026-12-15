@@ -35,7 +35,8 @@ CLI::
 
     uv run python scripts/validation/check_host_tier_matrix.py [repo-root]
 
-The workflow leg checks live in ``host_tier_matrix_legs.py``.
+The workflow leg checks live in ``host_tier_matrix_legs.py``; the loaders and the
+doc table parser live in ``host_tier_matrix_inputs.py``.
 
 Exit codes (ADR-035):
     0 - Success (prints the hosts and legs examined)
@@ -46,22 +47,25 @@ Exit codes (ADR-035):
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
-from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from host_tier_matrix_legs import (
-    NON_LEG_JOBS,
+from host_tier_matrix_inputs import (
     PRESET_NAME,
     WORKFLOW,
+    DocTable,
+    Row,
     TierMatrixConfigError,
-    leg_ids,
     load_workflow,
+    parse_tier_tables,
     preset_checks,
     read_text,
+)
+from host_tier_matrix_legs import (
+    NON_LEG_JOBS,
+    leg_ids,
     workflow_env_violations,
     workflow_violations,
 )
@@ -73,103 +77,10 @@ DOCS: tuple[str, ...] = ("README.md", "docs/training/install-on-every-host.md")
 
 TIERS: tuple[str, ...] = ("verified", "reduced surface", "experimental")
 _JOB_REQUIRED_TIERS = ("verified", "reduced surface")
-_HEADER = ("Host", "Tier", "CI job")
 
 _OK = 0
 _VIOLATION = 1
 _CONFIG_ERROR = 2
-
-_FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
-_DELIMITER_CELL = re.compile(r"^:?-+:?$")
-_BACKTICK_SPAN = re.compile(r"`([^`]+)`")
-_UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
-
-
-class Row(NamedTuple):
-    host: str
-    tier: str
-    jobs: tuple[str, ...]
-
-
-class DocTable:
-    """Tier tables found in one doc, and the rows of the single usable one."""
-
-    def __init__(self) -> None:
-        self.table_count = 0
-        self.rows: list[Row] = []
-
-
-def _split_cells(line: str) -> list[str]:
-    body = line.strip()
-    body = body.removeprefix("|").removesuffix("|")
-    return [cell.strip() for cell in _UNESCAPED_PIPE.split(body)]
-
-
-def _is_delimiter(line: str) -> bool:
-    cells = _split_cells(line)
-    return (
-        line.strip().startswith("|")
-        and bool(cells)
-        and all(_DELIMITER_CELL.match(cell) for cell in cells)
-    )
-
-
-def _is_tier_header(line: str) -> bool:
-    return line.strip().startswith("|") and tuple(_split_cells(line)[:3]) == _HEADER
-
-
-def _unfenced_lines(text: str) -> list[str]:
-    """Drop fenced code blocks.
-
-    Returns:
-        The lines of ``text`` that sit outside fenced code blocks.
-    """
-    kept: list[str] = []
-    fence: str | None = None
-    for line in text.splitlines():
-        match = _FENCE.match(line)
-        if match and fence is None:
-            fence = match.group(1)[0]
-        elif match and fence == match.group(1)[0]:
-            fence = None
-        elif fence is None:
-            kept.append(line)
-    return kept
-
-
-def _to_row(line: str) -> Row:
-    cells = _split_cells(line)
-    cells += [""] * (3 - len(cells))
-    jobs = tuple(span.strip() for span in _BACKTICK_SPAN.findall(cells[2]))
-    return Row(host=cells[0], tier=cells[1], jobs=jobs)
-
-
-def parse_tier_tables(text: str) -> DocTable:
-    """Find the tier tables in Markdown ``text`` and parse the first one's rows.
-
-    Returns:
-        The table count and the rows of the first table.
-    """
-    lines = _unfenced_lines(text)
-    result = DocTable()
-    index = 0
-    while index < len(lines):
-        is_table = (
-            _is_tier_header(lines[index])
-            and index + 1 < len(lines)
-            and _is_delimiter(lines[index + 1])
-        )
-        if not is_table:
-            index += 1
-            continue
-        result.table_count += 1
-        index += 2
-        first = result.table_count == 1
-        while index < len(lines) and lines[index].strip().startswith("|"):
-            if first:
-                result.rows.append(_to_row(lines[index]))
-            index += 1
-    return result
 
 
 def _tier_violations(doc: str, row: Row, tier: str) -> list[str]:

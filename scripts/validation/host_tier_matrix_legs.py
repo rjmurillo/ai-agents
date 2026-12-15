@@ -1,44 +1,35 @@
 """Workflow leg checks for the host tier matrix gate.
 
-Loads ``.github/workflows/plugin-cli-smoke.yml`` and the ``plugin-cli-smoke``
-preset, and reports every leg that could let a skip or failure read as a pass,
-that is not credential-free (an ``environment`` or ``secrets`` key, a ``secrets``
-or ``github.token`` expression, or ``permissions`` other than ``contents: read``),
-or that ``smoke-result`` does not gate on. The
-doc-side checks and the CLI live in ``check_host_tier_matrix.py``, the entry
-point that imports this module.
+Reports every leg of the workflow that ``host_tier_matrix_inputs.py`` loads
+that could let a skip or failure read as a pass, that is not credential-free (an
+``environment`` or ``secrets`` key, a ``secrets`` or ``github.token``
+expression, or ``permissions`` other than ``contents: read``), or that
+``smoke-result`` does not gate on. The doc-side checks and the CLI live in
+``check_host_tier_matrix.py``, the entry point that imports this module.
 """
 
 from __future__ import annotations
 
-import importlib
 import re
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from host_tier_matrix_inputs import PRESET_NAME, WORKFLOW, YamlValue
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-# Untyped YAML data as ``yaml.safe_load`` returns it.
-YamlValue: TypeAlias = "str | int | float | bool | list[YamlValue] | dict[str, YamlValue] | None"
-
-_SCRIPT_DIR = Path(__file__).resolve().parent
-if str(_SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCRIPT_DIR))
-
-WORKFLOW = ".github/workflows/plugin-cli-smoke.yml"
-PRESET_NAME = "plugin-cli-smoke"
 RESULT_JOB = "smoke-result"
 # Every other job in the workflow is a smoke leg.
 NON_LEG_JOBS: tuple[str, ...] = ("changes", "authorize", RESULT_JOB)
 _ASSERT_SCRIPT = "assert_smoke_ran.py"
 _ASSERT_IF = "always()"
 _EXPECTED_RESULT = "success"
-
-_CHECK_FLAGS = ("--skippable-check", "--check")
 
 _EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 _SECRETS_WORD = re.compile(r"\bsecrets\b")
@@ -50,77 +41,6 @@ _PRESET_STEP = re.compile(
     + re.escape(PRESET_NAME)
     + r"(?![\w-])"
 )
-
-
-class TierMatrixConfigError(Exception):
-    """An input is missing or not the expected shape, so the gate cannot run."""
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self.message = message
-
-
-def read_text(repo_root: Path, rel: str) -> str:
-    path = repo_root / rel
-    if not path.is_file():
-        msg = f"file not found: {rel}"
-        raise TierMatrixConfigError(msg)
-    try:
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        msg = f"cannot read {rel}: {exc}"
-        raise TierMatrixConfigError(msg) from exc
-
-
-def load_workflow(repo_root: Path) -> tuple[dict[str, YamlValue], dict[str, YamlValue]]:
-    """Load the smoke workflow.
-
-    Returns:
-        The workflow mapping and its ``jobs`` mapping with string keys.
-
-    Raises:
-        TierMatrixConfigError: The file is missing, is not YAML, or has no ``jobs`` mapping.
-    """
-    text = read_text(repo_root, WORKFLOW)
-    try:
-        data = yaml.safe_load(text)
-    except yaml.YAMLError as exc:
-        msg = f"{WORKFLOW} is not valid YAML: {exc}"
-        raise TierMatrixConfigError(msg) from exc
-    match data:
-        case {"jobs": dict() as jobs}:
-            return data, {str(key): value for key, value in jobs.items()}
-        case _:
-            msg = f"{WORKFLOW} is not a YAML mapping with a 'jobs' mapping"
-            raise TierMatrixConfigError(msg)
-
-
-def preset_checks() -> dict[str, str]:
-    """Map each check env name in the preset to its expected value.
-
-    ``smoke_result`` loads here, not at module load, so a missing or broken file
-    is a config error (exit 2) and not a traceback.
-
-    Returns:
-        Check env name to expected result for ``PRESETS[PRESET_NAME]``.
-
-    Raises:
-        TierMatrixConfigError: ``smoke_result`` cannot load or lacks the preset.
-    """
-    try:
-        presets = importlib.import_module("smoke_result").PRESETS
-    except Exception as exc:
-        msg = f"cannot import PRESETS from scripts/validation/smoke_result.py: {exc!r}"
-        raise TierMatrixConfigError(msg) from exc
-    if PRESET_NAME not in presets:
-        msg = f"preset {PRESET_NAME!r} not found in scripts/validation/smoke_result.py"
-        raise TierMatrixConfigError(msg)
-    preset = presets[PRESET_NAME]
-    return {
-        preset[index + 1]: preset[index + 2]
-        for index, item in enumerate(preset[:-2])
-        if item in _CHECK_FLAGS
-    }
 
 
 def leg_ids(jobs: dict[str, YamlValue]) -> list[str]:
