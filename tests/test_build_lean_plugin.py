@@ -227,6 +227,19 @@ def test_help_states_the_chaining_limit(capsys: pytest.CaptureFixture[str]) -> N
     with pytest.raises(SystemExit) as stop:
         lean.main(["--help"])
     expect_equal(stop.value.code, EXIT_OK)
-    shown = " ".join(capsys.readouterr().out.split())
-    expect("--help does not state the limit", ok=" ".join(lean.LIMIT_NOTE.split()) in shown)
-    expect("the limit does not name the refusal", ok="refuses every Skill tool call" in shown)
+    # argparse wraps the note, and it breaks a line after a hyphen.
+    shown = "".join(capsys.readouterr().out.split())
+    for fact in (
+        "Claude Code refuses a Skill tool call",
+        "not to do the work another way",
+        "/project-toolkit:<skill>",
+        "The full plugin is the default install",
+        "docs/installation.md, Lean profile",
+    ):
+        expect(f"--help does not say: {fact}", ok="".join(fact.split()) in shown)
+
+
+def test_the_limit_note_points_to_a_section_that_exists() -> None:
+    guide = (lean.REPO_ROOT / "docs" / "installation.md").read_text(encoding="utf-8")
+    expect("docs/installation.md has no lean profile section", ok="### Lean profile" in guide)
+    expect("the lean profile section lost the refusal text", ok="Do not replicate" in guide)
