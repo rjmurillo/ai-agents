@@ -408,16 +408,26 @@ def spread_report(
     return report
 
 
+def candidate_bands(cfg: Doc, edges: list[tuple[float, float]]) -> list[wv_score.Band]:
+    """Build the candidate bands of `spread` with the registered floor and count level.
+
+    Returns:
+        One band per pair of edges. A pair that is no band raises `ValueError`.
+    """
+    held = wv_score.band_of(cfg)
+    return [wv_score.Band(lo, hi, held.min_accepted, held.count_alpha) for lo, hi in edges]
+
+
 def _spread_command(args: argparse.Namespace) -> Doc:
-    """Run `spread_report` with the candidate bands under the registered floor.
+    """Run `spread_report` with the candidate bands under the registered floor and count level.
 
     Returns:
         The spread report.
     """
     lines = args.rows.read_text(encoding="utf-8").splitlines()
     rows = [json.loads(line) for line in lines if line.strip()]
-    held = wv_score.band_of(json.loads(args.protocol.read_text(encoding="utf-8")))
-    bands = [held._replace(lo=lo, hi=hi) for lo, hi in args.band or []]
+    cfg = json.loads(args.protocol.read_text(encoding="utf-8"))
+    bands = candidate_bands(cfg, args.band or [])
     return spread_report(rows, args.arm, Resample(args.size, args.draws, args.seed), bands)
 
 

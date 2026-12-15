@@ -252,3 +252,23 @@ def test_a_codex_error_with_no_row_and_no_timeout_is_not_confirmed(tmp_path: Pat
     record["facts"]["error"] = "turn failed"
     changed, got = _confirm(tmp_path, record, None)
     verify_equal((changed, got["void"]), (["r"], "served model not confirmed by the provider log"))
+
+
+def test_candidate_bands_keep_the_registered_floor_and_count_level() -> None:
+    cfg = {"band": {"lo": 0.6, "hi": 1.667, "min_accepted": 7, "count_alpha": 0.01}}
+    verify_equal(pipe.candidate_bands(cfg, [(0.5, 2.0)]), [ws.Band(0.5, 2.0, 7, 0.01)])
+    verify_equal(pipe.candidate_bands(cfg, []), [])
+
+
+@pytest.mark.parametrize("edges", [("1.5", "0.5"), ("0.5", "0.9"), ("-1", "3")])
+def test_spread_refuses_edges_that_are_no_band(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], edges: tuple[str, str]
+) -> None:
+    rows = tmp_path / "rows.jsonl"
+    rows.write_text("", encoding="utf-8")
+    proto = tmp_path / "protocol.json"
+    band = {"lo": 0.6, "hi": 1.667, "min_accepted": 1, "count_alpha": 0.001}
+    proto.write_text(json.dumps({"band": band}), encoding="utf-8")
+    argv = ["spread", "--rows", str(rows), "--size", "2", "--protocol", str(proto)]
+    verify_equal(pipe.main([*argv, "--band", *edges]), 2)
+    verify("band needs" in capsys.readouterr().err)
