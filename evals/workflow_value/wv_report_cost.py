@@ -200,7 +200,11 @@ def _money(part: Priced) -> str:
 
 
 def _total_money(parts: list[Priced]) -> str:
-    """Write the dollars of a run: a bare sum only when every row of every harness has a figure."""
+    """Write the dollars of a run: a bare sum only when every row of every harness has a figure.
+
+    Returns:
+        The sum, with a note of what it covers when a row has no figure, or `not given`.
+    """
     if not any(part.priced for part in parts):
         return NOT_GIVEN
     text = f"${sum(part.dollars for part in parts):,.2f}"

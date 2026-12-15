@@ -66,7 +66,10 @@ def with_tags(run: Run, verdicts: dict[tuple[str, str, str], str]) -> Run:
     Returns:
         The run, with the tag cells set.
     """
-    readings = {key: Reading(verdict, 1.0, None, False, "") for key, verdict in verdicts.items()}
+    readings = {
+        key: Reading(verdict, 1.0, None, flagged=False, note="")
+        for key, verdict in verdicts.items()
+    }
     tags = TagEvidence(run.ev.tracks._replace(readings=readings), "")
     return run._replace(ev=run.ev._replace(tags=tags))
 

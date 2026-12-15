@@ -153,6 +153,9 @@ def _changes(name: str, found: dict[str, list[Compared]]) -> str:
     """Write one sentence: the verdicts that changed, per compared arm, with each one named.
 
     A cell with no reading in both runs is left out of the count and counted apart.
+
+    Returns:
+        The sentence, with the count per arm and the name of each changed verdict.
     """
     seen = {arm: [p for p in group if p.change() != NO_READING] for arm, group in found.items()}
     changed = [p for group in seen.values() for p in group if p.change().startswith("yes")]
