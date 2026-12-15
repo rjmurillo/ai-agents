@@ -54,6 +54,21 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import pinned_grok_download as fetch
 import pinned_grok_http as net
 
+# ``fetch`` and ``net`` are listed so a test can reach the one module object each
+# that this script reads its seams from.
+__all__ = [
+    "EXIT_CONFIG",
+    "EXIT_EXTERNAL",
+    "EXIT_LOGIC",
+    "EXIT_OK",
+    "Pin",
+    "fetch",
+    "install",
+    "load_pin",
+    "main",
+    "net",
+]
+
 EXIT_OK: int = net.EXIT_OK
 EXIT_LOGIC: int = net.EXIT_LOGIC
 EXIT_CONFIG: int = net.EXIT_CONFIG
