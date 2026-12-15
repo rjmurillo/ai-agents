@@ -2,6 +2,9 @@
 
 No shipped skill on the Claude Code tree or the Copilot CLI tree hides from
 the model, and each marketplace installs its whole tree.
+
+This file imports nothing from the lean profile tests. A change to the lean
+build or to its test helpers cannot move this pin.
 """
 
 from __future__ import annotations
@@ -10,16 +13,37 @@ import json
 from pathlib import Path
 
 import pytest
-
-from tests.lean_build_helpers import KEY, expect, expect_equal, frontmatter_of, make_plugin
+import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 PLUGIN = "project-toolkit"
+KEY = "disable-model-invocation"
 # Host name: (marketplace file, plugin tree), both relative to the repository root.
 HOSTS = {
     "claude": (".claude-plugin/marketplace.json", "src/claude"),
     "copilot-cli": (".github/plugin/marketplace.json", "src/copilot-cli"),
 }
+
+
+def expect(message: str, *, ok: bool) -> None:
+    """Fail the test with `message` when `ok` is false."""
+    if not ok:
+        pytest.fail(message)
+
+
+def frontmatter_keys(text: str) -> list[str]:
+    """Read the top-level frontmatter key names of one skill file.
+
+    Returns:
+        Each key name in lower case. The list is empty when the file does not
+        start with a frontmatter mapping.
+    """
+    before, opened, rest = text.replace("\r\n", "\n").partition("---\n")
+    block_text, closed, _ = rest.partition("---\n")
+    if before.strip() or not opened or not closed:
+        return []
+    block = yaml.safe_load(block_text)
+    return [str(name).lower() for name in block] if isinstance(block, dict) else []
 
 
 def hidden_skills(tree: Path) -> list[str]:
@@ -33,17 +57,22 @@ def hidden_skills(tree: Path) -> list[str]:
     return sorted(
         skill_md.parent.name
         for skill_md in tree.glob("skills/*/SKILL.md")
-        if any(
-            str(name).lower() == KEY
-            for name in frontmatter_of(skill_md.read_text(encoding="utf-8"))
-        )
+        if KEY in frontmatter_keys(skill_md.read_text(encoding="utf-8"))
     )
 
 
 @pytest.mark.parametrize("host", sorted(HOSTS))
 def test_no_shipped_skill_hides_from_the_model(host: str) -> None:
     tree = REPO / HOSTS[host][1]
-    expect(f"{tree} has no skills", ok=any(tree.glob("skills/*/SKILL.md")))
+    skill_files = sorted(tree.glob("skills/*/SKILL.md"))
+    expect(f"{tree} has no skills", ok=bool(skill_files))
+    unread = [
+        skill_md.parent.name
+        for skill_md in skill_files
+        if not frontmatter_keys(skill_md.read_text(encoding="utf-8"))
+    ]
+    # A skill file with no frontmatter that this test can read would pass unseen.
+    expect(f"{host}: no frontmatter read for {unread}", ok=not unread)
     hidden = hidden_skills(tree)
     expect(
         f"{host}: {hidden} set {KEY}. The full plugin is the default install; a hidden "
@@ -56,14 +85,16 @@ def test_no_shipped_skill_hides_from_the_model(host: str) -> None:
     "line", [f"{KEY}: true", f"{KEY}: false", "Disable-Model-Invocation: true"]
 )
 def test_hidden_skills_finds_the_key_with_any_value_or_case(tmp_path: Path, line: str) -> None:
-    tree = make_plugin(
-        tmp_path / "plugin",
-        {
-            "open": "---\nname: open\n---\nbody\n",
-            "shut": f"---\nname: shut\n{line}\n---\nbody\n",
-        },
-    )
-    expect_equal(hidden_skills(tree), ["shut"])
+    skills = {
+        "open": "---\nname: open\n---\nbody\n",
+        "shut": f"---\nname: shut\n{line}\n---\nbody\n",
+        "bare": "A skill file with no frontmatter.\n",
+    }
+    for name, text in skills.items():
+        (tmp_path / "skills" / name).mkdir(parents=True)
+        (tmp_path / "skills" / name / "SKILL.md").write_text(text, encoding="utf-8")
+    found = hidden_skills(tmp_path)
+    expect(f"expected ['shut'], got {found}", ok=found == ["shut"])
 
 
 @pytest.mark.parametrize("host", sorted(HOSTS))
@@ -71,12 +102,13 @@ def test_marketplace_installs_the_whole_tree(host: str) -> None:
     marketplace, tree = HOSTS[host]
     listing = json.loads((REPO / marketplace).read_text(encoding="utf-8"))
     entries = [entry for entry in listing["plugins"] if entry["name"] == PLUGIN]
-    expect_equal(len(entries), 1)
-    expect_equal(entries[0]["source"], f"./{tree}")
+    expect(f"{marketplace}: {len(entries)} entries named {PLUGIN}", ok=len(entries) == 1)
+    source = entries[0]["source"]
+    expect(f"{marketplace}: source is {source}, not ./{tree}", ok=source == f"./{tree}")
     manifest = json.loads(
         (REPO / tree / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
     )
-    expect_equal(manifest["name"], PLUGIN)
+    expect(f"{tree}: the manifest name is {manifest['name']}", ok=manifest["name"] == PLUGIN)
     # No `skills` field in either file, so the host loads every folder under `skills/`.
     expect("the marketplace entry sets `skills`", ok="skills" not in entries[0])
     expect("the plugin manifest sets `skills`", ok="skills" not in manifest)
