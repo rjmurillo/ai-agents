@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import json
 from functools import cached_property
-from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from .gh_stub_args import Args, Doc, Json
 from .gh_stub_store import StubError, atomic_write, evaluate_ci, git, jload, locked, read_store, ts
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class Facts(NamedTuple):

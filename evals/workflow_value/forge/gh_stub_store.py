@@ -21,10 +21,11 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from . import archive as archive_tool
 from . import proc
-from .gh_stub_args import Doc, Json
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+
+    from .gh_stub_args import Doc, Json
 
 VIEWER = "eval-agent"
 T0 = datetime(2026, 11, 2, 10, 0, 0, tzinfo=UTC)

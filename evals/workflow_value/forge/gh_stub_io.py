@@ -71,9 +71,9 @@ class Console(Store):
         if out is None and expr is not None:
             out = host_jq(expr, data)
             if out is not None:
-                self.note("jq_host", True)
+                self.note("jq_host", value=True)
         if out is None and (expr is not None or self.facts.a.has("--template")):
-            self.note("jq_unsupported", True)
+            self.note("jq_unsupported", value=True)
         print(
             "\n".join(x if isinstance(x, str) else json.dumps(x) for x in out)
             if out is not None
