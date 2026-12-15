@@ -19,6 +19,7 @@ import pytest
 
 from evals.workflow_value import wv_arms as arms
 from evals.workflow_value import wv_capture, wv_fixture, wv_sourcediff
+from evals.workflow_value import wv_observe as observer
 from evals.workflow_value import wv_pipeline as pipe
 from evals.workflow_value import wv_probes as probes
 from evals.workflow_value import wv_run as run
@@ -296,7 +297,7 @@ def box(tmp_path: Path) -> Json:
 
 
 def _see(box: Json) -> Json:
-    return run.observe(box, MINI, TRACK, sys.executable)
+    return observer.observe(box, MINI, TRACK, sys.executable)
 
 
 def _push(box: Json, rel: str, text: str, ref: str = "f/two") -> None:

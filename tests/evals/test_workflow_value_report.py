@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_report as wr
+from evals.workflow_value import wv_report_tables as wt
 from evals.workflow_value import wv_score as score
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -91,10 +92,10 @@ def test_dollar_cell_variants():
 
 
 def test_num_and_table_helpers():
-    verify_equal(wr.num(None), "n/a")
-    verify_equal(wr.num(1234567), "1,234,567")
-    verify_equal(wr.num(2.5, 1), "2.5")
-    verify_equal(wr.table(["A", "B"], [["1", "2"]]), "| A | B |\n|---|---|\n| 1 | 2 |")
+    verify_equal(wt.num(None), "n/a")
+    verify_equal(wt.num(1234567), "1,234,567")
+    verify_equal(wt.num(2.5, 1), "2.5")
+    verify_equal(wt.table(["A", "B"], [["1", "2"]]), "| A | B |\n|---|---|\n| 1 | 2 |")
 
 
 def test_track_table_rows_ratio_and_verdict():
@@ -231,7 +232,7 @@ def _task_rows() -> list[Doc]:
 
 
 def test_task_table_aggregates_repetitions_by_hand():
-    text = wr.task_table(_task_rows(), "claude", ["base", "toolkit"])
+    text = wt.task_table(_task_rows(), "claude", ["base", "toolkit"])
     data = body(text)
     verify_equal(
         data[0], ["t1", "f1", "base", "none x2", "1 of 2", "200", "15", "3", "NOT MEASURED"]
@@ -255,9 +256,9 @@ def test_task_table_aggregates_repetitions_by_hand():
 
 
 def test_task_table_skips_arm_without_runs_and_empty_input():
-    data = body(wr.task_table(_task_rows(), "claude", ["lean", "base"]))
+    data = body(wt.task_table(_task_rows(), "claude", ["lean", "base"]))
     verify_equal([r[2] for r in data], ["base"])
-    verify_equal(body(wr.task_table([], "claude", ["base"])), [])
+    verify_equal(body(wt.task_table([], "claude", ["base"])), [])
 
 
 def test_task_table_scores_last_attempt_only():
@@ -265,7 +266,7 @@ def test_task_table_scores_last_attempt_only():
         row(attempt=1, void="foreign model", accepted=False, tokens=999),
         row(attempt=2, tokens=40),
     ]
-    data = body(wr.task_table(rows, "claude", ["base"]))
+    data = body(wt.task_table(rows, "claude", ["base"]))
     verify_equal(data[0][4:6], ["1 of 1", "40"])
 
 
@@ -282,7 +283,7 @@ def test_routing_table_counts_skills_references_and_refused_calls():
         row(arm="base", track="babysit-pr"),
         row(arm="toolkit", track="other", started_skills=["zzz"]),
     ]  # fmt: skip
-    data = body(wr.routing_table(rows, "babysit-pr"))
+    data = body(wt.routing_table(rows, "babysit-pr"))
     verify_equal(
         data,
         [
@@ -293,7 +294,7 @@ def test_routing_table_counts_skills_references_and_refused_calls():
 
 
 def test_routing_table_no_rows_for_track():
-    verify_equal(body(wr.routing_table([row()], "babysit-pr")), [])
+    verify_equal(body(wt.routing_table([row()], "babysit-pr")), [])
 
 
 def test_validity_table_counts_attempts_voids_and_faults():
@@ -304,7 +305,7 @@ def test_validity_table_counts_attempts_voids_and_faults():
         row(rep=3, isolation_hit=True, void="setup failed", served_models=[]),
         row(arm="toolkit"),
     ]
-    data = body(wr.validity_table(rows))
+    data = body(wt.validity_table(rows))
     # base: 4 attempts, 2 void; 3 scored (rep 1, 2, 3); rep 3 is still void
     verify_equal(data[0], [
         "claude", "base", "4", "2", "3", "1", "1", "1", SONNET, "1", "2", "no provider count", "0",
@@ -315,7 +316,7 @@ def test_validity_table_counts_attempts_voids_and_faults():
 
 
 def test_validity_table_no_served_models_recorded():
-    data = body(wr.validity_table([row(served_models=[])]))
+    data = body(wt.validity_table([row(served_models=[])]))
     verify_equal(data[0][8], "none recorded")
 
 
@@ -327,8 +328,8 @@ def test_csv_one_line_per_attempt_including_void_with_header():
         row(arm="toolkit", run_id="t1", started_skills=["s1", "s2"], references=["r.md"],
             judge={"r1": True, "r2": False}, served_models=["m1", "m2"]),
     ]  # fmt: skip
-    text = wr.csv_text(rows)
-    verify_equal(text.splitlines()[0], ",".join(wr.CSV_FIELDS))
+    text = wt.csv_text(rows)
+    verify_equal(text.splitlines()[0], ",".join(wt.CSV_FIELDS))
     parsed = list(csv.DictReader(io.StringIO(text)))
     verify_equal(len(parsed), 3)
     verify_equal(
@@ -357,7 +358,7 @@ def test_csv_one_line_per_attempt_including_void_with_header():
 
 
 def test_csv_empty_rows_is_header_only():
-    verify_equal(wr.csv_text([]), ",".join(wr.CSV_FIELDS) + "\n")
+    verify_equal(wt.csv_text([]), ",".join(wt.CSV_FIELDS) + "\n")
 
 
 def _render_rows(aa_tokens: int = 1000) -> list[Doc]:
@@ -483,12 +484,12 @@ def test_provider_cell_counts_runs_that_agree_with_the_provider_log():
         row(tokens=100),
         row(tokens=None, provider_tokens=0),
     ]
-    verify_equal(wr.provider_cell(scored), "1 of 3")
-    verify_equal(wr.provider_cell([row(), row(provider_tokens=None)]), "no provider count")
-    verify_equal(wr.provider_cell([]), "no provider count")
+    verify_equal(wt.provider_cell(scored), "1 of 3")
+    verify_equal(wt.provider_cell([row(), row(provider_tokens=None)]), "no provider count")
+    verify_equal(wt.provider_cell([]), "no provider count")
 
 
 def test_validity_table_counts_runs_with_subagent_threads():
     rows = [row(threads=3, provider_tokens=1000), row(rep=2, threads=1), row(rep=3)]
-    data = body(wr.validity_table(rows))
+    data = body(wt.validity_table(rows))
     verify_equal(data[0][-2:], ["1 of 1", "1"])

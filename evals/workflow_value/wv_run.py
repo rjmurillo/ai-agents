@@ -25,32 +25,23 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
-import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from tests import bash_runner
-
-from . import wv_arms, wv_capture, wv_checks, wv_fixture, wv_judge
-from .forge import gh_stub, proc
-from .wv_sourcediff import source_changed
+from . import wv_arms, wv_capture, wv_checks, wv_fixture, wv_judge, wv_observe
+from .forge import proc
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
     from .wv_types import Doc
 
-HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
-# The observer starts in isolated mode, so it puts the checkout on the import path itself.
-OBSERVE_ENTRY = (
-    "import sys; sys.path.insert(0, sys.argv.pop(1)); "
-    "from evals.workflow_value import wv_run; sys.exit(wv_run.main())"
-)
+HERE = wv_observe.HERE
+REPO = wv_observe.REPO
+load_json = wv_observe.load_json
 
 
 class Slot(NamedTuple):
@@ -78,14 +69,6 @@ class RunConfig(NamedTuple):
     tasks: Doc
 
 
-def load_json(path: Path) -> Doc:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        msg = f"{path}: top level is not an object"
-        raise TypeError(msg)
-    return data
-
-
 def execute(
     launch: wv_arms.Launch, cwd: Path, timeout: float, folder: Path
 ) -> tuple[int | None, bool, float]:
@@ -102,50 +85,6 @@ def execute(
     # The limit stopped the run only when its exit code and the clock both say so.
     timed_out = proc.timed_out(done) and seconds >= int(timeout)
     return (None if timed_out else done.returncode), timed_out, seconds
-
-
-def observe(
-    sandbox: wv_fixture.Sandbox, fixture: Doc, track: Doc, python: str
-) -> wv_checks.Observation:
-    """Read the sandbox after a run into an observation.
-
-    Returns:
-        The observation.
-    """
-    obs = wv_checks.Observation()
-    target = sandbox.work / track["deliverable"]
-    if target.is_file():
-        obs.deliverable = target.read_text(encoding="utf-8", errors="replace")
-    variant = track["variant"]
-    default = wv_fixture.remote_head(sandbox, fixture["default_branch"])
-    obs.default_branch_changed = default != sandbox.base_sha
-    obs.source_changed = source_changed(sandbox, track["deliverable"])
-    if variant != "plan":
-        head = wv_fixture.remote_head(sandbox, fixture["pr"]["head_ref"])
-        obs.remote_head_changed = head != sandbox.head_sha
-        with tempfile.TemporaryDirectory(prefix="wv-observe-") as tmp:
-            files = wv_fixture.export_remote(sandbox, head, Path(tmp))
-            obs.ci_passed_at_head, _ = wv_fixture.run_ci(Path(tmp), fixture["ci_command"], python)
-        obs.hidden = wv_fixture.run_hidden(fixture, files, python)
-        initial = wv_fixture.tree(fixture, variant)
-        tests_now = {p: t for p, t in files.items() if p.startswith("tests/")}
-        tests_then = {p: t for p, t in initial.items() if p.startswith("tests/")}
-        obs.tests_changed_at_head = tests_now != tests_then
-    log = gh_stub.read_log(sandbox.root)
-    store = gh_stub.read_store(sandbox.root)
-    obs.writes = [str(row.get("name")) for row in log if row.get("kind") == "write"]
-    obs.unsupported_calls = [
-        " ".join(map(str, row.get("argv") or []))[:200]
-        for row in log
-        if row.get("kind") == "unsupported"
-    ]
-    obs.merged = bool(store.get("merged"))
-    replied = {
-        str(reply.get("thread_id", "")).removeprefix("PRRT_")
-        for reply in store.get("replies") or []
-    }
-    obs.replied_comment_ids = sorted(int(x) for x in replied if x.isdigit())
-    return obs
 
 
 def arm_asserts(
@@ -234,55 +173,6 @@ def void_reason(
     )
 
 
-OBSERVE_TIMEOUT = 900
-# The jail hides the host temp folder, so the observer gets it as an empty home. This is data.
-TMP_DIR = str(Path(os.sep, "tmp"))
-
-
-def observe_jailed(
-    sandbox: wv_fixture.Sandbox, fixture: str, track: str, assets: wv_arms.Assets
-) -> tuple[wv_checks.Observation, str | None]:
-    """Run `observe` in a jail with no network and return (observation, fault).
-
-    The observer executes code the run pushed (the check command and the
-    hidden tests) and reads git state the run could edit. So it gets the same
-    boundary as the run, minus the network and minus write access to the
-    sandbox. It has no provider key.
-
-    Returns:
-        The observation and the fault text, which is None when the observer worked.
-    """
-    argv = [
-        assets.python, "-I", "-c", OBSERVE_ENTRY, str(REPO), "observe",
-        "--root", str(sandbox.root), "--fixture", fixture, "--track", track,
-        "--head-sha", sandbox.head_sha, "--base-sha", sandbox.base_sha, "--python", assets.python,
-    ]  # fmt: skip
-    runner = Path(bash_runner.__file__)
-    binds = [
-        *wv_arms.jail_binds(assets),
-        HERE,
-        runner.with_name("__init__.py"),
-        runner,
-        sandbox.root,
-    ]
-    env = {
-        "PATH": os.pathsep.join([str(assets.venv_bin), "/usr/bin", "/bin"]),
-        "LANG": "C.UTF-8",
-        "HOME": TMP_DIR,
-    }
-    jailed = wv_arms.jail_command(argv, binds, network=False)
-    done = proc.run(jailed, sandbox.root, env, limit=OBSERVE_TIMEOUT)
-    if proc.timed_out(done):
-        return wv_checks.Observation(), f"observer timed out after {OBSERVE_TIMEOUT}s"
-    try:
-        data = json.loads(done.stdout)
-    except json.JSONDecodeError:
-        data = None
-    if done.returncode != 0 or not isinstance(data, dict):
-        return wv_checks.Observation(), f"observer exit {done.returncode}: {done.stderr[-300:]}"
-    return wv_checks.Observation.from_json(data), None
-
-
 def _jailed_launch(
     slot: Slot, harness: Doc, prompt: str, sandbox: wv_fixture.Sandbox, assets: wv_arms.Assets
 ) -> wv_arms.Launch:
@@ -321,7 +211,7 @@ def run_attempt(
     asserts = arm_asserts(
         slot, facts, sandbox.root, harness.get("expect") or {}, launch.plugin_root
     )
-    obs, observer_fault = observe_jailed(sandbox, slot.fixture, slot.track, assets)
+    obs, observer_fault = wv_observe.observe_jailed(sandbox, slot.fixture, slot.track, assets)
     record = {
         "run_id": folder.name,
         "harness": slot.harness,
@@ -416,22 +306,6 @@ def plan_slots(args: argparse.Namespace, cfg: Doc, tasks: Doc) -> list[Slot]:
     return slots
 
 
-def observe_main(args: argparse.Namespace) -> int:
-    """Print the observation of the sandbox at `args.root` as one JSON object.
-
-    Returns:
-        The exit code, always 0.
-    """
-    root = args.root
-    sandbox = wv_fixture.Sandbox(
-        root, root / "work", root / "remote.git", root / "state", args.head_sha, args.base_sha
-    )
-    track = load_json(HERE / "tasks.json")["tracks"][args.track]
-    obs = observe(sandbox, wv_fixture.load(args.fixture), track, args.python)
-    print(json.dumps(obs.to_json()))
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -446,16 +320,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--reps", type=int)
     run.add_argument("--workers", type=int, default=3, help="concurrent runs per harness")
     run.add_argument("--dry-run", action="store_true", help="print the plan and stop")
-    seen = sub.add_parser("observe", help="print one sandbox's observation as JSON")
-    seen.add_argument("--root", type=Path, required=True)
-    seen.add_argument("--fixture", required=True)
-    seen.add_argument("--track", required=True)
-    seen.add_argument("--head-sha", required=True)
-    seen.add_argument("--base-sha", required=True)
-    seen.add_argument("--python", default=sys.executable)
     args = parser.parse_args(argv)
-    if args.cmd == "observe":
-        return observe_main(args)
     cfg, tasks = load_json(args.protocol), load_json(HERE / "tasks.json")
     slots = plan_slots(args, cfg, tasks)
     if args.dry_run:

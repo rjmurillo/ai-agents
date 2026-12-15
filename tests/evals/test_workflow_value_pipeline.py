@@ -19,8 +19,8 @@ import pytest
 from evals.workflow_value import wv_arms as arms
 from evals.workflow_value import wv_checks, wv_fixture
 from evals.workflow_value import wv_judge as judge
+from evals.workflow_value import wv_observe as observer
 from evals.workflow_value import wv_pipeline as pipeline
-from evals.workflow_value import wv_run as run
 from evals.workflow_value.forge import proc
 from evals.workflow_value.wv_types import HarnessError
 from tests.require_support import require as verify
@@ -374,7 +374,7 @@ def test_observe_jailed_reads_the_observation_and_closes_the_network(
 ):
     reply = json.dumps({"deliverable": "text", "merged": True, "hidden": {"a.py": False}})
     seen = observer_setup(tmp_path, monkeypatch, Done(0, reply))
-    obs, fault = run.observe_jailed(seen["sandbox"], "duration", "babysit-pr", seen["assets"])
+    obs, fault = observer.observe_jailed(seen["sandbox"], "duration", "babysit-pr", seen["assets"])
     verify(fault is None)
     verify_equal((obs.deliverable, obs.merged, obs.hidden), ("text", True, {"a.py": False}))
     argv = seen["argv"]
@@ -383,7 +383,7 @@ def test_observe_jailed_reads_the_observation_and_closes_the_network(
     verify("--bind" not in jail_part)  # the observer cannot write to the sandbox
     read_only = [jail_part[i + 1] for i, word in enumerate(jail_part) if word == "--ro-bind"]
     verify(str(tmp_path) in read_only)
-    verify(str(run.HERE) in read_only)
+    verify(str(observer.HERE) in read_only)
     verify_equal(inner[:2], ["/venv/bin/python", "-I"])
     verify_equal(inner[inner.index("--head-sha") + 1], "h" * 40)
     verify_equal(inner[inner.index("--base-sha") + 1], "b" * 40)
@@ -391,7 +391,7 @@ def test_observe_jailed_reads_the_observation_and_closes_the_network(
     env = seen["env"]
     verify_equal(sorted(env), ["HOME", "LANG", "PATH"])
     verify_equal(seen["stdin"], "")
-    verify_equal((seen["cwd"], seen["limit"]), (tmp_path, run.OBSERVE_TIMEOUT))
+    verify_equal((seen["cwd"], seen["limit"]), (tmp_path, observer.OBSERVE_TIMEOUT))
     verify("WV_SECRET_CANARY" not in env)
 
 
@@ -408,7 +408,7 @@ def test_observe_jailed_reports_a_fault_and_an_empty_observation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: Json, needle: str
 ):
     seen = observer_setup(tmp_path, monkeypatch, result)
-    obs, fault = run.observe_jailed(seen["sandbox"], "duration", "babysit-pr", seen["assets"])
+    obs, fault = observer.observe_jailed(seen["sandbox"], "duration", "babysit-pr", seen["assets"])
     verify(fault is not None)
     verify(needle in str(fault))
     verify_equal(obs, wv_checks.Observation())
@@ -423,9 +423,9 @@ def test_observe_main_prints_the_observation_of_a_sandbox(
         calls.append((sandbox, fixture, track["deliverable"], python))
         return wv_checks.Observation(deliverable="seen", merged=True)
 
-    monkeypatch.setattr(run, "observe", fake_observe)
+    monkeypatch.setattr(observer, "observe", fake_observe)
     monkeypatch.setattr(wv_fixture, "load", lambda name: {"name": name})
-    code = run.main(
+    code = observer.main(
         ["observe", "--root", str(tmp_path), "--fixture", "duration", "--track", "babysit-pr",
          "--head-sha", "h1", "--base-sha", "b1", "--python", "/py"]
     )  # fmt: skip
