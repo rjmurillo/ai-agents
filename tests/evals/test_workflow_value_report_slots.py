@@ -20,6 +20,7 @@ from tests.evals.workflow_value_replicate_support import (
     FREEZE_2,
     RUN1_ROWS,
     frozen_protocol,
+    with_frozen,
 )
 from tests.evals.workflow_value_support import registered
 from tests.require_support import require as verify
@@ -88,7 +89,7 @@ def test_report_refuses_an_arm_that_the_harness_does_not_have(
 ) -> None:
     cfg = frozen_protocol()
     cfg["harnesses"]["codex"]["arms"] = [a for a in cfg["harnesses"]["codex"]["arms"] if a != "aa"]
-    verify_equal(_report(tmp_path, _rows(), cfg), REFUSED)
+    verify_equal(_report(tmp_path, _rows(), with_frozen(cfg)), REFUSED)
     err = _errors(capsys)
     verify("a combination outside" in err and "('codex', 'aa'," in err, err)
     verify(not (tmp_path / "out").exists())

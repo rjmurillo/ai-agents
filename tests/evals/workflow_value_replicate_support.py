@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_report_cells, wv_report_notes
-from evals.workflow_value.wv_freeze import sha256_file
+from evals.workflow_value.wv_freeze import fields_digest, sha256_file
 from evals.workflow_value.wv_replicate_tables import Run
 from evals.workflow_value.wv_report_cells import TagEvidence
 from evals.workflow_value.wv_report_inputs import SPLITS_KEY, TASKS_KEY
@@ -16,7 +16,7 @@ from tests.evals.workflow_value_report_support import PROTOCOL, SOL, SONNET, TAS
 from tests.evals.workflow_value_support import EVAL_DIR, registered
 
 if TYPE_CHECKING:
-    from evals.workflow_value.wv_types import Doc
+    from evals.workflow_value.wv_types import Doc, Json
 
 FREEZE = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 FREEZE_2 = "b" * 40
@@ -89,19 +89,27 @@ def task_hashes(tasks: Path | None = None, splits: Path | None = None) -> Doc:
     }
 
 
+def with_frozen(cfg: Doc, **block: Json) -> Doc:
+    """Give a protocol a `frozen` block with the digest of its own fields.
+
+    The block holds the hash of the registered task and split files and the field
+    digest. Any `block` key replaces the default of that key.
+
+    Returns:
+        The protocol with the new `frozen` block.
+    """
+    fields = {k: v for k, v in cfg.items() if k != "frozen"}
+    held = {"files": task_hashes(), "protocol": fields_digest(fields)}
+    return {**fields, "frozen": {**held, **block}}
+
+
 def frozen_protocol() -> Doc:
     """Copy the registered protocol with its status set to `frozen`.
 
-    The `frozen` block holds the hash of the registered task and split files.
-
     Returns:
-        The copy.
+        The copy, with a `frozen` block from `with_frozen`.
     """
-    return {
-        **registered("protocol.json"),
-        "status": "frozen",
-        "frozen": {"files": task_hashes()},
-    }
+    return with_frozen({**registered("protocol.json"), "status": "frozen"})
 
 
 def run_argv(tmp_path: Path, second: Doc, out: Path) -> list[str]:

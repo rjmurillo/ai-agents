@@ -16,6 +16,7 @@ from tests.evals.workflow_value_replicate_support import (
     rows_of,
     run_argv,
     task_hashes,
+    with_frozen,
 )
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -99,9 +100,8 @@ def test_a_run_spec_with_the_wrong_fields_is_refused(bad: str) -> None:
 def test_different_protocol_fields_give_exit_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    argv = run_argv(
-        tmp_path, {**frozen_protocol(), "title": "another experiment"}, tmp_path / "x.md"
-    )
+    second = with_frozen({**frozen_protocol(), "title": "another experiment"})
+    argv = run_argv(tmp_path, second, tmp_path / "x.md")
     verify_equal(wv_replicate.main(argv), 2)
     verify("the protocols differ in their fields" in capsys.readouterr().err)
     verify(not (tmp_path / "x.md").exists(), "no file for runs that differ")
@@ -110,17 +110,15 @@ def test_different_protocol_fields_give_exit_2(
 def test_a_different_frozen_task_file_gives_exit_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    second = {
-        **frozen_protocol(),
-        "frozen": {"files": {**task_hashes(), "evals/workflow_value/tasks.json": "0" * 64}},
-    }
+    files = {**task_hashes(), "evals/workflow_value/tasks.json": "0" * 64}
+    second = with_frozen(frozen_protocol(), files=files)
     verify_equal(wv_replicate.main(run_argv(tmp_path, second, tmp_path / "x.md")), 2)
     err = capsys.readouterr().err
     verify("run 'run 2'" in err and "evals/workflow_value/tasks.json" in err, err)
 
 
 def test_the_frozen_block_may_differ(tmp_path: Path) -> None:
-    second = {**frozen_protocol(), "frozen": {"digest": "other", "files": task_hashes()}}
+    second = with_frozen(frozen_protocol(), digest="other")
     verify_equal(wv_replicate.main(run_argv(tmp_path, second, tmp_path / "x.md")), 0)
 
 

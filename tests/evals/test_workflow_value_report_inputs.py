@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_replicate, wv_report
+from evals.workflow_value.wv_freeze import fields_digest
 from evals.workflow_value.wv_report_inputs import SPLITS_KEY, TASKS_KEY, freeze_problems
 from tests.evals.workflow_value_replicate_support import (
     DATE,
@@ -20,6 +21,7 @@ from tests.evals.workflow_value_replicate_support import (
     frozen_protocol,
     run_argv,
     task_hashes,
+    with_frozen,
 )
 from tests.evals.workflow_value_support import EVAL_DIR
 from tests.require_support import require as verify
@@ -27,6 +29,8 @@ from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from evals.workflow_value.wv_types import Json
 
 REFUSED = 2
 
@@ -94,7 +98,7 @@ def test_replicate_refuses_a_splits_file_that_differs_from_the_freeze(
 def test_replicate_names_the_run_whose_hash_is_wrong(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    second = {**frozen_protocol(), "frozen": {"files": {**task_hashes(), SPLITS_KEY: "0" * 64}}}
+    second = with_frozen(frozen_protocol(), files={**task_hashes(), SPLITS_KEY: "0" * 64})
     verify_equal(wv_replicate.main(_replicate(tmp_path, second)), REFUSED)
     lines = _errors(capsys)
     verify_equal(len(lines), 1)
@@ -107,7 +111,7 @@ def test_replicate_refuses_a_frozen_protocol_with_no_hash_for_a_file(
 ) -> None:
     files = {k: v for k, v in task_hashes().items() if k != key}
     verify_equal(
-        wv_replicate.main(_replicate(tmp_path, {**frozen_protocol(), "frozen": {"files": files}})),
+        wv_replicate.main(_replicate(tmp_path, with_frozen(frozen_protocol(), files=files))),
         REFUSED,
     )
     lines = _errors(capsys)
@@ -199,3 +203,45 @@ def test_report_keeps_working_for_a_draft_protocol(tmp_path: Path) -> None:
 def test_a_draft_protocol_has_no_freeze_problem(tmp_path: Path) -> None:
     draft = {"status": "draft"}
     verify_equal(freeze_problems("r", draft, _changed_tasks(tmp_path), None), [])
+
+
+def _stamped(cfg: dict, **change: Json) -> dict:
+    """Apply `change` to a protocol whose `frozen.protocol` was set before the change.
+
+    Returns:
+        The changed protocol, so each changed field is a drift from the freeze.
+    """
+    return {**cfg, **change}
+
+
+def _check(cfg: dict, tasks: Path | None = None) -> list[str]:
+    return freeze_problems("r1", cfg, tasks or EVAL_DIR / "tasks.json", EVAL_DIR / "splits.json")
+
+
+def test_an_untouched_frozen_protocol_has_no_freeze_problem() -> None:
+    verify_equal(_check(_stamped(frozen_protocol())), [])
+
+
+def test_a_frozen_protocol_with_a_changed_field_is_refused() -> None:
+    cfg = _stamped(frozen_protocol(), probe_timeout_s=1)
+    found = _check(cfg)
+    verify_equal(len(found), 1)
+    want = cfg["frozen"]["protocol"][:12]
+    verify("r1" in found[0] and fields_digest(cfg)[:12] in found[0] and want in found[0], found[0])
+
+
+def test_the_field_check_comes_before_the_file_checks(tmp_path: Path) -> None:
+    found = _check(_stamped(frozen_protocol(), probe_timeout_s=1), _changed_tasks(tmp_path))
+    verify_equal(len(found), 2)
+    verify("protocol fields" in found[0] and TASKS_KEY in found[1], str(found))
+
+
+def test_a_frozen_protocol_with_no_protocol_digest_is_refused() -> None:
+    cfg = frozen_protocol()
+    found = _check({**cfg, "frozen": {"files": cfg["frozen"]["files"]}})
+    verify_equal(len(found), 1)
+    verify("r1" in found[0] and "none" in found[0], found[0])
+
+
+def test_a_draft_protocol_with_a_stale_digest_has_no_freeze_problem() -> None:
+    verify_equal(_check(_stamped(frozen_protocol(), status="draft", probe_timeout_s=1)), [])

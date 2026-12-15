@@ -31,7 +31,8 @@ def freeze_problems(label: str, cfg: Doc, tasks_path: Path, splits_path: Path | 
     `splits_path` is None when the command reads no splits file.
 
     Returns:
-        One line per problem: no `frozen` block, no hash for a file, or a file whose
+        One line per problem: no `frozen` block, protocol fields whose digest differs
+        from `frozen.protocol` (or a missing value), no hash for a file, or a file whose
         sha256 differs from the hash of the freeze. Empty for a draft protocol.
     """
     if not is_frozen(cfg):
@@ -41,6 +42,12 @@ def freeze_problems(label: str, cfg: Doc, tasks_path: Path, splits_path: Path | 
         return [f"run {label!r}: the protocol is frozen but has no `frozen` block"]
     held = block.get("files") or {}
     found = []
+    have, want_protocol = wv_freeze.fields_digest(cfg), block.get("protocol")
+    if want_protocol != have:
+        found.append(
+            f"run {label!r}: the protocol fields have digest {have[:SHORT]}, "
+            f"but the freeze recorded {str(want_protocol)[:SHORT] if want_protocol else 'none'}"
+        )
     pairs = [(TASKS_KEY, tasks_path)] + ([(SPLITS_KEY, splits_path)] if splits_path else [])
     for key, path in pairs:
         want = held.get(key)
