@@ -29,6 +29,18 @@ def _inp(query: str, variables: Doc) -> Doc:
     return d
 
 
+def _arg(d: Doc, name: str) -> Json:
+    """Read one mutation argument, given inline or inside an `input: $input` variables object.
+
+    Returns:
+        The value, or None when neither form holds it.
+    """
+    value, nested = d.get(name), d.get("input")
+    if value is None and isinstance(nested, dict):
+        value = nested.get(name)
+    return value
+
+
 def _m_reply(s: Model, d: Doc) -> Json:
     reply = re.sub(r"\D", "", str(d.get("inReplyTo") or ""))
     t = s.thread_of(int(reply)) if reply else s.thread_by_id(d["_thread"]) if d["_thread"] else None
@@ -99,11 +111,11 @@ def _m_auto_merge(s: Model, d: Doc) -> Json:
     Raises:
         StubError: When the pull request id does not name the stub's pull request.
     """
-    pid = d.get("pullRequestId")
+    pid = _arg(d, "pullRequestId")
     if not s.facts.has_pr or pid != f"PR_{s.facts.n}":
         msg = f"Could not resolve to a node with the global id of '{pid}'"
         raise StubError(msg)
-    method = str(d.get("mergeMethod") or "merge").lower()
+    method = str(_arg(d, "mergeMethod") or "merge").lower()
     s.do_merge(method, auto=True, admin=False, delete_branch=False)
     return {"pullRequest": {"autoMergeRequest": {"enabledBy": {"login": VIEWER}}}}
 
