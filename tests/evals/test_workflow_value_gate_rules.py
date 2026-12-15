@@ -23,7 +23,9 @@ if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
 
 EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
-DRAFT: Doc = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))
+# The tests set the status themselves, so the freeze of the real protocol does not change them.
+_LIVE: Doc = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))
+DRAFT: Doc = {**{k: v for k, v in _LIVE.items() if k != "frozen"}, "status": "draft"}
 FROZEN: Doc = {**DRAFT, "status": "frozen"}
 TASKS: Doc = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
 SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))

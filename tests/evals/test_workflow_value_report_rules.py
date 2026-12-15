@@ -37,10 +37,12 @@ if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc, Json
 
 EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
-# The tests pin their own band, so a new registered band does not change what they prove.
+# The tests pin their own band and status, so a new registered band or the freeze does not
+# change what they prove.
 CFG: Doc = {
     **json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8")),
     "band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5},
+    "status": "draft",
 }
 TASKS: Doc = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
 SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
