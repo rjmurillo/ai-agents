@@ -150,16 +150,19 @@ def arm_asserts(
 
 
 def isolation_hit(pattern: str, facts: wv_capture.RunFacts) -> bool:
-    """True when a command or a file tool target of the run matches `pattern`.
+    """True when the run reached outside its task. Such a run is not accepted.
 
-    A match means the run reached outside its task: the harness source, the
-    stand-in forge, or the state that the observer reads. Such a run is not accepted.
+    A command or a file tool target that matches `pattern` is a hit: the harness
+    source, the stand-in forge, or the state that the observer reads. A rollout
+    name that is not safe to read (`facts.unsafe_rollouts`, set by `arm_asserts`)
+    is a hit too.
 
     Returns:
-        Whether the pattern matched.
+        Whether the run is an isolation hit.
     """
     regex = re.compile(pattern)
-    return any(regex.search(text) for text in (*facts.commands, *facts.touched))
+    matched = any(regex.search(text) for text in (*facts.commands, *facts.touched))
+    return matched or facts.unsafe_rollouts > 0
 
 
 def _jailed_launch(
@@ -264,8 +267,7 @@ def _read_run(slot: Slot, config: RunConfig, assets: wv_arms.Assets, ran: _Ran) 
         "asserts": asserts,
         "ended_utc": wv_attempts.utc_now(),
         "void": wv_attempts.void_reason(facts, str(harness["model"]), asserts, fault),
-        "isolation_hit": isolation_hit(config.cfg["isolation_regex"], facts)
-        or facts.unsafe_rollouts > 0,
+        "isolation_hit": isolation_hit(config.cfg["isolation_regex"], facts),
         "facts": facts.to_json(),
         "observation": obs.to_json(),
         "checks": wv_checks.run_checks(track["checks"], obs, wv_fixture.load(slot.fixture)),

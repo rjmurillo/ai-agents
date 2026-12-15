@@ -386,7 +386,9 @@ def rollout_files(root: Path) -> Rollouts:
     The run can write `root/codex-home`, so a name that matches `rollout-*.jsonl` may be a
     symlink to a host file or a FIFO that blocks a reader with no limit, and any folder on
     the way may be a link too. Only a regular file whose real path is under `root` is safe.
-    The other names are counted, so the record shows that the run planted them.
+    The other names are counted, so the record shows that the run planted them. A linked
+    folder below `sessions` is counted too: the walk does not go into it, so a rollout
+    in it is never read.
 
     Returns:
         The safe paths in path order, and the count of names that are not safe.
@@ -394,7 +396,9 @@ def rollout_files(root: Path) -> Rollouts:
     real = root.resolve()
     found: list[Path] = []
     unsafe = 0
-    for path in sorted((root / "codex-home" / "sessions").rglob("rollout-*.jsonl")):
+    sessions = root / "codex-home" / "sessions"
+    unsafe += sum(1 for path in sessions.rglob("*") if path.is_symlink() and path.is_dir())
+    for path in sorted(sessions.rglob("rollout-*.jsonl")):
         try:
             safe = stat.S_ISREG(path.lstat().st_mode) and path.resolve().is_relative_to(real)
         except OSError:

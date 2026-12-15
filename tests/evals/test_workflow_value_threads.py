@@ -136,6 +136,7 @@ def test_arm_asserts_reads_no_rollout_that_is_a_link(tmp_path: Path):
     verify_equal(facts.tokens, 10)
     verify_equal(facts.unsafe_rollouts, 1)
     verify_equal(asserts, {"roots_inside_sandbox": True, "toolkit_skills_listed": True})
+    verify_equal(run.isolation_hit(ISOLATION, facts), expected=True)
 
 
 def test_arm_asserts_hold_when_the_only_rollout_is_a_link_so_the_attempt_is_scored(
@@ -271,6 +272,12 @@ def test_registered_isolation_pattern_and_both_sources(text: str, *, hit: bool):
     as_target = capture.RunFacts(harness="claude", touched=[text])
     verify(run.isolation_hit(ISOLATION, as_command) is hit)
     verify(run.isolation_hit(ISOLATION, as_target) is hit)
+
+
+@pytest.mark.parametrize("unsafe", [0, 1, 3])
+def test_isolation_hit_is_true_for_a_run_that_left_an_unsafe_rollout_name(unsafe: int):
+    facts = capture.RunFacts(harness="codex", commands=["ls"], unsafe_rollouts=unsafe)
+    verify_equal(run.isolation_hit(ISOLATION, facts), unsafe > 0)
 
 
 def test_isolation_hit_is_false_for_a_run_with_no_command():

@@ -163,6 +163,33 @@ def test_rollout_files_reads_nothing_through_a_linked_folder(tmp_path: Path, lin
     verify_equal(wv_arms.rollout_files(root).files, [])
 
 
+def test_rollout_files_counts_a_linked_folder_below_sessions(tmp_path: Path) -> None:
+    host = tmp_path / "host"
+    host.mkdir()
+    (host / "rollout-host.jsonl").write_text("{}\n", encoding="utf-8")
+    sessions = tmp_path / "sandbox" / "codex-home" / "sessions"
+    (sessions / "real").mkdir(parents=True)
+    regular = sessions / "real" / "rollout-a.jsonl"
+    regular.write_text("{}\n", encoding="utf-8")
+    verify_equal(wv_arms.rollout_files(tmp_path / "sandbox"), wv_arms.Rollouts([regular], 0))
+    (sessions / "day").symlink_to(host, target_is_directory=True)
+    verify_equal(wv_arms.rollout_files(tmp_path / "sandbox"), wv_arms.Rollouts([regular], 1))
+
+
+def test_rollout_files_counts_a_name_that_cannot_be_read_as_unsafe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sessions = tmp_path / "codex-home" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "rollout-a.jsonl").write_text("{}\n", encoding="utf-8")
+
+    def refuse(self: os.PathLike[str]) -> os.stat_result:
+        raise PermissionError(str(self))
+
+    monkeypatch.setattr("pathlib.Path.lstat", refuse)
+    verify_equal(wv_arms.rollout_files(tmp_path), wv_arms.Rollouts([], 1))
+
+
 @pytest.mark.parametrize(
     "path",
     [
