@@ -45,3 +45,7 @@ Status stays `accepted`. The frontmatter `date` is 2026-12-14.
 ## Post-consensus correction (2026-12-14)
 
 The Status note first stood as its own paragraph. That paragraph moved every later line down by two, and `citation_reverse_pass.py` blocked: ADR-131 cites ADR-115 line 128 by number. The note now ends the last Status paragraph, with the same content, so no line number changes. The Decision 6, Deferred Items, and Consequences text that the seats accepted is not changed.
+
+## Post-consensus correction (2026-12-15, fork pull request)
+
+A review thread on pull request 8150 found that the Decision 6 amendment said the `CLI Smoke Result` job fails on a fork pull request "until a maintainer reruns it from a same-repository branch". A rerun of a fork pull request keeps its source branch, so the trusted-context gate rejects it again. The sentence now says that a rerun fails the same way, and that a maintainer must push the commits to a branch of this repository and open a pull request from that branch. The edit stays on line 124, and the ADR keeps its line count. The message in `scripts/validation/smoke_result.py:69` is not changed here. No decision changes, and the seats did not vote again.
