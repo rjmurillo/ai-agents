@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from evals.workflow_value import wv_arms, wv_capture, wv_fixture, wv_probes, wv_run
+from evals.workflow_value import wv_arms, wv_capture, wv_fixture, wv_freeze, wv_probes, wv_run
 from evals.workflow_value.wv_types import HarnessError
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
@@ -23,6 +23,7 @@ CFG: Doc = {
     "harnesses": {"claude": {"model": "m1", "effort": "high", "arms": ["base"], "expect": {}}},
 }
 SCORED_LIMIT, PROBE_LIMIT, EXIT_CODE, SECONDS = 600.0, 1800.0, 3, 12.5
+DIGEST = wv_freeze.fields_digest(CFG)
 
 
 def test_probe_limit_prefers_the_probe_setting() -> None:
@@ -92,6 +93,7 @@ def test_probe_once_runs_with_the_probe_limit_and_writes_its_row(
         },
     )
     verify_equal((row["prompt_tokens"], row["asserts"]), (None, {"ok": True}))
+    verify_equal(row["protocol"], DIGEST)
     verify_equal((tmp_path / "out" / job.label / "row.json").is_file(), expected=True)
 
 
@@ -109,7 +111,7 @@ def test_probe_once_raises_and_writes_no_row_when_the_run_has_no_model_event(
         f"attempt folder {tmp_path / 'out' / job.label})" in str(caught.value), str(caught.value)
     )
     verify_equal(list((tmp_path / "out").rglob("row.json")), [])
-    verify_equal(wv_probes.stored_rows(tmp_path / "out"), {})
+    verify_equal(wv_probes.stored_rows(tmp_path / "out", DIGEST), {})
 
 
 def test_the_error_of_a_run_with_no_model_event_says_when_the_run_timed_out(
@@ -146,20 +148,24 @@ def test_probe_safe_returns_an_error_row_when_the_run_has_no_model_event(
 
 
 def test_stored_rows_reads_the_row_of_a_rerun_folder_once_per_label(tmp_path: Path) -> None:
-    (tmp_path / "chain-ship-base-r1").mkdir()
-    for folder, tokens in (("chain-ship-base-r1-2", 5), ("chain-ship-lean-r1", 7)):
+    for folder, tokens, protocol in (
+        ("chain-ship-base-r1", 1, "old"),
+        ("chain-ship-base-r1-2", 5, DIGEST),
+        ("chain-ship-lean-r1", 7, DIGEST),
+    ):
         (tmp_path / folder).mkdir()
-        row = {"label": folder.removesuffix("-2"), "tokens": tokens}
+        row = {"label": folder.removesuffix("-2"), "tokens": tokens, "protocol": protocol}
         (tmp_path / folder / "row.json").write_text(json.dumps(row), encoding="utf-8")
-    rows = wv_probes.stored_rows(tmp_path)
+    rows = wv_probes.stored_rows(tmp_path, DIGEST)
     verify_equal(sorted(rows), ["chain-ship-base-r1", "chain-ship-lean-r1"])
     verify_equal(rows["chain-ship-base-r1"]["tokens"], 5)
-    verify_equal(wv_probes.stored_rows(tmp_path / "none"), {})
+    verify_equal(wv_probes.stored_rows(tmp_path / "none", DIGEST), {})
 
 
-def _row_file(folder: Path, label: str) -> None:
+def _row_file(folder: Path, label: str, protocol: str | None = DIGEST) -> None:
     folder.mkdir(parents=True)
-    (folder / "row.json").write_text(json.dumps({"label": label}), encoding="utf-8")
+    row = {"label": label} | ({"protocol": protocol} if protocol else {})
+    (folder / "row.json").write_text(json.dumps(row), encoding="utf-8")
 
 
 def test_stored_rows_skips_a_damaged_row_file_and_returns_the_others(tmp_path: Path) -> None:
@@ -170,7 +176,10 @@ def test_stored_rows_skips_a_damaged_row_file_and_returns_the_others(tmp_path: P
     (tmp_path / "nolabel" / "row.json").write_text("{}", encoding="utf-8")
     (tmp_path / "list").mkdir()
     (tmp_path / "list" / "row.json").write_text("[1]", encoding="utf-8")
-    verify_equal(wv_probes.stored_rows(tmp_path), {"good": {"label": "good"}})
+    _row_file(tmp_path / "other", "other", "another-digest")
+    _row_file(tmp_path / "bare", "bare", None)
+    good = {"label": "good", "protocol": DIGEST}
+    verify_equal(wv_probes.stored_rows(tmp_path, DIGEST), {"good": good})
 
 
 def test_main_does_not_run_again_a_label_whose_row_is_in_a_numbered_folder(
@@ -182,7 +191,7 @@ def test_main_does_not_run_again_a_label_whose_row_is_in_a_numbered_folder(
     label = "overhead-claude-base-r1"
     out = tmp_path / "out"
     (out / label).mkdir(parents=True)
-    _row_file(out / f"{label}-2", label)
+    _row_file(out / f"{label}-2", label, wv_freeze.fields_digest(cfg))
     ran: list[str] = []
 
     def probe_safe(job: wv_probes.Probe, *_rest: Json) -> Doc:

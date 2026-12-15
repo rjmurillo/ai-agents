@@ -33,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_arms, wv_assets, wv_capture, wv_fixture, wv_run
+from . import wv_arms, wv_assets, wv_capture, wv_fixture, wv_freeze, wv_run
 from .forge.gh_stub_store import atomic_write
 from .wv_types import HarnessError
 
@@ -118,11 +118,13 @@ def new_folder(out: Path, label: str) -> Path:
             return folder
 
 
-def stored_rows(out: Path) -> dict[str, Doc]:
+def stored_rows(out: Path, protocol: str) -> dict[str, Doc]:
     """Read the rows that probe runs wrote under `out`, one per label.
 
     A rerun of a failed probe writes its row in `out/label-2`, so the label
-    comes from the row, not from the folder name.
+    comes from the row, not from the folder name. A row counts only when its
+    `protocol` field equals `protocol`. A row of another protocol, or with no
+    such field, is absent, so its probe runs again.
 
     Returns:
         The row per label.
@@ -131,8 +133,9 @@ def stored_rows(out: Path) -> dict[str, Doc]:
     for path in sorted(out.glob("*/row.json")):
         try:
             row = json.loads(path.read_text(encoding="utf-8"))
-            found[str(row["label"])] = row
-        except (OSError, ValueError, KeyError, TypeError):
+            if row.get("protocol") == protocol:
+                found[str(row["label"])] = row
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue  # a damaged row file counts as absent, so its probe runs again
     return found
 
@@ -191,6 +194,7 @@ def probe_once(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     parts = facts.token_parts
     row = {
         "label": job.label,
+        "protocol": wv_freeze.fields_digest(cfg),
         "folder": folder.name,
         "harness": job.harness,
         "arm": job.arm,
@@ -265,7 +269,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     jobs = overhead_jobs(cfg, args.reps) if args.cmd == "overhead" else chain_jobs(args.reps)
     out.mkdir(parents=True, exist_ok=True)
-    have = stored_rows(out)
+    protocol = wv_freeze.fields_digest(cfg)
+    have = stored_rows(out, protocol)
     todo = [job for job in jobs if job.label not in have]
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         rows = list(pool.map(lambda job: probe_safe(job, cfg, assets, out), todo))
@@ -280,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     failed = [row for row in rows if "error" in row]
     mode_labels = {job.label for job in jobs}
-    merged = [row for label, row in stored_rows(out).items() if label in mode_labels]
+    merged = [row for label, row in stored_rows(out, protocol).items() if label in mode_labels]
     (out / f"{args.cmd}.jsonl").write_text(
         "".join(json.dumps(row, sort_keys=True) + "\n" for row in [*merged, *failed]),
         encoding="utf-8",

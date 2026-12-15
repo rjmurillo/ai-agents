@@ -13,6 +13,7 @@ from evals.workflow_value import (
     wv_assets,
     wv_capture,
     wv_fixture,
+    wv_freeze,
     wv_probes,
     wv_run,
 )
@@ -95,11 +96,16 @@ def _argv(tmp_path: Path, out: Path, cache: Path) -> list[str]:
 
 
 def _fake_probe(fail: dict[str, Exception]) -> Callable[..., Doc]:
-    def probe(job: wv_probes.Probe, _cfg: Doc, _assets: wv_arms.Assets, out: Path) -> Doc:
+    def probe(job: wv_probes.Probe, cfg: Doc, _assets: wv_arms.Assets, out: Path) -> Doc:
         if job.arm in fail:
             raise fail[job.arm]
         folder = wv_probes.new_folder(out, job.label)
-        row: Doc = {"label": job.label, "arm": job.arm, "prompt_tokens": 7}
+        row: Doc = {
+            "label": job.label,
+            "arm": job.arm,
+            "prompt_tokens": 7,
+            "protocol": wv_freeze.fields_digest(cfg),
+        }
         (folder / "row.json").write_text(json.dumps(row), encoding="utf-8")
         return row
 
@@ -205,3 +211,48 @@ def test_probe_once_takes_a_new_folder_when_the_label_folder_exists(
     verify_equal(row["folder"], "probe-a-2")
     verify_equal((old / "keep.txt").read_text(encoding="utf-8"), "old")
     verify_equal((tmp_path / "out" / "probe-a-2" / "row.json").is_file(), expected=True)
+
+
+def _seed_row(out: Path, label: str, protocol: str | None) -> None:
+    (out / label).mkdir(parents=True)
+    row: Doc = {"label": label, "arm": "base", "prompt_tokens": 99}
+    if protocol:
+        row["protocol"] = protocol
+    (out / label / "row.json").write_text(json.dumps(row), encoding="utf-8")
+
+
+def _run_seeded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, protocol: str | None
+) -> tuple[list[str], list[Doc]]:
+    _patch_setup(monkeypatch, tmp_path)
+    out, ran = tmp_path / "out", []
+    _seed_row(out, "overhead-claude-base-r1", protocol)
+    inner = _fake_probe({})
+
+    def probe(job: wv_probes.Probe, cfg: Doc, assets: wv_arms.Assets, folder: Path) -> Doc:
+        ran.append(job.label)
+        return inner(job, cfg, assets, folder)
+
+    monkeypatch.setattr(wv_probes, "probe_once", probe)
+    verify_equal(wv_probes.main(_argv(tmp_path, out, tmp_path / "cache")), 0)
+    lines = (out / "overhead.jsonl").read_text(encoding="utf-8").splitlines()
+    return ran, [json.loads(line) for line in lines if "base" in line]
+
+
+def test_main_runs_again_a_label_whose_stored_row_has_another_protocol_or_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, protocol in (("other", "another-digest"), ("none", None)):
+        ran, rows = _run_seeded(tmp_path / name, monkeypatch, protocol)
+        verify("overhead-claude-base-r1" in ran, f"{name}: {ran}")
+        verify_equal([row["prompt_tokens"] for row in rows], [7])
+        verify_equal(rows[0]["protocol"], wv_freeze.fields_digest(PROBE_CFG))
+        verify((tmp_path / name / "out" / "overhead-claude-base-r1-2" / "row.json").is_file())
+
+
+def test_main_keeps_a_stored_row_with_the_same_protocol(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran, rows = _run_seeded(tmp_path, monkeypatch, wv_freeze.fields_digest(PROBE_CFG))
+    verify("overhead-claude-base-r1" not in ran, str(ran))
+    verify_equal([row["prompt_tokens"] for row in rows], [99])
