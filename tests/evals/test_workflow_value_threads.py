@@ -14,6 +14,7 @@ import pytest
 
 from evals.workflow_value import wv_capture as capture
 from evals.workflow_value import wv_run as run
+from tests.evals.workflow_value_support import link_or_skip
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -127,9 +128,8 @@ def test_arm_asserts_reads_no_rollout_that_is_a_link(tmp_path: Path):
     root = tmp_path / "sandbox"
     codex_home(root, {"rollout-1-parent.jsonl": rollout({"input_tokens": 7, "output_tokens": 3})})
     sessions = root / "codex-home" / "sessions"
-    next(sessions.rglob("rollout-1-parent.jsonl")).with_name("rollout-2-link.jsonl").symlink_to(
-        outside
-    )
+    parent = next(sessions.rglob("rollout-1-parent.jsonl"))
+    link_or_skip(parent.with_name("rollout-2-link.jsonl"), outside)
     facts = capture.RunFacts(harness="codex")
     asserts = run.arm_asserts(run.Slot("codex", "base", "f", "t", 1), facts, root, {}, None)
     verify_equal(facts.threads, 1)
@@ -146,7 +146,7 @@ def test_arm_asserts_hold_when_the_only_rollout_is_a_link_so_the_attempt_is_scor
     outside.write_text(rollout({"input_tokens": 999, "output_tokens": 1}), encoding="utf-8")
     sessions = tmp_path / "sandbox" / "codex-home" / "sessions"
     sessions.mkdir(parents=True)
-    (sessions / "rollout-1-link.jsonl").symlink_to(outside)
+    link_or_skip(sessions / "rollout-1-link.jsonl", outside)
     facts = capture.RunFacts(harness="codex", tokens=5)
     expect = {"toolkit": {"toolkit_skills": 65}}
     slot = run.Slot("codex", "toolkit", "f", "t", 1)

@@ -26,6 +26,7 @@ from evals.workflow_value import (
     wv_score,
 )
 from evals.workflow_value.wv_types import HarnessError
+from tests.evals.workflow_value_support import report_row as _run
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from evals.workflow_value.wv_types import Doc, Json
+    from evals.workflow_value.wv_types import Doc
 
 EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
 # The tests pin their own band and status, so a new registered band or the freeze does not
@@ -47,43 +48,11 @@ CFG: Doc = {
 TASKS: Doc = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
 SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
 BAND = wv_score.band_of(CFG)
-TOKENS = {"base": 1000, "aa": 1000, "toolkit": 500, "lean": 900}
 EXPECTED = len(wv_score.expected_slots(CFG, TASKS))
 TAIL = "are filled; 0 of them are void at the attempt limit and count as not accepted."
 STAMP = wv_report_notes.Stamp(None, "2026-12-15")
 ANCHOR = f"(at {CFG['arm_commit'][:10]}, 2026-12-15)"
 JUDGE_FAULTS = 9
-
-
-def _run(slot: wv_score.Slot, **over: Json) -> Doc:
-    run: Doc = {
-        "harness": slot[0],
-        "arm": slot[1],
-        "fixture": slot[2],
-        "track": slot[3],
-        "rep": slot[4],
-        "attempt": 1,
-        "run_id": "-".join(map(str, slot)),
-        "tokens": TOKENS[slot[1]],
-        "accepted": True,
-        "void": None,
-        "checks": {"deliverable_exists": True},
-        "judge": {},
-        "rework_items": 0,
-        "started_skills": [],
-        "skill_calls": [],
-        "references": [],
-        "elapsed_s": 1.0,
-        "cost_usd": None,
-        "served_models": [],
-        "timed_out": False,
-        "isolation_hit": False,
-        "judge_fault": None,
-        "unsupported_calls": 0,
-        "threads": 1,
-    }
-    run.update(over)
-    return run
 
 
 def _complete() -> list[Doc]:

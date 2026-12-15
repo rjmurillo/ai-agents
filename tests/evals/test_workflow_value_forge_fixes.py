@@ -17,6 +17,7 @@ import pytest
 from evals.workflow_value.forge import gh_stub, gh_stub_io, proc
 from tests.bash_runner import CommandResult
 from tests.evals import workflow_value_gh_stub_support as support
+from tests.evals.workflow_value_support import link_or_skip
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -77,7 +78,7 @@ def test_symlink_in_the_temp_folder_to_outside_is_refused(
     away.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(zone))
     (away / "secret.md").write_text("secret", encoding="utf-8")
-    (zone / "link.md").symlink_to(away / "secret.md")
+    link_or_skip(zone / "link.md", away / "secret.md")
     code, _out, err = box.run("pr", "comment", "7", "--body-file", str(zone / "link.md"))
     verify_equal(code, 1)
     verify("outside the sandbox" in err, err)

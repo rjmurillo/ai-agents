@@ -19,6 +19,7 @@ from evals.workflow_value import wv_arms as arms
 from evals.workflow_value import wv_assets, wv_fixture_pack, wv_pushed, wv_sourcediff
 from evals.workflow_value import wv_fixture as fx
 from evals.workflow_value.wv_types import Doc, HarnessError
+from tests.evals.workflow_value_support import link_or_skip
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -298,7 +299,7 @@ def test_check_hidden_follows_a_link_that_leaves_the_home(
     (tmp_path / "home").mkdir()
     (tmp_path / "elsewhere").mkdir()
     link = tmp_path / "home" / "cache"
-    link.symlink_to(tmp_path / "elsewhere")
+    link_or_skip(link, tmp_path / "elsewhere")
     with pytest.raises(HarnessError, match="not under the hidden home"):
         arms.check_hidden([link])
 

@@ -3,22 +3,20 @@
 from __future__ import annotations
 
 import copy
-import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from evals.workflow_value import wv_score, wv_splits
+from tests.evals.workflow_value_support import registered
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc
 
-EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
-SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
-TASKS: Doc = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
+SPLITS: Doc = registered("splits.json")
+TASKS: Doc = registered("tasks.json")
 BAND = wv_score.Band(0.8, 1.25)
 EXTRA = wv_splits.GateExtra({}, {})
 NO_EVIDENCE = (

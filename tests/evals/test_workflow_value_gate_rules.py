@@ -14,13 +14,14 @@ from evals.workflow_value import (
     wv_report_notes,
     wv_score,
 )
+from tests.evals.workflow_value_support import report_row as _run
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
     import pytest
 
-    from evals.workflow_value.wv_types import Doc, Json
+    from evals.workflow_value.wv_types import Doc
 
 EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
 # The tests set the status themselves, so the freeze of the real protocol does not change them.
@@ -32,41 +33,8 @@ SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
 FREEZE = "0123456789abcdef0123456789abcdef01234567"
 DATE = "2026-12-15"
 STAMP = wv_report_notes.Stamp(FREEZE, DATE)
-TOKENS = {"base": 1000, "aa": 1000, "toolkit": 500, "lean": 900}
 SHA_AND_DATE = re.compile(r"\(at [0-9a-f]{10}, \d{4}-\d{2}-\d{2}\)")
 NOT_COMPLETE = "The run is not complete. The stopping rule gives no verdict before completion."
-
-
-def _run(slot: wv_score.Slot, **over: Json) -> Doc:
-    run: Doc = {
-        "harness": slot[0],
-        "arm": slot[1],
-        "fixture": slot[2],
-        "track": slot[3],
-        "rep": slot[4],
-        "attempt": 1,
-        "run_id": "-".join(map(str, slot)),
-        "tokens": TOKENS[slot[1]],
-        "accepted": True,
-        "void": None,
-        "checks": {"deliverable_exists": True},
-        "judge": {},
-        "rework_items": 0,
-        "started_skills": [],
-        "skill_calls": [],
-        "references": [],
-        "elapsed_s": 1.0,
-        "cost_usd": None,
-        "served_models": [],
-        "timed_out": False,
-        "isolation_hit": False,
-        "judge_fault": None,
-        "unsupported_calls": 0,
-        "threads": 1,
-        "skipped_lines": 0,
-    }
-    run.update(over)
-    return run
 
 
 def _complete() -> list[Doc]:

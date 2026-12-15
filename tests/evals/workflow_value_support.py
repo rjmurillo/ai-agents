@@ -1,0 +1,75 @@
+"""Shared helpers for the workflow value tests.
+
+A fresh copy of a registered document, one report row for a slot, and a link that
+skips the test where the platform refuses links.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+if TYPE_CHECKING:
+    from evals.workflow_value import wv_score
+    from evals.workflow_value.wv_types import Doc, Json
+
+EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
+TOKENS = {"base": 1000, "aa": 1000, "toolkit": 500, "lean": 900}
+
+
+def registered(name: str) -> Doc:
+    """Read one registered document of the harness, for example `tasks.json`.
+
+    Returns:
+        A fresh copy, so a test can change it.
+    """
+    doc: Doc = json.loads((EVAL_DIR / name).read_text(encoding="utf-8"))
+    return doc
+
+
+def report_row(slot: wv_score.Slot, **over: Json) -> Doc:
+    """Build the row of one accepted attempt of `slot`, with `over` on top.
+
+    Returns:
+        The row, in the shape that `wv_pipeline rows` writes.
+    """
+    run: Doc = {
+        "harness": slot[0],
+        "arm": slot[1],
+        "fixture": slot[2],
+        "track": slot[3],
+        "rep": slot[4],
+        "attempt": 1,
+        "run_id": "-".join(map(str, slot)),
+        "tokens": TOKENS[slot[1]],
+        "accepted": True,
+        "void": None,
+        "checks": {"deliverable_exists": True},
+        "judge": {},
+        "rework_items": 0,
+        "started_skills": [],
+        "skill_calls": [],
+        "references": [],
+        "elapsed_s": 1.0,
+        "cost_usd": None,
+        "served_models": [],
+        "timed_out": False,
+        "isolation_hit": False,
+        "judge_fault": None,
+        "unsupported_calls": 0,
+        "threads": 1,
+        "skipped_lines": 0,
+    }
+    run.update(over)
+    return run
+
+
+def link_or_skip(link: Path, target: Path, *, folder: bool = False) -> None:
+    """Make `link` point to `target`, or skip the test where the platform refuses links."""
+    try:
+        link.symlink_to(target, target_is_directory=folder)
+    except (OSError, NotImplementedError):
+        pytest.skip("this platform does not let the test make a link")

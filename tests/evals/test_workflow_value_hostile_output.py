@@ -15,6 +15,7 @@ import pytest
 from evals.workflow_value import wv_arms, wv_observe, wv_pushed
 from evals.workflow_value import wv_fixture as fx
 from evals.workflow_value.forge import proc
+from tests.evals.workflow_value_support import link_or_skip
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -137,7 +138,7 @@ def test_rollout_files_lists_only_regular_files(tmp_path: Path) -> None:
     regular.write_text("{}\n", encoding="utf-8")
     secret = tmp_path / "secret.txt"
     secret.write_text("host file\n", encoding="utf-8")
-    (folder / "rollout-link.jsonl").symlink_to(secret)
+    link_or_skip(folder / "rollout-link.jsonl", secret)
     verify_equal(wv_arms.rollout_files(tmp_path), wv_arms.Rollouts([regular], 1))
 
 
@@ -159,7 +160,7 @@ def test_rollout_files_reads_nothing_through_a_linked_folder(tmp_path: Path, lin
     root = tmp_path / "sandbox"
     target = root / linked
     target.parent.mkdir(parents=True)
-    target.symlink_to(host, target_is_directory=True)
+    link_or_skip(target, host, folder=True)
     verify_equal(wv_arms.rollout_files(root).files, [])
 
 
@@ -172,7 +173,7 @@ def test_rollout_files_counts_a_linked_folder_below_sessions(tmp_path: Path) -> 
     regular = sessions / "real" / "rollout-a.jsonl"
     regular.write_text("{}\n", encoding="utf-8")
     verify_equal(wv_arms.rollout_files(tmp_path / "sandbox"), wv_arms.Rollouts([regular], 0))
-    (sessions / "day").symlink_to(host, target_is_directory=True)
+    link_or_skip(sessions / "day", host, folder=True)
     verify_equal(wv_arms.rollout_files(tmp_path / "sandbox"), wv_arms.Rollouts([regular], 1))
 
 

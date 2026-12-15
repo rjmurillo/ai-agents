@@ -13,6 +13,7 @@ import pytest
 
 from evals.workflow_value import wv_fixture as fx
 from evals.workflow_value import wv_pushed
+from tests.evals.workflow_value_support import link_or_skip
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -130,7 +131,7 @@ def test_tests_changed_flags_top_level_runner_modules_and_binary_files(
 
 def test_unread_members_lists_links_and_files_that_are_not_text(tmp_path: Path) -> None:
     fx.write_tree(tmp_path, {"src/app/core.py": "x = 1\n", "tests/test_a.py": "a = 1\n"})
-    (tmp_path / "conftest.py").symlink_to(tmp_path / "src" / "app" / "core.py")
+    link_or_skip(tmp_path / "conftest.py", tmp_path / "src" / "app" / "core.py")
     (tmp_path / "src" / "app" / "blob.bin").write_bytes(b"\xff\xfe\x00")
     files = {"src/app/core.py": "x = 1\n", "tests/test_a.py": "a = 1\n"}
     verify_equal(wv_pushed.unread_members(tmp_path, files), ["conftest.py", "src/app/blob.bin"])
@@ -148,7 +149,7 @@ def test_check_pushed_counts_a_pushed_link_as_a_change_of_the_tests(
     def export(_sandbox: fx.Sandbox, _sha: str, dest: Path) -> dict[str, str]:
         fx.write_tree(dest, initial)
         if linked:
-            (dest / "tests" / "conftest.py").symlink_to(dest / "README.md")
+            link_or_skip(dest / "tests" / "conftest.py", dest / "README.md")
         return initial
 
     monkeypatch.setattr(wv_pushed, "export_remote", export)
