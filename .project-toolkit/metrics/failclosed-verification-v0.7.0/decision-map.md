@@ -1,7 +1,7 @@
 # v0.7.0 fail-closed verification: decision map
 
 Part of the v0.7.0 fail-closed verification report, `../failclosed-verification-v0.7.0.md`. This part names each final decision point and every input it reads.
-Paths with no directory in this file are relative to `.project-toolkit/metrics/`.
+Paths that start with `failclosed-verification-v0.7.0/` or `review-calibration-v0.7.0/` are relative to `.project-toolkit/metrics/`. A bare file name names a sibling part of this report or a source file elsewhere in the repository.
 
 The path has three scripted decision points and one model layer. A user reads
 the result of each one directly.

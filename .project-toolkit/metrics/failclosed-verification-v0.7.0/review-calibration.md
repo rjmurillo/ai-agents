@@ -1,7 +1,7 @@
 # v0.7.0 fail-closed verification: review calibration
 
 Part of the v0.7.0 fail-closed verification report, `../failclosed-verification-v0.7.0.md`. This part holds the method and the results of the `/review` calibration.
-Paths with no directory in this file are relative to `.project-toolkit/metrics/`.
+Paths that start with `failclosed-verification-v0.7.0/` or `review-calibration-v0.7.0/` are relative to `.project-toolkit/metrics/`. A bare file name names a sibling part of this report or a source file elsewhere in the repository.
 
 Ten merged changes from this repository, five low-risk and five high-risk,
 went through `/review`. The labels, with the source commit and the required

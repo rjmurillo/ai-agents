@@ -1,7 +1,7 @@
 # v0.7.0 fail-closed verification: live `/ship` runs
 
 Part of the v0.7.0 fail-closed verification report, `../failclosed-verification-v0.7.0.md`. This part holds the live `/ship` runs on a stub forge.
-Paths with no directory in this file are relative to `.project-toolkit/metrics/`.
+Paths that start with `failclosed-verification-v0.7.0/` or `review-calibration-v0.7.0/` are relative to `.project-toolkit/metrics/`. A bare file name names a sibling part of this report or a source file elsewhere in the repository.
 
 ## Live `/ship` runs (`OBSERVED`)
 

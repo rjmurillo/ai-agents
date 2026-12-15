@@ -1,7 +1,7 @@
 # v0.7.0 fail-closed verification: `continue-on-error` steps
 
 Part of the v0.7.0 fail-closed verification report, `../failclosed-verification-v0.7.0.md`. This part gives the disposition of each of the 11 steps.
-Paths with no directory in this file are relative to `.project-toolkit/metrics/`.
+Paths that start with `failclosed-verification-v0.7.0/` or `review-calibration-v0.7.0/` are relative to `.project-toolkit/metrics/`. A bare file name names a sibling part of this report or a source file elsewhere in the repository.
 
 At `e5aa2497f9` (2026-12-14) there were 11 steps in 6 workflows. A step stays
 under one of two rules:
