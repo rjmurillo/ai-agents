@@ -103,7 +103,7 @@ The mechanism probe (`mechanism_probe` in `src/claude/skills/skillopt/scripts/_s
 
 A case belongs in a corpus only if a deterministic, non-route grader can tell a with-skill run from a no-skill run.
 
-A case that follows this rule carries the tag `corpus:report`. `load_cases` in `scripts/eval/skill_cases.py` returns a report case only when the caller passes no `verdict` filter, so the route scenario loaders and the verdict corpus do not read it.
+A case that follows this rule carries the tag `corpus:report`. `load_cases` in `scripts/eval/skill_cases.py` returns a report case only when the caller passes no `verdict` filter, so a caller that asks for the route scenarios or for the verdict corpus does not get it. `scripts/validation/check_route_scenario_coverage.py` does not use `load_cases`: it reads every `prompt.md` under `evals/skills/autoplan/`, report cases included.
 
 1. The prompt states a situation as facts, names the skill the way a user does, and asks for output that the skill contract defines.
 2. The prompt gives no allowed labels, no answer tokens, and no output template. A reader who does not know the skill cannot guess the graded token from the prompt.
