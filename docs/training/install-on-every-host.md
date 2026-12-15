@@ -62,6 +62,11 @@ Skills and Agents give the number of items in the host tree at the measured comm
 
 All jobs but `smoke-codex` run on Ubuntu only. No job runs a model turn, so no tier is proof that a host model selects or runs a skill. `scripts/validation/check_host_tier_matrix.py` fails when this table, the same table in the [README](../../README.md#host-tiers), and the workflow job list disagree.
 
+A green `CLI Smoke Result` check does not prove that a job ran. The `Smoke path filter` job skips every job in the table when a pull request changes no path that can change how a plugin loads. `CLI Smoke Result` then passes, and its log says `No smoke path changed; CLI smoke legs skipped.` So a defect in what a job loads can stay hidden on `main` until a pull request changes one of those paths. To tell the two results apart, read the check of the job on the pull request:
+
+- **The job ran and passed**: its check shows success, and its log has a line that starts with `smoke gate OK:`.
+- **The job did not run**: its check shows skipped.
+
 The table in Goal records the runs by hand on 2026-11-11. Where the two tables differ, this table is the current claim. The host trees hold fewer skills and agents now than on 2026-11-11, so the numbers in Goal are higher.
 
 ## Before you start

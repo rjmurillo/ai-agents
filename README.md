@@ -250,7 +250,7 @@ The output should include `project-toolkit@ai-agents`. To exercise an agent end-
 
 ### Host tiers
 
-A tier says how much proof CI gives for a host. [Install the toolkit on your host](docs/training/install-on-every-host.md#host-tiers) defines the tiers, says what each job checks, and gives the measured skill and agent numbers.
+A tier says how much proof CI gives for a host. [Install the toolkit on your host](docs/training/install-on-every-host.md#host-tiers) defines the tiers, says what each job checks, and gives the measured skill and agent numbers. It also says how to tell a job that ran and passed from a job that did not run.
 
 | Host | Tier | CI job |
 |------|------|--------|
