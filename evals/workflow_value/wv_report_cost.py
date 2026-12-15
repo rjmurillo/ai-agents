@@ -1,20 +1,24 @@
-"""Cost tables of the report: per track and arm, the verdict table, and the A/A table.
+"""Cost tables of the report, and the spend section of the replication summary.
 
-They print values that `wv_report_cells` computed. They compute no verdict.
+The report tables print values that `wv_report_cells` computed. They compute no verdict.
+The spend section adds up the rows of each run for display only.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_report_cells
+from . import wv_report_cells, wv_report_notes
 from .wv_report_gate import AA, BASE
 from .wv_report_tables import NOT_MEASURED, num, table
 
 if TYPE_CHECKING:
     from . import wv_score
+    from .wv_replicate_tables import Run
     from .wv_report_cells import Cells
     from .wv_types import Doc
+
+NOT_GIVEN = "not given by the CLI"
 
 
 def cpao_cell(cost: wv_score.TrackCost) -> str:
@@ -160,3 +164,83 @@ def aa_table(cells: Cells, harness: str) -> str:
     band = cells.band
     header = ["Track", BASE, "A/A", "A/A over base", f"Reading (band {band.lo}, {band.hi})"]
     return table(header, body)
+
+
+def where(runs: list[Run]) -> str:
+    """Write the anchor of each run once: its commit and its date.
+
+    Returns:
+        The anchors joined by a space.
+    """
+    return " ".join(dict.fromkeys(wv_report_notes.anchor(run.cfg, run.stamp) for run in runs))
+
+
+class Priced(NamedTuple):
+    """The rows of one harness in one run and the dollar figures that those rows carry."""
+
+    harness: str
+    rows: int
+    tokens: int
+    priced: int
+    dollars: float
+
+
+def _priced(harness: str, part: list[Doc]) -> Priced:
+    found = [float(r["cost_usd"]) for r in part if r.get("cost_usd") is not None]
+    return Priced(harness, len(part), _tokens(part), len(found), sum(found))
+
+
+def _money(part: Priced) -> str:
+    if part.priced == 0:
+        return NOT_GIVEN
+    text = f"${part.dollars:,.2f}"
+    if part.priced == part.rows:
+        return text
+    return f"{text} ({part.priced} of {part.rows} rows have a figure)"
+
+
+def _total_money(parts: list[Priced]) -> str:
+    """Write the dollars of a run: a bare sum only when every row of every harness has a figure."""
+    if not any(part.priced for part in parts):
+        return NOT_GIVEN
+    text = f"${sum(part.dollars for part in parts):,.2f}"
+    if all(part.priced == part.rows for part in parts):
+        return text
+    covered = [p.harness for p in parts if p.priced == p.rows]
+    covered += [f"{p.harness} {p.priced} of {p.rows} rows" for p in parts if 0 < p.priced < p.rows]
+    missing = [f"{p.harness} {NOT_GIVEN}" for p in parts if p.priced == 0]
+    return f"{text} ({'; '.join([', '.join(covered) + ' only', *missing])})"
+
+
+def _tokens(rows: list[Doc]) -> int:
+    return sum(int(r.get("tokens") or 0) for r in rows)
+
+
+def spend_lines(runs: list[Run]) -> list[str]:
+    """Build the section "Spend": attempts, tokens, and dollars of all rows, void rows included.
+
+    Returns:
+        The Markdown lines: a table, the base of the counts, a total line per run, and the
+        token multiple.
+    """
+    groups = [
+        [_priced(h, [r for r in run.rows if r["harness"] == h]) for h in sorted(run.ev.harnesses)]
+        for run in runs
+    ]
+    body = [
+        [run.label, p.harness, f"{p.rows:,}", f"{p.tokens:,}", _money(p)]
+        for run, group in zip(runs, groups, strict=True)
+        for p in group
+    ]
+    voids = ", ".join(f"{run.label}: {sum(1 for r in run.rows if r.get('void'))}" for run in runs)
+    base = f"Attempts and tokens count all rows, void attempts included. Void rows, {voids}."
+    totals = [_tokens(run.rows) for run in runs]
+    lines = [
+        f"Total, {run.label}: {len(run.rows):,} attempts, {_tokens(run.rows):,} tokens, "
+        f"{_total_money(group)}. {wv_report_notes.anchor(run.cfg, run.stamp)}"
+        for run, group in zip(runs, groups, strict=True)
+    ]
+    header = ["Run", "Harness", "Attempts", "Tokens", "Dollars"]
+    multiple = f"{totals[1] / totals[0]:.2f}" if totals[0] else "n/a"
+    ratio = f"Tokens of {runs[1].label} over tokens of {runs[0].label}: {multiple}. {where(runs)}"
+    return ["## Spend", "", table(header, body), "", base, "", *lines, "", ratio, ""]

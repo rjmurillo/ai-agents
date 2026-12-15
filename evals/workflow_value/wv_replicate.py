@@ -4,7 +4,8 @@ Each run is scored alone: `wv_report_cells.evidence` runs once per run, never ov
 the rows of both runs together. The file holds the verdict of each track and task tag
 in both runs and whether it changed, the A/A control, the accepted outcomes, and the
 spend. One run is the run of record. The other is the prior run. This module and
-`wv_replicate_tables` only print values.
+`wv_replicate_tables` decide no verdict and no ratio. They add up counts, tokens, and
+dollars for display, and show the lowest and highest A/A ratio.
 
 The protocol of each run may differ in its `frozen` block only. A run that differs in
 any other field (`wv_freeze.fields_digest`), in the frozen hash of `tasks.json` or
@@ -36,9 +37,9 @@ from .wv_replicate_tables import (
     accepted_lines,
     changed_sentence,
     replication_lines,
-    spend_lines,
 )
 from .wv_report import load_rows, splits_problems
+from .wv_report_cost import spend_lines
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -64,6 +65,16 @@ def split_spec(spec: str, fields: int, flag: str) -> list[str]:
     return parts
 
 
+def _fields(cfg: Doc) -> str:
+    """Hash the protocol as loaded from disk: no `frozen` block, no stamp keys.
+
+    Returns:
+        The digest of `wv_freeze.fields_digest`.
+    """
+    stamp = (wv_report_notes.COMMIT_KEY, wv_report_notes.DATE_KEY)
+    return wv_freeze.fields_digest({k: v for k, v in cfg.items() if k not in stamp})
+
+
 def protocol_problems(runs: list[Run]) -> list[str]:
     """Compare the protocols of both runs.
 
@@ -72,7 +83,7 @@ def protocol_problems(runs: list[Run]) -> list[str]:
     """
     first, second = runs[0].cfg, runs[1].cfg
     found = []
-    if wv_freeze.fields_digest(first) != wv_freeze.fields_digest(second):
+    if _fields(first) != _fields(second):
         found.append("the protocols differ in their fields (the `frozen` block aside)")
     held = [(cfg.get("frozen") or {}).get("files") or {} for cfg in (first, second)]
     found += [
@@ -154,6 +165,23 @@ def _inputs(args: argparse.Namespace, tasks: Doc, splits: Doc) -> tuple[list[Run
     return runs, links
 
 
+def _notes(folder: Path | None) -> dict[str, str]:
+    """Read the `*.md` notes of the `--notes` folder.
+
+    Returns:
+        File stem to text. Empty without a folder.
+
+    Raises:
+        ValueError: When the folder does not exist.
+    """
+    if folder is None:
+        return {}
+    if not folder.is_dir():
+        msg = f"--notes folder does not exist: {folder}"
+        raise ValueError(msg)
+    return {p.stem: p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.md"))}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--run", action="append", default=[], required=True)
@@ -165,16 +193,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tasks", type=Path, default=HERE / "tasks.json")
     parser.add_argument("--splits", type=Path, default=HERE / "splits.json")
     args = parser.parse_args(argv)
-    tasks = json.loads(args.tasks.read_text(encoding="utf-8"))
-    splits = json.loads(args.splits.read_text(encoding="utf-8"))
     try:
+        tasks = json.loads(args.tasks.read_text(encoding="utf-8"))
+        splits = json.loads(args.splits.read_text(encoding="utf-8"))
         runs, links = _inputs(args, tasks, splits)
+        notes = _notes(args.notes)
     except (ValueError, OSError) as err:
-        print(err, file=sys.stderr)
+        print(f"error: {err}", file=sys.stderr)
         return 2
-    notes = {}
-    if args.notes:
-        notes = {p.stem: p.read_text(encoding="utf-8") for p in sorted(args.notes.glob("*.md"))}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render(runs, args.record, notes, links), encoding="utf-8")
     print(f"wrote {args.out} from {sum(len(run.rows) for run in runs)} rows")

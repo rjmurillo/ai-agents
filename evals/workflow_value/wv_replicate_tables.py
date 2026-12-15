@@ -2,7 +2,8 @@
 
 Each function reads the `Evidence` of a run, which `wv_report_cells.evidence`
 computed for that run alone, and writes Markdown. The rows of two runs are
-never pooled. No function here decides a verdict.
+never pooled. No function here decides a verdict or a ratio. They add up counts
+for display.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import operator
 from typing import TYPE_CHECKING, NamedTuple
 
 from . import wv_report_notes
+from .wv_report_cost import where
 from .wv_report_gate import COMPARED
 from .wv_report_tables import table
 from .wv_score_types import NO_READING
@@ -21,7 +23,6 @@ if TYPE_CHECKING:
     from .wv_score_types import Reading
     from .wv_types import Doc
 
-NOT_GIVEN = "not given by the CLI"
 NO_CELL = "not run"
 
 
@@ -148,31 +149,36 @@ def replication_lines(runs: list[Run]) -> list[str]:
     return lines
 
 
-def changed_sentence(runs: list[Run]) -> str:
-    """State how many track verdicts changed between the runs, and name each one.
+def _changes(name: str, found: dict[str, list[Compared]]) -> str:
+    """Write one sentence: the verdicts that changed, per compared arm, with each one named.
 
-    Returns:
-        One sentence with the commit and the date of each run.
+    A cell with no reading in both runs is left out of the count and counted apart.
     """
-    pairs = [p for found in track_pairs(runs[0].ev, runs[1].ev).values() for p in found]
-    changed = [p for p in pairs if p.change().startswith("yes")]
-    where = _where(runs)
-    head = f"{len(changed)} of {len(pairs)} verdicts changed"
-    if not changed:
-        return f"{head}. {where}"
-    named = ", ".join(
-        f"{p.harness} {p.name} {p.arm} ({p.old.verdict} to {p.new.verdict})" for p in changed
+    seen = {arm: [p for p in group if p.change() != NO_READING] for arm, group in found.items()}
+    changed = [p for group in seen.values() for p in group if p.change().startswith("yes")]
+    per_arm = ", ".join(f"{arm} {len(group)}" for arm, group in seen.items())
+    text = f"{name}: {len(changed)} of {sum(len(g) for g in seen.values())} verdicts changed ({per_arm})"
+    if changed:
+        text += ": " + ", ".join(
+            f"{p.harness} {p.name} {p.arm} ({p.old.verdict} to {p.new.verdict})" for p in changed
+        )
+    empty = sum(len(group) for group in found.values()) - sum(len(g) for g in seen.values())
+    return (
+        text + "." + (f" Cells with no reading in either run, left out: {empty}." if empty else "")
     )
-    return f"{head}: {named}. {where}"
 
 
-def _where(runs: list[Run]) -> str:
-    """Write the anchor of each run once: its commit and its date.
+def changed_sentence(runs: list[Run]) -> str:
+    """State how many verdicts changed between the runs, for tracks and for task tags.
 
     Returns:
-        The anchors joined by a space.
+        One sentence per kind, then the commit of each run and the summary date.
     """
-    return " ".join(dict.fromkeys(wv_report_notes.anchor(run.cfg, run.stamp) for run in runs))
+    first, second = runs[0].ev, runs[1].ev
+    sentences = [_changes("Tracks", track_pairs(first, second))]
+    if tags := tag_pairs(first, second):
+        sentences.append(_changes("Task tags", tags))
+    return " ".join([*sentences, where(runs)])
 
 
 def _ratios(control: Doc) -> list[float]:
@@ -217,44 +223,3 @@ def accepted_lines(runs: list[Run]) -> list[str]:
     body = [[h, a, *[_accepted(run, h, a) for run in runs]] for h, a in pairs]
     header = ["Harness", "Arm", *[f"Accepted of scored, {run.label}" for run in runs]]
     return ["## Accepted outcomes", "", table(header, body), ""]
-
-
-def _dollars(rows: list[Doc]) -> float | None:
-    found = [float(r["cost_usd"]) for r in rows if r.get("cost_usd") is not None]
-    return sum(found) if found else None
-
-
-def _money(value: float | None) -> str:
-    return f"${value:,.2f}" if value is not None else NOT_GIVEN
-
-
-def _tokens(rows: list[Doc]) -> int:
-    return sum(int(r.get("tokens") or 0) for r in rows)
-
-
-def _spend_row(run: Run, harness: str, part: list[Doc]) -> list[str]:
-    return [run.label, harness, f"{len(part):,}", f"{_tokens(part):,}", _money(_dollars(part))]
-
-
-def spend_lines(runs: list[Run]) -> list[str]:
-    """Build the section "Spend": attempts, tokens, and dollars of all rows, void rows included.
-
-    Returns:
-        The Markdown lines: a table, a total line per run, and the token multiple.
-    """
-    where = _where(runs)
-    body = [
-        _spend_row(run, harness, [r for r in run.rows if r["harness"] == harness])
-        for run in runs
-        for harness in sorted(run.ev.harnesses)
-    ]
-    totals = [_tokens(run.rows) for run in runs]
-    lines = [
-        f"Total, {run.label}: {len(run.rows):,} attempts, {_tokens(run.rows):,} tokens, "
-        f"{_money(_dollars(run.rows))}. {wv_report_notes.anchor(run.cfg, run.stamp)}"
-        for run in runs
-    ]
-    header = ["Run", "Harness", "Attempts", "Tokens", "Dollars"]
-    multiple = f"{totals[1] / totals[0]:.2f}" if totals[0] else "n/a"
-    ratio = f"Tokens of {runs[1].label} over tokens of {runs[0].label}: {multiple}. {where}"
-    return ["## Spend", "", table(header, body), "", *lines, "", ratio, ""]

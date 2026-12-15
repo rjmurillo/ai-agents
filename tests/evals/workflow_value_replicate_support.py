@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_report_cells, wv_report_notes
 from evals.workflow_value.wv_replicate_tables import Run
+from evals.workflow_value.wv_report_cells import TagEvidence
+from evals.workflow_value.wv_score_types import Reading
 from tests.evals.workflow_value_report_support import PROTOCOL, SOL, SONNET, TASKS, row
 from tests.evals.workflow_value_support import registered
 
@@ -15,6 +17,7 @@ if TYPE_CHECKING:
     from evals.workflow_value.wv_types import Doc
 
 FREEZE = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+FREEZE_2 = "b" * 40
 DATE = "2026-12-15"
 RUN1_ROWS = (
     Path(__file__).resolve().parents[2]
@@ -57,6 +60,17 @@ def make_run(label: str, rows: list[Doc], freeze: str = FREEZE, cfg: Doc | None 
     return Run(label, rows, stamped, stamp, wv_report_cells.evidence(rows, stamped, TASKS, None))
 
 
+def with_tags(run: Run, verdicts: dict[tuple[str, str, str], str]) -> Run:
+    """Give a run tag evidence: one reading per (harness, arm, tag) key, ratio 1.0.
+
+    Returns:
+        The run, with the tag cells set.
+    """
+    readings = {key: Reading(verdict, 1.0, None, False, "") for key, verdict in verdicts.items()}
+    tags = TagEvidence(run.ev.tracks._replace(readings=readings), "")
+    return run._replace(ev=run.ev._replace(tags=tags))
+
+
 def frozen_protocol() -> Doc:
     """Copy the registered protocol with its status set to `frozen`.
 
@@ -70,6 +84,7 @@ def run_argv(tmp_path: Path, second: Doc, out: Path) -> list[str]:
     """Build the arguments of two runs over the committed rows of run 1.
 
     The first run uses the frozen registered protocol, the second uses `second`.
+    The two runs have two different freeze commits, as two real runs do.
 
     Returns:
         The command line values for `wv_replicate.main`.
@@ -79,8 +94,10 @@ def run_argv(tmp_path: Path, second: Doc, out: Path) -> list[str]:
         (tmp_path / name).write_text(json.dumps(cfg), encoding="utf-8")
         protocols.append(tmp_path / name)
     runs = [
-        f"{label}|{RUN1_ROWS}|{path}|{FREEZE}"
-        for label, path in zip(("run 1", "run 2"), protocols, strict=True)
+        f"{label}|{RUN1_ROWS}|{path}|{freeze}"
+        for label, path, freeze in zip(
+            ("run 1", "run 2"), protocols, (FREEZE, FREEZE_2), strict=True
+        )
     ]
     return [
         "--run",

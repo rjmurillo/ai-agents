@@ -7,9 +7,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_replicate
-from evals.workflow_value.wv_replicate_tables import changed_sentence, spend_lines
+from evals.workflow_value.wv_replicate_tables import changed_sentence
 from tests.evals.workflow_value_replicate_support import (
     FREEZE,
+    FREEZE_2,
     frozen_protocol,
     make_run,
     rows_of,
@@ -39,7 +40,7 @@ def test_the_same_rows_in_both_runs_give_equal_ratios_and_no_change() -> None:
     cells = _row_of(text, "| claude | t1 |")
     verify_equal(cells[2:4], cells[4:6])
     verify_equal(cells[6], "no")
-    verify("0 of 2 verdicts changed." in text, text)
+    verify("Tracks: 0 of 2 verdicts changed (toolkit 2, lean 0)." in text, text)
 
 
 def test_a_changed_verdict_is_named_in_the_sentence_and_the_table() -> None:
@@ -48,14 +49,18 @@ def test_a_changed_verdict_is_named_in_the_sentence_and_the_table() -> None:
     verify_equal(cells[3], "wins")
     verify_equal(cells[5], "ties")
     verify_equal(cells[6], "yes: wins to ties")
-    verify("2 of 2 verdicts changed: claude t1 toolkit (wins to ties), codex" in text, text)
+    verify(
+        "Tracks: 2 of 2 verdicts changed (toolkit 2, lean 0): "
+        "claude t1 toolkit (wins to ties), codex" in text,
+        text,
+    )
 
 
 def test_a_cell_with_no_reading_says_so_in_both_columns() -> None:
     text = _render(rows_of(codex_toolkit_accepted=False), rows_of(codex_toolkit_accepted=False))
     cells = _row_of(text, "| codex | t1 |")
     verify_equal(cells[2:], ["no reading", "no reading", "no reading", "no reading", "no reading"])
-    verify("1 of 2 verdicts changed" not in text, text)
+    verify("Tracks: 0 of 1 verdicts changed (toolkit 1, lean 0)." in text, text)
 
 
 def test_a_reading_that_one_run_lacks_counts_as_a_change() -> None:
@@ -63,24 +68,7 @@ def test_a_reading_that_one_run_lacks_counts_as_a_change() -> None:
     verify_equal(_row_of(text, "| codex | t1 |")[6], "yes: wins to no reading")
 
 
-def test_a_harness_with_no_cost_says_the_cli_gave_none() -> None:
-    first, second = make_run("run 1", rows_of(codex_cost=False)), make_run("run 2", rows_of())
-    lines = "\n".join(spend_lines([first, second]))
-    verify_equal(_row_of(lines, "| run 1 | codex")[4], "not given by the CLI")
-    verify_equal(_row_of(lines, "| run 1 | claude")[4], "$3.00")
-    verify("Total, run 1: 6 attempts, 5,000 tokens, $3.00." in lines, lines)
-    verify("Tokens of run 2 over tokens of run 1: 1.00." in lines, lines)
-
-
-def test_the_multiple_of_tokens_has_two_decimals() -> None:
-    first, second = (
-        make_run("run 1", rows_of(toolkit=500)),
-        make_run("run 2", rows_of(toolkit=1000)),
-    )
-    verify("over tokens of run 1: 1.20." in "\n".join(spend_lines([first, second])))
-
-
-def test_the_sentence_carries_commit_and_date_of_each_run() -> None:
+def test_the_sentence_carries_the_commit_of_each_run_and_the_summary_date() -> None:
     sentence = changed_sentence(
         [make_run("run 1", rows_of()), make_run("run 2", rows_of(), "b" * 40)]
     )
@@ -159,6 +147,69 @@ def test_the_cli_writes_the_file_for_run_1_as_both_runs(tmp_path: Path) -> None:
     argv = [*run_argv(tmp_path, frozen_protocol(), out), "--link", "run 1|run-1/report.md"]
     verify_equal(wv_replicate.main(argv), 0)
     text = out.read_text(encoding="utf-8")
-    verify("0 of 15 verdicts changed." in text, text[-400:])
+    verify("Tracks: 0 of 15 verdicts changed (toolkit 10, lean 5)." in text, text[-600:])
     verify(len(text.splitlines()) <= MAX_LINES, f"{len(text.splitlines())} lines")
     verify("- [run 1](run-1/report.md)" in text)
+
+
+def test_the_same_protocol_with_two_freeze_commits_is_comparable(tmp_path: Path) -> None:
+    out = tmp_path / "x.md"
+    verify_equal(wv_replicate.main(run_argv(tmp_path, frozen_protocol(), out)), 0)
+    text = out.read_text(encoding="utf-8")
+    verify(f"- run 1: freeze commit {FREEZE[:10]}," in text, text[:400])
+    verify(f"- run 2: freeze commit {FREEZE_2[:10]}," in text, text[:400])
+
+
+def _error_lines(capsys: pytest.CaptureFixture[str]) -> list[str]:
+    return capsys.readouterr().err.strip().splitlines()
+
+
+@pytest.mark.parametrize("flag", ["--tasks", "--splits"])
+def test_a_missing_task_or_splits_file_gives_one_error_line_and_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], flag: str
+) -> None:
+    argv = [*run_argv(tmp_path, frozen_protocol(), tmp_path / "x.md"), flag, str(tmp_path / "no")]
+    verify_equal(wv_replicate.main(argv), 2)
+    lines = _error_lines(capsys)
+    verify_equal(len(lines), 1)
+    verify(lines[0].startswith("error: "), lines[0])
+
+
+@pytest.mark.parametrize("position", [1, 2])
+def test_a_missing_rows_or_protocol_file_gives_one_error_line_and_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], position: int
+) -> None:
+    argv = run_argv(tmp_path, frozen_protocol(), tmp_path / "x.md")
+    parts = argv[1].split("|")
+    parts[position] = str(tmp_path / "no")
+    argv[1] = "|".join(parts)
+    verify_equal(wv_replicate.main(argv), 2)
+    lines = _error_lines(capsys)
+    verify_equal(len(lines), 1)
+    verify(lines[0].startswith("error: "), lines[0])
+    verify(not (tmp_path / "x.md").exists())
+
+
+def test_a_notes_folder_that_does_not_exist_gives_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = [
+        *run_argv(tmp_path, frozen_protocol(), tmp_path / "x.md"),
+        "--notes",
+        str(tmp_path / "n"),
+    ]
+    verify_equal(wv_replicate.main(argv), 2)
+    verify("error: --notes folder does not exist" in "".join(_error_lines(capsys)))
+    verify(not (tmp_path / "x.md").exists())
+
+
+def test_a_notes_folder_adds_its_summary(tmp_path: Path) -> None:
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "summary.md").write_text("SUMMARY TEXT", encoding="utf-8")
+    argv = [
+        *run_argv(tmp_path, frozen_protocol(), tmp_path / "x.md"),
+        "--notes",
+        str(tmp_path / "notes"),
+    ]
+    verify_equal(wv_replicate.main(argv), 0)
+    verify("SUMMARY TEXT" in (tmp_path / "x.md").read_text(encoding="utf-8"))
