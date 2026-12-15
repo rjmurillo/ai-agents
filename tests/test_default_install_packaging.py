@@ -23,11 +23,17 @@ HOSTS = {
 
 
 def hidden_skills(tree: Path) -> list[str]:
-    """Name each skill under `tree` whose frontmatter holds the key, with any value."""
+    """Name each skill under `tree` whose frontmatter holds the key.
+
+    The value and the letter case of the key do not matter.
+    """
     return sorted(
         skill_md.parent.name
         for skill_md in tree.glob("skills/*/SKILL.md")
-        if KEY in frontmatter_of(skill_md.read_text(encoding="utf-8"))
+        if any(
+            str(name).lower() == KEY
+            for name in frontmatter_of(skill_md.read_text(encoding="utf-8"))
+        )
     )
 
 
@@ -35,16 +41,23 @@ def hidden_skills(tree: Path) -> list[str]:
 def test_no_shipped_skill_hides_from_the_model(host: str) -> None:
     tree = REPO / HOSTS[host][1]
     expect(f"{tree} has no skills", ok=any(tree.glob("skills/*/SKILL.md")))
-    expect_equal(hidden_skills(tree), [])
+    hidden = hidden_skills(tree)
+    expect(
+        f"{host}: {hidden} set {KEY}. The full plugin is the default install; a hidden "
+        "skill needs a new amendment to ADR-064 (amendment 2026-12-15, decision 2)",
+        ok=not hidden,
+    )
 
 
-@pytest.mark.parametrize("value", ["true", "false"])
-def test_hidden_skills_finds_the_key_with_any_value(tmp_path: Path, value: str) -> None:
+@pytest.mark.parametrize(
+    "line", [f"{KEY}: true", f"{KEY}: false", "Disable-Model-Invocation: true"]
+)
+def test_hidden_skills_finds_the_key_with_any_value_or_case(tmp_path: Path, line: str) -> None:
     tree = make_plugin(
         tmp_path / "plugin",
         {
             "open": "---\nname: open\n---\nbody\n",
-            "shut": f"---\nname: shut\n{KEY}: {value}\n---\nbody\n",
+            "shut": f"---\nname: shut\n{line}\n---\nbody\n",
         },
     )
     expect_equal(hidden_skills(tree), ["shut"])
