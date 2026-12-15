@@ -150,4 +150,38 @@ def test_aa_control_does_not_hold_when_a_track_reads_loses_by_the_count_rule() -
     verify_equal(result["holds"], expected=False)
     verify_equal(result["outside"], ["t2"])
     verify_equal(result["readings"]["t2"].verdict, ws.LOSES)
-    verify(result["readings"]["t2"].note.startswith("no quotient:"), result["readings"]["t2"].note)
+    note = result["readings"]["t2"].note
+    verify_equal(note, "count rule: accepted 0 against base 20, floor 20, no quotient")
+
+
+# ------------------------------------------------------------- the ratio that stands
+
+WIDE20 = ws.Band(0.6, 1.667, min_accepted=20)
+
+
+def test_count_rule_verdict_carries_the_ratio_of_the_usage_reading_that_gave_it() -> None:
+    # 5 of 50 against 40 of 50. Recorded usage: 1400 / 1000 = 1.4, inside the band, no reading.
+    # Arm usage high: 1800 / 1000 = 1.8, outside the band against the low arm: loses.
+    reading = ws.read_pair(tc(5, 7000, 9000, 1, runs=50), tc(40, 40000, runs=50), WIDE20)
+    verify_equal((reading.verdict, reading.flagged), (ws.LOSES, True))
+    verify_equal(reading.ratio, pytest.approx(1.8))
+    usage = "runs without a usage record change the reading; the less favorable one stands"
+    verify_equal(reading.note, f"count rule: accepted 5 against base 40, floor 20; {usage}")
+
+
+def test_count_rule_verdict_under_every_usage_reading_keeps_the_recorded_ratio() -> None:
+    reading = ws.read_pair(tc(5, 9000, 9500, 1, runs=50), tc(40, 40000, runs=50), WIDE20)
+    verify_equal((reading.verdict, reading.flagged), (ws.LOSES, False))
+    verify_equal(reading.ratio, pytest.approx(1.8))
+    verify_equal(reading.note, "count rule: accepted 5 against base 40, floor 20")
+
+
+def test_both_arms_below_the_floor_give_no_reading_when_the_counts_differ_beyond_noise() -> None:
+    # 0 of 50 against 19 of 50: the Fisher p is far under count_alpha. Rule 1 comes first.
+    verify(ws.fisher_exact((0, 50), (19, 31)) < WIDE20.count_alpha)
+    for arm, base in (
+        (tc(0, 10, runs=50), tc(19, 1900, runs=50)),
+        (tc(19, 10, runs=50), tc(0, 9, runs=50)),
+    ):
+        reading = ws.read_pair(arm, base, WIDE20)
+        verify_equal((reading.verdict, reading.ratio), (ws.NO_READING, None))

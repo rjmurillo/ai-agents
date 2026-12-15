@@ -394,32 +394,34 @@ def _note(verdict: str, *, flagged: bool, arm: TrackCost, base: TrackCost, band:
         low = arm.accepted < band.min_accepted or base.accepted < band.min_accepted
         why = f"floor {band.min_accepted}" if low else "a cost of zero, no usage record"
         return f"no reading: {counts}, {why}" + (f"; {usage}" if flagged else "")
-    if arm.accepted == 0 or base.accepted == 0:
-        return f"no quotient: {counts}"
-    if arm.accepted < band.min_accepted or base.accepted < band.min_accepted:
-        return f"count rule: {counts}, floor {band.min_accepted}"
-    return f"{usage}; the less favorable one stands" if flagged else ""
+    stands = f"{usage}; the less favorable one stands" if flagged else ""
+    if arm.accepted >= band.min_accepted and base.accepted >= band.min_accepted:
+        return stands
+    zero = ", no quotient" if arm.accepted == 0 or base.accepted == 0 else ""
+    rule = f"count rule: {counts}, floor {band.min_accepted}{zero}"
+    return f"{rule}; {stands}" if flagged else rule
 
 
 def read_pair(arm: TrackCost, base: TrackCost, band: Band) -> Reading:
     """Read one arm against base under all three usage readings.
 
-    The least favorable verdict to the arm stands.
+    The least favorable verdict to the arm stands. `ratio` is the ratio under
+    recorded usage. When that usage reading has no ratio, `ratio` is the ratio
+    of the usage reading that gave the verdict, so a verdict that a ratio
+    decided never prints without it.
 
     Returns:
         The reading of the arm against base.
     """
-    low, ratio = _verdict(arm, base, band, high_arm=False, high_base=False)
-    readings = [low]
-    ratio_high = ratio
+    usages = [(False, False)]
     if arm.missing_usage or base.missing_usage:
-        up, ratio_high = _verdict(arm, base, band, high_arm=True, high_base=False)
-        down, _ = _verdict(arm, base, band, high_arm=False, high_base=True)
-        readings += [up, down]
-    verdict = max(readings, key=lambda v: _RANK[v])
-    flagged = len(set(readings)) > 1
+        usages += [(True, False), (False, True)]
+    pairs = [_verdict(arm, base, band, high_arm=a, high_base=b) for a, b in usages]
+    verdict, standing = max(pairs, key=lambda pair: _RANK[pair[0]])
+    ratio = pairs[0][1] if pairs[0][1] is not None else standing
+    flagged = len({pair[0] for pair in pairs}) > 1
     note = _note(verdict, flagged=flagged, arm=arm, base=base, band=band)
-    return Reading(verdict, ratio, ratio_high, flagged, note)
+    return Reading(verdict, ratio, pairs[min(1, len(pairs) - 1)][1], flagged, note)
 
 
 def read_tracks(
