@@ -23,8 +23,8 @@ real ``hermes`` at the pinned commit and use them:
 No model call and no credential: every command reads the packs and the scratch
 home only. The tests skip, loudly, unless ``RUN_CLI_E2E=1`` is set and a
 ``hermes`` CLI is on ``PATH`` (or named by ``HERMES_SMOKE_BIN``). The CI leg
-that must not skip is described in the pull request; ``assert_smoke_ran.py``
-turns a skipped smoke into a failure there.
+that must not skip is the ``smoke-hermes`` job of ``plugin-cli-smoke.yml``;
+``assert_smoke_ran.py`` turns a skipped smoke into a failure there.
 
 Run locally against a hermes-agent checkout at the pinned commit installed with
 ``uv pip install -e <checkout>`` on Python 3.14::
@@ -96,6 +96,12 @@ SCRIPTS_UNDER_TEST = (
     ),
 )
 NEGATIVE_CONTROL_PACK = "project-toolkit-negctl"
+
+# The module fixture installs every pack before the first test runs. On
+# 2026-12-14 that setup took 89 s of the default 120 s budget on a 48-core
+# host, so the module sets its own budget for a slower CI runner.
+_MODULE_BUDGET_SECONDS = 600
+pytestmark = pytest.mark.timeout(_MODULE_BUDGET_SECONDS)
 
 _RUN = os.environ.get("RUN_CLI_E2E") == "1"
 _BIN = os.environ.get("HERMES_SMOKE_BIN") or shutil.which("hermes")

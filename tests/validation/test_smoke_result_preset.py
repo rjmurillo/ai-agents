@@ -21,6 +21,11 @@ EXPECTED_ARGV = [
     "--skippable-check", "HOOKS_RESULT", "success",
     "Claude hook discovery smoke result: {value}",
     "--skippable-check", "PI_RESULT", "success", "Pi smoke result: {value}",
+    "--skippable-check", "COPILOT_RESULT", "success", "Copilot smoke result: {value}",
+    "--skippable-check", "CLAUDE_PLUGIN_RESULT", "success",
+    "Claude skill and agent discovery smoke result: {value}",
+    "--skippable-check", "HERMES_RESULT", "success", "Hermes smoke result: {value}",
+    "--skippable-check", "GROK_RESULT", "success", "Grok Build smoke result: {value}",
     "--success-message", "CLI smoke passed for every leg that ran.",
 ]  # fmt: skip
 

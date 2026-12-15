@@ -69,14 +69,15 @@ problems: a hook fires or it does not, on every version.
 This is the plugin-LOAD smoke. The plugin-HOOK anchoring smoke lives in
 ``tests/e2e/test_cli_hook_e2e.py``. Until 2026-11-25 both ran in the same PR
 workflow (``.github/workflows/plugin-cli-smoke.yml``) under ``RUN_CLI_E2E=1``. Of
-the two files, that workflow now runs only this file's Codex cases. The pre-push jobs
+the two files, that workflow now runs only this file's Codex cases and the two
+no-prompt tests named at the end of this docstring. The pre-push jobs
 ``plugin-load-e2e`` and ``hook-anchoring-e2e`` run the non-Copilot cases of both
-files; no workflow or hook runs the Copilot cases.
+files; no workflow or hook runs the Copilot cases that send a prompt.
 
 Why opt-in: these spawn real CLIs that need authentication and spend model
 credits, which bare CI does not have. They run wherever the CLIs are installed
-and ``RUN_CLI_E2E=1`` is set (local dev, the pre-push jobs, and the CLI smoke job
-for the Codex cases, which reads no secret); elsewhere
+and ``RUN_CLI_E2E=1`` is set (local dev, the pre-push jobs, and the CLI smoke jobs
+for the Codex cases and the two no-prompt tests, which read no secret); elsewhere
 they SKIP with a loud reason so a skipped run never reads as a passed run. The
 fast, always-on guards are the unit checks at the bottom of this file: they pin
 the expected-skills set against the shipped plugin trees, and pin the fired-hook
@@ -85,7 +86,11 @@ detector's positive and negative controls, with no CLI.
 Run locally:
     RUN_CLI_E2E=1 uv run pytest tests/e2e/test_plugin_load_smoke.py -v -m "not copilot"
 
-CI has no Copilot leg since the agent-copilot smoke leg was deleted.
+CI runs one Copilot test from this file, ``test_copilot_plugin_loads_expected_skills``
+(the smoke-copilot job), and one Grok test,
+``test_grok_plugin_installs_and_runs_a_skill_script`` (the smoke-grok job). Neither
+sends a prompt. The Copilot tests that send a prompt have had no CI leg since the
+agent-copilot smoke leg was deleted.
 """
 
 from __future__ import annotations

@@ -20,6 +20,10 @@ GREEN = {
     "CODEX_RESULT": "success",
     "HOOKS_RESULT": "success",
     "PI_RESULT": "success",
+    "COPILOT_RESULT": "success",
+    "CLAUDE_PLUGIN_RESULT": "success",
+    "HERMES_RESULT": "success",
+    "GROK_RESULT": "success",
 }
 
 
