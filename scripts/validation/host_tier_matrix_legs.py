@@ -215,14 +215,30 @@ def _mask_literals(text: str) -> str:
     return _STRING_LITERAL.sub(lambda match: "_" * len(match.group()), text)
 
 
+def _top_level_terms(condition: str) -> list[str]:
+    """Split ``condition`` on each ``&&`` that is outside a string literal.
+
+    Returns:
+        The stripped terms, in order; a literal that holds ``&&`` stays inside its term.
+    """
+    masked = _mask_literals(condition)
+    terms: list[str] = []
+    start = 0
+    while (index := masked.find("&&", start)) != -1:
+        terms.append(condition[start:index].strip())
+        start = index + len("&&")
+    return [*terms, condition[start:].strip()]
+
+
 def _trust_condition_violations(leg: str, condition: str) -> list[str]:
     """Check that ``condition`` is a top-level AND chain with the trusted term in it.
 
-    With no ``||`` and balanced terms, the leg runs only when the term is true. A
-    ``${{`` or ``}}`` left after ``bare_condition`` removed the whole-value wrapper
-    makes the value text mixed with expressions. The GitHub Actions expressions
-    reference says a condition that is not one expression is read as a string, and
-    a string that is not empty is true, so the leg would always run.
+    With no ``||`` and balanced terms, the leg runs only when the term is true. The
+    ``&&`` and ``||`` operators and the parentheses count only outside a string
+    literal. A ``${{`` or ``}}`` left after ``bare_condition`` removed the whole-value
+    wrapper makes the value text mixed with expressions. The GitHub Actions
+    expressions reference says a condition that is not one expression is read as a
+    string, and a string that is not empty is true, so the leg would always run.
 
     Returns:
         One message when the chain can be bypassed or lacks the term; empty otherwise.
@@ -233,8 +249,8 @@ def _trust_condition_violations(leg: str, condition: str) -> list[str]:
             f"{WORKFLOW}: leg {leg!r} if: has a {OPEN} {CLOSE} that is not the whole value, "
             "so GitHub reads it as a string that is always true"
         ]
-    terms = [term.strip() for term in condition.split("&&")]
-    if "||" in condition or not all(_balanced(term) for term in terms):
+    terms = _top_level_terms(condition)
+    if "||" in masked or not all(_balanced(_mask_literals(term)) for term in terms):
         return [
             (
                 f"{WORKFLOW}: leg {leg!r} if: must be an && chain with no ||, "

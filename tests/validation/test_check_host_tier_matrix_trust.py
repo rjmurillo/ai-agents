@@ -196,3 +196,37 @@ def test_if_with_wrapper_text_inside_a_string_literal_passes(repo: Path) -> None
     """Edge: ${{ and }} inside a quoted string are data, not a wrapper."""
     _set_if(repo, f"needs.changes.outputs.run == '${{{{ }}}}' && {_TRUSTED}")
     expect_exit(repo, EXIT_OK)
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        f"!(needs.changes.outputs.run == ')' && {_TRUSTED} && '(' == 'x')",
+        f"{_CHANGES} && {_TRUSTED} || 'a&&b' == 'c'",
+        f"x == 'a||b' && {_TRUSTED} || true",
+        f"(x == '(' && {_TRUSTED}",
+    ],
+)
+def test_if_that_hides_a_bypass_next_to_string_literals(
+    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
+) -> None:
+    """Negative: a literal that holds a paren or an operator does not hide the real one."""
+    _set_if(repo, condition)
+    expect_in(f"leg 'smoke-pi' {_CHAIN_MESSAGE}", failures(repo, capsys))
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        f"needs.changes.outputs.run == 'a||b' && {_TRUSTED}",
+        f"needs.changes.outputs.run == 'a&&b' && {_TRUSTED}",
+        f"needs.changes.outputs.run == ')' && {_TRUSTED}",
+        f"needs.changes.outputs.run == '(' && {_TRUSTED}",
+        f"needs.changes.outputs.run == 'it''s || (' && {_TRUSTED}",
+        f"{_TRUSTED} && needs.changes.outputs.run == 'a && b'",
+    ],
+)
+def test_if_with_operators_inside_string_literals_passes(repo: Path, condition: str) -> None:
+    """Positive: ||, &&, and parentheses inside a literal are data, not operators."""
+    _set_if(repo, condition)
+    expect_exit(repo, EXIT_OK)
