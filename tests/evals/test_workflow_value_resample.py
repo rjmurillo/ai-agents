@@ -106,10 +106,10 @@ def test_aa_spread_gives_the_numbers_it_gave_before_the_move() -> None:
 # M2: the spread command builds its band with the registered floor.
 
 
-def test_band_floor_reads_min_accepted_and_defaults_to_one() -> None:
-    verify_equal(pipe.band_floor({"band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5}}), 5)
-    verify_equal(pipe.band_floor({"band": {"lo": 0.667, "hi": 1.5}}), 1)
-    verify_equal(pipe.band_floor({}), 1)
+def test_band_floor_reads_min_accepted_and_has_no_default() -> None:
+    verify_equal(ws.band_of({"band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5}}).min_accepted, 5)
+    with pytest.raises(KeyError):
+        ws.band_of({"band": {"lo": 0.667, "hi": 1.5}})
 
 
 def _spread_aa_passes(tmp_path: Path, protocol: Doc, capsys: pytest.CaptureFixture[str]) -> float:
@@ -127,9 +127,13 @@ def _spread_aa_passes(tmp_path: Path, protocol: Doc, capsys: pytest.CaptureFixtu
 def test_spread_reports_the_hold_rate_under_the_registered_floor(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    floor_five = _spread_aa_passes(tmp_path, {"band": {"min_accepted": 5}}, capsys)
+    floor_five = _spread_aa_passes(
+        tmp_path, {"band": {"lo": 0.667, "hi": 1.5, "min_accepted": 5}}, capsys
+    )
     verify_equal(floor_five, 1.0)  # two runs per group cannot reach 5 accepted: no reading
-    floor_one = _spread_aa_passes(tmp_path, {}, capsys)
+    floor_one = _spread_aa_passes(
+        tmp_path, {"band": {"lo": 0.667, "hi": 1.5, "min_accepted": 1}}, capsys
+    )
     verify(floor_one < 1.0)
 
 
@@ -169,6 +173,8 @@ def test_build_row_replaces_the_home_folder_in_void_and_judge_fault(
 
 def test_build_row_keeps_an_empty_void_and_fault_as_they_are(tmp_path: Path) -> None:
     folder, record = _record(tmp_path)
+    judged: Doc = {"items": {}, "fault": "", "attempts": 1, "notes": ""}
+    (folder / "judge.json").write_text(json.dumps(judged), encoding="utf-8")
     built = pipe.build_row(folder, record, TRACKS_DOC)
     verify_equal((built["void"], built["judge_fault"]), (None, None))
 

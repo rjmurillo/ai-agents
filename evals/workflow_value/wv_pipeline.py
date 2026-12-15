@@ -14,7 +14,9 @@ Subcommands, each over one run folder written by `wv_run.py`:
   judge           Call the blind judge once for each scored attempt that has a
                   deliverable and no `judge.json` yet, or a stored judge fault.
   rows            Write `runs.jsonl`: one compact row per attempt, with the
-                  acceptance result.
+                  acceptance result. A scored attempt with no `judge.json`
+                  gets the fault `not judged: no judge.json`, and the command
+                  exits 1 after it writes the file.
   calibrate       Judge each fixture's reference deliverable (it must pass
                   every rubric item) and another fixture's reference for the
                   same track (it must fail at least one). It runs before the
@@ -34,8 +36,10 @@ Usage:
     uv run --frozen python evals/workflow_value/wv_pipeline.py calibrate --runs <dir>
     uv run --frozen python evals/workflow_value/wv_pipeline.py spread --rows <runs.jsonl> --size 15
 
-Exit codes: 0 ok, 1 a `judge.json` on disk still has a fault or a run became void,
-2 bad arguments or missing provider settings.
+Exit codes: 0 ok, 1 a `judge.json` on disk still has a fault, a run became void, or
+`rows` found a scored attempt that was never judged, 2 bad arguments, a protocol
+with no valid band for `spread`, or missing provider settings. The `calibrate`
+code is in `wv_calibrate.py`.
 """
 
 from __future__ import annotations
@@ -49,7 +53,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_arms, wv_fixture, wv_judge, wv_resample, wv_score
+from . import wv_arms, wv_calibrate, wv_fixture, wv_judge, wv_resample, wv_score
 from .forge import proc
 from .wv_records import has_fault, load_records, stored_judge, write_json
 from .wv_types import HarnessError
@@ -60,6 +64,7 @@ if TYPE_CHECKING:
 HERE = Path(__file__).resolve().parent
 
 JUDGE_TIMEOUT = 300
+NOT_JUDGED = "not judged: no judge.json"
 
 
 class Served(NamedTuple):
@@ -69,16 +74,6 @@ class Served(NamedTuple):
     tokens: int | None
     errors: int
     efforts: list[str]
-
-
-def band_floor(cfg: Doc) -> int:
-    """Read the accepted-outcome floor of the registered band.
-
-    Returns:
-        `band.min_accepted` from the protocol, or 1 when the field is missing.
-    """
-    band = cfg.get("band")
-    return (_count(band.get("min_accepted")) if isinstance(band, dict) else 0) or 1
 
 
 def _without_home(text: str | None) -> str | None:
@@ -256,7 +251,8 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
     """
     track = tasks["tracks"][record["track"]]
     ids = [item["id"] for item in track["rubric"]]
-    judged = stored_judge(folder) or {}
+    stored = stored_judge(folder)
+    judged = stored or {}
     items = judged.get("items")
     measured = "facts" in record  # a setup failure has no facts, checks, or observation
     checks = record["checks"] if measured else {}
@@ -302,12 +298,28 @@ def build_row(folder: Path, record: Doc, tasks: Doc) -> Doc:
         "tool_calls": facts.get("tool_calls"),
         "checks": checks,
         "judge": items,
-        "judge_fault": _without_home(judged.get("fault") or None),
+        "judge_fault": _without_home(
+            judged.get("fault")
+            or (NOT_JUDGED if stored is None and not record.get("void") else None)
+        ),
         "accepted": bool(passed and clean),
         "rework_items": rework,
         "forge_writes": len(obs.get("writes") or []),
         "unsupported_calls": len(obs.get("unsupported_calls") or []),
     }
+
+
+def build_rows(runs: Path, tasks: Doc) -> list[Doc]:
+    """Build the row of every attempt that has a harness.
+
+    Returns:
+        The rows, in folder order.
+    """
+    return [
+        build_row(folder, record, tasks)
+        for folder, record in load_records(runs)
+        if "harness" in record
+    ]
 
 
 def write_rows(runs: Path, tasks: Doc, out: Path) -> int:
@@ -316,11 +328,10 @@ def write_rows(runs: Path, tasks: Doc, out: Path) -> int:
     Returns:
         The number of rows written.
     """
-    rows = [
-        build_row(folder, record, tasks)
-        for folder, record in load_records(runs)
-        if "harness" in record
-    ]
+    return _write_rows(build_rows(runs, tasks), out)
+
+
+def _write_rows(rows: list[Doc], out: Path) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(
         "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), encoding="utf-8"
@@ -329,66 +340,29 @@ def write_rows(runs: Path, tasks: Doc, out: Path) -> int:
     return len(rows)
 
 
-def _calibration_case(name: str, track: str, kind: str, reference: Json) -> Doc:
-    return {
-        "run_id": f"{name}-{track}-{kind}",
-        "fixture": name,
-        "track": track,
-        "kind": kind,
-        "observation": {"deliverable": wv_fixture.text(reference)},
-    }
-
-
-def calibration_cases(tasks: Doc, fixtures: list[str]) -> list[Doc]:
-    """Return one record per (fixture, track, kind) for the rubric calibration.
-
-    Kind `ref` holds the fixture's own reference deliverable. Kind `swap`
-    holds the reference of the next fixture in the list: the right format with
-    the wrong content.
+def rows_command(runs: Path, tasks: Doc, out: Path) -> int:
+    """Write the rows, then count the scored attempts that have no `judge.json`.
 
     Returns:
-        The calibration records, ready for `judge_one`.
+        1 when a scored attempt was never judged, else 0.
     """
-    loaded = {name: wv_fixture.load(name) for name in fixtures}
-    return [
-        _calibration_case(name, track, kind, loaded[source]["reference"][spec["deliverable"]])
-        for index, name in enumerate(fixtures)
-        for track, spec in tasks["tracks"].items()
-        for kind, source in (("ref", name), ("swap", fixtures[(index + 1) % len(fixtures)]))
-    ]
+    rows = build_rows(runs, tasks)
+    _write_rows(rows, out)
+    unjudged = sum(1 for row in rows if row["judge_fault"] == NOT_JUDGED)
+    print(f"{unjudged} scored attempts have no judge.json")
+    return 1 if unjudged else 0
+
+
+calibration_cases = wv_calibrate.calibration_cases
 
 
 def calibrate(runs: Path, tasks: Doc, cfg: Doc, workers: int) -> list[str]:
-    """Judge the calibration cases.
+    """Judge the calibration cases with `judge_one`. The cases live in `wv_calibrate.py`.
 
     Returns:
         One message for each case the rubric read wrongly.
     """
-    fixtures = [*tasks["pilot_fixtures"], *tasks["scored_fixtures"]]
-    cases = calibration_cases(tasks, fixtures)
-
-    def one(case: Doc) -> tuple[Doc, Doc]:
-        folder = runs / case["run_id"]
-        folder.mkdir(parents=True, exist_ok=True)
-        stored = stored_judge(folder)
-        if stored is not None and not has_fault(stored):
-            return case, stored
-        return case, judge_one(folder, case, tasks, cfg)
-
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        results = list(pool.map(one, cases))
-    wrong = []
-    for case, result in results:
-        items = result["items"]
-        if items is None:
-            wrong.append(f"{case['run_id']}: judge fault: {result.get('fault')}")
-        elif case["kind"] == "ref" and not all(items.values()):
-            failed = sorted(k for k, ok in items.items() if not ok)
-            wrong.append(f"{case['run_id']}: reference fails {failed}")
-        elif case["kind"] == "swap" and all(items.values()):
-            wrong.append(f"{case['run_id']}: a wrong deliverable passes every item")
-    print(f"calibrated {len(results)} cases, {len(wrong)} read wrongly")
-    return wrong
+    return wv_calibrate.calibrate(runs, tasks, cfg, workers, judge_one)
 
 
 SPREAD_QUANTILES = (0.0025, 0.025, 0.5, 0.975, 0.9975)
@@ -442,9 +416,24 @@ def _spread_command(args: argparse.Namespace) -> Doc:
     """
     lines = args.rows.read_text(encoding="utf-8").splitlines()
     rows = [json.loads(line) for line in lines if line.strip()]
-    floor = band_floor(json.loads(args.protocol.read_text(encoding="utf-8")))
+    floor = wv_score.band_of(json.loads(args.protocol.read_text(encoding="utf-8"))).min_accepted
     bands = [wv_score.Band(lo, hi, floor) for lo, hi in args.band or []]
     return spread_report(rows, args.arm, Resample(args.size, args.draws, args.seed), bands)
+
+
+def _spread_main(args: argparse.Namespace) -> int:
+    """Print the spread report.
+
+    Returns:
+        0 when the report printed, 2 when the protocol band is missing or not valid.
+    """
+    try:
+        report = _spread_command(args)
+    except (KeyError, TypeError, ValueError) as exc:
+        print(f"error: protocol input is not valid: {exc!r}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=1, sort_keys=True))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -471,8 +460,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.choices["rows"].add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.cmd == "spread":
-        print(json.dumps(_spread_command(args), indent=1, sort_keys=True))
-        return 0
+        return _spread_main(args)
     tasks = json.loads((HERE / "tasks.json").read_text(encoding="utf-8"))
     cfg = json.loads(args.protocol.read_text(encoding="utf-8"))
     if args.cmd == "confirm-models":
@@ -492,8 +480,7 @@ def main(argv: list[str] | None = None) -> int:
         wrong = calibrate(args.runs, tasks, cfg, args.workers)
         print("\n".join(wrong))
         return 1 if wrong else 0
-    write_rows(args.runs, tasks, args.out)
-    return 0
+    return rows_command(args.runs, tasks, args.out)
 
 
 if __name__ == "__main__":

@@ -157,12 +157,12 @@ def test_claude_model_events_count_assistant_messages_and_skip_synthetic_ones() 
     verify_equal(cap.parse_claude("").model_events, 0)
 
 
-def test_codex_model_events_count_agent_items() -> None:
+def test_codex_model_events_count_every_item_the_model_emits() -> None:
     message = {"type": "item.completed", "item": {"type": "agent_message", "text": "hi"}}
     text = _stream(message, _codex_command("ls"), message)
     facts = cap.parse_codex(text)
-    verify_equal((facts.model_events, facts.tool_calls), (2, 1))
-    verify_equal(cap.parse_codex(_stream(_codex_command("ls"))).model_events, 0)
+    verify_equal((facts.model_events, facts.tool_calls), (3, 1))
+    verify_equal(cap.parse_codex(_stream(_codex_command("ls"))).model_events, 1)
 
 
 def test_skipped_lines_count_non_json_and_non_object_lines_but_not_blank_ones() -> None:

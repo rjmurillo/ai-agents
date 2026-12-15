@@ -332,13 +332,12 @@ def parse_claude(stdout: str) -> RunFacts:
 
 def _codex_item(facts: RunFacts, item: Doc) -> None:
     kind = item.get("type")
+    facts.model_events += 1  # every completed item is output of the model
     if kind == "command_execution":
         facts.tool_calls += 1
         command = str(item.get("command") or "")
         facts.commands.append(command)
         _note_command(facts, command)
-    elif kind == "agent_message":
-        facts.model_events += 1
     elif kind in {"file_change", "mcp_tool_call", "web_search"}:
         facts.tool_calls += 1
         changes = [c for c in _list(item.get("changes")) if isinstance(c, dict)]
@@ -362,6 +361,7 @@ def _codex_turn(facts: RunFacts, usage: Doc) -> None:
     facts.token_parts = dict(totals)
     facts.tokens = sum(facts.token_parts.values())
     facts.completed = True
+    facts.error = None  # the CLI retried after an earlier error and the turn ended well
 
 
 def parse_codex(stdout: str) -> RunFacts:
