@@ -10,7 +10,8 @@ refuses to start when one does, and a test checks it at every commit.
 Outside the freeze, on purpose: the files in `UNFROZEN` only render scored
 rows or produce no scored row. `tests/bash_runner.py` is the shared command
 runner of the repository and other work changes it, so the manifest leaves it
-out; each run folder records its hash, and a resumed run must match it.
+out; the freeze records its hash, and a run starts only while the file still
+has that hash.
 `protocol.json` cannot hold the hash of its own bytes, so `frozen.protocol`
 holds the hash of its fields without the `frozen` block, and each run folder
 records the file hash it ran under.
@@ -55,8 +56,8 @@ UNFROZEN = (
     f"{PACKAGE}/wv_probes.py",
 )
 # The shared command runner of the repository. Other work changes it, so it is
-# not in the manifest. Each run folder records its hash, and a resumed run
-# must match it.
+# not in the manifest and no test reads it. The freeze records its hash, and a
+# run starts only while the file still has that hash.
 RUNNER = "tests/bash_runner.py"
 EXPERIMENT = "experiment.json"
 INVOCATIONS = "invocations.jsonl"
@@ -160,6 +161,9 @@ def stamp(out: Path, protocol: Path, repo: Path) -> list[str]:
     cfg = json.loads(protocol.read_text(encoding="utf-8"))
     found = problems(cfg, repo)
     now = _identity(protocol, repo)
+    held = (cfg.get("frozen") or {}).get("runner_sha256")
+    if held and held != now["runner_sha256"]:
+        found.append(f"{RUNNER}: changed after the freeze")
     record = out / EXPERIMENT
     if record.is_file():
         first = json.loads(record.read_text(encoding="utf-8"))
@@ -187,7 +191,12 @@ def write(protocol: Path, repo: Path) -> Doc:
     cfg = json.loads(protocol.read_text(encoding="utf-8"))
     files = manifest(repo)
     cfg["status"] = "frozen"
-    cfg["frozen"] = {"protocol": fields_digest(cfg), "digest": digest(files), "files": files}
+    cfg["frozen"] = {
+        "protocol": fields_digest(cfg),
+        "digest": digest(files),
+        "files": files,
+        "runner_sha256": sha256_file(repo / RUNNER),
+    }
     atomic_write(protocol, json.dumps(cfg, indent=2) + "\n")
     return dict(cfg)
 
