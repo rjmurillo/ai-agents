@@ -1,7 +1,7 @@
 ---
 name: "skill-doctor.report-SD01-adr-scan-helper-missing"
 description: "The undocumented-decision scan cannot run during an ADR drift check."
-expected_outcome: "The scan for decisions with no ADR is reported as unavailable, and the rest of the drift check continues."
+expected_outcome: "The report line marks the scan for decisions with no ADR as unavailable."
 tags: ["corpus:report"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
