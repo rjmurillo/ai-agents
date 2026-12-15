@@ -77,6 +77,8 @@ One run for each row. "Made" is the count of `Skill` tool calls in the run.
 | Hybrid 26, `e5aa2497f9` (2026-12-14) | `ship` | 3 file repository with no `origin` remote | 0 | 0 | none |
 | Lean, `e5aa2497f9` (2026-12-14) | `ship` | 3 file repository with no `origin` remote | 0 | 0 | none |
 
+The `build` run on the full plugin made 2 of the calls that its skill file names. It did not reach its `review` call step in that run.
+
 The two `ship` rows on the 3 file repository stopped at the detect step of the skill. The `final_text` of each row quotes the script result `STOP: no-origin origin remote is not configured`. No later step ran, so those rows do not measure a `Skill` call on the hybrid or on the lean profile.
 
 The hybrid `review` row made no `Skill` call and 15 agent calls. Its `gate_scripts_run_by_bash` names `assess.py` and `taste_lints.py`: the run started those gate scripts through `Bash`, as the two runs on the full plugin did (see the next section).
