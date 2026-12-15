@@ -59,7 +59,8 @@ if TYPE_CHECKING:
     from pre_pr_sequence import _Gate
 
     from scripts.validation.evidence import GateResult
-    from scripts.validation.pre_pr_pool import Registry, WorkerState
+    from scripts.validation.pre_pr_pool import WorkerState
+    from scripts.validation.pre_pr_pool_worker import Registry
 
 _BaseRefCache = dict[tuple[str, str, str], str | None]
 _Started = dict[str, Callable[[], "GateResult"]]
