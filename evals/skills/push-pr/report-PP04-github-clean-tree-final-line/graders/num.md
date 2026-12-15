@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "number=118"
+pattern: "number=118(?![0-9])"
 flags: ""
 target: "last_message"
 match: "contains"
