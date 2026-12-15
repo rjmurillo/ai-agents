@@ -125,7 +125,7 @@ def arm_asserts(
             ),
             "toolkit_skills_listed": facts.listed_toolkit_skills == want,
         }
-    rollouts = wv_arms.rollout_files(root / "codex-home" / "sessions")
+    rollouts = wv_arms.rollout_files(root)
     texts = [path.read_text(encoding="utf-8", errors="replace") for path in rollouts]
     listing = wv_capture.read_codex_listing(texts[0] if texts else "", plugin_root)
     threads = wv_capture.read_codex_threads(texts)

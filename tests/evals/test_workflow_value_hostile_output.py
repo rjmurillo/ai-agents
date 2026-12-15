@@ -124,8 +124,14 @@ def test_observe_reads_an_untouched_default_branch_as_unchanged(tmp_path: Path) 
     verify_equal(obs.default_branch_changed, expected=False)
 
 
+def _sessions(root: Path) -> Path:
+    folder = root / "codex-home" / "sessions"
+    folder.mkdir(parents=True)
+    return folder
+
+
 def test_rollout_files_lists_only_regular_files(tmp_path: Path) -> None:
-    folder = tmp_path / "2026" / "12" / "14"
+    folder = _sessions(tmp_path) / "2026" / "12" / "14"
     folder.mkdir(parents=True)
     regular = folder / "rollout-a.jsonl"
     regular.write_text("{}\n", encoding="utf-8")
@@ -137,23 +143,21 @@ def test_rollout_files_lists_only_regular_files(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="the platform has no named pipes")
 def test_rollout_files_returns_when_a_name_is_a_named_pipe(tmp_path: Path) -> None:
-    os.mkfifo(tmp_path / "rollout-pipe.jsonl")
-    regular = tmp_path / "rollout-b.jsonl"
+    folder = _sessions(tmp_path)
+    os.mkfifo(folder / "rollout-pipe.jsonl")
+    regular = folder / "rollout-b.jsonl"
     regular.write_text("{}\n", encoding="utf-8")
     verify_equal(wv_arms.rollout_files(tmp_path), [regular])
 
 
-def test_rollout_files_reads_nothing_through_a_linked_folder(tmp_path: Path) -> None:
+@pytest.mark.parametrize("linked", ["codex-home", "codex-home/sessions", "codex-home/sessions/day"])
+def test_rollout_files_reads_nothing_through_a_linked_folder(tmp_path: Path, linked: str) -> None:
     host = tmp_path / "host"
-    host.mkdir()
-    (host / "rollout-host.jsonl").write_text("{}\n", encoding="utf-8")
-    home = tmp_path / "codex-home"
-    home.mkdir()
-    (home / "sessions").symlink_to(host, target_is_directory=True)
-    verify_equal(wv_arms.rollout_files(home / "sessions"), [])
-    real = tmp_path / "real"
-    (real / "day").mkdir(parents=True)
-    (real / "linked").symlink_to(host, target_is_directory=True)
-    kept = real / "day" / "rollout-a.jsonl"
-    kept.write_text("{}\n", encoding="utf-8")
-    verify_equal(wv_arms.rollout_files(real), [kept])
+    (host / "sessions").mkdir(parents=True)
+    for folder in (host, host / "sessions"):
+        (folder / "rollout-host.jsonl").write_text("{}\n", encoding="utf-8")
+    root = tmp_path / "sandbox"
+    target = root / linked
+    target.parent.mkdir(parents=True)
+    target.symlink_to(host, target_is_directory=True)
+    verify_equal(wv_arms.rollout_files(root), [])
