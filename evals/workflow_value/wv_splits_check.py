@@ -9,6 +9,8 @@ from .wv_splits import ITEM_TYPES, TAGS, task_key
 if TYPE_CHECKING:
     from .wv_types import Doc
 
+RATER_FIELDS = ("first_rating", "second_rating")
+
 
 def _tag_problems(splits: Doc, tasks: Doc) -> list[str]:
     tags = splits.get("task_tags") or {}
@@ -20,6 +22,11 @@ def _tag_problems(splits: Doc, tasks: Doc) -> list[str]:
         entry = tags[key]
         if entry.get("tag") not in TAGS:
             problems.append(f"{key}: tag must be one of {TAGS}")
+        problems += [
+            f"{key}: {rating} must be one of {TAGS}"
+            for rating in RATER_FIELDS
+            if entry.get(rating) not in TAGS
+        ]
         if entry.get("tag") not in {entry.get("first_rating"), entry.get("second_rating")}:
             problems.append(f"{key}: tag must equal first_rating or second_rating")
         if not str(entry.get("reason") or "").strip():
