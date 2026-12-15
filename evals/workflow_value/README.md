@@ -154,6 +154,7 @@ One commit freezes the task set, the rubric, the judge prompt and model, the sto
 | `forge/gh_stub.py` | The entry point of the stand-in forge. The `forge/` package is copied into each sandbox |
 | `forge/gh_stub_args.py`, `forge/gh_stub_io.py`, `forge/gh_stub_store.py` | Argument parser, output, and the state file of the stand-in forge |
 | `forge/gh_stub_pr.py`, `forge/gh_stub_api.py`, `forge/gh_stub_graphql.py`, `forge/gh_stub_data.py` | The `gh pr` commands, the REST routes, the GraphQL queries, and the response shapes |
+| `forge/archive.py` | Tar extraction with a path check on every member |
 | `forge/proc.py` | The one place that starts a process. It runs each command under coreutils `timeout` through the repository's shared runner `tests/bash_runner.py` |
 | `wv_types.py` | Type names for decoded JSON |
 | `wv_arms.py` | Builds the arm assets and the launch command for each arm |

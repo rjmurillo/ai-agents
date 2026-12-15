@@ -41,6 +41,7 @@ from typing import NamedTuple
 
 from tests import bash_runner
 
+from .forge import archive as archive_tool
 from .forge import proc
 from .wv_types import Doc, HarnessError, Json
 
@@ -378,14 +379,13 @@ def remote_head(sandbox: Sandbox, ref: str) -> str:
 def unpack_archive(archive: Path, dest: Path) -> None:
     """Extract a tar archive into `dest`.
 
-    The `data` filter of `tarfile` refuses a member that would land outside `dest`.
+    `forge.archive.extract` refuses a member that would land outside `dest`.
 
     Raises:
         HarnessError: When the archive is bad or holds a path outside `dest`.
     """
     try:
-        with tarfile.open(archive) as tar:
-            tar.extractall(dest, filter="data")
+        archive_tool.extract(archive, dest)
     except (tarfile.TarError, OSError) as exc:
         msg = f"{archive.name} holds a path outside the export: {exc}"
         raise HarnessError(msg) from exc

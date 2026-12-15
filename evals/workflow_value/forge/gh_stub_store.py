@@ -20,6 +20,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from . import archive as archive_tool
 from . import proc
 from .gh_stub_args import Args, Doc, Json
 
@@ -173,14 +174,13 @@ def export_commit(root: Path, sha: str, dest: Path) -> bool:
 
 
 def _extract(archive: Path, dest: Path) -> bool:
-    """Extract `archive` into `dest` with the `data` filter.
+    """Extract `archive` into `dest` with the checks of `archive.extract`.
 
     Returns:
         False when the archive is not safe to extract.
     """
     try:
-        with tarfile.open(archive) as tar:
-            tar.extractall(dest, filter="data")
+        archive_tool.extract(archive, dest)
     except (tarfile.TarError, OSError):
         return False
     return True
