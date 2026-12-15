@@ -227,5 +227,11 @@ def test_link_or_skip_raises_a_setup_fault_where_the_platform_makes_links(tmp_pa
     taken.write_text("x\n", encoding="utf-8")
     if os.name == "nt":
         pytest.skip("on Windows the helper skips a refused link")
-    with pytest.raises(FileExistsError):
+    outcome = "linked"
+    try:
         link_or_skip(taken, tmp_path / "target")
+    except FileExistsError:
+        outcome = "raised"
+    except pytest.skip.Exception:
+        outcome = "skipped"
+    verify_equal(outcome, "raised")
