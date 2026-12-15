@@ -132,14 +132,17 @@ def load(name: str) -> Doc:
 
 
 def save(fixture: Doc, folder: Path) -> None:
-    """Write a fixture as `fixture.json` and its part files. The file trees go to the parts."""
+    """Write a fixture as `fixture.json` and its part files. The file trees go to the parts.
+
+    The parts go first. A tree that no part can hold is refused before any file changes.
+    """
     folder.mkdir(parents=True, exist_ok=True)
     trees = {k: v for k, v in fixture.items() if k in TREE_FIELDS}
     rest = {k: v for k, v in fixture.items() if k not in TREE_FIELDS}
+    write_parts(trees, folder)
     (folder / FIXTURE_SHARD).write_text(
         json.dumps(rest, indent=1) + "\n", encoding="utf-8", newline="\n"
     )
-    write_parts(trees, folder)
 
 
 def names() -> list[str]:

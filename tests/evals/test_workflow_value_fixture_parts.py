@@ -145,6 +145,16 @@ def test_write_parts_removes_a_part_that_an_earlier_write_left(tmp_path: Path) -
     verify_equal(parts.load_parts(folder), {"base_files": {"new.py": ["y"]}, "pr_files": {}})
 
 
+def test_save_of_a_tree_that_no_part_holds_changes_no_file(tmp_path: Path) -> None:
+    folder = tmp_path / "f"
+    fx.save({"name": "old", "base_files": {"a.py": ["x"]}, "pr_files": {}}, folder)
+    before = {path.name: path.read_bytes() for path in folder.iterdir()}
+    huge = {"name": "new", "base_files": {"huge.py": _body(300)}, "pr_files": {}}
+    with pytest.raises(HarnessError, match=r"huge\.py needs \d+ lines"):
+        fx.save(huge, folder)
+    verify_equal({path.name: path.read_bytes() for path in folder.iterdir()}, before)
+
+
 def test_part_problems_names_a_part_over_the_max(tmp_path: Path) -> None:
     folder = tmp_path / "f"
     _write(folder, "files-1.json", {"base_files": {"a.py": ["x"]}})
