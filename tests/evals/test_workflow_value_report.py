@@ -217,7 +217,9 @@ def test_aa_table_outside_band_does_not_hold():
 def test_aa_table_zero_accepted_reads_no_reading():
     rows = [row(accepted=False), row(arm="aa", accepted=False)]
     text, control = wr.aa_table(score.track_costs(rows), "claude", AA_PAIR, BAND, ["t1"])
-    verify_equal(body(text)[0][3:], ["no quotient", "no reading"])
+    verify_equal(
+        body(text)[0][3:], ["no quotient", "no reading: accepted 0 against base 0, floor 1"]
+    )
     verify_equal(control["no_reading"], ["t1"])
 
 

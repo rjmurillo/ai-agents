@@ -13,18 +13,26 @@ Usage:
 
     uv run --frozen python evals/workflow_value/wv_report.py --rows <runs.jsonl> \
         --protocol evals/workflow_value/protocol.json --notes <dir> \
-        --out <report.md> --csv <per-task-results.csv>
+        --out <report.md> --csv <per-task-results.csv> \
+        --freeze-commit <sha> --date <YYYY-MM-DD>
+
+With a frozen protocol, `--freeze-commit` and `--date` are required, and a run that
+is not complete gets no verdict table, no cost table, and no gate line. With a draft
+protocol the report renders everything and says it is a pilot, not a scored run.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
+import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from . import wv_report_gate, wv_score, wv_splits
+from . import wv_report_gate, wv_report_notes, wv_score, wv_splits
+from .wv_report_notes import Stamp
 from .wv_report_tables import (
     NOT_MEASURED,
     csv_text,
@@ -167,7 +175,8 @@ def _aa_reading(track: str, control: Doc) -> list[str]:
     """Give the ratio and the state of one registered track in the A/A table.
 
     Returns:
-        Two cells: the ratio, and `inside`, `outside`, `no reading`, or `not run`.
+        Two cells: the ratio, and `inside`, `outside`, `not run`, or the reading note
+        of a `no reading` track, which names the reason and the floor.
     """
     readings = control["readings"]
     if track not in readings:
@@ -177,7 +186,7 @@ def _aa_reading(track: str, control: Doc) -> list[str]:
     if track in control["outside"]:
         state = "outside"
     elif track in control["no_reading"]:
-        state = "no reading"
+        state = readings[track].note or "no reading"
     return [f"{ratio:.3f}" if ratio is not None else "no quotient", state]
 
 
@@ -217,18 +226,16 @@ def _relabel(text: str, label: str) -> str:
     return text.replace("| Track |", f"| {label} |", 1)
 
 
-def split_sections(
-    rows: list[Doc], cfg: Doc, splits: Doc, tracks: list[str], *, complete: bool
-) -> list[str]:
+def split_sections(rows: list[Doc], cfg: Doc, splits: Doc, tasks: Doc) -> list[str]:
     """Build the two registered splits: verdict per task tag, and corrections by type.
 
-    `tracks` are the registered tracks of `tasks.json`. `complete` says if every
-    expected slot has a scored run.
+    `tasks` is `tasks.json`. The gate line comes whole from
+    `wv_report_gate.release_gate_line`; this function passes it no input but the four above.
 
     Returns:
         The Markdown lines of both sections.
     """
-    band = wv_report_gate.band_of(cfg)
+    band = wv_score.band_of(cfg)
     harnesses = wv_report_gate.harness_arms(cfg)
     costs = wv_splits.tag_costs(rows, splits)
     label = "Task tag"
@@ -237,19 +244,10 @@ def split_sections(
         if any(arm in arms for arms in harnesses.values()):
             text = _relabel(verdict_table(costs, harnesses, arm, "base", band), label)
             parts += [f"### {arm} against base, by task tag", "", text, ""]
-    readings = {h: wv_score.read_tracks(costs, h, "toolkit", "base", band) for h in harnesses}
-    controls = wv_report_gate.aa_controls(wv_score.track_costs(rows), harnesses, tracks, band)
-    gate = wv_splits.release_gate(
-        readings,
-        "toolkit",
-        control_holds=all(control["holds"] for control in controls.values()),
-        complete=complete,
-        extra=wv_report_gate.gate_extra(rows, harnesses, splits, band),
-    )
-    parts += [gate, ""]
+    parts += [wv_report_gate.release_gate_line(rows, cfg, tasks, splits), ""]
     for harness, arms in sorted(harnesses.items()):
         aa_text, control = aa_table(costs, harness, ("aa", "base"), band, list(wv_splits.TAGS))
-        state = wv_report_gate.aa_heading(control)
+        state = wv_report_notes.aa_heading(control)
         parts += [
             f"### {harness}: cost per accepted outcome, by task tag",
             "",
@@ -276,7 +274,7 @@ def _dollar_block(
     Returns:
         The lines, empty when no cell differs.
     """
-    lines = wv_report_gate.dollar_lines(costs, harness, band)
+    lines = wv_report_notes.dollar_lines(costs, harness, band)
     return [*lines, ""] if lines else []
 
 
@@ -303,11 +301,41 @@ def _harness_parts(ctx: Context, harness: str, arms: list[str]) -> list[str]:
         "### Cost per accepted outcome, by track", "",
         track_table(ctx.costs, harness, arms, "base", ctx.band), "",
         *_dollar_block(ctx.costs, harness, ctx.band),
-        f"### A/A control: {wv_report_gate.aa_heading(control)}", "",
+        f"### A/A control: {wv_report_notes.aa_heading(control)}", "",
         aa_text, "",
         "### Per-task table", "",
         task_table(ctx.rows, harness, arms), "",
     ]  # fmt: skip
+
+
+def _validity_parts(rows: list[Doc], cfg: Doc, stamp: Stamp) -> list[str]:
+    """Build the validity section: the table, then the run-health counts.
+
+    Returns:
+        The Markdown lines.
+    """
+    where = wv_report_notes.anchor(cfg, stamp)
+    health = wv_report_gate.run_health(rows, cfg)
+    return [
+        "## Validity", "",
+        f"Counts of attempts and scored runs per harness and arm. {where}", "",
+        validity_table(rows), "",
+        *wv_report_notes.health_lines(health, cfg, stamp), "",
+    ]  # fmt: skip
+
+
+def _withheld(rows: list[Doc], cfg: Doc, tasks: Doc, stamp: Stamp) -> str:
+    """Build the report of a frozen protocol and an incomplete run: no verdict, no cost.
+
+    Returns:
+        The Markdown report: header, validity, coverage, and one line that says why.
+    """
+    state = wv_report_gate.run_state(rows, cfg, tasks)
+    parts = [f"# {cfg['title']}", "", *wv_report_notes.header_lines(cfg, stamp), ""]
+    parts += _validity_parts(rows, cfg, stamp)
+    parts += ["## Coverage", "", *wv_report_notes.coverage_lines(state, cfg, stamp), ""]
+    parts += [wv_report_notes.NOT_COMPLETE, ""]
+    return "\n".join(parts).rstrip() + "\n"
 
 
 def render(
@@ -316,34 +344,68 @@ def render(
     """Return the full report text. With `splits`, it holds the two registered splits too.
 
     `tasks` is `tasks.json`. It names the registered tracks and the scored fixtures,
-    so the report can state coverage and run the A/A control on every track.
+    so the report can state coverage and run the A/A control on every track. `cfg` may
+    carry a stamp (`wv_report_notes.with_stamp`): the freeze commit and the date that
+    every count line carries. With a frozen protocol and a run that is not complete,
+    the report holds no verdict and no cost.
 
     Returns:
         The Markdown report, ending in one newline.
     """
-    band = wv_report_gate.band_of(cfg)
+    stamp = wv_report_notes.stamp_of(cfg)
+    if wv_report_gate.withhold_verdict(rows, cfg, tasks):
+        return _withheld(rows, cfg, tasks, stamp)
+    band = wv_score.band_of(cfg)
     harnesses = wv_report_gate.harness_arms(cfg)
     ctx = Context(rows, cfg, wv_score.track_costs(rows), sorted(tasks["tracks"]), band)
-    cover, complete = wv_report_gate.coverage(rows, cfg, tasks)
-    parts = [f"# {cfg['title']}", "", *cover, "", notes.get("summary", "").strip(), ""]
+    state = wv_report_gate.run_state(rows, cfg, tasks)
+    parts = [f"# {cfg['title']}", "", *wv_report_notes.header_lines(cfg, stamp), ""]
+    parts += ["## Coverage", "", *wv_report_notes.coverage_lines(state, cfg, stamp), ""]
+    parts += [notes.get("summary", "").strip(), ""]
     parts += ["## Verdict per workflow track", ""]
     for arm in ("toolkit", "lean"):
         if any(arm in arms for arms in harnesses.values()):
             table_text = verdict_table(ctx.costs, harnesses, arm, "base", band)
             parts += [f"### {arm} against base", "", table_text, ""]
     if splits is not None:
-        parts += split_sections(rows, cfg, splits, ctx.tracks, complete=complete)
+        parts += split_sections(rows, cfg, splits, tasks)
     parts += [notes.get("method", "").strip(), ""]
     for harness, arms in sorted(harnesses.items()):
         parts += _harness_parts(ctx, harness, arms)
     parts += ["## PR babysitting track: routing", "", routing_table(rows, "babysit-pr"), ""]
-    parts += ["## Validity", "", validity_table(rows), ""]
-    parts += ["## Discarded attempts", "", *wv_report_gate.discard_lines(rows, cfg), ""]
+    parts += _validity_parts(rows, cfg, stamp)
+    parts += ["## Discarded attempts", "", *wv_report_notes.discard_lines(rows, cfg, stamp), ""]
     breakdown = parts_table(rows)
     if breakdown:
         parts += ["## Token breakdown", "", PARTS_NOTE, "", breakdown, ""]
     parts += [notes.get("limits", "").strip(), ""]
     return "\n".join(parts).rstrip() + "\n"
+
+
+def make_stamp(cfg: Doc, freeze_commit: str | None, date: str | None) -> Stamp:
+    """Check the two stamp arguments and build the stamp.
+
+    A frozen protocol needs both. A draft protocol takes today's UTC date when
+    `date` is missing.
+
+    Returns:
+        The stamp.
+
+    Raises:
+        ValueError: When a frozen protocol lacks an argument, or an argument is malformed.
+    """
+    if wv_report_gate.is_frozen(cfg) and not (freeze_commit and date):
+        msg = "a frozen protocol needs --freeze-commit and --date"
+        raise ValueError(msg)
+    if freeze_commit and not re.fullmatch(r"[0-9a-f]{7,40}", freeze_commit):
+        msg = f"--freeze-commit must be 7 to 40 lowercase hex digits, got {freeze_commit!r}"
+        raise ValueError(msg)
+    if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        msg = f"--date must be YYYY-MM-DD, got {date!r}"
+        raise ValueError(msg)
+    if date:
+        dt.date.fromisoformat(date)
+    return Stamp(freeze_commit, date or wv_report_notes.today_stamp().date)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -356,9 +418,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--notes", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--csv", type=Path)
+    parser.add_argument("--freeze-commit", help="commit that froze the protocol (frozen runs)")
+    parser.add_argument("--date", help="report date, YYYY-MM-DD (frozen runs)")
     args = parser.parse_args(argv)
     rows = load_rows(args.rows)
     cfg = json.loads(args.protocol.read_text(encoding="utf-8"))
+    try:
+        stamp = make_stamp(cfg, args.freeze_commit, args.date)
+    except ValueError as err:
+        print(err, file=sys.stderr)
+        return 2
     notes = {}
     if args.notes:
         notes = {p.stem: p.read_text(encoding="utf-8") for p in sorted(args.notes.glob("*.md"))}
@@ -370,7 +439,9 @@ def main(argv: list[str] | None = None) -> int:
         if problems:
             print("\n".join(["splits.json does not fit:", *problems]), file=sys.stderr)
             return 2
-    args.out.write_text(render(rows, cfg, tasks, notes, splits), encoding="utf-8")
+    args.out.write_text(
+        render(rows, wv_report_notes.with_stamp(cfg, stamp), tasks, notes, splits), encoding="utf-8"
+    )
     if args.csv:
         args.csv.write_text(csv_text(rows), encoding="utf-8")
     print(f"wrote {args.out} from {len(rows)} rows")

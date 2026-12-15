@@ -20,6 +20,7 @@ from evals.workflow_value import (
     wv_probes,
     wv_report,
     wv_report_gate,
+    wv_report_notes,
     wv_report_tables,
     wv_run,
     wv_score,
@@ -39,10 +40,11 @@ EVAL_DIR = Path(__file__).resolve().parents[2] / "evals" / "workflow_value"
 CFG: Doc = json.loads((EVAL_DIR / "protocol.json").read_text(encoding="utf-8"))
 TASKS: Doc = json.loads((EVAL_DIR / "tasks.json").read_text(encoding="utf-8"))
 SPLITS: Doc = json.loads((EVAL_DIR / "splits.json").read_text(encoding="utf-8"))
-BAND = wv_report_gate.band_of(CFG)
+BAND = wv_score.band_of(CFG)
 TOKENS = {"base": 1000, "aa": 1000, "toolkit": 500, "lean": 900}
 EXPECTED = len(wv_score.expected_slots(CFG, TASKS))
-COMMIT = CFG["arm_commit"][:12]
+STAMP = wv_report_notes.Stamp(None, "2026-12-15")
+ANCHOR = f"(at {CFG['arm_commit'][:10]}, 2026-12-15)"
 JUDGE_FAULTS = 9
 
 
@@ -82,7 +84,7 @@ def _complete() -> list[Doc]:
 
 
 def _render(rows: list[Doc], cfg: Doc | None = None) -> str:
-    return wv_report.render(rows, cfg or CFG, TASKS, {}, SPLITS)
+    return wv_report.render(rows, wv_report_notes.with_stamp(cfg or CFG, STAMP), TASKS, {}, SPLITS)
 
 
 def _section(text: str, heading: str) -> str:
@@ -97,9 +99,15 @@ def test_band_has_the_floor_of_the_protocol_and_is_built_in_one_place() -> None:
     verify_equal(BAND, wv_score.Band(CFG["band"]["lo"], CFG["band"]["hi"], 5))
     sources = [
         (EVAL_DIR / name).read_text(encoding="utf-8")
-        for name in ("wv_report.py", "wv_report_tables.py", "wv_report_gate.py")
+        for name in (
+            "wv_report.py",
+            "wv_report_tables.py",
+            "wv_report_gate.py",
+            "wv_report_notes.py",
+        )
     ]
-    verify_equal(sum(text.count("Band(") for text in sources), 1)
+    verify_equal(sum(text.count("Band(") for text in sources), 0)
+    verify(not hasattr(wv_report_gate, "band_of"), "the report builds no band of its own")
 
 
 def test_complete_run_states_coverage_and_the_gate_reads() -> None:
@@ -125,7 +133,7 @@ def test_incomplete_run_lists_the_missing_slot_and_the_gate_has_no_reading() -> 
 def test_missing_slots_are_capped_at_twenty() -> None:
     rows = _complete()[40:]
     text = _render(rows)
-    verify(f"Missing slots, 20 of 40 shown. Arm commit {COMMIT}." in text, text[:900])
+    verify(f"Missing slots, 20 of 40 shown. {ANCHOR}" in text, text[:900])
     verify_equal(sum(1 for line in text.splitlines() if line.startswith("- claude / aa /")), 20)
 
 
@@ -135,7 +143,7 @@ def test_counts_in_prose_carry_the_arm_commit_or_a_date() -> None:
     rows.append({**rows[0], "attempt": 2, "void": None})
     text = _render(rows)
     for start in ("Coverage:", "Discarded attempts:", "Attempts by void cause:"):
-        verify(COMMIT in _line(text, start), _line(text, start))
+        verify(ANCHOR in _line(text, start), _line(text, start))
     bare = {key: value for key, value in CFG.items() if key != "arm_commit"}
     dated = _render(rows, bare)
     verify(re.search(r"\d{4}-\d{2}-\d{2}", _line(dated, "Coverage:")) is not None)
@@ -189,7 +197,7 @@ def test_aa_control_names_the_tracks_with_no_reading() -> None:
     ]
     claude = _section(_render(rows), "## claude: model").split("## codex:")[0]
     verify("### A/A control: holds; no reading on plan-feature" in claude)
-    verify("| no quotient | no reading |" in claude)
+    verify("| no quotient | no reading: accepted 0 against base 0, floor 5 |" in claude)
 
 
 def test_gate_line_lists_each_judgment_track_and_the_second_raters_reading() -> None:
@@ -281,7 +289,7 @@ def test_dollar_reading_that_differs_from_tokens_is_named() -> None:
         ("claude", "base", "t2"): cell(5, 1000, 10.0),
         ("claude", "toolkit", "t2"): cell(5, 400, 4.0),
     }
-    lines = wv_report_gate.dollar_lines(costs, "claude", BAND)
+    lines = wv_report_notes.dollar_lines(costs, "claude", BAND)
     line = (
         "Dollar reading differs from the token reading on claude / toolkit / t1: "
         "tokens ties (ratio 1.000), dollars wins (ratio 0.400)."
@@ -290,7 +298,7 @@ def test_dollar_reading_that_differs_from_tokens_is_named() -> None:
         lines,
         [line],
     )
-    verify_equal(wv_report_gate.dollar_lines(costs, "codex", BAND), [])
+    verify_equal(wv_report_notes.dollar_lines(costs, "codex", BAND), [])
 
 
 def test_report_prints_the_dollar_line_under_the_track_table() -> None:

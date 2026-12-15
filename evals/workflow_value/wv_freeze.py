@@ -51,6 +51,7 @@ FROZEN_GLOBS = (
 UNFROZEN = (
     f"{PACKAGE}/wv_report.py",
     f"{PACKAGE}/wv_report_tables.py",
+    f"{PACKAGE}/wv_report_notes.py",
     f"{PACKAGE}/wv_probes.py",
 )
 # The shared command runner of the repository. Other work changes it, so it is
