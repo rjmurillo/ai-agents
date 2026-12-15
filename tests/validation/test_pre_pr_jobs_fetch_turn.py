@@ -9,12 +9,14 @@ Coverage:
 
 - positive: after ``fetches_in_turn`` the fetch runs while the lock is held; a
   worker sets the runner when it adopts the caller's state; the caller holds
-  the runner while the pool is open.
+  the runner while the pool is open, and its first fetch, which the pool
+  starts when it computes the worker state, holds the lock.
 - negative: with no runner set, the fetch takes no lock and makes no lock
   file; a run in one process sets no runner.
 - edge: a failed fetch still reports its error and frees the lock; a ref that
   is not fetched takes no lock; the caller's runner is put back when the pool
-  closes, also when the block raises.
+  closes, also when the block raises, and before the gates run when no pool
+  opens for a run that asked for workers.
 
 The ``git`` call is replaced, so no test starts ``git``.
 ``test_base_fetch_lock_race.py`` does: real processes that fetch at one time.
@@ -26,7 +28,7 @@ import argparse
 import contextlib
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -38,6 +40,7 @@ _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import base_fetch_lock
+import checks_ci_parity
 import checks_common
 import pre_pr_jobs
 import pre_pr_sequence
@@ -191,3 +194,54 @@ class TestWhichProcessesFetchInTurn:
             raise RuntimeError("stop")
 
         assert checks_common.fetch_runner is None
+
+    @pytest.mark.usefixtures("pool")
+    def test_the_first_fetch_of_the_caller_holds_the_lock(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        path = base_fetch_lock.lock_path(tmp_path)
+        held_during_fetch: list[bool] = []
+
+        def fake_git(_command: list[str], **_kwargs: object) -> tuple[int, str, str]:
+            held_during_fetch.append(_is_held(path))
+            return 0, "", ""
+
+        def refresh(root: Path, _who: str) -> None:
+            checks_common._refresh_remote_base("origin/main", root)
+
+        @contextlib.contextmanager
+        def opens_as_the_pool_does(
+            _registry: object, _root: Path, _args: object, _jobs: int, state: Callable[[], object]
+        ) -> Iterator[_Pool]:
+            # ``pre_pr_pool.open_gate_pool`` computes the worker state before a worker starts.
+            state()
+            yield _Pool()
+
+        monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", opens_as_the_pool_does)
+        monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", lambda _root: "origin/main")
+        monkeypatch.setattr(checks_ci_parity, "_require_base_ref", refresh)
+        monkeypatch.setattr(checks_common, "_run_subprocess", fake_git)
+
+        with pre_pr_jobs.started_gates(tmp_path, argparse.Namespace(quick=False, jobs=8)):
+            pass
+
+        assert held_during_fetch == [True]
+        assert not _is_held(path)
+
+    @pytest.mark.usefixtures("pool")
+    def test_the_runner_is_put_back_before_the_gates_run_when_no_pool_opens(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        @contextlib.contextmanager
+        def no_pool(*_arguments: object) -> Iterator[None]:
+            yield None
+
+        monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", no_pool)
+
+        with pre_pr_jobs.started_gates(
+            REPO_ROOT, argparse.Namespace(quick=False, jobs=8)
+        ) as started:
+            inside = checks_common.fetch_runner
+
+        assert started == {}
+        assert inside is None

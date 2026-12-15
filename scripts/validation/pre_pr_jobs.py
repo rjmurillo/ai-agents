@@ -34,8 +34,9 @@ decisions that keep that true live here:
 One write stays shared: several gates run ``git fetch`` on the base ref
 (``checks_common._refresh_remote_base``). ``fetches_in_turn`` gives the caller
 and each worker a fetch runner that holds the lock of ``base_fetch_lock``, so
-two processes of a run never update the same ref together. A run in one
-process sets no runner and takes no lock.
+two processes of a run never update the same ref together. The caller sets its
+runner before the pool opens, so its first fetch holds the lock too. A run in
+one process sets no runner and takes no lock.
 
 One order stays: the first fetch ends before a gate reads the base ref. One
 at a time, the first gate that fetches ends before the next gate starts.
@@ -199,11 +200,17 @@ def started_gates(
     worker_state = partial(base_ref_worker_state, repo_root)
     runner_before = checks_common.fetch_runner
     try:
+        if jobs > 1:
+            # Before the pool opens: the pool calls ``worker_state``, which runs
+            # the first fetch of this process, and the loop runs some gates in
+            # this process while workers fetch.
+            fetches_in_turn(repo_root)
         with open_gate_pool(registry, repo_root, args, jobs, worker_state) as pool:
             started: _Started = {}
-            if pool is not None:
-                # The loop runs some gates in this process while workers fetch.
-                fetches_in_turn(repo_root)
+            if pool is None:
+                # No workers after all: one process has no fetch to wait for.
+                checks_common.fetch_runner = runner_before
+            else:
                 for index, gate in will_run.items():
                     if rows[gate.name] == 1:
                         inline = partial(gate.run, repo_root, args)
