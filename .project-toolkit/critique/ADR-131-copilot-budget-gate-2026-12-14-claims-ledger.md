@@ -37,7 +37,7 @@ Rows read the working tree of branch `feat/copilot-budget-ceiling` on 2026-12-14
 | 31 | The 93-char entry cost is for an entry whose location is `project` | quote | same note, line 59 | VERIFIED: "A full entry costs 93 characters plus the name plus the description, when its location is `project`." |
 | 32 | 58 of 82 skills in `.claude/skills` keep a full entry in the model | count | budget script run (row 1 command) | VERIFIED: "fit [INFERRED] copilot-cli 15000: 58 of 82 skills keep a full entry" |
 | 33 | A gated root fails when a skill has no parseable description | behavior | `HostGate.passed` reads `unmeasured`; `test_skill_without_a_parseable_description_fails_a_gated_root` | VERIFIED: test passes, exit 1 |
-| 34 | The CI path filter matches every budget module and test; a test checks it | behavior | `.github/workflows/skill-passive-compliance.yml` validator filter; `test_ci_path_filter_covers_every_budget_module_and_test` | VERIFIED: test passes over 11 files |
+| 34 | The CI path filter matches every budget module and test; a test checks it | behavior | `.github/workflows/skill-passive-compliance.yml` validator filter; `test_ci_path_filter_covers_every_budget_module_and_test` | VERIFIED: test passes over 12 files (6 scripts, 6 tests) at `c3ef008427` (2026-12-14) |
 | 35 | An entry with a description near the 200-char cap costs about 300 ListingChars | count | 93 + 14 + 193 for `merge-resolver` (row 15) | VERIFIED |
 | 36 | The loader refuses a `max_listing_chars` above 15,000 for the gated root | behavior | row 9 | VERIFIED |
 
