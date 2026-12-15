@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import sys
+from itertools import accumulate
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from host_tier_matrix_inputs import WORKFLOW, YamlValue
 from host_tier_matrix_result import (
     RESULT_JOB,
+    bare_condition,
     continues_on_error,
     leg_result_violations,
     live_run,
@@ -51,7 +53,7 @@ _STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
 _GITHUB_MISUSE = re.compile(r"(?i)(?<![\w.-])github\b(?!\s*\.\s*(?!token\b)[a-z_])")
 # The only permissions a smoke leg may declare for itself.
 LEG_PERMISSIONS: dict[str, YamlValue] = {"contents": "read"}
-_TRUSTED_IF = re.compile(r"needs\.authorize\.outputs\.trusted\s*==\s*'true'")
+_TRUSTED_TERM = "needs.authorize.outputs.trusted == 'true'"
 
 
 def leg_ids(jobs: dict[str, YamlValue]) -> list[str]:
@@ -189,6 +191,37 @@ def workflow_env_violations(workflow: dict[str, YamlValue]) -> list[str]:
     return []
 
 
+def _balanced(term: str) -> bool:
+    """Report whether the parentheses of ``term`` never close more than they open.
+
+    Returns:
+        True when the count never goes negative and ends at zero.
+    """
+    depths = list(accumulate((char == "(") - (char == ")") for char in term))
+    return min(depths, default=0) >= 0 and depths[-1:] in ([], [0])
+
+
+def _trust_condition_violations(leg: str, condition: str) -> list[str]:
+    """Check that ``condition`` is a top-level AND chain with the trusted term in it.
+
+    With no ``||`` and balanced terms, the leg runs only when the term is true.
+
+    Returns:
+        One message when the chain can be bypassed or lacks the term; empty otherwise.
+    """
+    terms = [term.strip() for term in condition.split("&&")]
+    if "||" in condition or not all(_balanced(term) for term in terms):
+        return [
+            (
+                f"{WORKFLOW}: leg {leg!r} if: must be an && chain with no ||, "
+                "so the authorize trusted check cannot be bypassed"
+            )
+        ]
+    if _TRUSTED_TERM not in terms:
+        return [f"{WORKFLOW}: leg {leg!r} if: lacks the authorize trusted check"]
+    return []
+
+
 def _leg_trust_violations(leg: str, job: YamlValue) -> list[str]:
     """List why a leg can run without the ``authorize`` job's trusted output.
 
@@ -198,9 +231,8 @@ def _leg_trust_violations(leg: str, job: YamlValue) -> list[str]:
     violations: list[str] = []
     if "authorize" not in needs_list(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} does not list 'authorize' in needs")
-    if not _TRUSTED_IF.search(str(job.get("if") if isinstance(job, dict) else "")):
-        violations.append(f"{WORKFLOW}: leg {leg!r} if: lacks the authorize trusted check")
-    return violations
+    condition = bare_condition(job.get("if") if isinstance(job, dict) else None)
+    return violations + _trust_condition_violations(leg, condition)
 
 
 def workflow_violations(jobs: dict[str, YamlValue], checks: dict[str, str]) -> list[str]:

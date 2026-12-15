@@ -28,6 +28,19 @@ _PRESET_STEP = re.compile(
 _RUNS_AFTER_FAILURE = re.compile(r"always\(\)|!\s*cancelled\(\)")
 
 
+def bare_condition(value: YamlValue) -> str:
+    """Reduce an ``if:`` value to its expression text.
+
+    Removes one whole-value ``${{ }}`` wrapper and collapses whitespace runs to one space.
+
+    Returns:
+        The expression text; empty when ``value`` is ``None``.
+    """
+    text = str(value or "").strip()
+    wrapped = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.DOTALL)
+    return " ".join((wrapped.group(1) if wrapped else text).split())
+
+
 def steps(job: YamlValue) -> list[dict[str, YamlValue]]:
     match job:
         case {"steps": list() as found}:
