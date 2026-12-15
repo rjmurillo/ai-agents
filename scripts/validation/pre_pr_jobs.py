@@ -7,33 +7,44 @@ the loop a runner wrapped by :func:`reading_started`. The loop in
 table order, which gate is skipped and which is run and recorded. A gate it runs
 returns the result its worker already has.
 
-Three decisions live here:
+Gates may overlap only when none of them changes what another reads. The
+decisions that keep that true live here:
 
 - how many workers the run may use. ``--jobs`` above 1 needs
   ``SKIP_AUTOFIX=1``: without it Markdown Linting rewrites files
   (``markdownlint-cli2 --fix``, ``checks_tooling.validate_markdown_lint``)
-  while other gates read them, so the run stays serial and says so.
+  while other gates read them. A gate in ``_REWRITES_THE_TREE`` that will run
+  has the same effect. In both cases the run stays serial and says so. The
+  count is also held to the CPUs this process may use.
 - which gates start. Only a gate the loop will run: not one the pre-push hook
   defers (``already_run_by``, ``ci_owned_by``) and not one ``--quick`` skips.
   A started gate the loop never reads would run for nothing, and a gate that
   was not started runs in the loop, so a wrong answer here costs time and
-  never a verdict.
+  never a verdict. ``test_pre_pr_jobs.py`` checks this rule against the loop.
 - what a worker adopts from the caller. A worker starts with an empty base-ref
   cache, so each one would repeat the ``gh pr view`` query and print the
   ``[base-ref] selected`` note again. The caller resolves the base ref once
   and every worker adopts the answer: one query and one note per run, as in
   the serial run (``checks_common._reset_gh_base_cache`` scopes both to a run).
+
+One write stays shared: several gates run ``git fetch`` on the base ref
+(``checks_common._refresh_remote_base``). ``base_fetch_lock`` lets one fetch
+run at a time, so two workers never update the same ref together.
 """
 
 from __future__ import annotations
 
 import contextlib
+import importlib
 import os
 import sys
+from collections import Counter
 from collections.abc import Callable, Iterator
 from functools import partial
 from typing import TYPE_CHECKING
 
+# Bare names, as ``pre_pr.py`` imports them: one module object each, so the
+# caches below are the ones the gates read. ``pre_pr_pool`` has no such state.
 import checks_common
 import pre_pr_console
 import pre_pr_sequence
@@ -42,66 +53,110 @@ from scripts.validation.pre_pr_pool import open_gate_pool
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Sequence
     from pathlib import Path
 
-    from scripts.validation.evidence import GateResult
+    from pre_pr_sequence import _Gate
 
-_Started = dict[str, Callable[[], "GateResult"]]
+    from scripts.validation.evidence import GateResult
+    from scripts.validation.pre_pr_pool import Registry, WorkerState
 
 _BaseRefCache = dict[tuple[str, str, str], str | None]
+_Started = dict[str, Callable[[], "GateResult"]]
+
+#: Where a worker finds the gate table.
+SEQUENCE_REGISTRY: Registry = ("pre_pr_sequence", "_SEQUENCE")
+
+#: Gates that rewrite tracked files while they run, so no other gate may read
+#: the tree at the same time. ``build_all.py --check`` regenerates the generated
+#: trees and restores them when it ends (``check_generated_staleness.py``).
+#: The pre-push hook defers that gate to CI, so the hook still uses workers.
+_REWRITES_THE_TREE = frozenset({"Generated Artifact Staleness"})
+
+
+def _note(message: str) -> None:
+    print(f"NOTE: {message}", file=sys.stderr)
 
 
 def requested_jobs(args: argparse.Namespace) -> int:
     """Worker processes to run gates in; 1 keeps every gate in this process."""
     jobs = int(getattr(args, "jobs", 1) or 1)
     if jobs > 1 and os.environ.get("SKIP_AUTOFIX") != "1":
-        print(
-            "NOTE: --jobs needs SKIP_AUTOFIX=1 (autofix rewrites files that other "
-            "gates read); running the gates one at a time.",
-            file=sys.stderr,
+        _note(
+            "--jobs needs SKIP_AUTOFIX=1 (autofix rewrites files that other "
+            "gates read); running the gates one at a time."
         )
         return 1
-    return jobs
+    return min(jobs, os.process_cpu_count() or 1)
 
 
-def adopt_base_ref_state(cache: _BaseRefCache, printed: frozenset[str]) -> None:
-    """Worker side: take the caller's base-ref answer and its printed notes."""
+def adopt_base_ref_state(
+    cache: _BaseRefCache, failures: frozenset[tuple[str, str, str]], printed: frozenset[str]
+) -> None:
+    """Worker side: take the caller's base-ref answer and what it already printed."""
     checks_common._gh_pr_base_cache.update(cache)
+    checks_common._gh_pr_base_logged_failures.update(failures)
     pre_pr_console._noted.update(printed)
 
 
-def base_ref_worker_state(repo_root: Path) -> tuple[Callable[..., None], tuple[object, ...]]:
+def base_ref_worker_state(repo_root: Path) -> WorkerState:
     """Caller side: resolve the base ref now; return what each worker adopts.
 
     The return value is the ``worker_state`` shape ``open_gate_pool`` takes: an
-    importable function and its arguments. Both arguments are copies, so a
+    importable function and its arguments. The arguments are copies, so a
     worker never shares a mutable object with the caller.
     """
     checks_common._resolve_branch_base_ref(repo_root)
-    state = (dict(checks_common._gh_pr_base_cache), frozenset(pre_pr_console._noted))
+    state = (
+        dict(checks_common._gh_pr_base_cache),
+        frozenset(checks_common._gh_pr_base_logged_failures),
+        frozenset(pre_pr_console._noted),
+    )
     return adopt_base_ref_state, state
 
 
+def _to_start(table: Sequence[_Gate], args: argparse.Namespace) -> dict[int, _Gate]:
+    """The gates the loop will run, by index; see the module docstring."""
+    fast_stage_ran = os.environ.get(pre_pr_sequence.FAST_STAGE_RAN_ENV) == "1"
+    # The loop reads a result by gate name, so a name that two rows share
+    # never starts: both rows run in the loop.
+    rows = Counter(gate.name for gate in table)
+    chosen: dict[int, _Gate] = {}
+    for index, gate in enumerate(table):
+        deferred = fast_stage_ran and (gate.already_run_by or gate.ci_owned_by)
+        quick = gate.skip_when_quick and args.quick
+        if not deferred and not quick and rows[gate.name] == 1:
+            chosen[index] = gate
+    return chosen
+
+
 @contextlib.contextmanager
-def started_gates(repo_root: Path, args: argparse.Namespace) -> Iterator[_Started]:
+def started_gates(
+    repo_root: Path, args: argparse.Namespace, registry: Registry = SEQUENCE_REGISTRY
+) -> Iterator[_Started]:
     """Start each gate the sequence will run; yield the started gates by name.
 
-    Yields an empty mapping when the run is serial (``requested_jobs`` is 1, or
-    the platform has no ``forkserver``), so every gate runs in the loop.
-    The gate name is the key, so two rows with one name would share a result;
-    ``test_gate_names_are_unique_because_a_result_is_read_by_name`` fails first.
+    Yields an empty mapping when the run is serial (see ``requested_jobs`` and
+    ``_REWRITES_THE_TREE``, or a platform with no ``forkserver``), so every
+    gate runs in the loop. ``registry`` is the table the loop reads.
     """
-    fast_stage_ran = os.environ.get(pre_pr_sequence.FAST_STAGE_RAN_ENV) == "1"
-    registry = (pre_pr_sequence.__name__, "_SEQUENCE")
+    table: Sequence[_Gate] = getattr(importlib.import_module(registry[0]), registry[1])
+    to_start = _to_start(table, args)
+    jobs = requested_jobs(args)
+    rewriters = sorted(gate.name for gate in to_start.values() if gate.name in _REWRITES_THE_TREE)
+    if jobs > 1 and rewriters:
+        _note(
+            f"--jobs: {', '.join(rewriters)} rewrites files while it runs; "
+            "running the gates one at a time."
+        )
+        jobs = 1
     worker_state = partial(base_ref_worker_state, repo_root)
-    with open_gate_pool(registry, repo_root, args, requested_jobs(args), worker_state) as pool:
+    with open_gate_pool(registry, repo_root, args, jobs, worker_state) as pool:
         started: _Started = {}
         if pool is not None:
-            for index, gate in enumerate(pre_pr_sequence._SEQUENCE):
-                deferred = fast_stage_ran and (gate.already_run_by or gate.ci_owned_by)
-                if deferred or (gate.skip_when_quick and args.quick):
-                    continue
-                started[gate.name] = pool.submit(index, partial(gate.run, repo_root, args))
+            for index, gate in to_start.items():
+                inline = partial(gate.run, repo_root, args)
+                started[gate.name] = pool.submit(index, inline, gate.name)
         yield started
 
 

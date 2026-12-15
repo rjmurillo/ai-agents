@@ -1,28 +1,32 @@
 """``pre_pr.py --jobs`` from the flag to the pool: what starts, and what stays serial.
 
-``test_pre_pr_pool.py`` covers the worker processes, and
-``test_pre_pr_jobs_flag.py`` covers the CLI flag, the runner's clock, and the
-lefthook job. This file covers the decisions between them, all in
-``pre_pr_jobs``: the worker count, which gates start, and the base-ref answer
-every worker adopts. ``_drive`` joins ``started_gates`` and ``reading_started``
-to the real sequence loop the way ``pre_pr.main`` does.
+This file covers the decisions in ``pre_pr_jobs``: the worker count and which
+gates start. ``_drive`` joins ``started_gates`` and ``reading_started`` to the
+real sequence loop the way ``pre_pr.main`` does, with a pool that only records.
 
 Coverage:
 
 - positive: every gate the loop runs was started, and the loop reads each one
-  in table order; the caller resolves the base ref once and a worker adopts
-  the answer.
-- negative: ``--jobs`` without ``SKIP_AUTOFIX=1`` stays serial and says so.
+  in table order; in each of the four modes (``--quick`` or not, in the
+  pre-push hook or not) the started set is the set the loop runs.
+- negative: ``--jobs`` without ``SKIP_AUTOFIX=1`` stays serial and says so; so
+  does a run in which a gate that rewrites the tree will run.
 - edge: no ``jobs`` attribute and ``--jobs 1`` open no pool and print no note; a
-  deferred or quick-skipped gate is never started; the state a worker adopts is
-  a copy.
+  deferred or quick-skipped gate is never started; the worker count is held to
+  the CPUs; a gate name on two rows is never started, and both rows still run;
+  each gate that rewrites the tree is a real gate that the hook defers.
+
+Other files: ``test_pre_pr_pool.py`` (the worker processes),
+``test_pre_pr_jobs_base_ref.py`` (the state a worker adopts),
+``test_pre_pr_jobs_equivalence.py`` (serial against pooled through the real
+runner), ``test_pre_pr_jobs_flag.py`` (the CLI flag and the lefthook job).
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
-import importlib
+import os
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -38,8 +42,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
-import checks_common
-import pre_pr_console
 import pre_pr_jobs
 import pre_pr_sequence
 
@@ -49,11 +51,15 @@ class _RecordingPool:
 
     def __init__(self) -> None:
         self.started: list[int] = []
+        self.names: list[str] = []
         self.opened: list[int] = []
         self.worker_states: list[Any] = []
 
-    def submit(self, index: int, _inline: Callable[[], object]) -> Callable[[], object]:
+    def submit(
+        self, index: int, _inline: Callable[[], object], name: str = ""
+    ) -> Callable[[], object]:
         self.started.append(index)
+        self.names.append(name)
         return lambda: ("pooled", index)
 
 
@@ -71,7 +77,15 @@ def recording_pool(monkeypatch: pytest.MonkeyPatch) -> _RecordingPool:
 
     monkeypatch.setattr(pre_pr_jobs, "open_gate_pool", fake_open)
     monkeypatch.delenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, raising=False)
+    # The worker count is held to the CPUs; a small runner must not change a test.
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 8)
     return pool
+
+
+@pytest.fixture
+def no_rewriters(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Outside the hook a gate that rewrites the tree runs, which keeps a run serial."""
+    monkeypatch.setattr(pre_pr_jobs, "_REWRITES_THE_TREE", frozenset())
 
 
 _Seen = list[tuple[str, Callable[[], object], bool]]
@@ -97,6 +111,11 @@ def _drive(**flags: object) -> _Seen:
     return seen
 
 
+def _passes(_repo_root: Path, _args: argparse.Namespace) -> bool:
+    return True
+
+
+@pytest.mark.usefixtures("no_rewriters")
 class TestSequenceStartsGatesInThePool:
     def test_every_gate_is_started_and_read_in_table_order(
         self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
@@ -105,15 +124,51 @@ class TestSequenceStartsGatesInThePool:
 
         seen = _drive(jobs=8)
 
-        count = len(pre_pr_sequence._SEQUENCE)
-        assert recording_pool.started == list(range(count))
-        assert [name for name, _cb, _skip in seen] == [g.name for g in pre_pr_sequence._SEQUENCE]
-        assert [cb() for _name, cb, _skip in seen] == [("pooled", i) for i in range(count)]
+        names = [gate.name for gate in pre_pr_sequence._SEQUENCE]
+        assert recording_pool.started == list(range(len(names)))
+        assert recording_pool.names == names
+        assert [name for name, _cb, _skip in seen] == names
+        assert [cb() for _name, cb, _skip in seen] == [("pooled", i) for i in range(len(names))]
 
     def test_gate_names_are_unique_because_a_result_is_read_by_name(self) -> None:
         names = [gate.name for gate in pre_pr_sequence._SEQUENCE]
 
         assert len(set(names)) == len(names)
+
+    def test_a_name_on_two_rows_is_never_started_and_both_rows_still_run(
+        self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gate = pre_pr_sequence._Gate
+        table = (gate("Twice", _passes), gate("Once", _passes), gate("Twice", _passes))
+        monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", table)
+        monkeypatch.setenv("SKIP_AUTOFIX", "1")
+
+        seen = _drive(jobs=8)
+
+        assert recording_pool.names == ["Once"]
+        assert [name for name, _cb, _skip in seen] == ["Twice", "Once", "Twice"]
+        # Each ``Twice`` row runs the callback the loop gave it, in this process.
+        assert [cb() for _name, cb, _skip in seen] == [True, ("pooled", 1), True]
+
+    @pytest.mark.parametrize("quick", [False, True])
+    @pytest.mark.parametrize("in_the_hook", [False, True])
+    def test_the_started_set_is_the_set_the_loop_runs(
+        self,
+        recording_pool: _RecordingPool,
+        monkeypatch: pytest.MonkeyPatch,
+        quick: bool,
+        in_the_hook: bool,
+    ) -> None:
+        monkeypatch.setenv("SKIP_AUTOFIX", "1")
+        if in_the_hook:
+            monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
+
+        seen = _drive(jobs=8, quick=quick)
+
+        # The loop decides what runs; ``_to_start`` must reach the same answer.
+        run_by_the_loop = [name for name, _cb, skip in seen if not skip]
+        assert run_by_the_loop
+        assert recording_pool.names == run_by_the_loop
 
     def test_a_deferred_gate_is_never_started(
         self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
@@ -146,6 +201,19 @@ class TestSequenceStartsGatesInThePool:
             pre_pr_sequence._SEQUENCE[i].name for i in quick
         }
 
+    def test_the_pool_gets_the_base_ref_state_for_this_checkout(
+        self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("SKIP_AUTOFIX", "1")
+
+        _drive(jobs=8)
+
+        (worker_state,) = recording_pool.worker_states
+        assert worker_state.func is pre_pr_jobs.base_ref_worker_state
+        assert worker_state.args == (REPO_ROOT,)
+
+
+class TestWorkerCount:
     def test_no_jobs_attribute_runs_every_gate_in_this_process(
         self, recording_pool: _RecordingPool
     ) -> None:
@@ -185,6 +253,63 @@ class TestSequenceStartsGatesInThePool:
 
         assert capsys.readouterr().err == ""
 
+    @pytest.mark.usefixtures("no_rewriters")
+    @pytest.mark.parametrize(("cpus", "workers"), [(64, 8), (8, 8), (2, 2), (1, 1), (None, 1)])
+    def test_the_worker_count_is_held_to_the_cpus(
+        self,
+        recording_pool: _RecordingPool,
+        monkeypatch: pytest.MonkeyPatch,
+        cpus: int | None,
+        workers: int,
+    ) -> None:
+        monkeypatch.setenv("SKIP_AUTOFIX", "1")
+        monkeypatch.setattr(os, "process_cpu_count", lambda: cpus)
+
+        _drive(jobs=8)
+
+        assert recording_pool.opened == [workers]
+
+
+class TestGatesThatRewriteTheTree:
+    def test_each_one_is_a_gate_that_the_hook_defers(self) -> None:
+        by_name = {gate.name: gate for gate in pre_pr_sequence._SEQUENCE}
+
+        assert pre_pr_jobs._REWRITES_THE_TREE
+        for name in pre_pr_jobs._REWRITES_THE_TREE:
+            # A renamed gate would leave this set naming nothing.
+            assert name in by_name
+            assert by_name[name].already_run_by or by_name[name].ci_owned_by
+
+    def test_a_run_in_which_one_will_run_stays_serial_and_says_so(
+        self,
+        recording_pool: _RecordingPool,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        monkeypatch.setenv("SKIP_AUTOFIX", "1")
+
+        _drive(jobs=8)
+
+        assert recording_pool.opened == [1]
+        assert recording_pool.started == []
+        note = capsys.readouterr().err
+        assert "Generated Artifact Staleness rewrites files while it runs" in note
+
+    def test_the_hook_defers_it_and_keeps_its_workers(
+        self,
+        recording_pool: _RecordingPool,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        monkeypatch.setenv("SKIP_AUTOFIX", "1")
+        monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
+
+        _drive(jobs=8)
+
+        assert recording_pool.opened == [8]
+        assert recording_pool.started
+        assert "rewrites files" not in capsys.readouterr().err
+
 
 class TestReadingStarted:
     """The wrapped runner hands the loop's gate to the real runner, started or not."""
@@ -222,84 +347,3 @@ class TestReadingStarted:
 
         assert run("Gate", "state", lambda: True, skip=True) is False
         assert calls == [("Gate", "state", True, True)]
-
-
-# The cache key and the note the fake resolver leaves behind.
-_Resolved = tuple[tuple[str, ...], str]
-
-
-class TestWorkersShareOneBaseRefAnswer:
-    """One ``gh pr view`` query and one base-ref note per run, not one per worker."""
-
-    @pytest.fixture
-    def resolved(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Resolved:
-        """An empty process whose resolver answers ``origin/main`` and prints one note."""
-        key = (str(tmp_path), "feature", "abc123")
-        note = "[base-ref] selected origin/main: open PR base branch"
-
-        def resolve(_root: Path) -> str:
-            checks_common._gh_pr_base_cache[key] = "origin/main"
-            pre_pr_console.note_once(note)
-            return "origin/main"
-
-        monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {})
-        monkeypatch.setattr(pre_pr_console, "_noted", set())
-        monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", resolve)
-        return key, note
-
-    def test_the_caller_state_is_adopted_by_a_worker(
-        self, resolved: _Resolved, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        key, note = resolved
-
-        adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
-        assert state == ({key: "origin/main"}, frozenset({note}))
-
-        # A worker starts empty, adopts, and then answers without a query or a note.
-        monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {})
-        monkeypatch.setattr(pre_pr_console, "_noted", set())
-        adopt(*state)
-
-        assert checks_common._gh_pr_base_cache == {key: "origin/main"}
-        assert pre_pr_console._noted == {note}
-
-    def test_the_caller_resolves_once_and_prints_the_note_once(
-        self,
-        resolved: _Resolved,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        _key, note = resolved
-
-        pre_pr_jobs.base_ref_worker_state(tmp_path)
-
-        assert capsys.readouterr().err.count(note) == 1
-
-    def test_a_worker_can_import_the_adopter_by_name(
-        self, resolved: _Resolved, tmp_path: Path
-    ) -> None:
-        # A forkserver worker receives the function as a module and a name.
-        adopt, _state = pre_pr_jobs.base_ref_worker_state(tmp_path)
-
-        module = importlib.import_module(adopt.__module__)
-
-        assert getattr(module, adopt.__qualname__) is adopt
-
-    def test_the_state_is_a_copy(self, resolved: _Resolved, tmp_path: Path) -> None:
-        key, _note = resolved
-
-        _adopt, (cache, _printed) = pre_pr_jobs.base_ref_worker_state(tmp_path)
-        cache[("x", "y", "z")] = None
-
-        assert checks_common._gh_pr_base_cache == {key: "origin/main"}
-
-    def test_the_sequence_hands_the_pool_this_state_for_its_own_checkout(
-        self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("SKIP_AUTOFIX", "1")
-
-        _drive(jobs=8)
-
-        (worker_state,) = recording_pool.worker_states
-        assert worker_state.func is pre_pr_jobs.base_ref_worker_state
-        assert worker_state.args == (REPO_ROOT,)

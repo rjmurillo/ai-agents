@@ -335,8 +335,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=1,
         metavar="N",
         help=(
-            "Run the gates in N worker processes and report them in sequence order "
-            "(the pre-push hook uses this). Needs SKIP_AUTOFIX=1. Default 1."
+            "Run the gates in N worker processes, at most one per CPU, and report them "
+            "in sequence order (the pre-push hook uses this). Needs SKIP_AUTOFIX=1. Default 1."
         ),
     )
     parser.add_argument(
