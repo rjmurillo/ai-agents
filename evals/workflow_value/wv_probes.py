@@ -117,6 +117,19 @@ def new_folder(out: Path, label: str) -> Path:
             return folder
 
 
+def stored_rows(out: Path) -> dict[str, Doc]:
+    """Read the rows that probe runs wrote under `out`, one per label.
+
+    A rerun of a failed probe writes its row in `out/label-2`, so the label
+    comes from the row, not from the folder name.
+
+    Returns:
+        The row per label.
+    """
+    rows = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out.glob("*/row.json"))]
+    return {str(row["label"]): row for row in rows}
+
+
 def probe_safe(job: Probe, cfg: Doc, assets: wv_arms.Assets, out: Path) -> Doc:
     """Run one probe. A failure becomes a row with an `error` field.
 
@@ -234,7 +247,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     jobs = overhead_jobs(cfg, args.reps) if args.cmd == "overhead" else chain_jobs(args.reps)
     out.mkdir(parents=True, exist_ok=True)
-    todo = [job for job in jobs if not (out / job.label / "row.json").is_file()]
+    have = stored_rows(out)
+    todo = [job for job in jobs if job.label not in have]
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         rows = list(pool.map(lambda job: probe_safe(job, cfg, assets, out), todo))
     for row in rows:
@@ -247,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
             flush=True,
         )
     failed = [row for row in rows if "error" in row]
-    merged = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out.glob("*/row.json"))]
+    merged = list(stored_rows(out).values())
     (out / f"{args.cmd}.jsonl").write_text(
         "".join(json.dumps(row, sort_keys=True) + "\n" for row in [*merged, *failed]),
         encoding="utf-8",

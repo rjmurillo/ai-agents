@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from evals.workflow_value import wv_arms, wv_fixture, wv_probes, wv_run
@@ -83,3 +84,15 @@ def test_probe_once_runs_with_the_probe_limit_and_writes_its_row(
     )
     verify_equal((row["prompt_tokens"], row["asserts"]), (None, {"ok": True}))
     verify_equal((tmp_path / "out" / job.label / "row.json").is_file(), expected=True)
+
+
+def test_stored_rows_reads_the_row_of_a_rerun_folder_once_per_label(tmp_path: Path) -> None:
+    (tmp_path / "chain-ship-base-r1").mkdir()
+    for folder, tokens in (("chain-ship-base-r1-2", 5), ("chain-ship-lean-r1", 7)):
+        (tmp_path / folder).mkdir()
+        row = {"label": folder.removesuffix("-2"), "tokens": tokens}
+        (tmp_path / folder / "row.json").write_text(json.dumps(row), encoding="utf-8")
+    rows = wv_probes.stored_rows(tmp_path)
+    verify_equal(sorted(rows), ["chain-ship-base-r1", "chain-ship-lean-r1"])
+    verify_equal(rows["chain-ship-base-r1"]["tokens"], 5)
+    verify_equal(wv_probes.stored_rows(tmp_path / "none"), {})
