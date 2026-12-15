@@ -26,6 +26,9 @@ decisions that keep that true live here:
   ``[base-ref] selected`` note again. The caller resolves the base ref once
   and every worker adopts the answer: one query and one note per run, as in
   the serial run (``checks_common._reset_gh_base_cache`` scopes both to a run).
+  One difference stays: when the caller's query fails and a later one in a
+  worker succeeds, each such worker prints the note, where the serial run
+  prints it once.
 
 One write stays shared: several gates run ``git fetch`` on the base ref
 (``checks_common._refresh_remote_base``). ``base_fetch_lock`` lets one fetch
@@ -116,17 +119,14 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
     return adopt_base_ref_state, state
 
 
-def _to_start(table: Sequence[_Gate], args: argparse.Namespace) -> dict[int, _Gate]:
+def _run_by_the_loop(table: Sequence[_Gate], args: argparse.Namespace) -> dict[int, _Gate]:
     """The gates the loop will run, by index; see the module docstring."""
     fast_stage_ran = os.environ.get(pre_pr_sequence.FAST_STAGE_RAN_ENV) == "1"
-    # The loop reads a result by gate name, so a name that two rows share
-    # never starts: both rows run in the loop.
-    rows = Counter(gate.name for gate in table)
     chosen: dict[int, _Gate] = {}
     for index, gate in enumerate(table):
         deferred = fast_stage_ran and (gate.already_run_by or gate.ci_owned_by)
         quick = gate.skip_when_quick and args.quick
-        if not deferred and not quick and rows[gate.name] == 1:
+        if not deferred and not quick:
             chosen[index] = gate
     return chosen
 
@@ -142,22 +142,26 @@ def started_gates(
     gate runs in the loop. ``registry`` is the table the loop reads.
     """
     table: Sequence[_Gate] = getattr(importlib.import_module(registry[0]), registry[1])
-    to_start = _to_start(table, args)
+    will_run = _run_by_the_loop(table, args)
     jobs = requested_jobs(args)
-    rewriters = sorted(gate.name for gate in to_start.values() if gate.name in _REWRITES_THE_TREE)
+    rewriters = sorted({gate.name for gate in will_run.values()} & _REWRITES_THE_TREE)
     if jobs > 1 and rewriters:
         _note(
             f"--jobs: {', '.join(rewriters)} rewrites files while it runs; "
             "running the gates one at a time."
         )
         jobs = 1
+    # The loop reads a result by gate name, so a name that two rows share
+    # never starts: both rows run in the loop.
+    rows = Counter(gate.name for gate in table)
     worker_state = partial(base_ref_worker_state, repo_root)
     with open_gate_pool(registry, repo_root, args, jobs, worker_state) as pool:
         started: _Started = {}
         if pool is not None:
-            for index, gate in to_start.items():
-                inline = partial(gate.run, repo_root, args)
-                started[gate.name] = pool.submit(index, inline, gate.name)
+            for index, gate in will_run.items():
+                if rows[gate.name] == 1:
+                    inline = partial(gate.run, repo_root, args)
+                    started[gate.name] = pool.submit(index, inline, gate.name)
         yield started
 
 

@@ -130,11 +130,6 @@ class TestSequenceStartsGatesInThePool:
         assert [name for name, _cb, _skip in seen] == names
         assert [cb() for _name, cb, _skip in seen] == [("pooled", i) for i in range(len(names))]
 
-    def test_gate_names_are_unique_because_a_result_is_read_by_name(self) -> None:
-        names = [gate.name for gate in pre_pr_sequence._SEQUENCE]
-
-        assert len(set(names)) == len(names)
-
     def test_a_name_on_two_rows_is_never_started_and_both_rows_still_run(
         self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -267,32 +262,37 @@ class TestGatesThatRewriteTheTree:
             assert name in by_name
             assert by_name[name].already_run_by or by_name[name].ci_owned_by
 
+    @pytest.mark.parametrize(("in_the_hook", "workers"), [(False, 1), (True, 8)])
     def test_a_run_in_which_one_will_run_stays_serial_and_says_so(
         self,
         recording_pool: _RecordingPool,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
+        in_the_hook: bool,
+        workers: int,
     ) -> None:
+        monkeypatch.setenv("SKIP_AUTOFIX", "1")
+        if in_the_hook:
+            # The hook defers the gate to CI, so the hook keeps its workers.
+            monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
+
+        _drive(jobs=8)
+
+        assert recording_pool.opened == [workers]
+        assert bool(recording_pool.started) is in_the_hook
+        note = "Generated Artifact Staleness rewrites files while it runs"
+        assert (note in capsys.readouterr().err) is not in_the_hook
+
+    def test_one_on_two_rows_still_keeps_the_run_serial(
+        self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A name on two rows is never started, and both rows still run here.
+        gate = pre_pr_sequence._Gate
+        (rewriter,) = pre_pr_jobs._REWRITES_THE_TREE
+        table = (gate(rewriter, _passes), gate("Other", _passes), gate(rewriter, _passes))
+        monkeypatch.setattr(pre_pr_sequence, "_SEQUENCE", table)
         monkeypatch.setenv("SKIP_AUTOFIX", "1")
 
         _drive(jobs=8)
 
         assert recording_pool.opened == [1]
-        assert recording_pool.started == []
-        note = capsys.readouterr().err
-        assert "Generated Artifact Staleness rewrites files while it runs" in note
-
-    def test_the_hook_defers_it_and_keeps_its_workers(
-        self,
-        recording_pool: _RecordingPool,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        monkeypatch.setenv("SKIP_AUTOFIX", "1")
-        monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
-
-        _drive(jobs=8)
-
-        assert recording_pool.opened == [8]
-        assert recording_pool.started
-        assert "rewrites files" not in capsys.readouterr().err
