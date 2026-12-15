@@ -46,7 +46,6 @@ DEFERRED = frozenset(
         "autoplan",
         "build",
         "chestertons-fence",
-        "code-qualities-assessment",
         "orphan-ref-validator",
         "push-pr",
         "review",
