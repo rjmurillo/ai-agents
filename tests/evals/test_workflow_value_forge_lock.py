@@ -35,7 +35,7 @@ HOLDER = (
     "import os, pathlib, sys, time\n"
     "from evals.workflow_value.forge import gh_stub_store\n"
     "with gh_stub_store.locked(pathlib.Path(sys.argv[1])):\n"
-    "    pathlib.Path(sys.argv[2]).write_text(str(os.getpid()))\n"
+    "    pathlib.Path(sys.argv[2]).write_text(str(os.getpid()) + chr(10))\n"
     "    time.sleep(60)\n"
 )
 
@@ -74,17 +74,23 @@ def child_holding(path: Path, tmp_path: Path) -> Generator[int]:
             timeout=60,
             stdin_text="",
         )
-        deadline = time.monotonic() + 20
-        while not pid_file.exists() and time.monotonic() < deadline:
-            time.sleep(0.02)
-        verify(pid_file.exists(), "the child did not take the lock")
-        pid = int(pid_file.read_text(encoding="utf-8"))
+        pid: int | None = None
         try:
+            deadline = time.monotonic() + 20
+            while pid is None and time.monotonic() < deadline:
+                with contextlib.suppress(FileNotFoundError):
+                    text = pid_file.read_text(encoding="utf-8")
+                    # The child ends the number with a line feed, so a part of it is not read.
+                    pid = int(text) if text.endswith("\n") else None
+                time.sleep(0.02)
+            if pid is None:
+                pytest.fail("the child did not take the lock")
             yield pid
         finally:
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(pid, signal.SIGKILL)
-            run.result(30)
+            if pid is not None:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+                run.result(30)
 
 
 def test_lock_is_held_inside_the_block_and_released_after(tmp_path: Path) -> None:
