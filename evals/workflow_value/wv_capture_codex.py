@@ -127,6 +127,9 @@ def read_codex_threads(rollouts: list[str]) -> Doc:
     parent file first. Returns `threads`, `parts` (None when no file has a
     usage record), `child_skill_reads` (the toolkit skills whose `SKILL.md` a
     child thread read), and `child_calls` (the input of each child tool call).
+    A call entry of a rollout file holds no exit code, so a child skill read
+    counts from the call text alone. The parent thread counts a read only when
+    its command exits with code 0.
 
     Returns:
         The totals as a JSON object with the four keys above.
