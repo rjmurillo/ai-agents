@@ -143,13 +143,14 @@ def _no_verdict(done: common.Completed) -> Halt:
         Exit 3 when the validator gave no verdict: a signal, a timeout, or a failed start.
         Exit 2 for any other code.
     """
-    last = [line for line in done.stderr.splitlines() if line.strip()][-1:]
-    detail = f"validator exit {done.returncode}" + (f": {last[0]}" if last else "")
     if done.returncode < 0:
         # A negative code is the signal that killed the child, so it carries no verdict.
         name = {item.value: item.name for item in signal.Signals}.get(-done.returncode, "unknown")
         detail = f"validator killed by signal {-done.returncode} ({name})"
-    if done.returncode < 0 or done.returncode in common.NO_RESULT_CODES:
+        return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
+    last = [line for line in done.stderr.splitlines() if line.strip()][-1:]
+    detail = f"validator exit {done.returncode}" + (f": {last[0]}" if last else "")
+    if done.returncode in common.NO_RESULT_CODES:
         # A timeout or a child that could not start gave no verdict either.
         return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
     return Halt("validator-config", common.EXIT_CONFIG, detail)

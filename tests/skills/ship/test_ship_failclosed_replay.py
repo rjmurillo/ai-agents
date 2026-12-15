@@ -171,10 +171,13 @@ def test_killed_validator_child_is_blocked_and_named(repo, real_validator, scrip
 @pytest.mark.usefixtures("repo")
 @pytest.mark.parametrize(("rc", "name"), [(-9, "SIGKILL"), (-15, "SIGTERM"), (-250, "unknown")])
 def test_validator_killed_by_a_signal_stops_exit_3(scripts, monkeypatch, rc, name):
-    """A killed validator returns no verdict: an external STOP that names the signal."""
+    """A killed validator returns no verdict: an external STOP that names the signal.
+
+    The detail is the signal alone. A line the child left on stderr is not part of it.
+    """
     preflight = scripts[2]
     ctx = preflight.detect_mod.detect(base=None)
-    done = scripts[0].Completed(rc, "", "")
+    done = scripts[0].Completed(rc, "", "partial output before the kill\n")
     monkeypatch.setattr(preflight.common, "run", lambda *_args, **_kwargs: done)
     outcome = preflight.check_reviewed(ctx, draft=False, require_axes=[])
     verify_equal(type(outcome), preflight.Halt)
