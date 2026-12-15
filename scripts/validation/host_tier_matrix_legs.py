@@ -253,10 +253,11 @@ def _trust_condition_violations(leg: str, condition: str) -> list[str]:
     """
     masked = _mask_literals(condition)
     if OPEN in masked or CLOSE in masked:
-        return [
+        mixed = (
             f"{WORKFLOW}: leg {leg!r} if: has a {OPEN} {CLOSE} that is not the whole value, "
             "so GitHub reads it as a string that is always true"
-        ]
+        )
+        return [mixed]
     terms = _top_level_terms(condition)
     if "||" in masked or not all(_balanced(_mask_literals(term)) for term in terms):
         return [
