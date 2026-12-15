@@ -113,7 +113,6 @@ from checks_ci_parity import (
     validate_tracked_conflict_markers,
     validate_unused_dependencies,
 )
-from checks_common import _adopt_base_ref_run_state, _base_ref_run_state
 from checks_coverage import (
     validate_review_marker,
 )
@@ -187,6 +186,7 @@ from checks_tooling import (
     validate_yaml_style,
 )
 from citation_reverse_pass import validate_citation_reverse_pass
+from pre_pr_jobs import base_ref_worker_state, requested_jobs
 from stale_script_refs import validate_stale_script_refs
 from validate_argument_hint import validate_argument_hint
 from validate_design_review import validate_design_review_frontmatter
@@ -888,29 +888,6 @@ _SEQUENCE: tuple[_Gate, ...] = (
 )
 
 
-def _requested_jobs(args: argparse.Namespace) -> int:
-    """Worker processes to run gates in; 1 keeps every gate in this process.
-
-    ``--jobs`` above 1 needs ``SKIP_AUTOFIX=1``. Without it Markdown Linting
-    rewrites files (``markdownlint-cli2 --fix``) while other gates read them,
-    so the run stays serial and says so.
-    """
-    jobs = int(getattr(args, "jobs", 1) or 1)
-    if jobs > 1 and os.environ.get("SKIP_AUTOFIX") != "1":
-        print(
-            "NOTE: --jobs needs SKIP_AUTOFIX=1 (autofix rewrites files that other "
-            "gates read); running the gates one at a time.",
-            file=sys.stderr,
-        )
-        return 1
-    return jobs
-
-
-def _deferred(gate: _Gate, fast_stage_ran: bool) -> bool:
-    """True when the pre-push hook records ``gate`` as a SKIP in place of a run."""
-    return fast_stage_ran and bool(gate.already_run_by or gate.ci_owned_by)
-
-
 def run_all_validations(
     repo_root: Path,
     args: argparse.Namespace,
@@ -930,16 +907,13 @@ def run_all_validations(
     """
     fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
     registry = (__name__, "_SEQUENCE")
-
-    def worker_state() -> tuple[Callable[..., None], tuple[object, ...]]:
-        # One gh query and one base-ref note for the run, not one per worker.
-        return _adopt_base_ref_run_state, _base_ref_run_state(repo_root)
-
-    with open_gate_pool(registry, repo_root, args, _requested_jobs(args), worker_state) as pool:
+    worker_state = partial(base_ref_worker_state, repo_root)
+    with open_gate_pool(registry, repo_root, args, requested_jobs(args), worker_state) as pool:
         started: dict[int, Callable[[], GateResult]] = {}
         if pool is not None:
             for index, gate in enumerate(_SEQUENCE):
-                if _deferred(gate, fast_stage_ran) or (gate.skip_when_quick and args.quick):
+                deferred = fast_stage_ran and (gate.already_run_by or gate.ci_owned_by)
+                if deferred or (gate.skip_when_quick and args.quick):
                     continue
                 started[index] = pool.submit(index, partial(gate.run, repo_root, args))
 

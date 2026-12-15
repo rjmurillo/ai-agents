@@ -29,7 +29,7 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
-from pre_pr_console import adopt_noted, note_once, noted, reset_noted  # noqa: E402
+from pre_pr_console import note_once, reset_noted  # noqa: E402
 
 if TYPE_CHECKING:
     # Type checkers resolve the sibling via its package path so the wrapper's
@@ -215,28 +215,6 @@ def _reset_gh_base_cache() -> None:
     _gh_pr_base_cache.clear()
     _gh_pr_base_logged_failures.clear()
     reset_noted()
-
-
-def _base_ref_run_state(
-    repo_root: Path,
-) -> tuple[dict[tuple[str, str, str], str | None], frozenset[str]]:
-    """Resolve the branch base ref now and return what a worker process adopts.
-
-    ``pre_pr.py --jobs`` runs gates in worker processes that start with an empty
-    cache. Without this, each worker would repeat the ``gh pr view`` query and
-    print the ``[base-ref] selected`` note again. The caller resolves once, then
-    passes the result to :func:`_adopt_base_ref_run_state` in every worker.
-    """
-    _resolve_branch_base_ref(repo_root)
-    return dict(_gh_pr_base_cache), noted()
-
-
-def _adopt_base_ref_run_state(
-    cache: dict[tuple[str, str, str], str | None], printed: frozenset[str]
-) -> None:
-    """Worker side of :func:`_base_ref_run_state`: adopt the caller's answer."""
-    _gh_pr_base_cache.update(cache)
-    adopt_noted(printed)
 
 
 def _gh_base_ref(repo_root: Path) -> str | None:
