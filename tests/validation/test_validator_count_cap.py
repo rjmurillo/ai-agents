@@ -1,0 +1,161 @@
+"""The validator count has a cap: a new validator needs room made for it.
+
+Workstream W8 of the v0.7.0 gap closure cut pre-push latency and found the
+cost follows the count: every pre-PR gate and every hook job is a process, a
+tree walk, or both, on each push. Nothing stopped the count from rising. This
+module is the rule.
+
+How the count is taken, so a later reader counts the same things:
+
+- pre-PR gates: the rows of ``pre_pr_sequence._SEQUENCE``, which is the
+  ``Total Validations`` figure ``pre_pr.py`` prints.
+- lefthook jobs: every named job in ``lefthook.yml``, in every hook and at
+  every group depth. Both are counted because a gate moved from the sequence
+  into a hook job is still a validator.
+
+Each cap equals the count measured when it was set. There is no headroom, so:
+
+- adding a validator fails here until one is removed, or the cap is raised in
+  the same change with the reason written next to the new number;
+- removing a validator fails here until the cap is lowered to the new count,
+  so the room a removal makes is not spent later without a decision.
+
+The numbers are literals on purpose. An expectation read back from the module
+under test moves with it and cannot fail
+(``test_pre_pr_sequence_registry.py`` states the same rule for gate order).
+
+Coverage:
+
+- positive: both live counts sit exactly at their caps.
+- negative: one over the cap and one under it are each reported, with the
+  action to take.
+- edge: a count equal to the cap passes; a job nested in a group, and a job
+  inside a group inside a group, are counted; an unnamed group is not a job.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# Import the way production imports (issue #2223), as the registry tests do.
+_VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
+if str(_VALIDATION_DIR) not in sys.path:
+    sys.path.insert(0, str(_VALIDATION_DIR))
+import pre_pr_sequence
+
+#: Pre-PR gates. Measured 137 at 9855c58d7d (2026-12-15), the base of the change
+#: that added this cap.
+PRE_PR_GATE_CAP = 137
+
+#: Named lefthook jobs over all hooks. Measured 77 at 9855c58d7d (2026-12-15):
+#: commit-msg 1, pre-merge-commit 2, pre-commit 49, pre-push 25.
+LEFTHOOK_JOB_CAP = 77
+
+
+def cap_problem(kind: str, count: int, cap: int) -> str | None:
+    """Return why ``count`` breaks ``cap``, or ``None`` when it sits at the cap."""
+    if count > cap:
+        return (
+            f"{count} {kind} against a cap of {cap}: remove or merge {count - cap}, "
+            "or raise the cap in this change and write the reason next to it"
+        )
+    if count < cap:
+        return (
+            f"{count} {kind} against a cap of {cap}: lower the cap to {count}, "
+            "so the room this removal made is not spent without a decision"
+        )
+    return None
+
+
+def named_jobs(document: dict[str, object]) -> list[str]:
+    """Return the name of every job in a lefthook config, at every group depth."""
+    names: list[str] = []
+
+    def walk(jobs: object) -> None:
+        if not isinstance(jobs, list):
+            return
+        for job in jobs:
+            if not isinstance(job, dict):
+                continue
+            if "name" in job:
+                names.append(str(job["name"]))
+            group = job.get("group")
+            if isinstance(group, dict):
+                walk(group.get("jobs"))
+
+    for hook in document.values():
+        if isinstance(hook, dict):
+            walk(hook.get("jobs"))
+    return names
+
+
+class TestLiveCounts:
+    def test_pre_pr_gates_sit_at_the_cap(self) -> None:
+        count = len(pre_pr_sequence._SEQUENCE)
+
+        assert cap_problem("pre-PR gates", count, PRE_PR_GATE_CAP) is None
+
+    def test_lefthook_jobs_sit_at_the_cap(self) -> None:
+        document = yaml.safe_load((REPO_ROOT / "lefthook.yml").read_text(encoding="utf-8"))
+
+        assert cap_problem("lefthook jobs", len(named_jobs(document)), LEFTHOOK_JOB_CAP) is None
+
+
+class TestCapProblem:
+    def test_a_count_at_the_cap_passes(self) -> None:
+        assert cap_problem("pre-PR gates", 137, 137) is None
+
+    def test_one_over_the_cap_is_reported_with_the_action(self) -> None:
+        problem = cap_problem("pre-PR gates", 138, 137)
+
+        assert problem is not None
+        assert "138 pre-PR gates against a cap of 137" in problem
+        assert "remove or merge 1" in problem
+
+    def test_one_under_the_cap_is_reported_with_the_action(self) -> None:
+        problem = cap_problem("lefthook jobs", 76, 77)
+
+        assert problem is not None
+        assert "lower the cap to 76" in problem
+
+    @pytest.mark.parametrize(("count", "cap"), [(0, 0), (1, 1)])
+    def test_small_counts_at_the_cap_pass(self, count: int, cap: int) -> None:
+        assert cap_problem("jobs", count, cap) is None
+
+
+class TestNamedJobs:
+    def test_jobs_in_nested_groups_are_counted(self) -> None:
+        document = {
+            "pre-push": {
+                "jobs": [
+                    {"name": "top"},
+                    {
+                        "group": {
+                            "jobs": [
+                                {"name": "inner"},
+                                {"group": {"jobs": [{"name": "innermost"}]}},
+                            ]
+                        }
+                    },
+                ]
+            },
+            "pre-commit": {"jobs": [{"name": "other-hook"}]},
+        }
+
+        assert named_jobs(document) == ["top", "inner", "innermost", "other-hook"]
+
+    def test_a_group_without_a_name_is_not_a_job(self) -> None:
+        document = {"pre-push": {"jobs": [{"group": {"jobs": []}}]}}
+
+        assert named_jobs(document) == []
+
+    def test_settings_that_are_not_hooks_are_ignored(self) -> None:
+        document = {"output": ["failure"], "min_version": "2.1.10", "pre-push": {"piped": True}}
+
+        assert named_jobs(document) == []
