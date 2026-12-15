@@ -101,6 +101,8 @@ CI_LEG_GLOBS: tuple[str, ...] = (
     "tests/lib/expectations.py",
     ".grok-plugin/marketplace.json",
     "scripts/ci/install_pinned_grok.py",
+    "scripts/ci/pinned_grok_download.py",
+    "scripts/ci/pinned_grok_http.py",
 )
 
 # Union in first-seen order: a change to any smoke path runs the whole matrix.

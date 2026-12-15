@@ -79,6 +79,8 @@ def test_union_has_no_duplicates() -> None:
         ".grok-plugin/marketplace.json",
         ".github/cli-smoke/grok/pin.json",
         "scripts/ci/install_pinned_grok.py",
+        "scripts/ci/pinned_grok_download.py",
+        "scripts/ci/pinned_grok_http.py",
     ],
 )
 def test_smoke_paths_trigger_a_run(changed: str) -> None:

@@ -84,8 +84,8 @@ class FakeTime:
 
 def install_fake_time(monkeypatch: pytest.MonkeyPatch, extra_per_sleep: float = 0.0) -> FakeTime:
     fake = FakeTime(extra_per_sleep)
-    monkeypatch.setattr(installer, "sleep", fake.sleep)
-    monkeypatch.setattr(installer, "monotonic", fake.monotonic)
+    monkeypatch.setattr(installer.net, "sleep", fake.sleep)
+    monkeypatch.setattr(installer.net, "monotonic", fake.monotonic)
     return fake
 
 
@@ -146,6 +146,16 @@ class FullDiskHandle:
         """Nothing to release: the handle holds no file."""
 
 
+class FailingCloseHandle(io.BytesIO):
+    """An in-memory handle whose close fails once with ``EIO``, then counts as closed."""
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        super().close()
+        raise OSError(errno.EIO, "Input/output error")
+
+
 class Seam:
     """Stands in for ``open_url``: one canned result per call, the last one repeats."""
 
@@ -170,5 +180,5 @@ class Seam:
 def run_main(
     monkeypatch: pytest.MonkeyPatch, seam: Seam, pin: Path, dest: Path, *extra: str
 ) -> int:
-    monkeypatch.setattr(installer, "open_url", seam)
+    monkeypatch.setattr(installer.net, "open_url", seam)
     return installer.main(["--pin", str(pin), "--dest", str(dest), *extra])

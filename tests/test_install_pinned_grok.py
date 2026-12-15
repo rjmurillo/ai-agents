@@ -43,7 +43,7 @@ QUERY_MARKER = "sig=1"
 def _install(
     monkeypatch: pytest.MonkeyPatch, seam: Seam, pin: Path, dest: Path, *extra: str
 ) -> int:
-    monkeypatch.setattr(installer, "open_url", seam)
+    monkeypatch.setattr(installer.net, "open_url", seam)
     return installer.main(["--pin", str(pin), "--dest", str(dest), *extra])
 
 
@@ -69,7 +69,7 @@ def test_success_installs_executable_and_prints_hash(
     expect_in(PAYLOAD_SHA, out, "stdout hash")
     expect_in("1.0.92", out, "stdout version")
     expect_in(str(len(PAYLOAD)), out, "stdout size")
-    expect_equal(seam.calls, [(GOOD_URL, installer.SOCKET_TIMEOUT_SECONDS)], "seam calls")
+    expect_equal(seam.calls, [(GOOD_URL, installer.net.SOCKET_TIMEOUT_SECONDS)], "seam calls")
 
 
 def test_hash_mismatch_exits_1_and_leaves_nothing(
@@ -232,7 +232,7 @@ def test_error_message_hides_url_query(
 
 
 def test_size_cap_exceeded_exits_3(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(installer, "MAX_BYTES", TINY_SIZE_CAP)
+    monkeypatch.setattr(installer.net, "MAX_BYTES", TINY_SIZE_CAP)
     dest = tmp_path / "bin"
     seam = Seam([FakeResponse(PAYLOAD)])
     code = _install(monkeypatch, seam, write_pin(tmp_path), dest)
@@ -242,7 +242,7 @@ def test_size_cap_exceeded_exits_3(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
 
 def test_deadline_exceeded_exits_3(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(installer, "DEADLINE_SECONDS", -1)
+    monkeypatch.setattr(installer.net, "DEADLINE_SECONDS", -1)
     dest = tmp_path / "bin"
     code = _install(monkeypatch, Seam([FakeResponse(PAYLOAD)]), write_pin(tmp_path), dest)
     expect_equal(code, installer.EXIT_EXTERNAL, "exit code")

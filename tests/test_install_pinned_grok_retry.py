@@ -85,7 +85,7 @@ def test_retry_prints_one_stderr_line_per_retry(
     run_main(monkeypatch, seam, write_pin(tmp_path), tmp_path / "bin")
     lines = [line for line in capsys.readouterr().err.splitlines() if line.startswith("retry")]
     expect_equal(len(lines), len(fake_time.waits), "retry lines")
-    expect_in(f"retry 1/{installer.MAX_ATTEMPTS}", lines[0], "retry line")
+    expect_in(f"retry 1/{installer.net.MAX_ATTEMPTS}", lines[0], "retry line")
     expect_in("reset", lines[0], "retry reason")
 
 
@@ -99,8 +99,8 @@ def test_transient_failure_on_every_attempt_exits_3_after_max_attempts(
     dest = tmp_path / "bin"
     code = run_main(monkeypatch, seam, write_pin(tmp_path), dest)
     expect_equal(code, installer.EXIT_EXTERNAL, "exit code")
-    expect_equal(len(seam.calls), installer.MAX_ATTEMPTS, "attempts")
-    expect_equal(len(fake_time.waits), installer.MAX_ATTEMPTS - 1, "waits")
+    expect_equal(len(seam.calls), installer.net.MAX_ATTEMPTS, "attempts")
+    expect_equal(len(fake_time.waits), installer.net.MAX_ATTEMPTS - 1, "waits")
     expect_equal(leftovers(dest), [], "files left in dest")
     expect_in("timed out", capsys.readouterr().err, "last reason")
 
@@ -110,7 +110,7 @@ def test_backoff_doubles_and_jitter_stays_below_one_second(
 ) -> None:
     run_main(monkeypatch, Seam([TimeoutError("t")]), write_pin(tmp_path), tmp_path / "bin")
     for index, wait in enumerate(fake_time.waits):
-        base = installer.BACKOFF_BASE_SECONDS * 2**index
+        base = installer.net.BACKOFF_BASE_SECONDS * 2**index
         expect_at_least(wait, base, f"wait {index} lower bound")
         expect_at_most(wait, base + JITTER_CEILING, f"wait {index} upper bound")
 
@@ -154,9 +154,11 @@ def test_http_503_huge_retry_after_is_capped(
     )
     code = _main_with_connections(tmp_path, tmp_path / "bin")
     expect_equal(code, installer.EXIT_OK, "exit code")
-    ceiling = installer.RETRY_AFTER_CAP_SECONDS + installer.BACKOFF_BASE_SECONDS + JITTER_CEILING
+    ceiling = (
+        installer.net.RETRY_AFTER_CAP_SECONDS + installer.net.BACKOFF_BASE_SECONDS + JITTER_CEILING
+    )
     expect_at_most(fake_time.waits[0], ceiling, "wait")
-    expect_at_least(fake_time.waits[0], installer.RETRY_AFTER_CAP_SECONDS, "wait")
+    expect_at_least(fake_time.waits[0], installer.net.RETRY_AFTER_CAP_SECONDS, "wait")
 
 
 def test_hash_mismatch_exits_1_after_one_attempt(
@@ -172,7 +174,7 @@ def test_hash_mismatch_exits_1_after_one_attempt(
 def test_deadline_passed_before_attempt_two_stops_the_retry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    install_fake_time(monkeypatch, extra_per_sleep=installer.DEADLINE_SECONDS + 1)
+    install_fake_time(monkeypatch, extra_per_sleep=installer.net.DEADLINE_SECONDS + 1)
     seam = Seam([TimeoutError("timed out")])
     dest = tmp_path / "bin"
     code = run_main(monkeypatch, seam, write_pin(tmp_path), dest)
@@ -184,7 +186,7 @@ def test_deadline_passed_before_attempt_two_stops_the_retry(
 def test_wait_is_capped_at_the_time_left(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_time: FakeTime
 ) -> None:
-    monkeypatch.setattr(installer, "DEADLINE_SECONDS", 1)
+    monkeypatch.setattr(installer.net, "DEADLINE_SECONDS", 1)
     seam = Seam([TimeoutError("timed out")])
     run_main(monkeypatch, seam, write_pin(tmp_path), tmp_path / "bin")
     expect_at_most(fake_time.waits[0], 1, "first wait")
