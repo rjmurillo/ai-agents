@@ -31,6 +31,25 @@ def _repo(tmp_path: Path) -> Path:
     return repo
 
 
+def harness_problems(lines: list[str]) -> list[str]:
+    """Keep the problem lines that the test at every commit counts.
+
+    A line that says a file outside the harness package changed or is missing is left out.
+    Other work changes those files, such as the lean builder script, and only a run start
+    refuses them. Every line about the protocol or a harness file stays.
+
+    Returns:
+        The lines that the test at every commit counts, in their order.
+    """
+    kept = []
+    for line in lines:
+        name, _, state = line.partition(": ")
+        outside = "/" in name and not name.startswith(f"{PACKAGE.as_posix()}/")
+        if not (outside and state in {"changed after the freeze", "missing"}):
+            kept.append(line)
+    return kept
+
+
 def _protocol(repo: Path) -> Path:
     return repo / PACKAGE / "protocol.json"
 

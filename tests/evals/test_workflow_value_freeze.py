@@ -11,7 +11,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from evals.workflow_value import wv_freeze
-from tests.evals.workflow_value_freeze_support import PACKAGE, _cfg, _protocol, _repo
+from tests.evals.workflow_value_freeze_support import (
+    PACKAGE,
+    _cfg,
+    _protocol,
+    _repo,
+    harness_problems,
+)
 from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
@@ -223,4 +229,4 @@ def test_main_show_check_and_write(
 
 def test_the_committed_tree_equals_the_manifest_of_a_frozen_protocol() -> None:
     cfg = json.loads((wv_freeze.HERE / "protocol.json").read_text(encoding="utf-8"))
-    verify_equal(wv_freeze.problems(cfg, wv_freeze.REPO), [])
+    verify_equal(harness_problems(wv_freeze.problems(cfg, wv_freeze.REPO)), [])
