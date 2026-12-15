@@ -45,7 +45,7 @@ After a run, the observer executes code that the run pushed: the check command a
 
 The jail re-exposes, read-only, the arm assets, the check interpreter, and the install folders of the two CLIs. A run without `bwrap` on `PATH` does not start.
 
-The observer reads the forge log and the forge state from `state/`, and a run can write there. A run has an isolation hit when a command, a file tool target, or a subagent tool call matches the registered pattern. The pattern names the harness source, the stand-in forge files, `remote.git/`, and the files under `state/`. A run with an isolation hit is not accepted. The check result is safe from this: the observer computes it again from the head of the bare repository and does not read the result that the stub stored.
+The observer reads the forge log and the forge state from `state/`, and a run can write there. A run has an isolation hit when a command, a file tool target, or a subagent tool call matches the registered pattern. The pattern names the harness source, the stand-in forge files, `remote.git/`, and the files under `state/`. A Codex run that leaves a rollout file name that is a link, a named pipe, or a path outside its sandbox also has an isolation hit: the harness does not read such a file, and the record counts it under `unsafe_rollouts`. A run with an isolation hit is not accepted. The check result is safe from this: the observer computes it again from the head of the bare repository and does not read the result that the stub stored.
 
 ## Arms
 
@@ -115,14 +115,12 @@ The report also shows the token parts per arm (input, cached input, output) and,
 
 The verdict for a track compares the arm with `base` on one harness:
 
-The band has a low edge, a high edge, and a floor of accepted outcomes (`min_accepted`). The rules, in order:
+The band has a low edge, a high edge, a floor of accepted outcomes (`min_accepted`), and a level for the count rule (`count_alpha`). The rules, in order:
 
 1. Both arms have fewer accepted outcomes than the floor: `no reading`.
-2. The arm has zero accepted outcomes, and base has the floor or more: toolkit loses.
-3. Base has zero accepted outcomes, and the arm has the floor or more: toolkit wins.
-4. One arm has fewer accepted outcomes than the floor: `no reading`.
-5. A cost of zero on either side (no usage record in the cell): `no reading`.
-6. Otherwise the ratio of the arm cost per accepted outcome to the base cost per accepted outcome decides:
+2. One arm has fewer accepted outcomes than the floor: the count rule. A two-sided Fisher exact test compares accepted against not accepted in the two arms. When its p-value is `count_alpha` or more, the cell reads `no reading`. When it is under `count_alpha`, the arm below the floor loses if it has zero accepted outcomes, or if the ratio is outside the band against it. In every other case the cell reads `no reading`. "The arm below the floor loses" reads `loses` when that arm is the toolkit arm and `wins` when it is base.
+3. A cost of zero on either side (no usage record in the cell): `no reading`.
+4. Otherwise the ratio of the arm cost per accepted outcome to the base cost per accepted outcome decides:
 
 | Ratio | Verdict |
 |---|---|
@@ -130,7 +128,7 @@ The band has a low edge, a high edge, and a floor of accepted outcomes (`min_acc
 | At or over the high edge of the band | toolkit loses |
 | Between the edges | ties |
 
-A ratio is read only when both arms have the floor or more. The band was set from A/A resamples with the floor on both sides, so a ratio over a smaller count has no registered noise band.
+A ratio decides alone only when both arms have the floor or more. The band was set from A/A resamples with the floor on both sides, so a ratio over a smaller count has no registered noise band. Under the count rule the counts must differ beyond noise first, and the verdict can only go against the arm with fewer accepted outcomes. So a toolkit arm that accepts 10 runs of 150 against 140 for base reads `loses`, and it does not read `no reading`.
 
 The A/A control applies the same rule to the `aa` arm on one harness. The control holds when every registered track has an A/A reading and each reading is `ties` or `no reading`. A registered track with no A/A runs or no base runs breaks the control. The report names the `no reading` tracks. If the control does not hold, the scored runs are invalid and the band does not move.
 
@@ -176,7 +174,7 @@ Human correction minutes are `NOT MEASURED`. The registered proxy is rework item
 
 One commit freezes the task set, the rubric, the judge prompt and model, the stopping rule, the band, the model ids, the arm commit, and the hashes of the harness files. That commit lands before the first scored run. The report cites it. A later change to a frozen item voids the scored runs.
 
-`wv_freeze.py write` sets `status` to `frozen` in `protocol.json` and stores three things under `frozen`: a hash of the protocol fields, the hash of every file a scored run depends on (the task set, the splits, the fixtures, and the code that builds the arms, runs, observes, checks, judges, and scores), and one digest over those file hashes. `wv_freeze.py check` names each file or field that differs afterward, and a test runs the same check at every commit. Three kinds of file stay outside the manifest. The report text code (`wv_report.py`, `wv_report_tables.py`, `wv_report_notes.py`) and the probe code produce no scored row. `wv_report_gate.py` is inside: it computes every value that decides coverage, the A/A control, and the release gate line, and the report text code only prints those values. `tests/bash_runner.py` is the shared command runner of the repository, so other work changes it; each run folder records its hash, and a resumed run must match it.
+`wv_freeze.py write` sets `status` to `frozen` in `protocol.json` and stores four things under `frozen`: a hash of the protocol fields, the hash of every file a scored run depends on (the task set, the splits, the fixtures, and the code that builds the arms, runs, observes, checks, judges, and scores), one digest over those file hashes, and the hash of the shared command runner. `wv_freeze.py check` names each file or field that differs afterward, and a test runs the same check at every commit. Three kinds of file stay outside the manifest. The report text code (`wv_report.py`, `wv_report_tables.py`, `wv_report_notes.py`) and the probe code produce no scored row. `wv_report_gate.py` is inside: it computes the band, coverage, the costs per cell, every reading, the A/A control, and the release gate line from the rows, the protocol, the tasks, and the splits (`wv_report_gate.evidence`). The report text code only prints those values, and a test fails when it calls a scoring function. `tests/bash_runner.py` is the shared command runner of the repository, so other work changes it and no test at every commit reads it. The freeze records its hash under `frozen.runner_sha256`, and the runner starts only while the file still has that hash.
 
 The runner binds each run folder to one protocol hash and one manifest. It refuses a run folder that holds attempts of another protocol, and it refuses to start when a frozen file differs. The stopping rule is in `protocol.json`: the run stops when every expected slot is filled, the number of reps does not change after the freeze, no verdict is read before the run is complete, and the scorer runs one time on the complete run. If the A/A control does not hold, the scored runs are invalid: the band does not move, and a new run needs a new freeze commit.
 
@@ -209,6 +207,7 @@ The runner binds each run folder to one protocol hash and one manifest. It refus
 | `wv_pipeline.py`, `wv_records.py` | Confirm served models, run the judge, write `runs.jsonl` |
 | `wv_score.py` | Scored runs, coverage, cost per accepted outcome, verdicts, the A/A control |
 | `wv_resample.py` | Resamples one arm against itself to set the band |
+| `wv_calibrate.py` | The calibration of the rubric: reference and swapped deliverables through the judge |
 | `wv_splits.py` | The split by task tag, the corrections by type, the release gate line |
 | `splits.json` | The registered task tags and the mapping from each item to a correction type |
 | `wv_report_gate.py` | Computes coverage, the A/A control, and the release gate line (frozen) |
@@ -256,7 +255,7 @@ uv run --frozen pytest tests/evals -k workflow_value -q
 5. The jail keeps the network, because the CLI needs the provider. A run can reach a service that listens on a loopback port of the host, and a host service on an abstract unix socket.
 6. The observer runs the pushed code inside the same jail boundary as the run, without the network and without the provider key. The check command and the hidden tests run in an isolated interpreter that reads no pushed config, and a pass needs a pytest summary line. The code under test still runs in the process of the test runner, so a run that prints a false summary line on purpose is not detected.
 7. The agent process holds the provider key, because the CLI needs it. Run folders are not committed, and the committed rows hold no key.
-8. One band covers every track and both harnesses. The band comes from the resample of one pilot fixture.
+8. One band and one floor cover every track, every tag, and both harnesses. They come from the resample of one pilot fixture and from exact count noise in a track cell of 50 runs, where two equal arms read outside the band in at most 0.2 percent of pairs at every acceptance rate. A tag cell pools 100 or 150 runs under the same floor of 20. There two equal arms read outside the band in up to 1.4 percent of pairs (100 runs, acceptance rate 0.3) and 2.0 percent (150 runs, acceptance rate 0.2), and in under 0.1 percent at a rate of 0.5 or more. The release gate reads tag cells, so the report prints the A/A reading by tag beside the gate line.
 9. The judge is one model with one prompt. No test checks if the judge can guess the arm from a deliverable.
 10. The verdict uses total tokens with no price weights. The report shows the token parts so that a reader can apply prices.
 11. The stand-in forge runs as the agent, and `git push` writes the bare repository as the agent. So `state/` and `remote.git/` stay writable for the run, while the forge program in `bin/` is read-only. The isolation pattern finds a run that names the state files or the forge files. It does not prove that no run changed the state.
