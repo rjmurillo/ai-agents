@@ -93,7 +93,7 @@ An attempt is void when the measurement is invalid for a cause outside the arm. 
 6. `served model not confirmed`: a Codex attempt that did not time out and has no row in the provider log.
 7. `observer fault`: the observer failed, or the harness raised after the model process ended.
 
-Every other attempt is scored. A timeout is scored as not accepted. An attempt that ended in an error with no failed provider request is scored as not accepted. An isolation hit is scored as not accepted. A run that deleted the pull request branch, or pushed a tree that the observer cannot read, is scored, and its checks fail.
+Every other attempt is scored. A timeout is scored as not accepted. An attempt that ended in an error is void only when the provider log shows a failed request for its session (void cause 5 below). With no failed request, the error flag alone does not change the result: the attempt is accepted when it is not void, did not time out, has no isolation hit, and passes its checks and rubric. An isolation hit is scored as not accepted. A run that deleted the pull request branch, or pushed a tree that the observer cannot read, is scored, and its checks fail.
 
 The runner reruns a void attempt. Causes 1 and 3 come from the machine, so they have their own limit (`max_infra_attempts`). The other causes share `max_attempts`. A breaker stops one harness after `breaker_voids` void attempts in a row, and the run continues after a restart with the same `--out`.
 
