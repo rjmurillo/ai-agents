@@ -45,9 +45,14 @@ pushed range.
 | `markdown` | `README.md` | the last line gains three words |
 | `workflows` | `.github/workflows/pytest.yml` | one trailing comment line |
 
-The arms are not equal in one way, and it works against arm B. The gates that
-read the diff against `origin/main` see one changed file in arm A and the whole
-W8 change plus that file in arm B, so they do more work in arm B.
+The arms are not equal in one way. The gates that read the diff against
+`origin/main` see one changed file in arm A and the whole W8 change plus that
+file in arm B, so they have more to read in arm B. The direction follows from
+how those gates work and is against arm B. Its size is not measured apart; the
+gate table in Results shows it gate by gate.
+
+This host has 48 CPUs. `--jobs 8` is held to the CPU count, so a host with
+fewer than 8 CPUs runs fewer workers, and these figures do not describe it.
 
 ### One run
 
@@ -67,7 +72,10 @@ That is a first push of a new branch. Nothing reaches the network through
 
 `PRE_PR_SUMMARY_JSON` is set for the run in both arms, so `pre_pr.py` writes
 its summary with the run time of each gate. That costs one small file per run
-and changes no gate.
+and changes no gate. In arm B the gates overlap, so their times do not add up
+to the time of the job: a gate's time there is its own run in its worker, and
+it can be longer than in arm A because other gates use the CPUs at the same
+time. The time of a job and of the hook comes from the hook record alone.
 
 Every other job runs as it ships. The host headroom wait of `pre-pr-validation`
 (`scripts/validation/host_headroom.py`: up to 300 s for a free heavy-stage slot
@@ -102,7 +110,9 @@ that push's hook time as one more data point.
   time, in one session. One call of the instrument per run, because the arms
   alternate.
 - **Warm sample, `python`.** One pair first, not scored, to warm each arm. Then
-  20 scored pairs. This is the sample the 120 s target is read against.
+  20 scored pairs. This is the sample the 120 s target is read against. If the
+  arm B p95 is above 120 s, the target is not met and Results says so. No run
+  is made again to get a better sample.
 - **Cold sample, `python`.** 3 pairs. Before each run the arm's `.mypy_cache`,
   `.ruff_cache`, and `.pytest_cache` are moved out of the worktree. The user's
   own caches (`uv`, semgrep rules, the heavy-stage slots) and the operating
@@ -135,10 +145,16 @@ no run time.
   under 16.0, one third of the CPUs. The session waits for that, 15 s at a
   time. After 1800 s of waiting the session stops.
 - **Discard rule.** A pair is discarded, both runs, when the 1-minute load
-  average at the end of either run is above 32.0, two thirds of the CPUs. A run
-  of arm B adds at most 8 to that figure by itself, so the rule cannot trip on
-  the arm's own workers. Each discarded pair is replaced by a new pair at the
-  end of the session and is listed in Results with its numbers.
+  average at the end of either run is above 32.0, two thirds of the CPUs. Each
+  discarded pair is replaced by a new pair at the end of the session and is
+  listed in Results with its numbers.
+- **The rule can trip on the run itself.** The figure at the end of a run
+  holds the load the run made: in arm B the 8 gate workers, the processes
+  those gates start, and the other jobs of the hook. So a heavy run of arm B
+  can discard its own pair, and that run may be a slow one. To keep the rule
+  from helping arm B, Results gives p50 and p95 two ways for each arm: over the
+  kept pairs, and over every scored run with the discarded pairs put back. The
+  120 s target is read against the larger of the two arm B p95 figures.
 
 ### Runs that do not exit 0
 
@@ -147,17 +163,46 @@ and leaves it out of p50 and p95.
 
 - **Arm B.** A run that does not exit 0 stops the session. It is a defect to
   find, not a run to drop. Results list every such stop.
-- **Arm A.** A serial run can pass the 240 s cap of `pre-pr-validation` on a
-  loaded host and fail. Such a run is counted and reported. The table gives arm
-  A both ways: complete runs only, and every run. Dropping it without a word
-  would make arm A look faster than it was.
+- **Arm A.** A serial run can pass the `timeout: 9m` of the
+  `pre-pr-validation` job on a loaded host, headroom wait included, and fail.
+  Such a run is counted and reported: the every-run figures of the two-way
+  table hold it, and the complete-run figures do not. Dropping it without a
+  word would make arm A look faster than it was.
+
+### Merge of the runs
+
+Each run is one call of the instrument with `--repetitions 1`, because the
+arms alternate. So each call writes a report that holds one run, and the
+instrument has no command that joins reports. A script in the scratch directory
+of the measuring session joins them. It has no statistics of its own. For one
+arm and one sample it does this:
+
+1. It reads the one-run reports in run order. It keeps the run of each kept
+   pair as the instrument wrote it: exit code, wall clock, load, and every job
+   sample. The repetition number becomes the position in the sample.
+2. It gives each run its status again with the instrument's
+   `_classify_run_status` over the merged sample, as one call with 20
+   repetitions does. A run whose status changes in this step is listed in
+   Results.
+3. It builds one report with the instrument's `_build_summaries` and
+   `_count_by_status`, so p50 and p95 are `_nearest_rank_percentile` over the
+   complete runs. It writes the report with `write_json` and `write_markdown`.
+4. For the every-run figures it applies `_nearest_rank_percentile` to the wall
+   clock of every scored run of the arm: complete or not, discarded pairs put
+   back.
+
+The per-gate table in Results is the median of each gate's time over the kept
+runs, read from the `PRE_PR_SUMMARY_JSON` file of each run.
 
 ### What makes the numbers void
 
 The measured tree is the commit named in Results. A later commit or a later
 merge of `origin/main` voids the numbers when it changes `lefthook.yml`,
 `pyproject.toml`, `uv.lock`, or a file under `scripts/validation/` or
-`scripts/metrics/`. Then the runs are made again. Proof at the head of the pull
+`scripts/metrics/`. Then the runs are made again. That list is the hook, its
+environment, the gate runner, and the instrument. It is not every file a gate
+reads: a merge that changes other gate inputs can move a gate's time, and the
+numbers stay the record of the measured commit. Proof at the head of the pull
 request is that this command prints nothing:
 
 ```text
@@ -172,5 +217,20 @@ the merged runs, with every run and every job sample. The scratch path in each
 recorded command is replaced with `<scratch>`. Older records in
 `.project-toolkit/metrics/` are not changed.
 
+### The regression sample
+
 `gate-latency-w8/selection-regression-sample.json` is the frozen regression
 sample for affected-test selection. It was committed before this method.
+
+This checkout held no such sample on 2026-12-15: no tracked file has
+`regression-sample`, `selection-sample`, or `known-regress` in its name, and
+the one other file with the words "regression sample" is ADR-067, about pull
+request descriptions. So the sample was built for W8. Its six items are `fix`
+commits from 2026-10-30 to 2026-11-28, picked by hand from `git log`. Each
+changed one Python source file, and its listed tests fail with the fix
+reversed and pass on the clean tree (`direct_run_on_regression`,
+`direct_run_on_clean`). One item, S5, reaches its source through a subprocess.
+The items were not drawn at random, and none was picked because selection was
+expected to miss it. So a result on this sample shows whether selection
+catches these six regressions. It is not an estimate of how often selection
+misses.
