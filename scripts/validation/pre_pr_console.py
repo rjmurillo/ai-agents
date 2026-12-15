@@ -50,6 +50,11 @@ def reset_noted() -> None:
     _noted.clear()
 
 
-def noted() -> set[str]:
-    """The notes printed this run; ``pre_pr_jobs`` copies them to its workers."""
-    return _noted
+def noted() -> frozenset[str]:
+    """A copy of the notes printed this run, for the gate workers of ``pre_pr_jobs``."""
+    return frozenset(_noted)
+
+
+def adopt_noted(messages: frozenset[str]) -> None:
+    """Worker side of ``noted``: do not print again what the caller of the run printed."""
+    _noted.update(messages)

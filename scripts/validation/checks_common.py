@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -32,8 +33,6 @@ if str(_SCRIPT_DIR) not in sys.path:
 from pre_pr_console import note_once, reset_noted  # noqa: E402
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     # Type checkers resolve the sibling via its package path so the wrapper's
     # ``tuple[int, str, str]`` return type is preserved. Runtime uses the bare
     # import because ``pre_pr`` and ``checks_ratchet`` load this module as a
@@ -202,6 +201,8 @@ def _branch_head_cache_key(repo_root: Path) -> tuple[str, str, str] | None:
 _gh_pr_base_cache: dict[tuple[str, str, str], str | None] = {}
 # Keys already warned about a transient failure, so repeats don't re-log.
 _gh_pr_base_logged_failures: set[tuple[str, str, str]] = set()
+# Runs the fetch of ``_refresh_remote_base`` when set (``pre_pr_jobs.fetches_in_turn``).
+fetch_runner: Callable[..., tuple[int, str, str]] | None = None
 
 
 def _reset_gh_base_cache() -> None:
@@ -396,11 +397,6 @@ def _resolve_default_base_ref(repo_root: Path) -> str | None:
     return None
 
 
-#: Runs the fetch of ``_refresh_remote_base`` when set: a run with gate workers
-#: sets a runner that waits for its turn (``pre_pr_jobs.fetches_in_turn``).
-fetch_runner: Callable[..., tuple[int, str, str]] | None = None
-
-
 def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
     """Best-effort fetch of ``origin/<branch>`` to keep the base ref fresh (#2453).
 
@@ -437,15 +433,19 @@ def _refresh_remote_base(base_ref: str, repo_root: Path) -> str | None:
 
 
 def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
-    """This run's base-ref answers and logged failures; ``pre_pr_jobs`` copies them to workers."""
-    return _gh_pr_base_cache, _gh_pr_base_logged_failures
+    """Copies of this run's base-ref answers and logged failures, for the gate workers."""
+    return dict(_gh_pr_base_cache), set(_gh_pr_base_logged_failures)
 
 
-def _run_build_script_gate(
-    repo_root: Path,
-    script_name: str,
-    gate_label: str,
-) -> bool:
+def adopt_base_ref_state(
+    answers: dict[tuple[str, str, str], str | None], logged: Iterable[tuple[str, str, str]]
+) -> None:
+    """Worker side of ``base_ref_state``: add what the caller of the run resolved."""
+    _gh_pr_base_cache.update(answers)
+    _gh_pr_base_logged_failures.update(logged)
+
+
+def _run_build_script_gate(repo_root: Path, script_name: str, gate_label: str) -> bool:
     """Run a build script gate with standard error handling.
 
     Shared helper for gates that wrap a ``build/scripts/`` Python validator

@@ -125,10 +125,8 @@ def adopt_base_ref_state(
 ) -> None:
     """Worker side: fetch in turn; take the caller's base-ref answer and what it printed."""
     fetches_in_turn(repo_root)
-    answers, logged = checks_common.base_ref_state()
-    answers.update(cache)
-    logged.update(failures)
-    pre_pr_console.noted().update(printed)
+    checks_common.adopt_base_ref_state(cache, failures)
+    pre_pr_console.adopt_noted(printed)
 
 
 def _fetch_before_the_workers(repo_root: Path) -> None:
@@ -162,12 +160,7 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
             f"({type(failed).__name__}: {failed}); each gate resolves it."
         )
     answers, logged = checks_common.base_ref_state()
-    return adopt_base_ref_state, (
-        repo_root,
-        dict(answers),
-        frozenset(logged),
-        frozenset(pre_pr_console.noted()),
-    )
+    return adopt_base_ref_state, (repo_root, answers, frozenset(logged), pre_pr_console.noted())
 
 
 @contextlib.contextmanager

@@ -12,7 +12,9 @@ Coverage:
   prints once.
 - negative: a failed query that the caller logged is not logged again by a
   worker.
-- edge: the state is a copy; a worker can import the adopting function by name.
+- edge: the state is a copy, and so is what ``checks_common.base_ref_state``
+  and ``pre_pr_console.noted`` hand out; a worker can import the adopting
+  function by name.
 
 The caller also fetches the base ref once before the pool opens:
 
@@ -148,6 +150,23 @@ class TestWorkersShareOneBaseRefAnswer:
         cache[("x", "y", "z")] = None
 
         assert checks_common._gh_pr_base_cache == {key: "origin/main"}
+
+    def test_the_modules_hand_out_copies_of_their_state(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        key = ("root", "feature", "abc123")
+        monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {key: "origin/main"})
+        monkeypatch.setattr(checks_common, "_gh_pr_base_logged_failures", {key})
+        monkeypatch.setattr(pre_pr_console, "_noted", {"a note"})
+
+        answers, logged = checks_common.base_ref_state()
+        answers.clear()
+        logged.clear()
+
+        assert checks_common._gh_pr_base_cache == {key: "origin/main"}
+        assert checks_common._gh_pr_base_logged_failures == {key}
+        assert pre_pr_console.noted() == {"a note"}
+        assert pre_pr_console.noted() is not pre_pr_console._noted
 
 
 class TestTheCallerFetchesBeforeTheWorkers:
