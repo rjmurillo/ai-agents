@@ -2,8 +2,8 @@
 
 The ``smoke-result`` job reports every leg. This module reports a result job that
 does not run the reporter, that can hide a failure from it (``continue-on-error``
-on the job or the step, an ``if:`` on the step, or a job ``if:`` that skips the job
-after a failed or skipped leg), or whose env does not carry each leg's result. It
+on the job or the step, an ``if:`` on the step, or a job ``if:`` that is not exactly
+``always()`` or ``!cancelled()``), or whose env does not carry each leg's result. It
 also holds the small step helpers that ``host_tier_matrix_legs.py`` shares.
 """
 

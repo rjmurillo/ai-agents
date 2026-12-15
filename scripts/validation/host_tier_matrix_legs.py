@@ -2,10 +2,10 @@
 
 Reports every leg of the workflow that ``host_tier_matrix_inputs.py`` loads
 that could let a skip or failure read as a pass, that is not credential-free (an
-``environment`` or ``secrets`` key, a ``secrets`` or ``github.token``
-expression, or ``permissions`` other than ``contents: read``), that skips
-``authorize``, or that ``smoke-result`` does not gate on. The doc-side checks and the CLI live in
-``check_host_tier_matrix.py``, the entry point that imports this module.
+``environment`` or ``secrets`` key, an expression that names ``secrets``, has no end, or
+reads ``github`` other than by a property name that is not ``token``, or ``permissions`` other
+than ``contents: read``), that can run without the ``authorize`` trusted output, or that
+``smoke-result`` does not gate on. The CLI and doc checks live in ``check_host_tier_matrix.py``.
 """
 
 from __future__ import annotations
