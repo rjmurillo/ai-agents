@@ -9,9 +9,13 @@ Coverage:
 - negative: the caller dies by ``SIGKILL`` and by ``SIGTERM`` while both workers
   are inside a gate; its process group is then empty, so the workers, the
   forkserver, and the resource tracker are all gone.
+- edge: a gate's child process runs in a session of its own, outside the
+  caller's process group; it is gone too, because the worker stops through
+  the gate and the gate stops its child.
 
 The tests start real processes, because the claim is about which processes are
-still alive.
+still alive. Each wait is short enough that a failed test ends inside the
+suite's per-test timeout.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -32,16 +36,17 @@ from tests.validation import pre_pr_pool_gates as gates
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # A caller that starts two gates that never return, then waits to be killed.
+# The gate to start is the first argument.
 _CALLER_THAT_WAITS = """
-import argparse, time
+import argparse, os, sys, time
 from pathlib import Path
 from scripts.validation import pre_pr_pool
 from tests.validation import pre_pr_pool_gates as gates
 
-args = argparse.Namespace(quick=False)
+args = argparse.Namespace(quick=False, pid_dir=os.environ[gates.PID_DIR_ENV])
 with pre_pr_pool.open_gate_pool(gates.REGISTRY, Path.cwd(), args, 2) as pool:
     for _ in range(2):
-        pool.submit(gates.WAITS_TO_BE_KILLED, lambda: True)
+        pool.submit(int(sys.argv[1]), lambda: True)
     time.sleep(120)
 """
 
@@ -63,37 +68,71 @@ def _group_is_empty(group: int) -> bool:
     return False
 
 
+def _is_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@contextlib.contextmanager
+def _caller(gate: int, pid_dir: Path) -> Iterator[subprocess.Popen[bytes]]:
+    """Start the caller as the leader of a new process group; kill the group after."""
+    caller = subprocess.Popen(
+        [sys.executable, "-c", _CALLER_THAT_WAITS, str(gate)],
+        cwd=REPO_ROOT,
+        env={**os.environ, gates.PID_DIR_ENV: str(pid_dir)},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    try:
+        yield caller
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(caller.pid, signal.SIGKILL)
+        caller.wait(timeout=10)
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="no forkserver and no process groups")
 class TestWorkersEndWithTheCaller:
     """A killed hook must leave no worker behind.
 
-    Killing only the caller of ``pre_pr.py --jobs 8`` left its forkserver, its
-    resource tracker, and its workers alive for as long as anyone looked (11
-    processes, 90s, measured 2026-12-15). Each worker now ends when the process
-    that started the pool is gone.
+    Without the watch in ``pre_pr_pool._end_with_the_caller``, killing only
+    the caller leaves its forkserver, its resource tracker, and its workers
+    alive, and these tests fail.
     """
 
     @pytest.mark.parametrize("kill_with", [signal.SIGKILL, signal.SIGTERM])
     def test_no_process_outlives_a_killed_caller(self, tmp_path: Path, kill_with: int) -> None:
-        caller = subprocess.Popen(
-            [sys.executable, "-c", _CALLER_THAT_WAITS],
-            cwd=REPO_ROOT,
-            env={**os.environ, gates.PID_DIR_ENV: str(tmp_path)},
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-        try:
+        with _caller(gates.WAITS_TO_BE_KILLED, tmp_path) as caller:
             # Both workers are inside a gate before the caller dies.
-            assert _wait_until(lambda: len(list(tmp_path.glob("*.pid"))) == 2, 60)
+            assert _wait_until(lambda: len(list(tmp_path.glob("*.pid"))) == 2, 40)
 
             caller.send_signal(kill_with)
-            caller.wait(timeout=30)
+            caller.wait(timeout=10)
 
             # The caller led its own process group, so an empty group means the
             # workers, the forkserver, and the resource tracker are all gone.
             assert _wait_until(lambda: _group_is_empty(caller.pid), 30)
+
+    def test_a_gate_child_in_its_own_session_ends_too(self, tmp_path: Path) -> None:
+        children: list[int] = []
+        try:
+            with _caller(gates.WAITS_WITH_A_CHILD, tmp_path) as caller:
+                assert _wait_until(lambda: len(list(tmp_path.glob("*.child"))) == 2, 40)
+                children.extend(int(path.stem) for path in tmp_path.glob("*.child"))
+                # The children are outside the caller's group: killing the
+                # group would not reach them.
+                assert all(os.getpgid(child) != caller.pid for child in children)
+
+                caller.kill()
+                caller.wait(timeout=10)
+
+                assert _wait_until(lambda: _group_is_empty(caller.pid), 30)
+                assert _wait_until(lambda: not any(_is_alive(c) for c in children), 20)
         finally:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(caller.pid, signal.SIGKILL)
-            caller.wait(timeout=30)
+            for child in children:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(child, signal.SIGKILL)
