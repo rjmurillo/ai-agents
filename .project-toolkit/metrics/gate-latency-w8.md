@@ -251,3 +251,59 @@ The items were not drawn at random, and none was picked because selection was
 expected to miss it. So a result on this sample shows whether selection
 catches these six regressions. It is not an estimate of how often selection
 misses.
+
+## Results
+
+### Affected-test selection on the regression sample
+
+Selection caught 6 of 6 sample items with the unscoped command, at commit `5e67f010ab` on 2026-12-15.
+The command is the one the gate runs:
+`uv run python scripts/validation/git_hook_policy.py pytest`. Each run started
+from one whole-suite seed. The record is
+`gate-latency-w8/selection-regression-result-unscoped.json`.
+
+How a catch was judged: the reversed fix was applied, the command ran, and a
+listed test of the item ran and failed.
+
+| Item | Listed tests | Ran and failed | Also selected on the clean tree | Not selected |
+|---|---|---|---|---|
+| S1 | 5 | 5 | 0 | 0 |
+| S2 | 5 | 5 | 0 | 0 |
+| S3 | 4 | 4 | 0 | 0 |
+| S4 | 2 | 2 | 1 | 0 |
+| S5 | 5 | 5 | 0 | 0 |
+| S6 | 5 | 3 | 0 | 2 |
+
+Limits of this result:
+
+- **The seed is a local build.** `testmon_seed.fetch_seed` found no unexpired
+  artifact of a `main` push run for the current `uv.lock` and `pyproject.toml`.
+  The seed was built at `5e67f010ab` with the environment of the CI seed job.
+  The build exited 1, and CI uploads a seed only from a build that exits 0.
+- **The clean tree selected 5,684 tests at `5e67f010ab` on 2026-12-15.** testmon reported
+  `tests/test_safe_push_pr_branch.py` as changed against the seed, and the
+  cause was not found. So "ran and failed" alone does not show that selection
+  followed the reversed fix. The column "Also selected on the clean tree"
+  answers that: each item has at least one listed failing test that the clean
+  tree did not select.
+- **S4.** One of its two listed tests also failed on the clean tree of the
+  sample worktree, so it is not part of the verdict. The other listed test
+  carries the catch.
+- **S6.** Selection did not pick 2 of the 5 listed tests. The 3 it picked
+  failed. All 5 fail in a direct run with the fix reversed
+  (`direct_run_on_regression` in the sample).
+- **Four tests failed in the seed build at `5e67f010ab` (2026-12-15).** Two were
+  defects of this branch at that commit, fixed in `9d525bced7` and `ddb0aa20ae`
+  (2026-12-15). The other two passed in the whole-suite run at `6cd7e635ad`
+  (2026-12-15), which had no failure.
+- **This branch changes no selection file.** This command prints nothing:
+
+```text
+git diff --stat 5e67f010ab..HEAD -- scripts/validation/git_hook_policy.py scripts/validation/testmon_seed.py scripts/validation/testmon_seed_build.py pyproject.toml uv.lock conftest.py tests/conftest.py lefthook.yml
+```
+
+An earlier run is in `gate-latency-w8/selection-regression-result.json`. It
+ran the selection flags on the six sample test files only, with a seed that
+held those files, and it also caught all six. Its one unscoped attempt stopped
+at the 180 s budget, because that small seed made testmon select most of the
+suite.
