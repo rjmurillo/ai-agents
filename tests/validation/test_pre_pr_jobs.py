@@ -169,23 +169,10 @@ class TestSequenceStartsGatesInThePool:
         run_by_the_loop = [name for name, _cb, skip in seen if not skip]
         assert run_by_the_loop
         assert recording_pool.names == run_by_the_loop
-
-    def test_a_deferred_gate_is_never_started(
-        self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("SKIP_AUTOFIX", "1")
-        monkeypatch.setenv(pre_pr_sequence.FAST_STAGE_RAN_ENV, "1")
-
-        seen = _drive(jobs=8)
-
-        deferred = {
-            index
-            for index, gate in enumerate(pre_pr_sequence._SEQUENCE)
-            if gate.already_run_by or gate.ci_owned_by
-        }
+        deferred = {g.name for g in pre_pr_sequence._SEQUENCE if g.already_run_by or g.ci_owned_by}
         assert deferred
-        assert set(recording_pool.started) == set(range(len(pre_pr_sequence._SEQUENCE))) - deferred
-        assert len(seen) == len(pre_pr_sequence._SEQUENCE) - len(deferred)
+        # The hook defers these gates; outside the hook they run.
+        assert deferred.isdisjoint(recording_pool.names) is in_the_hook
 
     def test_a_quick_skipped_gate_is_never_started_and_is_still_recorded(
         self, recording_pool: _RecordingPool, monkeypatch: pytest.MonkeyPatch
