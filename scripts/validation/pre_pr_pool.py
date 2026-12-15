@@ -3,7 +3,7 @@
 
 ``pre_pr.py`` ran its gates one after another on one core, so its wall clock
 was the sum of the gate times and the largest part of a pre-push. The paired
-measurement is in ``.project-toolkit/metrics/gate-latency-w8/``. This module
+measurement is ``.project-toolkit/metrics/gate-latency-w8.md``. This module
 starts each gate in a worker process; the caller still reads the results in
 sequence order, so the report, the summary, and the exit code match the serial
 run. Which gates may overlap is the caller's decision (``pre_pr_jobs``).
@@ -33,7 +33,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from scripts.validation.evidence import GateResult
 from scripts.validation.pre_pr_pool_worker import GateRun, Registry, run_gate, start_worker
@@ -47,6 +47,17 @@ WorkerState = tuple[Callable[..., None] | None, tuple[object, ...]]
 
 def _note(message: str) -> None:
     print(f"NOTE: {message}", file=sys.stderr)
+
+
+@runtime_checkable
+class TimesItself(Protocol):
+    """A gate callback that carries its own run time; ``None`` until it ran.
+
+    ``pre_pr.run_validation`` records that time in place of its own clock.
+    :class:`PooledGate` is the one implementation.
+    """
+
+    measured_seconds: float | None
 
 
 class PooledGate:

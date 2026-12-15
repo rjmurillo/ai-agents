@@ -48,3 +48,8 @@ def note_once(message: str) -> None:
 def reset_noted() -> None:
     """Forget every printed note so the next run prints them again."""
     _noted.clear()
+
+
+def noted() -> set[str]:
+    """The notes printed this run; ``pre_pr_jobs`` copies them to its workers."""
+    return _noted

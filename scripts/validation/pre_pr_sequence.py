@@ -931,3 +931,23 @@ def run_all_validations(
             lambda g=gate: g.run(repo_root, args),
             skip=gate.skip_when_quick and args.quick,
         )
+
+
+def rows_the_loop_runs(table: tuple[_Gate, ...], args: argparse.Namespace) -> dict[int, _Gate]:
+    """The rows of ``table`` the loop above runs and does not skip, by index.
+
+    ``pre_pr_jobs`` starts these rows in worker processes before the loop
+    reads them. The loop above is the rule; this is its second statement, kept
+    beside it so that a skip rule added there is added here in the same edit.
+    ``tests/validation/test_pre_pr_jobs.py`` runs the loop and fails when the
+    two differ. A wrong answer here costs time and never a verdict: the loop
+    runs a row that was not started and never reads one it skips.
+    """
+    fast_stage_ran = os.environ.get(FAST_STAGE_RAN_ENV) == "1"
+    chosen: dict[int, _Gate] = {}
+    for index, gate in enumerate(table):
+        deferred = fast_stage_ran and (gate.already_run_by or gate.ci_owned_by)
+        quick = gate.skip_when_quick and args.quick
+        if not deferred and not quick:
+            chosen[index] = gate
+    return chosen

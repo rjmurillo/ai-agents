@@ -203,6 +203,7 @@ from scripts.validation.evidence import (
     exit_code_for,
     pre_pr_policy,
 )
+from scripts.validation.pre_pr_pool import TimesItself
 
 # The verdict reporters, extracted for the same size ceiling that produced
 # ``pre_pr_sequence`` (issue #3073). Package path, for the ``EvidenceState``
@@ -248,7 +249,7 @@ def run_validation(
     UNKNOWN does not. The exit code is decided in :func:`main` from the recorded
     outcomes, not from this return value.
 
-    A ``callback`` with a ``measured_seconds`` attribute that is not ``None``
+    A ``callback`` that is a ``pre_pr_pool.TimesItself`` and has a run time
     after the call sets the recorded duration (``pre_pr_pool.PooledGate``).
     """
     if skip:
@@ -282,7 +283,7 @@ def run_validation(
 
     # A gate that ran in a worker process (--jobs) carries its own run time; the
     # clock here would count the wait for it, which overlaps other gates.
-    measured = getattr(callback, "measured_seconds", None)
+    measured = callback.measured_seconds if isinstance(callback, TimesItself) else None
     outcome = outcome.with_duration(time.monotonic() - start if measured is None else measured)
     state.record(name, outcome)
 

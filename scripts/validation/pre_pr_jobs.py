@@ -18,9 +18,10 @@ decisions that keep that true live here:
   count is also held to the CPUs this process may use.
 - which gates start. Only a gate the loop will run: not one the pre-push hook
   defers (``already_run_by``, ``ci_owned_by``) and not one ``--quick`` skips.
-  A started gate the loop never reads would run for nothing, and a gate that
-  was not started runs in the loop, so a wrong answer here costs time and
-  never a verdict. ``test_pre_pr_jobs.py`` checks this rule against the loop.
+  That rule is ``pre_pr_sequence.rows_the_loop_runs``, beside the loop it
+  restates. A started gate the loop never reads would run for nothing, and a
+  gate that was not started runs in the loop, so a wrong answer there costs
+  time and never a verdict. ``test_pre_pr_jobs.py`` checks it against the loop.
 - what a worker adopts from the caller. A worker starts with an empty base-ref
   cache, so each one would repeat the ``gh pr view`` query and print the
   ``[base-ref] selected`` note again. The caller resolves the base ref once
@@ -47,16 +48,18 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 # Bare names, as ``pre_pr.py`` imports them: one module object each, so the
-# caches below are the ones the gates read. ``pre_pr_pool`` has no such state.
+# caches below are the ones the gates read.
 import checks_common
 import pre_pr_console
 import pre_pr_sequence
 
+# By package name, as ``pre_pr_pool`` imports its worker module: a worker
+# process finds ``run_gate`` and ``start_worker`` under that name. The module
+# holds no state that a gate reads, so a second module object does no harm.
 from scripts.validation.pre_pr_pool import open_gate_pool
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Sequence
     from pathlib import Path
 
     from pre_pr_sequence import _Gate
@@ -98,9 +101,10 @@ def adopt_base_ref_state(
     cache: _BaseRefCache, failures: frozenset[tuple[str, str, str]], printed: frozenset[str]
 ) -> None:
     """Worker side: take the caller's base-ref answer and what it already printed."""
-    checks_common._gh_pr_base_cache.update(cache)
-    checks_common._gh_pr_base_logged_failures.update(failures)
-    pre_pr_console._noted.update(printed)
+    answers, logged = checks_common.base_ref_state()
+    answers.update(cache)
+    logged.update(failures)
+    pre_pr_console.noted().update(printed)
 
 
 def base_ref_worker_state(repo_root: Path) -> WorkerState:
@@ -111,24 +115,12 @@ def base_ref_worker_state(repo_root: Path) -> WorkerState:
     worker never shares a mutable object with the caller.
     """
     checks_common._resolve_branch_base_ref(repo_root)
-    state = (
-        dict(checks_common._gh_pr_base_cache),
-        frozenset(checks_common._gh_pr_base_logged_failures),
-        frozenset(pre_pr_console._noted),
+    answers, logged = checks_common.base_ref_state()
+    return adopt_base_ref_state, (
+        dict(answers),
+        frozenset(logged),
+        frozenset(pre_pr_console.noted()),
     )
-    return adopt_base_ref_state, state
-
-
-def _run_by_the_loop(table: Sequence[_Gate], args: argparse.Namespace) -> dict[int, _Gate]:
-    """The gates the loop will run, by index; see the module docstring."""
-    fast_stage_ran = os.environ.get(pre_pr_sequence.FAST_STAGE_RAN_ENV) == "1"
-    chosen: dict[int, _Gate] = {}
-    for index, gate in enumerate(table):
-        deferred = fast_stage_ran and (gate.already_run_by or gate.ci_owned_by)
-        quick = gate.skip_when_quick and args.quick
-        if not deferred and not quick:
-            chosen[index] = gate
-    return chosen
 
 
 @contextlib.contextmanager
@@ -141,8 +133,8 @@ def started_gates(
     ``_REWRITES_THE_TREE``, or a platform with no ``forkserver``), so every
     gate runs in the loop. ``registry`` is the table the loop reads.
     """
-    table: Sequence[_Gate] = getattr(importlib.import_module(registry[0]), registry[1])
-    will_run = _run_by_the_loop(table, args)
+    table: tuple[_Gate, ...] = getattr(importlib.import_module(registry[0]), registry[1])
+    will_run = pre_pr_sequence.rows_the_loop_runs(table, args)
     jobs = requested_jobs(args)
     rewriters = sorted({gate.name for gate in will_run.values()} & _REWRITES_THE_TREE)
     if jobs > 1 and rewriters:

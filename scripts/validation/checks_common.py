@@ -491,3 +491,8 @@ def _run_build_script_gate(
         for line in output.strip().splitlines()[:80]:
             print(line)
     return exit_code == 0
+
+
+def base_ref_state() -> tuple[dict[tuple[str, str, str], str | None], set[tuple[str, str, str]]]:
+    """This run's base-ref answers and logged failures; ``pre_pr_jobs`` copies them to workers."""
+    return _gh_pr_base_cache, _gh_pr_base_logged_failures
