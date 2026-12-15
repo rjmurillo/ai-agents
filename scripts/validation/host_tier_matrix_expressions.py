@@ -2,15 +2,20 @@
 
 A regex that ends a body at the first ``}}`` also ends it inside a single-quoted
 string, so ``${{ format('}}') == github.token }}`` would hide ``github.token``.
-The scanner keeps string state instead. This module imports nothing from the
+The scanner keeps string state instead. The module also owns the single-quoted
+string-literal pattern the leg and trust checks share. It imports nothing from the
 other host tier matrix modules.
 """
 
 from __future__ import annotations
 
+import re
+
 OPEN = "${{"
 CLOSE = "}}"
 _QUOTE = "'"
+# Single-quoted literals, where '' escapes a quote.
+STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
 
 
 def _end_of(text: str, start: int) -> int:

@@ -102,13 +102,77 @@ def test_reporter_command_after_a_comment_line(repo: Path) -> None:
 
 _CHANGES = "needs.changes.outputs.run == 'true'"
 _TRUSTED = "needs.authorize.outputs.trusted == 'true'"
-_CHAIN_MESSAGE = (
-    "if: must be an && chain with no ||, so the authorize trusted check cannot be bypassed"
+_LEG = "leg 'smoke-pi'"
+_LACKS = f"{_LEG} if: lacks the authorize trusted check"
+_CHAIN = (
+    f"{_LEG} if: must be an && chain with no ||, so the authorize trusted check cannot be bypassed"
 )
+_MIXED = f"{_LEG} if: has a ${{{{ }}}} that is not the whole value"
 
 
 def _wrap(text: str) -> str:
     return "${{ " + text + " }}"
+
+
+# Each group maps a violation message to the if: values that must raise it.
+_VIOLATING_IFS: dict[str, list[str]] = {
+    # An if: that is not a top-level AND chain can run without the trusted term.
+    _CHAIN: [
+        f"always() && ({_TRUSTED} || true)",
+        f"{_TRUSTED} || true",
+        f"({_CHANGES} && {_TRUSTED} && true) == false",
+        _wrap(f"{_TRUSTED} || {_CHANGES}"),
+        # A literal that holds a paren or an operator does not hide the real one.
+        f"!(needs.changes.outputs.run == ')' && {_TRUSTED} && '(' == 'x')",
+        f"{_CHANGES} && {_TRUSTED} || 'a&&b' == 'c'",
+        f"x == 'a||b' && {_TRUSTED} || true",
+        f"(x == '(' && {_TRUSTED}",
+    ],
+    # A term that is not exactly the trusted comparison does not count.
+    _LACKS: [
+        f"!({_TRUSTED})",
+        f"{_CHANGES} && !({_TRUSTED}) && true",
+        "needs.authorize.outputs.trusted == 'true ' && true",
+        "needs.authorize.outputs.trusted != 'true'",
+        f"{_CHANGES} && needs.authorize.outputs.trusted == 'false'",
+        f"{_CHANGES} && needs.authorize.outputs.trusted",
+    ],
+    # Text mixed with ${{ }} reads as a non-empty string, so the leg always runs. The runner
+    # does not strip the value, so a trailing newline or a leading space also makes a format
+    # string. It reads ${{ }} in the YAML string before it knows about quotes, so a wrapper
+    # inside a quoted literal of an unwrapped value is still mixed.
+    _MIXED: [
+        f"{_TRUSTED} && ${{{{ false }}}}",
+        f"${{{{ 'a' }}}} && {_TRUSTED} && ${{{{ 'b' }}}}",
+        f"${{{{ 'a' }}}} && {_TRUSTED}",
+        f"${{{{ {_CHANGES} }}}}${{{{ {_TRUSTED} }}}}",
+        f"{_TRUSTED} && {_CHANGES} }}}}",
+        _wrap(f"{_CHANGES} && {_TRUSTED}") + "\n",
+        " " + _wrap(f"{_CHANGES} && {_TRUSTED}"),
+        f"{_TRUSTED} && 'x' == '${{{{ github.sha }}}}'",
+        f"needs.changes.outputs.run == '${{{{ false }}}}' && {_TRUSTED}",
+        f"needs.changes.outputs.run == '${{{{ }}}}' && {_TRUSTED}",
+    ],
+}
+
+# An AND chain with the trusted term: the real text, wrapped, reordered, or with extra spaces.
+# ||, &&, parentheses, and a quoted ${{ or }} inside a literal are data, not operators.
+_PASSING_IFS: list[str] = [
+    f"{_CHANGES} && {_TRUSTED}",
+    _wrap(f"{_CHANGES} && {_TRUSTED}"),
+    f"{_TRUSTED} && {_CHANGES}",
+    _TRUSTED,
+    "needs.changes.outputs.run == 'true'   &&   needs.authorize.outputs.trusted  ==  'true'",
+    f"always() && ({_CHANGES}) && {_TRUSTED}",
+    _wrap(f"needs.changes.outputs.run != '${{{{' && {_TRUSTED}"),
+    f"{_TRUSTED} && 'a' != '}}}}'",
+    f"needs.changes.outputs.run == 'a||b' && {_TRUSTED}",
+    f"needs.changes.outputs.run == 'a&&b' && {_TRUSTED}",
+    f"needs.changes.outputs.run == ')' && {_TRUSTED}",
+    f"needs.changes.outputs.run == '(' && {_TRUSTED}",
+    f"needs.changes.outputs.run == 'it''s || (' && {_TRUSTED}",
+    f"{_TRUSTED} && needs.changes.outputs.run == 'a && b'",
+]
 
 
 def _set_if(repo: Path, condition: str) -> None:
@@ -119,163 +183,19 @@ def _set_if(repo: Path, condition: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "condition",
-    [
-        f"always() && ({_TRUSTED} || true)",
-        f"{_TRUSTED} || true",
-        f"({_CHANGES} && {_TRUSTED} && true) == false",
-        _wrap(f"{_TRUSTED} || {_CHANGES}"),
-    ],
+    ("message", "condition"),
+    [(message, value) for message, values in _VIOLATING_IFS.items() for value in values],
 )
-def test_if_that_can_bypass_the_trusted_term(
-    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
+def test_if_that_is_not_a_trusted_and_chain(
+    repo: Path, capsys: pytest.CaptureFixture[str], message: str, condition: str
 ) -> None:
-    """Negative: an if: that is not a top-level AND chain can run without the trusted term."""
+    """Negative: each if: shape that skips or bypasses the trusted term reports its message."""
     _set_if(repo, condition)
-    expect_in(f"leg 'smoke-pi' {_CHAIN_MESSAGE}", failures(repo, capsys))
+    expect_in(message, failures(repo, capsys))
 
 
-@pytest.mark.parametrize(
-    "condition",
-    [
-        f"!({_TRUSTED})",
-        f"{_CHANGES} && !({_TRUSTED}) && true",
-        "needs.authorize.outputs.trusted == 'true ' && true",
-        "needs.authorize.outputs.trusted != 'true'",
-        f"{_CHANGES} && needs.authorize.outputs.trusted == 'false'",
-        f"{_CHANGES} && needs.authorize.outputs.trusted",
-    ],
-)
-def test_if_with_the_wrong_trusted_term(
-    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
-) -> None:
-    """Negative: a term that is not exactly the trusted comparison does not count."""
-    _set_if(repo, condition)
-    expect_in("leg 'smoke-pi' if: lacks the authorize trusted check", failures(repo, capsys))
-
-
-@pytest.mark.parametrize(
-    "condition",
-    [
-        f"{_CHANGES} && {_TRUSTED}",
-        _wrap(f"{_CHANGES} && {_TRUSTED}"),
-        f"{_TRUSTED} && {_CHANGES}",
-        _TRUSTED,
-        "needs.changes.outputs.run == 'true'   &&   needs.authorize.outputs.trusted  ==  'true'",
-        f"always() && ({_CHANGES}) && {_TRUSTED}",
-    ],
-)
-def test_if_that_is_an_and_chain_with_the_trusted_term_passes(repo: Path, condition: str) -> None:
-    """Positive: the real text, wrapped, reordered, or with extra spaces."""
-    _set_if(repo, condition)
-    expect_exit(repo, EXIT_OK)
-
-
-_MIXED_MESSAGE = "if: has a ${{ }} that is not the whole value"
-
-
-@pytest.mark.parametrize(
-    "condition",
-    [
-        f"{_TRUSTED} && ${{{{ false }}}}",
-        f"${{{{ 'a' }}}} && {_TRUSTED} && ${{{{ 'b' }}}}",
-        f"${{{{ 'a' }}}} && {_TRUSTED}",
-        f"${{{{ {_CHANGES} }}}}${{{{ {_TRUSTED} }}}}",
-        f"{_TRUSTED} && {_CHANGES} }}}}",
-    ],
-)
-def test_if_with_a_wrapper_that_is_not_the_whole_value(
-    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
-) -> None:
-    """Negative: text mixed with ${{ }} reads as a non-empty string, so the leg always runs."""
-    _set_if(repo, condition)
-    expect_in(f"leg 'smoke-pi' {_MIXED_MESSAGE}", failures(repo, capsys))
-
-
-@pytest.mark.parametrize(
-    "condition",
-    [
-        _wrap(f"{_CHANGES} && {_TRUSTED}") + "\n",
-        " " + _wrap(f"{_CHANGES} && {_TRUSTED}"),
-    ],
-)
-def test_if_wrapper_with_outside_whitespace_is_mixed(
-    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
-) -> None:
-    """Negative: a block scalar's trailing newline or a leading space makes a format string.
-
-    The runner does not strip the value, so the leg always runs although the body is a
-    valid trusted chain.
-    """
-    _set_if(repo, condition)
-    expect_in(f"leg 'smoke-pi' {_MIXED_MESSAGE}", failures(repo, capsys))
-
-
-@pytest.mark.parametrize(
-    "condition",
-    [
-        f"{_TRUSTED} && 'x' == '${{{{ github.sha }}}}'",
-        f"needs.changes.outputs.run == '${{{{ false }}}}' && {_TRUSTED}",
-        f"needs.changes.outputs.run == '${{{{ }}}}' && {_TRUSTED}",
-    ],
-)
-def test_unwrapped_if_with_a_wrapper_inside_quotes_is_still_mixed(
-    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
-) -> None:
-    """Negative: the runner reads ${{ }} in the YAML string before it knows about quotes.
-
-    Outside a whole-value wrapper a single quote is plain text, so the value is text plus
-    an expression, a non-empty string, and the leg always runs.
-    """
-    _set_if(repo, condition)
-    expect_in(f"leg 'smoke-pi' {_MIXED_MESSAGE}", failures(repo, capsys))
-
-
-def test_wrapped_if_with_an_open_marker_inside_a_literal_passes(repo: Path) -> None:
-    """Positive: inside the one whole-value expression, a quoted ${{ is string content."""
-    _set_if(repo, _wrap(f"needs.changes.outputs.run != '${{{{' && {_TRUSTED}"))
-    expect_exit(repo, EXIT_OK)
-
-
-def test_bare_if_with_a_close_marker_inside_a_literal_passes(repo: Path) -> None:
-    """Edge: a bare value with no ${{ is one expression; a quoted }} in it is string content.
-
-    The runner wraps a value that has no ${{ as the condition itself, so the literal '}}'
-    stays inside the expression and the chain check still needs the trusted term.
-    """
-    _set_if(repo, f"{_TRUSTED} && 'a' != '}}}}'")
-    expect_exit(repo, EXIT_OK)
-
-
-@pytest.mark.parametrize(
-    "condition",
-    [
-        f"!(needs.changes.outputs.run == ')' && {_TRUSTED} && '(' == 'x')",
-        f"{_CHANGES} && {_TRUSTED} || 'a&&b' == 'c'",
-        f"x == 'a||b' && {_TRUSTED} || true",
-        f"(x == '(' && {_TRUSTED}",
-    ],
-)
-def test_if_that_hides_a_bypass_next_to_string_literals(
-    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
-) -> None:
-    """Negative: a literal that holds a paren or an operator does not hide the real one."""
-    _set_if(repo, condition)
-    expect_in(f"leg 'smoke-pi' {_CHAIN_MESSAGE}", failures(repo, capsys))
-
-
-@pytest.mark.parametrize(
-    "condition",
-    [
-        f"needs.changes.outputs.run == 'a||b' && {_TRUSTED}",
-        f"needs.changes.outputs.run == 'a&&b' && {_TRUSTED}",
-        f"needs.changes.outputs.run == ')' && {_TRUSTED}",
-        f"needs.changes.outputs.run == '(' && {_TRUSTED}",
-        f"needs.changes.outputs.run == 'it''s || (' && {_TRUSTED}",
-        f"{_TRUSTED} && needs.changes.outputs.run == 'a && b'",
-    ],
-)
-def test_if_with_operators_inside_string_literals_passes(repo: Path, condition: str) -> None:
-    """Positive: ||, &&, and parentheses inside a literal are data, not operators."""
+@pytest.mark.parametrize("condition", _PASSING_IFS)
+def test_if_that_is_a_trusted_and_chain_passes(repo: Path, condition: str) -> None:
+    """Positive: a whole-value or bare AND chain that holds the trusted term."""
     _set_if(repo, condition)
     expect_exit(repo, EXIT_OK)

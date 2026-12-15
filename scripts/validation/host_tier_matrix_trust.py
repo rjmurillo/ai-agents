@@ -1,0 +1,107 @@
+"""The job ``if:`` trust rule of the host tier matrix gate.
+
+Reports a smoke leg that can run without the ``authorize`` job's trusted output:
+a leg that does not list ``authorize`` in ``needs``, or whose ``if:`` is not a
+top-level ``&&`` chain that holds the trusted term. The expression text helpers
+(the ``${{ }}`` scanner and the string-literal pattern) live in
+``host_tier_matrix_expressions.py``; the other leg checks live in
+``host_tier_matrix_legs.py``.
+"""
+
+from __future__ import annotations
+
+import sys
+from itertools import accumulate
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from host_tier_matrix_expressions import CLOSE, OPEN, STRING_LITERAL, unwrap_whole_value
+from host_tier_matrix_inputs import WORKFLOW, YamlValue
+from host_tier_matrix_result import needs_list
+
+_TRUSTED_TERM = "needs.authorize.outputs.trusted == 'true'"
+
+
+def _balanced(term: str) -> bool:
+    """Report whether the parentheses of ``term`` never close more than they open.
+
+    Returns:
+        True when the count never goes negative and ends at zero.
+    """
+    depths = list(accumulate((char == "(") - (char == ")") for char in term))
+    return min(depths, default=0) >= 0 and depths[-1:] in ([], [0])
+
+
+def mask_literals(text: str) -> str:
+    """Overwrite each single-quoted string literal with ``_``, keeping every index in place.
+
+    Returns:
+        ``text`` with the same length, so an index found in it is valid in ``text``.
+    """
+    return STRING_LITERAL.sub(lambda match: "_" * len(match.group()), text)
+
+
+def _top_level_terms(condition: str) -> list[str]:
+    """Split ``condition`` on each ``&&`` that is outside a string literal.
+
+    Returns:
+        The stripped terms, in order; a literal that holds ``&&`` stays inside its term.
+    """
+    masked = mask_literals(condition)
+    terms: list[str] = []
+    start = 0
+    while (index := masked.find("&&", start)) != -1:
+        terms.append(condition[start:index].strip())
+        start = index + len("&&")
+    return [*terms, condition[start:].strip()]
+
+
+def _trust_condition_violations(leg: str, value: YamlValue) -> list[str]:
+    """Check that the ``if:`` ``value`` is a top-level AND chain with the trusted term in it.
+
+    The runner reads the raw value for ``${{ }}`` before it knows about expression
+    quotes, so the value is judged unmasked: text plus an expression, two expressions,
+    or an open expression is a format string. The GitHub Actions expressions reference
+    says a condition that is not one expression is read as a string, and a string that
+    is not empty is true, so the leg would always run. Only a value with no expression
+    or with one whole-value expression goes on. With no ``||`` and balanced terms, the
+    leg then runs only when the term is true. The ``&&`` and ``||`` operators and the
+    parentheses count only outside a string literal, and so does a stray ``}}``.
+
+    Returns:
+        One message when the chain can be bypassed or lacks the term; empty otherwise.
+    """
+    unwrapped = unwrap_whole_value(str(value or ""))
+    condition = " ".join((unwrapped or "").split())
+    masked = mask_literals(condition)
+    if unwrapped is None or OPEN in masked or CLOSE in masked:
+        mixed = (
+            f"{WORKFLOW}: leg {leg!r} if: has a {OPEN} {CLOSE} that is not the whole value, "
+            "so GitHub reads it as a string that is always true"
+        )
+        return [mixed]
+    terms = _top_level_terms(condition)
+    if "||" in masked or not all(_balanced(mask_literals(term)) for term in terms):
+        return [
+            (
+                f"{WORKFLOW}: leg {leg!r} if: must be an && chain with no ||, "
+                "so the authorize trusted check cannot be bypassed"
+            )
+        ]
+    if _TRUSTED_TERM not in terms:
+        return [f"{WORKFLOW}: leg {leg!r} if: lacks the authorize trusted check"]
+    return []
+
+
+def leg_trust_violations(leg: str, job: YamlValue) -> list[str]:
+    """List why a leg can run without the ``authorize`` job's trusted output.
+
+    Returns:
+        One message per violation; empty when the leg needs ``authorize`` and tests its output.
+    """
+    violations: list[str] = []
+    if "authorize" not in needs_list(job):
+        violations.append(f"{WORKFLOW}: leg {leg!r} does not list 'authorize' in needs")
+    value = job.get("if") if isinstance(job, dict) else None
+    return violations + _trust_condition_violations(leg, value)

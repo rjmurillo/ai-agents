@@ -36,8 +36,10 @@ CLI::
 
     uv run python scripts/validation/check_host_tier_matrix.py [repo-root]
 
-The workflow leg checks live in ``host_tier_matrix_legs.py``; the loaders and the
-doc table parser live in ``host_tier_matrix_inputs.py``.
+The workflow leg checks live in ``host_tier_matrix_legs.py``; the job ``if:`` trust
+rule lives in ``host_tier_matrix_trust.py``; the ``${{ }}`` scanner lives in
+``host_tier_matrix_expressions.py``; the loaders and the doc table parser live in
+``host_tier_matrix_inputs.py``.
 
 Exit codes (ADR-035):
     0 - Success (prints the hosts and legs examined)

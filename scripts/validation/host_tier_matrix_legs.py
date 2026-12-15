@@ -7,14 +7,14 @@ letter case, has no end, or reads ``github`` other than by a property name that 
 ``token``, or ``permissions`` other than ``contents: read``), that can run without the
 ``authorize`` trusted output, or that ``smoke-result`` does not gate on. The workflow
 top-level ``env`` reaches every leg, so its ``${{ }}`` expressions get the same three
-expression rules. The CLI and doc checks live in ``check_host_tier_matrix.py``.
+expression rules. The job ``if:`` trust rule lives in ``host_tier_matrix_trust.py``. The
+CLI and doc checks live in ``check_host_tier_matrix.py``.
 """
 
 from __future__ import annotations
 
 import re
 import sys
-from itertools import accumulate
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,17 +22,17 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from host_tier_matrix_expressions import CLOSE, OPEN, scan_expressions, unwrap_whole_value
+from host_tier_matrix_expressions import OPEN, STRING_LITERAL, scan_expressions
 from host_tier_matrix_inputs import WORKFLOW, YamlValue
 from host_tier_matrix_result import (
     RESULT_JOB,
     continues_on_error,
     leg_result_violations,
     live_run,
-    needs_list,
     result_job_violations,
     steps,
 )
+from host_tier_matrix_trust import leg_trust_violations
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -48,14 +48,11 @@ _ASSERT_IF = "always()"
 
 # Names are case-insensitive in the GitHub Actions expressions reference, so SECRETS is the context.
 _SECRETS_WORD = re.compile(r"\bsecrets\b", re.IGNORECASE)
-# Single-quoted literals, where '' escapes a quote. Removed before the github context scan.
-_STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
 # A use of the github context that is not a property read by name, or that reads token.
 # Names are case-insensitive. A name after a dot (needs.github.x) is not the context.
 _GITHUB_MISUSE = re.compile(r"(?i)(?<![\w.-])github\b(?!\s*\.\s*(?!token\b)[a-z_])")
 # The only permissions a smoke leg may declare for itself.
 LEG_PERMISSIONS: dict[str, YamlValue] = {"contents": "read"}
-_TRUSTED_TERM = "needs.authorize.outputs.trusted == 'true'"
 
 
 def leg_ids(jobs: dict[str, YamlValue]) -> list[str]:
@@ -138,7 +135,7 @@ def _misuses_github_context(job: YamlValue) -> bool:
         True when one use is ``github`` alone, ``github.*``, an index, or ``github.token``.
     """
     bodies = _expression_bodies(job) + _if_texts(job)
-    return any(_GITHUB_MISUSE.search(_STRING_LITERAL.sub("", body)) for body in bodies)
+    return any(_GITHUB_MISUSE.search(STRING_LITERAL.sub("", body)) for body in bodies)
 
 
 def _uses_secrets(value: YamlValue) -> bool:
@@ -203,90 +200,6 @@ def workflow_env_violations(workflow: dict[str, YamlValue]) -> list[str]:
     return violations
 
 
-def _balanced(term: str) -> bool:
-    """Report whether the parentheses of ``term`` never close more than they open.
-
-    Returns:
-        True when the count never goes negative and ends at zero.
-    """
-    depths = list(accumulate((char == "(") - (char == ")") for char in term))
-    return min(depths, default=0) >= 0 and depths[-1:] in ([], [0])
-
-
-def _mask_literals(text: str) -> str:
-    """Overwrite each single-quoted string literal with ``_``, keeping every index in place.
-
-    Returns:
-        ``text`` with the same length, so an index found in it is valid in ``text``.
-    """
-    return _STRING_LITERAL.sub(lambda match: "_" * len(match.group()), text)
-
-
-def _top_level_terms(condition: str) -> list[str]:
-    """Split ``condition`` on each ``&&`` that is outside a string literal.
-
-    Returns:
-        The stripped terms, in order; a literal that holds ``&&`` stays inside its term.
-    """
-    masked = _mask_literals(condition)
-    terms: list[str] = []
-    start = 0
-    while (index := masked.find("&&", start)) != -1:
-        terms.append(condition[start:index].strip())
-        start = index + len("&&")
-    return [*terms, condition[start:].strip()]
-
-
-def _trust_condition_violations(leg: str, value: YamlValue) -> list[str]:
-    """Check that the ``if:`` ``value`` is a top-level AND chain with the trusted term in it.
-
-    The runner reads the raw value for ``${{ }}`` before it knows about expression
-    quotes, so the value is judged unmasked: text plus an expression, two expressions,
-    or an open expression is a format string. The GitHub Actions expressions reference
-    says a condition that is not one expression is read as a string, and a string that
-    is not empty is true, so the leg would always run. Only a value with no expression
-    or with one whole-value expression goes on. With no ``||`` and balanced terms, the
-    leg then runs only when the term is true. The ``&&`` and ``||`` operators and the
-    parentheses count only outside a string literal, and so does a stray ``}}``.
-
-    Returns:
-        One message when the chain can be bypassed or lacks the term; empty otherwise.
-    """
-    unwrapped = unwrap_whole_value(str(value or ""))
-    condition = " ".join((unwrapped or "").split())
-    masked = _mask_literals(condition)
-    if unwrapped is None or OPEN in masked or CLOSE in masked:
-        mixed = (
-            f"{WORKFLOW}: leg {leg!r} if: has a {OPEN} {CLOSE} that is not the whole value, "
-            "so GitHub reads it as a string that is always true"
-        )
-        return [mixed]
-    terms = _top_level_terms(condition)
-    if "||" in masked or not all(_balanced(_mask_literals(term)) for term in terms):
-        return [
-            (
-                f"{WORKFLOW}: leg {leg!r} if: must be an && chain with no ||, "
-                "so the authorize trusted check cannot be bypassed"
-            )
-        ]
-    if _TRUSTED_TERM not in terms:
-        return [f"{WORKFLOW}: leg {leg!r} if: lacks the authorize trusted check"]
-    return []
-
-
-def _leg_trust_violations(leg: str, job: YamlValue) -> list[str]:
-    """List why a leg can run without the ``authorize`` job's trusted output.
-
-    Returns:
-        One message per violation; empty when the leg needs ``authorize`` and tests its output.
-    """
-    violations: list[str] = []
-    if "authorize" not in needs_list(job):
-        violations.append(f"{WORKFLOW}: leg {leg!r} does not list 'authorize' in needs")
-    value = job.get("if") if isinstance(job, dict) else None
-    return violations + _trust_condition_violations(leg, value)
-
-
 def workflow_violations(jobs: dict[str, YamlValue], checks: dict[str, str]) -> list[str]:
     match jobs.get(RESULT_JOB):
         case None:
@@ -296,6 +209,6 @@ def workflow_violations(jobs: dict[str, YamlValue], checks: dict[str, str]) -> l
     for leg in leg_ids(jobs):
         violations += _leg_smoke_violations(leg, jobs[leg])
         violations += leg_credential_violations(leg, jobs[leg])
-        violations += _leg_trust_violations(leg, jobs[leg])
+        violations += leg_trust_violations(leg, jobs[leg])
         violations += leg_result_violations(leg, result_job, checks)
     return violations
