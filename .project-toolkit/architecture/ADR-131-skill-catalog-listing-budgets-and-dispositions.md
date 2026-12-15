@@ -54,14 +54,14 @@ Rules that follow from the table:
 1. The Claude Code gate enforces a margin of 3,000 chars (`margin_chars`). A root may use `listing_cap_chars` minus `other_listing_chars` (6,137) minus `margin_chars`, which is 20,863 chars. `enforce` is `true` in the budget file. At `5523943d45` (2026-12-01) `src/claude/skills` needs 19,308 chars, which leaves 1,555 spare. These figures are for `src/claude/skills`, the only tree the Claude Code gate checks.
 2. The measurement ran with an isolated HOME and no other plugin. Only the 3,000-char margin covers other plugins and built-in growth.
 3. The Claude Code entry cost is `entry_overhead_chars` (21) plus name plus description. The value 21 holds for the plugin name `project-toolkit` only.
-4. The Copilot CLI entry cost of 93 chars is `COPILOT_ENTRY_MARKUP_CHARS` (`scripts/skill_description_budget.py:92`).
+4. The Copilot CLI entry cost of 93 chars is `COPILOT_ENTRY_MARKUP_CHARS` (`scripts/skill_description_budget.py:93`).
 5. The description cap is 200 chars (`description_cap.max_chars`). At `5523943d45` (2026-12-01), `src/claude/skills` and `src/copilot-cli/skills` have 0 over-cap descriptions. `.claude/skills` has 14 grandfathered over-cap descriptions, all `ai-agents-*` skills. Whether those skills stay in the dogfood listing (spec open question 2) is not decided here.
 6. The Claude Code measurement does not record the context window of its session. Spec open question 1 (design-point window) stays open. This record does not answer it.
 7. The Copilot CLI budget stays INFERRED until a probe reads the cap directly. The spec asks to re-run the PR #7871 probe on each Copilot CLI version bump.
 
 The gate is `scripts/skill_description_budget.py`. It reads `scripts/skill_description_budget.json`, prints ListingChars and fit counts per tree and host, and exits non-zero when a tree is over its ceiling or when `src/copilot-cli/skills` fails the host budget gate (Amendment 2026-12-14, Copilot budget gate). CI runs it in `.github/workflows/skill-passive-compliance.yml` (step "Run skill description budget" at line 99, command at line 100, at `5523943d45`). The pre-PR gate is "Skill Description Budget" (`scripts/validation/pre_pr_sequence.py:571`).
 
-Ratchet rule (from the budget file): lower a ceiling in the same PR as each cut. Raise one only with a reviewed reason. No gate enforces tightening. The script has only the manual `--tighten` flag (`scripts/skill_description_budget.py:282`), so the PR reviewer owns the ratchet.
+Ratchet rule (from the budget file): lower a ceiling in the same PR as each cut. Raise one only with a reviewed reason. No gate enforces tightening. The script has only the manual `--tighten` flag (`scripts/skill_description_budget.py:284`), so the PR reviewer owns the ratchet.
 
 Issue references differ between sources. The spec cites #2801 and #6012 for the ratchet. The `_comment` in the budget file cites #5762 and PR #7871. This record cites both and does not choose.
 
