@@ -22,11 +22,10 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from host_tier_matrix_expressions import CLOSE, OPEN, scan_expressions
+from host_tier_matrix_expressions import CLOSE, OPEN, scan_expressions, unwrap_whole_value
 from host_tier_matrix_inputs import WORKFLOW, YamlValue
 from host_tier_matrix_result import (
     RESULT_JOB,
-    bare_condition,
     continues_on_error,
     leg_result_violations,
     live_run,
@@ -238,21 +237,25 @@ def _top_level_terms(condition: str) -> list[str]:
     return [*terms, condition[start:].strip()]
 
 
-def _trust_condition_violations(leg: str, condition: str) -> list[str]:
-    """Check that ``condition`` is a top-level AND chain with the trusted term in it.
+def _trust_condition_violations(leg: str, value: YamlValue) -> list[str]:
+    """Check that the ``if:`` ``value`` is a top-level AND chain with the trusted term in it.
 
-    With no ``||`` and balanced terms, the leg runs only when the term is true. The
-    ``&&`` and ``||`` operators and the parentheses count only outside a string
-    literal. A ``${{`` or ``}}`` left after ``bare_condition`` removed the whole-value
-    wrapper makes the value text mixed with expressions. The GitHub Actions
-    expressions reference says a condition that is not one expression is read as a
-    string, and a string that is not empty is true, so the leg would always run.
+    The runner reads the raw value for ``${{ }}`` before it knows about expression
+    quotes, so the value is judged unmasked: text plus an expression, two expressions,
+    or an open expression is a format string. The GitHub Actions expressions reference
+    says a condition that is not one expression is read as a string, and a string that
+    is not empty is true, so the leg would always run. Only a value with no expression
+    or with one whole-value expression goes on. With no ``||`` and balanced terms, the
+    leg then runs only when the term is true. The ``&&`` and ``||`` operators and the
+    parentheses count only outside a string literal, and so does a stray ``}}``.
 
     Returns:
         One message when the chain can be bypassed or lacks the term; empty otherwise.
     """
+    unwrapped = unwrap_whole_value(str(value or ""))
+    condition = " ".join((unwrapped or "").split())
     masked = _mask_literals(condition)
-    if OPEN in masked or CLOSE in masked:
+    if unwrapped is None or OPEN in masked or CLOSE in masked:
         mixed = (
             f"{WORKFLOW}: leg {leg!r} if: has a {OPEN} {CLOSE} that is not the whole value, "
             "so GitHub reads it as a string that is always true"
@@ -280,8 +283,8 @@ def _leg_trust_violations(leg: str, job: YamlValue) -> list[str]:
     violations: list[str] = []
     if "authorize" not in needs_list(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} does not list 'authorize' in needs")
-    condition = bare_condition(job.get("if") if isinstance(job, dict) else None)
-    return violations + _trust_condition_violations(leg, condition)
+    value = job.get("if") if isinstance(job, dict) else None
+    return violations + _trust_condition_violations(leg, value)
 
 
 def workflow_violations(jobs: dict[str, YamlValue], checks: dict[str, str]) -> list[str]:

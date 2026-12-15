@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from host_tier_matrix_expressions import unwrap_whole_value
 from host_tier_matrix_inputs import PRESET_NAME, WORKFLOW, YamlValue
 
 RESULT_JOB = "smoke-result"
@@ -32,14 +33,21 @@ _RUNS_AFTER_FAILURE = ("always()", "!cancelled()")
 def bare_condition(value: YamlValue) -> str:
     """Reduce an ``if:`` value to its expression text.
 
-    Removes one whole-value ``${{ }}`` wrapper and collapses whitespace runs to one space.
+    Removes one whole-value ``${{ }}`` wrapper, found with ``unwrap_whole_value`` so a
+    value such as ``${{ a }} && ${{ b }}`` is not one wrapper, and collapses whitespace
+    runs to one space. A value that mixes text with an expression stays whole, so it
+    never equals a plain condition.
 
     Returns:
         The expression text; empty when ``value`` is ``None``.
     """
     text = str(value or "").strip()
-    wrapped = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.DOTALL)
-    return " ".join((wrapped.group(1) if wrapped else text).split())
+    unwrapped = unwrap_whole_value(text)
+    match unwrapped:
+        case None:
+            return " ".join(text.split())
+        case body:
+            return " ".join(body.split())
 
 
 def steps(job: YamlValue) -> list[dict[str, YamlValue]]:

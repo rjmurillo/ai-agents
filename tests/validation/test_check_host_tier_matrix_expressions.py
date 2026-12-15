@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
-from scripts.validation.host_tier_matrix_expressions import scan_expressions
+from scripts.validation.host_tier_matrix_expressions import scan_expressions, unwrap_whole_value
 from tests.lib.expectations import expect_equal
 from tests.validation.host_tier_matrix_helpers import (
     EXIT_OK,
@@ -136,3 +136,24 @@ def test_valid_expressions_pass(repo: Path, expression: str) -> None:
     """Positive: a closing pair inside a string, or two expressions, is fine."""
     _set_env(repo, expression)
     expect_exit(repo, EXIT_OK)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("a == 'b'", "a == 'b'"),
+        ("  a  ", "a"),
+        ("", ""),
+        ("${{ a }}", " a "),
+        ("  ${{ a != '${{' }}  ", " a != '${{' "),
+        ("a == '${{ b }}'", None),
+        ("${{ a }} && ${{ b }}", None),
+        ("${{ a }} x", None),
+        ("x ${{ a }}", None),
+        ("${{ a", None),
+        ("${{ a }} }}", None),
+    ],
+)
+def test_unwrap_whole_value(text: str, expected: str | None) -> None:
+    """The one whole-value expression unwraps; any other mix of text and expressions is None."""
+    expect_equal(unwrap_whole_value(text), expected)

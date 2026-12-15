@@ -192,9 +192,39 @@ def test_if_with_a_wrapper_that_is_not_the_whole_value(
     expect_in(f"leg 'smoke-pi' {_MIXED_MESSAGE}", failures(repo, capsys))
 
 
-def test_if_with_wrapper_text_inside_a_string_literal_passes(repo: Path) -> None:
-    """Edge: ${{ and }} inside a quoted string are data, not a wrapper."""
-    _set_if(repo, f"needs.changes.outputs.run == '${{{{ }}}}' && {_TRUSTED}")
+@pytest.mark.parametrize(
+    "condition",
+    [
+        f"{_TRUSTED} && 'x' == '${{{{ github.sha }}}}'",
+        f"needs.changes.outputs.run == '${{{{ false }}}}' && {_TRUSTED}",
+        f"needs.changes.outputs.run == '${{{{ }}}}' && {_TRUSTED}",
+    ],
+)
+def test_unwrapped_if_with_a_wrapper_inside_quotes_is_still_mixed(
+    repo: Path, capsys: pytest.CaptureFixture[str], condition: str
+) -> None:
+    """Negative: the runner reads ${{ }} in the YAML string before it knows about quotes.
+
+    Outside a whole-value wrapper a single quote is plain text, so the value is text plus
+    an expression, a non-empty string, and the leg always runs.
+    """
+    _set_if(repo, condition)
+    expect_in(f"leg 'smoke-pi' {_MIXED_MESSAGE}", failures(repo, capsys))
+
+
+def test_wrapped_if_with_an_open_marker_inside_a_literal_passes(repo: Path) -> None:
+    """Positive: inside the one whole-value expression, a quoted ${{ is string content."""
+    _set_if(repo, _wrap(f"needs.changes.outputs.run != '${{{{' && {_TRUSTED}"))
+    expect_exit(repo, EXIT_OK)
+
+
+def test_bare_if_with_a_close_marker_inside_a_literal_passes(repo: Path) -> None:
+    """Edge: a bare value with no ${{ is one expression; a quoted }} in it is string content.
+
+    The runner wraps a value that has no ${{ as the condition itself, so the literal '}}'
+    stays inside the expression and the chain check still needs the trusted term.
+    """
+    _set_if(repo, f"{_TRUSTED} && 'a' != '}}}}'")
     expect_exit(repo, EXIT_OK)
 
 
