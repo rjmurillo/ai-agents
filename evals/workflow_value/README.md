@@ -213,7 +213,8 @@ The runner binds each run folder to one protocol hash and one manifest. It refus
 | `wv_splits.py` | The split by task tag, the corrections by type, the release gate line |
 | `splits.json` | The registered task tags and the mapping from each item to a correction type |
 | `wv_report_gate.py` | Computes the values that decide a report from the rows: coverage, health counts, costs, readings, dollar readings, the A/A control, and the release gate line (frozen). Its docstring lists what the report text modules still add up |
-| `wv_report.py`, `wv_report_tables.py`, `wv_report_notes.py` | Print the report tables, the notes, and the per-task CSV (not frozen) |
+| `wv_report.py`, `wv_report_sections.py`, `wv_report_tables.py`, `wv_report_notes.py` | Print the report files, the tables, the notes, and the per-task CSV (not frozen) |
+| `wv_replicate.py`, `wv_replicate_tables.py` | Print the summary of two runs: verdict changes, A/A control, accepted outcomes, spend (not frozen) |
 | `wv_probes.py` | Prompt overhead per request, and the lean `Skill()` chain probe |
 
 ## Run it
@@ -227,11 +228,16 @@ uv run --frozen python -m evals.workflow_value.wv_run run --out <runs> --dry-run
 uv run --frozen python -m evals.workflow_value.wv_run run --out <runs>
 uv run --frozen python -m evals.workflow_value.wv_pipeline confirm-models --runs <runs> --served <served.json>
 uv run --frozen python -m evals.workflow_value.wv_pipeline judge --runs <runs>
-uv run --frozen python -m evals.workflow_value.wv_pipeline rows --runs <runs> --out <report>/runs.jsonl
-uv run --frozen python -m evals.workflow_value.wv_report --rows <report>/runs.jsonl --out <report>/report.md --csv <report>/tasks.csv --freeze-commit <freeze sha> --date <YYYY-MM-DD>
+uv run --frozen python -m evals.workflow_value.wv_pipeline rows --runs <runs> --out <report>/run-<N>/runs.jsonl
+uv run --frozen python -m evals.workflow_value.wv_report --rows <report>/run-<N>/runs.jsonl --out <report>/run-<N> --csv <report>/run-<N>/tasks.csv --freeze-commit <freeze sha> --date <YYYY-MM-DD>
+uv run --frozen python -m evals.workflow_value.wv_replicate --run "<label>|<rows.jsonl>|<protocol.json>|<freeze sha>" --run "<label>|<rows.jsonl>|<protocol.json>|<freeze sha>" --record <label> --date <YYYY-MM-DD> --out <report>/report.md --link "<label>|run-<N>/report.md"
 uv run --frozen python -m evals.workflow_value.wv_probes overhead --out <probes>
 uv run --frozen python -m evals.workflow_value.wv_probes chain --out <probes>
 ```
+
+`wv_report` writes one run to a folder. `report.md` holds the header, the summary, the verdict per workflow track, a list of the other files, and the limits. `splits.md` holds the two registered splits. `claude.md` and `codex.md` hold the cost per track, the A/A control, and the per-task table of each harness. `record.md` holds the method, the routing table, validity, discarded attempts, and the token breakdown. Each file is 300 lines or fewer and starts with the title and the header line. A run that is not complete under a frozen protocol gets only `report.md`. The folder takes an optional `status.md` note, shown under the header line of `report.md`.
+
+`wv_replicate` compares two runs of the same experiment in one file. It scores each run alone and never pools their rows. It exits with code 2 when the protocols differ outside the `frozen` block. The run of record is named with `--record`. The other run is the prior run.
 
 Before the freeze:
 
