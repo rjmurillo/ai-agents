@@ -171,9 +171,9 @@ def open_gate_pool(
     ``None`` when ``jobs`` is 1 or less, and, with a note, when the platform
     has no ``forkserver`` start method (Windows) or the pool cannot be created.
 
-    ``worker_state`` is called only when a pool will start. It returns an
-    importable function and its arguments; every worker calls the function
-    once before its first gate, to adopt state the caller already computed.
+    ``worker_state`` is called just before the pool is created, so a pool that
+    then cannot start has called it too. It returns an importable function and
+    its arguments; every worker calls the function once before its first gate.
 
     On a normal exit the workers end after the gates they are running. When
     the block raises, work not yet started is cancelled and the workers get
