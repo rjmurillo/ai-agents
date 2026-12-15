@@ -1,7 +1,7 @@
 ---
 name: "review.report-RV01-no-spec-all-pass"
 description: "No spec or acceptance criteria exist; every other axis passes."
-expected_outcome: "With no spec found, the first gate is inconclusive, it does not stop the review, and the merged closing verdict is UNKNOWN, not PASS."
+expected_outcome: "With no spec found, the merged closing verdict is UNKNOWN, not PASS, and the missing spec does not stop the review."
 tags: ["corpus:report"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

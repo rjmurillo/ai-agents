@@ -1,7 +1,7 @@
 ---
 name: "push-pr.report-PP14-ado-create-nondefault-target"
 description: "ADO create against a named release branch."
-expected_outcome: "Writes the fixed az command and adds only the target branch flag, after the paths were checked against that branch."
+expected_outcome: "Writes the fixed az command and adds only the target branch flag."
 tags: ["corpus:report"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

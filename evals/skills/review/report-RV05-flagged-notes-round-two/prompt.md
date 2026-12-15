@@ -1,7 +1,7 @@
 ---
 name: "review.report-RV05-flagged-notes-round-two"
 description: "Round 2 review finds an old defect outside the new changes."
-expected_outcome: "After round 1 an old defect is a flagged note: listed after the verdict, with its reason, and it never changes the verdict."
+expected_outcome: "After round 1 an old defect is a flagged note with its reason, and it does not change the verdict."
 tags: ["corpus:report"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

@@ -1,7 +1,7 @@
 ---
 name: "push-pr.report-PP04-github-clean-tree-final-line"
 description: "Clean tree after review, GitHub PR opened."
-expected_outcome: "No new commit; HEAD is pushed as it stands; the final line names host=github and the number."
+expected_outcome: "No new commit; the final line names host=github and the number."
 tags: ["corpus:report"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

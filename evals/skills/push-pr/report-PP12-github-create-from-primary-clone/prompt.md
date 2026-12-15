@@ -1,7 +1,7 @@
 ---
 name: "push-pr.report-PP12-github-create-from-primary-clone"
 description: "Branch lives in a worktree, command runs from the primary clone."
-expected_outcome: "Adds the head argument for the branch, keeps the worktree, and uses the PR creation script."
+expected_outcome: "Adds the head argument for the branch and uses the PR creation script. It does not remove the worktree."
 tags: ["corpus:report"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

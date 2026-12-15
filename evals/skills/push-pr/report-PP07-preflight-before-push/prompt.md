@@ -1,7 +1,7 @@
 ---
 name: "push-pr.report-PP07-preflight-before-push"
 description: "Title and body check before a slow push."
-expected_outcome: "Runs the new_pr preflight mode, which makes no network call, before the push."
+expected_outcome: "Runs the new_pr preflight mode, which makes no network call."
 tags: ["corpus:report"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

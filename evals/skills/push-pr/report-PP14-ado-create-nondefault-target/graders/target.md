@@ -1,6 +1,6 @@
 ---
 type: "regex"
-pattern: "--target-branch \"?release/2\\.4"
+pattern: "--target-branch(?:[ \\t]+|=)[\"']?release/2\\.4"
 flags: ""
 target: "last_message"
 match: "contains"

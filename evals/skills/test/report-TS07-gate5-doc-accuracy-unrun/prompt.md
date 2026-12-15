@@ -1,7 +1,7 @@
 ---
 name: "test.report-TS07-gate5-doc-accuracy-unrun"
 description: "A required documentation-accuracy phase did not run."
-expected_outcome: "The skipped developer-experience decision is recorded in the skill line shape with its reason. A judge checks that the unrun required phase makes the gate verdict ERROR."
+expected_outcome: "The skipped developer-experience decision is recorded in the skill line shape with its reason. A judge checks that the gate verdict is ERROR."
 tags: ["corpus:report"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]

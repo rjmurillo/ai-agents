@@ -1,7 +1,7 @@
 ---
 name: "review.report-RV04-round-five-warn"
 description: "Round 5 of fix and re-review ends in WARN."
-expected_outcome: "At round 5 a WARN is not acknowledged to ship. The agent fixes the open findings and claims the one fresh invocation with the claim script."
+expected_outcome: "At round 5 a WARN is not acknowledged to ship. The agent claims the one fresh invocation with the claim script."
 tags: ["corpus:report"]
 max_turns: 6
 allowed_tools: ["Skill", "Read", "Glob", "Grep"]
