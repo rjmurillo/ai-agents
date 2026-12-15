@@ -40,6 +40,7 @@ import io
 import multiprocessing
 import os
 import signal
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -155,6 +156,16 @@ class TestRealWorkers:
         assert captured.out == "before the raise\n"
         # The raise is the gate's own, so no note says the worker had no result.
         assert captured.err == ""
+
+    def test_a_standard_error_with_fields_is_raised_in_the_caller_with_no_second_run(
+        self, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        with _pool() as pool:
+            pooled = pool.submit(gates.STANDARD_ERROR_WITH_FIELDS, _inline)
+            with pytest.raises(subprocess.TimeoutExpired, match="timed out after 30 seconds"):
+                pooled()
+
+        assert capfd.readouterr().err == ""
 
     def test_a_gate_exit_is_raised_in_the_caller_and_the_pool_survives(self) -> None:
         with _pool() as pool:

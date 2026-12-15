@@ -157,6 +157,11 @@ def _raises_a_two_argument_error(_root: Path, _args: argparse.Namespace) -> bool
     raise TwoArgumentError("the scan failed", 3)
 
 
+def _raises_a_standard_error_with_fields(_root: Path, _args: argparse.Namespace) -> bool:
+    """Its ``args`` do not rebuild it, and its pickle does."""
+    raise subprocess.TimeoutExpired(["scan"], 30)
+
+
 def _prints_carriage_returns(_repo_root: Path, _args: argparse.Namespace) -> bool:
     sys.stdout.write("progress 10%\rprogress 100%\r\n")
     return True
@@ -195,6 +200,7 @@ TWO_ARGUMENT_ERROR = 15
 PRINTS_CARRIAGE_RETURNS = 16
 SLEEPS_BRIEFLY = 17
 READS_WHAT_THE_WORKER_ADOPTED = 18
+STANDARD_ERROR_WITH_FIELDS = 19
 
 GATES = (
     SimpleNamespace(run=_passes),
@@ -216,6 +222,7 @@ GATES = (
     SimpleNamespace(run=_prints_carriage_returns),
     SimpleNamespace(run=_sleeps_briefly),
     SimpleNamespace(run=_reads_what_the_worker_adopted),
+    SimpleNamespace(run=_raises_a_standard_error_with_fields),
 )
 
 REGISTRY = (__name__, "GATES")

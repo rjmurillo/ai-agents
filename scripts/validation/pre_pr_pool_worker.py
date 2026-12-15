@@ -169,18 +169,22 @@ def _stops_on_sigterm() -> Iterator[None]:
 def _crosses_the_boundary(error: BaseException) -> bool:
     """True when the caller will receive ``error`` as the gate raised it.
 
-    An exception is rebuilt in the caller from its class and its ``args``
-    (``BaseException.__reduce__``). A class whose ``__init__`` takes other
-    arguments fails there, which would break the pool for every gate, and one
-    that rewrites its message arrives with a different message. This rebuilds
-    the same way, with no unpickling. A wrong "no" costs one run in the caller.
+    The caller rebuilds an exception from its pickle: it calls what
+    ``__reduce_ex__`` names and then sets the state. A class whose ``__init__``
+    takes other arguments than its ``args`` fails there, which would break the
+    pool for every gate, and one that rewrites its message arrives with a
+    different message. This does the same rebuild here, with no unpickling,
+    and compares.
     """
     try:
         pickle.dumps(error)
-        rebuilt = type(error)(*error.args)
+        build, arguments, *rest = error.__reduce_ex__(pickle.HIGHEST_PROTOCOL)
+        rebuilt = build(*arguments)
+        if rest and rest[0]:
+            rebuilt.__setstate__(rest[0])
     except Exception:
         return False
-    return str(rebuilt) == str(error)
+    return type(rebuilt) is type(error) and str(rebuilt) == str(error)
 
 
 def run_gate(registry: Registry, index: int, repo_root: Path, args: argparse.Namespace) -> GateRun:
