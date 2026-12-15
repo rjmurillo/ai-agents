@@ -148,17 +148,41 @@ def test_a_killed_holder_does_not_delay_the_next_caller(tmp_path: Path) -> None:
     verify(waited < 1, f"the next caller waited {waited:.2f} s for a dead holder")
 
 
-def test_waiter_past_the_deadline_runs_without_the_lock_and_leaves_the_file(
+def test_waiter_past_the_deadline_does_not_run_the_block_and_leaves_the_file(
     tmp_path: Path,
 ) -> None:
     path, lock = tmp_path / "store.json", tmp_path / "store.json.lock"
     ran: list[bool] = []
     with child_holding(path, tmp_path):
-        with mock.patch.object(gh_stub_store, "LOCK_WAIT", 0.05), gh_stub_store.locked(path):
-            ran.append(lock.exists())
-        verify_equal(ran, [True])
+        with (
+            mock.patch.object(gh_stub_store, "LOCK_WAIT", 0.05),
+            pytest.raises(gh_stub_store.StubError, match=r"stayed locked for 0\.05 seconds"),
+            gh_stub_store.locked(path),
+        ):
+            ran.append(True)
+        verify_equal(ran, [])
         verify(lock.exists(), "the lock file stays")
         verify(lock_is_held(path), "the waiter did not release the lock of the live holder")
+
+
+def test_stub_call_during_a_held_lock_fails_and_leaves_the_store_alone(
+    box: Box, tmp_path: Path
+) -> None:
+    store = box.root / "state" / "store.json"
+    store.parent.mkdir(parents=True, exist_ok=True)
+    before = store.read_bytes() if store.exists() else None
+    calls = len(box.log())
+    with (
+        child_holding(store, tmp_path),
+        mock.patch.object(gh_stub_store, "LOCK_WAIT", 0.05),
+    ):
+        code, _out, err = box.run("pr", "comment", "7", "--body", "late comment")
+    verify(code != 0, "the call must fail while another process holds the store")
+    verify("gh stub: the store stayed locked for 0.05 seconds" in err, err)
+    verify_equal(store.read_bytes() if store.exists() else None, before)
+    last = box.log()[calls:]
+    verify_equal([row["exit"] for row in last], [code])
+    verify_equal([row["name"] for row in last], ["pr.comment"])
 
 
 def test_parallel_stub_processes_lose_no_write(box: Box) -> None:

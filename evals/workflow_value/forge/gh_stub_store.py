@@ -153,7 +153,11 @@ def locked(path: Path) -> Generator[None]:
     """Hold an advisory lock on `<path>.lock` while the block runs.
 
     The kernel drops the lock when the holder ends, even after a kill, so the lock file is never
-    removed and never goes stale. After `LOCK_WAIT` seconds the block runs without the lock.
+    removed and never goes stale. After `LOCK_WAIT` seconds the block does not run. The call
+    raises `StubError` instead, so no caller changes the store without the lock.
+
+    Raises:
+        StubError: Another live process held the lock for `LOCK_WAIT` seconds.
     """
     lock = path.with_name(path.name + ".lock")
     deadline = time.monotonic() + LOCK_WAIT
@@ -165,7 +169,8 @@ def locked(path: Path) -> Generator[None]:
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
-                    break
+                    msg = f"the store stayed locked for {LOCK_WAIT} seconds"
+                    raise StubError(msg) from None
                 time.sleep(0.003)
         yield
     finally:
