@@ -1,0 +1,127 @@
+# Workflow value: toolkit against base on daily non-bug-fix tasks: replication of two runs
+
+- run 1: freeze commit 110cf2e144, 1,764 rows, prior run. (at 110cf2e144, 2026-12-15)
+- run 2: freeze commit 761938d122, 1,755 rows, run of record. (at 761938d122, 2026-12-15)
+
+## Summary
+
+Run 2 gives the same verdict as run 1 in every cell. The release gate is not met in either run: no track shows a toolkit win on cost per accepted outcome, on either harness. v0.7.0 stays a draft.
+
+- Run 2 (freeze commit `761938d122`, 2026-12-15) is the run of record.
+- Run 1 (freeze commit `110cf2e144`, 2026-12-15) is void as the scored run of record under the protocol. The review of the harness code found structure defects in files that run 1 froze, and a frozen file may not change after its freeze. The owner ruled (decision D4, 2026-12-15) that the code gets the fixes, a new freeze, and a new run. Run 1 stays here as a prior run under the earlier freeze. Its numbers are unchanged.
+- The two runs are not pooled. Each table shows them side by side.
+
+What agrees between the runs (2026-12-15):
+
+- Claude Code (`claude-sonnet-5-5`): the toolkit ties with base on all 5 tracks in both runs. The ratio is 1.29 to 1.32 in run 1 and 1.28 to 1.38 in run 2.
+- Codex (`gpt-6.2-sol`): the toolkit loses to base on all 5 tracks in both runs. The ratio is 1.90 to 5.11 in run 1 and 1.87 to 5.44 in run 2.
+- Task tags: the toolkit ties on `judgment` and on `procedure` on Claude Code, and loses on both on Codex, in both runs.
+- Lean arm (Claude Code only): ties with base on all 5 tracks in both runs, at 1.06 to 1.10 in run 1 and 1.09 to 1.13 in run 2.
+- The A/A control holds on both harnesses in both runs. Each of the 20 A/A cells has a reading inside the band (0.6, 1.667).
+
+What differs between the runs (2026-12-15):
+
+- A toolkit track ratio moved by 0.01 to 0.09 on Claude Code and by 0.03 to 0.33 on Codex. No ratio moved across an edge of the band.
+- On Codex the `procedure-fix` correction count is 3 for the toolkit and 1 for base in run 1, and 0 for the toolkit and 3 for base in run 2. The direction of that difference changed. Neither run shows that the toolkit removes `procedure-fix` corrections.
+- Run 1 has 14 void attempts and run 2 has 5. Run 1 lost 9 attempts to a Claude Code update on the host in the middle of the run. Run 2 kept the registered version first on the path for the whole run.
+- Run 2 holds 3 stand-in effects that run 1 does not hold: 1 GraphQL query that the stand-in answered for another branch, 5 `gh` calls that the stand-in does not have, and 1 Codex row whose token count differs from the provider log. `run-2/report.md` gives each one under Limits, with the ratio that each cell has without those runs. No verdict depends on them.
+
+## Replication by track
+
+### toolkit against base
+
+| Harness | Track | Ratio, run 1 | Verdict, run 1 | Ratio, run 2 | Verdict, run 2 | Verdict changed |
+|---|---|---|---|---|---|---|
+| claude | babysit-pr | 1.322 | ties | 1.350 | ties | no |
+| claude | plan-feature | 1.298 | ties | 1.384 | ties | no |
+| claude | respond-review-comments | 1.309 | ties | 1.278 | ties | no |
+| claude | review-pr | 1.292 | ties | 1.317 | ties | no |
+| claude | triage-pr-comments | 1.289 | ties | 1.301 | ties | no |
+| codex | babysit-pr | 2.453 | loses | 2.155 | loses | no |
+| codex | plan-feature | 5.113 | loses | 5.439 | loses | no |
+| codex | respond-review-comments | 1.901 | loses | 2.003 | loses | no |
+| codex | review-pr | 2.912 | loses | 2.655 | loses | no |
+| codex | triage-pr-comments | 1.901 | loses | 1.871 | loses | no |
+
+### lean against base
+
+| Harness | Track | Ratio, run 1 | Verdict, run 1 | Ratio, run 2 | Verdict, run 2 | Verdict changed |
+|---|---|---|---|---|---|---|
+| claude | babysit-pr | 1.097 | ties | 1.130 | ties | no |
+| claude | plan-feature | 1.100 | ties | 1.116 | ties | no |
+| claude | respond-review-comments | 1.101 | ties | 1.086 | ties | no |
+| claude | review-pr | 1.101 | ties | 1.128 | ties | no |
+| claude | triage-pr-comments | 1.064 | ties | 1.092 | ties | no |
+
+## Replication by task tag
+
+### toolkit against base
+
+| Harness | Task tag | Ratio, run 1 | Verdict, run 1 | Ratio, run 2 | Verdict, run 2 | Verdict changed |
+|---|---|---|---|---|---|---|
+| claude | judgment | 1.299 | ties | 1.296 | ties | no |
+| claude | procedure | 1.311 | ties | 1.356 | ties | no |
+| codex | judgment | 2.162 | loses | 2.134 | loses | no |
+| codex | procedure | 3.439 | loses | 3.273 | loses | no |
+
+### lean against base
+
+| Harness | Task tag | Ratio, run 1 | Verdict, run 1 | Ratio, run 2 | Verdict, run 2 | Verdict changed |
+|---|---|---|---|---|---|---|
+| claude | judgment | 1.093 | ties | 1.101 | ties | no |
+| claude | procedure | 1.094 | ties | 1.121 | ties | no |
+
+## A/A control
+
+| Harness | Run | Control | Lowest A/A ratio | Highest A/A ratio |
+|---|---|---|---|---|
+| claude | run 1 | holds | 0.966 | 0.983 |
+| claude | run 2 | holds | 0.940 | 1.007 |
+| codex | run 1 | holds | 0.986 | 1.118 |
+| codex | run 2 | holds | 0.988 | 1.045 |
+
+## Accepted outcomes
+
+| Harness | Arm | Accepted of scored, run 1 | Accepted of scored, run 2 |
+|---|---|---|---|
+| claude | aa | 234 of 250 | 239 of 250 |
+| claude | base | 233 of 250 | 235 of 250 |
+| claude | lean | 238 of 250 | 237 of 250 |
+| claude | toolkit | 235 of 250 | 239 of 250 |
+| codex | aa | 227 of 250 | 227 of 250 |
+| codex | base | 229 of 250 | 227 of 250 |
+| codex | toolkit | 227 of 250 | 230 of 250 |
+
+## Spend
+
+| Run | Harness | Attempts | Tokens | Dollars |
+|---|---|---|---|---|
+| run 1 | claude | 1,009 | 147,531,146 | $80.88 |
+| run 1 | codex | 755 | 125,288,403 | not given by the CLI |
+| run 2 | claude | 1,000 | 147,869,928 | $80.52 |
+| run 2 | codex | 755 | 127,528,884 | not given by the CLI |
+
+Attempts and tokens count all rows, void attempts included. Void rows, run 1: 14, run 2: 5.
+
+Total, run 1: 1,764 attempts, 272,819,549 tokens, $80.88 (claude only; codex not given by the CLI). (at 110cf2e144, 2026-12-15)
+Total, run 2: 1,755 attempts, 275,398,812 tokens, $80.52 (claude only; codex not given by the CLI). (at 761938d122, 2026-12-15)
+
+Tokens of run 2 over tokens of run 1: 1.01. (at 110cf2e144, 2026-12-15) (at 761938d122, 2026-12-15)
+
+## Verdict changes
+
+Tracks: 0 of 15 verdicts changed (toolkit 10, lean 5). Task tags: 0 of 6 verdicts changed (toolkit 4, lean 2). (at 110cf2e144, 2026-12-15) (at 761938d122, 2026-12-15)
+
+## Limits
+
+- Run 2 is a replication on the same host and the same day, with the same fixtures, prompts, models, and CLI versions (2026-12-15). The agreement shows that the result repeats under these conditions. It is not a test on other tasks, models, or days.
+- The harness code of run 2 differs from the code of run 1 in structure and in the behavior that `run-2/registration.md` lists. The registration holds the proof that the scoring and report paths give equal output on the stored run-1 material, and `run-2/report.md` gives the run-2 count for each behavior change.
+- The Spend table counts the recorded attempts of the paired runs. The judge calls are not in it: the provider log shows 1750 judge requests with 5,253,724 tokens for run 1 and 1750 judge requests with 5,251,254 tokens for run 2, each served by `claude-opus-5-5` (2026-12-15). The pilot, calibration, and probe runs are not in it.
+- Human correction minutes are `NOT MEASURED` in both runs. Codex dollars are `NOT MEASURED` in both runs.
+- The run-1 report text in `run-1/` was built again from the run-1 rows with the report code at commit `a7d81466e9` (2026-12-15). The rows, the protocol of the freeze, and each number are the ones of run 1.
+- Each run report has its own Limits section. A limit of one run is not repeated here.
+
+## Reports
+
+- [run 1](run-1/report.md)
+- [run 2](run-2/report.md)
