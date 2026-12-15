@@ -1,7 +1,4 @@
-"""Tests for the attempt rules of wv_run.py and wv_attempts.py.
-
-No live model call, no network, no real `claude` or `codex` process.
-"""
+"""Tests for the attempt rules of wv_run.py and wv_attempts.py. No live model call."""
 
 from __future__ import annotations
 
@@ -17,6 +14,7 @@ import pytest
 from evals.workflow_value import (
     wv_arms,
     wv_attempts,
+    wv_budget,
     wv_capture,
     wv_fixture,
     wv_freeze,
@@ -257,7 +255,7 @@ def test_a_timeout_with_good_asserts_is_scored_and_a_bad_assert_voids_it(
 
 def _finished(voids: Sequence[str | None], **over: Json) -> bool:
     records = [{"attempt": n, "void": v} for n, v in enumerate(voids, 1)]
-    return wv_attempts.slot_finished(records, {**CFG, **over})
+    return wv_budget.slot_finished(records, {**CFG, **over})
 
 
 def test_budget_caps_and_the_four_no_model_output_example() -> None:

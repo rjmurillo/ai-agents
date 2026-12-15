@@ -33,6 +33,8 @@ PROTOCOL = {
     "title": "T",
     "arm_commit": ARM_COMMIT,
     "reps": 1,
+    "max_attempts": 3,
+    "max_infra_attempts": 10,
     "band": {"lo": 0.8, "hi": 1.25, "min_accepted": 1},
     "harnesses": {
         "claude": {"model": SONNET, "arms": ["base", "toolkit", "lean", "aa"]},

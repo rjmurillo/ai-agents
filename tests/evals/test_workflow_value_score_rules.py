@@ -115,10 +115,30 @@ def test_rule5_floor_one_reads_two_accepted_and_floor_five_does_not() -> None:
     verify_equal(_verdict(tc(2, 1000), tc(2, 1000), FLOOR5), ws.NO_READING)
 
 
-def test_rule5_one_arm_below_the_floor_still_reads_a_ratio() -> None:
-    reading = ws.read_pair(tc(3, 1500), tc(6, 6000), FLOOR5)
+@pytest.mark.parametrize(
+    ("arm", "base"),
+    [((3, 1500), (6, 6000)), ((6, 6000), (3, 1500)), ((4, 9000), (5, 1000))],
+)
+def test_rule4_one_arm_below_the_floor_reads_no_ratio(
+    arm: tuple[int, int], base: tuple[int, int]
+) -> None:
+    reading = ws.read_pair(tc(*arm), tc(*base), FLOOR5)
+    verify_equal(reading.verdict, ws.NO_READING)
+    verify_equal(reading.ratio, None)
+    verify("floor 5" in reading.note, reading.note)
+
+
+def test_rule6_both_arms_at_the_floor_read_a_ratio() -> None:
+    reading = ws.read_pair(tc(5, 2500), tc(5, 5000), FLOOR5)
     verify_equal(reading.verdict, ws.WINS)
     verify_equal(reading.ratio, pytest.approx(0.5))
+
+
+def test_zero_accepted_against_an_arm_below_the_floor_is_no_reading() -> None:
+    verify_equal(ws.read_pair(tc(0, 900), tc(4, 900), FLOOR5).verdict, ws.NO_READING)
+    verify_equal(ws.read_pair(tc(4, 900), tc(0, 900), FLOOR5).verdict, ws.NO_READING)
+    verify_equal(ws.read_pair(tc(0, 900), tc(5, 900), FLOOR5).verdict, ws.LOSES)
+    verify_equal(ws.read_pair(tc(5, 900), tc(0, 900), FLOOR5).verdict, ws.WINS)
 
 
 def test_no_reading_ranks_below_a_tie_when_usage_readings_differ() -> None:
@@ -212,6 +232,8 @@ def test_control_ignores_unregistered_tracks_and_needs_a_registered_one() -> Non
 
 CFG: Doc = {
     "reps": 2,
+    "max_attempts": 3,
+    "max_infra_attempts": 10,
     "harnesses": {"claude": {"arms": ["base", "aa"]}, "codex": {"arms": ["base"]}},
 }
 TASKS: Doc = {"scored_fixtures": ["f1", "f2"], "tracks": {"t1": {}, "t2": {}}}
@@ -226,24 +248,40 @@ def test_expected_slots_cover_each_harness_arm_fixture_track_and_rep() -> None:
     verify(("codex", "aa", "f1", "t1", 1) not in slots)
 
 
-def test_missing_slots_counts_a_void_row_as_present() -> None:
-    expected = ws.expected_slots(CFG, TASKS)
-    runs = [row(arm="base", fixture="f1", track="t1", rep=1)]
-    setup_failure: Doc = {
+def _void(rep: int, attempt: int, void: str) -> Doc:
+    return {
         "harness": "claude",
         "arm": "base",
         "fixture": "f1",
         "track": "t1",
-        "rep": 2,
-        "attempt": 1,
-        "void": "setup failed",
+        "rep": rep,
+        "attempt": attempt,
+        "void": void,
     }
-    gone = ws.missing_slots([*runs, setup_failure], expected)
-    verify_equal(len(gone), len(expected) - 2)
+
+
+def test_missing_slots_counts_a_void_slot_as_filled_only_when_its_budget_is_spent() -> None:
+    expected = ws.expected_slots(CFG, TASKS)
+    scored = row(arm="base", fixture="f1", track="t1", rep=1)
+    one_void = _void(2, 1, "foreign model: ['x']")
+    gone = ws.missing_slots([scored, one_void], expected, CFG)
+    verify_equal(len(gone), len(expected) - 1)
     verify(("claude", "base", "f1", "t1", 1) not in gone)
-    verify(("claude", "base", "f1", "t1", 2) not in gone)
-    verify(("claude", "base", "f1", "t2", 1) in gone)
-    verify_equal(ws.missing_slots([], expected), expected)
+    verify(("claude", "base", "f1", "t1", 2) in gone)
+    spent = [_void(2, n, "foreign model: ['x']") for n in (3, 1, 2)]
+    verify(("claude", "base", "f1", "t1", 2) not in ws.missing_slots(spent, expected, CFG))
+    infra = [_void(2, n, "setup failed: x") for n in range(1, 10)]
+    verify(("claude", "base", "f1", "t1", 2) in ws.missing_slots(infra, expected, CFG))
+    infra.append(_void(2, 10, "no model output"))
+    verify(("claude", "base", "f1", "t1", 2) not in ws.missing_slots(infra, expected, CFG))
+    verify_equal(ws.missing_slots([], expected, CFG), expected)
+
+
+def test_missing_slots_reads_a_rerun_that_scored_as_filled() -> None:
+    expected = ws.expected_slots(CFG, TASKS)
+    rerun = [_void(1, 1, "no model output"), row(arm="base", fixture="f1", track="t1", rep=1)]
+    rerun[1]["attempt"] = 2
+    verify(("claude", "base", "f1", "t1", 1) not in ws.missing_slots(rerun, expected, CFG))
 
 
 def test_missing_slots_is_empty_when_every_slot_has_a_row() -> None:
@@ -251,7 +289,7 @@ def test_missing_slots_is_empty_when_every_slot_has_a_row() -> None:
     runs = [
         row(harness=h, arm=a, fixture=f, track=t, rep=r) for h, a, f, t, r in reversed(expected)
     ]
-    verify_equal(ws.missing_slots(runs, expected), [])
+    verify_equal(ws.missing_slots(runs, expected, CFG), [])
 
 
 def test_a_setup_failure_row_with_only_the_slot_fields_is_scored_as_not_accepted() -> None:

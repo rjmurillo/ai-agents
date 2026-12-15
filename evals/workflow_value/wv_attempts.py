@@ -25,18 +25,16 @@ from typing import TYPE_CHECKING, NamedTuple
 from . import wv_arms, wv_freeze
 from .forge import proc
 from .forge.gh_stub_store import atomic_write
+from .wv_budget import NO_MODEL_OUTPUT, SETUP_FAILED
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
     from . import wv_capture
     from .wv_types import Doc
 
-# Causes that come from the machine, not from the arm. They have their own budget.
-SETUP_FAILED = "setup failed"
 # The model process ran, then the harness raised (stream reader, asserts, observer, checks).
 # The run has no observation, so it is void under the observer cause, not an infra attempt.
 RAISED_AFTER_RUN = "observer fault: the harness raised after the run"
-INFRA_PREFIXES = (SETUP_FAILED, "no model output")
 # What one bad slot may raise without stopping the pool.
 CAUGHT = (HarnessError, OSError, ValueError, LookupError, TypeError)
 TEXT_LIMIT = 300
@@ -73,39 +71,11 @@ def void_reason(
     if failed:
         return f"arm assert failed: {failed}"
     if facts.model_events == 0:
-        return "no model output"
+        return NO_MODEL_OUTPUT
     foreign = [m for m in facts.served_models if m != model]
     if foreign:
         return f"foreign model: {foreign}"
     return f"observer fault: {observer_fault}" if observer_fault else None
-
-
-def is_infra(void: str | None) -> bool:
-    """Tell whether a void text names an infrastructure cause.
-
-    Returns:
-        True for a setup failure or an attempt with no model output.
-    """
-    return bool(void) and str(void).startswith(INFRA_PREFIXES)
-
-
-def slot_finished(records: list[Doc], cfg: Doc) -> bool:
-    """Tell whether a slot needs no more attempts.
-
-    A slot is finished when its last attempt is scored, when it has
-    `max_attempts` void attempts that are not infra attempts, or when it has
-    `max_infra_attempts` infra attempts.
-
-    Returns:
-        True when the slot stops.
-    """
-    voids = [str(r["void"]) for r in records if r.get("void")]
-    infra = sum(1 for text in voids if is_infra(text))
-    return (
-        bool(records and not records[-1].get("void"))
-        or len(voids) - infra >= int(cfg["max_attempts"])
-        or infra >= int(cfg["max_infra_attempts"])
-    )
 
 
 def next_attempt(name: str, out: Path) -> int:

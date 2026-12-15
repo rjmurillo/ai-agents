@@ -23,6 +23,8 @@ CFG: Doc = {
     "title": "Report",
     "arm_commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
     "reps": 1,
+    "max_attempts": 3,
+    "max_infra_attempts": 10,
     "band": {"lo": 0.8, "hi": 1.25, "min_accepted": 1},
     "harnesses": {
         "claude": {"model": "m1", "arms": ["base", "toolkit", "aa"]},

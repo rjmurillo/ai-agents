@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from . import (
     wv_arms,
     wv_attempts,
+    wv_budget,
     wv_capture,
     wv_checks,
     wv_fixture,
@@ -279,7 +280,7 @@ def run_attempt(
     """
     base = _identity(slot, attempt, config)
     folder = out / str(base["run_id"])
-    cause = wv_attempts.SETUP_FAILED
+    cause = wv_budget.SETUP_FAILED
     try:
         folder.mkdir(parents=True)
         ran = _start_run(slot, config, assets, folder)
@@ -308,14 +309,14 @@ def _report(record: Doc) -> None:
 
 
 def run_slot(slot: Slot, config: RunConfig, assets: wv_arms.Assets, out: Path) -> Doc | None:
-    """Run a slot until its budget ends: see `wv_attempts.slot_finished`.
+    """Run a slot until its budget ends: see `wv_budget.slot_finished`.
 
     Returns:
         The last record, or None when no attempt ran.
     """
     done = attempts_of(slot, out)
     breaker = config.breaker
-    while not wv_attempts.slot_finished(done, config.cfg):
+    while not wv_budget.slot_finished(done, config.cfg):
         if breaker is not None and breaker.tripped(slot.harness):
             break
         attempt = wv_attempts.next_attempt(slot.name(), out)

@@ -60,7 +60,7 @@ def coverage(rows: list[Doc], cfg: Doc, tasks: Doc) -> tuple[list[str], bool]:
         The Markdown lines, and whether the run is complete.
     """
     expected = wv_score.expected_slots(cfg, tasks)
-    missing = wv_score.missing_slots(rows, expected)
+    missing = wv_score.missing_slots(rows, expected, cfg)
     have = len(expected) - len(missing)
     lines = [f"Coverage: {have} of {len(expected)} expected slots have a scored run. {anchor(cfg)}"]
     if missing:

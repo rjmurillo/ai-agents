@@ -21,10 +21,15 @@ harness), with band (lo, hi) and floor min_accepted:
      more)                                                      loses
   3. base has zero accepted outcomes (arm has min_accepted or
      more)                                                      wins
-  4. a cost of zero on either side with accepted outcomes above
-     zero (no usage record in the cell)                         no reading
-  5. otherwise ratio = arm CPAO / base CPAO: ratio <= lo wins,
+  4. one arm has fewer than min_accepted accepted outcomes      no reading
+  5. a cost of zero on either side (no usage record in the
+     cell)                                                      no reading
+  6. otherwise ratio = arm CPAO / base CPAO: ratio <= lo wins,
      ratio >= hi loses, else ties
+
+A ratio is read only when both arms have min_accepted accepted outcomes or
+more. The A/A band was set with that floor on both sides, so a ratio over a
+smaller count has no registered noise band.
 
 A/A control on one harness: it holds when every registered track has an A/A
 reading and each reading is ties or no reading. A registered track with no
@@ -38,7 +43,10 @@ the verdict is flagged.
 
 from __future__ import annotations
 
+from itertools import groupby
 from typing import TYPE_CHECKING, NamedTuple, Self
+
+from . import wv_budget
 
 if TYPE_CHECKING:
     from .wv_types import Doc
@@ -79,6 +87,16 @@ class Band(_BandFields):
             msg = f"band needs min_accepted >= 1, got {min_accepted}"
             raise ValueError(msg)
         return super().__new__(cls, lo, hi, min_accepted)
+
+
+def band_of(cfg: Doc) -> Band:
+    """Build the registered band from `protocol.json`. Every field is required.
+
+    Returns:
+        The band with its floor of accepted outcomes.
+    """
+    band = cfg["band"]
+    return Band(float(band["lo"]), float(band["hi"]), int(band["min_accepted"]))
 
 
 class TrackCost(NamedTuple):
@@ -176,16 +194,23 @@ def expected_slots(cfg: Doc, tasks: Doc) -> list[Slot]:
     )
 
 
-def missing_slots(runs: list[Doc], expected: list[Slot]) -> list[Slot]:
-    """Name the expected slots that hold no scored run.
+def missing_slots(runs: list[Doc], expected: list[Slot], cfg: Doc) -> list[Slot]:
+    """Name the expected slots that are not filled.
 
-    A slot with a row, void or not, is present.
+    A slot is filled when its attempts are finished under the budget rule of
+    `wv_budget.slot_finished`: the last attempt is scored, or the slot used all
+    its attempts. A slot whose last attempt is void with attempts left is not
+    filled, because the runner owes it a rerun.
 
     Returns:
-        The expected slots with no row, in the order of `expected`.
+        The expected slots that are not filled, in the order of `expected`.
     """
-    present = {_slot(run) for run in scored_runs(runs)}
-    return [slot for slot in expected if slot not in present]
+    ordered = sorted(runs, key=lambda r: (_slot(r), int(r.get("attempt", 1))))
+    attempts = {slot: list(group) for slot, group in groupby(ordered, key=_slot)}
+    empty: list[Doc] = []
+    return [
+        slot for slot in expected if not wv_budget.slot_finished(attempts.get(slot, empty), cfg)
+    ]
 
 
 def _group_key(run: Doc) -> Key:
@@ -251,21 +276,32 @@ def track_costs(runs: list[Doc]) -> dict[Key, TrackCost]:
     return {key: cost_of(rows) for key, rows in groups.items()}
 
 
+def _floor_verdict(arm: TrackCost, base: TrackCost, floor: int) -> str | None:
+    """Apply rules 1 to 4 of the module docstring: the readings with no ratio.
+
+    Returns:
+        The verdict, or None when both arms reach the floor and a ratio is read.
+    """
+    if arm.accepted >= floor and base.accepted >= floor:
+        return None
+    if base.accepted >= floor and arm.accepted == 0:
+        return LOSES
+    if arm.accepted >= floor and base.accepted == 0:
+        return WINS
+    return NO_READING
+
+
 def _verdict(
     arm: TrackCost, base: TrackCost, band: Band, *, high_arm: bool, high_base: bool
 ) -> tuple[str, float | None]:
-    """Apply rules 1 to 5 of the module docstring under one usage reading.
+    """Apply rules 1 to 6 of the module docstring under one usage reading.
 
     Returns:
         The verdict and the ratio, which is None when no quotient is read.
     """
-    floor = band.min_accepted
-    if arm.accepted < floor and base.accepted < floor:
-        return NO_READING, None
-    if arm.accepted == 0:
-        return LOSES, None
-    if base.accepted == 0:
-        return WINS, None
+    early = _floor_verdict(arm, base, band.min_accepted)
+    if early:
+        return early, None
     arm_cost, base_cost = arm.cpao(high=high_arm), base.cpao(high=high_base)
     if not arm_cost or not base_cost:
         return NO_READING, None
@@ -284,7 +320,7 @@ def _note(verdict: str, *, flagged: bool, arm: TrackCost, base: TrackCost, band:
     counts = f"accepted {arm.accepted} against base {base.accepted}"
     usage = "runs without a usage record change the reading"
     if verdict == NO_READING:
-        low = arm.accepted < band.min_accepted and base.accepted < band.min_accepted
+        low = arm.accepted < band.min_accepted or base.accepted < band.min_accepted
         why = f"floor {band.min_accepted}" if low else "a cost of zero, no usage record"
         return f"no reading: {counts}, {why}" + (f"; {usage}" if flagged else "")
     if arm.accepted == 0 or base.accepted == 0:

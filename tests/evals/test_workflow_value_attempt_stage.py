@@ -14,6 +14,7 @@ import pytest
 from evals.workflow_value import (
     wv_arms,
     wv_attempts,
+    wv_budget,
     wv_capture,
     wv_fixture,
     wv_freeze,
@@ -101,11 +102,11 @@ def test_a_raise_after_the_model_ran_is_an_observer_fault_and_not_an_infra_attem
     state[where] = ValueError("bad stream line")
     record = _attempt(state)
     verify(record["void"].startswith("observer fault: the harness raised after the run: Value"))
-    verify_equal(wv_attempts.is_infra(record["void"]), expected=False)
+    verify_equal(wv_budget.is_infra(record["void"]), expected=False)
     saved = json.loads((state["out"] / f"{SLOT.name()}-a1" / "record.json").read_text("utf-8"))
     verify_equal(saved, record)
-    verify(wv_attempts.slot_finished([record] * 3, CFG))
-    verify(not wv_attempts.slot_finished([record] * 2, CFG))
+    verify(wv_budget.slot_finished([record] * 3, CFG))
+    verify(not wv_budget.slot_finished([record] * 2, CFG))
 
 
 @pytest.mark.parametrize(
