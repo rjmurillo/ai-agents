@@ -279,3 +279,49 @@ def test_class_9_github_property_read_in_a_bare_if_is_allowed(repo: Path) -> Non
 
     mutate(repo, change)
     expect_exit(repo, EXIT_OK)
+
+
+_MIXED_CASE_SECRETS = [
+    "${{ SECRETS.API_KEY }}",
+    "${{ Secrets['API_KEY'] }}",
+    "${{ toJSON(SECRETS) }}",
+    "${{ format('{0}', sEcReTs.API_KEY) }}",
+]
+
+
+@pytest.mark.parametrize("expression", _MIXED_CASE_SECRETS)
+def test_class_9_secret_names_are_case_insensitive_in_a_leg(
+    repo: Path, capsys: pytest.CaptureFixture[str], expression: str
+) -> None:
+    """Negative: GitHub expression names ignore case, so SECRETS reads a secret too."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"env": {"TOKEN": expression}})
+
+    mutate(repo, change)
+    expect_in("leg 'smoke-codex' uses secrets in an expression", failures(repo, capsys))
+
+
+@pytest.mark.parametrize("expression", _MIXED_CASE_SECRETS)
+def test_class_9_secret_names_are_case_insensitive_in_workflow_env(
+    repo: Path, capsys: pytest.CaptureFixture[str], expression: str
+) -> None:
+    """Negative: a mixed-case secrets read in the workflow top-level env is a violation."""
+    data = yaml.safe_load((repo / gate.WORKFLOW).read_text(encoding="utf-8"))
+    data["env"] = {"TOKEN": expression}
+    write_workflow(repo, data)
+    expect_in("workflow-level env uses secrets in an expression", failures(repo, capsys))
+
+
+@pytest.mark.parametrize("expression", ["${{ matrix.Secretary }}", "${{ SECRETS_NOTE }}"])
+def test_class_9_names_that_only_contain_secrets_are_allowed(repo: Path, expression: str) -> None:
+    """Positive: a longer name is not the secrets context, in a leg or the workflow env."""
+
+    def change(jobs: dict[str, YamlValue]) -> None:
+        jobs["smoke-codex"] = leg({"env": {"VALUE": expression}})
+
+    mutate(repo, change)
+    data = yaml.safe_load((repo / gate.WORKFLOW).read_text(encoding="utf-8"))
+    data["env"] = {"VALUE": expression}
+    write_workflow(repo, data)
+    expect_exit(repo, EXIT_OK)

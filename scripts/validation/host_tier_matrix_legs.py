@@ -45,7 +45,8 @@ _ASSERT_COMMAND = re.compile(
 )
 _ASSERT_IF = "always()"
 
-_SECRETS_WORD = re.compile(r"\bsecrets\b")
+# Names are case-insensitive in the GitHub Actions expressions reference, so SECRETS is the context.
+_SECRETS_WORD = re.compile(r"\bsecrets\b", re.IGNORECASE)
 # Single-quoted literals, where '' escapes a quote. Removed before the github context scan.
 _STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
 # A use of the github context that is not a property read by name, or that reads token.
@@ -156,9 +157,9 @@ def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
 
     A leg is credential-free when it has no ``environment`` key, no ``secrets``
     key (the reusable-workflow form), no ``${{ }}`` expression that names
-    ``secrets`` or has no end, no use of the ``github`` context other than a property read by
-    name that is not ``token``, and its own ``permissions`` value is exactly
-    ``{"contents": "read"}``.
+    ``secrets`` in any letter case or has no end, no use of the ``github`` context
+    other than a property read by name that is not ``token``, and its own
+    ``permissions`` value is exactly ``{"contents": "read"}``.
 
     Returns:
         One message per violation; empty when the leg is credential-free.
