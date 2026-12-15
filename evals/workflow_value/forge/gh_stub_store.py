@@ -6,6 +6,7 @@ The harness imports `read_log`, `read_store`, and `evaluate_ci` through `gh_stub
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import sys
@@ -149,20 +150,26 @@ def log_call(root: Path, argv: list[str], outcome: Outcome, extra: Json) -> None
 
 @contextmanager
 def locked(path: Path) -> Generator[None]:
-    lock, deadline = path.with_name(path.name + ".lock"), time.monotonic() + LOCK_WAIT
-    owned = False
-    while time.monotonic() < deadline:
-        try:
-            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-            owned = True
-            break
-        except FileExistsError:
-            time.sleep(0.003)
+    """Hold an advisory lock on `<path>.lock` while the block runs.
+
+    The kernel drops the lock when the holder ends, even after a kill, so the lock file is never
+    removed and never goes stale. After `LOCK_WAIT` seconds the block runs without the lock.
+    """
+    lock = path.with_name(path.name + ".lock")
+    deadline = time.monotonic() + LOCK_WAIT
+    fd = os.open(lock, os.O_CREAT | os.O_WRONLY, 0o644)
     try:
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.003)
         yield
     finally:
-        if owned:
-            lock.unlink(missing_ok=True)
+        os.close(fd)
 
 
 def atomic_write(path: Path, text: str) -> None:

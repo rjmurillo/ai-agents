@@ -188,7 +188,8 @@ def test_two_writers_lose_no_write(box: Box, stub: ModuleType) -> None:
     verify_equal(len({r["id"] for r in replies}), workers * per)
     verify_equal(min(r["id"] for r in replies), 990001)
     verify_equal(max(r["id"] for r in replies), 990000 + workers * per)
-    verify(not list((box.root / "state").glob("store.json.*")))
+    left = {p.name for p in (box.root / "state").glob("store.json.*")}
+    verify_equal(left, {"store.json.lock"})  # the lock file stays; a temp file must not
 
 
 def test_read_store_defaults_and_missing_log(stub: ModuleType, tmp_path: Path) -> None:
