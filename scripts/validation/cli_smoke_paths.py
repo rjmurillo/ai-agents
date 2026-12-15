@@ -87,7 +87,7 @@ PLUGIN_E2E_GLOBS: tuple[str, ...] = (
 )
 
 # Paths that only a CI leg covers: the Hermes packs, the Grok Build installer
-# and marketplace file, and the Claude skill and agent discovery test. lefthook runs
+# and marketplace file, and the Claude skill and agent discovery test with its helper. lefthook runs
 # no local smoke for them, so they stay out of the two tuples lefthook.yml copies.
 CI_LEG_GLOBS: tuple[str, ...] = (
     "src/hermes/**",
@@ -98,6 +98,7 @@ CI_LEG_GLOBS: tuple[str, ...] = (
     "tests/e2e/test_hermes_plugin_smoke.py",
     "tests/e2e/hermes_runtime.py",
     "tests/e2e/test_claude_plugin_discovery_smoke.py",
+    "tests/lib/expectations.py",
     ".grok-plugin/marketplace.json",
     "scripts/ci/install_pinned_grok.py",
 )

@@ -22,9 +22,8 @@ from tests.lib.cli_smoke_workflow import (
     SEMVER,
     WORKFLOW,
     _step_by_name,
-    expect,
-    expect_equal,
 )
+from tests.lib.expectations import expect, expect_equal
 
 pytest_plugins = ["tests.lib.cli_smoke_fixtures"]
 

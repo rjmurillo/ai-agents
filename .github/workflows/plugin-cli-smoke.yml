@@ -468,8 +468,9 @@ jobs:
       - name: Install uv
         # yamllint disable-line rule:line-length
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        # No cache: the vendor CLI runs in this job before the post step that saves it (CWE-349).
         with:
-          enable-cache: true
+          enable-cache: false
 
       - name: Setup Node
         # yamllint disable-line rule:line-length
@@ -550,8 +551,9 @@ jobs:
       - name: Install uv
         # yamllint disable-line rule:line-length
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        # No cache: the vendor CLI runs in this job before the post step that saves it (CWE-349).
         with:
-          enable-cache: true
+          enable-cache: false
 
       - name: Setup Node
         # yamllint disable-line rule:line-length

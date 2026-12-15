@@ -70,10 +70,13 @@ def test_passing_outcomes_print_one_line(
         ({"PI_RESULT": "failure"}, "[PI_RESULT=failure]"),
         ({"PI_RESULT": "skipped"}, "[PI_RESULT=skipped]"),
         ({"COPILOT_RESULT": "failure"}, "[COPILOT_RESULT=failure]"),
+        ({"COPILOT_RESULT": "skipped"}, "[COPILOT_RESULT=skipped]"),
         ({"CLAUDE_PLUGIN_RESULT": "failure"}, "[CLAUDE_PLUGIN_RESULT=failure]"),
+        ({"CLAUDE_PLUGIN_RESULT": "skipped"}, "[CLAUDE_PLUGIN_RESULT=skipped]"),
         ({"HERMES_RESULT": "failure"}, "[HERMES_RESULT=failure]"),
         ({"HERMES_RESULT": "skipped"}, "[HERMES_RESULT=skipped]"),
         ({"GROK_RESULT": "failure"}, "[GROK_RESULT=failure]"),
+        ({"GROK_RESULT": "skipped"}, "[GROK_RESULT=skipped]"),
     ],
     ids=[
         "broken-filter",
@@ -84,10 +87,13 @@ def test_passing_outcomes_print_one_line(
         "pi-leg-failed",
         "pi-leg-skipped",
         "copilot-leg-failed",
+        "copilot-leg-skipped",
         "claude-plugin-leg-failed",
+        "claude-plugin-leg-skipped",
         "hermes-leg-failed",
         "hermes-leg-skipped",
         "grok-leg-failed",
+        "grok-leg-skipped",
     ],
 )
 def test_failing_outcomes_exit_1_and_name_the_cause(

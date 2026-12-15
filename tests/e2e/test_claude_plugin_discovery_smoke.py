@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 import pytest
 from test_claude_hook_discovery_smoke import PLUGIN_SRC, run_plugin_details
 
-from tests.lib.cli_smoke_workflow import expect, expect_equal
+from tests.lib.expectations import expect, expect_equal
 
 if TYPE_CHECKING:
     from pathlib import Path

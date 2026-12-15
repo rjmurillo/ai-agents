@@ -75,6 +75,7 @@ def test_union_has_no_duplicates() -> None:
         "tests/e2e/test_hermes_plugin_smoke.py",
         "tests/e2e/hermes_runtime.py",
         "tests/e2e/test_claude_plugin_discovery_smoke.py",
+        "tests/lib/expectations.py",
         ".grok-plugin/marketplace.json",
         ".github/cli-smoke/grok/pin.json",
         "scripts/ci/install_pinned_grok.py",

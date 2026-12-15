@@ -2,7 +2,9 @@
 
 Loads ``.github/workflows/plugin-cli-smoke.yml`` and the ``plugin-cli-smoke``
 preset, and reports every leg that could let a skip or failure read as a pass,
-that is not credential-free, or that ``smoke-result`` does not gate on. The
+that is not credential-free (an ``environment`` or ``secrets`` key, a ``secrets``
+or ``github.token`` expression, or ``permissions`` other than ``contents: read``),
+or that ``smoke-result`` does not gate on. The
 doc-side checks and the CLI live in ``check_host_tier_matrix.py``, the entry
 point that imports this module.
 """
@@ -40,6 +42,9 @@ _CHECK_FLAGS = ("--skippable-check", "--check")
 
 _EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
 _SECRETS_WORD = re.compile(r"\bsecrets\b")
+_GITHUB_TOKEN_WORD = re.compile(r"\bgithub\.token\b")
+# The only permissions a smoke leg may declare for itself.
+LEG_PERMISSIONS: dict[str, YamlValue] = {"contents": "read"}
 _PRESET_STEP = re.compile(
     r"(?<![\w.-])smoke_result\.py(?:[^\n]|\\\n)*?--preset[ =]+"
     + re.escape(PRESET_NAME)
@@ -194,24 +199,53 @@ def _strings(value: YamlValue) -> Iterator[str]:
                 yield from _strings(item)
 
 
-def _uses_secrets(value: YamlValue) -> bool:
+def _expression_names(value: YamlValue, word: re.Pattern[str]) -> bool:
     """Scan every string under ``value`` for ``${{ }}`` expressions.
 
     Returns:
-        True when any expression names ``secrets``.
+        True when any expression body matches ``word``.
     """
-    return any(
-        _SECRETS_WORD.search(body) for text in _strings(value) for body in _EXPRESSION.findall(text)
-    )
+    return any(word.search(body) for text in _strings(value) for body in _EXPRESSION.findall(text))
 
 
-def _leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
+def _uses_secrets(value: YamlValue) -> bool:
+    return _expression_names(value, _SECRETS_WORD)
+
+
+def _permissions_of(job: YamlValue) -> YamlValue:
+    match job:
+        case {"permissions": permissions}:
+            return permissions
+        case _:
+            return None
+
+
+def leg_credential_violations(leg: str, job: YamlValue) -> list[str]:
+    """List why one smoke leg is not credential-free.
+
+    A leg is credential-free when it has no ``environment`` key, no ``secrets``
+    key (the reusable-workflow form), no ``${{ }}`` expression that names
+    ``secrets`` or ``github.token``, and its own ``permissions`` value is exactly
+    ``{"contents": "read"}``.
+
+    Returns:
+        One message per violation; empty when the leg is credential-free.
+    """
     violations: list[str] = []
     match job:
         case {"environment": _}:
             violations.append(f"{WORKFLOW}: leg {leg!r} has an 'environment' key")
+    match job:
+        case {"secrets": _}:
+            violations.append(f"{WORKFLOW}: leg {leg!r} has a 'secrets' key")
     if _uses_secrets(job):
         violations.append(f"{WORKFLOW}: leg {leg!r} uses secrets in an expression")
+    if _expression_names(job, _GITHUB_TOKEN_WORD):
+        violations.append(f"{WORKFLOW}: leg {leg!r} uses github.token in an expression")
+    if _permissions_of(job) != LEG_PERMISSIONS:
+        violations.append(
+            f"{WORKFLOW}: leg {leg!r} permissions are not exactly {LEG_PERMISSIONS!r}"
+        )
     return violations
 
 
@@ -302,6 +336,6 @@ def workflow_violations(jobs: dict[str, YamlValue], checks: dict[str, str]) -> l
             violations = _preset_step_violations(result_job)
     for leg in leg_ids(jobs):
         violations += _leg_smoke_violations(leg, jobs[leg])
-        violations += _leg_credential_violations(leg, jobs[leg])
+        violations += leg_credential_violations(leg, jobs[leg])
         violations += _leg_result_violations(leg, needs, env, checks)
     return violations

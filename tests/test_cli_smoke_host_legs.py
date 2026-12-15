@@ -19,9 +19,9 @@ from tests.lib.cli_smoke_workflow import (
     _expected_count,
     _run_commands,
     _step_by_name,
-    expect,
-    expect_equal,
 )
+from tests.lib.expectations import expect, expect_equal
+from tests.validation.host_tier_matrix_helpers import leg_credential_violations
 
 # job id -> name of the step that runs assert_smoke_ran.py
 GATE_STEP = {
@@ -116,10 +116,20 @@ def test_leg_opts_in_to_the_real_cli(jobs, leg: str) -> None:
 
 @pytest.mark.parametrize("leg", LEGS)
 def test_leg_reads_no_secret_and_has_no_environment(jobs, leg: str) -> None:
-    """Negative: a host leg makes no model call, so it holds no secret and no environment."""
-    expect("environment" not in jobs[leg], f"{leg} names an environment")
-    expect("secrets" not in yaml.safe_dump(jobs[leg]), f"{leg} reads a secret")
-    expect_equal(jobs[leg]["permissions"], {"contents": "read"})
+    """Negative: a host leg makes no model call, so the tier gate finds it credential-free."""
+    expect_equal(leg_credential_violations(leg, jobs[leg]), [])
+
+
+@pytest.mark.parametrize("leg", LEGS)
+def test_leg_saves_no_uv_cache(jobs, leg: str) -> None:
+    """Negative: a leg that runs vendor code must not save a cache another job restores."""
+    setup_uv = [
+        step
+        for step in jobs[leg]["steps"]
+        if str(step.get("uses", "")).startswith("astral-sh/setup-uv@")
+    ]
+    expect(len(setup_uv) == 1, f"{leg} must have one setup-uv step")
+    expect_equal(str(setup_uv[0]["with"]["enable-cache"]), "False")
 
 
 def test_copilot_and_grok_legs_select_one_test_by_name(jobs) -> None:

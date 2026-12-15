@@ -16,7 +16,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -59,18 +58,6 @@ SMOKE_FILES = {
 }
 BASE_CHECKOUT_PATH = "trusted-base"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
-
-
-def expect(condition, message: str) -> None:
-    """Fail the running test with ``message`` unless the truth value of ``condition`` is true."""
-    if not condition:
-        pytest.fail(message)
-
-
-def expect_equal(actual, expected) -> None:
-    """Fail the running test unless the two values are equal, and show both."""
-    if actual != expected:
-        pytest.fail(f"{actual!r} != {expected!r}")
 
 
 def load_workflow() -> dict[Any, Any]:

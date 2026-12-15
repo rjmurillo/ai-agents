@@ -19,7 +19,7 @@ if str(_VALIDATION_DIR) not in sys.path:
 
 import check_host_tier_matrix as gate
 import smoke_result
-from host_tier_matrix_legs import YamlValue
+from host_tier_matrix_legs import YamlValue, leg_credential_violations
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -42,6 +42,7 @@ __all__ = [
     "gate",
     "job_of",
     "leg",
+    "leg_credential_violations",
     "make_repo",
     "mutate",
     "result_env",
@@ -92,7 +93,7 @@ def leg(extra_step: dict[str, YamlValue] | None = None) -> dict[str, YamlValue]:
     ]
     if extra_step:
         steps.append(extra_step)
-    return {"runs-on": "ubuntu-latest", "steps": steps}
+    return {"runs-on": "ubuntu-latest", "permissions": {"contents": "read"}, "steps": steps}
 
 
 def workflow() -> dict[str, YamlValue]:
