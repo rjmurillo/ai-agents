@@ -7,13 +7,15 @@ An entry that names `gate_roots` is also a gate for those roots, the trees that
 host loads as its shipped listing. A gated root fails the run (exit 1) when:
 
 1. ListingChars is over the entry's `chars`, or
-2. a skill does not keep a full entry under the fit model.
+2. a skill does not keep a full entry under the fit model, or
+3. a skill has no parseable description. The script cannot measure such a skill,
+   so a broken frontmatter block must not make the listing look smaller.
 
 The gate reads the host budget, not the root's `max_listing_chars`. That value
 stays a ratchet under the budget, and the loader rejects one above it (exit 2),
 so no number in the roots block can move the gate.
 
-Under the name-order, first-miss-stop model the two checks fail together: the
+Under the name-order, first-miss-stop model checks 1 and 2 fail together: the
 last entry fits exactly when the whole listing fits. Both are reported, so a
 measured fill order can replace the model without a change to check 1.
 
@@ -57,6 +59,9 @@ class Listing(Protocol):
     @property
     def listing_chars(self) -> int: ...
 
+    @property
+    def skills_without_description(self) -> int: ...
+
     def fit_count(self, budget_chars: int) -> int: ...
 
 
@@ -69,6 +74,7 @@ class HostGate:
     listing_chars: int
     fitted: int
     largest: tuple[tuple[str, int], ...] = ()
+    unmeasured: int = 0
 
     @property
     def over_chars(self) -> int:
@@ -85,7 +91,7 @@ class HostGate:
 
     @property
     def passed(self) -> bool:
-        return self.within_budget and self.all_fit
+        return self.within_budget and self.all_fit and self.unmeasured == 0
 
 
 def host_gate(label: str, report: Listing, budgets: Sequence[HostBudget]) -> HostGate | None:
@@ -102,6 +108,7 @@ def host_gate(label: str, report: Listing, budgets: Sequence[HostBudget]) -> Hos
                 listing_chars=report.listing_chars,
                 fitted=report.fit_count(budget.chars),
                 largest=tuple((s.name, s.listing_chars) for s in largest[:_LARGEST_SHOWN]),
+                unmeasured=report.skills_without_description,
             )
     return None
 
@@ -149,6 +156,14 @@ def gate_lines(gate: HostGate | None) -> list[str]:
     )
     if gate.passed:
         return [head]
+    lines = [head, f"  fit model: {FIT_MODEL}"]
+    if gate.unmeasured:
+        lines.append(
+            f"  {gate.unmeasured} skill(s) have no parseable description: the gate cannot "
+            "measure them. Repair the frontmatter `description` of each one."
+        )
+    if gate.within_budget and gate.all_fit:
+        return lines
     largest = ", ".join(f"{name} ({chars})" for name, chars in gate.largest)
     cut = (
         f"Cut {gate.over_chars} listing chars from this tree"
@@ -156,8 +171,7 @@ def gate_lines(gate: HostGate | None) -> list[str]:
         else "Cut listing chars until every skill keeps a full entry"
     )
     return [
-        head,
-        f"  fit model: {FIT_MODEL}",
+        *lines,
         "  How to fix:",
         f"    1. {cut}: fold a skill or shorten a description. Largest entries: {largest}.",
         f"    2. {EDIT_HINT}",
@@ -181,6 +195,7 @@ def gate_to_json(gate: HostGate) -> dict[str, object]:
         "fit_count": gate.fitted,
         "skills": gate.skills,
         "all_fit": gate.all_fit,
+        "skills_without_description": gate.unmeasured,
         "passed": gate.passed,
         "fit_model": FIT_MODEL,
     }

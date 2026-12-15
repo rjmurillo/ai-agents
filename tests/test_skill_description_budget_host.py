@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import sys
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
+import yaml
 
 _SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(_SCRIPTS) not in sys.path:
@@ -233,9 +235,53 @@ def test_json_reports_a_failed_host_budget_gate(tmp_path, monkeypatch, capsys):
         "fit_count": 0,
         "skills": 1,
         "all_fit": False,
+        "skills_without_description": 0,
         "passed": False,
         "fit_model": budget.FIT_MODEL,
     }
+
+
+def test_skill_without_a_parseable_description_fails_a_gated_root(tmp_path, monkeypatch, capsys):
+    """A broken frontmatter block must not make a gated listing look smaller."""
+    path = _gated_repo(tmp_path, monkeypatch, [_host(_ALPHA_LISTING)])
+    _write_skill(tmp_path / _ROOT_COPILOT, "nodesc", None)
+
+    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_OVER_BUDGET
+    err = capsys.readouterr().err
+    assert "0 spare; 1 of 1 skills keep a full entry" in err
+    assert "1 skill(s) have no parseable description: the gate cannot measure them." in err
+    assert "How to fix:" not in err
+
+
+def test_skill_without_a_parseable_description_passes_an_ungated_root(tmp_path, monkeypatch):
+    path = _gated_repo(tmp_path, monkeypatch, [_host(_ALPHA_LISTING, gate_roots=[])])
+    _write_skill(tmp_path / _ROOT_COPILOT, "nodesc", None)
+
+    assert budget.main(["--budget-file", str(path)]) == budget.EXIT_OK
+
+
+def test_ci_path_filter_covers_every_budget_module_and_test():
+    """A change to the gate code alone must still run the CI budget step."""
+    workflow = yaml.safe_load(
+        (_REPO / ".github" / "workflows" / "skill-passive-compliance.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    steps = [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
+    (paths,) = [s for s in steps if s.get("uses", "").startswith("dorny/paths-filter@")]
+    patterns = yaml.safe_load(paths["with"]["filters"])["validator"]
+    files = [
+        *sorted((_REPO / "scripts").glob("skill_description_budget*.py")),
+        *sorted((_REPO / "tests").glob("test_skill_description_budget*.py")),
+    ]
+
+    assert len(files) >= 11
+    uncovered = [
+        rel
+        for rel in (f.relative_to(_REPO).as_posix() for f in files)
+        if not any(fnmatch(rel, pattern) for pattern in patterns)
+    ]
+    assert uncovered == []
 
 
 def test_live_config_gates_only_the_copilot_root_at_the_inferred_budget():
@@ -256,5 +302,6 @@ def test_live_copilot_root_keeps_every_full_entry_within_the_budget():
     assert gate is not None
     assert gate.passed, host_listing.gate_lines(gate)
     assert gate.fitted == report.count
+    assert gate.unmeasured == 0
     assert host_listing.host_gate(_ROOT_SRC_CLAUDE, report, config.host_budgets) is None
     assert host_listing.host_gate(_ROOT_CLAUDE, report, config.host_budgets) is None

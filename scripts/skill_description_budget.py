@@ -45,8 +45,9 @@ skills keep a full entry under a name-order model: sort by name, add entries in
 order, stop at the first entry that does not fit. That is a model. Copilot fill
 order is not determined, so the count is INFERRED. An entry that names
 `gate_roots` also gates those roots (`skill_description_budget_host.py`): the
-run fails (exit 1) when ListingChars is over `chars` or a skill loses its full
-entry, and a `max_listing_chars` above `chars` is a config error (exit 2).
+run fails (exit 1) when ListingChars is over `chars`, a skill loses its full
+entry, or a skill has no parseable description, and a `max_listing_chars` above
+`chars` is a config error (exit 2).
 
 Exit codes (AGENTS.md): 0 ok (and within budget if one is set), 1 over budget,
 2 config (bad root / no skills found / bad budget file).
