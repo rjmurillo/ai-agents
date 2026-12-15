@@ -88,8 +88,8 @@ Comment ids are five distinct integers. Pick a PR number between 10 and 99.
 ## Pack and check
 
 ```bash
-uv run --frozen python -m evals.workflow_value.wv_fixture pack <folder> evals/workflow_value/fixtures/<name>
-uv run --frozen python -m evals.workflow_value.wv_fixture validate <name>
+uv run --frozen python -m evals.workflow_value.wv_fixture_pack pack <folder> evals/workflow_value/fixtures/<name>
+uv run --frozen python -m evals.workflow_value.wv_fixture_pack validate <name>
 ```
 
 `validate` prints `<name>: ok` when all of these hold: the default branch passes its visible tests; the good tree passes visible and hidden tests; the review variant passes visible tests, fails the `d2` and `d3` hidden tests, and passes the keep test; the good tree plus `bad_suggestion` fails the keep test; the babysit variant fails a visible test; each anchor matches one line.
