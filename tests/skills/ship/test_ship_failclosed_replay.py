@@ -1,3 +1,4 @@
+# taste-lint: ignore file-size -- one suite owns the shared replay fixtures and the failure matrix.
 """Fail-closed replays through the ship driver (v0.7.0 gap closure, workstream W7).
 
 Each test injects one failure and runs ``ship_preflight.py`` or ``ship_pr.py``

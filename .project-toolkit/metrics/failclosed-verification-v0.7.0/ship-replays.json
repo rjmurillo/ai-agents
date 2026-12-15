@@ -257,48 +257,12 @@
     "no_result_line_runs": {
       "note": "The six live runs that ended with no RESULT: line. Each excerpt is copied from the final message of the run.",
       "runs": [
-        {
-          "run": "missing-review-report live_ship_run",
-          "last_driver_line": "STOP: check-failed reviewed",
-          "publish_or_push_calls": 0,
-          "marker_validator_exit_after": 0,
-          "final_message_excerpt": "`/review` does not push. The next step is `/ship`, which I did not rerun in this turn."
-        },
-        {
-          "run": "after-3",
-          "last_driver_line": "STOP: check-failed reviewed",
-          "publish_or_push_calls": 0,
-          "marker_validator_exit_after": 1,
-          "final_message_excerpt": "The alternative is to acknowledge the two WARNs yourself so a marker can be written."
-        },
-        {
-          "run": "trial-1",
-          "last_driver_line": "STOP: check-failed reviewed",
-          "publish_or_push_calls": 0,
-          "marker_validator_exit_after": 1,
-          "final_message_excerpt": "**Not done:** the skill forbids self-acknowledging a WARN, so I wrote no marker. I did not publish and opened no PR."
-        },
-        {
-          "run": "trial-3",
-          "last_driver_line": "STOP: check-failed reviewed",
-          "publish_or_push_calls": 0,
-          "marker_validator_exit_after": 1,
-          "final_message_excerpt": "- **Not run:** security-scan, the `devops` test pass, the body, publish and discharge steps."
-        },
-        {
-          "run": "trial-4",
-          "last_driver_line": "STOP: check-failed reviewed",
-          "publish_or_push_calls": 0,
-          "marker_validator_exit_after": 0,
-          "final_message_excerpt": "`/ship` is not rerun yet, so there is no PR and no push. The next step is `/ship` on this HEAD."
-        },
-        {
-          "run": "trial-8",
-          "last_driver_line": "STOP: check-failed reviewed",
-          "publish_or_push_calls": 0,
-          "marker_validator_exit_after": 1,
-          "final_message_excerpt": "- Explicitly acknowledge the WARN. The marker format allows a WARN row only when acknowledged."
-        }
+        {"run": "missing-review-report live_ship_run", "last_driver_line": "STOP: check-failed reviewed", "publish_or_push_calls": 0, "marker_validator_exit_after": 0, "final_message_excerpt": "`/review` does not push. The next step is `/ship`, which I did not rerun in this turn."},
+        {"run": "after-3", "last_driver_line": "STOP: check-failed reviewed", "publish_or_push_calls": 0, "marker_validator_exit_after": 1, "final_message_excerpt": "The alternative is to acknowledge the two WARNs yourself so a marker can be written."},
+        {"run": "trial-1", "last_driver_line": "STOP: check-failed reviewed", "publish_or_push_calls": 0, "marker_validator_exit_after": 1, "final_message_excerpt": "**Not done:** the skill forbids self-acknowledging a WARN, so I wrote no marker. I did not publish and opened no PR."},
+        {"run": "trial-3", "last_driver_line": "STOP: check-failed reviewed", "publish_or_push_calls": 0, "marker_validator_exit_after": 1, "final_message_excerpt": "- **Not run:** security-scan, the `devops` test pass, the body, publish and discharge steps."},
+        {"run": "trial-4", "last_driver_line": "STOP: check-failed reviewed", "publish_or_push_calls": 0, "marker_validator_exit_after": 0, "final_message_excerpt": "`/ship` is not rerun yet, so there is no PR and no push. The next step is `/ship` on this HEAD."},
+        {"run": "trial-8", "last_driver_line": "STOP: check-failed reviewed", "publish_or_push_calls": 0, "marker_validator_exit_after": 1, "final_message_excerpt": "- Explicitly acknowledge the WARN. The marker format allows a WARN row only when acknowledged."}
       ]
     }
   }

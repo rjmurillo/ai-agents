@@ -221,7 +221,7 @@ Claude Code 2.1.346, headless, model `claude-sonnet-5-5`, one run per change.
 - Limits: one model, one run per change, no forge, no linked spec, five runs at a time, and
   a sample that I picked by hand, with no random draw.
 - Labels, per-run records, and the method are in `review-calibration-v0.7.0/` and
-  `failclosed-verification-v0.7.0.md`.
+  `failclosed-verification-v0.7.0/review-calibration.md`.
 
 ## Not done, not run
 

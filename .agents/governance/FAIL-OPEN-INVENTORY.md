@@ -370,7 +370,7 @@ Update 2026-11-01: each scoped `continue-on-error` in `semantic-pr-title-check.y
 
 Update 2026-11-25: the owner deleted every job gated by an agent-* environment (ADR-057, the `/spec` CI leg amendment of that date). The five rows for `ai-spec-review.yml`, `post-pr-retrospective.yml`, and `software-engineering-library-activation.yml` are now `RESOLVED` by deletion. The `check_spec_failures.py` row was reworded on 2026-11-26 to say the model review no longer runs. Counts are not recomputed.
 
-Update 2026-12-15 (UTC): the `pr-maintenance.yml` orphan-commit row is now `RESOLVED`. The v0.7.0 fail-closed verification removed the flag, because the reporter wrapper already exits 0 for findings and for a detector crash. Its allowlist entry is removed. The other 10 `continue-on-error` steps keep their rows; `.project-toolkit/metrics/failclosed-verification-v0.7.0.md` gives the reason for each one as read on 2026-12-15 (UTC). Counts are not recomputed.
+Update 2026-12-15 (UTC): the `pr-maintenance.yml` orphan-commit row is now `RESOLVED`. The v0.7.0 fail-closed verification removed the flag, because the reporter wrapper already exits 0 for findings and for a detector crash. Its allowlist entry is removed. The other 10 `continue-on-error` steps keep their rows; `.project-toolkit/metrics/failclosed-verification-v0.7.0/continue-on-error-steps.md` gives the reason for each one as read on 2026-12-15 (UTC). Counts are not recomputed.
 
 A `B` row that reaches its expiry without a re-read is a defect in this file,
 not permission to keep the path open. Validate Spec Coverage has been

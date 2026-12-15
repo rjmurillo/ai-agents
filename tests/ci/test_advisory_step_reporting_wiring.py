@@ -16,8 +16,6 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.require_support import require as verify
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 HELPER = "scripts/ci/report_advisory_result.py"
@@ -227,9 +225,11 @@ def test_a_wrapped_command_step_does_not_swallow_a_reporter_that_cannot_run(
     steps = _steps(workflow, job)
     step = steps[_index(steps, name)]
 
-    verify("continue-on-error" not in step, validator)
+    if "continue-on-error" in step:
+        pytest.fail(f"{validator}: continue-on-error hides a reporter that cannot run")
     # The reporter exits 0 for a command crash only without this flag.
-    verify("--propagate-errors" not in step["run"], validator)
+    if "--propagate-errors" in step["run"]:
+        pytest.fail(f"{validator}: --propagate-errors makes a command crash fail the step")
 
 
 def test_the_audit_workflow_no_longer_swallows_the_detector_exit_code() -> None:
