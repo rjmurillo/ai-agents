@@ -183,7 +183,7 @@ def test_validator_killed_by_a_signal_stops_exit_3(scripts, monkeypatch, rc, nam
 
 @pytest.mark.usefixtures("repo")
 @pytest.mark.parametrize(
-    ("rc", "stderr", "code", "tail"),
+    "case",
     [
         (124, "python: timed out after 120s", 3, "; no review verdict"),
         (126, "python: cannot run: denied", 3, "; no review verdict"),
@@ -192,8 +192,9 @@ def test_validator_killed_by_a_signal_stops_exit_3(scripts, monkeypatch, rc, nam
     ],
     ids=["timeout", "cannot-run", "not-found", "usage-error"],
 )
-def test_validator_that_gave_no_result_stops_exit_3(scripts, monkeypatch, rc, stderr, code, tail):
+def test_validator_that_gave_no_result_stops_exit_3(scripts, monkeypatch, case):
     """A validator that timed out or could not start gave no verdict; a usage error stays exit 2."""
+    rc, stderr, code, tail = case
     preflight = scripts[2]
     ctx = preflight.detect_mod.detect(base=None)
     done = scripts[0].Completed(rc, "", stderr + "\n")

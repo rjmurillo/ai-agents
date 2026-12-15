@@ -42,7 +42,6 @@ Never ask for a token in chat.
 
 `validator-missing`, `validator-config`. The review-marker validator could not run.
 That is never a pass. Report the detail and stop.
-`validator-config` exits 3 when the validator gave no verdict: a signal killed it, it timed out, or it could not start. Otherwise it exits 2.
 `review-marker-resolution.md` shows where the validator lives in each install.
 
 ## Pipeline query
