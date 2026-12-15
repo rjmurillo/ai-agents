@@ -350,8 +350,8 @@ which is not in the sample. The frozen `labels.json` has the SHA-256 digest
 `53c3821bdd2a8cc335d64d2a2bacfd6caf9050eb585b0df9cdd47c14e67e312f`, and no
 later commit on the branch changes the file.
 
-Selection (`OBSERVED`): I picked the 10 changes by hand from a list of 88
-recent commits on `main`, and I set each risk class myself. There was no
+Selection (`OBSERVED`): I picked the 10 changes by hand from a list of 88 commits on `main` dated 2026-11-23 to 2026-12-13,
+and I set each risk class myself. There was no
 random draw, so the sample can carry my selection bias.
 
 Method: each change was reverted and applied again in its own local clone of
@@ -422,7 +422,7 @@ under one of two rules:
 - Rule B, deferred failure: the flag does not make the check advisory. It lets
   a later step read the outcome and fail the job itself. Removal would not make
   the gate stricter. It would stop the job at the first failed step, before the
-  other checks run or before the classifier reads the outcome. 4 steps.
+  other checks run or before the classifier reads the outcome. 4 steps. Rule B departs from the wording of the brief, which keeps a step only when it is "advisory by design": these 4 steps are not advisory, and the job still fails. `.agents/governance/FAIL-OPEN-INVENTORY.md` already classes each of them as "B: keep blocking via downstream gate".
 
 At `e5aa2497f9` (2026-12-14), each of the 11 steps already had an owner, a reason, and an expiry date in
 `.agents/governance/bypass-allowlist.json`, and a row in
@@ -438,7 +438,7 @@ on 2026-12-15 (UTC), not a copy of those rows.
 | `drift-detection.yml` | Emit K2 kill-criteria event (`emit-k2`) | Keep, rule A | A telemetry write must not stop the weekly drift audit. The next step reports its outcome through `report_advisory_result.py step` as `BLOCKED` with a warning annotation. |
 | `drift-detection.yml` | Summarize kill-criteria drift telemetry (`summarize`) | Keep, rule A | The report exits 1 when a criterion fired. The next step reports that outcome as `FAIL advisory.findings`. |
 | `drift-detection.yml` | Upload kill-criteria events (`upload-events`) | Keep, rule A | An artifact upload must not stop the audit. The next step reports its outcome as `BLOCKED`. |
-| `memory-health.yml` | Run health check (JSON) | Keep, rule A | The health command exits 1 when it finds stale or broken citations, and the workflow reports them in a PR comment. The later step "Parse health results" has no `continue-on-error` and exits 1 when the report file is missing, empty, or malformed, so a crash still fails the job. |
+| `memory-health.yml` | Run health check (JSON) | Keep, rule A | The health command exits 1 when it finds stale or broken citations, and the workflow reports them in a PR comment. The later step "Parse health results" has no `continue-on-error` and exits 1 when the report file is missing, empty, or malformed, so a crash still fails the job. The inventory classes this step as B, for that crash path. |
 | `memory-health.yml` | Run health check (Markdown) (`health-markdown`) | Keep, rule A | The next step reports its outcome as `BLOCKED` through `report_advisory_result.py step`. |
 | `pr-maintenance.yml` | Detect orphan commits on merged PR branches | Removed | See below. |
 | `pr-validation.yml` | Post PR Comment (`post-comment`) | Keep, rule A | A failed comment post must not turn the required `Validate PR` job red. The next step reports its outcome as `BLOCKED`. |
@@ -491,7 +491,7 @@ scheduled run after merge is `NOT RUN` here.
 ## Reproduce
 
 ```text
-uv run pytest tests/skills/ship/test_ship_failclosed_replay.py tests/skills/github/test_run_completion_gate_failclosed_replay.py tests/skills/ship/test_ship_preflight.py tests/maintenance/test_detect_orphan_commits.py tests/ci/test_classify_semantic_title_result.py tests/validation/test_pre_pr_evidence_states.py tests/ci/test_advisory_step_reporting_wiring.py -q
+uv run pytest tests/skills/ship/test_ship_failclosed_replay.py tests/skills/github/test_run_completion_gate_failclosed_replay.py tests/skills/ship/test_ship_preflight.py tests/skills/ship/test_ship_preflight_axis_grammar.py tests/maintenance/test_detect_orphan_commits.py tests/ci/test_classify_semantic_title_result.py tests/validation/test_pre_pr_evidence_states.py tests/ci/test_advisory_step_reporting_wiring.py -q
 ```
 
 The real-process results are in `failclosed-verification-v0.7.0/ship-replays.json`.

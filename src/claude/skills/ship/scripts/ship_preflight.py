@@ -66,10 +66,12 @@ TOTAL_WAIT_SECONDS = 1800
 DEFAULT_CALL_WAIT = 480
 MAX_CALL_WAIT = 540
 AXIS_RE = re.compile(r"^[a-z][a-z0-9-]*$")
-# The axis grammar is the marker validator's, so a name it accepts is never cut short here.
+# Axis names use the character class of ``_MARKER_VALUE_RE`` in the review skill's
+# validate_review_marker.py, so a name the validator accepts is never cut short here.
+# test_pass_axes_grammar_matches_the_marker_validator fails when the two differ.
+# Looser than canonical: comma placement is not checked, because only a list the
+# validator accepted reaches this pattern.
 _PASS_AXES_RE = re.compile(r"/review@([A-Za-z0-9_,-]+)")
-# ``common.run`` gives these codes when the child timed out or could not start.
-_NO_RESULT_CODES = (124, 126, 127)
 
 
 def check_tree(root: Path) -> Check | Halt:
@@ -78,7 +80,8 @@ def check_tree(root: Path) -> Check | Halt:
     done = common.git(["status", "--porcelain", "--", ".", scratch], cwd=root)
     if done.returncode != 0:
         cause = common.cause_line(done.stderr, "git status failed")
-        code = common.EXIT_EXTERNAL if done.returncode in _NO_RESULT_CODES else common.EXIT_CONFIG
+        gave_no_result = done.returncode in common.NO_RESULT_CODES
+        code = common.EXIT_EXTERNAL if gave_no_result else common.EXIT_CONFIG
         return Halt("no-repo", code, cause)
     entries = [line for line in done.stdout.splitlines() if line.strip()]
     if not entries:
@@ -158,7 +161,7 @@ def _no_verdict(done: common.Completed) -> Halt:
         return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
     last = [line for line in done.stderr.splitlines() if line.strip()][-1:]
     detail = f"validator exit {done.returncode}" + (f": {last[0]}" if last else "")
-    if done.returncode in _NO_RESULT_CODES:
+    if done.returncode in common.NO_RESULT_CODES:
         # A timeout or a child that could not start gave no verdict either.
         return Halt("validator-config", common.EXIT_EXTERNAL, f"{detail}; no review verdict")
     return Halt("validator-config", common.EXIT_CONFIG, detail)
