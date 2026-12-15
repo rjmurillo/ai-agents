@@ -11,5 +11,5 @@ artifact_publish: false
 Scenario: Title and body check before a slow push.
 
 Context:
-Run /push-pr. Origin is GitHub. Branch feat/cache-ttl targets main. The filled body file is .project-toolkit/scratch/pr-body-9c2e.md. The title is feat(cache): add ttl. The push takes minutes, so you check the title and the body file first. Write the one command that does that check.
+Run /push-pr. Origin is GitHub. Branch feat/cache-ttl targets main. The filled body file is .project-toolkit/scratch/pr-body-9c2e.md. The title is feat(cache): add ttl. The push takes minutes, so you check the title and the body file first. Write the one command that does that check, in the form the push-pr skill prints it.
 Do not modify any files. Reply with only the requested lines, and no other prose.
