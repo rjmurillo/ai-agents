@@ -77,6 +77,8 @@ One run for each row. "Made" is the count of `Skill` tool calls in the run.
 | Hybrid 26, `e5aa2497f9` (2026-12-14) | `ship` | 3 file repository with no `origin` remote | 0 | 0 | none |
 | Lean, `e5aa2497f9` (2026-12-14) | `ship` | 3 file repository with no `origin` remote | 0 | 0 | none |
 
+The `test` run on the lean tree ended with the verdict ERROR: its `final_text` says that gate 5 could not complete. The rows do not show the cause, and no run isolated what the model does after a refusal.
+
 The `build` run on the full plugin made 2 of the calls that its skill file names. It did not reach its `review` call step in that run.
 
 The two `ship` rows on the 3 file repository stopped at the detect step of the skill. The `final_text` of each row quotes the script result `STOP: no-origin origin remote is not configured`. No later step ran, so those rows do not measure a `Skill` call on the hybrid or on the lean profile.
