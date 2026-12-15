@@ -60,14 +60,8 @@ def _run_gate(capsys, path, *extra):
 
 
 def _host(chars: int, **overrides) -> dict:
-    base = {"host": "copilot-cli", "state": "INFERRED", "source": "test source"}
-    return {
-        **base,
-        "chars": chars,
-        "date": "2026-11-28",
-        "gate_roots": [_ROOT_COPILOT],
-        **overrides,
-    }
+    base = {"host": "copilot-cli", "state": "INFERRED", "source": "test source", "chars": chars}
+    return {**base, "date": "2026-11-28", "gate_roots": [_ROOT_COPILOT], **overrides}
 
 
 def _write_budget(tmp_path: Path, roots: dict, hosts: list[dict]) -> Path:
@@ -184,6 +178,7 @@ def test_a_skill_without_a_full_entry_fails_the_gate_inside_the_budget():
 
 def test_json_reports_a_failed_host_budget_gate(tmp_path, monkeypatch, capsys):
     path = _gated_repo(tmp_path, monkeypatch, [_host(_ALPHA_LISTING - 1)])
+    _write_skill(tmp_path / _ROOT_COPILOT, "nodesc", None)
     code, out, _ = _run_gate(capsys, path, "--output-format", "json")
     (entry,) = json.loads(out)
     _expect_equal(code, budget.EXIT_OVER_BUDGET, "exit code")
@@ -200,7 +195,9 @@ def test_json_reports_a_failed_host_budget_gate(tmp_path, monkeypatch, capsys):
         "fit_count": 0,
         "skills": 1,
         "all_fit": False,
-        "skills_without_description": 0,
+        "skills_without_description": 1,
+        "undescribed": ["nodesc"],
+        "largest": [["alpha", _ALPHA_LISTING]],
         "passed": False,
         "fit_model": budget.FIT_MODEL,
     }

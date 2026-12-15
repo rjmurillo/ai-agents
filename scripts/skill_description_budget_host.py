@@ -329,6 +329,8 @@ def gate_to_json(gate: HostGate) -> JsonObject:
         "skills": gate.skills,
         "all_fit": gate.all_fit,
         "skills_without_description": gate.unmeasured,
+        "undescribed": list(gate.undescribed),
+        "largest": [list(entry) for entry in gate.largest],
         "passed": gate.passed,
         "fit_model": FIT_MODEL,
     }
