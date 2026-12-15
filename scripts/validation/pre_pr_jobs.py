@@ -34,6 +34,11 @@ decisions that keep that true live here:
 One write stays shared: several gates run ``git fetch`` on the base ref
 (``checks_common._refresh_remote_base``). ``base_fetch_lock`` lets one fetch
 run at a time, so two workers never update the same ref together.
+
+One order stays: the first fetch ends before a gate reads the base ref. One
+at a time, the first gate that fetches ends before the next gate starts.
+Workers have no such order, so the caller fetches once before the pool opens
+(``_fetch_before_the_workers``).
 """
 
 from __future__ import annotations
@@ -49,6 +54,7 @@ from typing import TYPE_CHECKING
 
 # Bare names, as ``pre_pr.py`` imports them: one module object each, so the
 # caches below are the ones the gates read.
+import checks_ci_parity
 import checks_common
 import pre_pr_console
 import pre_pr_sequence
@@ -107,14 +113,27 @@ def adopt_base_ref_state(
     pre_pr_console.noted().update(printed)
 
 
+def _fetch_before_the_workers(repo_root: Path) -> None:
+    """Refresh the base ref once, before a worker can read it.
+
+    ``checks_ci_parity._require_base_ref`` is the function the first fetching
+    gate calls, so this is that gate's fetch, moved ahead of the pool. A
+    failure is not reported here: each gate that needs a fresh ref calls the
+    function again and fails with its own message.
+    """
+    with contextlib.suppress(checks_ci_parity.BaseRefUnavailable):
+        checks_ci_parity._require_base_ref(repo_root, "The gate workers")
+
+
 def base_ref_worker_state(repo_root: Path) -> WorkerState:
-    """Caller side: resolve the base ref now; return what each worker adopts.
+    """Caller side: resolve and fetch the base ref now; return what each worker adopts.
 
     The return value is the ``worker_state`` shape ``open_gate_pool`` takes: an
     importable function and its arguments. The arguments are copies, so a
     worker never shares a mutable object with the caller.
     """
     checks_common._resolve_branch_base_ref(repo_root)
+    _fetch_before_the_workers(repo_root)
     answers, logged = checks_common.base_ref_state()
     return adopt_base_ref_state, (
         dict(answers),

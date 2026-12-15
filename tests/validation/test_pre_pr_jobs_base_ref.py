@@ -14,7 +14,14 @@ Coverage:
   worker.
 - edge: the state is a copy; a worker can import the adopting function by name.
 
-The resolver is replaced, so no test starts ``gh`` or ``git``.
+The caller also fetches the base ref once before the pool opens:
+
+- positive: one call of the function the first fetching gate calls, for this
+  checkout, after the resolver and before the state is returned.
+- negative: a fetch that fails stops nothing and prints nothing.
+- edge: an error that is not a base-ref failure is not hidden.
+
+The resolver and the fetch are replaced, so no test starts ``gh`` or ``git``.
 """
 
 from __future__ import annotations
@@ -31,12 +38,26 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _VALIDATION_DIR = REPO_ROOT / "scripts" / "validation"
 if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
+import checks_ci_parity
 import checks_common
 import pre_pr_console
 import pre_pr_jobs
 
 # The cache key and the note the fake resolver leaves behind.
 _Resolved = tuple[tuple[str, ...], str]
+
+
+@pytest.fixture(autouse=True)
+def fetches(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, str]]:
+    """Replace the fetch; return the calls it received."""
+    calls: list[tuple[Path, str]] = []
+
+    def require(repo_root: Path, label: str) -> str:
+        calls.append((repo_root, label))
+        return "origin/main"
+
+    monkeypatch.setattr(checks_ci_parity, "_require_base_ref", require)
+    return calls
 
 
 class TestWorkersShareOneBaseRefAnswer:
@@ -124,3 +145,65 @@ class TestWorkersShareOneBaseRefAnswer:
         cache[("x", "y", "z")] = None
 
         assert checks_common._gh_pr_base_cache == {key: "origin/main"}
+
+
+class TestTheCallerFetchesBeforeTheWorkers:
+    """One at a time, the first fetch ends before the next gate reads the ref."""
+
+    def test_the_caller_fetches_once_after_it_resolves(
+        self,
+        fetches: list[tuple[Path, str]],
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        order: list[str] = []
+        monkeypatch.setattr(
+            checks_common, "_resolve_branch_base_ref", lambda _root: order.append("resolve")
+        )
+        monkeypatch.setattr(
+            checks_ci_parity,
+            "_require_base_ref",
+            lambda root, label: (order.append("fetch"), fetches.append((root, label)))[0],
+        )
+
+        pre_pr_jobs.base_ref_worker_state(tmp_path)
+
+        assert order == ["resolve", "fetch"]
+        assert fetches == [(tmp_path, "The gate workers")]
+
+    @pytest.fixture(autouse=True)
+    def no_resolver(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An empty process whose resolver has no answer and prints nothing."""
+        monkeypatch.setattr(checks_common, "_gh_pr_base_cache", {})
+        monkeypatch.setattr(checks_common, "_gh_pr_base_logged_failures", set())
+        monkeypatch.setattr(pre_pr_console, "_noted", set())
+        monkeypatch.setattr(checks_common, "_resolve_branch_base_ref", lambda _root: None)
+
+    def test_a_fetch_that_fails_stops_nothing_and_prints_nothing(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        def unavailable(_root: Path, label: str) -> str:
+            raise checks_ci_parity.BaseRefUnavailable(f"{label} could not refresh origin/main")
+
+        monkeypatch.setattr(checks_ci_parity, "_require_base_ref", unavailable)
+
+        adopt, state = pre_pr_jobs.base_ref_worker_state(tmp_path)
+
+        assert adopt is pre_pr_jobs.adopt_base_ref_state
+        assert state == ({}, frozenset(), frozenset())
+        captured = capsys.readouterr()
+        assert captured.out + captured.err == ""
+
+    def test_an_error_that_is_not_a_base_ref_failure_is_not_hidden(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        def broken(_root: Path, _label: str) -> str:
+            raise RuntimeError("not a base-ref failure")
+
+        monkeypatch.setattr(checks_ci_parity, "_require_base_ref", broken)
+
+        with pytest.raises(RuntimeError, match="not a base-ref failure"):
+            pre_pr_jobs.base_ref_worker_state(tmp_path)
