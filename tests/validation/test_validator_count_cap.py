@@ -53,7 +53,7 @@ Coverage:
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import pytest
@@ -67,8 +67,8 @@ if str(_VALIDATION_DIR) not in sys.path:
     sys.path.insert(0, str(_VALIDATION_DIR))
 import pre_pr_sequence
 
-#: Pre-PR gates. Measured 137 at 9855c58d7d (2026-12-15), the base of the change
-#: that added this cap.
+#: Pre-PR gates. Measured 137 at 9855c58d7d (2026-12-15), a commit of ``main``
+#: that the change that added this cap contains.
 PRE_PR_GATE_CAP = 137
 
 #: Named lefthook jobs over all hooks. Measured 77 at 9855c58d7d (2026-12-15):
@@ -86,26 +86,28 @@ def cap_problem(kind: str, count: int, cap: int) -> str | None:
     return None
 
 
+def _each_job(jobs: object) -> Iterator[dict[str, object]]:
+    """Yield every job of a lefthook ``jobs`` list, at every group depth."""
+    if not isinstance(jobs, list):
+        return
+    for job in jobs:
+        if not isinstance(job, dict):
+            continue
+        yield job
+        group = job.get("group")
+        if isinstance(group, dict):
+            yield from _each_job(group.get("jobs"))
+
+
 def named_jobs(document: Mapping[str, object]) -> list[str]:
     """Return the name of every job in a lefthook config, at every group depth."""
-    names: list[str] = []
-
-    def walk(jobs: object) -> None:
-        if not isinstance(jobs, list):
-            return
-        for job in jobs:
-            if not isinstance(job, dict):
-                continue
-            if "name" in job:
-                names.append(str(job["name"]))
-            group = job.get("group")
-            if isinstance(group, dict):
-                walk(group.get("jobs"))
-
-    for hook in document.values():
-        if isinstance(hook, dict):
-            walk(hook.get("jobs"))
-    return names
+    return [
+        str(job["name"])
+        for hook in document.values()
+        if isinstance(hook, dict)
+        for job in _each_job(hook.get("jobs"))
+        if "name" in job
+    ]
 
 
 def uncounted_jobs(document: Mapping[str, object]) -> list[str]:
@@ -116,24 +118,13 @@ def uncounted_jobs(document: Mapping[str, object]) -> list[str]:
     ``scripts`` map, which lefthook also reads.
     """
     found: list[str] = []
-
-    def walk(hook: str, jobs: object) -> None:
-        if not isinstance(jobs, list):
-            return
-        for job in jobs:
-            if not isinstance(job, dict):
-                continue
-            command = job.get("run") or job.get("script")
-            if command and "name" not in job:
-                found.append(f"{hook}: a job with no name ({command})")
-            group = job.get("group")
-            if isinstance(group, dict):
-                walk(hook, group.get("jobs"))
-
     for hook, body in document.items():
         if not isinstance(body, dict):
             continue
-        walk(str(hook), body.get("jobs"))
+        for job in _each_job(body.get("jobs")):
+            command = job.get("run") or job.get("script")
+            if command and "name" not in job:
+                found.append(f"{hook}: a job with no name ({command})")
         for legacy in ("commands", "scripts"):
             entries = body.get(legacy)
             if isinstance(entries, dict):
