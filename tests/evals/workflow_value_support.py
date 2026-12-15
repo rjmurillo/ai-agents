@@ -39,6 +39,7 @@ def report_row(slot: wv_score.Slot, **over: Json) -> Doc:
     """
     run: Doc = {
         "harness": slot[0],
+        "requested_model": registered("protocol.json")["harnesses"][slot[0]]["model"],
         "arm": slot[1],
         "fixture": slot[2],
         "track": slot[3],

@@ -10,10 +10,12 @@ problem here.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING
 
 from . import wv_freeze
 from .wv_report_gate import is_frozen
+from .wv_slot_check import slot_problems
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -61,3 +63,47 @@ def freeze_problems(label: str, cfg: Doc, tasks_path: Path, splits_path: Path | 
                 f"but the freeze recorded {str(want)[:SHORT]}"
             )
     return found
+
+
+def model_problems(label: str, rows: list[Doc], cfg: Doc) -> list[str]:
+    """Compare the `requested_model` of each row with the model the protocol registers.
+
+    The check applies to a draft and to a frozen protocol alike: both register the
+    models. A harness that the protocol does not list is left to `slot_problems`.
+
+    Returns:
+        One line per harness with rows of another model or with no `requested_model`:
+        the count of those rows, the registered model, and the models found.
+    """
+    found = []
+    registered = cfg.get("harnesses") or {}
+    for harness in sorted({str(r["harness"]) for r in rows if r.get("harness") in registered}):
+        want = registered[harness].get("model")
+        seen = Counter(r.get("requested_model") for r in rows if r.get("harness") == harness)
+        bad = {model: n for model, n in seen.items() if model != want}
+        if bad:
+            names = ", ".join(
+                f"{model or 'none'} ({n})" for model, n in sorted(bad.items(), key=str)
+            )
+            found.append(
+                f"run {label!r}: {sum(bad.values())} {harness} rows have requested_model "
+                f"{names}, but the protocol registers {want}"
+            )
+    return found
+
+
+def input_problems(
+    label: str, rows: list[Doc], cfg: Doc, tasks: Doc, paths: tuple[Path, Path | None]
+) -> list[str]:
+    """Run the three input checks in order and stop at the first that finds a problem.
+
+    `paths` holds the tasks file and the splits file, or None for no splits.
+
+    Returns:
+        The lines of `freeze_problems`, else of `model_problems`, else of `slot_problems`.
+    """
+    return (
+        freeze_problems(label, cfg, *paths)
+        or model_problems(label, rows, cfg)
+        or slot_problems(label, rows, cfg, tasks)
+    )

@@ -50,6 +50,7 @@ def _row(key: tuple[str, str, str], tokens: int) -> Doc:
     harness, arm, track = key
     return {
         "harness": harness,
+        "requested_model": CFG["harnesses"][harness]["model"],
         "arm": arm,
         "track": track,
         "fixture": "csvmerge",

@@ -42,6 +42,8 @@ def row(**overrides: Json) -> Doc:
     }
     # fmt: on
     base.update(overrides)
+    if "requested_model" not in overrides and base["harness"] == "codex":
+        base["requested_model"] = SOL
     return base
 
 
