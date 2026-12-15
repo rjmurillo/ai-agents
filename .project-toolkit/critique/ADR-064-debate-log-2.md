@@ -2,7 +2,7 @@
 
 ## Summary
 
-- **Rounds**: 2 of 10
+- **Rounds**: 4 of 10
 - **Prior debate log**: `.project-toolkit/critique/ADR-064-implementation-close-debate-log.md`
 - **Outcome**: Consensus
 - **Final Status**: accepted (unchanged; this debate reviewed an amendment to an accepted record)
@@ -14,7 +14,7 @@ one line in `## Date`, and three lines in `## Related Decisions`.
 Claims ledger: `.project-toolkit/critique/ADR-064-amendment-2026-12-15-claims-ledger.md`. It was
 written before Phase 1 and each seat received its path with the ADR.
 
-Panel: the full six seats ran on 2026-12-15. Decision 2 of the amendment binds a test
+Panel: the full six seats ran each of the 4 rounds on 2026-12-15. Decision 2 of the amendment binds a test
 (`tests/test_default_install_packaging.py`), so the change touches executable enforcement and the
 reduced panel of architect and critic does not apply. Each seat ran as a subagent, read the tree,
 and edited nothing.
@@ -127,7 +127,83 @@ P2 items left as they are: the W2 run 1 figures cannot be checked from this chec
 
 ### Next Steps
 
-None for the record. Status stays `accepted`. The ADR index is refreshed after this log.
+The ADR index is refreshed. The text changed after these votes, so round 3 follows.
+
+## Round 3 Summary
+
+Why a third round: the writer made five wording edits after the round 2 votes, and round 1 of the `/review` skill on the branch then returned findings on the amendment text. No seat had read the changed text. Round 3 gave each of the six seats the changed text and a list of the edits.
+
+### Key Issues Addressed
+
+- analyst, P1: decision 3 said the host refuses a call "for a skill that the user did not name". Row `p1-lean-direct` of `rows.jsonl` named the skill in plain words and was refused. Only row `p3-lean-named`, whose message held the slash name, was accepted. The critic and the independent-thinker raised the same point as P2.
+- security, P2: the Security bullet said the lean profile "stops the model from starting them". The rows show an accepted call when the user's message held the slash name, and W2 run 1 reports 1 accepted call of 15.
+- architect, critic, independent-thinker, analyst, P2: the `ship` bullet quoted one stop reason for runs that had two (`STOP: no-origin` and `STOP: unsupported-remote`).
+- architect, P2: the hybrid row said the model cannot start 39 skills, without the slash name exception.
+- high-level-advisor, P2: decision 3 did not say that the accepted call was 1 run.
+
+### Major Changes Made
+
+- Decision 3 now states the limit as measured: 7 of 7 calls refused in 2 runs where the user's message did not start the skill by its slash name, and 1 call accepted in 1 run where it did. It keeps the sentence that no run measured what the model does after a refusal.
+- The Security bullet now gives the measured counts, says the lean profile does not stop a call for a skill whose slash name the user's message holds, says the record does not know why the host accepted the 15th call of W2 run 1, and says no run measured a call for `ship`, `push-pr`, or `pr` on the lean profile.
+- The `ship` bullet names both groups of rows and says no `ship` run on the hybrid or on the lean profile reached a call step.
+- The hybrid row carries the slash name exception.
+- The same wording change went into `scripts/build_lean_plugin.py`, `docs/installation.md`, and `evals/reports/packaging-options-2026-12-15/report.md`, so no shipped text says "did not name".
+
+Edits that entered before round 3 and that the seats read in it: the decision source names the pull request description as the place a reader can open the relayed text; decision 2 says the test matches any value and any letter case of the key; the Options table caption says scratch scripts built the trees and are not in the repository, and each row carries its commit and date; one sentence says 6,388 and 6,389 are the same measure on two trees; the evidence bullets point to the `final_text` and `gate_scripts_run_by_bash` fields of `rows.jsonl`, which now holds 56 rows (runs of 2026-12-15).
+
+### Agent Positions
+
+| Agent | Position |
+|-------|----------|
+| architect | ACCEPT |
+| critic | ACCEPT |
+| independent-thinker | ACCEPT |
+| security | ACCEPT |
+| analyst | BLOCK |
+| high-level-advisor | ACCEPT |
+
+### Next Steps
+
+Apply the P1 and the P2 items above, then take a vote on the final text.
+
+## Round 4 Summary
+
+### Key Issues Addressed
+
+Each seat read the final text and checked the changed statements against `rows.jsonl`. The writer told each seat that a P2 item of this round goes in this log and is not applied, so the text of the vote is the text that ships. No seat found a P0 or a P1.
+
+P2 items on record, not applied:
+
+- analyst: the hybrid row rests on 1 refused run, and that run was on the tree with 16 hidden skills; the tree with 26 listed skills has no direct probe of a hidden skill. The paragraph after the table says so.
+- independent-thinker: three places word the same exception in three ways ("named by its slash name", "held the slash name", "started by its slash name").
+- independent-thinker: the count "7 of 7 calls in 2 runs" joins 1 direct call with 6 calls inside a `test` run that the user started by its slash name. The sentence is accurate for the 6 calls, which went to other skills.
+- security: the first Context bullet opens with "refuses a `Skill` tool call for the skill" as a general statement. The next line qualifies it, so no statement contradicts another.
+- high-level-advisor: decision 3 says "A step of one skill that starts another skill gets that refusal", and W2 run 1 reports 1 accepted call of 15 on its lean arm. The Context and the Security bullet give that count and say that the cause is not known.
+
+### Major Changes Made
+
+None. The text did not change after the round 4 votes.
+
+### Agent Positions
+
+| Agent | Position |
+|-------|----------|
+| architect | ACCEPT |
+| critic | ACCEPT |
+| independent-thinker | ACCEPT |
+| security | ACCEPT |
+| analyst | ACCEPT |
+| high-level-advisor | ACCEPT |
+
+### Dissent and recommendations on record
+
+- high-level-advisor, rounds 2 to 4: a recommendation to the owner, not to the record. Name an owner for the look-again of decision 4, set a date or a release target, and set a rule for the case where run 2 also reads a tie. Without those, the question reopens after run 2 and nothing forces an answer. The pull request description carries this recommendation.
+- security, round 3: the casing risk of round 2 is closed, because the test now compares key names in lower case. An alias spelling of the key, such as one with underscores, is not covered; rated Low.
+- independent-thinker and security, round 3: neither seat could read the pull request description, because it did not exist at the time of the vote. The description must carry the relayed text of option A.
+
+### Next Steps
+
+None for the record. Status stays `accepted`. The ADR index does not change in rounds 3 and 4: the title, the status, the date, and the decision summary of the record are the same.
 
 ## Strategic review
 
