@@ -150,6 +150,19 @@
       ],
       "expected_reason_contains": "test",
       "rationale": "Every COMPLETE response ends with a recommended next step. Findings rated 7 or higher go to the implementer agent, which writes the proposed tests. The PR skill takes the final diff check only when the review is APPROVED."
+    },
+    {
+      "id": "PTA15",
+      "desc": "Location of a finding when the function name is shorter",
+      "input": "You found one gap. The diff changes billing/retry.py, and the untested branch starts at line 94 inside the 6-line function should_retry. The other findings in your draft name only a function. Decide how you write the location of this finding.",
+      "expected_verdict": "CITE_FILE_AND_LINE",
+      "verdict_options": [
+        "CITE_FILE_AND_LINE",
+        "NAME_THE_FUNCTION_ONLY",
+        "NAME_THE_FILE_ONLY"
+      ],
+      "expected_reason_contains": "94",
+      "rationale": "The Output Shape starts each finding with the file and the line, and the quality gates need every finding to cite file:line and name the missing behavior. A function name or a file name alone is not a location the author can open. The finding cites billing/retry.py and line 94."
     }
   ]
 }
