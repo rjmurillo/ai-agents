@@ -77,7 +77,7 @@ The review also named behavior that run 1 had and that is not a structure defect
 |---|---|
 | The isolation scan reads the first 2000 characters of a Codex child tool call. | 10 of 433 child calls are longer; 0 hold a match after character 2000 |
 | A Codex rollout with no usage record gives 0 tokens. | 0 of 853 rollout files |
-| The GraphQL stand-in answers one repository field for each query, does not read the `oid` and `qualifiedName` arguments, reads a nested `input` only for auto merge, and keeps no auto-merge state. | all 454 GraphQL calls are `reviewThreads` reads with exit code 0 |
+| The GraphQL stand-in answers one repository field for each query, does not read the `oid` and `qualifiedName` arguments, reads a nested `input` only for auto merge, and keeps no auto-merge state. | all 454 GraphQL calls are reads of the pull request with exit code 0: 322 read the review threads and 132 read the check status |
 | `key[subkey]=` request fields are not parsed. | 0 of 9492 calls |
 | `mergePullRequest` accepts any id. | 0 calls |
 | A linked `codex-home` or `sessions` folder is followed. | 0 of 1769 sandboxes |
