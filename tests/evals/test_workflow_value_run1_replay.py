@@ -7,16 +7,18 @@ modules must leave each number and verdict as it is. The test also checks that
 the task table the report builder writes for the rows is the committed
 `tasks.csv`, byte for byte.
 
-The release gate line is compared by its verdict words, track names, and
-numbers, not by its wording, so a rewrite of its sentences that keeps
-those values passes.
+The protocol is the frozen file that sits in the run-1 folder, so the freeze of a
+later run cannot change what this test checks. The release gate line is compared
+as the ordered list of its verdict words, harness names, arm names, tag names,
+track names, and numbers, not by its wording, so a rewrite of its sentences that
+keeps those values in that order passes and a swap of two harnesses fails.
+The three part files `claude.md`, `codex.md`, and `splits.md` are compared byte for byte.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -32,12 +34,15 @@ if TYPE_CHECKING:
 REPO = Path(__file__).resolve().parents[2]
 RUN1_ROWS = REPO / "evals" / "reports" / "workflow-value-paired-2026-12-15" / "run-1" / "runs.jsonl"
 RUN1_CSV = RUN1_ROWS.with_name("tasks.csv")
+RUN1_PROTOCOL = RUN1_ROWS.with_name("protocol.json")
+PART_FILES = ("claude.md", "codex.md", "splits.md")
 GOLDEN = Path(__file__).with_name("workflow_value_run1_evidence.json")
 GATE_TOKEN = re.compile(
-    r"\b(?:not met|met|no reading|wins|ties|loses)\b|\b[a-z]+(?:-[a-z]+)+\b|\d+(?:\.\d+)?"
+    r"\b(?:not met|met|no reading|wins|ties|loses|claude|codex|toolkit|lean|judgment|procedure)\b"
+    r"|\b[a-z]+(?:-[a-z]+)+\b|\d+(?:\.\d+)?"
 )
 MIN_VALUES = 700
-FREEZE = "110cf2e1440000000000000000000000000000aa"
+FREEZE = "110cf2e1442da6c69c6cb5c1ce0d2dc7758b9a13"
 DATE = "2026-12-15"
 
 
@@ -52,12 +57,12 @@ def load_rows() -> list[Doc]:
 
 
 def frozen_protocol() -> Doc:
-    """Copy the protocol with its status set to `frozen`.
+    """Read the protocol of the freeze from the run-1 folder.
 
     Returns:
-        The copy.
+        The protocol, with the `frozen` block it was committed with.
     """
-    return {**registered("protocol.json"), "status": "frozen"}
+    return json.loads(RUN1_PROTOCOL.read_text(encoding="utf-8"))
 
 
 def _plain(value: Json) -> Json:
@@ -75,7 +80,7 @@ def run1_evidence(rows: list[Doc]) -> Doc:
     """Compute the evidence of the rows and reduce it to plain values.
 
     The scored rows become their positions in `rows`. The gate line becomes the
-    count of its verdict words, track names, and numbers.
+    ordered list of its verdict words, harness names, tag names, track names, and numbers.
 
     Returns:
         The values, with every cell and every reading.
@@ -87,7 +92,7 @@ def run1_evidence(rows: list[Doc]) -> Doc:
     plain: Doc = _plain(evidence)
     plain["scored"] = [place[id(row)] for row in evidence.scored]
     gate_line = evidence.tags.gate_line if evidence.tags else ""
-    plain["tags"]["gate_line"] = dict(sorted(Counter(GATE_TOKEN.findall(gate_line)).items()))
+    plain["tags"]["gate_line"] = GATE_TOKEN.findall(gate_line)
     return plain
 
 
@@ -117,15 +122,33 @@ def test_the_evidence_of_the_committed_rows_equals_the_golden_values() -> None:
 
 def test_the_gate_line_holds_the_verdict_of_the_experiment() -> None:
     words = run1_evidence(load_rows())["tags"]["gate_line"]
-    verify(words["not met"] == 1 and "met" not in words, f"{words}")
-    verify(words["loses"] >= 1 and words["review-pr"] >= 1, f"{words}")
+    verify(words[0] == "not met" and "met" not in words[1:], f"{words}")
+    verify(words.count("loses") >= 1 and "review-pr" in words, f"{words}")
+
+
+def test_the_gate_line_names_the_harness_of_each_second_rater_reading() -> None:
+    words = run1_evidence(load_rows())["tags"]["gate_line"]
+    tail = words[-5:]
+    verify(tail == ["judgment", "claude", "ties", "codex", "loses"], f"{tail}")
+
+
+def _build(out: Path) -> Path:
+    argv = ["--rows", str(RUN1_ROWS), "--protocol", str(RUN1_PROTOCOL), "--out", str(out)]
+    argv += ["--csv", str(out / "tasks.csv"), "--freeze-commit", FREEZE, "--date", DATE]
+    verify(wv_report.main(argv) == 0, "the report builder refused the committed rows")
+    return out
 
 
 def test_the_task_table_of_the_committed_rows_is_the_committed_csv(tmp_path: Path) -> None:
-    protocol = tmp_path / "protocol.json"
-    protocol.write_text(json.dumps(frozen_protocol()), encoding="utf-8")
-    out, table = tmp_path / "out", tmp_path / "tasks.csv"
-    argv = ["--rows", str(RUN1_ROWS), "--protocol", str(protocol), "--out", str(out)]
-    argv += ["--csv", str(table), "--freeze-commit", FREEZE, "--date", DATE]
-    verify(wv_report.main(argv) == 0, "the report builder refused the committed rows")
+    table = _build(tmp_path / "out") / "tasks.csv"
     verify(table.read_bytes() == RUN1_CSV.read_bytes(), "tasks.csv differs from the committed file")
+
+
+def test_the_part_files_of_the_committed_rows_are_the_committed_files(tmp_path: Path) -> None:
+    out = _build(tmp_path / "out")
+    differ = [
+        name
+        for name in PART_FILES
+        if (out / name).read_bytes() != RUN1_ROWS.with_name(name).read_bytes()
+    ]
+    verify(not differ, f"differ from the committed files: {differ}")
