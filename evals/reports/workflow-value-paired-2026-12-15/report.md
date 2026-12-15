@@ -6,6 +6,8 @@ Protocol frozen at commit 110cf2e144. Arm commit e5aa2497f9. Date 2026-12-15.
 
 Coverage: 1750 of 1750 expected slots are filled; 0 of them are void at the attempt limit and count as not accepted. (at 110cf2e144, 2026-12-15)
 
+<!-- # taste-lint: ignore file-size, the per-task tables of both harnesses and all 7 arms stay in one report. -->
+
 ## Summary
 
 The release gate is not met. No track shows a toolkit win on cost per accepted outcome, on either harness. v0.7.0 stays a draft under the gate rule of the plan.
@@ -548,4 +550,4 @@ Sum of each token part over the scored runs, as the harness recorded it. The ver
 - Review after the freeze found three gaps in frozen files, which stay as they are for this run. The stand-in forge does not compare the pull request id of an auto-merge call: 0 run streams hold such a call. The source scan does not see a new file that a run lists in `.git/info/exclude`: no run stream holds a command that writes to that file (3 streams name it in a file listing). A Codex skill read counts when its command failed: all 248 skill read commands of the run have exit code 0. (2026-12-15)
 - The lean chain probe and the overhead probe are not scored. They have no rubric and no band.
 - The freeze commit `110cf2e144` (2026-12-15) is on the branch of pull request #8146. A squash merge keeps the tree of the branch and not that commit id. `wv_freeze.py check` on the merged tree is the durable check that no frozen file changed after the freeze.
-- The report text was built two times from the same scored rows: one time to read the cells, and one time after the summary was written. The rows, the band, and the verdict rule did not change between the two.
+- The report text was built again from the same scored rows after the summary was written. The rows, the band, and the verdict rule did not change.
