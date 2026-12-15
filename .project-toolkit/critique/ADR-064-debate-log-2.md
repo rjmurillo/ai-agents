@@ -2,7 +2,7 @@
 
 ## Summary
 
-- **Rounds**: 7 of 10
+- **Rounds**: 7 of 10 (round 2 reached consensus; the note under "Round 3 Summary" says how rounds 3 to 7 stand to the debate protocol)
 - **Prior debate log**: `.project-toolkit/critique/ADR-064-implementation-close-debate-log.md`
 - **Outcome**: Consensus
 - **Final Status**: accepted (unchanged; this debate reviewed an amendment to an accepted record)
