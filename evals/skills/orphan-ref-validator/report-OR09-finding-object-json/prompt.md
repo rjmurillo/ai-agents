@@ -11,5 +11,5 @@ artifact_publish: false
 Scenario: One stale skill name in a doc, JSON output.
 
 Context:
-Run /orphan-ref-validator with JSON output. The only problem: line 7 of docs/guide.md says "run the `release-notes-writer` skill", and no skill of that name exists. Write the one finding object from `Data.findings` exactly as the scan emits it.
+Run /orphan-ref-validator with JSON output on --targets docs/guide.md. The only problem: line 7 of docs/guide.md says "run the `release-notes-writer` skill", and no skill of that name exists. Write the one finding object from `Data.findings` exactly as the scan emits it.
 Do not modify any files. Reply with only the requested lines, and no other prose.
