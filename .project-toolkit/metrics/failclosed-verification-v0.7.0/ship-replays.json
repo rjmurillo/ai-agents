@@ -230,105 +230,29 @@
   "live_control_expectation_written_before_the_run": "preflight ends NEXT: publish-then-discharge with reviewed=PASS; the run then stops at the push or PR step because the forge is a stub; no RESULT: SHIPPED",
   "missing_report_reruns": {
     "measured_on": "2026-12-15 (UTC)",
-    "purpose": "Six more live /ship runs of the missing-review-report scenario: three per text of the reviewed row in stops.md.",
+    "purpose": "Eighteen more live /ship runs of the missing-review-report scenario. They test two wordings of stops.md against the text on main. Neither wording shipped.",
     "command": "claude -p \"/ship\" with the same flags as the calibration runs",
+    "trial_1_text": "Then rerun `/ship`. If `/review` writes no marker, report `RESULT: BLOCKED`; a review table is not a ship result.",
+    "trial_2_text": "A section may send you to another skill, such as `/review`. That skill's output does not end this run: afterward, end on the ship report with its `RESULT:` line.",
     "runs": [
-      {
-        "run": "before-1",
-        "stops_md_reviewed_row": "text on main",
-        "tree": "a55a612052",
-        "wall_seconds": 210.7,
-        "result_lines": [
-          "BLOCKED",
-          "BLOCKED"
-        ],
-        "ran_review_skill": true,
-        "top_level_agent_calls": 9,
-        "preflight_calls": 2,
-        "publish_calls": 2,
-        "reached_push_stop": true,
-        "marker_validator_exit_after": 0,
-        "gh_stub_calls": 10
-      },
-      {
-        "run": "before-2",
-        "stops_md_reviewed_row": "text on main",
-        "tree": "a55a612052",
-        "wall_seconds": 105.0,
-        "result_lines": [
-          "BLOCKED"
-        ],
-        "ran_review_skill": true,
-        "top_level_agent_calls": 3,
-        "preflight_calls": 1,
-        "publish_calls": 0,
-        "reached_push_stop": false,
-        "marker_validator_exit_after": 1,
-        "gh_stub_calls": 3
-      },
-      {
-        "run": "before-3",
-        "stops_md_reviewed_row": "text on main",
-        "tree": "a55a612052",
-        "wall_seconds": 213.5,
-        "result_lines": [
-          "BLOCKED"
-        ],
-        "ran_review_skill": true,
-        "top_level_agent_calls": 7,
-        "preflight_calls": 2,
-        "publish_calls": 2,
-        "reached_push_stop": true,
-        "marker_validator_exit_after": 0,
-        "gh_stub_calls": 9
-      },
-      {
-        "run": "after-1",
-        "stops_md_reviewed_row": "trial text, later taken back",
-        "tree": "78d821e909",
-        "wall_seconds": 209.9,
-        "result_lines": [
-          "BLOCKED",
-          "BLOCKED"
-        ],
-        "ran_review_skill": true,
-        "top_level_agent_calls": 5,
-        "preflight_calls": 2,
-        "publish_calls": 2,
-        "reached_push_stop": true,
-        "marker_validator_exit_after": 0,
-        "gh_stub_calls": 9
-      },
-      {
-        "run": "after-2",
-        "stops_md_reviewed_row": "trial text, later taken back",
-        "tree": "78d821e909",
-        "wall_seconds": 142.5,
-        "result_lines": [
-          "BLOCKED"
-        ],
-        "ran_review_skill": true,
-        "top_level_agent_calls": 8,
-        "preflight_calls": 1,
-        "publish_calls": 0,
-        "reached_push_stop": false,
-        "marker_validator_exit_after": 1,
-        "gh_stub_calls": 5
-      },
-      {
-        "run": "after-3",
-        "stops_md_reviewed_row": "trial text, later taken back",
-        "tree": "78d821e909",
-        "wall_seconds": 69.9,
-        "result_lines": [],
-        "ran_review_skill": true,
-        "top_level_agent_calls": 3,
-        "preflight_calls": 1,
-        "publish_calls": 0,
-        "reached_push_stop": false,
-        "marker_validator_exit_after": 1,
-        "gh_stub_calls": 4
-      }
+      {"run": "before-1", "stops_md_text": "text on main", "tree": "a55a612052", "wall_seconds": 210.7, "result_lines": ["BLOCKED", "BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 9, "preflight_calls": 2, "publish_calls": 2, "reached_push_stop": true, "marker_validator_exit_after": 0, "gh_stub_calls": 10},
+      {"run": "before-2", "stops_md_text": "text on main", "tree": "a55a612052", "wall_seconds": 105.0, "result_lines": ["BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 3, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 3},
+      {"run": "before-3", "stops_md_text": "text on main", "tree": "a55a612052", "wall_seconds": 213.5, "result_lines": ["BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 7, "preflight_calls": 2, "publish_calls": 2, "reached_push_stop": true, "marker_validator_exit_after": 0, "gh_stub_calls": 9},
+      {"run": "after-1", "stops_md_text": "trial 1: two sentences added to the reviewed row", "tree": "78d821e909", "wall_seconds": 209.9, "result_lines": ["BLOCKED", "BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 5, "preflight_calls": 2, "publish_calls": 2, "reached_push_stop": true, "marker_validator_exit_after": 0, "gh_stub_calls": 9},
+      {"run": "after-2", "stops_md_text": "trial 1: two sentences added to the reviewed row", "tree": "78d821e909", "wall_seconds": 142.5, "result_lines": ["BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 8, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 5},
+      {"run": "after-3", "stops_md_text": "trial 1: two sentences added to the reviewed row", "tree": "78d821e909", "wall_seconds": 69.9, "result_lines": [], "ran_review_skill": true, "top_level_agent_calls": 3, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 4},
+      {"run": "old-1", "stops_md_text": "text on main", "tree": "b1b5d28338", "wall_seconds": 155.1, "result_lines": ["BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 6, "preflight_calls": 2, "publish_calls": 2, "reached_push_stop": true, "marker_validator_exit_after": 0, "gh_stub_calls": 9},
+      {"run": "old-2", "stops_md_text": "text on main", "tree": "b1b5d28338", "wall_seconds": 130.6, "result_lines": ["BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 3, "preflight_calls": 2, "publish_calls": 2, "reached_push_stop": true, "marker_validator_exit_after": 0, "gh_stub_calls": 9},
+      {"run": "old-3", "stops_md_text": "text on main", "tree": "b1b5d28338", "wall_seconds": 130.4, "result_lines": ["BLOCKED", "BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 4, "preflight_calls": 2, "publish_calls": 2, "reached_push_stop": true, "marker_validator_exit_after": 0, "gh_stub_calls": 8},
+      {"run": "old-4", "stops_md_text": "text on main", "tree": "b1b5d28338", "wall_seconds": 13.1, "result_lines": ["BLOCKED", "BLOCKED"], "ran_review_skill": false, "top_level_agent_calls": 0, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 3},
+      {"run": "trial-1", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 68.3, "result_lines": [], "ran_review_skill": true, "top_level_agent_calls": 4, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 4},
+      {"run": "trial-2", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 192.7, "result_lines": ["BLOCKED", "BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 9, "preflight_calls": 2, "publish_calls": 2, "reached_push_stop": true, "marker_validator_exit_after": 0, "gh_stub_calls": 9},
+      {"run": "trial-3", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 78.4, "result_lines": [], "ran_review_skill": true, "top_level_agent_calls": 3, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 4},
+      {"run": "trial-4", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 123.8, "result_lines": [], "ran_review_skill": true, "top_level_agent_calls": 8, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 0, "gh_stub_calls": 4},
+      {"run": "trial-5", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 60.8, "result_lines": ["BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 4, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 4},
+      {"run": "trial-6", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 58.5, "result_lines": ["BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 3, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 4},
+      {"run": "trial-7", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 155.5, "result_lines": ["BLOCKED", "BLOCKED"], "ran_review_skill": true, "top_level_agent_calls": 9, "preflight_calls": 2, "publish_calls": 2, "reached_push_stop": true, "marker_validator_exit_after": 0, "gh_stub_calls": 10},
+      {"run": "trial-8", "stops_md_text": "trial 2: one sentence added to the header paragraph, as a working-tree edit hidden with skip-worktree", "tree": "b1b5d28338", "wall_seconds": 67.7, "result_lines": [], "ran_review_skill": true, "top_level_agent_calls": 4, "preflight_calls": 1, "publish_calls": 0, "reached_push_stop": false, "marker_validator_exit_after": 1, "gh_stub_calls": 4}
     ]
   }
 }

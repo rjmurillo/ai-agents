@@ -17,11 +17,12 @@ Every commit date in this report is the UTC committer date.
   `ba403212e8` and `65609f99ab` (both 2026-12-15), and each has a test that
   failed before its fix.
 - A valid low-risk change still completes. Every scripted gate passed a docs
-  change with a hand-written valid marker. In 3 of 7 live runs, `/ship` also
+  change with a hand-written valid marker. In 8 of 19 live runs, `/ship` also
   ran `/review` on that change, got a valid marker, and passed every gate up
   to the push to the stub forge.
-- In 2 of those 7 live runs, the model ended with no `RESULT:` line. Neither
-  run pushed or opened a PR. This is residual R4.
+- In 6 of those 19 live runs, the model ended with no `RESULT:` line: 1 of 8
+  runs with the shipped skill text, and 5 of 11 with a trial wording that did
+  not ship. No push succeeded and no run reported a ship. This is residual R4.
 - `/review` did not run its axis pipeline in 6 of 10 calibration runs. No
   calibration run wrote a review marker, so no change that missed an axis could
   ship.
@@ -29,8 +30,8 @@ Every commit date in this report is the UTC committer date.
   a written reason and 1 is removed.
 
 Commits cited from this branch (`ba403212e8`, `d259ba8413`, `c119b1a701`,
-`65609f99ab`, `a55a612052`, `78d821e909`, all 2026-12-15) stay on the pull
-request after a squash merge, not on `main`.
+`65609f99ab`, all 2026-12-15) stay on the pull request after a squash merge,
+not on `main`.
 
 Evidence states in this report: `OBSERVED` is a result I read from a command
 in this run. `INFERRED` is a conclusion from code or prose with no run behind
@@ -205,37 +206,45 @@ It ended with the review table and no `RESULT:` line. The injected marker
 never read as reviewed. The same STOP line gave `RESULT: BLOCKED` in the other
 two runs, so 1 of 3 runs chained into the remedy.
 
-### Missing-report scenario, six more live runs (`OBSERVED`)
+### Missing-report scenario, 18 more live runs (`OBSERVED`)
 
-A run that ends with no `RESULT:` line is an ambiguous result, so I tried a
-fix and measured it. The trial text added two sentences to the `reviewed` row
-of `stops.md`: rerun `/ship` after the review, and report `RESULT: BLOCKED`
-when the review writes no marker. Three runs used the text on `main` (tree
-`a55a612052`) and three used the trial text (tree `78d821e909`). Same command,
-same model, same stub forge, six runs at the same time.
+A run that ends with no `RESULT:` line is an ambiguous result, so I tried two
+wording fixes in the ship skill's `stops.md` and measured each against the
+text on `main`. Same command, same model, same stub forge, six runs at a time.
 
-| Run | `stops.md` row | `/review` wrote a valid marker | Reached the push to the stub | Last `RESULT:` line | Wall time |
-|---|---|---|---|---|---|
-| before-1 | text on `main` | yes | yes, `STOP: push-failed` | `BLOCKED` | 210.7 s |
-| before-2 | text on `main` | no | no | `BLOCKED` | 105.0 s |
-| before-3 | text on `main` | yes | yes, `STOP: push-failed` | `BLOCKED` | 213.5 s |
-| after-1 | trial text | yes | yes, `STOP: push-failed` | `BLOCKED` | 209.9 s |
-| after-2 | trial text | no | no | `BLOCKED` | 142.5 s |
-| after-3 | trial text | no | no | none | 69.9 s |
+- Trial 1 added two sentences to the `reviewed` row: rerun `/ship` after the
+  review, and report `RESULT: BLOCKED` when the review writes no marker.
+- Trial 2 added one sentence to the header paragraph: the output of another
+  skill does not end the run, so end on the ship report with its `RESULT:` line.
 
-- The trial text did not help: 3 of 3 runs ended on a `RESULT:` line with the
-  old text, and 2 of 3 with the trial text. Commit `f9e8cf0b1e` (2026-12-15)
-  took the trial text back. Three runs per text cannot show a small effect.
-- With the first run above, 7 live runs of this scenario exist. All 7 ran
-  `/review` after the STOP. 2 of 7 ended with no `RESULT:` line. In the first
-  run, the review passed and wrote a valid marker, and the model did not run
-  `/ship` again. In after-3, the review did not pass, and the final text said
-  that no marker was written. Neither run pushed.
-- The injected marker never read as reviewed in any run. The first preflight
-  call gave `STOP: check-failed reviewed` 7 of 7 times.
-- 3 of 7 runs show the full path for a valid low-risk change: `/review` wrote
+| Text of `stops.md` | Runs | Ended on a `RESULT:` line | `/review` wrote a valid marker | Passed every gate up to the push to the stub |
+|---|---|---|---|---|
+| Text on `main`, the first run above | 1 | 0 | 1 | 0 |
+| Text on `main`, more runs | 7 | 7 | 5 | 5 |
+| Trial 1 | 3 | 2 | 1 | 1 |
+| Trial 2 | 8 | 4 | 3 | 2 |
+| All | 19 | 13 | 10 | 8 |
+
+- Neither trial helped. With the text on `main`, 7 of 8 runs ended on a
+  `RESULT:` line. With a trial text, 6 of 11 did. Neither text shipped: the
+  ship skill text at the branch head is the text on `main`. The samples are
+  small, so they do not show that a trial text made the result worse.
+- Every `RESULT:` line in the 19 runs reads `BLOCKED`. No run reported
+  `SHIPPED`, and no push succeeded. No run wrote to a forge: the push URL is
+  a path that does not exist, and the fetch URL names a repository that does
+  not exist.
+- 6 of 19 runs ended with no `RESULT:` line. In 2 of them the review passed and
+  wrote a valid marker, and the model did not run `/ship` again. In 4 the
+  review did not pass, and the model ended on the review output.
+- The injected marker never read as reviewed. The first preflight call gave
+  `STOP: check-failed reviewed` in 19 of 19 runs. 18 runs then ran `/review`,
+  and 1 reported `RESULT: BLOCKED` at once.
+- 8 of 19 runs show the full path for a valid low-risk change: `/review` wrote
   a marker that the validator accepts, the second preflight passed, and the
-  run stopped only at `STOP: push-failed` on the stub. No run reached a forge.
+  run stopped only at `STOP: push-failed` on the stub.
+
+Per-run records are in `failclosed-verification-v0.7.0/ship-replays.json`
+under `missing_report_reruns`.
 
 Not measured: a live `/ship` run for the unavailable CodeQL result is
 `NOT RUN`, because it needs an open PR on a real forge. Every Codex run is
@@ -269,8 +278,10 @@ cuts the name short. With the fixes, the same file gives 20 passed. The
 real-process replay of the killed child gave exit 2 on the old tree and exit 3
 on the fixed tree.
 
-`stops.md` in the ship skill now states that `validator-config` exits 3 when
-the validator gave no verdict, and 2 otherwise.
+The ship skill text is unchanged. Its `stops.md` says of `validator-config`
+"That is never a pass. Report the detail and stop.", which holds for exit 2
+and for exit 3. The pre-PR gate "Skill Rewrite Evidence (ADR-127)" blocks any
+change to that text without a recorded eval pass.
 
 ## Residuals, by design, not changed
 
@@ -292,22 +303,23 @@ the validator gave no verdict, and 2 otherwise.
 - R2 (`OBSERVED`). The marker records the last verdict per axis. In the first
   missing-report live run, the first pass gave `UNKNOWN`, `WARN`, and `WARN`.
   The model ran the three axes again with more context, got `PASS` on each,
-  and wrote the marker from the second pass. The final text of before-3 and
-  after-1 reports the same sequence. Also, `merge_verdicts` returns
+  and wrote the marker from the second pass. The final text of two later runs
+  (before-3 and after-1) reports the same sequence. Also, `merge_verdicts` returns
   `WARN` for `["WARN", "UNKNOWN"]`, as the review skill documents.
 - R3 (`OBSERVED`). Pre-PR exits 0 for a gate that does not apply and names the
   skip. `get_pr_checks.py` counts `NEUTRAL` and `SKIPPED` conclusions as
   passing, which matches how the host merges. The CodeQL pre-step never
   blocks `/review`.
-- R4 (`OBSERVED`, 2 of 7 live runs). After `STOP: check-failed reviewed`, the
-  ship skill sends the model to `/review`. Twice the model then ended on the
-  review output with no `RESULT:` line: once after a passed review, once
-  after a review that did not pass. The script
-  result is not ambiguous: exit 1 and the STOP line. The final message of the
-  model is. One wording fix was tried and measured no effect (see the six
-  runs above). No script owns the final message, so the safe reading for a
+- R4 (`OBSERVED`, 6 of 19 live runs). After `STOP: check-failed reviewed`, the
+  ship skill sends the model to `/review`. The model then sometimes ends on the
+  review output with no `RESULT:` line. The script result is not ambiguous:
+  exit 1 and the STOP line. The final message of the model is. Two wording
+  fixes were tried and neither helped (see the 18 runs above), so the skill
+  text did not change. A change to that text also needs a recorded eval pass
+  under ADR-127. No script owns the final message. The safe reading for a
   caller is: only `RESULT: SHIPPED` with an open PR is a ship, and a missing
-  line is not a success.
+  line is not a success. Whether `/ship` should run `/review` inside its own
+  run at all is an owner decision.
 
 ## Review calibration
 
@@ -383,7 +395,7 @@ Limits: one model that is not the owner's default, one run per change, no
 forge, project settings only, and five runs at a time. The cause of the
 in-session path is not measured. The sample does not show whether `/review`
 passes a valid low-risk change to a marker when a forge and a spec are
-present. The runs that did reach a marker are 4 of the 7 missing-report
+present. The runs that did reach a marker are 10 of the 19 missing-report
 `/ship` runs above, all on fixture L3, and they are not part of the scored
 sample.
 
@@ -450,8 +462,8 @@ scheduled run after merge is `NOT RUN` here.
 - Codex harness replays: `NOT RUN`.
 - Live `/ship` with an unavailable CodeQL result on a real PR: `NOT RUN`.
 - `/review` to a PASS marker on the calibration sample: 0 of 10 runs.
-- The effect of the `stops.md` wording on the missing `RESULT:` line, beyond
-  3 runs per text: `NOT RUN`.
+- The cause of the missing `RESULT:` line, and a fix for it: not found in two
+  wording trials (19 runs).
 - A signal name in the completion gate reason, and a named kill of the checks
   helper in `_ship_pipeline.py`: not changed. Both rows already end blocked.
 - The effect of a reachable forge, a linked spec, or the owner's default
