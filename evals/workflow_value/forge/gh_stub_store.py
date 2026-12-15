@@ -117,7 +117,15 @@ def read_log(root: Path) -> list[Doc]:
         lines = (root / "state" / "log.jsonl").read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
-    return [json.loads(x) for x in lines if x.strip()]
+    rows: list[Doc] = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
 
 
 class Outcome(NamedTuple):

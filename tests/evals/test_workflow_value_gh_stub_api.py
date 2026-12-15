@@ -7,6 +7,7 @@ in-process. No network, no live gh.
 from __future__ import annotations
 
 import json
+import tempfile
 from typing import TYPE_CHECKING
 
 from tests.evals import workflow_value_gh_stub_support as support
@@ -290,6 +291,8 @@ def test_graphql_query_from_file_and_input(
     )
     outside = tmp_path / "outside.txt"
     outside.write_text("secret", encoding="utf-8")
+    # The temp folder is a root too, so move it away from `tmp_path` for this check.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "zone"))
     code, _, err = box.run("api", "graphql", "-F", f"query=@{outside}")
     verify_equal(code, 1)
     verify("outside the sandbox" in err)

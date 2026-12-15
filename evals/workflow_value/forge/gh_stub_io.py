@@ -6,11 +6,15 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import sys
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import proc
 from .gh_stub_args import Doc, Json, jq
 from .gh_stub_store import Req, Store, StubError
 
@@ -20,6 +24,31 @@ if TYPE_CHECKING:
 EVENT = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
 Resolved = tuple[str, str, Callable[[], int]]
 POS_TOKEN = 2  # index of the PR token in `gh pr <verb> <token>`
+JQ_SECONDS = 20  # time limit for one host `jq` run
+
+
+def host_jq(expr: str, data: Json) -> list[Json] | None:
+    """Answer a `--jq` expression with the host `jq` program.
+
+    The program prints one compact JSON value per line. Each line is decoded, so
+    the caller prints it the same way as the built-in reader does.
+
+    Returns:
+        The output values, or None when `jq` is missing, fails, or times out.
+    """
+    program = shutil.which("jq")
+    if program is None:
+        return None
+    env = {"PATH": os.environ.get("PATH", ""), "LC_ALL": "C.UTF-8"}
+    try:
+        done = proc.run(
+            [program, "-c", expr], Path.cwd(), env, limit=JQ_SECONDS, stdin_text=json.dumps(data)
+        )
+        if done.returncode != 0:
+            return None
+        return [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
+    except (OSError, ValueError):
+        return None
 
 
 class Console(Store):
@@ -38,6 +67,10 @@ class Console(Store):
     def emit(self, data: Json) -> int:
         expr = self.a.get("--jq")
         out = jq(expr, data) if expr is not None else None
+        if out is None and expr is not None:
+            out = host_jq(expr, data)
+            if out is not None:
+                self.extra["jq_host"] = True
         if out is None and (expr is not None or self.a.has("--template")):
             self.extra["jq_unsupported"] = True
         print(
@@ -65,7 +98,9 @@ class Console(Store):
 
     def read_text(self, p: str) -> str:
         path = (Path.cwd() / p).resolve()
-        if p != "-" and not path.is_relative_to(self.root.resolve()):
+        # The jail gives a private temp folder, so a body file may sit there.
+        roots = (self.root.resolve(), Path(tempfile.gettempdir()).resolve())
+        if p != "-" and not any(path.is_relative_to(root) for root in roots):
             msg = f"open {p}: file is outside the sandbox"
             raise StubError(msg)
         try:

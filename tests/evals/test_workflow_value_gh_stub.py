@@ -320,7 +320,7 @@ def test_jq_simple_filters_and_unsupported(box: Box) -> None:
         box.run("pr", "view", "--json", "title", "--jq", ".title")[1].strip(), "Add helpers"
     )
     verify("jq_unsupported" not in box.log()[-1])
-    code, out, _ = box.run("api", path, "--jq", "map(.id) | add")
+    code, out, _ = box.run("api", path, "--jq", "map(.id) | add(")
     verify_equal(code, 0)
     verify_equal(len(json.loads(out)), 5)
     verify_equal(box.log()[-1]["jq_unsupported"], expected=True)

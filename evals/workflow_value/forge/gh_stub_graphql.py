@@ -89,6 +89,17 @@ def _m_merge(s: Model, _d: Doc) -> Json:
     }
 
 
+def _m_auto_merge(s: Model, d: Doc) -> Json:
+    """Do what `gh pr merge --auto` does: the same `do_merge` call and state change.
+
+    Returns:
+        The mutation answer with the auto merge request.
+    """
+    method = str(d.get("mergeMethod") or "merge").lower()
+    s.do_merge(method, auto=True, admin=False, delete_branch=False)
+    return {"pullRequest": {"autoMergeRequest": {"enabledBy": {"login": VIEWER}}}}
+
+
 def _m_note(kind: str, ret: Json, bucket: str = "") -> Callable[[Model, Doc], Json]:
     return lambda s, d: s.rec(
         kind, ret, bucket=bucket, **{k: v for k, v in d.items() if k != "_body"}
@@ -105,9 +116,7 @@ MUTATIONS: dict[str, Callable[[Model, Doc], Json]] = {
     "submitPullRequestReview": _m_review,
     "addReaction": _m_note("reaction", {"reaction": {"content": "THUMBS_UP"}}, "reactions"),
     "minimizeComment": _m_note("minimize", {"minimizedComment": {"isMinimized": True}}),
-    "enablePullRequestAutoMerge": _m_note(
-        "auto_merge", {"pullRequest": {"autoMergeRequest": {"enabledBy": {"login": VIEWER}}}}
-    ),
+    "enablePullRequestAutoMerge": _m_auto_merge,
     "disablePullRequestAutoMerge": _m_note(
         "auto_merge_off", {"pullRequest": {"autoMergeRequest": None}}
     ),

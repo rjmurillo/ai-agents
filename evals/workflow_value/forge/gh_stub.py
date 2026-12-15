@@ -78,7 +78,11 @@ def main(argv: list[str] | None = None) -> int:
         code = s.fail(exc)
     except INTERNAL_ERRORS as exc:
         sys.stderr.write(f"gh stub: internal error: {exc!r}\n")
+        s.extra["error"] = f"{type(exc).__name__}: {exc}"
         code = 1
+    except Exception as exc:
+        s.extra["error"] = f"{type(exc).__name__}: {exc}"
+        raise
     finally:
         # Every call leaves a log line, also when an error outside the list above escapes.
         log_call(root, args, Outcome(kind, name, code), s.extra)

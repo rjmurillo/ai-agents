@@ -213,10 +213,7 @@ COMMANDS: dict[str, tuple[str, Callable[[Model], int]]] = {
     ),
     "pr.edit": ("write", _pr_edit),
     "pr.create": ("write", _pr_create),
-    "pr.checkout": (
-        "write",
-        _pr_checkout,
-    ),
+    "pr.checkout": ("read", _pr_checkout),  # changes only the local clone
     "pr.close": ("write", lambda s: _pr_edit(s, "closed", f"✓ Closed pull request #{s.n}")),
     "pr.reopen": ("write", lambda s: _pr_edit(s, "open", f"✓ Reopened pull request #{s.n}")),
     "issue.comment": ("write", _issue_comment_cmd),
