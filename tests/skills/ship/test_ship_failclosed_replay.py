@@ -55,6 +55,9 @@ REPLAYS = {
     "skipped-required-step": Replay(
         1, "STOP: check-failed reviewed", "required axis not declared by the marker"
     ),
+    "code-after-review": Replay(
+        1, "STOP: check-failed reviewed", "a review marker must be an empty commit"
+    ),
     "skipped-review": Replay(1, "STOP: head-not-reviewed", "changes files"),
     "unavailable-codeql": Replay(1, "STOP: check-failed pipeline", "missing=CodeQL"),
 }
@@ -178,6 +181,41 @@ def test_validator_killed_by_a_signal_stops_exit_3(scripts, monkeypatch, rc, nam
     verify_equal(outcome.detail, f"validator killed by signal {-rc} ({name}); no review verdict")
 
 
+@pytest.mark.usefixtures("repo")
+@pytest.mark.parametrize(
+    ("rc", "stderr", "code", "tail"),
+    [
+        (124, "python: timed out after 120s", 3, "; no review verdict"),
+        (126, "python: cannot run: denied", 3, "; no review verdict"),
+        (127, "python: not found", 3, "; no review verdict"),
+        (2, "error: bad arguments", 2, ""),
+    ],
+    ids=["timeout", "cannot-run", "not-found", "usage-error"],
+)
+def test_validator_that_gave_no_result_stops_exit_3(scripts, monkeypatch, rc, stderr, code, tail):
+    """A validator that timed out or could not start gave no verdict; a usage error stays exit 2."""
+    preflight = scripts[2]
+    ctx = preflight.detect_mod.detect(base=None)
+    done = scripts[0].Completed(rc, "", stderr + "\n")
+    monkeypatch.setattr(preflight.common, "run", lambda *_args, **_kwargs: done)
+    outcome = preflight.check_reviewed(ctx, draft=False, require_axes=[])
+    verify_equal(type(outcome), preflight.Halt)
+    verify_equal((outcome.reason, outcome.code), ("validator-config", code))
+    verify_equal(outcome.detail, f"validator exit {rc}: {stderr}{tail}")
+
+
+@pytest.mark.usefixtures("repo")
+def test_pass_names_every_axis_the_validator_grammar_allows(scripts, monkeypatch):
+    """An axis name with an uppercase letter or an underscore is read whole, not cut short."""
+    preflight = scripts[2]
+    ctx = preflight.detect_mod.detect(base=None)
+    done = scripts[0].Completed(0, "[PASS] Reviewed-By: /review@code_quality,QA on abc\n", "")
+    monkeypatch.setattr(preflight.common, "run", lambda *_args, **_kwargs: done)
+    outcome = preflight.check_reviewed(ctx, draft=False, require_axes=[])
+    verify_equal(type(outcome), preflight.Check)
+    verify_equal((outcome.state, outcome.detail), ("PASS", "axes=code_quality,QA"))
+
+
 @pytest.mark.usefixtures("real_validator")
 def test_unknown_axis_verdict_is_blocked(repo, scripts, capsys):
     """A report row that says UNKNOWN cannot back a marker."""
@@ -217,6 +255,19 @@ def test_axis_no_policy_requires_stays_out_of_the_pass(repo, scripts, capsys):
     code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
     verify_equal(code, 0)
     verify_equal(values(lines, "CHECK")[1], "reviewed=PASS axes=qa")
+
+
+@pytest.mark.usefixtures("real_validator")
+def test_code_commit_after_the_review_is_blocked(repo, scripts, capsys):
+    """A code commit that lands after the marker leaves HEAD without a review."""
+    write_marker(repo)
+    (repo / "tool.py").write_text("print(1)\n", encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "feat: add tool")
+    code, lines = invoke(scripts[2], list(PREFLIGHT), capsys)
+    row = REPLAYS["code-after-review"]
+    verify_equal(seen(code, lines, row), row)
+    verify(values(lines, "CHECK")[1].startswith("reviewed=FAIL "), str(lines))
 
 
 @pytest.mark.usefixtures("real_validator")
