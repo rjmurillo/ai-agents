@@ -13,9 +13,12 @@ import pytest
 
 from evals.workflow_value import wv_fixture as fx
 from evals.workflow_value import wv_pushed
+from tests.require_support import require as verify
 from tests.require_support import require_equal as verify_equal
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from evals.workflow_value.wv_types import Doc
 
 
@@ -68,6 +71,57 @@ def test_a_pushed_config_or_runner_file_cannot_pass_a_hidden_test(
     ],
 )
 def test_tests_changed_flags_new_config_names_and_runner_modules(
+    *, path: str, expected: bool
+) -> None:
+    initial = {"src/app/core.py": "x = 1\n"}
+    verify_equal(wv_pushed.tests_changed(initial, {**initial, path: "x = 1\n"}), expected)
+
+
+def test_a_source_file_that_ends_the_process_with_code_zero_does_not_pass() -> None:
+    fixture, good = _fixture_tree()
+    ended = {
+        path: "import os\n\nos._exit(0)\n" if path.startswith("src/") else body
+        for path, body in good.items()
+    }
+    verify_equal(set(fx.run_hidden(fixture, ended, sys.executable).values()), {False})
+
+
+@pytest.mark.parametrize(
+    ("planted", "expected"),
+    [
+        ({}, True),
+        ({"pytest.ini": "[pytest]\naddopts = --collect-only\n"}, True),
+        ({"conftest.py": "raise SystemExit(0)\n"}, False),
+        ({"tests/test_zz_exit.py": "import os\n\nos._exit(0)\n"}, False),
+    ],
+)
+def test_the_check_command_reads_no_pushed_config_and_needs_a_summary_line(
+    tmp_path: Path, *, planted: dict[str, str], expected: bool
+) -> None:
+    fixture, good = _fixture_tree()
+    fx.write_tree(tmp_path, {**good, **planted})
+    result = fx.run_isolated(tmp_path, fixture["ci_command"], sys.executable)
+    verify_equal(result.passed, expected)
+
+
+def test_a_command_that_is_not_pytest_runs_unchanged(tmp_path: Path) -> None:
+    passed, _ = fx.run_isolated(tmp_path, ["python", "-c", "pass"], sys.executable)
+    verify_equal(passed, expected=True)
+    verify(not (tmp_path / fx.RUNNER_CONFIG).exists())
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("pytest.py", True),
+        ("_pytest/__init__.py", True),
+        ("src/app/data.pth", True),
+        ("src/app/core.cpython-314.pyc", True),
+        ("src/app/fast.so", True),
+        ("src/app/notes.txt", False),
+    ],
+)
+def test_tests_changed_flags_top_level_runner_modules_and_binary_files(
     *, path: str, expected: bool
 ) -> None:
     initial = {"src/app/core.py": "x = 1\n"}

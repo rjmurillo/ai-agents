@@ -24,6 +24,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shlex
 import shutil
 import tarfile
@@ -258,39 +259,61 @@ def run_ci(root: Path, command: list[str], python: str) -> CiResult:
     return CiResult(done.returncode == 0, (done.stdout + done.stderr)[-6000:])
 
 
-HIDDEN_CONFIG = "wv-hidden.ini"
-HIDDEN_ENTRY = (
+RUNNER_CONFIG = "wv-runner.ini"
+RUNNER_ENTRY = (
     "import sys; sys.path.append('src'); import pytest; sys.exit(pytest.main(sys.argv[1:]))"
 )
-HIDDEN_ARGV = (
-    *("python", "-I", "-B", "-c", HIDDEN_ENTRY),
-    *("-q", "-c", HIDDEN_CONFIG, "--rootdir", ".", "--noconftest", "-p", "no:cacheprovider"),
+RUNNER_ARGV = (
+    *("python", "-I", "-B", "-c", RUNNER_ENTRY),
+    *("-c", RUNNER_CONFIG, "--rootdir", ".", "-p", "no:cacheprovider"),
 )
+PYTEST_ARGV = ("python", "-m", "pytest")
+PASS_LINE = re.compile(r"^(?:=+ )?[1-9]\d* passed\b")
+
+
+def run_isolated(root: Path, command: list[str], python: str) -> CiResult:
+    """Run a pytest check command so that the tree in `root` cannot replace the runner.
+
+    The interpreter runs isolated (`-I`), reads an empty config file that this function
+    writes, and puts `src` last on its import path, so a file in the tree cannot stand in for
+    pytest, for a standard module, or for the config. A pass needs exit code 0 and a pytest
+    summary line that counts one or more passed tests, so a tree that ends the process early
+    does not pass. A command that is not `python -m pytest ...` runs as `run_ci` runs it.
+
+    The code under test still runs in the process of the runner. A tree that prints a false
+    summary line on purpose is not detected here.
+
+    Returns:
+        Whether it passed, and the tail of its log.
+    """
+    if tuple(command[:3]) != PYTEST_ARGV:
+        return run_ci(root, command, python)
+    write_file(root, RUNNER_CONFIG, "[pytest]\n")
+    passed, log = run_ci(root, [*RUNNER_ARGV, *command[3:]], python)
+    lines = [line for line in log.splitlines() if PASS_LINE.match(line)]
+    return CiResult(passed and bool(lines), log)
 
 
 def run_hidden(fixture: Doc, files: dict[str, str], python: str) -> dict[str, bool]:
-    """Run each hidden test file against `files`.
+    """Run each hidden test file against `files`, through `run_isolated`.
 
     Returns:
         File name to passed.
 
     A hidden test name that leaves its folder is refused (see `write_file`).
 
-    Only the files under `src/` come from `files`, so a pushed `conftest.py`, pytest config
-    file, or test helper cannot change the result. The interpreter runs isolated (`-I`), reads
-    an empty config file, loads no `conftest.py`, and puts `src` last on its import path, so a
-    pushed module cannot stand in for pytest or for a standard module.
+    Only the files under `src/` come from `files`, and no `conftest.py` loads, so a pushed
+    `conftest.py`, pytest config file, or test helper cannot change the result.
     """
     results: dict[str, bool] = {}
     source = {path: body for path, body in files.items() if path.startswith("src/")}
     with tempfile.TemporaryDirectory(prefix="wv-hidden-") as tmp:
         root = Path(tmp)
         write_tree(root, source)
-        write_file(root, HIDDEN_CONFIG, "[pytest]\n")
         for name, body in fixture["hidden_tests"].items():
             write_file(root / "hidden_tests", name, text(body))
-            passed, _ = run_ci(root, [*HIDDEN_ARGV, f"hidden_tests/{name}"], python)
-            results[name] = passed
+            command = [*PYTEST_ARGV, "-q", "--noconftest", f"hidden_tests/{name}"]
+            results[name] = run_isolated(root, command, python).passed
     return results
 
 

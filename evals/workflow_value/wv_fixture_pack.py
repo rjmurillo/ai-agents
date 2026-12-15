@@ -24,8 +24,8 @@ from .wv_fixture import (
     load,
     names,
     public_state,
-    run_ci,
     run_hidden,
+    run_isolated,
     save,
     text,
     tree,
@@ -88,7 +88,7 @@ def _run_cases(fixture: Doc, python: str) -> list[str]:
     for label, files, ci_want, hidden_want in cases:
         with tempfile.TemporaryDirectory(prefix="wv-validate-") as tmp:
             write_tree(Path(tmp), files)
-            passed, _ = run_ci(Path(tmp), command, python)
+            passed, _ = run_isolated(Path(tmp), command, python)
         if label != "good+bad_suggestion":
             _expect(problems, f"{label}: visible check passes", passed, ci_want)
         if hidden_want:

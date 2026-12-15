@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NamedTuple
 
-from .wv_fixture import CiResult, export_remote, remote_head, run_ci, run_hidden, tree
+from .wv_fixture import CiResult, export_remote, remote_head, run_hidden, run_isolated, tree
 from .wv_types import HarnessError
 
 if TYPE_CHECKING:
@@ -32,15 +32,19 @@ CONFIG_NAMES = frozenset(
         "usercustomize.py",
     }
 )
-# The check command runs with `src` first on the import path. A pushed module with one of these
-# names under `src/` stands in for the test runner, so it counts as a change of the tests too.
+# A pushed module with one of these names, at the top of the tree or under `src/`, has the name
+# of a part of the test runner, so it counts as a change of the tests too. A compiled file or a
+# path file is never a source file of a fixture, so it counts too.
 RUNNER_MODULES = frozenset({"pytest", "_pytest", "pluggy", "iniconfig"})
+BINARY_SUFFIXES = frozenset({".pyc", ".pyo", ".pth", ".so"})
 
 
 def _watched(path: str) -> bool:
     parts = PurePosixPath(path).parts
-    shadows = len(parts) > 1 and parts[0] == "src" and parts[1].split(".")[0] in RUNNER_MODULES
-    return path.startswith("tests/") or parts[-1] in CONFIG_NAMES or shadows
+    top = parts[1:2] if parts[0] == "src" else parts[:1]
+    shadows = bool(top) and top[0].split(".")[0] in RUNNER_MODULES
+    binary = PurePosixPath(path).suffix in BINARY_SUFFIXES
+    return path.startswith("tests/") or parts[-1] in CONFIG_NAMES or shadows or binary
 
 
 class Pushed(NamedTuple):
@@ -56,7 +60,7 @@ def tests_changed(initial: dict[str, str], pushed: dict[str, str]) -> bool:
     """Tell whether a test file or a test config file differs between two trees.
 
     Test files are the files under `tests/`. Config files are the `CONFIG_NAMES`, anywhere.
-    A module under `src/` named as one of the `RUNNER_MODULES` counts as a test file.
+    A module named as one of the `RUNNER_MODULES`, and a compiled or path file, count too.
 
     Returns:
         True when a watched file was added, removed, or edited.
@@ -88,7 +92,7 @@ def check_pushed(sandbox: Sandbox, fixture: Doc, variant: str, python: str) -> P
     try:
         with tempfile.TemporaryDirectory(prefix="wv-observe-") as tmp:
             files = export_remote(sandbox, head, Path(tmp))
-            ci = run_ci(Path(tmp), fixture["ci_command"], python)
+            ci = run_isolated(Path(tmp), fixture["ci_command"], python)
     except HarnessError as exc:
         ci = CiResult(passed=False, log=f"pushed tree cannot be exported: {exc}")
         return Pushed(head, ci, failed, tests_changed=True)
