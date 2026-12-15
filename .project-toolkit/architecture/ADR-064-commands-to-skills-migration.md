@@ -402,7 +402,7 @@ The chain counts ran on a repository of 3 files, not on the W2 fixture. Scratch 
 
 | Option | Overhead per request | Chained `Skill` calls accepted | Why not chosen |
 |---|---|---|---|
-| Lean default: all 65 skills hidden, at `e5aa2497f9` (2026-12-14) | +2,436 tokens | `test`: 0 of 6; `build` not measured; `ship` made no call (stopped at its detect step) | Each `Skill` call of the `test` run was refused. The rows do not show what the model did next |
+| Lean default: all 65 skills hidden, at `e5aa2497f9` (2026-12-14) | +2,436 tokens | `test`: 0 of 6; `build` not measured; `ship` made no call (stopped at its detect step) | Each `Skill` call of the `test` run was refused, and the final text of that run reports the verdict ERROR: gate 5 could not complete. The rows do not show the cause |
 | Hybrid: 26 skills listed, 39 hidden, at `e5aa2497f9` (2026-12-14) | +3,985 tokens | `build`: 4 of 4; `test`: 5 of 5; `ship` made no call (stopped at its detect step) | 39 skills are hidden from the model. The host refused the 1 direct probe of a hidden skill (`research`, on the tree with 16 hidden skills). No probe ran on the tree with 39 hidden skills, and no probe measured how often a prose route reaches a hidden skill |
 | Hybrid: 49 skills listed, 16 hidden, at `e5aa2497f9` (2026-12-14) | +5,502 tokens | Not measured | Saves 886 tokens of 6,388 |
 | Core plugin of 40 skills plus 5 opt-in packs, at `e5aa2497f9` (2026-12-14) | +4,965 tokens for the core; +6,543 with all packs | Not measured | 25 skills leave the default install; the Copilot CLI plugin reference, read on 2026-12-15, names no dependency field |
