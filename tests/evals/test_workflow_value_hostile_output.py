@@ -141,3 +141,19 @@ def test_rollout_files_returns_when_a_name_is_a_named_pipe(tmp_path: Path) -> No
     regular = tmp_path / "rollout-b.jsonl"
     regular.write_text("{}\n", encoding="utf-8")
     verify_equal(wv_arms.rollout_files(tmp_path), [regular])
+
+
+def test_rollout_files_reads_nothing_through_a_linked_folder(tmp_path: Path) -> None:
+    host = tmp_path / "host"
+    host.mkdir()
+    (host / "rollout-host.jsonl").write_text("{}\n", encoding="utf-8")
+    home = tmp_path / "codex-home"
+    home.mkdir()
+    (home / "sessions").symlink_to(host, target_is_directory=True)
+    verify_equal(wv_arms.rollout_files(home / "sessions"), [])
+    real = tmp_path / "real"
+    (real / "day").mkdir(parents=True)
+    (real / "linked").symlink_to(host, target_is_directory=True)
+    kept = real / "day" / "rollout-a.jsonl"
+    kept.write_text("{}\n", encoding="utf-8")
+    verify_equal(wv_arms.rollout_files(real), [kept])

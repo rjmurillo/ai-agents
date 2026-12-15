@@ -377,19 +377,24 @@ def rollout_files(sessions: Path) -> list[Path]:
     """List the Codex rollout files under `sessions` that are safe to read on the host.
 
     The run can write that folder, so a name that matches `rollout-*.jsonl` may be a symlink
-    to a host file or a FIFO that blocks a reader with no limit. Only a regular file that is
-    not a symlink is listed.
+    to a host file or a FIFO that blocks a reader with no limit, and the folder or one of its
+    parts may be a link too. Only a regular file whose real path is under `sessions` is
+    listed, and a `sessions` folder that is a link lists nothing.
 
     Returns:
         The paths, in path order.
     """
-    found = []
+    found: list[Path] = []
+    if sessions.is_symlink():
+        return found
+    real = sessions.resolve()
     for path in sorted(sessions.rglob("rollout-*.jsonl")):
         try:
             mode = path.lstat().st_mode
+            inside = path.resolve().is_relative_to(real)
         except OSError:
             continue
-        if stat.S_ISREG(mode) and not stat.S_ISLNK(mode):
+        if stat.S_ISREG(mode) and inside:
             found.append(path)
     return found
 
