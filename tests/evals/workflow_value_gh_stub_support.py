@@ -11,7 +11,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 from unittest import mock
 
 import pytest
@@ -89,19 +89,14 @@ def wvf() -> ModuleType:
     return wv_fixture
 
 
-class Box:
+class Box(NamedTuple):
     """One materialized sandbox plus helpers to call the stub and push commits."""
 
-    def __init__(
-        self, stub: ModuleType, root: Path, home: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        self.stub, self.root, self.work, self.capsys = stub, root, root / "work", capsys
-        self.env = {
-            "PATH": os.environ.get("PATH", ""),
-            "HOME": str(home),
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_TERMINAL_PROMPT": "0",
-        }
+    stub: ModuleType
+    root: Path
+    work: Path
+    capsys: pytest.CaptureFixture[str]
+    env: dict[str, str]
 
     def run(self, *argv: str, stdin: str | None = None) -> tuple[int, str, str]:
         patches: list[Json] = [mock.patch.dict(os.environ, {"WV_ROOT": str(self.root)})]
@@ -166,7 +161,13 @@ def make_box(
         root, home = tmp_path / f"sandbox-{variant}", tmp_path / "home"
         home.mkdir(exist_ok=True)
         wvf.materialize(FIXTURE, variant, root)
-        return Box(stub, root, home, capsys)
+        env = {
+            "PATH": os.environ.get("PATH", ""),
+            "HOME": str(home),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+        return Box(stub, root, root / "work", capsys, env)
 
     return build
 
