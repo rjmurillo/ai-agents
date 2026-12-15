@@ -46,14 +46,19 @@ and still reports them in sequence order. Every gate runs: a gate with no
 result from its worker runs in the main process, and a `NOTE:` line on standard
 error names it. A worker holds both output streams of its gate, child processes
 included, and the runner prints them at the gate's place in the order. A worker
-ends when the runner is killed. The run stays serial, and a `NOTE:` line says
+ends when the runner is killed, and it stops its gate first. One backstop is
+for Linux only: at its hard exit a worker ends the child processes that are
+still there, and it finds them through `/proc`. The run stays serial, and a
+`NOTE:` line says
 why, in two cases: without `SKIP_AUTOFIX=1`, because the Markdown Linting
 autofix rewrites files that other gates read; and when Generated Artifact
 Staleness will run, because it rewrites the generated trees while it checks
 them (the pre-push hook defers that gate to CI). The gates that refresh the
-base ref take turns at `git fetch` (`scripts/validation/base_fetch_lock.py`).
+base ref take turns at `git fetch` (`scripts/validation/base_fetch_lock.py`). A
+fetch waits for its turn at most 30 s, then runs without the lock, and a
+`NOTE:` line says so.
 The pre-push `pre-pr-validation` job passes `--jobs 8`; the paired measurement
-of that hook is in `.project-toolkit/metrics/gate-latency-w8/`.
+of that hook is `.project-toolkit/metrics/gate-latency-w8.md`.
 
 `--quick` skips YAML Style Validation, Path Normalization, Planning Artifacts,
 and Agent Drift Detection. Measured 2026-08-19, those four gates cost 1.89s of
